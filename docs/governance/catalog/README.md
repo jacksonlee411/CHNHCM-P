@@ -19,12 +19,15 @@
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
 ## 待启动计划
 
-当前登记为零。
+| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
+| --- | --- | --- | --- |
+| [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | active | not_started | 原位 |
 
 <a id="catalog-review"></a>
 
@@ -43,7 +46,7 @@
 | [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
-| [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) |
+| [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) · [M02-BR-144 范围身份、子范围固定上层、全期间可用与引用守卫 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-identity) · [M02-BR-146 任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-population) · [M02-AC-144 删除误停、保留原修订及保护未来指派 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-maintenance) · [M02-AC-144 主兼岗、移交前历史、汇总和下载撤权 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-access) |
 | [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
 
 <a id="catalog-closed"></a>
@@ -156,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（127）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（139）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -166,6 +169,7 @@
 | --- | --- | --- | --- | --- |
 | 223、221、028 | [CHNHCM-223 按工资组封存与独立发布工资单](../../verification/223-payroll-group-settlement-wages.md) | 2026-12-09 定稿 | F、C 和 D 按同一笔工资的五个原号核实按组封存、独立发布和重送计数。三轮独评逐项销项，最近两轮无重大。最终工资版本十项实库及两档菜单连同前置九项首跑全部通过。4380、4420 原书签均查回原封存和工资单数。 | 本仓报告 |
 | 223、028、032、034、036、221 | [CHNHCM-223 具名工资组封存与工资单发布职责的授权验证](../../verification/223-payroll-group-settlement-access.md) | 2026-12-09 定稿 | X03 实际发放、原件动作判定、旧库升级和两档正常菜单均已验证。三轮问题已销项，A 单独合入期间的工资写入边界已实测。 | 本仓报告 |
+| 038、319、144 | [038 HR管理范围与子范围目录原件](../../verification/038-hr-management-catalog.md) | 2026-12-09 定稿 | 总部、华东和上海三项已从正常菜单创建；父项、来源、记录、修订及可用期间已按原版读回。 | 本仓报告 |
 | 514、316、222、226 | [CHNHCM-514 年度奖金拨付与会计期间产品验收](../../verification/514-funding-period-catalog.md) | 2026-12-08 定稿 | 方案首轮两项发现均已复核销项。两类登记、现权、业务样本及 4386 原址通过验收。E 在固定候选完成三轮实施后独评，各轮重大 0、普通 0，未结 0。 | 本仓报告 |
 | 223、401、403 | [CHNHCM-223 接受报价与入职原件提供方验收](../../verification/223-accepted-offer-quote.md) | 2026-12-08 定稿 | A 在 ba887e19 完成提供方实施后三轮独评，最后连续两轮无重大，全部发现已销项，D 已核收。主兼岗两种视口和旧账本 96 个子例通过。C 续在包含该提供方的主线上正式联验。 | 本仓报告 |
 | 223、216、221 | [CHNHCM-223 从接受录用到个人工资原行](../../verification/223-accepted-offer-pay.md) | 2026-12-08 草稿 | 在提供方合入后的主线上，两种浏览器缩放均由 2,500 元工资查回 5,000 元核定、+200 元确认及 4,800 元接受报价。撤销后旧原件依现权可读，新定薪被拒且六项零增量。4380 旧样本已独立复核。 | 本仓报告 |
@@ -393,6 +397,10 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 321、320、003、005、014、015、213 | [CHNHCM-321 每批分支规格、最新 PeopleSoft 与办理必要性评审](../../verification/321-payroll-batch-specifications-review.md) | 2026-12-09 定稿 | 各批分支两份规格、最新 PeopleSoft 对照与必要办理要求通过三轮方案评审。重大 2 项、普通 2 项均已修复并独立复核，最后连续两轮无重大。十批新增业务待启动。 | 本仓报告 |
+| 321、320、003、005、015、223、319、514 | [CHNHCM-321 大陆薪酬十批路线图与设计前对标评审](../../verification/321-mainland-payroll-roadmap-review.md) | 2026-12-09 定稿 | 320 设计前对标及命名规则与 321 十批路线图通过三轮方案评审。重大 1 项、普通 6 项均已修复并独立复核，连续两轮无重大。十批新增业务待启动。 [后续记录](../../verification/321-payroll-batch-specifications-review.md) | 本仓报告 |
+| 320、003 | [CHNHCM-320 大陆薪酬对标的实物复核与独立评审](../../verification/320-mainland-payroll-review.md) | 2026-12-09 定稿 | 三轮方案独评，首发重大 1、普通 8，全部经独立复核关闭，末两轮无重大。九个本机组件为只读观察，三场景原型已复查。 | 本仓报告，部分原件需权限 |
+| 319、144、146、223 | [CHNHCM-319 HR 服务移交、定薪与统计方案独立评审](../../verification/319-hr-service-transfer-plan-review.md) | 2026-12-09 定稿 | 三轮方案独评，首次发现重大一项、普通四项，全部经修复和独立复核关闭，最后连续两轮无重大。产品实施待启动。 [后续记录](../../verification/319-branch-dispatch.md) | 本仓报告 |
 | 144、146、118、120、121、223、507、512 | [CHNHCM-144 业务管理单元与HR管理范围规范交付核对](../../verification/144-hr-management-area-delivery.md) | 2026-12-08 定稿 | 规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。 | 本仓报告 |
 | 316、015、118、506、035、221 | [CHNHCM-316 部门、业务管理单元与HR管理范围的规范及架构评估](../../verification/316-management-scope-architecture-assessment.md) | 2026-12-07 定稿 | 建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告，部分原件需权限 |
 | 146、144、117、118、119、120、121、035、506 | [CHNHCM-146 部门管理归属与 144 整改核对](../../verification/146-department-and-hr-scope-review.md) | 2026-12-07 定稿 | 动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。 [后续记录](../../verification/144-hr-management-area-delivery.md) | 本仓报告 |
@@ -535,6 +543,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 320、220、221、222、223、224 | [CHNHCM-320 中国大陆薪酬与 PeopleSoft 功能缺口分析](../../verification/320-mainland-payroll-gap-assessment.md) | 2026-12-09 定稿 | 9 个组件现场复核并映射 217 项源目录条目。现有定薪、工资归组及封存有分项实证，优先补大陆税费自动计算、整组运行和逐笔履行对账。 | 本仓报告，部分原件需权限 |
 | 514、012、015、316 | [CHNHCM-514 业务对象标准化十一轮检查记录](../../verification/514-cross-object-standardization-rounds.md) | 2026-12-04 定稿 | 十一轮新增 10 项待统一和 5 项保留差异。累计 17 项待统一、2 项目录归属候选、9 项应保留。合入最新主线后，第十、十一轮连续零新增。 | 本仓报告 |
 | 514、316、012、015 | [CHNHCM-514 业务对象目录与跨对象页面标准化首轮调查](../../verification/514-cross-object-ui-assessment.md) | 2026-12-03 定稿 | 75 类登记中有 21 条沿用旧人员入口。复现明细弹窗退出保护、列筛选应用和详情连续浏览的差异，另有两项可独立办理的事实需确认目录归属。 [后续记录](../../verification/514-cross-object-standardization-rounds.md) | 本仓报告 |
 | 513、316、221、225、226 | [CHNHCM-513 工资对象的业务日期与历史原件续查](../../verification/513-payroll-date-history-assessment.md) | 2026-12-03 定稿 | 26 类逐项核查，既有 16 项实库及 25 项浏览器回归通过，专项复现六项待处理问题。优先处理五月页面可确认四月工资。 [后续记录](../../verification/223-annual-bonus.md) | 本仓报告 |
@@ -617,6 +626,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 319、005、003 | [CHNHCM-319 六分支启动派工与治理实施复核](../../verification/319-branch-dispatch.md) | 2026-12-09 定稿 | 已发布五张产品工单并在 #103 落实 D 的责任。治理实施后三轮独评发现普通问题一项，M09 下发与 M10 采用的工单措辞已修正并复核，连续三轮无重大。各产品单分别收集实收与交付。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 五项正式采纳与 F 手工验收交接](../../verification/514-catalog-adoption.md) | 2026-12-04 定稿 | 五项按原编号关闭。F 上 32 个专项浏览器用例各实跑两次通过，两个原址与原有数据已复查。台账余 8 项待统一、2 项待判定目录归属。 | 本仓报告 |
 | 214、215、216、507 | [CHNHCM-214 员工薪酬页签与基本月薪实施验证](../../verification/214-assignment-base-pay-implementation.md) | 2026-11-28 定稿 | 员工详情同级薪酬页签按实际任期办理。实库、三个视口、两角色正常菜单及 4380 重启比对通过。 | 本仓报告 |
 | 210、211、212、213、017 | [CHNHCM-210 默认端口薪酬配置实页维护与留数验收](../../verification/210-compensation-default-port.md) | 2026-11-28 定稿 | 管理员从网页完成 12 次保存。重启整套服务后，三份计划的 12 个按日页面结果、八份薪酬原修订和八份原回执均与重启前一致。4380 保留运行供试用。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告 |

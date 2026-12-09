@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大陆工资核对 · 设计原型</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { font: 16px/1.55 "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: #20303d; background: #f3f6f8; }
+    body { margin: 0; }
+    header { color: white; background: #193b50; padding: .85rem max(1.25rem, calc((100vw - 75rem) / 2)); }
+    header strong { font-size: 1.1rem; }
+    header span { margin-inline-start: 1rem; }
+    main { max-width: 77.5rem; margin: 1.4rem auto 3rem; padding: 0 1.25rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .35rem 1.3rem; border-bottom: 1px solid #becbd3; margin-bottom: 1rem; }
+    a { color: #145576; }
+    nav a { padding: .65rem .2rem; text-decoration: none; border-bottom: 3px solid transparent; }
+    nav a[aria-current="page"] { color: #074c67; border-color: #10768a; font-weight: 700; }
+    :focus-visible { outline: 3px solid #1076a0; outline-offset: 3px; }
+    article { background: white; border: 1px solid #cbd6dd; border-radius: .4rem; padding: clamp(1rem, 3vw, 2.2rem); }
+    h1 { margin: 0; font-size: clamp(1.45rem, 3vw, 2rem); }
+    h2 { margin: 1.2rem 0 .45rem; font-size: 1.15rem; }
+    p { margin: .6rem 0; }
+    .context { color: #425765; }
+    fieldset { border: 0; margin: 1.3rem 0; padding: 0; }
+    legend { font-weight: 700; margin-bottom: .45rem; }
+    label { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .8rem .25rem .25rem; cursor: pointer; }
+    input { accent-color: #176a79; }
+    .outcome { background: #eaf4f4; border-left: 4px solid #19717a; padding: .8rem 1rem; }
+    .outcome b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: .8rem; overflow-wrap: anywhere; }
+    th, td { text-align: left; padding: .5rem .65rem; border-bottom: 1px solid #dbe2e6; vertical-align: top; }
+    th { background: #f3f6f8; }
+    th:first-child { width: 31%; }
+    details { border-top: 1px solid #dbe2e6; padding: .75rem 0 .25rem; }
+    summary { color: #145576; cursor: pointer; }
+    footer { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 1rem; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+<header><strong>工资核对</strong><span>中国大陆 · 合成样例原型</span></header>
+<main>
+  <nav aria-label="核对场景">
+    <a href="#bonus">工资和全年一次性奖金</a>
+    <a href="#contribution">参缴基数更正</a>
+    <a href="#deduction">扣款不足与结转</a>
+  </nav>
+  <article id="bonus">
+    <h1 tabindex="-1">核对一月工资与奖金税额</h1>
+    <p class="context">税务经办人 · 2026-01-31 支付 · 同一居民、同一扣缴义务人 · 金额单位为元</p>
+    <p>本期工资 30,000，符合条件的全年一次性奖金 36,000。本年首次支付，累计减除费用 5,000，其余扣除和已预扣均为零。选择计税情形查看两份候选。</p>
+    <fieldset><legend>计税情形</legend>
+      <label><input type="radio" name="tax" value="separate" checked> 奖金单独计税</label>
+      <label><input type="radio" name="tax" value="combined"> 奖金并入综合所得</label>
+    </fieldset>
+    <section data-variant="separate">
+      <p class="outcome">本期实发 <b>64,170.00</b>　税款合计 1,830.00</p>
+      <h2>税额来源</h2><table><thead><tr><th>所得</th><th>本次采用</th></tr></thead><tbody>
+        <tr><td>工资预扣</td><td>25,000 × 3% ＝ 750.00</td></tr>
+        <tr><td>全年一次性奖金</td><td>36,000 ÷ 12 ＝ 3,000，用商数选档。36,000 × 3% ＝ 1,080.00</td></tr>
+        <tr><td>年度次数</td><td>此前为零。候选显示拟使用一次，查看候选不会记入已用次数。</td></tr>
+      </tbody></table>
+    </section>
+    <section data-variant="combined" hidden>
+      <p class="outcome">本期实发 <b>62,420.00</b>　税款合计 3,580.00</p>
+      <h2>税额来源</h2><table><thead><tr><th>所得</th><th>本次采用</th></tr></thead><tbody>
+        <tr><td>工资与奖金</td><td>30,000 ＋ 36,000 − 5,000 ＝ 61,000</td></tr>
+        <tr><td>累计预扣</td><td>61,000 × 10% − 2,520 ＝ 3,580.00，已预扣为零。</td></tr>
+        <tr><td>年度次数</td><td>此次并入处理占用零次单独计税资格。</td></tr>
+      </tbody></table>
+    </section>
+    <details><summary>查看资格及历史依据</summary><p>样例已假定满足全年一次性奖金条件且本年尚未使用。任职调动后须核同一人的原记录。资格缺证应转待补，另有扣缴主体时需核已有使用依据。原型展示预先复算的两个结果。</p></details>
+  </article>
+  <article id="contribution" hidden>
+    <h1 tabindex="-1">核对八月参缴基数更正</h1>
+    <p class="context">参缴经办人 · 所属期 2025-08 · 上海 · 合成单一险种 · 金额单位为元</p>
+    <p>同一参缴账户的工资基数由 8,000 元更正为 8,500 元。本例约定个人 8%、单位 16%，原义务已在工资和费用中采用。</p>
+    <fieldset><legend>查看记录</legend>
+      <label><input type="radio" name="contribution" value="original" checked> 原期采用</label>
+      <label><input type="radio" name="contribution" value="revised"> 更正后差额</label>
+    </fieldset>
+    <section data-variant="original">
+      <p class="outcome">原期个人义务 <b>640.00</b>　单位义务 1,280.00</p>
+      <h2>原采用</h2><p>基数 8,000 × 8% ＝ 640.00，基数 8,000 × 16% ＝ 1,280.00。已封存的工资保留原期实扣。</p>
+    </section>
+    <section data-variant="revised" hidden>
+      <p class="outcome">个人应补 <b>40.00</b>　单位应补 80.00</p>
+      <h2>更正明细</h2><table><thead><tr><th>承担方</th><th>原义务 → 更正义务</th></tr></thead><tbody>
+        <tr><td>个人</td><td>640.00 → 680.00，待核实补收 40.00</td></tr>
+        <tr><td>单位</td><td>1,280.00 → 1,360.00，待补记费用 80.00</td></tr>
+        <tr><td>机构实缴</td><td>本次新增实缴 0.00。后续核对所属期、补缴情形及机构回执。</td></tr>
+      </tbody></table>
+    </section>
+    <details><summary>查看原期与补收依据</summary><p>原登记、参缴地、险种和采用版本定位同一义务。在后期工资补收个人差额时须核原期是否已收，单位差额进入成本。示例费率只用于复算。</p></details>
+  </article>
+  <article id="deduction" hidden>
+    <h1 tabindex="-1">核对普通扣款余额</h1>
+    <p class="context">工资核算员 · 本期及次期 · 已获授权的同一笔普通扣款 · 金额单位为元</p>
+    <p>处理本项前的净额为 3,000，本例企业规则为此项保留 2,600，可用 400；本期约定扣 600。该规则仅用于演示经授权的普通扣款。</p>
+    <fieldset><legend>合同允许的处理方式</legend>
+      <label><input type="radio" name="debt" value="partial" checked> 允许部分扣</label>
+      <label><input type="radio" name="debt" value="whole"> 仅允许整笔扣</label>
+    </fieldset>
+    <section data-variant="partial">
+      <p class="outcome">本期实扣 <b>400.00</b>　结转 200.00</p>
+      <h2>两期账目</h2><p>本期净发 2,600。次期没有新增应扣，可用余额 300，按原欠款回收 200，余额归零。</p>
+    </section>
+    <section data-variant="whole" hidden>
+      <p class="outcome">本期实扣 <b>0.00</b>　结转 600.00</p>
+      <h2>两期账目</h2><p>本期净发 3,000。次期可用余额 300，仍不足整笔 600，按本例同一整笔策略结转 600。</p>
+    </section>
+    <fieldset><legend>与第三方约定的转款口径</legend>
+      <label><input type="radio" name="remittance" value="taken" checked> 按本期实扣额转</label>
+      <label><input type="radio" name="remittance" value="calculated"> 按应扣额转，付款方垫付差额</label>
+    </fieldset>
+    <p data-payment="partial-taken">本期应转 400，次期回收 200 时再转 200。两期合计应转 600。</p>
+    <p data-payment="partial-calculated" hidden>本期应转 600，其中付款方垫付 200。次期回收 200 归还垫付，新增第三方应转 0。</p>
+    <p data-payment="whole-taken" hidden>本期及次期均未实际扣得款项，两期第三方应转均为 0，仍欠 600。</p>
+    <p data-payment="whole-calculated" hidden>本期应转 600，由付款方全额垫付。次期仍未从员工收回，垫付余额 600，新增第三方应转 0。</p>
+    <details><summary>查看扣款与资金去向</summary><p>权益人、承担垫付的付款方、工资实扣和第三方回盘分别保留依据。样例按两种可约定的方式比较，欠款回收还须满足次期授权与适用规则。</p></details>
+  </article>
+  <footer><a href="../../../verification/320-mainland-payroll-gap-assessment.md#cases">对照样例及来源</a><a href="../../../assets/experience/224-payroll/index.html">薪酬全流程图册</a></footer>
+</main>
+<script>
+  const navigation = document.querySelector('nav');
+  const scenarios = [...document.querySelectorAll('article')];
+  function showScenario(moveFocus) {
+    const id = location.hash.slice(1);
+    const selected = scenarios.find(scenario => scenario.id === id) || scenarios[0];
+    for (const scenario of scenarios) scenario.hidden = scenario !== selected;
+    for (const link of navigation.querySelectorAll('a')) {
+      if (link.hash === '#' + selected.id) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    if (moveFocus) selected.querySelector('h1').focus();
+  }
+  function showChoice(choice) {
+    const scenario = choice.closest('article');
+    if (choice.name !== 'remittance') {
+      for (const variant of scenario.querySelectorAll('[data-variant]')) {
+        variant.hidden = variant.dataset.variant !== choice.value;
+      }
+    }
+    if (scenario.id === 'deduction') {
+      const collection = scenario.querySelector('[name="debt"]:checked').value;
+      const remittance = scenario.querySelector('[name="remittance"]:checked').value;
+      for (const payment of scenario.querySelectorAll('[data-payment]')) {
+        payment.hidden = payment.dataset.payment !== collection + '-' + remittance;
+      }
+    }
+  }
+  document.addEventListener('change', event => {
+    if (event.target.matches('input[type=radio]')) showChoice(event.target);
+  });
+  window.addEventListener('pageshow', () => {
+    for (const choice of document.querySelectorAll('input:checked')) showChoice(choice);
+    showScenario(false);
+  });
+  window.addEventListener('hashchange', () => showScenario(true));
+  showScenario(false);
+</script>
+</body>
+</html>

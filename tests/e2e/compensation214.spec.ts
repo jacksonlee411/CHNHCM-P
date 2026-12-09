@@ -302,9 +302,9 @@ test('408 任职原额与新日制度，另一会话换标使已打开的调薪�
   } finally {await other.close();}
 });
 
-test('513 个人月薪原件复制及返回',async({page:opener})=>{
+test('513 个人月薪原件复制及返回',async({page})=>{
  test.setTimeout(180_000);
- const page=await opener.context().newPage();
+ const opener=await page.context().newPage();
  await signIn(opener);const sample=await preparePay(opener);await openPay(opener,sample);const api='compensation/assignments/'+sample.assignment+'/base-pay';
  const make=async (action:string,day:string,amount:string)=>{
   const ctx=(await request(opener,'GET','/api/v1/'+api+'/context?businessAt='+day,undefined,undefined,{'X-Base-Pay-Format':'4'})).body;
@@ -390,21 +390,34 @@ test('513 个人月薪原件复制及返回',async({page:opener})=>{
      awardId:b.awardId, expectedRevision:corrected.revision, expectedVersion:current.body.version, note:'核定误增'});
    expect(withdrawal.award).toMatchObject({awardId:b.awardId, action:'WITHDRAW'});
    withdrawalRevision = withdrawal.award.revision;
-   const detail = page.waitForResponse(r => byJanuaryId(new URL(r.url())), {timeout:30_000});
+   // A missing selected award triggers a separate read of the permitted alternatives.
+   const responses = Promise.all([
+     page.waitForResponse(r => byJanuaryId(new URL(r.url())), {timeout:30_000}),
+     page.waitForResponse(r => {
+       const url = new URL(r.url());
+       return r.request().method() === 'GET' && url.pathname === '/api/v1/'+api+'/selection' && !url.searchParams.has('legacyDay');
+     }, {timeout:30_000}),
+   ]);
    release();
-   const withdrawnDetail = await detail;
+   const [withdrawnDetail, choices] = await responses;
    expect(withdrawnDetail.status()).toBe(404);
    expect(await withdrawnDetail.json()).toMatchObject({code:'M09_UNAVAILABLE'});
+   expect(choices.status()).toBe(200);
+   expect(await choices.json()).toMatchObject({dates:[{awardId:a.awardId, effectiveDate:a.effectiveDate}]});
+   await expect(page).toHaveURL(u => u.searchParams.get('selectedAwardId')===b.awardId && !u.searchParams.has('payDay'));
+   await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
+   await expect(page.getByRole('button',{name:a.effectiveDate,exact:true})).toBeVisible();
+   await expect(page.locator('#pay-more')).toHaveCount(0);
  } finally {
    release();
    await page.unroute(byJanuaryId);
  }
- await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
- await expect(page.locator('#pay-more')).toHaveCount(0);
  await openJanuaryOriginal(url);
  await page.getByRole('button',{name:'返回工资核定',exact:true}).click();
  await expect(page).toHaveURL(u=>u.searchParams.get('selectedAwardId')===b.awardId && !u.searchParams.has('award'));
  await expect(page.getByText('请重新选择工资核定。')).toBeVisible();
+ await expect(page.getByRole('button',{name:a.effectiveDate,exact:true})).toBeVisible();
+ await expect(page.locator('#pay-more')).toHaveCount(0);
  for(const replacement of [false,true]){
    if(replacement)await make('ADJUST',b.effectiveDate,'13500');
    await page.goto(pay.toString());
