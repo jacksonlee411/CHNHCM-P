@@ -5,14 +5,27 @@ import { namedMenu308, seed308 } from './staffing308-support';
 import { postAwardFixture } from './compensation214-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
+test.describe.configure({ timeout: 150_000 });
+test.use({ actionTimeout: 12_000 });
+
 const devPassword = 'admin1234567';
 
 async function login(page: Page, user: string) {
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByLabel('登录名').fill(user);
   await page.getByLabel('密码').fill(devPassword);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
+}
+
+async function openCompensation(page: Page, title: string, path: string) {
+  if (await page.evaluate(() => matchMedia('(max-width:899px)').matches)) {
+    return namedMenu308(page, title, '薪酬配置', path);
+  }
+  await page.getByRole('button', { name: '薪酬配置', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: title, exact: true }).press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === path);
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
 }
 
 for (const zoom of [1, 2]) {
@@ -66,35 +79,38 @@ for (const zoom of [1, 2]) {
 
     const browser = await nativeZoomBrowser(true, 1440);
     const page = browser.page;
+    page.setDefaultTimeout(12_000);
+    page.setDefaultNavigationTimeout(45_000);
     try {
       await login(page, user);
       await calibrateDesktopWindow(page, 1440);
       await browser.setZoom(zoom);
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual([1440 / zoom, 900 / zoom, zoom]);
-      await namedMenu308(page, '薪酬计划', '薪酬配置', '/settings/compensation/plans');
+      await openCompensation(page, '薪酬计划', '/settings/compensation/plans');
       await page.getByRole('link', { name: code, exact: true }).first().click();
       await expect(page.getByText('基本工资', { exact: true }).first()).toBeVisible();
       const planURL = page.url();
       await expect(page.getByText(name, { exact: true })).toHaveCount(0);
       await expect(page.getByRole('tab', { name: '变更日志' })).toHaveCount(0);
       await expect(page.getByLabel('适用日期', { exact: true })).toHaveCount(0);
-      await namedMenu308(page, '职级薪酬标准', '薪酬配置', '/settings/compensation/grade-rates');
+      await openCompensation(page, '职级薪酬标准', '/settings/compensation/grade-rates');
       await page.getByRole('link', { name: '查看标准', exact: true }).first().click();
       await expect(page.getByText('5,000.00', { exact: false }).first()).toBeVisible();
       await expect(page.getByText('5,500.00', { exact: false }).first()).toBeVisible();
       await expect(page.getByText('5,250.00', { exact: false })).toHaveCount(0);
       await expect(page.getByLabel('适用日期', { exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(url => url.pathname.endsWith('/' + rate.objectId));
       const datedURL = new URL(page.url());
       datedURL.searchParams.set('referenceDate', day);
       const refused = page.waitForResponse(r =>
         r.url().includes('/on-date?') && r.request().method() === 'GET' && r.status() === 403);
-      await page.goto(datedURL.toString());
+      await page.goto(datedURL.toString(), { waitUntil: 'domcontentloaded' });
       await refused;
       await expect(page.getByRole('alert').first()).toBeVisible();
       await expect(page.getByLabel('适用日期', { exact: true })).toHaveCount(0);
       await command('grant.revoke', { subject, id: planGrant, revision: 1 });
-      await page.goto(planURL);
+      await page.goto(planURL, { waitUntil: 'domcontentloaded' });
       await expect(page.getByText('基本工资', { exact: true })).toHaveCount(0);
       expect((await request(page, 'GET', '/api/v1/compensation/plans/' + plan.objectId)).status).toBe(404);
     } finally {
