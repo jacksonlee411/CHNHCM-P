@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { calibrateDesktopWindow, native200Test, nativeZoomBrowser } from './native-zoom-support';
 import { personalProfilePaths, staffingPaths, payAndTimePaths } from './catalog-personnel-journeys';
-import { hrCatalogReturns, nestedReturns } from './catalog-return';
+import { hrCatalogReturns, nestedReturns, returnBelowHeader } from './catalog-return';
 
 import { catalog, openCatalog } from './catalog-support';
 import { signIn as login } from './hire-fixture';
@@ -303,6 +303,11 @@ test('原生 200% 四类办理入口后退与失权还焦', async () => {
 test('HR管理范围和子范围返回目录时保留查询、页码及原行', async ({ page }) => {
   await login(page, 'admin');
   await hrCatalogReturns(page);
+});
+
+test('返回时前一行变矮，原行仍能在固定表头下点击', async ({ page }) => {
+  await login(page, 'admin');
+  await returnBelowHeader(page);
 });
 
 test('目录详情直达保留原生焦点，后退读取失败时聚焦错误', async ({ page, context }) => {

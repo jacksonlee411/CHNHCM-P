@@ -160,7 +160,8 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
         }
         const rect = link.getBoundingClientRect();
         const bounds = natural ? null : gridScroll?.getBoundingClientRect();
-        const top = Math.max(0, bounds?.top ?? 0);
+        const header = natural ? null : gridScroll?.querySelector('.MuiDataGrid-topContainer');
+        const top = Math.max(0, bounds?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0);
         const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
         // Measured rows can extend the scroll range after the link receives focus.
         if (container && saved?.rowId === targetId && originalTop != null) {
@@ -170,7 +171,12 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
             return;
           }
         }
-        if (rect.top < top || rect.bottom > bottom) link.scrollIntoView({ block: 'nearest' });
+        if (!natural && gridScroll && rect.top < top) {
+          // Native nearest scrolling considers a link beneath the sticky header visible.
+          api.scroll({ top: Math.floor(gridScroll.scrollTop + rect.top - top) });
+        } else if (rect.top < top || rect.bottom > bottom) {
+          link.scrollIntoView({ block: 'nearest' });
+        }
         return;
       }
       if (row) { stop(); fallback(); return; }
