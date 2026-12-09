@@ -117,8 +117,9 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 	var payload struct {
 		Missing, Conflict, ContextMissing bool
 		Departments                       []struct {
-			Purpose int
-			Fields  []*string
+			Purpose      int
+			Fields       []*string
+			ManagementBU string
 		}
 		BUs []struct {
 			Fields   []*string
@@ -148,16 +149,18 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 			return out, e
 		}
 		s := d.Snapshot{Departments: []d.Timeline{t}}
-		switch item.Purpose {
-		case 1:
-			labels.add(s)
-		case 3:
+		if item.Purpose == 3 || item.Purpose == 4 {
 			facts.add(s)
-		case 4:
-			facts.add(s)
-			labels.add(s)
-		default:
+		} else if item.Purpose != 1 {
 			return out, queryUnavailable()
+		}
+		if item.Purpose == 1 || item.Purpose == 4 {
+			if item.ManagementBU != "" {
+				if err := setCapturedDepartmentManagement(&t, t.Records[0].Date, item.ManagementBU); err != nil {
+					return out, queryUnavailable()
+				}
+			}
+			labels.add(d.Snapshot{Departments: []d.Timeline{t}})
 		}
 	}
 	for _, item := range payload.BUs {

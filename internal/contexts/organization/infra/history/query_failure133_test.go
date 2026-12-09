@@ -28,7 +28,7 @@ func TestQuery133DecodeCancellationIsNotCorruption(t *testing.T) {
 	values := p.Values
 	values.IDs = p.IDs
 	m := selectionMaterial{kind: 3, values: values, parts: [][]byte{data}, dictionaryDigest: make([]byte, 32), shapeDigest: make([]byte, 32)}
-	for _, text := range []string{"2026-11-12", id, "TEST", source, record, relation, source} {
+	for _, text := range []string{"2026-11-12", id, "TEST", source, record, relation, source, enterprise} {
 		m.meta = append(m.meta, pgtype.Text{String: text, Valid: true})
 	}
 	decoder := selectionDecoder{}

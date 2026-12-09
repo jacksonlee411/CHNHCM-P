@@ -23,7 +23,7 @@ func (p ReferencePolicy) Apply(v Data, patch *Patch) (Data, error) {
 			if x == nil {
 				return v, Fault("M02_INVALID_INPUT", key, "管理业务单元必填")
 			}
-			v.BU = *x
+			v.specifyBU(*x)
 		case "parentDepartmentId":
 			v.Parent = ""
 			if x != nil {
@@ -42,6 +42,9 @@ func ValidateBUCoverage(ctx context.Context, s Snapshot, t Timeline) error {
 	t.Records = Kernel.CloneRecords(t.Records)
 	for i := range t.Records {
 		t.Records[i].Data.Parent = ""
+		// This candidate lookup checks the BU reference in isolation. The
+		// actual inherited assignment is resolved with the locked hierarchy.
+		t.Records[i].Data.ManagementMode = ""
 	}
 	// Qualification depends only on BUs used by this proposed timeline. Keep
 	// their complete histories; unrelated candidate BUs cannot affect coverage.

@@ -21,7 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
-      "primary_workstream": "牵头性能与容量，包括基线、复现、瓶颈定位、整改和同条件复验。D 协调正式计时窗口，避开同机 A 的构建、测试和导入。",
+      "primary_workstream": "负责性能与容量专项。仅在 D 确认 A 无任务时启动；A 有在办、等检查或联验的任务时，B 待命。A 接到新任务时，B 安全收尾并让机。其他分支所需的业务实现、验证和交接由 D 派给相应责任方。",
       "document_range": {
         "start": 100,
         "end": 199,
@@ -194,10 +194,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "E（wt-dev-e，实施后独立评审）",
-        "scope": "第 5 节固定分支办理开发及验收原址升级的权限分工，以及原库升级与其他持久库变更、数据卷迁移和正式发布的适用边界。",
+        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
+        "scope": "第 2.1 节 Vivobook 的启动条件、让机和跨分支责任。",
         "result": "accepted",
-        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
+        "evidence": "docs/verification/319-branch-dispatch.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5570,12 +5570,86 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 plan_review，未参与编写或整改",
-        "scope": "截至 494ec459 的阶段提议、六分支分工、公共依赖、存量和现权、组织与任职 BU、薪酬及报告的联合预期。",
+        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
+        "scope": "第 3 至 6 节部门改派、原号衔接、容量待命与部门和任职 BU 的联验。",
         "result": "accepted",
-        "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+        "evidence": "docs/verification/319-branch-dispatch.md"
       },
       "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-320",
+      "title": "中国大陆薪酬与 PeopleSoft 的功能对标",
+      "path": "docs/adr/320-mainland-payroll-peoplesoft-benchmark.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "薪酬领域与集成维护者",
+      "owner": null,
+      "status": "active",
+      "type": "decision",
+      "modules": [
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15"
+      ],
+      "scope": "中国大陆薪酬以 PeopleSoft 为基准，界定取舍、差距及证据范围。各批先对照本机与最新版本的具体设计和命名，以配套规格及独立评审约束实现，普通维护直接办理。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "独立项目评审代理 review320，未参与编写或整改",
+        "scope": "第 6 节各批分支两份规格、最新 HCM 核对、评审与办理边界，以及和 320 前五节、003/014/213 的关系。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-321",
+      "title": "中国大陆薪酬 PeopleSoft 对标实施路线图",
+      "path": "docs/plans/321-mainland-payroll-peoplesoft-roadmap.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统筹与集成",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M03",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "M17",
+        "M20",
+        "X02",
+        "X03",
+        "X05",
+        "X06"
+      ],
+      "scope": "大陆薪酬十批的实物对照、验收和六分支交接。各批承接分支建立业务规则与技术规格，核本机和最新 PeopleSoft，多轮通过后实施。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "独立项目评审代理 review320，未参与编写或整改",
+        "scope": "十批实施路径及六分支交接见原评审。本次覆盖各分支两份规格、最新版本核对、独立评审、事实归属和按实际功能限定材料及办理步骤。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+      },
+      "execution_status": "not_started",
       "superseded_by": [],
       "closure": null,
       "archive": null
@@ -35990,6 +36064,199 @@
         ],
         "limitations": [
           "4380 原址的实际升级、旧工资单及新功能复验由 C 在 #117 留下原号。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-payroll-batch-specifications-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-014",
+          "CHNHCM-015",
+          "CHNHCM-213"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "79fc7b9e6f96668899baf719f561850455381e83",
+        "working_tree": "clean",
+        "change_description": "按补充要求修订 320、321 及规格导航，独立重评双规格、最新对标、分支交付和办理边界。",
+        "environment": "X1 Carbon 固定 D 树、独立项目评审代理、Oracle HCM 官方当前目录及版本化 PeopleBooks。",
+        "scope": "各批各分支业务规格与实施技术规格、两阶段独立评审、本地 9.1 与最新 HCM 原件对照、业务必要性和各域实际付款权限。",
+        "purpose": "review",
+        "conclusion": "各批分支两份规格、最新 PeopleSoft 对照与必要办理要求通过三轮方案评审。重大 2 项、普通 2 项均已修复并独立复核，最后连续两轮无重大。十批新增业务待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮发现机构付款责任归属、存量无关强制校验及两项普通问题",
+            "result": "failed",
+            "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+          },
+          {
+            "check": "首轮四项在修订提交逐项复核关闭",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+          },
+          {
+            "check": "第二轮重查六分支和十批、两种规格、原件层级及直接办理",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+          },
+          {
+            "check": "第三轮以同源工资输入并发及机构款部分实付重查，零重大零普通",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+          },
+          {
+            "check": "受评提交 make docs、登记类型、章节链接、来源与批次覆盖和差异检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-batch-specifications-review.md"
+          }
+        ],
+        "limitations": [
+          "两份实际规格由各批承接分支随派工建立或修订。生产渠道、适用期间和产品用例按未来实际交付验证。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-mainland-payroll-roadmap-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-015",
+          "CHNHCM-223",
+          "CHNHCM-319",
+          "CHNHCM-514"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "54577fb8a256baaec62835ef5ff2d4da4fb04c34",
+        "working_tree": "clean",
+        "change_description": "对十批路线图及 320 补充条款的固定受评提交进行方案评审，交付前另核目录登记和链接。",
+        "environment": "X1 Carbon 的 wt-dev-d。项目独立评审代理逐轮读取固定 Git 提交、项目对象合同、原有 PeopleSoft 实查记录及相应的 PeopleBooks。",
+        "scope": "实物先于设计、首选名及原中英文索引、G01–G20 全批路径、六分支分工和交接，并行条件及每批独立验收。",
+        "purpose": "review",
+        "conclusion": "320 设计前对标及命名规则与 321 十批路线图通过三轮方案评审。重大 1 项、普通 6 项均已修复并独立复核，连续两轮无重大。十批新增业务待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案首轮发现普通扣款的第三方资金后继缺失及三项普通问题",
+            "result": "failed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          },
+          {
+            "check": "首轮四项逐项整改和独立复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          },
+          {
+            "check": "方案第二轮发现三项普通问题，初次结构检查发现三级标题缺编号",
+            "result": "failed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          },
+          {
+            "check": "第二轮三个跨阶段反例和结构复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          },
+          {
+            "check": "第三轮重核全部批次、六分支、采用与差异，零重大零普通",
+            "result": "passed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          },
+          {
+            "check": "受评提交 make docs、十批与二十组覆盖、章节链接及差异检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-mainland-payroll-roadmap-review.md"
+          }
+        ],
+        "limitations": [
+          "本次为决策补充和路线图。十批业务、性能读数、外部渠道及新原址验收分别随实际交付取得。"
+        ],
+        "follow_up": "docs/verification/321-payroll-batch-specifications-review.md"
+      },
+      {
+        "path": "docs/verification/320-mainland-payroll-gap-assessment.md",
+        "related_documents": [
+          "CHNHCM-320",
+          "CHNHCM-220",
+          "CHNHCM-221",
+          "CHNHCM-222",
+          "CHNHCM-223",
+          "CHNHCM-224"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "e21faf353e8957021a88738f15f2f218e49cb4d3",
+        "working_tree": "dirty",
+        "change_description": "依据用户的大陆薪酬对标决定，沿三类来源复核工资与薪酬制度，按大陆办理任务比对现行切片、目标和合同差距。",
+        "environment": "X1 Carbon 的 P 主线、HR91DMO 9.1、固定 CubeBox 离线原型、Oracle PeopleBooks 和大陆发文机关正文。",
+        "scope": "对照薪标及个人核定、周期激励、核算规则、输入、追溯、税费、工资单、支付、过账、预算与相邻接口。",
+        "purpose": "assessment",
+        "conclusion": "9 个组件现场复核并映射 217 项源目录条目。现有定薪、工资归组及封存有分项实证，优先补大陆税费自动计算、整组运行和逐笔履行对账。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "将 CubeBox 008 原目录的 217 个能力 ID、名称、关联观察层级与 20 组项目对照复核。",
+            "result": "passed",
+            "evidence": "docs/reference/320-mainland-payroll-coverage.csv"
+          },
+          {
+            "check": "核对本机职务、规则、登记与工资的历史结果，以及 CubeBox 原型和两种奖金计税方法的适用条件。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          }
+        ],
+        "limitations": [
+          "9.1 的历史工资仅证明该实例的配置和结果。地区参数与客户化实验在报告内限定期间和适用条件。"
+        ]
+      },
+      {
+        "path": "docs/verification/320-mainland-payroll-review.md",
+        "related_documents": [
+          "CHNHCM-320",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "e21faf353e8957021a88738f15f2f218e49cb4d3",
+        "working_tree": "dirty",
+        "change_description": "登记本轮实机读取、来源原件核查、离线原型浏览器验证和独立评审。",
+        "environment": "X1 Carbon 的本地 HRMS 9.1、Edge、离线 CubeBox 固定提交、P 仓和 Chromium。",
+        "scope": "实机取证条件、三个合成场景、两种第三方划转、源码与原型的证据层级以及独立审阅。",
+        "purpose": "review",
+        "conclusion": "三轮方案独评，首发重大 1、普通 8，全部经独立复核关闭，末两轮无重大。九个本机组件为只读观察，三场景原型已复查。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "首轮独立评审指出按应扣额转款时垫付与后续回收缺失。",
+            "result": "failed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "在 1440×900 常规视口及 1280×900 窗口原生 200% 核对固定样例、键盘切换与历史返回。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "独立复核本机九个组件、108 的 96 份原件、008 的 217 条，以及 CubeBox 五组 24 个用例。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          },
+          {
+            "check": "第三轮重审四份冻结候选及二轮整改，末两轮无重大。",
+            "result": "passed",
+            "evidence": "docs/verification/320-mainland-payroll-review.md"
+          }
+        ],
+        "limitations": [
+          "本轮交付对标文档与合成原型，P 仓产品运行状态引用其各自实测记录。"
         ]
       },
       {

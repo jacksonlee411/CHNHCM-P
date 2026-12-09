@@ -25707,6 +25707,10 @@ components:
           - type: string
             format: date
           - type: 'null'
+        managementMode:
+          type: string
+          enum: [designated, inherit]
+          description: 当日有效的管理归属方式。转换前的部门原件仅保留办理时写入的具体管理单元。
         managementBu:
           anyOf:
           - $ref: '#/components/schemas/DepartmentReference'

@@ -217,7 +217,7 @@ func ValidateEvidence(t Timeline, r Record, segments []PathSegment) error {
 		parent := ""
 		for _, node := range seg.Nodes[1:] {
 			ref := node.Edge
-			if node.Kind != "department" || node.DepartmentID == "" || node.Source == "" || node.RecordID == "" || node.Revision == "" || node.Name == "" || visited[node.DepartmentID] || ref.DepartmentID != node.DepartmentID || ref.Source == "" || ref.MemberID == "" || ref.BU != r.Data.BU || ref.Parent != parent || ref.Start > day || (ref.End != "" && ref.End <= day) {
+			if node.Kind != "department" || node.DepartmentID == "" || node.Source == "" || node.RecordID == "" || node.Revision == "" || node.Name == "" || visited[node.DepartmentID] || ref.DepartmentID != node.DepartmentID || ref.Source == "" || ref.MemberID == "" || ref.BU == "" || ref.Parent != parent || ref.Start > day || (ref.End != "" && ref.End <= day) {
 				return bad()
 			}
 			if r.State == "active" && ref.End != "" && (seg.End == "" || ref.End < seg.End) {
@@ -227,7 +227,7 @@ func ValidateEvidence(t Timeline, r Record, segments []PathSegment) error {
 			parent = node.DepartmentID
 		}
 		leaf := seg.Nodes[len(seg.Nodes)-1]
-		if leaf.DepartmentID != t.ID || leaf.Source != t.Source {
+		if leaf.DepartmentID != t.ID || leaf.Source != t.Source || leaf.Edge.BU != r.Data.BU {
 			return bad()
 		}
 		if r.State == "active" && (leaf.RecordID != r.ID || leaf.Revision != r.Revision) {

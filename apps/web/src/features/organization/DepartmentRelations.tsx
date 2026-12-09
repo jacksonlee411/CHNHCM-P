@@ -106,7 +106,9 @@ export function DepartmentPath({ path }: { path?: Models['DepartmentPath'] }) {
 export function DepartmentRelationsView({ record: r, readFields, path }: { record: RecordView | null; readFields: string[]; path: Models['DepartmentPath'] }) {
   if (!r) return null;
   return <ObjectDetailSection title="组织关系">
-    <ObjectDetailField label="管理业务单元">{readFields.includes('managementBuId') ? <Reference value={r.references?.managementBuId} /> : '无读取权限'}</ObjectDetailField>
+    <ObjectDetailField label="管理业务单元">{readFields.includes('managementBuId')
+      ? <>{r.values.managementMode === 'inherit' && '沿用上级 · '}<Reference value={r.references?.managementBuId} /></>
+      : '无读取权限'}</ObjectDetailField>
     <ObjectDetailField label="行政上级">{!readFields.includes('parentDepartmentId') ? '无读取权限' : !r.values.parentDepartmentId ? '企业根部门（无行政上级）' : <Reference value={r.references?.parentDepartmentId} />}</ObjectDetailField>
     <ObjectDetailField label="部门路径"><DepartmentPath path={path} /></ObjectDetailField>
   </ObjectDetailSection>;

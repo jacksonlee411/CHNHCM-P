@@ -37,7 +37,7 @@ func (u *departmentUnit) Persist(ctx context.Context, w app.Write) (org.Departme
 	if !w.Validated() {
 		return org.DepartmentResult{}, errors.New("department write is not authorized and finalized")
 	}
-	if original := u.stableDepartmentRelations; original != nil && (original.ID != w.Before.ID || original.Source != w.Before.Source || w.RelationChanged || d.Plan(*original, w.Candidate.Records).Changed) {
+	if original := u.stableDepartmentRelations; original != nil && (original.ID != w.Before.ID || original.Source != w.Before.Source || w.RelationChanged || d.RequiresRelationClosure(*original, w.Candidate.Records)) {
 		return org.DepartmentResult{}, errors.New("department candidate expanded its locked relation envelope")
 	}
 	if w.Operator.SubjectID != u.guard.Principal().ID || w.After.Enterprise == "" || w.After.SourceNo != w.Before.SourceNo+1 || w.Terminal.ID != w.Terminal.Result.SubmissionID || w.Terminal.Result.SourceVersion == nil || *w.Terminal.Result.SourceVersion != w.After.Source {
@@ -195,6 +195,12 @@ func (u *departmentUnit) Persist(ctx context.Context, w app.Write) (org.Departme
 		return nil
 	}); e != nil {
 		return org.DepartmentResult{}, e
+	}
+	if len(w.Before.Management) != 0 {
+		if err := u.publishDepartmentManagement(ctx, w); err != nil {
+			return org.DepartmentResult{}, err
+		}
+		return w.Terminal.Result, nil
 	}
 	// Only this exact newly published source can reuse the already validated
 	// write facts and locked dependencies for response projection. The policy

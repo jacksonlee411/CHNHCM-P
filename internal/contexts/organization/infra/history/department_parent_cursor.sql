@@ -1,6 +1,8 @@
 -- Only the narrow ordering keys are sorted. The correlated scalar material
 -- subplan runs above that sort and is consumed through a single PG cursor.
-WITH RECURSIVE input AS NOT MATERIALIZED (SELECT $5::jsonb q), windows AS MATERIALIZED (
+WITH RECURSIVE input AS NOT MATERIALIZED (SELECT $5::jsonb q), uses_management_periods AS MATERIALIZED (
+ SELECT EXISTS(SELECT 1 FROM organization.department_management_cutover WHERE instance_id=$1) enabled
+), windows AS MATERIALIZED (
  SELECT (v->>'Start')::date AS start,nullif(v->>'End','')::date AS finish,(v->>'BU')::uuid AS bu
  FROM input,jsonb_array_elements(q->'windows') v
 ), descendants(id) AS (
@@ -26,19 +28,22 @@ WITH RECURSIVE input AS NOT MATERIALIZED (SELECT $5::jsonb q), windows AS MATERI
  AND d.instance_id=$1 AND d.enterprise_id=$2 AND d.department_id::text<>q->>'target'
  AND d.management_bus && ARRAY(SELECT bu FROM windows)
  UNION ALL
- SELECT 1,CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'code',s.q_bu,d.department_id) THEN d.code ELSE '' END,d.department_id
+ SELECT 1,CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'code',management.bu,d.department_id) THEN d.code ELSE '' END,d.department_id
  FROM organization.department d JOIN organization.department_read_segment s
  ON s.instance_id=d.instance_id AND s.object_id=d.department_id AND s.span @> $3::date
  CROSS JOIN input
+ CROSS JOIN LATERAL (SELECT CASE WHEN (SELECT enabled FROM uses_management_periods) THEN
+  organization.department_management_bu_at(d.instance_id,d.department_id,coalesce(s.q_path_date,$3::date),s.q_bu)
+  ELSE s.q_bu END AS bu) management
  WHERE NOT (coalesce(($4::jsonb #>> '{allowed,all}')::boolean,false)
  AND coalesce(($4::jsonb #>> '{fields,code,all}')::boolean,false) AND q->>'search'='')
  AND d.instance_id=$1 AND d.enterprise_id=$2 AND d.department_id::text<>q->>'target'
  AND d.management_bus && ARRAY(SELECT bu FROM windows)
- AND organization.q131_set(($4::jsonb)->'allowed',s.q_bu,d.department_id)
- AND (organization.q131_set(($4::jsonb)->'fields'->'code',s.q_bu,d.department_id) OR organization.q131_set(($4::jsonb)->'fields'->'name',s.q_bu,d.department_id))
+ AND organization.q131_set(($4::jsonb)->'allowed',management.bu,d.department_id)
+ AND (organization.q131_set(($4::jsonb)->'fields'->'code',management.bu,d.department_id) OR organization.q131_set(($4::jsonb)->'fields'->'name',management.bu,d.department_id))
  AND (q->>'search'='' OR q->>'search'=d.department_id::text
- OR strpos(CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'code',s.q_bu,d.department_id) THEN s.q_code_key ELSE '' END
- || ' ' || CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'name',s.q_bu,d.department_id) THEN s.q_name_key ELSE '' END,q->>'search')>0)
+ OR strpos(CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'code',management.bu,d.department_id) THEN s.q_code_key ELSE '' END
+ || ' ' || CASE WHEN organization.q131_set(($4::jsonb)->'fields'->'name',management.bu,d.department_id) THEN s.q_name_key ELSE '' END,q->>'search')>0)
 ), positioned AS (
  SELECT r.* FROM roots r CROSS JOIN input
  WHERE r.kind=0 OR q->>'afterId'='' OR (r.code COLLATE "C",r.id)>((q->>'afterCode') COLLATE "C",nullif(q->>'afterId','')::uuid)
@@ -82,7 +87,10 @@ SELECT r.kind,r.code,coalesce(r.id::text,''),(
   'conflict',r.kind=0 AND EXISTS(SELECT 1 FROM input WHERE q->>'target'<>'' AND NOT EXISTS(SELECT 1 FROM organization.department d
     WHERE d.instance_id=$1 AND d.enterprise_id=$2 AND d.department_id=nullif(q->>'target','')::uuid AND d.head_source_id=nullif(q->>'source','')::uuid)),
   'contextMissing',r.kind=0 AND NOT EXISTS(SELECT 1 FROM organization.business_unit b CROSS JOIN input WHERE b.instance_id=$1 AND b.enterprise_id=$2 AND b.bu_id::text=q->>'bu'),
-  'departments',coalesce((SELECT jsonb_agg(jsonb_build_object('purpose',purpose,'fields',ARRAY[object_id::text,code,first_record_id::text,
+  'departments',coalesce((SELECT jsonb_agg(jsonb_build_object('purpose',purpose,
+   'managementBU',CASE WHEN (SELECT enabled FROM uses_management_periods) AND purpose IN (1,4) THEN
+     organization.department_management_bu_at($1::uuid,object_id,coalesce(q_path_date,$3::date),q_bu) END,
+   'fields',ARRAY[object_id::text,code,first_record_id::text,
    head_source_id::text,relation_head::text,source_id::text,q_record::text,q_revision::text,q_date::text,q_end::text,q_state,q_name,q_bu::text,q_parent::text])) FROM rows),'[]'::jsonb),
   'bus',coalesce((SELECT jsonb_agg(jsonb_build_object('fields',ARRAY[n.id::text,b.code,b.head_source_id::text,b.first_record_id::text,s.source_id::text],
     'ids',s.ids,'material',jsonb_build_object('words',d.words,'binary',ARRAY(SELECT encode(v,'hex') FROM unnest(d.binaries)v),
