@@ -546,8 +546,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117,120]::bigint[]
-          OR ($1 AND versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117]::bigint[])
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117,118,120]::bigint[]
+          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[117,118,120]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
+              AND (NOT 120=ANY(versions) OR 117=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -909,6 +910,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS(SELECT FROM unnest(ARRAY['area_id','area_record_id','area_revision','area_source_version',
             'subarea_id','subarea_record_id','subarea_revision','subarea_source_version']) n WHERE (117=ANY(versions))<>
             EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.hr_service_selection') AND attname=n AND atttypid='uuid'::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_head','hr_service_member','hr_service_revision','hr_service_catalog_adoption','hr_service_not_applied','contract_hr_service']) rel
+            WHERE (118=ANY(versions))<>(to_regclass('staffing.'||rel) IS NOT NULL))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_revision','hr_service_not_applied','hr_service_catalog_adoption','contract_hr_service']) rel
+            WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
+              AND tgname='immutable_fact' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.immutable_fact()')))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['employment','assignment']) rel
+            WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
+              AND tgname='initialize_hr_service_head' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.initialize_hr_service_head()')))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions) AND NOT 109=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND NOT EXISTS (

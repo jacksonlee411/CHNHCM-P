@@ -22,6 +22,7 @@ import { AssignmentPolicyPage, PurposePage, policyPath } from '../features/readi
 import { SecondaryAssignmentPage } from '../features/hire/SecondaryAssignmentPage';
 import { AssignmentPage } from '../features/hire/AssignmentPage';
 import {EmploymentRegister,registerPath} from '../features/hire/EmploymentRegister';
+import {HRServicePage,RelationshipContractPage} from '../features/hire/HRServicePages';
 import {RegisterActionPage} from '../features/hire/RegisterActionPage';
 import { HirePage } from "../features/hire/HirePage";
 import { AddressTypes } from '../features/personnel/AddressTypes';
@@ -329,6 +330,8 @@ export function App() {
             <Route path={person.path} element={<PersonList session={session} />}/>
             <Route path={person.path+"/new"} element={<PersonDetail session={session} creating />}/>
             <Route path={person.path+"/:id/employment"} element={<HirePage session={session}/>}/>
+            <Route path={person.path+"/:id/relationships/:employment/contracts"} element={<RelationshipContractPage session={session}/>}/>
+            <Route path={person.path+"/:id/relationships/:employment/service"} element={<HRServicePage session={session}/>}/>
             <Route path={person.path+"/:id"} element={<SourceRoute allow={["source"]}><JobLogOriginalRoute session={session}><PersonDetail session={session}/></JobLogOriginalRoute></SourceRoute>}/>
             <Route path={staffingPaths.position+'/:id/replenishment'} element={<SourceRoute allow={[]}><PositionReplenishment session={session}/></SourceRoute>}/><Route path={quotaPath} element={<QuotaList/>}/><Route path={quotaPath+'/departments/:id'} element={<SourceRoute allow={['sourceVersion']}><QuotaDepartment session={session}/></SourceRoute>}/><Route path={staffingPaths.position+'/:id/quota'} element={<SourceRoute allow={['sourceVersion']}><QuotaDetail session={session}/></SourceRoute>}/>
             <Route path={hierarchyPath} element={invalidHierarchyLink ? missingPage : <SourceRoute allow={['sourceVersion']}><HierarchyPage session={session}/></SourceRoute>}/>
