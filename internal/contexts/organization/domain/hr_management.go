@@ -5,30 +5,42 @@ import (
 	"slices"
 	"time"
 
-	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
+
+type HRManagementRow struct {
+	f.Period
+	LastDay  string
+	RecordID string
+	Revision string
+	Name     string
+	Active   bool
+}
+
+type HRManagementChange struct {
+	Action, RecordID, Revision, Name, Day string
+}
 
 func HRManagementConflict() error {
 	return f.Fail(409, "HR_CATALOG_CONFLICT", "目录记录已变化，请刷新后重新办理")
 }
 func HRManagementInvalid(message string) error { return f.Fail(422, "HR_CATALOG_INVALID", message) }
 
-func HRManagementAt(rows []org.HRManagementRow, day string) (org.HRManagementRow, bool) {
+func HRManagementAt(rows []HRManagementRow, day string) (HRManagementRow, bool) {
 	for _, row := range rows {
 		if row.Includes(day) {
 			return row, true
 		}
 	}
-	return org.HRManagementRow{}, false
+	return HRManagementRow{}, false
 }
 
 // ChangeHRManagement returns an independent next timeline and the exact changed
 // revision. On deletion the latter identifies the row in the previous publication.
-func ChangeHRManagement(old []org.HRManagementRow, cmd org.HRManagementCommand) ([]org.HRManagementRow, org.HRManagementRow, error) {
-	var changed org.HRManagementRow
+func ChangeHRManagement(old []HRManagementRow, cmd HRManagementChange) ([]HRManagementRow, HRManagementRow, error) {
+	var changed HRManagementRow
 	rows := slices.Clone(old)
-	i := slices.IndexFunc(rows, func(r org.HRManagementRow) bool { return r.RecordID == cmd.RecordID })
+	i := slices.IndexFunc(rows, func(r HRManagementRow) bool { return r.RecordID == cmd.RecordID })
 	day := cmd.Day
 	if cmd.Action != "delete" && !f.ValidDate(day) {
 		return nil, changed, HRManagementInvalid("请填写有效的生效日期")
@@ -64,7 +76,7 @@ func ChangeHRManagement(old []org.HRManagementRow, cmd org.HRManagementCommand) 
 		if err != nil {
 			return nil, changed, err
 		}
-		changed = org.HRManagementRow{Period: f.Period{From: day}, RecordID: f.NewID(), Revision: f.NewID(), Name: normalized, Active: active}
+		changed = HRManagementRow{Period: f.Period{From: day}, RecordID: f.NewID(), Revision: f.NewID(), Name: normalized, Active: active}
 		rows = append(rows, changed)
 	case "correct", "delete":
 		if i < 0 || cmd.Revision != rows[i].Revision {
@@ -92,7 +104,7 @@ func ChangeHRManagement(old []org.HRManagementRow, cmd org.HRManagementCommand) 
 	default:
 		return nil, changed, HRManagementInvalid("不支持该目录动作")
 	}
-	slices.SortFunc(rows, func(a, b org.HRManagementRow) int { return cmp.Compare(a.From, b.From) })
+	slices.SortFunc(rows, func(a, b HRManagementRow) int { return cmp.Compare(a.From, b.From) })
 	for i := range rows {
 		rows[i].Until = ""
 		rows[i].LastDay = ""
@@ -109,7 +121,7 @@ func ChangeHRManagement(old []org.HRManagementRow, cmd org.HRManagementCommand) 
 	return rows, changed, nil
 }
 
-func HRManagementLost(old, next []org.HRManagementRow) []f.Period {
+func HRManagementLost(old, next []HRManagementRow) []f.Period {
 	var boundaries []string
 	for _, r := range next {
 		boundaries = append(boundaries, r.From)

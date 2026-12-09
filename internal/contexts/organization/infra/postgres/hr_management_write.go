@@ -66,7 +66,7 @@ func (s *Store) HRManagementSave(ctx context.Context, c f.Credentials, child boo
 		if e != nil {
 			return e
 		}
-		next, changed, e := d.ChangeHRManagement(old, in)
+		next, changed, e := d.ChangeHRManagement(old, d.HRManagementChange{Action: in.Action, RecordID: in.RecordID, Revision: in.Revision, Day: in.Day, Name: in.Name})
 		if e != nil {
 			return e
 		}
@@ -99,7 +99,7 @@ func (s *Store) HRManagementSave(ctx context.Context, c f.Credentials, child boo
 	})
 	return
 }
-func (s *Store) catalogWriteBase(ctx context.Context, u *unit, child bool, in org.HRManagementCommand) (item org.HRManagementItem, rows []org.HRManagementRow, err error) {
+func (s *Store) catalogWriteBase(ctx context.Context, u *unit, child bool, in org.HRManagementCommand) (item org.HRManagementItem, rows []d.HRManagementRow, err error) {
 	if in.Action == "create" {
 		if in.ID != "" || in.Expected != "" || child != (in.ParentID != "") || child && !f.ValidID(in.ParentID) {
 			return item, nil, d.HRManagementInvalid("请核对新建范围及其所属上层")
@@ -153,7 +153,7 @@ func (s *Store) catalogWriteBase(ctx context.Context, u *unit, child bool, in or
 	rows, err = catalogRows(ctx, u.tx, s.Instance, item)
 	return
 }
-func (s *Store) checkCatalogUses(ctx context.Context, u *unit, item org.HRManagementItem, old, next []org.HRManagementRow) error {
+func (s *Store) checkCatalogUses(ctx context.Context, u *unit, item org.HRManagementItem, old, next []d.HRManagementRow) error {
 	target := org.HRManagementTarget{AreaID: item.ID}
 	if item.ParentID != "" {
 		target = org.HRManagementTarget{AreaID: item.ParentID, SubareaID: item.ID}

@@ -4,17 +4,16 @@ import (
 	"slices"
 	"testing"
 
-	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 func TestHRManagementTimelineAndOriginals(t *testing.T) {
-	create := org.HRManagementCommand{Action: "create", Name: "华东", Day: "1900-01-01"}
+	create := HRManagementChange{Action: "create", Name: "华东", Day: "1900-01-01"}
 	old, first, e := ChangeHRManagement(nil, create)
 	if e != nil {
 		t.Fatal(e)
 	}
-	closed, stop, e := ChangeHRManagement(old, org.HRManagementCommand{Action: "deactivate", Day: "2027-03-01"})
+	closed, stop, e := ChangeHRManagement(old, HRManagementChange{Action: "deactivate", Day: "2027-03-01"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -25,11 +24,11 @@ func TestHRManagementTimelineAndOriginals(t *testing.T) {
 	if got := HRManagementLost(old, closed); !slices.Equal(got, want) {
 		t.Fatalf("失效期间 %v", got)
 	}
-	restored, deleted, e := ChangeHRManagement(closed, org.HRManagementCommand{Action: "delete", RecordID: stop.RecordID, Revision: stop.Revision})
+	restored, deleted, e := ChangeHRManagement(closed, HRManagementChange{Action: "delete", RecordID: stop.RecordID, Revision: stop.Revision})
 	if e != nil || !slices.Equal(restored, old) || deleted.Revision != stop.Revision {
 		t.Fatalf("删除误停 %v %v", restored, e)
 	}
-	corrected, revision, e := ChangeHRManagement(restored, org.HRManagementCommand{Action: "correct", RecordID: first.RecordID, Revision: first.Revision, Name: "华东服务", Day: "1900-01-02"})
+	corrected, revision, e := ChangeHRManagement(restored, HRManagementChange{Action: "correct", RecordID: first.RecordID, Revision: first.Revision, Name: "华东服务", Day: "1900-01-02"})
 	if e != nil || revision.RecordID != first.RecordID || revision.Revision == first.Revision || old[0].Name != "华东" {
 		t.Fatalf("更正未保存原修订 %v", e)
 	}
@@ -37,10 +36,10 @@ func TestHRManagementTimelineAndOriginals(t *testing.T) {
 	if got := HRManagementLost(old, corrected); !slices.Equal(got, want) {
 		t.Fatalf("更正失去的期间 %v", got)
 	}
-	if _, _, e = ChangeHRManagement(corrected, org.HRManagementCommand{Action: "delete", RecordID: first.RecordID, Revision: first.Revision}); e == nil {
+	if _, _, e = ChangeHRManagement(corrected, HRManagementChange{Action: "delete", RecordID: first.RecordID, Revision: first.Revision}); e == nil {
 		t.Fatal("旧修订不能删除新的记录")
 	}
-	if _, _, e = ChangeHRManagement(closed, org.HRManagementCommand{Action: "reactivate", Day: "2027-03-01"}); e == nil {
+	if _, _, e = ChangeHRManagement(closed, HRManagementChange{Action: "reactivate", Day: "2027-03-01"}); e == nil {
 		t.Fatal("不应有两个同日记录")
 	}
 }

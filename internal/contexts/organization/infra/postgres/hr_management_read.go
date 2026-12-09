@@ -108,14 +108,14 @@ func catalogIdentity(ctx context.Context, tx pgx.Tx, instance, id, version strin
 	}
 	return item, err
 }
-func catalogRows(ctx context.Context, tx pgx.Tx, instance string, item org.HRManagementItem) ([]org.HRManagementRow, error) {
+func catalogRows(ctx context.Context, tx pgx.Tx, instance string, item org.HRManagementItem) ([]d.HRManagementRow, error) {
 	rows, err := tx.Query(ctx, `SELECT m.record_id,m.revision,lower(m.period)::text,coalesce(upper(m.period)::text,''),coalesce((upper(m.period)-1)::text,''),r.name,r.active
 	FROM organization.hr_management_member m JOIN organization.hr_management_revision r USING(instance_id,item_id,record_id,revision)
 	WHERE m.instance_id=$1 AND m.item_id=$2 AND m.version=$3 ORDER BY lower(m.period)`, instance, item.ID, item.Version)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v org.HRManagementRow, e error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v d.HRManagementRow, e error) {
 		e = r.Scan(&v.RecordID, &v.Revision, &v.From, &v.Until, &v.LastDay, &v.Name, &v.Active)
 		return
 	})
@@ -131,11 +131,15 @@ func (s *Store) HRManagementDetail(ctx context.Context, c f.Credentials, id, ver
 		if e != nil {
 			return e
 		}
-		out.Rows, e = catalogRows(ctx, u.tx, s.Instance, out.HRManagementItem)
+		rowsNow, e := catalogRows(ctx, u.tx, s.Instance, out.HRManagementItem)
 		if e != nil {
 			return e
 		}
-		if row, ok := d.HRManagementAt(out.Rows, day); ok {
+		out.Rows = make([]org.HRManagementRow, len(rowsNow))
+		for i, row := range rowsNow {
+			out.Rows[i] = org.HRManagementRow(row)
+		}
+		if row, ok := d.HRManagementAt(rowsNow, day); ok {
 			out.SelectedRecordID = row.RecordID
 			out.Name = row.Name
 			out.Active = row.Active
@@ -221,7 +225,7 @@ func (s *Store) LockHRManagementAreas(ctx context.Context, ids []string) error {
 	}
 	return nil
 }
-func hrOriginal(item org.HRManagementItem, row org.HRManagementRow) org.HRManagementOriginal {
+func hrOriginal(item org.HRManagementItem, row d.HRManagementRow) org.HRManagementOriginal {
 	return org.HRManagementOriginal{ID: item.ID, SourceVersion: item.Version, RecordID: row.RecordID, Revision: row.Revision}
 }
 
@@ -248,7 +252,7 @@ func (s *Store) HRManagementCoverage(ctx context.Context, t org.HRManagementTarg
 		return nil, err
 	}
 	var child org.HRManagementItem
-	var cr []org.HRManagementRow
+	var cr []d.HRManagementRow
 	if t.SubareaID != "" {
 		child, err = catalogIdentity(ctx, tx, s.Instance, t.SubareaID, "")
 		if err != nil {
