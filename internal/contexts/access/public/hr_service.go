@@ -152,7 +152,7 @@ type HRServiceObject struct {
 func (o HRServiceObject) Valid(instance string) bool {
 	return foundation.ValidID(instance) && o.InstanceID == instance && foundation.ValidID(o.EnterpriseID) &&
 		foundation.ValidID(o.EmploymentID) && (o.AssignmentID == "" || foundation.ValidID(o.AssignmentID)) &&
-		foundation.ValidID(o.PersonID) && foundation.ValidID(o.EmployerID) && foundation.ValidID(o.Revision)
+		foundation.ValidID(o.PersonID) && (o.EmployerID == "" || foundation.ValidID(o.EmployerID)) && foundation.ValidID(o.Revision)
 }
 
 // A registered point comes from the dated original. Unregistered is explicit:

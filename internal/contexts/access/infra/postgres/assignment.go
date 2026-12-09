@@ -149,6 +149,11 @@ func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 			return 0, err
 		}
 	}
+	if c.Operation == "issue" && c.HRService != nil {
+		if err := insertHRServiceSelection(ctx, tx, instance, c.ID, "", c.HRService); err != nil {
+			return 0, err
+		}
+	}
 	if c.Operation == "issue" && c.QueryTarget != "" {
 		_, err = tx.Exec(ctx, `INSERT INTO access.query_target(instance_id,grant_id,purpose,person_ids,assignment_id,selected_version)
    VALUES($1,$2,$3,CASE WHEN $3='directory' THEN ARRAY[$4::uuid] END,CASE WHEN $3<>'directory' THEN $4::uuid END,$5)`, instance, c.ID, purpose, c.QueryTarget, c.TargetVersion)

@@ -817,7 +817,7 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.id === p.targetId)) ||
+        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),
         ) ||
@@ -849,17 +849,18 @@ function ManagementDetail({
       return !versionChoice?.options?.includes('assign') || versionChoice.disabled;
     });
     const previous = version(v, 'role', draft.role);
-    if (draft.attribution && previous?.definitionId) {
+    if ((draft.attribution || draft.hrService) && previous?.definitionId) {
+      const scopeKind = draft.hrService ? 'hr_service' : 'payroll_attribution';
       const current = v.versions?.find(row => row.kind === 'role' && row.definitionId === previous.definitionId &&
-        !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === 'payroll_attribution');
+        !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === scopeKind);
       if (current && (draft.configId !== current.configId || draft.role !== current.id || draft.scope !== current.scope || draft.fields !== current.fields)) {
-        setDraft({...draft, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
-        setError('角色配置已更新，请核对起授日及已选工资组');
+        setDraft({...draft, hrService:undefined, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
+        setError(draft.hrService ? '角色配置已更新，请重新选择服务范围' : '角色配置已更新，请核对起授日及已选工资组');
         return;
       }
     }
     if (!unavailable.length) return;
-    const next = { ...draft, attribution:undefined, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
+    const next = { ...draft, hrService:undefined, attribution:undefined, payScope: undefined, queryTarget: undefined, targetVersion: undefined };
     for (const kind of unavailable) delete next[kind];
     setDraft(next);
     setError('所选版本已不可用，请重新选择');

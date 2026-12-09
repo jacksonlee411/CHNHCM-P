@@ -41,6 +41,21 @@ export const captions: Record<string, string> = {
   quantity: '工时数量',
   position: '岗位',
   enterprise: '企业',
+  hrservicecatalog: 'HR 服务目录',
+  hrserviceobject: '服务归属登记与移交',
+  hrservice: 'HR 服务分工',
+  hr_service: '按 HR 服务范围',
+  serviceAssignment: '服务归属指派与移交',
+  serviceRelationship: '服务范围的工作关系',
+  serviceContract: '关系合同资料',
+  serviceCount: '报告汇总',
+  serviceDetail: '报告名单',
+  serviceOriginal: '报告原件',
+  servicePublication: '报告快照发布',
+  serviceExport: '报告导出',
+  serviceDownload: '报告下载',
+  serviceCatalog: 'HR 服务目录资料',
+  serviceResponsibility: '服务归属资料',
   instance: '实例直管',
   code: '编码',
   name: '名称',
@@ -97,7 +112,7 @@ export const pages = (rights: string[] = []) =>
     })[area].some((r) => rights.includes(r)),
   );
 export const isSelectionScope = (kind?: string) =>
-  kind === 'assignment_population' || kind === 'payroll_attribution';
+  kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>
   [...(v.targets ?? []), ...(v.owners ?? [])]
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))

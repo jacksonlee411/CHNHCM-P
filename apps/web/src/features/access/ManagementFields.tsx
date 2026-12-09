@@ -1,4 +1,5 @@
 import { PayrollScopeFields, emptyPayrollScope } from './PayrollScopeFields';
+import { HRServiceScopeFields } from './HRServiceScopeFields';
 import {PayScopeFields,emptyPayScope} from './PayScopeFields';
 import QueryTargetPicker from './QueryTargetPicker';
 import {
@@ -375,7 +376,7 @@ export function ManagementFields({
       const kind = version(v,'scope',role?.scope)?.targetKind;
       const attributed = kind === 'payroll_attribution';
       const population = kind === 'assignment_population';
-      const binding={attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
@@ -414,6 +415,10 @@ export function ManagementFields({
               options={versionOptions(v,'role',right)}
               change={chooseRole}
             />
+        {d.subject && bound?.role && version(v,'scope',bound.scope)?.targetKind === 'hr_service' &&
+          <HRServiceScopeFields key={bound.role} csrf={csrf} selection={bound.hrService}
+            binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
+            change={hrService=>mandate && l ? patch({limit:{...l,hrService}}) : patch({hrService})}/>}
         {bound?.attribution && d.subject && bound?.role && <PayrollScopeFields key={bound.role} csrf={csrf} scope={bound.attribution}
           binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
           change={attribution=>mandate&&l?patch({limit:{...l,attribution}}):patch({attribution})}/>}

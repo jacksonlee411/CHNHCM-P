@@ -30,7 +30,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP VIEW access.bound_permission,access.grant_configuration_period,access.role_binding_period,access.role_period;
  -- Only this fixture reconstructs the pre-00058 database. Remove the new
  -- selection ownership links before removing the historical grant parents.
- DROP TABLE IF EXISTS access.authorization_selection,
+ DROP TABLE IF EXISTS access.hr_service_selection,access.authorization_selection,
     access.salary_selection,
     access.salary_scope_department,
     access.salary_scope_grade,
@@ -41,6 +41,7 @@ func restoreGrantPredecessor(f *fixture) {
  DO $$ DECLARE proc regprocedure;
  BEGIN
    FOR proc IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace='access'::regnamespace AND proname=ANY(ARRAY[
+     'check_hr_service_selection','hr_service_selection_value','original_pre_hr_service_command',
      'freeze_scope_original','salary_scope_department_value','salary_scope_department_store','salary_scope_grade_value',
      'salary_scope_grade_store','salary_scope_plan_value','salary_scope_plan_store','salary_selection_value',
      'salary_selection_store','salary_selection_complete','capture_salary','attribution_group_value',
@@ -80,10 +81,11 @@ func restoreGrantPredecessor(f *fixture) {
  ALTER TABLE access.person_grant DROP CONSTRAINT person_address_type_grant_scope;
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
- INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
+ INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay','hrservicecatalog') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_scope_permission(uuid,text,uuid,text,text[],text[]);
@@ -496,6 +498,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_accepted_revision", `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN accepted_revision TO hidden_revision`, `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN hidden_revision TO accepted_revision`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
 		{"group_settlement_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=114`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(114,true)`},
+		{"service_selection_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=117`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(117,true)`},
+		{"mutable_service_selection", `ALTER TABLE access.hr_service_selection DISABLE TRIGGER immutable_fact`, `ALTER TABLE access.hr_service_selection ENABLE TRIGGER immutable_fact`},
 		{"missing_group_settlement_predecessor", `ALTER FUNCTION access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[]) RENAME TO hidden_predecessor`, `ALTER FUNCTION access.hidden_predecessor(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_group_settlement_permission`},
 		{"missing_publication_date", `ALTER TABLE worktime.publication_date RENAME COLUMN actual_date TO missing_day`, `ALTER TABLE worktime.publication_date RENAME COLUMN missing_day TO actual_date`},
 		{"missing_submitted_name_presence", `ALTER TABLE staffing.job_source RENAME COLUMN submitted_name_en_present TO hidden_presence`, `ALTER TABLE staffing.job_source RENAME COLUMN hidden_presence TO submitted_name_en_present`},

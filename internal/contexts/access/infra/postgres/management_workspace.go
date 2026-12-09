@@ -89,7 +89,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 
 func (m *manager) targetLabel(id string) string {
 	for _, t := range m.targets {
-		if t.ID == id && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" {
+		if t.ID == id && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" && t.Kind != access.HRServiceScopeKind {
 			return strings.TrimSpace(strings.TrimSpace(t.Code) + " " + t.Name)
 		}
 	}
@@ -99,6 +99,9 @@ func (m *manager) targetLabel(id string) string {
 	return "原范围未登记"
 }
 func (m *manager) scopeLabel(s access.Definition) string {
+	if s.TargetKind == access.HRServiceScopeKind {
+		return "按 HR 服务范围"
+	}
 	if s.TargetKind == "payroll_attribution" {
 		return "按计薪归属"
 	}
@@ -135,6 +138,9 @@ func period(from, until *time.Time) string {
 }
 func (m *manager) grantLabel(g access.ManagedGrant) string {
 	label := m.bindingLabel(g.Role, g.Scope, g.Fields)
+	if g.HRService != nil {
+		label += " · " + hrServiceLabel(*g.HRService)
+	}
 	if s := g.Attribution; s != nil {
 		groups := make([]string, 0, len(s.Groups))
 		for _, v := range s.Groups {
@@ -196,7 +202,11 @@ func (m *manager) mandateLabel(l access.ManagementLimit) string {
 	if l.Until != nil {
 		until = l.Until.In(time.FixedZone("北京时间", 8*60*60)).Format("2006-01-02 15:04:05")
 	}
-	return strings.Join(rights, "、") + " · " + m.targetLabel(l.Owner) + " · " + m.bindingLabel(l.Role, l.Scope, l.Fields) + " · 代理期限上限 " + days + " · 职责到期 " + until
+	scope := m.bindingLabel(l.Role, l.Scope, l.Fields)
+	if l.HRService != nil {
+		scope += " · " + hrServiceLabel(*l.HRService)
+	}
+	return strings.Join(rights, "、") + " · " + m.targetLabel(l.Owner) + " · " + scope + " · 代理期限上限 " + days + " · 职责到期 " + until
 }
 
 func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccount, v *access.ManagementView) error {

@@ -11724,7 +11724,7 @@ export interface components {
             definitionId?: string;
             number?: number;
             actions?: string[];
-            /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组。 */
+            /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组，hr_service 逐份选择服务范围及是否含子范围。 */
             targetKind?: string;
             targetId?: string;
             readFields?: string[];
@@ -11744,6 +11744,19 @@ export interface components {
             mayIncludeChildren?: boolean;
             revision?: string;
             measure?: string;
+        };
+        AccessHRServiceUnit: {
+            id: string;
+            sourceVersion: string;
+            recordId: string;
+            revision: string;
+            code: string;
+            name: string;
+        };
+        AccessHRServiceSelection: {
+            area: components["schemas"]["AccessHRServiceUnit"];
+            subarea?: components["schemas"]["AccessHRServiceUnit"];
+            includeSubareas?: boolean;
         };
         AccessPayrollScope: {
             payer: components["schemas"]["AccessScopeValue"];
@@ -11777,7 +11790,7 @@ export interface components {
             /** Format: date-time */
             until?: string;
             /** @enum {string} */
-            dimension: "departments" | "grades" | "plans" | "payers" | "definitions" | "groups" | "selection";
+            dimension: "departments" | "grades" | "plans" | "payers" | "definitions" | "groups" | "selection" | "hr_service_area" | "hr_service_tree" | "hr_service_subarea";
             payrollDraft?: components["schemas"]["AccessPayrollScope"];
             draft?: components["schemas"]["AccessPayScope"];
             page: number;
@@ -11786,6 +11799,7 @@ export interface components {
         AccessScopePage: {
             invalidSelections?: string[];
             selectionIssue?: string;
+            hrServices?: components["schemas"]["AccessHRServiceSelection"][];
             rows: components["schemas"]["AccessScopeValue"][];
             units?: components["schemas"]["AccessTarget"][];
             total: number;
@@ -11796,6 +11810,7 @@ export interface components {
         AccessManagementLimit: {
             configId?: string;
             attribution?: components["schemas"]["AccessPayrollScope"];
+            hrService?: components["schemas"]["AccessHRServiceSelection"];
             payScope?: components["schemas"]["AccessPayScope"];
             owner: string;
             rights: string[];
@@ -11845,6 +11860,7 @@ export interface components {
         };
         AccessManagedGrant: {
             attribution?: components["schemas"]["AccessPayrollScope"];
+            hrService?: components["schemas"]["AccessHRServiceSelection"];
             payScope?: components["schemas"]["AccessPayScope"];
             /** @description 为真表示该规则显式拒绝读取 */
             denied: boolean;
@@ -11956,6 +11972,7 @@ export interface components {
         AccessManagementCommand: {
             configId?: string;
             attribution?: components["schemas"]["AccessPayrollScope"];
+            hrService?: components["schemas"]["AccessHRServiceSelection"];
             payScope?: components["schemas"]["AccessPayScope"];
             queryTarget?: string;
             targetVersion?: string;

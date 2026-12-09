@@ -538,8 +538,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint)
-          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[117]::bigint[]
+          OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
             -- Keep each released job and position stage with the independently delivered F, classification and purpose migrations.
@@ -887,6 +887,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (117=ANY(versions))=(to_regprocedure('access.original_pre_hr_service_command(uuid,uuid)') IS NOT NULL)
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['access.grant_revision','access.management_mandate','access.hr_service_selection']) r
+            WHERE (117=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass(r) AND tgname='hr_service_binding'
+              AND tgfoid=to_regprocedure('access.check_hr_service_selection()') AND tgenabled='O' AND tgdeferrable AND tginitdeferred))
+          AND (117=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.hr_service_selection')
+            AND tgname='immutable_fact' AND tgfoid=to_regprocedure('access.freeze_scope_original()') AND tgenabled='O')
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['area_id','area_record_id','area_revision','area_source_version',
+            'subarea_id','subarea_record_id','subarea_revision','subarea_source_version']) n WHERE (117=ANY(versions))<>
+            EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.hr_service_selection') AND attname=n AND atttypid='uuid'::regtype AND NOT attisdropped))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['access.grant_assignment','access.management_mandate']) rel
             WHERE (80=ANY(versions) AND NOT 109=ANY(versions)) <> EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass(rel) AND attname='attribution' AND atttypid='jsonb'::regtype AND NOT attisdropped))
           AND NOT EXISTS (
