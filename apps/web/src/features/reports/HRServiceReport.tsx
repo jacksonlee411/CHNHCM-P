@@ -235,6 +235,7 @@ function useReportWork() {
 
 function OriginalLookup({
   actor,
+  csrf,
   canSnapshot,
   canResolve,
   canDownload,
@@ -244,6 +245,7 @@ function OriginalLookup({
   open,
 }: {
   actor: string;
+  csrf: string;
   canSnapshot: boolean;
   canResolve: boolean;
   canDownload: boolean;
@@ -267,7 +269,7 @@ function OriginalLookup({
         setRecovered('');
         if (kind === 'exportRequest') {
           void w.act(
-            () => confirmReport(actor, 'export', key, readExportRequest),
+            () => confirmReport(actor, 'export', key, csrf, readExportRequest),
             (result) => {
               acknowledgeReport(actor, 'export', key);
               if (canDownload) open(reportPath + '/exports/' + result.exportId);
@@ -276,7 +278,7 @@ function OriginalLookup({
           );
         } else if (kind === 'request') {
           void w.act(
-            () => confirmReport(actor, 'publish', key, readRequest),
+            () => confirmReport(actor, 'publish', key, csrf, readRequest),
             (r) => {
               acknowledgeReport(actor, 'publish', key);
               open(reportPath + '/snapshots/' + r.snapshotId);
@@ -445,10 +447,14 @@ export function HRServiceReport({ session }: { session: Session }) {
           for (const action of candidates) {
             if (action === 'summary') {
               const result = await queryReport(reportFilter, session.csrf);
-              retain = q.area ? !!result.filterCovered : result.assignments > 0;
+              retain = reportFilter.area
+                ? !!result.filterCovered
+                : result.assignments > 0;
             } else if (action === 'detail') {
               const result = await queryMembers(reportFilter, session.csrf);
-              retain = q.area ? !!result.filterCovered : result.rows.length > 0;
+              retain = reportFilter.area
+                ? !!result.filterCovered
+                : result.rows.length > 0;
             }
             if (retain) break;
           }
@@ -594,7 +600,7 @@ export function HRServiceReport({ session }: { session: Session }) {
   function restorePublication(key: string) {
     clear();
     void w.act(
-      () => confirmReport(actor, 'publish', key, readRequest),
+      () => confirmReport(actor, 'publish', key, session.csrf, readRequest),
       (result) => {
         last.current = { view: 'receipt', request: result.requestId };
         setReceipt(result);
@@ -622,6 +628,7 @@ export function HRServiceReport({ session }: { session: Session }) {
           actor,
           'publish',
           content,
+          session.csrf,
           (key) => publishReport(reportFilter, session.csrf, key),
           readRequest,
         ),
@@ -703,7 +710,16 @@ export function HRServiceReport({ session }: { session: Session }) {
                   select
                   value={q.scope}
                   onChange={(e) =>
-                    edit({ scope: e.target.value as Filter['scope'] })
+                    edit({
+                      scope: e.target.value as Filter['scope'],
+                      area: ['direct', 'subtree', 'child'].includes(
+                        e.target.value,
+                      )
+                        ? q.area
+                        : undefined,
+                      subarea:
+                        e.target.value === 'child' ? q.subarea : undefined,
+                    })
                   }
                 >
                   {Object.entries(scopeNames).map(([k, v]) => (
@@ -801,6 +817,7 @@ export function HRServiceReport({ session }: { session: Session }) {
         ) && (
           <OriginalLookup
             actor={actor}
+            csrf={session.csrf}
             canSnapshot={[entry.daily, entry.bydate].some(
               (r) => r.original || r.export,
             )}
@@ -1001,6 +1018,7 @@ export function SavedHRReport({
           actor,
           'export',
           [id, normalized],
+          session.csrf,
           (key) => exportReport(id, normalized, session.csrf, key),
           readExportRequest,
         ),
@@ -1183,6 +1201,7 @@ export function SavedHRReport({
                             actor,
                             'export',
                             pendingExport,
+                            session.csrf,
                             readExportRequest,
                           ),
                         (result) => {

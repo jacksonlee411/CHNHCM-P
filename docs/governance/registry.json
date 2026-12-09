@@ -5645,7 +5645,7 @@
         "environment": "Vivobook 独立库 PostgreSQL 18.6；E 在 P53 的 4519 原实例复核 510f98ef。",
         "scope": "报告的计数、日期来源、权限和快照原件。",
         "purpose": "acceptance",
-        "conclusion": "Vivobook 实库及 200% 正常菜单通过。4519 两名具名账号在两档缩放下读回三日报告计数及五月快照。",
+        "conclusion": "Vivobook 两档正常菜单及实库通过，包括中断查回、未提交封存、原文件复核和非空升级。4519 两名具名账号在两档缩放下读回三日报告计数及五月快照。",
         "evidence_access": "repository",
         "results": [
           {

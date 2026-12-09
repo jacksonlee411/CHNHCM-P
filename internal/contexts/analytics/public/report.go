@@ -115,7 +115,15 @@ type Export struct {
 	Request  string `json:"requestId"`
 	Purpose  string `json:"purpose"`
 }
+type Confirmation struct {
+	RequestID string `json:"requestId"`
+	Applied   bool   `json:"applied"`
+}
+type ConfirmInput struct {
+	Kind string `json:"kind"`
+}
 type Reports interface {
+	Confirm(context.Context, f.Credentials, string, ConfirmInput) (Confirmation, error)
 	Entry(context.Context, f.Credentials, string) (Entry, error)
 	Query(context.Context, f.Credentials, Filter, bool) (Result, error)
 	Publish(context.Context, f.Credentials, string, Filter) (Receipt, error)

@@ -38,6 +38,17 @@ export const readRequest = (requestId: string) =>
       params: { path: { requestId } },
     })
     .then(unwrap);
+export const confirmRequest = (
+  requestId: string,
+  kind: 'publish' | 'export',
+  csrf: string,
+) =>
+  api
+    .POST('/api/v1/reports/hr-service/requests/{requestId}/confirm', {
+      params: { path: { requestId }, header: { 'X-CSRF-Token': csrf } },
+      body: { kind },
+    })
+    .then(unwrap);
 export const readExportRequest = (requestId: string) =>
   api
     .GET('/api/v1/reports/hr-service/export-requests/{requestId}', {

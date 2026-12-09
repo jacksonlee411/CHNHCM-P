@@ -264,6 +264,47 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	}
 	wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	direct.call("GET", base+"/export-requests/"+expKey, nil, "", 404)
+	confirm := func(user *browser, kind, key string, want bool) {
+		t.Helper()
+		got := user.call("POST", base+"/requests/"+key+"/confirm", M{"kind": kind}, "", 200)
+		if got["requestId"] != key || got["applied"] != want {
+			t.Fatalf("确认%v，预期应用 %v", got, want)
+		}
+	}
+	confirm(wide, "export", expKey, true)
+	confirm(wide, "publish", key, true)
+	never := f.NewID()
+	confirm(wide, "export", never, false)
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "未送达后迟到的导出"}, never, 409)
+	confirm(wide, "export", never, false)
+	confirm(direct, "publish", key, false) // A different actor cannot close the publisher's request.
+	confirm(wide, "publish", key, true)
+	raced := f.NewID()
+	type raceReply struct {
+		op     string
+		status int
+		body   M
+		err    error
+	}
+	race := make(chan raceReply, 2)
+	go func() {
+		status, body, err := wide.response("POST", base+"/snapshots", q, raced)
+		race <- raceReply{"post", status, body, err}
+	}()
+	second := m.login("report-tree", pass)
+	go func() {
+		status, body, err := second.response("POST", base+"/requests/"+raced+"/confirm", M{"kind": "publish"}, "")
+		race <- raceReply{"confirm", status, body, err}
+	}()
+	seen := map[string]raceReply{}
+	for range 2 {
+		v := <-race
+		must(t, v.err)
+		seen[v.op] = v
+	}
+	if seen["confirm"].status != 200 || (seen["confirm"].body["applied"] == true && seen["post"].status != 200) || (seen["confirm"].body["applied"] == false && seen["post"].status != 409) {
+		t.Fatalf("确认和提交的终态不一致：%v", seen)
+	}
 	revoke(wideID, granted[expRole])
 	recovered := wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	replayed := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)
@@ -290,6 +331,9 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		t.Fatal("中断读取产生了部分快照或成功回执")
 	}
 	wide.call("GET", base+"/requests/"+failedKey, nil, "", 404)
+	confirm(wide, "publish", failedKey, false)
+	wide.call("POST", base+"/snapshots", q, failedKey, 409)
+	confirm(wide, "publish", failedKey, false)
 
 	q["person"] = "无匹配合成人员"
 	empty := f.NewID()
@@ -436,16 +480,32 @@ func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, "INSERT INTO organization.hr_management_revision(instance_id,item_id,record_id,revision,effective_on,name,active) VALUES($1,$2,$3,$4,'1900-01-01','报告升级华东',true)", instance, item, record, revision)
 	must(t, err)
+	// Exercise the immutable originals already present on a database running 00122.
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v < "00125" })))
+	actor, report, pubRequest, file, fileRequest, enterprise := f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID()
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report(instance_id,report_id,publisher,reported_on,use_mode,person_filter,bu_filter,area_filter,subarea_filter,scope_filter,metric_version,member_count,scope_count) VALUES ($1,$2,$3,'2028-05-31','bydate','','','','','all','hr-service-terms-and-people-v1',0,1)`, instance, report, actor)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_scope(instance_id,report_id,scope_count,ordinal,enterprise_id,scope_kind,scope_id,include_subareas) VALUES ($1,$2,1,1,$3,'enterprise',$3,false)`, instance, report, enterprise)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_receipt(instance_id,actor,request_id,report_id) VALUES ($1,$2,$3,$4)`, instance, actor, pubRequest, report)
+	must(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_export(instance_id,export_id,actor,request_id,report_id,purpose,format_version,content_digest) VALUES($1,$2,$3,$4,$5,'原号复核','hr-service-csv-v1',decode(repeat('01',32),'hex'))`, instance, file, actor, fileRequest, report)
+	must(t, err)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	}
+	var recorded int
+	must(t, pool.QueryRow(ctx, `SELECT count(*) FROM analytics.hr_report_request_outcome WHERE instance_id=$1 AND actor=$2 AND applied AND ((request_kind='publish' AND request_id=$3) OR (request_kind='export' AND request_id=$4))`, instance, actor, pubRequest, fileRequest).Scan(&recorded))
+	if recorded != 2 {
+		t.Fatal("原发布与导出请求未逐笔接续")
 	}
 	var rows, receipts int
 	var name, day string
 	var active bool
 	must(t, pool.QueryRow(ctx, "SELECT name,effective_on::text,active FROM organization.hr_management_revision WHERE instance_id=$1 AND item_id=$2 AND record_id=$3 AND revision=$4", instance, item, record, revision).Scan(&name, &day, &active))
 	must(t, pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM analytics.hr_report),(SELECT count(*) FROM analytics.hr_report_receipt)").Scan(&rows, &receipts))
-	if name != "报告升级华东" || day != "1900-01-01" || !active || rows != 0 || receipts != 0 {
+	if name != "报告升级华东" || day != "1900-01-01" || !active || rows != 1 || receipts != 1 {
 		t.Fatal("升级未保留旧范围原件或误发报告")
 	}
-	t.Logf("00122 及重跑后旧目录 %s 修订 %s 仍为 %s，报告与回执 %d/%d", item, revision, name, rows, receipts)
+	t.Logf("00125 及重跑后旧目录 %s 修订 %s 仍为 %s，报告与回执 %d/%d", item, revision, name, rows, receipts)
 }

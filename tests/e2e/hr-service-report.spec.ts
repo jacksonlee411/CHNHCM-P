@@ -238,6 +238,7 @@ async function prepare(admin: Page, steward: Page) {
     password: 'admin1234567',
   });
   const granted: Record<string, string> = {};
+  let directSummaryRole: string | undefined;
   for (const [label, field, write, actions] of [
     [
       '按日汇总',
@@ -265,7 +266,7 @@ async function prepare(admin: Page, steward: Page) {
     baseRevision,
     childRevision,
     addDirectSummary: async () => {
-      const id = await role(
+      directSummaryRole ??= await role(
         '本级汇总补授',
         'hr_service',
         instanceId,
@@ -273,7 +274,7 @@ async function prepare(admin: Page, steward: Page) {
         false,
         ['hrservice.report.summary'],
       );
-      granted['本级汇总'] = await grant(who, id, { area: east });
+      granted['本级汇总'] = await grant(who, directSummaryRole, { area: east });
     },
     addDirectDetail: async () => {
       const id = await role(
@@ -432,7 +433,26 @@ for (const factor of [1, 2]) {
             page.getByText('0 份任职，0 人', { exact: true }),
           ).toBeVisible();
           await data.addDirectSummary();
+          await select(page, '服务归属', '全部获权范围');
+          await page.getByLabel('人员编号或姓名').fill(data.sample.name);
+          await query.press('Enter');
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          await foreground(elsewhere, page);
+          await data.revoke('本级汇总');
+          await foreground(page, elsewhere);
+          await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
+            data.sample.name,
+          );
+          await expect(page.getByLabel('上层范围名称或原号')).toHaveCount(0);
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          await data.addDirectSummary();
           await select(page, '服务归属', '仅上层本级');
+          await page.getByLabel('上层范围名称或原号').fill(data.east.name);
+          await page.getByLabel('人员编号或姓名').fill(noMatch);
           await query.press('Enter');
           await expect(
             page.getByText('0 份任职，0 人', { exact: true }),
@@ -670,6 +690,35 @@ for (const factor of [1, 2]) {
           const exported: { exportId: string; requestId: string }[] = [];
           const exportPath =
             '/api/v1' + new URL(snapshotURL).pathname + '/exports';
+          // The command never reaches Go and the first confirmation is also unavailable.
+          await page.route(
+            '**' + exportPath,
+            (route) => route.abort('failed'),
+            { times: 1 },
+          );
+          await page.route(
+            '**/hr-service/export-requests/*',
+            (route) => route.abort('failed'),
+            { times: 1 },
+          );
+          await page.getByLabel('导出用途').fill('未送达后清空的用途');
+          await page
+            .getByRole('button', { name: '生成导出文件' })
+            .press('Enter');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '暂时无法确认保存结果' }),
+          ).toBeVisible();
+          await page.reload();
+          await expect(page.getByLabel('导出用途')).toHaveValue('');
+          await page
+            .getByRole('button', { name: '查看上次保存结果' })
+            .press('Enter');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '已确认为未提交' }),
+          ).toBeVisible();
+          await expect(
+            page.getByRole('button', { name: '查看上次保存结果' }),
+          ).toHaveCount(0);
           await page.route(
             '**' + exportPath,
             async (route) => {

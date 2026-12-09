@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ApiError, type Models } from '@chnhcm/api-client';
-import type { Filter } from './hrServiceApi';
+import { confirmRequest, type Filter } from './hrServiceApi';
 
 export function reportActor(session: Models['Principal']) {
   return 'hr-report/' + session.instanceId + '/' + session.subjectId;
@@ -73,14 +73,45 @@ export function acknowledgeReport(
 
 const unknownResult = '暂时无法确认保存结果，请查看上次保存结果。';
 
+async function resolvePending<T extends { requestId: string }>(
+  actor: string,
+  operation: Operation,
+  key: string,
+  csrf: string,
+  lookup: (key: string) => Promise<T>,
+) {
+  try {
+    return await lookup(key);
+  } catch (e) {
+    if (
+      !(e instanceof ApiError) ||
+      e.status !== 404 ||
+      pendingReport(actor, operation)?.key !== key
+    )
+      throw e;
+    const terminal = await confirmRequest(key, operation, csrf);
+    if (terminal.requestId !== key) throw new Error(unknownResult);
+    if (!terminal.applied) {
+      acknowledgeReport(actor, operation, key);
+      throw new ApiError(
+        'REPORT_REQUEST_CLOSED',
+        '上次请求已确认为未提交，可以重新办理。',
+        409,
+      );
+    }
+    return lookup(key);
+  }
+}
+
 export async function confirmReport<T extends { requestId: string }>(
   actor: string,
   operation: Operation,
   key: string,
+  csrf: string,
   lookup: (key: string) => Promise<T>,
 ) {
   return navigator.locks.request(pendingSlot(actor, operation), async () => {
-    const value = await lookup(key);
+    const value = await resolvePending(actor, operation, key, csrf, lookup);
     if (value.requestId !== key) throw new Error(unknownResult);
     return value;
   });
@@ -90,6 +121,7 @@ export async function submitReportRequest<T extends { requestId: string }>(
   actor: string,
   operation: Operation,
   input: string[],
+  csrf: string,
   submit: (key: string) => Promise<T>,
   lookup: (key: string) => Promise<T>,
 ) {
@@ -124,8 +156,10 @@ export async function submitReportRequest<T extends { requestId: string }>(
         throw error;
       }
       try {
-        value = await lookup(key);
-      } catch {
+        value = await resolvePending(actor, operation, key, csrf, lookup);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'REPORT_REQUEST_CLOSED')
+          throw e;
         throw new Error(unknownResult);
       }
     }

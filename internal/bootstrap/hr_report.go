@@ -30,6 +30,9 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+base+"/snapshots", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		return s.Publish(req.Context(), credentials(req), req.Header.Get("Idempotency-Key"), in)
 	}))
+	mux.HandleFunc("POST "+base+"/requests/{requestId}/confirm", ruleBody(func(req *http.Request, in report.ConfirmInput) (any, error) {
+		return s.Confirm(req.Context(), credentials(req), req.PathValue("requestId"), in)
+	}))
 	get := func(path string, read func(*http.Request) (any, error)) {
 		mux.HandleFunc("GET "+base+path, func(w http.ResponseWriter, req *http.Request) {
 			if _, err := queryValues(req); err != nil {

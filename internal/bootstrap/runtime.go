@@ -554,11 +554,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120,122]::bigint[]
-          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[116,117,118,119,120,122]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120,122,125]::bigint[]
+          OR ($1 AND ARRAY(SELECT v FROM unnest(versions) v WHERE v<>ALL(ARRAY[116,117,118,119,120,122,125]::bigint[]) ORDER BY v)=ARRAY(SELECT generate_series(1,114)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
-              AND (NOT 122=ANY(versions) OR (117=ANY(versions) AND 118=ANY(versions))))
+              AND (NOT 122=ANY(versions) OR (117=ANY(versions) AND 118=ANY(versions)))
+              AND (NOT 125=ANY(versions) OR 122=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint), ARRAY(SELECT generate_series(1,114)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -908,6 +909,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
             WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
+          AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
+          AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
+              AND tgname='immutable_original' AND tgfoid=to_regprocedure('analytics.protect_report_original()') AND tgenabled='O')
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_report','hr_report_member','hr_report_receipt','hr_report_export','hr_report_scope']) AS tbl(name)
             WHERE (122=ANY(versions))<>(to_regclass('analytics.'||tbl.name) IS NOT NULL)
                OR (122=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.'||tbl.name)

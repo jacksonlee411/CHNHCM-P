@@ -57,6 +57,58 @@ func unreadableOriginal(err error) error {
 	return err
 }
 
+// The same unique row serializes an original write and a confirmation which
+// arrives first. Repeatable-read transactions retry the resulting serialization
+// conflict. A rejected write rolls back its provisional true value.
+func (u *inquiry) requestOutcome(kind, key string, apply bool) (bool, error) {
+	actor := u.guard.Principal().ID
+	_, err := u.tx.Exec(u.ctx, `INSERT INTO analytics.hr_report_request_outcome
+		(instance_id,actor,request_kind,request_id,applied) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (instance_id,actor,request_kind,request_id) DO NOTHING`, u.instance, actor, kind, key, apply)
+	if err != nil {
+		return false, err
+	}
+	var applied bool
+	err = u.tx.QueryRow(u.ctx, `SELECT applied FROM analytics.hr_report_request_outcome
+		WHERE instance_id=$1 AND actor=$2 AND request_kind=$3 AND request_id=$4`, u.instance, actor, kind, key).Scan(&applied)
+	return applied, err
+}
+
+func (u *inquiry) requireOpenRequest(kind, key string) error {
+	applied, err := u.requestOutcome(kind, key, true)
+	if err != nil {
+		return err
+	}
+	if !applied {
+		return f.Fail(409, "REPORT_REQUEST_CLOSED", "本次请求已确认为未提交，请重新办理")
+	}
+	return nil
+}
+
+func (s *Store) Confirm(ctx context.Context, c f.Credentials, key string, in r.ConfirmInput) (r.Confirmation, error) {
+	if err := validRequest(key); err != nil {
+		return r.Confirmation{}, err
+	}
+	if in.Kind != "publish" && in.Kind != "export" {
+		return r.Confirmation{}, f.Fail(422, "REPORT_REQUEST", "请选择发布或导出请求")
+	}
+	return run(ctx, s, c, true, func(u *inquiry) (r.Confirmation, error) {
+		applied, err := u.requestOutcome(in.Kind, key, false)
+		if err == nil && applied {
+			if in.Kind == "publish" {
+				var h header
+				h, err = u.load(key, true)
+				if err == nil {
+					err = u.checkReceipt(h, publish, original)
+				}
+			} else {
+				_, err = u.exportReceipt(key)
+			}
+		}
+		return r.Confirmation{RequestID: key, Applied: applied}, err
+	})
+}
+
 func null(value string) any {
 	if value == "" {
 		return nil
@@ -68,6 +120,9 @@ func null(value string) any {
 // The foreign key, bounds and unique ordinal then prevent appending to this original.
 func (u *inquiry) publish(key string, q r.Filter) (r.Receipt, error) {
 	if err := dbtx.Lock(u.ctx, "hr-report/"+u.instance+"/"+u.guard.Principal().ID+"/"+key); err != nil {
+		return r.Receipt{}, err
+	}
+	if err := u.requireOpenRequest("publish", key); err != nil {
 		return r.Receipt{}, err
 	}
 	h, err := u.load(key, true)
@@ -304,6 +359,9 @@ func (s *Store) Export(ctx context.Context, c f.Credentials, id, key string, in 
 	return run(ctx, s, c, true, func(u *inquiry) (r.Export, error) {
 		actor := u.guard.Principal().ID
 		if err := dbtx.Lock(u.ctx, "hr-report-export/"+u.instance+"/"+actor+"/"+key); err != nil {
+			return r.Export{}, err
+		}
+		if err := u.requireOpenRequest("export", key); err != nil {
 			return r.Export{}, err
 		}
 		out, err := u.exportReceipt(key)
