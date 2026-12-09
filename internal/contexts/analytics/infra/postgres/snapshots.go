@@ -68,10 +68,29 @@ func (u *inquiry) requestOutcome(kind, key string, apply bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return u.readOutcome(kind, key)
+}
+func (u *inquiry) readOutcome(kind, key string) (bool, error) {
 	var applied bool
-	err = u.tx.QueryRow(u.ctx, `SELECT applied FROM analytics.hr_report_request_outcome
-		WHERE instance_id=$1 AND actor=$2 AND request_kind=$3 AND request_id=$4`, u.instance, actor, kind, key).Scan(&applied)
+	err := u.tx.QueryRow(u.ctx, `SELECT applied FROM analytics.hr_report_request_outcome
+		WHERE instance_id=$1 AND actor=$2 AND request_kind=$3 AND request_id=$4`, u.instance, u.guard.Principal().ID, kind, key).Scan(&applied)
 	return applied, err
+}
+
+func requestPurposes(kind string) (handling, reading string) {
+	if kind == "export" {
+		return export, download
+	}
+	return publish, original
+}
+
+func (u *inquiry) mayReadClosedRequest(kind string) error {
+	handling, reading := requestPurposes(kind)
+	allowed, err := u.entry(handling, "")
+	if err != nil || allowed {
+		return err
+	}
+	return u.require(reading, "")
 }
 
 func (u *inquiry) requireOpenRequest(kind, key string) error {
@@ -80,6 +99,9 @@ func (u *inquiry) requireOpenRequest(kind, key string) error {
 		return err
 	}
 	if !applied {
+		if err := u.mayReadClosedRequest(kind); err != nil {
+			return err
+		}
 		return f.Fail(409, "REPORT_REQUEST_CLOSED", "本次请求已确认为未提交，请重新办理")
 	}
 	return nil
@@ -93,7 +115,17 @@ func (s *Store) Confirm(ctx context.Context, c f.Credentials, key string, in r.C
 		return r.Confirmation{}, f.Fail(422, "REPORT_REQUEST", "请选择发布或导出请求")
 	}
 	return run(ctx, s, c, true, func(u *inquiry) (r.Confirmation, error) {
-		applied, err := u.requestOutcome(in.Kind, key, false)
+		applied, err := u.readOutcome(in.Kind, key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A previously unknown identity would create an immutable row.
+			handle, _ := requestPurposes(in.Kind)
+			if err := u.require(handle, ""); err != nil {
+				return r.Confirmation{}, err
+			}
+			applied, err = u.requestOutcome(in.Kind, key, false)
+		} else if err == nil && !applied {
+			err = u.mayReadClosedRequest(in.Kind)
+		}
 		if err == nil && applied {
 			if in.Kind == "publish" {
 				var h header
@@ -285,6 +317,9 @@ func (s *Store) Original(ctx context.Context, c f.Credentials, id string, withDe
 				return r.Snapshot{}, missing()
 			}
 			rows = rows[idx : idx+1]
+		}
+		for i := range rows {
+			rows[i].ReportDay = h.q.ReportDay
 		}
 		out := app.Summarize(h.q, rows, withDetails)
 		out.Metric = h.metric

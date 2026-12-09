@@ -7813,6 +7813,8 @@ export interface components {
             groups: components["schemas"]["HRReportGroup"][];
         };
         HRReportMember: {
+            /** Format: date */
+            reportDay?: string;
             /** Format: uuid */
             personId: string;
             /** Format: uuid */
@@ -7858,6 +7860,8 @@ export interface components {
             sourceKind: "employment" | "assignment" | "unregistered";
         };
         HRReportMembers: {
+            /** Format: date */
+            reportDay: string;
             /** @description 当前查询用途覆盖输入的具名筛选范围。 */
             filterCovered?: boolean;
             rows: components["schemas"]["HRReportMember"][];

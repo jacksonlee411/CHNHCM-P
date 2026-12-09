@@ -16224,6 +16224,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        reportDay: {type: string, format: date}
         personId: {type: string, format: uuid}
         employmentId: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}
@@ -16253,9 +16254,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        reportDay: {type: string, format: date}
         filterCovered: {type: boolean, description: 当前查询用途覆盖输入的具名筛选范围。}
         rows: {type: array, items: {$ref: '#/components/schemas/HRReportMember'}}
-      required: [rows]
+      required: [rows, reportDay]
     HRReportReceipt:
       type: object
       additionalProperties: false

@@ -265,6 +265,25 @@ async function prepare(admin: Page, steward: Page) {
     primary,
     baseRevision,
     childRevision,
+    keepDatedRoster: async () => {
+      await grant(
+        who,
+        await role(
+          '独立按日',
+          'hr_service',
+          instanceId,
+          'serviceCount',
+          false,
+          ['hrservice.report.bydate'],
+        ),
+        tree,
+      );
+      await command('grant.revoke', {
+        subject: who,
+        id: granted['按日汇总'],
+        revision: 1,
+      });
+    },
     addDirectSummary: async () => {
       directSummaryRole ??= await role(
         '本级汇总补授',
@@ -892,6 +911,26 @@ for (const factor of [1, 2]) {
             page.getByRole('textbox', { name: /^导出请求号/ }),
           ).toHaveValue(exported[1].requestId);
           await other.close();
+        } else {
+          // Roster and original duties retain a snapshot's report date independently of summary.
+          await data.keepDatedRoster();
+          await page.reload();
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toHaveCount(0);
+          await page
+            .getByRole('button', { name: '查看快照名单' })
+            .press('Enter');
+          await expect(
+            page.getByText('报告日期 2028-05-31', { exact: true }),
+          ).toBeVisible();
+          await page.getByRole('link', { name: data.primary }).press('Enter');
+          await expect(
+            page.getByRole('heading', { name: '报告任职原件' }),
+          ).toBeVisible();
+          await expect(
+            page.getByText('报告日期 2028-05-31', { exact: true }),
+          ).toBeVisible();
         }
       } catch (error) {
         if (!page.isClosed()) {

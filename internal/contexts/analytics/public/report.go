@@ -21,6 +21,7 @@ type Filter struct {
 }
 
 type Member struct {
+	ReportDay     string `json:"reportDay,omitempty"`
 	Person        string `json:"personId"`
 	Name          string `json:"personName,omitempty"`
 	Number        string `json:"personNumber,omitempty"`

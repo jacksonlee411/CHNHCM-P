@@ -23,7 +23,7 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST "+base+"/members", ruleBody(func(req *http.Request, in report.Filter) (any, error) {
 		v, err := s.Query(req.Context(), credentials(req), in, true)
-		list := memberList(v.Rows)
+		list := memberList(v.Rows, v.Filter.ReportDay)
 		list.FilterCovered = v.FilterCovered
 		return list, err
 	}))
@@ -54,7 +54,7 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	})
 	get("/snapshots/{id}/members", func(req *http.Request) (any, error) {
 		v, err := s.Original(req.Context(), credentials(req), req.PathValue("id"), true, "")
-		return memberList(v.Rows), err
+		return memberList(v.Rows, v.Filter.ReportDay), err
 	})
 	get("/snapshots/{id}/members/{assignmentId}", func(req *http.Request) (any, error) {
 		v, err := s.Original(req.Context(), credentials(req), req.PathValue("id"), true, req.PathValue("assignmentId"))
@@ -84,13 +84,14 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 }
 
 type reportMemberList struct {
+	ReportDay     string          `json:"reportDay"`
 	Rows          []report.Member `json:"rows"`
 	FilterCovered bool            `json:"filterCovered,omitempty"`
 }
 
-func memberList(rows []report.Member) reportMemberList {
+func memberList(rows []report.Member, day string) reportMemberList {
 	if rows == nil {
 		rows = []report.Member{}
 	}
-	return reportMemberList{Rows: rows}
+	return reportMemberList{Rows: rows, ReportDay: day}
 }

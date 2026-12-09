@@ -236,6 +236,24 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 			t.Fatal("任职来源与实际原件不一致", v)
 		}
 	}
+	rosterID := m.create("report-roster", db.instance, pass)
+	grant(rosterID, role("仅按日起算", a.HRServiceScopeKind, db.instance, "serviceCount", false, "hrservice.report.bydate"), &tree)
+	grant(rosterID, origRole, &tree)
+	grant(rosterID, detailRole, &tree)
+	roster := m.login("report-roster", pass)
+	roster.call("GET", base+"/snapshots/"+rid, nil, "", 403)
+	laterDay := day(41)
+	laterFilter := M{"reportDay": laterDay, "mode": "bydate", "scope": "subtree", "area": "华东", "person": x.person}
+	later := wide.call("POST", base+"/snapshots", laterFilter, f.NewID(), 200)["snapshotId"].(string)
+	for _, sample := range []struct{ id, date string }{{rid, day(10)}, {later, laterDay}} {
+		roster.call("GET", base+"/snapshots/"+sample.id, nil, "", 403)
+		for _, route := range []string{"/members", "/members/" + primary} {
+			got := roster.call("GET", base+"/snapshots/"+sample.id+route, nil, "", 200)
+			if got["reportDay"] != sample.date || got["groups"] != nil || got["filter"] != nil {
+				t.Fatalf("仅名单原件的报告日或可读内容不符: %v", got)
+			}
+		}
+	}
 	expKey := f.NewID()
 	exp := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)["exportId"].(string)
 	if wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)["exportId"] != exp {
@@ -277,7 +295,13 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	confirm(wide, "export", never, false)
 	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "未送达后迟到的导出"}, never, 409)
 	confirm(wide, "export", never, false)
-	confirm(direct, "publish", key, false) // A different actor cannot close the publisher's request.
+	for _, kind := range []string{"publish", "export"} {
+		prior := db.scalar("SELECT count(*) FROM analytics.hr_report_request_outcome")
+		direct.call("POST", base+"/requests/"+key+"/confirm", M{"kind": kind}, "", 403)
+		if db.scalar("SELECT count(*) FROM analytics.hr_report_request_outcome") != prior {
+			t.Fatal("仅汇总账号封存了新号")
+		}
+	}
 	confirm(wide, "publish", key, true)
 	raced := f.NewID()
 	type raceReply struct {
@@ -306,6 +330,10 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		t.Fatalf("确认和提交的终态不一致：%v", seen)
 	}
 	revoke(wideID, granted[expRole])
+	confirm(wide, "export", expKey, true)
+	confirm(wide, "export", never, false)
+	newWithoutDuty := f.NewID()
+	wide.call("POST", base+"/requests/"+newWithoutDuty+"/confirm", M{"kind": "export"}, "", 403)
 	recovered := wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
 	replayed := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)
 	if recovered["exportId"] != exp || replayed["exportId"] != exp || db.scalar("SELECT count(*) FROM analytics.hr_report_export") != 1 {
@@ -444,6 +472,10 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 		t.Fatal("仅撤发布权后按原请求查回或重送未返回同一快照")
 	}
 	wide.call("POST", base+"/snapshots", originalFilter, f.NewID(), 403)
+	revoke(wideID, granted[dlRole])
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "撤权后重送封存原号"}, never, 403)
+	wide.call("POST", base+"/requests/"+never+"/confirm", M{"kind": "export"}, "", 403)
+	wide.call("POST", base+"/requests/"+expKey+"/confirm", M{"kind": "export"}, "", 403)
 	revoke(wideID, treeGrant)
 	grant(wideID, sumRole, &east)
 	wide.call("GET", base+"/snapshots/"+rid, nil, "", 403)

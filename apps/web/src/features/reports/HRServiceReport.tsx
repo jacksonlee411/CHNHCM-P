@@ -850,6 +850,7 @@ export function SavedHRReport({
     location = useLocation(),
     navigate = useNavigate(),
     w = useReportWork();
+  const [memberDay, setMemberDay] = useState('');
   const [saved, setSaved] = useState<Models['HRReportSnapshot']>(),
     [members, setMembers] = useState<Member[]>();
   const [permission, setPermission] = useState<Models['HRReportEntry']>(),
@@ -877,6 +878,7 @@ export function SavedHRReport({
   const [version, setVersion] = useState(0);
   const clean = () => {
     setSaved(undefined);
+    setMemberDay('');
     setMembers(undefined);
     setExported(undefined);
   };
@@ -911,12 +913,15 @@ export function SavedHRReport({
           ? await reportEntry(value.filter.reportDay)
           : entry;
         let rows: Member[] | undefined;
+        let rosterDay: string | undefined;
         if (
           membersOpen.current &&
           [current.daily, current.bydate].some((a) => a.original && a.detail)
         ) {
           try {
-            rows = (await readMembers(id)).rows;
+            const list = await readMembers(id);
+            rows = list.rows;
+            rosterDay = list.reportDay;
           } catch (e) {
             if (!(e instanceof ApiError) || e.status !== 403) {
               issue = e instanceof Error ? e.message : '名单读取失败';
@@ -936,7 +941,15 @@ export function SavedHRReport({
               issue = e instanceof Error ? e.message : '导出回执读取失败';
           }
         }
-        return { entry: current, value, rows, denied, issue, priorExport };
+        return {
+          entry: current,
+          value,
+          rows,
+          rosterDay,
+          denied,
+          issue,
+          priorExport,
+        };
       },
       (result) => {
         setPermission(result.entry);
@@ -945,6 +958,7 @@ export function SavedHRReport({
         setSaved(result.value);
         setExported(result.priorExport);
         setMembers(result.member ? [result.member] : result.rows);
+        setMemberDay(result.member?.reportDay ?? result.rosterDay ?? '');
       },
       clean,
     );
@@ -1140,14 +1154,23 @@ export function SavedHRReport({
                   membersOpen.current = true;
                   void w.act(
                     () => readMembers(id),
-                    (v) => setMembers(v.rows),
-                    () => setMembers(undefined),
+                    (v) => {
+                      setMembers(v.rows);
+                      setMemberDay(v.reportDay);
+                    },
+                    () => {
+                      setMembers(undefined);
+                      setMemberDay('');
+                    },
                   );
                 }}
               >
                 查看快照名单
               </Button>
             </Box>
+          )}
+          {members && memberDay && !saved && (
+            <Typography>报告日期 {memberDay}</Typography>
           )}
           {members && (
             <MemberView
