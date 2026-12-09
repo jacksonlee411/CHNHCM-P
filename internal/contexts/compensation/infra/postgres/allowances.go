@@ -270,7 +270,7 @@ func (s *Store) SaveAllowance(ctx context.Context, cred f.Credentials, id, key s
 		// Only the submitting subject can recover a receipt. A superseded,
 		// expired or withdrawn decision additionally requires salary history.
 		e := u.tx.QueryRow(ctx, `SELECT t.digest,r.source_id::text,r.id::text,
-		    r.withdraw OR coalesce(r.until_date <= $4::date,false) OR EXISTS (
+		    coalesce(r.withdraw,false) OR coalesce(r.until_date <= $4::date,false) OR EXISTS (
 		        SELECT FROM compensation.allowance_revision newer
 		        WHERE newer.instance_id=r.instance_id AND newer.source_id=r.source_id
 		          AND (newer.from_date,newer.ordinal)>(r.from_date,r.ordinal)
