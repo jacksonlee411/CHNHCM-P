@@ -21982,7 +21982,7 @@ components:
             type: string
         targetKind:
           type: string
-          description: assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组。
+          description: assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组，hr_service 逐份选择服务范围及是否含子范围。
         targetId:
           type: string
         readFields:
@@ -22017,6 +22017,25 @@ components:
         mayIncludeChildren: {type: boolean}
         revision: {type: string}
         measure: {type: string}
+    AccessHRServiceUnit:
+      type: object
+      additionalProperties: false
+      required: [id, sourceVersion, recordId, revision, code, name]
+      properties:
+        id: {type: string}
+        sourceVersion: {type: string}
+        recordId: {type: string}
+        revision: {type: string}
+        code: {type: string}
+        name: {type: string}
+    AccessHRServiceSelection:
+      type: object
+      additionalProperties: false
+      required: [area]
+      properties:
+        area: {$ref: '#/components/schemas/AccessHRServiceUnit'}
+        subarea: {$ref: '#/components/schemas/AccessHRServiceUnit'}
+        includeSubareas: {type: boolean}
     AccessPayrollScope:
       type: object
       additionalProperties: false
@@ -22052,7 +22071,7 @@ components:
         unit: {type: string}
         from: {type: string, format: date-time}
         until: {type: string, format: date-time}
-        dimension: {type: string, enum: [departments, grades, plans, payers, definitions, groups, selection]}
+        dimension: {type: string, enum: [departments, grades, plans, payers, definitions, groups, selection, hr_service_area, hr_service_tree, hr_service_subarea]}
         payrollDraft: {$ref: '#/components/schemas/AccessPayrollScope'}
         draft: {$ref: '#/components/schemas/AccessPayScope'}
         page: {type: integer, minimum: 1}
@@ -22064,6 +22083,7 @@ components:
       properties:
         invalidSelections: {type: array, items: {type: string}}
         selectionIssue: {type: string}
+        hrServices: {type: array, items: {$ref: '#/components/schemas/AccessHRServiceSelection'}}
         rows: {type: array, items: {$ref: '#/components/schemas/AccessScopeValue'}}
         units: {type: array, items: {$ref: '#/components/schemas/AccessTarget'}}
         total: {type: integer}
@@ -22076,6 +22096,7 @@ components:
       properties:
         configId: {type: string}
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
+        hrService: {$ref: '#/components/schemas/AccessHRServiceSelection'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         owner:
           type: string
@@ -22176,6 +22197,7 @@ components:
       additionalProperties: false
       properties:
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
+        hrService: {$ref: '#/components/schemas/AccessHRServiceSelection'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         denied: {type: boolean, description: 为真表示该规则显式拒绝读取}
         queryTarget: {type: string}
@@ -22389,6 +22411,7 @@ components:
       properties:
         configId: {type: string}
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
+        hrService: {$ref: '#/components/schemas/AccessHRServiceSelection'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}
         queryTarget: {type: string}
         targetVersion: {type: string}

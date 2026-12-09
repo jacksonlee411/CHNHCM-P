@@ -64,7 +64,7 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 		if e = m.directory(); e != nil {
 			return out, e
 		}
-		r, err := m.issueRole(role, scopeID, fieldsID, "")
+		r, err := m.issueRole("assign", a.Owner, role, scopeID, fieldsID, "")
 		if err != nil {
 			return out, err
 		}

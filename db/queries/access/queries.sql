@@ -16,6 +16,11 @@ SELECT g.grant_id::uuid AS grant_id,g.attribution::jsonb AS attribution,g.scope_
  g.write_fields::text[] AS write_fields,g.purpose::text AS purpose,
  g.valid_from::timestamptz AS valid_from,g.valid_until::timestamptz AS valid_until
 FROM access.read_subject_grants(sqlc.arg(instance_id)::uuid,sqlc.arg(principal_id)::uuid) g
+JOIN access.grant_revision issued ON (issued.instance_id,issued.grant_id,issued.revision)=(sqlc.arg(instance_id)::uuid,g.grant_id,1)
+JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(issued.instance_id,'scope',issued.scope_id)
+WHERE (g.scope_kind='hr_service')=(origin.scope_kind='hr_service')
+ AND ((g.scope_kind NOT IN ('compplan','graderate','grade') AND origin.scope_kind NOT IN ('compplan','graderate','grade'))
+ OR (g.scope_kind=origin.scope_kind AND g.scope_id=origin.scope_id::text))
 ORDER BY g.grant_id,g.action;
 
 -- name: FindSessionSubject :one

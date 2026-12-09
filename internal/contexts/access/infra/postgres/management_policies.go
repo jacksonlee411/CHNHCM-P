@@ -203,7 +203,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if a.State != "active" {
 			return "", managementDenied()
 		}
-		role, err := m.issueRole(g.Role, g.Scope, g.Fields, in.ConfigID)
+		role, err := m.issueRole("assign", a.Owner, g.Role, g.Scope, g.Fields, in.ConfigID)
 		if err != nil {
 			return "", err
 		}
@@ -249,6 +249,16 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		}
 		if !slices.Contains(purposes, g.Purpose) {
 			return "", invalidManagement("请选择职责可用的用途")
+		}
+		g.HRService = in.HRService
+		if g.HRService != nil && (in.ConfigID != r.ID || !m.allowedTerm("assign", m.terms(g, a.Owner))) {
+			return "", managementDenied()
+		}
+		if e = m.checkPaySourceSchedule(r, g.From, g.Until); e != nil {
+			return "", e
+		}
+		if e = m.resolveHRService(r, g.HRService, g.From, g.Until); e != nil {
+			return "", e
 		}
 		g.Attribution = in.Attribution
 		if g.Attribution != nil && (!m.allowedTerm("assign", m.terms(g, a.Owner)) || in.ConfigID != r.ID) {
@@ -303,6 +313,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	}
 	change := access.AssignmentChange{Actor: m.actor, RequestID: in.Request, Operation: op, Subject: a.ID, ID: g.ID, ExpectedRevision: in.Revision, Binding: b}
 	if op == "issue" {
+		change.HRService = g.HRService
 		change.Attribution = g.Attribution
 		change.PayScope = g.PayScope
 		change.QueryTarget = g.BoundTarget
@@ -324,13 +335,22 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", invalidManagement("请填写管理职责")
 		}
 		l := *in.Limit
-		role, err := m.issueRole(l.Role, l.Scope, l.Fields, l.ConfigID)
+		role, err := m.issueRole("delegate", a.Owner, l.Role, l.Scope, l.Fields, l.ConfigID)
 		if err != nil {
 			return "", err
 		}
 		l.Role, l.Scope, l.Fields = role.ID, role.Scope, role.Fields
 		if len(l.Rights) == 0 || !domain.ContainsAll(app.ManagementRights, l.Rights) || l.MaxProxyDays < 0 || l.MaxProxyDays > 3650 || l.Until != nil && !time.Now().Before(*l.Until) {
 			return "", invalidManagement("请核对委派职责和期限")
+		}
+		if l.HRService != nil && (l.ConfigID != role.ID || !m.canDelegate(l, a.Owner)) {
+			return "", managementDenied()
+		}
+		if e := m.checkPaySourceSchedule(role, nil, l.Until); e != nil {
+			return "", e
+		}
+		if e := m.resolveHRService(role, l.HRService, nil, l.Until); e != nil {
+			return "", e
 		}
 		if l.Attribution != nil && (!m.canDelegate(l, a.Owner) || l.ConfigID != role.ID) {
 			return "", managementDenied()
@@ -355,13 +375,16 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if !m.ownerAllowed("delegate", l.Owner) || !m.canDelegate(l, a.Owner) || m.proxyDays > 0 && (l.MaxProxyDays == 0 || l.MaxProxyDays > m.proxyDays) {
 			return "", managementDenied()
 		}
-		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, Attribution: l.Attribution, PayScope: l.PayScope}
+		g := access.ManagedGrant{Role: l.Role, Scope: l.Scope, Fields: l.Fields, Until: l.Until, Attribution: l.Attribution, HRService: l.HRService, PayScope: l.PayScope}
 		if e := m.grantBinding(g, l.Owner, "delegate"); e != nil {
 			return "", e
 		}
 		id = foundation.NewID()
 		_, e := m.tx.Exec(m.ctx, `INSERT INTO access.management_mandate(instance_id,id,principal_id,owner_id,rights,role_id,scope_id,fields_id,max_proxy_days,valid_until,salary_selection_id,attribution_selection_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,access.capture_salary($1,NULL,$2,NULL,$11::jsonb),access.capture_attribution($1,NULL,$2,NULL,$12::jsonb))`, m.instance, id, a.ID, l.Owner, l.Rights, l.Role, l.Scope, l.Fields, l.MaxProxyDays, l.Until, l.PayScope, l.Attribution)
 		if e != nil {
+			return "", e
+		}
+		if e = insertHRServiceSelection(m.ctx, m.tx, m.instance, "", id, l.HRService); e != nil {
 			return "", e
 		}
 	case "mandate.revoke":

@@ -4,10 +4,11 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
-import { namedMenu308 } from './staffing308-support';
+import { namedMenu308, seed308 } from './staffing308-support';
 import { localConnection } from '../../scripts/local-runtime.mjs';
 import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { apiBU, apiDepartment, request } from './dated-object-support';
+import { postAwardFixture } from './compensation214-support';
 import { open as openBU } from './bu-support';
 import { database } from './community-list-support.mjs';
 
@@ -1637,3 +1638,168 @@ test('仅有目录资格的客户管理员查看四个类型及父对象', async
     await expect(search).toHaveValue(item.name);
   }
 });
+
+for (const zoom of [1, 2]) {
+  test(`319 安全管理员从菜单授予并撤回目录维护 ${zoom * 100}%`, async () => {
+    requireTemporaryProfile();
+    const session = await nativeZoomBrowser(true, 1440);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, 1440);
+      await session.setZoom(zoom);
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+        .toEqual([1440 / zoom, 900 / zoom, zoom]);
+      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const tag = randomUUID().slice(0, 8);
+      const user = 'hr-directory-' + tag;
+      const role = '服务目录维护 ' + tag;
+      const account = await request(page, 'POST', '/api/v1/access/commands', {
+        operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId, login: user, password: devPassword,
+      });
+      expect(account.status).toBe(200);
+
+      await menu(page, '角色', 'roles');
+      await click(page, '新建角色');
+      await page.getByLabel('角色名称').fill(role);
+      await page.getByRole('checkbox', { name: /查看 HR 服务目录$/ }).check();
+      await page.getByRole('checkbox', { name: /维护 HR 服务目录$/ }).check();
+      await page.getByLabel('范围策略', { exact: false }).first().selectOption({ label: '新建范围策略' });
+      await page.getByLabel('业务目标').selectOption({ label: '企业 · LOCAL · 本地学习企业' });
+      await page.getByLabel('字段策略', { exact: false }).first().selectOption({ label: '新建字段策略' });
+      for (const group of ['可读字段', '可写字段']) {
+        await page.getByRole('group', { name: group, exact: true }).getByRole('checkbox', { name: 'HR 服务目录资料', exact: true }).check();
+      }
+      await save(page);
+      await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+      await menu(page, '授权', 'grants');
+      await page.getByLabel('搜索登录名或显示名').fill(user);
+      await click(page, '查询');
+      await page.getByRole('link', {name: user, exact:true}).click();
+      await click(page, '授予权限');
+      await page.getByRole('combobox', {name: /^角色\s*\*?$/}).selectOption({label:role});
+      await save(page);
+      const grant = page.getByRole('row').filter({hasText:role}).filter({hasText:'本职'});
+      await expect(grant).toContainText('生效中');
+      const undo = grant.getByRole('button', { name: '撤销此份授予' });
+      await undo.press('Enter');
+      await click(page, '取消');
+      await expect(undo).toBeFocused();
+      await undo.press('Enter');
+      await save(page);
+      await expect(grant).toContainText('已撤销');
+      const check = await request(page, 'GET', '/api/v1/access/grants?subject=' + account.body.target);
+      expect(check.status).toBe(200);
+      const original = check.body.grants.find((g: {state:string; source:string})=>g.state==='revoked' && g.source==='duty');
+      expect(original?.id).toBeTruthy();
+      console.log('319 目录维护', zoom * 100, '主体', account.body.target, '原授予', original.id);
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+for (const zoom of [1, 2]) {
+  test(`319 安全管理指定计划、薪标和职级的单独授撤 ${zoom * 100}%`, async () => {
+    requireTemporaryProfile();
+    const session = await nativeZoomBrowser(true, 1440);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, 1440);
+      await session.setZoom(zoom);
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+        .toEqual([1440 / zoom, 900 / zoom, zoom]);
+      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const tag = randomUUID().slice(0, 8);
+      const user = 'pay-source-' + tag;
+      const account = await request(page, 'POST', '/api/v1/access/commands', {
+        operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId, login: user, password: devPassword,
+      });
+      expect(account.status).toBe(200);
+      const day = '2028-04-01';
+      const grade = await seed308(page, 'grade', undefined, { code: 'PAY-' + tag, name: '五级 ' + tag, date: day });
+      const rate = await postAwardFixture(page, 'compensation/grade-rates', {
+        action: 'CREATE', gradeId: grade.id, currency: 'CNY', frequency: 'MONTH', unit: 'PER_MONTH',
+        effectiveDate: day, changes: { form: 'RANGE', minimum:'5000', maximum:'5500', guidance:'5250' },
+      });
+      const plan = await postAwardFixture(page, 'compensation/plans', {
+        action: 'CREATE', code:'SOURCE-' + tag.toUpperCase(), effectiveDate:day,
+        changes: { name:'四月方案 ' + tag, scope:{mode:'ENTERPRISE'}, components:[{
+          id:randomUUID(), code:'BASIC', name:'基本工资', nature:'BASIC', method:'GRADE_RATE',
+          currency:'CNY',frequency:'MONTH',unit:'PER_MONTH',precision:2,rates:[{gradeId:grade.id,rateId:rate.objectId}],
+        }]},
+      });
+      const roles = [
+        { kind:'compplan', name:'薪酬计划', id:plan.objectId, fields:['编码','计划组成项','薪标关联','计划适用范围'] },
+        { kind:'graderate', name:'职级薪标', id:rate.objectId, fields:['薪标下限','薪标上限'] },
+        { kind:'grade', name:'职级', id:grade.id, fields:['名称'] },
+      ];
+      for (const item of roles) {
+        const role = item.name + '查阅 ' + tag;
+        await menu(page,'角色','roles');
+        await click(page,'新建角色');
+        await page.getByLabel('角色名称').fill(role);
+        await page.getByRole('checkbox',{name:new RegExp('查看指定' + item.name + '$')}).check();
+        await page.getByLabel('范围策略').first().selectOption({label:'新建范围策略'});
+        await page.getByLabel('业务目标').selectOption(item.kind + '/' + item.id);
+        await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
+        for (const field of item.fields) {
+          await page.getByRole('group',{name:'可读字段',exact:true}).getByRole('checkbox',{name:field,exact:true}).check();
+        }
+        await save(page);
+        await expect(page.getByRole('heading',{name:role,exact:true})).toBeVisible();
+        await menu(page,'授权','grants');
+        await page.getByLabel('搜索登录名或显示名').fill(user);
+        await click(page,'查询');
+        await page.getByRole('link',{name:user,exact:true}).click();
+        await click(page,'授予权限');
+        await page.getByRole('combobox',{name:/^角色\s*\*?$/}).selectOption({label:role});
+        const retirePlan = zoom === 2 && item.kind === 'graderate';
+        if (zoom === 1 && item.kind === 'compplan' || retirePlan) {
+          const selector = page.getByRole('combobox',{name:/^角色\s*\*?$/});
+          const planLabel = '薪酬计划查阅 ' + tag;
+          if (retirePlan) await selector.selectOption({label:planLabel});
+          const deadline = page.getByLabel('到期，留空为长期');
+          await deadline.fill('2030-04-30T18:00');
+          const expectedDeadline = await deadline.inputValue();
+          const roleId = await selector.inputValue();
+          const before = await request(page, 'GET', '/api/v1/access/roles?object=' + roleId);
+          expect(before.status).toBe(200);
+          const d = before.body.roleRecords[0];
+          const changed = await request(page, 'POST', '/api/v1/access/commands', {
+            instanceId, requestId: randomUUID(), operation:'role.correct', id:d.id, revision:d.number,
+            version: {kind:'role',name:d.name,id:d.id,definitionId:d.definitionId,recordId:d.recordId,
+              effectiveOn:d.effectiveOn,scope:d.scope,fields:d.fields,inactive:retirePlan,
+              actions:retirePlan ? d.actions : [...d.actions,'compplan.history.read']},
+          });
+          expect(changed.status).toBe(200);
+          const [stale] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+            save(page),
+          ]);
+          expect(stale.status()).toBe(409);
+          await expect(page.getByText('角色配置或授权已变化，请重新选择角色并核对业务动作')).toBeVisible();
+          await expect(selector).toHaveValue('');
+          await expect(page.getByLabel('授予来源')).toHaveValue('duty');
+          await expect(deadline).toHaveValue(expectedDeadline);
+          if (retirePlan) await expect(selector.getByRole('option',{name:planLabel,exact:true})).toHaveCount(0);
+          await selector.selectOption({label:role});
+          if (!retirePlan) await expect(page.getByText(/查看指定薪酬计划历史/)).toBeVisible();
+        }
+        await save(page);
+        await expect(page.getByRole('row').filter({hasText:role}).filter({hasText:'本职'})).toContainText('生效中');
+      }
+      for (const item of roles) {
+        const row = page.getByRole('row').filter({hasText:item.name + '查阅 ' + tag}).filter({hasText:'本职'});
+        await row.getByRole('button',{name:'撤销此份授予'}).press('Enter');
+        await save(page);
+        await expect(row).toContainText('已撤销');
+      }
+      const original = await request(page,'GET','/api/v1/access/grants?subject=' + account.body.target);
+      expect(original.body.grants.filter((g:{state:string}) => g.state === 'revoked')).toHaveLength(3);
+    } finally {
+      await session.close();
+    }
+  });
+}

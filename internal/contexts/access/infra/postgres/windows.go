@@ -126,7 +126,7 @@ func (g *guard) retainProjection(used []access.Grant) {
 		for _, old := range used {
 			covered := false
 			for _, live := range current.grants {
-				if app.CoversPayrollScope(live.Attribution, old.Attribution) && old.Action == live.Action && old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID && domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields) {
+				if app.CoversHRService(live.HRService, old.HRService) && app.CoversPayrollScope(live.Attribution, old.Attribution) && old.Action == live.Action && old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID && domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields) {
 					covered = true
 					break
 				}

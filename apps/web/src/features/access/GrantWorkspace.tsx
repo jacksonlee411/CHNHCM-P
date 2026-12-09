@@ -1,4 +1,5 @@
 import { PayrollScopeDetail, payrollScopeSummary } from './PayrollScopeFields';
+import { HRServiceOriginal, hrServiceSummary } from './HRServiceScopeFields';
 import { PayScopeDetail, payScopeSummary } from './PayScopeFields';
 import { Fragment, useEffect, useState } from 'react';
 import {
@@ -22,6 +23,7 @@ import {
 import { rememberDetailOpener } from '../../shared/navigation';
 import { useRead } from '../personnel/api';
 import {
+  fieldName,
   accessPath,
   read,
   label,
@@ -92,6 +94,7 @@ export function GrantTabs({ v, change }: { v: View; change: Change }) {
   );
 }
 function GrantScope({ v, g }: { v: View; g: Grant }) {
+  if (g.hrService) return hrServiceSummary(g.hrService);
   if (g.attribution) return payrollScopeSummary(g.attribution);
   if (g.payScope) {
     const summary = payScopeSummary(g.payScope);
@@ -140,9 +143,10 @@ export function GrantFacts({
       </ObjectDetailField>
       <ObjectDetailField label="授予编号">{g.id}</ObjectDetailField>
       {g.denied && <ObjectDetailField label="拒绝读取的字段">
-        {g.readFields?.map(label).join('、') || '全部名录字段'}
+        {g.readFields?.map(fieldName).join('、') || '全部名录字段'}
       </ObjectDetailField>}
       {g.attribution && <PayrollScopeDetail scope={g.attribution}/>}
+      {g.hrService && !compact && <HRServiceOriginal selection={g.hrService}/>}
       {g.payScope && <PayScopeDetail scope={g.payScope}/>}
       {!compact && (
         <>
@@ -158,10 +162,10 @@ export function GrantFacts({
             {r?.actions?.join('、')}
           </details>
           {!g.denied && <ObjectDetailField label="可读字段">
-            {g.readFields?.map(label).join('、') || '无'}
+            {g.readFields?.map(fieldName).join('、') || '无'}
           </ObjectDetailField>}
           <ObjectDetailField label="可写字段">
-            {g.writeFields?.map(label).join('、') || '无'}
+            {g.writeFields?.map(fieldName).join('、') || '无'}
           </ObjectDetailField>
         </>
       )}
@@ -548,6 +552,8 @@ export function MandateFacts({
         );
       })}
       {l.attribution && <PayrollScopeDetail scope={l.attribution}/>}
+      {l.hrService && <><ObjectDetailField label="HR 服务范围">{hrServiceSummary(l.hrService)}</ObjectDetailField>
+        <HRServiceOriginal selection={l.hrService}/></>}
       {l.payScope && <PayScopeDetail scope={l.payScope}/>}
       {m.issuedAt && <ObjectDetailField label="委派生效时刻"><time dateTime={m.issuedAt}>{recordedTime(m.issuedAt)}</time></ObjectDetailField>}
       <ObjectDetailField label="职责到期">
