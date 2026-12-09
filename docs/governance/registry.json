@@ -5503,6 +5503,30 @@
       }
     },
     {
+      "id": "CHNHCM-319",
+      "title": "跨业务管理单元的 HR 服务移交、定薪与统计实施计划",
+      "path": "docs/plans/319-hr-service-transfer-and-pay.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统筹与集成",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": ["M02", "M04", "M09", "M10", "X02", "X03", "X06"],
+      "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-09",
+        "reviewer": "独立项目评审代理 plan_review，未参与编写或整改",
+        "scope": "截至 494ec459 的阶段提议、六分支分工、公共依赖、存量和现权、组织与任职 BU、薪酬及报告的联合预期。",
+        "result": "accepted",
+        "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-227",
       "title": "薪酬与适用配置二十五列关系化实施计划",
       "path": "docs/archive/plans/227-compensation-relations.md",
@@ -35798,6 +35822,77 @@
         ],
         "limitations": [
           "4380 原址的实际升级、旧工资单及新功能复验由 C 在 #117 留下原号。"
+        ]
+      },
+      {
+        "path": "docs/verification/319-hr-service-transfer-plan-review.md",
+        "related_documents": ["CHNHCM-319", "CHNHCM-144", "CHNHCM-146", "CHNHCM-223"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "494ec45911d6c57f330bd7b371c81c0e11a1d12b",
+        "working_tree": "clean",
+        "change_description": "在 #122 合入的主线上起草下一阶段实施计划，修订归属、薪酬、权限、文稿状态及存量样例。",
+        "environment": "X1 Carbon 独立方案工作树。D 编写，独立项目评审代理读取三个固定提交；GitHub 原单按当时回执核对。",
+        "scope": "319 的阶段目标、五条产品工作线与 D 的集成责任、三台主机并行次序，以及正常入口和历史权限的独立验收预期。",
+        "purpose": "review",
+        "conclusion": "三轮方案独评，首次发现重大一项、普通四项，全部经修复和独立复核关闭，最后连续两轮无重大。产品实施待启动。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮核对员工报告 BU、薪酬父子范围和撤权后的读者。",
+            "result": "failed",
+            "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+          },
+          {
+            "check": "按三个受评提交及两次修版逐项独立复核，达到 003 方案阶段退出条件。",
+            "result": "passed",
+            "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+          },
+          {
+            "check": "494ec459 的 make docs、生成目录及相对 c551cc65 的差异检查。",
+            "result": "passed",
+            "evidence": "docs/verification/319-hr-service-transfer-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "本次仅交付实施建议与工程评审。新增业务与容量读数需在实际候选及相应原单另验。"
+        ],
+        "follow_up": "docs/verification/319-branch-dispatch.md"
+      },
+      {
+        "path": "docs/verification/319-branch-dispatch.md",
+        "related_documents": ["CHNHCM-319", "CHNHCM-005", "CHNHCM-003"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "1f361c9beef6b55a37b40aef0db3629d719f8634",
+        "working_tree": "clean",
+        "change_description": "启动 319，将计划登记为在办，在 #103 及 #124–128 发布和核对分工。治理实施后独评在固定工作树提交和真实工单上另行计轮。",
+        "environment": "X1 Carbon 的 D 独立交付树及公共 GitHub。D 的既有巡检按实际原单取数。",
+        "scope": "六分支正式派工、真实通知、执行进度、公共合同与三机交接，以及治理候选的文档检查。",
+        "purpose": "handoff",
+        "conclusion": "已发布五张产品工单并在 #103 落实 D 的责任。治理实施后三轮独评发现普通问题一项，M09 下发与 M10 采用的工单措辞已修正并复核，连续三轮无重大。各产品单分别收集实收与交付。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "正式工单逐项比对计划与工资源域的下发职责。",
+            "result": "failed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          },
+          {
+            "check": "复核 #126 修订正文、同号下发与采用的通知，三轮检查治理候选和真实原单。",
+            "result": "passed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          },
+          {
+            "check": "在办登记和生成目录、1f361c9b 的本地 ci-ready 文档范围及完整差异检查。",
+            "result": "passed",
+            "evidence": "docs/verification/319-branch-dispatch.md"
+          }
+        ],
+        "limitations": [
+          "本报告记录启动和正式派工。各分支的领单以本人原会话回执为准，产品验证、合并和固定环境原址另在实施单核收。"
         ]
       }
     ]
