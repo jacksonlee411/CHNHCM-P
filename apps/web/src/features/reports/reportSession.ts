@@ -23,8 +23,10 @@ export async function submitReportRequest<T>(
   const slot = actor + '/' + operation + '/' + digest;
   const key = sessionStorage.getItem(slot) || crypto.randomUUID();
   sessionStorage.setItem(slot, key);
-  if (operation === 'publish')
-    sessionStorage.setItem(actor + '/last-publication', key);
+  sessionStorage.setItem(
+    actor + (operation === 'publish' ? '/last-publication' : '/last-export'),
+    key,
+  );
   const value = await submit(key);
   return {
     value,
@@ -39,6 +41,8 @@ export type LiveReportView = 'summary' | 'detail' | 'receipt';
 export type ReportReturn = {
   actor: string;
   reportFilter: Filter;
+  policyVersion?: number;
+  policyDay?: string;
   view?: LiveReportView;
   request?: string;
   parent?: string;

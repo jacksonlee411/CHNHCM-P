@@ -22,6 +22,7 @@ import {
   readMember,
   readMembers,
   readRequest,
+  readExportRequest,
   readSnapshot,
   reportEntry,
   reportPath,
@@ -117,7 +118,29 @@ function MemberView({
               <MuiLink
                 component={Link}
                 id={'report-term-' + m.assignmentId}
-                onClick={rememberDetailOpener}
+                onClick={(event) => {
+                  rememberDetailOpener(event);
+                  if (
+                    event.button ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.altKey ||
+                    event.shiftKey
+                  )
+                    return;
+                  const current = window.history.state;
+                  window.history.replaceState(
+                    {
+                      ...current,
+                      usr: {
+                        ...back,
+                        member: m.assignmentId,
+                        membersOpen: true,
+                      },
+                    },
+                    '',
+                  );
+                }}
                 state={{ ...back, member: m.assignmentId, membersOpen: true }}
                 to={
                   reportPath +
@@ -184,7 +207,7 @@ function useReportWork() {
   async function act<T>(
     work: () => Promise<T>,
     accept: (value: T) => void,
-    onError?: () => void,
+    onError?: (error: unknown) => void,
   ) {
     const own = ++generation.current,
       same = sessionGuard();
@@ -195,7 +218,7 @@ function useReportWork() {
       if (own === generation.current && same()) accept(value);
     } catch (e) {
       if (own === generation.current && same()) {
-        onError?.();
+        onError?.(e);
         setError(e instanceof Error ? e.message : '读取失败，请重试');
       }
     } finally {
@@ -206,19 +229,27 @@ function useReportWork() {
 }
 
 function OriginalLookup({
+  canSnapshot,
   canResolve,
   canDownload,
   defaultRequest,
+  lastExportRequest,
+  canResolveExport,
   open,
 }: {
+  canSnapshot: boolean;
   canResolve: boolean;
   canDownload: boolean;
   defaultRequest: string;
+  lastExportRequest: string;
+  canResolveExport: boolean;
   open: (path: string) => void;
 }) {
   const w = useReportWork();
-  const [kind, setKind] = useState('snapshot'),
-    [id, setID] = useState('');
+  const initial = canSnapshot ? 'snapshot' : canResolve ? 'request' : 'file';
+  const [recovered, setRecovered] = useState('');
+  const [kind, setKind] = useState(initial),
+    [id, setID] = useState(initial === 'request' ? defaultRequest : '');
   return (
     <Box
       component="form"
@@ -226,7 +257,16 @@ function OriginalLookup({
       onSubmit={(e) => {
         e.preventDefault();
         const key = id.trim();
-        if (kind === 'request') {
+        setRecovered('');
+        if (kind === 'exportRequest') {
+          void w.act(
+            () => readExportRequest(key),
+            (result) => {
+              if (canDownload) open(reportPath + '/exports/' + result.exportId);
+              else setRecovered(result.exportId);
+            },
+          );
+        } else if (kind === 'request') {
           void w.act(
             () => readRequest(key),
             (r) => open(reportPath + '/snapshots/' + r.snapshotId),
@@ -245,12 +285,23 @@ function OriginalLookup({
         value={kind}
         onChange={(e) => {
           setKind(e.target.value);
-          setID(e.target.value === 'request' ? defaultRequest : '');
+          w.invalidate();
+          setRecovered('');
+          setID(
+            e.target.value === 'request'
+              ? defaultRequest
+              : e.target.value === 'exportRequest'
+                ? lastExportRequest
+                : '',
+          );
         }}
       >
-        <MenuItem value="snapshot">快照号</MenuItem>
+        {canSnapshot && <MenuItem value="snapshot">快照号</MenuItem>}
         {canResolve && <MenuItem value="request">发布请求号</MenuItem>}
         {canDownload && <MenuItem value="file">导出号</MenuItem>}
+        {canResolveExport && (
+          <MenuItem value="exportRequest">导出请求号</MenuItem>
+        )}
       </TextField>
       <TextField
         label={
@@ -258,7 +309,9 @@ function OriginalLookup({
             ? '导出号'
             : kind === 'request'
               ? '发布请求号'
-              : '快照号'
+              : kind === 'exportRequest'
+                ? '导出请求号'
+                : '快照号'
         }
         required
         value={id}
@@ -268,6 +321,7 @@ function OriginalLookup({
       <Button id="report-lookup" type="submit" disabled={w.busy}>
         查回原件
       </Button>
+      {recovered && <Alert severity="success">导出号 {recovered}</Alert>}
       {w.error && <Alert severity="error">{w.error}</Alert>}
     </Box>
   );
@@ -293,8 +347,23 @@ export function HRServiceReport({ session }: { session: Session }) {
     [rows, setRows] = useState<Member[]>(),
     [receipt, setReceipt] = useState<Models['HRReportReceipt']>();
   const [refresh, setRefresh] = useState(0);
+  const [allowDateEdit, setAllowDateEdit] = useState(false);
   const lastPublication = actor + '/last-publication';
   const accessGeneration = useRef(0);
+  const authorized = useRef({
+    version: previous?.policyVersion,
+    day: previous?.policyDay,
+  });
+  function discardRestricted(day: string) {
+    last.current = {};
+    setQ((old) => ({
+      reportDay: old.reportDay || day,
+      mode: old.mode,
+      scope: 'all',
+    }));
+    const current = window.history.state;
+    window.history.replaceState({ ...current, usr: undefined }, '');
+  }
   useEffect(() => {
     if (q.reportDay && !/^\d{4}-\d{2}-\d{2}$/.test(q.reportDay)) {
       setEntry(undefined);
@@ -311,18 +380,40 @@ export function HRServiceReport({ session }: { session: Session }) {
     void reportEntry(q.reportDay || undefined)
       .then((v) => {
         if (live()) {
+          const prior = authorized.current;
+          const granted = v[q.mode];
+          const hasLive = granted.summary || granted.detail || granted.publish;
+          if (
+            (prior.version !== undefined &&
+              (prior.version !== v.policyVersion ||
+                prior.day !== v.businessDay)) ||
+            (!hasLive &&
+              (q.person || q.bu || q.area || q.subarea || q.scope !== 'all'))
+          ) {
+            discardRestricted(v.businessDay);
+          }
+          authorized.current = { version: v.policyVersion, day: v.businessDay };
           setEntry(v);
+          setAllowDateEdit(
+            [v.daily, v.bydate].some((r) => r.summary || r.detail || r.publish),
+          );
           if (!q.reportDay)
             setQ((old) => ({ ...old, reportDay: v.businessDay }));
         }
       })
       .catch((e) => {
-        if (live()) setEntryError(e.message);
+        if (live()) {
+          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+            discardRestricted('');
+            setAllowDateEdit(false);
+          }
+          setEntryError(e.message);
+        }
       });
     return () => {
       accessGeneration.current++;
     };
-  }, [actor, q.reportDay, refresh]);
+  }, [actor, q.reportDay, q.mode, refresh]);
   useEffect(() => {
     document.title = reportTitle + ' · CHNHCM';
   }, []);
@@ -337,6 +428,8 @@ export function HRServiceReport({ session }: { session: Session }) {
     setRows(undefined);
     setReceipt(undefined);
   };
+  const canFilter =
+    rights && (rights.summary || rights.detail || rights.publish);
   function edit(patch: Partial<Filter>) {
     w.invalidate();
     clear();
@@ -350,14 +443,25 @@ export function HRServiceReport({ session }: { session: Session }) {
   };
   useEffect(() => {
     const current = window.history.state;
+    if (!entry) return;
     const state: ReportReturn = {
-      ...previous,
       actor,
+      policyVersion: entry.policyVersion,
+      policyDay: entry.businessDay,
       reportFilter: q,
       ...last.current,
     };
     window.history.replaceState({ ...current, usr: state }, '');
-  }, [actor, q, receipt, summary, rows]);
+  }, [actor, entry, q, receipt, summary, rows]);
+  function clearRejected(error: unknown) {
+    clear();
+    if (error instanceof ApiError && [401, 403].includes(error.status)) {
+      discardRestricted(entry?.businessDay ?? '');
+      setEntry(undefined);
+      setAllowDateEdit(false);
+      setRefresh((n) => n + 1);
+    }
+  }
   function readLive(view: LiveReportView, request?: string) {
     clear();
     last.current = { view, request };
@@ -365,16 +469,16 @@ export function HRServiceReport({ session }: { session: Session }) {
       void w.act(
         () => queryReport(reportFilter, session.csrf),
         setSummary,
-        clear,
+        clearRejected,
       );
     if (view === 'detail' && rights?.detail)
       void w.act(
         () => queryMembers(reportFilter, session.csrf),
         (v) => setRows(v.rows),
-        clear,
+        clearRejected,
       );
     if (view === 'receipt' && request && (rights?.publish || rights?.original))
-      void w.act(() => readRequest(request), setReceipt, clear);
+      void w.act(() => readRequest(request), setReceipt, clearRejected);
   }
   useEffect(() => {
     if (entry && last.current.view)
@@ -386,6 +490,7 @@ export function HRServiceReport({ session }: { session: Session }) {
       w.invalidate();
       clear();
       setEntry(undefined);
+      setAllowDateEdit(false);
     },
     () => setRefresh((n) => n + 1),
   );
@@ -404,6 +509,8 @@ export function HRServiceReport({ session }: { session: Session }) {
   function open(path: string, parent: string) {
     const state: ReportReturn = {
       actor,
+      policyVersion: entry?.policyVersion,
+      policyDay: entry?.businessDay,
       reportFilter,
       ...last.current,
       parent,
@@ -437,7 +544,7 @@ export function HRServiceReport({ session }: { session: Session }) {
         setReceipt(response.value);
         response.acknowledge();
       },
-      clear,
+      clearRejected,
     );
   }
   return (
@@ -460,7 +567,7 @@ export function HRServiceReport({ session }: { session: Session }) {
       )}
       {entry && !canAny ? (
         <Alert severity="info">当前职责未获授报告用途。</Alert>
-      ) : (
+      ) : allowDateEdit ? (
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Stack
             component="form"
@@ -488,49 +595,55 @@ export function HRServiceReport({ session }: { session: Session }) {
                 <MenuItem value="daily">按今日可见任职</MenuItem>
                 <MenuItem value="bydate">按报告日服务范围</MenuItem>
               </TextField>
-              <TextField
-                label="人员编号或姓名"
-                value={q.person ?? ''}
-                onChange={(e) => edit({ person: e.target.value })}
-              />
-              <TextField
-                label="任职业务管理单元编码"
-                value={q.bu ?? ''}
-                onChange={(e) => edit({ bu: e.target.value })}
-              />
-            </Box>
-            <Box sx={fieldRow}>
-              <TextField
-                label="服务归属"
-                select
-                value={q.scope}
-                onChange={(e) =>
-                  edit({ scope: e.target.value as Filter['scope'] })
-                }
-              >
-                {Object.entries(scopeNames).map(([k, v]) => (
-                  <MenuItem key={k} value={k}>
-                    {v}
-                  </MenuItem>
-                ))}
-              </TextField>
-              {['direct', 'subtree', 'child'].includes(q.scope) && (
-                <TextField
-                  required
-                  label="上层范围名称或原号"
-                  value={q.area ?? ''}
-                  onChange={(e) => edit({ area: e.target.value })}
-                />
-              )}
-              {q.scope === 'child' && (
-                <TextField
-                  required
-                  label="子范围名称或原号"
-                  value={q.subarea ?? ''}
-                  onChange={(e) => edit({ subarea: e.target.value })}
-                />
+              {canFilter && (
+                <>
+                  <TextField
+                    label="人员编号或姓名"
+                    value={q.person ?? ''}
+                    onChange={(e) => edit({ person: e.target.value })}
+                  />
+                  <TextField
+                    label="任职业务管理单元编码"
+                    value={q.bu ?? ''}
+                    onChange={(e) => edit({ bu: e.target.value })}
+                  />
+                </>
               )}
             </Box>
+            {canFilter && (
+              <Box sx={fieldRow}>
+                <TextField
+                  label="服务归属"
+                  select
+                  value={q.scope}
+                  onChange={(e) =>
+                    edit({ scope: e.target.value as Filter['scope'] })
+                  }
+                >
+                  {Object.entries(scopeNames).map(([k, v]) => (
+                    <MenuItem key={k} value={k}>
+                      {v}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                {['direct', 'subtree', 'child'].includes(q.scope) && (
+                  <TextField
+                    required
+                    label="上层范围名称或原号"
+                    value={q.area ?? ''}
+                    onChange={(e) => edit({ area: e.target.value })}
+                  />
+                )}
+                {q.scope === 'child' && (
+                  <TextField
+                    required
+                    label="子范围名称或原号"
+                    value={q.subarea ?? ''}
+                    onChange={(e) => edit({ subarea: e.target.value })}
+                  />
+                )}
+              </Box>
+            )}
             <Box sx={fieldRow}>
               {rights?.summary && (
                 <Button type="submit" variant="contained" disabled={w.busy}>
@@ -550,7 +663,7 @@ export function HRServiceReport({ session }: { session: Session }) {
             </Box>
           </Stack>
         </Paper>
-      )}
+      ) : null}
       {w.error && <Alert severity="error">{w.error}</Alert>}
       {summary && <SummaryView value={summary} />}{' '}
       {rows && <MemberView rows={rows} />}
@@ -572,19 +685,28 @@ export function HRServiceReport({ session }: { session: Session }) {
           )}
         </Alert>
       )}
-      {canAny && (
-        <OriginalLookup
-          canResolve={
-            !!(
-              entry &&
-              [entry.daily, entry.bydate].some((r) => r.publish || r.original)
-            )
-          }
-          open={(path) => open(path, 'report-lookup')}
-          canDownload={!!(entry?.daily.download || entry?.bydate.download)}
-          defaultRequest={sessionStorage.getItem(lastPublication) ?? ''}
-        />
-      )}
+      {entry &&
+        [entry.daily, entry.bydate].some(
+          (r) => r.original || r.export || r.publish || r.download,
+        ) && (
+          <OriginalLookup
+            canSnapshot={[entry.daily, entry.bydate].some(
+              (r) => r.original || r.export,
+            )}
+            canResolve={[entry.daily, entry.bydate].some(
+              (r) => r.publish || r.original,
+            )}
+            open={(path) => open(path, 'report-lookup')}
+            canDownload={!!(entry?.daily.download || entry?.bydate.download)}
+            canResolveExport={[entry.daily, entry.bydate].some(
+              (r) => r.export || r.download,
+            )}
+            lastExportRequest={
+              sessionStorage.getItem(actor + '/last-export') ?? ''
+            }
+            defaultRequest={sessionStorage.getItem(lastPublication) ?? ''}
+          />
+        )}
     </Stack>
   );
 }
@@ -613,6 +735,7 @@ export function SavedHRReport({
     membersOpen.current = !!backState?.membersOpen;
   }, [id, assignmentId, location.key]);
   const [summaryDenied, setSummaryDenied] = useState(false);
+  const [sectionError, setSectionError] = useState('');
   const [version, setVersion] = useState(0);
   const clean = () => {
     setSaved(undefined);
@@ -626,6 +749,7 @@ export function SavedHRReport({
     clean();
     setPermission(undefined);
     setSummaryDenied(false);
+    setSectionError('');
     void w.act(
       async () => {
         const entry = await reportEntry();
@@ -635,13 +759,14 @@ export function SavedHRReport({
           return { entry, member };
         }
         let value: Models['HRReportSnapshot'] | undefined,
-          denied = false;
+          denied = false,
+          issue = '';
         if ([entry.daily, entry.bydate].some((a) => a.original && a.summary)) {
           try {
             value = await readSnapshot(id);
           } catch (e) {
-            if (!(e instanceof ApiError) || e.status !== 403) throw e;
-            denied = true;
+            if (e instanceof ApiError && e.status === 403) denied = true;
+            else issue = e instanceof Error ? e.message : '汇总读取失败';
           }
         }
         const current = value
@@ -655,14 +780,17 @@ export function SavedHRReport({
           try {
             rows = (await readMembers(id)).rows;
           } catch (e) {
-            if (!(e instanceof ApiError) || e.status !== 403) throw e;
+            if (!(e instanceof ApiError) || e.status !== 403) {
+              issue = e instanceof Error ? e.message : '名单读取失败';
+            }
           }
         }
-        return { entry: current, value, rows, denied };
+        return { entry: current, value, rows, denied, issue };
       },
       (result) => {
         setPermission(result.entry);
         setSummaryDenied(!!result.denied);
+        setSectionError(result.issue ?? '');
         setSaved(result.value);
         setMembers(result.member ? [result.member] : result.rows);
       },
@@ -676,6 +804,7 @@ export function SavedHRReport({
       clean();
       setPermission(undefined);
       setSummaryDenied(false);
+      setSectionError('');
     },
     () => setVersion((n) => n + 1),
   );
@@ -781,6 +910,16 @@ export function SavedHRReport({
       ) : (
         <>
           <Typography>快照号 {id}</Typography>
+          {sectionError && (
+            <Alert
+              severity="error"
+              action={
+                <Button onClick={() => setVersion((n) => n + 1)}>重试</Button>
+              }
+            >
+              {sectionError}
+            </Alert>
+          )}
           {summaryDenied && (
             <Alert severity="info">当前职责不允许读取这份报告的汇总。</Alert>
           )}

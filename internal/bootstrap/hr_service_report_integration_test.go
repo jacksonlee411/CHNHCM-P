@@ -129,8 +129,9 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	grant(directID, sumRole, &east)
 	treeGrant := grant(wideID, sumRole, &tree)
 	grant(wideID, sumRole, &hq)
+	granted := make(map[string]string)
 	for _, r := range []string{detailRole, pubRole, origRole, expRole, dlRole} {
-		grant(wideID, r, &tree)
+		granted[r] = grant(wideID, r, &tree)
 	}
 	direct, wide := m.login("report-direct", pass), m.login("report-tree", pass)
 	const base = "/api/v1/reports/hr-service"
@@ -223,6 +224,17 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	}
 	file(wide, 200)
 	file(direct, 403)
+	wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
+	direct.call("GET", base+"/export-requests/"+expKey, nil, "", 404)
+	revoke(wideID, granted[expRole])
+	recovered := wide.call("GET", base+"/export-requests/"+expKey, nil, "", 200)
+	replayed := wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "核对服务归属"}, expKey, 200)
+	if recovered["exportId"] != exp || replayed["exportId"] != exp || db.scalar("SELECT count(*) FROM analytics.hr_report_export") != 1 {
+		t.Fatal("撤生成权后未按本人的原请求查回同一获准文件")
+	}
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "另办导出"}, f.NewID(), 403)
+	wide.call("POST", base+"/snapshots/"+rid+"/exports", M{"purpose": "其他用途"}, expKey, 409)
+	file(wide, 200)
 	direct.call("GET", base+"/snapshots/"+rid+"/members/"+primary, nil, "", 403)
 	originalService := db.runtime.HRReports.(*rdb.Store)
 	source := originalService.Staffing
@@ -233,7 +245,7 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	status, _, queryErr := wide.response("POST", base+"/snapshots", q, failedKey)
 	originalService.Staffing = source
 	must(t, queryErr)
-	if status != 500 || !broken.failed {
+	if status != 503 || !broken.failed {
 		t.Fatalf("后续源页失败应终止发布，实得 %d", status)
 	}
 	if db.scalar("SELECT count(*) FROM analytics.hr_report") != beforeReports || db.scalar("SELECT count(*) FROM analytics.hr_report_receipt") != beforeReports {
@@ -286,11 +298,16 @@ func TestHRServiceReportActualTermsAndOriginals(t *testing.T) {
 	if crossed == nil || cross.call("GET", base+"/requests/"+emptyKey, nil, "", 200)["snapshotId"] != crossed {
 		t.Fatal("同份未登记任期交集未支持空发布")
 	}
+	revoke(wideID, granted[pubRole])
+	if wide.call("GET", base+"/requests/"+key, nil, "", 200)["snapshotId"] != rid {
+		t.Fatal("仅撤发布权后未按原件读权找回")
+	}
 	revoke(wideID, treeGrant)
 	grant(wideID, sumRole, &east)
 	wide.call("GET", base+"/snapshots/"+rid, nil, "", 403)
 	wide.call("GET", base+"/snapshots/"+rid+"/members/"+secondary, nil, "", 403)
 	file(wide, 403)
+	wide.call("GET", base+"/export-requests/"+expKey, nil, "", 403)
 	t.Logf("快照 %s 请求 %s；主岗 %s 原归属 %s，兼岗 %s 例外 %s；零快照 %s；旧导出 %s 撤权后403", rid, key, primary, eastRev, secondary, childRev, zero, exp)
 }
 

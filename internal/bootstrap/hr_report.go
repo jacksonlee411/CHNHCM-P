@@ -41,6 +41,9 @@ func (a *API) hrReportRoutes(mux *http.ServeMux) {
 	get("/requests/{requestId}", func(req *http.Request) (any, error) {
 		return s.Resolve(req.Context(), credentials(req), req.PathValue("requestId"))
 	})
+	get("/export-requests/{requestId}", func(req *http.Request) (any, error) {
+		return s.ResolveExport(req.Context(), credentials(req), req.PathValue("requestId"))
+	})
 	get("/snapshots/{id}", func(req *http.Request) (any, error) {
 		return s.Original(req.Context(), credentials(req), req.PathValue("id"), false, "")
 	})

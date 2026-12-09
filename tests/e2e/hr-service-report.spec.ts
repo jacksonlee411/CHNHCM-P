@@ -18,11 +18,9 @@ type Unit = {
 };
 type Scope = { area: Unit; subarea?: Unit; includeSubareas?: boolean };
 
-async function prepare(admin: Page) {
+async function prepare(admin: Page, steward: Page) {
   const suffix = randomUUID().slice(0, 7);
-  const { instanceId, subjectId } = (
-    await request(admin, 'GET', '/api/v1/session')
-  ).body;
+  const { instanceId } = (await request(admin, 'GET', '/api/v1/session')).body;
   const enterprise = (
     await request(admin, 'GET', '/api/v1/access/roles')
   ).body.targets.find((x: { kind: string }) => x.kind === 'enterprise').id;
@@ -69,12 +67,19 @@ async function prepare(admin: Page) {
       configId: id,
       hrService,
     });
+  const sourceLogin = 'report-source-' + suffix;
+  const sourceID = await command('account.create', {
+    login: sourceLogin,
+    owner: instanceId,
+    password: 'admin1234567',
+  });
+  await signIn(steward, sourceLogin);
   for (const [label, act, write] of [
     ['查目录', 'hrservicecatalog.read', false],
     ['办目录', 'hrservicecatalog.maintain', true],
   ] as const)
     await grant(
-      subjectId,
+      sourceID,
       await role(label, 'enterprise', enterprise, 'serviceCatalog', write, [
         act,
       ]),
@@ -85,7 +90,7 @@ async function prepare(admin: Page) {
     parentId?: string,
   ): Promise<Unit> {
     const r = await request(
-      admin,
+      steward,
       'POST',
       '/api/v1/hr-management-catalog/' + (parentId ? 'subareas' : 'areas'),
       {
@@ -111,7 +116,7 @@ async function prepare(admin: Page) {
     child = await catalog('S', '上海' + suffix, east.id),
     tree = { area: east, includeSubareas: true };
   await grant(
-    subjectId,
+    sourceID,
     await role(
       '办原对象',
       'enterprise',
@@ -122,7 +127,7 @@ async function prepare(admin: Page) {
     ),
   );
   await grant(
-    subjectId,
+    sourceID,
     await role(
       '办服务移交',
       'hr_service',
@@ -134,7 +139,7 @@ async function prepare(admin: Page) {
     tree,
   );
   await grant(
-    subjectId,
+    sourceID,
     await role(
       '查服务来源',
       'hr_service',
@@ -197,7 +202,7 @@ async function prepare(admin: Page) {
   const path = '/api/v1/employments/' + employment + '/hr-service';
   async function save(assignmentId: string, scope: Scope) {
     const view = await request(
-      admin,
+      steward,
       'GET',
       path + '?assignmentId=' + assignmentId,
     );
@@ -217,7 +222,7 @@ async function prepare(admin: Page) {
       subareaRevision: scope.subarea?.revision,
       subareaSource: scope.subarea?.sourceVersion,
     };
-    const r = await request(admin, 'POST', path, cmd, randomUUID());
+    const r = await request(steward, 'POST', path, cmd, randomUUID());
     expect(r.status, r.body.message).toBe(200);
     return r.body.revision as string;
   }
@@ -270,7 +275,14 @@ for (const factor of [1, 2]) {
     '039 从报表菜单查两岗一人并读回原快照 ' + factor * 100 + '%',
     async ({ page: admin }) => {
       await signIn(admin);
-      const data = await prepare(admin),
+      const sourceContext = await admin
+        .context()
+        .browser()!
+        .newContext({ baseURL: new URL(admin.url()).origin });
+      const steward = await sourceContext.newPage();
+      const data = await prepare(admin, steward).finally(() =>
+          sourceContext.close(),
+        ),
         width = factor === 1 ? 1440 : 1280;
       const browser = await nativeZoomBrowser(true, width);
       const page = browser.page;
@@ -379,6 +391,12 @@ for (const factor of [1, 2]) {
           page.getByText('2 份任职，1 人', { exact: true }),
         ).toBeVisible();
         await expect(page.getByRole('link', { name: data.term })).toBeFocused();
+        await page.getByRole('link', { name: data.term }).press('Enter');
+        await expect(
+          page.getByRole('heading', { level: 1, name: '报告任职原件' }),
+        ).toBeVisible();
+        await page.goBack();
+        await expect(page.getByRole('link', { name: data.term })).toBeFocused();
         const snapshotURL = page.url();
         await page.getByRole('button', { name: '返回报告查询' }).press('Enter');
         await expect(page.getByLabel('人员编号或姓名')).toHaveValue(
@@ -392,7 +410,38 @@ for (const factor of [1, 2]) {
         ).toBeFocused();
         await page.getByRole('button', { name: '打开快照' }).press('Enter');
         if (factor === 1) {
-          const exported: { exportId: string }[] = [];
+          const snapshotPath = '/api/v1' + new URL(snapshotURL).pathname;
+          await page.route(
+            '**' + snapshotPath,
+            (route) =>
+              route.fulfill({
+                status: 503,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  code: 'UNAVAILABLE',
+                  message: '汇总暂时无法读取',
+                }),
+              }),
+            { times: 1 },
+          );
+          await page.reload();
+          await expect(
+            page.getByRole('alert').filter({ hasText: '汇总暂时无法读取' }),
+          ).toBeVisible();
+          await page
+            .getByRole('button', { name: '查看快照名单' })
+            .press('Enter');
+          await expect(
+            page.getByRole('link', { name: data.term }),
+          ).toBeVisible();
+          await expect(
+            page.getByRole('button', { name: '生成导出文件' }),
+          ).toBeVisible();
+          await page.getByRole('button', { name: '重试' }).press('Enter');
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          const exported: { exportId: string; requestId: string }[] = [];
           const exportPath =
             '/api/v1' + new URL(snapshotURL).pathname + '/exports';
           await page.route(
@@ -443,6 +492,69 @@ for (const factor of [1, 2]) {
             page.getByText('2 份任职，1 人', { exact: true }),
           ).toBeVisible();
           await next.close();
+
+          // Only the saved export response is lost. Later the clerk retains download rights.
+          await page.route(
+            '**' + exportPath,
+            async (route) => {
+              const response = await route.fetch();
+              expect(response.status()).toBe(200);
+              exported.push(await response.json());
+              await route.abort('failed');
+            },
+            { times: 1 },
+          );
+          await page.getByLabel('导出用途').fill('下载原件核对');
+          await page
+            .getByRole('button', { name: '生成导出文件' })
+            .press('Enter');
+          await expect(
+            page.getByRole('alert').filter({ hasText: '网络连接失败' }),
+          ).toBeVisible();
+          await data.revoke('导出');
+          await page.reload();
+          await expect(
+            page.getByRole('button', { name: '生成导出文件' }),
+          ).toHaveCount(0);
+          await page
+            .getByRole('button', { name: '返回报告查询' })
+            .press('Enter');
+          await select(page, '查回方式', '导出请求号');
+          await expect(
+            page.getByLabel('导出请求号', { exact: true }),
+          ).toHaveValue(exported[1].requestId);
+          await page.getByRole('button', { name: '查回原件' }).press('Enter');
+          await expect(page).toHaveURL((u) =>
+            u.pathname.endsWith('/exports/' + exported[1].exportId),
+          );
+          const originalFile = page.waitForEvent('download');
+          await page.getByRole('button', { name: '下载 CSV' }).press('Enter');
+          expect((await originalFile).suggestedFilename()).toBe(
+            'HR服务归属.csv',
+          );
+          await page
+            .getByRole('button', { name: '返回报告查询' })
+            .press('Enter');
+          await select(page, '统计方式', '按报告日服务范围');
+          await page.getByLabel('人员编号或姓名').fill(data.sample.name);
+          await select(page, '服务归属', '上层及子范围');
+          await page.getByLabel('上层范围名称或原号').fill(data.east.name);
+          const other = await page.context().newPage();
+          await other.bringToFront();
+          for (const duty of ['按日汇总', '发布', '原件'])
+            await data.revoke(duty);
+          await page.bringToFront();
+          await expect(page.getByLabel('人员编号或姓名')).toHaveCount(0);
+          await expect(page.getByLabel('上层范围名称或原号')).toHaveCount(0);
+          await expect
+            .poll(() =>
+              page.evaluate(() => {
+                const f = history.state?.usr?.reportFilter;
+                return [f?.person ?? '', f?.area ?? ''];
+              }),
+            )
+            .toEqual(['', '']);
+          await other.close();
         }
         test.info().annotations.push({
           type: '实际报告',

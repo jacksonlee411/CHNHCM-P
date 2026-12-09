@@ -73,9 +73,10 @@ type Actions struct {
 	Download bool `json:"download"`
 }
 type Entry struct {
-	BusinessDay string  `json:"businessDay"`
-	Daily       Actions `json:"daily"`
-	ByDate      Actions `json:"bydate"`
+	BusinessDay   string  `json:"businessDay"`
+	PolicyVersion int64   `json:"policyVersion"`
+	Daily         Actions `json:"daily"`
+	ByDate        Actions `json:"bydate"`
 }
 
 // Available reports whether the actor can open any report operation.
@@ -108,5 +109,6 @@ type Reports interface {
 	Resolve(context.Context, f.Credentials, string) (Receipt, error)
 	Original(context.Context, f.Credentials, string, bool, string) (Snapshot, error)
 	Export(context.Context, f.Credentials, string, string, ExportInput) (Export, error)
+	ResolveExport(context.Context, f.Credentials, string) (Export, error)
 	Download(context.Context, f.Credentials, string) ([]byte, error)
 }

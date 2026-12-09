@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/hr-service/export-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportExportRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/hr-service/snapshots/{id}": {
         parameters: {
             query?: never;
@@ -7750,6 +7766,8 @@ export interface components {
             businessDay: string;
             daily: components["schemas"]["HRReportActions"];
             bydate: components["schemas"]["HRReportActions"];
+            /** Format: int64 */
+            policyVersion: number;
         };
         HRReportGroup: {
             /** Format: uuid */
@@ -16937,6 +16955,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HRReportReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportExportRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportExport"];
                 };
             };
             /** @description 请求被拒绝或服务暂不可用 */

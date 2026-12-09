@@ -149,13 +149,19 @@ func (s *Store) Resolve(ctx context.Context, c f.Credentials, key string) (r.Rec
 		if err != nil {
 			return r.Receipt{}, missingOriginal(err)
 		}
-		_, err = u.checkedRows(h, publish)
-		var fault *f.Fault
-		if errors.As(err, &fault) && fault.Code == "REPORT_DENIED" {
-			_, err = u.checkedRows(h, original)
-		}
-		return h.Receipt, err
+		return h.Receipt, u.checkReceipt(h, publish, original)
 	})
+}
+
+// Terminal receipts can be recovered with either the original handling right or
+// the corresponding current read right. Dependency errors terminate the request.
+func (u *inquiry) checkReceipt(h header, handling, read string) error {
+	_, err := u.checkedRows(h, handling)
+	var fault *f.Fault
+	if errors.As(err, &fault) && fault.Code == "REPORT_DENIED" {
+		_, err = u.checkedRows(h, read)
+	}
+	return err
 }
 
 func (u *inquiry) checkedRows(h header, actions ...string) ([]r.Member, error) {
@@ -258,6 +264,30 @@ func renderCSV(h header, rows []r.Member) ([]byte, error) {
 	w.Flush()
 	return buf.Bytes(), w.Error()
 }
+func (u *inquiry) exportReceipt(key string) (r.Export, error) {
+	var out r.Export
+	err := u.tx.QueryRow(u.ctx, `SELECT export_id,report_id,purpose,request_id FROM analytics.hr_report_export
+		WHERE instance_id=$1 AND actor=$2 AND request_id=$3`, u.instance, u.guard.Principal().ID, key).Scan(&out.ID, &out.Snapshot, &out.Purpose, &out.Request)
+	if err != nil {
+		return out, err
+	}
+	h, err := u.load(out.Snapshot, false)
+	if err != nil {
+		return out, err
+	}
+	return out, u.checkReceipt(h, export, download)
+}
+
+func (s *Store) ResolveExport(ctx context.Context, c f.Credentials, key string) (r.Export, error) {
+	if err := validRequest(key); err != nil {
+		return r.Export{}, err
+	}
+	return run(ctx, s, c, false, func(u *inquiry) (r.Export, error) {
+		result, err := u.exportReceipt(key)
+		return result, missingOriginal(err)
+	})
+}
+
 func (s *Store) Export(ctx context.Context, c f.Credentials, id, key string, in r.ExportInput) (r.Export, error) {
 	if err := validRequest(key); err != nil {
 		return r.Export{}, err
@@ -267,20 +297,11 @@ func (s *Store) Export(ctx context.Context, c f.Credentials, id, key string, in 
 		return r.Export{}, f.Fail(422, "REPORT_EXPORT", "请选择报告并填写导出用途")
 	}
 	return run(ctx, s, c, true, func(u *inquiry) (r.Export, error) {
-		h, err := u.load(id, false)
-		if err != nil {
-			return r.Export{}, missingOriginal(err)
-		}
-		rows, err := u.checkedRows(h, export)
-		if err != nil {
-			return r.Export{}, err
-		}
 		actor := u.guard.Principal().ID
-		if err = dbtx.Lock(u.ctx, "hr-report-export/"+u.instance+"/"+actor+"/"+key); err != nil {
+		if err := dbtx.Lock(u.ctx, "hr-report-export/"+u.instance+"/"+actor+"/"+key); err != nil {
 			return r.Export{}, err
 		}
-		var out r.Export
-		err = u.tx.QueryRow(u.ctx, `SELECT export_id,report_id,purpose,request_id FROM analytics.hr_report_export WHERE instance_id=$1 AND actor=$2 AND request_id=$3`, u.instance, actor, key).Scan(&out.ID, &out.Snapshot, &out.Purpose, &out.Request)
+		out, err := u.exportReceipt(key)
 		if err == nil {
 			if out.Snapshot != id || out.Purpose != in.Purpose {
 				return r.Export{}, requestConflict()
@@ -289,6 +310,14 @@ func (s *Store) Export(ctx context.Context, c f.Credentials, id, key string, in 
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return out, err
+		}
+		h, err := u.load(id, false)
+		if err != nil {
+			return r.Export{}, missingOriginal(err)
+		}
+		rows, err := u.checkedRows(h, export)
+		if err != nil {
+			return r.Export{}, err
 		}
 		data, err := renderCSV(h, rows)
 		if err != nil {

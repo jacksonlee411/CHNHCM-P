@@ -195,6 +195,7 @@ func reference(q r.Filter) string {
 func (s *Store) Entry(ctx context.Context, c f.Credentials, day string) (r.Entry, error) {
 	return run(ctx, s, c, false, func(u *inquiry) (out r.Entry, err error) {
 		out.BusinessDay = u.today
+		out.PolicyVersion = u.guard.PolicyVersion()
 		if day == "" {
 			day = u.today
 		}

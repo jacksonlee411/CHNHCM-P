@@ -38,6 +38,12 @@ export const readRequest = (requestId: string) =>
       params: { path: { requestId } },
     })
     .then(unwrap);
+export const readExportRequest = (requestId: string) =>
+  api
+    .GET('/api/v1/reports/hr-service/export-requests/{requestId}', {
+      params: { path: { requestId } },
+    })
+    .then(unwrap);
 export const readSnapshot = (id: string) =>
   api
     .GET('/api/v1/reports/hr-service/snapshots/{id}', {

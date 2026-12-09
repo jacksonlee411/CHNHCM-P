@@ -129,6 +129,19 @@ paths:
         default:
           description: 请求被拒绝或服务暂不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/export-requests/{requestId}:
+    get:
+      operationId: readHRReportExportRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportExport'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/reports/hr-service/snapshots/{id}:
     get:
       operationId: readHRReportSnapshot
@@ -16140,7 +16153,8 @@ components:
         businessDay: {type: string, format: date}
         daily: {$ref: '#/components/schemas/HRReportActions'}
         bydate: {$ref: '#/components/schemas/HRReportActions'}
-      required: [businessDay, daily, bydate]
+        policyVersion: {type: integer, format: int64}
+      required: [businessDay, daily, bydate, policyVersion]
     HRReportGroup:
       type: object
       additionalProperties: false
