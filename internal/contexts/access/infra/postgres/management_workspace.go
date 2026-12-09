@@ -260,26 +260,18 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		needed[definitionKey{"scope", s}] = true
 		needed[definitionKey{"fields", f}] = true
 	}
-	displayRole := func(configID, state string) string {
+	displayRole := func(configID, state string) (string, string) {
 		role := m.versions[definitionKey{"role", configID}]
-		if state == "revoked" || state == "expired" {
-			// An original configuration and today's role choice can share the first
-			// version's ID. Keep the archived row's exact definition separately.
-			if !slices.ContainsFunc(v.RoleRecords, func(d access.Definition) bool { return d.ID == configID }) {
-				v.RoleRecords = append(v.RoleRecords, role)
-			}
-			return configID
+		// The first configuration shares its ID with the role identity. Keep
+		// each visible row's resolved configuration apart from today's choices.
+		if !slices.ContainsFunc(v.RoleRecords, func(d access.Definition) bool { return d.ID == configID }) {
+			v.RoleRecords = append(v.RoleRecords, role)
 		}
-		if _, managed := m.schedules[role.DefinitionID]; !managed {
-			return configID
+		if _, managed := m.schedules[role.DefinitionID]; managed && state != "revoked" && state != "expired" {
+			return role.DefinitionID, configID
 		}
-		if !slices.ContainsFunc(v.Versions, func(d access.Definition) bool { return d.Kind == "role" && d.ID == role.DefinitionID }) {
-			role.ConfigID, role.ID = role.ID, role.DefinitionID
-			v.Versions = append(v.Versions, role)
-		}
-		return role.DefinitionID
+		return configID, configID
 	}
-
 	grants := []access.ManagedGrant{}
 	mandates := []access.Mandate{}
 	if canAssign && v.Panel != "mandates" {
@@ -352,7 +344,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 			d := &v.Mandates[i]
 			l := &d.Limit
 			addBinding(l.Role, l.Scope, l.Fields)
-			l.Role = displayRole(l.Role, d.State)
+			l.Role, l.ConfigID = displayRole(l.Role, d.State)
 		}
 	case "grants":
 		labels := map[string]int{}
@@ -371,7 +363,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		for i := range v.Grants {
 			g := &v.Grants[i]
 			addBinding(g.Role, g.Scope, g.Fields)
-			g.Role = displayRole(g.Role, g.State)
+			g.Role, g.ConfigID = displayRole(g.Role, g.State)
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {
 				g.CanRevoke = true
 			}

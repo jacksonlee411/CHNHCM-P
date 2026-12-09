@@ -521,16 +521,12 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	}
 	for i := range v.Grants {
 		grant := &v.Grants[i]
-		role := grant.Role
-		if current, ok := m.roleAt(role, m.today); ok && grant.State != "expired" && grant.State != "revoked" {
-			role = current.ID
-		}
-		country := registerBinding(role, grant.Fields)
+		country := registerBinding(grant.ConfigID, grant.Fields)
 		def := m.versions[definitionKey{"fields", grant.Fields}]
 		grant.Read, grant.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 	}
 	for _, mandate := range v.Mandates {
-		registerBinding(mandate.Limit.Role, mandate.Limit.Fields)
+		registerBinding(mandate.Limit.ConfigID, mandate.Limit.Fields)
 	}
 	for i := range v.Versions {
 		def := &v.Versions[i]

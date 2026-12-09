@@ -22196,6 +22196,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        configId: {type: string, description: 本行当前适用或按原授予查回的实际角色配置号}
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
         hrService: {$ref: '#/components/schemas/AccessHRServiceSelection'}
         payScope: {$ref: '#/components/schemas/AccessPayScope'}

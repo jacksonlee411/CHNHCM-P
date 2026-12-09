@@ -185,6 +185,22 @@ func TestPaySourceAccess319(t *testing.T) {
 			}
 		}
 	}
+	otherGrant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: changedRole, ConfigID: corrected.ID, Source: "duty"}, 200)["target"].(string)
+	corrected.EffectiveOn = dayStart.AddDate(0, 0, 1).Format(time.DateOnly)
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: corrected.ID, Revision: corrected.Number, Version: &corrected}, 200)
+	page := viewMgmt(t, m.root, "grants?subject="+subject)
+	for grantID, config := range map[string]string{initialGrant: current.ID, otherGrant: corrected.ID} {
+		if !slices.ContainsFunc(page.Grants, func(g a.ManagedGrant) bool { return g.ID == grantID && g.ConfigID == config && g.State == "disabled" }) ||
+			!slices.ContainsFunc(page.RoleRecords, func(d a.Definition) bool {
+				return d.ID == config && slices.Contains(d.Actions, "grade.history.read") == (config == corrected.ID)
+			}) {
+			t.Fatal("今天没有生效配置的两份授予应各按其原动作显示")
+		}
+	}
+	corrected = viewMgmt(t, m.root, "roles?object="+changedRole).RoleRecords[0]
+	corrected.EffectiveOn = current.EffectiveOn
+	revoke(otherGrant)
+
 	revoke(initialGrant)
 	corrected.Inactive = true
 	m.cmd(m.root, a.ManagementCommand{Operation: "role.correct", ID: corrected.ID, Revision: corrected.Number, Version: &corrected}, 200)

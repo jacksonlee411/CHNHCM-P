@@ -49,12 +49,8 @@ export const grantState = (state: string) =>
     : state === 'disabled'
       ? '当前配置不可用'
       : label(state);
-function displayedRole(v: View, id: string, state: string) {
-  if (state === 'expired' || state === 'revoked') {
-    const original = v.roleRecords?.find(record => record.id === id);
-    if (original) return original;
-  }
-  return version(v, 'role', id);
+function displayedRole(v: View, role: string, configId?: string) {
+  return v.roleRecords?.find(record => record.id === configId) ?? version(v, 'role', role);
 }
 export const revokeGrantLabel = (g?: Grant) =>
   g?.denied ? '移除此条拒绝' : '撤销此份授予';
@@ -126,7 +122,7 @@ export function GrantFacts({
   g: Grant;
   compact?: boolean;
 }) {
-  const r = displayedRole(v, g.role, g.state),
+  const r = displayedRole(v, g.role, g.configId),
     s = version(v, 'scope', g.scope),
     f = version(v, 'fields', g.fields);
   return (
@@ -482,7 +478,7 @@ export function BusinessGrants({
           </thead>
           <tbody>
             {rows.map((g) => {
-              const r = displayedRole(v, g.role, g.state);
+              const r = displayedRole(v, g.role, g.configId);
               return (
                 <tr
                   key={g.id}
@@ -549,7 +545,7 @@ export function MandateFacts({
         {targetName(v, l.owner)}
       </ObjectDetailField>
       {(['role', 'scope', 'fields'] as const).map((k) => {
-        const d = k === 'role' ? displayedRole(v, l.role, m.revoked ? 'revoked' : (m.state ?? '')) : version(v, k, l[k]);
+        const d = k === 'role' ? displayedRole(v, l.role, l.configId) : version(v, k, l[k]);
         return (
           d && (
             <ObjectDetailField key={k} label={label(k)}>
