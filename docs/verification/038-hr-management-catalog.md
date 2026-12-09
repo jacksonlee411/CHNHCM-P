@@ -142,7 +142,7 @@ A 在独占临时库使用相同的 79 个目录类型、「办理与历史」�
 
 北京时间 18:56:37 启动，19:14:58 结束。仍使用同一 PostgreSQL 镜像、单包 `go test -tags=integration -timeout=20m -count=1` 与分配得到的 51 个 bootstrap 根。Go 在 1,200.044 秒触及 20 分钟时限。28 根通过，`TestHire400PositionBackups` 与 `TestPersonnelProfileV38Backup` 两根按原开关跳过。`TestConfirmationSurvivesDeletingPrecedingTransfer` 运行 34 秒时中断，20 根尚未启动。30 个有终态的根合计 1,165.69 秒，同组在三轮正式数据中分别为 727.47、790.44、719.20 秒。启动和结束时间为本机时钟，包耗时采用 Go 的经过时间。
 
-临时数据库容器共 34 个，其中 33 个由用例终止。核对剩余容器的精确 ID、Testcontainers 标记、锁定镜像及独占匿名卷后，回收该容器和卷。容器、卷和网络均已逐项恢复运行前集合。逐根表最后一列标明全部 51 项的终态、中断或未启动。本轮未取得该包的本机通过余量，正式候选仍为 `59c36ad0`。[逐根对照](data/038-hr-management-catalog/pr132-integration-rebalance.csv) · [容量补验原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7546835592)
+临时数据库容器共 34 个，其中 33 个由用例终止。核对剩余容器的精确 ID、Testcontainers 标记、锁定镜像及独占匿名卷后，回收该容器和卷。容器、卷和网络均已逐项恢复运行前集合。逐根表的「第二次第2片bootstrap本机」列标明这 51 项的终态、中断或未启动。本轮未取得该包的本机通过余量，正式候选仍为 `59c36ad0`。[逐根对照](data/038-hr-management-catalog/pr132-integration-rebalance.csv) · [容量补验原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7546835592)
 
 ### 6.5 GitHub 托管机上的第二次配重
 
