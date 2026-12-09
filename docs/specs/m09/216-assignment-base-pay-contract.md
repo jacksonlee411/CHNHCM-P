@@ -13,7 +13,7 @@
 
 在组合根连接公开端口。M09 可以解析其自己的计划和薪标，跨域事实由所有者返回。各域 SQL 只访问其拥有的表。浏览器只传所选任职、日期、候选身份和输入，不拼接范围决策，不直读其他域的数据表。[目录与跨域端口](../../architecture/004-repository-layout.md)
 
-制度明列服务范围时，M09 用 M04 返回的工作关系号、当前所选任期号和核定业务日调用 `HRServiceAt`。候选按返回的实际目标与该任期的职级判断，制度适用段在这份归属的截止日重新取数。保存核定时，在所属域守卫下重读该日归属，并随核定修订保留实际采用的来源类别、适用期间、M04 记录及修订、上层及可选子范围的身份和目录原修订。只更正说明时沿用原采用。个人办理、金额及原件仍按当前 X03 权限核读。[M04 按日取数合同](https://github.com/jacksonlee411/CHNHCM-P/issues/127#issuecomment-7535391272) · [M02 目录及期间合同](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7535324333) · [319 分工及联验](https://github.com/jacksonlee411/CHNHCM-P/issues/126)
+制度明列服务范围时，M09 用 M04 返回的工作关系号、当前所选任期号和核定业务日调用 `HRServiceAt`。候选按返回的实际目标与该任期的职级判断，制度适用段在这份归属的截止日重新取数。保存核定时先由 `PayAssignment` 取得人员共享锁，再由 `HRServiceAt` 依次共享锁定关系和任期的版本头，持有到核定提交。M04 移交在同一人员锁上取得独占权。核定修订保留实际采用的来源类别、期间、M04 记录及修订、上层及可选子范围的身份和目录原修订。只更正说明时沿用原采用。启用服务范围职责时，X03 按办理日的实际归属和具体任期核对应的任职动作，个人金额另核 `hrservice.pay.read` 或 `hrservice.pay.maintain`。从旧工资原号返回时同样核今日权限。[M04 按日取数合同](https://github.com/jacksonlee411/CHNHCM-P/issues/127#issuecomment-7535391272) · [M02 目录及期间合同](https://github.com/jacksonlee411/CHNHCM-P/issues/124#issuecomment-7535324333) · [核定与移交的事务顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/127#issuecomment-7535741206) · [任职及金额权限](https://github.com/jacksonlee411/CHNHCM-P/issues/128#issuecomment-7535677169)
 
 <a id="pay-adoption"></a>
 ## 2 候选、制度期间与准确采用
