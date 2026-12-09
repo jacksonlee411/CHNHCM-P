@@ -332,9 +332,6 @@ func (svc Service) Changes(ctx context.Context, c foundation.Credentials, k s.Ki
 		if e != nil {
 			return e
 		}
-		if head.ID == "" {
-			return foundation.Fail(404, "M03_OBJECT_NOT_FOUND", "资料不存在或当前不可见")
-		}
 		if k == s.Grade {
 			read, history, e = gradeHistoryAccess(ctx, u, head)
 			if e != nil {
@@ -344,6 +341,9 @@ func (svc Service) Changes(ctx context.Context, c foundation.Credentials, k s.Ki
 		fields := intersection(read.ReadFields, history.ReadFields)
 		if e = checkLogQuery(q, fields, d.Kind(k)); e != nil {
 			return e
+		}
+		if head.ID == "" {
+			return foundation.Fail(404, "M03_OBJECT_NOT_FOUND", "资料不存在或当前不可见")
 		}
 		sources, e := u.Sources(ctx, d.Kind(k), id)
 		if e != nil {

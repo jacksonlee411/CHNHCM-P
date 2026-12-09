@@ -113,8 +113,11 @@ func gradeDetail(ctx context.Context, u Unit, t d.Timeline, record string, exact
 		}
 	}
 	if !enterprise.Allowed && !has(read.ReadFields, "effectiveDate") {
-		if !exact && i != current && !history.Allowed {
-			return nil, gradeReadDenied()
+		if !exact && i != current {
+			if !history.Allowed {
+				return nil, gradeReadDenied()
+			}
+			read = history
 		}
 		t.Records = []d.Record{t.Records[i]}
 	} else {

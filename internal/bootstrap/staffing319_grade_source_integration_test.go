@@ -33,13 +33,13 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	password := foundation.NewID()
 	subject := m.create("grade319", m.instance, password)
 	clerk := m.login("grade319", password)
-	issue := func(action string, fields []string) string {
+	issue := func(label, action string, fields []string) string {
 		t.Helper()
 		role := m.cmd(m.root, access.ManagementCommand{
 			Operation: "role.add",
-			Version:   &access.Definition{Kind: "role", Name: action, EffectiveOn: "1900-01-01", Actions: []string{action}},
-			NewScope:  &access.Definition{Kind: "scope", Name: action + "范围", TargetKind: "grade", TargetID: id},
-			NewFields: &access.Definition{Kind: "fields", Name: action + "字段", Read: fields},
+			Version:   &access.Definition{Kind: "role", Name: label, EffectiveOn: "1900-01-01", Actions: []string{action}},
+			NewScope:  &access.Definition{Kind: "scope", Name: label + "范围", TargetKind: "grade", TargetID: id},
+			NewFields: &access.Definition{Kind: "fields", Name: label + "字段", Read: fields},
 		}, 200)["target"].(string)
 		return m.cmd(m.root, access.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty"}, 200)["target"].(string)
 	}
@@ -68,7 +68,7 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	}
 
 	clerk.call("GET", grades+"/context", nil, "", 403)
-	read := issue("grade.read", []string{"name"})
+	read := issue("P5 名称", "grade.read", []string{"name"})
 	clerk.call("GET", grades+"/context", nil, "", 200)
 	for _, query := range []string{"", "?q=P", "?sort=name", "?page=2&pageSize=20"} {
 		list := clerk.call("GET", grades+query, nil, "", 200)
@@ -108,7 +108,7 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	denied(original)
 	denied(detail + "/changes")
 
-	history := issue("grade.history.read", []string{"name", "description"})
+	history := issue("P5 历史字段", "grade.history.read", []string{"name", "description"})
 	past := clerk.call("GET", original, nil, "", 200)
 	checkName(rec307(past), rec307(grade)["name"].(string))
 	if past["resolvedSourceVersion"] != grade["headSourceVersion"] || rec307(past)["revision"] != rec307(grade)["revision"] {
@@ -129,4 +129,21 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	if rec307(admin.call("GET", original, nil, "", 200))["revision"] != rec307(grade)["revision"] {
 		t.Fatal("原职级修订发生变化")
 	}
+
+	// With no date field, opening another row in the head timeline requires
+	// history permission. Its fields may be narrower than the current fields.
+	h.add("grade", h.refresh("grade", grade), "ADD", "2022-01-01", map[string]any{"name": "后继名称"}, 200)
+	currentGrant := issue("P5 当前名称与说明", "grade.read", []string{"name", "description"})
+	headRecord := detail + "?selectedRecordId=" + rec307(grade)["recordId"].(string)
+	denied(headRecord)
+	pastGrant := issue("P5 历史仅名称", "grade.history.read", []string{"name"})
+	checkName(rec307(clerk.call("GET", headRecord, nil, "", 200)), "新名称")
+	live := rec307(clerk.call("GET", detail, nil, "", 200))
+	if live["name"] != "后继名称" || live["description"] != "配置读者可见的说明" {
+		t.Fatalf("当前字段裁剪错误：%v", live)
+	}
+	revoke(pastGrant)
+	denied(headRecord)
+	revoke(currentGrant)
+
 }
