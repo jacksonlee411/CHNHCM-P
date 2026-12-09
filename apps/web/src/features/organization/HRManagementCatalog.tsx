@@ -18,6 +18,7 @@ const stateLabel = (row:CatalogRow) => row.effective ? (row.active ? '启用' : 
 export function HRManagementList({menu,session}:Props) {
   usePageTitle(menu.label);
   const [params,setParams]=useSearchParams();
+  const entry=useLocation().key;
   const search=params.get('q') || '';
   const page=Math.max(0,parseInt(params.get('page') || '1')-1 || 0);
   const size=Number(params.get('size')) || 20;
@@ -26,15 +27,21 @@ export function HRManagementList({menu,session}:Props) {
   const denied=read.status===401||read.status===403;
   const keyword=useListKeyword(denied?undefined:search,denied);
   const returned=useListReturn({key:'hr-management/'+session.instanceId+'/'+session.subjectId+'/'+menu.kind,ready:!!read.data,apiRef:grid,selected:denied?null:params.get('selected'),rows:read.data?.items||[],pageOffset:page*size});
-  useLayoutEffect(()=>{
-    if(!denied)return;
-    returned.clearReturn();
-    const clean=new URLSearchParams(params);
-    clean.delete('q');
-    clean.delete('selected');
-    clean.delete('page');
-    if(clean.toString()!==params.toString())setParams(clean,{replace:true});
-  },[denied,params,setParams]);
+  useLayoutEffect(() => {
+    const clear = () => {
+      keyword.edit(undefined);
+      returned.clearReturn();
+      const clean = new URLSearchParams(params);
+      clean.delete('q');
+      clean.delete('selected');
+      clean.delete('page');
+      if (clean.toString() !== params.toString()) setParams(clean, {replace: true});
+    };
+    if (denied) clear();
+    // A current 401 invalidates the shell before this list can receive its response.
+    window.addEventListener('chnhcm-session-invalidated', clear);
+    return () => window.removeEventListener('chnhcm-session-invalidated', clear);
+  }, [denied, entry, params, setParams, session.instanceId, session.subjectId, menu.kind]);
   if(denied)return <Alert severity="error" action={<Button onClick={read.refresh}>重试</Button>}>{read.error}</Alert>;
   const href=(id:string)=>{
     const back=new URLSearchParams(params);
