@@ -36,7 +36,12 @@ export const rateCandidates = (businessAt: string, q: string, currency: string, 
   api
     .GET('/api/v1/compensation/plans/rate-candidates', { params: { query: { businessAt, q, currency, frequency } } })
     .then(unwrap);
-export async function scopeCandidates(dimension: ScopeChoice['dimension'], q: string) {
+export async function scopeCandidates(dimension: ScopeChoice['dimension'], q: string, businessAt: string) {
+  if (dimension === 'hrServiceArea' || dimension === 'hrServiceSubarea') {
+    if (!businessAt) return [];
+    const result = unwrap(await api.GET('/api/v1/compensation/plans/service-choices', {params: {query: {businessAt, dimension, q}}}));
+    return result.items.map(row => ({id: row.id, code: row.code, name: row.name ?? ''}));
+  }
   const query = { q: q || undefined, page: 1, pageSize: 50 as const };
   if (dimension === 'legalEntity') {
     const list = unwrap(await api.GET('/api/v1/legal-entities', { params: { query } }));
@@ -85,6 +90,8 @@ export const methods: Record<Component['method'], string> = {
   PERCENT: '目标比例',
 };
 export const dimensionNames: Record<ScopeChoice['dimension'], string> = {
+  hrServiceArea: 'HR管理范围',
+  hrServiceSubarea: 'HR管理子范围',
   legalEntity: '法律实体',
   jobFamily: '职务系列',
   grade: '职级',

@@ -51,6 +51,22 @@ func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, histo
 	for _, member := range policy.Members {
 		var grant, ha access.Decision
 		var e error
+		if serviceDimension(member.Dimension) {
+			allowed, err := access.HRServiceCatalogAllowed(ctx, u.guard, u.enterprise.ID, access.HRServiceCatalogRead)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				out.Restricted = true
+				continue
+			}
+			m := c.ScopeMember{Group: member.Group, Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Code: member.Code, Name: member.Name}
+			if historical {
+				m.Source, m.RecordID, m.Revision = member.Source, member.Record, member.Revision
+			}
+			out.Members = append(out.Members, m)
+			continue
+		}
 		if member.Dimension == "grade" {
 			fact := u.sourceFact("grade", member.ID, policy.ObservedFor.From, member.Source, member.Record, member.Revision)
 			grant, e = u.sourceRead(ctx, fact, false)

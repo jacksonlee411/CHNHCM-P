@@ -11,11 +11,14 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type awardAdoption struct {
+	service        *st.HRServiceFact
 	FullTimeAmount string                 `json:"fullTimeAmount,omitempty"`
 	FullTimeFactor string                 `json:"fullTimeFactor,omitempty"`
 	Currency       string                 `json:"currency"`
@@ -30,6 +33,7 @@ type awardAdoption struct {
 type awardVisibility struct {
 	plans, rates         []string
 	grade, rateReference bool
+	service              bool
 }
 
 func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bool) (v awardVisibility, err error) {
@@ -48,7 +52,14 @@ func (u *unit) awardVisibility(ctx context.Context, a *awardAdoption, history bo
 		return v, err
 	}
 	reference, err := u.decision(ctx, "graderate.reference", nil)
-	return awardVisibility{plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
+	if err != nil {
+		return v, err
+	}
+	serviceVisible := false
+	if a.service != nil && has(plan.ReadFields, "scope") {
+		serviceVisible, err = u.mayReadServiceOriginal(ctx, a.Term, a.Day, history)
+	}
+	return awardVisibility{service: serviceVisible, plans: plan.ReadFields, rates: rate.ReadFields, grade: grade.Allowed && has(grade.ReadFields, "name"), rateReference: reference.Allowed && has(reference.ReadFields, "gradeId")}, err
 }
 
 func (v awardVisibility) canChoose(frequency string) bool {
@@ -61,6 +72,10 @@ func (a awardAdoption) measure() c.PayMeasure {
 
 func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
 	b := adoption.Basis
+	if v.service {
+		original := c.AwardServiceOriginal(*adoption.service)
+		b.HRService = &original
+	}
 	b.PayMeasure = adoption.measure()
 	if len(v.plans) == 0 && len(v.rates) == 0 {
 		return nil
@@ -109,12 +124,12 @@ func (v awardVisibility) project(adoption *awardAdoption) *c.PayBasis {
 }
 
 func (s *Store) resolveAward(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool) (*awardAdoption, error) {
-	return s.awardBasisAt(ctx, u, term, day, id, write, nil)
+	return s.awardBasisAt(ctx, u, term, day, id, write, nil, nil)
 }
 
 // next collects the first future boundary of the sources actually consulted, including
 // an inactive source's next start. The write path only resolves its decision day.
-func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool, next *policyWindow) (*awardAdoption, error) {
+func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment, day, id string, write bool, next *policyWindow, pending *bool) (*awardAdoption, error) {
 	if !term.Active || term.Grade == "" {
 		return nil, nil
 	}
@@ -138,14 +153,30 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	if e != nil {
 		return nil, e
 	}
-	values := map[string]string{"legalEntity": term.Employer, "jobFamily": term.Family, "grade": term.Grade}
+	values, service, e := s.planFactsAt(ctx, policy, term, day)
+	if e != nil {
+		return nil, e
+	}
+	if service != nil && next != nil {
+		allowed, e := u.mayReadServiceOriginal(ctx, term, day, false)
+		if e != nil {
+			return nil, e
+		}
+		if !allowed {
+			next.restricted = true
+			return nil, nil
+		}
+		cutPeriod(&next.Period, service.Until)
+	}
 	used := map[string]bool{"grade": true}
 	for _, m := range policy.Members {
 		if values[m.Dimension] != "" {
 			used[m.Dimension] = true
 		}
 	}
-	if s.Scopes.Evaluate(policy, values).Status != "ELIGIBLE" {
+	decision := s.Scopes.Evaluate(policy, values)
+	needsInfo := decision.Status == "NEEDS_INFO" && pending != nil
+	if decision.Status != "ELIGIBLE" && !needsInfo {
 		return nil, nil
 	}
 	var rr d.Record[d.RateTerms]
@@ -179,7 +210,7 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 			next.rateUnavailable = true
 		}
 	}
-	adoption := awardAdoption{Day: day, Term: term, Currency: basic.Currency, Frequency: basic.Frequency, Unit: basic.Unit, Precision: 2, Sources: map[string]c.Reference{}}
+	adoption := awardAdoption{service: service, Day: day, Term: term, Currency: basic.Currency, Frequency: basic.Frequency, Unit: basic.Unit, Precision: 2, Sources: map[string]c.Reference{}}
 	for _, dim := range []string{"legalEntity", "jobFamily", "grade"} {
 		if !used[dim] {
 			continue
@@ -251,6 +282,30 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	if e != nil {
 		return nil, e
 	}
+	if needsInfo {
+		// An unavailable source must not reveal even that this plan was close to matching.
+		v, err := u.awardVisibility(ctx, &adoption, false)
+		if err != nil {
+			return nil, err
+		}
+		if v.canChoose(adoption.Frequency) {
+			view, err := s.scopeView(ctx, u, policy, false)
+			if err != nil {
+				return nil, err
+			}
+			if !view.Restricted {
+				visible := true
+				if slices.Contains(decision.Missing, cfg.HRServiceArea) && !v.service {
+					visible, err = u.mayReadUnregisteredService(ctx, term, day)
+					if err != nil {
+						return nil, err
+					}
+				}
+				*pending = *pending || visible
+			}
+		}
+		return nil, nil
+	}
 	for _, row := range pr.Data.Components {
 		if rr.ID != "" && (row.Nature == "BONUS" || row.Nature == "PERFORMANCE") && row.Method == "PERCENT" && row.Currency == basic.Currency && row.Frequency == "YEAR" && basic.Frequency == "YEAR" {
 			amount, ok := d.TargetQuote(pr.Data.Components, row.ID, term.Grade, func(link d.RateLink) (string, bool) {
@@ -274,6 +329,11 @@ func (s *Store) awardBasisAt(ctx context.Context, u *unit, term st.PayAssignment
 	for dim, src := range adoption.Sources {
 		selected[dim] = chosenSource{values[dim], src.RecordID, src.Revision}
 	}
+	if service != nil {
+		selected["hrService"] = chosenSource{service.SourceKind, service.Record, service.Revision}
+		selected[cfg.HRServiceArea] = chosenSource{service.Area, service.AreaRecord, service.AreaRevision}
+		selected[cfg.HRServiceSubarea] = chosenSource{service.Subarea, service.ChildRecord, service.ChildRevision}
+	}
 	raw, e := json.Marshal(struct {
 		Day, Assignment, Employment string
 		Basis                       c.PayBasis
@@ -293,7 +353,7 @@ const activePlanIDsAt = `SELECT p.plan_id::text
  WHERE p.instance_id=$1 AND h.enterprise_id=$2 AND p.active AND p.valid_period @> $3::date
  ORDER BY h.id`
 
-func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action string, rights access.BasePayRights) ([]c.PayBasis, error) {
+func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action, requestedPlan string, rights access.BasePayRights, pending *bool) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
 	if !term.Active || term.Grade == "" || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
 		return out, nil
@@ -302,19 +362,8 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 	if e != nil {
 		return nil, e
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if e = rows.Scan(&id); e != nil {
-			rows.Close()
-			return nil, e
-		}
-		if rights.Write(action, id, true, awardCandidateFields(action)...) {
-			ids = append(ids, id)
-		}
-	}
-	rows.Close()
-	if e = rows.Err(); e != nil {
+	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
 		return nil, e
 	}
 	ranks, e := s.recommendationRanks(ctx, u, day)
@@ -322,7 +371,14 @@ func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignm
 		return nil, e
 	}
 	for _, id := range ids {
-		adopt, e := s.resolveAward(ctx, u, term, day, id, false)
+		if !rights.Write(action, id, true, awardCandidateFields(action)...) {
+			continue
+		}
+		var missing *bool
+		if requestedPlan == "" || id == requestedPlan {
+			missing = pending
+		}
+		adopt, e := s.awardBasisAt(ctx, u, term, day, id, false, nil, missing)
 		if e != nil {
 			return nil, e
 		}

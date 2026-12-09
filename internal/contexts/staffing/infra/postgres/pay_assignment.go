@@ -14,6 +14,30 @@ import (
 
 // Uses the caller's transaction and the same person and job guards as staffing maintenance.
 func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool) (out st.PayAssignment, err error) {
+	return s.payAssignment(ctx, enterprise, subject, id, day, currentDay, writing, nil)
+}
+
+// ServicePayAssignment admits just the named basic-pay term via its effective service
+// arrangement. The caller separately checks amount, operation and plan in this transaction.
+func (s *Store) ServicePayAssignment(ctx context.Context, guard access.Guard, enterprise, id, day, currentDay string, writing bool) (st.PayAssignment, access.HRServiceFact, error) {
+	var fact access.HRServiceFact
+	if guard == nil || !hasServiceArrangement(guard) {
+		return st.PayAssignment{}, fact, unknownAssignment()
+	}
+	check := func(term access.QueryTerm, employment string) (bool, error) {
+		var ok bool
+		var err error
+		fact, ok, err = s.readableServiceArrangement(ctx, guard, enterprise, term, employment)
+		return ok, err
+	}
+	post, err := s.payAssignment(ctx, enterprise, guard.Principal().ID, id, day, currentDay, writing, check)
+	if err != nil {
+		return st.PayAssignment{}, access.HRServiceFact{}, err
+	}
+	return post, fact, nil
+}
+
+func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool, serviceRead func(access.QueryTerm, string) (bool, error)) (out st.PayAssignment, err error) {
 	if !foundation.ValidID(id) {
 		return out, unknownAssignment()
 	}
@@ -56,7 +80,12 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 	if todayGrade != nil {
 		query.CurrentGrade = todayGrade.ID
 	}
-	allowed, e := s.EmploymentQuery(ctx, tx, subject, "read", query, false)
+	var allowed bool
+	if serviceRead == nil {
+		allowed, e = s.EmploymentQuery(ctx, tx, subject, "read", query, false)
+	} else if !a.Cancelled && a.Period.Includes(currentDay) && currentDepartment != "" {
+		allowed, e = serviceRead(query, a.Employment)
+	}
 	if e != nil {
 		return out, e
 	}

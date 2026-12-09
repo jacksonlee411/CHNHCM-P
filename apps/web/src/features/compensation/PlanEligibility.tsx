@@ -9,15 +9,17 @@ type Dimension = ScopeChoice['dimension'];
 type Option = { id: string; name: string; code?: string };
 function Fact({
   dimension,
+  day,
   value,
   change,
 }: {
+  day: string;
   dimension: Dimension;
   value: Option | null;
   change: (v: Option | null) => void;
 }) {
   const [q, setQ] = useState('');
-  const data = useRead(JSON.stringify([dimension, q]), () => scopeCandidates(dimension, q));
+  const data = useRead(JSON.stringify([dimension, q,day]), () => scopeCandidates(dimension, q,day));
   const id = 'check-plan-' + dimension;
   return (
     <ObjectDetailField inputId={id} label={dimensionNames[dimension]}>
@@ -44,6 +46,8 @@ export function PlanEligibility({ id, from }: { id: string; from: string }) {
     [facts, setFacts] = useState<Partial<Record<Dimension, Option | null>>>({});
   const input = {
     businessAt: day,
+    hrServiceAreaId: facts.hrServiceArea?.id,
+    hrServiceSubareaId: facts.hrServiceSubarea?.id,
     legalEntityId: facts.legalEntity?.id,
     jobFamilyId: facts.jobFamily?.id,
     gradeId: facts.grade?.id,
@@ -68,14 +72,20 @@ export function PlanEligibility({ id, from }: { id: string; from: string }) {
             label="资格核对日期"
             type="date"
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => {setDay(e.target.value); setFacts({})}}
           />
-          {(Object.keys(dimensionNames) as Dimension[]).map((d) => (
+          {(Object.keys(dimensionNames) as Dimension[]).filter(d => !d.startsWith("hrService") || v?.usesHRService || facts.hrServiceArea || facts.hrServiceSubarea).map((d) => (
             <Fact
+              day={day}
               key={d}
               dimension={d}
               value={facts[d] || null}
-              change={(x) => setFacts({ ...facts, [d]: x })}
+              change={(x) => setFacts(prev => {
+                const updated = {...prev, [d]: x};
+                if (x && d === 'hrServiceArea') updated.hrServiceSubarea = null;
+                if (x && d === 'hrServiceSubarea') updated.hrServiceArea = null;
+                return updated;
+              })}
             />
           ))}
           {decision.error && <Alert severity="error">{decision.error}</Alert>}

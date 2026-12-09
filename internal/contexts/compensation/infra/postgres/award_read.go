@@ -22,13 +22,13 @@ type awardRow struct {
 }
 
 const awardSelect = `SELECT r.award_id::text,r.revision::text,r.assignment_id::text,r.effective_date::text,r.action,r.amount::text,
- r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),compensation.award_adoption(r),
+ r.reason,r.note,r.recorded_at,r.operator_id::text,coalesce(r.previous::text,''),compensation.award_adoption(r),compensation.award_hr_service_original(r),
  EXISTS(SELECT FROM compensation.award_period p WHERE (p.instance_id,p.award_id,p.revision)=(r.instance_id,r.award_id,r.revision))
  FROM compensation.award_revision r `
 
 func scanAward(row pgx.Row) (v awardRow, err error) {
 	var stamp time.Time
-	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.Current)
+	err = row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Day, &v.Action, &v.Amount, &v.Reason, &v.Note, &stamp, &v.Operator, &v.Previous, &v.adoption, &v.adoption.service, &v.Current)
 	v.PayMeasure = v.adoption.measure()
 	v.FullTimeAmount, v.FullTimeFactor = v.adoption.FullTimeAmount, v.adoption.FullTimeFactor
 	v.RecordedAt = stamp.UTC().Format(time.RFC3339Nano)
@@ -56,13 +56,43 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		}
 		return
 	}
-	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, access.QueryTerm{Assignment: id, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: u.today})
+	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, payQueryTerm(term, u.today))
 	if err != nil {
 		return
 	}
 	if !rights.CanRead("read") {
 		err = unavailable()
 		return
+	}
+	return
+}
+
+func payQueryTerm(term st.PayAssignment, today string) access.QueryTerm {
+	return access.QueryTerm{Assignment: term.Assignment, Person: term.Person, Employer: term.Employer, Department: term.CurrentDepartment, CurrentDepartment: term.CurrentDepartment, CurrentGrade: term.CurrentGrade, CurrentDay: today}
+}
+
+// Personal base pay accepts either complete route. Service admission obtains the
+// named term and today's original together under the existing transaction guard.
+func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, salaryDuty bool, err error) {
+	term, rights, err = s.awardTerm(ctx, u, id, day, write)
+	if err == nil {
+		salaryDuty = true
+		return
+	}
+	if problem, ok := fault(err); !ok || problem.Status != 404 {
+		return
+	}
+	var fact access.HRServiceFact
+	term, fact, err = s.ServicePayAssignment(ctx, u.guard, u.enterprise.ID, id, day, u.today, write)
+	if err != nil {
+		if problem, ok := fault(err); ok && (problem.Status == 403 || problem.Status == 404) {
+			err = unavailable()
+		}
+		return
+	}
+	rights, err = s.PayAccessControl.HRServiceBasePayRights(ctx, u.guard.Principal().ID, u.enterprise.ID, payQueryTerm(term, u.today), fact)
+	if err == nil && !rights.CanRead("read") {
+		err = unavailable()
 	}
 	return
 }
@@ -93,7 +123,7 @@ func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, 
 		if queryDay == "" {
 			queryDay = u.today
 		}
-		_, _, e := s.awardTerm(ctx, u, id, queryDay, false)
+		_, _, _, e := s.basePayTerm(ctx, u, id, queryDay, false)
 		if f, yes := fault(e); yes && (f.Status == 404 || f.Status == 403) {
 			return nil
 		}
@@ -106,8 +136,11 @@ func (s *Store) payHead(ctx context.Context, u *unit, id string) (version string
 	err = u.tx.QueryRow(ctx, "SELECT coalesce((SELECT head::text FROM compensation.award_timeline WHERE instance_id=$1 AND assignment_id=$2),'')", s.Instance, id).Scan(&version)
 	return
 }
-func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history bool) (c.PayAward, error) {
+func (s *Store) awardDetails(ctx context.Context, u *unit, r awardRow, history, salaryDuty bool) (c.PayAward, error) {
 	out := r.PayAward
+	if !salaryDuty {
+		out.FullTimeAmount, out.FullTimeFactor = "", ""
+	}
 	if history {
 		v, e := u.awardVisibility(ctx, &r.adoption, true)
 		if e != nil {
@@ -124,7 +157,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	term, rights, e := s.awardTerm(ctx, u, r.Assignment, r.Day, false)
+	term, rights, salaryDuty, e := s.basePayTerm(ctx, u, r.Assignment, r.Day, false)
 	if e != nil {
 		return c.PayAward{}, e
 	}
@@ -135,7 +168,7 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 		return c.PayAward{}, unavailable()
 	}
 	history := rights.CanRead("history")
-	out, e := s.awardDetails(ctx, u, r, history)
+	out, e := s.awardDetails(ctx, u, r, history, salaryDuty)
 	if e != nil || !history {
 		return out, e
 	}
@@ -190,11 +223,12 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			day = u.today
 		}
 		out.BusinessAt = day
-		term, rights, e := s.awardTerm(ctx, u, id, day, false)
+		term, rights, salaryDuty, e := s.basePayTerm(ctx, u, id, day, false)
 		if e != nil {
 			return e
 		}
 		out.Active = term.Active
+		out.CanSetFullTimeFactor = salaryDuty
 		if out.Version, e = s.payHead(ctx, u, id); e != nil {
 			return e
 		}
@@ -216,7 +250,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
 				return unavailable()
 			}
-			target, e := s.awardDetails(ctx, u, row, true)
+			target, e := s.awardDetails(ctx, u, row, true, salaryDuty)
 			if e != nil {
 				return e
 			}
@@ -259,7 +293,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if term.Active {
 			r, e := scanAward(u.tx.QueryRow(ctx, awardSelect+`JOIN compensation.award_period p ON (r.instance_id,r.award_id,r.revision)=(p.instance_id,p.award_id,p.revision) WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.valid_period @> $3::date`, s.Instance, id, day))
 			if e == nil {
-				current, e := s.awardDetails(ctx, u, r, false)
+				current, e := s.awardDetails(ctx, u, r, false, salaryDuty)
 				if e != nil {
 					return e
 				}
@@ -287,7 +321,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.CandidatePage = 1
 			return nil
 		}
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, rights); e != nil {
+		var pending bool
+		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
 			return e
 		}
 		out.CandidateCount = len(out.Candidates)
@@ -305,6 +340,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			out.Message = "该日无有效任职"
 		case term.Grade == "":
 			out.Message = "该任期缺少实际职级，请按任用依据补记后重读"
+		case pending && (out.CandidateCount == 0 || query.Plan != ""):
+			out.Message = "该任期的计划资格资料待补，请补齐后重读"
 		case policyID != "":
 			current, e := s.resolveAward(ctx, u, term, day, policyID, false)
 			if e != nil {
@@ -371,7 +408,7 @@ func (s *Store) ResolveAward(ctx context.Context, cred foundation.Credentials, k
 		}
 		var digest []byte
 		if input.Command != nil {
-			if _, _, e := s.awardTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
+			if _, _, _, e := s.basePayTerm(ctx, u, input.Assignment, input.Command.EffectiveDate, false); e != nil {
 				return e
 			}
 			var e error

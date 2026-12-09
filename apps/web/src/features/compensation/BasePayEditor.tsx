@@ -112,10 +112,19 @@ export function BasePayEditor({
   const yearToMonth = action === 'ADJUST' && prior?.frequency === 'YEAR' && candidate?.frequency === 'MONTH';
   const priorMonthly = action === 'ADJUST' && prior?.frequency === 'MONTH' ? prior.amount : '';
   const suggestedMonthly = yearToMonth ? candidate?.guidance : priorMonthly;
-  const factor = editedFactor ?? (keepOriginal ? award?.fullTimeFactor ?? '' : '');
+  const canSetFactor = basis.data?.canSetFullTimeFactor === true;
+  const lostFullTimeDraft = basis.data?.canSetFullTimeFactor === false && Boolean(editedFactor);
+  useEffect(() => {
+    if (lostFullTimeDraft) {
+      setFactor(undefined);
+      setEditedAmount('');
+      setIssue({ field: 'amount', text: '全职报价办理权限已变更，请重新填写个人基本工资。' });
+    }
+  }, [lostFullTimeDraft]);
+  const factor = canSetFactor ? (editedFactor ?? (keepOriginal ? award?.fullTimeFactor ?? '' : '')) : '';
   const defaultAmount = keepOriginal ? (award?.fullTimeAmount ?? award?.amount) : annual ? candidate?.fixed : suggestedMonthly;
-  const amount = annual ? (defaultAmount ?? '') : (editedAmount ?? defaultAmount ?? '');
-  const changesPay = !withdrawing && (!correction || !keepOriginal || editedFactor !== undefined ||
+  const amount = lostFullTimeDraft ? '' : annual ? (defaultAmount ?? '') : (editedAmount ?? defaultAmount ?? '');
+  const changesPay = !withdrawing && (!correction || !keepOriginal || (canSetFactor && editedFactor !== undefined) ||
     (editedAmount !== undefined && amount !== (award?.fullTimeAmount ?? award?.amount)));
   const offer = correction ? original.data?.offer : basis.data?.offer;
   const salaryInput: Command = { action, effectiveDate: day, expectedVersion: version };
@@ -154,7 +163,7 @@ export function BasePayEditor({
   }
   const dirty =
     day !== initialDay ||
-    (editedFactor !== undefined && editedFactor !== (target?.fullTimeFactor ?? '')) ||
+    (canSetFactor && editedFactor !== undefined && editedFactor !== (target?.fullTimeFactor ?? '')) ||
     (editedAmount !== undefined && editedAmount !== (target?.amount ?? '')) ||
     rateRevision !== undefined ||
     reason !== originalReason ||
@@ -237,6 +246,7 @@ export function BasePayEditor({
     e.preventDefault();
     if (
       flow.inFlight ||
+      lostFullTimeDraft ||
       flow.unknown ||
       pending ||
       sessionBlocked ||
@@ -442,13 +452,16 @@ export function BasePayEditor({
                       id="pay-amount"
                       label={factor ? "全职基本工资（元/月）" : "个人基本工资（元/月）"}
                       value={amount}
-                      onChange={(e) => setEditedAmount(e.target.value)}
+                      onChange={(e) => {
+                        setEditedAmount(e.target.value);
+                        if (issue?.field === 'amount') setIssue(undefined);
+                      }}
                       {...fieldFeedback('amount', yearToMonth && candidate?.guidance
                         ? '建议值来自生效日薪带指导值，请按个人决定核定。' : undefined)}
                       slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                     />
-                    <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor}
-                      onChange={e => setFactor(e.target.value)} {...fieldFeedback('fullTimeFactor')} />
+                    {canSetFactor && <ObjectTextField id="pay-fullTimeFactor" label="按全职报价核定的全职当量" value={factor}
+                      onChange={e => setFactor(e.target.value)} {...fieldFeedback('fullTimeFactor')} />}
                     </>
                   )
                 )}

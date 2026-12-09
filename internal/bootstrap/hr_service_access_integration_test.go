@@ -176,6 +176,42 @@ func TestHRServiceGrants319(t *testing.T) {
 	}
 	assertDenied(business(actor, "hrservice.assignment.maintain", main, ""))
 	must(t, business(actor, "hrservice.assignment.maintain", side, ""))
+	t.Run("上海兼岗的任职与个人金额各自核权", func(t *testing.T) {
+		payRead := role("上海金额查阅", a.HRServiceScopeKind, m.instance, "amount", false, a.HRServicePayRead)
+		maintain := role("上海个人定薪", a.HRServiceScopeKind, m.instance, "amount", true, a.HRServicePayMaintain)
+		m.cmd(m.root, grant(actorID, maintain, &child), 200)
+		check := func(termID string, fact a.HRServiceFact, want bool) {
+			t.Helper()
+			tx, err := store.Pool.Begin(m.ctx)
+			must(t, err)
+			defer tx.Rollback(m.ctx)
+			g, err := store.Guard(m.ctx, tx, creds(actor))
+			must(t, err)
+			term := a.QueryTerm{Assignment: termID, CurrentDay: today}
+			rights, err := store.HRServiceBasePayRights(g.Bind(dbtx.With(m.ctx, tx)), actorID, enterprise, term, fact)
+			must(t, err)
+			if rights.CanRead("read") != want || rights.CanRead("history") ||
+				rights.MayWrite("adjust", true, "amount") || rights.Write("adjust", id(), true, "amount") ||
+				rights.MayWriteAllowance("") {
+				t.Fatalf("个人金额或计划职责不符，读权预期 %t", want)
+			}
+			must(t, g.ValidateUse())
+			must(t, tx.Commit(m.ctx))
+		}
+		check(side.ObjectID, side, false)
+		amountGrant := m.cmd(m.root, grant(actorID, payRead, &child), 200)["target"].(string)
+		check(side.ObjectID, side, true)
+		check(main.ObjectID, main, false)
+		check(main.ObjectID, side, false)
+		future := side
+		future.Day = time.Now().In(f.Shanghai).AddDate(0, 0, 1).Format(time.DateOnly)
+		check(side.ObjectID, future, false)
+		unregistered := side
+		unregistered.AreaID, unregistered.SubareaID, unregistered.Revision = "", "", ""
+		check(side.ObjectID, unregistered, false)
+		revoke(actorID, amountGrant)
+		check(side.ObjectID, side, false)
+	})
 	m.cmd(m.root, grant(auditID, assignment, &tree), 200)
 	must(t, business(auditor, "hrservice.assignment.maintain", main, ""))
 	must(t, business(auditor, "hrservice.assignment.maintain", side, ""))

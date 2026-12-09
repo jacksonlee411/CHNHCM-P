@@ -72,12 +72,15 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	if e = u.lock(ctx, "base-pay/term/"+s.Instance+"/"+assignment); e != nil {
 		return e
 	}
-	term, rights, e := s.awardTerm(ctx, u, assignment, in.EffectiveDate, true)
+	term, rights, salaryDuty, e := s.basePayTerm(ctx, u, assignment, in.EffectiveDate, true)
 	if e != nil {
 		return e
 	}
 	action := strings.ToLower(in.Action)
 	fields := awardWriteFields(action, in)
+	if !salaryDuty && in.FullTimeFactor != "" {
+		return denied()
+	}
 	if original && !rights.CanRead("history") {
 		return denied()
 	}
@@ -216,6 +219,9 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 	}
 	_, e = u.tx.Exec(ctx, `SELECT compensation.insert_award_adoption($1,$2,$3,$4,$5::date,$6::numeric,nullif($7,'')::uuid,$8,$9,$10,$12,$11)`, s.Instance, assignment, r.ID, r.Revision, r.Day, r.Amount, r.Previous, r.Action, r.Reason, r.Note, r.adoption, subject)
 	if e != nil {
+		return e
+	}
+	if e = s.recordAwardService(ctx, u, r); e != nil {
 		return e
 	}
 	if e = s.recordComparison(ctx, u, r, head); e != nil {

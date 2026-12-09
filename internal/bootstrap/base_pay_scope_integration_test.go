@@ -16,11 +16,11 @@ import (
 
 type payScopeScenario struct {
 	*queryManager
-	x                                                         assignmentFixture
-	xu                                                        *queryManager
-	main, secondary, operations, grade, a, b, role, wangGrant string
-	secondaryReadGrant                                        string
-	clock                                                     *compdb.Store
+	x                                                           assignmentFixture
+	xu                                                          *queryManager
+	main, secondary, operations, grade, a, b, role, wangGrant   string
+	mainReadGrant, secondaryReadGrant, secondaryEmploymentGrant string
+	clock                                                       *compdb.Store
 }
 
 func scopeOf(department, grade, plan string) *access.PayScope {
@@ -61,6 +61,11 @@ func newPayScopeScenario(t *testing.T) *payScopeScenario {
 
 func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario {
 	t.Helper()
+	return payScopeForPosts(t, enterpriseSources, false)
+}
+
+func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *payScopeScenario {
+	t.Helper()
 	const entry = "2026-11-01"
 	x := setupDatedAssignment(t, entry, "陈禾")
 	admin, f := x.h.b, x.h.f
@@ -78,7 +83,11 @@ func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario
 		return admin.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day, nil, "", 200)["sourceVersion"]
 	}
 	second := admin.call("POST", "/api/v1/assignments/"+main+"/additional-assignments", planBody{"expectedSourceVersion": head(main, entry), "from": entry, "parallel": false, "job": x.job, "department": dept, "notice": "合成运营部兼岗"}, foundation.NewID(), 200)["assignment"].(string)
-	for _, v := range [][3]string{{main, entry, grade}, {second, "2026-11-02", p4}, {second, "2026-12-16", grade}} {
+	primaryGrade, minimum := grade, "7000"
+	if mayTransfer {
+		primaryGrade, minimum = p4, "5000"
+	}
+	for _, v := range [][3]string{{main, entry, primaryGrade}, {second, "2026-11-02", p4}, {second, "2026-12-16", grade}} {
 		op := "grade-records"
 		if v[1] == "2026-12-16" {
 			op = "promotions"
@@ -87,7 +96,7 @@ func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario
 	}
 	var rates []planBody
 	for _, g := range []string{grade, p4} {
-		r := admin.call("POST", rates210, planBody{"gradeId": g, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": "7000", "maximum": "12000", "guidance": "9000"}}, foundation.NewID(), 200)
+		r := admin.call("POST", rates210, planBody{"gradeId": g, "currency": "CNY", "frequency": "MONTH", "unit": "PER_MONTH", "action": "CREATE", "effectiveDate": entry, "changes": planBody{"form": "RANGE", "minimum": minimum, "maximum": "12000", "guidance": "9000"}}, foundation.NewID(), 200)
 		rates = append(rates, r)
 	}
 	var plans []string
@@ -112,10 +121,14 @@ func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario
 			admin.call("POST", payPath(term), payInput(admin, term, "2026-11-30", "FIRST", p.a, "8000"), foundation.NewID(), 200)
 		}
 		for _, who := range []*queryManager{m, &xu} {
-			who.grant(ep, term, "duty", nil)
+			employment := who.grant(ep, term, "duty", nil)
 			readID := who.grant(read, term, "duty", nil)
-			if who == m && term == second {
-				p.secondaryReadGrant = readID
+			if who == m {
+				if term == main {
+					p.mainReadGrant = readID
+				} else {
+					p.secondaryReadGrant, p.secondaryEmploymentGrant = readID, employment
+				}
 			}
 		}
 	}

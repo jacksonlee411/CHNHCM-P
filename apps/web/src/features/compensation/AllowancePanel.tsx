@@ -1,3 +1,4 @@
+import { PayServiceFact } from './BasePayFacts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import {
@@ -49,6 +50,7 @@ function DecisionFacts({ record, payer }: { record: Decision; payer?: number }) 
         <summary>查看核给依据</summary>
         {record.planSource && <ObjectDetailField label="计划原版">{record.planSource}</ObjectDetailField>}
         {record.scopeVersion && <ObjectDetailField label="资格原版">{record.scopeVersion}</ObjectDetailField>}
+        {record.hrService && <PayServiceFact service={record.hrService} original />}
         <ObjectDetailField label="任职来源">{record.assignmentSource}</ObjectDetailField>
         <ObjectDetailField label="记录人及时刻">
           {record.operator} · <time dateTime={record.recordedAt}>{recordedTime(record.recordedAt)}</time>
@@ -113,6 +115,15 @@ export function AllowancePanel({
   const data = view.data;
   const head = data?.records.find((v) => v.allowanceId === source);
   const record = data?.records.find((v) => v.allowanceId === source && v.revision === revision) || head;
+  const effective = data?.records.find((v) => v.allowanceId === source && v.effectiveOnDate);
+  const form = draft?.withdraw
+    ? {
+        ...draft,
+        payAssignment: effective?.payAssignment || '',
+        amount: effective?.quote.amount || '',
+        mode: effective?.mode ?? draft.mode,
+      }
+    : draft;
   const choice = data?.choices.find(
     (v) => v.planId === draft?.planId && v.componentId === draft?.componentId,
   );
@@ -153,9 +164,9 @@ export function AllowancePanel({
       componentId: prior?.quote.componentId || '',
       planRevision: prior?.quote.planRevision || '',
       allowanceId: prior?.allowanceId,
-      expectedVersion: prior ? head?.revision : undefined,
+      expectedVersion: prior?.editVersion ?? (prior ? head?.revision : undefined),
       from: action === 'correct' ? prior!.from : day,
-      validThrough: prior?.until ? dayBefore(prior.until) : undefined,
+      validThrough: action !== 'withdraw' && prior?.until ? dayBefore(prior.until) : undefined,
       mode: prior?.mode || 'FIXED',
       payAssignment: prior?.payAssignment || assignment,
       amount: prior?.mode === 'FIXED' ? prior.quote.amount : '',
@@ -163,7 +174,7 @@ export function AllowancePanel({
     });
   };
   const save = async () => {
-    if (!draft || busy) return;
+    if (!form || busy || (form.withdraw && !effective)) return;
     const same = sessionGuard();
     setBusy(true);
     setError('');
@@ -175,10 +186,10 @@ export function AllowancePanel({
             header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key.current },
           },
           body: {
-            ...draft,
-            planRevision: choice?.planRevision || draft.planRevision,
-            amount: draft.mode === 'FIXED' ? draft.amount : undefined,
-            validThrough: draft.validThrough || undefined,
+            ...form,
+            planRevision: choice?.planRevision || form.planRevision,
+            amount: form.mode === 'FIXED' ? form.amount : undefined,
+            validThrough: form.validThrough || undefined,
           },
         }),
       );
@@ -329,7 +340,7 @@ export function AllowancePanel({
             )}
           </>
         )}
-        {draft && (
+        {form && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -341,23 +352,25 @@ export function AllowancePanel({
               label="待遇生效日期"
               required
               type="date"
-              value={draft.from}
+              value={form.from}
               onChange={(e) => update({ from: e.target.value })}
             />
-            <ObjectTextField
-              id="benefit-validThrough"
-              label="有效至"
-              type="date"
-              value={draft.validThrough || ''}
-              onChange={(e) => update({ validThrough: e.target.value })}
-            />
+            {!form.withdraw && (
+              <ObjectTextField
+                id="benefit-validThrough"
+                label="有效至"
+                type="date"
+                value={form.validThrough || ''}
+                onChange={(e) => update({ validThrough: e.target.value })}
+              />
+            )}
             <ObjectTextField
               id="benefit-componentId"
               label="计划及待遇"
               required
               select
-              disabled={!!draft.allowanceId}
-              value={draft.componentId}
+              disabled={!!form.allowanceId}
+              value={form.componentId}
               onChange={(e) => {
                 const v = data?.choices.find((c) => c.componentId === e.target.value);
                 if (v)
@@ -387,20 +400,20 @@ export function AllowancePanel({
               id="benefit-mode"
               label="金额取法"
               select
-              value={draft.mode}
+              value={form.mode}
               onChange={(e) => update({ mode: e.target.value })}
-              disabled={draft.withdraw}
+              disabled={form.withdraw}
             >
               <MenuItem value="FIXED">个人固定额</MenuItem>
               <MenuItem value="FOLLOW">随计划标准</MenuItem>
             </ObjectTextField>
-            {draft.mode === 'FIXED' && (
+            {form.mode === 'FIXED' && (
               <ObjectTextField
                 id="benefit-amount"
                 label="个人固定额（元）"
                 required
-                value={draft.amount || ''}
-                disabled={draft.withdraw}
+                value={form.amount || ''}
+                disabled={form.withdraw}
                 onChange={(e) => update({ amount: e.target.value })}
               />
             )}
@@ -409,15 +422,15 @@ export function AllowancePanel({
               label="发薪任职"
               select
               required
-              value={draft.payAssignment}
-              disabled={draft.withdraw}
+              value={form.payAssignment}
+              disabled={form.withdraw}
               onChange={(e) => update({ payAssignment: e.target.value })}
             >
-              {(draft.withdraw && record
+              {(form.withdraw && effective
                 ? [
                     {
-                      id: record.payAssignment,
-                      recordNumber: data?.payers.find((p) => p.id === record.payAssignment)?.recordNumber,
+                      id: effective.payAssignment,
+                      recordNumber: data?.payers.find((p) => p.id === effective.payAssignment)?.recordNumber,
                     },
                   ]
                 : choice?.payers || []
@@ -429,13 +442,16 @@ export function AllowancePanel({
                 </MenuItem>
               ))}
             </ObjectTextField>
+            {form.withdraw && data && !effective && (
+              <Typography role="status">所选日期没有可撤回的获权待遇。</Typography>
+            )}
             <Stack direction="row" spacing={1}>
               <Button
                 type="submit"
                 variant="contained"
-                disabled={busy || !data || (!choice && !draft.withdraw)}
+                disabled={busy || !data || (form.withdraw ? !effective : !choice)}
               >
-                {draft.withdraw ? '保存撤回' : '保存'}
+                {form.withdraw ? '保存撤回' : '保存'}
               </Button>
               <Button disabled={busy} onClick={() => exit.request(reset)}>
                 取消编辑

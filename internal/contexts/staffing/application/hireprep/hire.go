@@ -80,12 +80,24 @@ type Action struct {
 	CanCancel  bool `json:"canCancel"`
 	CanHistory bool `json:"canHistory"`
 }
+
+// CurrentArrangement contains the current job fields disclosed through the HR
+// service arrangement duty. Person identity is projected independently by M01.
+type CurrentArrangement struct {
+	Day        string `json:"day"`
+	Name       string `json:"name"`
+	Number     string `json:"number"`
+	Department string `json:"department"`
+	Job        string `json:"job"`
+}
+
 type TermLink struct {
-	EmployerName string `json:"employerName,omitempty"`
-	Until        string `json:"until,omitempty"`
-	Assignment   string `json:"assignment"`
-	RecordNumber int    `json:"recordNumber"`
-	From         string `json:"from"`
+	CurrentArrangement *CurrentArrangement `json:"currentArrangement,omitempty"`
+	EmployerName       string              `json:"employerName,omitempty"`
+	Until              string              `json:"until,omitempty"`
+	Assignment         string              `json:"assignment"`
+	RecordNumber       int                 `json:"recordNumber"`
+	From               string              `json:"from"`
 }
 type Overview struct {
 	RehireFrom  *ActionRef `json:"rehireFrom,omitempty"`
