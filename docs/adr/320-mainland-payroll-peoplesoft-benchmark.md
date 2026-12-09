@@ -39,3 +39,15 @@ M09 持有制度、个人核定及预算授予，M10 持有计薪采用、核算
 **业务含义一致、原名符合项目规范且项目尚无首选名时，优先沿用 PeopleSoft 原名。已有首选名时统一使用项目名称，并保留 PeopleSoft 中英文原名供检索。** 若项目尚无首选名且原名不符合 015，按 015 选定首选中文名，在同一条款保留原名并说明改名原因。官方中文未取得时标待查，保留已核英文及组件标识供检索。同一个词若指向不同对象、金额或动作，在各自对象合同写明定义、单位、保存者和办理后果。一项源功能由多个域承接时逐项映射，现有词条改名保留稳定 ID、历史别名及原引用。[015 命名规则](../governance/015-terminology-naming.md) · [17 术语表](../architecture/target/17-terminology-glossary.md)
 
 例如本机任职页的「薪资组」及英文 `Pay Group` 已登记为「工资组」的别名，目录、页面和合同统一用首选名。扣款的「按本期实扣额转」与「按应扣额转，付款方垫付差额」须分别解释当期和次期应转。菜单、按钮及提示按 012/514 对齐同一动作的后果，字段与对象的特有差异写回所属合同。产品金额、日期、状态和权限由 Go 按本项目合同判断。[工资组词条](../architecture/target/17-terminology-glossary.md#term-m10-payrollgroup) · [扣款样例](../specs/m09/prototype/320-mainland-payroll.html#deduction) · [共享动作](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-actions) · [跨对象差异](../governance/514-cross-object-standardization.md)
+
+<a id="batch-specs"></a>
+
+## 6 各批分支的业务规则与实施技术规格
+
+十批中的每一批，A–F 各分支须就自己承接的工作建立并维护相互对应的业务规则文档（`business_spec`）和实施技术规格文档（`technical_design`），两份分别维护。所属对象已有同类型现行规格时，在两份原文分别建立本批可定位的条款并保留稳定 ID。缺哪一份就按 005、014 登记建立哪一份。两份都写明本批、责任分支和对应条款，领域规则以所属域的业务规格为准。批次工单引用这两个位置及受评版本。待命分支在实际承接该批工作时履行同一要求。[业务规则模板](../templates/business-requirements.md) · [技术规格模板](../templates/technical-design.md) · [分支和领域分工](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-work)
+
+每批取证同时查本机和**编制时最新公开的 PeopleSoft HCM**。从 Oracle HCM 官方入口确认 Update Image 与核对日期，打开本对象对应版本的 PeopleBook，核同一组件、页面、字段、选项和结果。业务规则区分本机所见、最新资料所述、项目采用与差异原因，官方中文待核的保留原英文。国内法定参数另核所属地区和生效期间。原件只见搜索页或新旧版结果尚不能判断时，写明可证范围及受影响条款。评审或研发期间若相关新版改变本批行为，依 003 复评受影响的两份规格并更新反例。[Oracle HCM 当前文档入口](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [本机实查及取证边界](../verification/320-mainland-payroll-review.md#native)
+
+业务规则写清采用的名称、对象和动作、事实由谁保存、实际办理的结果及反例。技术规格按同一规则 ID 写清本项目怎样实现和复验。源件对照先于原型、项目字段及 Go。两份规格作为同一交付的方案共同接受至少三轮独立评审，末两轮均无重大且发现项全部整改并独立复核，方可据以实施。实现后对实际交付按 003 重新起算独立评审。工程团队可在同一轮核多分支的交接，两份规格均须能查到所评条款和结论。[003 两阶段评审](003-implementation-stages.md#independent-review-rounds) · [014 登记及修订](../governance/014-document-management.md#81-新建及修订)
+
+只要求完成功能本身所需的业务事实。例如更正待遇直接选原核定并保存变更值，原值、操作者、时刻和差异由系统记录。线下已付登记按原支付身份防重，已有来源直接引用。判断新增字段、材料或办理步骤时，用具体后果说明缺少它会算错哪笔钱、写错哪条事实或放行哪项未获授权的动作。普通维护由有权经办人一次办理，不增理由码、证明附件或二次审批。PeopleSoft 中的审批流、项目多轮评审及外部投产回执均不转为经办前置。付款权限、已发生的资金事实及真实渠道应答依相应对象合同分别处理。[213 后台维护及直接生效](213-administrator-maintenance-and-effectivity.md#maintenance-actions) · [128 授权核验](128-authorization-evidence-removal.md)
