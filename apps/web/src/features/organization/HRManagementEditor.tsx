@@ -16,6 +16,7 @@ type Props = {
 
 function ParentField({day,selected,onSelect}:{day:string;selected:CatalogRow|null;onSelect:(v:CatalogRow|null)=>void}) {
   const [query,setQuery]=useState('');
+  const [input,setInput]=useState(selected?selected.code+' · '+selected.name:'');
   const read=useRead(day&&day+'|'+query,async()=>{
     const choices:CatalogRow[]=[];
     for(let page=1;;page++){
@@ -24,10 +25,10 @@ function ParentField({day,selected,onSelect}:{day:string;selected:CatalogRow|nul
       if(page*100>=list.total) return choices;
     }
   },'fresh');
-  return <><Autocomplete options={read.data || []} value={selected} filterOptions={v=>v}
+  return <><Autocomplete options={read.data || []} value={selected} inputValue={input} filterOptions={v=>v}
     loading={!!day&&!read.data&&!read.error} noOptionsText="没有可选的所属范围"
-    onChange={(_,value)=>onSelect(value)} isOptionEqualToValue={(a,b)=>a.id===b.id}
-    onInputChange={(_,text,reason)=>{if(reason==='input'||reason==='clear')setQuery(text);}}
+    onChange={(_,value)=>{onSelect(value);setInput(value?value.code+' · '+value.name:'');setQuery('');}} isOptionEqualToValue={(a,b)=>a.id===b.id}
+    onInputChange={(_,text,reason)=>{if(reason==='input'||reason==='clear'){setInput(text);setQuery(text);onSelect(null);}}}
     getOptionLabel={v=>v.code+' · '+v.name}
     renderInput={p=><TextField {...p} label="所属范围" required/>}/>
     {read.error&&<Alert severity="error">{read.error}</Alert>}</>;
@@ -66,6 +67,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,re
   });
   const save=async()=>{
     if(sending.current)return;
+    if(creating&&menu.kind==='subareas'&&!parent){setError('请从候选中选定所属范围');return;}
     sending.current=true;setBusy(true);setError('');setErrorField(undefined);
     const current=sessionGuard(),body=request.current||makeCommand();
     request.current=body;
@@ -102,7 +104,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,re
   const title=actionNames[action]+(creating?menu.label:'');
   return <RecordPage identity={<Typography component="h1" variant="h6">{title}</Typography>}
     bodyLabel={title} ready busy={busy} formActionsAfterBody
-    actions={<><Button variant="contained" type="submit" form="hr-catalog-form" disabled={busy}>
+    actions={<><Button variant="contained" type="submit" form="hr-catalog-form" disabled={busy||(creating&&menu.kind==='subareas'&&!parent&&!unknown)}>
       {unknown?'核对原请求':deleting?'删除此记录':'保存'}</Button><Button disabled={busy} onClick={()=>exit.request(cancel)}>取消</Button></>}
     notices={<>{refreshError&&<Alert severity="warning">暂时无法刷新目录，已保留本页输入。{refreshError}</Alert>}{error&&<Alert severity="error">{error}</Alert>}</>}>
     <Stack component="form" id="hr-catalog-form" spacing={2} sx={{maxWidth:640,p:3}}
