@@ -19,6 +19,7 @@
 | [125 R6容量整改方案与实施计划](../../plans/125-r6-capacity-remediation.md) | active | in_progress | 原位 |
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
+| [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -156,7 +157,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（135）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（24）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（126）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（136）](#evidence-review) · [实施评审与问题排查（15）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -393,6 +394,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 319、144、146、223 | [CHNHCM-319 HR 服务移交、定薪与统计方案独立评审](../../verification/319-hr-service-transfer-plan-review.md) | 2026-12-09 定稿 | 三轮方案独评，首次发现重大一项、普通四项，全部经修复和独立复核关闭，最后连续两轮无重大。产品实施待启动。 [后续记录](../../verification/319-branch-dispatch.md) | 本仓报告 |
 | 144、146、118、120、121、223、507、512 | [CHNHCM-144 业务管理单元与HR管理范围规范交付核对](../../verification/144-hr-management-area-delivery.md) | 2026-12-08 定稿 | 规范文档交付通过四轮独立评审。两项重大和五项普通问题已闭环。末两轮连续无重大。HR 服务与部门继承按目标规则另行实施。 | 本仓报告 |
 | 316、015、118、506、035、221 | [CHNHCM-316 部门、业务管理单元与HR管理范围的规范及架构评估](../../verification/316-management-scope-architecture-assessment.md) | 2026-12-07 定稿 | 建议把归属建模准则归入 316，HR 服务目录和实际归属分别归 M02、M04。144 尚属独立候选，工资按组查询、试算已有证据，按组封存与发布另属建议。 [后续记录](../../verification/144-current-contract-alignment.md) | 本仓报告，部分原件需权限 |
 | 146、144、117、118、119、120、121、035、506 | [CHNHCM-146 部门管理归属与 144 整改核对](../../verification/146-department-and-hr-scope-review.md) | 2026-12-07 定稿 | 动态沿用上级或独立指定且排除全部祖先，分别核对传播与冲突；144 四项审查问题已有明确合同预期。此次为文档修订。 [后续记录](../../verification/144-hr-management-area-delivery.md) | 本仓报告 |
@@ -617,6 +619,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 319、005、003 | [CHNHCM-319 六分支启动派工与治理实施复核](../../verification/319-branch-dispatch.md) | 2026-12-09 定稿 | 已发布五张产品工单并在 #103 落实 D 的责任。治理实施后三轮独评发现普通问题一项，M09 下发与 M10 采用的工单措辞已修正并复核，连续三轮无重大。各产品单分别收集实收与交付。 | 本仓报告 |
 | 514、515、012、316 | [CHNHCM-514 五项正式采纳与 F 手工验收交接](../../verification/514-catalog-adoption.md) | 2026-12-04 定稿 | 五项按原编号关闭。F 上 32 个专项浏览器用例各实跑两次通过，两个原址与原有数据已复查。台账余 8 项待统一、2 项待判定目录归属。 | 本仓报告 |
 | 214、215、216、507 | [CHNHCM-214 员工薪酬页签与基本月薪实施验证](../../verification/214-assignment-base-pay-implementation.md) | 2026-11-28 定稿 | 员工详情同级薪酬页签按实际任期办理。实库、三个视口、两角色正常菜单及 4380 重启比对通过。 | 本仓报告 |
 | 210、211、212、213、017 | [CHNHCM-210 默认端口薪酬配置实页维护与留数验收](../../verification/210-compensation-default-port.md) | 2026-11-28 定稿 | 管理员从网页完成 12 次保存。重启整套服务后，三份计划的 12 个按日页面结果、八份薪酬原修订和八份原回执均与重启前一致。4380 保留运行供试用。 [后续记录](../../verification/142-retired-desktop-conditions.md) | 本仓报告 |
