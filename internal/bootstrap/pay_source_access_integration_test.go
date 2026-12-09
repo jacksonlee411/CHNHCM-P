@@ -174,7 +174,14 @@ func TestPaySourceAccess319(t *testing.T) {
 					t.Fatal("失效角色配置产生了成功回执")
 				}
 			} else if cmd.Operation == "grant.issue" {
-				revoke(result["target"].(string))
+				id := result["target"].(string)
+				revoke(id)
+				archived := viewMgmt(t, m.root, "grants?subject="+subject+"&record="+id)
+				if !slices.ContainsFunc(archived.RoleRecords, func(d a.Definition) bool {
+					return d.ID == corrected.ID && d.Name == current.Name && slices.Contains(d.Actions, "grade.history.read")
+				}) {
+					t.Fatal("撤回后无法按原配置读取授予时的角色和动作")
+				}
 			}
 		}
 	}

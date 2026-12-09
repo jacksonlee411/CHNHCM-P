@@ -260,6 +260,26 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		needed[definitionKey{"scope", s}] = true
 		needed[definitionKey{"fields", f}] = true
 	}
+	displayRole := func(configID, state string) string {
+		role := m.versions[definitionKey{"role", configID}]
+		if state == "revoked" || state == "expired" {
+			// An original configuration and today's role choice can share the first
+			// version's ID. Keep the archived row's exact definition separately.
+			if !slices.ContainsFunc(v.RoleRecords, func(d access.Definition) bool { return d.ID == configID }) {
+				v.RoleRecords = append(v.RoleRecords, role)
+			}
+			return configID
+		}
+		if _, managed := m.schedules[role.DefinitionID]; !managed {
+			return configID
+		}
+		if !slices.ContainsFunc(v.Versions, func(d access.Definition) bool { return d.Kind == "role" && d.ID == role.DefinitionID }) {
+			role.ConfigID, role.ID = role.ID, role.DefinitionID
+			v.Versions = append(v.Versions, role)
+		}
+		return role.DefinitionID
+	}
+
 	grants := []access.ManagedGrant{}
 	mandates := []access.Mandate{}
 	if canAssign && v.Panel != "mandates" {
@@ -332,10 +352,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 			d := &v.Mandates[i]
 			l := &d.Limit
 			addBinding(l.Role, l.Scope, l.Fields)
-			r := m.versions[definitionKey{"role", l.Role}]
-			if _, managed := m.schedules[r.DefinitionID]; managed && d.State != "revoked" && d.State != "expired" {
-				l.Role = r.DefinitionID
-			}
+			l.Role = displayRole(l.Role, d.State)
 		}
 	case "grants":
 		labels := map[string]int{}
@@ -354,10 +371,7 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		for i := range v.Grants {
 			g := &v.Grants[i]
 			addBinding(g.Role, g.Scope, g.Fields)
-			origin := m.versions[definitionKey{"role", g.Role}]
-			if _, managed := m.schedules[origin.DefinitionID]; managed && g.State != "expired" && g.State != "revoked" {
-				g.Role = origin.DefinitionID
-			}
+			g.Role = displayRole(g.Role, g.State)
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {
 				g.CanRevoke = true
 			}
