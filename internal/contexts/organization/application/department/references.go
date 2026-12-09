@@ -269,13 +269,6 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 				}
 				candidate := t
 				candidate.Records = rows
-				if e = d.ValidateBUCoverage(ctx, read.Snapshot, candidate); e != nil {
-					var qualification *d.QualificationError
-					if errors.As(e, &qualification) {
-						continue
-					}
-					return e
-				}
 				if managed {
 					if q.Mode == "create" {
 						candidate.Records[0].Data.ManagementMode = d.ManagementDesignated
@@ -288,6 +281,12 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 					if !ok {
 						continue
 					}
+				} else if e = d.ValidateBUCoverage(ctx, read.Snapshot, candidate); e != nil {
+					var qualification *d.QualificationError
+					if errors.As(e, &qualification) {
+						continue
+					}
+					return e
 				}
 				eligibility = "eligible"
 			}

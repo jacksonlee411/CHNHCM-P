@@ -48,7 +48,21 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				return e
 			}
 			t = *current
-			bu, _, _, _, _ = explicitTargets(referenceCommand(q), t)
+			var declared bool
+			var anchor *d.Record
+			bu, _, declared, _, anchor = explicitTargets(referenceCommand(q), t)
+			if !declared && anchor != nil && anchor.Data.ManagementMode == d.ManagementInherited && len(t.Management) != 0 {
+				day := q.EffectiveDate
+				if q.Action == "CORRECT" {
+					day = q.NewEffectiveDate
+					if day == "" {
+						day = anchor.Date
+					}
+				}
+				if foundation.ValidDate(day) && day >= anchor.Data.ManagementFrom {
+					bu = t.ManagementAt(day).BU
+				}
+			}
 			target = t.ID
 		}
 		chooseParentFirst := q.Mode == "create" && bu == ""

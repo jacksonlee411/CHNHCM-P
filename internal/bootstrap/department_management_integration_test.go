@@ -119,3 +119,118 @@ func TestDepartmentManagementCandidateAndActualHistory(t *testing.T) {
 		}
 	})
 }
+func TestDepartmentManagedParentCandidateUsesDatedScope(t *testing.T) {
+	f := fresh(t)
+	admin := f.login("admin", f.password)
+	reader := f.login("reader", f.readPassword)
+	mkBU := func(code string) string {
+		return admin.call("POST", "/api/v1/business-units", createBody(code, "2020-01-01"), foundation.NewID(), 201)["buId"].(string)
+	}
+	a, b, c, d := mkBU("R2_A"), mkBU("R2_B"), mkBU("R2_C"), mkBU("R2_D")
+	dep := func(code, bu string, parent map[string]any) map[string]any {
+		body := departmentCreateBody(code, bu)
+		body["managementMode"] = "designated"
+		if parent != nil {
+			body["parentDepartmentId"] = parent["departmentId"]
+		}
+		if bu == "" {
+			delete(body, "managementBuId")
+			body["managementMode"] = "inherit"
+		}
+		return admin.call("POST", "/api/v1/departments", body, foundation.NewID(), 201)
+	}
+	path := func(v map[string]any) string { return "/api/v1/departments/" + v["departmentId"].(string) }
+	add := func(v map[string]any, day string, changes map[string]any) map[string]any {
+		return map[string]any{"expectedSourceVersion": v["sourceVersion"], "anchorRecordId": v["targetRecordId"], "effectiveDate": day,
+			"operationType": "CHANGE", "operationReason": "ORGANIZATION_REASSIGNMENT", "changes": changes}
+	}
+	query := func(target map[string]any, day, term string) map[string]any {
+		return map[string]any{"context": map[string]any{"mode": "maintain", "departmentId": target["departmentId"], "expectedSourceVersion": target["sourceVersion"],
+			"action": "ADD", "operationType": "CHANGE", "operationReason": "ORGANIZATION_REASSIGNMENT", "anchorRecordId": target["targetRecordId"], "effectiveDate": day},
+			"q": term, "pageSize": 20}
+	}
+	root := dep("R2_ROOT_PREV_A", a, nil)
+	second := dep("R2_SECOND", "", root)
+	moving := dep("R2_MOVING_CHILD", "", root)
+	current := admin.call("GET", path(moving), nil, "", 200)["selectedRecord"].(map[string]any)
+	if current["managementBuId"] != a {
+		t.Fatalf("initial BU differs: %v", current)
+	}
+	admin.call("POST", path(root)+"/records", add(root, "2026-04-01", map[string]any{"managementBuId": b}), foundation.NewID(), 201)
+	alt := dep("R2_B_PARENT", b, nil)
+	future := dep("R2_D_FUTURE_C", d, nil)
+	admin.call("POST", path(future)+"/records", add(future, "2027-01-01", map[string]any{"managementBuId": c}), foundation.NewID(), 201)
+	separate := dep("R2_OTHER_C", c, nil)
+	t.Run("full-period-candidate-rejects-future-ancestor-overlap", func(t *testing.T) {
+		candidates := admin.call("POST", "/api/v1/departments/references/parents", query(separate, "2026-09-01", "R2_D_FUTURE_C"), "", 200)["items"].([]any)
+		r := admin.call("POST", path(separate)+"/records", add(separate, "2026-09-01", map[string]any{"parentDepartmentId": future["departmentId"]}), foundation.NewID(), 409)
+		if len(candidates) != 0 || r["code"] != "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT" {
+			t.Fatalf("future collision incorrectly passed: %v %v", candidates, r)
+		}
+		t.Log("full interval excludes future-conflicting D parent and save denies")
+	})
+	t.Run("b-only-reference-matches-same-bu-reparent-after-inherited-move", func(t *testing.T) {
+		_, e := f.admin.Exec(f.ctx, `UPDATE access.subject_grant
+    SET scope_kind='bu', scope_id=$3 WHERE instance_id=$1 AND principal_id=$2 AND action='bu.reference.read'`,
+			f.instance, reader.subject, b)
+		must(t, e)
+		for _, item := range []struct {
+			action string
+			fields []string
+		}{
+			{"department.record.add", []string{"effectiveDate", "parentDepartmentId", "operationType", "operationReason"}},
+			{"department.reassign", []string{"parentDepartmentId"}},
+		} {
+			_, e = f.admin.Exec(f.ctx, `INSERT INTO access.subject_grant
+       (instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
+       VALUES($1,$2,$3,'bu',$4,$5,ARRAY[]::text[],$6)`, f.instance, foundation.NewID(), reader.subject, b, item.action, item.fields)
+			must(t, e)
+		}
+		shown := reader.call("GET", path(moving), nil, "", 200)["selectedRecord"].(map[string]any)
+		if shown["managementBuId"] != b || shown["managementMode"] != "inherit" {
+			t.Fatalf("wrong current scope: %v", shown)
+		}
+		q := query(moving, "2026-10-01", "R2_B_PARENT")
+		cs, v, e := reader.response("POST", "/api/v1/departments/references/parents", q, "")
+		must(t, e)
+		saved, w, e := reader.response("POST", path(moving)+"/records", add(moving, "2026-10-01", map[string]any{"parentDepartmentId": alt["departmentId"]}), foundation.NewID())
+		must(t, e)
+		t.Logf("candidate expected 200 B parent, actual %d %v %v; saved %d %v", cs, v["code"], v["items"], saved, w["code"])
+		if saved != 201 {
+			t.Fatalf("control repair could not save the valid reparent: %s", w["message"])
+		}
+		read := reader.call("GET", path(moving)+"?sourceVersion="+w["sourceVersion"].(string)+"&selectedRecordId="+w["targetRecordId"].(string), nil, "", 200)["selectedRecord"].(map[string]any)
+		if read["managementBuId"] != b || read["parentDepartmentId"] != alt["departmentId"] {
+			t.Fatalf("accepted record wrong: %v", read)
+		}
+		items, _ := v["items"].([]any)
+		if cs != 200 || len(items) != 1 || items[0].(map[string]any)["id"] != alt["departmentId"] {
+			t.Fatalf("valid reparent was unavailable through normal scoped candidate list")
+		}
+	})
+	t.Run("stopped-recorded-bu-does-not-block-valid-actual-bu-choice", func(t *testing.T) {
+		at := "/api/v1/business-units/" + a
+		buDetail := admin.call("GET", at, nil, "", 200)
+		row := buDetail["selectedRecord"].(map[string]any)
+		stop := map[string]any{"expectedSourceVersion": buDetail["headSourceVersion"], "anchorRecordId": row["recordId"], "effectiveDate": "2026-07-15", "operationType": "DEACTIVATE", "operationReason": "ORG_RESTRUCTURING"}
+		status, v, e := admin.response("POST", at+"/deactivate", stop, foundation.NewID())
+		must(t, e)
+		if status != 201 {
+			t.Fatalf("cannot seed stopped A after it ceased actual management: %d %v %v", status, v["code"], v["message"])
+		}
+		ask := query(second, "2026-11-01", "R2_C")
+		ask["page"] = 1
+		cs, v, e := admin.response("POST", "/api/v1/departments/references/business-units", ask, "")
+		must(t, e)
+		actual, w, e := admin.response("POST", path(second)+"/records", add(second, "2026-11-01", map[string]any{"managementBuId": c}), foundation.NewID())
+		must(t, e)
+		t.Logf("A stops after B took over, candidate C expected 200 one eligible, actual %d %v %v; save %d %v", cs, v["code"], v["items"], actual, w["code"])
+		if actual != 201 {
+			t.Fatalf("explicit C control save failed %v", w["message"])
+		}
+		items, _ := v["items"].([]any)
+		if cs != 200 || len(items) != 1 || items[0].(map[string]any)["id"] != c {
+			t.Fatalf("legitimate C candidate missing after inactive A")
+		}
+	})
+}
