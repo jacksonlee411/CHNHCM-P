@@ -12,7 +12,8 @@ import (
 // Both plans contain two rate links. Only one of those rates and grades is assigned.
 func TestCompensationPaySourceConsumer319(t *testing.T) {
 	p := payScopeWithSources(t, false)
-	const day = "2026-12-16"
+	const day = "2026-12-17"
+	p.today(day)
 	admin, clerk := p.x.h.b, p.clerk
 	get := func(path string, status int) planBody { t.Helper(); return clerk.call("GET", path, nil, "", status) }
 	issue := func(subject, kind, id, action string, fields ...string) string {
@@ -47,7 +48,7 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	}
 	get(plans210, 404)
 	planGrant := grant("compplan", p.a, "compplan.read", "code", "components", "scope", "rates")
-	grant("grade", p.grade, "grade.read", "name")
+	nameGrade := grant("grade", p.grade, "grade.read", "name")
 	rateGrant := grant("graderate", rate, "graderate.read", "minimum", "maximum")
 	checkTotal := func(path string, want float64) {
 		t.Helper()
@@ -80,6 +81,18 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	if labelled["grade"].(planBody)["name"] == nil || labelled["adopted"] != nil {
 		t.Fatal("仅获职级现名时须保留名称并裁去原采用", labelled)
 	}
+	revoke(nameGrade)
+	codeGrant := grant("grade", p.grade, "grade.read", "code")
+	codeOnly := get(rates210+"?q=P5", 200)
+	if codeOnly["total"] != float64(1) {
+		t.Fatal("职级仅授编码时搜索未命中", codeOnly)
+	}
+	codeLabel := codeOnly["items"].([]any)[0].(planBody)["record"].(planBody)["grade"].(planBody)
+	if codeLabel["code"] != "P5" || codeLabel["name"] != "" {
+		t.Fatal("搜索结果须展示获准编码并裁去名称", codeLabel)
+	}
+	revoke(codeGrant)
+	grant("grade", p.grade, "grade.read", "name")
 	revoke(labelGrant)
 	nameGrant := grant("compplan", p.b, "compplan.read", "name")
 	page := get(plans210+"?page=1&pageSize=1", 200)
@@ -96,6 +109,14 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	}
 	revoke(nameGrant)
 	path := payPath(p.secondary)
+	p.duty(p.dutyRole("逐对象首次定薪", "first"), scopeOf(p.operations, p.grade, p.a), false)
+	firstDay := "2026-12-16"
+	firstCtx := path + "/context?businessAt=" + firstDay + "&action=FIRST&planId="
+	first := get(firstCtx+p.a, 200)
+	if first["selectedBasis"] == nil || first["candidateCount"] != float64(1) || get(firstCtx+p.b, 200)["selectedBasis"] != nil {
+		t.Fatal("首次定薪未按三份来源匹配", first)
+	}
+	clerk.call("POST", path, payInput(clerk, p.secondary, firstDay, "FIRST", p.a, "8000"), foundation.NewID(), 200)
 	ctx := path + "/context?businessAt=" + day + "&action=ADJUST&planId="
 	if v := get(ctx+p.b, 200); v["candidateCount"] != float64(1) || v["selectedBasis"] != nil {
 		t.Fatal(v)
@@ -135,13 +156,25 @@ func TestCompensationPaySourceConsumer319(t *testing.T) {
 	get(planPath, 404)
 	// The author keeps this one plan's original receipt after losing enterprise-wide reads.
 	request := foundation.NewID()
-	owned := admin.call("POST", plans210, newPlan210("OWNED-319", planBody{"mode": "ENTERPRISE"}, fixed210("FIX", "津贴", "300", "MONTH")), request, 200)
+	ownedInput := newPlan210("OWNED-319", planBody{"mode": "ENTERPRISE"}, fixed210("FIX", "津贴", "300", "MONTH"))
+	owned := admin.call("POST", plans210, ownedInput, request, 200)
 	p.x.h.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND scope_kind='enterprise' AND action IN ('compplan.read','compplan.history.read')", admin.subject)
 	issue(admin.subject, "compplan", owned["objectId"].(string), "compplan.read", "code")
 	issue(admin.subject, "compplan", owned["objectId"].(string), "compplan.history.read", "code")
 	got := admin.call("GET", "/api/v1/compensation/plan-receipts/"+request, nil, "", 200)
 	if got["objectId"] != owned["objectId"] || got["openOriginal"] != true || got["businessAt"] != nil {
 		t.Fatal("原提交人的逐计划回执不符", got)
+	}
+
+	versions := p.scalar("SELECT count(*) FROM compensation.plan_version")
+	replayed := admin.call("POST", plans210, ownedInput, request, 200)
+	if replayed["sourceVersion"] != got["sourceVersion"] {
+		t.Fatal("同键重送改变回执来源", replayed)
+	}
+	ownedInput["code"] = "DIFFERENT-319"
+	admin.call("POST", plans210, ownedInput, request, 409)
+	if p.scalar("SELECT count(*) FROM compensation.plan_version") != versions {
+		t.Fatal("重送或冲突额外写入计划版本")
 	}
 
 }

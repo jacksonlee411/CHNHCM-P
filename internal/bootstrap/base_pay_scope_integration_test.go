@@ -108,7 +108,9 @@ func payScopeWithSources(t *testing.T, enterpriseSources bool) *payScopeScenario
 	p := &payScopeScenario{queryManager: m, x: x, xu: &xu, main: main, secondary: second, operations: dept, grade: grade, a: plans[0], b: plans[1], role: role, clock: f.runtime.Compensation.(*compdb.Store)}
 	for _, term := range []string{main, second} {
 		f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','first','adjust','use'])", f.instance, admin.subject, term)
-		admin.call("POST", payPath(term), payInput(admin, term, "2026-11-30", "FIRST", p.a, "8000"), foundation.NewID(), 200)
+		if enterpriseSources || term == main {
+			admin.call("POST", payPath(term), payInput(admin, term, "2026-11-30", "FIRST", p.a, "8000"), foundation.NewID(), 200)
+		}
 		for _, who := range []*queryManager{m, &xu} {
 			who.grant(ep, term, "duty", nil)
 			readID := who.grant(read, term, "duty", nil)

@@ -63,12 +63,12 @@ func (u *unit) rateView(ctx context.Context, fields []string, grade string, orig
 	}
 	v.gradeName = has(g.ReadFields, "name")
 	v.gradeCode = has(g.ReadFields, "code")
-	if v.gradeName {
+	if v.gradeName || v.gradeCode {
 		h, e := u.sourceRead(ctx, fact, true)
 		if e != nil {
 			return v, e
 		}
-		v.gradeHistory = has(h.ReadFields, "name")
+		v.gradeHistory = has(h.ReadFields, "name") || has(h.ReadFields, "code")
 		v.gradeDate = has(h.ReadFields, "effectiveDate") && has(fields, "effectiveDate")
 	}
 	return v, nil
@@ -96,9 +96,12 @@ func (v visibility) record(key d.RateKey, r d.Record[d.RateTerms], until string)
 			result.Status = "INACTIVE"
 		}
 	}
-	if v.gradeName {
+	if v.gradeName || v.gradeCode {
 		g := r.Data.Grade
-		result.Grade = &c.GradeLabel{ID: key.GradeID, Name: g.Name}
+		result.Grade = &c.GradeLabel{ID: key.GradeID}
+		if v.gradeName {
+			result.Grade.Name = g.Name
+		}
 		if v.gradeCode {
 			result.Grade.Code = g.Code
 		}
@@ -205,7 +208,7 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 		}
 		out.Create, out.Today = create.Allowed && has(base.ReadFields, "gradeId") && has(grade.ReadFields, "name"), u.today
 		out.Readable = slices.Clone(base.ReadFields)
-		if !has(grade.ReadFields, "name") {
+		if !has(grade.ReadFields, "name") && !has(grade.ReadFields, "code") {
 			out.Readable = slices.DeleteFunc(out.Readable, func(key string) bool { return key == "gradeId" })
 		}
 		if q.GradeID != "" && !foundation.ValidID(q.GradeID) {
@@ -248,7 +251,7 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 				return e
 			}
 			fields := slices.Clone(v.fields)
-			if !v.gradeName {
+			if !v.gradeName && !v.gradeCode {
 				fields = slices.DeleteFunc(fields, func(key string) bool { return key == "gradeId" })
 			}
 			out.Readable = includeFields(out.Readable, fields)
@@ -259,7 +262,7 @@ func (s *Store) ListRates(ctx context.Context, cred foundation.Credentials, q c.
 			if q.Status != "" && rate.Record.Status != q.Status || q.Currency != "" && rate.Currency != q.Currency || q.Frequency != "" && rate.Frequency != q.Frequency || q.Form != "" && rate.Record.Form != q.Form {
 				continue
 			}
-			if q.GradeID != "" && (!v.gradeName || q.GradeID != x.state.Key.GradeID) {
+			if q.GradeID != "" && (!(v.gradeName || v.gradeCode) || q.GradeID != x.state.Key.GradeID) {
 				continue
 			}
 			if query != "" && !(v.gradeName && strings.Contains(strings.ToLower(x.rec.Data.Grade.Name), query) || v.gradeCode && strings.Contains(strings.ToLower(x.rec.Data.Grade.Code), query)) {

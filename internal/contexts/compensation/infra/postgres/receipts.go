@@ -124,7 +124,9 @@ func receiptResult(ctx context.Context, u *unit, entity commandOwner, r storedRe
 				}
 				a.Open = h.Allowed
 				if !a.Open {
-					a.SourceVersion = ""
+					r.Applicable = nil
+				} else if !has(h.ReadFields, "effectiveDate") {
+					a.BusinessAt = ""
 				}
 			}
 		}
@@ -216,24 +218,34 @@ func saveCommand[T any](ctx context.Context, s *Store, cred foundation.Credentia
 	digest := sha256.Sum256(payload)
 	var outcomeErr error
 	err = s.within(ctx, cred, true, func(ctx context.Context, u *unit) error {
-		if _, e := u.requireObjectRead(ctx, entity); e != nil {
-			return e
-		}
 		if e := u.lock(ctx, entity.prefix+s.Instance+"/"+u.guard.Principal().ID+"/"+submission); e != nil {
 			return e
 		}
 		saved, previous, e := s.receipt(ctx, u, entity, submission)
 		if e == nil {
+			if saved.Failure != nil {
+				if _, e := u.objectWriteGrant(ctx, entity, saved.Action, saved.Fields); e != nil {
+					return e
+				}
+				outcomeErr = saved.Failure
+			} else {
+				out, e = receiptResult(ctx, u, entity, saved)
+				if e != nil {
+					return e
+				}
+			}
 			if saved.Outcome == "not_applied" {
 				return foundation.Fail(409, "M09_SUBMISSION_CLOSED", "本次提交已确认未执行，请重新办理")
 			}
 			if !bytes.Equal(previous, digest[:]) {
 				return foundation.Fail(409, "M09_SUBMISSION_CONFLICT", "此提交号已用于其他内容")
 			}
-			out, outcomeErr = receiptResult(ctx, u, entity, saved)
 			return nil
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if _, e = u.requireObjectRead(ctx, entity); e != nil {
 			return e
 		}
 		fields, e := validate(input)
