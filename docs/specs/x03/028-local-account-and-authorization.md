@@ -142,6 +142,10 @@ X06 发布快照在写事务内对纳入的同一任期核 `hrservice.report.pub
 
 发布空快照也须有能证明交集的发布和汇总职责。人员与用人单位的范围须由同一份当前任期原件证明相交。X06 在日常模式可把这些真实的未登记任期传入 `HRServiceReportEntryAllowed`，由 X03 同时核对原任职读权。每一份实际纳入快照的任期仍逐份核权。
 
+零任职快照在发布事务内用 `guard.HRServiceReportPublishScopes(ctx, enterprise, reportDay, currentUnregisteredTerms...)` 取得可发布的原范围。X06 将本次查询实际采用的范围随原筛选一并保存，范围为空时拒绝发布。每个范围保留实例、企业和报告日（日常模式留空）。具名范围保留上层号、是否含子范围或直授子范围号。日常人员与用人单位相交时，保存证明交集的当日未登记任期、人员和用人单位号。
+
+回看、导出和下载分别用本次动作调用 `access.HRServiceReportScopeAllowed(ctx, guard, action, scope, currentUnregisteredTerms...)`。X06 在同一事务核完全部原范围后才能返回筛选或文件，交集任期须由 M04 再次提供。换人后按新经办人的现权核对，上层本级、整棵范围和指定子范围各自保留。授权变化时保留原快照和原成功回执。
+
 ### 3.3 按今日服务范围查个人基本工资与办理调薪
 
 M04 在同一受保护事务中读取具体任期、服务端北京时间今日的实际归属及其修订。任期沿用工作关系时也传本任期号。人员入口按姓名、编号的独立读权显示身份，使用 `HRServiceAssignmentReadable(ctx, guard, enterprise, term, fact)` 逐项决定可见的任职安排。归属尚未生效或今日未登记时，该服务职责不能命中。
