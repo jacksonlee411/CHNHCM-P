@@ -113,7 +113,7 @@ export function HRManagementEditor({menu,session,action,item,row,context,back,re
       {showName?<TextField label="名称" error={errorField==='name'} helperText={errorField==='name'?error:undefined} value={name} required disabled={unknown||busy} onChange={e=>setName(e.target.value)}/>:<Typography>{row?.name}</Typography>}
       {!deleting&&<DateField label="生效日期" value={day} required disabled={unknown||busy}
         onChange={e=>{setDay(e.target.value);setParent(null);}}/>}
-      {menu.kind==='subareas'&&(creating&&!busy&&!unknown?<ParentField day={day} selected={parent} onSelect={setParent}/>:<Typography>所属范围　{item?.parentCode||parent?.code}</Typography>)}
+      {menu.kind==='subareas'&&(creating&&!busy&&!unknown?<ParentField key={day} day={day} selected={parent} onSelect={setParent}/>:<Typography>所属范围　{item?.parentCode||parent?.code}</Typography>)}
       {deleting&&<Typography>删除 {row?.from} 生效的「{row?.name}」记录</Typography>}
     </Stack>
     <UnsavedChangesDialog {...exit.dialog} pending={busy||unknown}/>
