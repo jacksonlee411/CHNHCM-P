@@ -190,8 +190,14 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 	return domain.ContainsAll(c.Rights, rights) && (c.MaxProxyDays == 0 || days > 0 && days <= c.MaxProxyDays)
 }
 
+// A mandate for these duties follows the scheduled configuration of its own
+// role. Another role with identical fields today can widen independently tomorrow.
+func RoleBoundScope(kind string) bool {
+	return kind == "payroll_attribution" || kind == "assignment_population" || kind == access.HRServiceScopeKind || access.IsPaySourceKind(kind)
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if (c.TargetKind == "payroll_attribution" || c.TargetKind == "assignment_population" || c.TargetKind == access.HRServiceScopeKind) && c.RoleDefinition != p.RoleDefinition {
+	if RoleBoundScope(c.TargetKind) && c.RoleDefinition != p.RoleDefinition {
 		return false
 	}
 	if !CoversHRService(c.HRService, p.HRService) || !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {

@@ -368,7 +368,7 @@ func (m *manager) definitionVisible(v access.Definition, right string) bool {
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return (c.TargetKind != "payroll_attribution" && c.TargetKind != "assignment_population" && c.TargetKind != access.HRServiceScopeKind || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return (!app.RoleBoundScope(c.TargetKind) || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":

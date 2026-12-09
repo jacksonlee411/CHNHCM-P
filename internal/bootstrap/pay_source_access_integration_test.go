@@ -98,6 +98,31 @@ func TestPaySourceAccess319(t *testing.T) {
 	bad := samples[0].fact
 	bad.RecordID = ""
 	check(clerk, bad, false, nil, true)
+	// Two definitions can agree today and diverge later. A delegated manager
+	// may issue only the source role whose own scheduled ceiling they hold.
+	otherRole, spareGrant := issue("同一薪标另行排期", "graderate.read", samples[1].fact, samples[1].fields)
+	var future a.Definition
+	for _, d := range viewMgmt(t, m.root, "roles?object="+otherRole).Versions {
+		if d.ID == otherRole {
+			future = d
+			break
+		}
+	}
+	dayStart, err := time.ParseInLocation(time.DateOnly, view.Today, f.Shanghai)
+	must(t, err)
+	future.EffectiveOn, future.RecordID = dayStart.AddDate(0, 0, 4).Format(time.DateOnly), ""
+	m.cmd(m.root, a.ManagementCommand{Operation: "role.add", Revision: future.Number, Version: &future, NewFields: &a.Definition{Kind: "fields", Name: "未来薪带与指导额", Read: []string{"minimum", "maximum", "guidance"}}}, 200)
+	managerID := m.create("source-manager319", m.instance, pass)
+	manager := m.login("source-manager319", pass)
+	first := samples[1].role
+	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign", "delegate"}, Role: first, ConfigID: first}}, 200)
+	choices := viewMgmt(t, manager, "grants?choices=1&subject="+subject)
+	if slices.ContainsFunc(choices.Versions, func(d a.Definition) bool { return d.ID == otherRole && slices.Contains(d.Options, "assign") }) {
+		t.Fatal("委派候选含另一个角色")
+	}
+	m.cmd(manager, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: otherRole, ConfigID: otherRole, Source: "duty"}, 403)
+	m.cmd(manager, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: &a.ManagementLimit{Owner: m.instance, Rights: []string{"assign"}, Role: otherRole, ConfigID: otherRole}}, 403)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: spareGrant, Revision: 1}, 200)
 	_, hist := issue("计划历史", "compplan.history.read", samples[0].fact, []string{"code", "name"})
 	check(clerk, samples[0].fact, true, []string{"code"}, true)
 	revoke := func(id string) {
