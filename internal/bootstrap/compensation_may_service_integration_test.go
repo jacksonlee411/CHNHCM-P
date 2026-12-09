@@ -22,9 +22,12 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	historicalPay := operator.role("basepay.history", "enterprise", p.enterprise)
 	operator.grant(historicalPay, p.main, "duty", nil)
 	sidePayHistory := operator.grant(historicalPay, p.secondary, "duty", nil)
-	var today string
-	must(t, p.admin.QueryRow(p.ctx, "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text").Scan(&today))
-	p.today(today)
+	// Exercise operating-day authorization against the same database clock as
+	// X03. A run crossing midnight must retain its current Shanghai assignment.
+	p.clock.Clock = nil
+	var today, tomorrow string
+	must(t, p.admin.QueryRow(p.ctx, `SELECT day::text, (day+1)::text
+ FROM (SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AS day) d`).Scan(&today, &tomorrow))
 	// The plan, catalog, responsibility and salary commands use product HTTP
 	// routes. The existing fixture seeds the two assignments and salary duties.
 	issueFor := func(subject, name, field string, write bool, scope *access.HRServiceSelection, actions ...string) string {
@@ -177,14 +180,14 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: sidePayHistory, Revision: 1}, 200)
 	p.today("2028-05-15")
 	checkBackdatedAllowance(t, p, allowURL, acmd, av)
-	p.today(today)
+	p.clock.Clock = nil
 	operator.grant(historicalPay, p.secondary, "duty", nil)
 	child := &access.HRServiceSelection{Area: east, Subarea: &city}
 	grant := func(action, field string, write bool) string {
 		return issueFor(p.account, "上海兼岗"+action, field, write, child, action)
 	}
 	award := checkServiceSalary319(t, p, may, plan, grant, func() {
-		assign(p.secondary, "transfer", today, today, true)
+		assign(p.secondary, "transfer", today, tomorrow, true)
 	})
 	staleInput := payInput(admin, p.secondary, "2028-05-02", "ADJUST", plan, "5500")
 	choices = append(choices, planBody{"dimension": "hrServiceSubarea", "id": city.ID, "exclude": true}, planBody{"group": "另一允许组", "dimension": "grade", "id": p.grade})
@@ -228,7 +231,8 @@ func TestMayServicePlanAndAward319(t *testing.T) {
 	cmd := planBody{"action": "CORRECT", "effectiveDate": may, "awardId": award["awardId"], "expectedRevision": award["revision"], "expectedVersion": admin.call("GET", timeline, nil, "", 200)["version"], "reason": "补记原决定说明", "note": "核对原采用"}
 	amended := admin.call("POST", payPath(p.secondary), cmd, f.NewID(), 200)["award"].(planBody)
 	amendedBasis := original(amended)["basis"].(planBody)
-	if amendedBasis["scopeVersion"] != v2 || amendedBasis["hrService"].(planBody)["revision"] != exception["revision"] {
+	amendedService, ok := amendedBasis["hrService"].(planBody)
+	if !ok || amendedBasis["scopeVersion"] != v2 || amendedService["revision"] != exception["revision"] {
 		t.Fatal("说明更正替换了原采用", amendedBasis)
 	}
 	p.cmd(p.root, access.ManagementCommand{Operation: "grant.revoke", Subject: admin.subject, ID: traceGrant, Revision: 1}, 200)
