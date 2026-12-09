@@ -14,6 +14,7 @@ const (
 	HRServiceScopeKind                 = "hr_service"
 	HRServiceObjectRegister            = "hrserviceobject.register"
 	HRServiceObjectTransfer            = "hrserviceobject.transfer"
+	HRServiceObjectCorrect             = "hrserviceobject.correct"
 	HRServiceAssignmentField           = "serviceAssignment"
 	HRServiceRelationshipSourceRead    = "hrservice.relationship.service.read"
 	HRServiceRelationshipSourceHistory = "hrservice.relationship.service.history"
@@ -106,9 +107,23 @@ type HRServiceUnregisteredReport struct {
 // HRServiceReportEntryAllowed gates a report operation before enumerating
 // any rows, including when a query is empty. Every included row and any saved
 // file are checked separately before the transaction or response completes.
-func HRServiceReportEntryAllowed(ctx context.Context, guard Guard, enterprise, action, reportDay string) (bool, error) {
+// A current unregistered term may establish an intersection between a person
+// and an employer when neither original grant contains the other.
+func HRServiceReportEntryAllowed(ctx context.Context, guard Guard, enterprise, action, reportDay string, terms ...HRServiceUnregisteredReport) (bool, error) {
 	d, err := guard.Decide(ctx, Intent{Kind: "hr-service-report-entry", Action: action, EnterpriseID: enterprise, ReportDay: reportDay})
-	return d.Allowed, err
+	if err != nil || d.Allowed || reportDay != "" {
+		return d.Allowed, err
+	}
+	for _, term := range terms {
+		if term.Object.EnterpriseID != enterprise {
+			continue
+		}
+		ok, err := UnregisteredHRServiceReportAllowed(ctx, guard, action, term)
+		if err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // UnregisteredHRServiceReportAllowed is only for daily visibility. It requires
@@ -193,6 +208,11 @@ func RequireHRServiceChange(ctx context.Context, guard Guard, op, day string, ob
 		if before.Unregistered || after.Unregistered {
 			return denied()
 		}
+	case "correct":
+		if before.Unregistered || after.Unregistered {
+			return denied()
+		}
+		objectAction = HRServiceObjectCorrect
 	case "end-exception":
 		if before.Unregistered || object.AssignmentID == "" {
 			return denied()

@@ -40,6 +40,8 @@ func TestRequireHRServiceChange319(t *testing.T) {
 		{"first", empty, east, HRServiceObjectRegister, false, []string{HRServiceObjectRegister}},
 		{"first", empty, east, "hrservice.assign", false, []string{HRServiceObjectRegister, "hrservice.assign"}},
 		{"transfer", east, shanghai, "", true, []string{HRServiceObjectTransfer, "hrservice.transfer.out", "hrservice.transfer.in"}},
+		{"correct", east, shanghai, HRServiceObjectCorrect, false, []string{HRServiceObjectCorrect}},
+		{"correct", east, shanghai, "", true, []string{HRServiceObjectCorrect, "hrservice.transfer.out", "hrservice.transfer.in"}},
 		{"transfer", east, shanghai, "hrservice.transfer.out", false, []string{HRServiceObjectTransfer, "hrservice.transfer.out"}},
 		{"transfer", east, empty, "", false, nil},
 		{"end-exception", shanghai, east, "hrservice.transfer.in", false, []string{HRServiceObjectTransfer, "hrservice.transfer.out", "hrservice.transfer.in"}},

@@ -6,10 +6,10 @@ ALTER TABLE access.policy_version DROP CONSTRAINT policy_version_scope_kind_chec
 
 ALTER FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_hr_service_permission;
 -- +goose StatementBegin
-CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
+CREATE OR REPLACE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
 RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE
- WHEN action IN ('hrserviceobject.register','hrserviceobject.transfer') THEN
+ WHEN action IN ('hrserviceobject.register','hrserviceobject.transfer','hrserviceobject.correct') THEN
     scope_kind IN ('enterprise','person','employer') AND read_fields=ARRAY['serviceAssignment'] AND write_fields=read_fields
  WHEN action IN ('hrservicecatalog.read','hrservicecatalog.maintain') THEN
     scope_kind='enterprise' AND read_fields=ARRAY['serviceCatalog']
@@ -126,7 +126,7 @@ CREATE CONSTRAINT TRIGGER hr_service_binding AFTER INSERT ON access.hr_service_s
 
 ALTER FUNCTION access.original_command(uuid,uuid) RENAME TO original_pre_hr_service_command;
 -- +goose StatementBegin
-CREATE FUNCTION access.original_command(inst uuid,request uuid) RETURNS jsonb LANGUAGE sql STABLE STRICT AS $$
+CREATE OR REPLACE FUNCTION access.original_command(inst uuid,request uuid) RETURNS jsonb LANGUAGE sql STABLE STRICT AS $$
 SELECT access.original_pre_hr_service_command(inst,request)
     || CASE WHEN selected IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('HRService',selected) END
 FROM access.grant_revision r

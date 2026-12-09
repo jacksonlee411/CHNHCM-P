@@ -71,8 +71,7 @@ func ServiceReportEntryAllowed(grants []access.Grant, instance, enterprise, acti
 			if witness.ScopeID != instance || !validHRServiceSelection(witness.HRService) {
 				continue
 			}
-		} else if witness.Action != action || !slices.Contains(witness.ReadFields, duty.Field) || duty.Write && !slices.Contains(witness.WriteFields, duty.Field) ||
-			reportDay != "" || !slices.Contains([]string{"enterprise", "person", "employer"}, witness.ScopeKind) ||
+		} else if reportDay != "" || !foundation.ValidID(witness.ScopeID) || !slices.Contains([]string{"enterprise", "person", "employer"}, witness.ScopeKind) ||
 			witness.ScopeKind == "enterprise" && witness.ScopeID != enterprise {
 			continue
 		}
@@ -87,7 +86,7 @@ func ServiceReportEntryAllowed(grants []access.Grant, instance, enterprise, acti
 					return g.ScopeKind == access.HRServiceScopeKind && g.ScopeID == instance && CoversHRService(g.HRService, &point)
 				}
 				return g.ScopeKind == "enterprise" && g.ScopeID == enterprise ||
-					(g.ScopeKind == "person" || g.ScopeKind == "employer") && (witness.ScopeKind != g.ScopeKind || witness.ScopeID == g.ScopeID)
+					g.ScopeKind == witness.ScopeKind && g.ScopeID == witness.ScopeID
 			})
 		}
 		dating, _ := ServiceDuty("hrservice.report.bydate")

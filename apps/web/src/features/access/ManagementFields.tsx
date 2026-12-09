@@ -249,6 +249,7 @@ function MomentInput({
 }
 export function ManagementFields({
   csrf,
+  refreshRole,
   v,
   d,
   set,
@@ -257,6 +258,7 @@ export function ManagementFields({
   d: Command;
   set: (d: Command) => void;
   csrf: string;
+  refreshRole: () => void;
 }) {
   const patch = (part: Partial<Command>) => set({ ...d, ...part });
   const op = d.operation;
@@ -416,7 +418,7 @@ export function ManagementFields({
               change={chooseRole}
             />
         {d.subject && bound?.role && version(v,'scope',bound.scope)?.targetKind === 'hr_service' &&
-          <HRServiceScopeFields key={bound.role} csrf={csrf} selection={bound.hrService}
+          <HRServiceScopeFields key={bound.configId ?? bound.role} csrf={csrf} selection={bound.hrService} refreshRole={refreshRole}
             binding={{subject:d.subject,role:bound.role,configId:bound.configId,scope:bound.scope,fields:bound.fields,...(mandate?{owner:l?.owner,until:l?.until,rights:l?.rights,maxProxyDays:l?.maxProxyDays}:{source:d.source,from:d.from,until:d.until})}}
             change={hrService=>mandate && l ? patch({limit:{...l,hrService}}) : patch({hrService})}/>}
         {bound?.attribution && d.subject && bound?.role && <PayrollScopeFields key={bound.role} csrf={csrf} scope={bound.attribution}

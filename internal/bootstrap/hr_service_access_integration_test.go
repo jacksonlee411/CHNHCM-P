@@ -272,9 +272,37 @@ func TestHRServiceGrants319(t *testing.T) {
 	assertDenied(change("end-exception", from, to))
 	receive := m.cmd(m.root, grant(actorID, inRole, &a.HRServiceSelection{Area: west}), 200)["target"].(string)
 	must(t, change("transfer", from, to))
+	assertDenied(change("correct", from, to))
+	corrector := role("更正服务归属原件", "enterprise", enterprise, a.HRServiceAssignmentField, true, a.HRServiceObjectCorrect)
+	m.cmd(m.root, grant(actorID, corrector, nil), 200)
+	must(t, change("correct", from, to))
 	must(t, change("end-exception", from, none))
 	revoke(actorID, receive)
+	assertDenied(change("correct", from, to))
 	assertDenied(change("transfer", from, to))
+	scheduled := role("限期内服务汇总", a.HRServiceScopeKind, m.instance, "serviceCount", false, "hrservice.report.summary")
+	midnight, err := time.ParseInLocation(time.DateOnly, today, f.Shanghai)
+	must(t, err)
+	boundary := midnight.AddDate(0, 0, 2)
+	for _, d := range viewMgmt(t, m.root, "roles?object="+scheduled).Versions {
+		if d.ID == scheduled {
+			d.EffectiveOn, d.RecordID = boundary.Format(time.DateOnly), ""
+			m.cmd(m.root, a.ManagementCommand{Operation: "role.add", Version: &d, Revision: d.Number,
+				NewScope: &a.Definition{Kind: "scope", Name: "生效后企业汇总", TargetKind: "enterprise", TargetID: enterprise}}, 200)
+			break
+		}
+	}
+	scheduledGrant := grant(actorID, scheduled, &child)
+	m.cmd(m.root, scheduledGrant, 400)
+	scheduledLimit := a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{
+		Rights: []string{"assign"}, Owner: m.instance, Role: scheduled, ConfigID: scheduled, HRService: &child, MaxProxyDays: 1}}
+	m.cmd(m.root, scheduledLimit, 400)
+	overlap := boundary.Add(time.Second)
+	scheduledGrant.Source, scheduledGrant.Until = "proxy", &overlap
+	m.cmd(m.root, scheduledGrant, 400)
+	scheduledGrant.Until, scheduledLimit.Limit.Until = &boundary, &boundary
+	m.cmd(m.root, scheduledGrant, 200)
+	m.cmd(m.root, scheduledLimit, 200)
 	// Queue the mandate revocation before a previously opened grant request.
 	// A still-authorized security administrator reads the original and checks
 	// the rejected request produced no revision, success event or receipt.

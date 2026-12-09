@@ -243,7 +243,7 @@ func validIntentScope(in access.Intent, day string) bool {
 	if in.HRServiceObject != nil || strings.HasPrefix(in.Action, "hrserviceobject.") {
 		o := in.HRServiceObject
 		return o != nil && o.Valid(o.InstanceID) && in.EnterpriseID == o.EnterpriseID && in.Kind == "hr-service-object" &&
-			(in.Action == access.HRServiceObjectRegister || in.Action == access.HRServiceObjectTransfer) &&
+			(in.Action == access.HRServiceObjectRegister || in.Action == access.HRServiceObjectTransfer || in.Action == access.HRServiceObjectCorrect) &&
 			slices.Equal(in.Fields, []string{access.HRServiceAssignmentField}) && in.HRService == nil && in.BUID == "" &&
 			in.DepartmentTarget == nil && in.AffectedScope == nil && in.Attribution == nil && len(in.Requirements) == 0
 	}

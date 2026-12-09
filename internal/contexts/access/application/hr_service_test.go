@@ -133,6 +133,28 @@ func TestHRReportEntry319(t *testing.T) {
 	if check("", publish, summary, original) {
 		t.Fatal("两个人的发布和汇总不可拼出空快照")
 	}
+	summary.ScopeKind = "employer"
+	if check("", publish, summary) {
+		t.Fatal("没有任期原件时，人员与用人单位范围不能证明有共同可见范围")
+	}
+	assignment := id()
+	term := access.HRServiceUnregisteredReport{SourceKind: "unregistered",
+		Object: access.HRServiceObject{InstanceID: instance, EnterpriseID: enterprise, EmploymentID: id(), AssignmentID: assignment, PersonID: p1, EmployerID: p2, Revision: id()},
+		Term:   access.QueryTerm{Assignment: assignment, Person: p1, Employer: p2, CurrentDay: "2026-12-09"}}
+	ordinary := []access.Grant{publish, summary}
+	if !UnregisteredReportDutyAllowed(ordinary, instance, term.Term.CurrentDay, access.HRServiceReportPublish, term) {
+		t.Fatal("同一原任期应能证明人员发布与该用人单位汇总的交集")
+	}
+	term.Object.EmployerID = id()
+	term.Term.Employer = term.Object.EmployerID
+	if UnregisteredReportDutyAllowed(ordinary, instance, term.Term.CurrentDay, access.HRServiceReportPublish, term) {
+		t.Fatal("另一用人单位的任期不在两项许可的交集")
+	}
+	publish.ScopeKind, publish.ScopeID = "enterprise", enterprise
+	if !check("", publish, summary) {
+		t.Fatal("企业发布与单位汇总在该单位范围上相交")
+	}
+	publish.ScopeKind, publish.ScopeID, summary.ScopeKind = "person", p1, "person"
 	summary.ScopeID = p1
 	if !check("", publish, summary) || check("2026-11-01", publish, summary) {
 		t.Fatal("同人范围发布仅可走日常路径")

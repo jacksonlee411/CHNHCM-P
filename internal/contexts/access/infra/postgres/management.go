@@ -161,7 +161,7 @@ func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
 	if e != nil {
 		return nil, e
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
+	caps, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
 		var c app.ManagementCeiling
 		var boundary *time.Time
 		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Attribution, &c.HRService, &c.RoleDefinition, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
@@ -170,6 +170,9 @@ func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
 		}
 		return c, e
 	})
+	return slices.DeleteFunc(caps, func(c app.ManagementCeiling) bool {
+		return (c.TargetKind == access.HRServiceScopeKind) != (c.HRService != nil)
+	}), err
 }
 func (m *manager) permits(right, owner string, check func(app.ManagementCeiling) bool) bool {
 	if m.root {

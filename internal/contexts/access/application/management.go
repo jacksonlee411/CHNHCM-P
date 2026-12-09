@@ -48,6 +48,7 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.HRServiceCatalogMaintain, "维护 HR 服务目录", hrCatalogMenu, "RequireHRServiceCatalog")
 	add(access.HRServiceObjectRegister, "登记工作关系或任职的服务归属", "人员 → 工作关系与任职", "RequireHRServiceChange")
 	add(access.HRServiceObjectTransfer, "经办工作关系或任职的服务移交", "人员 → 工作关系与任职", "RequireHRServiceChange")
+	add(access.HRServiceObjectCorrect, "更正工作关系或任职的服务归属", "人员 → 工作关系与任职", "RequireHRServiceChange")
 	for _, duty := range hrServiceDuties {
 		menu := "人员"
 		if strings.HasPrefix(duty.Action, "hrservice.report.") {
@@ -216,8 +217,9 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
 	}
-	if slices.Contains(role.Actions, access.HRServiceObjectRegister) || slices.Contains(role.Actions, access.HRServiceObjectTransfer) {
-		return domain.ContainsAll([]string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer}, role.Actions) &&
+	objectDuties := []string{access.HRServiceObjectRegister, access.HRServiceObjectTransfer, access.HRServiceObjectCorrect}
+	if slices.ContainsFunc(role.Actions, func(action string) bool { return slices.Contains(objectDuties, action) }) {
+		return domain.ContainsAll(objectDuties, role.Actions) &&
 			slices.Contains([]string{"enterprise", "person", "employer"}, scope.TargetKind) &&
 			slices.Equal(fields.Read, []string{access.HRServiceAssignmentField}) && slices.Equal(fields.Write, fields.Read)
 	}

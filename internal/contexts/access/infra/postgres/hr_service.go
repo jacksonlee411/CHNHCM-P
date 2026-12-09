@@ -80,8 +80,27 @@ func (m *manager) serviceDirectory(query access.HRServiceDirectoryQuery) ([]acce
 	return m.store.HRServiceDirectory(m.ctx, query)
 }
 
-func (m *manager) resolveHRService(scope string, proposed *access.HRServiceSelection, from, until *time.Time) error {
-	scoped := m.versions[definitionKey{"scope", scope}].TargetKind == access.HRServiceScopeKind
+func (m *manager) resolveHRService(role access.Definition, proposed *access.HRServiceSelection, from, until *time.Time) error {
+	scoped := m.versions[definitionKey{"scope", role.Scope}].TargetKind == access.HRServiceScopeKind
+	if m.hasServiceSelection {
+		start := m.payrollDay(from)
+		var last string
+		if until != nil {
+			last = until.Add(-time.Nanosecond).In(foundation.Shanghai).Format(time.DateOnly)
+		}
+		dates := m.schedules[role.DefinitionID]
+		for i, d := range dates {
+			if last != "" && d.EffectiveOn > last {
+				break
+			}
+			if d.Inactive || d.Disabled || i+1 < len(dates) && dates[i+1].EffectiveOn <= start {
+				continue
+			}
+			if (m.versions[definitionKey{"scope", d.Scope}].TargetKind == access.HRServiceScopeKind) != scoped {
+				return invalidManagement("所选期限内角色的 HR 服务范围方式有变化，请调整期限或选择其他角色")
+			}
+		}
+	}
 	if !scoped && proposed == nil {
 		return nil
 	}

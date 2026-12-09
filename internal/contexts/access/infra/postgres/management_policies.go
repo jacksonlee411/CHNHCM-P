@@ -254,7 +254,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		if g.HRService != nil && (in.ConfigID != r.ID || !m.allowedTerm("assign", m.terms(g, a.Owner))) {
 			return "", managementDenied()
 		}
-		if e = m.resolveHRService(g.Scope, g.HRService, g.From, g.Until); e != nil {
+		if e = m.resolveHRService(r, g.HRService, g.From, g.Until); e != nil {
 			return "", e
 		}
 		g.Attribution = in.Attribution
@@ -343,7 +343,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if l.HRService != nil && (l.ConfigID != role.ID || !m.canDelegate(l, a.Owner)) {
 			return "", managementDenied()
 		}
-		if e := m.resolveHRService(l.Scope, l.HRService, nil, l.Until); e != nil {
+		if e := m.resolveHRService(role, l.HRService, nil, l.Until); e != nil {
 			return "", e
 		}
 		if l.Attribution != nil && (!m.canDelegate(l, a.Owner) || l.ConfigID != role.ID) {

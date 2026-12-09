@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -37,29 +37,31 @@ export function HRServiceOriginal({ selection }: { selection: Selection }) {
   );
 }
 
-export function HRServiceScopeFields({ csrf, binding, selection, change }: {
+export function HRServiceScopeFields({ csrf, binding, selection, change, refreshRole }: {
   csrf: string;
   binding: Binding;
   selection?: Selection;
   change: (selected: Selection) => void;
+  refreshRole: () => void;
 }) {
   const [opened, setOpened] = useState(false);
   return (
     <ObjectDetailField label="HR 服务范围" required>
       {selection && <span>{hrServiceSummary(selection)} </span>}
       <Button onClick={() => setOpened(true)}>{selection ? '更换服务范围' : '选择服务范围'}</Button>
-      {opened && <HRServicePicker csrf={csrf} binding={binding} original={selection}
+      {opened && <HRServicePicker csrf={csrf} binding={binding} original={selection} refreshRole={refreshRole}
         close={() => setOpened(false)} apply={(selected) => { change(selected); setOpened(false); }} />}
     </ObjectDetailField>
   );
 }
 
-function HRServicePicker({ csrf, binding, original, close, apply }: {
+function HRServicePicker({ csrf, binding, original, close, apply, refreshRole }: {
   csrf: string;
   binding: Binding;
   original?: Selection;
   close: () => void;
   apply: (selected: Selection) => void;
+  refreshRole: () => void;
 }) {
   const id = useId();
   const initialMode = original?.subarea ? 'hr_service_subarea' : original?.includeSubareas ? 'hr_service_tree' : 'hr_service_area';
@@ -68,8 +70,11 @@ function HRServicePicker({ csrf, binding, original, close, apply }: {
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState(original);
   const body = { ...binding, dimension, search: query, page };
-  const { data, error, refresh } = useRead(JSON.stringify(body), () =>
+  const { data, error, status, refresh } = useRead(JSON.stringify(body), () =>
     api.POST('/api/v1/access/scope-candidates', { body, params: { header: { 'X-CSRF-Token': csrf } } }).then(unwrap), 'fresh');
+  useEffect(() => {
+    if (status === 409) refreshRole();
+  }, [status, refreshRole]);
   const rows = data?.hrServices ?? [];
   const current = rows.find((row) => chosen && row.area.id === chosen.area.id && row.area.revision === chosen.area.revision &&
     row.subarea?.id === chosen.subarea?.id && row.subarea?.revision === chosen.subarea?.revision && !!row.includeSubareas === !!chosen.includeSubareas);
@@ -87,7 +92,10 @@ function HRServicePicker({ csrf, binding, original, close, apply }: {
         <ObjectTextField label="搜索编码或名称" value={query} onChange={(e) => {
           setQuery(e.target.value); setPage(1); setChosen(undefined);
         }}/>
-        {error && <Alert severity="error" action={<Button onClick={refresh}>重试</Button>}>{error}</Alert>}
+        {error && <Alert severity="error" action={<Button onClick={() => {
+          if (status === 409) refreshRole();
+          refresh();
+        }}>重试</Button>}>{error}</Alert>}
         <ul className="scope-values">
           {rows.map((row) => <li key={row.subarea?.id ?? row.area.id}>
             <label><input type="radio" name={id + '-choice'} checked={current === row}

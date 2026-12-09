@@ -795,8 +795,11 @@ function ManagementDetail({
     )
       return true;
     const binding = d.limit ?? d;
+    const serviceMandate = d.operation === 'mandate.issue' && (binding.hrService ||
+      version(current, 'scope', binding.scope)?.targetKind === 'hr_service' ||
+      version(current, 'scope', version(current, 'role', binding.role)?.scope)?.targetKind === 'hr_service');
     if (
-      d.operation !== 'grant.issue' && (['role', 'scope', 'fields'] as const).some(
+      d.operation !== 'grant.issue' && !serviceMandate && (['role', 'scope', 'fields'] as const).some(
         (k) =>
           binding[k] &&
           !version(current, k, binding[k])?.options?.includes(right),
@@ -842,20 +845,35 @@ function ManagementDetail({
     }
   }, [lost, data.status]);
   useEffect(() => {
-    if (!v || lost || draft?.operation !== 'grant.issue') return;
+    if (!v || lost || !draft || !['grant.issue', 'mandate.issue'].includes(draft.operation)) return;
+    const bound = draft.limit ?? draft;
+    const role = version(v, 'role', bound.role);
+    const currentService = version(v, 'scope', role?.scope)?.targetKind === 'hr_service';
+    if (bound.role && (bound.hrService || currentService || version(v, 'scope', bound.scope)?.targetKind === 'hr_service')) {
+      const right = draft.limit ? 'delegate' : 'assign';
+      const current = role && currentService && !role.disabled && role.options?.includes(right) ? role : undefined;
+      if (!current || bound.configId !== current.configId || bound.scope !== current.scope || bound.fields !== current.fields) {
+        const binding = { role: current?.id ?? '', scope: current?.scope ?? '', fields: current?.fields ?? '',
+          configId: current?.configId, hrService: undefined };
+        setDraft(draft.limit ? {...draft, limit: {...draft.limit, ...binding}} : {...draft, ...binding});
+        setError(current ? '角色配置已更新，请重新选择服务范围' : '该角色已不可用，请重新选择角色');
+      }
+      return;
+    }
+    if (draft.operation !== 'grant.issue') return;
     const unavailable = (['role', 'scope', 'fields'] as const).filter((kind) => {
       if (!draft[kind]) return false;
       const versionChoice = version(v, kind, draft[kind]);
       return !versionChoice?.options?.includes('assign') || versionChoice.disabled;
     });
     const previous = version(v, 'role', draft.role);
-    if ((draft.attribution || draft.hrService) && previous?.definitionId) {
-      const scopeKind = draft.hrService ? 'hr_service' : 'payroll_attribution';
+    if (draft.attribution && previous?.definitionId) {
+      const scopeKind = 'payroll_attribution';
       const current = v.versions?.find(row => row.kind === 'role' && row.definitionId === previous.definitionId &&
         !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === scopeKind);
       if (current && (draft.configId !== current.configId || draft.role !== current.id || draft.scope !== current.scope || draft.fields !== current.fields)) {
-        setDraft({...draft, hrService:undefined, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
-        setError(draft.hrService ? '角色配置已更新，请重新选择服务范围' : '角色配置已更新，请核对起授日及已选工资组');
+        setDraft({...draft, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
+        setError('角色配置已更新，请核对起授日及已选工资组');
         return;
       }
     }
@@ -1299,7 +1317,7 @@ function ManagementDetail({
                         策略可在维护角色配置时选用。
                       </Typography>
                     )}
-                    <ManagementFields csrf={session.csrf}
+                    <ManagementFields csrf={session.csrf} refreshRole={data.refresh}
                       d={draft}
                       v={v}
                       set={(d) => {
