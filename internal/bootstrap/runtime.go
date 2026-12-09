@@ -889,6 +889,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_head','hr_service_member','hr_service_revision','hr_service_catalog_adoption','hr_service_not_applied','contract_hr_service']) rel
             WHERE (118=ANY(versions))<>(to_regclass('staffing.'||rel) IS NOT NULL))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_revision','hr_service_not_applied','hr_service_catalog_adoption','contract_hr_service']) rel
+            WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
+              AND tgname='immutable_fact' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.immutable_fact()')))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['employment','assignment']) rel
             WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
               AND tgname='initialize_hr_service_head' AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.initialize_hr_service_head()')))

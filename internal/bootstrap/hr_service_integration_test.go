@@ -155,8 +155,8 @@ func TestHRServiceTransferAtomicityAndOriginalReads(t *testing.T) {
 		t.Fatal("无转入权留下成功回执")
 	}
 	replies := make(chan int, 2)
-	for range 2 {
-		go func() { status, _, _ := b.response("POST", endpoint, transfer, f.NewID()); replies <- status }()
+	for _, session := range []*browser{b, db.login("admin", db.password)} {
+		go func() { status, _, _ := session.response("POST", endpoint, transfer, f.NewID()); replies <- status }()
 	}
 	a, z := <-replies, <-replies
 	if !(a == 200 && z == 409 || a == 409 && z == 200) || applied() != 3 {
