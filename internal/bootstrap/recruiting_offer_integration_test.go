@@ -6,7 +6,10 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	recruitdb "chnhcm.local/chnhcm/internal/contexts/recruiting/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"errors"
 	"maps"
+	"net"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -15,7 +18,9 @@ import (
 
 func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	type M = map[string]any
-	x := setupAssignment(t)
+	trace := &offerWireProbe{}
+	h := prepareLegal206(t, freshWithProbe(t, "1900-01-01", false, trace))
+	x := prepareAssignment(t, "工作地点试办陈禾", bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2027-04-01"}, h)
 	b := x.h.b
 	p := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": p["version"], "row": M{"id": f.NewID(), "category": "Employee", "purpose": "recruit", "mode": "PositionCounted", "from": "2027-04-01"}}, f.NewID(), 200)
@@ -75,20 +80,65 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	competingTerms := maps.Clone(terms)
 	competingTerms["number"] = "同一末编另一份录用"
 	competitor["terms"] = competingTerms
+	race := &offerWirePair{firstKey: key, secondKey: concurrencyKey, first: newOfferWireLog(), second: newOfferWireLog()}
+	trace.active.Store(race)
+	t.Cleanup(func() { trace.active.Store(nil) })
+	stopWaits, reportWaits := watchOfferPolicyReads(t, db, race)
 	replies := make(chan jointReply, 2)
 	send := func(body M, submission string) {
-		status, v, err := b.response("POST", path, body, submission)
+		started := time.Now()
+		wire := race.lookup(submission)
+		timing := responseTiming{wire: wire.clientTrace()}
+		status, v, err := b.responseTimed("POST", path, body, submission, &timing)
+		wire.mark("client-call-return-" + offerWireError(err))
+		at := func(when time.Time) string {
+			if when.IsZero() {
+				return "not_reached"
+			}
+			return when.Sub(started).Round(time.Microsecond).String()
+		}
+		var timeout net.Error
+		arm := "first"
+		if submission == race.secondKey {
+			arm = "second"
+		}
+		t.Logf("offer-race arm=%s HTTP=%d headerHTTP=%d headers=%s body=%s elapsed=%s error[%T]=%v deadline=%t timeout=%t",
+			arm, status, timing.headerStatus, at(timing.headers), at(timing.body), time.Since(started).Round(time.Microsecond),
+			err, err, errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout())
 		replies <- jointReply{status, v, err}
 	}
 	go send(doc, key)
 	go send(competitor, concurrencyKey)
 	one, two := <-replies, <-replies
+	stopWaits()
+	t.Logf("offer-wire clients-collected first %s", race.first.snapshot())
+	t.Logf("offer-wire clients-collected second %s", race.second.snapshot())
 	if one.status == 409 {
 		one, two = two, one
 	}
-	if one.err != nil || two.err != nil || one.status != 200 || two.status != 409 || usage("2027-05-01")["reserved"] != 1.0 {
-		t.Fatal(one, two)
+	usageStatus, resultUsage, usageErr := b.response("GET", "/api/v1/positions/"+position+"/replenishment?businessAt=2027-05-01", nil, "")
+	var receipts, revisions int
+	observe, cancel := context.WithTimeout(db.ctx, time.Second)
+	receiptErr := db.admin.QueryRow(observe, `SELECT
+	  (SELECT count(*) FROM recruiting.offer_submission WHERE submission_id IN ($1,$2) AND offer_id IS NOT NULL),
+	  (SELECT count(*) FROM recruiting.offer_revision)`, key, concurrencyKey).Scan(&receipts, &revisions)
+	cancel()
+	t.Logf("offer-race readback HTTP=%d reserved=%v usage_error=%v receipts=%d revisions=%d receipt_error=%v",
+		usageStatus, resultUsage["reserved"], usageErr, receipts, revisions, receiptErr)
+	if one.err != nil || two.err != nil || one.status != 200 || two.status != 409 ||
+		usageErr != nil || usageStatus != 200 || resultUsage["reserved"] != 1.0 {
+		// Neither the client deadline nor immediate business readback waits
+		// for the diagnostic window. A late handler may still report its last stage.
+		drained := race.waitForHandlers(750 * time.Millisecond)
+		trace.active.Store(nil)
+		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t first %s", drained, race.first.snapshot())
+		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t second %s", drained, race.second.snapshot())
+		reportWaits()
+		t.Fatalf("末编争抢预期 200/409 和一份名额，实际 HTTP %d/%d (%v/%v)，名额接口 HTTP %d (%v)，占用 %v",
+			one.status, two.status, one.err, two.err, usageStatus, usageErr, resultUsage["reserved"])
 	}
+	trace.active.Store(nil) // The existing same-key replay is not part of the race.
+	reportWaits()
 	saved := one.body
 	if saved["submissionId"] == concurrencyKey {
 		key = concurrencyKey
