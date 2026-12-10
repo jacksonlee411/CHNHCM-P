@@ -6,6 +6,39 @@ import { open, choose, select } from './bu-support';
 import { request, apiBU, apiDepartment, cancelLeapDayPreview } from './dated-object-support';
 import { chooseApplication } from './app-navigation';
 const base = '/settings/organization/enterprise';
+const contextPath = '/api/v1/enterprise/context';
+type EntryRead = { status: number; id: unknown };
+type EntryWindow = Window & { __enterprise304EntryRead?: EntryRead };
+const watchedEntries = new WeakSet<Page>();
+
+async function watchEntryRead(page: Page) {
+  if (watchedEntries.has(page)) return;
+  await page.addInitScript(({ entryPath, contextPath }) => {
+    if (window !== window.top || location.pathname !== entryPath) return;
+    const contextURL = new URL(contextPath, location.origin).href;
+    const entry = window as EntryWindow;
+    let claimed = false;
+    for (const method of ['json', 'text'] as const) {
+      const original = Response.prototype[method];
+      Response.prototype[method] = function (this: Response) {
+        const observe = !claimed && location.pathname === entryPath && this.url === contextURL;
+        if (observe) claimed = true;
+        const read = original.call(this);
+        if (observe) {
+          const status = this.status;
+          const save = (id: unknown) => { entry.__enterprise304EntryRead = { status, id }; };
+          // Keep the application's original read, including the client's text fallback.
+          void read.then(value => {
+            try { save((method === 'text' ? JSON.parse(value) : value)?.id); }
+            catch { save(undefined); }
+          }, () => save(undefined));
+        }
+        return read;
+      };
+    }
+  }, { entryPath: base, contextPath });
+  watchedEntries.add(page);
+}
 async function menu(page: Page) {
   await page.getByRole('button', { name: '组织配置', exact: true }).click();
   await page.getByRole('menuitem', { name: '企业', exact: true }).click();
@@ -28,8 +61,11 @@ async function correct(page: Page, name: string, date?: string) {
   return submit(page, '/correct');
 }
 async function reset(page: Page) {
-  const context = await request(page, 'GET', '/api/v1/enterprise/context');
-  const path = '/api/v1/enterprise/' + context.body.id;
+  const context = await request(page, 'GET', contextPath);
+  expect(context.status).toBe(200);
+  const expectedId = context.body.id;
+  expect(typeof expectedId).toBe('string');
+  const path = '/api/v1/enterprise/' + expectedId;
   let d = (await request(page, 'GET', path)).body;
   for (const row of [...d.timeline].reverse().slice(0, -1)) {
     d = (await request(page, 'GET', path)).body;
@@ -40,15 +76,25 @@ async function reset(page: Page) {
   d = (await request(page, 'GET', path)).body;
   const result = await request(page, 'POST', path + '/records/' + d.timeline[0].recordId + '/correct', { expectedSourceVersion: d.headSourceVersion, expectedRecordRevision: d.timeline[0].revision, newEffectiveDate: '1900-01-01', changes: { name: '本地验证企业' } }, randomUUID());
   expect(result.status).toBe(200);
+  const origin = new URL(page.url()).origin;
+  const detailURL = new URL(base + '/' + expectedId, origin).href;
+  await watchEntryRead(page);
   // Leave the old document before listening for the new entry's context response.
   await page.goto('about:blank');
-  const [entry] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/enterprise/context'),
-    page.goto(base),
-  ]);
-  expect(entry.status()).toBe(200);
-  expect((await entry.json()).id).toBe(context.body.id);
-  await expect(page).toHaveURL(new URL(base + '/' + context.body.id, page.url()).href);
+  const observeGET = (path: string) => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === origin && url.pathname === path && response.request().method() === 'GET' &&
+      response.frame() === page.mainFrame();
+  }).then(response => {
+    expect(response.status()).toBe(200);
+    expect(response.url()).toBe(new URL(path, origin).href);
+  });
+  await Promise.all([observeGET(contextPath), observeGET(path), page.goto(base)]);
+  await expect(page).toHaveURL(detailURL);
+  const observed = await page.evaluate(() => (window as EntryWindow).__enterprise304EntryRead);
+  expect(observed?.status).toBe(200);
+  expect(observed?.id).toBe(expectedId);
+  await expect(page.getByRole('button', { name: '更多操作', exact: true })).toBeEnabled();
 }
 
 test('140 企业首条后移预览跨闰日，取消后保留来源', async ({page}) => {

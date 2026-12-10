@@ -66,10 +66,19 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 		return g.query, nil
 	}
 	// Take the same ordered version locks as publication before reading any predicates.
-	_, err := g.tx.Exec(ctx, `SELECT v.version_id FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN (
- SELECT refs.kind,refs.id FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)
+	// Select directed grants before resolving their role periods, then materialize the distinct version keys.
+	_, err := g.tx.Exec(ctx, `WITH version_keys AS MATERIALIZED (
+ SELECT DISTINCT refs.kind,refs.id FROM access.grant_configuration_period b
  CROSS JOIN LATERAL (VALUES ('role',b.role_id),('scope',b.scope_id),('fields',b.fields_id)) refs(kind,id)
- WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke') ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE`, g.p.InstanceID, g.p.ID)
+ WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke'
+ AND b.grant_id=ANY(ARRAY(
+  SELECT t.grant_id FROM access.query_target t JOIN access.grant_assignment a USING(instance_id,grant_id)
+  WHERE t.instance_id=$1 AND a.principal_id=$2
+ ))
+)
+SELECT v.version_id FROM version_keys k JOIN access.policy_version v
+ ON (v.instance_id,v.kind,v.version_id)=($1,k.kind,k.id)
+ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v`, g.p.InstanceID, g.p.ID)
 	if err != nil {
 		return nil, err
 	}
