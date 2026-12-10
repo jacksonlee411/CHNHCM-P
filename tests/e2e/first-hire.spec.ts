@@ -2127,14 +2127,7 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
 
   // 原合同尚在读回时，经办人可以先用键盘移到返回入口。
   const contractList = (url: URL) => url.pathname === '/api/v1/employments/' + hire.employment + '/contracts';
-  let release!: () => void;
-  const held = new Promise<void>(done => { release = done; });
-  await page.route(contractList, async route => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const response = await route.fetch();
-    await held;
-    await route.fulfill({ response });
-  });
+  const release = await holdRead(page, contractList);
   const back = page.getByRole('link', { name: '返回本人', exact: true });
   const selectedContract = page.getByRole('button', { name: number, exact: true }).first();
   try {
@@ -2147,7 +2140,6 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
     await expect(selectedContract).toHaveCount(0);
   } finally {
     release();
-    await page.unroute(contractList);
   }
   await expect(selectedContract).toHaveAttribute('aria-pressed', 'true');
   await expect(back).toBeFocused();
