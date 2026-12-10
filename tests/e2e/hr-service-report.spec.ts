@@ -239,6 +239,7 @@ async function prepare(admin: Page, steward: Page) {
   });
   const granted: Record<string, string> = {};
   let directSummaryRole: string | undefined;
+  let hasIndependentDatedDuty = false;
   for (const [label, field, write, actions] of [
     [
       '按日汇总',
@@ -266,23 +267,40 @@ async function prepare(admin: Page, steward: Page) {
     baseRevision,
     childRevision,
     keepDatedRoster: async () => {
-      await grant(
-        who,
-        await role(
-          '独立按日',
-          'hr_service',
-          instanceId,
-          'serviceCount',
-          false,
-          ['hrservice.report.bydate'],
-        ),
-        tree,
-      );
+      if (!hasIndependentDatedDuty) {
+        await grant(
+          who,
+          await role(
+            '独立按日',
+            'hr_service',
+            instanceId,
+            'serviceCount',
+            false,
+            ['hrservice.report.bydate'],
+          ),
+          tree,
+        );
+        hasIndependentDatedDuty = true;
+      }
       await command('grant.revoke', {
         subject: who,
         id: granted['按日汇总'],
         revision: 1,
       });
+    },
+    restoreDatedSummary: async () => {
+      granted['按日汇总'] = await grant(
+        who,
+        await role(
+          '重授按日汇总',
+          'hr_service',
+          instanceId,
+          'serviceCount',
+          false,
+          ['hrservice.report.summary', 'hrservice.report.bydate'],
+        ),
+        tree,
+      );
     },
     useCombinedSummary: async () => {
       const both = await role(
@@ -1028,6 +1046,55 @@ for (const factor of [1, 2]) {
           ).toHaveValue(exported[1].requestId);
           await other.close();
         } else {
+          // Hold the actual successful snapshot response until the administrator
+          // withdraws summary. The date-specific context must see the new rights.
+          const datedContext = page.waitForResponse((r) => {
+            const url = new URL(r.url());
+            return (
+              url.pathname === '/api/v1/reports/hr-service/context' &&
+              url.searchParams.get('reportDay') === '2028-05-31'
+            );
+          });
+          await page.route(
+            '**/api/v1' + new URL(snapshotURL).pathname,
+            async (route) => {
+              const beforeWithdrawal = await route.fetch();
+              expect(beforeWithdrawal.status()).toBe(200);
+              await data.keepDatedRoster();
+              await route.fulfill({ response: beforeWithdrawal });
+            },
+            { times: 1 },
+          );
+          await page.reload();
+          const afterWithdrawal = await datedContext;
+          expect(afterWithdrawal.status()).toBe(200);
+          expect((await afterWithdrawal.json()).bydate).toMatchObject({
+            summary: false,
+            original: true,
+            detail: true,
+          });
+          await expect(
+            page.getByRole('button', { name: '查看快照名单' }),
+          ).toBeVisible();
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toHaveCount(0);
+          await expect(
+            page.getByText('人员 ' + data.sample.name, { exact: true }),
+          ).toHaveCount(0);
+          await expect(
+            page.getByText('当前职责不允许读取这份报告的汇总。'),
+          ).toBeVisible();
+          await page.getByRole('button', { name: '查看快照名单' }).press('Enter');
+          await expect(
+            page.getByText('报告日期 2028-05-31', { exact: true }),
+          ).toBeVisible();
+          await data.restoreDatedSummary();
+          await page.reload();
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+
           // Roster and original duties retain a snapshot's report date independently of summary.
           const other = await page.context().newPage();
           await withdrawLiveView(other, 'summary', data.keepDatedRoster);

@@ -914,11 +914,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND tgname='immutable_' || rel AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('organization.immutable_history()'))))
           AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
           AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
-              AND tgname='immutable_original' AND tgtype=27 AND tgfoid=to_regprocedure('analytics.protect_report_original()') AND tgenabled='O')
+              AND tgname='immutable_original' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('analytics.protect_report_original()') AND tgenabled='O')
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_report','hr_report_member','hr_report_receipt','hr_report_export','hr_report_scope']) AS tbl(name)
             WHERE (122=ANY(versions))<>(to_regclass('analytics.'||tbl.name) IS NOT NULL)
                OR (122=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.'||tbl.name)
-                  AND tgname='immutable_original' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('analytics.protect_report_original()')))
+                  AND tgname='immutable_original' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+                  AND tgfoid=to_regprocedure('analytics.protect_report_original()')))
           AND (119=ANY(versions))=(to_regclass('organization.hr_management_request_closure') IS NOT NULL)
           AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')

@@ -920,6 +920,13 @@ export function SavedHRReport({
         const current = value
           ? await reportEntry(value.filter.reportDay)
           : entry;
+        if (value) {
+          const currentRights = current[value.filter.mode];
+          if (!currentRights.summary || !currentRights.original) {
+            value = undefined;
+            denied = true;
+          }
+        }
         let rows: Member[] | undefined;
         let rosterDay: string | undefined;
         if (
