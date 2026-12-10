@@ -162,7 +162,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 			slog.Warn("revoked staffing selection cleanup failed")
 		}
 	}
-	compensation := &compdb.Store{DepartmentDirectory: o.PayDepartments, RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, PayAccessControl: a, LegalEntities: o, Scopes: &configdb.Store{Instance: instance}}
+	compensation := &compdb.Store{DepartmentDirectory: o.PayDepartments, RosterPeople: st.PayRosterPeople, People: people.RecognizedPeople, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, Grades: st, Assignments: st, ServicePayAssignment: st.ServicePayAssignment, PayAccessControl: a, LegalEntities: o, ServiceDirectory: o, ServiceSources: st, Scopes: &configdb.Store{Instance: instance}}
 	compensation.HireOffers, compensation.AcceptedQuotes = st, recruitment
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
@@ -557,14 +557,17 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[115,116,117,118,119,120,122,125]::bigint[]
-          -- Only the upgrader accepts released predecessors and their retries.
-          -- Department conversion is independent of the report migration chain.
+     (SELECT (versions=ARRAY(SELECT generate_series(1,125)::bigint)
+          -- The upgrader accepts each released combination of department,
+          -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ ARRAY[115,116,117,118,119,120,122,125]::bigint[]
+              AND versions[115:] <@ ARRAY(SELECT generate_series(115,125)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
+              AND (NOT 121=ANY(versions) OR 118=ANY(versions))
               AND (NOT 122=ANY(versions) OR (117=ANY(versions) AND 118=ANY(versions)))
+              AND (NOT 123=ANY(versions) OR 121=ANY(versions))
+              AND (NOT 124=ANY(versions) OR 123=ANY(versions))
               AND (NOT 125=ANY(versions) OR 122=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
@@ -954,6 +957,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['employment','assignment']) rel
             WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
               AND tgname='initialize_hr_service_head' AND tgtype=5 AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.initialize_hr_service_head()')))
+          AND (124=ANY(versions))=(to_regclass('compensation.bonus_roster_hr_service') IS NOT NULL)
+          AND (124=ANY(versions))=(to_regclass('compensation.bonus_roster_hr_service_source') IS NOT NULL)
+          AND (124=ANY(versions))=(to_regprocedure('compensation.bonus_roster_fields(compensation.bonus_roster)') IS NOT NULL)
+          AND (NOT (124=ANY(versions)) OR to_regprocedure('compensation.bonus_roster_basis(compensation.bonus_roster)') IS NOT NULL)
+          AND (123=ANY(versions))=(to_regclass('compensation.allowance_hr_service_subject') IS NOT NULL)
+          AND (121=ANY(versions))=(to_regclass('compensation.award_hr_service_adoption') IS NOT NULL)
+          AND (121=ANY(versions))=EXISTS(SELECT FROM pg_proc WHERE pronamespace=to_regnamespace('compensation')
+            AND proname='award_hr_service_original' AND pronargs=1 AND proargtypes[0]=to_regtype('compensation.award_revision')
+            AND prorettype='jsonb'::regtype)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (121,'award_hr_service_adoption','immutable_award_hr_service'),
+            (123,'allowance_hr_service_subject','immutable_allowance_hr_service'),
+            (124,'bonus_roster_hr_service','immutable_bonus_hr_service'),
+            (124,'bonus_roster_hr_service_source','immutable_bonus_hr_service_source')) expected(version,rel,trig)
+            WHERE (expected.version=ANY(versions))<>EXISTS(SELECT FROM pg_trigger
+              WHERE tgrelid=to_regclass('compensation.'||expected.rel) AND tgname=expected.trig
+                AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+                AND tgfoid=to_regprocedure('compensation.immutable_fact()')))
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
             WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated
