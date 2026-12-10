@@ -20,6 +20,20 @@ func restoreGrantPredecessor(f *fixture) {
 	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('access.bound_permission')") == 0 {
 		return
 	}
+	if f.scalar("SELECT count(*) FROM pg_namespace WHERE nspname='analytics'") != 0 {
+		if f.scalar(`SELECT (SELECT count(*) FROM analytics.hr_report)
+			+ (SELECT count(*) FROM analytics.hr_report_member)
+			+ (SELECT count(*) FROM analytics.hr_report_scope)
+			+ (SELECT count(*) FROM analytics.hr_report_receipt)
+			+ (SELECT count(*) FROM analytics.hr_report_export)
+			+ (SELECT count(*) FROM analytics.hr_report_request_outcome)`) != 0 {
+			f.t.Fatal("predecessor fixture would remove report originals")
+		}
+		f.exec(`DROP TABLE analytics.hr_report_request_outcome, analytics.hr_report_member,
+			analytics.hr_report_scope, analytics.hr_report_receipt, analytics.hr_report_export, analytics.hr_report;
+			DROP FUNCTION analytics.protect_report_original();
+			DROP SCHEMA analytics;`)
+	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
 	f.exec(`DROP TABLE organization.hr_management_request_closure,organization.hr_management_member,
@@ -502,6 +516,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_award_offer_source", `ALTER TABLE compensation.award_accepted_offer_source RENAME TO hidden_offer_source`, `ALTER TABLE compensation.hidden_offer_source RENAME TO award_accepted_offer_source`},
 		{"mutable_award_offer_confirmation", `ALTER TABLE compensation.award_offer_confirmation DISABLE TRIGGER immutable_offer_confirmation`, `ALTER TABLE compensation.award_offer_confirmation ENABLE TRIGGER immutable_offer_confirmation`},
 		{"missing_accepted_revision", `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN accepted_revision TO hidden_revision`, `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN hidden_revision TO accepted_revision`},
+		{"report_scope_without_delete_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE ON analytics.hr_report_scope FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_scope FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
+		{"report_outcome_without_delete_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
 		{"hr_request_closure_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=119`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(119,true)`},
 		{"hr_management_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=116`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(116,true)`},
