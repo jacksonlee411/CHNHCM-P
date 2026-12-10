@@ -79,8 +79,10 @@ class CandidateTests(unittest.TestCase):
             self.commit()
             self.write('docs/guide.md', 'last commit is only documentation')
         plan, env, _ = self.candidate(changes)
-        self.assertEqual(plan['scope'], 'full')
+        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 10))
         ci.validate_plan(plan, env, self.root)
+        with self.assertRaisesRegex(ValueError, 'selection differs'):
+            ci.validate_plan(dict(plan, integration_shards=9), env, self.root)
 
     def test_full_candidate_restores_inventory_only_for_verified_docs_followup(self):
         before = []
@@ -200,6 +202,10 @@ class CandidateTests(unittest.TestCase):
                 ci.build_plan({'inputs': {'suite': suite}}, env, API(), self.root)
         event = {'inputs': {'suite': 'full'}}
         plan = ci.build_plan(event, env, API(), self.root)
+        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 9))
+        ci.validate_plan(plan, env, self.root)
+        with self.assertRaisesRegex(ValueError, 'invalid full plan'):
+            ci.validate_plan(dict(plan, integration_shards=10), env, self.root)
         self.assertTrue(ci.schedule(plan, event, env, API())['run_preflight'])
         event = {'inputs': {'suite': 'geography-legal-entity'}}
         limited = ci.build_plan(event, env, API(), self.root)
@@ -341,6 +347,16 @@ class SelectionAndGateTests(unittest.TestCase):
         for missing in [dict(plan, integration_shards=4), {k: v for k, v in plan.items() if k != 'integration_shards'}]:
             with self.assertRaises(ValueError):
                 ci.gate(missing, 'integration', {'quality': 'success', 'preflight': 'skipped', 'integration-shard': 'skipped'}, API(), {})
+
+    def test_ten_shard_gate_requires_the_last_formal_job(self):
+        plan = dict(scope='full', event='push', integration_shards=10)
+        results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
+        names = ['preflight'] + ci.job_names(plan, 'integration')
+        self.assertEqual(names[-1], 'integration shard 10/10')
+        ci.gate(plan, 'integration', results, API(jobs=jobs(names)), {'GITHUB_RUN_ID': '1'})
+        for earlier in ([], ['integration shard 9/9'], ['diagnostic integration shard 10/10']):
+            with self.subTest(earlier=earlier), self.assertRaises(ValueError):
+                ci.gate(plan, 'integration', results, API(jobs=jobs(names[:-1] + earlier)), {'GITHUB_RUN_ID': '1'})
 
     def test_manual_jobs_cannot_satisfy_formal_gate(self):
         plan = dict(scope='full', event='push', integration_shards=8)

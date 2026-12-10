@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 
 FULL_BROWSER = 16
-FULL_INTEGRATION = 9
+FULL_INTEGRATION = 10
+# Retain nine for all-roots selected plans, full diagnostics and ordinary local splitting.
+COMPAT_INTEGRATION = 9
 MAX_FILTERED_INTEGRATION = 5
 TIMINGS = '.github/ci-shard-seconds.json'
 SECONDS = json.loads((Path(__file__).resolve().parents[1] / TIMINGS).read_text())

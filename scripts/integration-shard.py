@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from ci_shards import FULL_INTEGRATION, SECONDS, balanced_groups
+from ci_shards import COMPAT_INTEGRATION, FULL_INTEGRATION, SECONDS, balanced_groups
 
 PACKAGES = ('./tests/integration', './internal/bootstrap')
 BOOTSTRAP_PACKAGE = 'chnhcm.local/chnhcm/internal/bootstrap'
@@ -32,22 +32,28 @@ def discover(output):
     return sorted(roots)
 
 
-def groups_for(roots, total, *, full):
+def groups_for(roots, total, *, full, formal=True):
     if not full:
         return balanced_groups(roots, total, lambda root: SECONDS['integration'].get(root[1], 3))
     weights = SECONDS['integration_full']
+    overrides = SECONDS['integration_formal_full_overrides'] if formal else {}
+
+    def seconds(root):
+        package, name = root
+        return overrides.get(package, {}).get(name, weights.get(package, {}).get(name, 3))
+
     # Start with shared empty slots. Equalize bootstrap before placing other
     # roots by total load, since each package has its own Go deadline.
     # Full weights are package-qualified. An unlisted root never borrows a
     # same-named root's weight from the limited selection table.
-    return balanced_groups(roots, total, lambda root: weights.get(root[0], {}).get(root[1], 3),
+    return balanced_groups(roots, total, seconds,
                            priority=lambda root: root[0] != BOOTSTRAP_PACKAGE)
 
 
-def partition(roots, shard, total, *, full=False):
+def partition(roots, shard, total, *, full=False, formal=True):
     if not 1 <= shard <= total:
         raise ValueError('require 1 <= shard <= total <= test count')
-    return groups_for(roots, total, full=full)[shard - 1]
+    return groups_for(roots, total, full=full, formal=formal)[shard - 1]
 
 
 def select_roots(roots, pattern):
@@ -85,7 +91,7 @@ def main():
     parser.add_argument('--shard', type=int)
     parser.add_argument('--check', action='store_true', help='verify every planned partition without executing tests')
     parser.add_argument('--coverage-output', type=Path, help='write the checked full partition for PR reuse')
-    parser.add_argument('--total', type=int, default=FULL_INTEGRATION)
+    parser.add_argument('--total', type=int)
     parser.add_argument('--list', action='store_true', help='only print the selected roots')
     parser.add_argument('--results', type=Path, help='record actual local preflight root outcomes')
     parser.add_argument('--after-preflight', action='store_true', help='local replay of the full post-preflight partitions')
@@ -95,6 +101,7 @@ def main():
     if args.results and not args.preflight:
         parser.error('--results requires --preflight')
     split_preflight = args.preflight or args.after_preflight or bool(args.coverage_output)
+    formal = split_preflight
     if os.environ.get('CI_PLAN'):
         from ci_policy import validate_plan
         plan = json.loads(os.environ['CI_PLAN'])
@@ -102,7 +109,10 @@ def main():
         if not plan['integration_shards']:
             raise ValueError('integration suite is not in the current plan')
         split_preflight = plan['scope'] == 'full'
+        formal = split_preflight and plan['event'] != 'workflow_dispatch'
         args.total, args.filter = plan['integration_shards'], plan['integration_filter']
+    elif args.total is None:
+        args.total = FULL_INTEGRATION if formal else COMPAT_INTEGRATION
     if args.preflight and (not split_preflight or args.shard is not None or args.check):
         parser.error('preflight requires a full selection and no shard')
     if not args.preflight and not args.check and args.shard is None:
@@ -114,7 +124,7 @@ def main():
     remainder = remaining_roots(eligible) if split_preflight else eligible
     if args.check:
         parts = [sorted(PREFLIGHT_ROOTS)] if split_preflight else []
-        parts.extend(groups_for(remainder, args.total, full=split_preflight))
+        parts.extend(groups_for(remainder, args.total, full=split_preflight, formal=formal))
         if sorted(root for part in parts for root in part) != eligible:
             raise ValueError('integration selection differs from the planned partitions')
         if split_preflight and args.coverage_output:
@@ -125,7 +135,7 @@ def main():
                           'shard_counts': list(map(len, parts)), 'filter': args.filter}))
         return 0
     selected = (sorted(PREFLIGHT_ROOTS) if args.preflight
-                else partition(remainder, args.shard, args.total, full=split_preflight))
+                else partition(remainder, args.shard, args.total, full=split_preflight, formal=formal))
     print(json.dumps({'shard': args.shard, 'total': args.total,
                       'discovered': len(roots), 'eligible': len(eligible), 'filter': args.filter,
                       'selected': selected}), flush=True)

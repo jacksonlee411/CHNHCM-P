@@ -45,24 +45,47 @@ class IntegrationShardingTests(unittest.TestCase):
         sparse = [roots[0], *[(api, f'TestAPI{i}') for i in range(8)]]
         self.assertEqual([len(part) for part in sharding.groups_for(sparse, 9, full=True)], [1] * 9)
 
+    def test_formal_weights_do_not_move_diagnostic_or_limited_groups(self):
+        boot = sharding.BOOTSTRAP_PACKAGE
+        roots = [(boot, 'TestBootA'), (boot, 'TestBootB'), (boot, 'TestBootC')]
+        weights = {boot: {'TestBootA': 30, 'TestBootB': 20, 'TestBootC': 10}}
+        old_first = [[roots[0]], roots[1:]]
+        with patch.dict(sharding.SECONDS, integration=weights[boot], integration_full=weights,
+                        integration_formal_full_overrides={boot: {'TestBootC': 60}}):
+            self.assertEqual(sharding.groups_for(roots, 2, full=True, formal=False), old_first)
+            self.assertEqual(sharding.groups_for(roots, 2, full=False), old_first)
+            self.assertEqual(sharding.groups_for(roots, 2, full=True), [[roots[2]], roots[:2]])
+
     def test_scope_not_count_controls_preflight_for_real_coverage_entry_points(self):
         import ci_policy
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
-        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(8)}})
+        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(9)}})
         found = '\n'.join(json.dumps({'Action': 'output', 'Package': pkg, 'Output': name}) for pkg, name in roots)
-        for scope, summed_counts in [('full', [2] + [1] * 9), ('selected', [2, 2] + [1] * 7)]:
-            plan = dict(scope=scope, integration_shards=9, integration_filter='^Test')
+        def plan(scope, count, event='pull_request', pattern='^Test'):
+            return dict(scope=scope, event=event, integration_shards=count, integration_filter=pattern)
+        cases = [
+            (plan('full', 10), [], 11, 12, True),
+            (plan('selected', 9), [], 9, 12, False),
+            (plan('selected', 5, pattern='^TestAPI'), [], 5, 9, False),
+            (plan('full', 9, event='workflow_dispatch'), [], 10, 12, True),
+            (None, [], 9, 12, False),
+            (None, ['--after-preflight'], 11, 12, True),
+        ]
+        for model, args, partitions, count, split in cases:
             out = io.StringIO()
-            with self.subTest(scope=scope), patch('sys.argv', [sys.argv[0], '--check']), \
-                 patch.dict(sharding.os.environ, CI_PLAN=json.dumps(plan)), \
-                 patch.object(ci_policy, 'validate_plan') as validate, \
+            env = {'CI_PLAN': json.dumps(model)} if model else {}
+            with self.subTest(plan=model, args=args), patch('sys.argv', [sys.argv[0], '--check', *args]), \
+                 patch.dict(sharding.os.environ, env, clear=True), patch.object(ci_policy, 'validate_plan') as validate, \
                  patch.object(sharding.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, found)), \
                  redirect_stdout(out):
                 self.assertEqual(sharding.main(), 0)
-                validate.assert_called_once()
+                self.assertEqual(validate.call_count, int(bool(model)))
                 counts = json.loads(out.getvalue())['shard_counts']
-                self.assertEqual(len(counts), len(summed_counts))
-                self.assertEqual(sorted(counts), sorted(summed_counts))
+                self.assertEqual((len(counts), sum(counts)), (partitions, count))
+                if split:
+                    self.assertEqual(counts[0], 2)
+                    if partitions == 11:
+                        self.assertEqual(counts[1:], [1]*10)
 
     def test_full_preflight_moves_exact_roots_and_rejects_a_renamed_root(self):
         early = sorted(sharding.PREFLIGHT_ROOTS)
