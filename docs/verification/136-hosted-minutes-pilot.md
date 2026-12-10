@@ -211,4 +211,6 @@ DB/API 采用 PR #4 和本批已完成分片的根耗时，原本分散的短根
 | A #138 628d2331 | 2 / 590 | 1303.4 / 1766.7 | 1174.3 / 1616.6 |
 | 本交付隔离候选 | 2 / 584 | 1307.1 / 1766.4 | 1167.9 / 1607.8 |
 
-对同一编译清单分别核对原算法逐片成员和新算法完整并集。新候选本地实际发现 586 根。前置 2 根独立，九片余集 584 根、无重复遗漏。限定 `selected /^Test/9` 不拆前置，按旧规则全根各一次。CSV 第 0 片仅指独立前置，不等同于正式通过。候选体量与 A 的 592、C 的 588 分开。正式 run、job、attempt、head、base、实际合并引用和树以本 PR 当轮日志回填，逐片记录两包结束或截断、启动至结束、预算余量及队列等待。[新候选前后逐根清单](data/136-ci-integration-nine/candidate-roots.csv) · [A 原运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48431663847) · [C 原首败运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48402344877)
+对同一编译清单分别核对原算法逐片成员和新算法完整并集。新候选本地实际发现 586 根。前置 2 根独立，九片余集 584 根、无重复遗漏。限定 `selected /^Test/9` 不拆前置，按旧规则全根各一次。CSV 第 0 片仅指独立前置，不等同于正式通过。候选体量与 A 的 592、C 的 588 分开。正式 run、job、attempt、head、base、实际合并引用和树以本 PR 当轮日志回填，逐片记录两包结束或截断、启动至结束、预算余量及队列等待。[新候选前后逐根清单](data/136-ci-integration-nine/candidate-roots.csv) · [A/C 独有的八项权重原件](data/136-ci-integration-nine/related-candidate-weights.csv) · [A 原运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48431663847) · [C 原首败运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/48402344877)
+
+八项只在 A 或 C 对照候选发现的根单独保留高位时长、分配秒数及正式运行／作业来源，供其后续重新编译发现时采用，不计入本交付 586 根，也不写为本交付实际执行。
