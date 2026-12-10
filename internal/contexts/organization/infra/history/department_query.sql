@@ -9,14 +9,18 @@
  UNION SELECT id,day FROM walk
  UNION SELECT id,$3::date FROM walk
 ), facts AS MATERIALIZED (
- SELECT n.day,c.* FROM need n LEFT JOIN checked c ON c.department_id=n.id AND (c.segment).span @> n.day
+ SELECT n.day,c.*,CASE WHEN n.day=$3::date THEN c.management_bu
+   WHEN (SELECT enabled FROM uses_management_periods) THEN
+    organization.department_management_bu_at(c.instance_id,c.department_id,coalesce((c.segment).q_path_date,n.day),(c.segment).q_bu)
+   ELSE (c.segment).q_bu END AS captured_bu
+ FROM need n LEFT JOIN checked c ON c.department_id=n.id AND (c.segment).span @> n.day
 ), department_material AS MATERIALIZED (
- SELECT day,department_id, /*DEPARTMENT_ITEM*/ || jsonb_build_object('queryDay',day) AS item
+ SELECT day,department_id, /*DEPARTMENT_ITEM*/ || jsonb_build_object('queryDay',day,'managementBU',captured_bu) AS item
  FROM facts
  LEFT JOIN organization.department_dictionary d ON (d.instance_id,d.enterprise_id,d.id)=($1::uuid,$2::uuid,(segment).dictionary_id)
  LEFT JOIN organization.department_shape h ON (h.instance_id,h.enterprise_id,h.id)=($1::uuid,$2::uuid,(segment).shape_id)
 ), bu_need AS MATERIALIZED (
- SELECT DISTINCT (segment).q_bu AS id,day FROM facts
+ SELECT DISTINCT captured_bu AS id,day FROM facts
 ), bu_material AS MATERIALIZED (
  SELECT n.id,n.day,jsonb_build_object(
   'id',n.id,'day',n.day,'enterprise',b.enterprise_id,'code',b.code,'source',b.head_source_id,'segmentSource',s.source_id,

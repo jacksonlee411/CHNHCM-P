@@ -404,7 +404,7 @@ func departmentReferenceShape(raw []byte, in org.DepartmentReferenceQuery) error
 	if in.Context.Mode == "filter" {
 		// A list-filter lookup has no maintenance date, candidate or write intent.
 	} else if in.Context.Mode == "create" {
-		allowed = append(allowed, "effectiveDate", "managementBuId")
+		allowed = append(allowed, "effectiveDate", "managementBuId", "managementMode", "parentDepartmentId")
 		required = append(required, "effectiveDate")
 	} else if in.Context.Mode == "maintain" {
 		allowed = append(allowed, "departmentId", "expectedSourceVersion", "action")

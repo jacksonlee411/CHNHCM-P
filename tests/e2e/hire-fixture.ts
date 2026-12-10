@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page } from './fixtures';
+import type { Browser, TestInfo } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { request, apiBU, apiDepartment } from './dated-object-support';
 import { seed308 } from './staffing308-support';
 
@@ -28,6 +29,72 @@ export async function ensureEmployeePolicy(page: Page, purpose: 'hire' | 'second
   }, randomUUID());
   expect(saved.status, saved.body.message).toBe(200);
 }
+
+const recruitPolicyPath = '/api/v1/assignment-policies';
+type RecruitMode = 'JobOnly' | 'PositionCounted';
+type RecruitRule = { id: string; revision: string; from: string; until?: string; mode: RecruitMode };
+type OwnedRecruitRule = Omit<RecruitRule, 'revision' | 'until'> & { revision?: string };
+const testRecruitRules = new WeakMap<TestInfo, OwnedRecruitRule>();
+
+async function readRecruitRules(page: Page) {
+  const result = await request(page, 'GET', recruitPolicyPath);
+  expect(result.status, result.body.message).toBe(200);
+  const rows = result.body.rows as (RecruitRule & { category: string; purpose: string })[];
+  return {
+    version: result.body.version as string,
+    rows: rows.filter(row => row.category === 'Employee' && row.purpose === 'recruit'),
+  };
+}
+
+// M05 and 105 both need open-ended offers, but use different recruitment modes.
+// Keep the business period intact and retire only this test's synthetic rule.
+export async function ensureTestRecruitRule(page: Page, from: string, mode: RecruitMode) {
+  const info = test.info();
+  const old = testRecruitRules.get(info);
+  const policy = await readRecruitRules(page);
+  const overlapping = policy.rows.filter(row => !row.until || from < row.until);
+  if (old) {
+    expect(old).toMatchObject({ from, mode });
+    expect(overlapping).toEqual([expect.objectContaining({ id: old.id, revision: old.revision, from, mode })]);
+    return;
+  }
+  expect(overlapping, '另一用例的招聘政策仍与本次开放期间重叠').toEqual([]);
+  const rule: OwnedRecruitRule = { id: randomUUID(), from, mode };
+  testRecruitRules.set(info, rule);
+  const saved = await request(page, 'POST', recruitPolicyPath, {
+    expectedVersion: policy.version,
+    row: { id: rule.id, category: 'Employee', purpose: 'recruit', from, mode },
+  }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(200);
+  const installed = (await readRecruitRules(page)).rows.find(row => row.id === rule.id);
+  expect(installed?.revision).toBeTruthy();
+  rule.revision = installed!.revision;
+}
+
+export async function clearTestRecruitRule(browser: Browser, baseURL: string | undefined, info: TestInfo) {
+  const rule = testRecruitRules.get(info);
+  if (!rule) return;
+  // Native zoom tests and restricted-user journeys close or switch their page.
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await signIn(page);
+    const latest = await readRecruitRules(page);
+    const current = latest.rows.find(row => row.id === rule.id);
+    if (!current) return;
+    expect(current).toMatchObject({ from: rule.from, mode: rule.mode, ...(rule.revision ? { revision: rule.revision } : {}) });
+    expect(current.until).toBeFalsy();
+    const deleted = await request(page, 'POST', recruitPolicyPath + '/delete', {
+      expectedVersion: latest.version, recordId: current.id, revision: current.revision,
+    }, randomUUID());
+    expect(deleted.status, deleted.body.message).toBe(200);
+    expect((await readRecruitRules(page)).rows.some(row => row.id === rule.id)).toBe(false);
+  } finally {
+    testRecruitRules.delete(info);
+    await context.close();
+  }
+}
+
 export async function seed(
   page: Page,
   withDocument = true,

@@ -69,6 +69,7 @@ type Unit interface {
 	Access() access.Guard
 	Now(context.Context) (time.Time, error)
 	Enterprise(context.Context, bool) (org.Enterprise, error)
+	ManagementCutover(context.Context) (string, error)
 	submission.Repository[org.DepartmentResult, Terminal]
 	Snapshot(context.Context, string, string) (ReadSnapshot, error)
 	PreviewSnapshot(context.Context, string, []string, []string, bool) (ReadSnapshot, error)

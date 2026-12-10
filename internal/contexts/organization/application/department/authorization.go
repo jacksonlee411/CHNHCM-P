@@ -49,7 +49,7 @@ func factOnDay(t d.Timeline, now time.Time, day, createBU string) access.Departm
 		if f.BusinessDate < t.Records[0].Date {
 			f.Mode = "future_first"
 		}
-		f.ManagementBUID = r.Data.BU
+		f.ManagementBUID = t.ManagementAt(day).BU
 		f.CurrentSourceVersion = t.Source
 		f.RecordID = r.ID
 		f.Revision = r.Revision
@@ -109,10 +109,13 @@ func intersection(a, b []string) []string {
 func patchFields(p org.DepartmentChangesInput) []string {
 	out := []string{}
 	for f := range p {
+		if f == "managementMode" {
+			f = "managementBuId"
+		}
 		out = append(out, f)
 	}
 	slices.Sort(out)
-	return out
+	return slices.Compact(out)
 }
 func categoryAction(typ, suffix string) string {
 	prefix := map[string]string{"CREATE": "first", "CHANGE": "record", "DEACTIVATE": "deactivation", "REACTIVATE": "reactivation"}[typ]
@@ -269,9 +272,24 @@ func explicitTargets(cmd org.DepartmentCommand, t d.Timeline) (bu, parent string
 }
 func preauthorizeRelations(ctx context.Context, u Unit, s d.Snapshot, t d.Timeline, cmd org.DepartmentCommand, target access.DepartmentTarget, now time.Time) error {
 	bu, parent, buDeclared, parentDeclared, base := explicitTargets(cmd, t)
-	if base != nil && (buDeclared || parentDeclared) && (bu != base.Data.BU || parent != base.Data.Parent) {
-		if e := authorizeDelta(ctx, u, target, []d.RelationDelta{{OldBU: base.Data.BU, NewBU: bu, BUChanged: base.Data.BU != bu, ParentChanged: base.Data.Parent != parent}}); e != nil {
-			return e
+	if base != nil && (buDeclared || parentDeclared) {
+		oldBU := base.Data.BU
+		if len(t.Management) != 0 {
+			day := base.Date
+			if cmd.Add.EffectiveDate != "" {
+				day = cmd.Add.EffectiveDate
+			} else if cmd.Correct.NewEffectiveDate != "" {
+				day = cmd.Correct.NewEffectiveDate
+			}
+			oldBU = t.ManagementAt(day).BU
+			if !buDeclared {
+				bu = oldBU
+			}
+		}
+		if bu != oldBU || parent != base.Data.Parent {
+			if e := authorizeDelta(ctx, u, target, []d.RelationDelta{{OldBU: oldBU, NewBU: bu, BUChanged: oldBU != bu, ParentChanged: base.Data.Parent != parent}}); e != nil {
+				return e
+			}
 		}
 	}
 	if buDeclared {
@@ -286,8 +304,30 @@ func preauthorizeRelations(ctx context.Context, u Unit, s d.Snapshot, t d.Timeli
 	}
 	return nil
 }
+
+func interveningRelationDeltas(t d.Timeline, rows []d.Record) []d.RelationDelta {
+	out := []d.RelationDelta{}
+	for _, delta := range d.Deltas(t.Records, rows) {
+		r := d.At(rows, delta.Start)
+		if len(t.Management) != 0 && r != nil {
+			delta.OldBU = t.ManagementAt(delta.Start).BU
+			if r.Data.ManagementMode == d.ManagementInherited && delta.Start >= r.Data.ManagementFrom {
+				// The recorded concrete BU is evidence for the new revision.
+				// ManagementMoves checks the real transfer across the full
+				// inherited component, including implicit changes and children.
+				delta.NewBU = delta.OldBU
+			}
+			delta.BUChanged = delta.OldBU != delta.NewBU
+		}
+		if delta.ParentChanged || delta.BUChanged {
+			out = append(out, delta)
+		}
+	}
+	return out
+}
+
 func authorizeIntroduced(ctx context.Context, u Unit, s d.Snapshot, t d.Timeline, rows []d.Record, target access.DepartmentTarget, now time.Time) error {
-	deltas := d.Deltas(t.Records, rows)
+	deltas := interveningRelationDeltas(t, rows)
 	if e := authorizeDelta(ctx, u, target, deltas); e != nil {
 		return e
 	}
@@ -318,11 +358,16 @@ func safeQualification(ctx context.Context, u Unit, s d.Snapshot, enterprise, ta
 	}
 	kind := "department"
 	field := "parentDepartmentId"
-	if q.Code == "M02_DEPARTMENT_BU_CONFLICT" {
+	if q.Code == "M02_DEPARTMENT_BU_CONFLICT" || q.Code == "M02_DEPARTMENT_BU_ANCESTOR_CONFLICT" {
 		kind = "bu"
 		field = "managementBuId"
 	}
-	for _, ref := range []struct{ id, kind string }{{q.DepartmentID, "department"}, {q.DependencyID, kind}} {
+	type conflictReference struct{ id, kind string }
+	references := []conflictReference{{q.DepartmentID, "department"}, {q.DependencyID, kind}}
+	if q.AncestorID != "" {
+		references = append(references, conflictReference{q.AncestorID, "department"})
+	}
+	for _, ref := range references {
 		if ref.kind == "department" && ref.id == targetID {
 			continue
 		}
@@ -338,6 +383,11 @@ func safeQualification(ctx context.Context, u Unit, s d.Snapshot, enterprise, ta
 			return genericRelation()
 		}
 	}
-	message := map[string]string{"M02_DEPARTMENT_BU_CONFLICT": "管理业务单元不能覆盖部门的全部启用期间", "M02_DEPARTMENT_PARENT_INVALID": "上级部门须在全部启用期间属于同一业务单元并保持启用", "M02_DEPARTMENT_HIERARCHY_CYCLE": "所选上级会形成部门循环"}[q.Code]
+	message := map[string]string{
+		"M02_DEPARTMENT_BU_CONFLICT":          "管理业务单元不能覆盖部门的全部启用期间",
+		"M02_DEPARTMENT_BU_ANCESTOR_CONFLICT": "指定的管理业务单元与行政祖先重复，请调整指定值或先调整冲突期间的归属",
+		"M02_DEPARTMENT_PARENT_INVALID":       "上级部门须在全部启用期间有效并满足当日的归属规则",
+		"M02_DEPARTMENT_HIERARCHY_CYCLE":      "所选上级会形成部门循环",
+	}[q.Code]
 	return &foundation.Fault{Status: 409, Code: q.Code, Field: field, Message: message}
 }

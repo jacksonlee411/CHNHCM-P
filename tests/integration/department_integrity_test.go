@@ -36,9 +36,18 @@ func TestDepartmentV01StorageConstraintsAndSeals(t *testing.T) {
 	foreignBU := foreignActor.call("POST", "/api/v1/business-units", createBody("FOREIGN", "2026-01-01"), foundation.NewID(), 201)
 	foreignDept := foreignActor.call("POST", "/api/v1/departments", departmentBody("FOREIGN", "其他企业部门", foreignBU["buId"].(string), "2026-01-01", nil), foundation.NewID(), 201)
 	foreignEnterprise := foreignActor.departmentCurrent(foreignDept["departmentId"].(string))["enterprise"].(map[string]any)["id"].(string)
-	if s.f.scalar(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='organization' AND c.relkind='r' AND c.relname LIKE 'department%'`) != 9 {
-		t.Fatal("department physical inventory")
+	var tables []string
+	err := s.f.admin.QueryRow(s.f.ctx, `SELECT array_agg(c.relname::text ORDER BY c.relname)
+		FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+		WHERE n.nspname='organization' AND c.relkind='r' AND c.relname LIKE 'department%'`).Scan(&tables)
+	must(t, err)
+	wantTables := []string{"department", "department_dictionary", "department_hierarchy_relation",
+		"department_history", "department_management_cutover", "department_management_period", "department_management_policy",
+		"department_read_segment", "department_selection_block", "department_selection_draft", "department_shape", "department_terminal"}
+	if !reflect.DeepEqual(tables, wantTables) {
+		t.Fatalf("department physical inventory: got %v, want %v", tables, wantTables)
 	}
+	t.Logf("department physical inventory: %v", tables)
 	for _, table := range []string{"department_history", "department_shape", "department_dictionary"} {
 		_, err := s.f.admin.Exec(s.f.ctx, "UPDATE organization."+table+" SET instance_id=instance_id")
 		expectDepartmentSQLState(t, err, "23514")
@@ -124,6 +133,66 @@ func TestDepartmentV01StorageConstraintsAndSeals(t *testing.T) {
 		})
 	}
 	s.exact("C", source)
+	t.Run("management_storage", func(t *testing.T) {
+		for _, table := range []struct {
+			name           string
+			insert, remove bool
+		}{
+			{"department_management_cutover", false, false},
+			{"department_management_policy", true, false},
+			{"department_management_period", true, true},
+		} {
+			var read, insert, update, remove bool
+			err := s.f.runtime.Pool.QueryRow(s.f.ctx, `SELECT has_table_privilege(current_user,$1,'SELECT'),
+				has_table_privilege(current_user,$1,'INSERT'), has_table_privilege(current_user,$1,'UPDATE'),
+				has_table_privilege(current_user,$1,'DELETE')`, "organization."+table.name).Scan(&read, &insert, &update, &remove)
+			must(t, err)
+			if !read || insert != table.insert || update || remove != table.remove {
+				t.Fatalf("%s runtime permissions: SELECT=%t INSERT=%t UPDATE=%t DELETE=%t", table.name, read, insert, update, remove)
+			}
+		}
+		// Policies come from an actual user write. The compact original still
+		// remains protected by the independent set of assertions above.
+		body := departmentBody("MODE_STORAGE", "具名归属部门", s.aliases["BU_A"], "2026-01-01", nil)
+		body["managementMode"] = "designated"
+		record := s.b.call("POST", "/api/v1/departments", body, foundation.NewID(), 201)
+		id := record["departmentId"].(string)
+		_, err := s.f.admin.Exec(s.f.ctx, `UPDATE organization.department_management_policy
+			SET effective_from=effective_from WHERE instance_id=$1 AND department_id=$2 AND revision_id=$3`,
+			s.f.instance, id, record["targetRevision"])
+		expectDepartmentSQLState(t, err, "23514")
+		_, err = s.f.admin.Exec(s.f.ctx, `INSERT INTO organization.department_management_cutover
+			(instance_id,enterprise_id,business_date) VALUES($1,$2,'2026-01-01')`, s.f.instance, foreignEnterprise)
+		expectDepartmentSQLState(t, err, "23503")
+		_, err = s.f.admin.Exec(s.f.ctx, `INSERT INTO organization.department_management_policy
+			(instance_id,department_id,revision_id,record_id,source_version,effective_from,management_mode,designated_bu)
+			VALUES($1,$2,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'2026-01-01','designated',$3)`,
+			s.f.instance, id, foreignBU["buId"])
+		expectDepartmentSQLState(t, err, "23503")
+		for _, bad := range []struct {
+			bu, end, state string
+		}{
+			{foreignBU["buId"].(string), "2026-08-01", "23503"},
+			{s.aliases["BU_A"], "2026-07-01", "23514"},
+		} {
+			_, err = s.f.admin.Exec(s.f.ctx, `INSERT INTO organization.department_management_period
+				(instance_id,department_id,start_on,end_before,actual_bu,specifying_department,specifying_record,specifying_revision)
+				VALUES($1,$2,'2026-07-01',$3::date,$4,$2,$5,$6)`, s.f.instance, id, bad.end, bad.bu,
+				record["targetRecordId"], record["targetRevision"])
+			expectDepartmentSQLState(t, err, bad.state)
+		}
+		// The cutover source only exists after a nonempty upgrade. Seed one
+		// valid binding in a rolled-back fixture transaction to check its seal.
+		own := s.b.departmentCurrent(id)["enterprise"].(map[string]any)["id"]
+		tx, err := s.f.admin.Begin(s.f.ctx)
+		must(t, err)
+		defer tx.Rollback(s.f.ctx)
+		_, err = tx.Exec(s.f.ctx, `INSERT INTO organization.department_management_cutover
+			(instance_id,enterprise_id,business_date) VALUES($1,$2,'2026-01-01')`, s.f.instance, own)
+		must(t, err)
+		_, err = tx.Exec(s.f.ctx, `DELETE FROM organization.department_management_cutover WHERE instance_id=$1`, s.f.instance)
+		expectDepartmentSQLState(t, err, "23514")
+	})
 	t.Log("native ownership, immutable contents and source-bound projection; typed member, revision, result, path and period counterexamples")
 }
 func TestDepartmentV12CorruptEvidenceFailsClosed(t *testing.T) {

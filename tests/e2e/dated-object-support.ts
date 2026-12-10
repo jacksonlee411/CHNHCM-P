@@ -55,8 +55,14 @@ export async function fillNew(page: Page, kind: ObjectKind, options: {name?:stri
   await page.getByRole('textbox',{name:'编码',exact:true}).fill(options.code ?? 'R5_'+randomUUID().slice(0,8));
   await page.getByRole('textbox',{name:kind.name,exact:true}).fill(options.name ?? '验证组织');
   await page.locator(`#${kind.prefix}-effectiveDate`).fill(options.date ?? '2026-01-01');
-  if(options.bu)await reference(page,'管理业务单元',options.bu);
-  if(options.parent)await reference(page,'行政上级',options.parent);
+  if(options.parent && kind.segment==='departments'){
+    await reference(page,'行政上级',options.parent);
+    await expect(page.getByRole('combobox',{name:'归属方式',exact:true})).toHaveText('沿用上级');
+    if(options.bu) await expect(page.locator('#department-managementBuId')).toContainText(options.bu);
+  } else {
+    if(options.bu)await reference(page,'管理业务单元',options.bu);
+    if(options.parent)await reference(page,'行政上级',options.parent);
+  }
   await choose(page,'操作原因','新设组织');
 }
 export async function createObject(page: Page, kind: ObjectKind, options: Parameters<typeof fillNew>[2] = {}) {

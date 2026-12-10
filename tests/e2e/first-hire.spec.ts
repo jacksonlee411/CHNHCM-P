@@ -13,7 +13,10 @@ import { action308, namedMenu308, seed308 } from './staffing308-support';
 import { seedPosition } from './staffing312-support';
 import { withPolicy } from './grants';
 
-import { signIn, seed, issueAppointment } from './hire-fixture';
+import { signIn, seed, issueAppointment, ensureTestRecruitRule, clearTestRecruitRule } from './hire-fixture';
+
+test.afterEach(async ({ browser, baseURL }, info) => clearTestRecruitRule(browser, baseURL, info));
+
 async function openPerson(page: Page, name: string) {
   await openPersonnel(page);
   await page.getByLabel('姓名或人员编号').fill(name);
@@ -1576,13 +1579,7 @@ for (const [width,height] of desktopViewports) {
 test('M04 按岗位调入并更正原岗 原生200%',async()=>{await native200(positionTransferJourney)});
 
 async function offerPosition(page: Page) {
-  const path='/api/v1/assignment-policies';
-  const policy=await request(page,'GET',path);
-  const row=policy.body.rows.find((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose==='recruit');
-  if (!row) {
-    const added=await request(page,'POST',path,{expectedVersion:policy.body.version,row:{id:randomUUID(),category:'Employee',purpose:'recruit',mode:'PositionCounted',from:'2027-04-01'}},randomUUID());
-    expect(added.status,added.body.message).toBe(200);
-  } else expect(row.mode).toBe('PositionCounted');
+  await ensureTestRecruitRule(page, '2027-04-01', 'PositionCounted');
   const family=await seed308(page,'jobfamily');
   const position=await seedPosition(page,'position',family.id);
   const quota=await request(page,'POST','/api/v1/staffing-quotas',{positionId:position.id,effectiveDate:'2027-04-01',quota:1,reason:'为本次招聘核定一人'},randomUUID());

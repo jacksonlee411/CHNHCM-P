@@ -45,3 +45,23 @@ func TestProjectedReadRejectsChangedScopeAndUnplannedIntent(t *testing.T) {
 		}
 	}
 }
+
+func TestDepartmentScopeUsesActualInheritedBU(t *testing.T) {
+	timeline := d.Timeline{ID: "child", Enterprise: "enterprise", Source: "child-source",
+		Records: []d.Record{{ID: "child-original", Revision: "child-revision", Date: "2026-01-01", State: "active", Data: d.Data{BU: "A"}}},
+		Management: []d.ManagementPeriod{
+			{Start: "2026-01-01", End: "2026-07-01", Source: d.ManagementSource{BU: "A", DepartmentID: "child"}},
+			{Start: "2026-07-01", Source: d.ManagementSource{BU: "B", DepartmentID: "root"}},
+		},
+	}
+	for _, tc := range []struct{ day, bu string }{{"2026-06-30", "A"}, {"2026-07-01", "B"}} {
+		now, err := time.ParseInLocation("2006-01-02", tc.day, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fact := factOnDay(timeline, now, tc.day, "").ScopeFact
+		if fact.ManagementBUID != tc.bu || fact.RecordID != "child-original" || fact.Revision != "child-revision" || PositionScope(timeline, now).ManagementBUID != tc.bu {
+			t.Fatalf("scope on %s: %+v", tc.day, fact)
+		}
+	}
+}
