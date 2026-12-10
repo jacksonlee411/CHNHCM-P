@@ -1,6 +1,7 @@
 package hireprep
 
 import (
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"strings"
 	"unicode/utf8"
@@ -10,14 +11,28 @@ type ContractRef struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 }
+type HRServiceTermLink struct {
+	f.Period
+	Assignment   string `json:"assignmentId"`
+	RecordNumber int    `json:"recordNumber"`
+}
+
+type ContractRelationship struct {
+	Terms []HRServiceTermLink `json:"serviceTerms,omitempty"`
+	f.Period
+	Employment string `json:"employmentId"`
+	Contracts  bool   `json:"contracts"`
+	Service    bool   `json:"hrService"`
+}
 type ContractProcess struct {
-	Version     string `json:"version"`
-	Operation   string `json:"operation"`
-	Day         string `json:"businessDate"`
-	Operator    string `json:"operator"`
-	RecordedAt  string `json:"recordedAt"`
-	Basis       string `json:"basis"`
-	LeaveAction string `json:"leaveAction,omitempty"`
+	Version     string            `json:"version"`
+	Operation   string            `json:"operation"`
+	Day         string            `json:"businessDate"`
+	Operator    string            `json:"operator"`
+	RecordedAt  string            `json:"recordedAt"`
+	Basis       string            `json:"basis"`
+	LeaveAction string            `json:"leaveAction,omitempty"`
+	Service     *st.HRServiceFact `json:"hrService,omitempty"`
 }
 type Contract struct {
 	CanRenew bool `json:"canRenew,omitempty"`
@@ -33,20 +48,24 @@ type Contract struct {
 	Processes []ContractProcess `json:"processes"`
 }
 type ContractList struct {
-	Required  []ContractRef `json:"required,omitempty"`
-	CanManage bool          `json:"canManage"`
-	Items     []Contract    `json:"items"`
+	BusinessAt     string        `json:"businessAt"`
+	SourceVersion  string        `json:"sourceVersion,omitempty"`
+	ServiceVersion string        `json:"serviceVersion,omitempty"`
+	Required       []ContractRef `json:"required,omitempty"`
+	CanManage      bool          `json:"canManage"`
+	Items          []Contract    `json:"items"`
 }
 type ContractCommand struct {
-	Operation string       `json:"operation"`
-	Number    string       `json:"number,omitempty"`
-	Signed    string       `json:"signed,omitempty"`
-	From      string       `json:"from,omitempty"`
-	LastDay   string       `json:"lastDay,omitempty"`
-	Ref       *ContractRef `json:"ref,omitempty"`
-	End       string       `json:"firstInactive,omitempty"`
-	Basis     string       `json:"basis,omitempty"`
-	Expected  string       `json:"expectedSourceVersion"`
+	Operation       string       `json:"operation"`
+	Number          string       `json:"number,omitempty"`
+	Signed          string       `json:"signed,omitempty"`
+	From            string       `json:"from,omitempty"`
+	LastDay         string       `json:"lastDay,omitempty"`
+	Ref             *ContractRef `json:"ref,omitempty"`
+	End             string       `json:"firstInactive,omitempty"`
+	Basis           string       `json:"basis,omitempty"`
+	Expected        string       `json:"expectedSourceVersion"`
+	ExpectedService string       `json:"expectedServiceVersion,omitempty"`
 }
 
 func (in ContractCommand) Validate() error {

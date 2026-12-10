@@ -13511,6 +13511,140 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/persons/{id}/contract-relationships:
+    get:
+      operationId: contractRelationships
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ContractRelationship'}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/employments/{id}/contracts:
+    get:
+      operationId: relationshipContracts
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/EmploymentContracts'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: recordRelationshipContract
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/EmploymentContractCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContractReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/employment-contracts/{id}:
+    get:
+      operationId: originalEmploymentContract
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/EmploymentContract'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/employments/{id}/hr-service:
+    get:
+      operationId: viewHRService
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRServiceView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: changeHRService
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRServiceCommand'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRServiceReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/employments/{id}/hr-service/choices:
+    post:
+      operationId: hrServiceChoices
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRServiceSearch'}}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/HRServiceChoice'}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/employments/{id}/hr-service/history:
+    get:
+      operationId: hrServiceHistory
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/HRServiceHistoryItem'}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/hr-service/submissions/{sub}/resolve:
+    post:
+      operationId: resolveHRService
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: sub, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Authorized result
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRServiceReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/assignments/{id}/contracts:
     get:
       operationId: getEmploymentContracts
@@ -19041,6 +19175,126 @@ components:
       properties:
         id: {type: string, format: uuid}
         version: {type: string, format: uuid}
+    ContractRelationship:
+      type: object
+      required: [employmentId, from, contracts, hrService]
+      properties:
+        employmentId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        contracts: {type: boolean}
+        hrService: {type: boolean}
+        serviceTerms:
+          type: array
+          items:
+            type: object
+            required: [assignmentId, recordNumber, from]
+            properties:
+              assignmentId: {type: string, format: uuid}
+              recordNumber: {type: integer}
+              from: {type: string, format: date}
+              until: {type: string, format: date}
+    HRServiceFact:
+      type: object
+      required: [employmentId, from, sourceKind]
+      properties:
+        employmentId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        sourceKind: {type: string, enum: [unregistered, employment, assignment]}
+        areaName: {type: string}
+        subareaName: {type: string}
+        areaId: {type: string, format: uuid}
+        subareaId: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        sourceVersion: {type: string, format: uuid}
+        areaSource: {type: string, format: uuid}
+        areaRecord: {type: string, format: uuid}
+        areaRevision: {type: string, format: uuid}
+        subareaSource: {type: string, format: uuid}
+        subareaRecord: {type: string, format: uuid}
+        subareaRevision: {type: string, format: uuid}
+    HRServiceView:
+      type: object
+      required: [fact, personId, businessAt, objectVersion, employmentVersion, termVersion, direct, actions]
+      properties:
+        personId: {type: string, format: uuid}
+        businessAt: {type: string, format: date}
+        fact: {$ref: '#/components/schemas/HRServiceFact'}
+        objectVersion: {type: string, format: uuid}
+        employmentVersion: {type: string}
+        termVersion: {type: string}
+        direct: {type: array, items: {$ref: '#/components/schemas/HRServiceFact'}}
+        actions: {type: array, items: {type: string, enum: [history, assign, transfer, correct]}}
+    HRServiceCommand:
+      type: object
+      required: [operation, objectVersion, employmentVersion, termVersion]
+      properties:
+        operation: {type: string, enum: [assign, transfer, correct, end, delete]}
+        objectVersion: {type: string, format: uuid}
+        employmentVersion: {type: string}
+        termVersion: {type: string}
+        assignmentId: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        originalRevision: {type: string, format: uuid}
+        areaId: {type: string, format: uuid}
+        subareaId: {type: string, format: uuid}
+        areaSource: {type: string, format: uuid}
+        subareaSource: {type: string, format: uuid}
+        areaRevision: {type: string, format: uuid}
+        subareaRevision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        lastDay: {type: string, format: date}
+        firstInherited: {type: string, format: date}
+    HRServiceReceipt:
+      type: object
+      required: [submissionId, outcome]
+      properties:
+        submissionId: {type: string, format: uuid}
+        outcome: {type: string, enum: [accepted, not_applied]}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+    HRServiceSearch:
+      type: object
+      required: [businessAt, page]
+      properties:
+        operation: {type: string, enum: [assign, transfer, correct]}
+        assignmentId: {type: string, format: uuid}
+        businessAt: {type: string, format: date}
+        areaId: {type: string, format: uuid}
+        search: {type: string}
+        page: {type: integer, minimum: 1}
+    HRServiceDirectoryOriginal:
+      type: object
+      required: [id, sourceVersion, recordId, revision]
+      properties:
+        id: {type: string, format: uuid}
+        sourceVersion: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+    HRServiceChoice:
+      type: object
+      required: [target, code, name, area]
+      properties:
+        target: {type: object, required: [areaId], properties: {areaId: {type: string, format: uuid}, subareaId: {type: string, format: uuid}}}
+        code: {type: string}
+        name: {type: string}
+        parentCode: {type: string}
+        parentName: {type: string}
+        area: {$ref: '#/components/schemas/HRServiceDirectoryOriginal'}
+        subarea: {$ref: '#/components/schemas/HRServiceDirectoryOriginal'}
+    HRServiceHistoryItem:
+      allOf:
+      - {$ref: '#/components/schemas/HRServiceFact'}
+      - type: object
+        required: [operation, operator, recordedAt]
+        properties:
+          previousRevision: {type: string, format: uuid}
+          operation: {type: string}
+          operator: {type: string}
+          recordedAt: {type: string, format: date-time}
     ContractProcess:
       type: object
       required: [version, operation, businessDate, operator, recordedAt, basis]
@@ -19052,6 +19306,7 @@ components:
         recordedAt: {type: string, format: date-time}
         basis: {type: string}
         leaveAction: {type: string, format: uuid}
+        hrService: {$ref: '#/components/schemas/HRServiceFact'}
     EmploymentContract:
       type: object
       required: [id, version, employment, number, signed, from, processes]
@@ -19073,6 +19328,9 @@ components:
       type: object
       required: [canManage, items]
       properties:
+        businessAt: {type: string, format: date}
+        sourceVersion: {type: string, format: uuid}
+        serviceVersion: {type: string}
         required: {type: array, items: {$ref: '#/components/schemas/ContractRef'}}
         canManage: {type: boolean}
         items: {type: array, items: {$ref: '#/components/schemas/EmploymentContract'}}
@@ -19080,6 +19338,7 @@ components:
       type: object
       required: [operation, expectedSourceVersion]
       properties:
+        expectedServiceVersion: {type: string, description: Opaque service version returned by the contract list}
         operation: {type: string, enum: [sign, renew, end]}
         expectedSourceVersion: {type: string, format: uuid}
         number: {type: string}
@@ -19701,6 +19960,7 @@ components:
         canAddRecord: {type: boolean}
         canInsertRecord: {type: boolean}
         canReadContracts: {type: boolean}
+        canReadHrService: {type: boolean}
         canRecordDuty: {type: boolean}
         canVerifyDuty: {type: boolean}
         canHandover: {type: boolean}
@@ -20182,6 +20442,15 @@ components:
             type: object
             required: [assignment, recordNumber, from]
             properties:
+              currentArrangement:
+                type: object
+                required: [day, name, number, department, job]
+                properties:
+                  day: {type: string, format: date}
+                  name: {type: string}
+                  number: {type: string}
+                  department: {type: string}
+                  job: {type: string}
               employerName: {type: string}
               until: {type: string, format: date}
               assignment: {type: string, format: uuid}

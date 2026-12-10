@@ -603,6 +603,95 @@ type AccessSession struct {
 	RevokedAt         pgtype.Timestamptz
 }
 
+type AnalyticsHrReport struct {
+	InstanceID    string
+	ReportID      string
+	Publisher     string
+	ReportedOn    pgtype.Date
+	UseMode       string
+	PersonFilter  string
+	BuFilter      string
+	AreaFilter    string
+	SubareaFilter string
+	ScopeFilter   string
+	MetricVersion string
+	MemberCount   int32
+	PublishedAt   pgtype.Timestamptz
+	ScopeCount    int32
+}
+
+type AnalyticsHrReportExport struct {
+	InstanceID    string
+	ExportID      string
+	Actor         string
+	RequestID     string
+	ReportID      string
+	Purpose       string
+	FormatVersion string
+	ContentDigest []byte
+	CreatedAt     pgtype.Timestamptz
+}
+
+type AnalyticsHrReportMember struct {
+	InstanceID       string
+	ReportID         string
+	MemberCount      int32
+	Ordinal          int32
+	PersonID         string
+	PersonName       string
+	PersonNumber     string
+	EmploymentID     string
+	AssignmentID     string
+	AdoptedBu        *string
+	BuCode           string
+	TermVersion      string
+	FoundingAction   string
+	FoundingRevision string
+	SourceKind       string
+	ServiceRecord    *string
+	ServiceRevision  *string
+	ServiceVersion   *string
+	AreaID           *string
+	AreaName         *string
+	AreaVersion      *string
+	AreaRecord       *string
+	AreaRevision     *string
+	SubareaID        *string
+	SubareaName      *string
+	ChildVersion     *string
+	ChildRecord      *string
+	ChildRevision    *string
+}
+
+type AnalyticsHrReportReceipt struct {
+	InstanceID string
+	Actor      string
+	RequestID  string
+	ReportID   string
+}
+
+type AnalyticsHrReportRequestOutcome struct {
+	InstanceID  string
+	Actor       string
+	RequestKind string
+	RequestID   string
+	Applied     bool
+}
+
+type AnalyticsHrReportScope struct {
+	InstanceID      string
+	ReportID        string
+	ScopeCount      int32
+	Ordinal         int32
+	EnterpriseID    string
+	ScopeKind       string
+	ScopeID         string
+	SubareaID       *string
+	IncludeSubareas bool
+	PersonID        *string
+	EmployerID      *string
+}
+
 type CompensationAllowance struct {
 	InstanceID  string
 	ID          string
@@ -4804,6 +4893,16 @@ type StaffingClassificationTimeline struct {
 	Timeline      []byte
 }
 
+type StaffingContractHrService struct {
+	InstanceID         string
+	ContractID         string
+	Version            string
+	EmploymentID       string
+	ServiceRevision    string
+	ServicePublication string
+	IsTerm             bool
+}
+
 type StaffingContractOutbox struct {
 	InstanceID string
 	ContractID string
@@ -5777,6 +5876,69 @@ type StaffingHiredOffer struct {
 	ConversionVersion string
 	ActionID          string
 	Revision          string
+}
+
+type StaffingHrServiceCatalogAdoption struct {
+	InstanceID      string
+	Publication     string
+	RecordRevision  string
+	Period          pgtype.Range[pgtype.Date]
+	AreaSource      string
+	AreaRecord      string
+	AreaRevision    string
+	AreaName        string
+	SubareaSource   *string
+	SubareaRecord   *string
+	SubareaRevision *string
+	SubareaName     *string
+}
+
+type StaffingHrServiceHead struct {
+	InstanceID   string
+	EmploymentID string
+	AssignmentID *string
+	OwnerID      string
+	IsTerm       bool
+	Version      *string
+}
+
+type StaffingHrServiceMember struct {
+	InstanceID   string
+	EmploymentID string
+	AssignmentID *string
+	OwnerID      string
+	IsTerm       bool
+	RecordID     string
+	Revision     string
+}
+
+type StaffingHrServiceNotApplied struct {
+	InstanceID   string
+	Actor        string
+	SubmissionID string
+}
+
+type StaffingHrServiceRevision struct {
+	InstanceID       string
+	EmploymentID     string
+	AssignmentID     *string
+	OwnerID          *string
+	IsTerm           *bool
+	RecordID         string
+	Revision         string
+	PreviousRevision *string
+	PreviousVersion  *string
+	Operation        string
+	Period           pgtype.Range[pgtype.Date]
+	AreaID           string
+	AreaRevision     string
+	SubareaID        *string
+	SubareaRevision  *string
+	Actor            string
+	OperatorName     string
+	RecordedAt       pgtype.Timestamptz
+	SubmissionID     string
+	InputDigest      string
 }
 
 type StaffingJob struct {

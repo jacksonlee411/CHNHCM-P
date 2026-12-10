@@ -62,7 +62,7 @@ class DeliveryUsageTests(unittest.TestCase):
         self.assertTrue(usage.matrix_starts(skipped[:-1] + slots[-1:])[0]['full_start'])
 
     def test_new_full_matrix_and_failed_only_retry_are_counted_separately(self):
-        for total in (5, 9):
+        for total in (5, 9, 10):
             with self.subTest(integration_shards=total):
                 slots = [dict(self.job, name=f'{suite} shard {i}/{size}')
                          for suite, size in [('integration', total), ('browser', 16)]

@@ -44,7 +44,7 @@ func (st *Store) LeaveImpact(ctx context.Context, credentials f.Credentials, id,
 		if e != nil {
 			return e
 		}
-		read, e := u.employmentAllowed(ctx, "contract.read", a.Person, a.Employer, a.Department, false)
+		read, e := u.contractAllowed(ctx, a, "contract.read", last)
 		if e != nil || !read {
 			return e
 		}
@@ -58,7 +58,7 @@ func (st *Store) LeaveImpact(ctx context.Context, credentials f.Credentials, id,
 			}
 		}
 		if len(out.Contracts) > 0 {
-			out.CanManageContracts, e = u.employmentAllowed(ctx, "contract.manage", a.Person, a.Employer, a.Department, false)
+			out.CanManageContracts, e = u.contractAllowed(ctx, a, "contract.manage", last)
 		}
 		return e
 	})

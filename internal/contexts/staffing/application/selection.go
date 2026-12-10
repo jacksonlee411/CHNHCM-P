@@ -18,6 +18,9 @@ func identityQuery(q s.Query) s.Query { q.Sort = ""; q.Page = 0; q.PageSize = 0;
 func selectionUnavailable() error {
 	return foundation.Fail(409, "M03_SELECTION_UNAVAILABLE", "固定选择已失效，请重新选择")
 }
+func selectionConflict() error {
+	return foundation.Fail(409, "M03_SELECTION_CONFLICT", "固定选择已变化，请重新确认")
+}
 func validateDraft(u Unit, v Draft, in s.SelectionInput) error {
 	if v.Cancelled || v.BusinessAt != today(u) || !u.Now().Before(v.Expiry) {
 		return selectionUnavailable()
@@ -125,53 +128,68 @@ func (svc Service) Select(ctx context.Context, c foundation.Credentials, k s.Kin
 			return nil
 		}
 		if op == "cancel" {
-			v.Cancelled = true
-			v.State = "cancelled"
-			v.Revision = foundation.NewID()
-			out = v.Selection
-			return u.SaveDraft(ctx, d.Kind(k), v)
-		}
-		if e = validateDraft(u, v, in); e != nil {
-			return e
-		}
-		if op != "start" && (in.ExpectedRevision != "" || in.ExcludedIDs != nil) && in.ExpectedRevision != v.Revision {
-			return foundation.Fail(409, "M03_SELECTION_CONFLICT", "固定选择已变化，请重新确认")
-		}
-		ent, e := u.Enterprise(ctx, false)
-		if e != nil {
-			return e
-		}
-		read, e := decide(ctx, u, d.Kind(k), ent.ID, "read", nil)
-		if e != nil {
-			return e
-		}
-		if e = queryCheck(ctx, u, d.Kind(k), ent.ID, in.Query, read.ReadFields); e != nil {
-			return e
-		}
-		if e = fixedScopeAccess(ctx, u, in.Query); e != nil {
-			return e
-		}
-		if op == "resolve" && in.ExcludedIDs != nil {
-			ids := slices.Clone(in.ExcludedIDs)
-			slices.Sort(ids)
-			ids = slices.Compact(ids)
-			for _, id := range ids {
-				if !slices.Contains(v.Members, id) {
-					return foundation.Fail(400, "M03_INVALID_INPUT", "排除成员不属于固定选择")
-				}
-			}
-			old := slices.Clone(v.ExcludedIDs)
-			slices.Sort(old)
-			if !slices.Equal(old, ids) {
-				v.ExcludedIDs = ids
+			if !v.Cancelled || d.Kind(k) != d.Grade {
+				v.Cancelled = true
+				v.State = "cancelled"
 				v.Revision = foundation.NewID()
 				if e = u.SaveDraft(ctx, d.Kind(k), v); e != nil {
 					return e
 				}
 			}
+			out = v.Selection
+			if d.Kind(k) == d.Grade {
+				out.Members, out.ExcludedIDs, out.Count = []string{}, []string{}, 0
+			}
+			return nil
 		}
-		v.Count = len(v.Members) - len(v.ExcludedIDs)
-		out = v.Selection
+		if e = validateDraft(u, v, in); e != nil {
+			return e
+		}
+		checkRevision := op != "start" && (in.ExpectedRevision != "" || in.ExcludedIDs != nil)
+		if d.Kind(k) != d.Grade && checkRevision && in.ExpectedRevision != v.Revision {
+			return selectionConflict()
+		}
+		view, e := restoreSelection(ctx, u, d.Kind(k), in.Query, v)
+		if e != nil {
+			return e
+		}
+		if d.Kind(k) == d.Grade && checkRevision && in.ExpectedRevision != view.Revision {
+			return selectionConflict()
+		}
+		if op == "resolve" && in.ExcludedIDs != nil {
+			visible := make(map[string]bool, len(view.Members))
+			for _, id := range view.Members {
+				visible[id] = true
+			}
+			for _, id := range in.ExcludedIDs {
+				if !visible[id] {
+					return foundation.Fail(400, "M03_INVALID_INPUT", "排除成员不属于固定选择")
+				}
+			}
+			ids := slices.Clone(in.ExcludedIDs)
+			slices.Sort(ids)
+			view.ExcludedIDs = slices.Compact(ids)
+			// A visible edit cannot change the user's intent for hidden members.
+			saved := slices.Clone(view.ExcludedIDs)
+			for _, id := range v.ExcludedIDs {
+				if !visible[id] {
+					saved = append(saved, id)
+				}
+			}
+			slices.Sort(saved)
+			old := slices.Clone(v.ExcludedIDs)
+			slices.Sort(old)
+			if !slices.Equal(old, saved) {
+				v.ExcludedIDs = saved
+				v.Revision = foundation.NewID()
+				if e = u.SaveDraft(ctx, d.Kind(k), v); e != nil {
+					return e
+				}
+				view.Revision = selectionViewRevision(v, view.Members)
+			}
+		}
+		view.Count = len(view.Members) - len(view.ExcludedIDs)
+		out = view
 		return nil
 	})
 	return
@@ -214,8 +232,8 @@ func (svc Service) Export(ctx context.Context, c foundation.Credentials, k s.Kin
 		if e = validateDraft(u, v, in); e != nil {
 			return e
 		}
-		if in.ExpectedRevision != v.Revision {
-			return foundation.Fail(409, "M03_SELECTION_CONFLICT", "固定选择已变化，请重新确认")
+		if !exportRevisionMatches(d.Kind(k), in.ExpectedRevision, v.Revision) {
+			return selectionConflict()
 		}
 		ent, e := u.Enterprise(ctx, false)
 		if e != nil {

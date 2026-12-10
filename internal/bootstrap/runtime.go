@@ -124,6 +124,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.QuotaPolicies = st.PublishedQuotaPolicies
 
 	o.Staffing = st
+	st.HRServiceDirectory = o
+	o.HRServiceUsage = st
 	people := &persondb.Store{Pool: p, Authorize: a.Personnel, AuthorizeDirectory: a.PersonnelDirectory, ProfileCatalog: o}
 	a.GrantPeople = people.GrantPeople
 	a.GrantTerms = st.GrantTerms
@@ -925,6 +927,22 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')
           AND (114=ANY(versions))=(to_regprocedure('access.valid_pre_group_settlement_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_head','hr_service_member','hr_service_revision','hr_service_catalog_adoption','hr_service_not_applied','contract_hr_service']) rel
+            WHERE (118=ANY(versions))<>(to_regclass('staffing.'||rel) IS NOT NULL))
+          AND NOT EXISTS (SELECT FROM (VALUES
+              ('hr_service_head','employment_id','uuid'),('hr_service_head','version','uuid'),
+              ('hr_service_head','owner_id','uuid'),('hr_service_head','is_term','boolean'),
+              ('hr_service_member','revision','uuid'),('hr_service_revision','period','daterange'),
+              ('hr_service_catalog_adoption','publication','uuid'),('hr_service_catalog_adoption','period','daterange'),
+              ('contract_hr_service','service_revision','uuid'),('contract_hr_service','service_publication','uuid')
+            ) field(rel,col,typ) WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_attribute
+              WHERE attrelid=to_regclass('staffing.'||rel) AND attname=col AND atttypid=typ::regtype AND NOT attisdropped))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_service_revision','hr_service_not_applied','hr_service_catalog_adoption','contract_hr_service']) rel
+            WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
+              AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.immutable_fact()')))
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['employment','assignment']) rel
+            WHERE (118=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('staffing.'||rel)
+              AND tgname='initialize_hr_service_head' AND tgtype=5 AND tgenabled='O' AND tgfoid=to_regprocedure('staffing.initialize_hr_service_head()')))
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
             WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated

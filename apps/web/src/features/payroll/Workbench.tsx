@@ -67,12 +67,14 @@ export function Workbench({ session }: { session: Session }) {
     period = access?.period || '';
   useLayoutEffect(() => {
     if (!access || !period || term || (params.get('period') === period && query.page === access.page)) return;
+    // A menu or filter can navigate before React commits the new location.
+    if (window.location.pathname !== route.pathname || window.location.search !== route.search) return;
     const next = new URLSearchParams(params);
     next.set('period', period);
     if (query.page !== access.page) next.set('page', String(access.page));
     appliedParams.current = next;
     setParams(next, { replace: true });
-  }, [access, period, term, params, query.page, setParams]);
+  }, [access, period, term, params, query.page, route.pathname, route.search, setParams]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
