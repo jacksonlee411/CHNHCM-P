@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Menu, MenuItem, Stack, Tab, Tabs, Typography } from '@mui/material';
 import Business from '@mui/icons-material/Business';
@@ -39,11 +39,13 @@ import {
 function DepartmentDates({
   day,
   dates = [],
+  canChoose,
   choose,
 }: {
   day: string;
   dates?: Department['allocationDates'];
-  choose: (day: string, fromAxis: boolean, recordId?: string) => void;
+  canChoose: () => boolean;
+  choose: (day: string, fromAxis: boolean, recordId?: string) => boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState(day);
@@ -65,6 +67,7 @@ function DepartmentDates({
             ref={trigger}
             aria-expanded={open}
             onClick={() => {
+              if (!canChoose()) return;
               setInput(day);
               setOpen(!open);
             }}
@@ -78,9 +81,12 @@ function DepartmentDates({
           component="form"
           onSubmit={(e) => {
             e.preventDefault();
-            setOpen(false);
-            trigger.current?.focus();
-            choose(input, false);
+            if (!choose(input, false)) return;
+            // A same-day query can keep this form mounted, unlike a new route.
+            if (trigger.current) {
+              setOpen(false);
+              trigger.current.focus();
+            }
           }}
         >
           <ObjectForm>
@@ -102,43 +108,58 @@ function DepartmentDates({
   );
 }
 
-export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
+export function QuotaDepartment({ session, navigateDateSearch }: {
+  session: Models['Principal'];
+  navigateDateSearch: (search: string) => void;
+}) {
   const { id = '' } = useParams(),
     location = useLocation(),
     [params, setParams] = useSearchParams();
   const day = params.get('at') ?? params.get('businessAt') ?? '',
     version = params.get('sourceVersion') ?? '',
     record = params.get('selectedRecordId') ?? '';
-  const [data, setData] = useState<{ key: string; value: Department }>(),
-    [error, setError] = useState(''),
+  const [read, setRead] = useState<{ key: string; value: Department } | { key: string; message: string }>(),
     [edit, setEdit] = useState<Action | 'group'>(),
     [menu, setMenu] = useState<HTMLElement | null>(null),
     [reload, setReload] = useState(0);
   const key = JSON.stringify([id, day, record, version, reload, session.csrf]);
   const dateControls = useRef<HTMLDivElement>(null);
-  const focusDate = useRef<'axis' | 'specified' | undefined>(undefined);
+  const dateRecovery = useRef<HTMLButtonElement>(null);
+  const focusDate = useRef<{
+    fromRoute: string;
+    fromRead: string;
+    target: string;
+    kind: 'axis' | 'specified';
+    arrived?: { route: string; read: string };
+  } | undefined>(undefined);
   const [draft, setDraft] = useState<QuotaDraft>();
   const pending = useRef<
     | { id: string; day: string; selection: string; record?: string; action: Action; draft: QuotaDraft }
     | undefined
   >(undefined);
   const [notice, setNotice] = useState('');
-  const view = data?.key === key ? data.value : undefined;
+  const current = read?.key === key ? read : undefined;
+  const error = current && 'message' in current ? current.message : '';
+  const view = current && 'value' in current ? current.value : undefined;
+  const canChooseDate = () => Boolean(view || error) &&
+    window.location.pathname === location.pathname && window.location.search === location.search;
   const editor = useQuotaEditReturn(!!view, edit, setEdit);
   useQuotaLinkReturn(!!view && !edit);
   usePageTitle(view?.name ?? '部门编制');
-  const patch = (values: Record<string, string>) => {
+  const patchedParams = (values: Record<string, string>) => {
     const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(values)) {
       if (v) next.set(k, v);
       else next.delete(k);
     }
-    setParams(next);
+    return next;
   };
-  useEffect(() => {
+  const patch = (values: Record<string, string>) => setParams(patchedParams(values));
+  useLayoutEffect(() => {
     const abort = new AbortController(),
       same = sessionGuard();
-    setError('');
+    // Returning to an earlier address still requires a fresh read of that record.
+    setRead(undefined);
     setEdit(undefined);
     setDraft(undefined);
     setMenu(null);
@@ -158,29 +179,43 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
             setDraft(permittedQuotaDraft(attempt.draft, attempt.action, value));
             setEdit(attempt.action);
           }
-          setData({ key, value });
+          setRead({ key, value });
         }
       })
       .catch((e) => {
         if (!abort.signal.aborted && same()) {
           if (e instanceof ApiError && [401, 403, 404].includes(e.status)) pending.current = undefined;
-          setError(e.message);
+          setRead({ key, message: e.message });
         }
       });
     return () => abort.abort();
   }, [key]);
-  useEffect(() => {
-    if (!view || !focusDate.current) return;
-    const selector = focusDate.current === 'axis' ? '[aria-current="date"]' : 'button[aria-expanded]:not([aria-haspopup])';
-    dateControls.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const focus = focusDate.current;
+    if (!focus || (!focus.arrived && focus.fromRoute === location.key && focus.fromRead === key)) return;
+    const address = location.pathname + location.search;
+    if (focus.target !== address || address !== window.location.pathname + window.location.search ||
+        (focus.arrived && (focus.arrived.route !== location.key || focus.arrived.read !== key))) {
+      focusDate.current = undefined;
+      return;
+    }
+    focus.arrived ??= { route: location.key, read: key };
+    if (!view && !error) return;
     focusDate.current = undefined;
-  }, [view]);
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.matches('[data-page-scroll]')) return;
+    const controls = dateControls.current;
+    const axis = focus.kind === 'axis' ? controls?.querySelector<HTMLElement>('[aria-current="date"]') : undefined;
+    const trigger = controls?.querySelector<HTMLElement>('button[aria-expanded]:not([aria-haspopup])');
+    (axis ?? trigger ?? dateRecovery.current)?.focus({ preventScroll: true });
+  }, [key, location.key, location.pathname, location.search, view, error]);
   useEffect(() => {
     const clear = () => {
       pending.current = undefined;
+      focusDate.current = undefined;
       setDraft(undefined);
       setEdit(undefined);
-      setData(undefined);
+      setRead(undefined);
     };
     window.addEventListener('chnhcm-session-invalidated', clear);
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
@@ -190,9 +225,28 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
   const selected = view?.selectionMissing ? undefined : view;
   const snapshot = !version && !!selected;
   function chooseDay(date: string, fromAxis: boolean, selectedRecordId = '') {
-    if (date === view?.businessAt && selectedRecordId === record) return;
-    focusDate.current = fromAxis ? 'axis' : 'specified';
-    patch({ at: date, selectedRecordId, tab: '', logReturn: '' });
+    if (!canChooseDate()) return false;
+    if (date === view?.businessAt && selectedRecordId === record) return true;
+    if (date === day && selectedRecordId === record) {
+      retryDateRead();
+      return true;
+    }
+    changeDateParams({ at: date, selectedRecordId, tab: '', logReturn: '' }, fromAxis ? 'axis' : 'specified');
+    return true;
+  }
+  function changeDateParams(values: Record<string, string>, kind: 'axis' | 'specified') {
+    const next = patchedParams(values);
+    const search = next.size ? '?' + next : '';
+    focusDate.current = { fromRoute: location.key, fromRead: key, target: location.pathname + search, kind };
+    // The data route above the nested Routes can commit this navigation synchronously.
+    navigateDateSearch(search);
+  }
+  function retryDateRead() {
+    if (!canChooseDate()) return;
+    focusDate.current = {
+      fromRoute: location.key, fromRead: key, target: location.pathname + location.search, kind: 'specified',
+    };
+    setReload((n) => n + 1);
   }
   const finish = (result: Result, date: string) => {
     setNotice(quotaSavedNotice(result));
@@ -218,7 +272,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
             action: edit,
             draft: input,
           };
-          setData(undefined);
+          setRead(undefined);
           setDraft(undefined);
           setEdit(undefined);
           setReload((n) => n + 1);
@@ -310,15 +364,17 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
       {view && record && !selected && (
         <Alert
           severity="warning"
-          action={<Button onClick={() => patch({ selectedRecordId: '' })}>返回按日统计</Button>}
+          action={<Button ref={dateRecovery} onClick={() => {
+            if (canChooseDate()) changeDateParams({ selectedRecordId: '' }, 'specified');
+          }}>返回按日统计</Button>}
         >
           {missingQuotaRecord}
         </Alert>
       )}
       {error && (
         <>
-          <Alert severity="error" action={<Button onClick={() => setReload((n) => n + 1)}>重试</Button>}>{error}</Alert>
-          {!version && <DepartmentDates day={day} choose={chooseDay} />}
+          <Alert severity="error" action={<Button ref={dateRecovery} onClick={retryDateRead}>重试</Button>}>{error}</Alert>
+          {!version && <DepartmentDates day={day} canChoose={canChooseDate} choose={chooseDay} />}
         </>
       )}
       {!error && !view && <Typography role="status">正在读取…</Typography>}
@@ -341,7 +397,7 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
           }
           timeline={!version && !log && (
             <Box ref={dateControls}>
-              <DepartmentDates day={view.businessAt} dates={view.allocationDates} choose={chooseDay} />
+              <DepartmentDates day={view.businessAt} dates={view.allocationDates} canChoose={canChooseDate} choose={chooseDay} />
             </Box>
           )}
         >
@@ -356,12 +412,12 @@ export function QuotaDepartment({ session }: { session: Models['Principal'] }) {
                     fields.length !== view.historyReadFields?.length ||
                     fields.some((f) => !view.historyReadFields?.includes(f))
                   ) {
-                    setData(undefined);
+                    setRead(undefined);
                     setReload((n) => n + 1);
                   }
                 }}
                 onDenied={() => {
-                  setData(undefined);
+                  setRead(undefined);
                   setReload((n) => n + 1);
                 }}
               />
