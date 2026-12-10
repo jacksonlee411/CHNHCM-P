@@ -80,7 +80,7 @@ func (p *offerPhases) queryEnd(err error) {
 type phasePrepareKey struct{}
 
 func (p *offerWireProbe) TracePrepareStart(ctx context.Context, conn *pgx.Conn, d pgx.TracePrepareStartData) context.Context {
-	if !isOfferPolicyRead(strings.TrimSpace(d.SQL)) {
+	if !isOfferPolicyRead(d.SQL) {
 		return ctx
 	}
 	p.policyNames.Store(conn, d.Name)
@@ -105,8 +105,7 @@ func (p *offerWireProbe) TracePrepareEnd(ctx context.Context, _ *pgx.Conn, d pgx
 
 // procfs pseudo-files report a length of zero through stat. Read an explicit
 // bounded length. Field 22 of /proc/PID/stat distinguishes PID lifetimes.
-const phaseReadCounters = `SELECT clock_timestamp(), coalesce(state='active' AND starts_with(ltrim(query),$2)
- AND strpos(query,$3)>0 AND right(rtrim(query),length($4))=$4,false),
+const phaseReadCounters = `SELECT clock_timestamp(), coalesce(state='active' AND query=$2,false),
  coalesce(pg_read_file('/proc/'||pid||'/stat',0,4096,true),''),
  coalesce(pg_read_file('/proc/'||pid||'/schedstat',0,256,true),'')
  FROM pg_stat_activity WHERE datname=current_database() AND pid=$1`
@@ -115,7 +114,7 @@ func phaseCounters(ctx context.Context, conn *pgx.Conn, pid int32, base time.Tim
 	s := phaseSample{PID: pid, From: phaseMicros(base)}
 	var stat, sched string
 	var stamp time.Time
-	err := conn.QueryRow(ctx, phaseReadCounters, pid, offerPolicyReadPrefix, offerPolicyReadJoin, offerPolicyReadTail).Scan(&stamp, &s.Active, &stat, &sched)
+	err := conn.QueryRow(ctx, phaseReadCounters, pid, offerPolicyReadSQL).Scan(&stamp, &s.Active, &stat, &sched)
 	s.To = phaseMicros(base)
 	if err != nil {
 		return s, false

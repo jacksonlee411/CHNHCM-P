@@ -22,9 +22,15 @@ jobs:
       - name: Verify the original checkout and shard selection
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 33b5351a76d8f69c530616be3a943b2cc6578df0
-          test "$(git rev-parse HEAD^^)" = 44ede28677caac4f8b71f8152a6948915e229a70
-          git rev-parse HEAD HEAD^ HEAD^^ 'HEAD^{tree}'
+          test "$(git rev-parse HEAD^)" = ed557bef613d922c16994ce41a9e1a9f176fcfad
+          test "$(git rev-parse HEAD^^)" = 33b5351a76d8f69c530616be3a943b2cc6578df0
+          test "$(git rev-parse HEAD^^^)" = 44ede28677caac4f8b71f8152a6948915e229a70
+          product=internal/contexts/access/infra/postgres/query_grants.go
+          f_source=73c10684cc6c0f431365fc843a06fba1e1c1a042
+          expected_blob=9fbf1951e8c55f40c5bd3032a96f72d9187ac6c7
+          test "$(git rev-parse "HEAD:$product")" = "$expected_blob"
+          test "$(git rev-parse "$f_source:$product")" = "$expected_blob"
+          git rev-parse HEAD HEAD^ HEAD^^ HEAD^^^ 'HEAD^{tree}' "HEAD:$product"
           python3 -B scripts/integration-shard.py --after-preflight --total 10 --shard 6 --list > "$RUNNER_TEMP/m05-shard6.json"
           python3 -B - "$RUNNER_TEMP/m05-shard6.json" <<'PY'
           import collections
@@ -42,6 +48,8 @@ jobs:
               raise SystemExit('Selection differs from the original full ten-shard plan')
           if counts != expected_counts or digest != '9f732cdf60546b1373ff327539eeeadcae14c1f52998db78ada185c402ebd996':
               raise SystemExit('Root manifest differs from original job 148888281602')
+          if len(roots) != 63 or roots[26][1] != 'TestRecruitingOfferReservationAndDecision':
+              raise SystemExit('Offer concurrency root is not in its original position')
           print(f'Original job 148888281602 matched: {dict(counts)}, SHA-256 {digest}')
           PY
       - name: Verify Docker

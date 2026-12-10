@@ -190,11 +190,10 @@ func (p *offerWireProbe) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.T
 	}
 }
 func offerWireSQLLabel(sql string) string {
-	sql = strings.TrimSpace(sql)
 	if isOfferPolicyRead(sql) {
 		return offerPolicyReadLabel
 	}
-	first, _, _ := strings.Cut(sql, "\n")
+	first, _, _ := strings.Cut(strings.TrimSpace(sql), "\n")
 	op := strings.ToLower(first)
 	switch {
 	case op == "begin" || op == "commit" || op == "rollback":
@@ -235,15 +234,25 @@ func (p *offerWireLog) snapshot() string {
 
 // Observe only the first policy-version read of each synthetic request, while
 // the traced query is still open. Backend IDs are used for lookup only.
-const (
-	offerPolicyReadLabel  = "query-policy-version-read"
-	offerPolicyReadPrefix = "SELECT v.version_id FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN ("
-	offerPolicyReadJoin   = "FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)"
-	offerPolicyReadTail   = "ORDER BY v.kind COLLATE \"C\",v.version_id FOR SHARE"
+const offerPolicyReadLabel = "query-policy-version-read"
+
+// The diagnostic workflow checks the owning product file against F's source.
+// Compare the complete statement in pgx and in both server activity samples.
+const offerPolicyReadSQL = `WITH version_keys AS MATERIALIZED (
+ SELECT DISTINCT refs.kind,refs.id FROM access.grant_configuration_period b
+ CROSS JOIN LATERAL (VALUES ('role',b.role_id),('scope',b.scope_id),('fields',b.fields_id)) refs(kind,id)
+ WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke'
+ AND b.grant_id=ANY(ARRAY(
+  SELECT t.grant_id FROM access.query_target t JOIN access.grant_assignment a USING(instance_id,grant_id)
+  WHERE t.instance_id=$1 AND a.principal_id=$2
+ ))
 )
+SELECT v.version_id FROM version_keys k JOIN access.policy_version v
+ ON (v.instance_id,v.kind,v.version_id)=($1,k.kind,k.id)
+ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v`
 
 func isOfferPolicyRead(sql string) bool {
-	return strings.HasPrefix(sql, offerPolicyReadPrefix) && strings.Contains(sql, offerPolicyReadJoin) && strings.HasSuffix(sql, offerPolicyReadTail)
+	return sql == offerPolicyReadSQL
 }
 
 func (p *offerWireLog) activePolicyRead() *offerWireSQL {
@@ -318,10 +327,9 @@ func readOfferPolicyStates(ctx context.Context, db *fixture, pids []int32) (map[
 	// can still show a prior command. Return a server-side active match bit,
 	// never the contents of pg_stat_activity.query.
 	query := "SELECT pid, coalesce(state,'none'), coalesce(wait_event_type,'none'), coalesce(wait_event,'none'), " +
-		"cardinality(pg_blocking_pids(pid)), coalesce(state='active' AND starts_with(ltrim(query),$2) " +
-		"AND strpos(query,$3)>0 AND right(rtrim(query),length($4))=$4,false) " +
+		"cardinality(pg_blocking_pids(pid)), coalesce(state='active' AND query=$2,false) " +
 		"FROM pg_stat_activity WHERE datname=current_database() AND pid=ANY($1::integer[])"
-	rows, err := db.admin.Query(ctx, query, pids, offerPolicyReadPrefix, offerPolicyReadJoin, offerPolicyReadTail)
+	rows, err := db.admin.Query(ctx, query, pids, offerPolicyReadSQL)
 	if err != nil {
 		return nil, err
 	}
