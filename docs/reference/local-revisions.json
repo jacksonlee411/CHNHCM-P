@@ -1919,6 +1919,106 @@
           "after_sha256": "48446abb6fd9098f0cb998704830735bd39cbee0e76e745dd1562ea4b38ecde5"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-320",
+      "revision": 1,
+      "decision": "docs/adr/320-mainland-payroll-peoplesoft-benchmark.md",
+      "base_commit": "9f8c84e4f5ec312a687c693b36b50206da5cba89",
+      "scope": "M10 PayrollGroup 更名为薪资组，沿用稳定词条、技术身份与旧称。同步现行对象模型、引用及三幅受影响图，其他候选按 321 分批办理。",
+      "verification": "docs/verification/321-payroll-naming-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/02-target-architecture.md",
+          "before_sha256": "90835ea6f79485ea0b1f121818ad0d7d55a0b5e7a2ea8c9b392df8e760625cab",
+          "after_sha256": "89b4ab4370390a3885a83e883c398506ff153317947ffac1a10b6661c5d6e3f6"
+        },
+        {
+          "path": "docs/architecture/target/04-china-localization.md",
+          "before_sha256": "f9b42426a535825157dec1fc9408ce090676487b63848303d931d1e02382a10a",
+          "after_sha256": "c56950993523dac412c13e9ba3ae80b7ee73bf6498e510cb689ba94ac2d3fff7"
+        },
+        {
+          "path": "docs/architecture/target/07-concept-mapping.md",
+          "before_sha256": "1740c7748911e628c81c01d4ea9b16717a9745669e072ad35b96a72f287593a9",
+          "after_sha256": "b167aa2cf423a3f707e004b16ff00f2029690f560eada252ddee49e07fff3067"
+        },
+        {
+          "path": "docs/architecture/target/10-ddd-and-state-contracts.md",
+          "before_sha256": "b84844d622e0f5ad4078081621f6e704fcf6d34de250feb171c64b2a09a7735c",
+          "after_sha256": "2ce40ff89381f8f0f44e47cf3094fab98fd5bb91b9e0a3acf6e41d09b6b3cb2d"
+        },
+        {
+          "path": "docs/architecture/target/12-concept-architecture.md",
+          "before_sha256": "ee47648fe73c9b6870c62a9c10bf5adef928926ed35e4cf4177ed5102dd56e0c",
+          "after_sha256": "7cde09b57326b455f95950d9611e12936f24c977b4d3f82640e7c0464d0925a5"
+        },
+        {
+          "path": "docs/architecture/target/14-aggregate-catalog.md",
+          "before_sha256": "5bddde63ea9187d9465df43b797d5763da39226dee0d524ab0c0af7baa179105",
+          "after_sha256": "cc14728c1533fe895ecae969ee94834a48418bfe75dd11e75df8c07301efa27b"
+        },
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "4ebb311c9161b27c26e129a29500a8b707a372e0577ee1f28cbf0f2d58b07a1c",
+          "after_sha256": "7b27abba55140c6100669ed0bb83bc6541c18fa2a8966483b1f076d9a3d1dc77"
+        },
+        {
+          "path": "docs/architecture/target/data/business-modules.json",
+          "before_sha256": "141a05604c975450ff40b0cbbc69b57a6bb74f8f025f59b22e67a4bd6642ad19",
+          "after_sha256": "1526f8a400f1d8ee9c811635f04f96953e5895065edfe61e4309ead0a729e25c"
+        },
+        {
+          "path": "docs/architecture/target/data/concept-mapping.csv",
+          "before_sha256": "b1bc0763a3d5b6dba4a302f9fdc7fe12680461c8ebd01c9fc8fa3ccb0233857a",
+          "after_sha256": "7a2482184a2e4a2cf8531752f8a030b3de500a8f69b80788dcd33962c3755fa8"
+        },
+        {
+          "path": "docs/architecture/target/data/concept-mapping.json",
+          "before_sha256": "5d244c25bcf59691a6bfe994f8a446de2a6d6ee4435f2529e09e40a366007ec8",
+          "after_sha256": "cd222f689e793c3c8727f54c32874aea326b38e6585b30b5547bc9df77277e55"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "91aa236a1704c30a8d7f16cc04c0f1baf028b5e17414961896321836e60490e1",
+          "after_sha256": "8c558e7b1d6c8884e2a1193d080183d8704248d88885a5bb75a6af5925107349"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c02-payroll-concepts.mmd",
+          "before_sha256": "2c98f6b5113ca2e56cf3663310b64f8bf462b1e6dce02adc0599bd69f5e09ef0",
+          "after_sha256": "95e88a77d291b98f03ac8fced325d9f862b54833e2b07b28c0c2061b644aba8a"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c02-payroll-concepts.svg",
+          "before_sha256": "f8c8f2f66f6d82aaeec7afc79255a0b18aecb2b3e30cb151701b32dc1336a697",
+          "after_sha256": "29e58f5fff8594eef58b86922c7fd925aae14026392b4fae805da7cc4eef0c96"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c05-reference-access-concepts.mmd",
+          "before_sha256": "e04836804c6c1697e6c7ea50ad74a9b62ee9956e97fb97d73814fb838bf0d73e",
+          "after_sha256": "c3bc9a160e052e1f1df7cef17bec4d1d95195f140eab8dfd44d73fd36d4c0886"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/c05-reference-access-concepts.svg",
+          "before_sha256": "303e4cfe934ad13a10bdf326a1b963b9e546a97118324da89afab6fc8ab1832b",
+          "after_sha256": "f2794401ca2b220f77ff10d67baf6d0321c3f6bc6e2e597deecc85336343e419"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m10.mmd",
+          "before_sha256": "9f5b7bec534ba8b91e59c77ce5d589d97f54cb787b8957cecb289c61db4f4e9f",
+          "after_sha256": "345c49a84d5cfdb98f586fa88987d6c9171945e64cf64134c4d0b4dcf6cefe69"
+        },
+        {
+          "path": "docs/architecture/target/diagrams/m10.svg",
+          "before_sha256": "1531c18d76b53551249ff850fb81ba4da3cdbfaa0b53506d584e5a5ff88da29a",
+          "after_sha256": "e080e897313fa5a336ded6f20a84a6e56b77e5944c20c5de912194df3dba2378"
+        },
+        {
+          "path": "docs/architecture/target/modules/m10.md",
+          "before_sha256": "7ac23a3b2c4d96b84e3b6cde4d61916f8c93f19c7a50b30b890e521617aacb4d",
+          "after_sha256": "aa3d0f24cd8dc5056ddfc88fbca3fff2eb7251629ed07261d50cbf4a65a6fa35"
+        }
+      ]
     }
   ]
 }
