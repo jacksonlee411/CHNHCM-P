@@ -1104,8 +1104,10 @@ for (const factor of [1, 2]) {
           ).toBeVisible();
 
           // Roster and original duties retain a snapshot's report date independently of summary.
-          await withdrawLiveView(other, 'summary', data.keepDatedRoster);
           await other.close();
+          const liveOther = await page.context().newPage();
+          await withdrawLiveView(liveOther, 'summary', data.keepDatedRoster);
+          await liveOther.close();
           await page.reload();
           await expect(
             page.getByText('2 份任职，1 人', { exact: true }),
