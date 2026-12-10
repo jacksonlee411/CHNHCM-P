@@ -54,6 +54,193 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/reports/hr-service/context:
+    get:
+      operationId: hrServiceReportContext
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: reportDay, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportEntry'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/query:
+    post:
+      operationId: queryHRServiceReport
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRReportFilter'}}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportSummary'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/members:
+    post:
+      operationId: queryHRServiceMembers
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRReportFilter'}}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportMembers'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/snapshots:
+    post:
+      operationId: publishHRServiceReport
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRReportFilter'}}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportReceipt'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/requests/{requestId}:
+    get:
+      operationId: readHRReportRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportReceipt'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/requests/{requestId}/confirm:
+    post:
+      operationId: confirmHRReportRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties: {kind: {type: string, enum: [publish, export]}}
+      responses:
+        '200':
+          description: 本人的发布或导出请求已成功或已封存为未提交
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requestId, applied]
+                properties: {requestId: {type: string, format: uuid}, applied: {type: boolean}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/export-requests/{requestId}:
+    get:
+      operationId: readHRReportExportRequest
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportExport'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/snapshots/{id}:
+    get:
+      operationId: readHRReportSnapshot
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportSnapshot'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/snapshots/{id}/members:
+    get:
+      operationId: readHRReportSnapshotMembers
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportMembers'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/snapshots/{id}/members/{assignmentId}:
+    get:
+      operationId: readHRReportSnapshotMember
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportMember'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/snapshots/{id}/exports:
+    post:
+      operationId: exportHRReport
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/HRReportExportInput'}}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/HRReportExport'}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/reports/hr-service/exports/{id}/file:
+    get:
+      operationId: downloadHRReport
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 已获权的报告结果
+          content: {text/csv: {schema: {type: string}}}
+        default:
+          description: 请求被拒绝或服务暂不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/hr-management-catalog/context:
     get:
       operationId: hrManagementContext
@@ -15964,6 +16151,150 @@ components:
       in: cookie
       name: chnhcm_session
   schemas:
+    HRReportFilter:
+      type: object
+      additionalProperties: false
+      properties:
+        reportDay: {type: string, format: date}
+        mode: {type: string, enum: [daily, bydate]}
+        scope: {type: string, enum: [all, direct, subtree, child, unregistered]}
+        person: {type: string}
+        bu: {type: string}
+        area: {type: string}
+        subarea: {type: string}
+      required: [mode, reportDay, scope]
+    HRReportActions:
+      type: object
+      additionalProperties: false
+      properties:
+        summary: {type: boolean}
+        detail: {type: boolean}
+        publish: {type: boolean}
+        original: {type: boolean}
+        export: {type: boolean}
+        download: {type: boolean}
+      required: [summary, detail, publish, original, export, download]
+    HRReportFilterGrants:
+      description: 每项为本次用途获授范围的不可读摘要。首段表示实际持有的范围，后续段表示 Go 认可的单份覆盖范围，各段以点分隔。
+      type: object
+      additionalProperties: false
+      properties:
+        summary: {type: array, items: {type: string}}
+        detail: {type: array, items: {type: string}}
+        publish: {type: array, items: {type: string}}
+      required: [summary, detail, publish]
+    HRReportFilterAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        daily: {$ref: '#/components/schemas/HRReportFilterGrants'}
+        bydate: {$ref: '#/components/schemas/HRReportFilterGrants'}
+      required: [daily, bydate]
+    HRReportEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        businessDay: {type: string, format: date}
+        daily: {$ref: '#/components/schemas/HRReportActions'}
+        bydate: {$ref: '#/components/schemas/HRReportActions'}
+        filterAccess: {$ref: '#/components/schemas/HRReportFilterAccess'}
+      required: [businessDay, daily, bydate, filterAccess]
+    HRReportGroup:
+      type: object
+      additionalProperties: false
+      properties:
+        areaId: {type: string, format: uuid}
+        areaName: {type: string}
+        subareaId: {type: string, format: uuid}
+        subareaName: {type: string}
+        assignments: {type: integer, minimum: 0}
+        people: {type: integer, minimum: 0}
+      required: [assignments, people]
+    HRReportSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        filterCovered: {type: boolean, description: 当前查询用途覆盖输入的具名筛选范围。}
+        filter: {$ref: '#/components/schemas/HRReportFilter'}
+        metricVersion: {type: string}
+        assignments: {type: integer, minimum: 0}
+        people: {type: integer, minimum: 0}
+        groups: {type: array, items: {$ref: '#/components/schemas/HRReportGroup'}}
+      required: [filter, metricVersion, assignments, people, groups]
+    HRReportMember:
+      type: object
+      additionalProperties: false
+      properties:
+        reportDay: {type: string, format: date}
+        personId: {type: string, format: uuid}
+        employmentId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        buId: {type: string, format: uuid}
+        termSourceVersion: {type: string, format: uuid}
+        foundingActionId: {type: string, format: uuid}
+        foundingRevision: {type: string, format: uuid}
+        recordId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        sourceVersion: {type: string, format: uuid}
+        areaId: {type: string, format: uuid}
+        areaSource: {type: string, format: uuid}
+        areaRecord: {type: string, format: uuid}
+        areaRevision: {type: string, format: uuid}
+        subareaId: {type: string, format: uuid}
+        subareaSource: {type: string, format: uuid}
+        subareaRecord: {type: string, format: uuid}
+        subareaRevision: {type: string, format: uuid}
+        personName: {type: string}
+        personNumber: {type: string}
+        buCode: {type: string}
+        areaName: {type: string}
+        subareaName: {type: string}
+        sourceKind: {type: string, enum: [employment, assignment, unregistered]}
+      required: [personId, employmentId, assignmentId, termSourceVersion, foundingActionId, foundingRevision, sourceKind]
+    HRReportMembers:
+      type: object
+      additionalProperties: false
+      properties:
+        reportDay: {type: string, format: date}
+        filterCovered: {type: boolean, description: 当前查询用途覆盖输入的具名筛选范围。}
+        rows: {type: array, items: {$ref: '#/components/schemas/HRReportMember'}}
+      required: [rows, reportDay]
+    HRReportReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        snapshotId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+      required: [snapshotId, requestId, recordedAt]
+    HRReportSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        snapshotId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+        filter: {$ref: '#/components/schemas/HRReportFilter'}
+        metricVersion: {type: string}
+        assignments: {type: integer, minimum: 0}
+        people: {type: integer, minimum: 0}
+        groups: {type: array, items: {$ref: '#/components/schemas/HRReportGroup'}}
+      required: [snapshotId, requestId, recordedAt, filter, metricVersion, assignments, people, groups]
+    HRReportExportInput:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose: {type: string}
+      required: [purpose]
+    HRReportExport:
+      type: object
+      additionalProperties: false
+      properties:
+        exportId: {type: string, format: uuid}
+        snapshotId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        purpose: {type: string}
+      required: [exportId, snapshotId, requestId, purpose]
     HRManagementResolution:
       type: object
       additionalProperties: false

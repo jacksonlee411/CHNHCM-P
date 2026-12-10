@@ -2,13 +2,15 @@ import { addSecondaryPost, deskRow, readySingleCalendar } from './payroll225-sup
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
-import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
+import { ensureEmployeePolicy, ensureTestRecruitRule, clearTestRecruitRule, seed, signIn } from './hire-fixture';
 import { openPersonnel, openRegister } from './app-navigation';
 import { grantPay, openPay, postAwardFixture, prepareTerm, entry } from './compensation214-support';
 import { seed308 } from './staffing308-support';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+
+test.afterEach(async ({ browser, baseURL }, info) => clearTestRecruitRule(browser, baseURL, info));
 
 async function openDesk(page: Page) {
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
@@ -404,7 +406,7 @@ async function acceptedOfferHire(page: Page, day: string) {
     const term = await fixture(page, false, false, async (p, grade, name) => {
       const sample = await seed(p, true, entry, { gradeId: grade.id, name, arrival: day });
       quoteAccess = await scopeQuoteToPerson(p, sample.id);
-      await ensureEmployeePolicy(p, 'recruit', '2027-01-01');
+      await ensureTestRecruitRule(p, '2027-01-01', 'JobOnly');
       await openPersonnel(p);
       const search = p.getByLabel('姓名或人员编号');
       await search.fill(sample.name);
