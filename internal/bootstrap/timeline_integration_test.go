@@ -140,7 +140,17 @@ func (f *fixture) login(name, password string) *browser {
 	b.subject = r["subjectId"].(string)
 	return b
 }
+
+type responseTiming struct {
+	headerStatus  int
+	headers, body time.Time
+}
+
 func (b *browser) response(method, path string, body any, key string, headers ...map[string]string) (int, map[string]any, error) {
+	return b.responseTimed(method, path, body, key, nil, headers...)
+}
+
+func (b *browser) responseTimed(method, path string, body any, key string, timing *responseTiming, headers ...map[string]string) (int, map[string]any, error) {
 	var data []byte
 	var e error
 	if body != nil {
@@ -176,9 +186,15 @@ func (b *browser) response(method, path string, body any, key string, headers ..
 		return 0, nil, e
 	}
 	defer res.Body.Close()
+	if timing != nil {
+		timing.headerStatus, timing.headers = res.StatusCode, time.Now()
+	}
 	raw, e := io.ReadAll(res.Body)
 	if e != nil {
 		return 0, nil, e
+	}
+	if timing != nil {
+		timing.body = time.Now()
 	}
 	v := map[string]any{}
 	if len(raw) > 0 {
