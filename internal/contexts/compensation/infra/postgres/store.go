@@ -21,25 +21,32 @@ import (
 )
 
 type Store struct {
-	DepartmentDirectory access.ScopeDirectory
-	BonusImpact         func(context.Context, string, bool) (public.BonusImpact, error)
-	RosterPeople        func(context.Context) ([]string, error)
-	People              func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
-	Pool                *pgxpool.Pool
-	Instance            string
-	Guard               func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
-	Enterprise          org.EnterpriseFloor
-	Grades              st.CompensationGrades
-	Assignments         st.PayAssignments
-	HireOffers          st.HireOfferSources
-	AcceptedQuotes      recruiting.AcceptedQuoteSources
-	PayAccessControl    access.BasePayAuthorizer
-	LegalEntities       org.CompensationLegalEntities
-	Scopes              cfg.Applicability
-	Clock               func() time.Time
+	DepartmentDirectory  access.ScopeDirectory
+	BonusImpact          func(context.Context, string, bool) (public.BonusImpact, error)
+	RosterPeople         func(context.Context) ([]string, error)
+	People               func(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
+	Pool                 *pgxpool.Pool
+	Instance             string
+	Guard                func(context.Context, pgx.Tx, foundation.Credentials) (access.Guard, error)
+	Enterprise           org.EnterpriseFloor
+	Grades               st.CompensationGrades
+	Assignments          st.PayAssignments
+	ServicePayAssignment func(ctx context.Context, guard access.Guard, enterprise, assignment, businessDay, currentDay string, writing bool) (st.PayAssignment, access.HRServiceFact, error)
+	HireOffers           st.HireOfferSources
+	AcceptedQuotes       recruiting.AcceptedQuoteSources
+	PayAccessControl     access.BasePayAuthorizer
+	LegalEntities        org.CompensationLegalEntities
+	ServiceDirectory     interface {
+		org.HRManagementDirectory
+		org.HRManagementChoiceDirectory
+	}
+	ServiceSources st.HRServiceSources
+	Scopes         cfg.Applicability
+	Clock          func() time.Time
 }
 
 type unit struct {
+	store       *Store
 	tx          pgx.Tx
 	credentials foundation.Credentials
 	guard       access.Guard
@@ -89,7 +96,7 @@ func (s *Store) withActivity(ctx context.Context, credentials foundation.Credent
 		} else if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if err = fn(bound, &unit{tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
+		if err = fn(bound, &unit{store: s, tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
 			return err
 		}
 		if write {

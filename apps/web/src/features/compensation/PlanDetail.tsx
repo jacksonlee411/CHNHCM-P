@@ -120,7 +120,7 @@ export function PlanDetailPage({ session, creating = false }: { session: Princip
     if (r.deleted && !target && r.originalSource && r.openOriginal) {
       next.set('sourceVersion', r.originalSource); next.set('side', 'before');
     }
-    setNotice(r.deleted ? (r.businessAt && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
+    setNotice(r.deleted ? (r.businessAt && r.openOriginal && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
     navigate(planPath + '/' + r.objectId + '?' + next, { replace: creating });
     read.invalidate();
   };

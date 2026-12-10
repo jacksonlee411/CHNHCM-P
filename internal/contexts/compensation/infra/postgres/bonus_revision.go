@@ -55,7 +55,11 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 			if e != nil {
 				return out, e
 			}
-			if s.Scopes.Evaluate(rules.scope, allowanceSubjects(post)).Status != "ELIGIBLE" {
+			decision, e := s.planDecisionAt(ctx, rules.scope, post, cycle.Effective)
+			if e != nil {
+				return out, e
+			}
+			if decision.Status != "ELIGIBLE" {
 				return out, d.Invalid("assignmentId", "新承接任职不满足奖金制度")
 			}
 		}
@@ -157,7 +161,10 @@ func (s *Store) bonusPayAssignments(ctx context.Context, u *unit, cycle c.BonusC
 		if e != nil {
 			return nil, e
 		}
-		decision := s.Scopes.Evaluate(rules.scope, allowanceSubjects(post))
+		decision, e := s.planDecisionAt(ctx, rules.scope, post, cycle.Effective)
+		if e != nil {
+			return nil, e
+		}
 		if decision.Status == "ELIGIBLE" {
 			out = append(out, c.BonusPayAssignment{Assignment: post.Assignment, Number: post.RecordNumber})
 		}

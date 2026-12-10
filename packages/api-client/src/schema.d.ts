@@ -6839,6 +6839,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/plans/service-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compensationPlanServiceChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/plans/rate-candidates": {
         parameters: {
             query?: never;
@@ -8411,7 +8427,6 @@ export interface components {
         AllowanceCommand: {
             /** Format: uuid */
             allowanceId?: string;
-            /** Format: uuid */
             expectedVersion?: string;
             /** Format: uuid */
             planId: string;
@@ -8447,6 +8462,9 @@ export interface components {
             appliedSteps: string[];
         };
         AllowanceDecision: {
+            editVersion?: string;
+            effectiveOnDate?: boolean;
+            hrService?: components["schemas"]["HRServiceFact"];
             /** Format: uuid */
             allowanceId: string;
             /** Format: uuid */
@@ -8504,6 +8522,7 @@ export interface components {
             amount: string;
         };
         PayBasis: {
+            hrService?: components["schemas"]["HRServiceFact"];
             recommendationRank?: number;
             /** @enum {string} */
             currency: "CNY";
@@ -8636,6 +8655,7 @@ export interface components {
             dates: components["schemas"]["AwardDate"][];
         };
         PayTimeline: {
+            canReadAllowances: boolean;
             /** Format: uuid */
             assignmentId: string;
             version: string;
@@ -8659,6 +8679,7 @@ export interface components {
             message?: string;
         };
         PayDetail: {
+            canSetFullTimeFactor: boolean;
             offer?: components["schemas"]["AwardOffer"];
             target?: components["schemas"]["PayAward"];
             /** @description Previous annual base divided across twelve equal months */
@@ -8721,7 +8742,7 @@ export interface components {
         CompensationScopeChoice: {
             group?: string;
             /** @enum {string} */
-            dimension: "legalEntity" | "jobFamily" | "grade";
+            dimension: "legalEntity" | "jobFamily" | "grade" | "hrServiceArea" | "hrServiceSubarea";
             /** Format: uuid */
             id: string;
             exclude?: boolean;
@@ -8735,7 +8756,7 @@ export interface components {
         CompensationScopeMember: {
             group?: string;
             /** @enum {string} */
-            dimension: "legalEntity" | "jobFamily" | "grade";
+            dimension: "legalEntity" | "jobFamily" | "grade" | "hrServiceArea" | "hrServiceSubarea";
             /** Format: uuid */
             id: string;
             exclude?: boolean;
@@ -8895,7 +8916,7 @@ export interface components {
             record: components["schemas"]["CompensationPlanRecord"];
         };
         CompensationPlanContext: {
-            scopeDimensions: ("legalEntity" | "jobFamily" | "grade")[];
+            scopeDimensions: ("legalEntity" | "jobFamily" | "grade" | "hrServiceArea" | "hrServiceSubarea")[];
             units: {
                 [key: string]: string;
             };
@@ -8905,7 +8926,7 @@ export interface components {
         };
         CompensationPlanDetail: {
             selectedRecordIsFuture?: boolean;
-            scopeDimensions: ("legalEntity" | "jobFamily" | "grade")[];
+            scopeDimensions: ("legalEntity" | "jobFamily" | "grade" | "hrServiceArea" | "hrServiceSubarea")[];
             units: {
                 [key: string]: string;
             };
@@ -9191,7 +9212,16 @@ export interface components {
             assignmentId: string;
             sourceVersion: string;
         };
+        BonusServiceOriginal: {
+            purpose: string;
+            /** Format: date */
+            day: string;
+            recordNumber: number;
+            fact: components["schemas"]["HRServiceFact"];
+        };
         BonusBasis: {
+            hrServiceSources?: components["schemas"]["BonusServiceOriginal"][];
+            serviceBasisToken?: string;
             service?: components["schemas"]["BonusServiceMonth"][];
             posts: components["schemas"]["BonusPost"][];
             assignmentId?: string;
@@ -33423,6 +33453,43 @@ export interface operations {
             };
         };
     };
+    compensationPlanServiceChoices: {
+        parameters: {
+            query: {
+                businessAt: string;
+                dimension: "hrServiceArea" | "hrServiceSubarea";
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 生效日可选的 HR 管理目录项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CompensationScopeMember"][];
+                        hasMore: boolean;
+                    };
+                };
+            };
+            /** @description 请求被拒绝或目录不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     compensationPlanRateCandidates: {
         parameters: {
             query: {
@@ -33465,6 +33532,8 @@ export interface operations {
                 legalEntityId?: string;
                 jobFamilyId?: string;
                 gradeId?: string;
+                hrServiceAreaId?: string;
+                hrServiceSubareaId?: string;
             };
             header?: never;
             path: {
@@ -33488,6 +33557,7 @@ export interface operations {
                         businessAt: string;
                         /** Format: uuid */
                         scopeVersion?: string;
+                        usesHRService?: boolean;
                         matchedGroups?: string[];
                         missing?: string[];
                         exclusion?: components["schemas"]["CompensationScopeMember"];

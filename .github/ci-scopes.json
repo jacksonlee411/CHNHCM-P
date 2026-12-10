@@ -76,6 +76,7 @@
       "browser_files": [
         "compensation210.spec.ts",
         "compensation-plans210.spec.ts",
+        "compensation-source319.spec.ts",
         "compensation214.spec.ts",
         "compensation217.spec.ts",
         "payroll223.spec.ts",

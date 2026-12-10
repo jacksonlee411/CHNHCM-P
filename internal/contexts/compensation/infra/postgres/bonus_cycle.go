@@ -180,6 +180,9 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 					return err
 				}
 			}
+			if err = s.rosterServiceSources(ctx, u, line.ID, line.Version, &line.Basis); err != nil {
+				return err
+			}
 			v.Lines = append(v.Lines, line)
 		}
 		ids := make([]string, 0, len(v.Lines))
@@ -259,8 +262,11 @@ func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line s
 		if err != nil {
 			return err
 		}
-		for _, basis := range v {
+		for i, basis := range v {
 			if err = s.readBonusBasis(ctx, u, cycle, basis, true); err != nil {
+				return err
+			}
+			if err = s.rosterServiceSources(ctx, u, line, i+1, &v[i]); err != nil {
 				return err
 			}
 		}
@@ -283,8 +289,12 @@ func (s *Store) BonusPreview(ctx context.Context, cred f.Credentials, id string,
 		if cycle.ClosedAt != nil {
 			return f.Fail(409, "BONUS_CYCLE_CLOSED", "该周期已关闭")
 		}
-		v, err = s.bonusBasis(ctx, u, cycle, in)
-		return err
+		var sources bonusServiceSources
+		v, err = s.bonusBasis(ctx, u, cycle, in, &sources)
+		if err != nil {
+			return err
+		}
+		return s.projectBonusService(ctx, u, &v, sources, false)
 	})
 	return
 }
@@ -405,7 +415,8 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 		return out, err
 	}
 	for _, person := range ids {
-		basis, err := s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person})
+		var sources bonusServiceSources
+		basis, err := s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person}, &sources)
 		if fault, ok := fault(err); ok && fault.Status == 404 {
 			continue
 		}
@@ -421,7 +432,7 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 		}
 		for _, participant := range participants {
 			if participant != "" {
-				basis, err = s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person, Selected: participant})
+				basis, err = s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person, Selected: participant}, &sources)
 				if err != nil {
 					return out, err
 				}
@@ -430,7 +441,7 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 			if _, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_line(instance_id,id,cycle_id,person_id,participant_assignment) VALUES($1,$2,$3,$4,nullif($5,'')::uuid)", s.Instance, line, cycle.ID, person, participant); err != nil {
 				return out, err
 			}
-			if _, err = u.tx.Exec(ctx, "SELECT compensation.insert_bonus_roster_basis($1,$2,1,$4,$3)", s.Instance, line, basis, u.guard.Principal().ID); err != nil {
+			if err = s.storeBonusRoster(ctx, u, line, 1, basis, sources); err != nil {
 				return out, err
 			}
 		}
@@ -440,10 +451,14 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 func (s *Store) freezeBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand) (out c.BonusReceipt, err error) {
 	id := cycle.ID
 	out = c.BonusReceipt{Cycle: id, Action: in.Action}
-	b, err := s.bonusBasis(ctx, u, cycle, in)
+	var sources bonusServiceSources
+	b, err := s.bonusBasis(ctx, u, cycle, in, &sources)
 	if err != nil {
 		return out, err
 	}
+	if in.Preview != nil {
+		in.Preview.HRSources = nil
+	} // Read-time projections have their own authorization.
 	if in.Preview == nil || !reflect.DeepEqual(*in.Preview, b) {
 		return out, f.Fail(409, "BONUS_PREVIEW_CHANGED", "名单依据已变化，请重新试算后采用")
 	}
@@ -488,7 +503,7 @@ func (s *Store) freezeBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in
 		return out, f.Fail(409, "BONUS_RESERVED", "请先核对并释放本行预占，再采用后继名单")
 	}
 	out.Version = prior.Version + 1
-	_, err = u.tx.Exec(ctx, "SELECT compensation.insert_bonus_roster_basis($1,$2,$3,$5,$4)", s.Instance, out.Line, out.Version, b, u.guard.Principal().ID)
+	err = s.storeBonusRoster(ctx, u, out.Line, out.Version, b, sources)
 	return out, err
 }
 func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand) (out c.BonusReceipt, err error) {
@@ -550,7 +565,7 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 		if line.Basis.Issue != "" {
 			return out, d.Invalid("lineId", line.Basis.Issue)
 		}
-		now, err := s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: line.Person, Selected: line.Basis.Selected, Coefficient: line.Basis.Coefficient, PerformanceRef: line.Basis.PerformanceRef})
+		now, err := s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: line.Person, Selected: line.Basis.Selected, Coefficient: line.Basis.Coefficient, PerformanceRef: line.Basis.PerformanceRef}, nil)
 		if err != nil {
 			return out, err
 		}
