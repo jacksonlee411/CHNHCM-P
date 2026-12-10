@@ -67,8 +67,16 @@ func sourcePermission(dimension string) string {
 	return ""
 }
 func (s *Store) scopeMembers(ctx context.Context, u *unit, spec cfg.Scope, period foundation.Period) ([]cfg.Member, error) {
+	serviceMembers, err := s.serviceScopeMembers(ctx, u, spec, period)
+	if err != nil {
+		return nil, err
+	}
 	members := make([]cfg.Member, 0, len(spec.Choices))
 	for _, choice := range spec.Choices {
+		if member, ok := serviceMembers[choice]; ok {
+			members = append(members, member)
+			continue
+		}
 		grant, err := u.require(ctx, sourcePermission(choice.Dimension), nil)
 		if err != nil {
 			return nil, err

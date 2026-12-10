@@ -90,6 +90,20 @@ func (a *API) compensationPlanRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Compensation.ListPlans(r.Context(), credentials(r), c.RateQuery{Q: q.Get("q"), Status: q.Get("status"), Page: page, Size: size})
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("GET "+base+"/service-choices", func(w http.ResponseWriter, r *http.Request) {
+		q, e := queryValues(r, "businessAt", "dimension", "q", "page")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		page, e := number(q.Get("page"), 1)
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		items, more, e := a.Runtime.Compensation.PlanServiceChoices(r.Context(), credentials(r), q.Get("businessAt"), q.Get("dimension"), q.Get("q"), page)
+		respond(w, 200, map[string]any{"items": items, "hasMore": more}, e)
+	})
 	mux.HandleFunc("GET "+base+"/rate-candidates", func(w http.ResponseWriter, r *http.Request) {
 		q, e := queryValues(r, "businessAt", "q", "currency", "frequency", "limit")
 		if e != nil {
@@ -141,12 +155,12 @@ func (a *API) compensationPlanRoutes(mux *http.ServeMux) {
 		respond(w, 200, map[string]any{"items": v}, e)
 	})
 	mux.HandleFunc("GET "+base+"/{id}/applicability", func(w http.ResponseWriter, r *http.Request) {
-		q, e := queryValues(r, "businessAt", "legalEntityId", "jobFamilyId", "gradeId")
+		q, e := queryValues(r, "businessAt", "legalEntityId", "jobFamilyId", "gradeId", "hrServiceAreaId", "hrServiceSubareaId")
 		if e != nil {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Compensation.PlanApplicable(r.Context(), credentials(r), r.PathValue("id"), q.Get("businessAt"), map[string]string{"legalEntity": q.Get("legalEntityId"), "jobFamily": q.Get("jobFamilyId"), "grade": q.Get("gradeId")})
+		v, e := a.Runtime.Compensation.PlanApplicable(r.Context(), credentials(r), r.PathValue("id"), q.Get("businessAt"), map[string]string{"legalEntity": q.Get("legalEntityId"), "jobFamily": q.Get("jobFamilyId"), "grade": q.Get("gradeId"), "hrServiceArea": q.Get("hrServiceAreaId"), "hrServiceSubarea": q.Get("hrServiceSubareaId")})
 		respond(w, 200, v, e)
 	})
 	save := func(w http.ResponseWriter, r *http.Request) {

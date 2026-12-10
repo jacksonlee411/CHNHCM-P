@@ -402,6 +402,20 @@ func TestCompensationPlanLegacyInactiveDates(t *testing.T) {
 	if got := component210(original, "BASIC")["rates"].([]any)[0].(planBody)["record"].(planBody)["revision"]; got != rate["revision"] {
 		t.Fatal("lost the adopted rate revision", got)
 	}
+	// A copied inactive boundary may be revised by propagation without an
+	// independent change. Its current aggregate head still attests the revision.
+	for _, tc := range []struct{ table, owner, record, path string }{{"plan", "plan_id", stop, path}, {"grade_rate", "rate_id", stoppedRate, ratePath}} {
+		revision := foundation.NewID()
+		h.f.exec(fmt.Sprintf(`SELECT compensation.insert_%[1]s_record(r.instance_id,r.%[2]s,r.record_id,$2,compensation.%[1]s_record(r)||jsonb_build_object('revision',$2::uuid))
+			FROM compensation.%[1]s_revision r WHERE r.record_id=$1 AND NOT r.active`, tc.table, tc.owner), tc.record, revision)
+		h.f.exec(fmt.Sprintf("UPDATE compensation.%s_period SET revision=$2 WHERE record_id=$1", tc.table), tc.record, revision)
+		got := b.call("GET", tc.path+"?recordId="+tc.record, nil, "", 200)["record"].(planBody)
+		if got["revision"] != revision || got["status"] != "INACTIVE" {
+			t.Fatal("旧停用段未按本次修订读出", got)
+		}
+		b.call("GET", tc.path+"/on-date?businessAt=2027-03-10", nil, "", 404)
+	}
+
 }
 
 func TestCompensationPlanScopedReferences(t *testing.T) {
@@ -563,6 +577,16 @@ func TestCompensationPlanGradeChangeAndOriginalScope(t *testing.T) {
 	if h.f.scalar("SELECT count(*) FROM compensation.plan_version") != 2 {
 		t.Fatal("failed changes wrote a plan revision")
 	}
+	h.f.exec("UPDATE access.subject_grant SET read_fields=ARRAY['name'] WHERE principal_id=$1 AND action='grade.history.read'", b.subject)
+	m := first()["scope"].(planBody)["members"].([]any)[0].(planBody)
+	if m["name"] != "资料 P5-ORIGIN" || m["code"] != nil {
+		t.Fatal("历史职级标签超出原对象的历史字段", m)
+	}
+	h.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='grade.history.read'", b.subject)
+	if scope := first()["scope"].(planBody); scope["members"] != nil || scope["restricted"] != true {
+		t.Fatal("职级只有现名时披露了历史适用成员", scope)
+	}
+
 }
 
 func TestCompensationNamedGroupsAndBases225(t *testing.T) {

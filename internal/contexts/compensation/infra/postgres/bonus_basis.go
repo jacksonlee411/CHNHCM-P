@@ -95,7 +95,16 @@ func (s *Store) bonusRules(ctx context.Context, u *unit, p c.BonusPolicy) (r bon
 	return r, e
 }
 
-func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand) (b c.BonusBasis, e error) {
+func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand, adopted *bonusServiceSources) (b c.BonusBasis, e error) {
+	var sources bonusServiceSources
+	defer func() {
+		if e == nil && len(sources) > 0 {
+			b.ServiceBasisToken = sources.token()
+		}
+		if adopted != nil {
+			*adopted = sources
+		}
+	}()
 	if !f.ValidID(in.Person) {
 		return b, d.Invalid("personId", "请选择参评员工")
 	}
@@ -109,6 +118,7 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 	}
 	b = c.BonusBasis{Posts: []c.BonusPost{}, PlanRevision: rules.planRevision, TargetRevision: rules.targetRevision, ScopeVersion: rules.scope.Version, Percent: rules.percent, Total: 12}
 	var eligible []st.PayAssignment
+	var pendingQualification bool
 	for _, post := range posts {
 		if cycle.Participation == "ASSIGNMENT" && in.Selected != "" && in.Selected != post.Assignment {
 			continue
@@ -124,7 +134,10 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		if err != nil {
 			return b, err
 		}
-		decision := s.Scopes.Evaluate(rules.scope, allowanceSubjects(post))
+		decision, err := sources.evaluate(ctx, s, rules.scope, post, cycle.Qualification, "qualification")
+		if err != nil {
+			return b, err
+		}
 		var department string
 		if cycle.DepartmentPools {
 			department = post.Department
@@ -132,6 +145,8 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		b.Posts = append(b.Posts, c.BonusPost{Department: department, Assignment: post.Assignment, Number: post.RecordNumber, Source: post.Source, CensusSource: census.Source, Status: decision.Status, Groups: decision.MatchedGroups})
 		if decision.Status == "ELIGIBLE" {
 			eligible = append(eligible, post)
+		} else if decision.Status == "NEEDS_INFO" && (in.Selected == "" || in.Selected == post.Assignment) {
+			pendingQualification = true
 		}
 	}
 	if len(b.Posts) == 0 {
@@ -147,12 +162,16 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		return b, d.Invalid("coefficient", "请输入有效的非负绩效系数")
 	}
 	b.Coefficient, b.PerformanceRef = in.Coefficient, in.PerformanceRef
+	if pendingQualification && (in.Selected != "" || len(eligible) == 0) {
+		b.Issue = "待补资格日的任职适用条件"
+		return b, nil
+	}
 	if len(eligible) == 0 {
 		b.Issue = "资格日无合格任职"
 		return b, nil
 	}
 	chosen := in.Selected
-	if chosen == "" && len(eligible) == 1 {
+	if chosen == "" && len(eligible) == 1 && !pendingQualification {
 		chosen = eligible[0].Assignment
 	}
 	if chosen == "" {
@@ -180,12 +199,14 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 	// The annual plan measures a service month once if any qualifying post is
 	// active at month end. Multiple simultaneous posts do not double the months.
 	start, _ := time.Parse(time.DateOnly, cycle.Start)
+	incompleteService := false
 	for m := 1; m <= 12; m++ {
 		day := start.AddDate(0, m, -1).Format(time.DateOnly)
 		monthPosts, err := s.Assignments.PayPersonPosts(ctx, u.enterprise.ID, u.guard.Principal().ID, in.Person, day, u.today)
 		if err != nil {
 			return b, err
 		}
+		pendingMonth := false
 		for _, post := range monthPosts {
 			if cycle.Participation == "ASSIGNMENT" && post.Assignment != chosen {
 				continue
@@ -199,12 +220,25 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 					return b, authErr
 				}
 			}
-			if s.Scopes.Evaluate(rules.scope, allowanceSubjects(post)).Status == "ELIGIBLE" {
+			decision, err := sources.evaluate(ctx, s, rules.scope, post, day, "month_end")
+			if err != nil {
+				return b, err
+			}
+			if decision.Status == "ELIGIBLE" {
+				pendingMonth = false
 				b.Months++
 				b.Service = append(b.Service, c.BonusServiceMonth{Day: day, Assignment: post.Assignment, Source: post.Source})
 				break
 			}
+			if decision.Status == "NEEDS_INFO" {
+				pendingMonth = true
+			}
 		}
+		incompleteService = incompleteService || pendingMonth
+	}
+	if incompleteService {
+		b.Issue = "待补月末任职适用条件，服务月数尚未确定"
+		return b, nil
 	}
 	if b.Coefficient == "" {
 		b.Issue = "待补已确认绩效"

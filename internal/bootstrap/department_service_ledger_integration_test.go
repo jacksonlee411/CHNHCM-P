@@ -12,15 +12,15 @@ import (
 
 func TestDepartmentAndHRServiceMergedLedgerAdmission(t *testing.T) {
 	for _, release := range []struct {
-		name    string
-		missing string
+		name, through, missing string
 	}{
-		{"department_00115_without_service", "00118"},
-		{"service_00118_without_department", "00115"},
+		{"department_00115_without_service", "00120", "00118"},
+		{"service_00118_without_department", "00120", "00115"},
+		{"may_pay_00124_without_department", "00124", "00115"},
 	} {
 		t.Run(release.name, func(t *testing.T) {
 			ctx, pool := t.Context(), newStaffingMigrationPool(t)
-			old := hireMigrationSet(t, func(v string) bool { return v <= "00120" && v != release.missing })
+			old := hireMigrationSet(t, func(v string) bool { return v <= release.through && v != release.missing })
 			must(t, bootstrap.Migrate(ctx, pool, old))
 			checkAppliedMigrations(t, pool, old)
 			instance := foundation.NewID()
