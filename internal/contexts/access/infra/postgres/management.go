@@ -32,6 +32,8 @@ type manager struct {
 	tx                                  pgx.Tx
 	instance, actor, protected, builtin string
 	root                                bool
+	hasServiceSelection                 bool
+	hasPaySource                        bool
 	proxyDays                           int
 	checking                            bool
 	authorityUntil                      time.Time
@@ -119,7 +121,7 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 		return nil, nil, e
 	}
 	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: g.Principal().ID}
-	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays)
+	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil, e
 	}
@@ -153,22 +155,28 @@ const mandateFrom = ` FROM access.management_mandate m
  AND rb.period @> (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',rb.config_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=rb.original_scope THEN rb.scope_id ELSE m.scope_id END)
+ JOIN access.policy_version issued_scope ON (issued_scope.instance_id,issued_scope.kind,issued_scope.version_id)=(m.instance_id,'scope',m.scope_id)
+ AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade') AND s.scope_kind NOT IN ('compplan','graderate','grade'))
+ OR (issued_scope.scope_kind=s.scope_kind AND issued_scope.scope_id=s.scope_id))
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution_selection_id IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`,r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution_selection_id IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
+	caps, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (app.ManagementCeiling, error) {
 		var c app.ManagementCeiling
 		var boundary *time.Time
-		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Attribution, &c.RoleDefinition, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
+		e := r.Scan(&c.Owner, &c.Rights, &c.PayScope, &c.Attribution, &c.HRService, &c.RoleDefinition, &c.Role, &c.Scope, &c.Fields, &c.MaxProxyDays, &c.Until, &c.Actions, &c.TargetKind, &c.TargetID, &c.Read, &c.Write, &boundary)
 		if boundary != nil && (m.authorityUntil.IsZero() || boundary.Before(m.authorityUntil)) {
 			m.authorityUntil = *boundary
 		}
 		return c, e
 	})
+	return slices.DeleteFunc(caps, func(c app.ManagementCeiling) bool {
+		return (c.TargetKind == access.HRServiceScopeKind) != (c.HRService != nil)
+	}), err
 }
 func (m *manager) permits(right, owner string, check func(app.ManagementCeiling) bool) bool {
 	if m.root {
@@ -281,6 +289,28 @@ func (m *manager) directory() error {
 	if e != nil {
 		return e
 	}
+	if m.hasPaySource && m.store.PaySourceTargets != nil {
+		var sourceIDs []string
+		if !m.root {
+			sourceIDs = []string{}
+			for _, c := range m.caps {
+				if access.IsPaySourceKind(c.TargetKind) {
+					sourceIDs = append(sourceIDs, c.TargetID)
+				}
+			}
+		}
+		if m.root || len(sourceIDs) > 0 {
+			enterprise, err := m.store.EnterpriseID(m.ctx)
+			if err != nil {
+				return err
+			}
+			rows, err := m.store.PaySourceTargets(m.ctx, enterprise, sourceIDs, m.today)
+			if err != nil {
+				return err
+			}
+			targets = append(targets, rows...)
+		}
+	}
 	personIDs := []string{}
 	for _, d := range m.versions {
 		if d.TargetKind == "person" && (m.root || slices.Contains(ids, d.TargetID)) {
@@ -297,6 +327,9 @@ func (m *manager) directory() error {
 		}
 	}
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
+	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
+		targets = append(targets, access.Target{Kind: access.HRServiceScopeKind, ID: m.instance, Name: "按 HR 服务范围"})
+	}
 	targets = append(targets, access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"})
 	sort.Slice(targets, func(i, j int) bool {
 		if targets[i].Kind != targets[j].Kind {
@@ -325,17 +358,20 @@ func (m *manager) binding(role, scope, fields string) (r, s, f access.Definition
 }
 func (m *manager) terms(g access.ManagedGrant, owner string) app.PermissionTerms {
 	r, s, f := m.binding(g.Role, g.Scope, g.Fields)
-	return app.PermissionTerms{RoleDefinition: r.DefinitionID, Attribution: g.Attribution, PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
+	return app.PermissionTerms{RoleDefinition: r.DefinitionID, Attribution: g.Attribution, HRService: g.HRService, PayScope: g.PayScope, Departments: m.payDepartments, Owner: owner, Actions: r.Actions, Read: f.Read, Write: f.Write, TargetKind: s.TargetKind, TargetID: s.TargetID, Purpose: g.Purpose, Source: g.Source, From: g.From, Until: g.Until}
 }
 func (m *manager) definitionVisible(v access.Definition, right string) bool {
+	return m.definitionVisibleForOwner(v, right, "")
+}
+func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner string) bool {
 	if !m.published[definitionKey{v.Kind, v.ID}] {
 		return false
 	}
-	return m.permits(right, "", func(c app.ManagementCeiling) bool {
+	return m.permits(right, owner, func(c app.ManagementCeiling) bool {
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return (c.TargetKind != "payroll_attribution" && c.TargetKind != "assignment_population" || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return (!app.RoleBoundScope(c.TargetKind) || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":
