@@ -5695,6 +5695,36 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/039-hr-service-report.md",
+        "related_documents": [
+          "CHNHCM-039",
+          "CHNHCM-319",
+          "CHNHCM-144",
+          "CHNHCM-514"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-09",
+        "base_commit": "510f98ef9a6734ac0b5b7c3ddd2ab38becf63794",
+        "working_tree": "dirty",
+        "change_description": "按报告日期和今日职责查询、发布、原号回看、按用途导出。",
+        "environment": "Vivobook 独立库 PostgreSQL 18.6；E 在 P53 的 4519 原实例复核 510f98ef。",
+        "scope": "报告的计数、日期来源、权限和快照原件。",
+        "purpose": "acceptance",
+        "conclusion": "Vivobook 两档正常菜单及实库通过，包括中断查回、未提交封存、原文件复核和非空升级。4519 两名具名账号在两档缩放下读回三日报告计数及五月快照。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "报告日两岗一人、任职采用甲、撤权后旧文件重新判权。",
+            "result": "passed",
+            "evidence": "docs/verification/039-hr-service-report.md"
+          }
+        ],
+        "limitations": [
+          "P53 原号由 E 实测，版本为 510f98ef。后续浏览器调整的验证另见本机记录。"
+        ]
+      },
+      {
         "path": "docs/verification/038-hr-management-catalog.md",
         "related_documents": [
           "CHNHCM-038",

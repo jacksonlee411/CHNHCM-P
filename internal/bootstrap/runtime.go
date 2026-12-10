@@ -4,6 +4,8 @@ import (
 	accessapp "chnhcm.local/chnhcm/internal/contexts/access/application"
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	reportdb "chnhcm.local/chnhcm/internal/contexts/analytics/infra/postgres"
+	report "chnhcm.local/chnhcm/internal/contexts/analytics/public"
 	compdb "chnhcm.local/chnhcm/internal/contexts/compensation/infra/postgres"
 	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	configdb "chnhcm.local/chnhcm/internal/contexts/configuration/infra/postgres"
@@ -47,6 +49,7 @@ import (
 )
 
 type Runtime struct {
+	HRReports          report.Reports
 	settlement         settlementServices
 	Payroll            pay.Service
 	Compensation       comp.ConfigurationService
@@ -200,7 +203,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		out.Status, err = payments.SettlementPaymentStatus(ctx, use.Person, use.Period, use.Results, lock)
 		return out, err
 	}
-	runtime := &Runtime{HRCatalog: o, settlement: settlementServices{payrollTimeRead: payroll.CanReadTimeSource, payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
+	runtime := &Runtime{HRReports: reports, HRCatalog: o, settlement: settlementServices{payrollTimeRead: payroll.CanReadTimeSource, payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -548,13 +552,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT ((versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-            AND (versions[115:]=ARRAY[116,117,119,120]::bigint[]
-              -- The upgrader accepts both released ledgers and their out-of-order retry states.
-              OR ($1 AND versions[115:] IN (ARRAY[]::bigint[],
-                ARRAY[116]::bigint[], ARRAY[116,119]::bigint[],
-                ARRAY[117]::bigint[], ARRAY[117,120]::bigint[],
-                ARRAY[116,117]::bigint[], ARRAY[116,117,119]::bigint[], ARRAY[116,117,120]::bigint[]))))
+     (SELECT (versions=ARRAY(SELECT generate_series(1,114)::bigint) || ARRAY[116,117,118,119,120,122,125]::bigint[]
+          OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
+              AND versions[115:] <@ ARRAY[116,117,118,119,120,122,125]::bigint[]
+              AND (NOT 119=ANY(versions) OR 116=ANY(versions))
+              AND (NOT 120=ANY(versions) OR 117=ANY(versions))
+              AND (NOT 122=ANY(versions) OR (117=ANY(versions) AND 118=ANY(versions)))
+              AND (NOT 125=ANY(versions) OR 122=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -908,6 +912,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member']) rel
             WHERE NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.' || rel)
               AND tgname='immutable_' || rel AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('organization.immutable_history()'))))
+          AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
+          AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
+              AND tgname='immutable_original' AND tgfoid=to_regprocedure('analytics.protect_report_original()') AND tgenabled='O')
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_report','hr_report_member','hr_report_receipt','hr_report_export','hr_report_scope']) AS tbl(name)
+            WHERE (122=ANY(versions))<>(to_regclass('analytics.'||tbl.name) IS NOT NULL)
+               OR (122=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.'||tbl.name)
+                  AND tgname='immutable_original' AND tgenabled='O' AND tgfoid=to_regprocedure('analytics.protect_report_original()')))
           AND (119=ANY(versions))=(to_regclass('organization.hr_management_request_closure') IS NOT NULL)
           AND (119=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_request_closure') AND tgname='immutable_hr_management_request_closure' AND tgenabled='O')
           AND (116=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.hr_management_member') AND tgname='seal_hr_management_member' AND tgenabled='O')

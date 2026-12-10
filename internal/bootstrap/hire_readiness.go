@@ -35,6 +35,7 @@ func ruleGet(run func(*http.Request, string) (any, error)) http.HandlerFunc {
 	}
 }
 func (a *API) readinessRoutes(mux *http.ServeMux) {
+	a.hrReportRoutes(mux)
 	hires := a.Runtime.Hires
 	mux.HandleFunc("POST /api/v1/positions/{id}/replenishment/submissions/{sub}/resolve", ruleBody(func(r *http.Request, _ struct{}) (any, error) {
 		return a.Runtime.Replenishments.ResolveReplenishment(r.Context(), credentials(r), r.PathValue("id"), r.PathValue("sub"))
