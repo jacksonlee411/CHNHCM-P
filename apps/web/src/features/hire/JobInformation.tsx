@@ -11,7 +11,8 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { RelationshipContracts } from './RelationshipContracts';
-import { adoptedOfferURL } from './jobLinks';
+import { adoptedOfferURL, currentJobReturn } from './jobLinks';
+import { rememberDetailOpener } from '../../shared/navigation';
 import { AppointmentOriginal } from './AppointmentOriginal';
 import { DutyOriginal, DutyUsage, lastDutyDay, originalDutySource } from './ActualDutyFields';
 import {ExchangeOriginal} from './ExchangeFields';
@@ -474,19 +475,13 @@ export function JobInformation({
     });
   }
   function returnCurrent() {
-    const entry = params.get('sourceEntry');
     state.invalidate();
     original.invalidate();
     if (!current) onSave();
-    const next = new URLSearchParams(params);
-    for (const key of ['sourceVersion', 'adoptedRef', 'sourceEntry','returnDay','returnJobAction']) next.delete(key);
-    if (params.has('returnDay')) next.set('assignmentDay',params.get('returnDay')!);
-    if (params.has('returnJobAction')) next.set('action',params.get('returnJobAction')!);
-    if (!selectedAction && unavailable && !source) next.delete('action');
-    const options = {state:{...route.state, focusJobOriginal:true}};
-    if (entry && personId && entry !== assignment && /^[a-f\d-]{36}$/i.test(entry)) {
-      navigate('/personnel/employees/' + personId + '/assignments/' + entry + '?' + next, options);
-    } else setParams(next, options);
+    const target = currentJobReturn(params, personId, assignment, !selectedAction && unavailable && !source);
+    const options = { state: { ...route.state, focusJobOriginal: true } };
+    if (target.path) navigate(target.path + '?' + target.params, options);
+    else setParams(target.params, options);
   }
   const at = facts?.actions.filter(a => a.businessDate === facts.businessAt) ?? [];
   const historyNotice = <HistoryNotice onReturn={returnCurrent} label="返回当前职务信息" />;
@@ -663,6 +658,9 @@ export function JobInformation({
         </Alert>
       )}
       {notice && <Alert severity="success">{notice}</Alert>}
+      {data?.canReadHrService && !draft && !contractDraft && !removal && !selectedAction && !historical && !unavailable &&
+        <Button id="assignment-hr-service" onClick={rememberDetailOpener} component={Link} to={'/personnel/employees/'+data.person+'/relationships/'+data.employment+'/service?assignmentId='+data.assignment+'&businessAt='+data.businessAt}
+          state={{returnSearch:location.search,detailParent:'assignment-hr-service'}}>任期 HR 服务归属</Button>}
       {data?.canReadContracts && !draft && !removal && !selectedAction && !historical && !unavailable && <RelationshipContracts actionSlot={actionSlot} view={data} session={session} draft={contractDraft} update={setContractDraft}
         begin={(cmd,b)=>{focusTarget.current=b.id;saved.current=false;contractInitial.current=cmd;setContractDraft(cmd)}} cancel={()=>exit.request(close)} finish={()=>{saved.current=true;setContractDraft(undefined)}}/>}
       {!historical && submit.pending.map((ref) => (

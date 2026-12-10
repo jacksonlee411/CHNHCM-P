@@ -5845,6 +5845,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/persons/{id}/contract-relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contractRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employments/{id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["relationshipContracts"];
+        put?: never;
+        post: operations["recordRelationshipContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employment-contracts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["originalEmploymentContract"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employments/{id}/hr-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["viewHRService"];
+        put?: never;
+        post: operations["changeHRService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employments/{id}/hr-service/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["hrServiceChoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employments/{id}/hr-service/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hrServiceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr-service/submissions/{sub}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveHRService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments/{id}/contracts": {
         parameters: {
             query?: never;
@@ -9669,6 +9781,160 @@ export interface components {
             /** Format: uuid */
             version: string;
         };
+        ContractRelationship: {
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            contracts: boolean;
+            hrService: boolean;
+            serviceTerms?: {
+                /** Format: uuid */
+                assignmentId: string;
+                recordNumber: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                until?: string;
+            }[];
+        };
+        HRServiceFact: {
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: uuid */
+            assignmentId?: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            /** @enum {string} */
+            sourceKind: "unregistered" | "employment" | "assignment";
+            areaName?: string;
+            subareaName?: string;
+            /** Format: uuid */
+            areaId?: string;
+            /** Format: uuid */
+            subareaId?: string;
+            /** Format: uuid */
+            recordId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            sourceVersion?: string;
+            /** Format: uuid */
+            areaSource?: string;
+            /** Format: uuid */
+            areaRecord?: string;
+            /** Format: uuid */
+            areaRevision?: string;
+            /** Format: uuid */
+            subareaSource?: string;
+            /** Format: uuid */
+            subareaRecord?: string;
+            /** Format: uuid */
+            subareaRevision?: string;
+        };
+        HRServiceView: {
+            /** Format: uuid */
+            personId: string;
+            /** Format: date */
+            businessAt: string;
+            fact: components["schemas"]["HRServiceFact"];
+            /** Format: uuid */
+            objectVersion: string;
+            employmentVersion: string;
+            termVersion: string;
+            direct: components["schemas"]["HRServiceFact"][];
+            actions: ("history" | "assign" | "transfer" | "correct")[];
+        };
+        HRServiceCommand: {
+            /** @enum {string} */
+            operation: "assign" | "transfer" | "correct" | "end" | "delete";
+            /** Format: uuid */
+            objectVersion: string;
+            employmentVersion: string;
+            termVersion: string;
+            /** Format: uuid */
+            assignmentId?: string;
+            /** Format: uuid */
+            recordId?: string;
+            /** Format: uuid */
+            originalRevision?: string;
+            /** Format: uuid */
+            areaId?: string;
+            /** Format: uuid */
+            subareaId?: string;
+            /** Format: uuid */
+            areaSource?: string;
+            /** Format: uuid */
+            subareaSource?: string;
+            /** Format: uuid */
+            areaRevision?: string;
+            /** Format: uuid */
+            subareaRevision?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: date */
+            firstInherited?: string;
+        };
+        HRServiceReceipt: {
+            /** Format: uuid */
+            submissionId: string;
+            /** @enum {string} */
+            outcome: "accepted" | "not_applied";
+            /** Format: uuid */
+            recordId?: string;
+            /** Format: uuid */
+            revision?: string;
+        };
+        HRServiceSearch: {
+            /** @enum {string} */
+            operation?: "assign" | "transfer" | "correct";
+            /** Format: uuid */
+            assignmentId?: string;
+            /** Format: date */
+            businessAt: string;
+            /** Format: uuid */
+            areaId?: string;
+            search?: string;
+            page: number;
+        };
+        HRServiceDirectoryOriginal: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceVersion: string;
+            /** Format: uuid */
+            recordId: string;
+            /** Format: uuid */
+            revision: string;
+        };
+        HRServiceChoice: {
+            target: {
+                /** Format: uuid */
+                areaId: string;
+                /** Format: uuid */
+                subareaId?: string;
+            };
+            code: string;
+            name: string;
+            parentCode?: string;
+            parentName?: string;
+            area: components["schemas"]["HRServiceDirectoryOriginal"];
+            subarea?: components["schemas"]["HRServiceDirectoryOriginal"];
+        };
+        HRServiceHistoryItem: components["schemas"]["HRServiceFact"] & {
+            /** Format: uuid */
+            previousRevision?: string;
+            operation: string;
+            operator: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         ContractProcess: {
             /** Format: uuid */
             version: string;
@@ -9682,6 +9948,7 @@ export interface components {
             basis: string;
             /** Format: uuid */
             leaveAction?: string;
+            hrService?: components["schemas"]["HRServiceFact"];
         };
         EmploymentContract: {
             /** Format: uuid */
@@ -9708,11 +9975,18 @@ export interface components {
             processes: components["schemas"]["ContractProcess"][];
         };
         EmploymentContracts: {
+            /** Format: date */
+            businessAt?: string;
+            /** Format: uuid */
+            sourceVersion?: string;
+            serviceVersion?: string;
             required?: components["schemas"]["ContractRef"][];
             canManage: boolean;
             items: components["schemas"]["EmploymentContract"][];
         };
         EmploymentContractCommand: {
+            /** @description Opaque service version returned by the contract list */
+            expectedServiceVersion?: string;
             /** @enum {string} */
             operation: "sign" | "renew" | "end";
             /** Format: uuid */
@@ -10394,6 +10668,7 @@ export interface components {
             canAddRecord: boolean;
             canInsertRecord: boolean;
             canReadContracts: boolean;
+            canReadHrService?: boolean;
             canRecordDuty: boolean;
             canVerifyDuty: boolean;
             canHandover: boolean;
@@ -10759,6 +11034,14 @@ export interface components {
         EmploymentOverview: {
             rehireFrom?: components["schemas"]["EmploymentActionRef"];
             terms: {
+                currentArrangement?: {
+                    /** Format: date */
+                    day: string;
+                    name: string;
+                    number: string;
+                    department: string;
+                    job: string;
+                };
                 employerName?: string;
                 /** Format: date */
                 until?: string;
@@ -30483,6 +30766,314 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EligibleEntity"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    contractRelationships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRelationship"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    relationshipContracts: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmploymentContracts"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordRelationshipContract: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmploymentContractCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractReceipt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    originalEmploymentContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmploymentContract"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    viewHRService: {
+        parameters: {
+            query?: {
+                assignmentId?: string;
+                businessAt?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRServiceView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeHRService: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRServiceCommand"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRServiceReceipt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    hrServiceChoices: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRServiceSearch"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRServiceChoice"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    hrServiceHistory: {
+        parameters: {
+            query?: {
+                assignmentId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRServiceHistoryItem"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveHRService: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRServiceReceipt"];
                 };
             };
             /** @description Unavailable */
