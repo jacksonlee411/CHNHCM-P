@@ -235,7 +235,8 @@ def build_plan(event, env, api, root=ROOT):
     plan = dict(schema=2, repo=env['GITHUB_REPOSITORY'], event=env['GITHUB_EVENT_NAME'],
                 run_id=env['GITHUB_RUN_ID'], ref=env['GITHUB_REF'], checkout=checkout,
                 tree=git('rev-parse', 'HEAD^{tree}', root=root), contract=digest_contract(root),
-                head=head, base='', pr=0, reuse_run='', **full('default complete validation'))
+                head=head, base='', pr=0, reuse_run='',
+                **full('default complete validation', formal=env['GITHUB_EVENT_NAME'] != 'workflow_dispatch'))
     plan['remote_browser'] = remote_browser_requested(plan, env)
     if plan['event'] == 'pull_request':
         pr = event['pull_request']
@@ -327,7 +328,8 @@ def validate_plan(plan, env, root=ROOT):
         if any(plan.get(k) for k in ['integration_filter', 'integration_shards', 'browser_files', 'browser_shards']):
             raise ValueError('omitted suites contain execution fields')
     elif plan['scope'] == 'full':
-        if any(plan.get(k) != full('')[k] for k in SELECTION_KEYS if k != 'reason'):
+        expected = full('', formal=plan['event'] != 'workflow_dispatch')
+        if any(plan.get(k) != expected[k] for k in SELECTION_KEYS if k != 'reason'):
             raise ValueError('invalid full plan')
     elif plan['event'] == 'workflow_dispatch':
         policy = json.loads((root / POLICY).read_text())

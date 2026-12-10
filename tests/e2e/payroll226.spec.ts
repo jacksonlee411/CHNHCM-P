@@ -396,7 +396,8 @@ for (const zoomed of [false, true]) {
             await openLink(page, '成本与过账');
             const path = '/cost/results/' + prior.id;
             const baselineMonth = zoomed ? '2027-06' : '2027-04';
-            const postingMonth = zoomed ? '2027-07' : '2027-05';
+            // The payroll history case posts April wages in May. Use a separate open period for this correction.
+            const postingMonth = zoomed ? '2027-07' : '2027-10';
             await nameOf(page, '开放会计期').press('Enter');
             await nameOf(page, '取消办理').press('Enter');
             await expect(nameOf(page, '开放会计期')).toBeFocused();

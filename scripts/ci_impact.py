@@ -4,7 +4,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 
-from ci_shards import FULL_BROWSER, FULL_INTEGRATION, selected_browser_count, selected_integration_count
+from ci_shards import COMPAT_INTEGRATION, FULL_BROWSER, FULL_INTEGRATION, selected_browser_count, selected_integration_count
 from project_skills import SKILLS, SKILL_NAME
 
 SELECTION_KEYS = ('scope', 'reason', 'integration_filter', 'integration_shards',
@@ -49,8 +49,9 @@ def passive_evidence(path, inputs):
             and (p.suffix == '.txt' or not any(s in {'.py', '.mjs', '.js', '.go', '.sql', '.sh'} for s in p.suffixes)))
 
 
-def full(reason):
-    return dict(scope='full', reason=reason, integration_filter='^Test', integration_shards=FULL_INTEGRATION,
+def full(reason, *, formal=True):
+    return dict(scope='full', reason=reason, integration_filter='^Test',
+                integration_shards=FULL_INTEGRATION if formal else COMPAT_INTEGRATION,
                 browser_files=[], browser_shards=FULL_BROWSER)
 
 
@@ -90,7 +91,7 @@ def journey_consumers(path, root):
 def selected(integration, browser, reasons, policy):
     """None means all, an empty set means not applicable, otherwise a union."""
     if integration is None:
-        pattern, count = '^Test', FULL_INTEGRATION
+        pattern, count = '^Test', COMPAT_INTEGRATION
     elif not integration:
         pattern, count = '', 0
     else:
@@ -98,7 +99,7 @@ def selected(integration, browser, reasons, policy):
         excluded = [prefix for domain, prefixes in policy['integration_prefixes'].items()
                     if domain not in integration for prefix in prefixes]
         pattern = '^Test' + ('(?!(?:' + '|'.join(sorted(excluded)) + '))' if excluded else '')
-        count = selected_integration_count(pattern) if excluded else FULL_INTEGRATION
+        count = selected_integration_count(pattern) if excluded else COMPAT_INTEGRATION
     if browser is None:
         files, shards = [], FULL_BROWSER
     else:
@@ -109,7 +110,7 @@ def selected(integration, browser, reasons, policy):
             files, shards = [], FULL_BROWSER
     scope = 'full' if pattern == '^Test' and not files and shards == FULL_BROWSER else 'selected' if count or shards else 'selected' if any(r != 'documentation/passive evidence' for r in reasons) else 'docs'
     return dict(scope=scope, reason='; '.join(sorted(set(reasons))), integration_filter=pattern,
-                integration_shards=count, browser_files=files, browser_shards=shards)
+                integration_shards=FULL_INTEGRATION if scope == 'full' else count, browser_files=files, browser_shards=shards)
 
 
 def select(paths, policy, regular=True, root=Path('.'), *, backend_impacts=()):

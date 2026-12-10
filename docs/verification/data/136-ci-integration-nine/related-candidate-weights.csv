@@ -1,0 +1,9 @@
+package,root,method,high_raw_s,weight_s,run_id,job_id
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentAdoptedTransferPublishesInheritedPeriods,completed_max_ceil,15.06,16,48408149133,148683612155
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentCreateInheritsAndReturnsToParentManagement,completed_max_ceil,12.39,13,48408149133,148683612168
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentCutoverReviewFromCreationReceipts,completed_max_ceil,6.69,7,48431663847,148764985069
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentManagedParentCandidateUsesDatedScope,completed_max_ceil,12.49,13,48431663847,148764984965
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentManagementCandidateAndActualHistory,completed_max_ceil,12.49,13,48431663847,148764985062
+chnhcm.local/chnhcm/internal/bootstrap,TestDepartmentManagementPolicyFollowsRetimedRecord,completed_max_ceil,13.14,14,48408149133,148683612155
+chnhcm.local/chnhcm/internal/bootstrap,TestPayrollFullPeriodAwardOriginals319,completed_max_ceil,34.3,35,48342916104,148449993241
+chnhcm.local/chnhcm/internal/bootstrap,TestPlanHRServiceScopeOriginal319,completed_max_ceil,7.28,8,48402344877,148661952692
