@@ -541,6 +541,12 @@ CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report
 		{"report_outcome_without_delete_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
 CREATE TRIGGER immutable_original BEFORE UPDATE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
 CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
+		{"report_scope_with_conditional_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_scope FOR EACH ROW WHEN (false) EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_scope FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
+		{"report_outcome_with_partial_column_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE OF applied OR DELETE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
 		{"missing_hr_service_ledger", `DELETE FROM public.goose_db_version WHERE version_id=118`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(118,true)`},
 		{"mutable_contract_service_original", `ALTER TABLE staffing.contract_hr_service DISABLE TRIGGER immutable_fact`, `ALTER TABLE staffing.contract_hr_service ENABLE TRIGGER immutable_fact`},
