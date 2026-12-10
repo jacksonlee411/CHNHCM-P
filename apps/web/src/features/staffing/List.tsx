@@ -78,6 +78,8 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   );
   const identity = JSON.stringify({ ...query, page: undefined, pageSize: undefined, sort: undefined });
   const previous = useRef(identity);
+  // Revalidate the Grade draft whenever its directory is re-read, including sorting and paging.
+  const gradeListRead = k === 'grade' ? JSON.stringify([location.key, queryKey, retry]) : '';
   const key = `chnhcm-staffing-selection:${session.instanceId}:${session.subjectId}:${k}`;
   const controller = useRef<AbortController | undefined>(undefined),
     choosing = useRef(false);
@@ -202,6 +204,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
         ) {
           sessionStorage.removeItem(key);
         } else {
+          if (k === 'grade') setSelection(undefined);
           controller.current = abort;
           void staff
             .select(
@@ -231,7 +234,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       abort.abort();
       controller.current?.abort();
     };
-  }, [k, session.instanceId, session.subjectId]);
+  }, [k, session.instanceId, session.subjectId, gradeListRead]);
   useEffect(() => {
     const invalidate = () => clear();
     window.addEventListener('chnhcm-session-invalidated', invalidate);
@@ -245,14 +248,14 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
     controller.current = abort;
     const same = sessionGuard();
     setSelectionBusy(true);
+    let input: Models['StaffingSelectionInput'] = {
+      draftId: selection?.draftId ?? crypto.randomUUID(),
+      expectedRevision: selection?.revision,
+      query,
+      excludedIds: excluded,
+      initialIds,
+    };
     try {
-      let input: Models['StaffingSelectionInput'] = {
-        draftId: selection?.draftId ?? crypto.randomUUID(),
-        expectedRevision: selection?.revision,
-        query,
-        excludedIds: excluded,
-        initialIds,
-      };
       let op: 'start' | 'resolve' = selection ? 'resolve' : 'start';
       if (!selection) {
         const pending = sessionStorage.getItem(key);
@@ -270,28 +273,26 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       }
       sessionStorage.setItem(key, JSON.stringify(input));
       if (op !== 'start') delete input.initialIds;
-      try {
-        const v = await staff.select(k, session, op, input, abort.signal);
-        if (!abort.signal.aborted && same()) persist(v);
-      } catch (e) {
-        if (k !== 'grade' || !(e instanceof ApiError) || e.code !== 'M03_SELECTION_CONFLICT') throw e;
-        if (abort.signal.aborted || !same()) return;
-        // Re-read this draft. Replaying exclusions from the old view could
-        // select a grade that has just become visible again.
-        const restore = { draftId: input.draftId, query };
-        setSelection(undefined);
-        sessionStorage.setItem(key, JSON.stringify(restore));
-        const v = await staff.select(k, session, 'resolve', restore, abort.signal);
-        if (!abort.signal.aborted && same()) {
-          persist(v);
-          if (v.state === 'active') setNotice('固定选择已变化，已重新读取，请确认后再修改。');
-        }
-      }
+      const v = await staff.select(k, session, op, input, abort.signal);
+      if (!abort.signal.aborted && same()) persist(v);
     } catch (e) {
       if (!abort.signal.aborted && same()) {
         setSelection(undefined);
-        if (e instanceof ApiError && [401, 403, 409].includes(e.status)) clear();
-        setNotice(e instanceof Error ? e.message : '选择结果尚未确认，请刷新查询。');
+        const gradeConflict = k === 'grade' && e instanceof ApiError && e.code === 'M03_SELECTION_CONFLICT';
+        if (gradeConflict) {
+          // Keep only the original identity. The reload reads the directory and
+          // its selection together and never resubmits exclusions from this view.
+          sessionStorage.setItem(key, JSON.stringify({ draftId: input.draftId, query }));
+          setNotice('固定选择已变化，请核对重新读取的结果后再修改。');
+        } else {
+          if (e instanceof ApiError && [401, 403, 409].includes(e.status)) clear();
+          setNotice(e instanceof Error ? e.message : '选择结果尚未确认，请刷新查询。');
+        }
+        if (gradeConflict || (k === 'grade' && e instanceof ApiError && e.status === 403)) {
+          setData(undefined);
+          setDataKey('');
+          setRetry(n => n + 1);
+        }
       }
     } finally {
       choosing.current = false;
