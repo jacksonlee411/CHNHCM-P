@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,12 +37,15 @@ type offerWireLog struct {
 	count        int
 	max          time.Duration
 	maxLabel     string
+	policyRead   *offerWireSQL
 }
 type offerWireSQL struct {
-	label string
-	begin time.Duration
-	end   time.Duration
-	err   string
+	ordinal int
+	pid     int32
+	label   string
+	begin   time.Duration
+	end     time.Duration
+	err     string
 }
 type offerWireContext struct{}
 type offerWireSQLContext struct{}
@@ -145,7 +149,7 @@ func (p *offerWireProbe) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, d
 		log.mark("pool-got-" + offerWireError(d.Err))
 	}
 }
-func (p *offerWireProbe) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+func (p *offerWireProbe) TraceQueryStart(ctx context.Context, conn *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
 	log, _ := ctx.Value(offerWireContext{}).(*offerWireLog)
 	if log == nil {
 		return ctx
@@ -154,6 +158,11 @@ func (p *offerWireProbe) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx
 	log.mu.Lock()
 	log.recent[log.count%len(log.recent)] = sample
 	log.count++
+	if sample.label == offerPolicyReadLabel && log.policyRead == nil {
+		sample.ordinal = log.count
+		sample.pid = int32(conn.PgConn().PID())
+		log.policyRead = sample
+	}
 	log.mu.Unlock()
 	return context.WithValue(ctx, offerWireSQLContext{}, sample)
 }
@@ -171,7 +180,11 @@ func (p *offerWireProbe) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.T
 	}
 }
 func offerWireSQLLabel(sql string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(sql), "\n")
+	sql = strings.TrimSpace(sql)
+	if isOfferPolicyRead(sql) {
+		return offerPolicyReadLabel
+	}
+	first, _, _ := strings.Cut(sql, "\n")
 	op := strings.ToLower(first)
 	switch {
 	case op == "begin" || op == "commit" || op == "rollback":
@@ -208,4 +221,178 @@ func (p *offerWireLog) snapshot() string {
 		recent = append(recent, v.label+"@"+v.begin.Round(time.Microsecond).String()+".."+end)
 	}
 	return fmt.Sprintf("wire=%v discarded_wire_events=%d queries=%d slowest=%s/%s last=%v", p.events, p.discarded, p.count, p.maxLabel, p.max.Round(time.Microsecond), recent)
+}
+
+// Observe only the first policy-version read of each synthetic request, while
+// the traced query is still open. Backend IDs are used for lookup only.
+const (
+	offerPolicyReadLabel  = "query-policy-version-read"
+	offerPolicyReadPrefix = "SELECT v.version_id FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN ("
+	offerPolicyReadJoin   = "FROM access.grant_configuration_period b JOIN access.query_target t USING(instance_id,grant_id)"
+	offerPolicyReadTail   = "ORDER BY v.kind COLLATE \"C\",v.version_id FOR SHARE"
+)
+
+func isOfferPolicyRead(sql string) bool {
+	return strings.HasPrefix(sql, offerPolicyReadPrefix) && strings.Contains(sql, offerPolicyReadJoin) && strings.HasSuffix(sql, offerPolicyReadTail)
+}
+
+func (p *offerWireLog) activePolicyRead() *offerWireSQL {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.policyRead == nil || p.policyRead.pid <= 0 || p.policyRead.end != 0 {
+		return nil
+	}
+	return p.policyRead
+}
+
+func (p *offerWireLog) policyReadSummary() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v := p.policyRead
+	if v == nil {
+		return "not_seen"
+	}
+	end := "open"
+	if v.end != 0 {
+		end = v.end.Round(time.Microsecond).String() + "/" + v.err
+	}
+	return fmt.Sprintf("%s#%d@%s..%s pid_available=%t", v.label, v.ordinal, v.begin.Round(time.Microsecond), end, v.pid > 0)
+}
+
+type offerPolicyState struct {
+	state, waitType, event string
+	blockers               int
+	matches                bool
+}
+
+type offerPolicyObservation struct {
+	at, last time.Duration
+	state    offerPolicyState
+	hits     int
+}
+
+func (v offerPolicyObservation) String() string {
+	return fmt.Sprintf("%s/%s/%s target_active=%t blockers=%d hits=%d @%s..%s", v.state.state, v.state.waitType, v.state.event, v.state.matches, v.state.blockers, v.hits, v.at, v.last)
+}
+
+type offerPolicySamples struct {
+	attempts, samples, errors, missing, closed, omitted int
+	targetSamples, targetLockSamples                    int
+	observations                                        []offerPolicyObservation
+}
+
+func (s *offerPolicySamples) observe(state offerPolicyState, at time.Duration) {
+	s.samples++
+	if state.matches {
+		s.targetSamples++
+		if state.waitType == "Lock" && state.blockers > 0 {
+			s.targetLockSamples++
+		}
+	}
+	for i := range s.observations {
+		v := &s.observations[i]
+		if v.state == state {
+			v.last, v.hits = at, v.hits+1
+			return
+		}
+	}
+	if len(s.observations) == 8 {
+		s.omitted++
+		return
+	}
+	s.observations = append(s.observations, offerPolicyObservation{at: at, last: at, state: state, hits: 1})
+}
+
+func readOfferPolicyStates(ctx context.Context, db *fixture, pids []int32) (map[int32]offerPolicyState, error) {
+	// pgx enters its tracer before sending the statement. A PID match alone
+	// can still show a prior command. Return a server-side active match bit,
+	// never the contents of pg_stat_activity.query.
+	query := "SELECT pid, coalesce(state,'none'), coalesce(wait_event_type,'none'), coalesce(wait_event,'none'), " +
+		"cardinality(pg_blocking_pids(pid)), coalesce(state='active' AND starts_with(ltrim(query),$2) " +
+		"AND strpos(query,$3)>0 AND right(rtrim(query),length($4))=$4,false) " +
+		"FROM pg_stat_activity WHERE datname=current_database() AND pid=ANY($1::integer[])"
+	rows, err := db.admin.Query(ctx, query, pids, offerPolicyReadPrefix, offerPolicyReadJoin, offerPolicyReadTail)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := make(map[int32]offerPolicyState, len(pids))
+	for rows.Next() {
+		var pid int32
+		var v offerPolicyState
+		if err := rows.Scan(&pid, &v.state, &v.waitType, &v.event, &v.blockers, &v.matches); err != nil {
+			return nil, err
+		}
+		states[pid] = v
+	}
+	return states, rows.Err()
+}
+
+func watchOfferPolicyReads(t *testing.T, db *fixture, race *offerWirePair) (stop func(), report func()) {
+	t.Helper()
+	ctx, cancelWatch := context.WithCancel(db.ctx)
+	t.Cleanup(cancelWatch)
+	logs := [2]*offerWireLog{race.first, race.second}
+	done := make(chan [2]offerPolicySamples, 1)
+	go func() {
+		var out [2]offerPolicySamples
+		tick := time.NewTicker(50 * time.Millisecond)
+		defer tick.Stop()
+		defer func() { done <- out }()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			var targets [2]*offerWireSQL
+			pids := make([]int32, 0, len(logs))
+			for i, log := range logs {
+				if target := log.activePolicyRead(); target != nil {
+					targets[i] = target
+					pids = append(pids, target.pid)
+					out[i].attempts++
+				}
+			}
+			if len(pids) == 0 {
+				continue
+			}
+			read, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+			states, err := readOfferPolicyStates(read, db, pids)
+			observedAt := time.Now()
+			cancel()
+			for i, target := range targets {
+				if target == nil {
+					continue
+				}
+				s := &out[i]
+				switch {
+				case ctx.Err() != nil || logs[i].activePolicyRead() != target:
+					// The observation may be for a different statement on a reused connection.
+					s.closed++
+				case err != nil:
+					s.errors++
+				default:
+					if v, ok := states[target.pid]; ok {
+						s.observe(v, observedAt.Sub(logs[i].start).Round(time.Microsecond))
+					} else {
+						s.missing++
+					}
+				}
+			}
+		}
+	}()
+	return cancelWatch, func() {
+		timer := time.NewTimer(250 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case all := <-done:
+			for i, s := range all {
+				t.Logf("offer-policy arm=%s stage=%s attempts=%d samples=%d target_active_samples=%d target_lock_samples=%d sample_errors=%d missing=%d closed=%d omitted=%d states=%v",
+					[2]string{"first", "second"}[i], logs[i].policyReadSummary(), s.attempts, s.samples, s.targetSamples, s.targetLockSamples, s.errors, s.missing, s.closed, s.omitted, s.observations)
+			}
+		case <-timer.C:
+			t.Log("offer-policy report unavailable: canceled observer did not return within its reporting window")
+		}
+	}
 }

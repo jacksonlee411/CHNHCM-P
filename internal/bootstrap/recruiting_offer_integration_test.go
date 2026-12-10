@@ -80,10 +80,10 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	competingTerms := maps.Clone(terms)
 	competingTerms["number"] = "同一末编另一份录用"
 	competitor["terms"] = competingTerms
-	stopWaits := watchOfferWaits(t, db)
 	race := &offerWirePair{firstKey: key, secondKey: concurrencyKey, first: newOfferWireLog(), second: newOfferWireLog()}
 	trace.active.Store(race)
 	t.Cleanup(func() { trace.active.Store(nil) })
+	stopWaits, reportWaits := watchOfferPolicyReads(t, db, race)
 	replies := make(chan jointReply, 2)
 	send := func(body M, submission string) {
 		started := time.Now()
@@ -133,10 +133,12 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 		trace.active.Store(nil)
 		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t first %s", drained, race.first.snapshot())
 		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t second %s", drained, race.second.snapshot())
+		reportWaits()
 		t.Fatalf("末编争抢预期 200/409 和一份名额，实际 HTTP %d/%d (%v/%v)，名额接口 HTTP %d (%v)，占用 %v",
 			one.status, two.status, one.err, two.err, usageStatus, usageErr, resultUsage["reserved"])
 	}
 	trace.active.Store(nil) // The existing same-key replay is not part of the race.
+	reportWaits()
 	saved := one.body
 	if saved["submissionId"] == concurrencyKey {
 		key = concurrencyKey
@@ -185,60 +187,6 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	b.call("GET", path, nil, "", 403)
 	b.call("POST", "/api/v1/recruiting/submissions/"+key+"/resolve", M{}, "", 403)
 	b.call("POST", path, doc, key, 403)
-}
-
-// This private fixture observes existing waits without holding a product lock
-// or retaining SQL text. It keeps at most eight distinct waiter/event pairs.
-func watchOfferWaits(t *testing.T, db *fixture) func() {
-	t.Helper()
-	ctx, stop := context.WithCancel(db.ctx)
-	t.Cleanup(stop)
-	type observations struct {
-		waits  []string
-		missed int
-	}
-	done := make(chan observations, 1)
-	started := time.Now()
-	go func() {
-		found := observations{}
-		seen := make(map[string]bool)
-		tick := time.NewTicker(50 * time.Millisecond)
-		defer tick.Stop()
-		defer func() { done <- found }()
-		const sample = `SELECT DISTINCT concat(w.pid,'→',h.pid,' ',w.wait_event_type,'/',w.wait_event,
-		  ' blocker=',h.state,'/',coalesce(h.wait_event,'none'))
-		  FROM pg_stat_activity w CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) p(pid)
-		  JOIN pg_stat_activity h ON h.pid=p.pid WHERE w.datname=current_database()`
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-			}
-			read, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
-			rows, err := db.admin.Query(read, sample)
-			if err == nil {
-				for rows.Next() {
-					var wait string
-					if rows.Scan(&wait) == nil && !seen[wait] && len(found.waits) < 8 {
-						seen[wait] = true
-						found.waits = append(found.waits, time.Since(started).Round(time.Millisecond).String()+" "+wait)
-					}
-				}
-				err = rows.Err()
-				rows.Close()
-			}
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				found.missed++
-			}
-		}
-	}()
-	return func() {
-		stop()
-		found := <-done
-		t.Logf("offer-race db_waits=%v sample_errors=%d", found.waits, found.missed)
-	}
 }
 
 func TestOfferQueryCurrentAccessAndLifetime(t *testing.T) {
