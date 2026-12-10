@@ -18,7 +18,9 @@ import (
 
 func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	type M = map[string]any
-	x := setupAssignment(t)
+	trace := &offerWireProbe{}
+	h := prepareLegal206(t, freshWithProbe(t, "1900-01-01", false, trace))
+	x := prepareAssignment(t, "工作地点试办陈禾", bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2027-04-01"}, h)
 	b := x.h.b
 	p := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": p["version"], "row": M{"id": f.NewID(), "category": "Employee", "purpose": "recruit", "mode": "PositionCounted", "from": "2027-04-01"}}, f.NewID(), 200)
@@ -79,11 +81,16 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	competingTerms["number"] = "同一末编另一份录用"
 	competitor["terms"] = competingTerms
 	stopWaits := watchOfferWaits(t, db)
+	race := &offerWirePair{firstKey: key, secondKey: concurrencyKey, first: newOfferWireLog(), second: newOfferWireLog()}
+	trace.active.Store(race)
+	t.Cleanup(func() { trace.active.Store(nil) })
 	replies := make(chan jointReply, 2)
 	send := func(body M, submission string) {
 		started := time.Now()
-		var timing responseTiming
+		wire := race.lookup(submission)
+		timing := responseTiming{wire: wire.clientTrace()}
 		status, v, err := b.responseTimed("POST", path, body, submission, &timing)
+		wire.mark("client-call-return-" + offerWireError(err))
 		at := func(when time.Time) string {
 			if when.IsZero() {
 				return "not_reached"
@@ -91,8 +98,12 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 			return when.Sub(started).Round(time.Microsecond).String()
 		}
 		var timeout net.Error
-		t.Logf("offer-race request=%s HTTP=%d headerHTTP=%d headers=%s body=%s elapsed=%s error[%T]=%v deadline=%t timeout=%t",
-			submission, status, timing.headerStatus, at(timing.headers), at(timing.body), time.Since(started).Round(time.Microsecond),
+		arm := "first"
+		if submission == race.secondKey {
+			arm = "second"
+		}
+		t.Logf("offer-race arm=%s HTTP=%d headerHTTP=%d headers=%s body=%s elapsed=%s error[%T]=%v deadline=%t timeout=%t",
+			arm, status, timing.headerStatus, at(timing.headers), at(timing.body), time.Since(started).Round(time.Microsecond),
 			err, err, errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout())
 		replies <- jointReply{status, v, err}
 	}
@@ -100,6 +111,8 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	go send(competitor, concurrencyKey)
 	one, two := <-replies, <-replies
 	stopWaits()
+	t.Logf("offer-wire clients-collected first %s", race.first.snapshot())
+	t.Logf("offer-wire clients-collected second %s", race.second.snapshot())
 	if one.status == 409 {
 		one, two = two, one
 	}
@@ -114,9 +127,16 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 		usageStatus, resultUsage["reserved"], usageErr, receipts, revisions, receiptErr)
 	if one.err != nil || two.err != nil || one.status != 200 || two.status != 409 ||
 		usageErr != nil || usageStatus != 200 || resultUsage["reserved"] != 1.0 {
+		// Neither the client deadline nor immediate business readback waits
+		// for the diagnostic window. A late handler may still report its last stage.
+		drained := race.waitForHandlers(750 * time.Millisecond)
+		trace.active.Store(nil)
+		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t first %s", drained, race.first.snapshot())
+		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t second %s", drained, race.second.snapshot())
 		t.Fatalf("末编争抢预期 200/409 和一份名额，实际 HTTP %d/%d (%v/%v)，名额接口 HTTP %d (%v)，占用 %v",
 			one.status, two.status, one.err, two.err, usageStatus, usageErr, resultUsage["reserved"])
 	}
+	trace.active.Store(nil) // The existing same-key replay is not part of the race.
 	saved := one.body
 	if saved["submissionId"] == concurrencyKey {
 		key = concurrencyKey
