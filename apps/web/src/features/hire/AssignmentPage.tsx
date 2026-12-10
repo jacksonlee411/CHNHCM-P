@@ -72,6 +72,9 @@ function AssignmentDetail({
     ),
   );
   const data = view.data?.person === id ? view.data : undefined;
+  // Keep the save feedback during an exact-day reload, without rendering the
+  // full detail once the current query returns a denial or a different person.
+  const showJobDetail = !!data || view.key === undefined;
   const checkArrangement = !source && !params.has('action') && !params.has('adoptedRef') && !data && [403, 404].includes(view.status || 0);
   const history = person.useRead(checkArrangement || (data && !source && tab === 'job') ? id : undefined, () => employment(id));
   const limitedTerm = checkArrangement ? history.data?.terms.find(t => t.assignment === assignment &&
@@ -330,14 +333,14 @@ function AssignmentDetail({
                     to={path + '/relationships/' + serviceOwner.employmentId + '/service?assignmentId=' + assignment + '&businessAt=' + arrangement.day}
                     state={{returnSearch: route.search}}>任期 HR 服务归属</Button>}
                 </ObjectDetailSection>}
-                {data && <JobInformation
+                {showJobDetail && <JobInformation
                   enabled={!!data}
                   current={{ ...view, data }}
                   assignment={assignment}
                   day={day || data?.businessAt || ''}
                   session={session}
-                  actionSlot={actionSlot}
-                  historySlot={historySlot}
+                  actionSlot={data ? actionSlot : null}
+                  historySlot={data ? historySlot : null}
                   onModeChange={setPageMode}
                   onSave={view.refresh}
                 />}

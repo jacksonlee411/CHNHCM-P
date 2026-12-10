@@ -2053,8 +2053,14 @@ async function contractJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>
     }
   }
   await page.getByRole('combobox',{name:/合同处置/}).click();await page.getByRole('option',{name:'按离职通知终结上述合同',exact:true}).click();
+  const leaving = page.waitForResponse(response => response.request().method() === 'POST' && /\/assignments\/[^/]+\/leave$/.test(new URL(response.url()).pathname));
   await button('保存').click();
+  const left = await leaving;
+  expect(left.status()).toBe(200);
+  const leftReceipt = await left.json();
+  expect(leftReceipt.outcome).toBe('accepted');
   await expect(page.getByText('职务信息已保存。',{exact:true})).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe(leftReceipt.action);
   await button(second).first().click();
   await expect(page.getByText('2027-09-01',{exact:true}).last()).toBeVisible();
   await expect(page.getByText(/依通知终结本关系和续订合同 · admin/)).toBeVisible();
