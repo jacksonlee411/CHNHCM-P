@@ -29,6 +29,10 @@ import (
 )
 
 type Store struct {
+	HRServiceDirectory interface {
+		org.HRManagementDirectory
+		org.HRManagementChoiceDirectory
+	}
 	OfferHandoffs recruit.Handoffs
 	OfferAllowed  func(context.Context, pgx.Tx, string, string, string, string, string, bool) (bool, error)
 	Reservations  recruit.PositionReservations

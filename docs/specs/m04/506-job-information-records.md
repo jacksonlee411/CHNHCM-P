@@ -4,7 +4,13 @@
 
 ## 1 一个人、多份任职与每天的资料
 
-**HR 服务归属为目标能力。** M04 在工作关系登记基础归属。合同等关系级事项取该值，任职级事项先取这份任职当日有效的直接例外，再取关系基础归属。限期例外在最后适用日后自然结束，次日取当日关系值，缺项显示未登记。主动提前结束由经办人提交，核对象及实际涉及的转出、转入权限；需有归属的业务在该事项提交时核验。保存时复核来源修订和有效期间。历史查回分别保留原采用和当前可见字段。下文的主关系、主任职决定主要任职位置；HR 服务移交可以独立办理。[144 首次登记与移交](../m02/144-business-unit-and-hr-management-area.md#m02-br-145) · [035 当前权限与业务日期](../../architecture/035-hcm-protected-data-and-access-scope.md#scope-evaluation)
+<a id="hr-service-responsibility"></a>
+
+**工作关系与任期的 HR 服务归属。** 319 采纳 144 第 3–5 节中 M04 的条款。工作关系可直接归一个有效的HR管理范围或其子范围。任期指向某人实际的一段任职，重聘后的另一段即使沿用 0 号也要分别定位。任职按业务日优先取本任期的限期例外，其余日子取当日关系基础归属。关系在例外期间也可移交。例外自然到期次日起沿用届时的基础归属，缺项时显示“未登记”。关系合同只取基础归属。[关系和任职规则](../m02/144-business-unit-and-hr-management-area.md#m02-br-145) · [关系合同办理](512-employment-contracts.md#hr-service-contract)
+
+经办人首次指派时，须同时持有原对象登记权和目标指派权。由已有归属改派时，按实际来源、接收方及对象逐项核权，直接沿用的任期首次设例外也如此。主动提前结束例外取结束生效日的实际接收方，无接收方时只核对象和转出方。保存事务复核原修订、全期间目录和后继安排。更正指向原记录，删除误增记录须使剩余安排仍成立。已办业务保留当时采用的修订。存量缺项保留未登记，首次指派必须显式选择。[目录删除与已排使用](../m02/144-business-unit-and-hr-management-area.md#m02-br-144) · [移交和更正](../m02/144-business-unit-and-hr-management-area.md#m02-br-145)
+
+按日交接关系号、任期号（任职事项）、实际目标及上层、来源类型、关系或任期的原记录和修订、该结果适用的起止。制度和报告分别按制度业务日和报告日读取同一任期。日常办理按服务端今日归属检查当前动作、字段及历史读权。M02 提供目录身份及其有效区间，X03 判定办理权，M04 向目录维护提供已经安排的使用区间。薪酬域记录实际采用，报告域计算获权统计。[035 当前权限与业务日期](../../architecture/035-hcm-protected-data-and-access-scope.md#scope-evaluation) · [319 方案三轮评审及五项整改](https://github.com/jacksonlee411/CHNHCM-P/blob/6a37596563e28c2dbd43d5ab682af4d8bec7db1d/docs/verification/319-hr-service-transfer-plan-review.md) · [关系、兼岗、旧库及浏览器实测](../../verification/319-staffing-service.md) · [M04 实施工单](https://github.com/jacksonlee411/CHNHCM-P/issues/127)
 
 任职按 `sourceVersion` 读原版，办理明细按 `adoptedRef` 读准确修订。明确给出的来源必须完整且单值；损坏地址不进入现行办理，也不开放附属合同办理。人员日志只有 `logAction` 时可查日志列表，打开原件还须准确的 `logRevision`。
 
