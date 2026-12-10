@@ -3,11 +3,12 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 	"slices"
@@ -29,6 +30,13 @@ func (u *unit) planOptions(ctx context.Context, fields []string) (c.PlanOptions,
 			if g.Allowed && has(g.ReadFields, "name") {
 				out.ScopeDimensions = append(out.ScopeDimensions, dim)
 			}
+		}
+		ok, err := access.HRServiceCatalogAllowed(ctx, u.guard, u.enterprise.ID, access.HRServiceCatalogRead)
+		if err != nil {
+			return out, false, err
+		}
+		if ok {
+			out.ScopeDimensions = append(out.ScopeDimensions, cfg.HRServiceArea, cfg.HRServiceSubarea)
 		}
 	}
 	if !has(fields, "rates") {
@@ -67,43 +75,98 @@ func (s *Store) PlanContext(ctx context.Context, cred foundation.Credentials) (o
 	return
 }
 
-const planSelection = ` FROM compensation.plan h JOIN LATERAL (
-		 SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1
-		) p ON true JOIN compensation.plan_revision r ON (r.instance_id,r.plan_id,r.record_id,r.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision)
-		WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND ($4='' OR ($5 AND strpos(lower(h.code),lower($4))>0) OR ($6 AND strpos(lower(p.name),lower($4))>0))
-		AND ($7='' OR (CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END)=$7)`
-const planOrder = "CASE WHEN $5 THEN h.code END,h.id"
+type planListRow struct {
+	id, head, code, source, until, status string
+	record                                d.Record[d.PlanTerms]
+	fields                                []string
+}
 
-func (s *Store) planQueryArgs(u *unit, q c.RateQuery, fields []string) []any {
-	return []any{s.Instance, u.enterprise.ID, u.today, strings.TrimSpace(q.Q), has(fields, "code"), has(fields, "name"), q.Status}
+// Filtering, ordering, counts and navigation all consume the same projected columns.
+func (s *Store) visiblePlans(ctx context.Context, u *unit, q c.RateQuery) ([]planListRow, []string, error) {
+	if e := u.sourceEntry(ctx, "compplan"); e != nil {
+		return nil, nil, e
+	}
+	base, e := u.decision(ctx, "compplan.read", nil)
+	if e != nil {
+		return nil, nil, e
+	}
+	rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,coalesce(pub.id,CASE WHEN NOT p.active THEN h.head END)::text,p.record_id::text,p.revision::text,p.start_date::text,p.name,coalesce(p.until_date::text,''),
+	CASE WHEN p.start_date>$3 THEN 'FUTURE' WHEN p.active AND p.valid_period @> $3::date THEN 'ACTIVE' ELSE 'INACTIVE' END
+	FROM compensation.plan h JOIN LATERAL (SELECT p.* FROM compensation.plan_period p WHERE p.instance_id=h.instance_id AND p.plan_id=h.id
+	ORDER BY (p.start_date <= $3::date) DESC, CASE WHEN p.start_date <= $3::date THEN p.start_date END DESC, p.start_date LIMIT 1) p ON true
+	LEFT JOIN compensation.plan_version pub ON (pub.instance_id,pub.plan_id,pub.record_id,pub.revision)=(p.instance_id,p.plan_id,p.record_id,p.revision) AND pub.action<>'DELETE'
+	WHERE h.instance_id=$1 AND h.enterprise_id=$2`, s.Instance, u.enterprise.ID, u.today)
+	if e != nil {
+		return nil, nil, e
+	}
+	found, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x planListRow, err error) {
+		err = row.Scan(&x.id, &x.head, &x.code, &x.source, &x.record.ID, &x.record.Revision, &x.record.Start, &x.record.Data.Name, &x.until, &x.status)
+		return
+	})
+	if e != nil {
+		return nil, nil, e
+	}
+	fields := slices.Clone(base.ReadFields)
+	var visible []planListRow
+	query := strings.ToLower(strings.TrimSpace(q.Q))
+	for _, x := range found {
+		read, e := u.sourceRead(ctx, u.sourceFact("compplan", x.id, x.record.Start, x.source, x.record.ID, x.record.Revision), false)
+		if e != nil {
+			return nil, nil, e
+		}
+		if !read.Allowed {
+			continue
+		}
+		x.fields = read.ReadFields
+		fields = includeFields(fields, x.fields)
+		if !has(x.fields, "code") {
+			x.code = ""
+		}
+		if q.Status != "" && (!has(x.fields, "status") || x.status != q.Status) {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(x.code), query) && !(has(x.fields, "name") && strings.Contains(strings.ToLower(x.record.Data.Name), query)) {
+			continue
+		}
+		visible = append(visible, x)
+	}
+	if q.Status != "" && !has(fields, "status") {
+		return nil, nil, denied()
+	}
+	slices.SortFunc(visible, func(a, b planListRow) int {
+		if cmp := strings.Compare(a.code, b.code); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.id, b.id)
+	})
+	return visible, fields, nil
 }
 
 func (s *Store) NavigatePlan(ctx context.Context, cred foundation.Credentials, id, direction string, q c.RateQuery) (out c.PlanNavigation, err error) {
-	offsets := map[string]int{"current": 0, "previous": -1, "next": 1}
-	offset, ok := offsets[direction]
+	offset, ok := map[string]int{"current": 0, "next": 1, "previous": -1}[direction]
 	if !ok {
 		return out, d.Invalid("direction", "请选择有效的浏览方向")
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		read, e := u.requireObjectRead(ctx, planCommands)
+		found, _, e := s.visiblePlans(ctx, u, q)
 		if e != nil {
 			return e
 		}
-		if q.Status != "" && !has(read.ReadFields, "status") {
-			return denied()
-		}
-		// Resolve the anchor and its destination in one authorized, ordered snapshot.
-		const query = `WITH matches AS (
-    SELECT h.id, row_number() OVER w AS pos, lag(h.id) OVER w AS prev, lead(h.id) OVER w AS next,
-           count(*) OVER () AS total` + planSelection + ` WINDOW w AS (ORDER BY ` + planOrder + `)
-   ) SELECT dest.id::text, dest.prev::text, dest.next::text, coalesce(dest.pos,0), coalesce(dest.total,0)
-     FROM matches anchor LEFT JOIN matches dest ON dest.pos=anchor.pos+$9::int WHERE anchor.id::text=$8`
-		args := append(s.planQueryArgs(u, q, read.ReadFields), id, offset)
-		e = u.tx.QueryRow(ctx, query, args...).Scan(&out.Target, &out.Previous, &out.Next, &out.Position, &out.Count)
-		if errors.Is(e, pgx.ErrNoRows) {
+		index := slices.IndexFunc(found, func(x planListRow) bool { return x.id == id })
+		if index < 0 {
 			return foundation.Fail(409, "M09_PLAN_OUTSIDE_QUERY", "当前记录不在查询结果中")
 		}
-		return e
+		pos := index + offset
+		if pos >= 0 && pos < len(found) {
+			out.Target, out.Position, out.Count = &found[pos].id, pos+1, len(found)
+			if pos > 0 {
+				out.Previous = &found[pos-1].id
+			}
+			if pos+1 < len(found) {
+				out.Next = &found[pos+1].id
+			}
+		}
+		return nil
 	})
 	return
 }
@@ -114,7 +177,7 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 		return out, d.Invalid("page", "页码或每页条数无效")
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.planView(ctx, false)
+		found, fields, e := s.visiblePlans(ctx, u, q)
 		if e != nil {
 			return e
 		}
@@ -122,56 +185,24 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 		if e != nil {
 			return e
 		}
-		out.Today, out.Create, out.Readable = u.today, create.Allowed, v.fields
-		if q.Status != "" && !has(v.fields, "status") {
-			return denied()
-		}
-		args := s.planQueryArgs(u, q, v.fields)
-		if e = u.tx.QueryRow(ctx, "SELECT count(*)"+planSelection, args...).Scan(&out.Total); e != nil {
-			return e
-		}
-		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.head::text,h.code,compensation.plan_record(r),coalesce(p.until_date::text,'')`+planSelection+" ORDER BY "+planOrder+" LIMIT $8 OFFSET $9", append(args, q.Size, (q.Page-1)*q.Size)...)
-		if e != nil {
-			return e
-		}
-		type entry struct {
-			id, head, code, until string
-			record                d.Record[d.PlanTerms]
-		}
-		var found []entry
-		for rows.Next() {
-			var x entry
+		out.Today, out.Create, out.Readable, out.Total = u.today, create.Allowed, fields, len(found)
+		for _, x := range found[min((q.Page-1)*q.Size, len(found)):min(q.Page*q.Size, len(found))] {
 			var raw []byte
-			if e = rows.Scan(&x.id, &x.head, &x.code, &raw, &x.until); e != nil {
-				rows.Close()
-				return e
-			}
-			if e = json.Unmarshal(raw, &x.record); e != nil {
-				rows.Close()
-				return e
-			}
-			found = append(found, x)
-		}
-		rows.Close()
-		if e = rows.Err(); e != nil {
-			return e
-		}
-		for _, x := range found {
-			record, e := s.projectPlan(ctx, u, x.id, v, x.record, x.until, u.today, planList)
+			e = u.tx.QueryRow(ctx, `SELECT compensation.plan_record(r) FROM compensation.plan_revision r WHERE instance_id=$1 AND plan_id=$2 AND record_id=$3 AND revision=$4`, s.Instance, x.id, x.record.ID, x.record.Revision).Scan(&raw)
 			if e != nil {
 				return e
 			}
-			if x.record.Start > u.today && has(v.fields, "status") {
-				record.Status = "FUTURE"
+			if e = json.Unmarshal(raw, &x.record); e != nil {
+				return e
 			}
-			if x.until != "" && x.until <= u.today && has(v.fields, "status") {
-				record.Status = "INACTIVE"
+			record, e := s.projectPlan(ctx, u, x.id, planView{fields: x.fields}, x.record, x.until, u.today, planList)
+			if e != nil {
+				return e
 			}
-			p := c.Plan{ID: x.id, Version: x.head, Record: record}
-			if has(v.fields, "code") {
-				p.Code = x.code
+			if has(x.fields, "status") {
+				record.Status = x.status
 			}
-			out.Items = append(out.Items, p)
+			out.Items = append(out.Items, c.Plan{ID: x.id, Version: x.head, Code: x.code, Record: record})
 		}
 		return nil
 	})
@@ -179,8 +210,7 @@ func (s *Store) ListPlans(ctx context.Context, cred foundation.Credentials, q c.
 }
 func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, record string) (out c.PlanDetail, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.planView(ctx, false)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "compplan"); e != nil {
 			return e
 		}
 		state, e := s.loadPlan(ctx, u, id, false)
@@ -195,6 +225,14 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 			return unavailable()
 		}
 		r := state.Records[pos]
+		read, e := u.requireRecord(ctx, "compplan", id, r.Start, r.ID, r.Revision, false)
+		if e != nil {
+			return e
+		}
+		v, e := u.planViewFields(ctx, read.ReadFields)
+		if e != nil {
+			return e
+		}
 		out.ID, out.Version, out.Today, out.Readable = id, state.Version, u.today, v.fields
 		if has(v.fields, "code") {
 			out.Code = state.Code
@@ -210,7 +248,7 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 				out.Dates = append(out.Dates, c.DateNode{ID: rr.ID, Start: rr.Start, Active: has(v.fields, "status") && rr.Active})
 			}
 		}
-		h, e := u.decision(ctx, "compplan.history.read", nil)
+		h, e := u.recordFields(ctx, "compplan", id, r.Start, r.ID, r.Revision, true)
 		if e != nil {
 			return e
 		}
@@ -257,12 +295,8 @@ func (s *Store) ReadPlan(ctx context.Context, cred foundation.Credentials, id, r
 // PlanOnDate explains a caller-supplied business day without granting a maintenance context.
 func (s *Store) PlanOnDate(ctx context.Context, cred foundation.Credentials, id, day string) (out c.Plan, err error) {
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.planView(ctx, false)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "compplan"); e != nil {
 			return e
-		}
-		if !has(v.fields, "effectiveDate") {
-			return denied()
 		}
 		if !foundation.ValidDate(day) {
 			return d.Invalid("businessAt", "请提供有效的制度业务日")
@@ -272,6 +306,22 @@ func (s *Store) PlanOnDate(ctx context.Context, cred foundation.Credentials, id,
 			return e
 		}
 		pos := state.Records.ApplicableAt(day)
+		probe := pos
+		if probe < 0 {
+			probe = state.Records.MaintenanceIndex(day)
+		}
+		r := state.Records[probe]
+		read, e := u.requireRecord(ctx, "compplan", id, day, r.ID, r.Revision, false)
+		if e != nil {
+			return e
+		}
+		if !has(read.ReadFields, "effectiveDate") {
+			return denied()
+		}
+		v, e := u.planViewFields(ctx, read.ReadFields)
+		if e != nil {
+			return e
+		}
 		if pos < 0 {
 			return foundation.Fail(404, "M09_NO_APPLICABLE_VERSION", "所查业务日没有适用版本")
 		}
@@ -290,8 +340,7 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 		return nil, unavailable()
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		v, e := u.planView(ctx, true)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "compplan"); e != nil {
 			return e
 		}
 		rows, e := u.tx.Query(ctx, `SELECT h.id::text,h.action,h.recorded_at,coalesce(h.operator_name,h.operator_login,''),p.code,compensation.plan_record(a),compensation.plan_record(b),coalesce(h.until_date::text,''),coalesce(h.previous_until::text,'')
@@ -328,10 +377,18 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 			return unavailable()
 		}
 		for _, x := range found {
-			if !has(v.fields, "code") {
+			var selected d.Record[d.PlanTerms]
+			if e = json.Unmarshal(x.after, &selected); e != nil {
+				return e
+			}
+			read, e := u.requireRecord(ctx, "compplan", id, selected.Start, selected.ID, selected.Revision, true)
+			if e != nil {
+				return e
+			}
+			if !has(read.ReadFields, "code") {
 				x.change.Code = ""
 			}
-			if !has(v.fields, "operator") {
+			if !has(read.ReadFields, "operator") {
 				x.change.Operator = ""
 			}
 			project := func(raw []byte, end string) (*c.PlanRecord, error) {
@@ -340,6 +397,14 @@ func (s *Store) PlanHistory(ctx context.Context, cred foundation.Credentials, id
 				}
 				var r d.Record[d.PlanTerms]
 				if e := json.Unmarshal(raw, &r); e != nil {
+					return nil, e
+				}
+				g, e := u.requireRecord(ctx, "compplan", id, r.Start, r.ID, r.Revision, true)
+				if e != nil {
+					return nil, e
+				}
+				v, e := u.planViewFields(ctx, g.ReadFields)
+				if e != nil {
 					return nil, e
 				}
 				p, e := s.projectPlan(ctx, u, id, v, r, end, r.Start, planOriginal)
@@ -425,18 +490,23 @@ func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials,
 		return result, d.Invalid("businessAt", "请填写有效的适用日期")
 	}
 	err = s.within(ctx, cred, false, func(ctx context.Context, u *unit) error {
-		read, e := u.requireObjectRead(ctx, planCommands)
-		if e != nil {
+		if e := u.sourceEntry(ctx, "compplan"); e != nil {
 			return e
-		}
-		if !has(read.ReadFields, "scope") {
-			return denied()
 		}
 		st, e := s.loadPlan(ctx, u, id, false)
 		if e != nil {
 			return e
 		}
 		pos := st.Records.ApplicableAt(day)
+		probe := st.Records.MaintenanceIndex(day)
+		r := st.Records[probe]
+		g, e := u.requireRecord(ctx, "compplan", id, day, r.ID, r.Revision, false)
+		if e != nil {
+			return e
+		}
+		if !has(g.ReadFields, "scope") {
+			return denied()
+		}
 		if pos < 0 {
 			return nil
 		}
@@ -444,15 +514,14 @@ func (s *Store) PlanApplicable(ctx context.Context, cred foundation.Credentials,
 		if e != nil {
 			return e
 		}
-		for _, m := range p.Members {
-			g, e := u.require(ctx, sourcePermission(m.Dimension), nil)
-			if e != nil {
-				return e
-			}
-			if !has(g.ReadFields, "name") {
-				return denied()
-			}
+		view, e := s.scopeView(ctx, u, p, false)
+		if e != nil {
+			return e
 		}
+		if view.Restricted {
+			return denied()
+		}
+		result.UsesHRService = slices.ContainsFunc(p.Members, func(m cfg.Member) bool { return serviceDimension(m.Dimension) })
 		decision := s.Scopes.Evaluate(p, values)
 		result.Status, result.Applicable = decision.Status, decision.Status == "ELIGIBLE"
 		result.ScopeVersion, result.MatchedGroups, result.Missing = p.Version, decision.MatchedGroups, decision.Missing

@@ -33,6 +33,8 @@ type HRManagementSegment struct {
 // nonempty AreaID restricts the results to children of that fixed parent.
 // IDs, when supplied, restrict the results to the listed stable identities.
 type HRManagementChoiceQuery struct {
+	// Children searches active children across parents when AreaID is empty.
+	Children   bool
 	BusinessAt string
 	AreaID     string
 	IDs        []string

@@ -9,6 +9,7 @@ import (
 
 	app "chnhcm.local/chnhcm/internal/contexts/compensation/application"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -75,11 +76,25 @@ func (s *Store) AllowanceEvent(ctx context.Context, id string, version int64) (o
 }
 
 func (s *Store) allowanceParts(ctx context.Context, u *unit, id string) ([]c.AllowancePart, error) {
-	rows, e := u.tx.Query(ctx, `SELECT DISTINCT ON(from_date) compensation.allowance_decision(r) FROM compensation.allowance_revision r WHERE instance_id=$1 AND source_id=$2 ORDER BY from_date,ordinal DESC`, s.Instance, id)
+	rows, e := u.tx.Query(ctx, `SELECT DISTINCT ON(r.from_date) compensation.allowance_decision(r), coalesce(h.area_id::text,''), coalesce(h.subarea_id::text,'')
+        FROM compensation.allowance_revision r LEFT JOIN compensation.allowance_hr_service_subject h
+        ON (h.instance_id,h.allowance_revision)=(r.instance_id,r.id)
+        WHERE r.instance_id=$1 AND r.source_id=$2 ORDER BY r.from_date,r.ordinal DESC`, s.Instance, id)
 	if e != nil {
 		return nil, e
 	}
-	decisions, e := pgx.CollectRows(rows, pgx.RowTo[c.AllowanceDecision])
+	decisions, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c.AllowanceDecision, error) {
+		var v c.AllowanceDecision
+		var area, subarea string
+		err := row.Scan(&v, &area, &subarea)
+		if err == nil && area != "" {
+			if v.Subjects == nil {
+				v.Subjects = map[string]string{}
+			}
+			v.Subjects[cfg.HRServiceArea], v.Subjects[cfg.HRServiceSubarea] = area, subarea
+		}
+		return v, err
+	})
 	if e != nil {
 		return nil, e
 	}
@@ -114,7 +129,7 @@ func (s *Store) allowanceParts(ctx context.Context, u *unit, id string) ([]c.All
 		for _, period := range span.Split(cuts) {
 			part := base
 			part.Period = period
-			options, e := s.allowanceChoices(ctx, u, plan, period.From, v.Subjects)
+			options, e := s.allowanceChoices(ctx, u, plan, period.From, v.Subjects, nil)
 			if e != nil {
 				return nil, e
 			}

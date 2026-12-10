@@ -618,7 +618,10 @@ func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
 
 func testHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T, lateDepartment bool) {
 	ctx, pool := t.Context(), newStaffingMigrationPool(t)
-	prior := func(v string) bool { return !lateDepartment || v != "00115" }
+	// Build the original report ledger independently of the service pay release.
+	prior := func(v string) bool {
+		return v != "00121" && v != "00123" && v != "00124" && (!lateDepartment || v != "00115")
+	}
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return prior(v) && v < "00122" })))
 	instance, item, record, revision := f.NewID(), f.NewID(), f.NewID(), f.NewID()
 	_, err := pool.Exec(ctx, "INSERT INTO organization.hr_management_item(instance_id,id,code) VALUES ($1,$2,'REPORT-UPGRADE')", instance, item)

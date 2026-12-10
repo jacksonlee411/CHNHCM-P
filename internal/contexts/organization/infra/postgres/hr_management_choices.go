@@ -14,7 +14,7 @@ import (
 const catalogChoiceSize = 50
 
 func (s *Store) HRManagementChoices(ctx context.Context, q org.HRManagementChoiceQuery) ([]org.HRManagementChoice, bool, error) {
-	return s.catalogChoices(ctx, q, q.AreaID != "", false)
+	return s.catalogChoices(ctx, q, q.Children || q.AreaID != "", q.Children)
 }
 
 // Both the selected child and its parent must have a covering active row on
