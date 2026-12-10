@@ -38,7 +38,9 @@ M09 持有制度、个人核定及预算授予，M10 持有计薪采用、核算
 
 **业务含义一致、原名符合项目规范且项目尚无首选名时，优先沿用 PeopleSoft 原名。已有首选名时统一使用项目名称，并保留 PeopleSoft 中英文原名供检索。** 若项目尚无首选名且原名不符合 015，按 015 选定首选中文名，在同一条款保留原名并说明改名原因。官方中文未取得时标待查，保留已核英文及组件标识供检索。同一个词若指向不同对象、金额或动作，在各自对象合同写明定义、单位、保存者和办理后果。一项源功能由多个域承接时逐项映射，现有词条改名保留稳定 ID、历史别名及原引用。[015 命名规则](../governance/015-terminology-naming.md) · [17 术语表](../architecture/target/17-terminology-glossary.md)
 
-例如本机任职页的「薪资组」及英文 `Pay Group` 已登记为「工资组」的别名，目录、页面和合同统一用首选名。扣款的「按本期实扣额转」与「按应扣额转，付款方垫付差额」须分别解释当期和次期应转。菜单、按钮及提示按 012/514 对齐同一动作的后果，字段与对象的特有差异写回所属合同。产品金额、日期、状态和权限由 Go 按本项目合同判断。[工资组词条](../architecture/target/17-terminology-glossary.md#term-m10-payrollgroup) · [扣款样例](../specs/m09/prototype/320-mainland-payroll.html#deduction) · [共享动作](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-actions) · [跨对象差异](../governance/514-cross-object-standardization.md)
+2026-12-09，用户决定将 M10 的「工资组」更名为**薪资组**。本机中文 `GP_PYGRP`、`JOB_DATA` 任职薪资页及工资结果页都可定位到同一发薪分组。首选名从现行术语、合同到后续产品入口统一为「薪资组」，「工资组」保留为历史别名，`Pay Group` 保留为来源英文。稳定词条 `m10-payrollgroup`、组身份和按日归属沿用。其他术语按对象逐项判断，建议与已决定的名称在路线图分别标明。[逐批命名计划](../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)
+
+扣款的「按本期实扣额转」与「按应扣额转，付款方垫付差额」须分别解释当期和次期应转。菜单、按钮及提示按 012/514 对齐同一动作的后果，字段与对象的特有差异写回所属合同。产品金额、日期、状态和权限由 Go 按本项目合同判断。[薪资组词条](../architecture/target/17-terminology-glossary.md#term-m10-payrollgroup) · [扣款样例](../specs/m09/prototype/320-mainland-payroll.html#deduction) · [共享动作](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-actions) · [跨对象差异](../governance/514-cross-object-standardization.md)
 
 <a id="batch-specs"></a>
 
