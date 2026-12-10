@@ -56,7 +56,7 @@ func (s Service) Preview(ctx context.Context, c access.Credentials, id string, i
 		}
 		// Compare all active dated edges, not just declared fields or identity
 		// deltas: moving the first date or changing state also affects children.
-		if d.Plan(*t, work.Records).Changed {
+		if d.RequiresRelationClosure(*t, work.Records) {
 			read, e = u.PreviewSnapshot(ctx, id, []string{bu}, []string{parent}, true)
 			if e != nil {
 				return e

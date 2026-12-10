@@ -39,7 +39,7 @@ type capturedMaterial struct {
 }
 type capturedDepartment struct {
 	ID, Code, Source, SegmentSource, Relation, FirstRecord string
-	QueryDay                                               string
+	QueryDay, ManagementBU                                 string
 	IDs                                                    []string
 	Material                                               capturedMaterial `json:"_material"`
 }
@@ -111,7 +111,20 @@ func decodeQueryDepartment(ctx context.Context, enterprise string, item captured
 		return d.Timeline{}, compact.ErrCorrupt
 	}
 	t.Code = item.Code
+	if err := setCapturedDepartmentManagement(&t, item.QueryDay, item.ManagementBU); err != nil {
+		return d.Timeline{}, err
+	}
 	return t, nil
+}
+
+// A query snapshot projects only the BU at its captured day; the compact
+// record keeps its original relation member for path and history validation.
+func setCapturedDepartmentManagement(t *d.Timeline, day, bu string) error {
+	if !foundation.ValidID(bu) {
+		return compact.ErrCorrupt
+	}
+	t.Management = []d.ManagementPeriod{{Start: day, Source: d.ManagementSource{BU: bu}}}
+	return nil
 }
 
 func CaptureDepartmentQuery(ctx context.Context, tx pgx.Tx, guard access.Guard, q app.QueryRequest) (out app.QueryCapture, err error) {

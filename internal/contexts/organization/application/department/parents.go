@@ -2,6 +2,7 @@ package department
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -47,32 +48,70 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				return e
 			}
 			t = *current
-			bu, _, _, _, _ = explicitTargets(referenceCommand(q), t)
+			var declared bool
+			var anchor *d.Record
+			bu, _, declared, _, anchor = explicitTargets(referenceCommand(q), t)
+			if !declared && anchor != nil && anchor.Data.ManagementMode == d.ManagementInherited && len(t.Management) != 0 {
+				day := q.EffectiveDate
+				if q.Action == "CORRECT" {
+					day = q.NewEffectiveDate
+					if day == "" {
+						day = anchor.Date
+					}
+				}
+				if foundation.ValidDate(day) && day >= anchor.Data.ManagementFrom {
+					bu = t.ManagementAt(day).BU
+				}
+			}
 			target = t.ID
 		}
-		if !foundation.ValidID(bu) {
+		chooseParentFirst := q.Mode == "create" && bu == ""
+		managed := q.ManagementMode != "" || q.Changes["managementMode"] != nil || len(t.Management) != 0
+		for _, row := range t.Records {
+			managed = managed || row.Data.ManagementMode != ""
+		}
+		if !chooseParentFirst && !foundation.ValidID(bu) {
 			return foundation.Fail(400, "M02_INVALID_INPUT", "请先选择管理业务单元")
 		}
-		scope, e := u.Access().Decide(ctx, access.Intent{Action: "bu.reference.read", EnterpriseID: ent.ID, BUID: bu, Kind: "reference", Fields: []string{}})
-		if e != nil {
-			return e
-		}
-		if !scope.Allowed {
-			return missingReference()
+		if !chooseParentFirst {
+			scope, e := u.Access().Decide(ctx, access.Intent{Action: "bu.reference.read", EnterpriseID: ent.ID, BUID: bu, Kind: "reference", Fields: []string{}})
+			if e != nil {
+				return e
+			}
+			if !scope.Allowed {
+				return missingReference()
+			}
 		}
 		base, variable, applicable, e := prepareParent(ctx, t, q, ent.ValidFrom)
 		if e != nil {
 			return e
 		}
 		out.Applicable = applicable
+		cutover := ""
+		if managed && !chooseParentFirst {
+			cutover, e = u.ManagementCutover(ctx)
+			if e != nil {
+				return e
+			}
+			if q.Mode == "create" {
+				for i := range base.Records {
+					base.Records[i].Data.ManagementMode = d.ManagementMode(q.ManagementMode)
+					base.Records[i].Data.ManagementFrom = max(base.Records[i].Date, cutover)
+				}
+			}
+		}
 		plan, e := parentPlan(ctx, u, ent.ID, now)
 		if e != nil {
 			return e
 		}
 		allowed := true
 		windows := d.ParentWindows(base, variable)
-		if q.Mode == "create" {
-			decision, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: CreateFields}, t, fact(t, now, bu)))
+		if q.Mode == "create" && !chooseParentFirst {
+			fields := CreateFields
+			if managed {
+				fields = append(slices.Clone(fields), "parentDepartmentId")
+			}
+			decision, e := u.Access().Decide(ctx, requirements(org.DepartmentCommand{Action: "CREATE", Fields: fields}, t, fact(t, now, bu)))
 			if e != nil {
 				return e
 			}
@@ -82,7 +121,7 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			}
 		}
 		binding := queryCursor{Kind: "department-parent", Instance: plan.Instance, Enterprise: plan.Enterprise, Subject: plan.Subject, Session: plan.Session, Day: plan.Day, Source: t.Source, Query: fingerprint([]any{strings.ToLower(strings.TrimSpace(in.Q)), q, in.PageSize})}
-		request := ParentRequest{Plan: plan, Target: target, Source: t.Source, BU: bu, Selected: in.SelectedID, Search: in.Q, Base: base, Windows: windows}
+		request := ParentRequest{Plan: plan, Target: target, Source: t.Source, BU: bu, Selected: in.SelectedID, Search: in.Q, Base: base, Windows: windows, Managed: managed && !chooseParentFirst}
 		if in.Cursor != "" {
 			request.AfterCode, request.AfterID, e = binding.decode(in.Cursor)
 			if e != nil {
@@ -90,11 +129,14 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 			}
 		}
 		var choices *d.ParentChoices
+		var common d.Snapshot
 		lastCode, lastID := "", ""
 		e = u.WalkParents(ctx, request, func(frame ParentFrame) (bool, error) {
 			if frame.Common {
-				if _, e := reference(ctx, u, frame.Capture.Labels, ent.ID, bu, "bu", now); e != nil {
-					return false, e
+				if !chooseParentFirst {
+					if _, e := reference(ctx, u, frame.Capture.Labels, ent.ID, bu, "bu", now); e != nil {
+						return false, e
+					}
 				}
 				projector := newProjector(ctx, u, frame.Capture.Labels, ent, now)
 				if in.SelectedID != "" {
@@ -116,18 +158,19 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				if !applicable || !allowed {
 					return false, nil
 				}
+				if chooseParentFirst {
+					return true, nil
+				}
+				if managed {
+					common = frame.Capture.Facts
+					return true, nil
+				}
 				var e error
 				choices, e = d.NewCapturedParentChoices(ctx, frame.Capture.Facts, base, variable)
 				if e != nil {
 					return false, safeQualification(ctx, u, frame.Capture.Labels, ent.ID, t.ID, now, e)
 				}
 				return true, nil
-			}
-			if choices == nil {
-				return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "选项暂时无法加载")
-			}
-			if e := choices.AddCaptured(frame.Capture.Facts); e != nil {
-				return false, e
 			}
 			projector := newProjector(ctx, u, frame.Capture.Labels, ent, now)
 			ref := projector.ref(frame.ID, "department")
@@ -138,7 +181,34 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 				return true, nil
 			}
 			done := foundation.BeginStage(ctx, "references.qualify")
-			eligible, e := choices.Eligible(ctx, frame.ID)
+			var eligible bool
+			var e error
+			if chooseParentFirst {
+				eligible, e = canInheritFromCandidate(ctx, u, t, now, q.EffectiveDate, frame)
+			} else if managed {
+				candidate := base
+				candidate.Records = d.Kernel.CloneRecords(base.Records)
+				for i := range candidate.Records {
+					r := &candidate.Records[i]
+					if variable[r.ID] {
+						r.Data.Parent = frame.ID
+						if r.Data.ManagementMode != "" {
+							r.Data.ManagementFrom = max(r.Date, cutover)
+						}
+					}
+				}
+				eligible, e = managedReferenceEligible(ctx, combinedReferenceFacts(common, frame.Capture.Facts), candidate)
+			} else {
+				if choices == nil {
+					done()
+					return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "选项暂时无法加载")
+				}
+				if e := choices.AddCaptured(frame.Capture.Facts); e != nil {
+					done()
+					return false, e
+				}
+				eligible, e = choices.Eligible(ctx, frame.ID)
+			}
 			done()
 			if e != nil {
 				return false, e

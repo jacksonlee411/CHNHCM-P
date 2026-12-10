@@ -21,9 +21,21 @@ type Data struct {
 	ShortName  *string
 	BU, Parent string
 	Member     MemberRef
+	// Loaded with the immutable policy for this revision. Historic compact rows retain their original encoding.
+	ManagementMode ManagementMode `json:"-"`
+	ManagementFrom string         `json:"-"`
 }
 type Patch map[string]*string
 type Policy struct{ historicalName bool }
+
+// Choosing a BU on a converted record is an explicit designation. Legacy
+// records continue to interpret the field as the originally recorded BU.
+func (v *Data) specifyBU(id string) {
+	v.BU = id
+	if v.ManagementMode != "" {
+		v.ManagementMode = ManagementDesignated
+	}
+}
 
 var Kernel = dated.Kernel[Data, Patch]{Policy: Policy{}}
 
@@ -113,7 +125,14 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 			if v == nil {
 				return d, Fault("M02_INVALID_INPUT", "changes.managementBuId", "管理业务单元不能为空")
 			}
-			d.BU = s
+			d.specifyBU(s)
+		case "managementMode":
+			switch ManagementMode(s) {
+			case ManagementInherited, ManagementDesignated:
+				d.ManagementMode = ManagementMode(s)
+			default:
+				return d, Fault("M02_INVALID_INPUT", "changes.managementBuId", "请选择管理业务单元的归属方式")
+			}
 		case "parentDepartmentId":
 			d.Parent = s
 		default:
@@ -127,7 +146,7 @@ func (p Policy) Apply(d Data, patch *Patch) (Data, error) {
 	return p.normalize(p.Clone(d), suppliedName, suppliedShort)
 }
 func (Policy) EqualData(a, b Data) bool {
-	return a.Name == b.Name && reflect.DeepEqual(a.ShortName, b.ShortName) && a.BU == b.BU && a.Parent == b.Parent
+	return a.Name == b.Name && reflect.DeepEqual(a.ShortName, b.ShortName) && a.BU == b.BU && a.Parent == b.Parent && a.ManagementMode == b.ManagementMode
 }
 func (Policy) EqualRevision(a, b Data) bool {
 	return a.Member.DepartmentID == b.Member.DepartmentID && a.Member.Source == b.Member.Source && a.Member.MemberID == b.Member.MemberID && a.Member.BU == b.Member.BU
@@ -144,6 +163,7 @@ type Edge struct {
 	Ref                    MemberRef
 }
 type Timeline struct {
+	Management                          []ManagementPeriod `json:"-"`
 	ID, Code, Enterprise, First, Source string
 	SourceNo                            int64
 	RecordedAt                          string
