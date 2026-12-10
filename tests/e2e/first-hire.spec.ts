@@ -2130,11 +2130,13 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
   let release!: () => void;
   const held = new Promise<void>(done => { release = done; });
   await page.route(contractList, async route => {
+    if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
     await held;
     await route.fulfill({ response });
-  }, { times: 1 });
+  });
   const back = page.getByRole('link', { name: '返回本人', exact: true });
+  const selectedContract = page.getByRole('button', { name: number, exact: true }).first();
   try {
     const reading = page.waitForRequest(req => req.method() === 'GET' && contractList(new URL(req.url())));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -2142,10 +2144,12 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
     await back.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expect(back).toBeFocused();
+    await expect(selectedContract).toHaveCount(0);
   } finally {
     release();
+    await page.unroute(contractList);
   }
-  await expect(page.getByRole('button', { name: number, exact: true }).first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(selectedContract).toHaveAttribute('aria-pressed', 'true');
   await expect(back).toBeFocused();
   await returnToPerson();
 }
