@@ -69,6 +69,7 @@ type AssignmentView struct {
 	CanInsertRecord     bool           `json:"canInsertRecord"`
 	FutureTerm          bool           `json:"futureTerm,omitempty"`
 	CanReadContracts    bool           `json:"canReadContracts"`
+	CanReadHRService    bool           `json:"canReadHrService,omitempty"`
 	CanRecordDuty       bool           `json:"canRecordDuty"`
 	CanVerifyDuty       bool           `json:"canVerifyDuty"`
 	CanHandover         bool           `json:"canHandover"`

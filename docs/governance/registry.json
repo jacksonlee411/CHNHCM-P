@@ -3040,10 +3040,18 @@
         "m02-br-144": {
           "范围身份、子范围固定上层、全期间可用与引用守卫": "CHNHCM-038#catalog-identity"
         },
+        "m02-br-145": {
+          "工作关系基础归属、具体任期限期例外、首次登记与移交": "CHNHCM-506#hr-service-responsibility"
+        },
+        "hr-relationship-contract-access": {
+          "从本人和工作关系定位首份或既有合同": "CHNHCM-512#hr-service-contract"
+        },
         "m02-br-146": {
+          "人事日常办理与按日交接的 M04 源事实": "CHNHCM-506#hr-service-responsibility",
           "任职按报告日服务归属、办理日权限和去重人数统计": "CHNHCM-039#report-population"
         },
         "m02-ac-144": {
+          "同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记": "CHNHCM-506#hr-service-responsibility",
           "删除误停、保留原修订及保护未来指派": "CHNHCM-038#catalog-maintenance",
           "主兼岗、移交前历史、汇总和下载撤权": "CHNHCM-039#report-access"
         }
@@ -10891,6 +10899,56 @@
         "purpose": "acceptance",
         "conclusion": "教育和凭证首败修复后原仓 34 项浏览器通过，公共基线另过 17 个实库根及 12 项 Chromium，九栏容量另验。",
         "evidence_access": "mixed"
+      },
+      {
+        "path": "docs/verification/319-staffing-service.md",
+        "related_documents": [
+          "CHNHCM-319",
+          "CHNHCM-144",
+          "CHNHCM-506",
+          "CHNHCM-512"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-09",
+        "base_commit": "486df00a11035cf8be0af69796d0093ceb53ebec",
+        "working_tree": "dirty",
+        "change_description": "工作关系和实际任期登记服务归属，按关系签订及复读首份合同，采用 00118。",
+        "environment": "ThinkPad P53，PostgreSQL 18.6，Chromium 1440×900 和原生 200%。F 联验使用实际授撤权、独立会话及 M04 实库。",
+        "scope": "首次指派、移交、更正、提前结束、删除、按日读、实体关系合同、两次旧库升级与同组合成人员。",
+        "purpose": "acceptance",
+        "conclusion": "M04 定向及 F 实际授撤权联验通过。A 的真实目录双向并发、跨域同号和实施后独评待办。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "同部门独立关系，实际兼岗按日服务，结束、删除和不可越权。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "真实 X03 授撤与独立更正，双会话同版仅一笔成功。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "00110 和 00114 非空副本，两次升级，合同回执按原号重送。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "从人员菜单选择工作关系并签约，普通视口及原生 200%。",
+            "result": "passed",
+            "evidence": "docs/verification/319-staffing-service.md"
+          },
+          {
+            "check": "真实 M02 目录双向保护、X06／薪酬同号、固定原址及实施后独评。",
+            "result": "not_run",
+            "evidence": "docs/verification/319-staffing-service.md"
+          }
+        ],
+        "limitations": [
+          "本轮目录输入为合成数据。实际 M02、X06 和薪酬采用由相应分支接入后复验，原验收环境保留。"
+        ]
       },
       {
         "path": "docs/verification/400-first-hire-integration.md",

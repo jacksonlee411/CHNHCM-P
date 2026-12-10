@@ -5,7 +5,9 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectForm,
   EffectiveDates,
+  ObjectDetailField,
   ObjectDetailIdentity,
+  ObjectDetailSection,
   ObjectDetailSheet,
   ObjectTabPanel,
   RecordBackButton,
@@ -15,6 +17,7 @@ import {
 import * as person from '../personnel/api';
 import { usePageTitle, rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import { employment } from './HirePage';
+import { contractRelationships } from './HRServicePages';
 import PersonIcon from '@mui/icons-material/Person';
 import { logPositions } from '../personnel/historyVisits';
 import { PersonChangeLog } from '../personnel/ChangeLog';
@@ -23,7 +26,7 @@ import { payAccess } from '../compensation/basePay';
 import { AssignmentSettlementTasks } from '../payroll/AssignmentSettlementTasks';
 import { BasePayPanel } from '../compensation/BasePayPanel';
 import { JobInformation, type JobPageMode } from './JobInformation';
-import { employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
+import { currentJobReturn, employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
 
 export function AssignmentPage({ session }: { session: Models['Principal'] }) {
   const { id = '', assignment = '' } = useParams(),
@@ -69,12 +72,49 @@ function AssignmentDetail({
     ),
   );
   const data = view.data?.person === id ? view.data : undefined;
+  // Keep the save feedback during an exact-day reload, without rendering the
+  // full detail once the current query returns a denial or a different person.
+  const showJobDetail = !!data || view.key === undefined;
+  const historyRequested = !!source || params.has('adoptedRef');
+  const missingHistory = !showJobDetail && historyRequested;
+  const returningToAvailableAssignment = route.state?.returningToAvailableAssignment === true;
+  function returnFromMissingHistory() {
+    const target = currentJobReturn(params, id, assignment);
+    const options = { state: { ...route.state, focusJobOriginal: true, returningToAvailableAssignment: true } };
+    view.invalidate();
+    if (target.path) navigate(target.path + '?' + target.params, options);
+    else setParams(target.params, options);
+  }
+  const returnFromHistory = missingHistory
+    ? <Button onClick={returnFromMissingHistory}>返回当前职务信息</Button>
+    : undefined;
+  const checkArrangement = !historyRequested && (!params.has('action') || returningToAvailableAssignment) &&
+    !data && [403, 404].includes(view.status || 0);
+  const history = person.useRead(checkArrangement || (data && !source && tab === 'job') ? id : undefined, () => employment(id));
+  const supportedTerm = checkArrangement ? history.data?.terms.find(t => t.assignment === assignment && t.currentArrangement) : undefined;
+  const supportedDay = supportedTerm?.currentArrangement?.day;
+  const adjustReturnedDay = returningToAvailableAssignment && !!supportedDay &&
+    (params.has('action') || (!!day && day !== supportedDay));
+  useEffect(() => {
+    if (!adjustReturnedDay || !supportedDay) return;
+    // This navigation was explicitly requested, and the server confirmed the
+    // same term is visible today. Do not substitute today's facts on a history URL.
+    const next = new URLSearchParams(params);
+    next.delete('action');
+    next.set('assignmentDay', supportedDay);
+    setParams(next, { replace: true, state: { ...route.state, returningToAvailableAssignment: false } });
+  }, [adjustReturnedDay, supportedDay, params, route.state, setParams]);
+  const limitedTerm = !adjustReturnedDay && (!day || day === supportedDay) ? supportedTerm : undefined;
+  const arrangement = limitedTerm?.currentArrangement;
+  const relationships = person.useRead(arrangement && tab === 'job' ? id : undefined, () => contractRelationships(id));
+  const serviceOwner = relationships.data?.find(r => r.serviceTerms?.some(t => t.assignmentId === assignment));
+  const visible = !!data || !!arrangement;
   const payAccessDay = day || undefined;
-  const payRight = person.useRead(data && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
+  const payRight = person.useRead(visible && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
   const access = person.useRead(data && !source ? JSON.stringify([id, assignment]) : undefined, () => person.changeAccess(session, id, assignment));
-  const history = person.useRead(data && !source && tab === 'job' ? id : undefined, () => employment(id));
-  useDetailOpener(!!data && (tab !== 'job' || !!history.data) && pageMode === 'browse');
+  const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
+  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse');
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
@@ -145,6 +185,11 @@ function AssignmentDetail({
   logQuery.set('tab', 'history');
   useEffect(() => {
     if (!log) return;
+    if (checkArrangement && !history.data && !history.error) return;
+    if (arrangement) {
+      navigate(route.pathname + '?' + jobQuery, {replace: true, state: {focusPersonTab: 'job'}});
+      return;
+    }
     if ([403,404].includes(view.status || 0) || (view.data && !data)) {
       navigate(person.path + '?' + person.directoryParams(params, assignment), { replace: true });
       return;
@@ -155,13 +200,13 @@ function AssignmentDetail({
     const fallback=previous==='pay' && hasPay ? 'pay' : previous==='profile' && profile.data ? 'profile' : 'job';
     const target=fallback==='profile' ? path+'?'+personQuery : route.pathname+'?'+(fallback==='pay'?payQuery:jobQuery);
     navigate(target,{replace:true,state:{focusPersonTab:fallback}});
-  }, [log, access.data, hasHistory, data, view.status, view.data, hasPay, payRight.data, payRight.error, profile.data, profile.error, route.key]);
+  }, [log, checkArrangement, arrangement, history.data, history.error, access.data, hasHistory, data, view.status, view.data, hasPay, payRight.data, payRight.error, profile.data, profile.error, route.key]);
   useEffect(() => {
-    if (!tabs && data && route.state?.focusPersonTab===tab) {
+    if (!tabs && visible && route.state?.focusPersonTab===tab) {
       const heading=document.querySelector<HTMLElement>('.object-page h1');
       if(heading){heading.tabIndex=-1;heading.focus()}
     }
-  },[tabs,data,tab,route.key,route.state]);
+  },[tabs,visible,tab,route.key,route.state]);
   const waitingForTabs = showRelatedTabs && data?.primaryJob && !profile.data && !profile.error;
   // A concurrent date adjustment may remove the node that opened a draft.
   // Keep its authorized conflict comparison visible until the user closes it.
@@ -185,11 +230,11 @@ function AssignmentDetail({
                       : '返回本人'
               }
             />
-            {data?.name} {data?.number}
+            {data?.name ?? arrangement?.name} {data?.number ?? arrangement?.number}
           </>
         }
         navigation={
-          data &&
+          visible &&
           nav && (
             <RecordPager
               previous={!!nav.previous}
@@ -207,7 +252,7 @@ function AssignmentDetail({
                 新增兼岗
               </Button>
             )}
-            {browsing && !explicitUnavailable && !!history.data?.actions.length && (
+            {browsing && data && !explicitUnavailable && !!history.data?.actions.length && (
               <Button id="assignment-history" onClick={rememberDetailOpener} state={{detailParent:'assignment-history'}} component={Link} to={path + '/employment?' + legacy}>
                 本人办理历史
               </Button>
@@ -217,17 +262,20 @@ function AssignmentDetail({
       />
       <div ref={setHistorySlot} style={{ display: 'contents' }} />
       <Box className="page-scroll" data-page-scroll role="region" aria-label="任职详情" tabIndex={0}>
-        {view.error && (
-          <Alert severity="error" action={<Button onClick={view.refresh}>重试</Button>}>
-            {view.error}
+        {view.error && !arrangement && (!checkArrangement || history.data || history.error) && (
+          <Alert severity="error" action={<Stack direction="row" gap={1}>
+            {returnFromHistory}
+            <Button onClick={history.error && checkArrangement ? history.refresh : view.refresh}>重试</Button>
+          </Stack>}>
+            {(checkArrangement && history.error) || view.error}
           </Alert>
         )}
-        {view.data && !data && <Alert severity="error">所选任职不可用</Alert>}
+        {view.data && !data && <Alert severity="error" action={returnFromHistory}>所选任职不可用</Alert>}
         {explicitUnavailable && <Alert severity="info">所选生效节点不可用</Alert>}
-        <div hidden={!data || explicitUnavailable}>
+        <div hidden={!visible || explicitUnavailable}>
           <ObjectDetailSheet
             identity={
-              data && (
+              data ? (
                 <ObjectDetailIdentity
                   icon={<PersonIcon />}
                   title={data.name}
@@ -243,6 +291,9 @@ function AssignmentDetail({
                     .filter(Boolean)
                     .join(' · ')}
                 />
+              ) : arrangement && limitedTerm && (
+                <ObjectDetailIdentity icon={<PersonIcon />} title={arrangement.name}
+                  summary={[arrangement.number, limitedTerm.recordNumber + ' 号' + (limitedTerm.recordNumber === 0 ? '主岗' : '兼岗')].join(' · ')} />
               )
             }
             tabs={
@@ -279,7 +330,7 @@ function AssignmentDetail({
               )
             }
           >
-            {browsing && !!otherTerms?.length && (
+            {browsing && data && !!otherTerms?.length && (
               <Stack direction="row" alignItems="center" flexWrap="wrap">
                 <Typography>其他任职</Typography>
                 {otherTerms.map((term) => {
@@ -305,17 +356,24 @@ function AssignmentDetail({
               aria-labelledby={tabs ? 'person-job-tab' : undefined}
             >
               {tab === 'job' && <ObjectForm>
-                <JobInformation
+                {arrangement && <ObjectDetailSection title="任职安排">
+                  <ObjectDetailField label="部门">{arrangement.department}</ObjectDetailField>
+                  <ObjectDetailField label="职务">{arrangement.job}</ObjectDetailField>
+                  {serviceOwner && <Button id="assignment-hr-service" onClick={rememberDetailOpener} component={Link}
+                    to={path + '/relationships/' + serviceOwner.employmentId + '/service?assignmentId=' + assignment + '&businessAt=' + arrangement.day}
+                    state={{returnSearch:route.search,detailParent:'assignment-hr-service'}}>任期 HR 服务归属</Button>}
+                </ObjectDetailSection>}
+                {showJobDetail && <JobInformation
                   enabled={!!data}
                   current={{ ...view, data }}
                   assignment={assignment}
                   day={day || data?.businessAt || ''}
                   session={session}
-                  actionSlot={actionSlot}
-                  historySlot={historySlot}
+                  actionSlot={data ? actionSlot : null}
+                  historySlot={data ? historySlot : null}
                   onModeChange={setPageMode}
                   onSave={view.refresh}
-                />
+                />}
                 {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} />}
               </ObjectForm>}
             </Box>

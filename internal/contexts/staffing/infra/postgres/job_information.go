@@ -151,7 +151,15 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 		if len(recognized) != 1 {
 			return unknownAssignment()
 		}
-		out.CanReadContracts, e = u.employmentAllowed(ctx, "contract.read", a.Person, a.Employer, a.Department, false)
+		out.CanReadContracts, e = u.contractAllowed(ctx, a, "contract.read", day)
+		if e != nil {
+			return e
+		}
+		scopes, e := u.serviceSchedules(ctx, a.Employment, id, false)
+		if e != nil {
+			return e
+		}
+		out.CanReadHRService, e = u.serviceAllowed(ctx, scopes, "read")
 		if e != nil {
 			return e
 		}
