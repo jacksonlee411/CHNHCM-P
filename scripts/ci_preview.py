@@ -6,7 +6,7 @@ import re
 import signal
 
 from ci_candidate import selection_inputs, working_candidate
-from ci_shards import FULL_BROWSER, FULL_INTEGRATION
+from ci_shards import COMPAT_INTEGRATION, FULL_BROWSER
 from ci_impact import full, select
 from ci_policy import POLICY, ROOT, git, run, validate_mapping
 
@@ -96,7 +96,7 @@ def shadow_plan(base, paths, regular, current, policy, tree, repo):
     if result['browser_shards'] == FULL_BROWSER and not result['browser_files']:
         return full(result['reason']), admitted
     if migration:
-        result.update(integration_filter='^Test', integration_shards=FULL_INTEGRATION)
+        result.update(integration_filter='^Test', integration_shards=COMPAT_INTEGRATION)
     return result, admitted
 
 
