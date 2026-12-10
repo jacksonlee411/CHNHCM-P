@@ -20,6 +20,36 @@ func restoreGrantPredecessor(f *fixture) {
 	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('access.bound_permission')") == 0 {
 		return
 	}
+	if f.scalar("SELECT count(*) FROM pg_namespace WHERE nspname='analytics'") != 0 {
+		if f.scalar(`SELECT (SELECT count(*) FROM analytics.hr_report)
+			+ (SELECT count(*) FROM analytics.hr_report_member)
+			+ (SELECT count(*) FROM analytics.hr_report_scope)
+			+ (SELECT count(*) FROM analytics.hr_report_receipt)
+			+ (SELECT count(*) FROM analytics.hr_report_export)
+			+ (SELECT count(*) FROM analytics.hr_report_request_outcome)`) != 0 {
+			f.t.Fatal("predecessor fixture would remove report originals")
+		}
+		f.exec(`DROP TABLE analytics.hr_report_request_outcome, analytics.hr_report_member,
+			analytics.hr_report_scope, analytics.hr_report_receipt, analytics.hr_report_export, analytics.hr_report;
+			DROP FUNCTION analytics.protect_report_original();
+			DROP SCHEMA analytics;`)
+	}
+	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('staffing.hr_service_head')") != 0 {
+		if f.scalar(`SELECT (SELECT count(*) FROM staffing.hr_service_head)
+			+ (SELECT count(*) FROM staffing.hr_service_member)
+			+ (SELECT count(*) FROM staffing.hr_service_revision)
+			+ (SELECT count(*) FROM staffing.hr_service_catalog_adoption)
+			+ (SELECT count(*) FROM staffing.hr_service_not_applied)
+			+ (SELECT count(*) FROM staffing.contract_hr_service)`) != 0 {
+			f.t.Fatal("predecessor fixture would remove staffing service facts")
+		}
+		f.exec(`DROP TRIGGER initialize_hr_service_head ON staffing.employment;
+			DROP TRIGGER initialize_hr_service_head ON staffing.assignment;
+			DROP FUNCTION staffing.initialize_hr_service_head();
+			DROP TABLE staffing.contract_hr_service, staffing.hr_service_catalog_adoption,
+				staffing.hr_service_member, staffing.hr_service_head, staffing.hr_service_not_applied, staffing.hr_service_revision;
+			ALTER TABLE staffing.assignment DROP CONSTRAINT assignment_instance_id_employment_id_id_key;`)
+	}
 	// Restore the original 00057 tables in this test-owned database, removing
 	// later foreign keys before the prior grants are loaded.
 	f.exec(`DROP FUNCTION organization.department_management_bu_at(uuid,uuid,date,uuid);
@@ -505,6 +535,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_award_offer_source", `ALTER TABLE compensation.award_accepted_offer_source RENAME TO hidden_offer_source`, `ALTER TABLE compensation.hidden_offer_source RENAME TO award_accepted_offer_source`},
 		{"mutable_award_offer_confirmation", `ALTER TABLE compensation.award_offer_confirmation DISABLE TRIGGER immutable_offer_confirmation`, `ALTER TABLE compensation.award_offer_confirmation ENABLE TRIGGER immutable_offer_confirmation`},
 		{"missing_accepted_revision", `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN accepted_revision TO hidden_revision`, `ALTER TABLE compensation.award_accepted_offer_source RENAME COLUMN hidden_revision TO accepted_revision`},
+		{"report_scope_without_delete_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE ON analytics.hr_report_scope FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_scope;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_scope FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
+		{"report_outcome_without_delete_seal", `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`, `DROP TRIGGER immutable_original ON analytics.hr_report_request_outcome;
+CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report_request_outcome FOR EACH ROW EXECUTE FUNCTION analytics.protect_report_original()`},
 		{"award_offer_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=113`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(113,true)`},
 		{"missing_hr_service_ledger", `DELETE FROM public.goose_db_version WHERE version_id=118`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(118,true)`},
 		{"mutable_contract_service_original", `ALTER TABLE staffing.contract_hr_service DISABLE TRIGGER immutable_fact`, `ALTER TABLE staffing.contract_hr_service ENABLE TRIGGER immutable_fact`},
