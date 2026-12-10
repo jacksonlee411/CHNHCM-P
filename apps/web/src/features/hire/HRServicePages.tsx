@@ -70,6 +70,8 @@ export function RelationshipLinks({ person, items }: { person: string; items: Mo
             {item.serviceTerms?.map((term) => (
               <Button
                 key={term.assignmentId}
+                id={'term-service-' + term.assignmentId}
+                onClick={rememberDetailOpener}
                 component={Link}
                 to={to + '/service?assignmentId=' + term.assignmentId}
                 state={{ returnSearch: route.search, fromPerson: true, detailParent: 'term-service-' + term.assignmentId }}

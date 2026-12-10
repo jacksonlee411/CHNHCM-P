@@ -113,7 +113,8 @@ function AssignmentDetail({
   const payRight = person.useRead(visible && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
   const access = person.useRead(data && !source ? JSON.stringify([id, assignment]) : undefined, () => person.changeAccess(session, id, assignment));
-  useDetailOpener(visible && (tab !== 'job' || !!history.data) && pageMode === 'browse');
+  const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
+  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse');
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
