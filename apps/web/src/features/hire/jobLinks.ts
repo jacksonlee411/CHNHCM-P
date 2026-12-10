@@ -29,6 +29,17 @@ function pick(params: URLSearchParams, names: string[]) {
 }
 export const registerListParams = (params: URLSearchParams) => pick(params, registerKeys);
 
+export function currentJobReturn(params: URLSearchParams, person: string | undefined, assignment: string, clearAction = false) {
+  const entry = params.get('sourceEntry');
+  const next = new URLSearchParams(params);
+  for (const key of ['sourceVersion', 'adoptedRef', 'sourceEntry', 'returnDay', 'returnJobAction']) next.delete(key);
+  if (params.has('returnDay')) next.set('assignmentDay', params.get('returnDay')!);
+  if (params.has('returnJobAction')) next.set('action', params.get('returnJobAction')!);
+  if (clearAction) next.delete('action');
+  const alternate = entry && entry !== assignment && person ? '/personnel/employees/' + person + '/assignments/' + entry : '';
+  return { params: next, path: assignmentDetail.test(alternate) ? alternate : undefined };
+}
+
 export function profileReturn(target: string | null | undefined, person: string) {
   if(!target || !new RegExp('^'+id+'$','i').test(person))return undefined;
   const path='/personnel/employees/'+person;

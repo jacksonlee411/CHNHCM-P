@@ -26,7 +26,7 @@ import { payAccess } from '../compensation/basePay';
 import { AssignmentSettlementTasks } from '../payroll/AssignmentSettlementTasks';
 import { BasePayPanel } from '../compensation/BasePayPanel';
 import { JobInformation, type JobPageMode } from './JobInformation';
-import { employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
+import { currentJobReturn, employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
 
 export function AssignmentPage({ session }: { session: Models['Principal'] }) {
   const { id = '', assignment = '' } = useParams(),
@@ -75,6 +75,17 @@ function AssignmentDetail({
   // Keep the save feedback during an exact-day reload, without rendering the
   // full detail once the current query returns a denial or a different person.
   const showJobDetail = !!data || view.key === undefined;
+  const missingHistory = !showJobDetail && (source || params.has('adoptedRef'));
+  function returnFromMissingHistory() {
+    const target = currentJobReturn(params, id, assignment);
+    const options = { state: { ...route.state, focusJobOriginal: true } };
+    view.invalidate();
+    if (target.path) navigate(target.path + '?' + target.params, options);
+    else setParams(target.params, options);
+  }
+  const returnFromHistory = missingHistory
+    ? <Button onClick={returnFromMissingHistory}>返回当前职务信息</Button>
+    : undefined;
   const checkArrangement = !source && !params.has('action') && !params.has('adoptedRef') && !data && [403, 404].includes(view.status || 0);
   const history = person.useRead(checkArrangement || (data && !source && tab === 'job') ? id : undefined, () => employment(id));
   const limitedTerm = checkArrangement ? history.data?.terms.find(t => t.assignment === assignment &&
@@ -236,11 +247,14 @@ function AssignmentDetail({
       <div ref={setHistorySlot} style={{ display: 'contents' }} />
       <Box className="page-scroll" data-page-scroll role="region" aria-label="任职详情" tabIndex={0}>
         {view.error && !arrangement && (!checkArrangement || history.data || history.error) && (
-          <Alert severity="error" action={<Button onClick={history.error && checkArrangement ? history.refresh : view.refresh}>重试</Button>}>
+          <Alert severity="error" action={<Stack direction="row" gap={1}>
+            {returnFromHistory}
+            <Button onClick={history.error && checkArrangement ? history.refresh : view.refresh}>重试</Button>
+          </Stack>}>
             {(checkArrangement && history.error) || view.error}
           </Alert>
         )}
-        {view.data && !data && <Alert severity="error">所选任职不可用</Alert>}
+        {view.data && !data && <Alert severity="error" action={returnFromHistory}>所选任职不可用</Alert>}
         {explicitUnavailable && <Alert severity="info">所选生效节点不可用</Alert>}
         <div hidden={!visible || explicitUnavailable}>
           <ObjectDetailSheet

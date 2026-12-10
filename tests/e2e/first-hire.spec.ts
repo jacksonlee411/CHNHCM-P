@@ -1037,7 +1037,9 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
       expect((await response).status()).toBe(status);
       await expect(screen.getByText('获权关系转正通知',{exact:true})).toHaveCount(0);
       if (status === 200) await expect(screen.getByText('该办理或来源当前不可用。')).toBeVisible();
-      await screen.getByRole('button',{name:'返回当前职务信息'}).click();
+      const back = screen.getByRole('button',{name:'返回当前职务信息'});
+      await expect(back).toBeVisible();
+      await back.click();
       await expect(screen.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
       await expect(screen.getByText('获权关系转正通知',{exact:true})).toBeVisible();
     }
@@ -1054,7 +1056,9 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
     await screen.reload();
     expect((await denied).status()).toBe(403);
     await expect(screen.getByText('获权关系转正通知',{exact:true})).toHaveCount(0);
-    await screen.getByRole('button',{name:'返回当前职务信息'}).click();
+    const back = screen.getByRole('button',{name:'返回当前职务信息'});
+    await expect(back).toBeVisible();
+    await back.click();
     await expect(screen.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
     await expect(screen).toHaveURL(url => !url.searchParams.has('action') && !url.searchParams.has('sourceVersion'));
     await expect(screen.getByRole('button',{name:'新增记录',exact:true})).toBeFocused();

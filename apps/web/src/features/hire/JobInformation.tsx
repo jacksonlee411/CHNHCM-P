@@ -11,7 +11,7 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { RelationshipContracts } from './RelationshipContracts';
-import { adoptedOfferURL } from './jobLinks';
+import { currentJobReturn, adoptedOfferURL } from './jobLinks';
 import { AppointmentOriginal } from './AppointmentOriginal';
 import { DutyOriginal, DutyUsage, lastDutyDay, originalDutySource } from './ActualDutyFields';
 import {ExchangeOriginal} from './ExchangeFields';
@@ -474,19 +474,13 @@ export function JobInformation({
     });
   }
   function returnCurrent() {
-    const entry = params.get('sourceEntry');
     state.invalidate();
     original.invalidate();
     if (!current) onSave();
-    const next = new URLSearchParams(params);
-    for (const key of ['sourceVersion', 'adoptedRef', 'sourceEntry','returnDay','returnJobAction']) next.delete(key);
-    if (params.has('returnDay')) next.set('assignmentDay',params.get('returnDay')!);
-    if (params.has('returnJobAction')) next.set('action',params.get('returnJobAction')!);
-    if (!selectedAction && unavailable && !source) next.delete('action');
-    const options = {state:{...route.state, focusJobOriginal:true}};
-    if (entry && personId && entry !== assignment && /^[a-f\d-]{36}$/i.test(entry)) {
-      navigate('/personnel/employees/' + personId + '/assignments/' + entry + '?' + next, options);
-    } else setParams(next, options);
+    const target = currentJobReturn(params, personId, assignment, !selectedAction && unavailable && !source);
+    const options = { state: { ...route.state, focusJobOriginal: true } };
+    if (target.path) navigate(target.path + '?' + target.params, options);
+    else setParams(target.params, options);
   }
   const at = facts?.actions.filter(a => a.businessDate === facts.businessAt) ?? [];
   const historyNotice = <HistoryNotice onReturn={returnCurrent} label="返回当前职务信息" />;
