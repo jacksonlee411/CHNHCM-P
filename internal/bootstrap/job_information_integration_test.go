@@ -31,9 +31,13 @@ func setupDatedAssignment(t *testing.T, entry, name string) assignmentFixture {
 
 func setupAssignmentWithHireRule(t *testing.T, name string, rule bootstrap.FirstHireRuleInput) assignmentFixture {
 	t.Helper()
+	return prepareAssignment(t, name, rule, legalSetup206(t))
+}
+
+func prepareAssignment(t *testing.T, name string, rule bootstrap.FirstHireRuleInput, h *legal206) assignmentFixture {
+	t.Helper()
 	type M = map[string]any
 	entry := rule.From
-	h := legalSetup206(t)
 	b := h.b
 	init := bootstrap.InitInput{Instance: h.f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: h.f.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &rule}
 	must(t, bootstrap.Initialize(h.f.ctx, h.f.admin, init))
