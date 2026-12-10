@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strings"
@@ -70,6 +71,10 @@ func freshWithEnterpriseStart(t *testing.T, start string) *fixture {
 }
 
 func freshWithSchema(t *testing.T, start string, capturePredecessor bool) *fixture {
+	return freshWithProbe(t, start, capturePredecessor, nil)
+}
+
+func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *offerWireProbe) *fixture {
 	t.Helper()
 	ctx := context.Background()
 	// No privileged reaper sidecar: each fixture owns its container and explicitly terminates it.
@@ -118,13 +123,20 @@ func freshWithSchema(t *testing.T, start string, capturePredecessor bool) *fixtu
 	}{{"admin", f.password, false}, {"reader", f.readPassword, true}} {
 		must(t, bootstrap.Initialize(ctx, admin, bootstrap.InitInput{DevelopmentFixture: true, Instance: f.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Start: start, Login: a.login, Password: a.pass, ReadOnly: a.readOnly}))
 	}
-	f.runtime, e = bootstrap.Open(ctx, dsn("chnhcm_api", apiPass), f.instance)
+	if probe != nil {
+		f.runtime, e = bootstrap.OpenForDiagnostics(ctx, dsn("chnhcm_api", apiPass), f.instance, probe)
+	} else {
+		f.runtime, e = bootstrap.Open(ctx, dsn("chnhcm_api", apiPass), f.instance)
+	}
 	must(t, e)
 	t.Cleanup(f.runtime.Close)
 	api := &bootstrap.API{Runtime: f.runtime, InsecureLocal: true}
 	f.server = httptest.NewUnstartedServer(nil)
 	api.Origin = "http://" + f.server.Listener.Addr().String()
 	f.server.Config.Handler = api.Handler()
+	if probe != nil {
+		f.server.Config.Handler = probe.wrap(f.server.Config.Handler)
+	}
 	f.server.Start()
 	t.Cleanup(f.server.Close)
 	must(t, f.runtime.Ready(ctx))
@@ -140,7 +152,18 @@ func (f *fixture) login(name, password string) *browser {
 	b.subject = r["subjectId"].(string)
 	return b
 }
+
+type responseTiming struct {
+	headerStatus  int
+	headers, body time.Time
+	wire          *httptrace.ClientTrace
+}
+
 func (b *browser) response(method, path string, body any, key string, headers ...map[string]string) (int, map[string]any, error) {
+	return b.responseTimed(method, path, body, key, nil, headers...)
+}
+
+func (b *browser) responseTimed(method, path string, body any, key string, timing *responseTiming, headers ...map[string]string) (int, map[string]any, error) {
 	var data []byte
 	var e error
 	if body != nil {
@@ -171,14 +194,23 @@ func (b *browser) response(method, path string, body any, key string, headers ..
 			req.Header.Set(name, value)
 		}
 	}
+	if timing != nil && timing.wire != nil {
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), timing.wire))
+	}
 	res, e := b.client.Do(req)
 	if e != nil {
 		return 0, nil, e
 	}
 	defer res.Body.Close()
+	if timing != nil {
+		timing.headerStatus, timing.headers = res.StatusCode, time.Now()
+	}
 	raw, e := io.ReadAll(res.Body)
 	if e != nil {
 		return 0, nil, e
+	}
+	if timing != nil {
+		timing.body = time.Now()
 	}
 	v := map[string]any{}
 	if len(raw) > 0 {

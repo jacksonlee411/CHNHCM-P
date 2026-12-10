@@ -5,14 +5,82 @@ package bootstrap_test
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"chnhcm.local/chnhcm/db/migrations"
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	cfgdb "chnhcm.local/chnhcm/internal/contexts/configuration/infra/postgres"
+	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 )
 
 const plans210 = "/api/v1/compensation/plans"
 const rates210 = "/api/v1/compensation/grade-rates"
+
+func TestPlanHRServiceScopeOriginal319(t *testing.T) {
+	ctx, pool := t.Context(), newStaffingMigrationPool(t)
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	store := cfgdb.Store{Instance: foundation.NewID()}
+	enterprise, plan := foundation.NewID(), foundation.NewID()
+	period := foundation.Period{From: "2027-02-01", Until: "2027-04-01"}
+	// Directory originals and assignment facts are synthetic inputs to the real X02 store.
+	member := func(kind, id, name string) cfg.Member {
+		return cfg.Member{Choice: cfg.Choice{Group: "服务与职级", Dimension: kind, ID: id},
+			Name: name, Source: foundation.NewID(), Record: foundation.NewID(), Revision: foundation.NewID()}
+	}
+	east := member(cfg.HRServiceArea, foundation.NewID(), "华东")
+	shanghai := member(cfg.HRServiceSubarea, foundation.NewID(), "上海")
+	p5 := member("grade", foundation.NewID(), "P5")
+	save := func(members ...cfg.Member) string {
+		t.Helper()
+		spec := cfg.Scope{Mode: "SELECTED"}
+		for _, m := range members {
+			spec.Choices = append(spec.Choices, m.Choice)
+		}
+		var saved cfg.Policy
+		must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) (err error) {
+			saved, err = store.SavePlanScope(dbtx.With(ctx, tx), enterprise, plan, spec, period, members)
+			return err
+		}))
+		return saved.Version
+	}
+	direct := save(east, p5)
+	withChild := save(east, shanghai, p5)
+	excluded := shanghai
+	excluded.Group, excluded.Exclude = "", true
+	withoutChild := save(east, shanghai, p5, excluded)
+	facts := map[string]string{cfg.HRServiceSubarea: shanghai.ID, "grade": p5.ID}
+	for _, tc := range []struct {
+		version string
+		want    string
+		members []cfg.Member
+	}{{direct, "EXCLUDED", []cfg.Member{east, p5}},
+		{withChild, "ELIGIBLE", []cfg.Member{east, shanghai, p5}},
+		{withoutChild, "EXCLUDED", []cfg.Member{east, shanghai, p5, excluded}}} {
+		must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			policy, err := store.ReadPlanScope(dbtx.With(ctx, tx), enterprise, plan, tc.version)
+			if err != nil {
+				return err
+			}
+			if policy.Version != tc.version || policy.ObservedFor != period || len(policy.Members) != len(tc.members) {
+				t.Fatalf("范围原件与保存版本不一致 %+v", policy)
+			}
+			for _, original := range tc.members {
+				if !slices.Contains(policy.Members, original) {
+					t.Fatalf("范围原件缺少保存时的目录修订 %+v", original)
+				}
+			}
+			if got := store.Evaluate(policy, facts); got.Status != tc.want {
+				t.Fatalf("重读 %s，判定 %+v，预期 %s", tc.version, got, tc.want)
+			}
+			return nil
+		}))
+	}
+}
 
 type planBody = map[string]any
 

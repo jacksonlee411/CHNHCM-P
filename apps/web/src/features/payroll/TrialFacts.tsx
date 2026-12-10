@@ -201,6 +201,14 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           <ObjectDetailField label="舍入前金额（元）">{line.exact}</ObjectDetailField>
           <details>
             <summary>查看采用依据</summary>
+            {history && !line.bonus && !line.allowance && line.frequency !== 'DAY' && (
+              <>
+                <ObjectDetailField label="工资原行号">{value.id}/{index + 1}</ObjectDetailField>
+                <ObjectDetailField label="工资采用号">{line.adoptionId}</ObjectDetailField>
+                <ObjectDetailField label="基本工资核定号">{line.awardId}</ObjectDetailField>
+                <ObjectDetailField label="核定下发事件号">{line.deliveryId}</ObjectDetailField>
+              </>
+            )}
             {line.allowance && (
               <>
                 <ObjectDetailField label="享受口径">

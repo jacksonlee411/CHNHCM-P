@@ -568,6 +568,12 @@ for (const scale of [1, 2]) {
       await expect(page.getByText(/10 \/ 20/)).toBeVisible();
       await expect(page).toHaveURL(url => url.searchParams.get('trial') === trial.id);
       const trialBookmark = page.url();
+      await page.getByText('查看采用依据', { exact: true }).press('Enter');
+      await expect(field('工资原行号')).toBeVisible();
+      await expect(field('工资原行号')).toContainText(trial.id + '/1');
+      await expect(field('工资采用号')).toContainText(line.adoptionId);
+      await expect(field('基本工资核定号')).toContainText(award.awardId);
+      await expect(field('核定下发事件号')).toContainText(line.deliveryId);
       const original = page.getByRole('link', { name: '查看核定原件' });
       await original.press('Enter');
       await expect(field('个人基本工资')).toContainText('5,000.00');

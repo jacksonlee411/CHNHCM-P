@@ -24,7 +24,11 @@ type legal206 struct {
 }
 
 func legalSetup206(t *testing.T) *legal206 {
-	f := freshWithEnterpriseStart(t, "1900-01-01")
+	return prepareLegal206(t, freshWithEnterpriseStart(t, "1900-01-01"))
+}
+
+func prepareLegal206(t *testing.T, f *fixture) *legal206 {
+	t.Helper()
 	must(t, f.runtime.InitializeCountryCatalog(f.ctx, access.LoginInput{Login: "admin", Password: f.password}))
 	h := &legal206{t, f, f.login("admin", f.password), map[string]string{}}
 	for _, c := range []string{"CN", "HK", "MO", "TW", "US"} {

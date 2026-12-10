@@ -7,6 +7,12 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
+// Directory kinds distinguish a direct HR service area from a named subarea.
+const (
+	HRServiceArea    = "hrServiceArea"
+	HRServiceSubarea = "hrServiceSubarea"
+)
+
 type Choice struct {
 	Group     string `json:"group,omitempty"`
 	Dimension string `json:"dimension"`

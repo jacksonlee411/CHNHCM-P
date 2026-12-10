@@ -21,7 +21,8 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 	x := setupDatedAssignment(t, entry, "个人月薪联验")
 	b, f := x.h.b, x.h.f
 	staff := staffing307{t, f, b}
-	grade := staff.create("grade", "P5", "")["id"].(string)
+	gradeDetail := staff.create("grade", "P5", "")
+	grade := gradeDetail["id"].(string)
 	staff.correct("job", staff.detail("job", x.job, ""), planBody{"gradeIds": []string{grade}}, nil, 200)
 	id := x.hire["assignment"].(string)
 	path := "/api/v1/compensation/assignments/" + id + "/base-pay"
@@ -139,6 +140,33 @@ func TestCompensationAssignmentBasePayThroughHTTP(t *testing.T) {
 		t.Fatal(open)
 	}
 	later := b.call("POST", path, draft("ADJUST", jan, "13000"), foundation.NewID(), 200)["award"].(planBody)
+	t.Run("each award retains the sources from its decision day", func(t *testing.T) {
+		gradeRecord := rec307(gradeDetail)
+		for _, tc := range []struct {
+			day               string
+			award, plan, rate planBody
+		}{
+			{first, original, plan, rate},
+			{jan, later, janPlan, decRate},
+		} {
+			url := "/api/v1/compensation/awards/" + tc.award["awardId"].(string) + "/revisions/" + tc.award["revision"].(string)
+			receipt := b.call("GET", url, nil, "", 200)
+			basis := receipt["basis"].(planBody)
+			for prefix, want := range map[string]planBody{"plan": tc.plan, "rate": tc.rate} {
+				if basis[prefix+"Id"] != want["objectId"] || basis[prefix+"Source"] != want["sourceVersion"] ||
+					basis[prefix+"Record"] != want["recordId"] || basis[prefix+"Revision"] != want["revision"] {
+					t.Fatalf("%s: original %s reference does not match the source receipt", tc.day, prefix)
+				}
+			}
+			// The grade label is public according to field rights. Its source reference stays in the adoption.
+			if n := f.scalar(`SELECT count(*) FROM compensation.award_revision
+ WHERE instance_id=$1 AND revision=$2 AND business_at=$3 AND grade_business_at=$3
+   AND term_grade_id=$4 AND grade_source_version=$5 AND grade_record_id=$6 AND grade_revision=$7`,
+				f.instance, tc.award["revision"], tc.day, grade, gradeDetail["headSourceVersion"], gradeRecord["recordId"], gradeRecord["revision"]); n != 1 {
+				t.Fatalf("%s: stored grade reference does not match the grade original", tc.day)
+			}
+		}
+	})
 	logPath := "/api/v1/persons/" + x.person + "/changes"
 	readLog := func() planBody {
 		return b.call("POST", logPath, planBody{"mode": "unified", "assignmentId": id, "source": "pay"}, "", 200)
