@@ -1046,26 +1046,33 @@ for (const factor of [1, 2]) {
           ).toHaveValue(exported[1].requestId);
           await other.close();
         } else {
-          // Hold the actual successful snapshot response until the administrator
-          // withdraws summary. The date-specific context must see the new rights.
-          const datedContext = page.waitForResponse((r) => {
-            const url = new URL(r.url());
-            return (
-              url.pathname === '/api/v1/reports/hr-service/context' &&
-              url.searchParams.get('reportDay') === '2028-05-31'
-            );
+          await expect(
+            page.getByText('2 份任职，1 人', { exact: true }),
+          ).toBeVisible();
+          const other = await page.context().newPage();
+          await useNativeFocus(other);
+          await foreground(other, page);
+          const snapshotPath = '/api/v1' + new URL(snapshotURL).pathname;
+          const contextPath = '/api/v1/reports/hr-service/context';
+          const datedContextURL = (url: URL) =>
+            url.pathname === contextPath &&
+            url.searchParams.get('reportDay') === '2028-05-31';
+          // The saved page asks for this context only after getting the snapshot.
+          // All date-specific rechecks wait until the real grant change commits.
+          let withdrawal: Promise<void> | undefined;
+          await page.route(datedContextURL, async (route) => {
+            await (withdrawal ??= data.keepDatedRoster());
+            await route.fulfill({ response: await route.fetch() });
           });
-          await page.route(
-            '**/api/v1' + new URL(snapshotURL).pathname,
-            async (route) => {
-              const beforeWithdrawal = await route.fetch();
-              expect(beforeWithdrawal.status()).toBe(200);
-              await data.keepDatedRoster();
-              await route.fulfill({ response: beforeWithdrawal });
-            },
-            { times: 1 },
+          const originalRead = page.waitForResponse(
+            (r) => new URL(r.url()).pathname === snapshotPath && r.ok(),
           );
-          await page.reload();
+          const datedContext = page.waitForResponse(
+            (r) =>
+              withdrawal !== undefined && datedContextURL(new URL(r.url())),
+          );
+          await foreground(page, other);
+          expect((await originalRead).status()).toBe(200);
           const afterWithdrawal = await datedContext;
           expect(afterWithdrawal.status()).toBe(200);
           expect((await afterWithdrawal.json()).bydate).toMatchObject({
@@ -1089,6 +1096,7 @@ for (const factor of [1, 2]) {
           await expect(
             page.getByText('报告日期 2028-05-31', { exact: true }),
           ).toBeVisible();
+          await page.unroute(datedContextURL);
           await data.restoreDatedSummary();
           await page.reload();
           await expect(
@@ -1096,7 +1104,6 @@ for (const factor of [1, 2]) {
           ).toBeVisible();
 
           // Roster and original duties retain a snapshot's report date independently of summary.
-          const other = await page.context().newPage();
           await withdrawLiveView(other, 'summary', data.keepDatedRoster);
           await other.close();
           await page.reload();
