@@ -49,6 +49,17 @@ func capabilities(ctx context.Context, u Unit, k d.Kind, ent string, read access
 	v := s.View{"readFields": read.ReadFields, "writeFields": []string{}, "actions": map[string]bool{}, "actionFields": map[string][]string{}}
 	actions := v["actions"].(map[string]bool)
 	fields := v["actionFields"].(map[string][]string)
+	if k == d.Grade {
+		// Object-specific reading does not expand enterprise maintenance rights.
+		full, err := allowed(ctx, u, k, ent, "read")
+		if err != nil {
+			return nil, err
+		}
+		if !full.Allowed {
+			return v, nil
+		}
+		read.ReadFields = intersection(read.ReadFields, full.ReadFields)
+	}
 	for _, op := range []string{"CREATE", "ADD", "CORRECT", "REDATE", "DELETE", "DEACTIVATE", "REACTIVATE", "INSERT_LIFECYCLE_PAIR", "MAINTAIN_LIFECYCLE_PAIR", "DELETE_LIFECYCLE_PAIR"} {
 		if !k.AllowsAction(op) {
 			continue
@@ -114,7 +125,7 @@ func (svc Service) Context(ctx context.Context, c foundation.Credentials, k s.Ki
 		if e != nil {
 			return e
 		}
-		read, e := decide(ctx, u, d.Kind(k), ent.ID, "read", nil)
+		read, e := directoryRead(ctx, u, d.Kind(k), ent.ID)
 		if e != nil {
 			return e
 		}
@@ -415,11 +426,11 @@ func (svc Service) Detail(ctx context.Context, c foundation.Credentials, k s.Kin
 		if e != nil {
 			return e
 		}
-		read, e := decide(ctx, u, d.Kind(k), ent.ID, "read", nil)
+		read, e := directoryRead(ctx, u, d.Kind(k), ent.ID)
 		if e != nil {
 			return e
 		}
-		if source != "" {
+		if k != s.Grade && source != "" {
 			hd, e := decide(ctx, u, d.Kind(k), ent.ID, "history.read", nil)
 			if e != nil {
 				return e
@@ -431,6 +442,11 @@ func (svc Service) Detail(ctx context.Context, c foundation.Credentials, k s.Kin
 			return e
 		}
 		t := head
+		if k == s.Grade && source != "" {
+			if _, _, e := gradeHistoryAccess(ctx, u, head); e != nil {
+				return e
+			}
+		}
 		if source != "" {
 			t, e = u.Load(ctx, d.Kind(k), id, source)
 			if e != nil {
@@ -440,7 +456,11 @@ func (svc Service) Detail(ctx context.Context, c foundation.Credentials, k s.Kin
 		if t.ID == "" {
 			return foundation.Fail(404, "M03_OBJECT_NOT_FOUND", "资料不存在或当前不可见")
 		}
-		out, e = detailView(ctx, u, t, read, record, source != "")
+		if k == s.Grade {
+			out, e = gradeDetail(ctx, u, t, record, source != "", read)
+		} else {
+			out, e = detailView(ctx, u, t, read, record, source != "")
+		}
 		if e == nil {
 			out["headSourceVersion"] = head.Source
 		}
@@ -627,9 +647,12 @@ func listAll(ctx context.Context, u Unit, k d.Kind, q s.Query) ([]s.View, access
 	if e != nil {
 		return nil, access.Decision{}, nil, e
 	}
-	read, e := decide(ctx, u, k, ent.ID, "read", nil)
+	read, e := directoryRead(ctx, u, k, ent.ID)
 	if e != nil {
 		return nil, read, nil, e
+	}
+	if k == d.Grade {
+		return gradeList(ctx, u, ent.ID, q, read)
 	}
 	if e = queryCheck(ctx, u, k, ent.ID, q, read.ReadFields); e != nil {
 		return nil, read, nil, e
@@ -734,6 +757,15 @@ func (svc Service) List(ctx context.Context, c foundation.Credentials, k s.Kind,
 		var current map[string]d.Timeline
 		var total int
 		paged := q.ScopeDepartmentID == "" && q.Q == "" && (q.Status == "" || q.Status == "all") && q.JobFamilyID == "" && q.JobFunctionID == "" && !q.JobFunctionMissing && q.FilterField == "" && (q.Sort == "" || q.Sort == "code" || q.Sort == "-code")
+		if paged && k == s.Grade {
+			// SQL can count and sort before projection only when the whole
+			// enterprise is visible in the same code order.
+			read, e = directoryRead(ctx, u, d.Grade, ent.ID)
+			if e != nil {
+				return e
+			}
+			paged = read.Allowed && has(read.ReadFields, "code")
+		}
 		if paged {
 			read, e = decide(ctx, u, d.Kind(k), ent.ID, "read", nil)
 			if e != nil {
@@ -741,6 +773,9 @@ func (svc Service) List(ctx context.Context, c foundation.Credentials, k s.Kind,
 			}
 			if e = queryCheck(ctx, u, d.Kind(k), ent.ID, q, read.ReadFields); e != nil {
 				return e
+			}
+			if k == s.Grade {
+				read.ReadFields = slices.Clone(read.ReadFields)
 			}
 			var ts []d.Timeline
 			ts, total, e = u.CurrentPage(ctx, d.Kind(k), (page-1)*size, size, has(read.ReadFields, "code"), q.Sort == "-code")
@@ -751,7 +786,19 @@ func (svc Service) List(ctx context.Context, c foundation.Credentials, k s.Kind,
 			v = []s.View{}
 			current = map[string]d.Timeline{}
 			for _, t := range ts {
-				item, err := summary(ctx, u, t, narrow)
+				fields := narrow
+				if k == s.Grade {
+					row, err := currentGradeRead(ctx, u, t, false)
+					if err != nil {
+						return err
+					}
+					if !row.Allowed {
+						return gradeReadDenied()
+					}
+					fields = row.ReadFields
+					read.ReadFields = mergeGradeFields(read.ReadFields, fields)
+				}
+				item, err := summary(ctx, u, t, fields)
 				if err != nil {
 					return err
 				}
