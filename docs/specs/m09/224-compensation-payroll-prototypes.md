@@ -1,12 +1,14 @@
 # CHNHCM-224 薪酬与工资全流程页面原型图册
 
+现行用语为「薪资组」。下列图名、画面与原验收按当时版本保留「工资组」，第一批覆盖的办理页按现行用语复验。[薪资组命名与逐批安排](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)
+
 ## 1 怎么看图
 
 208 张桌面页面与关键状态原型，分为七个业务部分。在线下直接打开 HTML，可以按角色、菜单、行业参照或关键词查找，选择一条业务路径依次翻图。每张图都列出该角色此时要办的事、参考组件和适用合同。会议评审可用一份 210 页 PDF，前两页是总图和目录。
 
 [打开可检索图册](../../assets/experience/224-payroll/index.html) · [下载完整 PDF](../../assets/experience/224-payroll/payroll-atlas.pdf) · [查看业务全图 PNG](../../assets/experience/224-payroll/overview.png) · [逐张打开原尺寸图片](#plates) · [七阶段的首轮问题、修图与复验](../../verification/224-payroll-prototype-rounds.md)
 
-同一家公司可以设多个工资组。HR 提供每份任职的聘用或调动依据，工资经办人登记生效日和工资组，核算员据此查到本期按什么天数计薪、哪天发薪。工资、津贴和奖金按生效的制度、任职及个人记录办理。七批原型的设计复验和后续产品验收分别记录。[同公司发薪分组](#hr-pay-groups) · [薪酬设置与日常办理](#hr-configuration) · [年度奖金的两项方案设置](#bonus-settings) · [本轮原型复验](../../verification/224-payroll-policy-access.md) · [修订前的七批判定](../../verification/224-payroll-business-review.md#overall)
+同一家公司可以设多个薪资组。HR 提供每份任职的聘用或调动依据，工资经办人登记生效日和薪资组，核算员据此查到本期按什么天数计薪、哪天发薪。工资、津贴和奖金按生效的制度、任职及个人记录办理。七批原型的设计复验和后续产品验收分别记录。[同公司发薪分组](#hr-pay-groups) · [薪酬设置与日常办理](#hr-configuration) · [年度奖金的两项方案设置](#bonus-settings) · [本轮原型复验](../../verification/224-payroll-policy-access.md) · [修订前的七批判定](../../verification/224-payroll-business-review.md#overall)
 
 ![薪酬与工资业务全图](../../assets/experience/224-payroll/overview.png)
 
@@ -43,7 +45,7 @@ Oracle 文档说明，已定义的基本工资费率代码在某个人的薪酬�
 
 ### 2.3 同一家公司怎样管理两套发薪安排
 
-按此次指定的参考，采用“一家公司可设多个工资组，每份任职有生效日期和归组依据”的方案。PeopleSoft Global Payroll 允许一个支付实体设多个工资组，一本工资日历对应一个工资组。SAP 按共同的核算周期与发薪时间设置工资核算范围，同为月薪而支付日不同的员工可以分组。SAP 在员工组织分配记录维护所属范围，已有员工常规换组按工资期边界衔接。本产品把归组细化到实际主岗、兼岗以及该任职的支付责任，可以沿原件追到每笔工资。[PeopleSoft 支付实体、工资组与日历](https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpy/htm/hgpy04.htm) · [SAP 工资核算范围](https://help.sap.com/docs/help/ddc26b2d9fb24b90a427106fc65bfddc/373ec2531bb9b44ce10000000a174cb4.html) · [SAP 支付日期规则](https://help.sap.com/docs/help/b15735bf78e847d3b228cdd8b8aa5897/403ec2531bb9b44ce10000000a174cb4.html) · [SAP 员工组织分配](https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/c6c3ffd90792427a9fee1a19df5b0925/49eadd538636424de10000000a174cb4.html)
+按此次指定的参考，采用“一家公司可设多个薪资组，每份任职有生效日期和归组依据”的方案。PeopleSoft Global Payroll 允许一个支付实体设多个薪资组，一本工资日历对应一个薪资组。SAP 按共同的核算周期与发薪时间设置工资核算范围，同为月薪而支付日不同的员工可以分组。SAP 在员工组织分配记录维护所属范围，已有员工常规换组按工资期边界衔接。本产品把归组细化到实际主岗、兼岗以及该任职的支付责任，可以沿原件追到每笔工资。[PeopleSoft 支付实体、薪资组与日历](https://docs.oracle.com/cd/E20215_01/hr91pbr1/eng/psbooks/hgpy/htm/hgpy04.htm) · [SAP 工资核算范围](https://help.sap.com/docs/help/ddc26b2d9fb24b90a427106fc65bfddc/373ec2531bb9b44ce10000000a174cb4.html) · [SAP 支付日期规则](https://help.sap.com/docs/help/b15735bf78e847d3b228cdd8b8aa5897/403ec2531bb9b44ce10000000a174cb4.html) · [SAP 员工组织分配](https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/c6c3ffd90792427a9fee1a19df5b0925/49eadd538636424de10000000a174cb4.html)
 
 | HR 要办的事 | 建议与可选做法 | 员工与经办人会看到什么 |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ Oracle 文档说明，已定义的基本工资费率代码在某个人的薪酬�
 
 ### 2.4 薪酬设置与日常办理
 
-以下四项属于标准配置和日常办理范围。工资组、折算和普通津贴在二期取得产品证据，名单中的奖金发薪任职在三期贯通。经办人按企业现行制度维护规则和业务记录，系统按相关业务日期取值。某份任职缺归组依据、某笔奖金缺发薪任职时，由负责该记录的经办人补齐。[223 阶段进度](../../plans/223-compensation-payroll-roadmap.md#milestone-evidence)
+以下四项属于标准配置和日常办理范围。薪资组、折算和普通津贴在二期取得产品证据，名单中的奖金发薪任职在三期贯通。经办人按企业现行制度维护规则和业务记录，系统按相关业务日期取值。某份任职缺归组依据、某笔奖金缺发薪任职时，由负责该记录的经办人补齐。[223 阶段进度](../../plans/223-compensation-payroll-roadmap.md#milestone-evidence)
 
 | HR 要查的事 | 谁维护哪些资料 | 工资怎样处理 |
 | --- | --- | --- |
@@ -98,7 +100,7 @@ A18 按「设置 → 职务配置 → 职级」查看职级资料。C07 更改�
 
 收回最后一份办理权时，B22 保留可读原额。只余职务读权时，B12 回到同一兼岗。先保存后撤权与只撤代理见 B27、B28。030 已验指定任期查询，031 已在安全管理和人员薪酬菜单核对组织职责，并在实库复验三种保存顺序。[两会话保存结果](../../verification/031-assignment-base-pay-write-access.md#c-t03-save) · [031 联合验收](../../archive/plans/031-assignment-base-pay-write-access.md#6-ac-联合验收保存结果) · [033 图 19 至 20](../../archive/plans/033-access-management-prototype-design.md#review-19a)
 
-HR 保存核定时记录计薪来源，核算员试算时采用。D02 可修共享项目映射，D25 的核算员查看缺项和处理角色。C26 是二期双岗双日历首验的原日历。C28 的同一工资期只显示获权主岗、该岗归组依据及计划支付日，隐藏兼岗金额和可反推它的跨岗合计。若办理的那次试算必须包含已失权成员，则整次拒绝。查看和办理试算已支持指定计薪任职，工资组维护和成员日历已支持指定工资组。工资期及共享项目映射使用企业范围。同一角色按薪资责任主体、核算配置和工资组逐份授权留待评估。[032 已接入范围与 X03-AC-011](../x03/032-cross-module-responsibility-scope-matrix.md#4-路线图接入与验收) · [221 二期原样本及对照](../m10/221-award-delivery-adoption.md#two-calendar-trial)
+HR 保存核定时记录计薪来源，核算员试算时采用。D02 可修共享项目映射，D25 的核算员查看缺项和处理角色。C26 是二期双岗双日历首验的原日历。C28 的同一工资期只显示获权主岗、该岗归组依据及计划支付日，隐藏兼岗金额和可反推它的跨岗合计。若办理的那次试算必须包含已失权成员，则整次拒绝。查看和办理试算已支持指定计薪任职，薪资组维护和成员日历已支持指定薪资组。工资期及共享项目映射使用企业范围。同一角色按薪资责任主体、核算配置和薪资组逐份授权留待评估。[032 已接入范围与 X03-AC-011](../x03/032-cross-module-responsibility-scope-matrix.md#4-路线图接入与验收) · [221 二期原样本及对照](../m10/221-award-delivery-adoption.md#two-calendar-trial)
 
 <a id="core-decisions"></a>
 
@@ -145,7 +147,7 @@ HR 保存核定时记录计薪来源，核算员试算时采用。D02 可修共�
 - 运行、结果、员工工资单、银行与总账还参考同一固定提交的 `docs/reference/peoplesoft-payroll-008-local-evidence.json`。该件来自 CUBEBOX-WIN 上的 9.1 环境，记录 91 次观察、66 个不同组件，SHA-256 为 `9240ebba27bcb1d912efdeaa18364bf1d9c7ae6aaee0795fb41066e5ff08bddc`。图册按记录页、控制页或搜索页标注可证实的深度，例如一次性输入项采用搜索页证据。对标内容以这两份原件和逐页列出的手册为据，交付图均为本项目重新绘制。[资产登记](../../assets/inventory.json)
 - 任职薪酬和企业福利补充采用 9.1 PeopleBooks。周期治理和资金页主要依据官方文档，9.2.055 的参照已在各图单独标明。奖金、福利、税务和银行的实际运行结果分别归对应领域的验收记录。[Job Data 薪酬](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhaw/htm/hhaw07.htm) · [9.1 浮动薪酬](https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hhvc/htm/hhvc03.htm) · [9.2.055 周期](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-ecompensation-manager-desktop/understanding-cycle-administration.html) · [9.2.055 资金](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-human-resources-manage-variable-compensation/understanding-variable-compensation-funding.html) · [9.1 福利参与](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hbbn/htm/hbbn08.htm)
 
-工资组与按任职归组另据 PeopleSoft、SAP 的公开手册，逐图来源以 PSGROUP、SAPAREA 标记。奖金周期的 SAPVAR 标记指 SAP SuccessFactors Variable Pay 的公开文档。这三项为手册对标。[分组依据](#hr-pay-groups) · [奖金计划设置](#bonus-settings)
+薪资组与按任职归组另据 PeopleSoft、SAP 的公开手册，逐图来源以 PSGROUP、SAPAREA 标记。奖金周期的 SAPVAR 标记指 SAP SuccessFactors Variable Pay 的公开文档。这三项为手册对标。[分组依据](#hr-pay-groups) · [奖金计划设置](#bonus-settings)
 
 图册在 PeopleSoft 的任务、字段分组、对象关系和运行顺序上取参照，在本仓桌面上沿用顶栏、控制区、日期轴、正文滚动和返回上下文。比较基准包括人员名录、职级标准和现有工资工作台。同日原件、按现权裁剪、跨任职归集、连续更正、预算竞争、未知回执及对账分别按本仓合同设计。[共享体验](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [按日对象准入](../m02/121-dated-object-admission-matrix.md) · [现有工作台列表](../../verification/data/223-payroll-workbench-list/list-100.png)
 
