@@ -10,9 +10,10 @@ import subprocess
 from ci_shards import FULL_INTEGRATION, SECONDS, balanced_groups
 
 PACKAGES = ('./tests/integration', './internal/bootstrap')
+BOOTSTRAP_PACKAGE = 'chnhcm.local/chnhcm/internal/bootstrap'
 PREFLIGHT_ROOTS = {
-    ('chnhcm.local/chnhcm/internal/bootstrap', 'TestCountry200SourceFieldRemovalMigration'),
-    ('chnhcm.local/chnhcm/internal/bootstrap', 'TestT07ExactCurrentMigrationSetAdmission'),
+    (BOOTSTRAP_PACKAGE, 'TestCountry200SourceFieldRemovalMigration'),
+    (BOOTSTRAP_PACKAGE, 'TestT07ExactCurrentMigrationSetAdmission'),
 }
 
 
@@ -31,11 +32,22 @@ def discover(output):
     return sorted(roots)
 
 
-def partition(roots, shard, total):
+def groups_for(roots, total, *, full):
+    if not full:
+        return balanced_groups(roots, total, lambda root: SECONDS['integration'].get(root[1], 3))
+    weights = SECONDS['integration_full']
+    # Start with shared empty slots. Equalize bootstrap before placing other
+    # roots by total load, since each package has its own Go deadline.
+    # Full weights are package-qualified. An unlisted root never borrows a
+    # same-named root's weight from the limited selection table.
+    return balanced_groups(roots, total, lambda root: weights.get(root[0], {}).get(root[1], 3),
+                           priority=lambda root: root[0] != BOOTSTRAP_PACKAGE)
+
+
+def partition(roots, shard, total, *, full=False):
     if not 1 <= shard <= total:
         raise ValueError('require 1 <= shard <= total <= test count')
-    groups = balanced_groups(roots, total, lambda root: SECONDS['integration'].get(root[1], 3))
-    return groups[shard - 1]
+    return groups_for(roots, total, full=full)[shard - 1]
 
 
 def select_roots(roots, pattern):
@@ -102,7 +114,7 @@ def main():
     remainder = remaining_roots(eligible) if split_preflight else eligible
     if args.check:
         parts = [sorted(PREFLIGHT_ROOTS)] if split_preflight else []
-        parts.extend(partition(remainder, i, args.total) for i in range(1, args.total + 1))
+        parts.extend(groups_for(remainder, args.total, full=split_preflight))
         if sorted(root for part in parts for root in part) != eligible:
             raise ValueError('integration selection differs from the planned partitions')
         if split_preflight and args.coverage_output:
@@ -112,7 +124,8 @@ def main():
         print(json.dumps({'discovered': len(roots), 'eligible': len(eligible),
                           'shard_counts': list(map(len, parts)), 'filter': args.filter}))
         return 0
-    selected = sorted(PREFLIGHT_ROOTS) if args.preflight else partition(remainder, args.shard, args.total)
+    selected = (sorted(PREFLIGHT_ROOTS) if args.preflight
+                else partition(remainder, args.shard, args.total, full=split_preflight))
     print(json.dumps({'shard': args.shard, 'total': args.total,
                       'discovered': len(roots), 'eligible': len(eligible), 'filter': args.filter,
                       'selected': selected}), flush=True)

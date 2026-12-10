@@ -1,8 +1,13 @@
+from contextlib import redirect_stdout
 import importlib.util
+import io
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('integration_shard', Path(__file__).with_name('integration-shard.py'))
 sharding = importlib.util.module_from_spec(spec)
@@ -10,6 +15,49 @@ spec.loader.exec_module(sharding)
 
 
 class IntegrationShardingTests(unittest.TestCase):
+    def test_full_balances_bootstrap_before_serial_api(self):
+        boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
+        weights = {boot: {'TestB1': 8, 'TestB2': 7, 'TestB3': 3}, api: {'TestA1': 9, 'TestA2': 2}}
+        roots = [(package, name) for package, group in weights.items() for name in group]
+        limited = {name: value for group in weights.values() for name, value in group.items()}
+        with patch.dict(sharding.SECONDS, integration=limited, integration_full=weights):
+            before = sharding.groups_for(roots, 2, full=False)
+            after = sharding.groups_for(roots, 2, full=True)
+            self.assertEqual(after, sharding.groups_for(roots[::-1], 2, full=True))
+        max_bootstrap = lambda groups: max(sum(weights[pkg][name] for pkg, name in shard if pkg == boot) for shard in groups)
+        self.assertEqual((max_bootstrap(before), max_bootstrap(after)), (15, 10))
+        self.assertEqual(sorted(sum(after, [])), sorted(roots))
+
+    def test_full_package_qualified_default_and_sparse_first_phase(self):
+        boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
+        roots = [(boot, 'TestSame'), (api, 'TestSame'), (api, 'TestOther')]
+        with patch.dict(sharding.SECONDS, integration={'TestSame': 90, 'TestOther': 70},
+                        integration_full={boot: {'TestSame': 90}, api: {'TestOther': 70}}):
+            self.assertEqual(sharding.groups_for(roots, 2, full=True),
+                             [[(boot, 'TestSame')], [(api, 'TestOther'), (api, 'TestSame')]])
+            self.assertEqual(sharding.groups_for([roots[1]], 1, full=False), [[roots[1]]])
+        sparse = [roots[0], *[(api, f'TestAPI{i}') for i in range(8)]]
+        self.assertEqual([len(part) for part in sharding.groups_for(sparse, 9, full=True)], [1] * 9)
+
+    def test_scope_not_count_controls_preflight_for_real_coverage_entry_points(self):
+        import ci_policy
+        boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
+        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(8)}})
+        found = '\n'.join(json.dumps({'Action': 'output', 'Package': pkg, 'Output': name}) for pkg, name in roots)
+        for scope, summed_counts in [('full', [2] + [1] * 9), ('selected', [2, 2] + [1] * 7)]:
+            plan = dict(scope=scope, integration_shards=9, integration_filter='^Test')
+            out = io.StringIO()
+            with self.subTest(scope=scope), patch('sys.argv', [sys.argv[0], '--check']), \
+                 patch.dict(sharding.os.environ, CI_PLAN=json.dumps(plan)), \
+                 patch.object(ci_policy, 'validate_plan') as validate, \
+                 patch.object(sharding.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, found)), \
+                 redirect_stdout(out):
+                self.assertEqual(sharding.main(), 0)
+                validate.assert_called_once()
+                counts = json.loads(out.getvalue())['shard_counts']
+                self.assertEqual(len(counts), len(summed_counts))
+                self.assertEqual(sorted(counts), sorted(summed_counts))
+
     def test_full_preflight_moves_exact_roots_and_rejects_a_renamed_root(self):
         early = sorted(sharding.PREFLIGHT_ROOTS)
         rest = [('other', early[0][1]), ('other', 'TestOther')]

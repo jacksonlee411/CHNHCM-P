@@ -19,7 +19,7 @@
 
 开发和修复可在草稿中进行，quality 摘要显示正式 PR 需要覆盖的分片数。实际派发数见正式候选的 quality 摘要。本地用 `make ci-preview` 查看完整差异，转为正式 PR 前用 `make ci-ready` 核对生成物并运行对应的前置回归。两条命令都按将要提交的 Git 文件树判断执行位。[候选准备与分组回放](../../docs/governance/137-actions-and-validation.md#13-减少正式候选的全量启动次数)
 
-本地可用 `make ci-preflight` 复验前置流程。全量的其他分片执行各自余集，限定计划保留原范围。试点默认全部使用托管 Linux。独立一次性 runner 池就绪后，可分别设置仓库变量 `CI_BROWSER_SELF_HOSTED_SHARDS` 和 `CI_INTEGRATION_SELF_HOSTED_SHARDS`，按分片数逐步扩大。两个变量的边界、宿主和撤回步骤见 [137 资源约定](../../docs/governance/137-actions-and-validation.md#12-全量前置回归与一次性-runner-试点)。覆盖与成本数据见 [136 试点记录](../../docs/verification/136-hosted-minutes-pilot.md)。
+本地可用 `make ci-preflight` 复验前置流程。正式全量把原两根独立前置，九个余集分片先平衡 `internal/bootstrap`，再以整片累计耗时分配 API 包。限定计划不拆独立前置，保留既有根筛选、片数估算和分配，即使实际片数为九。片内顺序、20 分钟包限和 30 分钟整片限时不变。试点默认全部使用托管 Linux。独立一次性 runner 池就绪后，可分别设置仓库变量 `CI_BROWSER_SELF_HOSTED_SHARDS` 和 `CI_INTEGRATION_SELF_HOSTED_SHARDS`，按分片数逐步扩大。两个变量的边界、宿主和撤回步骤见 [137 资源约定](../../docs/governance/137-actions-and-validation.md#12-全量前置回归与一次性-runner-试点)。覆盖与成本数据见 [136 试点记录](../../docs/verification/136-hosted-minutes-pilot.md)。
 
 按完整差异证明某执行层不适用时，由汇总明确记录未执行。full/selected/docs正式PR均保存当前attempt的schema2范围证据7天；main重算影响范围并核对实际树、父提交、合同、来源run及全部job，等价成功才复用。复用证据不充分时按推送差异选测，浏览器全量遵循同一授权规则。当前调整的远程生效以main实际版本为准。
 
