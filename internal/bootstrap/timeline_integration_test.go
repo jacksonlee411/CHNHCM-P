@@ -83,11 +83,17 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *
 	must(t, e)
 	password := foundation.NewID() + foundation.NewID()
 	command := []string{"postgres", "-c", "synchronous_commit=on", "-c", "timezone=UTC"}
+	var ready wait.Strategy = wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60 * time.Second)
+	if probe != nil {
+		command = append(command, "-c", "logging_collector=on", "-c", "log_destination=jsonlog", "-c", "log_disconnections=on",
+			"-c", "log_rotation_age=0", "-c", "log_rotation_size=0", "-c", "log_parameter_max_length=0", "-c", "log_parameter_max_length_on_error=0")
+		ready = wait.ForExec([]string{"pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "chnhcm"}).WithStartupTimeout(60 * time.Second)
+	}
 	c, e := tc.GenericContainer(ctx, tc.GenericContainerRequest{ContainerRequest: tc.ContainerRequest{
 		Image: strings.TrimSpace(string(image)), ExposedPorts: []string{"5432/tcp"},
 		Env:        map[string]string{"POSTGRES_PASSWORD": password, "POSTGRES_DB": "chnhcm", "POSTGRES_INITDB_ARGS": "--encoding=UTF8 --locale=C"},
 		Cmd:        command,
-		WaitingFor: wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60 * time.Second),
+		WaitingFor: ready,
 	}, Started: true})
 	must(t, e)
 	t.Cleanup(func() {

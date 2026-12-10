@@ -81,6 +81,7 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	competingTerms["number"] = "同一末编另一份录用"
 	competitor["terms"] = competingTerms
 	race := &offerWirePair{firstKey: key, secondKey: concurrencyKey, first: newOfferWireLog(), second: newOfferWireLog()}
+	reportPhases := watchOfferPhases(t, db, race)
 	trace.active.Store(race)
 	t.Cleanup(func() { trace.active.Store(nil) })
 	stopWaits, reportWaits := watchOfferPolicyReads(t, db, race)
@@ -134,11 +135,13 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t first %s", drained, race.first.snapshot())
 		t.Logf("offer-wire bounded-follow-up both_keys_seen_handler_return=%t second %s", drained, race.second.snapshot())
 		reportWaits()
+		reportPhases()
 		t.Fatalf("末编争抢预期 200/409 和一份名额，实际 HTTP %d/%d (%v/%v)，名额接口 HTTP %d (%v)，占用 %v",
 			one.status, two.status, one.err, two.err, usageStatus, usageErr, resultUsage["reserved"])
 	}
 	trace.active.Store(nil) // The existing same-key replay is not part of the race.
 	reportWaits()
+	reportPhases()
 	saved := one.body
 	if saved["submissionId"] == concurrencyKey {
 		key = concurrencyKey

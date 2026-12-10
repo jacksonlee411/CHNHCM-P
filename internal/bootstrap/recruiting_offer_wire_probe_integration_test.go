@@ -21,7 +21,10 @@ import (
 
 // Observe only the two synthetic requests without changing the fixture's
 // listener, HTTP transport, database pool, or timeout budgets.
-type offerWireProbe struct{ active atomic.Pointer[offerWirePair] }
+type offerWireProbe struct {
+	active      atomic.Pointer[offerWirePair]
+	policyNames sync.Map // *pgx.Conn -> name observed by the Prepare tracer on this connection
+}
 type offerWirePair struct {
 	firstKey, secondKey string
 	first, second       *offerWireLog
@@ -38,6 +41,7 @@ type offerWireLog struct {
 	max          time.Duration
 	maxLabel     string
 	policyRead   *offerWireSQL
+	phases       *offerPhases
 }
 type offerWireSQL struct {
 	ordinal int
@@ -164,6 +168,9 @@ func (p *offerWireProbe) TraceQueryStart(ctx context.Context, conn *pgx.Conn, d 
 		log.policyRead = sample
 	}
 	log.mu.Unlock()
+	if log.phases != nil {
+		log.phases.queryStart(conn, d.SQL, sample, p)
+	}
 	return context.WithValue(ctx, offerWireSQLContext{}, sample)
 }
 func (p *offerWireProbe) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryEndData) {
@@ -171,6 +178,9 @@ func (p *offerWireProbe) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d pgx.T
 	sample, _ := ctx.Value(offerWireSQLContext{}).(*offerWireSQL)
 	if log == nil || sample == nil {
 		return
+	}
+	if sample.ordinal > 0 && log.phases != nil {
+		log.phases.queryEnd(d.Err)
 	}
 	log.mu.Lock()
 	defer log.mu.Unlock()
