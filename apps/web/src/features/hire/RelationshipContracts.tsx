@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {createPortal} from 'react-dom';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
@@ -18,13 +18,14 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   begin:(cmd:Command,button:HTMLButtonElement)=>void;cancel:()=>void;finish:()=>void;
 }) {
   const formId=useId();
+  const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const chosen = params.get('contract') || '';
   const select = (id: string) => {
     const next = new URLSearchParams(params);
     if (id) next.set('contract', id);
     else next.delete('contract');
-    if (next.toString() !== params.toString()) setParams(next);
+    if (next.toString() !== params.toString()) setParams(next, { state });
   };
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');

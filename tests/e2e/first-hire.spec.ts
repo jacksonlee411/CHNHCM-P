@@ -2070,7 +2070,15 @@ test('M04 工作关系合同续订与离职 原生200%',async()=>{await native20
 async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
   const { hire } = await hireAtLocation(page, sample);
   await openPerson(page, sample.name);
+  const personURL = new URL(page.url());
+  expect(personURL.searchParams.has('ref')).toBe(true);
+  expect(personURL.searchParams.get('selected')).toBeTruthy();
   const relationship = page.getByRole('link', { name: '工作关系合同', exact: true });
+  const returnToPerson = async () => {
+    await page.getByRole('link', { name: '返回本人', exact: true }).press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === personURL.pathname && url.search === personURL.search);
+    await expect(relationship).toBeVisible();
+  };
   await expect(relationship).toHaveAttribute('href', new RegExp('/relationships/' + hire.employment + '/contracts$'));
   await relationship.focus();
   await page.keyboard.press('Enter');
@@ -2101,8 +2109,12 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
   expect(original.body.number).toBe(number);
   expect(original.body.employment).toBe(hire.employment);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await page.getByRole('link', { name: '返回本人', exact: true }).press('Enter');
-  await expect(relationship).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get('contract')).toBe(receipt.id);
+  await returnToPerson();
+  await relationship.press('Enter');
+  await page.getByRole('button', { name: number, exact: true }).press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('contract')).toBe(receipt.id);
+  await returnToPerson();
 }
 
 test('319 从本人选择工作关系并办理首份合同 1440x900', async ({ page }) => {
