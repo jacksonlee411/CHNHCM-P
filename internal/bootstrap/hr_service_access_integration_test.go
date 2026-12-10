@@ -620,7 +620,7 @@ func testHRServiceUpgrade319(t *testing.T, first, last string) {
 	must(t, guard.ValidateUse())
 	must(t, tx.Commit(ctx))
 
-	t.Logf("00114 + %s/%s → 00116/00117/00119/00120：%d 份旧授予，原账本、修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", first, last, grants, catalogGrants, selected)
+	t.Logf("00114 + %s/%s → 00116–00120：%d 份旧授予，原账本、修订、策略、命令和回执一致；补发目录权 %d，服务范围 %d。", first, last, grants, catalogGrants, selected)
 }
 
 func seedHRManagementRelease319(t *testing.T, catalog *orgdb.Store, access *postgres.Store, credentials f.Credentials, subject string) func() {

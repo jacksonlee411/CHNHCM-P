@@ -74,14 +74,15 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			out.BusinessAt = u.now.In(f.Shanghai).Format("2006-01-02")
 		}
 		// Read the displayed segment and the security department in one source snapshot.
-		// This also keeps the number of database requests independent of the number of terms.
+		// Service-scope access is resolved separately against the actual term.
 		today := u.now.In(f.Shanghai).Format(time.DateOnly)
+		serviceList := personnel && out.BusinessAt == today && hasServiceArrangement(u.guard)
 		rows, e := u.tx.Query(ctx, `SELECT h.version,t.id,t.person_id,t.employment_id,t.record_number,d.department_id,e.employer_id,
  d.adopted_department_name,d.adopted_job_name,coalesce(d.adopted_position_name,''),lower(t.period)::text,
  coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,''),coalesce(s.grade_id::text,'')`+queryTermSource+`
  JOIN staffing.assignment_placement_details d ON (d.instance_id,d.assignment_id,d.version)=(t.instance_id,t.id,h.version)
  WHERE t.instance_id=$1 AND $4 AND (d.period @> $6::date OR ($5 AND lower(t.period)>$6::date AND d.period @> lower(t.period)))
- AND ($3='' OR t.person_id=NULLIF($3,'')::uuid) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, today, q.Person, ok, personnel, out.BusinessAt)
+ AND ($3='' OR t.person_id=NULLIF($3,'')::uuid) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, today, q.Person, ok || serviceList, personnel, out.BusinessAt)
 		if e != nil {
 			return e
 		}
@@ -90,6 +91,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			employer string
 		}
 		var candidates []candidate
+		var ids []string
 		u.queryTerms = map[string]assignmentScopeFacts{}
 		for rows.Next() {
 			var r candidate
@@ -101,40 +103,11 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 			u.queryTerms[r.ID] = current
 			r.PrimaryJob = r.RecordNumber == 0
 			candidates = append(candidates, r)
+			ids = append(ids, r.Person)
 		}
 		rows.Close()
 		if e = rows.Err(); e != nil {
 			return e
-		}
-		allowed := []h.EmployeeRow{}
-		var ids []string
-		type recordKey struct {
-			person string
-			number int
-		}
-		selected := map[recordKey]bool{}
-		for _, r := range candidates {
-			key := recordKey{r.Person, r.RecordNumber}
-			if personnel && selected[key] {
-				continue
-			}
-			read, e := u.termQuery(ctx, "read", r.ID, r.Person, r.employer, r.Department, false)
-			if e != nil {
-				return e
-			}
-			if !read {
-				continue
-			}
-			list, e := u.termQuery(ctx, "directory", r.ID, r.Person, r.employer, r.Department, false)
-			if e != nil {
-				return e
-			}
-			if !list {
-				continue
-			}
-			selected[key] = true
-			allowed = append(allowed, r.EmployeeRow)
-			ids = append(ids, r.Person)
 		}
 		lookup, e = s.HirePeople.OpenDirectory(u.transactionContext(ctx), c, person.Query{Ref: q.Ref, Page: q.Page, Size: q.PageSize, Sort: q.Sort})
 		if e != nil {
@@ -151,15 +124,47 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 		}
 
 		var matching []h.EmployeeRow
-		for _, r := range allowed {
-			p, ok := identities[r.Person]
-			if !ok {
+		type recordKey struct {
+			person string
+			number int
+		}
+		selected := map[recordKey]bool{}
+		for _, r := range candidates {
+			p, recognized := identities[r.Person]
+			if !recognized {
 				continue
 			}
+			key := recordKey{r.Person, r.RecordNumber}
+			if personnel && selected[key] {
+				continue
+			}
+			read, e := u.termQuery(ctx, "read", r.ID, r.Person, r.employer, r.Department, false)
+			if e != nil {
+				return e
+			}
+			list := false
+			if ok && read {
+				list, e = u.termQuery(ctx, "directory", r.ID, r.Person, r.employer, r.Department, false)
+				if e != nil {
+					return e
+				}
+			}
+			if !list && serviceList && r.Period.Includes(today) {
+				list, e = u.serviceArrangementReadable(ctx, r.Employment, r.ID, r.Person, r.employer)
+				if e != nil {
+					return e
+				}
+			}
+			if !list {
+				continue
+			}
+			selected[key] = true
 			r.Name, r.Number, r.Historical = p.Name, p.Number, p.Historical
 			r.PersonVersion = p.SourceVersion
-			matching = append(matching, r)
+			matching = append(matching, r.EmployeeRow)
 		}
+
+		out.CanListAssignments = ok || len(matching) > 0
 		tree, paths, e := directoryDepartments(ctx, u, matching, out.BusinessAt, personnel)
 		if e != nil {
 			return e
@@ -208,7 +213,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 				if err != nil {
 					return err
 				}
-				out.Selection = directorySelection(*options, kept, u.guard.Principal().SessionID, out.BusinessAt, ok, base, found, out.Total)
+				out.Selection = directorySelection(*options, kept, u.guard.Principal().SessionID, out.BusinessAt, out.CanListAssignments, base, found, out.Total)
 			}
 			for _, p := range page.Rows {
 				row, found := assignments[p.Key]
@@ -253,7 +258,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 					found++
 				}
 			}
-			out.Selection = directorySelection(*options, kept, u.guard.Principal().SessionID, out.BusinessAt, ok, "", found, out.Total)
+			out.Selection = directorySelection(*options, kept, u.guard.Principal().SessionID, out.BusinessAt, out.CanListAssignments, "", found, out.Total)
 		}
 		if q.Anchor != "" {
 			for index, row := range kept {

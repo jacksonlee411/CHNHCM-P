@@ -1037,7 +1037,9 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
       expect((await response).status()).toBe(status);
       await expect(screen.getByText('获权关系转正通知',{exact:true})).toHaveCount(0);
       if (status === 200) await expect(screen.getByText('该办理或来源当前不可用。')).toBeVisible();
-      await screen.getByRole('button',{name:'返回当前职务信息'}).click();
+      const back = screen.getByRole('button',{name:'返回当前职务信息'});
+      await expect(back).toBeVisible();
+      await back.click();
       await expect(screen.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
       await expect(screen.getByText('获权关系转正通知',{exact:true})).toBeVisible();
     }
@@ -1054,7 +1056,9 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
     await screen.reload();
     expect((await denied).status()).toBe(403);
     await expect(screen.getByText('获权关系转正通知',{exact:true})).toHaveCount(0);
-    await screen.getByRole('button',{name:'返回当前职务信息'}).click();
+    const back = screen.getByRole('button',{name:'返回当前职务信息'});
+    await expect(back).toBeVisible();
+    await back.click();
     await expect(screen.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
     await expect(screen).toHaveURL(url => !url.searchParams.has('action') && !url.searchParams.has('sourceVersion'));
     await expect(screen.getByRole('button',{name:'新增记录',exact:true})).toBeFocused();
@@ -2053,8 +2057,14 @@ async function contractJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>
     }
   }
   await page.getByRole('combobox',{name:/合同处置/}).click();await page.getByRole('option',{name:'按离职通知终结上述合同',exact:true}).click();
+  const leaving = page.waitForResponse(response => response.request().method() === 'POST' && /\/assignments\/[^/]+\/leave$/.test(new URL(response.url()).pathname));
   await button('保存').click();
+  const left = await leaving;
+  expect(left.status()).toBe(200);
+  const leftReceipt = await left.json();
+  expect(leftReceipt.outcome).toBe('accepted');
   await expect(page.getByText('职务信息已保存。',{exact:true})).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBe(leftReceipt.action);
   await button(second).first().click();
   await expect(page.getByText('2027-09-01',{exact:true}).last()).toBeVisible();
   await expect(page.getByText(/依通知终结本关系和续订合同 · admin/)).toBeVisible();
@@ -2066,6 +2076,68 @@ for(const [width,height] of desktopViewports){
   });
 }
 test('M04 工作关系合同续订与离职 原生200%',async()=>{await native200(contractJourney)});
+
+async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<typeof seed>>) {
+  const { hire } = await hireAtLocation(page, sample);
+  await openPerson(page, sample.name);
+  const personURL = new URL(page.url());
+  expect(personURL.searchParams.has('ref')).toBe(true);
+  expect(personURL.searchParams.get('selected')).toBeTruthy();
+  const relationship = page.getByRole('link', { name: '工作关系合同', exact: true });
+  const returnToPerson = async () => {
+    await page.getByRole('link', { name: '返回本人', exact: true }).press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === personURL.pathname && url.search === personURL.search);
+    await expect(relationship).toBeFocused();
+  };
+  await expect(relationship).toHaveAttribute('href', new RegExp('/relationships/' + hire.employment + '/contracts$'));
+  await relationship.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '工作关系合同', level: 1 })).toBeVisible();
+  await expect(page.getByText(hire.employment, { exact: true })).toBeVisible();
+  const start = page.getByRole('button', { name: '订立合同', exact: true });
+  await start.click();
+  const number = '关系首份-' + sample.name;
+  await page.getByLabel(/合同编号/).fill(number);
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click();
+  await expect(start).toBeFocused();
+  await start.press('Enter');
+  await page.getByLabel(/合同编号/).fill(number);
+  for (const [name,value] of [['签订日','2027-04-01'], ['合同起日','2027-04-01']]) {
+    const field = page.getByRole('textbox', { name: new RegExp('^' + name) });
+    await field.fill(value);
+    await field.press('Tab');
+  }
+  const saved = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/employments/' + hire.employment + '/contracts');
+  await page.getByRole('button', { name: '保存合同', exact: true }).press('Enter');
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const receipt = await response.json();
+  await expect(page.getByRole('button', { name: number, exact: true }).first()).toBeFocused();
+  const original = await request(page, 'GET', '/api/v1/employment-contracts/' + receipt.id);
+  expect(original.status).toBe(200);
+  expect(original.body.number).toBe(number);
+  expect(original.body.employment).toBe(hire.employment);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await expect.poll(() => new URL(page.url()).searchParams.get('contract')).toBe(receipt.id);
+  await returnToPerson();
+  await relationship.press('Enter');
+  await page.getByRole('button', { name: number, exact: true }).press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('contract')).toBe(receipt.id);
+  await returnToPerson();
+}
+
+test('319 从本人选择工作关系并办理首份合同 1440x900', async ({ page }) => {
+  test.setTimeout(140000);
+  await signIn(page);
+  const sample = await seed(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await firstRelationshipContract(page, sample);
+});
+
+test('319 从本人选择工作关系并办理首份合同 原生200%', async () => {
+  await native200(firstRelationshipContract);
+});
 
 async function offerHireJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>) {
   await withCountedPolicies(page,async()=>{

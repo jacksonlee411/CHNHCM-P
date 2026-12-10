@@ -4804,6 +4804,16 @@ type StaffingClassificationTimeline struct {
 	Timeline      []byte
 }
 
+type StaffingContractHrService struct {
+	InstanceID         string
+	ContractID         string
+	Version            string
+	EmploymentID       string
+	ServiceRevision    string
+	ServicePublication string
+	IsTerm             bool
+}
+
 type StaffingContractOutbox struct {
 	InstanceID string
 	ContractID string
@@ -5777,6 +5787,69 @@ type StaffingHiredOffer struct {
 	ConversionVersion string
 	ActionID          string
 	Revision          string
+}
+
+type StaffingHrServiceCatalogAdoption struct {
+	InstanceID      string
+	Publication     string
+	RecordRevision  string
+	Period          pgtype.Range[pgtype.Date]
+	AreaSource      string
+	AreaRecord      string
+	AreaRevision    string
+	AreaName        string
+	SubareaSource   pgtype.UUID
+	SubareaRecord   pgtype.UUID
+	SubareaRevision pgtype.UUID
+	SubareaName     pgtype.Text
+}
+
+type StaffingHrServiceHead struct {
+	InstanceID   string
+	EmploymentID string
+	AssignmentID pgtype.UUID
+	OwnerID      string
+	IsTerm       bool
+	Version      pgtype.UUID
+}
+
+type StaffingHrServiceMember struct {
+	InstanceID   string
+	EmploymentID string
+	AssignmentID pgtype.UUID
+	OwnerID      string
+	IsTerm       bool
+	RecordID     string
+	Revision     string
+}
+
+type StaffingHrServiceNotApplied struct {
+	InstanceID   string
+	Actor        string
+	SubmissionID string
+}
+
+type StaffingHrServiceRevision struct {
+	InstanceID       string
+	EmploymentID     string
+	AssignmentID     pgtype.UUID
+	OwnerID          pgtype.UUID
+	IsTerm           pgtype.Bool
+	RecordID         string
+	Revision         string
+	PreviousRevision pgtype.UUID
+	PreviousVersion  pgtype.UUID
+	Operation        string
+	Period           pgtype.Range[pgtype.Date]
+	AreaID           string
+	AreaRevision     string
+	SubareaID        pgtype.UUID
+	SubareaRevision  pgtype.UUID
+	Actor            string
+	OperatorName     string
+	RecordedAt       pgtype.Timestamptz
+	SubmissionID     string
+	InputDigest      string
 }
 
 type StaffingJob struct {

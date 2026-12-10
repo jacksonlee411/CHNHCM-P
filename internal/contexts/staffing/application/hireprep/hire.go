@@ -80,12 +80,24 @@ type Action struct {
 	CanCancel  bool `json:"canCancel"`
 	CanHistory bool `json:"canHistory"`
 }
+
+// CurrentArrangement contains the current job fields disclosed through the HR
+// service arrangement duty. Person identity is projected independently by M01.
+type CurrentArrangement struct {
+	Day        string `json:"day"`
+	Name       string `json:"name"`
+	Number     string `json:"number"`
+	Department string `json:"department"`
+	Job        string `json:"job"`
+}
+
 type TermLink struct {
-	EmployerName string `json:"employerName,omitempty"`
-	Until        string `json:"until,omitempty"`
-	Assignment   string `json:"assignment"`
-	RecordNumber int    `json:"recordNumber"`
-	From         string `json:"from"`
+	CurrentArrangement *CurrentArrangement `json:"currentArrangement,omitempty"`
+	EmployerName       string              `json:"employerName,omitempty"`
+	Until              string              `json:"until,omitempty"`
+	Assignment         string              `json:"assignment"`
+	RecordNumber       int                 `json:"recordNumber"`
+	From               string              `json:"from"`
 }
 type Overview struct {
 	RehireFrom  *ActionRef `json:"rehireFrom,omitempty"`
@@ -211,6 +223,11 @@ type ArrangementMode struct {
 	PositionRequired bool                `json:"positionRequired"`
 }
 type Hires interface {
+	HRServiceOperations
+	ContractRelationships(context.Context, f.Credentials, string) ([]ContractRelationship, error)
+	RelationshipContracts(context.Context, f.Credentials, string, string) (ContractList, error)
+	RecordRelationshipContract(context.Context, f.Credentials, string, string, ContractCommand) (ContractReceipt, error)
+	OriginalContract(context.Context, f.Credentials, string) (Contract, error)
 	AssignmentHistoryAccess(context.Context, f.Credentials, string, string) (primary, history bool, err error)
 	AssignmentChanges(context.Context, f.Credentials, string, string, map[string]bool) ([]f.HistoryEntry, error)
 	ExchangeOptions(context.Context, f.Credentials, string, ExchangeSearch) ([]ExchangeOption, error)
