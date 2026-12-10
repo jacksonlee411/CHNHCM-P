@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -81,7 +82,43 @@ func TestCompensationGradeRateLifecycle(t *testing.T) {
 	reader.call("POST", base, input, foundation.NewID(), 403)
 	reader.call("GET", base+"?gradeId=invalid", nil, "", 422)
 	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE principal_id=$1 AND action='grade.read'", reader.subject)
-	for _, candidate := range []string{grade.(string), foundation.NewID()} {
+	// The enterprise reader still has the rate's grade link and the grade's code.
+	checkPage := func(query string, total int, ids ...string) fields {
+		t.Helper()
+		page := reader.call("GET", base+query, nil, "", 200)
+		items := page["items"].([]any)
+		if page["total"] != float64(total) || len(items) != len(ids) {
+			t.Fatalf("%s: total=%v items=%d, want total=%d ids=%v", query, page["total"], len(items), total, ids)
+		}
+		for i, id := range ids {
+			if got := items[i].(fields)["id"]; got != id {
+				t.Fatalf("%s: item %d = %v, want %s", query, i, got, id)
+			}
+		}
+		return page
+	}
+	rateID := first["objectId"].(string)
+	gradeFilter := "?gradeId=" + grade.(string)
+	page := checkPage(gradeFilter+"&q=P5&pageSize=1&page=1", 1, rateID)
+	row := page["items"].([]any)[0].(fields)
+	label := row["record"].(fields)["grade"].(fields)
+	if !slices.Contains(page["readable"].([]any), "gradeId") || row["currency"] != "CNY" ||
+		label["id"] != grade || label["code"] != "P5" || label["name"] != "" {
+		t.Fatalf("按职级筛选应返回该薪标及可读的职级编码：%v", page)
+	}
+	checkPage(gradeFilter+"&q=P5&pageSize=1&page=2", 1)
+	checkPage(gradeFilter+"&q=专业五级", 0)
+	unknownGrade := foundation.NewID()
+	checkPage("?gradeId="+unknownGrade, 0)
+
+	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE principal_id=$1 AND action='grade.read'", reader.subject)
+	page = checkPage("?pageSize=1", 1, rateID)
+	record = page["items"].([]any)[0].(fields)["record"].(fields)
+	if slices.Contains(page["readable"].([]any), "gradeId") || record["grade"] != nil {
+		t.Fatalf("薪标仍可读，已撤权的职级标签与筛选列应隐藏：%v", page)
+	}
+	checkPage("?q=P5", 0)
+	for _, candidate := range []string{grade.(string), unknownGrade} {
 		reader.call("GET", base+"?gradeId="+candidate, nil, "", 403)
 	}
 	h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'name') WHERE principal_id=$1 AND action='grade.read'", b.subject)
