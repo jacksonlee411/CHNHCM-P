@@ -18,7 +18,7 @@
 | 关系性质 | EmploymentClassification及关系期间 | 国籍、绩效、一个“在职”布尔值 |
 | 税收身份 | TaxIdentity及适用期间/证据 | 国籍或雇员/外部人员标签 |
 | 用工责任 | LegalEmployer与实际用工方关系 | Business Unit或部门 |
-| 扣缴责任 | WithholdingRegistration＋所得上下文 | 工资组或银行代发主体 |
+| 扣缴责任 | WithholdingRegistration＋所得上下文 | 薪资组或银行代发主体 |
 | 参缴责任 | AgencyAccount＋Enrollment＋属地/险种/期间 | 工作地点或工资是否非零 |
 | 工时与假期 | 制度适用、日历、资格、余额 | 一张通用工作日表 |
 | 成本与资金 | CostAllocation、PaymentInstruction及主体用途 | 净工资或组织树节点 |
