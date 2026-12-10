@@ -22,6 +22,7 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   const [params, setParams] = useSearchParams();
   const chosen = params.get('contract') || '';
   const lastFocused = useRef('');
+  const waitingForRow = useRef('');
   const select = (id: string, alreadyFocused = false) => {
     if (alreadyFocused) lastFocused.current = id;
     const next = new URLSearchParams(params);
@@ -43,10 +44,18 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   // 快速后退可能发生在下一帧之前，选中合同和归焦须在同一次提交完成。
   useLayoutEffect(() => {
     if (!chosen) lastFocused.current = '';
-    if (draft || !current || lastFocused.current === current.id) return;
+    if (draft || !current) {
+      waitingForRow.current = draft ? '' : chosen;
+      return;
+    }
+    const wasWaiting = waitingForRow.current === current.id;
+    waitingForRow.current = '';
+    if (lastFocused.current === current.id) return;
     const button = document.getElementById('contract-' + current.id);
     if (button) {
-      button.focus();
+      const active = document.activeElement;
+      // 读回期间，经办人可能已用键盘移到别处。
+      if (!wasWaiting || !active || active === document.body) button.focus();
       lastFocused.current = current.id;
     }
   }, [current, chosen, draft]);
