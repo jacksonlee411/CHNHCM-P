@@ -127,7 +127,8 @@ func TestCompensation408DeleteReceiptAcrossGap(t *testing.T) {
 			extend["validThrough"] = ""
 			continuous := b.call("POST", path, extend, foundation.NewID(), 200)
 			next := b.call("POST", path, command210("ADD", continuous, "2027-07-01", change), foundation.NewID(), 200)
-			now := b.call("POST", path, command210("DELETE", next, "", nil), foundation.NewID(), 200)["applicable"].(planBody)
+			replacementRequest := foundation.NewID()
+			now := b.call("POST", path, command210("DELETE", next, "", nil), replacementRequest, 200)["applicable"].(planBody)
 			if now["recordId"] != first["recordId"] || now["revision"] != continuous["revision"] || now["sourceVersion"] != continuous["sourceVersion"] {
 				t.Fatal(now)
 			}
@@ -135,6 +136,21 @@ func TestCompensation408DeleteReceiptAcrossGap(t *testing.T) {
 				t.Fatal("the first receipt followed a later write")
 			}
 			b.call("POST", path, command210("DELETE", next, "", nil), key, 409)
+			historyAction, field := "graderate.history.read", "amount"
+			if kind == "plan" {
+				historyAction, field = "compplan.history.read", "code"
+			}
+			h.f.exec("UPDATE access.subject_grant SET read_fields=ARRAY[$3]::text[] WHERE principal_id=$1 AND action=$2", b.subject, historyAction, field)
+			limited := b.call("GET", receipts+replacementRequest, nil, "", 200)
+			target := limited["applicable"].(planBody)
+			if target["businessAt"] != nil || target["revision"] != continuous["revision"] || limited["businessAt"] != "2027-07-01" {
+				t.Fatal("原采用日期与此次办理日期未分别裁剪", limited)
+			}
+			h.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action=$2", b.subject, historyAction)
+			if got := b.call("GET", receipts+replacementRequest, nil, "", 200); got["applicable"] != nil || got["openOriginal"] == true {
+				t.Fatal("撤回历史权后仍披露接管修订", got)
+			}
+
 		})
 	}
 }

@@ -439,6 +439,13 @@ function BasisDetails({ basis }: { basis: Basis }) {
             {m.day} 服务月 · {m.sourceVersion}
           </Typography>
         ))}
+        {basis.hrServiceSources?.map(({ purpose, day, recordNumber, fact }) => (
+          <Typography key={[purpose, day, fact.assignmentId].join('/')} sx={{ overflowWrap: 'anywhere' }}>
+            雇用记录 {recordNumber} · {day} {purpose === 'qualification' ? '资格日' : '服务月末'} ·
+            {' '}{[fact.areaName, fact.subareaName].filter(Boolean).join(' / ') || '归属未登记'}
+            {fact.revision && ' · 归属修订 ' + fact.revision}
+          </Typography>
+        ))}
       </details>
     </Stack>
   );

@@ -304,7 +304,11 @@ export function BasePayPanel({
         </ObjectDetailSection>
       )}
       {data.message && <Typography>{data.message}</Typography>}
-      <Button component={Link} to={'?'+new URLSearchParams({...Object.fromEntries(params),allowances:'1'})} state={{benefitFrom:true}}>个人待遇</Button>
+      {data.canReadAllowances && (
+        <Button component={Link} to={'?' + new URLSearchParams({ ...Object.fromEntries(params), allowances: '1' })} state={{ benefitFrom: true }}>
+          个人待遇
+        </Button>
+      )}
       {data.policyPeriods.length > 0 && (
         <ObjectDetailSection title="适用制度">
           <Stack spacing={2}>

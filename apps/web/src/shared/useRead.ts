@@ -13,7 +13,7 @@ export function useRead<T>(
   const refresh = useCallback(() => setEpoch((i) => i + 1), []);
   const identity = JSON.stringify([key, epoch]);
   const resultKey = mode === 'fresh' ? identity : key;
-  const [result, set] = useState<{ key: string; data?: T; error?: string; status?: number; field?: string }>();
+  const [result, set] = useState<{ key: string; data?: T; error?: string; status?: number; code?: string; field?: string }>();
   const [previousKey, setPreviousKey] = useState(key);
   if (mode === 'fresh' && previousKey !== key) {
     // Forget the completed visit even when the next request is still pending
@@ -45,7 +45,7 @@ export function useRead<T>(
             key: resultKey,
             ...(mode === 'preserve-on-unavailable' && previous?.key === resultKey && e instanceof ApiError && e.status >= 500 && {data:previous.data}),
             error: message(e),
-            ...(e instanceof ApiError && { status: e.status, field: e.field }),
+            ...(e instanceof ApiError && { status: e.status, code: e.code, field: e.field }),
           }));
       });
     return () => {

@@ -273,7 +273,7 @@ export function PlanEditor(props: Props) {
                 <ObjectDetailSection title="适用对象">
                   {writable('scope') ? (
                     <PlanScopeEditor
-                      dimensions={props.scopeDimensions}
+                      dimensions={props.scopeDimensions} businessAt={draft.effectiveDate}
                       value={draft.scope}
                       onChange={(v) => set('scope', v)}
                       error={issue?.field === 'scope' ? issue.text : undefined}

@@ -150,14 +150,12 @@ func (s *Store) preparePlan(ctx context.Context, u *unit, state app.PlanState, i
 			if current := policyChoices(old); spec.Mode == current.Mode && slices.Equal(spec.Choices, current.Choices) {
 				proposed = nil
 			} else {
-				for _, member := range old.Members {
-					grant, e := u.require(ctx, sourcePermission(member.Dimension), nil)
-					if e != nil {
-						return change, e
-					}
-					if !has(grant.ReadFields, "name") {
-						return change, denied()
-					}
+				view, e := s.scopeView(ctx, u, old, false)
+				if e != nil {
+					return change, e
+				}
+				if view.Restricted {
+					return change, denied()
 				}
 			}
 		}
