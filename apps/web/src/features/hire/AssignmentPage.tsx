@@ -75,10 +75,12 @@ function AssignmentDetail({
   // Keep the save feedback during an exact-day reload, without rendering the
   // full detail once the current query returns a denial or a different person.
   const showJobDetail = !!data || view.key === undefined;
-  const missingHistory = !showJobDetail && (source || params.has('adoptedRef'));
+  const historyRequested = !!source || params.has('adoptedRef');
+  const missingHistory = !showJobDetail && historyRequested;
+  const returningToAvailableAssignment = route.state?.returningToAvailableAssignment === true;
   function returnFromMissingHistory() {
     const target = currentJobReturn(params, id, assignment);
-    const options = { state: { ...route.state, focusJobOriginal: true } };
+    const options = { state: { ...route.state, focusJobOriginal: true, returningToAvailableAssignment: true } };
     view.invalidate();
     if (target.path) navigate(target.path + '?' + target.params, options);
     else setParams(target.params, options);
@@ -86,10 +88,23 @@ function AssignmentDetail({
   const returnFromHistory = missingHistory
     ? <Button onClick={returnFromMissingHistory}>返回当前职务信息</Button>
     : undefined;
-  const checkArrangement = !source && !params.has('action') && !params.has('adoptedRef') && !data && [403, 404].includes(view.status || 0);
+  const checkArrangement = !historyRequested && (!params.has('action') || returningToAvailableAssignment) &&
+    !data && [403, 404].includes(view.status || 0);
   const history = person.useRead(checkArrangement || (data && !source && tab === 'job') ? id : undefined, () => employment(id));
-  const limitedTerm = checkArrangement ? history.data?.terms.find(t => t.assignment === assignment &&
-    t.currentArrangement && (!day || day === t.currentArrangement.day)) : undefined;
+  const supportedTerm = checkArrangement ? history.data?.terms.find(t => t.assignment === assignment && t.currentArrangement) : undefined;
+  const supportedDay = supportedTerm?.currentArrangement?.day;
+  const adjustReturnedDay = returningToAvailableAssignment && !!supportedDay &&
+    (params.has('action') || (!!day && day !== supportedDay));
+  useEffect(() => {
+    if (!adjustReturnedDay || !supportedDay) return;
+    // This navigation was explicitly requested, and the server confirmed the
+    // same term is visible today. Do not substitute today's facts on a history URL.
+    const next = new URLSearchParams(params);
+    next.delete('action');
+    next.set('assignmentDay', supportedDay);
+    setParams(next, { replace: true, state: { ...route.state, returningToAvailableAssignment: false } });
+  }, [adjustReturnedDay, supportedDay, params, route.state, setParams]);
+  const limitedTerm = !adjustReturnedDay && (!day || day === supportedDay) ? supportedTerm : undefined;
   const arrangement = limitedTerm?.currentArrangement;
   const relationships = person.useRead(arrangement && tab === 'job' ? id : undefined, () => contractRelationships(id));
   const serviceOwner = relationships.data?.find(r => r.serviceTerms?.some(t => t.assignmentId === assignment));

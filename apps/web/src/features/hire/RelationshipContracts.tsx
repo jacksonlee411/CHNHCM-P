@@ -21,7 +21,9 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const chosen = params.get('contract') || '';
-  const select = (id: string) => {
+  const lastFocused = useRef('');
+  const select = (id: string, alreadyFocused = false) => {
+    if (alreadyFocused) lastFocused.current = id;
     const next = new URLSearchParams(params);
     if (id) next.set('contract', id);
     else next.delete('contract');
@@ -38,14 +40,14 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   });
   const items=list.data?.items??[];
   const current=items.find(c=>c.id===chosen);
-  const lastFocused = useRef('');
   useEffect(() => {
     if (!chosen) lastFocused.current = '';
     if (draft || !current || lastFocused.current === current.id) return;
+    const focusBefore = document.activeElement;
     const frame = requestAnimationFrame(() => {
       const button = document.getElementById('contract-' + current.id);
       if (button) {
-        button.focus();
+        if (document.activeElement === focusBefore || document.activeElement === document.body) button.focus();
         lastFocused.current = current.id;
       }
     });
@@ -110,7 +112,7 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
       </Stack>
     </Box>:<>
       <Stack direction="row" flexWrap="wrap" gap={1}>
-        {items.map(c=><Button key={c.id} id={'contract-'+c.id} aria-pressed={c.id===chosen} onClick={()=>select(c.id)}>{c.number}</Button>)}
+        {items.map(c=><Button key={c.id} id={'contract-'+c.id} aria-pressed={c.id===chosen} onClick={(event)=>select(c.id,event.currentTarget===document.activeElement)}>{c.number}</Button>)}
         {list.data?.canManage && <Button id={formId+'-sign'} onClick={e=>edit('sign',e.currentTarget)}>订立合同</Button>}
       </Stack>
       {list.data && !items.length && <Typography>本关系尚无合同。</Typography>}
