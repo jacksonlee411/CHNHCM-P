@@ -17,15 +17,21 @@ spec.loader.exec_module(sharding)
 class IntegrationShardingTests(unittest.TestCase):
     def test_full_balances_bootstrap_before_serial_api(self):
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
-        weights = {boot: {'TestB1': 8, 'TestB2': 7, 'TestB3': 3}, api: {'TestA1': 9, 'TestA2': 2}}
+        weights = {boot: {'TestB1': 800, 'TestB2': 700, 'TestB3': 300}, api: {'TestA1': 900, 'TestA2': 300}}
         roots = [(package, name) for package, group in weights.items() for name in group]
         limited = {name: value for group in weights.values() for name, value in group.items()}
         with patch.dict(sharding.SECONDS, integration=limited, integration_full=weights):
             before = sharding.groups_for(roots, 2, full=False)
             after = sharding.groups_for(roots, 2, full=True)
             self.assertEqual(after, sharding.groups_for(roots[::-1], 2, full=True))
-        max_bootstrap = lambda groups: max(sum(weights[pkg][name] for pkg, name in shard if pkg == boot) for shard in groups)
-        self.assertEqual((max_bootstrap(before), max_bootstrap(after)), (15, 10))
+        def load(group, package=None):
+            return sum(weights[pkg][name] for pkg, name in group if package is None or pkg == package)
+
+        # Equal job time alone previously concealed a Go package timeout.
+        self.assertEqual([load(group) for group in before], [1500, 1500])
+        self.assertGreater(max(load(group, boot) for group in before), 1200)
+        self.assertEqual(max(load(group, boot) for group in after), 1000)
+        self.assertEqual(max(load(group) for group in after), 1700)
         self.assertEqual(sorted(sum(after, [])), sorted(roots))
 
     def test_full_package_qualified_default_and_sparse_first_phase(self):
