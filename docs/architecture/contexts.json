@@ -634,7 +634,19 @@
         "X06"
       ],
       "code_path": "internal/contexts/analytics",
-      "state": "planned"
+      "state": "partially_implemented",
+      "slices": [
+        {
+          "module": "X06",
+          "capability": "HR 服务归属",
+          "state": "verified_slice",
+          "scope": "按今日及报告日职责统计任职和人数，发布原件与导出下载各自复权。",
+          "entry": "/reports/hr-service",
+          "entry_source": "apps/web/src/features/reports/hrServiceApi.ts",
+          "source": "internal/contexts/analytics/infra/postgres/report.go",
+          "evidence": "docs/verification/039-hr-service-report.md"
+        }
+      ]
     }
   ],
   "infrastructure": {
