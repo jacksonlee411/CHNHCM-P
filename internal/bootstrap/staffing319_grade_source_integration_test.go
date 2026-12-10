@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -33,12 +34,12 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	password := foundation.NewID()
 	subject := m.create("grade319", m.instance, password)
 	clerk := m.login("grade319", password)
-	issue := func(label, action string, fields []string) string {
+	issue := func(target, label, action string, fields []string) string {
 		t.Helper()
 		role := m.cmd(m.root, access.ManagementCommand{
 			Operation: "role.add",
 			Version:   &access.Definition{Kind: "role", Name: label, EffectiveOn: "1900-01-01", Actions: []string{action}},
-			NewScope:  &access.Definition{Kind: "scope", Name: label + "范围", TargetKind: "grade", TargetID: id},
+			NewScope:  &access.Definition{Kind: "scope", Name: label + "范围", TargetKind: "grade", TargetID: target},
 			NewFields: &access.Definition{Kind: "fields", Name: label + "字段", Read: fields},
 		}, 200)["target"].(string)
 		return m.cmd(m.root, access.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty"}, 200)["target"].(string)
@@ -68,7 +69,7 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	}
 
 	clerk.call("GET", grades+"/context", nil, "", 403)
-	read := issue("P5 名称", "grade.read", []string{"name"})
+	read := issue(id, "P5 名称", "grade.read", []string{"name"})
 	clerk.call("GET", grades+"/context", nil, "", 200)
 	for _, query := range []string{"", "?q=P", "?sort=name", "?page=2&pageSize=20"} {
 		list := clerk.call("GET", grades+query, nil, "", 200)
@@ -108,7 +109,7 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	denied(original)
 	denied(detail + "/changes")
 
-	history := issue("P5 历史字段", "grade.history.read", []string{"name", "description"})
+	history := issue(id, "P5 历史字段", "grade.history.read", []string{"name", "description"})
 	past := clerk.call("GET", original, nil, "", 200)
 	checkName(rec307(past), rec307(grade)["name"].(string))
 	if past["resolvedSourceVersion"] != grade["headSourceVersion"] || rec307(past)["revision"] != rec307(grade)["revision"] {
@@ -133,10 +134,10 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	// With no date field, opening another row in the head timeline requires
 	// history permission. Its fields may be narrower than the current fields.
 	h.add("grade", h.refresh("grade", grade), "ADD", "2022-01-01", map[string]any{"name": "后继名称"}, 200)
-	currentGrant := issue("P5 当前名称与说明", "grade.read", []string{"name", "description"})
+	currentGrant := issue(id, "P5 当前名称与说明", "grade.read", []string{"name", "description"})
 	headRecord := detail + "?selectedRecordId=" + rec307(grade)["recordId"].(string)
 	denied(headRecord)
-	pastGrant := issue("P5 历史仅名称", "grade.history.read", []string{"name"})
+	pastGrant := issue(id, "P5 历史仅名称", "grade.history.read", []string{"name"})
 	checkName(rec307(clerk.call("GET", headRecord, nil, "", 200)), "新名称")
 	live := rec307(clerk.call("GET", detail, nil, "", 200))
 	if live["name"] != "后继名称" || live["description"] != "配置读者可见的说明" {
@@ -145,5 +146,124 @@ func TestStaffing319NamedGradeRead(t *testing.T) {
 	revoke(pastGrant)
 	denied(headRecord)
 	revoke(currentGrant)
+
+	t.Run("fixed-selection", func(t *testing.T) {
+		p6 := other["id"].(string)
+		names := []string{"name"}
+		p5Grant := issue(id, "固定选择 P5", "grade.read", names)
+		selectDraft := func(op, draft string, query, edit map[string]any, status int) map[string]any {
+			t.Helper()
+			body := map[string]any{"draftId": draft, "query": query}
+			for key, value := range edit {
+				body[key] = value
+			}
+			return clerk.call("POST", grades+"/selection/"+op, body, "", status)
+		}
+		check := func(got map[string]any, members, excluded []string) {
+			t.Helper()
+			for key, want := range map[string][]string{"members": members, "excludedIds": excluded} {
+				have, ok := got[key].([]any)
+				if !ok || len(have) != len(want) {
+					t.Fatalf("unexpected %s, got %v, want %v", key, got, want)
+				}
+				for _, id := range want {
+					if !slices.Contains(have, any(id)) {
+						t.Fatalf("missing %s in %s: %v", id, key, got)
+					}
+				}
+			}
+			if got["count"] != float64(len(members)-len(excluded)) {
+				t.Fatalf("wrong count: %v", got)
+			}
+		}
+		edit := func(revision any, excluded ...string) map[string]any {
+			return map[string]any{"expectedRevision": revision, "excludedIds": append([]string{}, excluded...)}
+		}
+		all := map[string]any{}
+		query := map[string]any{"q": "后继", "sort": "name"}
+		fixed, empty := foundation.NewID(), foundation.NewID()
+		emptyFilter := map[string]any{"filterField": "name", "filterOperator": "equals", "filterValue": "尚无匹配"}
+		check(selectDraft("start", empty, emptyFilter, nil, 200), nil, nil)
+		check(selectDraft("resolve", empty, emptyFilter, nil, 200), nil, nil)
+		first := selectDraft("start", fixed, query, nil, 200)
+		check(first, []string{id}, nil)
+		check(selectDraft("resolve", fixed, map[string]any{"q": "后继", "sort": "-name", "page": 2}, nil, 200), []string{id}, nil)
+		selectDraft("resolve", fixed, all, nil, 409)
+		p6Grant := issue(p6, "固定选择 P6", "grade.read", names)
+		h.correct("grade", h.refresh("grade", grade), map[string]any{"name": "P5 已改名"}, nil, 200)
+		h.correct("grade", h.refresh("grade", other), map[string]any{"name": "后继 P6"}, nil, 200)
+		list := clerk.call("GET", grades+"?q=后继", nil, "", 200)
+		if list["totalCount"] != float64(1) || list["items"].([]any)[0].(map[string]any)["id"] != p6 {
+			t.Fatalf("current query should match only P6: %v", list)
+		}
+		check(selectDraft("start", fixed, query, nil, 200), []string{id}, nil)
+		check(selectDraft("resolve", fixed, query, nil, 200), []string{id}, nil)
+		// P5 remains readable by description, but not by the keyword's fields.
+		desc := issue(id, "固定选择 P5 说明", "grade.read", []string{"description"})
+		revoke(p5Grant)
+		check(selectDraft("resolve", fixed, query, nil, 200), nil, nil)
+		revoke(p6Grant)
+		selectDraft("resolve", fixed, query, nil, 403)
+		selectDraft("resolve", empty, emptyFilter, nil, 403)
+		revoke(desc)
+		selectDraft("resolve", fixed, query, nil, 403)
+
+		p5Grant = issue(id, "恢复 P5", "grade.read", names)
+		p6Grant = issue(p6, "恢复 P6", "grade.read", names)
+		both := []string{id, p6}
+		draft := foundation.NewID()
+		full := selectDraft("start", draft, all, map[string]any{"initialIds": []string{id}}, 200)
+		check(full, both, []string{p6})
+		revoke(p6Grant)
+		partial := selectDraft("resolve", draft, all, nil, 200)
+		check(partial, []string{id}, nil)
+		check(selectDraft("start", draft, all, nil, 200), []string{id}, nil)
+		if partial["revision"] == full["revision"] {
+			t.Fatal("the partial view must not replace exclusions for a full view")
+		}
+		csvBody := map[string]any{"draftId": draft, "query": all, "expectedRevision": partial["revision"]}
+		csv307(t, clerk, grades+"/export", csvBody, 403)
+		csvBody["expectedRevision"] = full["revision"].(string) + ".bad"
+		csv307(t, clerk, grades+"/export", csvBody, 409)
+		selectDraft("resolve", draft, all, edit(partial["revision"], p6), 400)
+		p6Grant = issue(p6, "旧画面后恢复 P6", "grade.read", names)
+		selectDraft("resolve", draft, all, edit(partial["revision"], id), 409)
+		unchanged := selectDraft("resolve", draft, all, nil, 200)
+		check(unchanged, both, []string{p6})
+		if unchanged["revision"] != full["revision"] {
+			t.Fatal("an obsolete edit changed the stored draft")
+		}
+		revoke(p6Grant)
+		partial = selectDraft("resolve", draft, all, nil, 200)
+		modified := selectDraft("resolve", draft, all, edit(partial["revision"], id), 200)
+		check(modified, []string{id}, []string{id})
+		if same := selectDraft("resolve", draft, all, edit(modified["revision"], id, id), 200); same["revision"] != modified["revision"] {
+			t.Fatal("repeating the same exclusions changed the revision")
+		}
+		p6Grant = issue(p6, "保留 P6 排除", "grade.read", names)
+		restored := selectDraft("resolve", draft, all, nil, 200)
+		check(restored, both, both)
+		check(selectDraft("resolve", draft, all, edit(restored["revision"]), 200), both, nil)
+		selectDraft("resolve", draft, all, edit(full["revision"]), 409)
+		csvBody["expectedRevision"] = full["revision"]
+		csv307(t, clerk, grades+"/export", csvBody, 409)
+		// The other session cannot resolve or cancel this session's capture.
+		otherSession := m.login("grade319", password)
+		foreign := otherSession.call("POST", grades+"/selection/resolve", map[string]any{"draftId": draft, "query": all}, "", 200)
+		check(foreign, nil, nil)
+		if foreign["state"] != "cancelled" {
+			t.Fatal("another session obtained the draft")
+		}
+		check(selectDraft("resolve", draft, all, nil, 200), both, nil)
+		revoke(p5Grant)
+		revoke(p6Grant)
+		cancelled := selectDraft("cancel", draft, all, nil, 200)
+		check(cancelled, nil, nil)
+		again := selectDraft("cancel", draft, all, nil, 200)
+		if cancelled["state"] != "cancelled" || !reflect.DeepEqual(cancelled, again) {
+			t.Fatalf("unexpected cancellation receipt: %v, %v", cancelled, again)
+		}
+		selectDraft("resolve", draft, all, nil, 409)
+	})
 
 }

@@ -208,7 +208,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
               k,
               session,
               'resolve',
-              { ...input, initialIds: undefined, expectedRevision: undefined, excludedIds: undefined },
+              { ...input, query: k === 'grade' ? query : input.query, initialIds: undefined, expectedRevision: undefined, excludedIds: undefined },
               abort.signal,
             )
             .then((v) => {
@@ -270,8 +270,23 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       }
       sessionStorage.setItem(key, JSON.stringify(input));
       if (op !== 'start') delete input.initialIds;
-      const v = await staff.select(k, session, op, input, abort.signal);
-      if (!abort.signal.aborted && same()) persist(v);
+      try {
+        const v = await staff.select(k, session, op, input, abort.signal);
+        if (!abort.signal.aborted && same()) persist(v);
+      } catch (e) {
+        if (k !== 'grade' || !(e instanceof ApiError) || e.code !== 'M03_SELECTION_CONFLICT') throw e;
+        if (abort.signal.aborted || !same()) return;
+        // Re-read this draft. Replaying exclusions from the old view could
+        // select a grade that has just become visible again.
+        const restore = { draftId: input.draftId, query };
+        setSelection(undefined);
+        sessionStorage.setItem(key, JSON.stringify(restore));
+        const v = await staff.select(k, session, 'resolve', restore, abort.signal);
+        if (!abort.signal.aborted && same()) {
+          persist(v);
+          if (v.state === 'active') setNotice('固定选择已变化，已重新读取，请确认后再修改。');
+        }
+      }
     } catch (e) {
       if (!abort.signal.aborted && same()) {
         setSelection(undefined);
@@ -462,7 +477,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
               patch({ sort: next, q: search, page: '1' });
           }}
           selection={{
-            checked: !!selection && selection.count === selection.members.length,
+            checked: !!selection && selection.count === selection.members.length && (k !== 'grade' || selection.count > 0),
             mixed: !!selection && selection.count > 0 && selection.count < selection.members.length,
             ids: new Set(ids),
             selectable: (id) => selection?.members.includes(id) ?? true,
@@ -475,7 +490,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
             total: data?.totalCount ?? 0,
             // Keep the focused checkbox mounted and focusable while the
             // server confirms selection. choose() serializes in-flight updates.
-            disabled: loading || !!pendingQuery.current || !data || dataKey !== queryKey,
+            disabled: loading || !!pendingQuery.current || !data || dataKey !== queryKey || (k === 'grade' && selection?.members.length === 0),
             all: () => void choose([]),
             clear,
           }}

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"slices"
+	"strings"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
@@ -147,41 +148,61 @@ func gradeDetail(ctx context.Context, u Unit, t d.Timeline, record string, exact
 	return out, nil
 }
 
-func gradeList(ctx context.Context, u Unit, enterprise string, q s.Query, read access.Decision) ([]s.View, access.Decision, map[string]d.Timeline, error) {
+type readableGrade struct {
+	head   d.Timeline
+	fields []string
+}
+
+// A fixed selection and the directory use the same current grants. Only the
+// directory evaluates field values: a later rename cannot change a captured ID.
+func gradeQueryRows(ctx context.Context, u Unit, enterprise string, q s.Query, read access.Decision) ([]readableGrade, access.Decision, error) {
 	ts, err := u.Current(ctx, d.Grade)
 	if err != nil {
-		return nil, read, nil, err
+		return nil, read, err
 	}
-	rows := []s.View{}
-	heads := map[string]d.Timeline{}
+	var rows []readableGrade
 	fields := slices.Clone(read.ReadFields)
 	for _, t := range ts {
 		row, err := currentGradeRead(ctx, u, t, false)
 		if err != nil {
-			return nil, read, nil, err
+			return nil, read, err
 		}
 		if !row.Allowed {
 			continue
 		}
 		fields = mergeGradeFields(fields, row.ReadFields)
-		// In particular, an unreadable field is never an empty-field match.
-		if q.FilterField != "" && !has(row.ReadFields, q.FilterField) {
+		if q.FilterField != "" && !has(row.ReadFields, q.FilterField) ||
+			q.Status != "" && q.Status != "all" && !has(row.ReadFields, "status") ||
+			strings.TrimSpace(q.Q) != "" && !has(row.ReadFields, "code") && !has(row.ReadFields, "name") {
 			continue
 		}
-		v, err := summary(ctx, u, t, row.ReadFields)
+		rows = append(rows, readableGrade{head: t, fields: row.ReadFields})
+	}
+	if err := queryCheck(ctx, u, d.Grade, enterprise, q, fields); err != nil {
+		return nil, read, err
+	}
+	slices.Sort(fields)
+	read.ReadFields = fields
+	return rows, read, nil
+}
+
+func gradeList(ctx context.Context, u Unit, enterprise string, q s.Query, read access.Decision) ([]s.View, access.Decision, map[string]d.Timeline, error) {
+	grades, read, err := gradeQueryRows(ctx, u, enterprise, q, read)
+	if err != nil {
+		return nil, read, nil, err
+	}
+	rows := []s.View{}
+	heads := map[string]d.Timeline{}
+	for _, grade := range grades {
+		v, err := summary(ctx, u, grade.head, grade.fields)
 		if err != nil {
 			return nil, read, nil, err
 		}
 		if matches(v, q) {
 			rows = append(rows, v)
-			heads[t.ID] = t
+			heads[grade.head.ID] = grade.head
 		}
 	}
-	if err := queryCheck(ctx, u, d.Grade, enterprise, q, fields); err != nil {
-		return nil, read, nil, err
-	}
-	slices.Sort(fields)
-	read.ReadFields = fields
-	sortViews(rows, q.Sort, fields)
+	sortViews(rows, q.Sort, read.ReadFields)
 	return rows, read, heads, nil
 }
