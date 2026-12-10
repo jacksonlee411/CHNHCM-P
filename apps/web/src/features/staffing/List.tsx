@@ -78,8 +78,6 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   );
   const identity = JSON.stringify({ ...query, page: undefined, pageSize: undefined, sort: undefined });
   const previous = useRef(identity);
-  // Revalidate the Grade draft whenever its directory is re-read, including sorting and paging.
-  const gradeListRead = k === 'grade' ? JSON.stringify([location.key, queryKey, retry]) : '';
   const key = `chnhcm-staffing-selection:${session.instanceId}:${session.subjectId}:${k}`;
   const controller = useRef<AbortController | undefined>(undefined),
     choosing = useRef(false);
@@ -116,52 +114,6 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       setParams(next, { replace: nextKey === queryKey, flushSync: true });
     }
   };
-  useEffect(() => {
-    const abort = new AbortController(),
-      same = sessionGuard();
-    setLoading(true);
-    setError('');
-    setData(undefined);
-    setFilter(undefined);
-    staff
-      .list(k, query, abort.signal)
-      .then((v) => {
-        if (!abort.signal.aborted && same() && queryKey === JSON.stringify(staff.queryFrom(new URLSearchParams(window.location.search)))) {
-          pendingQuery.current = undefined;
-          setData(v);
-          setDataKey(queryKey);
-          total.current = v.totalCount;
-        }
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted && same()) {
-          if (e instanceof ApiError && [401, 403].includes(e.status)) {
-            clear();
-            setSearch('');
-          }
-          setError(e instanceof Error ? e.message : '查询失败');
-        }
-      })
-      .finally(() => {
-        if (!abort.signal.aborted && same()) setLoading(false);
-      });
-    return () => abort.abort();
-  }, [k, location.key, queryKey, retry]);
-  const [scopeContext,setScopeContext] = useState<Awaited<ReturnType<typeof staff.context>>>();
-  const [scopeLabel,setScopeLabel] = useState<string>();
-  useEffect(() => {
-    if (k !== 'position') return;
-    const abort = new AbortController(), same = sessionGuard();
-    setScopeContext(undefined);
-    void staff.context(k,abort.signal).then(value => {
-      if (!abort.signal.aborted && same()) setScopeContext(value);
-    }).catch(() => { /* 岗位列表独立读取，侧栏须先取得权限。 */ });
-    return () => abort.abort();
-  }, [k,session.csrf,retry]);
-  const selectScope = (id?:string) => {
-    if (id === query.scopeDepartmentId) return;
-    patch({scopeDepartmentId:id ?? '',includeDescendants:id ? String(query.includeDescendants ?? true) : '',selected:'',page:'1'});
-  };
   const persist = (v: staff.Selection) => {
     if (v.state !== 'active') {
       clear();
@@ -183,6 +135,34 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
     setSelection(undefined);
     sessionStorage.removeItem(key);
   };
+  async function restoreSavedSelection(abort: AbortController, same: () => boolean) {
+    let input: Models['StaffingSelectionInput'];
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return;
+      input = JSON.parse(raw) as Models['StaffingSelectionInput'];
+      if (JSON.stringify({ ...input.query, page: undefined, pageSize: undefined, sort: undefined }) !== identity) {
+        sessionStorage.removeItem(key);
+        return;
+      }
+    } catch {
+      setNotice('固定选择暂不可读，请重新选择。');
+      return;
+    }
+    controller.current = abort;
+    try {
+      const value = await staff.select(k, session, 'resolve', {
+        draftId: input.draftId, query: k === 'grade' ? query : input.query,
+      }, abort.signal);
+      if (!abort.signal.aborted && same()) persist(value);
+    } catch (e) {
+      if (abort.signal.aborted || !same()) return;
+      if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
+        clear();
+        setNotice('上次固定选择已失效，请重新选择。');
+      } else setNotice('原选择结果尚未确认，请再次点击全选以查回原选择。');
+    }
+  }
   useEffect(() => {
     if (previous.current !== identity) {
       previous.current = identity;
@@ -194,47 +174,75 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
   useEffect(() => {
     const abort = new AbortController(),
       same = sessionGuard();
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (raw) {
-        const input = JSON.parse(raw) as Models['StaffingSelectionInput'];
-        if (
-          JSON.stringify({ ...input.query, page: undefined, pageSize: undefined, sort: undefined }) !==
-          identity
-        ) {
-          sessionStorage.removeItem(key);
-        } else {
-          if (k === 'grade') setSelection(undefined);
-          controller.current = abort;
-          void staff
-            .select(
-              k,
-              session,
-              'resolve',
-              { ...input, query: k === 'grade' ? query : input.query, initialIds: undefined, expectedRevision: undefined, excludedIds: undefined },
-              abort.signal,
-            )
-            .then((v) => {
-              if (!abort.signal.aborted && same()) persist(v);
-            })
-            .catch((e) => {
-              if (!abort.signal.aborted && same()) {
-                if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
-                  clear();
-                  setNotice('上次固定选择已失效，请重新选择。');
-                } else setNotice('原选择结果尚未确认，请再次点击全选以查回原选择。');
-              }
-            });
-        }
+    setLoading(true);
+    setError('');
+    setData(undefined);
+    setFilter(undefined);
+    const restore = new AbortController();
+    async function readDirectory() {
+      if (k === 'grade') {
+        // A saved selection can reveal a permission change. Fetch the directory
+        // afterwards so an earlier response cannot restore a withdrawn row.
+        setSelection(undefined);
+        await restoreSavedSelection(restore, same);
       }
-    } catch {
-      setNotice('固定选择暂不可读，请重新选择。');
+      if (abort.signal.aborted || !same()) return;
+      return staff.list(k, query, abort.signal);
     }
+    void readDirectory()
+      .then((v) => {
+        if (v && !abort.signal.aborted && same() && queryKey === JSON.stringify(staff.queryFrom(new URLSearchParams(window.location.search)))) {
+          pendingQuery.current = undefined;
+          setData(v);
+          setDataKey(queryKey);
+          total.current = v.totalCount;
+        }
+      })
+      .catch((e) => {
+        if (!abort.signal.aborted && same()) {
+          if (k === 'grade') setSelection(undefined);
+          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+            clear();
+            setSearch('');
+          }
+          setError(e instanceof Error ? e.message : '查询失败');
+        }
+      })
+      .finally(() => {
+        if (!abort.signal.aborted && same()) setLoading(false);
+      });
+    return () => {
+      abort.abort();
+      if (k === 'grade') {
+        restore.abort();
+        controller.current?.abort();
+      }
+    };
+  }, [k, location.key, queryKey, retry, session.instanceId, session.subjectId]);
+  const [scopeContext,setScopeContext] = useState<Awaited<ReturnType<typeof staff.context>>>();
+  const [scopeLabel,setScopeLabel] = useState<string>();
+  useEffect(() => {
+    if (k !== 'position') return;
+    const abort = new AbortController(), same = sessionGuard();
+    setScopeContext(undefined);
+    void staff.context(k,abort.signal).then(value => {
+      if (!abort.signal.aborted && same()) setScopeContext(value);
+    }).catch(() => { /* 岗位列表独立读取，侧栏须先取得权限。 */ });
+    return () => abort.abort();
+  }, [k,session.csrf,retry]);
+  const selectScope = (id?:string) => {
+    if (id === query.scopeDepartmentId) return;
+    patch({scopeDepartmentId:id ?? '',includeDescendants:id ? String(query.includeDescendants ?? true) : '',selected:'',page:'1'});
+  };
+  useEffect(() => {
+    if (k === 'grade') return;
+    const abort = new AbortController();
+    void restoreSavedSelection(abort, sessionGuard());
     return () => {
       abort.abort();
       controller.current?.abort();
     };
-  }, [k, session.instanceId, session.subjectId, gradeListRead]);
+  }, [k, session.instanceId, session.subjectId]);
   useEffect(() => {
     const invalidate = () => clear();
     window.addEventListener('chnhcm-session-invalidated', invalidate);
