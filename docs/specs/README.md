@@ -28,7 +28,7 @@
 
 ## M02当前规格
 
-工单题名“业务管理单元和人事管理范围”对应 CHNHCM-144。[业务管理单元与HR管理范围业务规则](m02/144-business-unit-and-hr-management-area.md)规定产品术语、可选子范围、工作关系与任职的归属及移交，并评估两种管理维度的完整性和唯一性。查公司 ID、工资组、制度资格、授权或统计口径，见[与部门并行的逻辑集合](m02/144-business-unit-and-hr-management-area.md#logical-sets)。部门沿用上级的管理单元或另行指定的规则，见[146 部门管理单元](../adr/146-department-management-unit-inheritance.md#department-bu-inheritance)。业务管理单元与 SAP 公司代码的职责、财务核算单位的引入条件，见[公司代码评估](m02/144-business-unit-and-hr-management-area.md#company-code)。
+工单题名“业务管理单元和人事管理范围”对应 CHNHCM-144。[业务管理单元与HR管理范围业务规则](m02/144-business-unit-and-hr-management-area.md)规定产品术语、可选子范围、工作关系与任职的归属及移交，并评估两种管理维度的完整性和唯一性。查公司 ID、薪资组、制度资格、授权或统计口径，见[与部门并行的逻辑集合](m02/144-business-unit-and-hr-management-area.md#logical-sets)。部门沿用上级的管理单元或另行指定的规则，见[146 部门管理单元](../adr/146-department-management-unit-inheritance.md#department-bu-inheritance)。业务管理单元与 SAP 公司代码的职责、财务核算单位的引入条件，见[公司代码评估](m02/144-business-unit-and-hr-management-area.md#company-code)。
 
 [业务管理单元规则、场景及验收](m02/011-m02-business-requirements.md) · [共享体验、表单与布局](m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [桌面视口与缩放](m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [技术设计](m02/013-m02-technical-design.md) · [时间轴案例](m02/023-m02-timeline-test-cases.md)
 
@@ -48,7 +48,7 @@
 
 ## M09 薪酬体系配置设计
 
-中国大陆薪酬以 PeopleSoft 为功能基准，每批各分支建立业务规则与实施技术规格，两份的编写、最新版本核对及评审要求见[分支规格交付](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs)。十批的接入条件及六分支分工见[实施路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)。查[对标决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)、[分项缺口与核算样例](../verification/320-mainland-payroll-gap-assessment.md)和[缺口场景交互原型](m09/prototype/320-mainland-payroll.html)。
+中国大陆薪酬以 PeopleSoft 为功能基准，每批各分支建立业务规则与实施技术规格，两份的编写、最新版本核对及评审要求见[分支规格交付](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs)。薪资组的首选名、其余建议用语及覆盖批次见[命名对照](../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)。十批的接入条件及六分支分工见[实施路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)。查[对标决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)、[分项缺口与核算样例](../verification/320-mainland-payroll-gap-assessment.md)和[缺口场景交互原型](m09/prototype/320-mainland-payroll.html)。
 
 [薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [设计及实施路线图](../archive/plans/210-compensation-configuration-roadmap.md)
 

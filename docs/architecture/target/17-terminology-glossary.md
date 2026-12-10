@@ -271,11 +271,11 @@
 | <a id="term-m10-payroll"></a>Payroll<br>别名／原称：薪资处理 | 工资核算 | 准备工资输入、计算、核对、确认累计及输出结果的业务过程，与定薪和资金支付分别负责。 |
 | <a id="term-m10-payroll-relationship"></a>Payroll Relationship | 薪资关系 | **参考概念。** Oracle 参考概念，将人员与薪资法定单位及相关任职关联；本设计用计薪上下文和计薪归属承接，不据此合并税务累计。 依据：[reference-model](#source-reference-model)。 |
 | <a id="term-m10-payrollcontext"></a>PayrollContext | 计薪上下文 | 连接人员与薪资责任主体的目标对象，可容纳多份计薪归属；不直接作为税务或社保累计键。 |
-| <a id="term-m10-payrollmembership"></a>PayrollMembership<br>别名／原称：计薪成员 | 计薪归属 | 按日期连接实际任职、计薪上下文、工资组和工资定义的记录，保存有效分配和归组依据。 |
-| <a id="term-m10-payrollgroup"></a>PayrollGroup<br>别名／原称：Pay Group、薪资组 | 工资组 | 同一支付主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。 |
+| <a id="term-m10-payrollmembership"></a>PayrollMembership<br>别名／原称：计薪成员 | 计薪归属 | 按日期连接实际任职、计薪上下文、薪资组和工资定义的记录，保存有效分配和归组依据。 |
+| <a id="term-m10-payrollgroup"></a>PayrollGroup<br>别名／原称：Pay Group、工资组 | 薪资组 | 同一薪资责任主体下采用相同发薪安排的分组。不同组可共用工资定义，每份实际任职按日期归组并取本组工资日历。<br>来源说明：本地中文 PeopleSoft 的薪资组组件与任职薪资页使用「薪资组」，本项目依用户决定采用该名称。工资组为旧称，Pay Group 为来源英文。 依据：[chnhcm-320-pay-group](#source-chnhcm-320-pay-group)。 |
 | <a id="term-m10-payrollallocation"></a>PayrollAllocation<br>别名／原称：Allocation | 计薪分配 | 一份计薪归属中对任职计薪用途、比例或金额等的分配事实，总量由共同集合校验。 |
 | <a id="term-m10-payrolldefinition"></a>PayrollDefinition<br>别名／原称：Payroll Definition、工资定义 | 工资核算配置 | 规定工资处理周期、期间、核算类型和相关日期规则的配置，不等同于整个薪酬体系。 |
-| <a id="term-m10-payrollcalendar"></a>PayrollCalendar<br>别名／原称：Calendar、Payroll Calendar | 工资日历 | 一个工资组在某所属期和运行类型的计薪、折算和支付安排，与实际工时分别管理。工资行保存采用的日历版本。 |
+| <a id="term-m10-payrollcalendar"></a>PayrollCalendar<br>别名／原称：Calendar、Payroll Calendar | 工资日历 | 一个薪资组在某所属期和运行类型的计薪、折算和支付安排，与实际工时分别管理。工资行保存采用的日历版本。 |
 | <a id="term-m10-payrollperiod"></a>PayrollPeriod<br>别名／原称：Payroll Period | 工资期间 | 某工资定义下用于组织计算及报告的一段期间，不能与支付日或税务所属期混为一谈。 |
 | <a id="term-m10-time-definition"></a>Time Definition<br>别名／原称：计算时间定义 | 计薪日期与期间规则 | 规定工资计算引用何种日期和期间的定义，区别于员工实际工作时长。 |
 | <a id="term-m10-consolidation-group"></a>Consolidation Group | 工资归并组 | Oracle 参考的运行或报告归并范围；本设计将归并范围放入工资定义，不改变结果身份。 |
@@ -824,6 +824,10 @@
 <a id="source-chnhcm-144"></a>
 
 - [CHNHCM-144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md)：本产品正式中文名及服务归属的业务规则。 核对日期：2026-12-04。
+
+<a id="source-chnhcm-320-pay-group"></a>
+
+- [CHNHCM-320 大陆薪酬对标和薪资组命名决定](../../adr/320-mainland-payroll-peoplesoft-benchmark.md#source-names)：中文原件见 GP_PYGRP 及 JOB_DATA 薪资页，术语沿原 M10 身份。 核对日期：2026-12-09。
 
 ## 中文命名建议的取舍
 
