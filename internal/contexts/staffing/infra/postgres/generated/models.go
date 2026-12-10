@@ -738,6 +738,28 @@ type CompensationAllowanceEventQuoteStep struct {
 	Step        string
 }
 
+type CompensationAllowanceHrServiceSubject struct {
+	InstanceID        string
+	AllowanceRevision string
+	EmploymentID      string
+	AssignmentID      string
+	SourceKind        string
+	Period            pgtype.Range[pgtype.Date]
+	Publication       pgtype.UUID
+	RecordID          pgtype.UUID
+	Revision          pgtype.UUID
+	AreaName          pgtype.Text
+	SubareaName       pgtype.Text
+	AreaID            pgtype.UUID
+	AreaSource        pgtype.UUID
+	AreaRecord        pgtype.UUID
+	AreaRevision      pgtype.UUID
+	SubareaID         pgtype.UUID
+	SubareaSource     pgtype.UUID
+	SubareaRecord     pgtype.UUID
+	SubareaRevision   pgtype.UUID
+}
+
 type CompensationAllowanceOutbox struct {
 	InstanceID            string
 	SourceID              string
@@ -932,6 +954,29 @@ type CompensationAwardEffectiveQuoteStep struct {
 	Version      int64
 	StepOrdinal  int64
 	Step         string
+}
+
+type CompensationAwardHrServiceAdoption struct {
+	InstanceID      string
+	AssignmentID    string
+	AwardID         string
+	Revision        string
+	EmploymentID    string
+	SourceKind      string
+	Period          pgtype.Range[pgtype.Date]
+	Publication     pgtype.UUID
+	RecordID        pgtype.UUID
+	RecordRevision  pgtype.UUID
+	AreaID          pgtype.UUID
+	AreaName        pgtype.Text
+	AreaSource      pgtype.UUID
+	AreaRecord      pgtype.UUID
+	AreaRevision    pgtype.UUID
+	SubareaID       pgtype.UUID
+	SubareaName     pgtype.Text
+	SubareaSource   pgtype.UUID
+	SubareaRecord   pgtype.UUID
+	SubareaRevision pgtype.UUID
 }
 
 type CompensationAwardOfferConfirmation struct {
@@ -1259,6 +1304,38 @@ type CompensationBonusRoster struct {
 	TotalMonths    pgtype.Int4
 	UncappedCents  pgtype.Int8
 	SuggestedCents pgtype.Int8
+}
+
+type CompensationBonusRosterHrService struct {
+	InstanceID string
+	LineID     string
+	Version    int32
+	Token      string
+}
+
+type CompensationBonusRosterHrServiceSource struct {
+	InstanceID      string
+	LineID          string
+	Version         int32
+	Purpose         string
+	BusinessDay     pgtype.Date
+	EmploymentID    string
+	AssignmentID    string
+	SourceKind      string
+	Period          pgtype.Range[pgtype.Date]
+	Publication     pgtype.UUID
+	RecordID        pgtype.UUID
+	Revision        pgtype.UUID
+	AreaID          pgtype.UUID
+	AreaName        pgtype.Text
+	AreaSource      pgtype.UUID
+	AreaRecord      pgtype.UUID
+	AreaRevision    pgtype.UUID
+	SubareaID       pgtype.UUID
+	SubareaName     pgtype.Text
+	SubareaSource   pgtype.UUID
+	SubareaRecord   pgtype.UUID
+	SubareaRevision pgtype.UUID
 }
 
 type CompensationBonusServiceMonth struct {

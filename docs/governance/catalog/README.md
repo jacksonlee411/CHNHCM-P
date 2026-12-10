@@ -159,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（130）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（141）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（131）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（141）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -168,6 +168,7 @@
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
 | 319、144、506、512 | [CHNHCM-319 工作关系、具体任期与原合同实测](../../verification/319-staffing-service.md) | 2026-12-09 草稿 | M04 定向及 F 实际授撤权联验通过。A 的真实目录双向并发、跨域同号和实施后独评待办。 | 本仓报告 |
+| 319、216、211、028 | [CHNHCM-319 M09 指定制度原件查阅验证](../../verification/319-m09-pay-source-reads.md) | 2026-12-09 草稿 | 具名来源、旧停用修订及办理回执实库通过，两视口正常菜单通过。4519 的四月原行沿 #126 接续。 | 本仓报告 |
 | 319、028、035、144 | [CHNHCM-319 按 HR 服务范围授予与收回职责](../../verification/319-hr-service-access.md) | 2026-12-09 草稿 | 三种范围和委派上限按预期匹配，撤回在先时拒绝保存，222 份存量授予升级后保留。跨域原件及固定 4386 待联验。 | 本仓报告 |
 | 223、221、028 | [CHNHCM-223 按工资组封存与独立发布工资单](../../verification/223-payroll-group-settlement-wages.md) | 2026-12-09 定稿 | F、C 和 D 按同一笔工资的五个原号核实按组封存、独立发布和重送计数。三轮独评逐项销项，最近两轮无重大。最终工资版本十项实库及两档菜单连同前置九项首跑全部通过。4380、4420 原书签均查回原封存和工资单数。 | 本仓报告 |
 | 223、028、032、034、036、221 | [CHNHCM-223 具名工资组封存与工资单发布职责的授权验证](../../verification/223-payroll-group-settlement-access.md) | 2026-12-09 定稿 | X03 实际发放、原件动作判定、旧库升级和两档正常菜单均已验证。三轮问题已销项，A 单独合入期间的工资写入边界已实测。 | 本仓报告 |

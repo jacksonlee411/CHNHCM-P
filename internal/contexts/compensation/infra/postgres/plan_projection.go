@@ -7,16 +7,15 @@ import (
 	"slices"
 	"sort"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 )
 
 type planView struct {
-	fields                                  []string
-	rateFields                              []string
-	rateHistoryFields                       []string
-	rateReference, rateCurrent, rateHistory bool
+	fields        []string
+	rateReference bool
 }
 
 func (u *unit) planView(ctx context.Context, historical bool) (v planView, err error) {
@@ -32,6 +31,11 @@ func (u *unit) planView(ctx context.Context, historical bool) (v planView, err e
 		}
 		v.fields = slices.DeleteFunc(v.fields, func(k string) bool { return !has(history.ReadFields, k) })
 	}
+	return u.planViewFields(ctx, v.fields)
+}
+
+func (u *unit) planViewFields(ctx context.Context, fields []string) (v planView, err error) {
+	v.fields = fields
 	if !has(v.fields, "components") || !has(v.fields, "rates") {
 		return v, nil
 	}
@@ -40,24 +44,42 @@ func (u *unit) planView(ctx context.Context, historical bool) (v planView, err e
 		return v, e
 	}
 	v.rateReference = ref.Allowed && has(ref.ReadFields, "gradeId")
-	read, e := u.decision(ctx, "graderate.read", nil)
-	if e != nil {
-		return v, e
-	}
-	v.rateCurrent = read.Allowed
-	v.rateFields = read.ReadFields
-	h, e := u.decision(ctx, "graderate.history.read", nil)
-	if e != nil {
-		return v, e
-	}
-	v.rateHistory = read.Allowed && h.Allowed
-	v.rateHistoryFields = slices.DeleteFunc(slices.Clone(read.ReadFields), func(k string) bool { return !has(h.ReadFields, k) })
 	return v, nil
 }
 func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, historical bool) (*c.PlanScope, error) {
 	out := &c.PlanScope{Mode: policy.Mode, Version: policy.Version}
 	for _, member := range policy.Members {
-		grant, e := u.decision(ctx, sourcePermission(member.Dimension), nil)
+		var grant, ha access.Decision
+		var e error
+		if serviceDimension(member.Dimension) {
+			allowed, err := access.HRServiceCatalogAllowed(ctx, u.guard, u.enterprise.ID, access.HRServiceCatalogRead)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				out.Restricted = true
+				continue
+			}
+			m := c.ScopeMember{Group: member.Group, Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Code: member.Code, Name: member.Name}
+			if historical {
+				m.Source, m.RecordID, m.Revision = member.Source, member.Record, member.Revision
+			}
+			out.Members = append(out.Members, m)
+			continue
+		}
+		if member.Dimension == "grade" {
+			fact := u.sourceFact("grade", member.ID, policy.ObservedFor.From, member.Source, member.Record, member.Revision)
+			grant, e = u.sourceRead(ctx, fact, false)
+			if e == nil && historical {
+				ha, e = u.sourceRead(ctx, fact, true)
+				grant = ha
+			}
+		} else {
+			grant, e = u.decision(ctx, sourcePermission(member.Dimension), nil)
+			if e == nil && historical {
+				ha, e = u.decision(ctx, sourceHistoryPermission(member.Dimension), nil)
+			}
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -68,10 +90,6 @@ func (s *Store) scopeView(ctx context.Context, u *unit, policy cfg.Policy, histo
 		m := c.ScopeMember{Group: member.Group, Dimension: member.Dimension, ID: member.ID, Exclude: member.Exclude, Name: member.Name}
 		if has(grant.ReadFields, "code") {
 			m.Code = member.Code
-		}
-		ha, e := u.decision(ctx, sourceHistoryPermission(member.Dimension), nil)
-		if e != nil {
-			return nil, e
 		}
 		if historical && ha.Allowed && has(ha.ReadFields, "name") {
 			m.Source, m.RecordID, m.Revision = member.Source, member.Record, member.Revision
@@ -150,11 +168,14 @@ func (s *Store) projectPlan(ctx context.Context, u *unit, owner string, v planVi
 			}
 			row.BaseID, row.Percent, row.Rounding = item.BaseID, item.Percent, item.Rounding
 		}
-		if v.rateReference {
+		if has(f, "rates") {
 			for _, link := range item.Rates {
 				rate, e := s.projectRateLink(ctx, u, v, link, day, until, r.ValidThrough, mode)
 				if e != nil {
 					return out, e
+				}
+				if rate.RateID == "" {
+					continue
 				}
 				rates[link] = rate
 				row.Rates = append(row.Rates, rate)
@@ -184,6 +205,9 @@ func projectTargets(items []d.Component, target string, rates map[d.RateLink]c.P
 	for _, link := range links {
 		rate, visible := rates[link]
 		if !visible {
+			continue
+		}
+		if rate.GradeID == "" {
 			continue
 		}
 		dates := datesByGrade[link.GradeID]
@@ -229,31 +253,63 @@ func projectTargets(items []d.Component, target string, rates map[d.RateLink]c.P
 	return targets
 }
 func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d.RateLink, day, planUntil, declaredEnd string, mode planProjection) (out c.PlanRate, err error) {
-	out = c.PlanRate{RateID: link.RateID, GradeID: link.GradeID}
 	ad := link.Adopted
+	fact := u.sourceFact("graderate", link.RateID, ad.BusinessAt, ad.Source, ad.Record, ad.Revision)
+	read, e := u.sourceRead(ctx, fact, false)
+	if e != nil {
+		return out, e
+	}
+	hist, e := u.sourceRead(ctx, fact, true)
+	if e != nil {
+		return out, e
+	}
+	if !v.rateReference && (!read.Allowed || mode == planOriginal && !hist.Allowed) {
+		return out, nil
+	}
+	out.RateID = link.RateID
+	label := func(g d.GradeTerms) (string, string, error) {
+		rights, e := u.sourceRead(ctx, u.sourceFact("grade", link.GradeID, g.BusinessAt, g.Source, g.Record, g.Revision), mode == planOriginal)
+		if e != nil {
+			return "", "", e
+		}
+		name, code := "", ""
+		if has(rights.ReadFields, "name") {
+			name = g.Name
+		}
+		if has(rights.ReadFields, "code") {
+			code = g.Code
+		}
+		if name != "" || code != "" {
+			out.GradeID = link.GradeID
+		}
+		return name, code, nil
+	}
 	planDates := has(v.fields, "effectiveDate")
-	if v.rateHistory {
+	if hist.Allowed {
 		out.Adopted = &c.Reference{Open: true, SourceVersion: ad.Source, RecordID: ad.Record, Revision: ad.Revision}
-		if planDates && has(v.rateHistoryFields, "effectiveDate") {
+		if planDates && has(hist.ReadFields, "effectiveDate") {
 			out.Adopted.BusinessAt = ad.BusinessAt
 		}
 		out.AdoptedHead = ad.Head
 	}
-	fields := v.rateFields
+	fields := read.ReadFields
 	if mode == planOriginal {
-		fields = v.rateHistoryFields
+		fields = hist.ReadFields
 	}
 	dated := planDates && has(fields, "effectiveDate")
-	visible := visibility{fields: fields}
-	if !has(v.fields, "amount") {
-		visible.fields = nil
-		if dated {
-			visible.fields = []string{"effectiveDate"}
+	visible := func(fields []string) visibility {
+		if !has(v.fields, "amount") {
+			if planDates && has(fields, "effectiveDate") {
+				return visibility{fields: []string{"effectiveDate"}}
+			}
+			return visibility{}
 		}
-	} else if !planDates {
-		visible.fields = slices.DeleteFunc(slices.Clone(fields), func(k string) bool { return k == "effectiveDate" })
+		if !planDates {
+			fields = slices.DeleteFunc(slices.Clone(fields), func(k string) bool { return k == "effectiveDate" })
+		}
+		return visibility{fields: fields}
 	}
-	if mode == planOriginal || !v.rateCurrent || !dated {
+	if mode == planOriginal || !read.Allowed || !dated {
 		// The saved reference identifies the grade even when its changing rate
 		// periods cannot be shown. Only the historical view values this snapshot.
 		var raw []byte
@@ -270,10 +326,13 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		if err = json.Unmarshal(raw, &rec); err != nil {
 			return out, err
 		}
-		out.Name, out.Code = rec.Data.Grade.Name, rec.Data.Grade.Code
-		if mode == planOriginal && v.rateHistory {
+		out.Name, out.Code, err = label(rec.Data.Grade)
+		if err != nil {
+			return out, err
+		}
+		if mode == planOriginal && hist.Allowed {
 			out.Open, out.BusinessAt = true, out.Adopted.BusinessAt
-			record := visible.record(d.RateKey{GradeID: link.GradeID}, rec, until)
+			record := visible(fields).record(d.RateKey{GradeID: link.GradeID}, rec, until)
 			out.Record = &record
 		}
 		return out, nil
@@ -284,19 +343,35 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		return out, err
 	}
 	out.Open = true
-	periodAt := func(from string) c.PlanRatePeriod {
-		part := c.PlanRatePeriod{From: from}
+	periodAt := func(from string) (c.PlanRatePeriod, error) {
+		r := state.Records[state.Records.MaintenanceIndex(from)]
+		g, e := u.recordFields(ctx, "graderate", link.RateID, from, r.ID, r.Revision, false)
+		if e != nil {
+			return c.PlanRatePeriod{}, e
+		}
+		part := c.PlanRatePeriod{}
+		if !has(g.ReadFields, "effectiveDate") {
+			return part, nil
+		}
+		part.From = from
 		if pos := state.Records.ApplicableAt(from); pos >= 0 {
 			r := state.Records[pos]
-			part.Name, part.Code = r.Data.Grade.Name, r.Data.Grade.Code
-			record := visible.record(state.Key, r, state.Records.Period(pos).Until)
+			var e error
+			part.Name, part.Code, e = label(r.Data.Grade)
+			if e != nil {
+				return part, e
+			}
+			record := visible(g.ReadFields).record(state.Key, r, state.Records.Period(pos).Until)
 			part.Record = &record
 		}
-		return part
+		return part, nil
 	}
 	if mode == planDay {
-		part := periodAt(day)
-		out.BusinessAt, out.Name, out.Code, out.Record = day, part.Name, part.Code, part.Record
+		part, e := periodAt(day)
+		if e != nil {
+			return out, e
+		}
+		out.BusinessAt, out.Name, out.Code, out.Record = part.From, part.Name, part.Code, part.Record
 		return out, nil
 	}
 	for from := day; from != ""; {
@@ -304,7 +379,14 @@ func (s *Store) projectRateLink(ctx context.Context, u *unit, v planView, link d
 		if planUntil != "" && (next == "" || next > planUntil) {
 			next = planUntil
 		}
-		part := periodAt(from)
+		part, e := periodAt(from)
+		if e != nil {
+			return out, e
+		}
+		if part.From == "" {
+			out.Periods = nil
+			return out, nil
+		}
 		part.EndInclusive = lastApplicableDay(next, declaredEnd)
 		out.Periods = append(out.Periods, part)
 		if out.Name == "" && out.Code == "" {

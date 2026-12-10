@@ -41,7 +41,7 @@ function RateFacts({ record, currency, frequency, precision }: { record: RateRec
       {record.operation && <ObjectDetailField label="操作类型">{actionLabel[record.operation as Action]}</ObjectDetailField>}
       {record.reason && <ObjectDetailField label="办理原因">{record.reason}</ObjectDetailField>}
     </div></ObjectDetailSection>
-    {origin && grade && <SourceExplanation><Typography>保存时采用的职级为 {gradeLabel(record)}，业务日为 {origin.businessAt}。</Typography>
+    {origin && grade && <SourceExplanation><Typography>保存时采用的职级为 {gradeLabel(record)}{origin.businessAt && `，业务日为 ${origin.businessAt}`}。</Typography>
       {origin.open && <Link to={staffingPaths.grade + '/' + grade.id + '?' + new URLSearchParams({ sourceVersion: origin.sourceVersion, selectedRecordId: origin.recordId, back: here.pathname + here.search })}>查看当时的职级记录</Link>}</SourceExplanation>}</>;
 }
 
@@ -116,7 +116,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
     if (r.deleted && !target && r.originalSource && r.openOriginal) {
       next.set('sourceVersion', r.originalSource); next.set('side', 'before');
     }
-    setNotice(r.deleted ? (r.businessAt && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
+    setNotice(r.deleted ? (r.businessAt && r.openOriginal && !r.applicable ? '已删除所选记录，该日没有适用版本' : '已删除所选记录') : r.outcome === 'no_change' ? '资料没有变化' : '已保存');
     navigate(ratePath + '/' + r.objectId + '?' + next, { replace: creating });
     read.invalidate();
   };
@@ -168,7 +168,7 @@ export function RateDetailPage({ session, creating = false }: { session: Princip
     {params.get('receipt') && !editing && !source && <ConfigurationReceipt kind="rate" submission={params.get('receipt')!} objectId={id} back={back} />}
     {errors && <Alert severity="error" action={<Button onClick={() => { read.refresh(); log.refresh(); onDate.refresh(); context.refresh(); }}>重试</Button>}>{errors}</Alert>}
     {day !== undefined && !source && <Typography>制度业务日 {day}（只读）</Typography>}
-    {onDate.error && dateQuery}
+    {onDate.code === 'M09_NO_APPLICABLE_VERSION' && dateQuery}
     {missing && !historyTab && <ConfigurationSelection identity={JSON.stringify([id,selected])} read={() => rateDetail(id)} select={recordId => update({selectedRecordId:recordId,chooseRecord:undefined})}/>}
     {source && errors && <Button onClick={returnToLog}>返回变更日志</Button>}
     {!errors && !valid && <Typography role="status">正在读取…</Typography>}
