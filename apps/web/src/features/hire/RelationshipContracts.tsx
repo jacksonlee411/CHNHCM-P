@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import {createPortal} from 'react-dom';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField, recordedTime } from '@chnhcm/ui';
@@ -33,17 +33,15 @@ export function RelationshipContracts({view,session,draft,update,begin,cancel,fi
   const items=list.data?.items??[];
   const current=items.find(c=>c.id===chosen);
   const lastFocused = useRef('');
-  useEffect(() => {
+  // 快速后退可能发生在下一帧之前，选中合同和归焦须在同一次提交完成。
+  useLayoutEffect(() => {
     if (!chosen) lastFocused.current = '';
     if (draft || !current || lastFocused.current === current.id) return;
-    const frame = requestAnimationFrame(() => {
-      const button = document.getElementById('contract-' + current.id);
-      if (button) {
-        button.focus();
-        lastFocused.current = current.id;
-      }
-    });
-    return () => cancelAnimationFrame(frame);
+    const button = document.getElementById('contract-' + current.id);
+    if (button) {
+      button.focus();
+      lastFocused.current = current.id;
+    }
   }, [current, chosen, draft]);
   const header={'X-CSRF-Token':session.csrf};
   const submission=useRuleSubmission<Command,Models['ContractReceipt']>('employment-contract',session,{
