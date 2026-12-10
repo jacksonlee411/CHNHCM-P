@@ -19007,7 +19007,7 @@ components:
       type: object
       required: [operation, expectedSourceVersion]
       properties:
-        expectedServiceVersion: {type: string, format: uuid}
+        expectedServiceVersion: {type: string, description: Opaque service version returned by the contract list}
         operation: {type: string, enum: [sign, renew, end]}
         expectedSourceVersion: {type: string, format: uuid}
         number: {type: string}

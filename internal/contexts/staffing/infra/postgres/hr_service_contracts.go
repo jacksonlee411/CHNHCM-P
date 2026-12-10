@@ -125,12 +125,19 @@ func (s *Store) OriginalContract(ctx context.Context, c f.Credentials, id string
 		if !history {
 			return serviceDenied()
 		}
+		p, e := u.serviceSchedules(ctx, employment, "", false)
+		if e != nil {
+			return e
+		}
 		rows, e := u.contractRows(ctx, employment)
 		if e != nil {
 			return e
 		}
 		for _, row := range rows {
 			if row.ID == id {
+				if p.legacyContractAccess() {
+					hideContractServiceAdoptions(&row)
+				}
 				out = row
 				return nil
 			}

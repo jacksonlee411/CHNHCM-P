@@ -255,24 +255,25 @@ func visitServiceChoices(ctx context.Context, dir org.HRManagementChoiceDirector
 	}
 }
 
+func (u *unit) servicePreconditionToken(purpose, employment, assignment, version string) string {
+	sum := sha256.Sum256([]byte(purpose + "/" + u.store.Instance + "/" +
+		u.guard.Principal().ID + "/" + employment + "/" + assignment + "/" + version))
+	return hex.EncodeToString(sum[:])
+}
+
 // An object's registration authority may prepare the currently unregistered
 // object. It may not read the publication (possibly already planned) used
 // internally for optimistic locking. Return matched, object-bound tokens for
 // empty and nonempty timelines alike, without making either original readable.
 func (u *unit) serviceEditVersions(p serviceSchedules) (employment, term string) {
-	token := func(assignment, version string) string {
-		sum := sha256.Sum256([]byte("hr-service-edit/v1/" + u.store.Instance + "/" +
-			u.guard.Principal().ID + "/" + p.owner.Employment + "/" + assignment + "/" + version))
-		return hex.EncodeToString(sum[:])
-	}
 	employment = p.base.Version
 	if p.owner.Assignment != "" {
 		term = p.direct.Version
 	}
 	if p.current.Area == "" {
-		employment = token("", employment)
+		employment = u.servicePreconditionToken("hr-service-edit/v1", p.owner.Employment, "", employment)
 		if p.owner.Assignment != "" {
-			term = token(p.owner.Assignment, term)
+			term = u.servicePreconditionToken("hr-service-edit/v1", p.owner.Employment, p.owner.Assignment, term)
 		}
 	}
 	return

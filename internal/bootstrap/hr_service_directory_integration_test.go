@@ -216,6 +216,44 @@ func TestHRServiceAssignmentAndDirectoryLockBothOrders(t *testing.T) {
 		t.Fatal("成功指派与竞争重送应只留一份原件")
 	}
 
+	// One ordinary legacy role can still sign/read a contract through its
+	// pre-existing grants. It does not read the planned service adoption.
+	contracts := "/api/v1/employments/" + x.hire["employment"].(string) + "/contracts"
+	legacyTerm := "/api/v1/assignments/" + term + "/contracts"
+	legacy := x.h.b
+	pre := legacy.call("GET", contracts+"?businessAt="+day, nil, "", 200)
+	service, _ := pre["serviceVersion"].(string)
+	if service == assigned["revision"] || len(service) != 64 || pre["canManage"] != true {
+		t.Fatal("旧授权合同准备应保留维护且仅返回不透明的并发值")
+	}
+	signKey := f.NewID()
+	cmd := M{"operation": "sign", "number": "319-旧授权合同", "signed": day, "from": day,
+		"expectedSourceVersion": pre["sourceVersion"], "expectedServiceVersion": service}
+	signed := legacy.call("POST", contracts, cmd, signKey, 200)
+	if signed["outcome"] != "accepted" ||
+		db.scalar("SELECT count(*) FROM staffing.contract_hr_service WHERE contract_id=$1 AND service_revision=$2", signed["id"], assigned["revision"]) != 1 {
+		t.Fatal("合同的真实原采用没有保留")
+	}
+	for _, endpoint := range []string{contracts, legacyTerm} {
+		items := legacy.call("GET", endpoint+"?businessAt="+day, nil, "", 200)["items"].([]any)
+		if len(items) != 1 || items[0].(M)["id"] != signed["id"] {
+			t.Fatal("旧授权下的合同列表没有正常读回原合同")
+		}
+		process := items[0].(M)["processes"].([]any)[0].(M)
+		if process["operation"] != "sign" || process["version"] != signed["version"] || process["hrService"] != nil {
+			t.Fatal("旧权合同过程应可读，未来服务归属采用须另按权")
+		}
+	}
+	original := legacy.call("GET", "/api/v1/employment-contracts/"+signed["id"].(string), nil, "", 200)
+	process := original["processes"].([]any)[0].(M)
+	if process["version"] != signed["version"] || process["hrService"] != nil {
+		t.Fatal("按原号读取仍须保留正常过程并裁剪归属采用")
+	}
+	recovery := legacy.call("POST", "/api/v1/employment-contracts/submissions/"+signKey+"/resolve", nil, "", 200)
+	if recovery["id"] != signed["id"] || recovery["version"] != signed["version"] {
+		t.Fatal("兼容授权的合同原回执发生变化")
+	}
+
 	// Filling the still-unregistered earlier period remains possible. The
 	// first version from before the later publication is now stale.
 	today := time.Now().In(f.Shanghai).Format(time.DateOnly)

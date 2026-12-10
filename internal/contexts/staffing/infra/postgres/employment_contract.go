@@ -122,6 +122,24 @@ func (u *unit) contractRows(ctx context.Context, employment string) ([]h.Contrac
 		return
 	})
 }
+
+// The head is only a concurrency input here. A contract reader may have
+// access to an adopted historical source, but not the latest service root.
+func (u *unit) contractServiceToken(p serviceSchedules) string {
+	if p.base.Version == "" {
+		return ""
+	}
+	return u.servicePreconditionToken("contract-service/v1", p.owner.Employment, "", p.base.Version)
+}
+
+// A legacy contract's original process remains readable with the ordinary
+// contract grant. A service adoption is a separate protected field.
+func hideContractServiceAdoptions(row *h.Contract) {
+	for i := range row.Processes {
+		row.Processes[i].Service = nil
+	}
+}
+
 func (st *Store) Contracts(ctx context.Context, c f.Credentials, id, day, exitDate, meaning string) (out h.ContractList, err error) {
 	return st.contracts(ctx, c, id, day, exitDate, meaning, false)
 }
@@ -141,7 +159,7 @@ func (st *Store) contracts(ctx context.Context, c f.Credentials, id, day, exitDa
 		if e != nil {
 			return e
 		}
-		out.SourceVersion, out.ServiceVersion = a.SourceVersion, p.base.Version
+		out.SourceVersion, out.ServiceVersion = a.SourceVersion, u.contractServiceToken(p)
 		out.BusinessAt = day
 		if out.BusinessAt == "" {
 			out.BusinessAt = p.today
@@ -154,7 +172,11 @@ func (st *Store) contracts(ctx context.Context, c f.Credentials, id, day, exitDa
 		if e != nil {
 			return e
 		}
-		if !p.legacyContractAccess() {
+		if p.legacyContractAccess() {
+			for i := range out.Items {
+				hideContractServiceAdoptions(&out.Items[i])
+			}
+		} else {
 			history, e := u.contractAllowed(ctx, a, "contract.history", day)
 			if e != nil {
 				return e
@@ -332,7 +354,7 @@ func (st *Store) recordContract(ctx context.Context, c f.Credentials, id, key st
 		if e != nil {
 			return e
 		}
-		if p.base.Version != in.ExpectedService {
+		if u.contractServiceToken(p) != in.ExpectedService {
 			return serviceConflict()
 		}
 		contracts, e := u.contractRows(ctx, a.Employment)

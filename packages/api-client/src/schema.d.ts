@@ -9985,7 +9985,7 @@ export interface components {
             items: components["schemas"]["EmploymentContract"][];
         };
         EmploymentContractCommand: {
-            /** Format: uuid */
+            /** @description Opaque service version returned by the contract list */
             expectedServiceVersion?: string;
             /** @enum {string} */
             operation: "sign" | "renew" | "end";
