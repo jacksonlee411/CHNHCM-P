@@ -135,6 +135,8 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
     setSelection(undefined);
     sessionStorage.removeItem(key);
   };
+  const rejectedGradeSort = (e: unknown) =>
+    k === 'grade' && !!query.sort && e instanceof ApiError && e.code === 'M03_FILTER_FORBIDDEN';
   async function restoreSavedSelection(abort: AbortController, same: () => boolean) {
     let input: Models['StaffingSelectionInput'];
     try {
@@ -157,7 +159,10 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       if (!abort.signal.aborted && same()) persist(value);
     } catch (e) {
       if (abort.signal.aborted || !same()) return;
-      if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
+      if (rejectedGradeSort(e)) {
+        sessionStorage.setItem(key, JSON.stringify({ draftId: input.draftId, query }));
+        setNotice('请调整查询条件后重新读取固定选择。');
+      } else if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
         clear();
         setNotice('上次固定选择已失效，请重新选择。');
       } else setNotice('原选择结果尚未确认，请再次点击全选以查回原选择。');
@@ -201,7 +206,7 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       .catch((e) => {
         if (!abort.signal.aborted && same()) {
           if (k === 'grade') setSelection(undefined);
-          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+          if (e instanceof ApiError && [401, 403].includes(e.status) && !rejectedGradeSort(e)) {
             clear();
             setSearch('');
           }
@@ -287,11 +292,11 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
       if (!abort.signal.aborted && same()) {
         setSelection(undefined);
         const gradeConflict = k === 'grade' && e instanceof ApiError && e.code === 'M03_SELECTION_CONFLICT';
-        if (gradeConflict) {
+        if (gradeConflict || rejectedGradeSort(e)) {
           // Keep only the original identity. The reload reads the directory and
           // its selection together and never resubmits exclusions from this view.
           sessionStorage.setItem(key, JSON.stringify({ draftId: input.draftId, query }));
-          setNotice('固定选择已变化，请核对重新读取的结果后再修改。');
+          setNotice(gradeConflict ? '固定选择已变化，请核对重新读取的结果后再修改。' : '请调整查询条件后重新读取固定选择。');
         } else {
           if (e instanceof ApiError && [401, 403, 409].includes(e.status)) clear();
           setNotice(e instanceof Error ? e.message : '选择结果尚未确认，请刷新查询。');
@@ -515,7 +520,9 @@ export function StaffingList({ kind: k, session }: { kind: staff.Kind; session: 
                         (query.jobFamilyId || query.jobFunctionId || query.jobFunctionMissing) ? <>
                           {query.jobFamilyId && <Button onClick={() => patch({jobFamilyId: '', selected: '', page: '1'})}>移除职务系列筛选</Button>}
                           {(query.jobFunctionId || query.jobFunctionMissing) && <Button onClick={() => patch({jobFunctionId: '', jobFunctionMissing: '', selected: '', page: '1'})}>移除职类筛选</Button>}
-                        </> : <Button
+                        </> : k === 'grade' && query.sort && error.includes('排序') ? (
+                          <Button onClick={() => patch({ sort: '', page: '1' })}>清除排序并查询</Button>
+                        ) : <Button
                           onClick={() => {
                             setParams(new URLSearchParams());
                             setSearch('');
