@@ -33,7 +33,8 @@
     "payMembership": "/payroll/config/memberships",
     "payMapping": "/payroll/config/mappings",
     "planRecommendation": "/settings/compensation/plan-recommendations",
-    "bonusCycle": "/compensation/bonus-cycles"
+    "bonusCycle": "/compensation/bonus-cycles",
+    "hrServiceReport": "/reports/hr-service"
   },
   "objects": [
     {
@@ -3005,6 +3006,39 @@
         {
           "file": "internal/bootstrap/annual_bonus_integration_test.go",
           "name": "TestAnnualBonusToPayable"
+        }
+      ]
+    },
+    {
+      "key": "hrServiceReport",
+      "module": "X06",
+      "name": "HR 服务归属报告",
+      "model": "业务对象／业务记录",
+      "entry": "hrServiceReport",
+      "menu": "报表 → HR 服务归属",
+      "unit": "按一个报告日和一组获权条件发布的一份报告",
+      "identity": "客户实例内的快照号，发布经办人可按原请求号查回",
+      "dates": "报告日期决定任职及归属原件，发布时间保留办理时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/x06/039-hr-service-attribution-report.md",
+      "evidence": [
+        "docs/verification/039-hr-service-report.md"
+      ],
+      "slices": [
+        "HR 服务归属"
+      ],
+      "verifiedScope": "同人主兼岗、任职采用的业务管理单元、按范围计数及原件复权",
+      "roles": "获授相应用途和范围的报告经办人。",
+      "entrySummary": "在报表应用选择 HR 服务归属，填写报告日期及人员、业务管理单元或服务范围。",
+      "lifecycle": "查询获权汇总或任职名单，发布保留报告日采用和回执，导出按用途登记。",
+      "selection": "选择同一人在报告日的主岗和兼岗，分别比较上层本级及含子范围的结果。",
+      "reviewConditions": "按发布请求号或快照号查回，核对所用任期、归属修订及当前职责。",
+      "pageSource": "apps/web/src/features/reports/HRServiceReport.tsx",
+      "serverSource": "internal/contexts/analytics/infra/postgres/report.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/hr_service_report_integration_test.go",
+          "name": "TestHRServiceReportActualTermsAndOriginals"
         }
       ]
     }

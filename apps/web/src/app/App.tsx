@@ -1,3 +1,6 @@
+import { useReportSessionBoundary } from '../features/reports/reportSession';
+import { HRServiceReport, SavedHRReport } from '../features/reports/HRServiceReport';
+import { reportEntry, reportPath, reportTitle } from '../features/reports/hrServiceApi';
 import { HRManagementRecovery } from '../features/organization/HRManagementRecovery';
 import { HRManagementList, HRManagementRecord } from '../features/organization/HRManagementCatalog';
 import { hrCatalogContext, hrCatalogItems } from '../features/organization/hrManagementApi';
@@ -89,6 +92,7 @@ const baseSettingsApp: NavigationApp = { id: "settings", label: "设置", sectio
 
 
 export function App() {
+  useReportSessionBoundary();
   usePageScrollRestoration();
   const navigate = useNavigate();
   const location = useLocation();
@@ -122,6 +126,9 @@ export function App() {
   if(recruiting.data?.canRead)sections.push({label:'招聘',items:[{label:'招聘录用',path:offerPath}]});
   const personnelApp:NavigationApp={id:'personnel',label:'人员',path:sections.length?undefined:person.path,sections};
   const onAddressTypes = location.pathname === person.addressTypePath || location.pathname.startsWith(person.addressTypePath + '/');
+  const reportPage = location.pathname === reportPath || location.pathname.startsWith(reportPath + '/');
+  const reports = person.useRead(session ? session.instanceId+session.subjectId+securitySection : undefined,()=>reportEntry(),'fresh');
+  const reportApp: NavigationApp = {id:'reports',label:'报表',sections:[{label:reportTitle,direct:true,items:[{label:reportTitle,path:reportPath}]}]};
   const hrCatalog = person.useRead(session ? session.instanceId+session.subjectId+securitySection : undefined,hrCatalogContext,'fresh');
   const activeHRCatalog = hrCatalogItems.find(item=>location.pathname===item.path||location.pathname.startsWith(item.path+'/'));
   const settingsSections = baseSettingsApp.sections.map(section => section.label === '组织配置' && hrCatalog.data?.canRead
@@ -141,14 +148,15 @@ export function App() {
   const payrollPage = location.pathname===payrollPath || location.pathname===settlementPath || payrollConfig;
   const bonusPage = location.pathname === bonusPath || location.pathname.startsWith(bonusPath + '/');
   const bonusApp: NavigationApp = {id:'compensation',label:'薪酬管理',sections:[{label:bonusTitle,direct:true,items:[{label:bonusTitle,path:bonusPath}]}]};
-  const activeApp = bonusPage ? bonusApp : payrollPage ? payrollApp : personPage ? personnelApp : departmentPage ? departmentApp : settingsApp;
-  const activeSection = bonusPage ? bonusTitle : catalogPage ? catalogTitle : payrollConfig ? "工资配置" : payrollPage ? "工资核算" : securityPage ? '安全管理' : compensationPage ? '薪酬配置' : onAddressTypes ? '人员配置' : onOffer ? '招聘' : onRegister ? '人事事务' : personPage ? '人员' : location.pathname.startsWith("/settings/staffing/") ? "职务配置" : departmentPage ? undefined : (location.pathname.startsWith(GEOAREA_PATH) || location.pathname.startsWith(COUNTRY_PATH)) ? "基础资料" : "组织配置";
+  const activeApp = reportPage ? reportApp : bonusPage ? bonusApp : payrollPage ? payrollApp : personPage ? personnelApp : departmentPage ? departmentApp : settingsApp;
+  const activeSection = reportPage ? reportTitle : bonusPage ? bonusTitle : catalogPage ? catalogTitle : payrollConfig ? "工资配置" : payrollPage ? "工资核算" : securityPage ? '安全管理' : compensationPage ? '薪酬配置' : onAddressTypes ? '人员配置' : onOffer ? '招聘' : onRegister ? '人事事务' : personPage ? '人员' : location.pathname.startsWith("/settings/staffing/") ? "职务配置" : departmentPage ? undefined : (location.pathname.startsWith(GEOAREA_PATH) || location.pathname.startsWith(COUNTRY_PATH)) ? "基础资料" : "组织配置";
   const apps = canArchive || canRegister || recruiting.data?.canRead ? [departmentApp, personnelApp, settingsApp] : [departmentApp, settingsApp];
+  if(reports.data&&[reports.data.daily,reports.data.bydate].some(rights=>Object.values(rights).some(Boolean)))apps.splice(apps.length-1,0,reportApp);
   if(compensation.data?.bonus || compensation.data?.raise) apps.splice(apps.length-1,0,bonusApp);
   if(payroll.data?.read || payrollSetup.length)apps.splice(apps.length-1,0,payrollApp);
   useEffect(() => {
     if (!session) document.title = "登录 · CHNHCM";
-    else if (!hrCatalogItems.some(item => location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !catalogPage && !bonusPage && !payrollPage && !securityPage && !onAddressTypes && !personPage && !compensationPage && !location.pathname.startsWith("/settings/staffing/") && !location.pathname.startsWith(LEGAL_ENTITY_PATH) && !location.pathname.startsWith(LOCATION_PATH) && !location.pathname.startsWith(BU_PATH) && !location.pathname.startsWith(DEPARTMENT_PATH) && !location.pathname.startsWith(COUNTRY_PATH) && !location.pathname.startsWith(GEOAREA_PATH) && !location.pathname.startsWith(ENTERPRISE_PATH) && location.pathname !== "/") document.title = "页面不存在 · CHNHCM";
+    else if (!reportPage && !hrCatalogItems.some(item => location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !catalogPage && !bonusPage && !payrollPage && !securityPage && !onAddressTypes && !personPage && !compensationPage && !location.pathname.startsWith("/settings/staffing/") && !location.pathname.startsWith(LEGAL_ENTITY_PATH) && !location.pathname.startsWith(LOCATION_PATH) && !location.pathname.startsWith(BU_PATH) && !location.pathname.startsWith(DEPARTMENT_PATH) && !location.pathname.startsWith(COUNTRY_PATH) && !location.pathname.startsWith(GEOAREA_PATH) && !location.pathname.startsWith(ENTERPRISE_PATH) && location.pathname !== "/") document.title = "页面不存在 · CHNHCM";
   }, [session, location.pathname]);
   const sessionRef = useRef(session); sessionRef.current = session;
   const [loading, setLoading] = useState(true);
@@ -261,7 +269,7 @@ export function App() {
   return (
     <SessionRecoveryContext.Provider value={Boolean(session && (loading || sessionError))}>
     <AppShell
-      navigation={session ? <AppNavigation sectionsPending={activeApp.id === settingsApp.id && security.key === undefined} onOpen={() => { personAccess.refresh(); security.refresh(); }} apps={apps} activeApp={activeApp} activeSection={activeSection} activePath={activeHRCatalog?activeHRCatalog.path:bonusPage?bonusPath:catalogPage?catalogPath:payrollPage?location.pathname:securityPage?accessPath+'/'+location.pathname.split('/')[3]:onAddressTypes?person.addressTypePath:compensationPage?(location.pathname===recommendationItem.path?recommendationItem.path:location.pathname.startsWith(planPath)?planPath:ratePath):onOffer?offerPath:onRegister?registerPath:personPage?person.path:location.pathname===policyPath?policyPath:location.pathname.startsWith(quotaPath)?quotaPath:location.pathname===hierarchyPath||location.pathname.startsWith(staffingPaths.position)?staffingPaths.position:location.pathname.startsWith(staffingPaths.gradeladder)?staffingPaths.gradeladder:location.pathname.startsWith(staffingPaths.grade)?staffingPaths.grade:location.pathname.startsWith(staffingPaths.jobfunction)?staffingPaths.jobfunction:location.pathname.startsWith(staffingPaths.jobfamily)?staffingPaths.jobfamily:location.pathname.startsWith(staffingPaths.job)?staffingPaths.job:location.pathname.startsWith(LEGAL_ENTITY_PATH)?LEGAL_ENTITY_PATH:location.pathname.startsWith(ENTERPRISE_PATH)?ENTERPRISE_PATH:location.pathname.startsWith(LOCATION_PATH)?LOCATION_PATH:location.pathname.startsWith(GEOAREA_PATH)?GEOAREA_PATH:location.pathname.startsWith(COUNTRY_PATH) ? COUNTRY_PATH : departmentPage ? DEPARTMENT_PATH : BU_PATH} desktop={desktop} go={openMenu} /> : undefined}
+      navigation={session ? <AppNavigation sectionsPending={activeApp.id === settingsApp.id && security.key === undefined} onOpen={() => { personAccess.refresh(); security.refresh(); }} apps={apps} activeApp={activeApp} activeSection={activeSection} activePath={reportPage?reportPath:activeHRCatalog?activeHRCatalog.path:bonusPage?bonusPath:catalogPage?catalogPath:payrollPage?location.pathname:securityPage?accessPath+'/'+location.pathname.split('/')[3]:onAddressTypes?person.addressTypePath:compensationPage?(location.pathname===recommendationItem.path?recommendationItem.path:location.pathname.startsWith(planPath)?planPath:ratePath):onOffer?offerPath:onRegister?registerPath:personPage?person.path:location.pathname===policyPath?policyPath:location.pathname.startsWith(quotaPath)?quotaPath:location.pathname===hierarchyPath||location.pathname.startsWith(staffingPaths.position)?staffingPaths.position:location.pathname.startsWith(staffingPaths.gradeladder)?staffingPaths.gradeladder:location.pathname.startsWith(staffingPaths.grade)?staffingPaths.grade:location.pathname.startsWith(staffingPaths.jobfunction)?staffingPaths.jobfunction:location.pathname.startsWith(staffingPaths.jobfamily)?staffingPaths.jobfamily:location.pathname.startsWith(staffingPaths.job)?staffingPaths.job:location.pathname.startsWith(LEGAL_ENTITY_PATH)?LEGAL_ENTITY_PATH:location.pathname.startsWith(ENTERPRISE_PATH)?ENTERPRISE_PATH:location.pathname.startsWith(LOCATION_PATH)?LOCATION_PATH:location.pathname.startsWith(GEOAREA_PATH)?GEOAREA_PATH:location.pathname.startsWith(COUNTRY_PATH) ? COUNTRY_PATH : departmentPage ? DEPARTMENT_PATH : BU_PATH} desktop={desktop} go={openMenu} /> : undefined}
       account={session && <><Typography className="app-account-name">{session.login}</Typography><Button color="inherit" onClick={() => void exit()}>退出</Button></>}
       notices={session && <><HRManagementRecovery key={session.instanceId+session.subjectId} session={session}/>{loading && <Alert severity="info">正在恢复登录状态…</Alert>}{sessionError && <Alert severity="error" action={<Button disabled={loading} onClick={() => void refresh()}>重试</Button>}>{sessionError}</Alert>}{error && <Alert severity="error">{error}</Alert>}<CompensationRecovery key={"award"+session.instanceId+session.subjectId} session={session} kind="award"/><CompensationRecovery key={"rate"+session.instanceId+session.subjectId} session={session} kind="rate"/><CompensationRecovery key={"plan"+session.instanceId+session.subjectId} session={session} kind="plan"/><QuotaRecovery key={session.instanceId+session.subjectId} session={session}/><StaffingRecovery session={session}/><Recovery key={`recovery:${session.instanceId}:${session.subjectId}`} session={session} /><GeoAreaRecovery key={`geoarea-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><LegalEntityRecovery key={`legalentity-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><EnterpriseRecovery key={`enterprise-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><LocationRecovery key={`location-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><CountryRecovery key={`country-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><PersonRecovery key={`person-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><DepartmentRecovery key={`department-recovery:${session.instanceId}:${session.subjectId}`} session={session} /></>}
     >
@@ -306,6 +314,10 @@ export function App() {
         <>
           <Routes key={`routes:${session.instanceId}:${session.subjectId}`}>
             {(Object.keys(areaNames) as Area[]).map(area=><Route key={area} path={accessPath+'/'+area+'/:id?'} element={<SecurityManagement area={area} session={session}/>}/>)}
+            <Route path={reportPath} element={<HRServiceReport session={session} key={session.instanceId+session.subjectId}/>}/>
+            <Route path={reportPath+'/snapshots/:id'} element={<SavedHRReport session={session} key={session.instanceId+session.subjectId+location.pathname}/>}/>
+            <Route path={reportPath+'/snapshots/:id/members/:assignmentId'} element={<SavedHRReport session={session} key={session.instanceId+session.subjectId+location.pathname}/>}/>
+            <Route path={reportPath+'/exports/:id'} element={<SavedHRReport session={session} file key={session.instanceId+session.subjectId+location.pathname}/>}/>
             <Route path="/payroll/config/groups/definitions" element={<Definitions key={session.instanceId+session.subjectId} session={session}/>}/>
             <Route path={mappingItem.path} element={<SharedMappings key={session.instanceId+session.subjectId} session={session}/>}/>
             {setupItems.map(item=><Route key={item.path} path={item.path} element={<GroupSetup key={item.path+session.instanceId+session.subjectId} session={session}/>} />)}

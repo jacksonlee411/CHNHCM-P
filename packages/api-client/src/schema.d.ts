@@ -36,6 +36,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/hr-service/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hrServiceReportContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["queryHRServiceReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["queryHRServiceMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishHRServiceReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/requests/{requestId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmHRReportRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/export-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportExportRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/snapshots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/snapshots/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportSnapshotMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/snapshots/{id}/members/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readHRReportSnapshotMember"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/snapshots/{id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportHRReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/hr-service/exports/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadHRReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr-management-catalog/context": {
         parameters: {
             query?: never;
@@ -7565,6 +7757,149 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        HRReportFilter: {
+            /** Format: date */
+            reportDay: string;
+            /** @enum {string} */
+            mode: "daily" | "bydate";
+            /** @enum {string} */
+            scope: "all" | "direct" | "subtree" | "child" | "unregistered";
+            person?: string;
+            bu?: string;
+            area?: string;
+            subarea?: string;
+        };
+        HRReportActions: {
+            summary: boolean;
+            detail: boolean;
+            publish: boolean;
+            original: boolean;
+            export: boolean;
+            download: boolean;
+        };
+        /** @description 每项为本次用途获授范围的不可读摘要。首段表示实际持有的范围，后续段表示 Go 认可的单份覆盖范围，各段以点分隔。 */
+        HRReportFilterGrants: {
+            summary: string[];
+            detail: string[];
+            publish: string[];
+        };
+        HRReportFilterAccess: {
+            daily: components["schemas"]["HRReportFilterGrants"];
+            bydate: components["schemas"]["HRReportFilterGrants"];
+        };
+        HRReportEntry: {
+            /** Format: date */
+            businessDay: string;
+            daily: components["schemas"]["HRReportActions"];
+            bydate: components["schemas"]["HRReportActions"];
+            filterAccess: components["schemas"]["HRReportFilterAccess"];
+        };
+        HRReportGroup: {
+            /** Format: uuid */
+            areaId?: string;
+            areaName?: string;
+            /** Format: uuid */
+            subareaId?: string;
+            subareaName?: string;
+            assignments: number;
+            people: number;
+        };
+        HRReportSummary: {
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
+            filter: components["schemas"]["HRReportFilter"];
+            metricVersion: string;
+            assignments: number;
+            people: number;
+            groups: components["schemas"]["HRReportGroup"][];
+        };
+        HRReportMember: {
+            /** Format: date */
+            reportDay?: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            buId?: string;
+            /** Format: uuid */
+            termSourceVersion: string;
+            /** Format: uuid */
+            foundingActionId: string;
+            /** Format: uuid */
+            foundingRevision: string;
+            /** Format: uuid */
+            recordId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            sourceVersion?: string;
+            /** Format: uuid */
+            areaId?: string;
+            /** Format: uuid */
+            areaSource?: string;
+            /** Format: uuid */
+            areaRecord?: string;
+            /** Format: uuid */
+            areaRevision?: string;
+            /** Format: uuid */
+            subareaId?: string;
+            /** Format: uuid */
+            subareaSource?: string;
+            /** Format: uuid */
+            subareaRecord?: string;
+            /** Format: uuid */
+            subareaRevision?: string;
+            personName?: string;
+            personNumber?: string;
+            buCode?: string;
+            areaName?: string;
+            subareaName?: string;
+            /** @enum {string} */
+            sourceKind: "employment" | "assignment" | "unregistered";
+        };
+        HRReportMembers: {
+            /** Format: date */
+            reportDay: string;
+            /** @description 当前查询用途覆盖输入的具名筛选范围。 */
+            filterCovered?: boolean;
+            rows: components["schemas"]["HRReportMember"][];
+        };
+        HRReportReceipt: {
+            /** Format: uuid */
+            snapshotId: string;
+            /** Format: uuid */
+            requestId: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        HRReportSnapshot: {
+            /** Format: uuid */
+            snapshotId: string;
+            /** Format: uuid */
+            requestId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            filter: components["schemas"]["HRReportFilter"];
+            metricVersion: string;
+            assignments: number;
+            people: number;
+            groups: components["schemas"]["HRReportGroup"][];
+        };
+        HRReportExportInput: {
+            purpose: string;
+        };
+        HRReportExport: {
+            /** Format: uuid */
+            exportId: string;
+            /** Format: uuid */
+            snapshotId: string;
+            /** Format: uuid */
+            requestId: string;
+            purpose: string;
+        };
         HRManagementResolution: {
             /** @enum {string} */
             outcome: "accepted" | "not_applied";
@@ -16520,6 +16855,412 @@ export interface operations {
                 };
             };
             /** @description Rejected or unavailable; unknown writes must resolve their original identity. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    hrServiceReportContext: {
+        parameters: {
+            query?: {
+                reportDay?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportEntry"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    queryHRServiceReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRReportFilter"];
+            };
+        };
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportSummary"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    queryHRServiceMembers: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRReportFilter"];
+            };
+        };
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportMembers"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishHRServiceReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRReportFilter"];
+            };
+        };
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportReceipt"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmHRReportRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "publish" | "export";
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的发布或导出请求已成功或已封存为未提交 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        requestId: string;
+                        applied: boolean;
+                    };
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportExportRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportExport"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportSnapshot"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportSnapshotMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportMembers"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readHRReportSnapshotMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportMember"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exportHRReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HRReportExportInput"];
+            };
+        };
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRReportExport"];
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadHRReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已获权的报告结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description 请求被拒绝或服务暂不可用 */
             default: {
                 headers: {
                     [name: string]: unknown;

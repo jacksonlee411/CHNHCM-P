@@ -603,6 +603,95 @@ type AccessSession struct {
 	RevokedAt         pgtype.Timestamptz
 }
 
+type AnalyticsHrReport struct {
+	InstanceID    string
+	ReportID      string
+	Publisher     string
+	ReportedOn    pgtype.Date
+	UseMode       string
+	PersonFilter  string
+	BuFilter      string
+	AreaFilter    string
+	SubareaFilter string
+	ScopeFilter   string
+	MetricVersion string
+	MemberCount   int32
+	PublishedAt   pgtype.Timestamptz
+	ScopeCount    int32
+}
+
+type AnalyticsHrReportExport struct {
+	InstanceID    string
+	ExportID      string
+	Actor         string
+	RequestID     string
+	ReportID      string
+	Purpose       string
+	FormatVersion string
+	ContentDigest []byte
+	CreatedAt     pgtype.Timestamptz
+}
+
+type AnalyticsHrReportMember struct {
+	InstanceID       string
+	ReportID         string
+	MemberCount      int32
+	Ordinal          int32
+	PersonID         string
+	PersonName       string
+	PersonNumber     string
+	EmploymentID     string
+	AssignmentID     string
+	AdoptedBu        pgtype.UUID
+	BuCode           string
+	TermVersion      string
+	FoundingAction   string
+	FoundingRevision string
+	SourceKind       string
+	ServiceRecord    pgtype.UUID
+	ServiceRevision  pgtype.UUID
+	ServiceVersion   pgtype.UUID
+	AreaID           pgtype.UUID
+	AreaName         pgtype.Text
+	AreaVersion      pgtype.UUID
+	AreaRecord       pgtype.UUID
+	AreaRevision     pgtype.UUID
+	SubareaID        pgtype.UUID
+	SubareaName      pgtype.Text
+	ChildVersion     pgtype.UUID
+	ChildRecord      pgtype.UUID
+	ChildRevision    pgtype.UUID
+}
+
+type AnalyticsHrReportReceipt struct {
+	InstanceID string
+	Actor      string
+	RequestID  string
+	ReportID   string
+}
+
+type AnalyticsHrReportRequestOutcome struct {
+	InstanceID  string
+	Actor       string
+	RequestKind string
+	RequestID   string
+	Applied     bool
+}
+
+type AnalyticsHrReportScope struct {
+	InstanceID      string
+	ReportID        string
+	ScopeCount      int32
+	Ordinal         int32
+	EnterpriseID    string
+	ScopeKind       string
+	ScopeID         string
+	SubareaID       pgtype.UUID
+	IncludeSubareas bool
+	PersonID        pgtype.UUID
+	EmployerID      pgtype.UUID
+}
+
 type CompensationAllowance struct {
 	InstanceID  string
 	ID          string

@@ -20,7 +20,7 @@ F 在 `66de375` 正式采纳目录与招聘候选。7 个模块的 21 条人员�
 
 ## 2 待统一事项与目录候选
 
-319 拟登记两种 M02 对象。「设置 → 组织配置」下的 HR管理范围以范围身份办理，HR管理子范围以子范围身份办理并关联固定上层。X06 的「报表 → HR 服务归属」按报告日期、任职采用的业务管理单元和实际服务归属查询。产品目录登记和可达性在真实菜单接通后核对。[038 目录合同](../specs/m02/038-hr-management-area-catalog.md) · [039 报表合同](../specs/x06/039-hr-service-attribution-report.md) · [A 实施原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124)
+319 拟登记两种 M02 对象。「设置 → 组织配置」下的 HR管理范围以范围身份办理，HR管理子范围以子范围身份办理并关联固定上层。X06 的「报表 → HR 服务归属」按报告日期、任职采用的业务管理单元和实际服务归属查询。产品目录按一份已发布的报告登记，获权经办人从报告日期和人员或范围开始查询，使用发布请求号或快照号回查。[038 目录合同](../specs/m02/038-hr-management-area-catalog.md) · [039 报表合同](../specs/x06/039-hr-service-attribution-report.md) · [A 实施原单](https://github.com/jacksonlee411/CHNHCM-P/issues/124)
 
 | 编号 | 办理中观察到的差异 | 责任方 | 进展及下次复核 |
 | --- | --- | --- | --- |
