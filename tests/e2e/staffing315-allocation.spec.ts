@@ -1,5 +1,6 @@
 import { desktopViewports } from './desktop-viewports.mjs';
 import { randomUUID } from 'node:crypto';
+import type { Route } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import { open } from './bu-support';
 import { click308, date308, namedMenu308, seed308 } from './staffing308-support';
@@ -7,6 +8,7 @@ import { seedPosition } from './staffing312-support';
 import { apiBU, apiDepartment, request, writeEvidence } from './dated-object-support';
 import { staffingZoomCases } from './staffing-zoom-suite';
 import { withPolicy } from './grants';
+import { native200Test } from './native-zoom-support';
 
 const jan = '2027-01-01',
   may = '2027-05-01',
@@ -468,4 +470,204 @@ test('513 同日总额重选、统计及另一笔回读', async ({page}) => {
   await test.info().attach('部门总额办理及对照',{contentType:'application/json',body:JSON.stringify({
     department:dept.id,selected:first,other:later,originalRevision:a.revision,correctedRevision:corrected.revision,untouchedRevision:b.revision,...evidence,
   })});
+});
+
+type DateCommit = { at: string | null; record: string | null; oldDateControl: boolean };
+type ObservedHistory = Window & { quotaDateCommits?: DateCommit[] };
+
+async function verifyDepartmentDateSwitch(page: Page) {
+  await open(page);
+  const dept = await apiDepartment(page, (await apiBU(page)).id);
+  const path = '/api/v1/staffing-quotas/departments/' + dept.id;
+  const allocate = async (day: string, quota: number, source?: string) => {
+    const saved = await request(page, 'POST', path + '/allocations', {
+      effectiveDate: day, reason: '日期切换回归', total: { quota, expectedSourceVersion: source },
+    }, randomUUID());
+    expect(saved.status, saved.body.message).toBe(200);
+  };
+  await allocate(jan, 10);
+  const first = await request(page, 'GET', path + '?businessAt=' + jan);
+  expect(first.status).toBe(200);
+  const janRecord = first.body.allocationDates.find((row: { date: string }) => row.date === jan).departmentTotalRecordId;
+  expect(janRecord).toMatch(/^[0-9a-f-]{36}$/);
+  await allocate(may, 12, first.body.sourceVersion);
+  const next = await request(page, 'GET', path + '?businessAt=' + may);
+  expect(next.status).toBe(200);
+  const mayRecord = next.body.allocationDates.find((row: { date: string }) => row.date === may).departmentTotalRecordId;
+  expect(mayRecord).toMatch(/^[0-9a-f-]{36}$/);
+  await department(page, dept.code, 0);
+
+  const detailPath = new URL(page.url()).pathname;
+  // Observe the UI at the end of the history update task, before a new read can supply it.
+  await page.evaluate((expectedPath) => {
+    const scope = window as ObservedHistory;
+    const commits: DateCommit[] = [];
+    scope.quotaDateCommits = commits;
+    const original = history.pushState;
+    history.pushState = function (...args) {
+      original.apply(this, args);
+      if (location.pathname !== expectedPath) return;
+      const params = new URLSearchParams(location.search);
+      queueMicrotask(() => commits.push({
+        at: params.get('at'),
+        record: params.get('selectedRecordId'),
+        oldDateControl: Array.from(document.querySelectorAll('button')).some((el) =>
+          !el.disabled && el.getAttribute('aria-disabled') !== 'true' && ['查看指定日', '查询统计'].includes(el.textContent?.trim() ?? '')),
+      }));
+    };
+  }, detailPath);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dateInput = page.getByLabel('统计日期').and(page.locator('input'));
+  const axis = page.getByRole('navigation', { name: '生效日期', exact: true });
+  const chooseAxis = async (day: string) => {
+    const direct = axis.getByRole('button', { name: day, exact: true });
+    const compact = axis.getByRole('button', { name: /^选择生效日期/ });
+    await expect.poll(async () => await direct.isVisible() || await compact.isVisible()).toBe(true);
+    if (await direct.isVisible()) {
+      await direct.press('Enter');
+    } else {
+      await compact.press('Enter');
+      await page.getByRole('menuitem', { name: day, exact: true }).press('Enter');
+    }
+  };
+  const matchesRead = (day: string, record: string | null) => (url: URL) =>
+    url.pathname === path && url.searchParams.get('businessAt') === day && url.searchParams.get('selectedRecordId') === record;
+  const removeRoute = async (matches: ReturnType<typeof matchesRead>, handler?: (route: Route) => Promise<void>) => {
+    if (page.isClosed()) return;
+    await page.unroute(matches, handler).catch(error => { if (!page.isClosed()) throw error; });
+  };
+  const switchTo = async (day: string, record: string | null, total: string, select: () => Promise<void>,
+    whileReading?: () => Promise<void>) => {
+    const isRead = matchesRead(day, record);
+    let release!: (proceed: boolean) => void;
+    const hold = new Promise<boolean>((done) => { release = done; });
+    const dispositions: Promise<void>[] = [];
+    const route = (intercepted: Route) => {
+      const disposition = intercepted.request().method() !== 'GET' ? intercepted.continue() : hold.then(proceed =>
+        proceed ? intercepted.continue() : intercepted.abort('failed').catch(() => {}));
+      dispositions.push(disposition);
+      return disposition;
+    };
+    await page.route(isRead, route);
+    const response = page.waitForResponse(r => r.request().method() === 'GET' && isRead(new URL(r.url())))
+      .catch(() => undefined);
+    try {
+      await select();
+      await expect(page).toHaveURL(url => url.pathname === detailPath && url.searchParams.get('at') === day &&
+        url.searchParams.get('selectedRecordId') === record);
+      await expect.poll(async () => page.evaluate(() => (window as ObservedHistory).quotaDateCommits?.at(-1)))
+        .toEqual({ at: day, record, oldDateControl: false });
+      await expect(button('查看指定日')).toHaveCount(0);
+      await expect(button('查询统计')).toHaveCount(0);
+      await whileReading?.();
+      release(true);
+      const received = await response;
+      expect(received?.status()).toBe(200);
+      expect((await received?.json())?.businessAt).toBe(day);
+      await expect(value(page, '部门总额')).toHaveText(total);
+    } finally {
+      release(false);
+      await Promise.allSettled(dispositions);
+      await removeRoute(isRead, route);
+    }
+  };
+  const backLink = page.getByRole('link', { name: '返回列表', exact: true });
+  await switchTo(may, mayRecord, '12', () => chooseAxis(may), async () => {
+    for (let i = 0; i < 25 && !await backLink.evaluate(node => document.activeElement === node); i += 1)
+      await page.keyboard.press('Tab');
+    await expect(backLink).toBeFocused();
+  });
+  await expect(backLink).toBeFocused();
+  const statisticDay = async (from: string, to: string) => {
+    await button('查看指定日').press('Enter');
+    await expect(dateInput).toBeFocused();
+    await expect(dateInput).toHaveValue(from);
+    await dateInput.fill(to);
+    await button('查询统计').press('Enter');
+  };
+  const april = '2027-04-30';
+  await switchTo(april, null, '10', () => statisticDay(may, april));
+  await expect(button('查看指定日')).toBeFocused();
+  await switchTo(jan, null, '10', () => statisticDay(april, jan));
+  await expect(button('查看指定日')).toBeFocused();
+
+  await switchTo(jan, janRecord, '10', () => chooseAxis(jan));
+  const isMay = matchesRead(may, mayRecord), isJan = matchesRead(jan, janRecord);
+  let releaseMay!: () => void, failJan!: () => void;
+  const heldMay = new Promise<void>(done => { releaseMay = done; });
+  const heldJan = new Promise<void>(done => { failJan = done; });
+  let firstBackRead = true, firstMayRead = true;
+  const dispositions: Promise<void>[] = [];
+  await page.route(isMay, route => {
+    const canceledByBack = firstMayRead;
+    firstMayRead = false;
+    const disposition = heldMay.then(() => canceledByBack ? route.continue().catch(() => {}) : route.continue());
+    dispositions.push(disposition);
+    return disposition;
+  });
+  await page.route(isJan, route => {
+    if (route.request().method() !== 'GET' || !firstBackRead) return route.continue();
+    firstBackRead = false;
+    const disposition = heldJan.then(() => route.abort('failed').catch(() => {}));
+    dispositions.push(disposition);
+    return disposition;
+  });
+  try {
+    const mayStarted = page.waitForRequest(r => r.method() === 'GET' && isMay(new URL(r.url()))).catch(() => undefined);
+    await chooseAxis(may);
+    expect(await mayStarted).toBeTruthy();
+    const janStarted = page.waitForRequest(r => r.method() === 'GET' && isJan(new URL(r.url()))).catch(() => undefined);
+    await page.goBack();
+    expect(await janStarted).toBeTruthy();
+    await expect(page).toHaveURL(url => url.searchParams.get('selectedRecordId') === janRecord);
+    await expect(value(page, '部门总额')).toHaveCount(0);
+    await expect(button('更多操作')).toHaveCount(0);
+    await expect(button('查看指定日')).toHaveCount(0);
+    failJan();
+
+    const retry = page.waitForResponse(r => r.request().method() === 'GET' && isJan(new URL(r.url()))).catch(() => undefined);
+    await button('重试').press('Enter');
+    expect((await retry)?.status()).toBe(200);
+    await expect(page).toHaveURL(url => url.searchParams.get('selectedRecordId') === janRecord);
+    await expect(value(page, '部门总额')).toHaveText('10');
+    await expect(button('查看指定日')).toBeFocused();
+
+    releaseMay();
+    await page.goForward();
+    await expect(page).toHaveURL(url => url.searchParams.get('selectedRecordId') === mayRecord);
+    await expect(value(page, '部门总额')).toHaveText('12');
+    await expect(axis.locator('[aria-current="date"]')).toContainText(may);
+    await expect(axis.locator('[aria-current="date"]')).not.toBeFocused();
+  } finally {
+    failJan();
+    releaseMay();
+    await Promise.allSettled(dispositions);
+    await removeRoute(isJan);
+    await removeRoute(isMay);
+  }
+
+  const isJanStatistic = matchesRead(jan, null);
+  await page.route(isJanStatistic, route => route.abort('failed'), { times: 1 });
+  await statisticDay(may, jan);
+  await expect(page).toHaveURL(url => url.searchParams.get('at') === jan && !url.searchParams.has('selectedRecordId'));
+  await expect(button('重试')).toBeFocused();
+  const address = page.url();
+  const historyLength = await page.evaluate(() => history.length);
+  const retrySameStat = page.waitForResponse(r => r.request().method() === 'GET' && isJanStatistic(new URL(r.url())))
+    .catch(() => undefined);
+  await statisticDay(jan, jan);
+  expect((await retrySameStat)?.status()).toBe(200);
+  await expect(page).toHaveURL(address);
+  expect(await page.evaluate(() => history.length)).toBe(historyLength);
+  await expect(value(page, '部门总额')).toHaveText('10');
+  await expect(button('查看指定日')).toBeFocused();
+}
+
+test('513 切换到新地址时不接受旧日期表单 1440x900', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await verifyDepartmentDateSwitch(page);
+});
+
+native200Test('513 切换到新地址时不接受旧日期表单 原生200%', async ({page}) => {
+  await verifyDepartmentDateSwitch(page);
 });
