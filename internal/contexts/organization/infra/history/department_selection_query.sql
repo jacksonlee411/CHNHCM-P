@@ -16,16 +16,19 @@
  SELECT id,day FROM walk WHERE day<>$3::date
 ), facts AS MATERIALIZED (
  SELECT $3::date AS day,c.department_id,c.code,c.head_source_id,c.first_record_id,c.relation_head,
- (c.segment).source_id,(c.segment).dictionary_id,(c.segment).ids,(c.segment).q_bu,(c.segment).shape_id
+ (c.segment).source_id,(c.segment).dictionary_id,(c.segment).ids,c.management_bu AS q_bu,(c.segment).shape_id
  FROM need_current n LEFT JOIN checked c ON c.department_id=n.id AND (c.segment).span @> $3::date
  UNION ALL
  SELECT n.day,c.department_id,c.code,c.head_source_id,c.first_record_id,c.relation_head,
- (c.segment).source_id,(c.segment).dictionary_id,(c.segment).ids,(c.segment).q_bu,(c.segment).shape_id
+ (c.segment).source_id,(c.segment).dictionary_id,(c.segment).ids,
+ CASE WHEN (SELECT enabled FROM uses_management_periods) THEN
+   organization.department_management_bu_at(c.instance_id,c.department_id,coalesce((c.segment).q_path_date,n.day),(c.segment).q_bu)
+   ELSE (c.segment).q_bu END,(c.segment).shape_id
  FROM need_other n LEFT JOIN checked c ON c.department_id=n.id AND (c.segment).span @> n.day
 ), dictionary_use AS MATERIALIZED (
  SELECT dictionary_id,count(*) AS uses FROM facts GROUP BY dictionary_id
 ), department_material AS NOT MATERIALIZED (SELECT ARRAY[day::text,department_id::text,code,head_source_id::text,
-  first_record_id::text,relation_head::text,source_id::text] AS item,
+  first_record_id::text,relation_head::text,source_id::text,q_bu::text] AS item,
   CASE WHEN u.uses=1 THEN d.words END AS words,
   NULL::bytea[] AS binaries,
   CASE WHEN u.uses=1 THEN d.ranges END AS ranges,

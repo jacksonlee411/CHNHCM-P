@@ -43,7 +43,7 @@ for(const kind of objects) {
 }
 
 test('部门父子关系、跨BU重选与同头显式来源的封存路径',async({page})=>{
- test.setTimeout(90000);await open(page);const a=await apiBU(page,'第一事业部'),b=await apiBU(page,'第二事业部');
+ test.setTimeout(90000);await open(page);const a=await apiBU(page,'第一事业部'),b=await apiBU(page,'第二事业部'),c=await apiBU(page,'独立事业部');
  const parent=await createObject(page,dep,{bu:a.code,name:'行政上级原名'}),parentID=parent.departmentId;
  const child=await createObject(page,dep,{bu:a.code,parent:parent.code,name:'所属子部门'}),childURL=page.url();
  await expect(page.locator('.department-path')).toContainText('行政上级原名 / 所属子部门');
@@ -57,12 +57,29 @@ test('部门父子关系、跨BU重选与同头显式来源的封存路径',asyn
  await expect(relations.getByRole('link')).toHaveCount(0);
  await page.getByRole('button',{name:'返回当前资料',exact:true}).click();
  const other=await apiDepartment(page,b.id,{name:'第二事业部上级'});
- await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();await reference(page,'管理业务单元',b.code);
+ const exact=await readObject(page,dep);
+ const rejected=await request(page,'POST',`/api/v1/departments/${child.departmentId}/records/${exact.selectedRecord.recordId}/correct`,{
+  expectedSourceVersion:exact.headSourceVersion,expectedRecordRevision:exact.selectedRecord.revision,
+  changes:{managementBuId:b.id,parentDepartmentId:other.id},
+ },randomUUID());
+ expect(rejected.status).toBe(409);
+ expect(rejected.body.code).toBe('M02_DEPARTMENT_BU_ANCESTOR_CONFLICT');
+ expect((await readObject(page,dep)).headSourceVersion).toBe(child.headSourceVersion);
+ await openMoreActions(page);await page.getByRole('menuitem',{name:'更正记录',exact:true}).click();
  await expect(page.getByRole('combobox',{name:'行政上级',exact:true})).toHaveValue(new RegExp(parent.code));
- await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form-error')).toBeVisible();await expect(page.getByRole('combobox',{name:'行政上级',exact:true})).toHaveValue(new RegExp(parent.code));
- await reference(page,'行政上级',other.code);await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
- const reassigned=await readObject(page,dep);expect(reassigned.selectedRecord.managementBuId).toBe(b.id);expect(reassigned.selectedRecord.parentDepartmentId).toBe(other.id);expect(reassigned.selectedRecord.operationType).toBe('CREATE');
- await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toContainText('管理业务单元');await expect(page.locator('.change-operation').first()).toContainText('第二事业部');
+ await reference(page,'行政上级',other.code);
+ await expect(page.locator('#record-managementBuId')).toContainText(b.code);
+ await choose(page,'归属方式','单独指定');
+ const check=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/references/business-units')&&r.request().postDataJSON().q===b.code);
+ const picker=page.getByRole('combobox',{name:'管理业务单元',exact:true});
+ await picker.click();await picker.fill(b.code);
+ const offered=await check;expect(offered.status()).toBe(200);
+ expect((await offered.json()).items).toHaveLength(0);
+ await reference(page,'管理业务单元',c.code);await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
+ const reassigned=await readObject(page,dep);expect(reassigned.selectedRecord.managementBuId).toBe(c.id);expect(reassigned.selectedRecord.managementMode).toBe('designated');expect(reassigned.selectedRecord.parentDepartmentId).toBe(other.id);expect(reassigned.selectedRecord.operationType).toBe('CREATE');
+ const original=await request(page,'GET',`/api/v1/departments/${child.departmentId}?sourceVersion=${child.headSourceVersion}`);
+ expect(original.status).toBe(200);expect(original.body.selectedRecord).toMatchObject({managementBuId:a.id,managementMode:'inherit',parentDepartmentId:parentID});
+ await page.getByRole('tab',{name:'变更日志',exact:true}).click();await expect(page.locator('.change-operation').first()).toContainText('管理业务单元');await expect(page.locator('.change-operation').first()).toContainText('独立事业部');
  // A BU source pasted into the Department route cannot restore cached Department facts.
  const buDetail=(await request(page,'GET','/api/v1/business-units/'+a.id)).body;
  await page.goto(childURL.split('?')[0]+'?sourceVersion='+buDetail.headSourceVersion);await expect(page.locator('#department-detail-error')).toBeVisible();await expect(page.locator('.department-path')).toHaveCount(0);
@@ -82,16 +99,23 @@ test('部门摘要独立日志读权，关系及名称撤权清除旧投影',asy
  });
 });
 
-test('部门停用后原上级转BU，重新启用保留原关系并要求有效重选',async({page})=>{
- test.setTimeout(90000);await open(page);const a=await apiBU(page),b=await apiBU(page),parent=await apiDepartment(page,a.id,{name:'原行政上级'}),replacement=await apiDepartment(page,a.id,{name:'可恢复上级'});
- await createObject(page,dep,{bu:a.code,parent:parent.code,name:'待恢复子部门'});
+test('部门停用后原上级转BU，重新启用从同一上级沿用新归属',async({page})=>{
+ test.setTimeout(90000);await open(page);const a=await apiBU(page),b=await apiBU(page,'恢复时管理单元'),parent=await apiDepartment(page,a.id,{name:'原行政上级'});
+ const original=await createObject(page,dep,{bu:a.code,parent:parent.code,name:'待恢复子部门'});
  await openMoreActions(page);await page.getByRole('menuitem',{name:'停用部门',exact:true}).click();await page.locator('#record-date').fill('2026-06-01');await choose(page,'操作原因','业务终止');await page.getByRole('button',{name:'确认停用',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);
  const d=(await request(page,'GET','/api/v1/departments/'+parent.id)).body;
  expect((await request(page,'POST',`/api/v1/departments/${parent.id}/records`,{expectedSourceVersion:d.headSourceVersion,anchorRecordId:d.selectedRecord.recordId,effectiveDate:'2026-07-01',operationType:'CHANGE',operationReason:'ORGANIZATION_REASSIGNMENT',changes:{managementBuId:b.id}},randomUUID())).status).toBe(201);
  await page.reload();await expect(page.locator('.department-path')).not.toContainText('停用前路径');await expect(page.locator('.department-path')).toContainText('原行政上级');
+ expect((await readObject(page,dep)).selectedRecord.managementBuId).toBe(a.id);
  await openMoreActions(page);await page.getByRole('menuitem',{name:'重新启用部门',exact:true}).click();await page.locator('#record-date').fill('2026-08-01');await expect(page.locator('#record-reason')).toHaveText('业务恢复');
  await expect(page.getByRole('combobox',{name:'行政上级',exact:true})).toHaveValue(new RegExp(parent.code));
- await expect(page.locator('.object-form-error')).toBeVisible();await reference(page,'行政上级',replacement.code);await page.getByRole('button',{name:'确认重新启用',exact:true}).click();await expect(page.locator('.object-form')).toHaveCount(0);expect((await readObject(page,dep)).selectedRecord.parentDepartmentId).toBe(replacement.id);
+ await expect(page.locator('#record-managementBuId')).toContainText(b.code);
+ const restarted=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/reactivate'));
+ await page.getByRole('button',{name:'确认重新启用',exact:true}).click();expect((await restarted).status()).toBe(201);
+ await expect(page.locator('.object-form')).toHaveCount(0);
+ expect((await readObject(page,dep)).selectedRecord).toMatchObject({parentDepartmentId:parent.id,managementMode:'inherit',managementBuId:b.id});
+ const old=await request(page,'GET',`/api/v1/departments/${original.departmentId}?sourceVersion=${original.headSourceVersion}`);
+ expect(old.status).toBe(200);expect(old.body.selectedRecord).toMatchObject({parentDepartmentId:parent.id,managementMode:'inherit',managementBuId:a.id,revision:original.selectedRecord.revision});
 });
 
 test('部门拟日期与分类刷新候选，迟到旧查询不覆盖新候选',async({page})=>{

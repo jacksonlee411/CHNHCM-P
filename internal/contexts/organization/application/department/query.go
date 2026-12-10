@@ -145,7 +145,7 @@ func projectQuery(ctx context.Context, u Unit, in org.DepartmentListInput, plan 
 			v.status = &status
 		}
 		if v.has("managementBuId") {
-			ref := p.ref(r.Data.BU, "bu")
+			ref := p.ref(t.ManagementAt(plan.Day).BU, "bu")
 			if ref.err != nil {
 				err = ref.err
 				return

@@ -13204,6 +13204,8 @@ export interface components {
             shortName?: string | null;
             /** Format: uuid */
             managementBuId?: string;
+            /** @enum {string} */
+            managementMode?: "inherit" | "designated";
             /** Format: uuid */
             parentDepartmentId?: string | null;
         };
@@ -13238,14 +13240,25 @@ export interface components {
             /** Format: date */
             effectiveDate: string;
             /** Format: uuid */
-            managementBuId: string;
+            managementBuId?: string;
+            /**
+             * @description 有上级且未传具体业务单元时默认沿用。指定时提供管理业务单元。
+             * @enum {string}
+             */
+            managementMode?: "inherit" | "designated";
             name: string;
             operationReason: string;
             /** @constant */
             operationType: "CREATE";
             parentDepartmentId?: string | null;
             shortName?: string | null;
-        };
+        } & ({
+            /** Format: uuid */
+            managementBuId: string;
+        } | {
+            /** Format: uuid */
+            parentDepartmentId: string;
+        });
         DepartmentDataChange: {
             after: components["schemas"]["DepartmentRecord"];
             before: components["schemas"]["DepartmentRecord"];
@@ -13494,6 +13507,11 @@ export interface components {
             effectiveDate?: string | null;
             endExclusive?: string | null;
             endInclusive?: string | null;
+            /**
+             * @description 当日有效的管理归属方式。转换前的部门原件仅保留办理时写入的具体管理单元。
+             * @enum {string}
+             */
+            managementMode?: "designated" | "inherit";
             managementBu?: components["schemas"]["DepartmentReference"] | null;
             managementBuId?: string | null;
             name?: string | null;
@@ -13545,6 +13563,10 @@ export interface components {
             effectiveDate: string;
             /** Format: uuid */
             managementBuId?: string;
+            /** @enum {string} */
+            managementMode?: "inherit" | "designated";
+            /** Format: uuid */
+            parentDepartmentId?: string;
         } | {
             /** @constant */
             mode: "maintain";
@@ -13758,6 +13780,8 @@ export interface components {
         DepartmentRelationChanges: {
             /** Format: uuid */
             managementBuId?: string;
+            /** @enum {string} */
+            managementMode?: "inherit" | "designated";
             /** Format: uuid */
             parentDepartmentId?: string | null;
         };

@@ -332,13 +332,27 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Depart
 		}
 		p := newProjector(ctx, u, read.Snapshot, ent, now)
 		var selectedDomain *d.Record
+		currentRecord := d.ScopeRecord(*t, day)
 		for _, r := range t.Records {
 			summary, ok := read.Summaries[r.Revision]
 			var summaryPtr *org.OperationSummary
 			if ok {
 				summaryPtr = &summary
 			}
-			record, e := p.record(r, fields, summaryPtr)
+			show := r
+			viewDay := r.Date
+			if in.SourceVersion == "" {
+				if currentRecord != nil && currentRecord.ID == r.ID && day >= r.Date {
+					viewDay = day
+				}
+				if len(t.Management) > 0 {
+					show.Data.BU = t.ManagementAt(viewDay).BU
+				}
+			}
+			record, e := p.record(show, fields, summaryPtr)
+			if r.Data.ManagementMode != "" && viewDay >= r.Data.ManagementFrom && slices.Contains(fields, "managementBuId") {
+				record.ManagementMode = ptr(string(r.Data.ManagementMode))
+			}
 			if e != nil {
 				return e
 			}

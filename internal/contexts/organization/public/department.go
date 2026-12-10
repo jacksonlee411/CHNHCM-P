@@ -10,7 +10,8 @@ type DepartmentCreateInput struct {
 	Code               string  `json:"code"`
 	Name               string  `json:"name"`
 	ShortName          *string `json:"shortName,omitempty"`
-	ManagementBUID     string  `json:"managementBuId"`
+	ManagementBUID     string  `json:"managementBuId,omitempty"`
+	ManagementMode     string  `json:"managementMode,omitempty"`
 	ParentDepartmentID *string `json:"parentDepartmentId,omitempty"`
 	EffectiveDate      string  `json:"effectiveDate"`
 	OperationType      string  `json:"operationType"`
@@ -55,6 +56,7 @@ type DepartmentDeleteLifecyclePairInput DeleteLifecyclePairInput
 // DepartmentCommand is application input, not an open HTTP union or generic items API.
 type DepartmentCommand struct {
 	Action, DepartmentID, RecordID, SubmissionID string
+	CreateManagementFrom                         string
 	Digest                                       []byte
 	Fields                                       []string
 	Create                                       DepartmentCreateInput
@@ -108,14 +110,16 @@ type DepartmentPath struct {
 	PathSegments   []DepartmentPathSegment `json:"pathSegments,omitempty"`
 }
 type DepartmentRecord struct {
-	ID                 string               `json:"recordId"`
-	Revision           string               `json:"revision"`
-	Deleted            bool                 `json:"deleted"`
-	EffectiveDate      *string              `json:"effectiveDate,omitempty"`
-	EndExclusive       **string             `json:"endExclusive,omitempty"`
-	EndInclusive       **string             `json:"endInclusive,omitempty"`
-	Name               *string              `json:"name,omitempty"`
-	ShortName          **string             `json:"shortName,omitempty"`
+	ID            string   `json:"recordId"`
+	Revision      string   `json:"revision"`
+	Deleted       bool     `json:"deleted"`
+	EffectiveDate *string  `json:"effectiveDate,omitempty"`
+	EndExclusive  **string `json:"endExclusive,omitempty"`
+	EndInclusive  **string `json:"endInclusive,omitempty"`
+	Name          *string  `json:"name,omitempty"`
+	ShortName     **string `json:"shortName,omitempty"`
+	// Loaded from the policy table on read. Preserve the compact receipt layout.
+	ManagementMode     *string              `json:"managementMode,omitempty" history:"omit"`
 	ManagementBUID     *string              `json:"managementBuId,omitempty"`
 	ManagementBU       *DepartmentReference `json:"managementBu,omitempty"`
 	ParentDepartmentID *string              `json:"parentDepartmentId,omitempty"`
@@ -346,6 +350,8 @@ type DepartmentReferenceContext struct {
 	EffectiveDate          string                             `json:"effectiveDate,omitempty"`
 	NewEffectiveDate       string                             `json:"newEffectiveDate,omitempty"`
 	ManagementBUID         string                             `json:"managementBuId,omitempty"`
+	ManagementMode         string                             `json:"managementMode,omitempty"`
+	ParentDepartmentID     string                             `json:"parentDepartmentId,omitempty"`
 	OperationType          string                             `json:"operationType,omitempty"`
 	OperationReason        string                             `json:"operationReason,omitempty"`
 	Classification         *DepartmentReferenceClassification `json:"classification,omitempty"`

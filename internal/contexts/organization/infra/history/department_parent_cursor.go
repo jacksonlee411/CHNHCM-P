@@ -30,9 +30,11 @@ func WalkDepartmentParents(ctx context.Context, tx pgx.Tx, guard access.Guard, q
 		if r.Data.Parent != "" {
 			parents = append(parents, r.Data.Parent)
 		}
-		bus = append(bus, r.Data.BU)
+		if r.Data.BU != "" {
+			bus = append(bus, r.Data.BU)
+		}
 	}
-	input, _ := json.Marshal(map[string]any{"target": q.Target, "source": q.Source, "bu": q.BU, "selected": q.Selected, "search": strings.ToLower(strings.TrimSpace(q.Search)), "windows": q.Windows, "parents": parents, "bus": bus, "afterCode": q.AfterCode, "afterId": q.AfterID})
+	input, _ := json.Marshal(map[string]any{"target": q.Target, "source": q.Source, "bu": q.BU, "selected": q.Selected, "search": strings.ToLower(strings.TrimSpace(q.Search)), "windows": q.Windows, "parents": parents, "bus": bus, "afterCode": q.AfterCode, "afterId": q.AfterID, "managed": q.Managed})
 	plan, _ := json.Marshal(queryPlan(p))
 	if _, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode='force_custom_plan'"); err != nil {
 		return err
@@ -116,9 +118,11 @@ func WalkDepartmentParents(ctx context.Context, tx pgx.Tx, guard access.Guard, q
 func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out app.ParentCapture, err error) {
 	var payload struct {
 		Missing, Conflict, ContextMissing bool
+		InheritedBU                       string
 		Departments                       []struct {
-			Purpose int
-			Fields  []*string
+			Purpose                                  int
+			Fields                                   []*string
+			ManagementBU, ManagementMode, PolicyFrom string
 		}
 		BUs []struct {
 			Fields   []*string
@@ -147,17 +151,27 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 		if e != nil {
 			return out, e
 		}
+		if item.ManagementMode != "" {
+			if item.ManagementMode != string(d.ManagementDesignated) && item.ManagementMode != string(d.ManagementInherited) ||
+				!foundation.ValidDate(item.PolicyFrom) {
+				return out, queryUnavailable()
+			}
+			t.Records[0].Data.ManagementMode = d.ManagementMode(item.ManagementMode)
+			t.Records[0].Data.ManagementFrom = item.PolicyFrom
+		}
 		s := d.Snapshot{Departments: []d.Timeline{t}}
-		switch item.Purpose {
-		case 1:
-			labels.add(s)
-		case 3:
+		if item.Purpose == 3 || item.Purpose == 4 {
 			facts.add(s)
-		case 4:
-			facts.add(s)
-			labels.add(s)
-		default:
+		} else if item.Purpose != 1 {
 			return out, queryUnavailable()
+		}
+		if item.Purpose == 1 || item.Purpose == 4 {
+			if item.ManagementBU != "" {
+				if err := setCapturedDepartmentManagement(&t, t.Records[0].Date, item.ManagementBU); err != nil {
+					return out, queryUnavailable()
+				}
+			}
+			labels.add(d.Snapshot{Departments: []d.Timeline{t}})
 		}
 	}
 	for _, item := range payload.BUs {
@@ -187,6 +201,7 @@ func decodeParentFrame(ctx context.Context, enterprise string, raw []byte) (out 
 		labels.add(s)
 	}
 	out.Facts, out.Labels = facts.snapshot(), labels.snapshot()
+	out.InheritedBU = payload.InheritedBU
 	out.Stats.MaterialBytes = len(raw)
 	out.Stats.DecodedBUs = len(payload.BUs)
 	out.Stats.Objects = int64(len(out.Facts.Departments))
