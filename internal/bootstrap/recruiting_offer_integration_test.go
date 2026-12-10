@@ -6,7 +6,10 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	recruitdb "chnhcm.local/chnhcm/internal/contexts/recruiting/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"errors"
 	"maps"
+	"net"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -75,19 +78,44 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	competingTerms := maps.Clone(terms)
 	competingTerms["number"] = "同一末编另一份录用"
 	competitor["terms"] = competingTerms
+	stopWaits := watchOfferWaits(t, db)
 	replies := make(chan jointReply, 2)
 	send := func(body M, submission string) {
-		status, v, err := b.response("POST", path, body, submission)
+		started := time.Now()
+		var timing responseTiming
+		status, v, err := b.responseTimed("POST", path, body, submission, &timing)
+		at := func(when time.Time) string {
+			if when.IsZero() {
+				return "not_reached"
+			}
+			return when.Sub(started).Round(time.Microsecond).String()
+		}
+		var timeout net.Error
+		t.Logf("offer-race request=%s HTTP=%d headerHTTP=%d headers=%s body=%s elapsed=%s error[%T]=%v deadline=%t timeout=%t",
+			submission, status, timing.headerStatus, at(timing.headers), at(timing.body), time.Since(started).Round(time.Microsecond),
+			err, err, errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout())
 		replies <- jointReply{status, v, err}
 	}
 	go send(doc, key)
 	go send(competitor, concurrencyKey)
 	one, two := <-replies, <-replies
+	stopWaits()
 	if one.status == 409 {
 		one, two = two, one
 	}
-	if one.err != nil || two.err != nil || one.status != 200 || two.status != 409 || usage("2027-05-01")["reserved"] != 1.0 {
-		t.Fatal(one, two)
+	usageStatus, resultUsage, usageErr := b.response("GET", "/api/v1/positions/"+position+"/replenishment?businessAt=2027-05-01", nil, "")
+	var receipts, revisions int
+	observe, cancel := context.WithTimeout(db.ctx, time.Second)
+	receiptErr := db.admin.QueryRow(observe, `SELECT
+	  (SELECT count(*) FROM recruiting.offer_submission WHERE submission_id IN ($1,$2) AND offer_id IS NOT NULL),
+	  (SELECT count(*) FROM recruiting.offer_revision)`, key, concurrencyKey).Scan(&receipts, &revisions)
+	cancel()
+	t.Logf("offer-race readback HTTP=%d reserved=%v usage_error=%v receipts=%d revisions=%d receipt_error=%v",
+		usageStatus, resultUsage["reserved"], usageErr, receipts, revisions, receiptErr)
+	if one.err != nil || two.err != nil || one.status != 200 || two.status != 409 ||
+		usageErr != nil || usageStatus != 200 || resultUsage["reserved"] != 1.0 {
+		t.Fatalf("末编争抢预期 200/409 和一份名额，实际 HTTP %d/%d (%v/%v)，名额接口 HTTP %d (%v)，占用 %v",
+			one.status, two.status, one.err, two.err, usageStatus, usageErr, resultUsage["reserved"])
 	}
 	saved := one.body
 	if saved["submissionId"] == concurrencyKey {
@@ -137,6 +165,60 @@ func TestRecruitingOfferReservationAndDecision(t *testing.T) {
 	b.call("GET", path, nil, "", 403)
 	b.call("POST", "/api/v1/recruiting/submissions/"+key+"/resolve", M{}, "", 403)
 	b.call("POST", path, doc, key, 403)
+}
+
+// This private fixture observes existing waits without holding a product lock
+// or retaining SQL text. It keeps at most eight distinct waiter/event pairs.
+func watchOfferWaits(t *testing.T, db *fixture) func() {
+	t.Helper()
+	ctx, stop := context.WithCancel(db.ctx)
+	t.Cleanup(stop)
+	type observations struct {
+		waits  []string
+		missed int
+	}
+	done := make(chan observations, 1)
+	started := time.Now()
+	go func() {
+		found := observations{}
+		seen := make(map[string]bool)
+		tick := time.NewTicker(50 * time.Millisecond)
+		defer tick.Stop()
+		defer func() { done <- found }()
+		const sample = `SELECT DISTINCT concat(w.pid,'→',h.pid,' ',w.wait_event_type,'/',w.wait_event,
+		  ' blocker=',h.state,'/',coalesce(h.wait_event,'none'))
+		  FROM pg_stat_activity w CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) p(pid)
+		  JOIN pg_stat_activity h ON h.pid=p.pid WHERE w.datname=current_database()`
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			read, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+			rows, err := db.admin.Query(read, sample)
+			if err == nil {
+				for rows.Next() {
+					var wait string
+					if rows.Scan(&wait) == nil && !seen[wait] && len(found.waits) < 8 {
+						seen[wait] = true
+						found.waits = append(found.waits, time.Since(started).Round(time.Millisecond).String()+" "+wait)
+					}
+				}
+				err = rows.Err()
+				rows.Close()
+			}
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				found.missed++
+			}
+		}
+	}()
+	return func() {
+		stop()
+		found := <-done
+		t.Logf("offer-race db_waits=%v sample_errors=%d", found.waits, found.missed)
+	}
 }
 
 func TestOfferQueryCurrentAccessAndLifetime(t *testing.T) {
