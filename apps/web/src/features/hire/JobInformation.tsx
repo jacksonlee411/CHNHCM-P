@@ -11,7 +11,8 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { RelationshipContracts } from './RelationshipContracts';
-import { currentJobReturn, adoptedOfferURL } from './jobLinks';
+import { adoptedOfferURL, currentJobReturn } from './jobLinks';
+import { rememberDetailOpener } from '../../shared/navigation';
 import { AppointmentOriginal } from './AppointmentOriginal';
 import { DutyOriginal, DutyUsage, lastDutyDay, originalDutySource } from './ActualDutyFields';
 import {ExchangeOriginal} from './ExchangeFields';
@@ -658,8 +659,8 @@ export function JobInformation({
       )}
       {notice && <Alert severity="success">{notice}</Alert>}
       {data?.canReadHrService && !draft && !contractDraft && !removal && !selectedAction && !historical && !unavailable &&
-        <Button component={Link} to={'/personnel/employees/'+data.person+'/relationships/'+data.employment+'/service?assignmentId='+data.assignment+'&businessAt='+data.businessAt}
-          state={{returnSearch:location.search}}>任期 HR 服务归属</Button>}
+        <Button id="assignment-hr-service" onClick={rememberDetailOpener} component={Link} to={'/personnel/employees/'+data.person+'/relationships/'+data.employment+'/service?assignmentId='+data.assignment+'&businessAt='+data.businessAt}
+          state={{returnSearch:location.search,detailParent:'assignment-hr-service'}}>任期 HR 服务归属</Button>}
       {data?.canReadContracts && !draft && !removal && !selectedAction && !historical && !unavailable && <RelationshipContracts actionSlot={actionSlot} view={data} session={session} draft={contractDraft} update={setContractDraft}
         begin={(cmd,b)=>{focusTarget.current=b.id;saved.current=false;contractInitial.current=cmd;setContractDraft(cmd)}} cancel={()=>exit.request(close)} finish={()=>{saved.current=true;setContractDraft(undefined)}}/>}
       {!historical && submit.pending.map((ref) => (

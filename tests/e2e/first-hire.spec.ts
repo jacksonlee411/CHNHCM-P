@@ -2087,7 +2087,7 @@ async function firstRelationshipContract(page: Page, sample: Awaited<ReturnType<
   const returnToPerson = async () => {
     await page.getByRole('link', { name: '返回本人', exact: true }).press('Enter');
     await expect(page).toHaveURL(url => url.pathname === personURL.pathname && url.search === personURL.search);
-    await expect(relationship).toBeVisible();
+    await expect(relationship).toBeFocused();
   };
   await expect(relationship).toHaveAttribute('href', new RegExp('/relationships/' + hire.employment + '/contracts$'));
   await relationship.focus();

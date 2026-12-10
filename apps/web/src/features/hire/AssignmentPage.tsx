@@ -358,9 +358,9 @@ function AssignmentDetail({
                 {arrangement && <ObjectDetailSection title="任职安排">
                   <ObjectDetailField label="部门">{arrangement.department}</ObjectDetailField>
                   <ObjectDetailField label="职务">{arrangement.job}</ObjectDetailField>
-                  {serviceOwner && <Button component={Link}
+                  {serviceOwner && <Button id="assignment-hr-service" onClick={rememberDetailOpener} component={Link}
                     to={path + '/relationships/' + serviceOwner.employmentId + '/service?assignmentId=' + assignment + '&businessAt=' + arrangement.day}
-                    state={{returnSearch: route.search}}>任期 HR 服务归属</Button>}
+                    state={{returnSearch:route.search,detailParent:'assignment-hr-service'}}>任期 HR 服务归属</Button>}
                 </ObjectDetailSection>}
                 {showJobDetail && <JobInformation
                   enabled={!!data}

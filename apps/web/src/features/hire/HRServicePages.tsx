@@ -15,7 +15,7 @@ import {
   UnsavedChangesDialog,
   recordedTime,
 } from '@chnhcm/ui';
-import { usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { message, path, useRead } from '../personnel/api';
@@ -44,21 +44,26 @@ function label(fact: Fact) {
 
 export function RelationshipLinks({ person, items }: { person: string; items: Models['ContractRelationship'][] }) {
   const route = useLocation();
+  useDetailOpener(items.length > 0);
   return (
     <ObjectDetailSection title="工作关系">
       {items.map((item) => {
         const to = path + '/' + person + '/relationships/' + item.employmentId;
         const dates = item.from + ' 至 ' + (lastDutyDay(item.until) || '长期');
+        const contractLink = 'relationship-contract-' + item.employmentId;
+        const serviceLink = 'relationship-service-' + item.employmentId;
         return (
           <ObjectDetailField key={item.employmentId} label={dates}>
             <Typography>工作关系号 {item.employmentId}</Typography>
             {item.contracts && (
-              <Button component={Link} to={to + '/contracts'} state={{ returnSearch: route.search }}>
+              <Button id={contractLink} onClick={rememberDetailOpener} component={Link} to={to + '/contracts'}
+                state={{ returnSearch: route.search, detailParent: contractLink }}>
                 工作关系合同
               </Button>
             )}
             {item.hrService && (
-              <Button component={Link} to={to + '/service'} state={{ returnSearch: route.search }}>
+              <Button id={serviceLink} onClick={rememberDetailOpener} component={Link} to={to + '/service'}
+                state={{ returnSearch: route.search, detailParent: serviceLink }}>
                 HR 服务归属
               </Button>
             )}
@@ -67,7 +72,7 @@ export function RelationshipLinks({ person, items }: { person: string; items: Mo
                 key={term.assignmentId}
                 component={Link}
                 to={to + '/service?assignmentId=' + term.assignmentId}
-                state={{ returnSearch: route.search, fromPerson: true }}
+                state={{ returnSearch: route.search, fromPerson: true, detailParent: 'term-service-' + term.assignmentId }}
               >
                 {term.recordNumber} 号{term.recordNumber === 0 ? '主岗' : '兼岗'} · {term.from} 起 · 任期服务归属
               </Button>
@@ -93,10 +98,11 @@ function ServicePageLayout({
   children: ReactNode;
 }) {
   usePageTitle(title);
+  const route = useLocation();
   return (
     <Box className="standard-page object-page">
       <RecordControl
-        identity={<RecordBackButton component={Link} to={back} label={backLabel} />}
+        identity={<RecordBackButton component={Link} to={back} state={{detailReturn:route.state?.detailParent}} label={backLabel} />}
         navigation={null}
         actions={actions}
       />
@@ -123,6 +129,9 @@ export function RelationshipContractPage({ session }: { session: Session }) {
   const finish = () => {
     saved.current = true;
     setDraft(undefined);
+  };
+  const cancel = () => {
+    finish();
     requestAnimationFrame(() => document.getElementById(opener.current)?.focus());
   };
   const exit = useDraftExit(
@@ -161,7 +170,7 @@ export function RelationshipContractPage({ session }: { session: Session }) {
               original.current = cmd;
               setDraft(cmd);
             }}
-            cancel={() => exit.request(finish)}
+            cancel={() => exit.request(cancel)}
             finish={finish}
           />
         </ObjectForm>
