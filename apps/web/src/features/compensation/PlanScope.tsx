@@ -8,11 +8,13 @@ export type ScopeDraft = { mode: '' | 'ENTERPRISE' | 'SELECTED'; choices: NamedC
 
 function ScopePicker({
   dimension,
+  businessAt,
   exclude,
   groupIndex,
   value,
   onChange,
 }: {
+  businessAt: string;
   dimension: ScopeChoice['dimension'];
   exclude: boolean;
   groupIndex?: number;
@@ -20,7 +22,7 @@ function ScopePicker({
   onChange: (v: NamedChoice[]) => void;
 }) {
   const [search, setSearch] = useState('');
-  const list = useRead(JSON.stringify([dimension, search]), () => scopeCandidates(dimension, search), 'fresh');
+  const list = useRead(JSON.stringify([dimension, search,businessAt]), () => scopeCandidates(dimension, search,businessAt), 'fresh');
   const label = (exclude ? '排除' : '适用') + dimensionNames[dimension];
   const id = 'plan-scope-' + dimension + (exclude ? '-exclude' : groupIndex ? '-group-' + groupIndex : '');
   const options = (list.data ?? []).map((r) => ({ ...r, dimension, exclude }));
@@ -62,11 +64,13 @@ function ScopePicker({
 }
 export function PlanScopeEditor({
   dimensions,
+  businessAt,
   value,
   onChange,
   error,
 }: {
   dimensions: ScopeChoice['dimension'][];
+  businessAt: string;
   value: ScopeDraft;
   onChange: (v: ScopeDraft) => void;
   error?: string;
@@ -77,7 +81,7 @@ export function PlanScopeEditor({
     choices:value.choices.map(c=>!c.exclude && (c.group || '')===groups[i]?{...c,group:name}:c)});
   const picker = (dimension:ScopeChoice['dimension'], exclude:boolean, group='', index?:number) => {
     const matches = (c:NamedChoice) => c.dimension === dimension && !!c.exclude === exclude && (exclude || (c.group || '') === group);
-    return <ScopePicker key={dimension} dimension={dimension} exclude={exclude} groupIndex={index}
+    return <ScopePicker key={dimension} businessAt={businessAt} dimension={dimension} exclude={exclude} groupIndex={index}
       value={value.choices.filter(matches)} onChange={items=>onChange({...value,choices:[...value.choices.filter(c=>!matches(c)),...items.map(c=>({...c,group:exclude?undefined:group}))]})}/>;
   };
   return (

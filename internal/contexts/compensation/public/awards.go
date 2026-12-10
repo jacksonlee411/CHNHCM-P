@@ -55,8 +55,31 @@ type AwardOfferComparison struct {
 	Difference           string `json:"difference,omitempty"`
 	RequiresConfirmation bool   `json:"requiresConfirmation"`
 }
+
+// AwardServiceOriginal records the service responsibility used in the salary decision.
+type AwardServiceOriginal struct {
+	foundation.Period `json:",inline"`
+	Employment        string `json:"employmentId"`
+	Assignment        string `json:"assignmentId,omitempty"`
+	SourceKind        string `json:"sourceKind"` // employment, assignment, or unregistered
+	Area              string `json:"areaId,omitempty"`
+	Subarea           string `json:"subareaId,omitempty"`
+	AreaName          string `json:"areaName,omitempty"`
+	SubareaName       string `json:"subareaName,omitempty"`
+	Record            string `json:"recordId,omitempty"`
+	Revision          string `json:"revision,omitempty"`
+	Publication       string `json:"sourceVersion,omitempty"`
+	AreaSource        string `json:"areaSource,omitempty"`
+	AreaRecord        string `json:"areaRecord,omitempty"`
+	AreaRevision      string `json:"areaRevision,omitempty"`
+	ChildSource       string `json:"subareaSource,omitempty"`
+	ChildRecord       string `json:"subareaRecord,omitempty"`
+	ChildRevision     string `json:"subareaRevision,omitempty"`
+}
+
 type PayBasis struct {
-	RecommendationRank int `json:"recommendationRank,omitempty"`
+	HRService          *AwardServiceOriginal `json:"hrService,omitempty"`
+	RecommendationRank int                   `json:"recommendationRank,omitempty"`
 	PayMeasure
 	Fixed         string         `json:"fixed,omitempty"`
 	Targets       []PayTarget    `json:"targets,omitempty"`
@@ -127,22 +150,23 @@ type PayQuery struct {
 	CompareTwelveMonths bool
 }
 type PayDetail struct {
-	Offer             *AwardOffer `json:"offer,omitempty"`
-	Target            *PayAward   `json:"target,omitempty"`
-	MonthlyEquivalent string      `json:"monthlyEquivalent,omitempty"`
-	CandidateCount    int         `json:"candidateCount"`
-	CandidatePage     int         `json:"candidatePage"`
-	CandidatePageSize int         `json:"candidatePageSize"`
-	SelectedBasis     *PayBasis   `json:"selectedBasis,omitempty"`
-	Assignment        string      `json:"assignmentId"`
-	BusinessAt        string      `json:"businessAt"`
-	Active            bool        `json:"active"`
-	Version           string      `json:"version"`
-	Actions           []string    `json:"actions"`
-	Current           *PayAward   `json:"current,omitempty"`
-	Policy            *PayBasis   `json:"policy,omitempty"`
-	Message           string      `json:"message,omitempty"`
-	Candidates        []PayBasis  `json:"candidates"`
+	CanSetFullTimeFactor bool        `json:"canSetFullTimeFactor"`
+	Offer                *AwardOffer `json:"offer,omitempty"`
+	Target               *PayAward   `json:"target,omitempty"`
+	MonthlyEquivalent    string      `json:"monthlyEquivalent,omitempty"`
+	CandidateCount       int         `json:"candidateCount"`
+	CandidatePage        int         `json:"candidatePage"`
+	CandidatePageSize    int         `json:"candidatePageSize"`
+	SelectedBasis        *PayBasis   `json:"selectedBasis,omitempty"`
+	Assignment           string      `json:"assignmentId"`
+	BusinessAt           string      `json:"businessAt"`
+	Active               bool        `json:"active"`
+	Version              string      `json:"version"`
+	Actions              []string    `json:"actions"`
+	Current              *PayAward   `json:"current,omitempty"`
+	Policy               *PayBasis   `json:"policy,omitempty"`
+	Message              string      `json:"message,omitempty"`
+	Candidates           []PayBasis  `json:"candidates"`
 }
 type AwardSelection struct {
 	ResolvedAwardID string      `json:"resolvedAwardId,omitempty"`
@@ -159,16 +183,17 @@ type PayPolicyPeriod struct {
 	Basis           *PayBasis `json:"basis,omitempty"`
 }
 type PayTimeline struct {
-	Future        bool              `json:"future,omitempty"`
-	Assignment    string            `json:"assignmentId"`
-	Version       string            `json:"version"`
-	Dates         []AwardDate       `json:"dates"`
-	Current       *PayAward         `json:"current,omitempty"`
-	From          string            `json:"from,omitempty"`
-	EndInclusive  string            `json:"endInclusive,omitempty"`
-	PolicyPeriods []PayPolicyPeriod `json:"policyPeriods"`
-	Actions       []string          `json:"actions"`
-	Message       string            `json:"message,omitempty"`
+	CanReadAllowances bool              `json:"canReadAllowances"`
+	Future            bool              `json:"future,omitempty"`
+	Assignment        string            `json:"assignmentId"`
+	Version           string            `json:"version"`
+	Dates             []AwardDate       `json:"dates"`
+	Current           *PayAward         `json:"current,omitempty"`
+	From              string            `json:"from,omitempty"`
+	EndInclusive      string            `json:"endInclusive,omitempty"`
+	PolicyPeriods     []PayPolicyPeriod `json:"policyPeriods"`
+	Actions           []string          `json:"actions"`
+	Message           string            `json:"message,omitempty"`
 }
 type ConfirmAward struct {
 	FullTimeFactor   string         `json:"fullTimeFactor,omitempty"`

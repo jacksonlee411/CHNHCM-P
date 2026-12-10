@@ -15059,6 +15059,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/compensation/plans/service-choices:
+    get:
+      operationId: compensationPlanServiceChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: dimension, required: true, schema: {type: string, enum: [hrServiceArea, hrServiceSubarea]}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 生效日可选的 HR 管理目录项
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CompensationScopeMember'}}
+                  hasMore: {type: boolean}
+        default:
+          description: 请求被拒绝或目录不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/plans/rate-candidates:
     get:
       operationId: compensationPlanRateCandidates
@@ -15140,6 +15163,8 @@ paths:
         schema:
           type: string
           format: uuid
+      - {in: query, name: hrServiceAreaId, schema: {type: string, format: uuid}}
+      - {in: query, name: hrServiceSubareaId, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: Authorized compensation result
@@ -15154,6 +15179,7 @@ paths:
                   status: {type: string, enum: [ELIGIBLE, EXCLUDED, NEEDS_INFO]}
                   businessAt: {type: string, format: date}
                   scopeVersion: {type: string, format: uuid}
+                  usesHRService: {type: boolean}
                   matchedGroups: {type: array, items: {type: string}}
                   missing: {type: array, items: {type: string}}
                   exclusion: {$ref: '#/components/schemas/CompensationScopeMember'}
@@ -17191,7 +17217,7 @@ components:
       required: [planId, componentId, planRevision, payAssignment, from, mode]
       properties:
         allowanceId: {type: string, format: uuid}
-        expectedVersion: {type: string, format: uuid}
+        expectedVersion: {type: string}
         planId: {type: string, format: uuid}
         componentId: {type: string, format: uuid}
         planRevision: {type: string, format: uuid}
@@ -17223,6 +17249,9 @@ components:
       additionalProperties: false
       required: [allowanceId, revision, from, entitlement, mode, payAssignment, assignmentSource, planSource, scopeVersion, subjects, quote, operator, recordedAt]
       properties:
+        editVersion: {type: string}
+        effectiveOnDate: {type: boolean}
+        hrService: {$ref: '#/components/schemas/HRServiceFact'}
         allowanceId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         from: {type: string, format: date}
@@ -17284,6 +17313,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        hrService: {$ref: '#/components/schemas/HRServiceFact'}
         recommendationRank: {type: integer}
         currency: {type: string, enum: [CNY]}
         frequency: {type: string, enum: [MONTH, YEAR]}
@@ -17473,8 +17503,9 @@ components:
     PayTimeline:
       type: object
       additionalProperties: false
-      required: [assignmentId, version, dates, actions, policyPeriods]
+      required: [assignmentId, version, dates, actions, policyPeriods, canReadAllowances]
       properties:
+        canReadAllowances: {type: boolean}
         assignmentId: {type: string, format: uuid}
         version: {type: string}
         dates: {type: array, items: {$ref: '#/components/schemas/AwardDate'}}
@@ -17499,6 +17530,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        canSetFullTimeFactor: {type: boolean}
         offer: {$ref: '#/components/schemas/AwardOffer'}
         target: {$ref: '#/components/schemas/PayAward'}
         monthlyEquivalent: {type: string, description: Previous annual base divided across twelve equal months}
@@ -17529,6 +17561,7 @@ components:
           items:
             $ref: '#/components/schemas/PayBasis'
       required:
+      - canSetFullTimeFactor
       - candidateCount
       - candidatePage
       - candidatePageSize
@@ -17622,6 +17655,8 @@ components:
           - legalEntity
           - jobFamily
           - grade
+          - hrServiceArea
+          - hrServiceSubarea
         id:
           type: string
           format: uuid
@@ -17657,6 +17692,8 @@ components:
           - legalEntity
           - jobFamily
           - grade
+          - hrServiceArea
+          - hrServiceSubarea
         id:
           type: string
           format: uuid
@@ -17996,7 +18033,7 @@ components:
           type: array
           items:
             type: string
-            enum: [legalEntity, jobFamily, grade]
+            enum: [legalEntity, jobFamily, grade, hrServiceArea, hrServiceSubarea]
         units:
           type: object
           additionalProperties:
@@ -18016,7 +18053,7 @@ components:
           type: array
           items:
             type: string
-            enum: [legalEntity, jobFamily, grade]
+            enum: [legalEntity, jobFamily, grade, hrServiceArea, hrServiceSubarea]
         units:
           type: object
           additionalProperties:
@@ -18416,11 +18453,22 @@ components:
         day: {type: string}
         assignmentId: {type: string}
         sourceVersion: {type: string}
+    BonusServiceOriginal:
+      type: object
+      additionalProperties: false
+      required: [purpose, day, recordNumber, fact]
+      properties:
+        purpose: {type: string}
+        day: {type: string, format: date}
+        recordNumber: {type: integer}
+        fact: {$ref: '#/components/schemas/HRServiceFact'}
     BonusBasis:
       type: object
       additionalProperties: false
       required: [posts, planRevision, scopeVersion, targetRevision, percent, serviceMonths, totalMonths, uncappedCents, suggestedCents]
       properties:
+        hrServiceSources: {type: array, items: {$ref: '#/components/schemas/BonusServiceOriginal'}}
+        serviceBasisToken: {type: string}
         service: {type: array, items: {$ref: '#/components/schemas/BonusServiceMonth'}}
         posts: {type: array, items: {$ref: '#/components/schemas/BonusPost'}}
         assignmentId: {type: string}

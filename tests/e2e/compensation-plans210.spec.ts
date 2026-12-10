@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Frame } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 import { open } from './bu-support';
+import { bootstrap, login, loginName } from './access-manager-support';
 import { lazyCredentials } from './credentials.mjs';
 import { withPolicy } from './grants';
 import { enter308, namedMenu308, seed308 } from './staffing308-support';
@@ -1277,5 +1278,73 @@ for (const zoomed of [false, true]) {
         await expect(search).toHaveValue(prefix);
       }
     } finally { await zoom?.close(); }
+  });
+}
+
+for (const scale of [1, 2]) {
+  test(`319 五月计划按生效日选择直接范围和子范围 ${scale * 100}%`, async ({ page: manager }) => {
+    test.setTimeout(150_000);
+    const browser = await nativeZoomBrowser(true, 1440);
+    const page = browser.page;
+    try {
+      await open(page);
+      await calibrateDesktopWindow(page, 1440);
+      await browser.setZoom(scale);
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+        .toEqual([1440 / scale, 900 / scale, scale]);
+      bootstrap();
+      await login(manager, loginName);
+      const session = await (await page.request.get('/api/v1/session')).json();
+      const roles = await (await manager.request.get('/api/v1/access/roles')).json();
+      const enterprise = roles.targets.find((v: {kind: string}) => v.kind === 'enterprise');
+      const tag = randomUUID().slice(0, 8).toUpperCase();
+      async function command(operation: string, input: object) {
+        return post(manager, '/api/v1/access/commands', { instanceId: session.instanceId, requestId: randomUUID(), operation, ...input });
+      }
+      for (const [action, write] of [['read', false], ['maintain', true]] as const) {
+        const name = '目录 ' + action + tag;
+        const role = (await command('role.add', {
+          version: {kind: 'role', effectiveOn: '1900-01-01', name, actions: ['hrservicecatalog.' + action]},
+          newScope: {kind: 'scope', name, targetKind: 'enterprise', targetId: enterprise.id},
+          newFields: {kind: 'fields', name, readFields: ['serviceCatalog'], writeFields: write ? ['serviceCatalog'] : []},
+        })).target;
+        await command('grant.issue', {subject: session.subjectId, role, configId: role, source: 'duty'});
+      }
+      const day = '2028-05-01';
+      const eastCode = 'E-' + tag, childCode = 'S-' + tag;
+      const catalog = '/api/v1/hr-management-catalog/';
+      const parent = await post(page, catalog + 'areas', {requestId: randomUUID(), action: 'create', code: eastCode, name: '华东' + tag, effectiveDate: day});
+      await post(page, catalog + 'subareas', {requestId: randomUUID(), action: 'create', code: childCode, name: '上海' + tag, parentId: parent.id, effectiveDate: day});
+
+      await start(page, code210('MAY'), '五月服务计划');
+      await select(page, '适用方式', '指定范围');
+      const allow = page.getByRole('combobox', {name: '适用HR管理范围', exact: true});
+      await allow.fill(eastCode);
+      await expect(page.getByText('没有符合条件的对象', {exact: true})).toBeVisible();
+      await page.keyboard.press('Escape');
+      await text(page, '生效日期').fill(day);
+      async function choose(label: string, code: string) {
+        const field = page.getByRole('combobox', {name: label, exact: true});
+        await field.fill(code);
+        await expect(page.getByRole('option', {name: new RegExp(code)})).toBeVisible();
+        await field.press('ArrowDown');
+        await field.press('Enter');
+        await field.press('Escape');
+      }
+      await choose('适用HR管理范围', eastCode);
+      await choose('适用HR管理子范围', childCode);
+      await choose('排除HR管理子范围', childCode);
+      await fixed(page, '300');
+      const receipt = await (await save(page)).json();
+      const details = await (await page.request.get(base+'/'+receipt.objectId+'/history?sourceVersion='+receipt.sourceVersion)).json();
+      expect(JSON.stringify(details)).toContain(parent.revision);
+      await button(page,'核对资格').click();
+      await page.getByLabel('资格核对日期').fill(day);
+      await choose('HR管理子范围',childCode);
+      await expect(page.locator('section[aria-label="核对资格"]').getByRole('status')).toContainText('不符合资格');
+      await expect(page.locator('section[aria-label="核对资格"]').getByRole('status')).toContainText('上海'+tag);
+    } finally {
+      await browser.close();
+    }
   });
 }
