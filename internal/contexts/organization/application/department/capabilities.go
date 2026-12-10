@@ -96,6 +96,9 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.DepartmentDetail
 		if e != nil {
 			return e
 		}
+		if window.Anchor.Data.ManagementMode != "" && window.Default >= window.Anchor.Data.ManagementFrom && slices.Contains(read, "managementBuId") {
+			defaults.ManagementMode = ptr(string(window.Anchor.Data.ManagementMode))
+		}
 		out.Capabilities.Add = true
 		out.AdditionContext = &org.DepartmentAdditionContext{AnchorRecordID: r.ID, Mode: window.Mode, NextRecordID: window.Next, Available: true, MinEffectiveDate: window.Min, MaxEffectiveDate: window.Max, DefaultEffectiveDate: window.Default, Defaults: &defaults}
 	}
@@ -122,6 +125,19 @@ func populateCapabilities(ctx context.Context, u Unit, out *org.DepartmentDetail
 			defaults, e := p.record(w.Anchor, read, nil)
 			if e != nil {
 				return e
+			}
+			management := w.Anchor.Data
+			if kind == "REACTIVATE" {
+				// Inactive records store the frozen BU, not an active policy.
+				// Resume with the mode of the exact predecessor they inherited.
+				if i := slices.IndexFunc(t.Records, func(r d.Record) bool {
+					return r.ID == w.Anchor.InheritedRecord && r.Revision == w.Anchor.InheritedRevision
+				}); i >= 0 {
+					management = t.Records[i].Data
+				}
+			}
+			if management.ManagementMode != "" && w.Default >= management.ManagementFrom && slices.Contains(read, "managementBuId") {
+				defaults.ManagementMode = ptr(string(management.ManagementMode))
 			}
 			out.LifecycleContext = &org.DepartmentLifecycleContext{AnchorRecordID: r.ID, OperationType: kind, MinEffectiveDate: w.Min, MaxEffectiveDate: w.Max, DefaultEffectiveDate: w.Default, Defaults: &defaults}
 			if kind == "DEACTIVATE" {

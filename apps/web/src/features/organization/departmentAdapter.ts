@@ -10,11 +10,15 @@ import { departmentColumns } from './DepartmentColumns';
 import { DepartmentRelations, DepartmentRelationsView, DepartmentPath, referenceLabel } from './DepartmentRelations';
 
 export const DEPARTMENT_PATH = '/settings/organization/departments';
-const changes = (c?: DataFields): Models['DepartmentChangesInput'] | undefined => c && ({ name: c.name ?? undefined, shortName: c.shortName, managementBuId: c.managementBuId ?? undefined, parentDepartmentId: c.parentDepartmentId });
+const managementInput = (selection?: string | null): Pick<Models['DepartmentChangesInput'], 'managementBuId' | 'managementMode'> =>
+  selection === 'inherit' ? { managementMode: 'inherit' } : { managementBuId: selection ?? undefined };
+const changes = (c?: DataFields): Models['DepartmentChangesInput'] | undefined => c && ({
+  name: c.name ?? undefined, shortName: c.shortName, ...managementInput(c.managementBuId), parentDepartmentId: c.parentDepartmentId,
+});
 const result = (r: Models['DepartmentResult']): Result => ({ ...r, objectId: r.departmentId });
 const record = <T extends Partial<Models['DepartmentRecord']>>(r: T) => {
-  const { shortName, managementBuId, parentDepartmentId, managementBu, parentDepartment, ...metadata } = r;
-  return { ...metadata, values: { name: r.name, shortName, managementBuId, parentDepartmentId }, references: { managementBuId: managementBu, parentDepartmentId: parentDepartment } };
+  const { shortName, managementBuId, managementMode, parentDepartmentId, managementBu, parentDepartment, ...metadata } = r;
+  return { ...metadata, values: { name: r.name, shortName, managementBuId: managementMode === 'inherit' ? 'inherit' : managementBuId, managementMode, parentDepartmentId }, references: { managementBuId: managementBu, parentDepartmentId: parentDepartment } };
 };
 const list = (v: Models['DepartmentList']) => ({ ...v, items: v.items.map(r => ({ ...r, values: { shortName: r.shortName }, references: { managementBuId: r.managementBu }, secondary: createElement(DepartmentPath, { path: r.path }) })) });
 const detail = (d: Models['DepartmentDetail']) => ({ ...d, id: d.departmentId,
@@ -51,7 +55,8 @@ export const department: Definition = {
   summaryFields: [{ key: 'name', label: '部门名称' }, { key: 'shortName', label: '简称' }, { key: 'managementBuId', label: '管理业务单元', render: r => referenceLabel(r.references?.managementBuId) || (r.values?.managementBuId ? '名称无读取权限' : '未提供') }, { key: 'parentDepartmentId', label: '行政上级', render: r => r.values?.parentDepartmentId ? referenceLabel(r.references?.parentDepartmentId) || '名称无读取权限' : '企业根部门' }],
   referenceContext: (id, body) => {
     const relationChanges = {
-      ...(body.changes?.managementBuId !== undefined ? { managementBuId: body.changes.managementBuId ?? undefined } : {}),
+      // A newly empty picker still needs to read valid candidates.
+      ...(body.changes?.managementBuId ? managementInput(body.changes.managementBuId) : {}),
       ...(body.changes?.parentDepartmentId !== undefined ? { parentDepartmentId: body.changes.parentDepartmentId } : {}),
     };
     const changes = Object.keys(relationChanges).length ? relationChanges : undefined;
@@ -61,7 +66,11 @@ export const department: Definition = {
     if (body.action === 'REACTIVATE') return { ...common, action: body.action, anchorRecordId: body.anchorRecordId ?? '', effectiveDate: body.effectiveDate ?? '', operationReason: body.operationReason || undefined, changes };
     return undefined;
   },
-  createReferenceContext: (date, values) => ({ mode: 'create', effectiveDate: date, managementBuId: values.managementBuId ?? undefined }),
+  createReferenceContext: (date, values) => ({
+    mode: 'create', effectiveDate: date, ...managementInput(values.managementBuId || undefined),
+    ...(values.managementBuId !== 'inherit' ? { managementMode: 'designated' } : {}),
+    parentDepartmentId: values.parentDepartmentId || undefined,
+  }),
   Relations: DepartmentRelations,
   submissions: submissionChannel<string, Result>('organization.department', 'chnhcm-pending-department-submissions'),
   resolve: (session, pending) => mapResponse(api.POST('/api/v1/departments/submissions/{id}/resolve', { params: { path: { id: pending.submissionId }, header: { 'X-CSRF-Token': session.csrf } } }), result),
@@ -81,7 +90,13 @@ export const department: Definition = {
     detail: (id, query, signal) => {
       return mapResponse(api.GET('/api/v1/departments/{id}', { params: { path: { id }, query: { sourceVersion: query.sourceVersion, selectedRecordId: query.selectedRecordId } }, signal }), detail);
     },
-    create: (body, header) => mapResponse(api.POST('/api/v1/departments', { params: { header }, body: { code: body.code, name: body.name, shortName: body.shortName || undefined, managementBuId: body.managementBuId ?? '', parentDepartmentId: body.parentDepartmentId || undefined, effectiveDate: body.effectiveDate, operationType: 'CREATE', operationReason: body.operationReason } }), result),
+    create: (body, header) => mapResponse(api.POST('/api/v1/departments', { params: { header }, body: {
+      code: body.code, name: body.name, shortName: body.shortName || undefined,
+      ...(body.managementBuId === 'inherit'
+        ? { managementMode: 'inherit', parentDepartmentId: body.parentDepartmentId ?? '' }
+        : { managementMode: 'designated', managementBuId: body.managementBuId ?? '', parentDepartmentId: body.parentDepartmentId || undefined }),
+      effectiveDate: body.effectiveDate, operationType: 'CREATE', operationReason: body.operationReason,
+    } }), result),
     preview: (id, csrf, body) => api.POST('/api/v1/departments/{id}/preview', { params: { path: { id }, header: { 'X-CSRF-Token': csrf } }, body: preview(body) }),
     changes: (id, query, signal) => mapResponse(api.GET('/api/v1/departments/{id}/changes', { params: { path: { id }, query }, signal }), v => ({ ...v, items: v.items.map(c => ({ ...c, items: c.items.map(i => ({ ...i, beforeContext: i.beforeContext && record(i.beforeContext), afterContext: i.afterContext && record(i.afterContext) })) })) })),
     record(id, command, header) {

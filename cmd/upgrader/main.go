@@ -19,19 +19,26 @@ import (
 )
 
 func main() {
-	mode := flag.String("mode", "migrate", "migrate, role-cutover-review, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
+	mode := flag.String("mode", "migrate", "migrate, role-cutover-review, department-cutover-review, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
 	apply := flag.Bool("apply", false, "apply the selected reconciliation; defaults to preview")
 	optionalCatalog := flag.Bool("skip-unauthorized-catalog", false, "during local startup, skip a catalog when the account lacks current access")
 	roleCutover := flag.String("role-cutover", "", "JSON file of reviewed conflicting role choices for migration 00072")
+	departmentDate := flag.String("department-cutover-date", "", "business date for department-cutover-review or migration 00115 (YYYY-MM-DD)")
 	migrationTimeout := flag.String("migration-timeout", cmp.Or(os.Getenv("CHNHCM_MIGRATION_TIMEOUT"), "20m"), "time limit for migrate, also set by CHNHCM_MIGRATION_TIMEOUT")
 	flag.Parse()
+	if *mode == "department-cutover-review" && !foundation.ValidDate(*departmentDate) {
+		fail("department-cutover-review requires a valid -department-cutover-date")
+	}
+	if *departmentDate != "" && (*mode != "department-cutover-review" && *mode != "migrate" || !foundation.ValidDate(*departmentDate)) {
+		fail("-department-cutover-date requires migrate or review and a valid business date")
+	}
 	reconcile := *mode == "probation-reconcile" || *mode == "t04-reconcile"
 	if *apply && !reconcile {
 		fail("-apply requires a reconciliation mode")
 	}
 	budget := time.Minute
 	switch {
-	case *mode == "migrate":
+	case *mode == "migrate" || *mode == "department-cutover-review":
 		limit, err := time.ParseDuration(*migrationTimeout)
 		if err != nil || limit <= 0 {
 			fail("migration timeout must be a positive duration, e.g. 20m")
@@ -128,12 +135,27 @@ func main() {
 			return err
 		}
 	}
+	if *departmentDate != "" && *mode == "migrate" {
+		cfg.ConnConfig.RuntimeParams["chnhcm.department_cutover_date"] = *departmentDate
+	}
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		fail("invalid admin connection configuration")
 	}
 	defer p.Close()
 	switch *mode {
+	case "department-cutover-review":
+		review, err := bootstrap.ReviewDepartmentCutover(ctx, p, os.Getenv("CHNHCM_INSTANCE_ID"), *departmentDate)
+		if err != nil {
+			fail(err.Error())
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(review); err != nil {
+			fail(err.Error())
+		}
+		if len(review.Conflicts) != 0 {
+			fail("department management cutover has conflicting periods")
+		}
+		return
 	case "role-cutover-review":
 		var review json.RawMessage
 		review, err = bootstrap.RoleCutoverReview(ctx, p)

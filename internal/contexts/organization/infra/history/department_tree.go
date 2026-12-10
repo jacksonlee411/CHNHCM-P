@@ -15,10 +15,10 @@ import (
 // child existence proofs are captured in the SAME statement as its labels.
 var departmentTreeSQL = func() string {
 	prefix := departmentQueryFactsSQL + `, candidates AS NOT MATERIALIZED (
- SELECT (segment).object_id AS department_id,(segment).q_code_key AS key,(segment).q_parent AS parent,(segment).q_bu AS bu,
+ SELECT (segment).object_id AS department_id,(segment).q_code_key AS key,(segment).q_parent AS parent,management_bu AS bu,
  (segment).q_name_key AS name_key,(segment).q_path_date AS q_path_date,true AS path_ok
  FROM checked WHERE (segment).span @> $3::date AND (segment).q_state='active'
- AND organization.q131_set(($4::jsonb)->'allowed',(segment).q_bu,department_id)
+ AND organization.q131_set(($4::jsonb)->'allowed',management_bu,department_id)
  AND CASE ($5::jsonb)->>'mode' WHEN 'nodes' THEN ((segment).q_parent=nullif(($5::jsonb)->>'parent','')::uuid
  OR ((segment).q_parent IS NULL AND coalesce(($5::jsonb)->>'parent','')=''))
  WHEN 'location' THEN department_id=nullif(($5::jsonb)->>'around','')::uuid ELSE true END
@@ -54,19 +54,19 @@ var departmentTreeSQL = func() string {
  SELECT parent.department_id AS parent,
  EXISTS(SELECT 1 FROM checked child WHERE (child.segment).q_parent=parent.department_id
  AND (child.segment).span @> $3::date AND (child.segment).q_state='active'
- AND organization.q131_set(($4::jsonb)->'allowed',(child.segment).q_bu,child.department_id)) AS has_children,
+ AND organization.q131_set(($4::jsonb)->'allowed',child.management_bu,child.department_id)) AS has_children,
  (NOT coalesce((($5::jsonb)->>'childFieldsComplete')::boolean,false) AND EXISTS(SELECT 1 FROM checked child WHERE (child.segment).q_parent=parent.department_id
  AND (child.segment).span @> $3::date AND (child.segment).q_state='active'
- AND organization.q131_set(($4::jsonb)->'allowed',(child.segment).q_bu,child.department_id)
- AND (NOT organization.q131_set(($4::jsonb)->'fields'->'code',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($4::jsonb)->'fields'->'name',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($4::jsonb)->'fields'->'status',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($4::jsonb)->'fields'->'effectiveDate',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($4::jsonb)->'fields'->'parentDepartmentId',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($4::jsonb)->'fields'->'departmentPath',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($5::jsonb)->'reference'->'allowed',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($5::jsonb)->'reference'->'fields'->'code',(child.segment).q_bu,child.department_id)
- OR NOT organization.q131_set(($5::jsonb)->'reference'->'fields'->'name',(child.segment).q_bu,child.department_id)))) AS denied
+ AND organization.q131_set(($4::jsonb)->'allowed',child.management_bu,child.department_id)
+ AND (NOT organization.q131_set(($4::jsonb)->'fields'->'code',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($4::jsonb)->'fields'->'name',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($4::jsonb)->'fields'->'status',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($4::jsonb)->'fields'->'effectiveDate',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($4::jsonb)->'fields'->'parentDepartmentId',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($4::jsonb)->'fields'->'departmentPath',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($5::jsonb)->'reference'->'allowed',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($5::jsonb)->'reference'->'fields'->'code',child.management_bu,child.department_id)
+ OR NOT organization.q131_set(($5::jsonb)->'reference'->'fields'->'name',child.management_bu,child.department_id)))) AS denied
  FROM facts parent WHERE parent.day=$3::date
  )
 `

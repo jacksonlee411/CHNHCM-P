@@ -302,6 +302,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS) error {
 	// checkStorage admits only known release ledgers and their retry prefixes.
 	// Goose fills the reserved versions without changing prior ledger rows.
 	options := []goose.ProviderOption{goose.WithSessionLocker(locker), goose.WithAllowOutofOrder(true)}
+	if _, err := fs.Stat(migrations, departmentManagementMigrationFile); err == nil {
+		options = append(options, goose.WithGoMigrations(departmentManagementMigration(migrations, pool)), goose.WithExcludeNames([]string{departmentManagementMigrationFile}))
+	}
 	if _, err := fs.Stat(migrations, "00016_location_address.sql"); err == nil {
 		options = append(options, goose.WithGoMigrations(locationAddressMigration()), goose.WithExcludeNames([]string{"00016_location_address.sql"}))
 	}
@@ -551,9 +554,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
      (SELECT ((versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-            AND (versions[115:]=ARRAY[116,117,118,119,120]::bigint[]
-              -- 00118 can be present on either released ledger or an out-of-order retry.
-              OR ($1 AND array_remove(versions[115:],118::bigint) IN (ARRAY[]::bigint[],
+            AND (versions[115:]=ARRAY[115,116,117,118,119,120]::bigint[]
+              -- Only the upgrader accepts released predecessors and their retries.
+              -- Reserved 00115 and 00118 may arrive out of order; their layouts
+              -- must still independently agree with the ledger checks below.
+              OR ($1 AND array_remove(array_remove(versions[115:],115::bigint),118::bigint) IN (ARRAY[]::bigint[],
                 ARRAY[116]::bigint[], ARRAY[116,119]::bigint[],
                 ARRAY[117]::bigint[], ARRAY[117,120]::bigint[],
                 ARRAY[116,117]::bigint[], ARRAY[116,117,119]::bigint[], ARRAY[116,117,120]::bigint[],
@@ -905,6 +910,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             AND tgname='immutable_management_mandate' AND tgtype=25 AND tgenabled='O' AND tgfoid=to_regprocedure('access.protect_management_mandate()'))
           AND (86=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.management_mandate') AND tgname='population_mandate' AND tgenabled='O')
           AND (86=ANY(versions))=(to_regprocedure('access.valid_pre_population_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (115=ANY(versions))=(to_regclass('organization.department_management_period') IS NOT NULL)
+          AND (115=ANY(versions))=(to_regprocedure('organization.department_management_bu_at(uuid,uuid,date,uuid)') IS NOT NULL)
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['department_management_cutover','department_management_policy']) name
+              WHERE (115=ANY(versions))<>(to_regclass('organization.'||name) IS NOT NULL)
+                 OR (115=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.'||name)
+                     AND tgname='immutable_fact' AND tgfoid=to_regprocedure('organization.immutable_history()') AND tgenabled='O'))
           AND NOT EXISTS (SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member','hr_management_head']) rel
             WHERE (116=ANY(versions)) <> (to_regclass('organization.' || rel) IS NOT NULL))
           AND (NOT (116=ANY(versions)) OR NOT EXISTS (

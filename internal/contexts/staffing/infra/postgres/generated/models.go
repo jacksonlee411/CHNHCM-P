@@ -2033,6 +2033,39 @@ type OrganizationDepartmentHistory struct {
 	SubmissionTags []int32
 }
 
+type OrganizationDepartmentManagementCutover struct {
+	InstanceID   string
+	EnterpriseID string
+	BusinessDate pgtype.Date
+}
+
+type OrganizationDepartmentManagementPeriod struct {
+	InstanceID           string
+	DepartmentID         string
+	StartOn              pgtype.Date
+	EndBefore            pgtype.Date
+	ActualBu             string
+	SpecifyingDepartment string
+	SpecifyingRecord     string
+	SpecifyingRevision   string
+}
+
+type OrganizationDepartmentManagementPolicy struct {
+	InstanceID           string
+	DepartmentID         string
+	RevisionID           string
+	RecordID             string
+	SourceVersion        string
+	EffectiveFrom        pgtype.Date
+	ManagementMode       string
+	DesignatedBu         pgtype.UUID
+	LegacyBu             pgtype.UUID
+	LegacyParent         pgtype.UUID
+	LegacyEnd            pgtype.Date
+	LegacyRelationSource pgtype.UUID
+	LegacyRelationMember pgtype.UUID
+}
+
 type OrganizationDepartmentReadSegment struct {
 	InstanceID      string
 	ObjectID        string
