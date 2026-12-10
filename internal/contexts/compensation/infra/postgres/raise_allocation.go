@@ -48,19 +48,19 @@ func (s *Store) checkRaiseBasis(ctx context.Context, u *unit, cycle c.RaiseCycle
 	if e != nil {
 		return nil, e
 	}
-	v, e := u.awardVisibility(ctx, false)
-	if e != nil {
-		return nil, e
-	}
-	if !v.canChoose("MONTH") {
-		return nil, denied()
-	}
 	a, e := s.resolveAward(ctx, u, term, cycle.Effective, line.Basis.Plan, true)
 	if e != nil {
 		return nil, e
 	}
 	if a == nil || a.Currency != "CNY" || a.Frequency != "MONTH" {
 		return nil, d.Invalid("planId", "生效日无适用人民币月薪带")
+	}
+	v, e := u.awardVisibility(ctx, a, false)
+	if e != nil {
+		return nil, e
+	}
+	if !v.canChoose("MONTH") {
+		return nil, denied()
 	}
 	value := raiseMoney(monthly)
 	_, e = d.AwardAmount(&value, d.Amounts{Form: "RANGE", Minimum: a.Basis.Minimum, Maximum: a.Basis.Maximum})
