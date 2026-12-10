@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
@@ -602,15 +603,30 @@ func (p *interruptedReportPopulation) HRServiceReportTerms(ctx context.Context, 
 }
 
 func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
+	t.Run("report request outcomes", func(t *testing.T) {
+		testHRServiceReportUpgradeKeepsPriorDirectory(t, false)
+	})
+	t.Run("department conversion after report outcomes", func(t *testing.T) {
+		if _, err := fs.Stat(migrations.Files, "00115_department_management_unit_inheritance.sql"); errors.Is(err, fs.ErrNotExist) {
+			t.Skip("department conversion is not in this candidate")
+		} else {
+			must(t, err)
+		}
+		testHRServiceReportUpgradeKeepsPriorDirectory(t, true)
+	})
+}
+
+func testHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T, lateDepartment bool) {
 	ctx, pool := t.Context(), newStaffingMigrationPool(t)
-	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v < "00122" })))
+	prior := func(v string) bool { return !lateDepartment || v != "00115" }
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return prior(v) && v < "00122" })))
 	instance, item, record, revision := f.NewID(), f.NewID(), f.NewID(), f.NewID()
 	_, err := pool.Exec(ctx, "INSERT INTO organization.hr_management_item(instance_id,id,code) VALUES ($1,$2,'REPORT-UPGRADE')", instance, item)
 	must(t, err)
 	_, err = pool.Exec(ctx, "INSERT INTO organization.hr_management_revision(instance_id,item_id,record_id,revision,effective_on,name,active) VALUES($1,$2,$3,$4,'1900-01-01','报告升级华东',true)", instance, item, record, revision)
 	must(t, err)
 	// Exercise the immutable originals already present on a database running 00122.
-	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v < "00125" })))
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return prior(v) && v < "00125" })))
 	actor, report, pubRequest, file, fileRequest, enterprise := f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID(), f.NewID()
 	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report(instance_id,report_id,publisher,reported_on,use_mode,person_filter,bu_filter,area_filter,subarea_filter,scope_filter,metric_version,member_count,scope_count) VALUES ($1,$2,$3,'2028-05-31','bydate','','','','','all','hr-service-terms-and-people-v1',0,1)`, instance, report, actor)
 	must(t, err)
@@ -620,9 +636,18 @@ func TestHRServiceReportUpgradeKeepsPriorDirectory(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO analytics.hr_report_export(instance_id,export_id,actor,request_id,report_id,purpose,format_version,content_digest) VALUES($1,$2,$3,$4,$5,'原号复核','hr-service-csv-v1',decode(repeat('01',32),'hex'))`, instance, file, actor, fileRequest, report)
 	must(t, err)
+	if lateDepartment {
+		// The old report build had already adopted both report migrations,
+		// but the department conversion had not landed in that build.
+		must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, prior)))
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("runtime admitted a report database with the department migration missing")
+		}
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 	}
+	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	var recorded int
 	must(t, pool.QueryRow(ctx, `SELECT count(*) FROM analytics.hr_report_request_outcome WHERE instance_id=$1 AND actor=$2 AND applied AND ((request_kind='publish' AND request_id=$3) OR (request_kind='export' AND request_id=$4))`, instance, actor, pubRequest, fileRequest).Scan(&recorded))
 	if recorded != 2 {
