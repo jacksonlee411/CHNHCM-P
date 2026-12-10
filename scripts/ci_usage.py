@@ -93,7 +93,8 @@ def matrix_starts(jobs):
     # Keep historical launches measurable after a partition change.
     matrices = [{f'{suite} shard {i}/{size}' for suite, size in sizes.items()
                  for i in range(1, size + 1)}
-                for sizes in (SUITES, {'integration': 5, 'browser': 16}, {'integration': 8, 'browser': 11})]
+                for sizes in (SUITES, {'integration': 9, 'browser': 16},
+                              {'integration': 5, 'browser': 16}, {'integration': 8, 'browser': 11})]
     result = []
     for attempt in sorted({job['run_attempt'] for job in jobs}):
         rows = [job for job in jobs if job['run_attempt'] == attempt]
