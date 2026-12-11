@@ -86,6 +86,22 @@ type PayerCalculationCommand struct {
 	Delete              bool   `json:"delete,omitempty"`
 }
 
+type PayerCalculationChoiceQuery struct {
+	BusinessAt, Payer, Search string
+	Page, Size                int
+}
+
+type PayerCalculationChoice struct {
+	Payer string `json:"payerId"`
+	Name  string `json:"name"`
+}
+
+type PayerCalculationChoices struct {
+	Items []PayerCalculationChoice `json:"items"`
+	Page  int                      `json:"page"`
+	Total int                      `json:"total"`
+}
+
 type OnceInputTarget struct {
 	Assignment string `json:"assignmentId"`
 	Period     string `json:"periodId"`
@@ -200,6 +216,7 @@ type CalculationService interface {
 	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)
 	CalculationProgramRevision(context.Context, foundation.Credentials, string, string) (CalculationProgram, error)
 	SaveCalculationProgram(context.Context, foundation.Credentials, string, CalculationProgramCommand) (CalculationProgram, error)
+	PayerCalculationChoices(context.Context, foundation.Credentials, PayerCalculationChoiceQuery) (PayerCalculationChoices, error)
 	PayerCalculationOption(context.Context, foundation.Credentials, string, string) (PayerCalculationOption, error)
 	PayerCalculationRevision(context.Context, foundation.Credentials, string, string) (PayerCalculationOption, error)
 	SavePayerCalculationOption(context.Context, foundation.Credentials, string, string, PayerCalculationCommand) (PayerCalculationOption, error)

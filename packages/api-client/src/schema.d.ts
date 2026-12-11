@@ -7753,6 +7753,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/payers/eligibility-override/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPayrollPayerCalculationChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/payers/{payer}/eligibility-override": {
         parameters: {
             query?: never;
@@ -9017,6 +9033,15 @@ export interface components {
             delete?: boolean;
             elements?: components["schemas"]["PayrollCalculationElement"][];
             roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
+        };
+        PayrollPayerCalculationChoices: {
+            items: {
+                /** Format: uuid */
+                payerId: string;
+                name: string;
+            }[];
+            page: number;
+            total: number;
         };
         PayrollPayerCalculationOption: {
             /** Format: uuid */
@@ -36832,6 +36857,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollCalculationProgram"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPayrollPayerCalculationChoices: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+                payerId?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 责任主体在当日的全部实际工资归属均可读取时返回名称与身份 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationChoices"];
                 };
             };
             /** @description 该请求不可用 */

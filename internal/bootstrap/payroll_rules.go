@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"net/http"
+	"strconv"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 )
@@ -24,6 +25,15 @@ func (a *API) payrollRuleRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET "+prefix+"/{id}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
 		value, err := a.Runtime.Payroll.CalculationProgramRevision(r.Context(), credentials(r), r.PathValue("id"), r.PathValue("revision"))
+		respond(w, http.StatusOK, value, err)
+	})
+	mux.HandleFunc("GET /api/v1/payroll/payers/eligibility-override/candidates", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		page, _ := strconv.Atoi(q.Get("page"))
+		size, _ := strconv.Atoi(q.Get("pageSize"))
+		value, err := a.Runtime.Payroll.PayerCalculationChoices(r.Context(), credentials(r), p.PayerCalculationChoiceQuery{
+			BusinessAt: q.Get("businessAt"), Payer: q.Get("payerId"), Search: q.Get("search"), Page: page, Size: size,
+		})
 		respond(w, http.StatusOK, value, err)
 	})
 	const option = "/api/v1/payroll/payers/{payer}/eligibility-override"

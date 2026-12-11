@@ -6,6 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -83,43 +86,103 @@ func (s *Store) readPayerOption(ctx context.Context, u *unit, value p.PayerCalcu
 }
 
 func (s *Store) readDefaultPayerOption(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
-	byDay := dayPeriod(value.From)
-	rows, err := u.tx.Query(ctx, `SELECT definition_id::text,group_id::text,coalesce(bu::text,''),coalesce(location,'')
-FROM payroll.group_period WHERE instance_id=$1 AND employer_id=$2 AND period @> $3::date ORDER BY group_id`,
-		s.Instance, value.Payer, value.From)
+	scopes, payers, err := s.payerOptionScopesAt(ctx, u, value.Payer, value.From)
 	if err != nil {
 		return err
 	}
-	fact := CalculationPolicyFact{PayerOption: &value}
-	var definition, group string
+	_, err = s.visiblePayerOptionChoice(ctx, u, value, scopes[value.Payer], payers)
+	return err
+}
+
+type payerOptionAttribution struct {
+	scope  InputPolicyScope
+	target a.PayerContext
+}
+
+func (s *Store) payerOptionScopesAt(ctx context.Context, u *unit, payer, day string) (map[string][]payerOptionAttribution, map[a.PayerContext]a.ScopeValue, error) {
+	byDay := dayPeriod(day)
+	rows, err := u.tx.Query(ctx, `SELECT employer_id::text,definition_id::text,group_id::text,coalesce(bu::text,''),coalesce(location,'')
+FROM payroll.group_period
+WHERE instance_id=$1 AND (nullif($2::text,'') IS NULL OR employer_id=nullif($2::text,'')::uuid) AND period @> $3::date
+ORDER BY employer_id,group_id`, s.Instance, payer, day)
+	if err != nil {
+		return nil, nil, err
+	}
+	groups := make(map[string][]payerOptionAttribution)
+	var group payerOptionAttribution
 	var lookup []a.PayerContext
-	actual := a.PayerContext{Entity: value.Payer}
-	_, err = pgx.ForEachRow(rows, []any{&definition, &group, &actual.BU, &actual.Location}, func() error {
-		lookup = append(lookup, actual)
-		fact.Scope = append(fact.Scope, InputPolicyScope{Period: byDay,
-			PayrollAttribution: a.PayrollAttribution{Payer: value.Payer, Definition: definition, Group: group}})
+	scope := &group.scope.PayrollAttribution
+	group.scope.Period = byDay
+	_, err = pgx.ForEachRow(rows, []any{&group.target.Entity, &scope.Definition, &scope.Group, &group.target.BU, &group.target.Location}, func() error {
+		scope.Payer = group.target.Entity
+		groups[scope.Payer] = append(groups[scope.Payer], group)
+		lookup = append(lookup, group.target)
 		return nil
 	})
-	if err != nil {
-		return err
+	if err != nil || len(lookup) == 0 || s.Payers == nil {
+		return groups, nil, err
 	}
-	if len(fact.Scope) == 0 || s.Payers == nil {
-		return missing()
+	resolved, err := s.Payers(ctx, lookup, day, true)
+	return groups, resolved, err
+}
+
+func (s *Store) visiblePayerOptionChoice(ctx context.Context, u *unit, value p.PayerCalculationOption, groups []payerOptionAttribution, payers map[a.PayerContext]a.ScopeValue) (p.PayerCalculationChoice, error) {
+	if len(groups) == 0 {
+		return p.PayerCalculationChoice{}, missing()
 	}
-	payers, err := s.Payers(ctx, lookup, value.From, true)
-	if err != nil {
-		return err
-	}
-	for _, same := range lookup {
-		if actual := payers[same]; actual.ID != value.Payer || !f.ValidID(actual.Revision) {
-			return missing()
+	fact := CalculationPolicyFact{PayerOption: &value}
+	var choice p.PayerCalculationChoice
+	for _, group := range groups {
+		actual := payers[group.target]
+		if actual.ID != value.Payer || !f.ValidID(actual.Revision) {
+			return choice, missing()
 		}
+		choice = p.PayerCalculationChoice{Payer: actual.ID, Name: actual.Name}
+		fact.Scope = append(fact.Scope, group.scope)
 	}
-	if err := s.requireCalculationPolicy(ctx, u, "read-default", fact, nil, nil); hidden(err) {
-		return missing()
-	} else {
-		return err
+	if err := s.requireCalculationPolicy(ctx, u, "read-default", fact, nil, nil); err != nil {
+		if hidden(err) {
+			err = missing()
+		}
+		return p.PayerCalculationChoice{}, err
 	}
+	return choice, nil
+}
+
+func (s *Store) PayerCalculationChoices(ctx context.Context, cred f.Credentials, query p.PayerCalculationChoiceQuery) (out p.PayerCalculationChoices, err error) {
+	if query.BusinessAt != "" && !f.ValidDate(query.BusinessAt) || query.Payer != "" && !f.ValidID(query.Payer) {
+		return out, invalid("请选择实际薪资责任主体和有效日期")
+	}
+	err = s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
+		day := query.BusinessAt
+		if day == "" {
+			day = u.today
+		}
+		scopes, payers, err := s.payerOptionScopesAt(ctx, u, query.Payer, day)
+		if err != nil {
+			return err
+		}
+		search := strings.ToLower(strings.TrimSpace(query.Search))
+		items := make([]p.PayerCalculationChoice, 0, len(scopes))
+		for _, payer := range slices.Sorted(maps.Keys(scopes)) {
+			value := p.PayerCalculationOption{Payer: payer, From: day}
+			choice, err := s.visiblePayerOptionChoice(ctx, u, value, scopes[payer], payers)
+			if hidden(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if search == "" || strings.Contains(strings.ToLower(choice.Name), search) {
+				items = append(items, choice)
+			}
+		}
+		slices.SortStableFunc(items, func(a, b p.PayerCalculationChoice) int { return strings.Compare(a.Name, b.Name) })
+		out.Total = len(items)
+		out.Items, out.Page = inputPage(items, query.Page, query.Size)
+		return nil
+	})
+	return
 }
 
 func (s *Store) checkCalculationPayer(ctx context.Context, u *unit, value p.PayerCalculationOption) error {

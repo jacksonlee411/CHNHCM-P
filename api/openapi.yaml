@@ -16160,6 +16160,23 @@ paths:
         default:
           description: 该请求不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/eligibility-override/candidates:
+    get:
+      operationId: listPayrollPayerCalculationChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      - {in: query, name: payerId, schema: {type: string, format: uuid}}
+      - {in: query, name: search, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100}}
+      responses:
+        '200':
+          description: 责任主体在当日的全部实际工资归属均可读取时返回名称与身份
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationChoices'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/payers/{payer}/eligibility-override:
     get:
       operationId: getPayrollPayerCalculationOption
@@ -17530,6 +17547,22 @@ components:
         delete: {type: boolean}
         elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
         roundingRules: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationRounding'}}
+    PayrollPayerCalculationChoices:
+      type: object
+      additionalProperties: false
+      required: [items, page, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [payerId, name]
+            properties:
+              payerId: {type: string, format: uuid}
+              name: {type: string}
+        page: {type: integer, minimum: 1}
+        total: {type: integer, minimum: 0}
     PayrollPayerCalculationOption:
       type: object
       additionalProperties: false

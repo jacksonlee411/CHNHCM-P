@@ -579,16 +579,37 @@ func TestPayrollPayerDefaultDayScope129(t *testing.T) {
 		return a.Decision{Allowed: len(got) == 1 || allowB}, nil
 	}
 	base := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	choices := payrollAPI + "/payers/eligibility-override/candidates"
+	assertChoices := func(query string, count int) {
+		t.Helper()
+		result := x.b.call("GET", choices+"?"+query, nil, "", 200)
+		items := result["items"].([]any)
+		if result["total"] != float64(count) || result["page"] != float64(1) || len(items) != count {
+			t.Fatal("付款主体选择先按当日实际全组裁定，再分页和计数", result)
+		}
+		if count == 1 {
+			item := items[0].(planBody)
+			if len(item) != 2 || item["payerId"] != x.sample.entity || item["name"] == "" {
+				t.Fatal("主体现选只返回获权名称和身份", item)
+			}
+		}
+	}
+	assertChoices("businessAt=2027-04-15", 1)
 	if before := x.b.call("GET", base+"?businessAt=2027-04-15", nil, "", 200); before["eligibilityOverride"] != false || before["revision"] != nil {
 		t.Fatal("B 次日生效前，仅 A 生效范围可读真实默认关闭", before)
 	}
 	x.b.call("GET", base+"?businessAt=2027-04-16", nil, "", 404)
 	x.b.call("GET", payrollAPI+"/payers/"+foundation.NewID()+"/eligibility-override?businessAt=2027-04-16", nil, "", 404)
+	assertChoices("businessAt=2027-04-16&payerId="+x.sample.entity, 0)
+	assertChoices("businessAt=2027-04-16&payerId="+foundation.NewID(), 0)
 	allowB = true
+	assertChoices("businessAt=2027-04-16&payerId="+x.sample.entity, 1)
 	if after := x.b.call("GET", base+"?businessAt=2027-04-16", nil, "", 200); after["eligibilityOverride"] != false || after["revision"] != nil {
 		t.Fatal("B 尚无成员仍应纳入规则读权确认", after)
 	}
 	saved := x.b.call("POST", base, planBody{"from": "2027-04-16", "eligibilityOverride": true}, foundation.NewID(), 200)
+	allowB = false
+	assertChoices("businessAt=2027-04-16&payerId="+x.sample.entity, 0)
 	for _, path := range []string{base + "?businessAt=2027-04-16", base + "/revisions/" + saved["revision"].(string)} {
 		if read := x.b.call("GET", path, nil, "", 200); read["eligibilityOverride"] != true || read["revision"] != saved["revision"] {
 			t.Fatal("已设置的当前和原始开关继续按确切修订读取", read)
