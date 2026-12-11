@@ -46,7 +46,6 @@
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) · [M02-BR-144 范围身份、子范围固定上层、全期间可用与引用守卫 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-identity) · [M02-BR-145 工作关系基础归属、具体任期限期例外、首次登记与移交 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [#hr-relationship-contract-access 从本人和工作关系定位首份或既有合同 → 512](../../specs/m04/512-employment-contracts.md#hr-service-contract) · [M02-BR-146 人事日常办理与按日交接的 M04 源事实 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-BR-146 任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-population) · [M02-AC-144 同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-AC-144 删除误停、保留原修订及保护未来指派 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-maintenance) · [M02-AC-144 主兼岗、移交前历史、汇总和下载撤权 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-access) |
-| [520 计薪输入、来源与工资结果授权技术合同](../../specs/x03/520-payroll-input-access-contract.md) | draft | — | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -403,7 +402,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 520、032、028、519、321 | [CHNHCM-520 计薪输入授权评审与验证记录](../../verification/520-payroll-input-access.md) | 2026-12-12 草稿 | 方案首轮发现重大四项、普通三项，整改后待独立复核，未实施。 | 本仓报告 |
+| 520、032、028、519、321 | [CHNHCM-520 计薪输入授权评审与验证记录](../../verification/520-payroll-input-access.md) | 2026-12-12 草稿 | 方案四轮已通过，末两轮无重大，七项重大及七项普通均闭。实施后的评审及联验尚未完成。 | 本仓报告 |
 | 321、322、323、003 | [CHNHCM-321 第 2 批联合方案独立评审](../../verification/321-batch2-coordination-review.md) | 2026-12-12 定稿 | 三轮独立评审，发现的重大三项、普通五项均完成独立复核，末两轮无重大，联合方案采纳。 | 本仓报告 |
 | 519、032、028、221、225、319、321 | [CHNHCM-519 321 第 1 批 F 薪资组授权评审与复验](../../verification/519-payroll-group-access.md) | 2026-12-11 定稿 | 方案和实施后各三轮均达标，基线实库 3/3。两次测试夹具首败保留，修后两档撤权 403、失读 404、试算及正式应付零新增。C 组合联验和正式门禁另在原单跟踪。 | 本仓报告 |
 | 321、320、506、403、003 | [CHNHCM-321 第 1 批 M04 任期来源方案独评](../../verification/321-m04-assignment-source-plan-review.md) | 2026-12-11 定稿 | 方案独评三轮，先后发现重大 2 项、普通 5 项，全部独立复核关闭，末两轮无重大；不包含产品实测。 [后续记录](../../verification/321-m04-assignment-source.md) | 本仓报告 |

@@ -128,7 +128,7 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 
 ## 7 计薪规则、一次输入、来源及结果访问 · 321 第 2 批 F
 
-本节为 #160 的方案候选。现行实现核对基线为 `main@a710b2c6`，联合业务用 `main@fdd472e3` 的 322／323。不把拟议动作当成已发布的权限。C 持有规则、处理顺序、一次输入及工资采用。E 持有确认的出勤、缺勤和福利事实，A 持有页面入口及返回语义。授权是业务办理的必要条件，不决定是否纳入工资、是否可结算或按什么规则取整。[322 联验业务规则](../m10/322-payroll-input-batch2-business-scenarios.md#m10-ac-011) · [323 联验技术规格](../m10/323-payroll-input-batch2-integration-contract.md)
+本节为 #160 经独评的业务规则。现行实现核对基线为 `main@a710b2c6`，联合业务用 `main@fdd472e3` 的 322／323。按实际实现和验证确认权限是否已可用。C 持有规则、处理顺序、一次输入及工资采用。E 持有确认的出勤、缺勤和福利事实，A 持有工资侧页面入口及返回语义。授权是业务办理的必要条件，不决定是否纳入工资、是否可结算或按什么规则取整。[322 联验业务规则](../m10/322-payroll-input-batch2-business-scenarios.md#m10-ac-011) · [323 联验技术规格](../m10/323-payroll-input-batch2-integration-contract.md) · [F 方案独评退出](../../verification/520-payroll-input-access.md)
 
 ### 7.1 实物、词形及取舍
 

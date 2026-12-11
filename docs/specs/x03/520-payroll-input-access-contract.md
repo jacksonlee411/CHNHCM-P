@@ -1,6 +1,6 @@
 # CHNHCM-520 计薪输入、来源与工资结果授权技术合同
 
-状态为方案草案。适用 [321 第 2 批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) 的 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，现行实现核对 `main@a710b2c6`，联合合同使用 `main@fdd472e3` 的 [322](../m10/322-payroll-input-batch2-business-scenarios.md)／[323](../m10/323-payroll-input-batch2-integration-contract.md)，对应 [032 §7](032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2)。不更换 [519 第 1 批读、试算与撤权](519-payroll-group-access-contract.md)。Go 接口、动作及字段名是候选，评审通过后按此合同发布，未接线时不得以目录动作代替实际数据权限。
+方案独评已通过。适用 [321 第 2 批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) 的 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，现行实现核对基线为 `main@a710b2c6`，联合合同使用 `main@fdd472e3` 的 [322](../m10/322-payroll-input-batch2-business-scenarios.md)／[323](../m10/323-payroll-input-batch2-integration-contract.md)，对应 [032 §7](032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2)。不更换 [519 第 1 批读、试算与撤权](519-payroll-group-access-contract.md)。未接线和实测时不得用目录动作证明数据权限。[逐轮证据](../../verification/520-payroll-input-access.md)
 
 <a id="x03-input-current-and-ownership"></a>
 
