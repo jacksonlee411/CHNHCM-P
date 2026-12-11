@@ -48,6 +48,15 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     (link ?? heading.current)?.focus();
   }, [visit, value.id, navigation, prefix, state]);
   const [replayed, setReplay] = useState<{ id: string; text: string }>();
+  const membershipPath = (revision: string, index: number) => {
+    const source = new URLSearchParams(params);
+    source.set('assignment', value.assignmentId);
+    source.set('period', value.periodId);
+    source.set('trial', value.id);
+    source.set('membershipRevision', revision);
+    source.set('memberLine', String(index));
+    return '?' + source;
+  };
   if (membership !== null)
     return (
       <ObjectDetailSection>
@@ -125,14 +134,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
                   id={prefix + (index + 1) + '-membership'}
                   state={{ payrollMembership: true }}
                   onClick={rememberDetailOpener}
-                  to={
-                    '?' +
-                    new URLSearchParams({
-                      ...Object.fromEntries(params),
-                      membershipRevision: line.member.membershipRevision,
-                      memberLine: String(index),
-                    })
-                  }
+                  to={membershipPath(line.member.membershipRevision, index)}
                 >
                   查看归组原件
                 </Link>

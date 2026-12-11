@@ -60,9 +60,10 @@ export function Workbench({ session }: { session: Session }) {
   }, [params]);
   const term = params.get('assignment') || '',
     trial = params.get('trial') || '';
-  const fromAssignment = !!term && route.state?.payrollAssignment === term;
-  const fromReceiptLink = !!term && route.state?.payrollReceiptReturn === trial;
-  const membershipOpen = !!term && params.has('membershipRevision');
+  const ambiguousTrial = params.has('trial') && ['assignment', 'period', 'trial'].some(key => params.getAll(key).length > 1);
+  const fromAssignment = !ambiguousTrial && !!term && route.state?.payrollAssignment === term;
+  const fromReceiptLink = !ambiguousTrial && !!term && route.state?.payrollReceiptReturn === trial;
+  const membershipOpen = !ambiguousTrial && !!term && params.has('membershipRevision');
   const size = Number(params.get('pageSize') || 20);
   const page = Number(params.get('page') || 1);
   const sort = params.get('sort') || 'number';
@@ -78,7 +79,7 @@ export function Workbench({ session }: { session: Session }) {
   const passive = useRef(false);
   // POP reuses the browser history key. The visit counter also changes on a
   // quick return, before any request from the previous view can finish.
-  const desk = useRead(JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
+  const desk = useRead(ambiguousTrial ? undefined : JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
     const poll = passive.current;
     passive.current = false;
     return api
@@ -90,7 +91,7 @@ export function Workbench({ session }: { session: Session }) {
     period = access?.period || '';
   useLayoutEffect(() => {
     // A menu or filter can navigate before React commits the new location.
-    if (window.location.pathname !== route.pathname || window.location.search !== route.search) return;
+    if (ambiguousTrial || window.location.pathname !== route.pathname || window.location.search !== route.search) return;
     const next = term ? new URLSearchParams(params) : payrollListParams(params);
     if (access && period) {
       if (!term || person && !query.period) next.set('period', period);
@@ -102,7 +103,7 @@ export function Workbench({ session }: { session: Session }) {
     // the presentation entry, not the previous read, across that correction.
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(next, { replace: true, state });
-  }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.key, route.state, setParams]);
+  }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.key, route.state, setParams, ambiguousTrial]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
@@ -116,13 +117,13 @@ export function Workbench({ session }: { session: Session }) {
   // The current attribution may be outside the reader's groups while the
   // exact original trial is still allowed. A list/detail denial is not that
   // original's authorization, and cannot make a partial bookmark exact.
-  const isolatedOriginal = !person && !!term && !!query.period && !!trial &&
-    ['assignment', 'period', 'trial'].every(key => params.getAll(key).length === 1);
+  const isolatedOriginal = !ambiguousTrial && !person && !!term && !!query.period && !!trial;
   const originalOnly = isolatedOriginal && desk.status === 404;
+  const hideReceipts = ambiguousTrial || membershipOpen || isolatedOriginal;
   const resultPeriod = originalOnly ? query.period : period;
   const passiveResult = useRef(false);
   const result = useRead(
-    trial && (person || originalOnly)
+    !ambiguousTrial && trial && (person || originalOnly)
       ? JSON.stringify([
           session.instanceId,
           session.subjectId,
@@ -235,7 +236,7 @@ export function Workbench({ session }: { session: Session }) {
   };
   const header = { 'X-CSRF-Token': session.csrf };
   const showTrialReceipt = (v: Trial) => {
-    if (membershipOpen || isolatedOriginal || fromReceiptLink ||
+    if (hideReceipts || fromReceiptLink ||
       fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
       // Already confirmed by Go, but it must not replace the original page.
       // Retain only its navigation identity and re-read on explicit opening.
@@ -396,7 +397,8 @@ export function Workbench({ session }: { session: Session }) {
     }
   }, [draft, access]);
   const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
-  const fetchError = originalOnly ? resultError : desk.error || past.error || resultError;
+  const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
+    originalOnly ? resultError : desk.error || past.error || resultError;
   useLayoutEffect(() => {
     if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
   }, [fetchError, route.key]);
@@ -414,7 +416,7 @@ export function Workbench({ session }: { session: Session }) {
           ref={errorBox}
           tabIndex={-1}
           action={
-            fetchError && (
+            fetchError && !ambiguousTrial && (
               <Button
                 onClick={() => {
                   desk.invalidate();
@@ -430,7 +432,7 @@ export function Workbench({ session }: { session: Session }) {
           {error || fetchError}
         </Alert>
       )}
-      {!membershipOpen && !isolatedOriginal && batch.pending.map((ref) => (
+      {!hideReceipts && batch.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -439,7 +441,7 @@ export function Workbench({ session }: { session: Session }) {
           多岗试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && !isolatedOriginal && submission.pending.map((ref) => (
+      {!hideReceipts && submission.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -448,7 +450,7 @@ export function Workbench({ session }: { session: Session }) {
           试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && !isolatedOriginal && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
+      {!hideReceipts && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
         <Alert key={ref.focusKey} severity="info" action={
           <Button id={'payroll-receipt-' + ref.focusKey} disabled={openingReceipt} onClick={event => {
             rememberDetailOpener(event);
@@ -536,7 +538,7 @@ export function Workbench({ session }: { session: Session }) {
       }
     />
   );
-  if (!term && !draft)
+  if (!term && !draft && !ambiguousTrial)
     return (
       <DeskList
         session={session}
@@ -582,8 +584,8 @@ export function Workbench({ session }: { session: Session }) {
                 select({
                   assignment: '',
                   trial: '',
-                  period: period || params.get('period') || '',
-                  selected: term,
+                  period: params.getAll('period').length > 1 ? '' : period || params.get('period') || '',
+                  selected: ambiguousTrial ? '' : term,
                 });
               }}
             >

@@ -247,6 +247,7 @@ for (const zoomed of [false, true]) {
         await trial('733.33', '2027-05-12');
         await expect(page.getByText('8,733.33 元', { exact: true })).toBeVisible();
         await assign(sample.side, names[1], '经 JS-47 核正', false);
+        const beforePaymentCorrection = await trial('800.00', '2027-05-15');
         await menu(page, '工资日历');
         await button(names[1] + ' · 2027-04').click();
         await button('更正').click();
@@ -256,8 +257,28 @@ for (const zoomed of [false, true]) {
         await page.getByLabel('本期支付日调整依据').fill('休息日提前支付');
         await save('/member-calendars');
         await row(sample.side);
-        await trial('800.00', '2027-05-14');
+        const corrected = await trial('800.00', '2027-05-14');
         await expect(page.getByText('8,800.00 元', { exact: true })).toBeVisible();
+        for (const key of ['trial', 'assignment', 'period']) {
+          const ambiguous = new URL(beforePaymentCorrection);
+          ambiguous.searchParams.append(key, new URL(corrected).searchParams.get(key)!);
+          await page.goto(ambiguous.toString());
+          const warning = page.getByText('链接中的任职、工资期或试算不唯一，请返回工作台重新选择。', { exact: true });
+          const originalSource = page.getByRole('link', { name: '查看归组原件' });
+          await expect(warning.or(originalSource)).toBeVisible();
+          if (await originalSource.isVisible()) {
+            const displayed = new URL(page.url()).searchParams.get('trial');
+            const target = new URL((await originalSource.getAttribute('href'))!, page.url()).searchParams.get('trial');
+            await expect(page.getByText('2027-05-15', { exact: true })).toBeVisible();
+            await originalSource.press('Enter');
+            await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+            const sourcePayDate = await page.locator('.object-detail-field').filter({ hasText: '计划支付日' }).innerText();
+            throw new Error(`歧义书签不应显示任何试算。先显示 ${displayed} 的 2027-05-15，原件链接指向 ${target}，实际归组 ${sourcePayDate}`);
+          }
+          await expect(warning).toBeVisible();
+          await expect(page.getByText('2027-05-15', { exact: true })).toHaveCount(0);
+          await expect(page.getByText('2027-05-14', { exact: true })).toHaveCount(0);
+        }
         await page.goto(original);
         await expect(page.getByText('2027-05-15', { exact: true })).toBeVisible();
         await info.attach('原试算', {
