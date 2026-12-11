@@ -4619,14 +4619,14 @@
         "M03",
         "X03"
       ],
-      "scope": "入职来源、分段采用、业务唯一性、主选择、动作修订与恢复、首单升级、跨人员办理查询及同日共同提交。",
+      "scope": "入职来源、分段采用、业务唯一性、主选择、动作修订与恢复、首单升级、跨人员办理查询、同日共同提交及工资任期来源交接。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）独评原方案 V3、职级补充 V2 及提供方实施候选。D 核收两项方案及三轮实施后结论。",
-        "scope": "#105 入职采用、分段职级与职务修订、旧提交号和历史来源。含候选及预览按实际合格集合判重、现权裁剪及旧预览的保存守卫。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 review146，未参与编写、实施或整改。",
+        "scope": "#146 第 9 节任期版本、Go 读口、按现权读原件及同一主岗采用的三轮方案独评。#105 等此前实施证据按原报告查回。",
         "result": "accepted",
-        "evidence": "docs/verification/223-accepted-offer-quote.md"
+        "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4898,14 +4898,14 @@
         "M03",
         "X03"
       ],
-      "scope": "主兼岗与授权计数、调动离职再聘、经理与同日动作，以及记录操作、日状态、来源和发生部门。",
+      "scope": "主兼岗与授权计数、调动离职再聘、经理与同日动作、记录操作、日状态、来源和发生部门，以及同人主兼岗的计薪来源。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex 按用户实施授权与合成实库复核",
-        "scope": "共同及独立办理的分组与准确原件。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 review146，未参与编写、实施或整改。",
+        "scope": "#146 第 6 节双岗边界、地点更正、现权及主岗原采用的三轮方案独评。此前办理分组和原件按原证据查回。",
         "result": "accepted",
-        "evidence": "docs/verification/219-personnel-change-log-implementation.md"
+        "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -36144,6 +36144,41 @@
         ],
         "limitations": [
           "此次以原保存页面核中文，图片、既有验收及机构实际回执保留原版本。运行产品标签和其余候选由相应批次实施、实测。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-m04-assignment-source-plan-review.md",
+        "related_documents": ["CHNHCM-321", "CHNHCM-320", "CHNHCM-506", "CHNHCM-403", "CHNHCM-003"],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-11",
+        "base_commit": "5f34911d4f2a945ce5686be84b0eba4270437e41",
+        "working_tree": "clean",
+        "change_description": "#146 复用 319 和 225，双规格明确兼岗期间、公开读法、现权和主岗已保存采用。",
+        "environment": "ThinkPad P53 固定 E 树，独立评审代理，保全的 9.1、CubeBox 008/108 和 Oracle HCM 9.2 Update Image 56 原件。",
+        "scope": "506 第 6 节、403 第 9 节的正常办理、三版两修订、主岗原采用、现权及 P53 与 C/F 分工。",
+        "purpose": "review",
+        "conclusion": "方案独评三轮，先后发现重大 2 项、普通 5 项，全部独立复核关闭，末两轮无重大；不包含产品实测。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮发现菜单不支持一次改日改地点及同一主岗缺实际原采用，另有三项普通",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
+          },
+          {
+            "check": "第二轮发现跨止期的 Go 取数对照及两个写入版本前置未明确",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
+          },
+          {
+            "check": "首轮和第二轮共七项经独立复核关闭，最终两份规格重审无发现",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "未重新操作 PeopleSoft 9.1。样本生成、真实 DB/API、浏览器、工资采用原号、远程检查和实施后独评另记。"
         ]
       },
       {

@@ -159,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（131）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（141）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（131）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（142）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -401,6 +401,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 321、320、506、403、003 | [CHNHCM-321 第 1 批 M04 任期来源方案独评](../../verification/321-m04-assignment-source-plan-review.md) | 2026-12-11 定稿 | 方案独评三轮，先后发现重大 2 项、普通 5 项，全部独立复核关闭，末两轮无重大；不包含产品实测。 | 本仓报告 |
 | 321、320、015、003、014、144、221 | [CHNHCM-321 薪资组更名与薪酬术语对照评审](../../verification/321-payroll-naming-review.md) | 2026-12-09 定稿 | 方案通过四轮独立评审。首次重大 2 项、普通 10 项均已关闭，最后连续两轮无重大。薪资组为现行首选名，其余候选随所在批次双规格评审。 文档交付独立审查三轮，首次重大 0、普通 1，已整改并独立复核。 | 本仓报告 |
 | 321、320、003、005、014、015、213 | [CHNHCM-321 每批分支规格、最新 PeopleSoft 与办理必要性评审](../../verification/321-payroll-batch-specifications-review.md) | 2026-12-09 定稿 | 各批分支两份规格、最新 PeopleSoft 对照与必要办理要求通过三轮方案评审。重大 2 项、普通 2 项均已修复并独立复核，最后连续两轮无重大。十批新增业务待启动。 [后续记录](../../verification/321-payroll-naming-review.md) | 本仓报告 |
 | 321、320、003、005、015、223、319、514 | [CHNHCM-321 大陆薪酬十批路线图与设计前对标评审](../../verification/321-mainland-payroll-roadmap-review.md) | 2026-12-09 定稿 | 320 设计前对标及命名规则与 321 十批路线图通过三轮方案评审。重大 1 项、普通 6 项均已修复并独立复核，连续两轮无重大。十批新增业务待启动。 [后续记录](../../verification/321-payroll-batch-specifications-review.md) | 本仓报告 |
