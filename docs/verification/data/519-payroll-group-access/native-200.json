@@ -1,0 +1,749 @@
+{
+  "viewport": {
+    "width": 640,
+    "height": 450,
+    "dpr": 2
+  },
+  "browserWindow": {
+    "outerWidth": 1280,
+    "outerHeight": 1039,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.7339.186 Safari/537.36"
+  },
+  "name": "321 F 许澄 c11eb85f",
+  "reader": {
+    "login": "f321-reader-c11eb85f",
+    "subject": "bf511161-80ba-4ca8-9d5e-b164b2f130e0"
+  },
+  "clerk": {
+    "login": "f321-clerk-c11eb85f",
+    "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa"
+  },
+  "manager": {
+    "login": "admin",
+    "subject": "b8375593-fbcd-42ff-ab53-601d50ebe739"
+  },
+  "roles": {
+    "read": "b4d8fbc5-af6b-4e44-8d98-e984f0c64917",
+    "run": "49158021-d88c-40d6-9d65-6791f06a10b9"
+  },
+  "payer": "9b5ccd06-b1fc-44f3-86f0-cf2efe3d4535",
+  "definition": "f4356915-b359-44b5-91c4-3fb342988c4b",
+  "period": "33515def-16db-4ce8-ae51-b2091f309380",
+  "month": "2027-04",
+  "groups": [
+    {
+      "term": "35ec5e55-df10-483e-b8b0-37dfa5e8e926",
+      "id": "bce10338-9eb8-45e6-9a13-bc8506c05160",
+      "code": "Fc11eb85fA",
+      "day": "2027-04-01",
+      "membership": "7a163597-cd0d-451f-bbdc-4c706e0d314f",
+      "calendar": "d84b1308-faf3-40e2-a754-dae35c2a9d6c"
+    },
+    {
+      "term": "17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db",
+      "id": "53043206-419d-4794-aca4-e7e2d8ea7070",
+      "code": "Fc11eb85fB",
+      "day": "2027-04-21",
+      "membership": "e56e0f5e-de1f-4131-b0f4-b4306cdd6284",
+      "calendar": "69ab24b6-220e-400d-ab66-a75fd6e23cda"
+    }
+  ],
+  "grants": {
+    "readerA": {
+      "requestId": "a3dee1d5-712c-43a2-bd67-be601cb9c5dc",
+      "operation": "grant.issue",
+      "target": "77e041e0-25e8-4401-8a2d-38a33498a4ac",
+      "subject": "bf511161-80ba-4ca8-9d5e-b164b2f130e0",
+      "at": "2026-12-11T11:22:40.822438+08:00"
+    },
+    "clerkA": {
+      "requestId": "e9083557-fef0-4022-b671-0c0e92ffd063",
+      "operation": "grant.issue",
+      "target": "b90d3335-48a8-4b96-8ea5-28fd218b6456",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:41.007653+08:00"
+    },
+    "clerkRunA": {
+      "requestId": "290e372e-31b0-46fb-9127-7af891cf31fe",
+      "operation": "grant.issue",
+      "target": "5bf60f97-7f19-4bf1-acfa-120924187d45",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:41.195819+08:00"
+    },
+    "clerkB": {
+      "requestId": "b2942cfe-f863-43d1-ab9b-5b840c23fefd",
+      "operation": "grant.issue",
+      "target": "6a995b02-d1cc-419b-97d9-90e6fd1c73b7",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:50.279167+08:00"
+    },
+    "clerkRunB": {
+      "requestId": "fcc72ca5-f1a0-4688-bfdd-80c59e345959",
+      "operation": "grant.issue",
+      "target": "6b0c78d9-088c-438a-b661-c005316e1412",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:51.013674+08:00"
+    }
+  },
+  "revocations": {
+    "revokeA": {
+      "requestId": "36aae53e-8a34-4b29-9867-fe10e5ab6006",
+      "operation": "grant.revoke",
+      "target": "5bf60f97-7f19-4bf1-acfa-120924187d45",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:56.243743+08:00"
+    },
+    "revokeB": {
+      "requestId": "ae20460f-82f0-4a0e-ab1d-f18232f66484",
+      "operation": "grant.revoke",
+      "target": "6a995b02-d1cc-419b-97d9-90e6fd1c73b7",
+      "subject": "81ee01b7-b52e-4774-a4cf-636ffceef5aa",
+      "at": "2026-12-11T11:22:57.117611+08:00"
+    },
+    "revokeReader": {
+      "requestId": "083ed022-39b5-4572-9122-801bc892c880",
+      "operation": "grant.revoke",
+      "target": "77e041e0-25e8-4401-8a2d-38a33498a4ac",
+      "subject": "bf511161-80ba-4ca8-9d5e-b164b2f130e0",
+      "at": "2026-12-11T11:23:11.377555+08:00"
+    }
+  },
+  "originals": {
+    "a": {
+      "id": "d85de816-5f15-424e-a3b4-ecddffb17f5f",
+      "submissionId": "83002472-02e5-4705-b693-1e0b7aaa8cf8",
+      "line": "d85de816-5f15-424e-a3b4-ecddffb17f5f/1",
+      "assignmentId": "35ec5e55-df10-483e-b8b0-37dfa5e8e926",
+      "amount": "8000.00",
+      "recordedAt": "2026-12-11T03:22:46.660092+00:00",
+      "assignmentSource": "820e59ed-edd4-48f1-ab4b-7e9289367ec2",
+      "original": {
+        "awardId": "1ab7018b-d6dc-49a7-a23c-7668bec7f9c1",
+        "adoptionId": "d7be344a-d953-4920-aff3-0dcd9632b3bc",
+        "deliveryId": "b1948cd5-608b-47eb-a01a-1003be2e3db9",
+        "revision": "606aaedf-c3fb-4067-b250-3bfdb14ca866",
+        "member": {
+          "processing": {
+            "id": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "revision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "code": "Fc11eb85f",
+            "name": "321 F 常规月薪 c11eb85f",
+            "from": "1900-01-01",
+            "frequency": "MONTH",
+            "currency": "CNY",
+            "runType": "REGULAR",
+            "rule": "BASIC-CNY-MONTH/HALF_UP-2/v1"
+          },
+          "membershipRevision": "7a163597-cd0d-451f-bbdc-4c706e0d314f",
+          "selectionBasis": "321 聘用原通知",
+          "assignmentSource": "820e59ed-edd4-48f1-ab4b-7e9289367ec2",
+          "group": {
+            "definitionId": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "eligibility": "REGULAR",
+            "id": "bce10338-9eb8-45e6-9a13-bc8506c05160",
+            "from": "2026-11-01",
+            "code": "Fc11eb85fA",
+            "name": "321 F A c11eb85f",
+            "employerId": "9b5ccd06-b1fc-44f3-86f0-cf2efe3d4535",
+            "basis": "CALENDAR",
+            "payDay": 10,
+            "revision": "d5d61ef7-ead4-4a53-9103-5e0984c578c3",
+            "definitionName": "321 F 常规月薪 c11eb85f",
+            "definitionRevision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "employerName": "用人单位49c6a378",
+            "legal": [
+              {
+                "from": "2026-11-01",
+                "entityName": "用人单位49c6a378",
+                "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+                "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+                "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+                "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+                "bindings": []
+              }
+            ]
+          },
+          "calendar": {
+            "id": "9e5b06fa-4c96-4ca6-9520-01b68b44ad2e",
+            "month": "2027-04",
+            "basis": "CALENDAR",
+            "denominator": 30,
+            "periodId": "33515def-16db-4ce8-ae51-b2091f309380",
+            "revision": "d84b1308-faf3-40e2-a754-dae35c2a9d6c",
+            "groupId": "bce10338-9eb8-45e6-9a13-bc8506c05160",
+            "groupRevision": "d5d61ef7-ead4-4a53-9103-5e0984c578c3",
+            "payDate": "2027-05-10",
+            "days": [
+              "2027-04-01",
+              "2027-04-02",
+              "2027-04-03",
+              "2027-04-04",
+              "2027-04-05",
+              "2027-04-06",
+              "2027-04-07",
+              "2027-04-08",
+              "2027-04-09",
+              "2027-04-10",
+              "2027-04-11",
+              "2027-04-12",
+              "2027-04-13",
+              "2027-04-14",
+              "2027-04-15",
+              "2027-04-16",
+              "2027-04-17",
+              "2027-04-18",
+              "2027-04-19",
+              "2027-04-20",
+              "2027-04-21",
+              "2027-04-22",
+              "2027-04-23",
+              "2027-04-24",
+              "2027-04-25",
+              "2027-04-26",
+              "2027-04-27",
+              "2027-04-28",
+              "2027-04-29",
+              "2027-04-30"
+            ]
+          },
+          "percent": "100",
+          "legal": [
+            {
+              "from": "2027-04-01",
+              "until": "2027-05-01",
+              "entityName": "用人单位49c6a378",
+              "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+              "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+              "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+              "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+              "bindings": []
+            }
+          ]
+        }
+      }
+    },
+    "b": {
+      "id": "c6759af3-b304-475f-a143-dab5fc3ccf60",
+      "submissionId": "911d3f32-de51-43e4-9587-f869a1a34ab8",
+      "line": "c6759af3-b304-475f-a143-dab5fc3ccf60/1",
+      "assignmentId": "17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db",
+      "amount": "800.00",
+      "recordedAt": "2026-12-11T03:22:53.362397+00:00",
+      "assignmentSource": "5d84a7a7-c162-4922-a82a-f70faff7a9f5",
+      "original": {
+        "awardId": "e5094871-a542-43ba-ac0a-0d499e5c75e1",
+        "adoptionId": "9d009253-b846-4286-a747-30c8069dcc36",
+        "deliveryId": "571f9120-e090-4717-a181-156954bc3d8c",
+        "revision": "a66246f1-f778-440c-90d4-814548d44c08",
+        "member": {
+          "processing": {
+            "id": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "revision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "code": "Fc11eb85f",
+            "name": "321 F 常规月薪 c11eb85f",
+            "from": "1900-01-01",
+            "frequency": "MONTH",
+            "currency": "CNY",
+            "runType": "REGULAR",
+            "rule": "BASIC-CNY-MONTH/HALF_UP-2/v1"
+          },
+          "membershipRevision": "e56e0f5e-de1f-4131-b0f4-b4306cdd6284",
+          "selectionBasis": "321 聘用原通知",
+          "assignmentSource": "5d84a7a7-c162-4922-a82a-f70faff7a9f5",
+          "group": {
+            "definitionId": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "eligibility": "REGULAR",
+            "id": "53043206-419d-4794-aca4-e7e2d8ea7070",
+            "from": "2026-11-01",
+            "code": "Fc11eb85fB",
+            "name": "321 F B c11eb85f",
+            "employerId": "9b5ccd06-b1fc-44f3-86f0-cf2efe3d4535",
+            "basis": "WEEKDAYS",
+            "payDay": 15,
+            "revision": "dddc2254-efe1-4328-bf8c-f50a96e10015",
+            "definitionName": "321 F 常规月薪 c11eb85f",
+            "definitionRevision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "employerName": "用人单位49c6a378",
+            "legal": [
+              {
+                "from": "2026-11-01",
+                "entityName": "用人单位49c6a378",
+                "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+                "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+                "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+                "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+                "bindings": []
+              }
+            ]
+          },
+          "calendar": {
+            "id": "4593dad6-b4e9-4085-9e40-d77b22e45abb",
+            "month": "2027-04",
+            "basis": "WEEKDAYS",
+            "denominator": 22,
+            "periodId": "33515def-16db-4ce8-ae51-b2091f309380",
+            "revision": "69ab24b6-220e-400d-ab66-a75fd6e23cda",
+            "groupId": "53043206-419d-4794-aca4-e7e2d8ea7070",
+            "groupRevision": "dddc2254-efe1-4328-bf8c-f50a96e10015",
+            "payDate": "2027-05-15",
+            "days": [
+              "2027-04-01",
+              "2027-04-02",
+              "2027-04-05",
+              "2027-04-06",
+              "2027-04-07",
+              "2027-04-08",
+              "2027-04-09",
+              "2027-04-12",
+              "2027-04-13",
+              "2027-04-14",
+              "2027-04-15",
+              "2027-04-16",
+              "2027-04-19",
+              "2027-04-20",
+              "2027-04-21",
+              "2027-04-22",
+              "2027-04-23",
+              "2027-04-26",
+              "2027-04-27",
+              "2027-04-28",
+              "2027-04-29",
+              "2027-04-30"
+            ]
+          },
+          "percent": "100",
+          "legal": [
+            {
+              "from": "2027-04-21",
+              "until": "2027-05-01",
+              "entityName": "用人单位49c6a378",
+              "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+              "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+              "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+              "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+              "bindings": []
+            }
+          ]
+        }
+      }
+    },
+    "bAfterRevokingA": {
+      "id": "efcccae1-7105-45c0-a7ee-89f3c9483306",
+      "submissionId": "278cdcbc-28ac-40a5-8646-21953e46c5fd",
+      "line": "efcccae1-7105-45c0-a7ee-89f3c9483306/1",
+      "assignmentId": "17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db",
+      "amount": "800.00",
+      "recordedAt": "2026-12-11T03:22:56.966747+00:00",
+      "assignmentSource": "5d84a7a7-c162-4922-a82a-f70faff7a9f5",
+      "original": {
+        "awardId": "e5094871-a542-43ba-ac0a-0d499e5c75e1",
+        "adoptionId": "9d009253-b846-4286-a747-30c8069dcc36",
+        "deliveryId": "571f9120-e090-4717-a181-156954bc3d8c",
+        "revision": "a66246f1-f778-440c-90d4-814548d44c08",
+        "member": {
+          "processing": {
+            "id": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "revision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "code": "Fc11eb85f",
+            "name": "321 F 常规月薪 c11eb85f",
+            "from": "1900-01-01",
+            "frequency": "MONTH",
+            "currency": "CNY",
+            "runType": "REGULAR",
+            "rule": "BASIC-CNY-MONTH/HALF_UP-2/v1"
+          },
+          "membershipRevision": "e56e0f5e-de1f-4131-b0f4-b4306cdd6284",
+          "selectionBasis": "321 聘用原通知",
+          "assignmentSource": "5d84a7a7-c162-4922-a82a-f70faff7a9f5",
+          "group": {
+            "definitionId": "f4356915-b359-44b5-91c4-3fb342988c4b",
+            "eligibility": "REGULAR",
+            "id": "53043206-419d-4794-aca4-e7e2d8ea7070",
+            "from": "2026-11-01",
+            "code": "Fc11eb85fB",
+            "name": "321 F B c11eb85f",
+            "employerId": "9b5ccd06-b1fc-44f3-86f0-cf2efe3d4535",
+            "basis": "WEEKDAYS",
+            "payDay": 15,
+            "revision": "dddc2254-efe1-4328-bf8c-f50a96e10015",
+            "definitionName": "321 F 常规月薪 c11eb85f",
+            "definitionRevision": "ff4762bd-a9a2-4b22-9549-12708abf69a4",
+            "employerName": "用人单位49c6a378",
+            "legal": [
+              {
+                "from": "2026-11-01",
+                "entityName": "用人单位49c6a378",
+                "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+                "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+                "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+                "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+                "bindings": []
+              }
+            ]
+          },
+          "calendar": {
+            "id": "4593dad6-b4e9-4085-9e40-d77b22e45abb",
+            "month": "2027-04",
+            "basis": "WEEKDAYS",
+            "denominator": 22,
+            "periodId": "33515def-16db-4ce8-ae51-b2091f309380",
+            "revision": "69ab24b6-220e-400d-ab66-a75fd6e23cda",
+            "groupId": "53043206-419d-4794-aca4-e7e2d8ea7070",
+            "groupRevision": "dddc2254-efe1-4328-bf8c-f50a96e10015",
+            "payDate": "2027-05-15",
+            "days": [
+              "2027-04-01",
+              "2027-04-02",
+              "2027-04-05",
+              "2027-04-06",
+              "2027-04-07",
+              "2027-04-08",
+              "2027-04-09",
+              "2027-04-12",
+              "2027-04-13",
+              "2027-04-14",
+              "2027-04-15",
+              "2027-04-16",
+              "2027-04-19",
+              "2027-04-20",
+              "2027-04-21",
+              "2027-04-22",
+              "2027-04-23",
+              "2027-04-26",
+              "2027-04-27",
+              "2027-04-28",
+              "2027-04-29",
+              "2027-04-30"
+            ]
+          },
+          "percent": "100",
+          "legal": [
+            {
+              "from": "2027-04-21",
+              "until": "2027-05-01",
+              "entityName": "用人单位49c6a378",
+              "entityVersion": "3687447b-8c09-43cd-aeac-ddb34b5da00d",
+              "entityRevision": "780c24e9-41f0-4d73-bf23-d83cd9158f38",
+              "purposeVersion": "cc31f12c-b707-45d6-841a-ce2ce91e2d57",
+              "declaration": "2172471f-981d-43e1-8860-3fc49117f6cf",
+              "bindings": []
+            }
+          ]
+        }
+      }
+    }
+  },
+  "links": [
+    "/payroll/workbench?period=33515def-16db-4ce8-ae51-b2091f309380&ref=f324e53d-1121-4265-a947-60897958d6d2&page=1&assignment=35ec5e55-df10-483e-b8b0-37dfa5e8e926&trial=d85de816-5f15-424e-a3b4-ecddffb17f5f",
+    "/payroll/workbench?period=33515def-16db-4ce8-ae51-b2091f309380&ref=eb5baa36-f595-4048-8c8c-51ddb8084c29&page=1&assignment=17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db&trial=c6759af3-b304-475f-a143-dab5fc3ccf60",
+    "/payroll/workbench?period=33515def-16db-4ce8-ae51-b2091f309380&ref=eb5baa36-f595-4048-8c8c-51ddb8084c29&page=1&assignment=17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db&trial=c6759af3-b304-475f-a143-dab5fc3ccf60&membershipRevision=e56e0f5e-de1f-4131-b0f4-b4306cdd6284&memberLine=0",
+    "/payroll/workbench?period=33515def-16db-4ce8-ae51-b2091f309380&ref=eb5baa36-f595-4048-8c8c-51ddb8084c29&page=1&membershipRevision=e56e0f5e-de1f-4131-b0f4-b4306cdd6284&memberLine=0&selected=17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db"
+  ],
+  "denials": {
+    "otherGroupRequest": "e65f53a8-5761-4784-897c-b8d47acc38cd",
+    "readerDenied": "b402ecd6-c27a-4867-aeae-741186653fd2",
+    "withoutRunB": "83f52c65-6849-4a8f-9331-a40b27bb2b37",
+    "deniedKey": "8c8695aa-da80-47d3-b8ec-8138d1effbfb",
+    "rejectedAt": "2026-12-11T03:22:56.370Z",
+    "revokedReadKey": "b80aa39b-ca39-4dc8-b5b6-cef2ad3642bf",
+    "revokedChecks": [
+      [
+        "/api/v1/payroll/workbench?period=33515def-16db-4ce8-ae51-b2091f309380&assignment=17c086c2-8b8b-4a9c-9bb1-c63acd4ba1db",
+        404
+      ],
+      [
+        "/api/v1/payroll/trials/c6759af3-b304-475f-a143-dab5fc3ccf60",
+        404
+      ],
+      [
+        "/api/v1/payroll/trials/c6759af3-b304-475f-a143-dab5fc3ccf60/replay",
+        404
+      ],
+      [
+        "/api/v1/payroll/trial-receipts/911d3f32-de51-43e4-9587-f869a1a34ab8",
+        404
+      ]
+    ]
+  },
+  "adoptionAdded": 1,
+  "beforeRevoke": {
+    "cost.journal": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.inbox": {
+      "rows": 8,
+      "digest": "e09932b4a6f5d8aaf7d66063eeeac1d7"
+    },
+    "payroll.input": {
+      "rows": 8,
+      "digest": "8fa86f1a752c49a61c50c9034c65a7af"
+    },
+    "payroll.trial": {
+      "rows": 13,
+      "digest": "276cc1a273729b7bc2943316a303b604"
+    },
+    "tax.commitment": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.attempt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payable": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payslip": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.adoption": {
+      "rows": 8,
+      "digest": "eeb7f7750c13386d38819bb43a51d1fb"
+    },
+    "payroll.trial_batch": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.sealed_result": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "contribution.deduction": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.adoption_basis": {
+      "rows": 8,
+      "digest": "167eaf3eb9ad82a4c0cdad7c17359c30"
+    },
+    "payroll.trial_original": {
+      "rows": 13,
+      "digest": "247b653d61fef504d70d6d578452a878"
+    },
+    "payment.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.received_delivery": {
+      "rows": 8,
+      "digest": "eda9a0c06bb4fe70be9ac11359b7c509"
+    },
+    "payroll.settlement_outbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.trial_earning_line": {
+      "rows": 13,
+      "digest": "2cf8df6a23fda9089b0f2975f0385a1f"
+    },
+    "payroll.trial_attribution_segment": {
+      "rows": 13,
+      "digest": "859b8d845c4cda71d4d5e9939eb721e4"
+    }
+  },
+  "afterRevoke": {
+    "cost.journal": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.inbox": {
+      "rows": 8,
+      "digest": "e09932b4a6f5d8aaf7d66063eeeac1d7"
+    },
+    "payroll.input": {
+      "rows": 8,
+      "digest": "8fa86f1a752c49a61c50c9034c65a7af"
+    },
+    "payroll.trial": {
+      "rows": 13,
+      "digest": "276cc1a273729b7bc2943316a303b604"
+    },
+    "tax.commitment": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.attempt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payable": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payslip": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.adoption": {
+      "rows": 8,
+      "digest": "eeb7f7750c13386d38819bb43a51d1fb"
+    },
+    "payroll.trial_batch": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.sealed_result": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "contribution.deduction": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.adoption_basis": {
+      "rows": 8,
+      "digest": "167eaf3eb9ad82a4c0cdad7c17359c30"
+    },
+    "payroll.trial_original": {
+      "rows": 13,
+      "digest": "247b653d61fef504d70d6d578452a878"
+    },
+    "payment.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.received_delivery": {
+      "rows": 8,
+      "digest": "eda9a0c06bb4fe70be9ac11359b7c509"
+    },
+    "payroll.settlement_outbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.trial_earning_line": {
+      "rows": 13,
+      "digest": "2cf8df6a23fda9089b0f2975f0385a1f"
+    },
+    "payroll.trial_attribution_segment": {
+      "rows": 13,
+      "digest": "859b8d845c4cda71d4d5e9939eb721e4"
+    }
+  },
+  "formalBefore": {
+    "cost.journal": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "tax.commitment": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.attempt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payable": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payslip": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.sealed_result": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "contribution.deduction": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.settlement_outbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  },
+  "formalAfter": {
+    "cost.journal": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "tax.commitment": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.attempt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payable": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.payslip": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "cost.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.sealed_result": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "contribution.deduction": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.command_receipt": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payment.settlement_inbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "payroll.settlement_outbox": {
+      "rows": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  }
+}

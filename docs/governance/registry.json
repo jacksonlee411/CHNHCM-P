@@ -36189,13 +36189,13 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-11",
-        "base_commit": "24195390cbbb6c1703c55d0ba694b409dcdf8fdf",
+        "base_commit": "f0af1d59a53796d198674fb8e51a66954d7350f9",
         "working_tree": "clean",
         "change_description": "321 第 1 批 F 具名薪资组当前授权、撤权后的提交及原件读回，保留两阶段独立评审和实测。",
-        "environment": "ThinkPad P53 的 wt-dev-f，只读方案独评。后续产品验证使用独立合成库及 Go HTTP、Chromium。",
+        "environment": "ThinkPad P53 的 wt-dev-f，独立合成库 PostgreSQL 18.6，Go HTTP，固定构建 Chromium 140.0.7339.186。桌面 1440×900 与原生 200%。",
         "scope": "同一人的两份任职和两组工资，试算、撤权、合计、旧书签及工资原行。",
         "purpose": "review",
-        "conclusion": "方案三轮重大 0、普通 5，全部独立复核关闭。225、036、319 基线实库复测 3/3。D 采纳、实施验证及组合联验另记。",
+        "conclusion": "方案三轮已采纳，基线实库 3/3。两次测试夹具首败保留，修后两档实测撤权 403、失读 404、试算及正式应付零新增。实施后评审及 C 组合联验另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -36215,6 +36215,16 @@
           },
           {
             "check": "产品基线的 225 双日历、036 分组和 319 来源三项 DB/HTTP 根",
+            "result": "passed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "两档用例首跑的角色字段错误及首次复验的浏览器路由注销竞争",
+            "result": "failed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "同一产品树上真实授撤，桌面和原生 200% 两档旧页拒写、原件及账本",
             "result": "passed",
             "evidence": "docs/verification/519-payroll-group-access.md"
           }
