@@ -16,9 +16,13 @@ func TestConfiguredEligibilityUsesExactPublishedBasicAward(t *testing.T) {
 	month := f.Period{From: "2027-04-01", Until: "2027-05-01"}
 	covered := f.Period{From: "2027-04-16", Until: "2027-05-01"}
 	component, basic, allowance := f.NewID(), f.NewID(), f.NewID()
-	work := configuredTrial{basePaySources: map[string][]c.PeriodDelivery{
-		component: {{Period: covered, Delivery: c.Delivery{Purpose: c.BasePayPurpose,
-			Effective: &c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: basic}, Component: component}}}},
+	work := configuredTrial{publishedSources: map[string][]c.PeriodDelivery{
+		component: {
+			{Period: covered, Delivery: c.Delivery{Purpose: c.BasePayPurpose,
+				Effective: &c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: basic}, Component: component}}},
+			{Period: covered, Delivery: c.Delivery{Purpose: c.AllowancePurpose,
+				Effective: &c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: allowance}, Component: component}}},
+		},
 	}}
 	part := memberWindow{span: month, override: baseEligibility}
 	item := p.CalculationElement{SourceComponent: component}
@@ -44,6 +48,20 @@ func TestReplayGrossKeepsAdoptedWageTogetherAcrossRuleEntry(t *testing.T) {
 	gross, _, err := replayGross(trial)
 	if err != nil || gross != "8000.01" {
 		t.Fatalf("same wage adoption must be rounded together: %s, err %v", gross, err)
+	}
+}
+
+func TestReplayGrossRoundsAdoptedAndManualLinesTogether(t *testing.T) {
+	element := f.NewID()
+	ordinary := p.Line{Adoption: f.NewID(), Mapping: p.Mapping{Item: "BASIC", Factor: 1},
+		Amount: "8000.01", Covered: 15, Exact: "800001/200", ResultItem: "BASIC",
+		Calculation: &p.CalculationOriginal{Element: element}}
+	manual := p.Line{ResultItem: "BASIC", Exact: "2551/200",
+		Calculation: &p.CalculationOriginal{Element: element, InputRevision: f.NewID()}}
+	trial := p.Trial{Calendar: p.Calendar{Denominator: 30}, Lines: []p.Line{ordinary, manual}}
+	gross, _, err := replayGross(trial)
+	if err != nil || gross != "4012.76" {
+		t.Fatalf("same element uses one rounding total for adopted and manual lines: %s, err %v", gross, err)
 	}
 }
 

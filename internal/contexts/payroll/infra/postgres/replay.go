@@ -32,6 +32,18 @@ func isAbsenceDeduction(line p.Line) bool {
 func replayGross(t p.Trial) (string, string, error) {
 	amounts := map[[2]string]*big.Rat{}
 	labels := map[string]bool{}
+	continuedAdoptions := map[[2]string]string{}
+	for _, line := range t.Lines {
+		if line.Calculation == nil || line.Calculation.Element == "" || line.Adoption == "" || line.Mapping.Item == "" {
+			continue
+		}
+		key := [2]string{line.Adoption, line.Mapping.Item}
+		if element, found := continuedAdoptions[key]; !found || element == line.Calculation.Element {
+			continuedAdoptions[key] = line.Calculation.Element
+		} else {
+			continuedAdoptions[key] = ""
+		}
+	}
 	for _, line := range t.Lines {
 		denominator, percent := t.Calendar.Denominator, "100"
 		if line.Member != nil {
@@ -85,10 +97,10 @@ func replayGross(t p.Trial) (string, string, error) {
 		labels[item] = true
 		key := [2]string{"legacy", item}
 		if line.Calculation != nil && line.Calculation.Element != "" {
-			if line.Adoption != "" && line.Mapping.Item != "" {
-				key = [2]string{"legacy", line.Mapping.Item}
-			} else {
-				key = [2]string{"configured", line.Calculation.Element}
+			key = [2]string{"configured", line.Calculation.Element}
+		} else if !isAbsenceDeduction(line) {
+			if element := continuedAdoptions[[2]string{line.Adoption, line.Mapping.Item}]; element != "" {
+				key = [2]string{"configured", element}
 			}
 		}
 		if amounts[key] == nil {

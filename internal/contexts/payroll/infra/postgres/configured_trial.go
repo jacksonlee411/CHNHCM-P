@@ -106,18 +106,18 @@ type configuredBasis struct {
 }
 
 type configuredTrial struct {
-	ctx            context.Context
-	store          *Store
-	unit           *unit
-	trial          *p.Trial
-	assignment     string
-	period         f.Period
-	absence        WorktimeObservation
-	attendance     *w.Publication
-	inputs         []onceInputRecord
-	adopted        []p.Line
-	stopped        bool
-	basePaySources map[string][]comp.PeriodDelivery
+	ctx              context.Context
+	store            *Store
+	unit             *unit
+	trial            *p.Trial
+	assignment       string
+	period           f.Period
+	absence          WorktimeObservation
+	attendance       *w.Publication
+	inputs           []onceInputRecord
+	adopted          []p.Line
+	stopped          bool
+	publishedSources map[string][]comp.PeriodDelivery
 }
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
@@ -321,6 +321,17 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if !valid {
 			continue
 		}
+		if input.Directive == string(d.OverrideInput) && item.Method == string(d.AdoptedAmount) {
+			sources, err := c.calculationSources(item.SourceComponent)
+			if err != nil {
+				return nil, d.InputApplication{}, err
+			}
+			if !slices.ContainsFunc(sources, func(source comp.PeriodDelivery) bool {
+				return source.Period.Includes(input.Target.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
+			}) {
+				return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
+			}
+		}
 		records[input.ID] = input
 		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
 			Directive: d.InputDirective(input.Directive), Window: input.window, OverrideTarget: input.OverrideTarget})
@@ -403,21 +414,13 @@ func (c *configuredTrial) calculationEligibility(part memberWindow, item p.Calcu
 	if item.SourceComponent == "" {
 		return nil, nil
 	}
-	if c.basePaySources == nil {
-		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, c.assignment)
-		if err != nil {
-			return nil, err
-		}
-		c.basePaySources = make(map[string][]comp.PeriodDelivery)
-		for _, input := range inputs {
-			if quote := input.Delivery.Effective; quote != nil && input.Delivery.Purpose == comp.BasePayPurpose {
-				c.basePaySources[quote.Component] = append(c.basePaySources[quote.Component], input)
-			}
-		}
+	sources, err := c.calculationSources(item.SourceComponent)
+	if err != nil {
+		return nil, err
 	}
 	var eligible []f.Period
-	for _, input := range c.basePaySources[item.SourceComponent] {
-		if overrideTarget != "" && overrideTarget != adoptedInstance(input.Delivery.Effective.ID) {
+	for _, input := range sources {
+		if input.Delivery.Purpose != comp.BasePayPurpose || overrideTarget != "" && overrideTarget != adoptedInstance(input.Delivery.Effective.ID) {
 			continue
 		}
 		span := f.Period{From: max(part.span.From, input.Period.From), Until: part.span.Until}
@@ -429,6 +432,22 @@ func (c *configuredTrial) calculationEligibility(part memberWindow, item p.Calcu
 		}
 	}
 	return eligible, nil
+}
+
+func (c *configuredTrial) calculationSources(component string) ([]comp.PeriodDelivery, error) {
+	if c.publishedSources == nil {
+		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, c.assignment)
+		if err != nil {
+			return nil, err
+		}
+		c.publishedSources = make(map[string][]comp.PeriodDelivery)
+		for _, input := range inputs {
+			if quote := input.Delivery.Effective; quote != nil && (input.Delivery.Purpose == comp.BasePayPurpose || input.Delivery.Purpose == comp.AllowancePurpose) {
+				c.publishedSources[quote.Component] = append(c.publishedSources[quote.Component], input)
+			}
+		}
+	}
+	return c.publishedSources[component], nil
 }
 
 func eligibilityCuts(eligible []f.Period) []string {
