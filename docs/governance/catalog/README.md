@@ -44,6 +44,8 @@
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 | — |
 | [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
 | [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
+| [040 薪资组目录、任职与工资原件入口业务规则](../../specs/m10/040-pay-group-entry-rules.md) | in_review | — | 原位 | — |
+| [041 薪资组入口、同义检索与准确返回技术规格](../../specs/m10/041-pay-group-entry-contract.md) | in_review | — | 原位 | — |
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) · [M02-BR-144 范围身份、子范围固定上层、全期间可用与引用守卫 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-identity) · [M02-BR-145 工作关系基础归属、具体任期限期例外、首次登记与移交 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [#hr-relationship-contract-access 从本人和工作关系定位首份或既有合同 → 512](../../specs/m04/512-employment-contracts.md#hr-service-contract) · [M02-BR-146 人事日常办理与按日交接的 M04 源事实 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-BR-146 任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-population) · [M02-AC-144 同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-AC-144 删除误停、保留原修订及保护未来指派 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-maintenance) · [M02-AC-144 主兼岗、移交前历史、汇总和下载撤权 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-access) |
@@ -159,7 +161,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（131）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（141）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（131）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（142）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（25）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -401,6 +403,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 040、041、320、321 | [321 第 1 批 A 薪资组入口评审与验证](../../verification/040-041-pay-group-entry-batch1.md) | 2026-12-11 草稿 | 两份规格及原型拟送方案第一轮，实施及 C 的联验尚未执行。 | 本仓报告，部分原件需权限 |
 | 321、320、015、003、014、144、221 | [CHNHCM-321 薪资组更名与薪酬术语对照评审](../../verification/321-payroll-naming-review.md) | 2026-12-09 定稿 | 方案通过四轮独立评审。首次重大 2 项、普通 10 项均已关闭，最后连续两轮无重大。薪资组为现行首选名，其余候选随所在批次双规格评审。 文档交付独立审查三轮，首次重大 0、普通 1，已整改并独立复核。 | 本仓报告 |
 | 321、320、003、005、014、015、213 | [CHNHCM-321 每批分支规格、最新 PeopleSoft 与办理必要性评审](../../verification/321-payroll-batch-specifications-review.md) | 2026-12-09 定稿 | 各批分支两份规格、最新 PeopleSoft 对照与必要办理要求通过三轮方案评审。重大 2 项、普通 2 项均已修复并独立复核，最后连续两轮无重大。十批新增业务待启动。 [后续记录](../../verification/321-payroll-naming-review.md) | 本仓报告 |
 | 321、320、003、005、015、223、319、514 | [CHNHCM-321 大陆薪酬十批路线图与设计前对标评审](../../verification/321-mainland-payroll-roadmap-review.md) | 2026-12-09 定稿 | 320 设计前对标及命名规则与 321 十批路线图通过三轮方案评审。重大 1 项、普通 6 项均已修复并独立复核，连续两轮无重大。十批新增业务待启动。 [后续记录](../../verification/321-payroll-batch-specifications-review.md) | 本仓报告 |

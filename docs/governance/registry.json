@@ -78,6 +78,52 @@
   "bootstrap_exception": "main seeds documents in wt-dev-a range once; fixed branches start at bootstrap commit",
   "documents": [
     {
+      "id": "CHNHCM-040",
+      "title": "薪资组目录、任职与工资原件入口业务规则",
+      "path": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "in_review",
+      "modules": [
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "business_spec",
+      "scope": "321 第 1 批 A 的薪资组首选名、目录检索、任职到试算与原行返回，沿用 M04/M09/M10 的业务事实与 X03 现权。"
+    },
+    {
+      "id": "CHNHCM-041",
+      "title": "薪资组入口、同义检索与准确返回技术规格",
+      "path": "docs/specs/m10/041-pay-group-entry-contract.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "in_review",
+      "modules": [
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "technical_design",
+      "scope": "321 第 1 批 A 的目录匹配、页面呈现、按任职和试算原行的返回上下文及浏览器验收。"
+    },
+    {
       "id": "CHNHCM-001",
       "title": "本地建仓交付记录",
       "path": "docs/archive/plans/001-repository-bootstrap.md",
@@ -5714,6 +5760,34 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/040-041-pay-group-entry-batch1.md",
+        "related_documents": [
+          "CHNHCM-040",
+          "CHNHCM-041",
+          "CHNHCM-320",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-11",
+        "base_commit": "96be6916ba2858ae9cf41844fdb0fdb56169c27c",
+        "working_tree": "dirty",
+        "change_description": "方案文档及待评原型在派工基线上准备，尚未改产品。",
+        "environment": "Vivobook 固定 A 树，PeopleSoft 9.1 演示 VM、Oracle HCM Image 56 公开资料、CubeBox 固定原件。",
+        "scope": "321 第一批 A 的目录、任职、工资试算及原件返回。",
+        "purpose": "review",
+        "conclusion": "两份规格及原型拟送方案第一轮，实施及 C 的联验尚未执行。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "方案独立评审",
+            "result": "not_run",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          }
+        ],
+        "limitations": "已存在的 225、319 业务记录不替代本次候选实测；C/E/F 新增原件及原址另验。"
+      },
       {
         "path": "docs/verification/039-hr-service-report.md",
         "related_documents": [
