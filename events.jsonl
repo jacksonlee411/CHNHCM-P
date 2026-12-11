@@ -108,3 +108,4 @@
 {"number":"00127","branch":"wt-dev-f","name":"payroll_input_access","purpose":"CHNHCM-520 计薪规则、输入与独立来源任职的授权绑定","depends_on":["00120"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
 {"number":"00128","branch":"wt-dev-e","name":"worktime_benefit_source_revisions","purpose":"321 第2批 #159 假勤来源确认状态和原覆盖、福利参与及确认扣费的具名不可变原件","depends_on":["00089","00127"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
 {"number":"00129","branch":"wt-dev-c","name":"payroll_calculation_inputs","purpose":"CHNHCM-229/230 工资规则、一次计薪输入、计算原件和采用具名存储","depends_on":["00126"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
+{"number":"00127","branch":"wt-dev-f","name":"payroll_input_access","purpose":"CHNHCM-520 计薪规则、输入与独立来源任职的授权绑定","depends_on":["00120"],"status":"merged","main":"c8aa01618780a12c9e4802b9dbd101745daaac16","blob":"95d070319c25c0df1e7aeb347b29d0cab9940aad"}
