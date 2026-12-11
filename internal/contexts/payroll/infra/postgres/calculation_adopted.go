@@ -198,7 +198,7 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 		}
 		days, err = attendanceDays(original, span, c.period)
 		if err != nil {
-			message, accessErr := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, line.Time.Kind, line.Time.Revision, err.Error())
+			message, accessErr := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, original.Kind, original.Revision, err.Error())
 			if accessErr != nil {
 				return line, accessErr
 			}
