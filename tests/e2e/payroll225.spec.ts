@@ -830,9 +830,12 @@ for (const zoomed of [false, true]) {
       const hold = (url: URL) => url.pathname === pay + '/workbench' || url.pathname.startsWith(pay + '/trials/');
       let releaseReads!: () => void;
       const held = new Promise<void>(resolve => { releaseReads = resolve; });
-      await clerk.route(hold, async route => {
-        if (route.request().method() === 'GET') await held;
-        await route.continue();
+      const pendingReads: Promise<void>[] = [];
+      await clerk.route(hold, route => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const pending = held.then(() => route.continue());
+        pendingReads.push(pending);
+        return pending;
       });
       let deniedKey = '', rejectedAt = '';
       const beforeRevoke = snapshot(ledger);
@@ -849,7 +852,8 @@ for (const zoomed of [false, true]) {
         rejectedAt = new Date().toISOString();
       } finally {
         releaseReads();
-        await clerk.unroute(hold);
+        await Promise.all(pendingReads);
+        await clerk.unrouteAll({ behavior: 'wait' });
       }
       const afterRevoke = snapshot(ledger);
       expect(afterRevoke).toEqual(beforeRevoke);
