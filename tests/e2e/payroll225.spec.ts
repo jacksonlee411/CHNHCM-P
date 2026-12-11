@@ -683,6 +683,47 @@ for (const zoomed of [false, true]) {
         page.off('framenavigated', onFrame);
         page.off('response', onRead);
       }
+      // A legacy list can require two replacements. Focus its first actual
+      // assignment link once, then use the physical key after the settled read.
+      const repeated = new URL(legacy);
+      repeated.searchParams.append('period', may.periodId);
+      const repeatedPage = await context.newPage();
+      try {
+        const selector = 'a[data-object-link][href*="' + sample.side + '"]';
+        type NormalizedListWindow = Window & { normalizedListStatus?: number };
+        await repeatedPage.addInitScript(({ selector, period }) => {
+          const observer = new MutationObserver(() => {
+            const link = document.querySelector<HTMLAnchorElement>(selector);
+            if (link) {
+              observer.disconnect();
+              link.focus();
+            }
+          });
+          observer.observe(document, { childList: true, subtree: true });
+          const fetch = window.fetch.bind(window);
+          window.fetch = async (input, init) => {
+            const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+            const search = new URLSearchParams(location.search);
+            const settled = search.getAll('period').length === 1 && search.get('period') === period &&
+              !search.has('membershipRevision') && !search.has('memberLine');
+            const response = await fetch(input, init);
+            if (settled && url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === period &&
+              !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true') {
+              (window as NormalizedListWindow).normalizedListStatus = response.status;
+            }
+            return response;
+          };
+        }, { selector, period: may.periodId });
+        await repeatedPage.goto(repeated.href);
+        await expect.poll(() => repeatedPage.evaluate(() => (window as NormalizedListWindow).normalizedListStatus)).toBe(200);
+        await expect(repeatedPage.locator(selector)).toBeFocused();
+        await repeatedPage.keyboard.press('Enter');
+        await expect(repeatedPage).toHaveURL(url => url.searchParams.get('assignment') === sample.side);
+        await repeatedPage.locator('a[href*="trial=' + later.id + '"]').press('Enter');
+        await expect(repeatedPage.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
+      } finally {
+        await repeatedPage.close();
+      }
       const mayBookmark = page.url();
       // Re-open the same-tab recovery control for a previously read April
       // navigation identity. Its real X03 denial must not create a link/URL
