@@ -323,7 +323,7 @@ for (const zoomed of [false, true]) {
       await expect(page.getByRole('button', { name: '执行试算' })).toHaveCount(0);
       const sourceBookmark = page.url();
 
-      await command('grant.revoke', { id: aprilGrant, revision: 1 });
+      await command('grant.revoke', { subject, id: aprilGrant, revision: 1 });
       const isRead = (url: URL) => url.pathname === '/api/v1/payroll/workbench' &&
         url.searchParams.get('period') === april.periodId && url.searchParams.get('assignment') === sample.side && url.searchParams.get('passive') !== 'true';
       let release!: () => void, arrived!: () => void;
@@ -411,7 +411,7 @@ for (const zoomed of [false, true]) {
           }, { times: 1 });
         await listed.press('Enter');
         await expect.poll(() => previousStatus).toBe(200);
-        await command('grant.revoke', { id: mayGrant, revision: 1 });
+        await command('grant.revoke', { subject, id: mayGrant, revision: 1 });
         const noAssignment = (url: URL) => inMay(url) && !url.searchParams.has('assignment');
         const listGate = new Promise<void>(resolve => { gates.list = resolve; });
         await fastBack.route(noAssignment, async route => { await listGate; await route.continue(); }, { times: 1 });
