@@ -5708,7 +5708,7 @@
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬核定与工资试算维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "business_spec",
       "modules": [
         "M10",
@@ -5718,7 +5718,13 @@
       ],
       "scope": "321 第 1 批的任职归组、实际项目资格、个人分配及工资日历两版试算。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
+        "scope": "321 第 1 批业务规则、逐项生效与授权，221 第 9 节及两域更正合同。",
+        "result": "accepted",
+        "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5737,6 +5743,42 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/228-element-eligibility-plan-review.md",
+        "related_documents": [
+          "CHNHCM-228",
+          "CHNHCM-221",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-11",
+        "base_commit": "17b5730537005e916b61e33fcd33fbd322e414fd",
+        "working_tree": "clean",
+        "change_description": "核定普通误录、组默认与实际资格、逐项资格原件及联验样本的方案。",
+        "environment": "X1 Carbon 的 wt-dev-c；方案独评，基线另在隔离 PostgreSQL 和桌面 Chromium 验证。",
+        "scope": "两份规格与两域采用边界的三轮独立方案评审。",
+        "purpose": "review",
+        "conclusion": "三轮共两项重大、四项普通均经独立复核关闭，最后连续两轮无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮旧窗口保值、无金额来源隐私、普通更正说明。",
+            "result": "failed",
+            "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+          },
+          {
+            "check": "所有整改及最近两轮无重大。",
+            "result": "passed",
+            "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "此为方案评审。产品及原址结果另按受测候选登记。"
+        ]
+      },
       {
         "path": "docs/verification/039-hr-service-report.md",
         "related_documents": [
