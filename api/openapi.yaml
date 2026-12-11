@@ -15642,7 +15642,7 @@ paths:
       responses:
         '200':
           description: Tasks available for this actual assignment
-          content: {application/json: {schema: {type: object, additionalProperties: {type: boolean}}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AssignmentSettlementTasks'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -16834,18 +16834,16 @@ components:
     TimePublication:
       type: object
       additionalProperties: false
-      required: [revision, version, kind, month, assignmentId, assignmentSource, personId, unit, days, operator, recordedAt]
+      required: [status, revision, kind, month, assignmentId]
       properties:
+        status: {type: string, enum: [confirmed, withdrawn]}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
-        version: {type: integer}
         kind: {type: string}
         month: {type: string}
         assignmentId: {type: string, format: uuid}
-        assignmentSource: {type: string, format: uuid}
-        personId: {type: string, format: uuid}
         unit: {type: string}
-        days: {type: integer}
+        days: {type: integer, description: 只在获权确认原件中返回数量，明确零为 0}
         dates: {type: array, items: {type: string}}
         absenceCoverage: {type: string, format: uuid}
         operator: {type: string}
@@ -16857,6 +16855,15 @@ components:
       properties:
         record: {oneOf: [{$ref: '#/components/schemas/TimePublication'}, {type: 'null'}]}
         canConfirm: {type: boolean}
+    AssignmentSettlementTasks:
+      type: object
+      additionalProperties: false
+      required: [attendance, absence, tax, contribution]
+      properties:
+        attendance: {type: boolean, description: 能查阅所选任职和月份的出勤来源}
+        absence: {type: boolean, description: 能查阅所选任职和月份的无薪缺勤来源}
+        tax: {type: boolean}
+        contribution: {type: boolean}
     PayrollTimeBasis:
       type: object
       additionalProperties: false

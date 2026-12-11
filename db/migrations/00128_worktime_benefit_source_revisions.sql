@@ -69,7 +69,7 @@ CREATE TABLE benefits.cost (
     id uuid NOT NULL,
     enrollment_id uuid NOT NULL,
     month date NOT NULL CHECK (extract(day FROM month) = 1),
-    purpose text NOT NULL CHECK (purpose = 'personal_deduction'),
+    purpose text NOT NULL CHECK (purpose = 'personal-deduction'),
     assignment_id uuid NOT NULL,
     currency text NOT NULL CHECK (currency = 'CNY'),
     PRIMARY KEY (instance_id, id),

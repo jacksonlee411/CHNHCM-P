@@ -5,12 +5,10 @@ import (
 	"errors"
 	"math/big"
 	"slices"
-	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -316,42 +314,4 @@ func (s *Store) requirePeriodRun(ctx context.Context, u *unit, id, month string)
 		}
 	}
 	return nil
-}
-
-// CanReadTimeSource runs in the source request's guarded transaction. An exact
-// revision adopted in a payroll original follows that original's attribution.
-func (s *Store) CanReadTimeSource(ctx context.Context, guard a.Guard, enterprise, id, month, kind, revision string) (bool, error) {
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return false, e
-	}
-	if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", "payroll/config/"+s.Instance); e != nil {
-		return false, e
-	}
-	u := &unit{guard: guard, tx: tx, subject: guard.Principal().ID, enterprise: enterprise, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
-	if revision != "" {
-		rows, e := tx.Query(ctx, `SELECT payroll.trial_original_result(t.instance_id,t.id) FROM payroll.trial t JOIN payroll.trial_original o ON (o.instance_id,o.trial_id)=(t.instance_id,t.id) JOIN payroll.pay_period p ON (p.instance_id,p.id)=(t.instance_id,t.period_id)
- WHERE t.instance_id=$1 AND t.assignment_id=$2 AND p.month=($3||'-01')::date AND CASE $4 WHEN 'absenceRevision' THEN o.absence_revision WHEN 'attendanceRevision' THEN o.attendance_revision END=$5::uuid`, s.Instance, id, month, kind+"Revision", revision)
-		if e != nil {
-			return false, e
-		}
-		trials, e := pgx.CollectRows(rows, pgx.RowTo[p.Trial])
-		if e != nil {
-			return false, e
-		}
-		for _, t := range trials {
-			ok, e := s.originalPermit(ctx, u, "read", t)
-			if ok || e != nil {
-				return ok, e
-			}
-		}
-		if len(trials) > 0 {
-			return false, nil
-		}
-		current, e := s.Times.Current(ctx, id, month, kind)
-		if e != nil || current == nil || current.Revision != revision {
-			return false, e
-		}
-	}
-	return s.periodPermit(ctx, u, "read", id, monthPeriod(month))
 }

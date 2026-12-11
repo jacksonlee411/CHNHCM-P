@@ -8,7 +8,7 @@ const (
 	CostConfirmed CostStatus = "confirmed"
 	CostWithdrawn CostStatus = "withdrawn"
 
-	PersonalDeductionPurpose = "personal_deduction"
+	PersonalDeductionPurpose = "personal-deduction"
 )
 
 type CostShares struct {
