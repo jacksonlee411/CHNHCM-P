@@ -52,8 +52,8 @@ FROM payroll.calculation_payer_option WHERE instance_id=$1 AND payer_id=$2 AND r
 func (s *Store) payerOptionScope(ctx context.Context, u *unit, value p.PayerCalculationOption) (CalculationPolicyFact, error) {
 	fact := CalculationPolicyFact{PayerOption: &value}
 	var until string
-	err := u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(effective))::text,'') FROM payroll.calculation_payer_option
-WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date`, s.Instance, value.Payer, value.From).Scan(&until)
+	err := u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(period))::text,'') FROM payroll.calculation_payer_period
+WHERE instance_id=$1 AND payer_id=$2 AND lower(period)>$3::date`, s.Instance, value.Payer, value.From).Scan(&until)
 	if err != nil {
 		return fact, err
 	}
