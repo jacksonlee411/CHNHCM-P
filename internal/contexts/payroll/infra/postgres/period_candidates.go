@@ -18,6 +18,7 @@ type periodCandidate struct {
 	deliveries []c.PeriodDelivery
 	active     []f.Period
 	configured bool
+	hasProgram bool
 	benefit    bool
 	current    bool
 }
@@ -89,7 +90,7 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 			delete(posts, id)
 			continue
 		}
-		if _, ok := configured[id]; ok {
+		if _, post.hasProgram = configured[id]; post.hasProgram {
 			post.configured, err = s.hasConfiguredInput(ctx, u, id, calendar, post.active)
 			if err != nil {
 				return nil, err
@@ -97,7 +98,7 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		}
 		post.current = post.configured
 		if !post.current && len(post.deliveries) > 0 {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, post.deliveries, post.active)
+			excluded, err := s.onlyExcludedSources(ctx, u, id, calendar, post.deliveries, post.active, post.hasProgram)
 			if err != nil {
 				return nil, err
 			}
@@ -165,7 +166,7 @@ WHERE m.instance_id=$1 AND m.purpose='REGULAR' AND m.period && daterange($2::dat
       JOIN payroll.calculation_rule e ON (e.instance_id,e.program_revision)=(r.instance_id,r.revision)
       WHERE (a.instance_id,a.revision)=(m.instance_id,m.revision)
         AND NOT isempty(g.period * m.period * r.period * daterange($2::date,$3::date,'[)'))
-        AND (NOT EXISTS(SELECT FROM payroll.calculation_month n WHERE (n.instance_id,n.program_revision,n.element_id)=(e.instance_id,e.program_revision,e.element_id))
+        AND (e.method='ADOPTED_AMOUNT' OR NOT EXISTS(SELECT FROM payroll.calculation_month n WHERE (n.instance_id,n.program_revision,n.element_id)=(e.instance_id,e.program_revision,e.element_id))
           OR EXISTS(SELECT FROM payroll.calculation_month n WHERE (n.instance_id,n.program_revision,n.element_id)=(e.instance_id,e.program_revision,e.element_id)
             AND n.month=extract(month FROM $2::date)))) )`, s.Instance, period.From, period.Until, person, periodID)
 	if err != nil {

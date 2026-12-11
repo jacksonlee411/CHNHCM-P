@@ -46,16 +46,17 @@ func (m memberWindow) allows(component string) bool {
 	return ok && f.ValidID(excluded) && excluded != component
 }
 
-// Drop a post from a joint calculation only when every input is an allowance
-// explicitly excluded throughout its period. Missing allocations remain pending.
-func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery, active []f.Period) (bool, error) {
+// Keep missing allocations pending and exclude a post only when each ordinary
+// source is excluded in its actual payable period.
+func (s *Store) onlyExcludedSources(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery, active []f.Period, hasProgram bool) (bool, error) {
 	if len(inputs) == 0 || slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
-		return in.Delivery.Purpose != c.AllowancePurpose || in.Delivery.Effective == nil
+		return in.Delivery.Effective == nil || in.Delivery.Purpose != c.AllowancePurpose && (!hasProgram || in.Delivery.Purpose != c.BasePayPurpose)
 	}) {
 		return false, nil
 	}
+	var members []memberWindow
 	for _, window := range active {
-		members, err := s.memberWindows(ctx, u, id, period.ID, window)
+		actual, err := s.memberWindows(ctx, u, id, period.ID, window)
 		if err != nil {
 			var fault *f.Fault
 			if errors.As(err, &fault) && fault.Status < 500 {
@@ -63,15 +64,19 @@ func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, 
 			}
 			return false, err
 		}
-		for _, m := range members {
-			if slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
-				return m.span.Overlaps(in.Period) && m.allows(in.Delivery.Effective.Component)
-			}) {
-				return false, nil
-			}
+		members = append(members, actual...)
+	}
+	var rules map[adoptedSourceScope][]adoptedSourceRule
+	if hasProgram {
+		var err error
+		rules, err = s.adoptedSourceRules(ctx, u, id, period, members)
+		if err != nil {
+			return false, err
 		}
 	}
-	return true, nil
+	return !slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
+		return len(ordinarySourcePeriods(in, members, rules)) > 0
+	}), nil
 }
 
 func (s *Store) elementDecisions(ctx context.Context, u *unit, period f.Period, members []memberWindow, inputs []c.PeriodDelivery) ([]p.ElementDecision, error) {

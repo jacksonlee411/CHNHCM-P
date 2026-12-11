@@ -24,12 +24,15 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 			reason = "GENERATION_EXCLUDED"
 		}
 		if reason != "" {
-			c.appendDecision(element, member, member.span, reason, d.InputOccurrence{})
+			adoptedAmountAffected := slices.ContainsFunc(c.adopted, func(line p.Line) bool {
+				return usesAdoptedComponent(line, element, []memberWindow{member})
+			})
+			c.appendDecision(element, member, member.span, reason, d.InputOccurrence{}, adoptedAmountAffected)
 		}
 		for _, stop := range actions.Stops {
 			if member.span.Overlaps(stop.Window) {
 				part := f.Period{From: max(member.span.From, stop.Window.From), Until: min(member.span.Until, stop.Window.Until)}
-				c.appendDecision(element, member, part, "STOPPED", stop)
+				c.appendDecision(element, member, part, "STOPPED", stop, false)
 			}
 		}
 		for _, input := range actions.Applied {
@@ -37,24 +40,24 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 			case d.OverrideInput:
 				if member.span.Overlaps(input.Window) {
 					part := f.Period{From: max(member.span.From, input.Window.From), Until: min(member.span.Until, input.Window.Until)}
-					c.appendDecision(element, member, part, "OVERRIDDEN", input)
+					c.appendDecision(element, member, part, "OVERRIDDEN", input, false)
 				}
 			case d.ZeroInput:
 				if member.span.Includes(input.BusinessAt) {
-					c.appendDecision(element, member, dayPeriod(input.BusinessAt), "ZERO", input)
+					c.appendDecision(element, member, dayPeriod(input.BusinessAt), "ZERO", input, false)
 				}
 			}
 		}
 	}
 }
 
-func (c *configuredTrial) appendDecision(element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence) {
+func (c *configuredTrial) appendDecision(element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence, adoptedAmountAffected bool) {
 	group, cal := member.basis.Group, member.basis.Calendar
 	c.trial.CalculationDecisions = append(c.trial.CalculationDecisions, p.CalculationDecision{
 		Period: period, Outcome: outcome, ProgramRevision: member.calculationRevision, Element: element.ID,
 		ResultItem: element.Code, ResultName: element.Name, Calendar: cal.ID, CalendarRevision: cal.Revision,
 		Payer: group.Employer, Definition: group.Definition, Group: group.ID, GroupRevision: group.Revision,
-		Input: input.ID, InputRevision: input.Revision,
+		Input: input.ID, InputRevision: input.Revision, AdoptedAmountAffected: adoptedAmountAffected,
 	})
 }
 
@@ -65,10 +68,10 @@ func (s *Store) storeCalculationDecisions(ctx context.Context, u *unit, trial p.
 	var batch pgx.Batch
 	for i, decision := range trial.CalculationDecisions {
 		batch.Queue(`INSERT INTO payroll.trial_calculation_decision
-(instance_id,trial_id,position,period,program_revision,element_id,group_revision,calendar_revision,input_revision,outcome)
-VALUES ($1,$2,$3,daterange($4::date,$5::date,'[)'),$6,$7,$8,$9,nullif($10,'')::uuid,$11)`,
+(instance_id,trial_id,position,period,program_revision,element_id,group_revision,calendar_revision,input_revision,outcome,adopted_amount_affected)
+VALUES ($1,$2,$3,daterange($4::date,$5::date,'[)'),$6,$7,$8,$9,nullif($10,'')::uuid,$11,$12)`,
 			s.Instance, trial.ID, i+1, decision.From, decision.Until, decision.ProgramRevision, decision.Element,
-			decision.GroupRevision, decision.CalendarRevision, decision.InputRevision, decision.Outcome)
+			decision.GroupRevision, decision.CalendarRevision, decision.InputRevision, decision.Outcome, decision.AdoptedAmountAffected)
 	}
 	return u.tx.SendBatch(ctx, &batch).Close()
 }
@@ -95,6 +98,7 @@ func (s *Store) projectCalculationDecisions(ctx context.Context, u *unit, trial 
 				continue
 			}
 		}
+		value.AdoptedAmountAffected = false
 		visible = append(visible, value)
 	}
 	trial.CalculationDecisions = visible

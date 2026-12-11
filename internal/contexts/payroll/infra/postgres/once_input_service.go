@@ -241,8 +241,16 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	}
 	fact := inputPolicyFact(record)
 	var actions []string
-	for _, field := range []string{"inputTarget", "inputOperation", "inputAmount", "inputRate", "quantity", "inputUnit"} {
-		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, []string{field})
+	fieldSets := [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
+	if record.Value != nil {
+		if record.Value.Amount != "" {
+			fieldSets = append(fieldSets, []string{"inputAmount"})
+		} else {
+			fieldSets = append(fieldSets, []string{"inputRate"}, []string{"quantity"})
+		}
+	}
+	for _, fields := range fieldSets {
+		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, fields)
 		if err != nil {
 			return nil, err
 		}

@@ -49,24 +49,27 @@ func compileCalculationProgram(in p.CalculationProgramData) ([]d.CalculationRule
 	if err := d.ValidateProcessingOrder(compiled); err != nil {
 		return nil, err
 	}
-	preceding := make(map[string]p.CalculationElement, len(in.Elements))
-	for i, element := range in.Elements {
-		rule := compiled[i]
-		full := rule.Minimum != nil || rule.Maximum != nil || rule.Rounding != nil && rule.Rounding.Stage == d.RoundFullValue
-		if full && slices.ContainsFunc(element.Bases, func(base p.CalculationReference) bool { return base.Scope == string(d.CoveredBasis) }) {
-			for _, base := range element.Bases {
-				if base.Scope == string(d.CoveredBasis) && !sameRuleCoverage(element, preceding[base.Element]) {
-					return nil, field("bases", "完整期上下限或取整须引用可证明具有同一分母的已折算基准")
-				}
-			}
-		}
-		preceding[element.ID] = element
-	}
-	return compiled, nil
+	return compiled, validateCalculationCoverage(in, nil)
 }
 
-func sameRuleCoverage(result, earlier p.CalculationElement) bool {
-	return earlier.QuantityKind == "" && earlier.Proration == result.Proration
+func validateCalculationCoverage(in p.CalculationProgramData, dailySources map[string]bool) error {
+	fullRounding := make(map[string]bool)
+	for _, rule := range in.Rounding {
+		fullRounding[rule.ID] = rule.Stage == string(d.RoundFullValue)
+	}
+	proven := make(map[string]string, len(in.Elements))
+	for _, item := range in.Elements {
+		same := !slices.ContainsFunc(item.Bases, func(base p.CalculationReference) bool {
+			return base.Scope == string(d.CoveredBasis) && proven[base.Element] != item.Proration
+		})
+		if !same && (item.Minimum != "" || item.Maximum != "" || fullRounding[item.Rounding]) {
+			return field("bases", "完整期上下限或取整须引用可证明具有同一分母的已折算基准")
+		}
+		if same && item.QuantityKind == "" && !dailySources[item.ID] {
+			proven[item.ID] = item.Proration
+		}
+	}
+	return nil
 }
 
 func compileCalculationElement(in p.CalculationElement, rounding *d.Rounding) (out d.CalculationRule, err error) {

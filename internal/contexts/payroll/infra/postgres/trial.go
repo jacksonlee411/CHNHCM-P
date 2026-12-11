@@ -333,41 +333,25 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					if issue := mappingIssue(q, m); issue != "" {
 						return invalid(part.From + " · " + issue)
 					}
+					line := p.Line{Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID,
+						Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
+						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency,
+						Amount: q.Amount, Applied: q.Applied, Mapping: *m}
+					if q.Frequency == "DAY" {
+						// Obtain the confirmed quantity once the calculation has kept this slice.
+						out.Lines = append(out.Lines, line)
+						continue
+					}
 					cal := member.basis.Calendar
 					count := coveredDays(cal.Days, part)
 					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
-					var quantity *p.TimeBasis
-					if q.Frequency == "DAY" {
-						record, pending, err := s.currentAttendance(ctx, u, id, month, absenceHead)
-						if err != nil {
-							return err
-						}
-						if record == nil {
-							issue = conflict(pending)
-							return nil
-						}
-						count, err = attendanceDays(record, part, period)
-						if err != nil {
-							message, err := s.timeIssue(ctx, u, id, month, "attendance", record.Revision, err.Error())
-							if err != nil {
-								return err
-							}
-							issue = conflict(message)
-							return nil
-						}
-						exact, e = d.Daily(q.Amount, count)
-						if e == nil {
-							quantity, e = s.adoptTime(ctx, u, record)
-							out.AttendanceRevision = record.Revision
-						}
-					}
 					if e != nil {
 						return e
 					}
 					share, _ := new(big.Rat).SetString(member.basis.Percent)
 					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
-					out.Lines = append(out.Lines, p.Line{DisplayAmount: exact.FloatString(2), Time: quantity, Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID, Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
-						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency, Amount: q.Amount, Applied: q.Applied, Mapping: *m, Covered: count, Exact: exact.RatString()})
+					line.Covered, line.Exact, line.DisplayAmount = count, exact.RatString(), exact.FloatString(2)
+					out.Lines = append(out.Lines, line)
 					if benefit == nil && absence != nil {
 						count := 0
 						for _, day := range absence.Dates {
@@ -573,17 +557,8 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 		return nil
 	}
 	for _, decision := range trial.CalculationDecisions {
-		if decision.InputRevision == "" {
-			continue
-		}
-		var current bool
-		err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.once_input_current
-WHERE instance_id=$1 AND input_id=$2 AND revision=$3 AND NOT withdrawn)`, s.Instance, decision.Input, decision.InputRevision).Scan(&current)
-		if err != nil {
+		if err := s.authorizeCurrentCalculation(ctx, decision.Definition, decision.From, decision.ProgramRevision, decision.Input, decision.InputRevision); err != nil {
 			return err
-		}
-		if !current {
-			return missing()
 		}
 	}
 	head, err := s.Feed.DeliveryHead(ctx, trial.Assignment)
@@ -612,10 +587,16 @@ WHERE instance_id=$1 AND input_id=$2 AND revision=$3 AND NOT withdrawn)`, s.Inst
 			continue
 		}
 		if line.Calculation != nil {
-			if e := s.authorizeCurrentCalculation(ctx, line); e != nil {
+			if line.Member == nil {
+				return missing()
+			}
+			trace := line.Calculation
+			if e := s.authorizeCurrentCalculation(ctx, line.Member.Group.Definition, line.From, trace.ProgramRevision, inputInstance(trace), trace.InputRevision); e != nil {
 				return e
 			}
-			continue
+			if line.Adoption == "" {
+				continue
+			}
 		}
 		if line.Bonus != nil {
 			if currentBonuses == nil {

@@ -91,17 +91,19 @@ type configuredTrial struct {
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
 	windows, err := s.trialProgramWindows(ctx, u, members)
-	if err != nil || len(windows) == 0 {
-		return false, err
-	}
-	inputs, err := s.currentOnceInputs(ctx, u, trial.Assignment, trial.PeriodID)
 	if err != nil {
 		return false, err
 	}
-	if trial.CalculationDigest, err = s.calculationDigest(ctx, u, windows, inputs); err != nil {
-		return false, err
+	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, period: period, absence: absence}
+	if len(windows) > 0 {
+		work.inputs, err = s.currentOnceInputs(ctx, u, trial.Assignment, trial.PeriodID)
+		if err != nil {
+			return false, err
+		}
+		if trial.CalculationDigest, err = s.calculationDigest(ctx, u, windows, work.inputs); err != nil {
+			return false, err
+		}
 	}
-	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, period: period, absence: absence, inputs: inputs}
 	if err := work.calculatePrograms(windows); err != nil {
 		return false, err
 	}
@@ -359,6 +361,15 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 	for _, member := range window.parts {
 		denominator += civilDays(member.span)
 	}
+	basisCuts := calculationBasisCuts(item, earlier)
+	var periodShare *big.Rat
+	if item.Proration == "NONE" && len(item.Bases) > 0 {
+		var err error
+		periodShare, err = weightedMemberShare(window.parts, denominator)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, member := range window.parts {
 		valid, err := c.elementPermits(member, item, false, member.span.From)
 		if err != nil {
@@ -367,7 +378,11 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 		if !valid {
 			continue
 		}
+		var payable []f.Period
 		for _, span := range application.OrdinaryWindows(instance, member.span) {
+			payable = append(payable, span.Split(basisCuts)...)
+		}
+		for _, span := range payable {
 			covered := civilDays(span)
 			base := denominator
 			if item.Proration == "CALENDAR" {
@@ -378,7 +393,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 				return nil, conflict("实际计薪日历覆盖无法确定")
 			}
 			basis := d.CalculationBasis{Coverage: big.NewRat(int64(covered), int64(base))}
-			timeBasis, err := c.ruleBasis(item, span, earlier, &basis)
+			timeBasis, err := c.ruleBasis(item, span, earlier, &basis, periodShare)
 			if err != nil {
 				return nil, err
 			}
@@ -418,28 +433,51 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 	return out, nil
 }
 
+func calculationBasisCuts(item p.CalculationElement, earlier map[string][]configuredEarning) []string {
+	if item.Proration != "CALENDAR" {
+		return nil
+	}
+	var cuts []string
+	for _, reference := range item.Bases {
+		for _, entry := range earlier[reference.Element] {
+			if entry.line.Calculation.InputRevision == "" {
+				cuts = append(cuts, entry.line.From, entry.line.Until)
+			}
+		}
+	}
+	return cuts
+}
+
+func weightedMemberShare(parts []memberWindow, denominator int) (*big.Rat, error) {
+	if denominator <= 0 {
+		return nil, conflict("实际计薪日历覆盖无法确定")
+	}
+	weighted := new(big.Rat)
+	for _, member := range parts {
+		share, ok := new(big.Rat).SetString(member.basis.Percent)
+		if !ok || share.Sign() <= 0 {
+			return nil, conflict("实际计薪归组比例不可用")
+		}
+		weighted.Add(weighted, share.Mul(share, big.NewRat(int64(civilDays(member.span)), int64(denominator))))
+	}
+	return weighted.Quo(weighted, big.NewRat(100, 1)), nil
+}
+
 func civilDays(period f.Period) int {
 	first, _ := time.Parse(time.DateOnly, period.From)
 	last, _ := time.Parse(time.DateOnly, period.Until)
 	return int(last.Sub(first).Hours() / 24)
 }
 
-func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis) (*p.TimeBasis, error) {
+func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis, periodShare *big.Rat) (*p.TimeBasis, error) {
 	if item.QuantityKind != "" {
 		record := c.absence.Publication
 		if item.QuantityKind == "attendance" {
-			if c.attendance == nil {
-				var issue string
-				var err error
-				c.attendance, issue, err = c.store.currentAttendance(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, c.absence)
-				if err != nil {
-					return nil, err
-				}
-				if c.attendance == nil {
-					return nil, conflict(issue)
-				}
+			var err error
+			record, err = c.requireAttendance()
+			if err != nil {
+				return nil, err
 			}
-			record = c.attendance
 			c.trial.AttendanceRevision = record.Revision
 		}
 		if record == nil {
@@ -460,10 +498,25 @@ func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, ea
 		basis.FullQuantity, basis.Quantity = big.NewRat(int64(record.Days), 1), big.NewRat(int64(quantity), 1)
 		return c.store.adoptTime(c.ctx, c.unit, record)
 	}
-	return nil, c.processedBasis(item, span, earlier, basis)
+	return nil, c.processedBasis(item, span, earlier, basis, periodShare)
 }
 
-func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis) error {
+func (c *configuredTrial) requireAttendance() (*w.Publication, error) {
+	if c.attendance != nil {
+		return c.attendance, nil
+	}
+	record, issue, err := c.store.currentAttendance(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, c.absence)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil {
+		return nil, conflict(issue)
+	}
+	c.attendance = record
+	return record, nil
+}
+
+func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis, periodShare *big.Rat) error {
 	if len(item.Bases) == 0 {
 		return nil
 	}
@@ -475,39 +528,16 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	known := true
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
-		var whole, part big.Rat
-		fullByInstance := make(map[string]*big.Rat)
-		var once, inconsistent bool
-		for _, entry := range entries {
-			whole.Add(&whole, entry.amount)
-			if item.Proration != "CALENDAR" {
-				continue
-			}
-			trace := entry.line.Calculation
-			if trace.InputRevision != "" {
-				once = true
-			} else if entry.fullAmount == nil {
-				inconsistent = true
-			} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(entry.fullAmount) != 0 {
-				inconsistent = true
-			} else {
-				fullByInstance[trace.Instance] = entry.fullAmount
-			}
+		whole, valid, err := fullPrecedingBasis(entries, span, basis.Coverage, periodShare)
+		if err != nil {
+			return err
 		}
-		if item.Proration == "CALENDAR" {
-			if !once && !inconsistent {
-				whole.SetInt64(0)
-				for _, full := range fullByInstance {
-					whole.Add(&whole, full)
-				}
-			} else if inconsistent || basis.Coverage.Cmp(big.NewRat(1, 1)) != 0 {
-				known = false
-			}
-		}
-		basis.FullAmount.Add(basis.FullAmount, &whole)
+		known = known && valid
+		basis.FullAmount.Add(basis.FullAmount, whole)
 		if !useCovered {
 			continue
 		}
+		var part big.Rat
 		if ref.Scope == string(d.CoveredBasis) {
 			for _, entry := range entries {
 				value, err := c.coveredBasis(entry, span)
@@ -517,7 +547,7 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 				part.Add(&part, value)
 			}
 		} else {
-			part.Mul(&whole, basis.Coverage)
+			part.Mul(whole, basis.Coverage)
 		}
 		basis.PartAmount.Add(basis.PartAmount, &part)
 	}
@@ -525,6 +555,48 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 		basis.FullAmount = nil
 	}
 	return nil
+}
+
+func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, periodShare *big.Rat) (*big.Rat, bool, error) {
+	whole := new(big.Rat)
+	if periodShare != nil {
+		for _, entry := range entries {
+			amount, ok := new(big.Rat).SetString(entry.line.Exact)
+			if !ok {
+				return nil, false, conflict("前序工资金额不可读")
+			}
+			whole.Add(whole, amount)
+		}
+		// Spread the already assigned earnings over the same weighting that the
+		// dependent rule will apply, including a change in the period's shares.
+		return whole.Quo(whole, periodShare), true, nil
+	}
+	fullByInstance := make(map[string]*big.Rat)
+	var once, inconsistent bool
+	for _, entry := range entries {
+		if !entry.line.Period.Overlaps(span) {
+			continue
+		}
+		trace := entry.line.Calculation
+		whole.Add(whole, entry.amount)
+		if trace.InputRevision != "" {
+			once = true
+		} else if entry.fullAmount == nil {
+			inconsistent = true
+		} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(entry.fullAmount) != 0 {
+			inconsistent = true
+		} else {
+			fullByInstance[trace.Instance] = entry.fullAmount
+		}
+	}
+	if once || inconsistent {
+		return whole, !inconsistent && coverage.Cmp(big.NewRat(1, 1)) == 0, nil
+	}
+	whole.SetInt64(0)
+	for _, full := range fullByInstance {
+		whole.Add(whole, full)
+	}
+	return whole, true, nil
 }
 
 func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period) (*big.Rat, error) {

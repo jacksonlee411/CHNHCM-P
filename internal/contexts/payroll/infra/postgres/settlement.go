@@ -437,7 +437,9 @@ func openOnlyBatch2(candidate, prior p.Settlement) bool {
 		return false
 	}
 	usesBatch2 := func(trial p.Trial) bool {
-		return len(trial.CalculationDecisions) > 0 || slices.ContainsFunc(trial.Lines, func(line p.Line) bool {
+		return slices.ContainsFunc(trial.CalculationDecisions, func(decision p.CalculationDecision) bool {
+			return decision.InputRevision != "" || decision.AdoptedAmountAffected
+		}) || slices.ContainsFunc(trial.Lines, func(line p.Line) bool {
 			return line.Benefit != nil || line.Calculation != nil
 		})
 	}

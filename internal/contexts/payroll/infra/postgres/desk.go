@@ -199,6 +199,7 @@ type deskCandidate struct {
 	head       int64
 	masked     bool
 	configured bool
+	hasProgram bool
 	current    bool
 }
 
@@ -254,6 +255,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	candidate.coverage = span
 	candidate.active = post.active
 	candidate.configured = post.configured || post.benefit
+	candidate.hasProgram = post.hasProgram
 	candidate.current = post.current
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
@@ -277,7 +279,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			candidate.inputs = append(candidate.inputs, segment)
 		}
 	}
-	return candidate, visible || candidate.configured || len(candidate.inputs) > 0, nil
+	return candidate, visible || candidate.current && (candidate.configured || len(candidate.inputs) > 0), nil
 }
 
 func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.PayPeriod, detail bool) error {
@@ -299,7 +301,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	hasEligibleInput := candidate.configured
 	for _, input := range candidate.inputs {
 		spans := []f.Period{input.Period}
-		if input.Delivery.Purpose == c.AllowancePurpose {
+		if input.Delivery.Purpose == c.AllowancePurpose || candidate.hasProgram && input.Delivery.Purpose == c.BasePayPurpose {
 			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
 			if err != nil {
 				var fault *f.Fault
@@ -309,7 +311,18 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = fault.Message
 				continue
 			}
-			spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+			var rules map[adoptedSourceScope][]adoptedSourceRule
+			if candidate.hasProgram {
+				rules, err = s.adoptedSourceRules(ctx, u, row.Assignment, calendar, members)
+				if err != nil {
+					return err
+				}
+			}
+			if len(rules) > 0 && input.Delivery.Effective != nil {
+				spans = ordinarySourcePeriods(input, members, rules)
+			} else if input.Delivery.Purpose == c.AllowancePurpose {
+				spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+			}
 		}
 		for _, span := range spans {
 			segment := input

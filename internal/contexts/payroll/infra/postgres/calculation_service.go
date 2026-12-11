@@ -11,7 +11,6 @@ import (
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
-	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -257,17 +256,7 @@ func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.
 		}
 		daily[item.ID] = components[index].Frequency == "DAY"
 	}
-	for _, item := range data.Elements {
-		full := item.Minimum != "" || item.Maximum != "" || slices.ContainsFunc(data.Rounding, func(rule p.CalculationRounding) bool {
-			return rule.ID == item.Rounding && rule.Stage == string(d.RoundFullValue)
-		})
-		if full && slices.ContainsFunc(item.Bases, func(ref p.CalculationReference) bool {
-			return ref.Scope == string(d.CoveredBasis) && daily[ref.Element]
-		}) {
-			return field("bases", "完整期取值不能用实际日额待遇作为日历同分母的基准")
-		}
-	}
-	return nil
+	return validateCalculationCoverage(data, daily)
 }
 
 func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior, next p.CalculationProgram) error {

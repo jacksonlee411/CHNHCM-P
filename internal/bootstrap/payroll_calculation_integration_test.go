@@ -193,7 +193,7 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	if got := lines(stable, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.23"}) {
 		t.Fatal("无关改版切段仍只对同一实例取整一次", got)
 	}
-	change(second, middle, newElements("2", true), 200)
+	third := change(second, middle, newElements("2", true), 200)
 	independent := x.run(period, foundation.NewID())
 	if got := lines(independent, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.24"}) {
 		t.Fatal("真实生成条件改版应单独对两个半期取整", got)
@@ -209,13 +209,30 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 			t.Fatal("核定或规则后继不应改变旧原号", replay["gross"], original["gross"])
 		}
 	}
+	const june, juneStart = "2027-06", "2027-06-01"
+	calendar := x.memberCalendar(x.group, june, "", "", "")
+	x.award("ADJUST", juneStart, "8000", nil)
+	x.award("ADJUST", "2027-06-16", "9000", nil)
+	calendarValues := newElements("2", true)
+	calendarValues[2]["proration"] = "CALENDAR"
+	calendarValues[2]["bases"] = []planBody{{"elementId": base, "scope": "FULL_PERIOD"}}
+	fourth := change(third, juneStart, calendarValues, 200)
+	actualPrices := x.run(calendar["periodId"].(string), foundation.NewID())
+	if got := lines(actualPrices, "RATIO-ACTUAL-129"); !slices.Equal(got, []string{"400.00", "450.00"}) {
+		t.Fatal("两份定薪各覆盖半期，10% 应分别是 400 和 450", got)
+	}
 	nonComparable := []planBody{
 		{"id": base, "code": "ATTENDANCE-129", "name": "实际确认数量", "method": "PER_UNIT", "proration": "NONE", "rate": "25.5", "unit": "DAY", "quantityKind": "attendance"},
 		{"id": percent, "code": "CAP-129", "name": "不同分母上限", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "850",
 			"bases": []planBody{{"elementId": base, "scope": "COVERED"}}},
 	}
-	change(initial, "2027-05-01", nonComparable, 422)
-	t.Logf("真实基本核定 %v，旧／无关／实际规则更正原号 %v / %v / %v，基本工资更正后 %v", award["revision"], first["id"], stable["id"], independent["id"], corrected["id"])
+	change(fourth, "2027-07-01", nonComparable, 422)
+	throughOther := maps.Clone(nonComparable[1])
+	throughOther["id"], throughOther["code"], throughOther["bases"] = other, "TRANSITIVE-CAP-129", []planBody{{"elementId": percent, "scope": "COVERED"}}
+	delete(nonComparable[1], "maximum")
+	change(fourth, "2027-07-01", append(nonComparable, throughOther), 422)
+	t.Logf("真实基本核定 %v，旧／无关／实际规则更正原号 %v / %v / %v，基本工资更正后 %v，独立两份定薪半期 %v",
+		award["revision"], first["id"], stable["id"], independent["id"], corrected["id"], actualPrices["id"])
 }
 
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
@@ -232,6 +249,264 @@ func grantCalculationRole(m *queryManager, subject, action string, read, write [
 	return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)["target"].(string)
 }
 
+func TestPayrollPayerDefaultDayScope129(t *testing.T) {
+	x := newPayrollCase(t, "MONTH")
+	x.permitPayroll()
+	aGroup := x.payGroup("129-PAYER-A", "CALENDAR", 10)
+	bGroup := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2027-04-16", "code": "129-PAYER-B", "name": "生效但暂未归组的全部范围",
+		"employerId": x.sample.entity, "definitionId": aGroup["definitionId"], "basis": "CALENDAR", "payDay": 15}, foundation.NewID(), 200)
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	var allowB bool
+	store.CalculationPolicy = func(_ context.Context, _ a.Guard, _, _, operation string, fact payrollpg.CalculationPolicyFact, _ *payrollpg.CalculationPolicyFact, _ []string) (a.Decision, error) {
+		if operation == "read" || operation == "maintain" {
+			return a.Decision{Allowed: fact.PayerOption.Revision != ""}, nil
+		}
+		day := fact.PayerOption.From
+		wantGroups := []string{aGroup["id"].(string)}
+		if day == "2027-04-16" {
+			wantGroups = append(wantGroups, bGroup["id"].(string))
+		}
+		var got []string
+		for _, scope := range fact.Scope {
+			if scope.From != day || scope.Until == "" || scope.Payer != x.sample.entity || scope.Definition != aGroup["definitionId"] {
+				t.Fatal("默认读取只交业务日的真实完整三元组", scope)
+			}
+			got = append(got, scope.Group)
+		}
+		slices.Sort(wantGroups)
+		if operation != "read-default" || fact.PayerOption.Revision != "" || !slices.Equal(got, wantGroups) {
+			t.Fatalf("默认范围 %s 取到 %v，预期 %v", day, got, wantGroups)
+		}
+		return a.Decision{Allowed: len(got) == 1 || allowB}, nil
+	}
+	base := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	if before := x.b.call("GET", base+"?businessAt=2027-04-15", nil, "", 200); before["eligibilityOverride"] != false || before["revision"] != nil {
+		t.Fatal("B 次日生效前，仅 A 生效范围可读真实默认关闭", before)
+	}
+	x.b.call("GET", base+"?businessAt=2027-04-16", nil, "", 404)
+	x.b.call("GET", payrollAPI+"/payers/"+foundation.NewID()+"/eligibility-override?businessAt=2027-04-16", nil, "", 404)
+	allowB = true
+	if after := x.b.call("GET", base+"?businessAt=2027-04-16", nil, "", 200); after["eligibilityOverride"] != false || after["revision"] != nil {
+		t.Fatal("B 尚无成员仍应纳入规则读权确认", after)
+	}
+	saved := x.b.call("POST", base, planBody{"from": "2027-04-16", "eligibilityOverride": true}, foundation.NewID(), 200)
+	for _, path := range []string{base + "?businessAt=2027-04-16", base + "/revisions/" + saved["revision"].(string)} {
+		if read := x.b.call("GET", path, nil, "", 200); read["eligibilityOverride"] != true || read["revision"] != saved["revision"] {
+			t.Fatal("已设置的当前和原始开关继续按确切修订读取", read)
+		}
+	}
+}
+
+func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
+	x := newPayrollCase(t, "MONTH")
+	const day, month = "2027-04-01", "2027-04"
+	award := x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	period := x.period(month, "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "8000", "0")
+	root := x.term + "/settlement/"
+	prepare := func() planBody {
+		return x.b.call("POST", root+"prepare", planBody{"periodId": period}, foundation.NewID(), 200)
+	}
+	confirm := func(c planBody, status int) planBody {
+		return x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": c["id"]}, foundation.NewID(), status)
+	}
+	old := confirm(prepare(), 200)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	item := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": x.group["definitionId"], "from": day, "elements": []planBody{{
+		"id": item, "code": "MAY-ONLY-129", "name": "仅五月生成", "method": "FIXED", "proration": "NONE", "amount": "30", "months": []int{5},
+	}}}, foundation.NewID(), 200)
+	x.award("CORRECT", day, "8100", award)
+	x.assess226(month, "8100", "0")
+	corrected := confirm(prepare(), 200)
+	if corrected["previous"] != old["id"] || corrected["grossCents"] != float64(810000) {
+		t.Fatal("月排除的非金额判据不阻塞既有 221 更正", old["id"], corrected)
+	}
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	calendar, found := x.run(period, foundation.NewID())["lines"].([]any)[0].(planBody)["member"].(planBody)["calendar"].(planBody)["id"].(string)
+	if calendar == "" || !found {
+		t.Fatal("常规工资必须有实际成员日历")
+	}
+	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "ADD", "value": planBody{"amount": "30"},
+		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar, "elementId": item, "businessAt": "2027-04-20"}}, foundation.NewID(), 200)
+	x.assess226(month, "8130", "0")
+	open := prepare()
+	if open["grossCents"] != float64(813000) || confirm(open, 409)["message"] != "本批新增计薪规则、一次输入及福利扣费仅作开放核对" ||
+		x.f.scalar("SELECT count(*) FROM payroll.sealed_result") != 2 {
+		t.Fatal("生效的一次金额应进入开放候选，保留原正式系列", open["grossCents"])
+	}
+}
+
+func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 测日额来源与当期范围")
+	const day, month = "2027-06-01", "2027-06"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	group := x.payGroup("129-DAY-RULE", "WEEKDAYS", 10)
+	x.membership(group, "2026-11-01", "日额待遇正常归属", "")
+	calendar := x.memberCalendar(group, month, "", "", "")
+	period := calendar["periodId"].(string)
+	_, allowance := newAllowance226(x, "129-DAY-SOURCE", "每日餐补", "25.50", "DAY", "ASSIGNMENT", "MEAL", day)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	element := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": group["definitionId"], "from": day,
+		"elements": []planBody{{"id": element, "code": "ADOPTED-MEAL-129", "name": "实际确认餐补", "method": "ADOPTED_AMOUNT",
+			"proration": "CALENDAR", "unit": "DAY", "sourceComponentId": allowance["componentId"]}},
+	}, foundation.NewID(), 200)
+	assertDesk := func(canRun bool) {
+		t.Helper()
+		row := x.b.call("GET", payrollAPI+"/workbench?assignment="+x.id+"&period="+period, nil, "", 200)["terms"].([]any)[0].(planBody)
+		if row["canRun"] != canRun {
+			t.Fatal("工作台须使用同一批实际参与求值的日额", row["issue"], row["canRun"])
+		}
+	}
+	updateCalendar := func(expected any, excluded []string) planBody {
+		return x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": group["id"], "month": month,
+			"payDate": "", "expectedVersion": expected, "excludedElements": excluded}, foundation.NewID(), 200)
+	}
+	assertDesk(false)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	calExcluded := updateCalendar(calendar["revision"], []string{element})
+	assertDesk(true)
+	if trial := x.run(period, foundation.NewID()); trial["gross"] != "8000.00" || trial["attendanceRevision"] != nil {
+		t.Fatal("被排除的日额不取当前无出勤的槽量", trial["gross"], trial["attendanceRevision"])
+	}
+	updateCalendar(calExcluded["revision"], []string{})
+	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "OVERRIDE", "value": planBody{"amount": "300"},
+		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2027-06-20"}}, foundation.NewID(), 200)
+	assertDesk(true)
+	if trial := x.run(period, foundation.NewID()); trial["gross"] != "8300.00" || trial["attendanceRevision"] != nil {
+		t.Fatal("已合法覆盖的完整日额应一次计 300", trial["gross"], trial["attendanceRevision"])
+	}
+	if term := x.b.call("GET", x.term, nil, "", 200); slices.ContainsFunc(term["sources"].([]any), func(raw any) bool {
+		return raw.(planBody)["frequency"] == "DAY"
+	}) {
+		t.Fatal("无工资期的来源不能披露可反推使用天数的单价")
+	}
+}
+
+func TestPayrollSharesAndStopPeriods129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 归属份额与分段停止")
+	const day = "2027-04-01"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	groupA, groupB := x.payGroup("129-SHARE-A", "CALENDAR", 10), x.payGroup("129-SHARE-B", "CALENDAR", 15)
+	shares := func(from, previous, eligibility string) planBody {
+		return x.b.call("POST", x.term+"/membership", planBody{"from": from, "expectedVersion": previous, "basis": "实际发薪份额",
+			"shares": []planBody{{"groupId": groupA["id"], "percent": "60", "eligibility": eligibility}, {"groupId": groupB["id"], "percent": "40"}}}, foundation.NewID(), 200)
+	}
+	member := shares("2026-11-01", "", "")
+	calendar := x.memberCalendar(groupA, "2027-04", "", "", "")
+	x.memberCalendar(groupB, "2027-04", "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	for _, subject := range []string{x.b.subject, m.account} {
+		grantCalculationRole(m, subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, groupA, groupB)
+		grantCalculationRole(m, subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, groupA, groupB)
+	}
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, groupA, groupB)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, groupA, groupB)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, groupA, groupB)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, groupA, groupB)
+	base, percent := foundation.NewID(), foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": groupA["definitionId"], "from": day, "elements": []planBody{
+		{"id": base, "code": "SHARE-BASE-129", "name": "普通份额基数", "method": "FIXED", "proration": "NONE", "amount": "100"},
+		{"id": percent, "code": "SHARE-RATIO-129", "name": "归组后比例", "method": "PERCENTAGE", "proration": "NONE", "percent": "10",
+			"bases": []planBody{{"elementId": base, "scope": "FULL_PERIOD"}}},
+	}}, foundation.NewID(), 200)
+	const inputPath = payrollAPI + "/inputs"
+	input := func(cal planBody, at, directive string) planBody {
+		cmd := planBody{"entryKey": foundation.NewID(), "directive": directive, "target": planBody{"assignmentId": x.id,
+			"periodId": cal["periodId"], "calendarId": cal["id"], "elementId": base, "businessAt": at}}
+		if directive == "ADD" {
+			cmd["value"] = planBody{"amount": "30"}
+		}
+		return x.b.call("POST", inputPath, cmd, foundation.NewID(), 200)
+	}
+	input(calendar, "2027-04-10", "ADD")
+	trial := x.run(calendar["periodId"].(string), foundation.NewID())
+	ratios := map[string]string{}
+	for _, raw := range trial["lines"].([]any) {
+		line := raw.(planBody)
+		if line["resultItem"] == "SHARE-RATIO-129" {
+			ratios[line["member"].(planBody)["group"].(planBody)["id"].(string)] = line["displayAmount"].(string)
+		}
+	}
+	if ratios[groupA["id"].(string)] != "9.00" || ratios[groupB["id"].(string)] != "4.00" || trial["gross"] != "8143.00" {
+		t.Fatal("归组 A 的手工 30 只计一次，后续 10% 为 A 9、B 4", ratios, trial["gross"])
+	}
+	member = x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-16", "expectedVersion": member["revision"], "correct": true,
+		"shares": []planBody{{"groupId": groupA["id"], "percent": "40"}, {"groupId": groupB["id"], "percent": "60"}}}, foundation.NewID(), 200)
+	swapped := x.run(calendar["periodId"].(string), foundation.NewID())
+	amounts := map[string][]string{}
+	for _, raw := range swapped["lines"].([]any) {
+		line := raw.(planBody)
+		if line["resultItem"] == "SHARE-RATIO-129" {
+			group := line["member"].(planBody)["group"].(planBody)["id"].(string)
+			amounts[group] = append(amounts[group], line["displayAmount"].(string))
+		}
+	}
+	if !slices.Equal(amounts[groupA["id"].(string)], []string{"4.80", "3.20"}) || !slices.Equal(amounts[groupB["id"].(string)], []string{"2.00", "3.00"}) {
+		t.Fatal("归组从 60/40 换到 40/60 时，A 已付基数 80、B 已付 50，应各得到 8 和 5", amounts)
+	}
+	shares("2027-05-01", member["revision"].(string), "BASE_ONLY")
+	middle := x.memberCalendar(groupA, "2027-05", "", "", "")
+	x.memberCalendar(groupB, "2027-05", "", "", "")
+	period := middle["periodId"].(string)
+	sett := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	x.b.call("POST", sett, planBody{"from": "2027-05-16", "eligibilityOverride": true}, foundation.NewID(), 200)
+	add := input(middle, "2027-05-20", "ADD")
+	withAdd := x.run(period, foundation.NewID())
+	stop := input(middle, "2027-05-20", "STOP")
+	stopped := x.run(period, foundation.NewID())
+	if withAdd["gross"] != "8074.00" || stopped["gross"] != "8044.00" {
+		t.Fatal("下半月已获准的一次停止应挡下同日 30 元并保留另一组", withAdd["gross"], stopped["gross"])
+	}
+	path := payrollAPI + "/trials/" + stopped["id"].(string)
+	current := m.clerk.call("GET", path, nil, "", 200)
+	if !slices.ContainsFunc(current["calculationDecisions"].([]any), func(raw any) bool {
+		decision := raw.(planBody)
+		return decision["inputRevision"] == stop["revision"] && decision["outcome"] == "STOPPED" && decision["from"] == "2027-05-16"
+	}) {
+		t.Fatal("停止的真实适用段应从开启资格覆盖日生效", current["calculationDecisions"])
+	}
+	x.b.call("POST", inputPath+"/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, foundation.NewID(), 200)
+	m.clerk.call("GET", path, nil, "", 404)
+	if old := x.b.call("GET", path+"/replay", nil, "", 200); old["gross"] != "8044.00" {
+		t.Fatal("有历史权仍可重演已撤停止原件", old["gross"])
+	}
+	if latest := x.run(period, foundation.NewID()); latest["gross"] != "8074.00" {
+		t.Fatal("撤去停止后重新采用该笔附加", latest["gross"])
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, groupA)
+	zero := input(middle, "2027-05-21", "ZERO")
+	list := m.clerk.call("GET", inputPath+"?periodId="+period, nil, "", 200)
+	for _, raw := range list["items"].([]any) {
+		row := raw.(planBody)
+		if row["id"] == zero["id"] && row["actions"] != nil {
+			t.Fatal("只获金额更正的账号在算零原件没有可执行更正", row)
+		}
+		if row["id"] == add["id"] && !slices.Contains(row["actions"].([]any), any("correct")) {
+			t.Fatal("同一获权金额行应可更正", row)
+		}
+	}
+	t.Logf("60/40 原号 %v，期中交换份额 %v，附加 %v，停止原号 %v，以 %v 保留两版",
+		trial["id"], swapped["id"], add["revision"], stopped["id"], stop["revision"])
+}
+
 func TestPayrollLiveInputAccess129(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "321 二批一次输入")
 	const day, month = "2027-04-01", "2027-04"
@@ -245,8 +520,8 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	sideCalendar := x.memberCalendar(sideGroup, month, "", "", "")
 	period := mainCalendar["periodId"].(string)
 	x.membership(mainGroup, "2026-11-01", "主岗任用", "")
-	side.b.call("POST", side.term+"/membership", planBody{"from": day, "basis": "兼岗任用", "shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, foundation.NewID(), 200)
-	newAllowance226(side, "EXCLUDED-129", "仅常规资格采用的津贴", "180", "MONTH", "ASSIGNMENT", "MEAL", day)
+	sideMember := side.b.call("POST", side.term+"/membership", planBody{"from": day, "basis": "兼岗任用", "shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, foundation.NewID(), 200)
+	_, allowance := newAllowance226(side, "EXCLUDED-129", "仅常规资格采用的津贴", "180", "MONTH", "ASSIGNMENT", "MEAL", day)
 	m := newQueryManager(x.f, x.sample.bu)
 	jobRole := m.role("employment", "enterprise", m.enterprise)
 	m.grant(jobRole, x.id, "duty", nil)
@@ -254,13 +529,15 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, mainGroup, sideGroup)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, mainGroup, sideGroup)
 	readFields := []string{"inputTarget", "inputOperation", "inputAmount"}
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, readFields, nil, sideGroup)
 	readGrant := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, sideGroup)
 	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
 	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
 	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
 	element := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": mainGroup["definitionId"], "from": day,
-		"elements": []planBody{{"id": element, "code": "MANUAL-129", "name": "一次收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}},
+	manual := planBody{"id": element, "code": "MANUAL-129", "name": "一次收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}
+	program := x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": mainGroup["definitionId"], "from": day,
+		"elements": []planBody{manual},
 	}, foundation.NewID(), 200)
 	const inputs = payrollAPI + "/inputs"
 	entries := m.clerk.call("GET", inputs+"/access", nil, "", 200)
@@ -298,6 +575,18 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if got := readMain()["combinedGross"]; got != "8030.00" {
 		t.Fatal("主兼岗应合计 8030.00", got)
 	}
+	baseRead := m.role("basepay", "enterprise", m.enterprise)
+	m.grant(baseRead, x.id, "duty", nil)
+	m.grant(baseRead, side.id, "duty", nil)
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup, sideGroup)
+	readCurrentOnly := func(want string) {
+		t.Helper()
+		row := m.clerk.call("GET", mainDesk, nil, "", 200)["terms"].([]any)[0].(planBody)
+		if row["combinedGross"] != want || row["history"] != false {
+			t.Fatal("有当期双岗工资读权时，合计不应要求历史权", row)
+		}
+	}
+	readCurrentOnly("8030.00")
 	old := side.run(period, foundation.NewID())
 	if old["gross"] != "30.00" {
 		t.Fatal("兼岗只计合法输入", old)
@@ -305,6 +594,17 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	correct := planBody{"expectedRevision": revision, "target": target, "directive": "ADD", "value": planBody{"amount": "40"}}
 	key := foundation.NewID()
 	updated := m.clerk.call("POST", inputs+"/"+id+"/revisions", correct, key, 200)
+	newTrial := side.run(period, foundation.NewID())
+	comparison := x.b.call("GET", payrollAPI+"/trials/"+newTrial["id"].(string)+"/comparison?previousTrialId="+old["id"].(string), nil, "", 200)
+	if !slices.ContainsFunc(comparison["rows"].([]any), func(raw any) bool {
+		row := raw.(planBody)
+		before, beforeOK := row["before"].(planBody)
+		after, afterOK := row["current"].(planBody)
+		return beforeOK && afterOK && before["inputId"] == id && after["inputId"] == id &&
+			before["inputRevision"] == revision && after["inputRevision"] == updated["revision"] && row["difference"] == "10.00"
+	}) {
+		t.Fatal("两版获权对账应带确切的同份输入与不同修订", comparison)
+	}
 	m.revoke(correctGrant)
 	m.clerk.call("POST", inputs+"/"+id+"/revisions", correct, key, 403)
 	m.clerk.call("GET", inputs+"/receipts/correct/"+key, nil, "", 200)
@@ -312,6 +612,8 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if got := readMain()["combinedGross"]; got != "8000.00" {
 		t.Fatal("撤去最后有效输入后当期合计应为主岗 8000.00", got)
 	}
+	readCurrentOnly("8000.00")
+	m.clerk.call("GET", payrollAPI+"/trials/"+old["id"].(string), nil, "", 404)
 	if gross := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)["gross"]; gross != "30.00" {
 		t.Fatal("兼岗原试算应仍可重演", gross)
 	}
@@ -328,6 +630,19 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if count := x.f.scalar("SELECT count(*) FROM payroll.once_input_revision"); count != 3 {
 		t.Fatal("撤权后的写入或重送留下了修订", count)
 	}
+	side.b.call("POST", side.term+"/membership", planBody{"from": day, "expectedVersion": sideMember["revision"],
+		"shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "REGULAR"}}}, foundation.NewID(), 200)
+	adopted := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"id": program["id"], "expectedRevision": program["revision"], "definitionId": mainGroup["definitionId"], "from": day,
+		"elements": []planBody{manual, {"id": adopted, "code": "CLOSED-CALENDAR-129", "name": "兼岗已分配月津贴", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": allowance["componentId"]}},
+	}, foundation.NewID(), 200)
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": sideGroup["id"], "month": month, "payDate": "",
+		"expectedVersion": sideCalendar["revision"], "excludedElements": []string{adopted}}, foundation.NewID(), 200)
+	x.run(period, foundation.NewID())
+	if row := readMain(); row["combinedGross"] != "8000.00" || !slices.Equal(row["runMembers"].([]any), []any{x.id}) {
+		t.Fatal("已分配但被日历排除的月津贴不应让兼岗继续进入当期或阻断 8,000 合计", row)
+	}
+	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
 	t.Logf("真实授予录入 %s/%s，更正版 %v，兼岗原试算 %v，主体开关 %v，撤行后主岗候选 %v", id, revision, updated["revision"], old["id"], conf["revision"], candidate["id"])
 }
 

@@ -72,17 +72,54 @@ WHERE g.instance_id=$1 AND g.employer_id=$2 AND g.period && s.span ORDER BY g.gr
 }
 
 func (s *Store) readPayerOption(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
+	if value.Revision == "" {
+		return s.readDefaultPayerOption(ctx, u, value)
+	}
 	fact, err := s.payerOptionScope(ctx, u, value)
 	if err != nil {
 		return err
 	}
-	if err = s.requireCalculationPolicy(ctx, u, "read", fact, nil, nil); err != nil {
+	return s.requireCalculationPolicy(ctx, u, "read", fact, nil, nil)
+}
+
+func (s *Store) readDefaultPayerOption(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
+	byDay := dayPeriod(value.From)
+	rows, err := u.tx.Query(ctx, `SELECT definition_id::text,group_id::text,coalesce(bu::text,''),coalesce(location,'')
+FROM payroll.group_period WHERE instance_id=$1 AND employer_id=$2 AND period @> $3::date ORDER BY group_id`,
+		s.Instance, value.Payer, value.From)
+	if err != nil {
 		return err
 	}
-	if value.Revision == "" && fact.Scope[0].Group == "" {
-		return s.checkCalculationPayer(ctx, u, value)
+	fact := CalculationPolicyFact{PayerOption: &value}
+	var definition, group string
+	var lookup []a.PayerContext
+	actual := a.PayerContext{Entity: value.Payer}
+	_, err = pgx.ForEachRow(rows, []any{&definition, &group, &actual.BU, &actual.Location}, func() error {
+		lookup = append(lookup, actual)
+		fact.Scope = append(fact.Scope, InputPolicyScope{Period: byDay,
+			PayrollAttribution: a.PayrollAttribution{Payer: value.Payer, Definition: definition, Group: group}})
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	return nil
+	if len(fact.Scope) == 0 || s.Payers == nil {
+		return missing()
+	}
+	payers, err := s.Payers(ctx, lookup, value.From, true)
+	if err != nil {
+		return err
+	}
+	for _, same := range lookup {
+		if actual := payers[same]; actual.ID != value.Payer || !f.ValidID(actual.Revision) {
+			return missing()
+		}
+	}
+	if err := s.requireCalculationPolicy(ctx, u, "read-default", fact, nil, nil); hidden(err) {
+		return missing()
+	} else {
+		return err
+	}
 }
 
 func (s *Store) checkCalculationPayer(ctx context.Context, u *unit, value p.PayerCalculationOption) error {

@@ -1,14 +1,96 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"math/big"
 	"slices"
+	"time"
 
+	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
+
+type adoptedSourceRule struct {
+	span        f.Period
+	ordinary    bool
+	application d.InputApplication
+}
+
+type adoptedSourceScope struct {
+	calendar, component string
+}
+
+func (s *Store) adoptedSourceRules(ctx context.Context, u *unit, assignment string, calendar p.PayPeriod, members []memberWindow) (map[adoptedSourceScope][]adoptedSourceRule, error) {
+	windows, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil || len(windows) == 0 {
+		return nil, err
+	}
+	instances, err := calculationInstances(windows)
+	if err != nil || !slices.ContainsFunc(instances, func(v calculationInstance) bool { return v.rule.Method == d.AdoptedAmount }) {
+		return nil, err
+	}
+	month, err := time.Parse("2006-01", calendar.Month)
+	if err != nil {
+		return nil, err
+	}
+	inputs, err := s.currentOnceInputs(ctx, u, assignment, calendar.ID)
+	if err != nil {
+		return nil, err
+	}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
+	out := make(map[adoptedSourceScope][]adoptedSourceRule)
+	for _, instance := range instances {
+		if instance.rule.Method != d.AdoptedAmount {
+			continue
+		}
+		element, window := instance.element, instance.window
+		_, application, err := work.applicableInputs(window, element)
+		if err != nil {
+			return nil, err
+		}
+		for _, member := range window.parts {
+			key := adoptedSourceScope{calendar: member.basis.Calendar.ID, component: element.SourceComponent}
+			out[key] = append(out[key], adoptedSourceRule{span: member.span, application: application,
+				ordinary: instance.rule.AppliesIn(int(month.Month())) && !slices.Contains(member.basis.Calendar.ExcludedElements, element.ID)})
+		}
+	}
+	return out, nil
+}
+
+func ordinarySourcePeriods(input comp.PeriodDelivery, members []memberWindow, rules map[adoptedSourceScope][]adoptedSourceRule) []f.Period {
+	quote := input.Delivery.Effective
+	var out []f.Period
+	for _, member := range members {
+		span := f.Period{From: max(input.Period.From, member.span.From), Until: member.span.Until}
+		if input.Period.Until != "" {
+			span.Until = min(span.Until, input.Period.Until)
+		}
+		if !span.Valid() || input.Delivery.Purpose == comp.AllowancePurpose && !member.allows(quote.Component) {
+			continue
+		}
+		branches := rules[adoptedSourceScope{calendar: member.basis.Calendar.ID, component: quote.Component}]
+		var cuts []string
+		for _, branch := range branches {
+			cuts = append(cuts, branch.span.From, branch.span.Until)
+		}
+		for _, part := range span.Split(cuts) {
+			index := slices.IndexFunc(branches, func(branch adoptedSourceRule) bool { return branch.span.Includes(part.From) })
+			if index < 0 {
+				out = append(out, part)
+			} else if branch := branches[index]; branch.ordinary {
+				out = append(out, branch.application.OrdinaryWindows(adoptedInstance(quote.ID), part)...)
+			}
+		}
+	}
+	// A single period can appear for parallel calendars with the same paid dates.
+	slices.SortFunc(out, func(a, b f.Period) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.Until, b.Until))
+	})
+	return slices.Compact(out)
+}
 
 func usesAdoptedComponent(line p.Line, element p.CalculationElement, members []memberWindow) bool {
 	return element.Method == string(d.AdoptedAmount) && line.Component == element.SourceComponent &&
@@ -99,7 +181,7 @@ func adoptedFullAmount(line p.Line) (*big.Rat, error) {
 }
 
 func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, error) {
-	if line.Period == span {
+	if line.Period == span && (line.Frequency != "DAY" || line.Time != nil) {
 		return line, nil
 	}
 	if line.Member == nil {
@@ -109,12 +191,12 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 	days := coveredDays(calendar.Days, span)
 	var exact *big.Rat
 	var err error
-	if line.Frequency == "DAY" && line.Time != nil {
-		original, err := c.store.worktimeOrigin(c.ctx, c.trial.Assignment, c.trial.Month, line.Time.Kind, line.Time.Revision)
+	if line.Frequency == "DAY" {
+		original, err := c.requireAttendance()
 		if err != nil {
 			return line, err
 		}
-		days, err = attendanceDays(&original, span, line.Period)
+		days, err = attendanceDays(original, span, c.period)
 		if err != nil {
 			message, accessErr := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, line.Time.Kind, line.Time.Revision, err.Error())
 			if accessErr != nil {
@@ -126,6 +208,11 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 		if err != nil {
 			return line, err
 		}
+		line.Time, err = c.store.adoptTime(c.ctx, c.unit, original)
+		if err != nil {
+			return line, err
+		}
+		c.trial.AttendanceRevision = original.Revision
 	} else {
 		exact, err = d.Portion(line.Amount, line.Mapping.Factor, days, calendar.Denominator)
 		if err != nil {

@@ -313,19 +313,20 @@ type ElementDecision struct {
 
 type CalculationDecision struct {
 	foundation.Period
-	ProgramRevision  string `json:"programRevision"`
-	Element          string `json:"elementId"`
-	ResultItem       string `json:"resultItem"`
-	ResultName       string `json:"resultItemName"`
-	Calendar         string `json:"calendarId"`
-	CalendarRevision string `json:"calendarRevision"`
-	Payer            string `json:"payerId"`
-	Definition       string `json:"definitionId"`
-	Group            string `json:"groupId"`
-	GroupRevision    string `json:"-"`
-	Input            string `json:"inputId,omitempty"`
-	InputRevision    string `json:"inputRevision,omitempty"`
-	Outcome          string `json:"outcome"`
+	ProgramRevision       string `json:"programRevision"`
+	Element               string `json:"elementId"`
+	ResultItem            string `json:"resultItem"`
+	ResultName            string `json:"resultItemName"`
+	Calendar              string `json:"calendarId"`
+	CalendarRevision      string `json:"calendarRevision"`
+	Payer                 string `json:"payerId"`
+	Definition            string `json:"definitionId"`
+	Group                 string `json:"groupId"`
+	GroupRevision         string `json:"-"`
+	Input                 string `json:"inputId,omitempty"`
+	InputRevision         string `json:"inputRevision,omitempty"`
+	Outcome               string `json:"outcome"`
+	AdoptedAmountAffected bool   `json:"adoptedAmountAffected,omitempty"`
 }
 
 type Trial struct {

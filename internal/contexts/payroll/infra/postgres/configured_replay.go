@@ -14,10 +14,7 @@ type configuredOriginalRule struct {
 	item p.CalculationElement
 }
 
-func (s *Store) authorizeCurrentCalculation(ctx context.Context, line p.Line) error {
-	if line.Member == nil {
-		return missing()
-	}
+func (s *Store) authorizeCurrentCalculation(ctx context.Context, definition, day, revision, input, inputRevision string) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -27,8 +24,8 @@ func (s *Store) authorizeCurrentCalculation(ctx context.Context, line p.Line) er
 JOIN payroll.calculation_program_period r ON (r.instance_id,r.program_id)=(p.instance_id,p.id)
 WHERE p.instance_id=$1 AND p.definition_id=$2 AND r.revision=$3 AND r.period @> $4::date)
 AND ($5='' OR EXISTS (SELECT 1 FROM payroll.once_input_current i WHERE i.instance_id=$1 AND NOT i.withdrawn
-AND i.revision=nullif($5,'')::uuid AND i.input_id=nullif($6,'')::uuid))`, s.Instance, line.Member.Group.Definition,
-		line.Calculation.ProgramRevision, line.From, line.Calculation.InputRevision, inputInstance(line.Calculation)).Scan(&current)
+AND i.revision=nullif($5,'')::uuid AND i.input_id=nullif($6,'')::uuid))`, s.Instance, definition,
+		revision, day, inputRevision, input).Scan(&current)
 	if err != nil {
 		return err
 	}

@@ -324,13 +324,15 @@ CREATE TABLE payroll.trial_calculation_decision (
     calendar_revision uuid NOT NULL,
     input_revision uuid,
     outcome text NOT NULL CHECK (outcome IN ('CALENDAR_EXCLUDED','INELIGIBLE','GENERATION_EXCLUDED','STOPPED','OVERRIDDEN','ZERO')),
+    adopted_amount_affected boolean NOT NULL,
     PRIMARY KEY (instance_id, trial_id, position),
     FOREIGN KEY (instance_id, trial_id) REFERENCES payroll.trial_configuration,
     FOREIGN KEY (instance_id, program_revision, element_id) REFERENCES payroll.calculation_rule,
     FOREIGN KEY (instance_id, group_revision) REFERENCES payroll.group_revision (instance_id, revision),
     FOREIGN KEY (instance_id, calendar_revision) REFERENCES payroll.calendar_revision (instance_id, revision),
     FOREIGN KEY (instance_id, input_revision) REFERENCES payroll.once_input_revision (instance_id, revision),
-    CHECK ((outcome IN ('STOPPED','OVERRIDDEN','ZERO')) = (input_revision IS NOT NULL))
+    CHECK ((outcome IN ('STOPPED','OVERRIDDEN','ZERO')) = (input_revision IS NOT NULL)),
+    CHECK (NOT adopted_amount_affected OR input_revision IS NULL)
 );
 
 CREATE TABLE payroll.benefit_deduction_receipt (
@@ -461,7 +463,7 @@ SELECT payroll.trial_base_original_result(inst,trial) || coalesce((
         'from',lower(d.period),'until',upper(d.period),'programRevision',d.program_revision,'elementId',d.element_id,
         'resultItem',r.code,'resultItemName',r.name,'calendarId',c.calendar_id,'calendarRevision',d.calendar_revision,
         'groupId',g.group_id,'payerId',g.employer_id,'definitionId',p.id,'inputId',i.input_id,'inputRevision',d.input_revision,
-        'outcome',d.outcome)) ORDER BY d.position))
+        'outcome',d.outcome,'adoptedAmountAffected',d.adopted_amount_affected)) ORDER BY d.position))
     FROM payroll.trial_calculation_decision d
     JOIN payroll.calculation_rule r USING (instance_id,program_revision,element_id)
     JOIN payroll.group_revision g ON (g.instance_id,g.revision)=(d.instance_id,d.group_revision)

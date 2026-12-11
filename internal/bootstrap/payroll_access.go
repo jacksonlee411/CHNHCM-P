@@ -82,6 +82,9 @@ func wirePayrollInputAccess(store *paydb.Store) {
 		},
 	}
 	store.CalculationPolicy = func(ctx context.Context, guard a.Guard, instance, enterprise, operation string, next paydb.CalculationPolicyFact, previous *paydb.CalculationPolicyFact, _ []string) (a.Decision, error) {
+		if operation == "read-default" {
+			return a.Decision{}, nil
+		}
 		fact := a.PayrollRuleFact{InstanceID: instance, EnterpriseID: enterprise, RuleID: next.Program.ID, Spans: payrollRuleSpans(next.Scope)}
 		revision := next.Program.Revision
 		if next.PayerOption != nil {

@@ -106,7 +106,12 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 	if e != nil {
 		return out, e
 	}
-	out.Sources = append(out.Sources, other...)
+	// A paid month is needed to authorize the rate and its confirmed time source.
+	for _, source := range other {
+		if source.Frequency != "DAY" {
+			out.Sources = append(out.Sources, source)
+		}
+	}
 	bonuses, e := s.Feed.AssignmentBonusDeliveries(ctx, id, history)
 	if e != nil {
 		return out, e
