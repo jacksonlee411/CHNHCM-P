@@ -135,6 +135,89 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	t.Logf("固定规则 %v，附加原件 %v，撤行前试算 %v，覆盖后试算 %v，旧稿重演 %v，两版差 %v", program["revision"], added["revision"], original["id"], updated["id"], old["id"], comp["difference"])
 }
 
+func TestPayrollAdoptedAndStableRules129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 采用实际金额及稳定取整")
+	const day, middle, month = "2027-04-01", "2027-04-16", "2027-04"
+	award := x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
+	component := component210(plan["record"].(planBody), "BASIC")["id"].(string)
+	_, allowance := newAllowance226(x, "ACTUAL-129", "实际个人定额津贴", "1000", "MONTH", "ASSIGNMENT", "MEAL", day)
+	period := x.period(month, "WEEKDAYS")
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	base, extra, percent, rounding, fractional, other := foundation.NewID(), foundation.NewID(), foundation.NewID(), foundation.NewID(), foundation.NewID(), foundation.NewID()
+	flat := planBody{"id": fractional, "code": "ROUND-129", "name": "同一金额取整", "method": "FIXED", "proration": "CALENDAR", "amount": "2.47", "roundingId": rounding}
+	newElements := func(otherAmount string, onlyApril bool) []planBody {
+		rounded := maps.Clone(flat)
+		if onlyApril {
+			rounded["months"] = []int{4}
+		}
+		return []planBody{
+			{"id": base, "code": "BASIC", "name": "已核基本工资", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component},
+			{"id": extra, "code": "ACTUAL-129", "name": "已采用个人定额津贴", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": allowance["componentId"]},
+			{"id": percent, "code": "RATIO-ACTUAL-129", "name": "实际工资比例", "method": "PERCENTAGE", "proration": "NONE", "percent": "10",
+				"bases": []planBody{{"elementId": base, "scope": "FULL_PERIOD"}, {"elementId": extra, "scope": "FULL_PERIOD"}}},
+			rounded,
+			{"id": other, "code": "UNRELATED-129", "name": "另一项独立定额", "method": "FIXED", "proration": "CALENDAR", "amount": otherAmount},
+		}
+	}
+	change := func(prior planBody, from string, elements []planBody, status int) planBody {
+		t.Helper()
+		cmd := planBody{"definitionId": x.group["definitionId"], "from": from, "elements": elements,
+			"roundingRules": []planBody{{"id": rounding, "name": "到分取整", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 2}}}
+		if prior != nil {
+			cmd["id"], cmd["expectedRevision"] = prior["id"], prior["revision"]
+		}
+		return x.b.call("POST", payrollAPI+"/rules", cmd, foundation.NewID(), status)
+	}
+	lines := func(trial planBody, code string) []string {
+		out := []string{}
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			if line["resultItem"] == code {
+				out = append(out, line["displayAmount"].(string))
+			}
+		}
+		return out
+	}
+	initial := change(nil, day, newElements("1", false), 200)
+	first := x.run(period, foundation.NewID())
+	if first["gross"] != "9903.47" || !slices.Equal(lines(first, "BASIC"), []string{"8000.00"}) ||
+		!slices.Equal(lines(first, "ACTUAL-129"), []string{"1000.00"}) || !slices.Equal(lines(first, "RATIO-ACTUAL-129"), []string{"900.00"}) {
+		t.Fatal("8,000 和实际津贴 1,000 都须各采用一次，才可产生 900 元", first)
+	}
+	second := change(initial, middle, newElements("2", false), 200)
+	stable := x.run(period, foundation.NewID())
+	if got := lines(stable, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.23"}) {
+		t.Fatal("无关改版切段仍只对同一实例取整一次", got)
+	}
+	change(second, middle, newElements("2", true), 200)
+	independent := x.run(period, foundation.NewID())
+	if got := lines(independent, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.24"}) {
+		t.Fatal("真实生成条件改版应单独对两个半期取整", got)
+	}
+	x.award("CORRECT", day, "9000", award)
+	corrected := x.run(period, foundation.NewID())
+	if got := lines(corrected, "RATIO-ACTUAL-129"); !slices.Equal(got, []string{"500.00", "500.00"}) {
+		t.Fatal("更正实际基本工资后，应按 10,000 元求金额", got)
+	}
+	for _, original := range []planBody{first, stable, independent, corrected} {
+		replay := x.b.call("GET", payrollAPI+"/trials/"+original["id"].(string)+"/replay", nil, "", 200)
+		if replay["gross"] != original["gross"] || !slices.Equal(lines(replay, "ROUND-129"), lines(original, "ROUND-129")) {
+			t.Fatal("核定或规则后继不应改变旧原号", replay["gross"], original["gross"])
+		}
+	}
+	nonComparable := []planBody{
+		{"id": base, "code": "ATTENDANCE-129", "name": "实际确认数量", "method": "PER_UNIT", "proration": "NONE", "rate": "25.5", "unit": "DAY", "quantityKind": "attendance"},
+		{"id": percent, "code": "CAP-129", "name": "不同分母上限", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "850",
+			"bases": []planBody{{"elementId": base, "scope": "COVERED"}}},
+	}
+	change(initial, "2027-05-01", nonComparable, 422)
+	t.Logf("真实基本核定 %v，旧／无关／实际规则更正原号 %v / %v / %v，基本工资更正后 %v", award["revision"], first["id"], stable["id"], independent["id"], corrected["id"])
+}
+
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
 	m.t.Helper()
 	name := action + " " + foundation.NewID()
@@ -498,8 +581,9 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
 	store := x.f.runtime.Payroll.(*payrollpg.Store)
 	var reconciled string
+	post := x.b.call("GET", "/api/v1/assignments/"+x.id+"?businessAt="+from, nil, "", 200)
 	withdrawn := w.SourceRevision{Status: w.SourceWithdrawn, Assignment: x.id, Month: month, Kind: "absence",
-		AssignmentSource: first["assignmentSource"].(string), Person: x.sample.person}
+		AssignmentSource: post["sourceVersion"].(string), Person: x.sample.person}
 	store.Times = worktimeHeadFixture{SourceRevisions: store.Times, withdrawn: &withdrawn, reconciled: &reconciled}
 	old := x.run(period, foundation.NewID())
 	if old["gross"] != "8561.00" {

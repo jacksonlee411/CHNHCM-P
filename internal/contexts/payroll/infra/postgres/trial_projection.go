@@ -181,7 +181,8 @@ func (s *Store) readCalculationInput(ctx context.Context, u *unit, id, revision 
 	if err != nil {
 		return false, err
 	}
-	return input.Value == nil || visible.Value != nil && *visible.Value == *input.Value, nil
+	return visible.Target.Assignment != "" && visible.Directive != "" &&
+		(input.Value == nil || visible.Value != nil && *visible.Value == *input.Value), nil
 }
 
 func permittedTimeRevision(revision, kind string, check func(string, string) (bool, error)) (string, error) {

@@ -176,7 +176,7 @@ WHERE h.instance_id=$1 AND h.entry_key=$2`, s.Instance, in.EntryKey).Scan(&id, &
 	if err = s.lockPayAssignments(ctx, in.Data.Target.Assignment); err != nil {
 		return empty, err
 	}
-	record, err := s.resolveOnceInput(ctx, u, in.Data)
+	record, err := s.resolveOnceInput(ctx, u, in.Data, false)
 	if err != nil {
 		return empty, err
 	}
@@ -219,7 +219,7 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if in.Operation == "withdraw" {
 		record.Withdrawn = true
 	} else {
-		record, err = s.resolveOnceInput(ctx, u, in.Data)
+		record, err = s.resolveOnceInput(ctx, u, in.Data, false)
 		if err != nil {
 			return empty, err
 		}

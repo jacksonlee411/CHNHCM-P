@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -20,9 +21,10 @@ type InputPolicyScope struct {
 // InputPolicy is supplied by the composition root. It decides on facts
 // resolved by M10 in the same transaction, including dated original scopes.
 type InputPolicy struct {
-	Entry     func(context.Context, a.Guard, string, string, string) (a.Decision, error)
-	Candidate func(context.Context, a.Guard, string, string, InputPolicyFact) (a.Decision, error)
-	Decide    func(context.Context, a.Guard, string, string, string, InputPolicyFact, *InputPolicyFact, []string) (a.Decision, error)
+	Entry         func(context.Context, a.Guard, string, string, string) (a.Decision, error)
+	Candidate     func(context.Context, a.Guard, string, string, InputPolicyFact) (a.Decision, error)
+	PreviewSubmit func(context.Context, a.Guard, string, string, InputPolicyFact, []string) (a.Decision, error)
+	Decide        func(context.Context, a.Guard, string, string, string, InputPolicyFact, *InputPolicyFact, []string) (a.Decision, error)
 }
 
 type InputPolicyFact struct {
@@ -220,6 +222,10 @@ ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment,
 			if e != nil {
 				return e
 			}
+			item.Actions, e = s.onceInputActions(ctx, u, record, item)
+			if e != nil {
+				return e
+			}
 			visible = append(visible, item)
 		}
 		out.Total = len(visible)
@@ -227,6 +233,32 @@ ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment,
 		return nil
 	})
 	return
+}
+
+func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputRecord, visible p.OnceInput) ([]string, error) {
+	if record.Withdrawn || visible.Target.Assignment == "" || visible.Directive == "" || s.InputPolicy.Decide == nil {
+		return nil, nil
+	}
+	fact := inputPolicyFact(record)
+	var actions []string
+	for _, field := range []string{"inputTarget", "inputOperation", "inputAmount", "inputRate", "quantity", "inputUnit"} {
+		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, []string{field})
+		if err != nil {
+			return nil, err
+		}
+		if decision.Allowed {
+			actions = append(actions, "correct")
+			break
+		}
+	}
+	withdraw, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "withdraw", fact, &fact, nil)
+	if err != nil {
+		return nil, err
+	}
+	if withdraw.Allowed {
+		actions = append(actions, "withdraw")
+	}
+	return actions, nil
 }
 
 type datedInputAssignment struct {
@@ -316,8 +348,16 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 			if e != nil {
 				return e
 			}
+			if len(options) == 0 {
+				continue
+			}
+			name, e := s.inputAssignmentName(ctx, u, assignment, query.BusinessAt)
+			if e != nil {
+				return e
+			}
 			for _, item := range options {
-				if search == "" || strings.Contains(strings.ToLower(item.AssignmentName+" "+item.ElementName+" "+item.CalendarName), search) {
+				item.AssignmentName = name
+				if search == "" || strings.Contains(strings.ToLower(item.AssignmentName+" "+item.Assignment+" "+item.ElementName+" "+item.CalendarName), search) {
 					items = append(items, item)
 				}
 			}
@@ -355,7 +395,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			if directive == "ADD" || directive == "OVERRIDE" {
 				data.Value = &p.OnceInputValue{Amount: "0"}
 			}
-			record, err := s.resolveOnceInput(ctx, u, data)
+			record, err := s.resolveOnceInput(ctx, u, data, true)
 			if inputTargetUnavailable(err) {
 				continue
 			}
@@ -370,21 +410,83 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 				continue
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
-				ElementName: element.Name, CalendarName: part.basis.Group.Name, AssignmentName: assignment, Directives: []string{directive}}
-			if data.Value != nil {
-				option.ValueForms = append(option.ValueForms, "AMOUNT")
-				if element.Unit != "" {
-					option.ValueForms = append(option.ValueForms, "RATE_QUANTITY")
-					option.Units = []string{element.Unit}
-				}
-			}
-			if record.OverrideTarget != "" {
-				option.OverrideTargets = []string{record.OverrideTarget}
+				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
+			if err := s.previewOnceInputSubmit(ctx, u, record, element.Unit, &option); err != nil {
+				return nil, err
 			}
 			out = append(out, option)
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) inputAssignmentName(ctx context.Context, u *unit, assignment, day string) (string, error) {
+	fallback := "任职 " + assignment
+	if s.People == nil {
+		return fallback, nil
+	}
+	post, err := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, assignment, day, u.today, false)
+	if hidden(err) {
+		return fallback, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	people, _, err := s.People(ctx, u.cred, []string{post.Person}, "")
+	if hidden(err) || err == nil && len(people) == 0 {
+		return fallback, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	role := "主岗"
+	if post.RecordNumber != 0 {
+		role = "兼岗 " + strconv.Itoa(post.RecordNumber)
+	}
+	name := strings.TrimSpace(people[0].Name + " " + people[0].Number)
+	return name + " · " + role, nil
+}
+
+func (s *Store) previewOnceInputSubmit(ctx context.Context, u *unit, record onceInputRecord, unitName string, option *p.OnceInputTargetOption) error {
+	if s.InputPolicy.PreviewSubmit == nil {
+		return nil
+	}
+	can := func(value *p.OnceInputValue) (bool, error) {
+		record.Value = value
+		if _, err := onceInputValue(record.OnceInputData, unitName); err != nil {
+			return false, err
+		}
+		decision, err := s.InputPolicy.PreviewSubmit(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(record), changedOnceInputFields(nil, record))
+		return decision.Allowed, err
+	}
+	if record.Value == nil {
+		allowed, err := can(nil)
+		if allowed {
+			option.Directives = []string{record.Directive}
+		}
+		return err
+	}
+	amount, err := can(record.Value)
+	if err != nil {
+		return err
+	}
+	if amount {
+		option.ValueForms = append(option.ValueForms, "AMOUNT")
+	}
+	if unitName != "" {
+		measured, err := can(&p.OnceInputValue{Rate: "0", Units: "0", Unit: unitName})
+		if err != nil {
+			return err
+		}
+		if measured {
+			option.ValueForms = append(option.ValueForms, "RATE_QUANTITY")
+			option.Units = []string{unitName}
+		}
+	}
+	if len(option.ValueForms) > 0 {
+		option.Directives = []string{record.Directive}
+	}
+	return nil
 }
 
 func inputTargetUnavailable(err error) bool {

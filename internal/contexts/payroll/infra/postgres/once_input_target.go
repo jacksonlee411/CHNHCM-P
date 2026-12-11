@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math/big"
 	"slices"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) resolveOnceInput(ctx context.Context, u *unit, in p.OnceInputData) (record onceInputRecord, err error) {
+func (s *Store) resolveOnceInput(ctx context.Context, u *unit, in p.OnceInputData, listing bool) (record onceInputRecord, err error) {
 	record.OnceInputData = in
 	t := in.Target
 	if !f.ValidID(t.Assignment) || !f.ValidID(t.Calendar) || !f.ValidID(t.Period) || !f.ValidID(t.Element) || !f.ValidDate(t.BusinessAt) {
@@ -58,12 +59,8 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 	if !found || item < 0 {
 		return record, field("elementId", "所选工资项目不在当日的实际处理列表中")
 	}
-	value := d.InputValue{}
-	if in.Value != nil {
-		value = d.InputValue(*in.Value)
-	}
 	directive := d.InputDirective(in.Directive)
-	if _, err = directive.Value(value, program.Elements[item].Unit); err != nil {
+	if _, err = onceInputValue(in, program.Elements[item].Unit); err != nil {
 		return record, err
 	}
 	if directive != d.StopInput && in.StopUntil != "" || directive != d.OverrideInput && in.OverrideTarget != "" {
@@ -108,13 +105,16 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			}
 		}
 		chosen := in.OverrideTarget
-		if chosen == "" && len(targets) == 1 {
+		if chosen == "" && (len(targets) == 1 || listing && len(targets) > 0) {
 			chosen = targets[0]
 		}
 		if !slices.Contains(targets, chosen) {
 			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
 		}
 		record.OverrideTarget = chosen
+		if listing {
+			record.overrideOptions = targets
+		}
 		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
 	}
 	for _, segment := range active {
@@ -138,6 +138,14 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		return record, field("calendarId", "一次计薪输入必须对应实际计薪归属")
 	}
 	return record, nil
+}
+
+func onceInputValue(input p.OnceInputData, unit string) (*big.Rat, error) {
+	value := d.InputValue{}
+	if input.Value != nil {
+		value = d.InputValue(*input.Value)
+	}
+	return d.InputDirective(input.Directive).Value(value, unit)
 }
 
 func activePeriodAt(periods []f.Period, day string) (f.Period, bool) {

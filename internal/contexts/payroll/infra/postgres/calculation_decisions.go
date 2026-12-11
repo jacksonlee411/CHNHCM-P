@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -17,18 +18,18 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 		switch {
 		case slices.Contains(member.basis.Calendar.ExcludedElements, element.ID):
 			reason = "CALENDAR_EXCLUDED"
-		case element.Code != "BASIC" && !member.allows(element.ID):
+		case element.Code != "BASIC" && !member.allows(cmp.Or(element.SourceComponent, element.ID)):
 			reason = "INELIGIBLE"
 		case !applies:
 			reason = "GENERATION_EXCLUDED"
 		}
 		if reason != "" {
-			c.appendDecision(window.program, element, member, member.span, reason, d.InputOccurrence{})
+			c.appendDecision(element, member, member.span, reason, d.InputOccurrence{})
 		}
 		for _, stop := range actions.Stops {
 			if member.span.Overlaps(stop.Window) {
 				part := f.Period{From: max(member.span.From, stop.Window.From), Until: min(member.span.Until, stop.Window.Until)}
-				c.appendDecision(window.program, element, member, part, "STOPPED", stop)
+				c.appendDecision(element, member, part, "STOPPED", stop)
 			}
 		}
 		for _, input := range actions.Applied {
@@ -36,18 +37,18 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 			case d.OverrideInput:
 				if member.span.Overlaps(input.Window) {
 					part := f.Period{From: max(member.span.From, input.Window.From), Until: min(member.span.Until, input.Window.Until)}
-					c.appendDecision(window.program, element, member, part, "OVERRIDDEN", input)
+					c.appendDecision(element, member, part, "OVERRIDDEN", input)
 				}
 			case d.ZeroInput:
 				if member.span.Includes(input.BusinessAt) {
-					c.appendDecision(window.program, element, member, dayPeriod(input.BusinessAt), "ZERO", input)
+					c.appendDecision(element, member, dayPeriod(input.BusinessAt), "ZERO", input)
 				}
 			}
 		}
 	}
 }
 
-func (c *configuredTrial) appendDecision(program p.CalculationProgram, element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence) {
+func (c *configuredTrial) appendDecision(element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence) {
 	group, cal := member.basis.Group, member.basis.Calendar
 	c.trial.CalculationDecisions = append(c.trial.CalculationDecisions, p.CalculationDecision{
 		Period: period, Outcome: outcome, ProgramRevision: member.calculationRevision, Element: element.ID,

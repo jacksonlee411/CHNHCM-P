@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -228,10 +230,44 @@ WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(
 	if err = s.allowCalculationProgram(ctx, u, "maintain", out, original, fields); err != nil {
 		return out, err
 	}
+	if err = s.validateCalculationSources(ctx, u, out.CalculationProgramData); err != nil {
+		return out, err
+	}
 	if original != nil {
 		err = s.checkRetainedRuleReferences(ctx, u, *original, out)
 	}
 	return out, err
+}
+
+func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.CalculationProgramData) error {
+	daily := make(map[string]bool)
+	for _, item := range data.Elements {
+		if item.SourceComponent == "" {
+			continue
+		}
+		components, err := s.Feed.PayComponents(ctx, u.enterprise, item.SourceComponent)
+		if err != nil {
+			return err
+		}
+		index := slices.IndexFunc(components, func(component c.PayComponent) bool {
+			return component.ID == item.SourceComponent && (component.Purpose == c.BasePayPurpose || component.Purpose == "RECURRING_ALLOWANCE")
+		})
+		if index < 0 {
+			return field("sourceComponentId", "请选择实际已登记的工资或个人待遇组成项")
+		}
+		daily[item.ID] = components[index].Frequency == "DAY"
+	}
+	for _, item := range data.Elements {
+		full := item.Minimum != "" || item.Maximum != "" || slices.ContainsFunc(data.Rounding, func(rule p.CalculationRounding) bool {
+			return rule.ID == item.Rounding && rule.Stage == string(d.RoundFullValue)
+		})
+		if full && slices.ContainsFunc(item.Bases, func(ref p.CalculationReference) bool {
+			return ref.Scope == string(d.CoveredBasis) && daily[ref.Element]
+		}) {
+			return field("bases", "完整期取值不能用实际日额待遇作为日历同分母的基准")
+		}
+	}
+	return nil
 }
 
 func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior, next p.CalculationProgram) error {

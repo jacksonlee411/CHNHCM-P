@@ -301,7 +301,7 @@ func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.Calculati
 			continue
 		}
 		var cuts []string
-		if item.Code != "BASIC" && !part.allows(item.ID) {
+		if item.Code != "BASIC" && !part.allows(cmp.Or(item.SourceComponent, item.ID)) {
 			rows, err := c.unit.tx.Query(c.ctx, `SELECT DISTINCT lower(effective)::text FROM payroll.calculation_payer_option
 WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date AND lower(effective)<$4::date`,
 				c.store.Instance, part.basis.Group.Employer, span.From, span.Until)
@@ -476,22 +476,31 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
 		var whole, part big.Rat
-		var full *big.Rat
-		var once bool
+		fullByInstance := make(map[string]*big.Rat)
+		var once, inconsistent bool
 		for _, entry := range entries {
 			whole.Add(&whole, entry.amount)
-			if entry.line.Calculation.InputRevision != "" {
+			if item.Proration != "CALENDAR" {
+				continue
+			}
+			trace := entry.line.Calculation
+			if trace.InputRevision != "" {
 				once = true
-			} else if full == nil {
-				full = entry.fullAmount
-			} else if entry.fullAmount == nil || full.Cmp(entry.fullAmount) != 0 {
-				known = false
+			} else if entry.fullAmount == nil {
+				inconsistent = true
+			} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(entry.fullAmount) != 0 {
+				inconsistent = true
+			} else {
+				fullByInstance[trace.Instance] = entry.fullAmount
 			}
 		}
 		if item.Proration == "CALENDAR" {
-			if !once && full != nil {
-				whole.Set(full)
-			} else if once && basis.Coverage.Cmp(big.NewRat(1, 1)) != 0 {
+			if !once && !inconsistent {
+				whole.SetInt64(0)
+				for _, full := range fullByInstance {
+					whole.Add(&whole, full)
+				}
+			} else if inconsistent || basis.Coverage.Cmp(big.NewRat(1, 1)) != 0 {
 				known = false
 			}
 		}
@@ -559,11 +568,7 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	if !valid {
 		return configuredEarning{}, conflict("一次计薪输入的实际发薪归属已变化")
 	}
-	value := d.InputValue{}
-	if input.Value != nil {
-		value = d.InputValue(*input.Value)
-	}
-	amount, err := d.InputDirective(input.Directive).Value(value, item.Unit)
+	amount, err := onceInputValue(input.OnceInputData, item.Unit)
 	if err != nil {
 		return configuredEarning{}, err
 	}

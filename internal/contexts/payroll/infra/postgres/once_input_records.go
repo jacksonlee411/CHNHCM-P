@@ -19,8 +19,9 @@ type onceInputAttribution struct {
 
 type onceInputRecord struct {
 	p.OnceInput
-	window f.Period
-	scope  []onceInputAttribution
+	window          f.Period
+	scope           []onceInputAttribution
+	overrideOptions []string
 }
 
 const onceInputColumns = `input_id::text,revision::text,coalesce(predecessor::text,''),withdrawn,assignment_id::text,
