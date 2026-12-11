@@ -13,19 +13,23 @@ import (
 // later plan. Recheck only complete originals, using the same dated mappings
 // that payroll uses to calculate them. This read never updates the original.
 func (s *Store) recheckMappingMarker(ctx context.Context, u *unit, t *p.Trial) (bool, error) {
-	if t.Eligibility == nil || len(t.Attributions) == 0 || slices.ContainsFunc(t.Attributions, func(a p.AttributionSegment) bool { return a.BonusGrant != "" }) {
+	if len(t.Attributions) == 0 || slices.ContainsFunc(t.Attributions, func(a p.AttributionSegment) bool { return a.BonusGrant != "" }) {
 		return false, nil
 	}
 	var possible bool
 	err := u.tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT FROM payroll.trial t JOIN payroll.setup_receipt r ON r.instance_id=t.instance_id
 		  AND r.operation='mapping' AND r.recorded_at>=t.recorded_at WHERE t.instance_id=$1 AND t.id=$2
+		  AND ($4 OR EXISTS (SELECT FROM payroll.mapping m JOIN payroll.trial_earning_line l
+		    ON l.instance_id=m.instance_id AND l.component_id=m.component_id
+		    WHERE m.instance_id=r.instance_id AND m.revision=r.revision AND l.trial_id=t.id
+		      AND m.purpose<>CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END))
 	) AND NOT EXISTS (
 		SELECT FROM payroll.trial_attribution_segment a WHERE a.instance_id=$1 AND a.trial_id=$2
 		  AND NOT EXISTS (SELECT FROM payroll.membership_period m WHERE m.instance_id=a.instance_id
 		    AND m.assignment_id=$3 AND m.purpose='REGULAR' AND m.revision=a.membership_revision
 		    AND m.period @> daterange(a."from",a.until,'[)'))
-	)`, s.Instance, t.ID, t.Assignment).Scan(&possible)
+	)`, s.Instance, t.ID, t.Assignment, t.Eligibility != nil).Scan(&possible)
 	if err != nil || !possible {
 		return false, err
 	}

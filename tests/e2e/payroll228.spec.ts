@@ -3,7 +3,7 @@ import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { openPay, postAwardFixture, preparePay, grantPay, entry } from './compensation214-support';
-import { deskRow, readySingleCalendar, seedAward } from './payroll225-support';
+import { deskRow, payrollMenu, readySingleCalendar, seedAward } from './payroll225-support';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
 type Employee = { name: string; assignment: string };
@@ -108,7 +108,7 @@ for (const zoomed of [false, true]) {
           precision: 2,
           entitlement: 'ASSIGNMENT',
         }));
-        await postAwardFixture(page, 'compensation/plans', {
+        const plan = await postAwardFixture(page, 'compensation/plans', {
           action: 'CREATE',
           code: 'E' + suffix,
           effectiveDate: entry,
@@ -234,6 +234,25 @@ for (const zoomed of [false, true]) {
           await page.getByText('查看试算采用的项目资格', { exact: true }).press('Enter');
           await expect(page.getByText(proof.adoptionId, { exact: true }).first()).toBeVisible();
         }
+        await postAwardFixture(page, 'compensation/plans/' + plan.objectId, {
+          action: 'ADD', recordId: plan.recordId, expectedVersion: plan.sourceVersion, expectedRevision: plan.revision,
+          effectiveDate: '2027-06-01', changes: { components: [{ ...items[0], nature: 'BASIC', entitlement: '' }, items[1]] },
+        });
+        await payrollMenu(page, '工资项目对应');
+        const choice = ('E' + suffix).toUpperCase() + ' · E0 · ' + items[0].name + ' · ';
+        await selectOption(page, '薪酬组成项', choice + '持续津贴');
+        await page.getByText('变更日志', { exact: true }).press('Enter');
+        const originalMapping = originalA.trial.eligibility.find((row: { componentId: string }) => row.componentId === items[0].id).mappingRevision;
+        await expect(page.locator('details p').filter({ hasText: originalMapping })).toBeVisible();
+        await selectOption(page, '薪酬组成项', choice + '基本工资');
+        await expect(page.getByText('尚无适用规则', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: '新增生效记录', exact: true }).press('Enter');
+        await expect(page.locator('#mapping-from')).toHaveValue('1900-01-01');
+        const baseMapping = await saveFromForm(page, '/mappings');
+        await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+        await page.getByText('变更日志', { exact: true }).press('Enter');
+        await expect(page.locator('details p').filter({ hasText: baseMapping.revision })).toBeVisible();
+        await expect(page.locator('details p').filter({ hasText: originalMapping })).toHaveCount(0);
         console.log(
           '228 资格原件',
           JSON.stringify({
