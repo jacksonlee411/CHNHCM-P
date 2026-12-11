@@ -736,11 +736,16 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 	if err != nil {
 		return nil, err
 	}
+	return s.membersWithCalendars(ctx, u, periodID, parts)
+}
+
+func (s *Store) membersWithCalendars(ctx context.Context, u *unit, periodID string, parts []memberWindow) ([]memberWindow, error) {
 	calendars := make(map[string]p.MemberCalendar)
 	for i := range parts {
 		group := parts[i].basis.Group.ID
 		cal, ok := calendars[group]
 		if !ok {
+			var err error
 			cal, err = scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, group, periodID))
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && cal.Deleted {
 				return nil, conflict(parts[i].span.From + " 起缺少所选薪资组的已发布日历")

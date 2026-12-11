@@ -943,7 +943,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               'calculation_rounding','calculation_rule','calculation_basis_reference','calculation_band','calculation_month',
               'calculation_calendar_exclusion','calculation_payer_option','calculation_payer_receipt','once_input','once_input_revision','once_input_attribution',
               'once_input_receipt','once_input_batch','once_input_batch_item','once_input_batch_outcome','trial_calculation',
-              'trial_calculation_value','trial_configuration','trial_calculation_decision',
+              'trial_calculation_value','trial_calculation_basis_line','trial_configuration','trial_calculation_decision',
               'benefit_deduction_receipt','benefit_deduction_adoption','trial_benefit_deduction']) rel
               WHERE (129=ANY(versions))<>(to_regclass('payroll.'||rel) IS NOT NULL)
                  OR (129=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.'||rel)

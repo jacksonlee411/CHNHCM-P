@@ -89,6 +89,7 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 		}
 		return allowed, err
 	}
+	sourceVisible := make([]bool, len(trial.Lines))
 	for i := range trial.Lines {
 		line := &trial.Lines[i]
 		allowed, err := s.canReadCalculationLine(ctx, u, *line)
@@ -107,6 +108,18 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 				return err
 			}
 		}
+		if line.Calculation != nil {
+			trace := *line.Calculation
+			for _, position := range trace.BasisOriginalLines {
+				if position < 1 || position > i || !sourceVisible[position-1] {
+					allowed = false
+					break
+				}
+			}
+			trace.BasisOriginalLines = nil
+			line.Calculation = &trace
+		}
+		sourceVisible[i] = allowed
 		if !allowed {
 			line.HideSource()
 			trial.Calendar.Denominator = 0

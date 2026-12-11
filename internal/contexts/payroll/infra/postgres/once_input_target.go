@@ -40,7 +40,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 	if !ok {
 		return record, field("businessAt", "所选业务日没有有效任职")
 	}
-	parts, err := s.memberWindows(ctx, u, t.Assignment, t.Period, working)
+	parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, calendar.Group, dayPeriod(t.BusinessAt))
 	if err != nil {
 		return record, err
 	}
@@ -78,6 +78,10 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.window = f.Period{From: t.BusinessAt, Until: min(in.StopUntil, period.Until)}
 		}
 	case d.OverrideInput:
+		parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, calendar.Group, working)
+		if err != nil {
+			return record, err
+		}
 		windows, err := s.trialProgramWindows(ctx, u, parts)
 		if err != nil {
 			return record, err
@@ -138,6 +142,15 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		return record, field("calendarId", "一次计薪输入必须对应实际计薪归属")
 	}
 	return record, nil
+}
+
+func (s *Store) inputCalendarMembers(ctx context.Context, u *unit, assignment, period, group string, span f.Period) ([]memberWindow, error) {
+	parts, err := s.allocationWindows(ctx, u, assignment, span)
+	if err != nil {
+		return nil, err
+	}
+	parts = slices.DeleteFunc(parts, func(part memberWindow) bool { return part.basis.Group.ID != group })
+	return s.membersWithCalendars(ctx, u, period, parts)
 }
 
 func onceInputValue(input p.OnceInputData, unit string) (*big.Rat, error) {

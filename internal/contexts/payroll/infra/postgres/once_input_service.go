@@ -242,6 +242,9 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	fact := inputPolicyFact(record)
 	var actions []string
 	fieldSets := [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
+	if record.Directive == "ZERO" || record.Directive == "STOP" && record.window == dayPeriod(record.Target.BusinessAt) {
+		fieldSets = append(fieldSets, []string{"inputOperation"})
+	}
 	if record.Value != nil {
 		if record.Value.Amount != "" {
 			fieldSets = append(fieldSets, []string{"inputAmount"})
@@ -387,7 +390,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 	}
 	period, day, directive := query.Period, query.BusinessAt, query.Directive
 	neutralStop := directive == "STOP" && query.StopUntil == nil
-	parts, err := s.memberWindows(ctx, u, assignment, period, dayPeriod(day))
+	parts, err := s.allocationWindows(ctx, u, assignment, dayPeriod(day))
 	if inputTargetUnavailable(err) {
 		return nil, nil
 	}
@@ -396,6 +399,14 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 	}
 	var out []p.OnceInputTargetOption
 	for _, part := range parts {
+		withCalendar, err := s.membersWithCalendars(ctx, u, period, []memberWindow{part})
+		if inputTargetUnavailable(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		part = withCalendar[0]
 		program, found, err := s.calculationProgramAt(ctx, u, part.basis.Group.Definition, day)
 		if err != nil {
 			return nil, err

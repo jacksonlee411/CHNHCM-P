@@ -6,6 +6,7 @@ import (
 
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
@@ -14,7 +15,7 @@ type configuredOriginalRule struct {
 	item p.CalculationElement
 }
 
-func (s *Store) authorizeCurrentCalculation(ctx context.Context, definition, day, revision, input, inputRevision string) error {
+func (s *Store) authorizeCurrentCalculation(ctx context.Context, definition string, original f.Period, revision, input, inputRevision string) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -22,10 +23,10 @@ func (s *Store) authorizeCurrentCalculation(ctx context.Context, definition, day
 	var current bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payroll.calculation_program p
 JOIN payroll.calculation_program_period r ON (r.instance_id,r.program_id)=(p.instance_id,p.id)
-WHERE p.instance_id=$1 AND p.definition_id=$2 AND r.revision=$3 AND r.period @> $4::date)
-AND ($5='' OR EXISTS (SELECT 1 FROM payroll.once_input_current i WHERE i.instance_id=$1 AND NOT i.withdrawn
-AND i.revision=nullif($5,'')::uuid AND i.input_id=nullif($6,'')::uuid))`, s.Instance, definition,
-		revision, day, inputRevision, input).Scan(&current)
+WHERE p.instance_id=$1 AND p.definition_id=$2 AND r.revision=$3 AND r.period @> daterange($4::date,$5::date,'[)'))
+AND ($6='' OR EXISTS (SELECT 1 FROM payroll.once_input_current i WHERE i.instance_id=$1 AND NOT i.withdrawn
+AND i.revision=nullif($6,'')::uuid AND i.input_id=nullif($7,'')::uuid))`, s.Instance, definition,
+		revision, original.From, original.Until, inputRevision, input).Scan(&current)
 	if err != nil {
 		return err
 	}

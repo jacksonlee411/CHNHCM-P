@@ -207,6 +207,21 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
+		var adoptedRules map[adoptedSourceScope][]adoptedSourceRule
+		if len(streams) > 0 {
+			adoptedRules, e = s.adoptedSourceRules(ctx, u, id, p.PayPeriod{ID: periodID, Month: month}, members)
+			if e != nil {
+				return e
+			}
+		}
+		paidAllowanceWindows := func(event c.Delivery) []f.Period {
+			var paid []f.Period
+			for _, part := range allowancePeriods(event, id, period) {
+				event.Effective = &part.Quote
+				paid = append(paid, ordinarySourcePeriods(c.PeriodDelivery{Period: part.Period, Delivery: event}, members, adoptedRules)...)
+			}
+			return paid
+		}
 		for _, stream := range streams {
 			head, e := s.Feed.AllowanceHead(ctx, stream)
 			if e != nil {
@@ -220,23 +235,8 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if e != nil {
 				return e
 			}
-			eligible := func(snapshot c.Delivery) bool {
-				for _, part := range allowancePeriods(snapshot, id, period) {
-					if slices.ContainsFunc(members, func(m memberWindow) bool {
-						return m.span.Overlaps(part.Period) && m.allows(part.Quote.Component)
-					}) {
-						return true
-					}
-				}
-				return false
-			}
-			if eligible(event) {
-				var windows []f.Period
-				for _, m := range members {
-					if m.allows(event.Original.Component) {
-						windows = append(windows, m.span)
-					}
-				}
+			windows := paidAllowanceWindows(event)
+			if len(windows) > 0 {
 				overlap, e := s.overlapDuring(ctx, stream, id, windows)
 				if e != nil {
 					return e
@@ -246,7 +246,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					return nil
 				}
 			}
-			if !eligible(event) && adopted == head {
+			if len(windows) == 0 && adopted == head {
 				continue
 			}
 			if adopted != head {
@@ -257,7 +257,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						return e
 					}
 				}
-				if eligible(event) || eligible(prior) {
+				if len(windows) > 0 || len(paidAllowanceWindows(prior)) > 0 {
 					issue = conflict("个人待遇尚有未连续采用的来源或缺少工资项目对应")
 					return nil
 				}
@@ -291,6 +291,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
+			var sourceIssue string
 			if v.index >= 0 {
 				if v.index >= len(v.event.Parts) {
 					return conflict("待遇采用与原下发分段不符")
@@ -302,10 +303,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				}) {
 					continue
 				}
-				if part.Issue != "" {
-					issue = conflict(part.Issue)
-					return nil
-				}
+				sourceIssue = part.Issue
 				benefit = &p.AllowanceBasis{Source: v.event.Source, Name: q.ComponentName, Mode: part.Mode, Entitlement: part.Entitlement, Month: month, PlanRevision: q.PlanRevision, PlanSource: part.PlanSource, ScopeVersion: part.ScopeVersion, AssignmentSource: part.TermSource}
 			}
 			if q == nil {
@@ -330,13 +328,28 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						continue
 					}
 					m := mappingAt(ms, part.From)
-					if issue := mappingIssue(q, m); issue != "" {
-						return invalid(part.From + " · " + issue)
-					}
 					line := p.Line{Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID,
 						Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
 						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency,
-						Amount: q.Amount, Applied: q.Applied, Mapping: *m}
+						Amount: q.Amount, Applied: q.Applied}
+					mappingProblem := mappingIssue(q, m)
+					if benefit != nil && (sourceIssue != "" || mappingProblem != "") {
+						delivery := v.event
+						delivery.Effective = q
+						selected := ordinarySourcePeriods(c.PeriodDelivery{Period: part, Delivery: delivery}, []memberWindow{member}, adoptedRules)
+						if len(selected) == 0 {
+							out.Lines = append(out.Lines, line)
+							continue
+						}
+						if sourceIssue != "" {
+							issue = conflict(sourceIssue)
+							return nil
+						}
+					}
+					if mappingProblem != "" {
+						return invalid(part.From + " · " + mappingProblem)
+					}
+					line.Mapping = *m
 					if q.Frequency == "DAY" {
 						// Obtain the confirmed quantity once the calculation has kept this slice.
 						out.Lines = append(out.Lines, line)
@@ -557,7 +570,7 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 		return nil
 	}
 	for _, decision := range trial.CalculationDecisions {
-		if err := s.authorizeCurrentCalculation(ctx, decision.Definition, decision.From, decision.ProgramRevision, decision.Input, decision.InputRevision); err != nil {
+		if err := s.authorizeCurrentCalculation(ctx, decision.Definition, decision.Period, decision.ProgramRevision, decision.Input, decision.InputRevision); err != nil {
 			return err
 		}
 	}
@@ -591,7 +604,7 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 				return missing()
 			}
 			trace := line.Calculation
-			if e := s.authorizeCurrentCalculation(ctx, line.Member.Group.Definition, line.From, trace.ProgramRevision, inputInstance(trace), trace.InputRevision); e != nil {
+			if e := s.authorizeCurrentCalculation(ctx, line.Member.Group.Definition, line.Period, trace.ProgramRevision, inputInstance(trace), trace.InputRevision); e != nil {
 				return e
 			}
 			if line.Adoption == "" {

@@ -176,16 +176,17 @@ type BonusBasis struct {
 }
 
 type CalculationOriginal struct {
-	ProgramRevision string `json:"programRevision"`
-	Element         string `json:"elementId"`
-	Instance        string `json:"instanceId"`
-	InputRevision   string `json:"inputRevision,omitempty"`
-	FullQuantity    string `json:"fullQuantity,omitempty"`
-	Quantity        string `json:"quantity,omitempty"`
-	FullBasis       string `json:"fullBasis,omitempty"`
-	PartBasis       string `json:"partBasis,omitempty"`
-	Coverage        string `json:"coverage,omitempty"`
-	Unrounded       string `json:"unrounded"`
+	ProgramRevision    string `json:"programRevision"`
+	Element            string `json:"elementId"`
+	Instance           string `json:"instanceId"`
+	InputRevision      string `json:"inputRevision,omitempty"`
+	FullQuantity       string `json:"fullQuantity,omitempty"`
+	Quantity           string `json:"quantity,omitempty"`
+	FullBasis          string `json:"fullBasis,omitempty"`
+	PartBasis          string `json:"partBasis,omitempty"`
+	Coverage           string `json:"coverage,omitempty"`
+	Unrounded          string `json:"unrounded"`
+	BasisOriginalLines []int  `json:"basisOriginalLines,omitempty"`
 }
 
 type BenefitDeduction struct {

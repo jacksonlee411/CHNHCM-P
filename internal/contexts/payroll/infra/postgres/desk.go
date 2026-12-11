@@ -266,16 +266,25 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			if !input.Period.Overlaps(w) {
 				continue
 			}
-			if !rights.CanRead("history") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
-				candidate.masked = true
-				continue
-			}
 			part := f.Period{From: max(input.Period.From, w.From), Until: w.Until}
 			if input.Period.Until != "" {
 				part.Until = min(part.Until, input.Period.Until)
 			}
 			segment := input
 			segment.Period = part
+			if !rights.CanRead("history") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
+				if post.hasProgram {
+					excluded, err := s.onlyExcludedSources(ctx, u, id, calendar, []c.PeriodDelivery{segment}, []f.Period{part}, true)
+					if err != nil {
+						return candidate, false, err
+					}
+					if excluded {
+						continue
+					}
+				}
+				candidate.masked = true
+				continue
+			}
 			candidate.inputs = append(candidate.inputs, segment)
 		}
 	}

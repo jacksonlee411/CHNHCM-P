@@ -231,8 +231,40 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	throughOther["id"], throughOther["code"], throughOther["bases"] = other, "TRANSITIVE-CAP-129", []planBody{{"elementId": percent, "scope": "COVERED"}}
 	delete(nonComparable[1], "maximum")
 	change(fourth, "2027-07-01", append(nonComparable, throughOther), 422)
+	const julyStart = "2027-07-01"
+	calendar = x.memberCalendar(x.group, "2027-07", "", "", "")
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	capID := foundation.NewID()
+	julyElements := func(value string) []planBody {
+		return []planBody{
+			{"id": base, "code": "FIXED-129", "name": "普通规则 100", "method": "FIXED", "proration": "CALENDAR", "amount": "100"},
+			{"id": percent, "code": "PERCENT-ONCE-129", "name": "全部真实基准比例", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10",
+				"bases": []planBody{{"elementId": base, "scope": "FULL_PERIOD"}}},
+			flat,
+			{"id": capID, "code": "PRECISION-CAP-129", "name": "完整期上限 2.40", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "100", "maximum": "2.40",
+				"bases": []planBody{{"elementId": fractional, "scope": "COVERED"}}},
+			{"id": other, "code": "UNRELATED-129", "name": "另一项独立定额", "method": "FIXED", "proration": "CALENDAR", "amount": value},
+		}
+	}
+	july := change(fourth, julyStart, julyElements("2"), 200)
+	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "ADD", "value": planBody{"amount": "30"},
+		"target": planBody{"assignmentId": x.id, "periodId": calendar["periodId"], "calendarId": calendar["id"], "elementId": base, "businessAt": "2027-07-20"}}, foundation.NewID(), 200)
+	whole := x.run(calendar["periodId"].(string), foundation.NewID())
+	if !slices.Equal(lines(whole, "PERCENT-ONCE-129"), []string{"13.00"}) || !slices.Equal(lines(whole, "PRECISION-CAP-129"), []string{"2.40"}) {
+		t.Fatal("完整期应各有 13 元比例金额和 2.40 元上限金额")
+	}
+	change(july, "2027-07-16", julyElements("3"), 200)
+	split := x.run(calendar["periodId"].(string), foundation.NewID())
+	if got := lines(split, "PERCENT-ONCE-129"); !slices.Equal(got, []string{"5.00", "8.00"}) {
+		t.Fatal("切期后比例基准仍计独立附加一次", got)
+	}
+	if got := lines(split, "PRECISION-CAP-129"); !slices.Equal(got, []string{"1.20", "1.20"}) {
+		t.Fatal("用原精度证明共同分母，再把 2.40 上限归入两半", got)
+	}
 	t.Logf("真实基本核定 %v，旧／无关／实际规则更正原号 %v / %v / %v，基本工资更正后 %v，独立两份定薪半期 %v",
 		award["revision"], first["id"], stable["id"], independent["id"], corrected["id"], actualPrices["id"])
+	t.Logf("附加一次与真实原精度上限两版 %v / %v", whole["id"], split["id"])
 }
 
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
@@ -247,6 +279,71 @@ func grantCalculationRole(m *queryManager, subject, action string, read, write [
 		scope.Groups = append(scope.Groups, a.ScopeValue{ID: group["id"].(string)})
 	}
 	return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)["target"].(string)
+}
+
+func TestPayrollDerivedBasisKeepsSourcePermission129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 派生计薪基数的来源权限")
+	const month, day = "2027-06", "2027-06-01"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	x.group = x.payGroup("129-BASIS-SOURCE", "WEEKDAYS", 10)
+	x.membership(x.group, "2026-11-01", "实际月度工资组", "")
+	calendar := x.memberCalendar(x.group, month, "", "", "")
+	period := calendar["periodId"].(string)
+	m := x.newPeriodClerk()
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, x.group)
+	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation"}, x.group)
+	measured, derived := foundation.NewID(), foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": x.group["definitionId"], "from": day, "elements": []planBody{
+		{"id": measured, "code": "ATTENDED-129", "name": "已确认日额", "method": "PER_UNIT", "proration": "NONE", "unit": "DAY", "quantityKind": "attendance", "rate": "25.50"},
+		{"id": derived, "code": "CAPPED-129", "name": "有上限的后序工资", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "1",
+			"bases": []planBody{{"elementId": measured, "scope": "FULL_PERIOD"}}},
+	}}, foundation.NewID(), 200)
+	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": "2027-06-16",
+		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": measured, "businessAt": day}}, foundation.NewID(), 200)
+	path := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
+	days := calendar["days"].([]any)
+	if len(days) != 22 {
+		t.Fatal("独立合成日历应有 22 个工作日", len(days))
+	}
+	first := x.b.call("POST", path, planBody{"days": 22, "dates": days}, foundation.NewID(), 200)
+	before := x.run(period, foundation.NewID())
+	fewer := append(slices.Clone(days[:7]), days[11:]...)
+	x.b.call("POST", path, planBody{"days": 18, "dates": fewer, "expectedRevision": first["revision"]}, foundation.NewID(), 200)
+	after := x.run(period, foundation.NewID())
+	for i, trial := range []planBody{before, after} {
+		want := []string{"561", "459"}[i]
+		verify := func(visible planBody, readSource bool) {
+			t.Helper()
+			if visible["gross"] != "8281.00" {
+				t.Fatal("整月确认量变化，实际工资相同", visible["gross"])
+			}
+			for _, raw := range visible["lines"].([]any) {
+				line := raw.(planBody)
+				if line["resultItem"] != "CAPPED-129" || line["displayAmount"] != "0.50" {
+					continue
+				}
+				if readSource && line["calculation"].(planBody)["fullBasis"] != want || !readSource && line["calculation"] != nil {
+					t.Fatal("后序公式须按所用出勤原件读权裁剪", line)
+				}
+				return
+			}
+			t.Fatal("应继续提供获权后序工资原行")
+		}
+		original := payrollAPI + "/trials/" + trial["id"].(string)
+		verify(x.b.call("GET", original+"/replay", nil, "", 200), true)
+		verify(m.clerk.call("GET", original, nil, "", 200), false)
+		verify(m.clerk.call("GET", original+"/replay", nil, "", 200), false)
+	}
+	if count := x.f.scalar("SELECT count(*) FROM payroll.trial_calculation_basis_line"); count < 2 {
+		t.Fatal("应保存两份后序工资的不可变基数原行关系", count)
+	}
+	t.Logf("派生基数按工资原号 %v / %v 检验，来源 561 与459 的工资同为 8281.00", before["id"], after["id"])
 }
 
 func TestPayrollPayerDefaultDayScope129(t *testing.T) {
@@ -382,7 +479,7 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 	if trial := x.run(period, foundation.NewID()); trial["gross"] != "8000.00" || trial["attendanceRevision"] != nil {
 		t.Fatal("被排除的日额不取当前无出勤的槽量", trial["gross"], trial["attendanceRevision"])
 	}
-	updateCalendar(calExcluded["revision"], []string{})
+	calActive := updateCalendar(calExcluded["revision"], []string{})
 	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "OVERRIDE", "value": planBody{"amount": "300"},
 		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2027-06-20"}}, foundation.NewID(), 200)
 	assertDesk(true)
@@ -393,6 +490,16 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 		return raw.(planBody)["frequency"] == "DAY"
 	}) {
 		t.Fatal("无工资期的来源不能披露可反推使用天数的单价")
+	}
+	updateCalendar(calActive["revision"], []string{element})
+	mappingPath := payrollAPI + "/mappings"
+	component := allowance["componentId"].(string)
+	mapping := x.b.call("GET", mappingPath+"?componentId="+component+"&purpose=RECURRING_ALLOWANCE", nil, "", 200)["records"].([]any)[0].(planBody)
+	x.b.call("POST", mappingPath, planBody{"componentId": component, "purpose": "RECURRING_ALLOWANCE", "item": "MEAL", "from": mapping["from"],
+		"frequency": "DAY", "factor": 1, "expectedRevision": mapping["revision"], "delete": true}, foundation.NewID(), 200)
+	assertDesk(true)
+	if trial := x.run(period, foundation.NewID()); trial["gross"] != "8000.00" {
+		t.Fatal("已经整期排除的日额映射缺失不应阻塞基本工资", trial["gross"])
 	}
 }
 
@@ -535,6 +642,16 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 			t.Fatal("同一获权金额行应可更正", row)
 		}
 	}
+	withoutOther := x.memberCalendar(groupA, "2027-06", "", "", "")
+	dayQuery := planBody{"periodId": withoutOther["periodId"], "businessAt": "2027-06-20", "directive": "STOP"}
+	choices := x.b.call("POST", targetPath, dayQuery, "", 200)
+	if choices["total"] == float64(0) || slices.ContainsFunc(choices["items"].([]any), func(raw any) bool {
+		return raw.(planBody)["calendarId"] != withoutOther["id"]
+	}) {
+		t.Fatal("其他组尚未发布本月日历时，仍可选已发布的实际 A 日历", choices)
+	}
+	x.b.call("POST", inputPath, planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": "2027-06-21",
+		"target": planBody{"assignmentId": x.id, "periodId": withoutOther["periodId"], "calendarId": withoutOther["id"], "elementId": base, "businessAt": "2027-06-20"}}, foundation.NewID(), 200)
 	t.Logf("60/40 原号 %v，期中交换份额 %v，附加 %v，停止原号 %v，以 %v 保留两版",
 		trial["id"], swapped["id"], add["revision"], stopped["id"], stop["revision"])
 }
@@ -671,7 +788,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": sideGroup["id"], "month": month, "payDate": "",
 		"expectedVersion": sideCalendar["revision"], "excludedElements": []string{adopted}}, foundation.NewID(), 200)
 	x.run(period, foundation.NewID())
-	if row := readMain(); row["combinedGross"] != "8000.00" || !slices.Equal(row["runMembers"].([]any), []any{x.id}) {
+	if row := readMain(); row["combinedGross"] != "8000.00" || row["runMembers"] != nil || row["canRun"] != true {
 		t.Fatal("已分配但被日历排除的月津贴不应让兼岗继续进入当期或阻断 8,000 合计", row)
 	}
 	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)

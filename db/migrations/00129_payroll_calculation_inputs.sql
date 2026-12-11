@@ -305,6 +305,17 @@ CREATE TABLE payroll.trial_calculation_value (
     FOREIGN KEY (instance_id, trial_id, position) REFERENCES payroll.trial_calculation
 );
 
+CREATE TABLE payroll.trial_calculation_basis_line (
+    instance_id uuid NOT NULL,
+    trial_id uuid NOT NULL,
+    position integer NOT NULL,
+    basis_position integer NOT NULL CHECK (basis_position > 0 AND basis_position < position),
+    PRIMARY KEY (instance_id, trial_id, position, basis_position),
+    FOREIGN KEY (instance_id, trial_id, position) REFERENCES payroll.trial_calculation,
+    FOREIGN KEY (instance_id, trial_id, basis_position) REFERENCES payroll.trial_calculation
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE TABLE payroll.trial_configuration (
     instance_id uuid NOT NULL,
     trial_id uuid NOT NULL,
@@ -427,6 +438,9 @@ BEGIN
     SELECT inst, trial, slot, role, split_part(raw, '/', 1)::numeric, nullif(split_part(raw, '/', 2), '')::numeric
     FROM jsonb_each_text(original) item(role, raw)
     WHERE role IN ('fullQuantity', 'quantity', 'fullBasis', 'partBasis', 'coverage', 'unrounded');
+    INSERT INTO payroll.trial_calculation_basis_line (instance_id, trial_id, position, basis_position)
+    SELECT inst, trial, slot, source.line::integer
+    FROM jsonb_array_elements_text(coalesce(original->'basisOriginalLines','[]'::jsonb)) source(line);
 END $$;
 -- +goose StatementEnd
 
@@ -436,7 +450,9 @@ LANGUAGE sql STABLE AS $$
 SELECT payroll.trial_base_earning_line_value(inst,trial,slot) || coalesce((
     SELECT jsonb_build_object('resultItemName', t.result_name, 'calculation',
         jsonb_strip_nulls(jsonb_build_object('programRevision', t.program_revision, 'elementId', t.element_id,
-            'instanceId', t.business_instance, 'inputRevision', t.input_revision)) || coalesce((
+            'instanceId', t.business_instance, 'inputRevision', t.input_revision,
+            'basisOriginalLines', (SELECT jsonb_agg(b.basis_position ORDER BY b.basis_position)
+                FROM payroll.trial_calculation_basis_line b WHERE (b.instance_id,b.trial_id,b.position)=(t.instance_id,t.trial_id,t.position)))) || coalesce((
         SELECT jsonb_object_agg(v.role, v.numerator::text || coalesce('/' || v.denominator::text,''))
         FROM payroll.trial_calculation_value v WHERE (v.instance_id,v.trial_id,v.position)=(t.instance_id,t.trial_id,t.position)
     ),'{}'::jsonb)) FROM payroll.trial_calculation t WHERE (t.instance_id,t.trial_id,t.position)=(inst,trial,slot)
@@ -484,7 +500,7 @@ BEGIN
         'calculation_basis_reference', 'calculation_band', 'calculation_month', 'calculation_calendar_exclusion',
         'calculation_payer_option', 'calculation_payer_receipt', 'once_input', 'once_input_revision', 'once_input_attribution', 'once_input_receipt',
         'once_input_batch', 'once_input_batch_item', 'once_input_batch_outcome',
-        'trial_calculation', 'trial_calculation_value', 'trial_configuration', 'trial_calculation_decision',
+        'trial_calculation', 'trial_calculation_value', 'trial_calculation_basis_line', 'trial_configuration', 'trial_calculation_decision',
         'benefit_deduction_receipt', 'benefit_deduction_adoption', 'trial_benefit_deduction'
     ] LOOP
         EXECUTE format('CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.%I FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()', table_name);
