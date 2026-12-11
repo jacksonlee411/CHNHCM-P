@@ -73,3 +73,4 @@
 | [507 人员详情职务信息与人事事务办理记录页面设计](../../../specs/m04/507-job-information-tab.md) | [人员主兼岗入口与页签](../../../specs/m04/507-job-information-tab.md#job-tab-layout) | — |
 | [512 工作关系合同业务规格](../../../specs/m04/512-employment-contracts.md) | [从本人和工作关系定位首份或既有合同 → 512](../../../specs/m04/512-employment-contracts.md#hr-service-contract) · [合同续订](../../../specs/m04/512-employment-contracts.md#m04-scn-004) | — |
 | [514 业务对象目录与跨对象标准化长期跟踪台账](../../514-cross-object-standardization.md) | — | — |
+| [519 薪资组读取、试算与撤权技术合同](../../../specs/x03/519-payroll-group-access-contract.md) | — | — |
