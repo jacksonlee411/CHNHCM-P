@@ -173,13 +173,23 @@ for entry in filter(None, entries):
 # 退役图册仍可从归档、验证报告及来源登记查回。现行入口和运行输入须独立。
 retired_atlas = re.compile(
     r'CHNHCM-224\b|224-(?:compensation-(?:payroll|management)|payroll\b)|'
-    r'EXTERNAL-E224-PAYROLL-PAGES|薪酬与工资全流程(?:页面)?原型图册|'
-    r'224\s*(?:号)?(?:图册|原型)|(?:图册|原型)\s*224', re.IGNORECASE)
+    r'EXTERNAL-E224-PAYROLL-PAGES|薪酬与工资\s*全流程\s*(?:页面)?原型图册|'
+    r'224\s*号?\s*(?:全流程\s*)?(?:页面)?(?:图册|原型)|(?:图册|原型)\s*224|'
+    r'(?:依据|遵循|参照|按|以)\s*224\s*(?:为准|实施|验收|设计|办理)', re.IGNORECASE)
 historical_files = {
     'docs/assets/inventory.json', 'docs/reference/local-revisions.json',
     'docs/governance/registry.json', 'docs/governance/catalog/README.md',
 }
-historical_dirs = ('docs/archive/', 'docs/verification/')
+# 仅豁免原册自身的证据和退役前已引用它的报告，后续验收同样接受检查。
+historical_reports = {
+    '033-access-management-gallery.md', '223-accepted-offer-quote.md',
+    '223-payroll-group-settlement-wages.md', '223-payroll-milestone-review.md',
+    '225-two-calendar-plan-review.md', '320-mainland-payroll-gap-assessment.md',
+    '320-mainland-payroll-review.md', '514-funding-period-catalog.md',
+    'data/223-payroll-milestone-review/check_calendars.py',
+}
+historical_files.update('docs/verification/' + name for name in historical_reports)
+historical_dirs = ('docs/archive/', 'docs/verification/224-', 'docs/verification/data/224-')
 source_paths = subprocess.check_output(
     ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT
 ).decode().split('\0')
@@ -191,10 +201,11 @@ for relative in filter(None, source_paths):
         continue
     require(not retired_atlas.search(relative), f'退役薪酬图册出现在现行目录：{relative}')
     if path.suffix.lower() in {'.md', '.html', '.json', '.csv', '.go', '.ts', '.tsx', '.js', '.mjs', '.py', '.sh', '.yaml', '.yml'}:
-        for line_number, line in enumerate(path.read_text().splitlines(), 1):
-            if retired_atlas.search(line):
-                errors.append(f'现行文件引用退役薪酬图册：{relative}:{line_number}，后续实施请从 321 进入')
-                break
+        source = path.read_text()
+        match = retired_atlas.search(source)
+        if match:
+            line_number = source.count('\n', 0, match.start()) + 1
+            errors.append(f'现行文件引用退役薪酬图册：{relative}:{line_number}，后续实施请从 321 进入')
 
 # Check file targets and explicit glossary anchors; do not claim external URL or all heading-slug validation.
 markdown_count = link_count = 0
