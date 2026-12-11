@@ -160,7 +160,7 @@ func awardActions(rights access.BasePayRights, count int, active bool, originalP
 	if rights.MayWrite("adjust", true, awardWriteFields("adjust", c.ConfirmAward{})...) && count > 0 && active {
 		actions = append(actions, "ADJUST")
 	}
-	if rights.CanRead("history") && rights.Write("correct", originalPlan, false, "note") {
+	if rights.CanRead("history") && rights.Write("correct", originalPlan, false) {
 		actions = append(actions, "CORRECT")
 	}
 	if rights.CanRead("history") && rights.Write("withdraw", originalPlan, false, "note") {

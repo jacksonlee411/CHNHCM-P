@@ -21,7 +21,7 @@ import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
 import { DeskList } from './DeskList';
-import { TrialFacts, trialStatus } from './TrialFacts';
+import { ElementDecisions, TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
 export const payrollTitle = '工资工作台';
@@ -591,6 +591,8 @@ export function Workbench({ session }: { session: Session }) {
                     )}
                   </ObjectDetailSection>
                 )}
+                {!availableResult && person.history && <ElementDecisions rows={person.eligibility}
+                  person={person.personId} assignment={person.assignmentId} title="查看本期项目资格" />}
                 {availableResult && person && (
                   <TrialFacts
                     value={availableResult}

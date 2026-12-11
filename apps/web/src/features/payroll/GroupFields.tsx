@@ -9,6 +9,29 @@ export type GroupInput = Models['PayrollGroupInput'];
 export type CalendarInput = Models['PayrollCalendarInput'];
 export type MembershipInput = Models['PayrollMembershipInput'];
 type Group = Models['PayrollGroup'];
+type EligibilityChoices = Models['PayrollSetup']['eligibilityChoices'];
+
+function eligibilityOnDate(choice: EligibilityChoices[number], day: string) {
+  return (!choice.from || choice.from <= day) && (!choice.until || day < choice.until);
+}
+
+export function eligibilityName(choices: EligibilityChoices, id: string, day: string) {
+  const records = choices.filter((v) => v.id === id);
+  return (records.find((v) => eligibilityOnDate(v, day))
+    ?? records.filter((v) => !v.from || v.from <= day).at(-1)
+    ?? records[0])?.name;
+}
+
+function eligibilityOptions(choices: EligibilityChoices, day: string, selected?: string) {
+  const active = choices.filter((v) => eligibilityOnDate(v, day));
+  if (selected && !active.some((v) => v.id === selected)) {
+    const name = eligibilityName(choices, selected, day);
+    if (name) active.push({ id: selected, name });
+  }
+  return active.map((v) => (
+    <MenuItem key={v.id} value={v.id}>{v.name}</MenuItem>
+  ));
+}
 
 export function AssignmentPicker({
   csrf,
@@ -76,7 +99,9 @@ export function GroupFields({
   update,
   csrf,
   definitions,
+  choices,
 }: {
+  choices: EligibilityChoices;
   definitions: Models['PayrollDefinition'][];
   value: GroupInput;
   update: (v: GroupInput) => void;
@@ -173,8 +198,7 @@ export function GroupFields({
         value={value.eligibility || 'REGULAR'}
         onChange={(e) => update({ ...value, eligibility: e.target.value })}
       >
-        <MenuItem value="REGULAR">常规工资及已核给待遇</MenuItem>
-        <MenuItem value="BASE_ONLY">基本工资</MenuItem>
+        {eligibilityOptions(choices, value.from, value.eligibility)}
       </ObjectTextField>
       <ObjectTextField
         id="basis"
@@ -258,11 +282,18 @@ export function MembershipFields({
   value,
   update,
   groups,
+  choices,
+  prior,
 }: {
+  choices: EligibilityChoices;
+  prior?: Models['PayrollSetup']['memberships'][number];
   value: MembershipInput;
   update: (v: MembershipInput) => void;
   groups: Group[];
 }) {
+  const sameShares = prior?.shares.length === value.shares.length && value.shares.every((s) =>
+    prior.shares.some((p) => p.groupId === s.groupId && Number(p.percent) === Number(s.percent)));
+  const carryBasis = prior && (prior.from === value.from || sameShares);
   return (
     <ObjectDetailSection title="任职计薪分配">
       <ObjectTextField
@@ -284,7 +315,7 @@ export function MembershipFields({
               select
               required
               value={s.groupId}
-              onChange={(e) => setShare({ ...s, groupId: e.target.value })}
+              onChange={(e) => setShare({ groupId: e.target.value, percent: s.percent, eligibility: 'INHERIT' })}
             >
               {groups.map((g) => (
                 <MenuItem key={g.id} value={g.id}>
@@ -299,6 +330,16 @@ export function MembershipFields({
               value={s.percent}
               onChange={(e) => setShare({ ...s, percent: e.target.value })}
             />
+            <ObjectTextField
+              id={'share-eligibility-' + i}
+              label="实际项目资格组"
+              select
+              value={s.eligibility || 'INHERIT'}
+              onChange={(e) => setShare({ ...s, eligibility: e.target.value })}
+            >
+              <MenuItem value="INHERIT">沿用薪资组默认</MenuItem>
+              {eligibilityOptions(choices, value.from, s.eligibility)}
+            </ObjectTextField>
             {value.shares.length > 1 && (
               <Button onClick={() => update({ ...value, shares: value.shares.filter((_, n) => n !== i) })}>
                 移除此项分配
@@ -307,14 +348,15 @@ export function MembershipFields({
           </div>
         );
       })}
-      <Button onClick={() => update({ ...value, shares: [...value.shares, { groupId: '', percent: '' }] })}>
+      <Button onClick={() => update({ ...value, shares: [...value.shares, { groupId: '', percent: '', eligibility: 'INHERIT' }] })}>
         增加分配
       </Button>
       <ObjectTextField
         id="basis"
         label="归组依据"
-        required
-        value={value.basis}
+        required={!carryBasis}
+        placeholder={carryBasis ? prior.basis : undefined}
+        value={value.basis || ''}
         onChange={(e) => update({ ...value, basis: e.target.value })}
       />
       {!groups.length && <Alert severity="info">请先维护适用的工资组。</Alert>}

@@ -65,36 +65,16 @@ export async function addSecondaryPost(
   return side;
 }
 
-export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
+export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string; menuAwards?:boolean} = {}) {
   const name = options.name ?? '许澄',
-    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
+    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000',
+      arrival: options.menuAwards ? '2027-04-01' : undefined });
   await declarePayer(page, main.employerId);
   const day = options.sideStart ?? '2027-04-21';
   const side = await addSecondaryPost(page, main, day, main.gradeId);
-  for (const [assignment, from, amount] of [
-    [main.assignment, '2027-04-01', '8000'],
-    [side, day, options.sideAmount ?? '2200'],
-  ]) {
-    const pay = 'compensation/assignments/' + assignment + '/base-pay';
-    const ctx = await request(
-      page,
-      'GET',
-      '/api/v1/' + pay + '/context?businessAt=' + from + '&planId=' + main.planId,
-      undefined,
-      undefined,
-      { 'X-Base-Pay-Format': '4' },
-    );
-    expect(ctx.status, ctx.body.message).toBe(200);
-    await postAwardFixture(page, pay, {
-      action: 'FIRST',
-      effectiveDate: from,
-      expectedVersion: ctx.body.version,
-      planId: main.planId,
-      componentId: ctx.body.selectedBasis.componentId,
-      basisToken: ctx.body.selectedBasis.token,
-      amount,
-      reason: '个人工资决定',
-    });
+  if (!options.menuAwards) {
+    await seedAward(page, main.assignment, main.planId, '2027-04-01', '8000');
+    await seedAward(page, side, main.planId, day, options.sideAmount ?? '2200');
   }
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: main.componentId,
@@ -141,6 +121,7 @@ export async function seedAward(
 export async function payrollMenu(page: Page, label: string) {
   const section = label === '工资工作台' ? '工资核算' : '工资配置';
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  let target = page.getByRole('menuitem', { name: label, exact: true });
   // Native zoom can change the viewport before the navigation renders its drawer.
   if (await page.evaluate(() => innerWidth < 900)) await expect(drawer).toBeVisible();
   if (await drawer.isVisible()) {
@@ -150,14 +131,27 @@ export async function payrollMenu(page: Page, label: string) {
     if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
     const group = nav.getByRole('button', { name: section, exact: true });
     if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-    await nav.getByRole('button', { name: label, exact: true }).click();
+    target = nav.getByRole('button', { name: label, exact: true });
   } else {
     if (!(await page.getByRole('button', { name: section, exact: true }).isVisible())) {
       await page.getByRole('button', { name: '切换应用', exact: true }).click();
       await page.getByRole('menuitem', { name: '工资', exact: true }).click();
     }
     await page.getByRole('button', { name: section, exact: true }).click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+  if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
+    const [request] = await Promise.all([
+      page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return new URL(page.url()).pathname === '/payroll/workbench'
+          && request.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
+          && !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
+      }, { timeout: 30_000 }),
+      target.click(),
+    ]);
+    expect((await request.response())?.status()).toBe(200);
+  } else {
+    await target.click();
   }
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
 }

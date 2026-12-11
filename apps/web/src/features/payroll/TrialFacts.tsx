@@ -4,6 +4,7 @@ import { settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
 import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { rememberDetailOpener } from '../../shared/navigation';
 import { message } from '../../shared/useRead';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -15,6 +16,54 @@ export const trialStatus: Record<string, string> = {
   CANCELLED: '已取消',
 };
 let originalLink: { visit: string; id: string } | undefined;
+
+const decisionText = {
+  INCLUDED: '可计入',
+  EXCLUDED: '资格组排除',
+  UNASSIGNED: '本期本任职无可采用分配',
+};
+
+export function ElementDecisions({ rows, person, assignment, title, original }: {
+  rows?: Models['PayrollElementDecision'][];
+  person: string;
+  assignment: string;
+  title: string;
+  original?: string;
+}) {
+  const visit = useLocation().key;
+  const prefix = 'pay-eligibility-' + (original || assignment) + '-';
+  const [open, setOpen] = useState(() => !!window.history.state?.detailOpener?.startsWith(prefix));
+  if (!rows?.length) return null;
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      {rows.map((row, index) => (
+        <Stack spacing={0.5} key={[row.from, row.groupRevision, row.componentId, row.deliveryId].join('/')}>
+          <Typography>{row.name} · {decisionText[row.outcome]}</Typography>
+          <ObjectDetailField label="适用期间">{row.from} 至 {row.until} 前</ObjectDetailField>
+          <ObjectDetailField label="实际项目资格组">{row.selectionName} · {row.inherited ? '薪资组默认' : '本任职指定'}</ObjectDetailField>
+          <ObjectDetailField label="归组修订">{row.membershipRevision}</ObjectDetailField>
+          <ObjectDetailField label="薪资组修订">{row.groupRevision}</ObjectDetailField>
+          <ObjectDetailField label="日历修订">{row.calendarRevision}</ObjectDetailField>
+          {row.mappingRevision && <ObjectDetailField label="项目映射修订">{row.mappingRevision}</ObjectDetailField>}
+          {row.deliveryId && <ObjectDetailField label="待遇下发">{row.deliveryId} · {row.received ? '已接收' : '未接收'}</ObjectDetailField>}
+          {row.adoptionId && <ObjectDetailField label="采用号">{row.adoptionId}</ObjectDetailField>}
+          {row.awardId && row.revision && (
+            <Link id={prefix + index} state={{payrollSource: true, returnLabel: '返回工资工作台'}}
+              onClick={(event) => {
+                rememberDetailOpener(event);
+                if (original) originalLink = {visit, id: event.currentTarget.id};
+              }}
+              to={'/personnel/employees/' + person + '/assignments/' + assignment + '?' +
+                new URLSearchParams({tab: 'pay', allowanceId: row.awardId, allowanceRevision: row.revision})}>
+              查看本项分配原件
+            </Link>
+          )}
+        </Stack>
+      ))}
+    </details>
+  );
+}
 
 type DetailProps = {
   value: Models['PayrollTrial'];
@@ -101,6 +150,8 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
             : '自然日'}
       </ObjectDetailField>
       <ObjectDetailField label="状态">{trialStatus[value.status]}</ObjectDetailField>
+      {history && <ElementDecisions rows={value.eligibility} person={value.personId}
+        assignment={value.assignmentId} original={value.id} title="查看试算采用的项目资格" />}
       {history && (
         <>
           <Button

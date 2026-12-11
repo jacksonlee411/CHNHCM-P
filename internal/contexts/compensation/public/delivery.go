@@ -68,6 +68,14 @@ type PayComponent struct {
 	Frequency string `json:"frequency"`
 	Purpose   string `json:"purpose"`
 }
+
+// AllowanceComponentPeriod identifies a recurring item offered by an active
+// plan during its business dates. It contains no employee or award data.
+type AllowanceComponentPeriod struct {
+	foundation.Period
+	ID, PlanCode, Code, Name string
+}
+
 type DeliveryFeed interface {
 	BonusGrants(context.Context, string, foundation.Period) ([]BonusGrant, error)
 	AssignmentBonusDeliveries(ctx context.Context, assignment string, history bool) ([]PeriodDelivery, error)
@@ -76,6 +84,7 @@ type DeliveryFeed interface {
 	AllowanceHead(context.Context, string) (int64, error)
 	AllowanceEvent(context.Context, string, int64) (Delivery, error)
 	PayComponents(context.Context, string, string) ([]PayComponent, error)
+	AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]AllowanceComponentPeriod, error)
 	DeliveryHead(context.Context, string) (int64, error)
 	DeliveryAt(context.Context, string, int64) (Delivery, error)
 	PeriodDeliveries(context.Context, foundation.Period, string) ([]PeriodDelivery, error)

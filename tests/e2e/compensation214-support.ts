@@ -16,21 +16,21 @@ export async function postAwardFixture(page: Page, path: string, input: object) 
   expect(v.status, v.body.message + ' ' + path).toBe(200);
   return v.body;
 }
-export async function prepareTerm(page: Page, gradeId: string, name?: string, familyId?: string) {
-  const sample = await seed(page, true, entry, { gradeId, familyId, name, arrival: entry });
+export async function prepareTerm(page: Page, gradeId: string, name?: string, familyId?: string, arrival = entry) {
+  const sample = await seed(page, true, entry, { gradeId, familyId, name, arrival });
   const hire = await postAwardFixture(page, 'hires', {
     person: sample.id,
     employer: sample.employerId,
     department: sample.departmentId,
     job: sample.jobId,
-    arrival: entry,
+    arrival,
     notice: '个人月薪样本任用决定',
   });
   const root = 'assignments/' + hire.assignment;
-  const term = await request(page, 'GET', '/api/v1/' + root + '?businessAt=' + entry);
+  const term = await request(page, 'GET', '/api/v1/' + root + '?businessAt=' + arrival);
   await postAwardFixture(page, root + '/grade-records', {
     expectedSourceVersion: term.body.sourceVersion,
-    businessDate: entry,
+    businessDate: arrival,
     grade: gradeId,
     notice: '专业职级原任用决定',
   });
@@ -44,10 +44,10 @@ export function grantPay(instance: string, actor: string, term: string, actions:
     `INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT '${instance}','${actor}','${term}',unnest(ARRAY[${actions.map((a) => "'" + a + "'").join(',')}]) ON CONFLICT DO NOTHING`,
   );
 }
-export async function preparePay(page: Page, options: {deferRateChange?: boolean; guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string} = {}) {
+export async function preparePay(page: Page, options: {deferRateChange?: boolean; guidance?: string; familyId?: string; gradeName?: string; name?: string; minimum?: string; arrival?: string} = {}) {
   const code = 'P' + randomUUID().slice(0, 7);
   const grade = await seed308(page, 'grade', undefined, { code, name: options.gradeName });
-  const term = await prepareTerm(page, grade.id, options.name, options.familyId);
+  const term = await prepareTerm(page, grade.id, options.name, options.familyId, options.arrival);
   const rate = await postAwardFixture(page, 'compensation/grade-rates', {
     action: 'CREATE',
     gradeId: grade.id,

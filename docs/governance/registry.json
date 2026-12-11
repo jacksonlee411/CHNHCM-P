@@ -5729,6 +5729,35 @@
         "reason": "长期业务约定由各对象合同及 004、120、221 持有。第 6 节逐项说明本计划的关闭依据、验证报告和固定原址责任。",
         "previous_path": "docs/plans/227-compensation-relations.md"
       }
+    },
+    {
+      "id": "CHNHCM-228",
+      "title": "薪资组、逐人项目资格与日历试算业务规则",
+      "path": "docs/specs/m10/228-payroll-element-eligibility.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬核定与工资试算维护者",
+      "owner": null,
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M10",
+        "M09",
+        "M04",
+        "X03"
+      ],
+      "scope": "321 第 1 批的任职归组、实际项目资格、个人分配及工资日历两版试算。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
+        "scope": "321 第 1 批业务规则、逐项生效与授权，221 第 9 节及两域更正合同。",
+        "result": "accepted",
+        "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -5743,6 +5772,125 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/228-element-eligibility-plan-review.md",
+        "related_documents": [
+          "CHNHCM-228",
+          "CHNHCM-221",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-11",
+        "base_commit": "17b5730537005e916b61e33fcd33fbd322e414fd",
+        "working_tree": "clean",
+        "change_description": "核定普通误录、组默认与实际资格、逐项资格原件及联验样本的方案。",
+        "environment": "X1 Carbon 的 wt-dev-c；方案独评，基线另在隔离 PostgreSQL 和桌面 Chromium 验证。",
+        "scope": "两份规格与两域采用边界的三轮独立方案评审。",
+        "purpose": "review",
+        "conclusion": "三轮共两项重大、四项普通均经独立复核关闭，最后连续两轮无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮旧窗口保值、无金额来源隐私、普通更正说明。",
+            "result": "failed",
+            "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+          },
+          {
+            "check": "所有整改及最近两轮无重大。",
+            "result": "passed",
+            "evidence": "docs/verification/228-element-eligibility-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "此为方案评审。产品及原址结果另按受测候选登记。"
+        ]
+      },
+      {
+        "path": "docs/verification/228-payroll-element-eligibility.md",
+        "related_documents": [
+          "CHNHCM-228",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-221",
+          "CHNHCM-225",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-11",
+        "base_commit": "d611aa693a04b582a8dc082819ae8fa07e8cded5",
+        "working_tree": "clean",
+        "change_description": "普通误录核定、个人组成项资格、归组与日历试算，以及存量原件升级。",
+        "environment": "X1 Carbon 固定 C 树，隔离 PostgreSQL 18.6、Chromium 桌面 100% 与原生 200%，保管库 4380。",
+        "scope": "321 第 1 批 M09 核定、M10 归组、逐人资格与日历试算，E/F/A 入口、221/225/319 回归及 4380 原址。",
+        "purpose": "acceptance",
+        "conclusion": "方案三轮。实施修订后连续两轮无重大、发现全部销项。双岗折算、逐人资格、跨用途映射、原组授权、正常菜单及 4380 原试算均有原号与实测证据。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "同人主兼岗及两版原行、只改支付日的原采用。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施后首轮独立评审。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施独评前五轮发现的跨期、状态、资格或原件问题。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施前五轮的整改及独立销项。第六、七轮均无重大或普通问题。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "第八轮实库首败，默认日的未来项目、同项其他用途及升级前已误标的原候选。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "修订版核旧库原标志、按期真实变化对照、按原用途读写、并发及封存。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "覆盖最后修订的独立第九、十轮均无重大、普通和遗留。含已封常规与当次奖金补付的正反对照。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "各候选菜单在原件响应前提前断言，复跑临时服务缺桌面显示。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "正常菜单两档业务用例、两岗折算、三人资格、原件及授权回查。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
+          },
+          {
+            "check": "同一人同项个人待遇等待锁返回 503 时零落库，沿原表单同号重试 200，核给、修订、回执、下发各一笔。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
+          },
+          {
+            "check": "4380 原库按留存书签查回 2,500.00 元和原采用，135 项摘要及 31 个原件完整。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
+          }
+        ],
+        "limitations": [
+          "E、F 的原环境和 C 的隔离库分别记录。",
+          "业务用例采用合成人员、津贴及本地账号。保管库备份和完整运行日志由 X1 的 wt-dev-c 保管。"
+        ]
+      },
       {
         "path": "docs/verification/039-hr-service-report.md",
         "related_documents": [
@@ -36240,7 +36388,13 @@
       },
       {
         "path": "docs/verification/321-m04-assignment-source.md",
-        "related_documents": ["CHNHCM-321", "CHNHCM-506", "CHNHCM-403", "CHNHCM-221", "CHNHCM-003"],
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-506",
+          "CHNHCM-403",
+          "CHNHCM-221",
+          "CHNHCM-003"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-11",
@@ -36287,7 +36441,13 @@
       },
       {
         "path": "docs/verification/321-m04-assignment-source-plan-review.md",
-        "related_documents": ["CHNHCM-321", "CHNHCM-320", "CHNHCM-506", "CHNHCM-403", "CHNHCM-003"],
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-506",
+          "CHNHCM-403",
+          "CHNHCM-003"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-11",
