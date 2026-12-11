@@ -1,21 +1,51 @@
 package postgres
 
 import (
+	"context"
+	"slices"
+
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"context"
 )
 
 // Attendance is usable only against the absence revision that the time clerk
 // actually reconciled, including when the two monthly quantities have no dates.
-func (s *Store) currentAttendance(ctx context.Context, assignment, month string, absence *w.Publication) (*w.Publication, string, error) {
+func (s *Store) currentAttendance(ctx context.Context, u *unit, assignment, month string, absence *w.Publication) (*w.Publication, string, error) {
 	record, err := s.Times.Current(ctx, assignment, month, "attendance")
 	if err != nil || record == nil {
 		return nil, attendanceRequired, err
 	}
-	if absence != nil && record.AbsenceCoverage != absence.Revision {
+	absenceRevision := ""
+	if absence != nil {
+		absenceRevision = absence.Revision
+	}
+	if record.AbsenceCoverage != absenceRevision {
 		return nil, "缺勤确认已变化，请核对并重新确认出勤月结", nil
+	}
+	const pendingCoverage = "任职实际期间已变化或无法核实，请重新核对出勤月结"
+	if !f.ValidID(record.AssignmentSource) {
+		return nil, pendingCoverage, nil
+	}
+	period := monthPeriod(month)
+	original, err := s.Assignments.OriginalPayPeriods(ctx, assignment, record.AssignmentSource, period)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(original) == 0 {
+		return nil, pendingCoverage, nil
+	}
+	changed, err := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, assignment, record.AssignmentSource, u.today, period)
+	if err != nil {
+		return nil, "", err
+	}
+	if changed {
+		return nil, pendingCoverage, nil
+	}
+	for _, day := range record.Dates {
+		if !slices.ContainsFunc(original, func(coverage f.Period) bool { return coverage.Includes(day) }) {
+			return nil, pendingCoverage, nil
+		}
 	}
 	return record, "", nil
 }

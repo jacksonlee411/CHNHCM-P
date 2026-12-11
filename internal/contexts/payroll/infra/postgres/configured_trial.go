@@ -1,0 +1,501 @@
+package postgres
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math/big"
+	"slices"
+	"time"
+
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+type trialProgramWindow struct {
+	program p.CalculationProgram
+	parts   []memberWindow
+}
+
+func (s *Store) trialProgramWindows(ctx context.Context, u *unit, members []memberWindow) ([]trialProgramWindow, error) {
+	var out []trialProgramWindow
+	byRevisionAndCalendar := map[[2]string]int{}
+	for _, member := range members {
+		rows, err := u.tx.Query(ctx, `SELECT `+calculationProgramIdentity+`, lower(r.period * daterange($3::date,$4::date,'[)'))::text,
+upper(r.period * daterange($3::date,$4::date,'[)'))::text
+FROM payroll.calculation_program p JOIN payroll.calculation_program_period r ON (p.instance_id,p.id)=(r.instance_id,r.program_id)
+WHERE p.instance_id=$1 AND p.definition_id=$2 AND r.period && daterange($3::date,$4::date,'[)') ORDER BY lower(r.period)`,
+			s.Instance, member.basis.Group.Definition, member.span.From, member.span.Until)
+		if err != nil {
+			return nil, err
+		}
+		type selected struct {
+			program p.CalculationProgram
+			span    f.Period
+		}
+		selectedPrograms, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v selected, err error) {
+			p := &v.program
+			var at time.Time
+			err = row.Scan(&p.ID, &p.Definition, &p.Revision, &p.Predecessor, &p.From, &p.Deleted, &at, &v.span.From, &v.span.Until)
+			p.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+			return
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, use := range selectedPrograms {
+			key := [2]string{use.program.Revision, member.basis.Calendar.ID}
+			index, ok := byRevisionAndCalendar[key]
+			if !ok {
+				if err = s.loadCalculationProgram(ctx, u, &use.program); err != nil {
+					return nil, err
+				}
+				index = len(out)
+				byRevisionAndCalendar[key] = index
+				out = append(out, trialProgramWindow{program: use.program})
+			}
+			part := member
+			part.span = use.span
+			out[index].parts = append(out[index].parts, part)
+		}
+	}
+	return out, nil
+}
+
+type configuredEarning struct {
+	line       p.Line
+	amount     *big.Rat
+	fullAmount *big.Rat
+	proration  string
+}
+
+type configuredTrial struct {
+	ctx        context.Context
+	store      *Store
+	unit       *unit
+	trial      *p.Trial
+	period     f.Period
+	absence    *w.Publication
+	attendance *w.Publication
+	inputs     []onceInputRecord
+}
+
+func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence *w.Publication) (bool, error) {
+	windows, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil || len(windows) == 0 {
+		return false, err
+	}
+	inputs, err := s.currentOnceInputs(ctx, u, trial.Assignment, trial.PeriodID)
+	if err != nil {
+		return false, err
+	}
+	if trial.CalculationDigest, err = s.calculationDigest(ctx, u, windows, inputs); err != nil {
+		return false, err
+	}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, period: period, absence: absence, inputs: inputs}
+	for _, window := range windows {
+		if err := work.calculateProgram(window); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialProgramWindow, inputs []onceInputRecord) (string, error) {
+	if len(windows) == 0 {
+		return "", nil
+	}
+	type ruleUse struct {
+		Program, Calendar, Membership string
+		From, Until                   string
+	}
+	type inputUse struct {
+		Revision, Program, PayerRule string
+	}
+	facts := struct {
+		Rules  []ruleUse
+		Inputs []inputUse
+	}{}
+	for _, window := range windows {
+		for _, member := range window.parts {
+			facts.Rules = append(facts.Rules, ruleUse{window.program.Revision, member.basis.Calendar.Revision, member.basis.Membership, member.span.From, member.span.Until})
+		}
+		for _, input := range inputs {
+			actual, found := configuredMemberAt(window.parts, input.Target.BusinessAt)
+			if !found || actual.basis.Calendar.ID != input.Target.Calendar || !slices.ContainsFunc(window.program.Elements, func(e p.CalculationElement) bool { return e.ID == input.Target.Element }) {
+				continue
+			}
+			var revision string
+			err := u.tx.QueryRow(ctx, `SELECT revision::text FROM payroll.calculation_payer_option
+WHERE instance_id=$1 AND payer_id=$2 AND effective @> $3::date ORDER BY lower(effective) DESC,ordinal DESC LIMIT 1`,
+				s.Instance, actual.basis.Group.Employer, input.Target.BusinessAt).Scan(&revision)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return "", err
+			}
+			facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, revision})
+		}
+	}
+	value, err := json.Marshal(facts)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(value)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func (s *Store) calculationChanged(ctx context.Context, u *unit, trial p.Trial) (bool, error) {
+	if len(trial.Attributions) == 0 || slices.ContainsFunc(trial.Attributions, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+		return false, nil
+	}
+	var applicable bool
+	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payroll.calculation_program p
+JOIN payroll.calculation_program_period r ON (p.instance_id,p.id)=(r.instance_id,r.program_id)
+WHERE p.instance_id=$1 AND r.period && daterange($2::date,$3::date,'[)'))`, s.Instance,
+		monthPeriod(trial.Month).From, monthPeriod(trial.Month).Until).Scan(&applicable)
+	if err != nil || !applicable && trial.CalculationDigest == "" {
+		return false, err
+	}
+	active, err := s.activeWindows(ctx, u, trial.Assignment, monthPeriod(trial.Month))
+	if err != nil {
+		return false, err
+	}
+	var members []memberWindow
+	for _, span := range active {
+		parts, err := s.memberWindows(ctx, u, trial.Assignment, trial.PeriodID, span)
+		if inputTargetUnavailable(err) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		members = append(members, parts...)
+	}
+	windows, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil {
+		return false, err
+	}
+	inputs, err := s.currentOnceInputs(ctx, u, trial.Assignment, trial.PeriodID)
+	if err != nil {
+		return false, err
+	}
+	current, err := s.calculationDigest(ctx, u, windows, inputs)
+	return current != trial.CalculationDigest, err
+}
+
+func (c *configuredTrial) calculateProgram(window trialProgramWindow) error {
+	rules, err := compileCalculationProgram(window.program.CalculationProgramData)
+	if err != nil {
+		return err
+	}
+	processed := make(map[string][]configuredEarning, len(rules))
+	calendar := window.parts[0].basis.Calendar
+	month, err := time.Parse("2006-01", calendar.Month)
+	if err != nil {
+		return err
+	}
+	for i, rule := range rules {
+		item := window.program.Elements[i]
+		records, application, err := c.applicableInputs(window, item)
+		if err != nil {
+			return err
+		}
+		var ordinary []configuredEarning
+		if rule.AppliesIn(int(month.Month())) {
+			ordinary, err = c.ordinaryEarnings(window, item, rule, application, processed)
+			if err != nil {
+				return err
+			}
+		}
+		for _, input := range application.Applied {
+			line, err := recordEarning(window, item, records[input.ID])
+			if err != nil {
+				return err
+			}
+			ordinary = append(ordinary, line)
+		}
+		processed[item.ID] = ordinary
+		for _, entry := range ordinary {
+			c.trial.Lines = append(c.trial.Lines, entry.line)
+		}
+	}
+	return nil
+}
+
+func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.CalculationElement) (map[string]onceInputRecord, d.InputApplication, error) {
+	records := map[string]onceInputRecord{}
+	var occurrences []d.InputOccurrence
+	for _, input := range c.inputs {
+		if input.Target.Element != item.ID || input.Target.Calendar != window.parts[0].basis.Calendar.ID {
+			continue
+		}
+		part, found := configuredMemberAt(window.parts, input.Target.BusinessAt)
+		if !found {
+			continue
+		}
+		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt)
+		if err != nil {
+			return nil, d.InputApplication{}, err
+		}
+		if !valid {
+			continue
+		}
+		records[input.ID] = input
+		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
+			Directive: d.InputDirective(input.Directive), Window: input.window, OverrideTarget: input.OverrideTarget})
+	}
+	application, err := d.ApplyInputDirectives(occurrences)
+	return records, application, err
+}
+
+func configuredMemberAt(parts []memberWindow, day string) (memberWindow, bool) {
+	if i := slices.IndexFunc(parts, func(part memberWindow) bool { return part.span.Includes(day) }); i >= 0 {
+		return parts[i], true
+	}
+	return memberWindow{}, false
+}
+
+func (c *configuredTrial) elementPermits(part memberWindow, item p.CalculationElement, once bool, day string) (bool, error) {
+	var excluded bool
+	err := c.unit.tx.QueryRow(c.ctx, `SELECT EXISTS(SELECT 1 FROM payroll.calculation_calendar_exclusion
+WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Instance, part.basis.Calendar.Revision, item.ID).Scan(&excluded)
+	if err != nil || excluded {
+		return false, err
+	}
+	if item.Code == "BASIC" || part.allows(item.ID) {
+		return true, nil
+	}
+	if !once {
+		return false, nil
+	}
+	var override bool
+	err = c.unit.tx.QueryRow(c.ctx, `SELECT eligibility_override FROM payroll.calculation_payer_option
+WHERE instance_id=$1 AND payer_id=$2 AND effective @> $3::date ORDER BY lower(effective) DESC,ordinal DESC LIMIT 1`,
+		c.store.Instance, part.basis.Group.Employer, day).Scan(&override)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return override, err
+}
+
+func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {
+	instance := window.program.ID + "/" + item.ID
+	var exact []*big.Rat
+	var out []configuredEarning
+	var denominator int
+	for _, member := range window.parts {
+		denominator += civilDays(member.span)
+	}
+	for _, member := range window.parts {
+		valid, err := c.elementPermits(member, item, false, member.span.From)
+		if err != nil {
+			return nil, err
+		}
+		if !valid {
+			continue
+		}
+		for _, span := range application.OrdinaryWindows(instance, member.span) {
+			covered := civilDays(span)
+			base := denominator
+			if item.Proration == "CALENDAR" {
+				covered = coveredDays(member.basis.Calendar.Days, span)
+				base = member.basis.Calendar.Denominator
+			}
+			if base <= 0 || covered > base {
+				return nil, conflict("实际计薪日历覆盖无法确定")
+			}
+			basis := d.CalculationBasis{Coverage: big.NewRat(int64(covered), int64(base))}
+			timeBasis, err := c.ruleBasis(item, span, earlier, &basis)
+			if err != nil {
+				return nil, err
+			}
+			val, err := rule.Evaluate(basis)
+			if err != nil {
+				return nil, err
+			}
+			fullBasis := basis
+			fullBasis.Coverage, fullBasis.PartAmount, fullBasis.Quantity = nil, nil, basis.FullQuantity
+			full, err := rule.Evaluate(fullBasis)
+			if err != nil {
+				full = nil
+			}
+			exact = append(exact, val)
+			trace := calculationTrace(window.program, item, instance, basis, val)
+			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
+				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace}
+			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration})
+		}
+	}
+	values, err := d.RoundCalculationSlices(rule.Rounding, exact)
+	if err != nil {
+		return nil, err
+	}
+	for i, val := range values {
+		share, ok := new(big.Rat).SetString(out[i].line.Member.Percent)
+		if !ok {
+			return nil, conflict("实际计薪归组比例不可用")
+		}
+		amount := new(big.Rat).Mul(val, share)
+		amount.Quo(amount, big.NewRat(100, 1))
+		out[i].amount = val
+		out[i].line.Exact = amount.RatString()
+		out[i].line.DisplayAmount = amount.FloatString(2)
+	}
+	return out, nil
+}
+
+func civilDays(period f.Period) int {
+	first, _ := time.Parse(time.DateOnly, period.From)
+	last, _ := time.Parse(time.DateOnly, period.Until)
+	return int(last.Sub(first).Hours() / 24)
+}
+
+func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis) (*p.TimeBasis, error) {
+	if item.QuantityKind != "" {
+		record := c.absence
+		if item.QuantityKind == "attendance" {
+			if c.attendance == nil {
+				var issue string
+				var err error
+				c.attendance, issue, err = c.store.currentAttendance(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, c.absence)
+				if err != nil {
+					return nil, err
+				}
+				if c.attendance == nil {
+					return nil, conflict(issue)
+				}
+			}
+			record = c.attendance
+			c.trial.AttendanceRevision = record.Revision
+		}
+		if record == nil {
+			return nil, conflict("计薪依据待核")
+		}
+		quantity, err := attendanceDays(record, span, c.period)
+		if err != nil {
+			return nil, err
+		}
+		basis.FullQuantity, basis.Quantity = big.NewRat(int64(record.Days), 1), big.NewRat(int64(quantity), 1)
+		return c.store.adoptTime(c.ctx, c.unit, record)
+	}
+	return nil, c.processedBasis(item, span, earlier, basis)
+}
+
+func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis) error {
+	if len(item.Bases) == 0 {
+		return nil
+	}
+	basis.FullAmount = new(big.Rat)
+	useCovered := slices.ContainsFunc(item.Bases, func(ref p.CalculationReference) bool { return ref.Scope == string(d.CoveredBasis) })
+	if useCovered {
+		basis.PartAmount = new(big.Rat)
+	}
+	known := true
+	for _, ref := range item.Bases {
+		entries := earlier[ref.Element]
+		var whole, part big.Rat
+		var full *big.Rat
+		var once bool
+		for _, entry := range entries {
+			whole.Add(&whole, entry.amount)
+			if entry.line.Calculation.InputRevision != "" {
+				once = true
+			} else if full == nil {
+				full = entry.fullAmount
+			} else if entry.fullAmount == nil || full.Cmp(entry.fullAmount) != 0 {
+				known = false
+			}
+		}
+		if item.Proration == "CALENDAR" {
+			if !once && full != nil {
+				whole.Set(full)
+			} else if once && basis.Coverage.Cmp(big.NewRat(1, 1)) != 0 {
+				known = false
+			}
+		}
+		basis.FullAmount.Add(basis.FullAmount, &whole)
+		if !useCovered {
+			continue
+		}
+		if ref.Scope == string(d.CoveredBasis) {
+			for _, entry := range entries {
+				value, err := c.coveredBasis(entry, span)
+				if err != nil {
+					return err
+				}
+				part.Add(&part, value)
+			}
+		} else {
+			part.Mul(&whole, basis.Coverage)
+		}
+		basis.PartAmount.Add(basis.PartAmount, &part)
+	}
+	if !known {
+		basis.FullAmount = nil
+	}
+	return nil
+}
+
+func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period) (*big.Rat, error) {
+	original := entry.line.Period
+	part := f.Period{From: max(original.From, target.From), Until: min(original.Until, target.Until)}
+	if !part.Valid() {
+		return new(big.Rat), nil
+	}
+	if part == original || entry.amount.Sign() == 0 {
+		return entry.amount, nil
+	}
+	numerator, denominator := civilDays(part), civilDays(original)
+	if entry.line.Time != nil {
+		record := c.absence
+		if entry.line.Time.Kind == "attendance" {
+			record = c.attendance
+		}
+		if record == nil || len(record.Dates) == 0 {
+			return nil, conflict("计薪依据待核")
+		}
+		numerator, denominator = coveredDays(record.Dates, part), coveredDays(record.Dates, original)
+	} else if entry.proration == "CALENDAR" {
+		days := entry.line.Member.Calendar.Days
+		numerator, denominator = coveredDays(days, part), coveredDays(days, original)
+	}
+	if denominator == 0 {
+		return nil, conflict("计薪依据待核")
+	}
+	return new(big.Rat).Mul(entry.amount, big.NewRat(int64(numerator), int64(denominator))), nil
+}
+
+func recordEarning(window trialProgramWindow, item p.CalculationElement, input onceInputRecord) (configuredEarning, error) {
+	part, valid := configuredMemberAt(window.parts, input.Target.BusinessAt)
+	if !valid {
+		return configuredEarning{}, conflict("一次计薪输入的实际发薪归属已变化")
+	}
+	value := d.InputValue{}
+	if input.Value != nil {
+		value = d.InputValue(*input.Value)
+	}
+	amount, err := d.InputDirective(input.Directive).Value(value, item.Unit)
+	if err != nil {
+		return configuredEarning{}, err
+	}
+	trace := calculationTrace(window.program, item, input.ID, d.CalculationBasis{}, amount)
+	trace.InputRevision = input.Revision
+	return configuredEarning{amount: amount, line: p.Line{Calculation: &trace, Period: dayPeriod(input.Target.BusinessAt), Member: &part.basis,
+		Component: item.ID, ResultItem: item.Code, ResultName: item.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2)}}, nil
+}
+
+func calculationTrace(program p.CalculationProgram, item p.CalculationElement, instance string, basis d.CalculationBasis, value *big.Rat) p.CalculationOriginal {
+	raw := func(amount *big.Rat) string {
+		if amount == nil {
+			return ""
+		}
+		return amount.RatString()
+	}
+	return p.CalculationOriginal{ProgramRevision: program.Revision, Element: item.ID, Instance: instance,
+		FullQuantity: raw(basis.FullQuantity), Quantity: raw(basis.Quantity), FullBasis: raw(basis.FullAmount),
+		PartBasis: raw(basis.PartAmount), Coverage: raw(basis.Coverage), Unrounded: value.RatString()}
+}

@@ -31,7 +31,13 @@ func replayGross(t p.Trial) (string, string, error) {
 		}
 		var exact *big.Rat
 		var err error
-		if line.Bonus != nil {
+		if line.Calculation != nil {
+			var ok bool
+			exact, ok = new(big.Rat).SetString(line.Exact)
+			if !ok {
+				return "", "", conflict("原计薪规则结果不可读")
+			}
+		} else if line.Bonus != nil {
 			exact = big.NewRat(line.Bonus.Cents, 100)
 		} else if line.Frequency == "DAY" {
 			exact, err = d.Daily(line.Amount, line.Covered)
@@ -41,13 +47,15 @@ func replayGross(t p.Trial) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		share, ok := new(big.Rat).SetString(percent)
-		if !ok {
-			return "", "", conflict("原采用分配比例不可读")
-		}
-		exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
-		if line.ResultItem == "ABSENCE" {
-			exact.Neg(exact)
+		if line.Calculation == nil {
+			share, ok := new(big.Rat).SetString(percent)
+			if !ok {
+				return "", "", conflict("原采用分配比例不可读")
+			}
+			exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
+			if line.ResultItem == "ABSENCE" {
+				exact.Neg(exact)
+			}
 		}
 		original, ok := new(big.Rat).SetString(line.Exact)
 		if !ok || exact.Cmp(original) != 0 {

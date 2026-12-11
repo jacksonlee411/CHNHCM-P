@@ -450,11 +450,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
 			return e
 		}
-		return s.statutoryTimes(ctx, &out)
+		if e = s.statutoryTimes(ctx, &out); e != nil {
+			return e
+		}
+		return s.projectSettlementTrials(ctx, u, out.Trials)
 	})
-	if err == nil {
-		describeTrialResults(out.Trials)
-	}
 	return
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {

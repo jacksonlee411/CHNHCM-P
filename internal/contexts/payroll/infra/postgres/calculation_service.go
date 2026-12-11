@@ -1,0 +1,230 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"reflect"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+type CalculationPolicyFact struct {
+	Program p.CalculationProgram
+	Scope   []InputPolicyScope
+}
+
+type CalculationPolicy func(context.Context, a.Guard, string, string, string, CalculationPolicyFact, *CalculationPolicyFact, []string) (a.Decision, error)
+
+func (s *Store) allowCalculationProgram(ctx context.Context, u *unit, operation string, next p.CalculationProgram, previous *p.CalculationProgram, fields []string) error {
+	if s.CalculationPolicy == nil {
+		return forbidden()
+	}
+	fact, err := s.calculationPolicyFact(ctx, u, next)
+	if err != nil {
+		return err
+	}
+	var original *CalculationPolicyFact
+	if previous != nil {
+		v, err := s.calculationPolicyFact(ctx, u, *previous)
+		if err != nil {
+			return err
+		}
+		original = &v
+	}
+	decision, err := s.CalculationPolicy(ctx, u.guard, s.Instance, u.enterprise, operation, fact, original, fields)
+	if err != nil {
+		return err
+	}
+	if !decision.Allowed {
+		return forbidden()
+	}
+	return nil
+}
+
+func (s *Store) calculationPolicyFact(ctx context.Context, u *unit, program p.CalculationProgram) (CalculationPolicyFact, error) {
+	out := CalculationPolicyFact{Program: program}
+	rows, err := u.tx.Query(ctx, `SELECT g.employer_id::text,d.id::text,g.group_id::text,greatest(lower(g.period),$3::date)::text,
+coalesce(upper(g.period)::text,'') FROM payroll.group_period g
+JOIN payroll.pay_definition d ON (g.instance_id,g.definition_revision)=(d.instance_id,d.revision)
+WHERE g.instance_id=$1 AND d.id=$2 AND g.period && daterange($3::date,NULL,'[)')
+ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.From)
+	if err != nil {
+		return out, err
+	}
+	out.Scope, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (scope InputPolicyScope, err error) {
+		err = row.Scan(&scope.Payer, &scope.Definition, &scope.Group, &scope.From, &scope.Until)
+		return
+	})
+	return out, err
+}
+
+func (s *Store) CalculationPrograms(ctx context.Context, cred f.Credentials, definition, day string) ([]p.CalculationProgram, error) {
+	if !f.ValidID(definition) || day != "" && !f.ValidDate(day) {
+		return nil, field("definitionId", "请选择实际工资定义及业务日")
+	}
+	out := []p.CalculationProgram{}
+	err := s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
+		if day == "" {
+			day = u.today
+		}
+		program, found, err := s.calculationProgramAt(ctx, u, definition, day)
+		if err != nil || !found {
+			return err
+		}
+		if err = s.allowCalculationProgram(ctx, u, "read", program, nil, nil); err != nil {
+			return err
+		}
+		out = append(out, program)
+		return nil
+	})
+	return out, err
+}
+
+func (s *Store) CalculationProgramRevision(ctx context.Context, cred f.Credentials, id, revision string) (out p.CalculationProgram, err error) {
+	if !f.ValidID(id) || !f.ValidID(revision) {
+		return out, missing()
+	}
+	err = s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
+		var err error
+		out, err = s.calculationProgramOriginal(ctx, u, id, revision)
+		if err != nil {
+			return err
+		}
+		return s.allowCalculationProgram(ctx, u, "read", out, nil, nil)
+	})
+	return
+}
+
+func (s *Store) calculationProgramOriginal(ctx context.Context, u *unit, id, revision string) (p.CalculationProgram, error) {
+	out, err := scanCalculationProgram(u.tx.QueryRow(ctx, `SELECT `+calculationProgramIdentity+`
+FROM payroll.calculation_program p JOIN payroll.calculation_program_revision r ON (p.instance_id,p.id)=(r.instance_id,r.program_id)
+WHERE p.instance_id=$1 AND p.id=$2 AND r.revision=$3`, s.Instance, id, revision))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, missing()
+	}
+	if err != nil {
+		return out, err
+	}
+	err = s.loadCalculationProgram(ctx, u, &out)
+	return out, err
+}
+
+func (s *Store) SaveCalculationProgram(ctx context.Context, cred f.Credentials, key string, in p.CalculationProgramCommand) (out p.CalculationProgram, err error) {
+	if in.ID == "" && in.From == "" {
+		in.From = f.DefaultEffectiveDate
+	}
+	if !f.ValidID(key) || !f.ValidID(in.Definition) || !f.ValidDate(in.From) || in.ID != "" && (!f.ValidID(in.ID) || !f.ValidID(in.Expected)) {
+		return out, invalid("请选择实际工资定义、生效日及相应版本")
+	}
+	if !in.Delete {
+		if _, err = compileCalculationProgram(in.CalculationProgramData); err != nil {
+			return out, err
+		}
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return out, err
+	}
+	digest := sha256.Sum256(raw)
+	err = s.within(ctx, cred, "calculation-rules-write", func(ctx context.Context, u *unit) error {
+		if err := dbtx.Lock(ctx, "payroll/calculation-receipt/"+s.Instance+"/"+u.subject+"/"+key); err != nil {
+			return err
+		}
+		var id, revision string
+		var previous []byte
+		err := u.tx.QueryRow(ctx, `SELECT program_id::text,revision::text,digest FROM payroll.calculation_program_receipt
+WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key).Scan(&id, &revision, &previous)
+		if err == nil {
+			if !bytes.Equal(previous, digest[:]) {
+				return conflict("该规则申请号已用于其他办理")
+			}
+			out, err = s.calculationProgramOriginal(ctx, u, id, revision)
+			if err != nil {
+				return err
+			}
+			return s.allowCalculationProgram(ctx, u, "read", out, nil, nil)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		out, err = s.prepareCalculationProgram(ctx, u, in)
+		if err != nil {
+			return err
+		}
+		if err = s.storeCalculationProgram(ctx, u, &out); err != nil {
+			return err
+		}
+		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.calculation_program_receipt
+(instance_id,subject_id,request_id,digest,program_id,revision) VALUES ($1,$2,$3,$4,$5,$6)`, s.Instance, u.subject, key, digest[:], out.ID, out.Revision)
+		return err
+	})
+	return
+}
+
+func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.CalculationProgramCommand) (out p.CalculationProgram, err error) {
+	if _, err = s.resolveDefinition(ctx, u, in.Definition, in.From); err != nil {
+		return out, err
+	}
+	out = p.CalculationProgram{ID: in.ID, Revision: f.NewID(), Deleted: in.Delete, CalculationProgramData: in.CalculationProgramData}
+	var original *p.CalculationProgram
+	var exists string
+	err = u.tx.QueryRow(ctx, `SELECT p.id::text,r.revision::text FROM payroll.calculation_program p
+JOIN LATERAL (SELECT revision FROM payroll.calculation_program_revision
+WHERE instance_id=p.instance_id AND program_id=p.id ORDER BY ordinal DESC LIMIT 1) r ON true
+WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(&exists, &out.Predecessor)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if in.ID != "" || in.Expected != "" || in.Delete {
+			return out, missing()
+		}
+		out.ID = f.NewID()
+	} else {
+		if err != nil {
+			return out, err
+		}
+		if exists != in.ID || out.Predecessor != in.Expected {
+			return out, conflict("工资处理列表已变化，请重新读取")
+		}
+		prior, active, err := s.calculationProgramAt(ctx, u, in.Definition, in.From)
+		if err != nil {
+			return out, err
+		}
+		if active {
+			original = &prior
+		}
+		if in.Delete {
+			if !active || prior.From != in.From {
+				return out, field("from", "请选择要删除的确切生效记录")
+			}
+			out.Elements, out.Rounding = nil, nil
+		}
+	}
+	fields := calculationChanges(original, out)
+	if err = s.allowCalculationProgram(ctx, u, "maintain", out, original, fields); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func calculationChanges(previous *p.CalculationProgram, current p.CalculationProgram) []string {
+	if previous == nil {
+		return []string{"ruleEffectiveDate", "ruleOrder", "ruleCalculation", "ruleRounding"}
+	}
+	var fields []string
+	if previous.From != current.From || current.Deleted {
+		fields = append(fields, "ruleEffectiveDate")
+	}
+	if !reflect.DeepEqual(previous.Elements, current.Elements) {
+		fields = append(fields, "ruleOrder", "ruleCalculation")
+	}
+	if !reflect.DeepEqual(previous.Rounding, current.Rounding) {
+		fields = append(fields, "ruleRounding")
+	}
+	return fields
+}

@@ -1,0 +1,29 @@
+package bootstrap
+
+import (
+	"net/http"
+
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+)
+
+func (a *API) payrollRuleRoutes(mux *http.ServeMux) {
+	const prefix = "/api/v1/payroll/rules"
+	mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		value, err := a.Runtime.Payroll.CalculationPrograms(r.Context(), credentials(r), q.Get("definitionId"), q.Get("businessAt"))
+		respond(w, http.StatusOK, value, err)
+	})
+	mux.HandleFunc("POST "+prefix, func(w http.ResponseWriter, r *http.Request) {
+		var in p.CalculationProgramCommand
+		if _, err := decode(r, &in); err != nil {
+			writeError(w, err)
+			return
+		}
+		value, err := a.Runtime.Payroll.SaveCalculationProgram(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, http.StatusOK, value, err)
+	})
+	mux.HandleFunc("GET "+prefix+"/{id}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
+		value, err := a.Runtime.Payroll.CalculationProgramRevision(r.Context(), credentials(r), r.PathValue("id"), r.PathValue("revision"))
+		respond(w, http.StatusOK, value, err)
+	})
+}

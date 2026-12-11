@@ -59,24 +59,26 @@ type Group struct {
 	Legal              []PayerAdoption `json:"legal"`
 }
 type CalendarInput struct {
-	Group      string `json:"groupId"`
-	Month      string `json:"month"`
-	PayDate    string `json:"payDate"`
-	Adjustment string `json:"adjustment,omitempty"`
-	Expected   string `json:"expectedVersion,omitempty"`
-	Delete     bool   `json:"delete,omitempty"`
+	Group            string    `json:"groupId"`
+	Month            string    `json:"month"`
+	PayDate          string    `json:"payDate"`
+	Adjustment       string    `json:"adjustment,omitempty"`
+	Expected         string    `json:"expectedVersion,omitempty"`
+	Delete           bool      `json:"delete,omitempty"`
+	ExcludedElements *[]string `json:"excludedElements,omitempty"`
 }
 type MemberCalendar struct {
 	Unchanged bool `json:"unchanged,omitempty"`
 	Calendar
-	Period        string   `json:"periodId"`
-	Revision      string   `json:"revision"`
-	Group         string   `json:"groupId"`
-	GroupRevision string   `json:"groupRevision"`
-	PayDate       string   `json:"payDate"`
-	Adjustment    string   `json:"adjustment,omitempty"`
-	Days          []string `json:"days"`
-	Deleted       bool     `json:"deleted,omitempty"`
+	Period           string   `json:"periodId"`
+	Revision         string   `json:"revision"`
+	Group            string   `json:"groupId"`
+	GroupRevision    string   `json:"groupRevision"`
+	PayDate          string   `json:"payDate"`
+	Adjustment       string   `json:"adjustment,omitempty"`
+	Days             []string `json:"days"`
+	Deleted          bool     `json:"deleted,omitempty"`
+	ExcludedElements []string `json:"excludedElements,omitempty"`
 }
 type EligibilityChoice struct {
 	ID    string `json:"id"`

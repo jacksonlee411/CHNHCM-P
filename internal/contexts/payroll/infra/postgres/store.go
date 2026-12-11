@@ -22,19 +22,22 @@ import (
 )
 
 type Store struct {
-	Tax           tax.Service
-	Contributions contrib.Service
-	Times         work.Publications
-	Pool          *pgxpool.Pool
-	Instance      string
-	Guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes      org.LegalPurposes
-	Payers        a.PayrollPayerDirectory
-	Enterprise    org.EnterpriseFloor
-	PayAccess     a.BasePayAuthorizer
-	Assignments   st.PayAssignments
-	Feed          c.DeliveryFeed
-	People        func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	Tax               tax.Service
+	Contributions     contrib.Service
+	Times             work.Publications
+	Pool              *pgxpool.Pool
+	Instance          string
+	Guard             func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes          org.LegalPurposes
+	Payers            a.PayrollPayerDirectory
+	Enterprise        org.EnterpriseFloor
+	PayAccess         a.BasePayAuthorizer
+	Assignments       st.PayAssignments
+	Feed              c.DeliveryFeed
+	InputPolicy       InputPolicy
+	CalculationPolicy CalculationPolicy
+	TimeSourcePolicy  TimeSourcePolicy
+	People            func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
@@ -94,7 +97,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		u.access.Run = u.access.Read && u.access.Run
 		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
 			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
-			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure}
+			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure, "once-input": true, "calculation-rules": true, "calculation-rules-write": true}
 		if action == "settlement" {
 			permitted[action] = u.access.Read
 		}
@@ -103,7 +106,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		}
 		// All payroll commands take locks in configuration -> term order. Readers share the configuration lock.
 		lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
-		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership"}, action) {
+		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
 			lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
 		}
 		if _, e = tx.Exec(ctx, lock, "payroll/config/"+s.Instance); e != nil {

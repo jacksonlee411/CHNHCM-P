@@ -1,0 +1,389 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+type InputPolicyScope struct {
+	f.Period
+	a.PayrollAttribution
+}
+
+// InputPolicy is supplied by the composition root. It decides on facts
+// resolved by M10 in the same transaction, including dated original scopes.
+type InputPolicy struct {
+	Entry  func(context.Context, a.Guard, string, string, string) (a.Decision, error)
+	Decide func(context.Context, a.Guard, string, string, string, InputPolicyFact, *InputPolicyFact, []string) (a.Decision, error)
+}
+
+type InputPolicyFact struct {
+	Input p.OnceInput
+	Span  f.Period
+	Scope []InputPolicyScope
+}
+
+func inputPolicyFact(record onceInputRecord) InputPolicyFact {
+	value := InputPolicyFact{Input: record.OnceInput, Span: record.window, Scope: make([]InputPolicyScope, 0, len(record.scope))}
+	for _, actual := range record.scope {
+		value.Scope = append(value.Scope, InputPolicyScope{Period: actual.Period, PayrollAttribution: actual.PayrollAttribution})
+	}
+	return value
+}
+
+func (s *Store) inputEntry(ctx context.Context, u *unit, action string) (bool, error) {
+	if s.InputPolicy.Entry == nil {
+		return false, nil
+	}
+	d, err := s.InputPolicy.Entry(ctx, u.guard, s.Instance, u.enterprise, action)
+	return d.Allowed, err
+}
+
+func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
+	if s.InputPolicy.Decide == nil {
+		return p.OnceInput{}, forbidden()
+	}
+	value := inputPolicyFact(record)
+	var original *InputPolicyFact
+	if old != nil {
+		fact := inputPolicyFact(*old)
+		original = &fact
+	}
+	action, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, operation, value, original, fields)
+	if err != nil {
+		return p.OnceInput{}, err
+	}
+	if !action.Allowed {
+		return p.OnceInput{}, forbidden()
+	}
+	read := action
+	if operation != "read" {
+		read, err = s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "read", value, nil, nil)
+		if err != nil {
+			return p.OnceInput{}, err
+		}
+		if !read.Allowed {
+			return p.OnceInput{ID: record.ID, Revision: record.Revision, Withdrawn: record.Withdrawn}, nil
+		}
+	}
+	return projectOnceInput(record.OnceInput, read.ReadFields), nil
+}
+
+func projectOnceInput(input p.OnceInput, fields []string) p.OnceInput {
+	if input.Value != nil {
+		value := *input.Value
+		if !slices.Contains(fields, "inputAmount") {
+			value.Amount = ""
+		}
+		if !slices.Contains(fields, "inputRate") {
+			value.Rate = ""
+		}
+		if !slices.Contains(fields, "inputQuantity") {
+			value.Units, value.Unit = "", ""
+		}
+		if value == (p.OnceInputValue{}) {
+			input.Value = nil
+		} else {
+			input.Value = &value
+		}
+	}
+	return input
+}
+
+func (s *Store) onceInputCommand(ctx context.Context, cred f.Credentials, key string, in onceInputCommand) (out p.OnceInput, err error) {
+	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+		allowed, err := s.inputEntry(ctx, u, in.Operation)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return forbidden()
+		}
+		out, err = s.saveOnceInputCommand(ctx, u, key, in, func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
+			return s.authorizeInput(ctx, u, operation, old, record, fields)
+		})
+		return err
+	})
+	return
+}
+
+func (s *Store) SubmitOnceInput(ctx context.Context, cred f.Credentials, key string, in p.OnceInputSubmission) (p.OnceInput, error) {
+	return s.onceInputCommand(ctx, cred, key, onceInputCommand{Operation: "submit", EntryKey: in.EntryKey, Data: in.OnceInputData})
+}
+
+func (s *Store) CorrectOnceInput(ctx context.Context, cred f.Credentials, id, key string, in p.OnceInputCorrection) (p.OnceInput, error) {
+	return s.onceInputCommand(ctx, cred, key, onceInputCommand{Operation: "correct", ID: id, Expected: in.Expected, Data: in.OnceInputData})
+}
+
+func (s *Store) WithdrawOnceInput(ctx context.Context, cred f.Credentials, id, key, expected string) (p.OnceInput, error) {
+	return s.onceInputCommand(ctx, cred, key, onceInputCommand{Operation: "withdraw", ID: id, Expected: expected})
+}
+
+func (s *Store) OnceInputRevision(ctx context.Context, cred f.Credentials, id, revision string) (out p.OnceInput, err error) {
+	if !f.ValidID(id) || !f.ValidID(revision) {
+		return out, missing()
+	}
+	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+		record, err := s.onceInputRecord(ctx, u, id, revision)
+		if err != nil {
+			return err
+		}
+		out, err = s.authorizeInput(ctx, u, "read", nil, record, nil)
+		return err
+	})
+	return
+}
+
+func (s *Store) OnceInputReceipt(ctx context.Context, cred f.Credentials, operation, request string) (out p.OnceInput, err error) {
+	if !f.ValidID(request) || operation != "submit" && operation != "correct" && operation != "withdraw" {
+		return out, missing()
+	}
+	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+		var id, revision string
+		e := u.tx.QueryRow(ctx, `SELECT input_id::text,revision::text FROM payroll.once_input_receipt
+WHERE instance_id=$1 AND subject_id=$2 AND operation=$3 AND request_id=$4`, s.Instance, u.subject, operation, request).Scan(&id, &revision)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return missing()
+		}
+		if e != nil {
+			return e
+		}
+		record, e := s.onceInputRecord(ctx, u, id, revision)
+		if e != nil {
+			return e
+		}
+		out, e = s.authorizeInput(ctx, u, "read", nil, record, nil)
+		return e
+	})
+	return
+}
+
+func (s *Store) OnceInputs(ctx context.Context, cred f.Credentials, query p.OnceInputQuery) (out p.OnceInputs, err error) {
+	for _, id := range []string{query.Period, query.Assignment, query.Calendar, query.Element} {
+		if id != "" && !f.ValidID(id) {
+			return out, invalid("请选择实际筛选项目")
+		}
+	}
+	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+		allowed, e := s.inputEntry(ctx, u, "read")
+		if e != nil {
+			return e
+		}
+		if !allowed {
+			return forbidden()
+		}
+		rows, e := u.tx.Query(ctx, `SELECT input_id::text,revision::text FROM payroll.once_input_current
+WHERE instance_id=$1 AND ($2='' OR period_id=nullif($2,'')::uuid) AND ($3='' OR assignment_id=nullif($3,'')::uuid)
+  AND ($4='' OR calendar_id=nullif($4,'')::uuid) AND ($5='' OR element_id=nullif($5,'')::uuid)
+ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, query.Element)
+		if e != nil {
+			return e
+		}
+		ids, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ids [2]string, err error) {
+			err = row.Scan(&ids[0], &ids[1])
+			return
+		})
+		if e != nil {
+			return e
+		}
+		visible := make([]p.OnceInput, 0)
+		for _, keys := range ids {
+			record, e := s.onceInputRecord(ctx, u, keys[0], keys[1])
+			if e != nil {
+				return e
+			}
+			item, e := s.authorizeInput(ctx, u, "read", nil, record, nil)
+			if hidden(e) {
+				continue
+			}
+			if e != nil {
+				return e
+			}
+			visible = append(visible, item)
+		}
+		out.Total = len(visible)
+		out.Items, out.Page = inputPage(visible, query.Page, query.Size)
+		return nil
+	})
+	return
+}
+
+type datedInputAssignment struct {
+	period, month, assignment, day string
+}
+
+const inputAssignmentsAt = `SELECT DISTINCT m.assignment_id::text FROM payroll.membership_period m
+JOIN payroll.membership_share s ON (m.instance_id,m.revision)=(s.instance_id,s.revision)
+JOIN payroll.member_calendar c ON (m.instance_id,s.group_id)=(c.instance_id,c.group_id)
+WHERE m.instance_id=$1 AND c.period_id=$2 AND m.period @> $3::date ORDER BY m.assignment_id::text`
+
+func (s *Store) OnceInputAccess(ctx context.Context, cred f.Credentials) (out p.OnceInputAccess, err error) {
+	err = s.within(ctx, cred, "", func(ctx context.Context, u *unit) error {
+		out.Read, err = s.inputEntry(ctx, u, "read")
+		if err != nil {
+			return err
+		}
+		out.Submit, err = s.inputEntry(ctx, u, "submit")
+		if err != nil || !out.Read && !out.Submit {
+			return err
+		}
+		out.Periods = []p.PayPeriod{}
+		rows, err := u.tx.Query(ctx, `SELECT DISTINCT p.id::text,to_char(p.month,'YYYY-MM'),m.assignment_id::text,
+greatest(p.month,lower(m.period),lower(g.period),lower(r.period))::text
+FROM payroll.pay_period p JOIN payroll.member_calendar c ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
+JOIN payroll.membership_share s ON (c.instance_id,c.group_id)=(s.instance_id,s.group_id)
+JOIN payroll.membership_period m ON (s.instance_id,s.revision)=(m.instance_id,m.revision)
+JOIN payroll.group_period g ON (c.instance_id,c.group_id)=(g.instance_id,g.group_id)
+JOIN payroll.pay_definition d ON (g.instance_id,g.definition_revision)=(d.instance_id,d.revision)
+JOIN payroll.calculation_program x ON (d.instance_id,d.id)=(x.instance_id,x.definition_id)
+JOIN payroll.calculation_program_period r ON (x.instance_id,x.id)=(r.instance_id,r.program_id)
+WHERE p.instance_id=$1 AND NOT isempty(m.period * g.period * r.period * daterange(p.month,(p.month+interval '1 month')::date,'[)'))
+ORDER BY 2 DESC,3,4`, s.Instance)
+		if err != nil {
+			return err
+		}
+		possible, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (target datedInputAssignment, err error) {
+			err = r.Scan(&target.period, &target.month, &target.assignment, &target.day)
+			return
+		})
+		if err != nil {
+			return err
+		}
+		action := "read"
+		if out.Submit {
+			action = "submit"
+		}
+		included := map[string]bool{}
+		for _, candidate := range possible {
+			if included[candidate.period] {
+				continue
+			}
+			items, err := s.inputTargetsForAssignment(ctx, u, candidate.assignment, candidate.period, candidate.day, "ADD", action)
+			if err != nil {
+				return err
+			}
+			if len(items) > 0 {
+				included[candidate.period] = true
+				out.Periods = append(out.Periods, p.PayPeriod{ID: candidate.period, Month: candidate.month})
+			}
+		}
+		return nil
+	})
+	return
+}
+
+func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query p.OnceInputTargetQuery) (out p.OnceInputTargets, err error) {
+	if !f.ValidID(query.Period) || !f.ValidDate(query.BusinessAt) || !slices.Contains([]string{"ADD", "OVERRIDE", "ZERO", "STOP"}, query.Directive) {
+		return out, invalid("请选择所属期、业务日和一次计薪指令")
+	}
+	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+		allowed, e := s.inputEntry(ctx, u, "submit")
+		if e != nil {
+			return e
+		}
+		if !allowed {
+			return forbidden()
+		}
+		rows, e := u.tx.Query(ctx, inputAssignmentsAt, s.Instance, query.Period, query.BusinessAt)
+		if e != nil {
+			return e
+		}
+		assignments, e := pgx.CollectRows(rows, pgx.RowTo[string])
+		if e != nil {
+			return e
+		}
+		search := strings.ToLower(strings.TrimSpace(query.Search))
+		items := make([]p.OnceInputTargetOption, 0)
+		for _, assignment := range assignments {
+			options, e := s.inputTargetsForAssignment(ctx, u, assignment, query.Period, query.BusinessAt, query.Directive, "submit")
+			if e != nil {
+				return e
+			}
+			for _, item := range options {
+				if search == "" || strings.Contains(strings.ToLower(item.AssignmentName+" "+item.ElementName+" "+item.CalendarName), search) {
+					items = append(items, item)
+				}
+			}
+		}
+		out.Total = len(items)
+		out.Items, out.Page = inputPage(items, query.Page, query.Size)
+		return nil
+	})
+	return
+}
+
+func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment, period, day, directive, action string) ([]p.OnceInputTargetOption, error) {
+	if s.InputPolicy.Decide == nil {
+		return nil, nil
+	}
+	parts, err := s.memberWindows(ctx, u, assignment, period, dayPeriod(day))
+	if inputTargetUnavailable(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []p.OnceInputTargetOption
+	for _, part := range parts {
+		program, found, err := s.calculationProgramAt(ctx, u, part.basis.Group.Definition, day)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			continue
+		}
+		for _, element := range program.Elements {
+			target := p.OnceInputTarget{Assignment: assignment, Period: period, Calendar: part.basis.Calendar.ID, Element: element.ID, BusinessAt: day}
+			data := p.OnceInputData{Target: target, Directive: directive}
+			if directive == "ADD" || directive == "OVERRIDE" {
+				data.Value = &p.OnceInputValue{Amount: "0"}
+			}
+			record, err := s.resolveOnceInput(ctx, u, data)
+			if inputTargetUnavailable(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			fact := inputPolicyFact(record)
+			decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, action, fact, nil, changedOnceInputFields(nil, record))
+			if err != nil {
+				return nil, err
+			}
+			if !decision.Allowed {
+				continue
+			}
+			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
+				ElementName: element.Name, CalendarName: part.basis.Group.Name, AssignmentName: assignment, Directives: []string{directive}}
+			if data.Value != nil {
+				option.ValueForms = append(option.ValueForms, "AMOUNT")
+			}
+			if record.OverrideTarget != "" {
+				option.OverrideTargets = []string{record.OverrideTarget}
+			}
+			out = append(out, option)
+		}
+	}
+	return out, nil
+}
+
+func inputTargetUnavailable(err error) bool {
+	var fault *f.Fault
+	return errors.As(err, &fault) && fault.Status >= 400 && fault.Status < 500
+}
+
+func inputPage[T any](items []T, page, size int) ([]T, int) {
+	if size < 1 || size > 100 {
+		size = 20
+	}
+	page = min(max(page, 1), max((len(items)+size-1)/size, 1))
+	start := (page - 1) * size
+	return items[start:min(start+size, len(items))], page
+}

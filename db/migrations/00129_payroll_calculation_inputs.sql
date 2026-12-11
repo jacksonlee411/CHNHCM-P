@@ -1,0 +1,375 @@
+-- +goose Up
+CREATE TABLE payroll.calculation_program (
+    instance_id uuid NOT NULL,
+    id uuid NOT NULL,
+    definition_id uuid NOT NULL,
+    PRIMARY KEY (instance_id, id),
+    UNIQUE (instance_id, definition_id)
+);
+
+CREATE TABLE payroll.calculation_program_revision (
+    instance_id uuid NOT NULL,
+    program_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    predecessor uuid,
+    effective daterange NOT NULL CHECK (NOT isempty(effective) AND NOT lower_inf(effective) AND upper_inf(effective)),
+    ordinal bigint GENERATED ALWAYS AS IDENTITY,
+    deleted boolean NOT NULL,
+    operator_id uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (instance_id, program_id, revision),
+    UNIQUE (instance_id, revision),
+    FOREIGN KEY (instance_id, program_id) REFERENCES payroll.calculation_program,
+    FOREIGN KEY (instance_id, program_id, predecessor) REFERENCES payroll.calculation_program_revision
+);
+CREATE INDEX payroll_calculation_program_dates
+    ON payroll.calculation_program_revision (instance_id, program_id, lower(effective), ordinal DESC);
+
+CREATE VIEW payroll.calculation_program_period AS
+SELECT r.*, daterange(lower(r.effective),
+    lead(lower(r.effective)) OVER (PARTITION BY r.instance_id, r.program_id ORDER BY lower(r.effective)), '[)') AS period
+FROM (
+    SELECT DISTINCT ON (instance_id, program_id, lower(effective)) *
+    FROM payroll.calculation_program_revision
+    ORDER BY instance_id, program_id, lower(effective), ordinal DESC
+) r WHERE NOT r.deleted;
+
+CREATE TABLE payroll.calculation_program_receipt (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
+    program_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    PRIMARY KEY (instance_id, subject_id, request_id),
+    FOREIGN KEY (instance_id, program_id, revision) REFERENCES payroll.calculation_program_revision
+);
+
+CREATE TABLE payroll.calculation_rounding (
+    instance_id uuid NOT NULL,
+    program_revision uuid NOT NULL,
+    id uuid NOT NULL,
+    name text NOT NULL CHECK (name <> ''),
+    stage text NOT NULL CHECK (stage IN ('FULL_VALUE', 'COVERED_VALUE')),
+    direction text NOT NULL CHECK (direction IN ('HALF_UP', 'TOWARD_ZERO', 'AWAY_FROM_ZERO')),
+    places smallint NOT NULL CHECK (places BETWEEN 0 AND 8),
+    PRIMARY KEY (instance_id, program_revision, id),
+    FOREIGN KEY (instance_id, program_revision) REFERENCES payroll.calculation_program_revision (instance_id, revision)
+);
+
+CREATE TABLE payroll.calculation_rule (
+    instance_id uuid NOT NULL,
+    program_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    position integer NOT NULL CHECK (position > 0),
+    code text NOT NULL CHECK (code <> ''),
+    name text NOT NULL CHECK (name <> ''),
+    method text NOT NULL CHECK (method IN ('FIXED', 'PER_UNIT', 'PERCENTAGE', 'BANDED')),
+    unit text NOT NULL,
+    quantity_kind text CHECK (quantity_kind IN ('attendance', 'absence')),
+    proration text NOT NULL CHECK (proration IN ('NONE', 'CALENDAR')),
+    amount numeric(20,8) CHECK (amount >= 0),
+    rate numeric(20,8) CHECK (rate >= 0),
+    percent numeric(20,8) CHECK (percent >= 0),
+    minimum numeric(20,8) CHECK (minimum >= 0),
+    maximum numeric(20,8) CHECK (maximum >= 0),
+    rounding_id uuid,
+    PRIMARY KEY (instance_id, program_revision, element_id),
+    UNIQUE (instance_id, program_revision, position),
+    UNIQUE (instance_id, program_revision, code),
+    FOREIGN KEY (instance_id, program_revision) REFERENCES payroll.calculation_program_revision (instance_id, revision),
+    FOREIGN KEY (instance_id, program_revision, rounding_id) REFERENCES payroll.calculation_rounding,
+    CHECK (minimum <= maximum),
+    CHECK (CASE method
+        WHEN 'FIXED' THEN amount IS NOT NULL AND rate IS NULL AND percent IS NULL AND quantity_kind IS NULL
+        WHEN 'PER_UNIT' THEN rate IS NOT NULL AND amount IS NULL AND percent IS NULL AND quantity_kind IS NOT NULL
+        WHEN 'PERCENTAGE' THEN percent IS NOT NULL AND rate IS NULL AND amount IS NULL AND quantity_kind IS NULL
+        WHEN 'BANDED' THEN amount IS NULL AND rate IS NULL AND percent IS NULL AND quantity_kind IS NOT NULL
+    END)
+);
+
+CREATE TABLE payroll.calculation_basis_reference (
+    instance_id uuid NOT NULL,
+    program_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    basis_element uuid NOT NULL,
+    scope text NOT NULL CHECK (scope IN ('FULL_PERIOD', 'COVERED')),
+    PRIMARY KEY (instance_id, program_revision, element_id, basis_element, scope),
+    FOREIGN KEY (instance_id, program_revision, element_id) REFERENCES payroll.calculation_rule,
+    FOREIGN KEY (instance_id, program_revision, basis_element) REFERENCES payroll.calculation_rule,
+    CHECK (basis_element <> element_id)
+);
+
+CREATE TABLE payroll.calculation_band (
+    instance_id uuid NOT NULL,
+    program_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    lower_unit numeric(20,8) NOT NULL CHECK (lower_unit >= 0),
+    upper_unit numeric(20,8) CHECK (upper_unit > lower_unit),
+    rate numeric(20,8) NOT NULL CHECK (rate >= 0),
+    PRIMARY KEY (instance_id, program_revision, element_id, lower_unit),
+    FOREIGN KEY (instance_id, program_revision, element_id) REFERENCES payroll.calculation_rule
+);
+
+CREATE TABLE payroll.calculation_month (
+    instance_id uuid NOT NULL,
+    program_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    month smallint NOT NULL CHECK (month BETWEEN 1 AND 12),
+    PRIMARY KEY (instance_id, program_revision, element_id, month),
+    FOREIGN KEY (instance_id, program_revision, element_id) REFERENCES payroll.calculation_rule
+);
+
+CREATE TABLE payroll.calculation_calendar_exclusion (
+    instance_id uuid NOT NULL,
+    calendar_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    PRIMARY KEY (instance_id, calendar_revision, element_id),
+    FOREIGN KEY (instance_id, calendar_revision) REFERENCES payroll.calendar_revision (instance_id, revision)
+);
+
+CREATE TABLE payroll.calculation_payer_option (
+    instance_id uuid NOT NULL,
+    payer_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    effective daterange NOT NULL CHECK (NOT isempty(effective) AND NOT lower_inf(effective) AND upper_inf(effective)),
+    eligibility_override boolean NOT NULL,
+    ordinal bigint GENERATED ALWAYS AS IDENTITY,
+    PRIMARY KEY (instance_id, payer_id, revision)
+);
+CREATE INDEX payroll_calculation_payer_dates
+    ON payroll.calculation_payer_option (instance_id, payer_id, lower(effective), ordinal DESC);
+
+CREATE TABLE payroll.once_input (
+    instance_id uuid NOT NULL,
+    id uuid NOT NULL,
+    entry_key uuid NOT NULL,
+    submitted_digest bytea NOT NULL CHECK (octet_length(submitted_digest) = 32),
+    PRIMARY KEY (instance_id, id),
+    UNIQUE (instance_id, entry_key)
+);
+
+CREATE TABLE payroll.once_input_revision (
+    instance_id uuid NOT NULL,
+    input_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    predecessor uuid,
+    ordinal bigint GENERATED ALWAYS AS IDENTITY,
+    withdrawn boolean NOT NULL,
+    assignment_id uuid NOT NULL,
+    period_id uuid NOT NULL,
+    calendar_id uuid NOT NULL,
+    calendar_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    business_at date NOT NULL,
+    applies daterange NOT NULL CHECK (NOT isempty(applies) AND NOT lower_inf(applies) AND NOT upper_inf(applies)),
+    stop_until date CHECK (stop_until > business_at),
+    directive text NOT NULL CHECK (directive IN ('ADD', 'OVERRIDE', 'ZERO', 'STOP')),
+    override_target text CHECK (override_target <> ''),
+    amount numeric(20,8) CHECK (amount >= 0),
+    rate numeric(20,8) CHECK (rate >= 0),
+    units numeric(20,8) CHECK (units >= 0),
+    unit text CHECK (unit <> ''),
+    operator_id uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (instance_id, input_id, revision),
+    UNIQUE (instance_id, revision),
+    FOREIGN KEY (instance_id, input_id) REFERENCES payroll.once_input,
+    FOREIGN KEY (instance_id, input_id, predecessor) REFERENCES payroll.once_input_revision,
+    FOREIGN KEY (instance_id, period_id) REFERENCES payroll.pay_period,
+    FOREIGN KEY (instance_id, calendar_id) REFERENCES payroll.member_calendar,
+    FOREIGN KEY (instance_id, calendar_revision) REFERENCES payroll.calendar_revision (instance_id, revision),
+    CHECK ((directive = 'OVERRIDE') = (override_target IS NOT NULL)),
+    CHECK (stop_until IS NULL OR directive = 'STOP'),
+    CHECK (CASE WHEN directive IN ('ADD', 'OVERRIDE') THEN
+        (amount IS NOT NULL AND rate IS NULL AND units IS NULL AND unit IS NULL)
+        OR (amount IS NULL AND rate IS NOT NULL AND units IS NOT NULL AND unit IS NOT NULL)
+        ELSE amount IS NULL AND rate IS NULL AND units IS NULL AND unit IS NULL END)
+);
+CREATE INDEX payroll_once_input_history ON payroll.once_input_revision (instance_id, input_id, ordinal DESC);
+CREATE INDEX payroll_once_input_period ON payroll.once_input_revision (instance_id, period_id, assignment_id, calendar_id, element_id);
+
+CREATE VIEW payroll.once_input_current AS
+SELECT DISTINCT ON (instance_id, input_id) * FROM payroll.once_input_revision
+ORDER BY instance_id, input_id, ordinal DESC;
+
+CREATE TABLE payroll.once_input_attribution (
+    instance_id uuid NOT NULL,
+    input_revision uuid NOT NULL,
+    position integer NOT NULL CHECK (position > 0),
+    period daterange NOT NULL CHECK (NOT isempty(period) AND NOT lower_inf(period) AND NOT upper_inf(period)),
+    payer_id uuid NOT NULL,
+    definition_id uuid NOT NULL,
+    group_id uuid NOT NULL,
+    PRIMARY KEY (instance_id, input_revision, position),
+    FOREIGN KEY (instance_id, input_revision) REFERENCES payroll.once_input_revision (instance_id, revision)
+);
+
+CREATE TABLE payroll.once_input_receipt (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    operation text NOT NULL CHECK (operation IN ('submit', 'correct', 'withdraw')),
+    request_id uuid NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
+    input_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    PRIMARY KEY (instance_id, subject_id, operation, request_id),
+    FOREIGN KEY (instance_id, input_id, revision) REFERENCES payroll.once_input_revision
+);
+
+CREATE TABLE payroll.once_input_batch (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
+    PRIMARY KEY (instance_id, subject_id, request_id)
+);
+
+CREATE TABLE payroll.once_input_batch_item (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    batch_id uuid NOT NULL,
+    position integer NOT NULL CHECK (position > 0),
+    request_id uuid NOT NULL,
+    PRIMARY KEY (instance_id, subject_id, batch_id, position),
+    UNIQUE (instance_id, subject_id, batch_id, request_id),
+    FOREIGN KEY (instance_id, subject_id, batch_id) REFERENCES payroll.once_input_batch
+);
+
+CREATE TABLE payroll.once_input_batch_outcome (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    batch_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    fault_code text,
+    input_id uuid,
+    revision uuid,
+    PRIMARY KEY (instance_id, subject_id, batch_id, request_id),
+    FOREIGN KEY (instance_id, subject_id, batch_id, request_id) REFERENCES payroll.once_input_batch_item (instance_id, subject_id, batch_id, request_id),
+    FOREIGN KEY (instance_id, input_id, revision) REFERENCES payroll.once_input_revision,
+    CHECK ((fault_code IS NULL AND input_id IS NOT NULL AND revision IS NOT NULL)
+        OR (fault_code IS NOT NULL AND input_id IS NULL AND revision IS NULL))
+);
+
+CREATE TABLE payroll.trial_calculation (
+    instance_id uuid NOT NULL,
+    trial_id uuid NOT NULL,
+    position integer NOT NULL,
+    program_revision uuid NOT NULL,
+    element_id uuid NOT NULL,
+    business_instance text NOT NULL CHECK (business_instance <> ''),
+    input_revision uuid,
+    result_name text NOT NULL CHECK (result_name <> ''),
+    PRIMARY KEY (instance_id, trial_id, position),
+    FOREIGN KEY (instance_id, trial_id, position) REFERENCES payroll.trial_earning_line,
+    FOREIGN KEY (instance_id, program_revision, element_id) REFERENCES payroll.calculation_rule,
+    FOREIGN KEY (instance_id, input_revision) REFERENCES payroll.once_input_revision (instance_id, revision)
+);
+
+CREATE TABLE payroll.trial_calculation_value (
+    instance_id uuid NOT NULL,
+    trial_id uuid NOT NULL,
+    position integer NOT NULL,
+    role text NOT NULL CHECK (role IN ('fullQuantity', 'quantity', 'fullBasis', 'partBasis', 'coverage', 'unrounded')),
+    numerator numeric NOT NULL,
+    denominator numeric CHECK (denominator > 0),
+    PRIMARY KEY (instance_id, trial_id, position, role),
+    FOREIGN KEY (instance_id, trial_id, position) REFERENCES payroll.trial_calculation
+);
+
+CREATE TABLE payroll.trial_configuration (
+    instance_id uuid NOT NULL,
+    trial_id uuid NOT NULL,
+    digest text NOT NULL CHECK (length(digest) = 64),
+    PRIMARY KEY (instance_id, trial_id),
+    FOREIGN KEY (instance_id, trial_id) REFERENCES payroll.trial_original
+);
+
+ALTER FUNCTION payroll.trial_earning_line_store(uuid, uuid, integer, integer, jsonb) RENAME TO trial_base_earning_line_store;
+ALTER FUNCTION payroll.trial_earning_line_value(uuid, uuid, integer) RENAME TO trial_base_earning_line_value;
+ALTER FUNCTION payroll.trial_original_result(uuid, uuid) RENAME TO trial_base_original_result;
+ALTER FUNCTION payroll.calendar_original_value(uuid, uuid) RENAME TO calendar_base_original_value;
+
+-- +goose StatementBegin
+CREATE FUNCTION payroll.calendar_original_value(inst uuid, rev uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+SELECT payroll.calendar_base_original_value(inst,rev) || coalesce((
+    SELECT jsonb_build_object('excludedElements', elements) FROM (
+        SELECT jsonb_agg(element_id ORDER BY element_id) AS elements FROM payroll.calculation_calendar_exclusion
+        WHERE instance_id=inst AND calendar_revision=rev
+    ) available WHERE elements IS NOT NULL
+),'{}'::jsonb)
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION payroll.trial_earning_line_store(inst uuid, trial uuid, position integer, members integer, line jsonb) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    original jsonb := line->'calculation';
+BEGIN
+    IF original IS NULL THEN
+        PERFORM payroll.trial_base_earning_line_store(inst, trial, position, members, line);
+        RETURN;
+    END IF;
+    PERFORM payroll.trial_base_earning_line_store(inst, trial, position, members, line - 'mapping');
+    INSERT INTO payroll.trial_calculation
+        (instance_id, trial_id, position, program_revision, element_id, business_instance, input_revision, result_name)
+    VALUES (inst, trial, position, (original->>'programRevision')::uuid, (original->>'elementId')::uuid,
+        original->>'instanceId', (original->>'inputRevision')::uuid, line->>'resultItemName');
+    INSERT INTO payroll.trial_calculation_value (instance_id, trial_id, position, role, numerator, denominator)
+    SELECT inst, trial, position, role, split_part(raw, '/', 1)::numeric, nullif(split_part(raw, '/', 2), '')::numeric
+    FROM jsonb_each_text(original) item(role, raw)
+    WHERE role IN ('fullQuantity', 'quantity', 'fullBasis', 'partBasis', 'coverage', 'unrounded');
+END $$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION payroll.trial_earning_line_value(inst uuid, trial uuid, slot integer) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+SELECT payroll.trial_base_earning_line_value(inst,trial,slot) || coalesce((
+    SELECT jsonb_build_object('resultItemName', t.result_name, 'calculation',
+        jsonb_strip_nulls(jsonb_build_object('programRevision', t.program_revision, 'elementId', t.element_id,
+            'instanceId', t.business_instance, 'inputRevision', t.input_revision)) || coalesce((
+        SELECT jsonb_object_agg(v.role, v.numerator::text || coalesce('/' || v.denominator::text,''))
+        FROM payroll.trial_calculation_value v WHERE (v.instance_id,v.trial_id,v.position)=(t.instance_id,t.trial_id,t.position)
+    ),'{}'::jsonb)) FROM payroll.trial_calculation t WHERE (t.instance_id,t.trial_id,t.position)=(inst,trial,slot)
+),'{}'::jsonb)
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION payroll.trial_original_result(inst uuid, trial uuid) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+SELECT payroll.trial_base_original_result(inst,trial) || coalesce((
+    SELECT jsonb_build_object('calculationDigest', digest) FROM payroll.trial_configuration
+    WHERE instance_id=inst AND trial_id=trial
+),'{}'::jsonb)
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+DO $$
+DECLARE table_name text;
+BEGIN
+    FOREACH table_name IN ARRAY ARRAY[
+        'calculation_program', 'calculation_program_revision', 'calculation_program_receipt', 'calculation_rounding', 'calculation_rule',
+        'calculation_basis_reference', 'calculation_band', 'calculation_month', 'calculation_calendar_exclusion',
+        'calculation_payer_option', 'once_input', 'once_input_revision', 'once_input_attribution', 'once_input_receipt',
+        'once_input_batch', 'once_input_batch_item', 'once_input_batch_outcome',
+        'trial_calculation', 'trial_calculation_value', 'trial_configuration'
+    ] LOOP
+        EXECUTE format('CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.%I FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()', table_name);
+        EXECUTE format('GRANT SELECT, INSERT ON payroll.%I TO chnhcm_app', table_name);
+    END LOOP;
+END $$;
+-- +goose StatementEnd
+
+GRANT SELECT ON payroll.calculation_program_period, payroll.once_input_current TO chnhcm_app;
+GRANT USAGE ON SEQUENCE payroll.calculation_program_revision_ordinal_seq,
+    payroll.calculation_payer_option_ordinal_seq, payroll.once_input_revision_ordinal_seq TO chnhcm_app;
+
+-- +goose Down
+-- +goose StatementBegin
+DO $$ BEGIN RAISE EXCEPTION 'payroll calculation and input originals cannot be discarded by downgrade'; END $$;
+-- +goose StatementEnd

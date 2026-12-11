@@ -438,7 +438,7 @@ func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month stri
 	if err != nil {
 		return "", err
 	}
-	fact, pending, err := s.currentAttendance(ctx, id, month, absence)
+	fact, pending, err := s.currentAttendance(ctx, u, id, month, absence)
 	if err != nil || fact == nil {
 		return pending, err
 	}

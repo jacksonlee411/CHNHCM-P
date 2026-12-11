@@ -36,13 +36,13 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 		}
 		var e error
 		out, issue, e = s.runInUnit(ctx, u, id, periodID, key)
-		return e
+		if e != nil || issue != nil {
+			return e
+		}
+		return s.projectPayrollTrial(ctx, u, &out)
 	})
 	if err == nil {
 		err = issue
-	}
-	if err == nil {
-		describeTrialLines(&out)
 	}
 	return
 }
@@ -325,7 +325,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
 					var quantity *p.TimeBasis
 					if q.Frequency == "DAY" {
-						record, pending, err := s.currentAttendance(ctx, id, month, absence)
+						record, pending, err := s.currentAttendance(ctx, u, id, month, absence)
 						if err != nil {
 							return err
 						}
@@ -390,9 +390,16 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return e
 		}
 		out.Lines = append(out.Lines, bonus...)
+		configured, e := s.appendConfiguredEarnings(ctx, u, &out, period, members, absence)
+		if e != nil {
+			return e
+		}
 
-		if len(out.Lines) == 0 {
+		if len(out.Lines) == 0 && !configured {
 			return invalid(noTrialInput)
+		}
+		if len(out.Lines) == 0 {
+			useFirstTrialMember(&out, &members[0].basis)
 		}
 		originals, e := s.Feed.PeriodDeliveries(ctx, period, id)
 		if e != nil {
@@ -422,7 +429,9 @@ func useFirstTrialMember(out *p.Trial, first *p.MemberBasis) {
 
 func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
 	var e error
-	useFirstTrialMember(out, out.Lines[0].Member)
+	if len(out.Lines) > 0 {
+		useFirstTrialMember(out, out.Lines[0].Member)
+	}
 	out.Gross, out.Item, e = replayGross(*out)
 	if e != nil {
 		return e
@@ -430,7 +439,10 @@ func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist 
 	if !persist {
 		return nil
 	}
-	_, e = u.tx.Exec(ctx, insertTrial, s.Instance, out.ID, u.subject, out.Submission, out.Assignment, out.PeriodID, out)
+	if _, e = u.tx.Exec(ctx, insertTrial, s.Instance, out.ID, u.subject, out.Submission, out.Assignment, out.PeriodID, out); e != nil || out.CalculationDigest == "" {
+		return e
+	}
+	_, e = u.tx.Exec(ctx, `INSERT INTO payroll.trial_configuration (instance_id,trial_id,digest) VALUES ($1,$2,$3)`, s.Instance, out.ID, out.CalculationDigest)
 	return e
 }
 
@@ -536,6 +548,9 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 			if issue != nil {
 				return issue
 			}
+			if e = s.projectPayrollTrial(ctx, u, &v); e != nil {
+				return e
+			}
 			out = append(out, v)
 			trials = append(trials, v.ID)
 		}
@@ -545,7 +560,6 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	if err != nil {
 		return nil, err
 	}
-	describeTrialResults(out)
 	return
 }
 
@@ -568,6 +582,12 @@ func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial
 	}
 	var currentBonuses map[string]string
 	for _, line := range trial.Lines {
+		if line.Calculation != nil {
+			if e := s.authorizeCurrentCalculation(ctx, line); e != nil {
+				return e
+			}
+			continue
+		}
 		if line.Bonus != nil {
 			if currentBonuses == nil {
 				grants, e := s.Feed.BonusGrants(ctx, trial.Assignment, monthPeriod(trial.Month))
@@ -638,6 +658,13 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 }
 
 func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial) error {
+	configuredChanged, err := s.calculationChanged(ctx, u, *v)
+	if err != nil || configuredChanged {
+		if configuredChanged {
+			v.Status = "STALE"
+		}
+		return err
+	}
 	changed, err := s.unassignedEligibilityChanged(ctx, u, v)
 	if err != nil {
 		return err
@@ -679,11 +706,11 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 		return nil
 	}
 	if v.AttendanceRevision != "" {
-		current, pending, err := s.currentAttendance(ctx, id, v.Month, absence)
+		current, pending, err := s.currentAttendance(ctx, u, id, v.Month, absence)
 		if err != nil {
 			return err
 		}
-		if pending != "" || current.Revision != v.AttendanceRevision {
+		if pending != "" || current == nil || current.Revision != v.AttendanceRevision {
 			v.Status = "STALE"
 			return nil
 		}
@@ -823,14 +850,16 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 			return e
 		}
 		if replay {
+			if e = s.verifyConfiguredOriginal(ctx, u, out); e != nil {
+				return e
+			}
 			out.Gross, out.Item, e = replayGross(out)
 			if e != nil {
 				return e
 			}
 		}
 		projectEligibility(&out, r.CanRead("history"))
-		describeTrialLines(&out)
-		return nil
+		return s.projectPayrollTrial(ctx, u, &out)
 	})
 	return
 }
@@ -865,6 +894,9 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 			return nil, e
 		}
 		projectEligibility(&v, rights[ids[i]])
+		if e := s.projectPayrollTrial(ctx, u, &v); e != nil {
+			return nil, e
+		}
 		out = append(out, v)
 	}
 	return out, nil
@@ -893,8 +925,5 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e
 	})
-	if err == nil {
-		describeTrialResults(out)
-	}
 	return
 }

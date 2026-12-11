@@ -15924,6 +15924,205 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/access:
+    get:
+      operationId: getPayrollOnceInputAccess
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 获权计薪输入入口和所属期
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputAccess'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs:
+    get:
+      operationId: listPayrollOnceInputs
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: calendarId, schema: {type: string, format: uuid}}
+      - {in: query, name: elementId, schema: {type: string, format: uuid}}
+      - {in: query, name: page, schema: {type: integer}}
+      - {in: query, name: pageSize, schema: {type: integer}}
+      responses:
+        '200':
+          description: 获权的一次计薪输入
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputs'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: submitPayrollOnceInput
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputSubmission'}}}
+      responses:
+        '200':
+          description: 确切受理原版
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInput'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/target-query:
+    post:
+      operationId: queryPayrollOnceInputTargets
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputTargetQuery'}}}
+      responses:
+        '200':
+          description: 实际可办任职、日历和项目
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputTargets'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/{id}/revisions:
+    post:
+      operationId: correctPayrollOnceInput
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputCorrection'}}}
+      responses:
+        '200':
+          description: 确切更正修订
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInput'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/{id}/withdrawals:
+    post:
+      operationId: withdrawPayrollOnceInput
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputWithdrawal'}}}
+      responses:
+        '200':
+          description: 确切撤行修订
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInput'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/{id}/revisions/{revision}:
+    get:
+      operationId: getPayrollOnceInputRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 获权的一次输入原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInput'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/receipts/{operation}/{request}:
+    get:
+      operationId: getPayrollOnceInputReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [submit, correct, withdraw]}}
+      - {in: path, name: request, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本次请求的确切受理修订
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInput'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/batches:
+    post:
+      operationId: submitPayrollOnceInputBatch
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputBatch'}}}
+      responses:
+        '200':
+          description: 按原顺序返回批录结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputBatchReceipt'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/inputs/batch-receipts/{request}:
+    get:
+      operationId: getPayrollOnceInputBatchReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: request, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按原号取得批录结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/OnceInputBatchReceipt'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/rules:
+    get:
+      operationId: getPayrollCalculationPrograms
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: definitionId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 所选日期和工资定义下的获权规则
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationProgram'}}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: savePayrollCalculationProgram
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationProgramCommand'}}}
+      responses:
+        '200':
+          description: 处理列表本次受理原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationProgram'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/rules/{id}/revisions/{revision}:
+    get:
+      operationId: getPayrollCalculationProgramRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 所选处理列表修订原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationProgram'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/access:
     get:
       operationId: getPayrollAccess
@@ -16126,6 +16325,25 @@ paths:
           content: {application/json: {schema: {$ref: '#/components/schemas/PayrollTrial'}}}
         default:
           description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/trials/{id}/comparison:
+    get:
+      operationId: comparePayrollTrials
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: previousTrialId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 两份获权试算的工资原行变化，单侧获权时为该试算原件
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/PayrollTrialComparison'}
+                - {$ref: '#/components/schemas/PayrollTrial'}
+        default:
+          description: 该请求不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/trials/{id}/replay:
     get:
@@ -16501,6 +16719,7 @@ components:
         adjustment: {type: string}
         expectedVersion: {type: string}
         delete: {type: boolean}
+        excludedElements: {type: array, items: {type: string, format: uuid}}
     PayrollMemberCalendar:
       type: object
       additionalProperties: false
@@ -16519,6 +16738,7 @@ components:
         days: {type: array, items: {type: string}}
         unchanged: {type: boolean}
         deleted: {type: boolean}
+        excludedElements: {type: array, items: {type: string, format: uuid}}
     PayrollShare:
       type: object
       additionalProperties: false
@@ -17122,6 +17342,261 @@ components:
       required: [records]
       properties:
         records: {type: array, items: {$ref: '#/components/schemas/CostJournal'}}
+    PayrollCalculationRounding:
+      type: object
+      additionalProperties: false
+      required: [id, name, stage, direction, places]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        stage: {type: string, enum: [FULL_VALUE, COVERED_VALUE]}
+        direction: {type: string, enum: [HALF_UP, TOWARD_ZERO, AWAY_FROM_ZERO]}
+        places: {type: integer, minimum: 0, maximum: 8}
+    PayrollCalculationElement:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, method, proration]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        method: {type: string, enum: [FIXED, PER_UNIT, PERCENTAGE, BANDED]}
+        proration: {type: string, enum: [NONE, CALENDAR]}
+        unit: {type: string}
+        quantityKind: {type: string, enum: [attendance, absence]}
+        amount: {type: string}
+        rate: {type: string}
+        percent: {type: string}
+        minimum: {type: string}
+        maximum: {type: string}
+        roundingId: {type: string, format: uuid}
+        months: {type: array, items: {type: integer, minimum: 1, maximum: 12}}
+        bands:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, rate]
+            properties:
+              from: {type: string}
+              until: {type: string}
+              rate: {type: string}
+        bases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [elementId, scope]
+            properties:
+              elementId: {type: string, format: uuid}
+              scope: {type: string, enum: [FULL_PERIOD, COVERED]}
+    PayrollCalculationProgram:
+      type: object
+      additionalProperties: false
+      required: [id, revision, definitionId, from, recordedAt, elements, roundingRules]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previousRevision: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        recordedAt: {type: string, format: date-time}
+        deleted: {type: boolean}
+        elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
+        roundingRules: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationRounding'}}
+    PayrollCalculationProgramCommand:
+      type: object
+      additionalProperties: false
+      required: [definitionId]
+      properties:
+        id: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        delete: {type: boolean}
+        elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
+        roundingRules: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationRounding'}}
+    ComparedPayrollLine:
+      type: object
+      additionalProperties: false
+      required: [trialId, originalLine, resultItem, resultItemName, displayAmount]
+      properties:
+        trialId: {type: string, format: uuid}
+        originalLine: {type: integer, minimum: 1}
+        resultItem: {type: string}
+        resultItemName: {type: string}
+        displayAmount: {type: string}
+        adoptionId: {type: string, format: uuid}
+    PayrollTrialComparison:
+      type: object
+      additionalProperties: false
+      required: [previousTrialId, currentTrialId, rows]
+      properties:
+        previousTrialId: {type: string, format: uuid}
+        currentTrialId: {type: string, format: uuid}
+        difference: {type: string}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [change]
+            properties:
+              change: {type: string, enum: [PAIRED, ADDED, REMOVED, UNMATCHED]}
+              before: {$ref: '#/components/schemas/ComparedPayrollLine'}
+              current: {$ref: '#/components/schemas/ComparedPayrollLine'}
+              difference: {type: string}
+    OnceInputDirective:
+      type: string
+      enum: [ADD, OVERRIDE, ZERO, STOP]
+    OnceInputTarget:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, periodId, calendarId, elementId, businessAt]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        calendarId: {type: string, format: uuid}
+        elementId: {type: string, format: uuid}
+        businessAt: {type: string, format: date}
+    OnceInputValue:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: {type: string}
+        rate: {type: string}
+        units: {type: string}
+        unit: {type: string}
+    OnceInputData:
+      type: object
+      required: [target, directive]
+      properties:
+        target: {$ref: '#/components/schemas/OnceInputTarget'}
+        directive: {$ref: '#/components/schemas/OnceInputDirective'}
+        value: {$ref: '#/components/schemas/OnceInputValue'}
+        overrideTarget: {type: string}
+        stopUntil: {type: string, format: date}
+    OnceInputSubmission:
+      allOf:
+      - {$ref: '#/components/schemas/OnceInputData'}
+      - type: object
+        required: [entryKey]
+        properties:
+          entryKey: {type: string, format: uuid}
+    OnceInputCorrection:
+      allOf:
+      - {$ref: '#/components/schemas/OnceInputData'}
+      - {$ref: '#/components/schemas/OnceInputWithdrawal'}
+    OnceInputWithdrawal:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: {type: string, format: uuid}
+    OnceInput:
+      type: object
+      additionalProperties: false
+      required: [id, revision, withdrawn]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previousRevision: {type: string, format: uuid}
+        calendarRevision: {type: string, format: uuid}
+        withdrawn: {type: boolean}
+        recordedAt: {type: string, format: date-time}
+        actions: {type: array, items: {type: string}}
+        target: {$ref: '#/components/schemas/OnceInputTarget'}
+        directive: {$ref: '#/components/schemas/OnceInputDirective'}
+        value: {$ref: '#/components/schemas/OnceInputValue'}
+        overrideTarget: {type: string}
+        stopUntil: {type: string, format: date}
+    OnceInputs:
+      type: object
+      additionalProperties: false
+      required: [items, page, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OnceInput'}}
+        page: {type: integer}
+        total: {type: integer}
+    OnceInputAccess:
+      type: object
+      additionalProperties: false
+      required: [read, submit, periods]
+      properties:
+        read: {type: boolean}
+        submit: {type: boolean}
+        periods:
+          type: array
+          items:
+            type: object
+            required: [id, month]
+            properties:
+              id: {type: string, format: uuid}
+              month: {type: string}
+    OnceInputTargetQuery:
+      type: object
+      additionalProperties: false
+      required: [periodId, businessAt, directive]
+      properties:
+        periodId: {type: string, format: uuid}
+        businessAt: {type: string, format: date}
+        directive: {$ref: '#/components/schemas/OnceInputDirective'}
+        search: {type: string}
+        page: {type: integer}
+        pageSize: {type: integer}
+    OnceInputTargetOption:
+      allOf:
+      - {$ref: '#/components/schemas/OnceInputTarget'}
+      - type: object
+        required: [calendarRevision, assignmentName, calendarName, elementName, directives]
+        properties:
+          calendarRevision: {type: string, format: uuid}
+          assignmentName: {type: string}
+          calendarName: {type: string}
+          elementName: {type: string}
+          directives: {type: array, items: {$ref: '#/components/schemas/OnceInputDirective'}}
+          valueForms: {type: array, items: {type: string, enum: [AMOUNT, RATE_UNITS]}}
+          units: {type: array, items: {type: string}}
+          overrideTargets: {type: array, items: {type: string}}
+    OnceInputTargets:
+      type: object
+      additionalProperties: false
+      required: [items, page, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OnceInputTargetOption'}}
+        page: {type: integer}
+        total: {type: integer}
+    OnceInputBatch:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          items:
+            allOf:
+            - {$ref: '#/components/schemas/OnceInputSubmission'}
+            - type: object
+              required: [requestId]
+              properties:
+                requestId: {type: string, format: uuid}
+    OnceInputBatchReceipt:
+      type: object
+      additionalProperties: false
+      required: [requestId, items]
+      properties:
+        requestId: {type: string, format: uuid}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [requestId, state]
+            properties:
+              requestId: {type: string, format: uuid}
+              state: {type: string, enum: [ACCEPTED, FAILED, UNKNOWN]}
+              input: {$ref: '#/components/schemas/OnceInput'}
+              code: {type: string}
     PayrollLine:
       type: object
       additionalProperties: false

@@ -1,0 +1,197 @@
+package public
+
+import (
+	"context"
+
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+type CalculationRounding struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Stage     string `json:"stage"`
+	Direction string `json:"direction"`
+	Places    int    `json:"places"`
+}
+
+type CalculationBand struct {
+	From  string `json:"from"`
+	Until string `json:"until,omitempty"`
+	Rate  string `json:"rate"`
+}
+
+type CalculationReference struct {
+	Element string `json:"elementId"`
+	Scope   string `json:"scope"`
+}
+
+// CalculationElement is ordered by its position in the program's Elements.
+type CalculationElement struct {
+	ID           string                 `json:"id"`
+	Code         string                 `json:"code"`
+	Name         string                 `json:"name"`
+	Method       string                 `json:"method"`
+	Unit         string                 `json:"unit,omitempty"`
+	QuantityKind string                 `json:"quantityKind,omitempty"`
+	Proration    string                 `json:"proration"`
+	Amount       string                 `json:"amount,omitempty"`
+	Rate         string                 `json:"rate,omitempty"`
+	Percent      string                 `json:"percent,omitempty"`
+	Minimum      string                 `json:"minimum,omitempty"`
+	Maximum      string                 `json:"maximum,omitempty"`
+	Months       []int                  `json:"months,omitempty"`
+	Rounding     string                 `json:"roundingId,omitempty"`
+	Bases        []CalculationReference `json:"bases,omitempty"`
+	Bands        []CalculationBand      `json:"bands,omitempty"`
+}
+
+type CalculationProgramData struct {
+	Definition string                `json:"definitionId"`
+	From       string                `json:"from"`
+	Elements   []CalculationElement  `json:"elements"`
+	Rounding   []CalculationRounding `json:"roundingRules"`
+}
+
+type CalculationProgram struct {
+	ID          string `json:"id"`
+	Revision    string `json:"revision"`
+	Predecessor string `json:"previousRevision,omitempty"`
+	Deleted     bool   `json:"deleted,omitempty"`
+	RecordedAt  string `json:"recordedAt"`
+	CalculationProgramData
+}
+
+type CalculationProgramCommand struct {
+	ID       string `json:"id,omitempty"`
+	Expected string `json:"expectedRevision,omitempty"`
+	Delete   bool   `json:"delete,omitempty"`
+	CalculationProgramData
+}
+
+type OnceInputTarget struct {
+	Assignment string `json:"assignmentId"`
+	Period     string `json:"periodId"`
+	Calendar   string `json:"calendarId"`
+	Element    string `json:"elementId"`
+	BusinessAt string `json:"businessAt"`
+}
+
+type OnceInputValue struct {
+	Amount string `json:"amount,omitempty"`
+	Rate   string `json:"rate,omitempty"`
+	Units  string `json:"units,omitempty"`
+	Unit   string `json:"unit,omitempty"`
+}
+
+type OnceInputData struct {
+	Target         OnceInputTarget `json:"target,omitzero"`
+	Directive      string          `json:"directive,omitempty"`
+	Value          *OnceInputValue `json:"value,omitempty"`
+	OverrideTarget string          `json:"overrideTarget,omitempty"`
+	StopUntil      string          `json:"stopUntil,omitempty"`
+}
+
+type OnceInputSubmission struct {
+	EntryKey string `json:"entryKey"`
+	OnceInputData
+}
+
+type OnceInputCorrection struct {
+	Expected string `json:"expectedRevision"`
+	OnceInputData
+}
+
+type OnceInput struct {
+	ID               string   `json:"id"`
+	Revision         string   `json:"revision"`
+	Predecessor      string   `json:"previousRevision,omitempty"`
+	CalendarRevision string   `json:"calendarRevision,omitempty"`
+	Withdrawn        bool     `json:"withdrawn"`
+	RecordedAt       string   `json:"recordedAt,omitempty"`
+	Actions          []string `json:"actions,omitempty"`
+	OnceInputData
+}
+
+type OnceInputQuery struct {
+	Period, Assignment, Calendar, Element string
+	Page, Size                            int
+}
+
+type OnceInputs struct {
+	Items []OnceInput `json:"items"`
+	Page  int         `json:"page"`
+	Total int         `json:"total"`
+}
+
+type OnceInputAccess struct {
+	Read    bool        `json:"read"`
+	Submit  bool        `json:"submit"`
+	Periods []PayPeriod `json:"periods"`
+}
+
+type OnceInputTargetQuery struct {
+	Period     string `json:"periodId"`
+	BusinessAt string `json:"businessAt"`
+	Directive  string `json:"directive"`
+	Search     string `json:"search,omitempty"`
+	Page       int    `json:"page,omitempty"`
+	Size       int    `json:"pageSize,omitempty"`
+}
+
+type OnceInputTargetOption struct {
+	OnceInputTarget
+	CalendarRevision string   `json:"calendarRevision"`
+	AssignmentName   string   `json:"assignmentName"`
+	CalendarName     string   `json:"calendarName"`
+	ElementName      string   `json:"elementName"`
+	Directives       []string `json:"directives"`
+	ValueForms       []string `json:"valueForms,omitempty"`
+	Units            []string `json:"units,omitempty"`
+	OverrideTargets  []string `json:"overrideTargets,omitempty"`
+}
+
+type OnceInputTargets struct {
+	Items []OnceInputTargetOption `json:"items"`
+	Page  int                     `json:"page"`
+	Total int                     `json:"total"`
+}
+
+type OnceInputBatchEntry struct {
+	RequestID string `json:"requestId"`
+	OnceInputSubmission
+}
+
+type OnceInputBatch struct {
+	Entries []OnceInputBatchEntry `json:"entries"`
+}
+
+type OnceInputBatchItem struct {
+	RequestID string     `json:"requestId"`
+	State     string     `json:"state"`
+	Input     *OnceInput `json:"input,omitempty"`
+	Code      string     `json:"code,omitempty"`
+}
+
+type OnceInputBatchReceipt struct {
+	RequestID string               `json:"requestId"`
+	Items     []OnceInputBatchItem `json:"items"`
+}
+
+type CalculationService interface {
+	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)
+	CalculationProgramRevision(context.Context, foundation.Credentials, string, string) (CalculationProgram, error)
+	SaveCalculationProgram(context.Context, foundation.Credentials, string, CalculationProgramCommand) (CalculationProgram, error)
+}
+
+type OnceInputService interface {
+	OnceInputAccess(context.Context, foundation.Credentials) (OnceInputAccess, error)
+	OnceInputTargets(context.Context, foundation.Credentials, OnceInputTargetQuery) (OnceInputTargets, error)
+	OnceInputs(context.Context, foundation.Credentials, OnceInputQuery) (OnceInputs, error)
+	SubmitOnceInput(context.Context, foundation.Credentials, string, OnceInputSubmission) (OnceInput, error)
+	CorrectOnceInput(context.Context, foundation.Credentials, string, string, OnceInputCorrection) (OnceInput, error)
+	WithdrawOnceInput(context.Context, foundation.Credentials, string, string, string) (OnceInput, error)
+	OnceInputRevision(context.Context, foundation.Credentials, string, string) (OnceInput, error)
+	OnceInputReceipt(context.Context, foundation.Credentials, string, string) (OnceInput, error)
+	SubmitOnceInputBatch(context.Context, foundation.Credentials, string, OnceInputBatch) (OnceInputBatchReceipt, error)
+	OnceInputBatchReceipt(context.Context, foundation.Credentials, string) (OnceInputBatchReceipt, error)
+}
