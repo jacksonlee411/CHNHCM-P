@@ -174,7 +174,7 @@ func (s *Store) configuredTimeIssue(ctx context.Context, u *unit, assignment str
 			return "", err
 		}
 		for _, member := range window.parts {
-			allowed, err := work.elementPermits(member, item, false, member.span.From)
+			allowed, err := work.elementPermits(member, item, false, member.span.From, "")
 			if err != nil {
 				return "", err
 			}

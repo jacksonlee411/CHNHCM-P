@@ -20,7 +20,7 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 		if slices.Contains(member.basis.Calendar.ExcludedElements, element.ID) {
 			c.appendDecision(element, member, member.span, "CALENDAR_EXCLUDED", d.InputOccurrence{}, adoptedAmountAffected)
 		} else {
-			eligible, err := c.calculationEligibility(member, element)
+			eligible, err := c.calculationEligibility(member, element, "")
 			if err != nil {
 				return err
 			}

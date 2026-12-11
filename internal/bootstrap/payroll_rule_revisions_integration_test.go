@@ -36,7 +36,7 @@ func TestPayrollRuleRestoredScope129(t *testing.T) {
 	original := rules + "/" + initial["id"].(string) + "/revisions/" + initial["revision"].(string)
 	m.clerk.call("GET", original, nil, "", 200)
 	cal := x.memberCalendar(groupB, month, "", "", "")
-	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": groupB["id"], "month": month, "expectedVersion": cal["revision"],
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": groupB["id"], "month": month, "payDate": cal["payDate"], "expectedVersion": cal["revision"],
 		"excludedElements": []string{retainedID}}, foundation.NewID(), 200)
 	deleted := x.b.call("POST", rules, planBody{"id": initial["id"], "expectedRevision": next["revision"],
 		"definitionId": groupA["definitionId"], "from": later, "delete": true}, foundation.NewID(), 200)

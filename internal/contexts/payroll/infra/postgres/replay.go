@@ -85,7 +85,11 @@ func replayGross(t p.Trial) (string, string, error) {
 		labels[item] = true
 		key := [2]string{"legacy", item}
 		if line.Calculation != nil && line.Calculation.Element != "" {
-			key = [2]string{"configured", line.Calculation.Element}
+			if line.Adoption != "" && line.Mapping.Item != "" {
+				key = [2]string{"legacy", line.Mapping.Item}
+			} else {
+				key = [2]string{"configured", line.Calculation.Element}
+			}
 		}
 		if amounts[key] == nil {
 			amounts[key] = new(big.Rat)

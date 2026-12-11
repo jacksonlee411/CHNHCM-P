@@ -106,18 +106,18 @@ type configuredBasis struct {
 }
 
 type configuredTrial struct {
-	ctx        context.Context
-	store      *Store
-	unit       *unit
-	trial      *p.Trial
-	assignment string
-	period     f.Period
-	absence    WorktimeObservation
-	attendance *w.Publication
-	inputs     []onceInputRecord
-	adopted    []p.Line
-	stopped    bool
-	sources    map[string][]comp.PeriodDelivery
+	ctx            context.Context
+	store          *Store
+	unit           *unit
+	trial          *p.Trial
+	assignment     string
+	period         f.Period
+	absence        WorktimeObservation
+	attendance     *w.Publication
+	inputs         []onceInputRecord
+	adopted        []p.Line
+	stopped        bool
+	basePaySources map[string][]comp.PeriodDelivery
 }
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
@@ -314,7 +314,7 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if input.Directive == string(d.OverrideInput) && item.Method != string(d.AdoptedAmount) && window.instance != "" && input.OverrideTarget != window.instance {
 			return nil, d.InputApplication{}, conflict("一次覆盖所指的普通计算实例已变化，请核对原输入")
 		}
-		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt)
+		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt, input.OverrideTarget)
 		if err != nil {
 			return nil, d.InputApplication{}, err
 		}
@@ -336,7 +336,7 @@ func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.Calculati
 		if !span.Valid() || slices.Contains(part.basis.Calendar.ExcludedElements, item.ID) {
 			continue
 		}
-		eligible, err := c.calculationEligibility(part, item)
+		eligible, err := c.calculationEligibility(part, item, "")
 		if err != nil {
 			return nil, err
 		}
@@ -355,7 +355,7 @@ WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date AND lower(eff
 			cuts = append(cuts, payerCuts...)
 		}
 		for _, covered := range span.Split(cuts) {
-			allowed, err := c.elementPermits(part, item, true, covered.From)
+			allowed, err := c.elementPermits(part, item, true, covered.From, "")
 			if err != nil {
 				return nil, err
 			}
@@ -375,14 +375,14 @@ func configuredMemberAt(parts []memberWindow, day string) (memberWindow, bool) {
 	return memberWindow{}, false
 }
 
-func (c *configuredTrial) elementPermits(part memberWindow, item p.CalculationElement, once bool, day string) (bool, error) {
+func (c *configuredTrial) elementPermits(part memberWindow, item p.CalculationElement, once bool, day, overrideTarget string) (bool, error) {
 	var excluded bool
 	err := c.unit.tx.QueryRow(c.ctx, `SELECT EXISTS(SELECT 1 FROM payroll.calculation_calendar_exclusion
 WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Instance, part.basis.Calendar.Revision, item.ID).Scan(&excluded)
 	if err != nil || excluded {
 		return false, err
 	}
-	eligible, err := c.calculationEligibility(part, item)
+	eligible, err := c.calculationEligibility(part, item, overrideTarget)
 	if err != nil {
 		return false, err
 	}
@@ -396,40 +396,35 @@ WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Insta
 	return option.EligibilityOverride, err
 }
 
-func (c *configuredTrial) calculationEligibility(part memberWindow, item p.CalculationElement) ([]f.Period, error) {
+func (c *configuredTrial) calculationEligibility(part memberWindow, item p.CalculationElement, overrideTarget string) ([]f.Period, error) {
 	if part.allows(cmp.Or(item.SourceComponent, item.ID)) {
 		return []f.Period{part.span}, nil
 	}
 	if item.SourceComponent == "" {
 		return nil, nil
 	}
-	if c.sources == nil {
+	if c.basePaySources == nil {
 		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, c.assignment)
 		if err != nil {
 			return nil, err
 		}
-		c.sources = make(map[string][]comp.PeriodDelivery)
+		c.basePaySources = make(map[string][]comp.PeriodDelivery)
 		for _, input := range inputs {
-			if quote := input.Delivery.Effective; quote != nil && (input.Delivery.Purpose == comp.BasePayPurpose || input.Delivery.Purpose == comp.AllowancePurpose) {
-				c.sources[quote.Component] = append(c.sources[quote.Component], input)
+			if quote := input.Delivery.Effective; quote != nil && input.Delivery.Purpose == comp.BasePayPurpose {
+				c.basePaySources[quote.Component] = append(c.basePaySources[quote.Component], input)
 			}
 		}
-	}
-	sources := c.sources[item.SourceComponent]
-	var cuts []string
-	for _, input := range sources {
-		cuts = append(cuts, input.Period.From, input.Period.Until)
 	}
 	var eligible []f.Period
-	for _, span := range part.span.Split(cuts) {
-		var base, allowance bool
-		for _, input := range sources {
-			if input.Period.Includes(span.From) {
-				base = base || input.Delivery.Purpose == comp.BasePayPurpose
-				allowance = allowance || input.Delivery.Purpose == comp.AllowancePurpose
-			}
+	for _, input := range c.basePaySources[item.SourceComponent] {
+		if overrideTarget != "" && overrideTarget != adoptedInstance(input.Delivery.Effective.ID) {
+			continue
 		}
-		if base && !allowance {
+		span := f.Period{From: max(part.span.From, input.Period.From), Until: part.span.Until}
+		if input.Period.Until != "" {
+			span.Until = min(span.Until, input.Period.Until)
+		}
+		if span.Valid() {
 			eligible = append(eligible, span)
 		}
 	}
@@ -467,7 +462,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 	}
 	useUnrounded := rule.Minimum != nil || rule.Maximum != nil || rule.Rounding != nil && rule.Rounding.Stage == d.RoundFullValue
 	for _, member := range window.parts {
-		valid, err := c.elementPermits(member, item, false, member.span.From)
+		valid, err := c.elementPermits(member, item, false, member.span.From, "")
 		if err != nil {
 			return nil, err
 		}

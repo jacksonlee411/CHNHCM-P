@@ -221,7 +221,7 @@ func (s *Store) hasConfiguredInput(ctx context.Context, u *unit, assignment stri
 				continue
 			}
 			for _, member := range window.parts {
-				allowed, err := work.elementPermits(member, item, false, member.span.From)
+				allowed, err := work.elementPermits(member, item, false, member.span.From, "")
 				if err != nil || allowed {
 					return allowed, err
 				}

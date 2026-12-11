@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"math/big"
+	"slices"
 	"testing"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
@@ -10,6 +11,41 @@ import (
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
+
+func TestConfiguredEligibilityUsesExactPublishedBasicAward(t *testing.T) {
+	month := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	covered := f.Period{From: "2027-04-16", Until: "2027-05-01"}
+	component, basic, allowance := f.NewID(), f.NewID(), f.NewID()
+	work := configuredTrial{basePaySources: map[string][]c.PeriodDelivery{
+		component: {{Period: covered, Delivery: c.Delivery{Purpose: c.BasePayPurpose,
+			Effective: &c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: basic}, Component: component}}}},
+	}}
+	part := memberWindow{span: month, override: baseEligibility}
+	item := p.CalculationElement{SourceComponent: component}
+	for _, target := range []string{"", adoptedInstance(basic)} {
+		windows, err := work.calculationEligibility(part, item, target)
+		if err != nil || !slices.Equal(windows, []f.Period{covered}) {
+			t.Fatalf("actual basic award coverage %v, err %v", windows, err)
+		}
+	}
+	windows, err := work.calculationEligibility(part, item, adoptedInstance(allowance))
+	if err != nil || len(windows) != 0 {
+		t.Fatalf("another award cannot borrow the basic wage exemption: %v, err %v", windows, err)
+	}
+}
+
+func TestReplayGrossKeepsAdoptedWageTogetherAcrossRuleEntry(t *testing.T) {
+	before := p.Line{Adoption: f.NewID(), Mapping: p.Mapping{Item: "BASIC", Factor: 1},
+		Amount: "8000.01", Covered: 15, Exact: "800001/200"}
+	after := before
+	after.ResultItem = "BASIC"
+	after.Calculation = &p.CalculationOriginal{Element: f.NewID()}
+	trial := p.Trial{Calendar: p.Calendar{Denominator: 30}, Lines: []p.Line{before, after}}
+	gross, _, err := replayGross(trial)
+	if err != nil || gross != "8000.01" {
+		t.Fatalf("same wage adoption must be rounded together: %s, err %v", gross, err)
+	}
+}
 
 func TestCompletePeriodCapUsesUnroundedAmountsAcrossShareChanges(t *testing.T) {
 	first := f.Period{From: "2027-04-01", Until: "2027-04-16"}
