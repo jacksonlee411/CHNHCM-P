@@ -76,7 +76,7 @@ type MemberCalendar struct {
 	GroupRevision    string   `json:"groupRevision"`
 	PayDate          string   `json:"payDate"`
 	Adjustment       string   `json:"adjustment,omitempty"`
-	Days             []string `json:"days"`
+	Days             []string `json:"days,omitempty"`
 	Deleted          bool     `json:"deleted,omitempty"`
 	ExcludedElements []string `json:"excludedElements,omitempty"`
 }
@@ -96,6 +96,7 @@ type MembershipInput struct {
 	Expected string  `json:"expectedVersion,omitempty"`
 	From     string  `json:"from"`
 	Basis    string  `json:"basis,omitempty"`
+	Correct  bool    `json:"correct,omitempty"`
 	Shares   []Share `json:"shares"`
 }
 type AssignedShare struct {

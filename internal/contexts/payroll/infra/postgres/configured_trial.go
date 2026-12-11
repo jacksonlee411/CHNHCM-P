@@ -79,13 +79,13 @@ type configuredTrial struct {
 	unit       *unit
 	trial      *p.Trial
 	period     f.Period
-	absence    *w.Publication
+	absence    WorktimeObservation
 	attendance *w.Publication
 	inputs     []onceInputRecord
 	stopped    bool
 }
 
-func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence *w.Publication) (bool, error) {
+func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
 	windows, err := s.trialProgramWindows(ctx, u, members)
 	if err != nil || len(windows) == 0 {
 		return false, err
@@ -203,8 +203,10 @@ func (c *configuredTrial) calculateProgram(window trialProgramWindow) error {
 			return err
 		}
 		c.stopped = c.stopped || len(application.Stops) > 0
+		applies := rule.AppliesIn(int(month.Month()))
+		c.recordDecisions(window, item, application, applies)
 		var ordinary []configuredEarning
-		if rule.AppliesIn(int(month.Month())) {
+		if applies {
 			ordinary, err = c.ordinaryEarnings(window, item, rule, application, processed)
 			if err != nil {
 				return err
@@ -232,11 +234,7 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if input.Target.Element != item.ID || input.Target.Calendar != window.parts[0].basis.Calendar.ID {
 			continue
 		}
-		part, found := configuredMemberAt(window.parts, input.Target.BusinessAt)
-		if !found {
-			continue
-		}
-		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt)
+		valid, err := c.inputPermitted(window.parts, item, input)
 		if err != nil {
 			return nil, d.InputApplication{}, err
 		}
@@ -249,6 +247,27 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 	}
 	application, err := d.ApplyInputDirectives(occurrences)
 	return records, application, err
+}
+
+func (c *configuredTrial) inputPermitted(parts []memberWindow, item p.CalculationElement, input onceInputRecord) (bool, error) {
+	if d.InputDirective(input.Directive) != d.StopInput {
+		part, found := configuredMemberAt(parts, input.Target.BusinessAt)
+		if !found {
+			return false, nil
+		}
+		return c.elementPermits(part, item, true, input.Target.BusinessAt)
+	}
+	for _, part := range parts {
+		if !part.span.Overlaps(input.window) {
+			continue
+		}
+		day := max(part.span.From, input.window.From)
+		allowed, err := c.elementPermits(part, item, true, day)
+		if err != nil || allowed {
+			return allowed, err
+		}
+	}
+	return false, nil
 }
 
 func configuredMemberAt(parts []memberWindow, day string) (memberWindow, bool) {
@@ -319,7 +338,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			exact = append(exact, val)
 			trace := calculationTrace(window.program, item, instance, basis, val)
 			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
-				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace}
+				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
 			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration})
 		}
 	}
@@ -349,7 +368,7 @@ func civilDays(period f.Period) int {
 
 func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis) (*p.TimeBasis, error) {
 	if item.QuantityKind != "" {
-		record := c.absence
+		record := c.absence.Publication
 		if item.QuantityKind == "attendance" {
 			if c.attendance == nil {
 				var issue string
@@ -366,11 +385,19 @@ func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, ea
 			c.trial.AttendanceRevision = record.Revision
 		}
 		if record == nil {
-			return nil, conflict("计薪依据待核")
+			message, err := c.store.absenceQuantityIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, c.absence)
+			if err != nil {
+				return nil, err
+			}
+			return nil, conflict(message)
 		}
 		quantity, err := attendanceDays(record, span, c.period)
 		if err != nil {
-			return nil, err
+			message, err := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, item.QuantityKind, record.Revision, err.Error())
+			if err != nil {
+				return nil, err
+			}
+			return nil, conflict(message)
 		}
 		basis.FullQuantity, basis.Quantity = big.NewRat(int64(record.Days), 1), big.NewRat(int64(quantity), 1)
 		return c.store.adoptTime(c.ctx, c.unit, record)
@@ -444,7 +471,7 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period)
 	}
 	numerator, denominator := civilDays(part), civilDays(original)
 	if entry.line.Time != nil {
-		record := c.absence
+		record := c.absence.Publication
 		if entry.line.Time.Kind == "attendance" {
 			record = c.attendance
 		}
@@ -478,7 +505,7 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	trace := calculationTrace(window.program, item, input.ID, d.CalculationBasis{}, amount)
 	trace.InputRevision = input.Revision
 	return configuredEarning{amount: amount, line: p.Line{Calculation: &trace, Period: dayPeriod(input.Target.BusinessAt), Member: &part.basis,
-		Component: item.ID, ResultItem: item.Code, ResultName: item.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2)}}, nil
+		Component: item.ID, ResultItem: item.Code, ResultName: item.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2), Applied: []string{}}}, nil
 }
 
 func calculationTrace(program p.CalculationProgram, item p.CalculationElement, instance string, basis d.CalculationBasis, value *big.Rat) p.CalculationOriginal {

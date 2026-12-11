@@ -170,6 +170,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	contributions := &contribdb.Store{Instance: instance}
 	times := &workdb.Store{Instance: instance}
 	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
+	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
 		items, err := compensation.ManagementTargets(ctx, enterprise, ids, day)
@@ -939,7 +940,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               'calculation_rounding','calculation_rule','calculation_basis_reference','calculation_band','calculation_month',
               'calculation_calendar_exclusion','calculation_payer_option','calculation_payer_receipt','once_input','once_input_revision','once_input_attribution',
               'once_input_receipt','once_input_batch','once_input_batch_item','once_input_batch_outcome','trial_calculation',
-              'trial_calculation_value','trial_configuration']) rel
+              'trial_calculation_value','trial_configuration','trial_calculation_decision',
+              'benefit_deduction_receipt','benefit_deduction_adoption','trial_benefit_deduction']) rel
               WHERE (129=ANY(versions))<>(to_regclass('payroll.'||rel) IS NOT NULL)
                  OR (129=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.'||rel)
                     AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()')))

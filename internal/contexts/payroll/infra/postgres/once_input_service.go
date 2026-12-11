@@ -20,8 +20,9 @@ type InputPolicyScope struct {
 // InputPolicy is supplied by the composition root. It decides on facts
 // resolved by M10 in the same transaction, including dated original scopes.
 type InputPolicy struct {
-	Entry  func(context.Context, a.Guard, string, string, string) (a.Decision, error)
-	Decide func(context.Context, a.Guard, string, string, string, InputPolicyFact, *InputPolicyFact, []string) (a.Decision, error)
+	Entry     func(context.Context, a.Guard, string, string, string) (a.Decision, error)
+	Candidate func(context.Context, a.Guard, string, string, InputPolicyFact) (a.Decision, error)
+	Decide    func(context.Context, a.Guard, string, string, string, InputPolicyFact, *InputPolicyFact, []string) (a.Decision, error)
 }
 
 type InputPolicyFact struct {
@@ -61,6 +62,9 @@ func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, o
 		return p.OnceInput{}, err
 	}
 	if !action.Allowed {
+		if operation == "read" {
+			return p.OnceInput{}, missing()
+		}
 		return p.OnceInput{}, forbidden()
 	}
 	read := action
@@ -77,6 +81,13 @@ func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, o
 }
 
 func projectOnceInput(input p.OnceInput, fields []string) p.OnceInput {
+	if !slices.Contains(fields, "inputTarget") {
+		input.Target = p.OnceInputTarget{}
+		input.CalendarRevision, input.OverrideTarget, input.StopUntil = "", "", ""
+	}
+	if !slices.Contains(fields, "inputOperation") {
+		input.Directive = ""
+	}
 	if input.Value != nil {
 		value := *input.Value
 		if !slices.Contains(fields, "inputAmount") {
@@ -85,8 +96,11 @@ func projectOnceInput(input p.OnceInput, fields []string) p.OnceInput {
 		if !slices.Contains(fields, "inputRate") {
 			value.Rate = ""
 		}
-		if !slices.Contains(fields, "inputQuantity") {
-			value.Units, value.Unit = "", ""
+		if !slices.Contains(fields, "quantity") {
+			value.Units = ""
+		}
+		if !slices.Contains(fields, "inputUnit") {
+			value.Unit = ""
 		}
 		if value == (p.OnceInputValue{}) {
 			input.Value = nil
@@ -256,16 +270,12 @@ ORDER BY 2 DESC,3,4`, s.Instance)
 		if err != nil {
 			return err
 		}
-		action := "read"
-		if out.Submit {
-			action = "submit"
-		}
 		included := map[string]bool{}
 		for _, candidate := range possible {
 			if included[candidate.period] {
 				continue
 			}
-			items, err := s.inputTargetsForAssignment(ctx, u, candidate.assignment, candidate.period, candidate.day, "ADD", action)
+			items, err := s.inputTargetsForAssignment(ctx, u, candidate.assignment, candidate.period, candidate.day, "ADD")
 			if err != nil {
 				return err
 			}
@@ -302,7 +312,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		search := strings.ToLower(strings.TrimSpace(query.Search))
 		items := make([]p.OnceInputTargetOption, 0)
 		for _, assignment := range assignments {
-			options, e := s.inputTargetsForAssignment(ctx, u, assignment, query.Period, query.BusinessAt, query.Directive, "submit")
+			options, e := s.inputTargetsForAssignment(ctx, u, assignment, query.Period, query.BusinessAt, query.Directive)
 			if e != nil {
 				return e
 			}
@@ -319,8 +329,8 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 	return
 }
 
-func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment, period, day, directive, action string) ([]p.OnceInputTargetOption, error) {
-	if s.InputPolicy.Decide == nil {
+func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment, period, day, directive string) ([]p.OnceInputTargetOption, error) {
+	if s.InputPolicy.Candidate == nil {
 		return nil, nil
 	}
 	parts, err := s.memberWindows(ctx, u, assignment, period, dayPeriod(day))
@@ -352,8 +362,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			if err != nil {
 				return nil, err
 			}
-			fact := inputPolicyFact(record)
-			decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, action, fact, nil, changedOnceInputFields(nil, record))
+			decision, err := s.InputPolicy.Candidate(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(record))
 			if err != nil {
 				return nil, err
 			}
@@ -364,6 +373,10 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, AssignmentName: assignment, Directives: []string{directive}}
 			if data.Value != nil {
 				option.ValueForms = append(option.ValueForms, "AMOUNT")
+				if element.Unit != "" {
+					option.ValueForms = append(option.ValueForms, "RATE_QUANTITY")
+					option.Units = []string{element.Unit}
+				}
 			}
 			if record.OverrideTarget != "" {
 				option.OverrideTargets = []string{record.OverrideTarget}

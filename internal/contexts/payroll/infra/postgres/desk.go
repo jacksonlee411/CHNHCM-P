@@ -151,7 +151,9 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 			names[v.ID] = identity{v.Name, v.Number}
 		}
 		for i, row := range out.Terms {
-			out.Terms[i].CombinedGross = sums[row.Person]
+			if posts[row.Assignment].current {
+				out.Terms[i].CombinedGross = sums[row.Person]
+			}
 			if q.Assignment != "" {
 				out.Terms[i].RunMembers = batchMembers[row.Person]
 			}
@@ -250,7 +252,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	}
 	candidate.coverage = span
 	candidate.active = post.active
-	candidate.configured = post.configured
+	candidate.configured = post.configured || post.benefit
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
 		return candidate, false, e
@@ -377,6 +379,12 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 			windows = append(windows, parts...)
 		}
+		if candidate.configured && row.Issue == "" {
+			row.Issue, e = s.configuredTimeIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
+			if e != nil {
+				return e
+			}
+		}
 		if detail && row.History && row.Issue == "" {
 			row.Eligibility, e = s.elementDecisions(ctx, u, monthPeriod(calendar.Month), windows, candidate.inputs)
 			if e != nil {
@@ -408,7 +416,7 @@ func allowancePayPeriods(span f.Period, members []memberWindow, component string
 }
 
 func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month string, input c.PeriodDelivery, coverage f.Period) (string, error) {
-	absence, err := s.Times.Current(ctx, id, month, "absence")
+	absence, err := s.worktimeHead(ctx, u, id, month, "absence")
 	if err != nil {
 		return "", err
 	}
@@ -426,7 +434,7 @@ func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month stri
 	}
 	for _, part := range input.Period.Split(cuts) {
 		if _, err := attendanceDays(fact, part, coverage); err != nil {
-			return err.Error(), nil
+			return s.timeIssue(ctx, u, id, month, "attendance", fact.Revision, err.Error())
 		}
 	}
 	return "", nil

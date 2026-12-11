@@ -96,6 +96,23 @@ func completeBalances(v *p.Settlement, prior *p.Settlement) error {
 			net[k] = n
 		}
 	}
+	for _, trial := range v.Trials {
+		for _, line := range trial.Lines {
+			if line.Benefit == nil {
+				continue
+			}
+			if line.Member == nil || line.Benefit.Cents <= 0 {
+				return conflict("个人扣费原件缺少真实承接")
+			}
+			key := itemKey(p.ItemBalance{Assignment: trial.Assignment, Payer: line.Member.Group.Employer, Item: "NET"})
+			n, found := net[key]
+			if !found {
+				return conflict("个人扣费的付款主体缺少本期应计金额")
+			}
+			n.Cents -= line.Benefit.Cents
+			net[key] = n
+		}
+	}
 	for _, charge := range []p.StatutoryBasis{v.Tax, v.Contribution} {
 		var target string
 		for k, n := range net {

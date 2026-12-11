@@ -237,7 +237,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 			continue
 		}
 		out.Lines = append(out.Lines, lines...)
-		if e = s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
+		if e = s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
 			return out, false, e
 		}
 		out.AssignmentSource = term.Source

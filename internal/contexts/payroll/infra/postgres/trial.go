@@ -69,14 +69,14 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				if e != nil {
 					return e
 				}
-				if e = s.authorizeResult(ctx, r.CanRead("history"), out); e != nil {
+				if e = s.authorizeResult(ctx, u, r.CanRead("history"), out); e != nil {
 					return e
 				}
 			}
 			if out.Assignment != id || out.PeriodID != periodID {
 				return conflict("同一试算申请号已用于其他人员或工资期")
 			}
-			if err := s.authorizeResult(ctx, rights.CanRead("history"), out); err != nil {
+			if err := s.authorizeResult(ctx, u, rights.CanRead("history"), out); err != nil {
 				return err
 			}
 			e = s.currentStatus(ctx, u, out.Assignment, &out)
@@ -268,12 +268,25 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			out.AllowanceVersions[stream] = adopted
 		}
-		absence, e := s.Times.Current(ctx, id, month, "absence")
+		absenceHead, e := s.worktimeHead(ctx, u, id, month, "absence")
 		if e != nil {
 			return e
 		}
+		out.AbsenceRevision = absenceHead.Revision
+		absence := absenceHead.Publication
 		if absence != nil {
-			out.AbsenceRevision = absence.Revision
+			valid, err := s.timeCoverageMatches(ctx, u, absenceHead)
+			if err != nil {
+				return err
+			}
+			if !valid {
+				message, err := s.timeIssue(ctx, u, id, month, "absence", absence.Revision, "任职实际期间已变化或无法核实，请重新核对缺勤确认")
+				if err != nil {
+					return err
+				}
+				issue = conflict(message)
+				return nil
+			}
 		}
 		for _, v := range inputs {
 			q := v.event.Effective
@@ -325,7 +338,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact, e := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
 					var quantity *p.TimeBasis
 					if q.Frequency == "DAY" {
-						record, pending, err := s.currentAttendance(ctx, u, id, month, absence)
+						record, pending, err := s.currentAttendance(ctx, u, id, month, absenceHead)
 						if err != nil {
 							return err
 						}
@@ -335,7 +348,11 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						}
 						count, err = attendanceDays(record, part, period)
 						if err != nil {
-							issue = err
+							message, err := s.timeIssue(ctx, u, id, month, "attendance", record.Revision, err.Error())
+							if err != nil {
+								return err
+							}
+							issue = conflict(message)
 							return nil
 						}
 						exact, e = d.Daily(q.Amount, count)
@@ -390,8 +407,11 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return e
 		}
 		out.Lines = append(out.Lines, bonus...)
-		configured, e := s.appendConfiguredEarnings(ctx, u, &out, period, members, absence)
+		configured, e := s.appendConfiguredEarnings(ctx, u, &out, period, members, absenceHead)
 		if e != nil {
+			return e
+		}
+		if e = s.appendBenefitDeductions(ctx, u, &out, members, persist); e != nil {
 			return e
 		}
 
@@ -409,7 +429,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		if e := s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
+		if e := s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
 			return e
 		}
 		if e = s.finishTrial(ctx, u, &out, persist); e != nil {
@@ -443,7 +463,10 @@ func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist 
 		return e
 	}
 	_, e = u.tx.Exec(ctx, `INSERT INTO payroll.trial_configuration (instance_id,trial_id,digest) VALUES ($1,$2,$3)`, s.Instance, out.ID, out.CalculationDigest)
-	return e
+	if e != nil {
+		return e
+	}
+	return s.storeCalculationDecisions(ctx, u, *out)
 }
 
 func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatch, key string) (out []p.Trial, err error) {
@@ -545,7 +568,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 
 // Without access to historical compensation, every line must still point to the
 // accessible latest award. Apply the same check to a new trial and its receipt.
-func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial) error {
+func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, trial p.Trial) error {
 	if history {
 		return nil
 	}
@@ -562,6 +585,18 @@ func (s *Store) authorizeResult(ctx context.Context, history bool, trial p.Trial
 	}
 	var currentBonuses map[string]string
 	for _, line := range trial.Lines {
+		if line.Benefit != nil {
+			costs, err := s.benefitCosts(ctx, u, trial.Assignment, trial.Month)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(costs, func(cost p.BenefitDeduction) bool {
+				return cost.Cost == line.Benefit.Cost && cost.SourceRevision == line.Benefit.SourceRevision
+			}) {
+				return missing()
+			}
+			continue
+		}
 		if line.Calculation != nil {
 			if e := s.authorizeCurrentCalculation(ctx, line); e != nil {
 				return e
@@ -677,11 +712,11 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 		v.Status = "STALE"
 		return nil
 	}
-	absence, err := s.Times.Current(ctx, id, v.Month, "absence")
+	absence, err := s.worktimeHead(ctx, u, id, v.Month, "absence")
 	if err != nil {
 		return err
 	}
-	if (absence == nil && v.AbsenceRevision != "") || (absence != nil && absence.Revision != v.AbsenceRevision) {
+	if absence.Revision != v.AbsenceRevision {
 		v.Status = "STALE"
 		return nil
 	}
@@ -694,6 +729,13 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			v.Status = "STALE"
 			return nil
 		}
+	}
+	benefitsChanged, err := s.benefitSourcesChanged(ctx, u, *v)
+	if err != nil || benefitsChanged {
+		if benefitsChanged {
+			v.Status = "STALE"
+		}
+		return err
 	}
 	// Regular trials use every active segment, including days without earnings.
 	// A separate bonus deliberately carries the sealed regular wage unchanged.
@@ -811,7 +853,7 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 		if e := s.requireOriginal(ctx, u, out, cancel); e != nil {
 			return e
 		}
-		if e := s.authorizeResult(ctx, r.CanRead("history"), out); e != nil {
+		if e := s.authorizeResult(ctx, u, r.CanRead("history"), out); e != nil {
 			return e
 		}
 		if (lookup == p.TrialWithActions || lookup == p.RefreshTrialActions) && out.Status != "CANCELLED" {
@@ -867,7 +909,7 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 		if e := s.requireOriginal(ctx, u, v, u.action == "run"); e != nil {
 			return nil, e
 		}
-		if e := s.authorizeResult(ctx, rights[ids[i]], v); e != nil {
+		if e := s.authorizeResult(ctx, u, rights[ids[i]], v); e != nil {
 			return nil, e
 		}
 		if e := s.currentStatus(ctx, u, v.Assignment, &v); e != nil {

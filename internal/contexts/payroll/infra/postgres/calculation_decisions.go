@@ -1,0 +1,101 @@
+package postgres
+
+import (
+	"context"
+	"slices"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.CalculationElement, actions d.InputApplication, applies bool) {
+	for _, member := range window.parts {
+		var reason string
+		switch {
+		case slices.Contains(member.basis.Calendar.ExcludedElements, element.ID):
+			reason = "CALENDAR_EXCLUDED"
+		case element.Code != "BASIC" && !member.allows(element.ID):
+			reason = "INELIGIBLE"
+		case !applies:
+			reason = "GENERATION_EXCLUDED"
+		}
+		if reason != "" {
+			c.appendDecision(window.program, element, member, member.span, reason, d.InputOccurrence{})
+		}
+		for _, stop := range actions.Stops {
+			if member.span.Overlaps(stop.Window) {
+				part := f.Period{From: max(member.span.From, stop.Window.From), Until: min(member.span.Until, stop.Window.Until)}
+				c.appendDecision(window.program, element, member, part, "STOPPED", stop)
+			}
+		}
+		for _, input := range actions.Applied {
+			switch input.Directive {
+			case d.OverrideInput:
+				if member.span.Overlaps(input.Window) {
+					part := f.Period{From: max(member.span.From, input.Window.From), Until: min(member.span.Until, input.Window.Until)}
+					c.appendDecision(window.program, element, member, part, "OVERRIDDEN", input)
+				}
+			case d.ZeroInput:
+				if member.span.Includes(input.BusinessAt) {
+					c.appendDecision(window.program, element, member, dayPeriod(input.BusinessAt), "ZERO", input)
+				}
+			}
+		}
+	}
+}
+
+func (c *configuredTrial) appendDecision(program p.CalculationProgram, element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence) {
+	group, cal := member.basis.Group, member.basis.Calendar
+	c.trial.CalculationDecisions = append(c.trial.CalculationDecisions, p.CalculationDecision{
+		Period: period, Outcome: outcome, ProgramRevision: program.Revision, Element: element.ID,
+		ResultItem: element.Code, ResultName: element.Name, Calendar: cal.ID, CalendarRevision: cal.Revision,
+		Payer: group.Employer, Definition: group.Definition, Group: group.ID, GroupRevision: group.Revision,
+		Input: input.ID, InputRevision: input.Revision,
+	})
+}
+
+func (s *Store) storeCalculationDecisions(ctx context.Context, u *unit, trial p.Trial) error {
+	if len(trial.CalculationDecisions) == 0 {
+		return nil
+	}
+	var batch pgx.Batch
+	for i, decision := range trial.CalculationDecisions {
+		batch.Queue(`INSERT INTO payroll.trial_calculation_decision
+(instance_id,trial_id,position,period,program_revision,element_id,group_revision,calendar_revision,input_revision,outcome)
+VALUES ($1,$2,$3,daterange($4::date,$5::date,'[)'),$6,$7,$8,$9,nullif($10,'')::uuid,$11)`,
+			s.Instance, trial.ID, i+1, decision.From, decision.Until, decision.ProgramRevision, decision.Element,
+			decision.GroupRevision, decision.CalendarRevision, decision.InputRevision, decision.Outcome)
+	}
+	return u.tx.SendBatch(ctx, &batch).Close()
+}
+
+func (s *Store) projectCalculationDecisions(ctx context.Context, u *unit, trial *p.Trial) error {
+	visible := trial.CalculationDecisions[:0]
+	for _, value := range trial.CalculationDecisions {
+		span := InputPolicyScope{
+			Period: value.Period, PayrollAttribution: a.PayrollAttribution{Payer: value.Payer, Definition: value.Definition, Group: value.Group},
+		}
+		allowed, err := s.readCalculationAttribution(ctx, u, value.ProgramRevision, span)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			continue
+		}
+		if value.InputRevision != "" {
+			allowed, err = s.readCalculationInput(ctx, u, value.Input, value.InputRevision)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				continue
+			}
+		}
+		visible = append(visible, value)
+	}
+	trial.CalculationDecisions = visible
+	return nil
+}

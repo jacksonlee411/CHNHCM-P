@@ -19,7 +19,7 @@ type Calendar struct {
 	ID          string `json:"id"`
 	Month       string `json:"month"`
 	Basis       string `json:"basis"`
-	Denominator int    `json:"denominator"`
+	Denominator int    `json:"denominator,omitempty"`
 }
 type CalendarCommand struct {
 	Month string `json:"month"`
@@ -188,6 +188,22 @@ type CalculationOriginal struct {
 	Unrounded       string `json:"unrounded"`
 }
 
+type BenefitDeduction struct {
+	Cost               string `json:"costId"`
+	SourceRevision     string `json:"sourceRevision"`
+	Enrollment         string `json:"enrollmentId"`
+	EnrollmentRevision string `json:"enrollmentRevision"`
+	Assignment         string `json:"assignmentId"`
+	AssignmentSource   string `json:"assignmentSource"`
+	Person             string `json:"personId"`
+	Month              string `json:"month"`
+	Purpose            string `json:"purpose"`
+	BusinessAt         string `json:"businessAt"`
+	Cents              int64  `json:"personalCents"`
+	Receipt            string `json:"sourceReceiptId"`
+	Adoption           string `json:"adoptionId"`
+}
+
 type Line struct {
 	Bonus         *BonusBasis          `json:"bonus,omitempty"`
 	DisplayAmount string               `json:"displayAmount,omitempty"`
@@ -196,6 +212,7 @@ type Line struct {
 	ResultName    string               `json:"resultItemName,omitempty"`
 	OriginalLine  int                  `json:"originalLine,omitempty"`
 	Calculation   *CalculationOriginal `json:"calculation,omitempty"`
+	Benefit       *BenefitDeduction    `json:"benefit,omitempty"`
 	Allowance     *AllowanceBasis      `json:"allowance,omitempty"`
 	Member        *MemberBasis         `json:"member,omitempty"`
 	foundation.Period
@@ -222,8 +239,9 @@ func (line *Line) HideSource() {
 	line.sourceRestricted = true
 	line.Time = nil
 	line.Calculation = nil
+	line.Benefit = nil
 	line.Allowance = nil
-	line.Award, line.Revision, line.Delivery, line.Adoption = "", "", "", ""
+	line.Award, line.Revision, line.Delivery, line.Adoption, line.Component = "", "", "", "", ""
 	if line.Member != nil {
 		member := *line.Member
 		member.Calendar.Calendar.Denominator = 0
@@ -252,6 +270,7 @@ func (line Line) MarshalJSON() ([]byte, error) {
 		Version   *int64   `json:"version,omitempty"`
 		Unit      *string  `json:"unit,omitempty"`
 		Frequency *string  `json:"frequency,omitempty"`
+		Component *string  `json:"componentId,omitempty"`
 	}{originalLine: originalLine(line)})
 }
 
@@ -292,9 +311,27 @@ type ElementDecision struct {
 	Adoption         string `json:"adoptionId,omitempty"`
 }
 
+type CalculationDecision struct {
+	foundation.Period
+	ProgramRevision  string `json:"programRevision"`
+	Element          string `json:"elementId"`
+	ResultItem       string `json:"resultItem"`
+	ResultName       string `json:"resultItemName"`
+	Calendar         string `json:"calendarId"`
+	CalendarRevision string `json:"calendarRevision"`
+	Payer            string `json:"payerId"`
+	Definition       string `json:"definitionId"`
+	Group            string `json:"groupId"`
+	GroupRevision    string `json:"-"`
+	Input            string `json:"inputId,omitempty"`
+	InputRevision    string `json:"inputRevision,omitempty"`
+	Outcome          string `json:"outcome"`
+}
+
 type Trial struct {
-	Eligibility       []ElementDecision `json:"eligibility,omitzero"`
-	CalculationDigest string            `json:"calculationDigest,omitempty"`
+	Eligibility          []ElementDecision     `json:"eligibility,omitzero"`
+	CalculationDecisions []CalculationDecision `json:"calculationDecisions,omitempty"`
+	CalculationDigest    string                `json:"calculationDigest,omitempty"`
 	// CanCancel is a current capability on a requested detail view. It is never stored in an original.
 	CanCancel          bool                 `json:"canCancel,omitempty"`
 	Attributions       []AttributionSegment `json:"attributions,omitempty"`

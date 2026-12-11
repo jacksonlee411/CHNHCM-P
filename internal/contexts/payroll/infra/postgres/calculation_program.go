@@ -132,7 +132,7 @@ FROM payroll.calculation_rounding WHERE instance_id=$1 AND program_revision=$2 O
 		return err
 	}
 	rows, err = u.tx.Query(ctx, `SELECT e.element_id::text, e.code, e.name, e.method, e.unit, coalesce(e.quantity_kind,''), e.proration,
-coalesce(e.amount::text,''),coalesce(e.rate::text,''),coalesce(e.percent::text,''),coalesce(e.minimum::text,''),coalesce(e.maximum::text,''),
+coalesce(trim_scale(e.amount)::text,''),coalesce(trim_scale(e.rate)::text,''),coalesce(trim_scale(e.percent)::text,''),coalesce(trim_scale(e.minimum)::text,''),coalesce(trim_scale(e.maximum)::text,''),
 coalesce(e.rounding_id::text,''), ARRAY(SELECT m.month::int FROM payroll.calculation_month m
 WHERE (m.instance_id,m.program_revision,m.element_id)=(e.instance_id,e.program_revision,e.element_id) ORDER BY m.month)
 FROM payroll.calculation_rule e WHERE e.instance_id=$1 AND e.program_revision=$2 ORDER BY e.position`, s.Instance, program.Revision)

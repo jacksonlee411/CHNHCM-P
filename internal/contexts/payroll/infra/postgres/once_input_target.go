@@ -85,7 +85,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
 		}
 		record.OverrideTarget = program.ID + "/" + t.Element
-		record.window = f.Period{From: max(program.From, member.span.From), Until: member.span.Until}
+		record.window = f.Period{From: max(program.From, working.From), Until: working.Until}
 		var end string
 		err = u.tx.QueryRow(ctx, `SELECT coalesce(upper(period)::text,'') FROM payroll.calculation_program_period
 WHERE instance_id=$1 AND revision=$2`, s.Instance, program.Revision).Scan(&end)

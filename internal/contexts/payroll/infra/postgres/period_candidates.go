@@ -17,6 +17,7 @@ type periodCandidate struct {
 	deliveries []c.PeriodDelivery
 	active     []f.Period
 	configured bool
+	benefit    bool
 	current    bool
 }
 
@@ -53,6 +54,15 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		return nil, err
 	}
 	for id, person := range configured {
+		post := posts[id]
+		post.person = person
+		posts[id] = post
+	}
+	possibleBenefits, err := s.benefitAssignments(ctx, u, person, period)
+	if err != nil {
+		return nil, err
+	}
+	for id, person := range possibleBenefits {
 		post := posts[id]
 		post.person = person
 		posts[id] = post
@@ -94,7 +104,51 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		}
 		posts[id] = post
 	}
+	if len(possibleBenefits) > 0 {
+		if err := s.loadBenefitCandidates(ctx, u, calendar, posts, assignments, possibleBenefits); err != nil {
+			return nil, err
+		}
+	}
 	return posts, nil
+}
+
+func (s *Store) benefitAssignments(ctx context.Context, u *unit, person string, period f.Period) (map[string]string, error) {
+	if s.Benefits == nil {
+		return nil, nil
+	}
+	rows, err := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text,person_id::text FROM payroll.membership_period
+WHERE instance_id=$1 AND purpose='REGULAR' AND period && daterange($2::date,$3::date,'[)')
+AND ($4='' OR person_id=nullif($4,'')::uuid)`, s.Instance, period.From, period.Until, person)
+	if err != nil {
+		return nil, err
+	}
+	return periodAssignments(rows)
+}
+
+func (s *Store) loadBenefitCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, posts map[string]periodCandidate, assignments []string, possible map[string]string) error {
+	for _, id := range assignments {
+		if len(posts[id].active) != 0 {
+			if _, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence"); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range assignments {
+		post := posts[id]
+		if _, ok := possible[id]; !ok || len(post.active) == 0 {
+			continue
+		}
+		costs, err := s.benefitCosts(ctx, u, id, calendar.Month)
+		if err != nil {
+			return err
+		}
+		post.benefit = slices.ContainsFunc(costs, func(cost p.BenefitDeduction) bool {
+			return slices.ContainsFunc(post.active, func(span f.Period) bool { return span.Includes(cost.BusinessAt) })
+		})
+		post.current = post.current || post.benefit
+		posts[id] = post
+	}
+	return nil
 }
 
 func (s *Store) possibleCalculatedPosts(ctx context.Context, u *unit, periodID, person string, period f.Period) (map[string]string, error) {
@@ -116,9 +170,13 @@ WHERE m.instance_id=$1 AND m.purpose='REGULAR' AND m.period && daterange($2::dat
 	if err != nil {
 		return nil, err
 	}
+	return periodAssignments(rows)
+}
+
+func periodAssignments(rows pgx.Rows) (map[string]string, error) {
 	posts := map[string]string{}
 	var id, owner string
-	_, err = pgx.ForEachRow(rows, []any{&id, &owner}, func() error {
+	_, err := pgx.ForEachRow(rows, []any{&id, &owner}, func() error {
 		posts[id] = owner
 		return nil
 	})

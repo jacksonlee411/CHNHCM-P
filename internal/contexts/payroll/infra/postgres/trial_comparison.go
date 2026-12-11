@@ -76,7 +76,7 @@ FROM payroll.trial WHERE instance_id=$1 AND id=$2`, s.Instance, id).Scan(&out, &
 	if e = s.requireOriginal(ctx, u, out, false); e != nil {
 		return p.Trial{}, e
 	}
-	if e = s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
+	if e = s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
 		return p.Trial{}, e
 	}
 	if e = s.currentStatus(ctx, u, out.Assignment, &out); e != nil {
@@ -99,6 +99,8 @@ func compareIdentity(trial p.Trial, line p.Line) payrollLineIdentity {
 	switch {
 	case line.Calculation != nil:
 		instance = line.Calculation.Instance
+	case line.Benefit != nil:
+		instance = "benefit/" + line.Benefit.Cost
 	case line.Bonus != nil && line.Bonus.ID != "":
 		instance = "bonus/" + line.Bonus.ID
 	case line.Allowance != nil && line.Allowance.Source != "" && line.Allowance.Entitlement != "":

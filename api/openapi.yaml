@@ -16768,7 +16768,7 @@ components:
     PayrollMemberCalendar:
       type: object
       additionalProperties: false
-      required: [id, month, basis, denominator, periodId, revision, groupId, groupRevision, payDate, days]
+      required: [id, month, basis, periodId, revision, groupId, groupRevision, payDate]
       properties:
         id: {type: string}
         month: {type: string}
@@ -16800,6 +16800,7 @@ components:
         expectedVersion: {type: string}
         from: {type: string}
         basis: {type: string}
+        correct: {type: boolean, description: 按实际日期更正已存在的计薪归属}
         shares: {type: array, items: {$ref: '#/components/schemas/PayrollShare'}}
     PayrollAssignedShare:
       type: object
@@ -16901,7 +16902,7 @@ components:
     PayrollPeriod:
       type: object
       additionalProperties: false
-      required: [id, month, basis, denominator]
+      required: [id, month, basis]
       properties:
         id: {type: string, format: uuid}
         month: {type: string}
@@ -17665,7 +17666,7 @@ components:
     PayrollLine:
       type: object
       additionalProperties: false
-      required: [from, componentId, currency, resultItem, resultItemName, displayAmount, originalLine]
+      required: [from, currency, resultItem, resultItemName, displayAmount, originalLine]
       properties:
         bonus: {$ref: '#/components/schemas/PayrollBonusBasis'}
         displayAmount: {type: string}
@@ -17674,6 +17675,7 @@ components:
         resultItemName: {type: string}
         originalLine: {type: integer, minimum: 1}
         calculation: {$ref: '#/components/schemas/PayrollCalculationOriginal'}
+        benefit: {$ref: '#/components/schemas/PayrollBenefitDeduction'}
         allowance: {$ref: '#/components/schemas/PayrollAllowanceBasis'}
         member: {$ref: '#/components/schemas/PayrollMemberBasis'}
         from: {type: string, format: date}
@@ -17692,10 +17694,28 @@ components:
         mapping: {$ref: '#/components/schemas/PayrollMapping'}
         covered: {type: integer}
         exact: {type: string}
+    PayrollBenefitDeduction:
+      type: object
+      additionalProperties: false
+      required: [costId, sourceRevision, enrollmentId, enrollmentRevision, assignmentId, assignmentSource, personId, month, purpose, businessAt, personalCents, sourceReceiptId, adoptionId]
+      properties:
+        costId: {type: string, format: uuid}
+        sourceRevision: {type: string, format: uuid}
+        enrollmentId: {type: string, format: uuid}
+        enrollmentRevision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        month: {type: string}
+        purpose: {type: string, enum: [personal-deduction]}
+        businessAt: {type: string, format: date}
+        personalCents: {type: integer, format: int64}
+        sourceReceiptId: {type: string, format: uuid}
+        adoptionId: {type: string, format: uuid}
     PayrollCalculationOriginal:
       type: object
       additionalProperties: false
-      required: [programRevision, elementId, instanceId]
+      required: [programRevision, elementId, instanceId, unrounded]
       properties:
         programRevision: {type: string, format: uuid}
         elementId: {type: string, format: uuid}
@@ -17755,12 +17775,34 @@ components:
         version: {type: integer, format: int64}
         received: {type: boolean}
         adoptionId: {type: string, format: uuid}
+    PayrollCalculationDecision:
+      type: object
+      additionalProperties: false
+      required: [from, until, programRevision, elementId, resultItem, resultItemName, calendarId, calendarRevision, payerId, definitionId, groupId, outcome]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        programRevision: {type: string, format: uuid}
+        elementId: {type: string, format: uuid}
+        resultItem: {type: string}
+        resultItemName: {type: string}
+        calendarId: {type: string, format: uuid}
+        calendarRevision: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        inputId: {type: string, format: uuid}
+        inputRevision: {type: string, format: uuid}
+        outcome: {type: string, enum: [CALENDAR_EXCLUDED, INELIGIBLE, GENERATION_EXCLUDED, STOPPED, OVERRIDDEN, ZERO]}
     PayrollTrial:
       type: object
       additionalProperties: false
       required: [periodId, calendarId, item, submissionId, id, month, status, assignmentId, personId, allocationId, assignmentSource, employerId, calendar, calendarName, rule, watermark, lines, gross]
       properties:
         eligibility: {type: array, items: {$ref: '#/components/schemas/PayrollElementDecision'}}
+        calculationDecisions: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationDecision'}}
+        attendanceRevision: {type: string, format: uuid}
+        absenceRevision: {type: string, format: uuid}
         canCancel: {type: boolean, description: Returned when cancellation of this original is currently allowed and actions were requested.}
         attributions: {type: array, items: {$ref: '#/components/schemas/PayrollAttributionSegment'}}
         allowanceVersions: {type: object, additionalProperties: {type: integer}}

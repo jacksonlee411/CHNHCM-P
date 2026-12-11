@@ -91,10 +91,23 @@ func (s *Store) processOnceBatchItem(ctx context.Context, cred f.Credentials, ba
 		if err = dbtx.Lock(ctx, "payroll/once-batch-item/"+s.Instance+"/"+u.subject+"/"+batch+"/"+entry.RequestID); err != nil {
 			return err
 		}
-		var finished bool
-		err = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.once_input_batch_outcome
-WHERE instance_id=$1 AND subject_id=$2 AND batch_id=$3 AND request_id=$4)`, s.Instance, u.subject, batch, entry.RequestID).Scan(&finished)
-		if err != nil || finished {
+		var id, revision string
+		err = u.tx.QueryRow(ctx, `SELECT coalesce(input_id::text,''),coalesce(revision::text,'') FROM payroll.once_input_batch_outcome
+WHERE instance_id=$1 AND subject_id=$2 AND batch_id=$3 AND request_id=$4`, s.Instance, u.subject, batch, entry.RequestID).Scan(&id, &revision)
+		if err == nil {
+			if id == "" {
+				return nil
+			}
+			original, err := s.onceInputRecord(ctx, u, id, revision)
+			if err != nil {
+				return err
+			}
+			_, err = s.authorizeOnceInputOriginal(ctx, u, "submit", original, func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
+				return s.authorizeInput(ctx, u, operation, old, record, fields)
+			})
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		var result p.OnceInput

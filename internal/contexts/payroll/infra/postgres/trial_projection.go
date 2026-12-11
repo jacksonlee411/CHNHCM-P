@@ -39,6 +39,8 @@ func describeTrialLines(trial *p.Trial) {
 		}
 		if line.ResultName == "" {
 			switch {
+			case line.ResultItem == benefitResultItem:
+				line.ResultName = "福利个人扣费"
 			case line.ResultItem == "ABSENCE":
 				line.ResultName = "无薪缺勤"
 			case line.Bonus != nil && line.Bonus.Name != "":
@@ -69,6 +71,9 @@ func describeTrialResults(trials []p.Trial) {
 
 func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial) error {
 	describeTrialLines(trial)
+	if err := s.projectCalculationDecisions(ctx, u, trial); err != nil {
+		return err
+	}
 	permissions := map[[2]string]bool{}
 	canRead := func(kind, revision string) (bool, error) {
 		if revision == "" {
@@ -96,6 +101,12 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 				return err
 			}
 		}
+		if allowed && line.Benefit != nil {
+			allowed, err = s.readBenefitOriginal(ctx, u, *line.Benefit)
+			if err != nil {
+				return err
+			}
+		}
 		if !allowed {
 			line.HideSource()
 			trial.Calendar.Denominator = 0
@@ -110,6 +121,17 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 	}
 	trial.AbsenceRevision, err = permittedTimeRevision(trial.AbsenceRevision, "absence", canRead)
 	return err
+}
+
+func (s *Store) readBenefitOriginal(ctx context.Context, u *unit, cost p.BenefitDeduction) (bool, error) {
+	fact := a.PayrollOriginFact{
+		Target: a.PayrollOriginTarget{InstanceID: s.Instance, EnterpriseID: u.enterprise, AssignmentID: cost.Assignment,
+			AssignmentRevision: cost.AssignmentSource, PersonID: cost.Person, Month: cost.Month, Kind: "deduction"},
+		RecordID: cost.Cost, Revision: cost.SourceRevision, BusinessAt: cost.BusinessAt, EnrollmentID: cost.Enrollment,
+		EnrollmentRevision: cost.EnrollmentRevision, Purpose: cost.Purpose,
+	}
+	d, err := a.PayrollOriginAccess(ctx, u.guard, a.DeductionRead, fact, nil)
+	return d.Allowed && slices.Contains(d.ReadFields, "deductionAmount"), err
 }
 
 func (s *Store) canReadCalculationLine(ctx context.Context, u *unit, line p.Line) (bool, error) {
@@ -181,8 +203,12 @@ func (s *Store) readTimeAmounts(ctx context.Context, u *unit, assignment, month,
 			return false, nil
 		}
 		decision, err = s.TimeSourcePolicy.Entry(ctx, u.guard, s.Instance, u.enterprise, assignment, month, kind)
+		if hidden(err) {
+			return false, nil
+		}
+		return decision.Allowed, err
 	} else {
-		original, e := s.Times.Original(ctx, assignment, revision)
+		original, e := s.worktimeOrigin(ctx, assignment, month, kind, revision)
 		if hidden(e) {
 			return false, nil
 		}
@@ -194,7 +220,14 @@ func (s *Store) readTimeAmounts(ctx context.Context, u *unit, assignment, month,
 		}
 		decision, err = s.TimeSourcePolicy.Read(ctx, u.guard, s.Instance, u.enterprise, original)
 	}
-	return decision.Allowed && slices.Contains(decision.ReadFields, "days"), err
+	return decision.Allowed && slices.Contains(decision.ReadFields, "quantity"), err
+}
+
+func (s *Store) worktimeOrigin(ctx context.Context, assignment, month, kind, revision string) (w.Publication, error) {
+	if s.OriginalWorktime != nil {
+		return s.OriginalWorktime(ctx, assignment, month, kind, revision)
+	}
+	return s.Times.Original(ctx, assignment, revision)
 }
 
 func (s *Store) projectSettlementTrials(ctx context.Context, u *unit, trials []p.Trial) error {

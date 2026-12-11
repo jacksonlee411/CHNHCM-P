@@ -4,10 +4,14 @@ package bootstrap_test
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -35,7 +39,7 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 		},
 		Decide: func(_ context.Context, guard a.Guard, _, _, _ string, next payrollpg.InputPolicyFact, _ *payrollpg.InputPolicyFact, _ []string) (a.Decision, error) {
 			allowed := guard.Principal().ID == x.b.subject && next.Input.Target.Assignment == x.id && len(next.Scope) > 0
-			return a.Decision{Allowed: allowed, ReadFields: []string{"inputAmount", "inputRate", "inputQuantity"}}, nil
+			return a.Decision{Allowed: allowed, ReadFields: []string{"inputTarget", "inputOperation", "inputAmount", "inputRate", "inputUnit", "quantity"}}, nil
 		},
 	}
 	base, dependent := foundation.NewID(), foundation.NewID()
@@ -89,4 +93,378 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	if comp["difference"] != "110.00" {
 		t.Fatal("both authorized originals should have their exact gross difference", comp)
 	}
+	zero := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ZERO"}, foundation.NewID(), 200)
+	withZero := assertTrial("8220.00", "20.00")
+	if !slices.ContainsFunc(withZero["lines"].([]any), func(raw any) bool {
+		line := raw.(planBody)
+		return line["resultItem"] == "FIXED-129" && line["displayAmount"] == "0.00"
+	}) {
+		t.Fatal("显式算零应保留独立原行", zero)
+	}
+	stop := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "STOP"}, foundation.NewID(), 200)
+	stopped := assertTrial("8000.00", "0.00")
+	if slices.ContainsFunc(stopped["lines"].([]any), func(raw any) bool { return raw.(planBody)["resultItem"] == "FIXED-129" }) {
+		t.Fatal("停止处理后项目应无行", stopped)
+	}
+	stopReplay := x.b.call("GET", payrollAPI+"/trials/"+stopped["id"].(string)+"/replay", nil, "", 200)
+	if !slices.ContainsFunc(stopReplay["calculationDecisions"].([]any), func(raw any) bool {
+		reason := raw.(planBody)
+		return reason["outcome"] == "STOPPED" && reason["inputRevision"] == stop["revision"]
+	}) {
+		t.Fatal("停止导致无行仍应凭实际原号查回判断", stopReplay)
+	}
+	x.b.call("POST", inputs+"/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, foundation.NewID(), 200)
+	assertTrial("8220.00", "20.00")
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": "2027-04", "payDate": "", "expectedVersion": cal["revision"], "excludedElements": []string{base}}, foundation.NewID(), 200)
+	excluded := assertTrial("8000.00", "0.00")
+	if !slices.ContainsFunc(excluded["calculationDecisions"].([]any), func(raw any) bool {
+		reason := raw.(planBody)
+		return reason["outcome"] == "CALENDAR_EXCLUDED" && reason["elementId"] == base
+	}) {
+		t.Fatal("日历排除应优先控制常规与手工项目并留原依据", excluded)
+	}
+	x.b.call("POST", payrollAPI+"/rules", planBody{"id": program["id"], "expectedRevision": program["revision"],
+		"definitionId": x.group["definitionId"], "from": "2027-04-01", "delete": true}, foundation.NewID(), 409)
+	t.Logf("固定规则 %v，附加原件 %v，撤行前试算 %v，覆盖后试算 %v，旧稿重演 %v，两版差 %v", program["revision"], added["revision"], original["id"], updated["id"], old["id"], comp["difference"])
+}
+
+func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
+	m.t.Helper()
+	name := action + " " + foundation.NewID()
+	role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: []string{action}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "工资真实归属", TargetKind: "payroll_attribution", TargetID: m.instance},
+		NewFields: &a.Definition{Kind: "fields", Name: "本项获权字段", Read: read, Write: write}}, 200)["target"].(string)
+	scope := &a.PayrollScope{Payer: a.ScopeValue{ID: groups[0]["employerId"].(string)}, Definition: a.ScopeValue{ID: groups[0]["definitionId"].(string)}}
+	for _, group := range groups {
+		scope.Groups = append(scope.Groups, a.ScopeValue{ID: group["id"].(string)})
+	}
+	return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)["target"].(string)
+}
+
+func TestPayrollLiveInputAccess129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 二批一次输入")
+	const day, month = "2027-04-01", "2027-04"
+	side := x.secondPost(day)
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	mainGroup := x.payGroup("129-B", "CALENDAR", 10)
+	sideGroup := x.payGroup("129-A", "CALENDAR", 11)
+	mainCalendar := x.memberCalendar(mainGroup, month, "", "", "")
+	sideCalendar := x.memberCalendar(sideGroup, month, "", "", "")
+	period := mainCalendar["periodId"].(string)
+	x.membership(mainGroup, "2026-11-01", "主岗任用", "")
+	side.b.call("POST", side.term+"/membership", planBody{"from": day, "basis": "兼岗任用", "shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, foundation.NewID(), 200)
+	newAllowance226(side, "EXCLUDED-129", "仅常规资格采用的津贴", "180", "MONTH", "ASSIGNMENT", "MEAL", day)
+	m := newQueryManager(x.f, x.sample.bu)
+	jobRole := m.role("employment", "enterprise", m.enterprise)
+	m.grant(jobRole, x.id, "duty", nil)
+	m.grant(jobRole, side.id, "duty", nil)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, mainGroup, sideGroup)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, mainGroup, sideGroup)
+	readFields := []string{"inputTarget", "inputOperation", "inputAmount"}
+	readGrant := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, sideGroup)
+	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
+	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
+	element := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": mainGroup["definitionId"], "from": day,
+		"elements": []planBody{{"id": element, "code": "MANUAL-129", "name": "一次收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}},
+	}, foundation.NewID(), 200)
+	const inputs = payrollAPI + "/inputs"
+	entries := m.clerk.call("GET", inputs+"/access", nil, "", 200)
+	if entries["submit"] != true || len(entries["periods"].([]any)) != 1 {
+		t.Fatal("首次输入前应能从正常入口找到获权工资期", entries)
+	}
+	choices := m.clerk.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": "2027-04-20", "directive": "ADD"}, "", 200)
+	if choices["total"] != float64(1) || choices["items"].([]any)[0].(planBody)["assignmentId"] != side.id {
+		t.Fatal("只可选实际已授的 A 组兼岗", choices)
+	}
+	m.clerk.call("GET", payrollAPI+"/workbench?period="+period, nil, "", 403)
+	target := planBody{"assignmentId": side.id, "periodId": period, "calendarId": sideCalendar["id"], "elementId": element, "businessAt": "2027-04-20"}
+	other := maps.Clone(target)
+	other["assignmentId"], other["calendarId"] = x.id, mainCalendar["id"]
+	newEntry := func(target planBody) planBody {
+		return planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": "30"}}
+	}
+	m.clerk.call("POST", inputs, newEntry(other), foundation.NewID(), 403)
+	if count := x.f.scalar("SELECT count(*) FROM payroll.once_input_revision"); count != 0 {
+		t.Fatal("另一组直交产生了输入修订", count)
+	}
+	request := foundation.NewID()
+	original := m.clerk.call("POST", inputs, newEntry(target), request, 200)
+	id, revision := original["id"].(string), original["revision"].(string)
+	side.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	sett := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	conf := x.b.call("POST", sett, planBody{"from": day, "eligibilityOverride": true}, foundation.NewID(), 200)
+	x.b.call("GET", sett+"/revisions/"+conf["revision"].(string), nil, "", 200)
+	mainDesk := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
+	readMain := func() planBody { return x.b.call("GET", mainDesk, nil, "", 200)["terms"].([]any)[0].(planBody) }
+	if got := readMain()["runMembers"].([]any); len(got) != 2 || !slices.Contains(got, any(side.id)) {
+		t.Fatal("合法附加应使仅有被排除津贴的兼岗进入当期范围", got)
+	}
+	x.b.call("POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{x.id, side.id}, "periodId": period}, foundation.NewID(), 200)
+	if got := readMain()["combinedGross"]; got != "8030.00" {
+		t.Fatal("主兼岗应合计 8030.00", got)
+	}
+	old := side.run(period, foundation.NewID())
+	if old["gross"] != "30.00" {
+		t.Fatal("兼岗只计合法输入", old)
+	}
+	correct := planBody{"expectedRevision": revision, "target": target, "directive": "ADD", "value": planBody{"amount": "40"}}
+	key := foundation.NewID()
+	updated := m.clerk.call("POST", inputs+"/"+id+"/revisions", correct, key, 200)
+	m.revoke(correctGrant)
+	m.clerk.call("POST", inputs+"/"+id+"/revisions", correct, key, 403)
+	m.clerk.call("GET", inputs+"/receipts/correct/"+key, nil, "", 200)
+	m.clerk.call("POST", inputs+"/"+id+"/withdrawals", planBody{"expectedRevision": updated["revision"]}, foundation.NewID(), 200)
+	if got := readMain()["combinedGross"]; got != "8000.00" {
+		t.Fatal("撤去最后有效输入后当期合计应为主岗 8000.00", got)
+	}
+	if gross := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)["gross"]; gross != "30.00" {
+		t.Fatal("兼岗原试算应仍可重演", gross)
+	}
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "8000", "0")
+	candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
+	if trials := candidate["trials"].([]any); len(trials) != 1 || trials[0].(planBody)["assignmentId"] != x.id {
+		t.Fatal("封存候选只取实际有效的主岗", trials)
+	}
+	m.revoke(readGrant)
+	m.clerk.call("POST", inputs, newEntry(target), foundation.NewID(), 403)
+	m.clerk.call("GET", inputs+"/receipts/submit/"+request, nil, "", 404)
+	if count := x.f.scalar("SELECT count(*) FROM payroll.once_input_revision"); count != 3 {
+		t.Fatal("撤权后的写入或重送留下了修订", count)
+	}
+	t.Logf("真实授予录入 %s/%s，更正版 %v，兼岗原试算 %v，主体开关 %v，撤行后主岗候选 %v", id, revision, updated["revision"], old["id"], conf["revision"], candidate["id"])
+}
+
+func TestPayrollWageReadProjection129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 工资读者的无薪缺勤")
+	const day, month = "2027-04-01", "2027-04"
+	side := x.secondPost(day)
+	x.award("FIRST", day, "3000", nil)
+	side.award("FIRST", day, "2000", nil)
+	x.mapping(1, "")
+	period := x.period(month, "CALENDAR")
+	otherGroup := x.payGroup("P129-OTHER", "CALENDAR", 15)
+	side.memberCalendar(otherGroup, month, "", "", "")
+	side.membership(otherGroup, day, "独立兼岗归属", "")
+	path := "/api/v1/worktime/assignments/" + x.id + "/absence?month=" + month
+	source := x.b.call("POST", path, planBody{"days": 1, "dates": []string{"2027-04-09"}}, foundation.NewID(), 200)
+	first, second := x.run(period, foundation.NewID()), side.run(period, foundation.NewID())
+	mainID, otherID := first["id"].(string), second["id"].(string)
+	m := x.newPeriodClerk()
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, x.group)
+	trials := payrollAPI + "/trials/"
+	full := x.b.call("GET", trials+mainID, nil, "", 200)
+	if full["absenceRevision"] != source["revision"] {
+		t.Fatal("获权源读须能返回同一份确切缺勤修订", full["absenceRevision"])
+	}
+	fullLines := full["lines"].([]any)
+	index := slices.IndexFunc(fullLines, func(raw any) bool { return raw.(planBody)["resultItem"] == "ABSENCE" })
+	if index < 0 {
+		t.Fatal("完整投影也应有无薪缺勤原行")
+	}
+	fullLine := fullLines[index].(planBody)
+	calendar := fullLine["member"].(planBody)["calendar"].(planBody)
+	if calendar["denominator"] != float64(30) || len(calendar["days"].([]any)) != 30 || fullLine["time"].(planBody)["days"] != float64(1) {
+		t.Fatal("获权账号应读取实际日历及原确认量", fullLine)
+	}
+	verify := func(trial planBody) {
+		t.Helper()
+		if trial["id"] != mainID || trial["gross"] != "2900.00" || trial["absenceRevision"] != nil {
+			t.Fatal("工资原件可读但缺勤引用必须裁剪", trial)
+		}
+		facts := trial["lines"].([]any)
+		idx := slices.IndexFunc(facts, func(raw any) bool { return raw.(planBody)["resultItem"] == "ABSENCE" })
+		if idx < 0 {
+			t.Fatal("源裁剪后应保留工资的无薪缺勤原行", facts)
+		}
+		line := facts[idx].(planBody)
+		if line["resultItemName"] != "无薪缺勤" || line["displayAmount"] != "-100.00" || line["originalLine"] != float64(idx+1) {
+			t.Fatal("原行使用工资项目及带符号金额", line)
+		}
+		for _, name := range []string{"time", "amount", "covered", "exact", "mapping", "appliedSteps", "adoptionId", "deliveryId", "revision", "awardId"} {
+			if _, ok := line[name]; ok {
+				t.Fatalf("响应不应带受限源字段 %s", name)
+			}
+		}
+		if calendar := line["member"].(planBody)["calendar"].(planBody); calendar["denominator"] != nil || calendar["days"] != nil {
+			t.Fatal("源裁剪不应留下计量日信息", calendar)
+		}
+	}
+	verify(m.clerk.call("GET", trials+mainID, nil, "", 200))
+	verify(m.clerk.call("GET", trials+mainID+"/replay", nil, "", 200))
+	for _, around := range [][2]string{{mainID, otherID}, {otherID, mainID}} {
+		comparison := m.clerk.call("GET", trials+around[0]+"/comparison?previousTrialId="+around[1], nil, "", 200)
+		verify(comparison)
+		for _, name := range []string{"previousTrialId", "currentTrialId", "difference", "rows"} {
+			if _, ok := comparison[name]; ok {
+				t.Fatalf("单侧结果披露了另一版 %s", name)
+			}
+		}
+	}
+	t.Logf("无薪缺勤源 %v，工资原号 %s，应计 2900.00，获权工资扣减 −100.00，另一岗存在性不随双版返回", source["revision"], mainID)
+}
+
+// The provider fixture supplies only the facts on the agreed M13 read boundary.
+// Membership, original adoptions, calculation and open settlements use real PostgreSQL and X03.
+func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 个人福利扣费采用")
+	const day, month = "2027-04-01", "2027-04"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	groupA := x.payGroup("129-M13-A", "CALENDAR", 10)
+	groupB := x.payGroup("129-M13-B", "CALENDAR", 11)
+	period := x.memberCalendar(groupA, month, "", "", "")["periodId"].(string)
+	x.memberCalendar(groupB, month, "", "", "")
+	member := x.membership(groupA, "2026-11-01", "实际发薪归属 A", "")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "8000", "0")
+	m := newQueryManager(x.f, x.sample.bu)
+	role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "129 福利原件读取", EffectiveOn: "1900-01-01", Actions: []string{a.DeductionRead}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "福利源范围", TargetKind: a.PayrollSourceScope, TargetID: x.id},
+		NewFields: &a.Definition{Kind: "fields", Name: "个人扣费", Read: []string{"deductionAmount"}},
+	}, 200)["target"].(string)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: x.b.subject, Source: "duty"}, 200)
+	post := x.b.call("GET", "/api/v1/assignments/"+x.id+"?businessAt=2027-04-20", nil, "", 200)
+	observe := payrollpg.BenefitCostObservation{State: "confirmed", BenefitDeduction: p.BenefitDeduction{
+		Cost: foundation.NewID(), SourceRevision: foundation.NewID(), Enrollment: foundation.NewID(), EnrollmentRevision: foundation.NewID(),
+		Assignment: x.id, AssignmentSource: post["sourceVersion"].(string), Person: x.sample.person, Month: month,
+		Purpose: a.PersonalDeduction, BusinessAt: "2027-04-20", Cents: 12000,
+	}}
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	store.Benefits = func(_ context.Context, assignment, payMonth string) ([]payrollpg.BenefitCostObservation, error) {
+		if assignment == x.id && payMonth == month {
+			return []payrollpg.BenefitCostObservation{observe, observe}, nil
+		}
+		return nil, nil
+	}
+	benefit := func(trial planBody, group planBody, amount string) planBody {
+		t.Helper()
+		if trial["gross"] != "8000.00" {
+			t.Fatal("个人扣费不得改变应计毛薪", trial["gross"])
+		}
+		lines := trial["lines"].([]any)
+		idx := slices.IndexFunc(lines, func(raw any) bool { return raw.(planBody)["resultItem"] == "BENEFIT_DEDUCTION" })
+		if idx < 0 {
+			t.Fatal("缺少个人扣费原行", lines)
+		}
+		line := lines[idx].(planBody)
+		member := line["member"].(planBody)
+		if line["displayAmount"] != amount || member["group"].(planBody)["id"] != group["id"] {
+			t.Fatal("费用原行未用确切业务日的实际归属", line)
+		}
+		return line["benefit"].(planBody)
+	}
+	prepare := func(net int) planBody {
+		t.Helper()
+		candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
+		if candidate["netCents"] != float64(net) {
+			t.Fatalf("净额 %v 预期 %d", candidate["netCents"], net)
+		}
+		return candidate
+	}
+	first := x.run(period, foundation.NewID())
+	a0 := benefit(first, groupA, "-120.00")
+	r := benefit(x.run(period, foundation.NewID()), groupA, "-120.00")
+	if a0["adoptionId"] != r["adoptionId"] || x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_receipt") != 1 {
+		t.Fatal("同一源版及归属重送应复用接收、采用")
+	}
+	open120 := prepare(788000)
+	moved := x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-16", "expectedVersion": member["revision"],
+		"correct": true, "shares": []planBody{{"groupId": groupB["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	b0 := benefit(x.run(period, foundation.NewID()), groupB, "-120.00")
+	if a0["sourceReceiptId"] != b0["sourceReceiptId"] || a0["adoptionId"] == b0["adoptionId"] {
+		t.Fatal("追溯归组应沿同一源接收，保留两份真实归属采用")
+	}
+	observe.SourceRevision, observe.Cents = foundation.NewID(), 14000
+	b1 := benefit(x.run(period, foundation.NewID()), groupB, "-140.00")
+	open140 := prepare(786000)
+	trialPath := payrollAPI + "/trials/" + first["id"].(string) + "/replay"
+	if old := benefit(x.b.call("GET", trialPath, nil, "", 200), groupA, "-120.00"); old["adoptionId"] != a0["adoptionId"] {
+		t.Fatal("旧原号重演丢失原归属或采用", old)
+	}
+	ambiguous := x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-16", "expectedVersion": moved["revision"],
+		"shares": []planBody{{"groupId": groupA["id"], "percent": "60"}, {"groupId": groupB["id"], "percent": "40"}}}, foundation.NewID(), 200)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	back := x.membership(groupA, "2027-04-16", "恢复费用业务日的唯一归属", ambiguous["revision"].(string))
+	x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-21", "expectedVersion": back["revision"],
+		"correct": true, "shares": []planBody{{"groupId": groupB["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	benefit(x.run(period, foundation.NewID()), groupA, "-140.00")
+	observe.State, observe.SourceRevision, observe.Cents = "withdrawn", foundation.NewID(), 0
+	without := x.run(period, foundation.NewID())
+	if slices.ContainsFunc(without["lines"].([]any), func(raw any) bool { return raw.(planBody)["resultItem"] == "BENEFIT_DEDUCTION" }) {
+		t.Fatal("撤回后当期不再计个人扣费", without)
+	}
+	t.Logf("福利源 %s，120 旧采用 %v，追溯 B 采用 %v，140 新采用 %v，开放候选 %v / %v，净差 20.00 元", observe.Cost, a0["adoptionId"], b0["adoptionId"], b1["adoptionId"], open120["id"], open140["id"])
+}
+
+func TestPayrollWorktimeObservation129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 假勤观察和工资原号")
+	const month, from = "2027-06", "2027-06-01"
+	x.award("FIRST", from, "8000", nil)
+	x.mapping(1, "")
+	period := x.period(month, "WEEKDAYS")
+	newAllowance226(x, "DAY-129", "出勤餐补", "25.50", "DAY", "ASSIGNMENT", "MEAL", from)
+	attendancePath := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
+	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	var observedAbsence, reconciled string
+	store.ObserveWorktime = func(ctx context.Context, assignment, selectedMonth, kind string) (payrollpg.WorktimeObservation, error) {
+		record, err := store.Times.Current(ctx, assignment, selectedMonth, kind)
+		if err != nil {
+			return payrollpg.WorktimeObservation{}, err
+		}
+		if kind == "absence" && observedAbsence != "" {
+			return payrollpg.WorktimeObservation{State: "withdrawn", Revision: observedAbsence}, nil
+		}
+		if record == nil {
+			return payrollpg.WorktimeObservation{State: "missing"}, nil
+		}
+		if record.Revision == reconciled {
+			record.AbsenceCoverage = observedAbsence
+		}
+		return payrollpg.WorktimeObservation{State: "confirmed", Revision: record.Revision, Publication: record,
+			Coverage: []foundation.Period{{From: from, Until: "2027-07-01"}}}, nil
+	}
+	store.OriginalWorktime = func(ctx context.Context, assignment, selectedMonth, kind, revision string) (w.Publication, error) {
+		if revision == observedAbsence && kind == "absence" {
+			return w.Publication{Assignment: assignment, Month: selectedMonth, Kind: kind, Revision: revision,
+				AssignmentSource: first["assignmentSource"].(string), Person: x.sample.person}, nil
+		}
+		return store.Times.Original(ctx, assignment, revision)
+	}
+	old := x.run(period, foundation.NewID())
+	if old["gross"] != "8561.00" {
+		t.Fatal("已确认 22 天可形成 561.00 元餐补", old)
+	}
+	observedAbsence = foundation.NewID()
+	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
+	request := foundation.NewID()
+	blocked := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, request, 409)
+	if blocked["message"] != "缺勤确认已变化，请核对并重新确认出勤月结" || x.f.scalar("SELECT count(*) FROM payroll.trial") != count {
+		t.Fatal("现金影响须区分已撤回缺勤头和缺过确认，拒绝不留新试算", blocked)
+	}
+	desk := x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)
+	if row := desk["terms"].([]any)[0].(planBody); row["canRun"] != false || row["issue"] != blocked["message"] {
+		t.Fatal("工作台与运行使用同一缺勤观察", row)
+	}
+	rec := x.b.call("POST", attendancePath, planBody{"days": 23, "expectedRevision": first["revision"]}, foundation.NewID(), 200)
+	reconciled = rec["revision"].(string)
+	latest := x.run(period, request)
+	if latest["gross"] != "8586.50" || latest["absenceRevision"] != observedAbsence {
+		t.Fatal("重核后使用 23 天及撤回缺勤的观察头", latest)
+	}
+	oldCopy := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
+	if oldCopy["gross"] != "8561.00" || oldCopy["attendanceRevision"] != first["revision"] {
+		t.Fatal("旧 561.00 元及出勤原修订仍可重演", oldCopy)
+	}
+	t.Logf("首份出勤 %v、合成缺勤撤回头 %s、再确认 %s，工资原号 %v / %v，餐补 561.00 → 586.50", first["revision"], observedAbsence, reconciled, old["id"], latest["id"])
 }

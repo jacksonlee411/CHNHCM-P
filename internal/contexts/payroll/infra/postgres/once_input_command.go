@@ -50,14 +50,11 @@ func changedOnceInputFields(prior *onceInputRecord, value onceInputRecord) []str
 	}
 	current := canonicalOnceInput(value.OnceInputData)
 	var changed []string
-	if previous.Target != current.Target || previous.OverrideTarget != current.OverrideTarget {
+	if prior != nil && (previous.Target != current.Target || previous.OverrideTarget != current.OverrideTarget || prior.window != value.window) {
 		changed = append(changed, "inputTarget")
 	}
 	if previous.Directive != current.Directive {
-		changed = append(changed, "inputDirective")
-	}
-	if previous.StopUntil != current.StopUntil {
-		changed = append(changed, "inputUntil")
+		changed = append(changed, "inputOperation")
 	}
 	var oldValue, newValue p.OnceInputValue
 	if previous.Value != nil {
@@ -73,7 +70,7 @@ func changedOnceInputFields(prior *onceInputRecord, value onceInputRecord) []str
 		changed = append(changed, "inputRate")
 	}
 	if oldValue.Units != newValue.Units {
-		changed = append(changed, "inputQuantity")
+		changed = append(changed, "quantity")
 	}
 	if oldValue.Unit != newValue.Unit {
 		changed = append(changed, "inputUnit")
@@ -206,7 +203,10 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if err != nil {
 		return empty, err
 	}
-	if _, err = authorize(ctx, in.Operation, &prior, prior, nil); err != nil {
+	if _, err = authorize(ctx, "read", nil, prior, nil); err != nil {
+		if hidden(err) {
+			err = forbidden()
+		}
 		return empty, err
 	}
 	if prior.Revision != in.Expected || prior.Withdrawn {

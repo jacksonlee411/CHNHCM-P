@@ -3,51 +3,217 @@ package postgres
 import (
 	"context"
 	"slices"
+	"time"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
+// The source reader returns the observed head even when there is no quantity.
+// The publication is set only for a confirmed source revision.
+type WorktimeObservation struct {
+	State, Revision string
+	Publication     *w.Publication
+	Coverage        []f.Period
+}
+
+type WorktimeReader func(ctx context.Context, assignment, month, kind string) (WorktimeObservation, error)
+type WorktimeOriginalReader func(ctx context.Context, assignment, month, kind, revision string) (w.Publication, error)
+
+type worktimeKey struct{ assignment, month, kind string }
+
+func (s *Store) worktimeHead(ctx context.Context, u *unit, assignment, month, kind string) (WorktimeObservation, error) {
+	key := worktimeKey{assignment, month, kind}
+	if head, ok := u.worktime[key]; ok {
+		return head, nil
+	}
+	head, err := s.observeWorktime(ctx, assignment, month, kind)
+	if err != nil {
+		return WorktimeObservation{}, err
+	}
+	if u.worktime == nil {
+		u.worktime = make(map[worktimeKey]WorktimeObservation)
+	}
+	u.worktime[key] = head
+	return head, nil
+}
+
+func (s *Store) observeWorktime(ctx context.Context, assignment, month, kind string) (WorktimeObservation, error) {
+	if s.ObserveWorktime == nil {
+		record, err := s.Times.Current(ctx, assignment, month, kind)
+		if err != nil || record == nil {
+			return WorktimeObservation{State: "missing"}, err
+		}
+		return WorktimeObservation{State: "confirmed", Revision: record.Revision, Publication: record}, nil
+	}
+	head, err := s.ObserveWorktime(ctx, assignment, month, kind)
+	if err != nil {
+		return WorktimeObservation{}, err
+	}
+	valid := false
+	switch head.State {
+	case "missing":
+		valid = head.Revision == "" && head.Publication == nil
+	case "withdrawn":
+		valid = f.ValidID(head.Revision) && head.Publication == nil
+	case "confirmed":
+		record := head.Publication
+		valid = f.ValidID(head.Revision) && record != nil && record.Revision == head.Revision && record.Assignment == assignment && record.Month == month && record.Kind == kind
+	}
+	if !valid {
+		return WorktimeObservation{}, conflict("计薪来源的确认状态与原号不一致")
+	}
+	return head, nil
+}
+
 // Attendance is usable only against the absence revision that the time clerk
 // actually reconciled, including when the two monthly quantities have no dates.
-func (s *Store) currentAttendance(ctx context.Context, u *unit, assignment, month string, absence *w.Publication) (*w.Publication, string, error) {
-	record, err := s.Times.Current(ctx, assignment, month, "attendance")
-	if err != nil || record == nil {
-		return nil, attendanceRequired, err
+func (s *Store) currentAttendance(ctx context.Context, u *unit, assignment, month string, absence WorktimeObservation) (*w.Publication, string, error) {
+	head, err := s.worktimeHead(ctx, u, assignment, month, "attendance")
+	if err != nil {
+		return nil, "", err
 	}
-	absenceRevision := ""
-	if absence != nil {
-		absenceRevision = absence.Revision
+	record := head.Publication
+	if record == nil {
+		message := attendanceRequired
+		if head.State == "withdrawn" {
+			message = "出勤月结已经撤回，请重新确认"
+		}
+		message, err := s.timeIssue(ctx, u, assignment, month, "attendance", head.Revision, message)
+		return nil, message, err
 	}
-	if record.AbsenceCoverage != absenceRevision {
-		return nil, "缺勤确认已变化，请核对并重新确认出勤月结", nil
+	if record.AbsenceCoverage != absence.Revision {
+		allowed, err := s.readTimeAmounts(ctx, u, assignment, month, "absence", absence.Revision)
+		if err != nil || !allowed {
+			return nil, payrollSourcesPending, err
+		}
+		message, err := s.timeIssue(ctx, u, assignment, month, "attendance", record.Revision, "缺勤确认已变化，请核对并重新确认出勤月结")
+		return nil, message, err
 	}
 	const pendingCoverage = "任职实际期间已变化或无法核实，请重新核对出勤月结"
-	if !f.ValidID(record.AssignmentSource) {
-		return nil, pendingCoverage, nil
-	}
-	period := monthPeriod(month)
-	original, err := s.Assignments.OriginalPayPeriods(ctx, assignment, record.AssignmentSource, period)
+	valid, err := s.timeCoverageMatches(ctx, u, head)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(original) == 0 {
-		return nil, pendingCoverage, nil
-	}
-	changed, err := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, assignment, record.AssignmentSource, u.today, period)
-	if err != nil {
-		return nil, "", err
-	}
-	if changed {
-		return nil, pendingCoverage, nil
-	}
-	for _, day := range record.Dates {
-		if !slices.ContainsFunc(original, func(coverage f.Period) bool { return coverage.Includes(day) }) {
-			return nil, pendingCoverage, nil
-		}
+	if !valid {
+		message, err := s.timeIssue(ctx, u, assignment, month, "attendance", record.Revision, pendingCoverage)
+		return nil, message, err
 	}
 	return record, "", nil
+}
+
+func (s *Store) timeCoverageMatches(ctx context.Context, u *unit, head WorktimeObservation) (bool, error) {
+	record := head.Publication
+	period := monthPeriod(record.Month)
+	if len(head.Coverage) > 0 {
+		active, err := s.activeWindows(ctx, u, record.Assignment, period)
+		return slices.Equal(head.Coverage, active) && datesCovered(record.Dates, head.Coverage), err
+	}
+	if !f.ValidID(record.AssignmentSource) {
+		return false, nil
+	}
+	original, err := s.Assignments.OriginalPayPeriods(ctx, record.Assignment, record.AssignmentSource, period)
+	if err != nil || len(original) == 0 {
+		return false, err
+	}
+	changed, err := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, record.Assignment, record.AssignmentSource, u.today, period)
+	if err != nil || changed {
+		return false, err
+	}
+	return datesCovered(record.Dates, original), nil
+}
+
+func datesCovered(dates []string, coverage []f.Period) bool {
+	for _, day := range dates {
+		if !slices.ContainsFunc(coverage, func(span f.Period) bool { return span.Includes(day) }) {
+			return false
+		}
+	}
+	return true
+}
+
+const payrollSourcesPending = "计薪依据待核"
+
+func (s *Store) timeIssue(ctx context.Context, u *unit, assignment, month, kind, revision, message string) (string, error) {
+	allowed, err := s.readTimeAmounts(ctx, u, assignment, month, kind, revision)
+	if !allowed || err != nil {
+		return payrollSourcesPending, err
+	}
+	return message, nil
+}
+
+func (s *Store) configuredTimeIssue(ctx context.Context, u *unit, assignment string, calendar p.PayPeriod, coverage f.Period, members []memberWindow) (string, error) {
+	windows, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil || len(windows) == 0 {
+		return "", err
+	}
+	month, err := time.Parse("2006-01", calendar.Month)
+	if err != nil {
+		return "", err
+	}
+	inputs, err := s.currentOnceInputs(ctx, u, assignment, calendar.ID)
+	if err != nil {
+		return "", err
+	}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
+	for _, window := range windows {
+		for _, item := range window.program.Elements {
+			if item.QuantityKind == "" || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
+				continue
+			}
+			_, applied, err := work.applicableInputs(window, item)
+			if err != nil {
+				return "", err
+			}
+			for _, member := range window.parts {
+				allowed, err := work.elementPermits(member, item, false, member.span.From)
+				if err != nil {
+					return "", err
+				}
+				if !allowed {
+					continue
+				}
+				for _, span := range applied.OrdinaryWindows(window.program.ID+"/"+item.ID, member.span) {
+					issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, span, coverage)
+					if issue != "" || err != nil {
+						return issue, err
+					}
+				}
+			}
+		}
+	}
+	return "", nil
+}
+
+func (s *Store) timePortionIssue(ctx context.Context, u *unit, assignment, month, kind string, span, coverage f.Period) (string, error) {
+	absence, err := s.worktimeHead(ctx, u, assignment, month, "absence")
+	if err != nil {
+		return "", err
+	}
+	record := absence.Publication
+	if kind == "attendance" {
+		var issue string
+		record, issue, err = s.currentAttendance(ctx, u, assignment, month, absence)
+		if issue != "" || err != nil {
+			return issue, err
+		}
+	}
+	if record == nil {
+		return s.absenceQuantityIssue(ctx, u, assignment, month, absence)
+	}
+	if _, err := attendanceDays(record, span, coverage); err != nil {
+		return s.timeIssue(ctx, u, assignment, month, kind, record.Revision, err.Error())
+	}
+	return "", nil
+}
+
+func (s *Store) absenceQuantityIssue(ctx context.Context, u *unit, assignment, month string, absence WorktimeObservation) (string, error) {
+	message := "请先确认无薪缺勤量"
+	if absence.State == "withdrawn" {
+		message = "无薪缺勤已经撤回，请重新确认"
+	}
+	return s.timeIssue(ctx, u, assignment, month, "absence", absence.Revision, message)
 }
 
 func attendanceDays(v *w.Publication, part, coverage f.Period) (int, error) {

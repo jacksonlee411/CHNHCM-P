@@ -8321,14 +8321,14 @@ export interface components {
             id: string;
             month: string;
             basis: string;
-            denominator: number;
+            denominator?: number;
             periodId: string;
             revision: string;
             groupId: string;
             groupRevision: string;
             payDate: string;
             adjustment?: string;
-            days: string[];
+            days?: string[];
             unchanged?: boolean;
             deleted?: boolean;
             excludedElements?: string[];
@@ -8342,6 +8342,8 @@ export interface components {
             expectedVersion?: string;
             from: string;
             basis?: string;
+            /** @description 按实际日期更正已存在的计薪归属 */
+            correct?: boolean;
             shares: components["schemas"]["PayrollShare"][];
         };
         PayrollAssignedShare: {
@@ -8432,7 +8434,7 @@ export interface components {
             id: string;
             month: string;
             basis: string;
-            denominator: number;
+            denominator?: number;
         };
         PayrollPeriodRequest: {
             month: string;
@@ -9120,6 +9122,7 @@ export interface components {
             resultItemName: string;
             originalLine: number;
             calculation?: components["schemas"]["PayrollCalculationOriginal"];
+            benefit?: components["schemas"]["PayrollBenefitDeduction"];
             allowance?: components["schemas"]["PayrollAllowanceBasis"];
             member?: components["schemas"]["PayrollMemberBasis"];
             /** Format: date */
@@ -9136,7 +9139,7 @@ export interface components {
             adoptionId?: string;
             version?: number;
             /** Format: uuid */
-            componentId: string;
+            componentId?: string;
             currency: string;
             unit?: string;
             frequency?: string;
@@ -9145,6 +9148,33 @@ export interface components {
             mapping?: components["schemas"]["PayrollMapping"];
             covered?: number;
             exact?: string;
+        };
+        PayrollBenefitDeduction: {
+            /** Format: uuid */
+            costId: string;
+            /** Format: uuid */
+            sourceRevision: string;
+            /** Format: uuid */
+            enrollmentId: string;
+            /** Format: uuid */
+            enrollmentRevision: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            /** Format: uuid */
+            personId: string;
+            month: string;
+            /** @enum {string} */
+            purpose: "personal-deduction";
+            /** Format: date */
+            businessAt: string;
+            /** Format: int64 */
+            personalCents: number;
+            /** Format: uuid */
+            sourceReceiptId: string;
+            /** Format: uuid */
+            adoptionId: string;
         };
         PayrollCalculationOriginal: {
             /** Format: uuid */
@@ -9159,7 +9189,7 @@ export interface components {
             fullBasis?: string;
             partBasis?: string;
             coverage?: string;
-            unrounded?: string;
+            unrounded: string;
         };
         PayrollBatchReceipt: {
             /** Format: uuid */
@@ -9226,8 +9256,41 @@ export interface components {
             /** Format: uuid */
             adoptionId?: string;
         };
+        PayrollCalculationDecision: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            programRevision: string;
+            /** Format: uuid */
+            elementId: string;
+            resultItem: string;
+            resultItemName: string;
+            /** Format: uuid */
+            calendarId: string;
+            /** Format: uuid */
+            calendarRevision: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            inputId?: string;
+            /** Format: uuid */
+            inputRevision?: string;
+            /** @enum {string} */
+            outcome: "CALENDAR_EXCLUDED" | "INELIGIBLE" | "GENERATION_EXCLUDED" | "STOPPED" | "OVERRIDDEN" | "ZERO";
+        };
         PayrollTrial: {
             eligibility?: components["schemas"]["PayrollElementDecision"][];
+            calculationDecisions?: components["schemas"]["PayrollCalculationDecision"][];
+            /** Format: uuid */
+            attendanceRevision?: string;
+            /** Format: uuid */
+            absenceRevision?: string;
             /** @description Returned when cancellation of this original is currently allowed and actions were requested. */
             canCancel?: boolean;
             attributions?: components["schemas"]["PayrollAttributionSegment"][];

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -58,11 +59,15 @@ func (s *Store) requireCalculationPolicy(ctx context.Context, u *unit, operation
 
 func (s *Store) calculationPolicyFact(ctx context.Context, u *unit, program p.CalculationProgram) (CalculationPolicyFact, error) {
 	out := CalculationPolicyFact{Program: program}
+	until, err := s.calculationRuleEnd(ctx, u, program)
+	if err != nil {
+		return out, err
+	}
 	rows, err := u.tx.Query(ctx, `SELECT g.employer_id::text,d.id::text,g.group_id::text,greatest(lower(g.period),$3::date)::text,
-coalesce(upper(g.period)::text,'') FROM payroll.group_period g
+coalesce(upper(g.period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'') FROM payroll.group_period g
 JOIN payroll.pay_definition d ON (g.instance_id,g.definition_revision)=(d.instance_id,d.revision)
-WHERE g.instance_id=$1 AND d.id=$2 AND g.period && daterange($3::date,NULL,'[)')
-ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.From)
+WHERE g.instance_id=$1 AND d.id=$2 AND g.period && daterange($3::date,nullif($4,'')::date,'[)')
+ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.From, until)
 	if err != nil {
 		return out, err
 	}
@@ -71,6 +76,12 @@ ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.Fr
 		return
 	})
 	return out, err
+}
+
+func (s *Store) calculationRuleEnd(ctx context.Context, u *unit, program p.CalculationProgram) (until string, err error) {
+	err = u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(effective))::text,'') FROM payroll.calculation_program_revision
+WHERE instance_id=$1 AND program_id=$2 AND lower(effective)>$3::date`, s.Instance, program.ID, program.From).Scan(&until)
+	return
 }
 
 func (s *Store) CalculationPrograms(ctx context.Context, cred f.Credentials, definition, day string) ([]p.CalculationProgram, error) {
@@ -217,7 +228,44 @@ WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(
 	if err = s.allowCalculationProgram(ctx, u, "maintain", out, original, fields); err != nil {
 		return out, err
 	}
-	return out, nil
+	if original != nil {
+		err = s.checkRetainedRuleReferences(ctx, u, *original, out)
+	}
+	return out, err
+}
+
+func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior, next p.CalculationProgram) error {
+	var removed []string
+	for _, item := range prior.Elements {
+		if !slices.ContainsFunc(next.Elements, func(v p.CalculationElement) bool { return v.ID == item.ID }) {
+			removed = append(removed, item.ID)
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	until, err := s.calculationRuleEnd(ctx, u, next)
+	if err != nil {
+		return err
+	}
+	var referenced bool
+	err = u.tx.QueryRow(ctx, `SELECT EXISTS (
+SELECT FROM payroll.group_period g JOIN payroll.member_calendar c ON (c.instance_id,c.group_id)=(g.instance_id,g.group_id)
+JOIN payroll.pay_period p ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
+JOIN LATERAL (SELECT revision,deleted FROM payroll.calendar_revision r WHERE (r.instance_id,r.calendar_id)=(c.instance_id,c.id)
+  ORDER BY r.ordinal DESC LIMIT 1) head ON NOT head.deleted
+CROSS JOIN (SELECT daterange($3::date,nullif($4,'')::date,'[)') span) effective
+WHERE g.instance_id=$1 AND g.definition_id=$2 AND NOT isempty(g.period * effective.span * daterange(p.month,(p.month+interval '1 month')::date,'[)'))
+AND (EXISTS (SELECT FROM payroll.calculation_calendar_exclusion e WHERE (e.instance_id,e.calendar_revision)=(c.instance_id,head.revision)
+       AND e.element_id::text=ANY($5)) OR EXISTS (SELECT FROM payroll.once_input_current i WHERE (i.instance_id,i.calendar_id)=(c.instance_id,c.id)
+       AND NOT i.withdrawn AND i.element_id::text=ANY($5) AND NOT isempty(i.applies * g.period * effective.span))))`, s.Instance, next.Definition, next.From, until, removed).Scan(&referenced)
+	if err != nil {
+		return err
+	}
+	if referenced {
+		return conflict("待移除项目仍有当前日历排除或一次输入引用")
+	}
+	return nil
 }
 
 func calculationChanges(previous *p.CalculationProgram, current p.CalculationProgram) []string {

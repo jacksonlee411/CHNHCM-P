@@ -130,6 +130,20 @@ func (s *Store) verifyConfiguredOriginal(ctx context.Context, u *unit, trial p.T
 			}
 		}
 	}
+	for _, reason := range trial.CalculationDecisions {
+		if reason.InputRevision == "" {
+			continue
+		}
+		input, err := s.onceInputRecord(ctx, u, reason.Input, reason.InputRevision)
+		if err != nil {
+			return err
+		}
+		directive := map[string]string{"STOPPED": "STOP", "OVERRIDDEN": "OVERRIDE", "ZERO": "ZERO"}[reason.Outcome]
+		if input.Withdrawn || input.Directive != directive || input.Target.Assignment != trial.Assignment || input.Target.Period != trial.PeriodID ||
+			input.Target.Calendar != reason.Calendar || input.Target.Element != reason.Element || !input.window.Overlaps(reason.Period) {
+			return conflict("计薪判断与当次输入原件不符")
+		}
+	}
 	return nil
 }
 

@@ -37,6 +37,9 @@ type Store struct {
 	InputPolicy       InputPolicy
 	CalculationPolicy CalculationPolicy
 	TimeSourcePolicy  TimeSourcePolicy
+	ObserveWorktime   WorktimeReader
+	OriginalWorktime  WorktimeOriginalReader
+	Benefits          BenefitReader
 	People            func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
@@ -46,6 +49,8 @@ type unit struct {
 	cred                       f.Credentials
 	operator                   string
 	tx                         pgx.Tx
+	worktime                   map[worktimeKey]WorktimeObservation
+	benefits                   map[benefitKey][]p.BenefitDeduction
 	access                     p.Access
 	subject, enterprise, today string
 }

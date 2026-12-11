@@ -17,7 +17,7 @@ func endOfMonth(month string) string {
 }
 
 func includedInGross(line p.Line) bool {
-	return line.Allowance == nil || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance
+	return line.Benefit == nil && (line.Allowance == nil || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance)
 }
 
 // Replay recalculates each line from its original price, quantity, denominator
@@ -31,7 +31,13 @@ func replayGross(t p.Trial) (string, string, error) {
 		}
 		var exact *big.Rat
 		var err error
-		if line.Calculation != nil {
+		if line.Benefit != nil {
+			cost := line.Benefit
+			if cost.Cents <= 0 || cost.Assignment != t.Assignment || cost.Person != t.Person || cost.Month != t.Month || cost.BusinessAt != line.From || line.Member == nil {
+				return "", "", conflict("福利扣费与工资原件不一致")
+			}
+			exact = big.NewRat(-cost.Cents, 100)
+		} else if line.Calculation != nil {
 			var ok bool
 			exact, ok = new(big.Rat).SetString(line.Exact)
 			if !ok {
@@ -47,7 +53,7 @@ func replayGross(t p.Trial) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		if line.Calculation == nil {
+		if line.Calculation == nil && line.Benefit == nil {
 			share, ok := new(big.Rat).SetString(percent)
 			if !ok {
 				return "", "", conflict("原采用分配比例不可读")

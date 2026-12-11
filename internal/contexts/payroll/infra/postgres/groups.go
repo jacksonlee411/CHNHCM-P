@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -525,26 +526,41 @@ func (s *Store) checkCalendarExclusions(ctx context.Context, u *unit, windows []
 	if slices.Equal(old, next) {
 		return nil
 	}
-	available := map[string]bool{}
+	members := make([]memberWindow, 0, len(windows))
 	for _, window := range windows {
-		program, found, err := s.calculationProgramAt(ctx, u, window.group.Definition, window.span.From)
-		if err != nil {
-			return err
-		}
-		if !found {
-			continue
-		}
-		if err = s.allowCalculationProgram(ctx, u, "maintain", program, &program, []string{"calendarExclusions"}); err != nil {
-			return err
-		}
-		for _, element := range program.Elements {
+		members = append(members, memberWindow{span: window.span, basis: p.MemberBasis{Group: window.group}})
+	}
+	programs, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil {
+		return err
+	}
+	available := map[string]bool{}
+	affected := false
+	for _, window := range programs {
+		relevant := false
+		for _, element := range window.program.Elements {
 			available[element.ID] = true
+			relevant = relevant || slices.Contains(old, element.ID) != slices.Contains(next, element.ID)
+		}
+		if relevant {
+			fact := CalculationPolicyFact{Program: window.program}
+			for _, part := range window.parts {
+				group := part.basis.Group
+				fact.Scope = append(fact.Scope, InputPolicyScope{Period: part.span, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+			}
+			if err := s.requireCalculationPolicy(ctx, u, "maintain", fact, &fact, []string{"calendarExclusions"}); err != nil {
+				return err
+			}
+			affected = true
 		}
 	}
 	for _, element := range next {
 		if !available[element] && !slices.Contains(old, element) {
 			return field("excludedElements", "请选择本期处理列表的工资项目")
 		}
+	}
+	if !affected {
+		return forbidden()
 	}
 	return nil
 }
@@ -609,13 +625,16 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 				return v, "", e
 			}
 		}
-		if in.Basis == "" && (sameDay || sameAllocation(prior.Shares, in.Shares)) {
+		if in.Correct && prior.Revision == "" {
+			return v, "", field("from", "请选择已有计薪归属覆盖的实际更正日期")
+		}
+		if in.Basis == "" && (in.Correct || sameDay || sameAllocation(prior.Shares, in.Shares)) {
 			in.Basis = prior.Basis
 		}
 		if !textField(in.Basis, 500) {
 			return v, "", field("basis", "请填写本次归组的聘用或调动依据")
 		}
-		if head != "" && !sameDay && in.From != term.From && !strings.HasSuffix(in.From, "-01") {
+		if head != "" && !in.Correct && !sameDay && in.From != term.From && !strings.HasSuffix(in.From, "-01") {
 			return v, "", field("from", "后续转组从工资期首生效")
 		}
 		if term.Until != "" && (until == "" || term.Until < until) {
