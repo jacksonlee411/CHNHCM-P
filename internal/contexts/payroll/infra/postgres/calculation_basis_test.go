@@ -22,7 +22,7 @@ func TestCompletePeriodCapUsesUnroundedAmountsAcrossShareChanges(t *testing.T) {
 	coverage, share := big.NewRat(1, 2), big.NewRat(1, 2)
 	work := configuredTrial{}
 	for i, entry := range entries {
-		full, err := fullPrecedingBasis(entries, entry.line.Period, coverage, share, true)
+		full, err := fullPrecedingBasis(entries, entry.line.Period, share, true)
 		if err != nil || !full.proven || full.ordinary.Cmp(big.NewRat(247, 100)) != 0 {
 			t.Fatalf("expected the exact 2.47 full-month basis, got %v, %v", full.ordinary, err)
 		}

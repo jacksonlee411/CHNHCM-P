@@ -73,14 +73,19 @@ type configuredEarning struct {
 	line       p.Line
 	amount     *big.Rat
 	fullAmount *big.Rat
-	assigned   *big.Rat
+	assigned   []datedBasisAmount
 	proration  string
 	position   int
 }
 
+type datedBasisAmount struct {
+	businessAt string
+	amount     *big.Rat
+}
+
 type configuredBasis struct {
 	d.CalculationBasis
-	assigned *big.Rat
+	assigned []datedBasisAmount
 }
 
 type configuredTrial struct {
@@ -416,10 +421,9 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			if err != nil {
 				full = nil
 			}
-			var assigned *big.Rat
-			if basis.assigned != nil {
-				assigned = new(big.Rat).Mul(basis.assigned, rule.Percent)
-				assigned.Quo(assigned, big.NewRat(100, 1))
+			for i, assignment := range basis.assigned {
+				amount := new(big.Rat).Mul(assignment.amount, rule.Percent)
+				basis.assigned[i].amount = amount.Quo(amount, big.NewRat(100, 1))
 			}
 			exact = append(exact, val)
 			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
@@ -427,7 +431,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
 			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
-			out = append(out, configuredEarning{line: line, fullAmount: full, assigned: assigned, proration: item.Proration})
+			out = append(out, configuredEarning{line: line, fullAmount: full, assigned: basis.assigned, proration: item.Proration})
 		}
 	}
 	values, err := d.RoundCalculationSlices(rule.Rounding, exact)
@@ -555,13 +559,20 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	known := true
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
-		amount, err := fullPrecedingBasis(entries, span, basis.Coverage, periodShare, useUnrounded)
+		amount, err := fullPrecedingBasis(entries, span, periodShare, useUnrounded)
 		if err != nil {
 			return err
 		}
 		known = known && amount.proven
 		basis.FullAmount.Add(basis.FullAmount, amount.ordinary)
-		assignedAmount.Add(assignedAmount, amount.assigned)
+		assigned := new(big.Rat)
+		for _, value := range amount.assigned {
+			assigned.Add(assigned, value.amount)
+		}
+		assignedAmount.Add(assignedAmount, assigned)
+		if !useUnrounded {
+			basis.assigned = append(basis.assigned, amount.assigned...)
+		}
 		var part big.Rat
 		if ref.Scope == string(d.CoveredBasis) {
 			requiresPart = true
@@ -576,30 +587,35 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 			if !amount.proven {
 				return conflict("待核实际工资基准")
 			}
-			requiresPart = requiresPart || amount.assigned.Sign() != 0
-			part.Mul(amount.ordinary, basis.Coverage).Add(&part, amount.assigned)
+			requiresPart = requiresPart || assigned.Sign() != 0
+			part.Mul(amount.ordinary, basis.Coverage).Add(&part, assigned)
 		}
 		partAmount.Add(partAmount, &part)
 	}
 	if requiresPart {
 		basis.PartAmount = partAmount
 	}
-	if !known || useUnrounded && assignedAmount.Sign() != 0 {
+	if !known {
 		basis.FullAmount = nil
 	}
-	if known && !useUnrounded && assignedAmount.Sign() != 0 {
-		basis.assigned = assignedAmount
+	if known && useUnrounded && assignedAmount.Sign() != 0 {
+		if basis.Coverage.Cmp(big.NewRat(1, 1)) == 0 {
+			basis.FullAmount.Add(basis.FullAmount, assignedAmount)
+		} else {
+			basis.FullAmount = nil
+		}
 	}
 	return nil
 }
 
 type precedingAmounts struct {
-	ordinary, assigned *big.Rat
-	proven             bool
+	ordinary *big.Rat
+	assigned []datedBasisAmount
+	proven   bool
 }
 
-func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
-	out := precedingAmounts{ordinary: new(big.Rat), assigned: new(big.Rat), proven: true}
+func fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
+	out := precedingAmounts{ordinary: new(big.Rat), proven: true}
 	if periodShare != nil {
 		for _, entry := range entries {
 			amount, ok := new(big.Rat).SetString(entry.line.Exact)
@@ -631,11 +647,13 @@ func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, pe
 		}
 		trace := entry.line.Calculation
 		if trace.InputRevision != "" {
-			out.assigned.Add(out.assigned, entry.amount)
+			out.assigned = append(out.assigned, datedBasisAmount{businessAt: entry.line.From, amount: entry.amount})
 			continue
 		}
-		if entry.assigned != nil {
-			out.assigned.Add(out.assigned, entry.assigned)
+		for _, value := range entry.assigned {
+			if span.Includes(value.businessAt) {
+				out.assigned = append(out.assigned, value)
+			}
 		}
 		if entry.fullAmount == nil {
 			out.proven = false
@@ -647,10 +665,6 @@ func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, pe
 	}
 	for _, full := range fullByInstance {
 		out.ordinary.Add(out.ordinary, full)
-	}
-	if coverage.Cmp(big.NewRat(1, 1)) == 0 {
-		out.ordinary.Add(out.ordinary, out.assigned)
-		out.assigned.SetInt64(0)
 	}
 	return out, nil
 }
@@ -696,7 +710,20 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 	if denominator == 0 {
 		return nil, conflict("计薪依据待核")
 	}
-	return new(big.Rat).Mul(amount, big.NewRat(int64(numerator), int64(denominator))), nil
+	fraction := big.NewRat(int64(numerator), int64(denominator))
+	assigned, retained := new(big.Rat), new(big.Rat)
+	for _, value := range entry.assigned {
+		assigned.Add(assigned, value.amount)
+		if part.Includes(value.businessAt) {
+			retained.Add(retained, value.amount)
+		}
+	}
+	// Covered-value rounding may reduce the prior line below its exact assigned portion.
+	if assigned.Cmp(amount) > 0 {
+		return retained.Mul(retained, amount).Quo(retained, assigned), nil
+	}
+	ordinary := new(big.Rat).Sub(amount, assigned)
+	return ordinary.Mul(ordinary, fraction).Add(ordinary, retained), nil
 }
 
 func unroundedBasisAmount(entry configuredEarning) (*big.Rat, error) {

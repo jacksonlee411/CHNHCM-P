@@ -235,6 +235,7 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	calendar = x.memberCalendar(x.group, "2027-07", "", "", "")
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, x.group)
 	capID, nextRatio := foundation.NewID(), foundation.NewID()
 	julyElements := func(value string) []planBody {
 		return []planBody{
@@ -257,7 +258,22 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 		!slices.Equal(lines(whole, "PERCENT-CHAIN-129"), []string{"1.30"}) {
 		t.Fatal("完整期应有 13 元和 1.30 元逐层比例以及 2.40 元上限金额")
 	}
+	stopChain := func(from, until string) planBody {
+		t.Helper()
+		return x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": until,
+			"target": planBody{"assignmentId": x.id, "periodId": calendar["periodId"], "calendarId": calendar["id"], "elementId": nextRatio, "businessAt": from}}, foundation.NewID(), 200)
+	}
+	stop := stopChain(julyStart, "2027-07-16")
+	half := x.run(calendar["periodId"].(string), foundation.NewID())
+	if got := lines(half, "PERCENT-CHAIN-129"); !slices.Equal(got, []string{"0.80"}) {
+		t.Fatal("末级前半期停止，20 日仍应保留所归的 0.30 元", got)
+	}
 	change(july, "2027-07-16", julyElements("3"), 200)
+	halfSplit := x.run(calendar["periodId"].(string), foundation.NewID())
+	if got := lines(halfSplit, "PERCENT-CHAIN-129"); !slices.Equal(got, []string{"0.80"}) {
+		t.Fatal("无关规则生效不应改变末级停止后的金额", got)
+	}
+	x.b.call("POST", payrollAPI+"/inputs/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, foundation.NewID(), 200)
 	split := x.run(calendar["periodId"].(string), foundation.NewID())
 	if got := lines(split, "PERCENT-ONCE-129"); !slices.Equal(got, []string{"5.00", "8.00"}) {
 		t.Fatal("切期后比例基准仍计独立附加一次", got)
@@ -268,9 +284,18 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	if got := lines(split, "PERCENT-CHAIN-129"); !slices.Equal(got, []string{"0.50", "0.80"}) {
 		t.Fatal("独立附加在链式基数跨段后仍只累计一次", got)
 	}
+	stopChain("2027-07-22", "2027-07-23")
+	singleDay := x.run(calendar["periodId"].(string), foundation.NewID())
+	if got := lines(singleDay, "PERCENT-CHAIN-129"); !slices.Equal(got, []string{"0.50", "0.48", "0.27"}) {
+		t.Fatal("末级仅停 22 日时，20 日的派生金额只应进入它所在的片段", got)
+	}
+	if replay := x.b.call("GET", payrollAPI+"/trials/"+half["id"].(string)+"/replay", nil, "", 200); !slices.Equal(lines(replay, "PERCENT-CHAIN-129"), []string{"0.80"}) {
+		t.Fatal("后续停止不改变首版原号的 0.80 元")
+	}
 	t.Logf("真实基本核定 %v，旧／无关／实际规则更正原号 %v / %v / %v，基本工资更正后 %v，独立两份定薪半期 %v",
 		award["revision"], first["id"], stable["id"], independent["id"], corrected["id"], actualPrices["id"])
 	t.Logf("附加一次与真实原精度上限两版 %v / %v", whole["id"], split["id"])
+	t.Logf("末级停止前半期切分前后及另停一天原号 %v / %v / %v", half["id"], halfSplit["id"], singleDay["id"])
 }
 
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
@@ -886,6 +911,48 @@ func TestPayrollWageReadProjection129(t *testing.T) {
 		}
 	}
 	t.Logf("无薪缺勤源 %v，工资原号 %s，应计 2900.00，获权工资扣减 −100.00，另一岗存在性不随双版返回", source["revision"], mainID)
+}
+
+func TestPayrollPaidAllowanceReadsRequireFullPeriod129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 工资读者的个人津贴原段")
+	const firstDay = "2027-03-01"
+	x.award("FIRST", firstDay, "8000", nil)
+	x.mapping(1, "")
+	march := x.period("2027-03", "CALENDAR")
+	april := x.memberCalendar(x.group, "2027-04", "", "", "")["periodId"].(string)
+	grant, command := newAllowance226(x, "ORIGINAL-129", "整月交通津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", firstDay)
+	marchTrial, aprilTrial := x.run(march, foundation.NewID()), x.run(april, foundation.NewID())
+	marchRef := payrollAPI + "/trials/" + marchTrial["id"].(string)
+	aprilRef := payrollAPI + "/trials/" + aprilTrial["id"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, x.group)
+	for _, path := range []string{marchRef, aprilRef} {
+		if view := m.clerk.call("GET", path, nil, "", 200); view["gross"] != "8300.00" {
+			t.Fatal("两期原待遇有效时，金额读者均可读", view["gross"])
+		}
+	}
+
+	command["from"], command["allowanceId"], command["expectedVersion"], command["withdraw"] =
+		"2027-04-16", grant["allowanceId"], grant["revision"], true
+	delete(command, "amount")
+	withdrawal := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, foundation.NewID(), 200)
+	for _, suffix := range []string{"", "/replay"} {
+		if view := m.clerk.call("GET", marchRef+suffix, nil, "", 200); view["gross"] != "8300.00" {
+			t.Fatal("次月撤发时仍可读取三月同额原号", view["gross"])
+		}
+		m.clerk.call("GET", aprilRef+suffix, nil, "", 404)
+		if view := x.b.call("GET", aprilRef+suffix, nil, "", 200); view["gross"] != "8300.00" {
+			t.Fatal("有历史权仍可读取和重演四月整月原号", view["gross"])
+		}
+	}
+	current := x.run(april, foundation.NewID())
+	if current["gross"] != "8150.00" {
+		t.Fatal("撤发后四月新试算只能计半月津贴 150 元", current["gross"])
+	}
+	t.Logf("津贴原修订 %v，撤发修订 %v，三月、四月及新四月原号 %v / %v / %v",
+		grant["revision"], withdrawal["revision"], marchTrial["id"], aprilTrial["id"], current["id"])
 }
 
 type benefitHeadFixture struct {
