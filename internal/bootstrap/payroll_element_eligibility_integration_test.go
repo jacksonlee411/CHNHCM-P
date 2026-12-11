@@ -378,6 +378,95 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	x.b.call("POST", path+"/prepare", prepare, f.NewID(), 409)
 }
 
+// Start with a received allocation instead of seeding a payroll adoption.
+func recurringAllocation228(x *payrollCase, start string) (planBody, planBody) {
+	x.t.Helper()
+	component := fixed210("MID228", "逐人交通津贴", "300", "MONTH")
+	component["entitlement"] = "ASSIGNMENT"
+	plan := x.b.call("POST", plans210, newPlan210("MID-228", planBody{"mode": "ENTERPRISE"}, component), f.NewID(), 200)
+	command := planBody{"planId": plan["objectId"], "planRevision": plan["revision"], "componentId": component["id"], "payAssignment": x.id, "from": start, "mode": "FIXED", "amount": "300"}
+	return component, x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
+}
+
+func recurringMapping228(x *payrollCase, component planBody, day string) planBody {
+	x.t.Helper()
+	return x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE", "item": "ALLOWANCE", "from": day, "expectedRevision": "", "frequency": "MONTH", "factor": 1}, f.NewID(), 200)
+}
+
+func TestMappingFromFirstEligibleDay228(t *testing.T) {
+	const april, mid = "2027-04-01", "2027-04-16"
+	x := newPayrollNamed(t, "MONTH", "半月资格与有效映射")
+	x.award("FIRST", april, "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	group := x.group
+	for _, change := range []struct{ date, eligibility string }{{april, "BASE_ONLY"}, {mid, "REGULAR"}} {
+		group = x.b.call("POST", payrollAPI+"/groups", planBody{"id": group["id"], "expectedVersion": group["revision"], "from": change.date, "code": group["code"], "name": group["name"], "employerId": group["employerId"], "basis": group["basis"], "payDay": group["payDay"], "eligibility": change.eligibility}, f.NewID(), 200)
+	}
+	component, grant := recurringAllocation228(x, april)
+	row := func() planBody {
+		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	}
+	if v := row(); v["canRun"] != false || !strings.Contains(v["issue"].(string), mid) {
+		t.Fatal("只有后半月需要津贴映射", v["issue"], v["canRun"])
+	}
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, f.NewID(), 409)
+	mapping := recurringMapping228(x, component, mid)
+	if v := row(); v["canRun"] != true {
+		t.Fatal("计薪段映射齐备后应可办理", v["issue"])
+	}
+	result := x.run(period, f.NewID())
+	decisions := result["eligibility"].([]any)
+	if len(decisions) != 2 || result["gross"] != "8150.00" {
+		t.Fatal("基本工资与 300 × 15/30", result["gross"], decisions)
+	}
+	excluded, included := decisions[0].(planBody), decisions[1].(planBody)
+	if excluded["from"] != april || excluded["until"] != mid || excluded["outcome"] != "EXCLUDED" || excluded["mappingRevision"] != nil ||
+		included["from"] != mid || included["outcome"] != "INCLUDED" || included["mappingRevision"] != mapping["revision"] ||
+		excluded["revision"] != grant["revision"] || included["revision"] != grant["revision"] {
+		t.Fatal("两个期间应分别保存原资格、适用映射与同一分配", decisions)
+	}
+}
+
+func TestExcludedOriginalBeforeAdoption228(t *testing.T) {
+	const march, april = "2027-03-01", "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "前期补映射后原候选")
+	x.award("FIRST", april, "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	component, grant := recurringAllocation228(x, march)
+	recurringMapping228(x, component, april)
+	setup := x.b.call("GET", payrollAPI+"/setup?assignmentId="+x.id, nil, "", 200)
+	member := setup["memberships"].([]any)[0].(planBody)
+	x.b.call("POST", x.term+"/membership", planBody{"from": april, "expectedVersion": member["revision"], "shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": "EXCEPT:" + component["id"].(string)}}}, f.NewID(), 200)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "8000", "0")
+	path := x.term + "/settlement"
+	cmd := planBody{"periodId": period}
+	candidate := x.b.call("POST", path+"/prepare", cmd, f.NewID(), 200)
+	original := candidate["trials"].([]any)[0].(planBody)
+	decision := original["eligibility"].([]any)[0].(planBody)
+	if decision["revision"] != grant["revision"] || decision["outcome"] != "EXCLUDED" || decision["received"] != true || decision["adoptionId"] != nil {
+		t.Fatal("原候选仅已收件", decision)
+	}
+	recurringMapping228(x, component, march)
+	x.recover()
+	if n := x.f.scalar("SELECT count(*) FROM payroll.adoption WHERE instance_id=$1 AND source_id=$2 AND version=1", x.f.instance, decision["sourceId"]); n != 1 {
+		t.Fatal("补齐三月映射后同一原下发应有一次采用", n)
+	}
+	id := candidate["id"].(string)
+	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", id); view["canConfirm"] != true {
+		t.Fatal("当期排除依据未变应可确认", view)
+	}
+	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
+	frozen := seal["trials"].([]any)[0].(planBody)
+	if frozen["id"] != original["id"] || frozen["gross"] != "8000.00" || !reflect.DeepEqual(frozen["eligibility"], original["eligibility"]) {
+		t.Fatal("确认应保留未采用时的四月原件", frozen)
+	}
+	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
+}
+
 func TestOnlyExcludedPost228(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
 	const day = "2027-04-01"

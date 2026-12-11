@@ -655,7 +655,16 @@ for (const scale of [1, 2]) {
       const prepared = { ...newPreview.request().postDataJSON(), differenceReason: reason };
       expect(prepared).toMatchObject({ action: 'FIRST', effectiveDate: payDay, expectedOffer: award.offer.source });
       const history = await page.context().newPage();
-      await history.goto(offerBookmark);
+      const [acceptedOriginal] = await Promise.all([
+        history.waitForResponse(response => {
+          const url = new URL(response.url());
+          return response.request().method() === 'GET' && url.pathname === '/api/v1/recruiting/offers/' + offer &&
+            url.searchParams.get('sourceVersion') === acceptance;
+        }),
+        history.goto(offerBookmark),
+      ]);
+      expect(acceptedOriginal.status()).toBe(200);
+      expect(await acceptedOriginal.json()).toMatchObject({ id: offer, version: acceptance, status: 'accepted' });
       await expect(history.getByText('已接受', { exact: true })).toBeVisible();
       await openRegister(history);
       const people = history.getByRole('textbox', { name: '姓名或人员编号' });
