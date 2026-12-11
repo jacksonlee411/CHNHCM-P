@@ -713,7 +713,9 @@ for (const zoomed of [false, true]) {
     const receipt = (id: string) => pay + '/trial-receipts/' + id;
     const run = (page: Page, term: string, key: string) => request(page, 'POST', termPath(term), { periodId: period }, key);
     const runButton = (page: Page) => page.getByRole('button', { name: '执行试算', exact: true });
-    const financial = ['payroll.sealed_result', 'payroll.payslip', 'payroll.payable', 'payroll.settlement_outbox', 'payment.settlement_inbox', 'cost.settlement_inbox', 'tax.commitment', 'contribution.deduction'];
+    const financial = ['payroll.sealed_result', 'payroll.payslip', 'payroll.payable', 'payroll.settlement_outbox',
+      'payment.settlement_inbox', 'payment.attempt', 'payment.command_receipt', 'cost.settlement_inbox',
+      'cost.journal', 'cost.command_receipt', 'tax.commitment', 'contribution.deduction'];
     const ledger = ['payroll.trial', 'payroll.trial_original', 'payroll.trial_earning_line', 'payroll.trial_batch',
       'payroll.trial_attribution_segment', 'payroll.inbox', 'payroll.received_delivery', 'payroll.input', 'payroll.adoption', 'payroll.adoption_basis', ...financial];
     const snapshot = (tables: string[]) => JSON.parse(db(`SELECT jsonb_object_agg(name, jsonb_build_object('rows', n, 'digest', digest)) FROM (${
@@ -762,14 +764,16 @@ for (const zoomed of [false, true]) {
         return page.url();
       };
       const onlyA = async (page: Page, aTrial: string, bTrial: string) => {
-        const desk = await request(page, 'GET', book);
-        expect(desk.status).toBe(200);
-        expect(desk.body.total).toBe(1);
-        expect(desk.body.terms).toHaveLength(1);
-        expect(desk.body.terms[0]).toMatchObject({ assignmentId: a, latest: { id: aTrial, gross: '8000.00' } });
-        for (const key of ['combinedGross', 'runMembers']) expect(desk.body.terms[0]).not.toHaveProperty(key);
-        const row = JSON.stringify(desk.body);
-        for (const secret of [b, bTrial, B.group.id, '800.00', '8800.00']) expect(row).not.toContain(secret);
+        for (const path of [book, book + '&assignment=' + a]) {
+          const desk = await request(page, 'GET', path);
+          expect(desk.status).toBe(200);
+          expect(desk.body.total).toBe(1);
+          expect(desk.body.terms).toHaveLength(1);
+          expect(desk.body.terms[0]).toMatchObject({ assignmentId: a, latest: { id: aTrial, gross: '8000.00' } });
+          for (const key of ['combinedGross', 'runMembers']) expect(desk.body.terms[0]).not.toHaveProperty(key);
+          const row = JSON.stringify(desk.body);
+          for (const secret of [b, bTrial, B.group.id, '800.00', '8800.00']) expect(row).not.toContain(secret);
+        }
       };
       const unavailable = async (page: Page, path: string) => {
         const hidden = await request(page, 'GET', path);
