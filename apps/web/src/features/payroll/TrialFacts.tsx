@@ -1,3 +1,4 @@
+import { originalNumber, resultName } from './trialLine';
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { settlementLink } from './SettlementForm';
@@ -73,8 +74,9 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   const membership = params.get('membershipRevision');
   const originalLine = params.get('memberLine');
   const matches = membership && params.getAll('membershipRevision').length === 1 && params.getAll('memberLine').length <= 1
-    ? value.lines.filter((line, index) => line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(index)))
+    ? value.lines.filter((line, index) => line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(originalNumber(line, index) - 1)))
     : [];
+  const bookedLine = originalLine !== null && matches.length === 1 ? matches[0] : undefined;
   const first = matches[0]?.member;
   const selected = matches.every(({ member }) =>
     member?.group.revision === first?.group.revision && member?.calendar.revision === first?.calendar.revision &&
@@ -110,6 +112,13 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             <Typography component="h2" ref={heading} tabIndex={-1}>
               计薪归属原件
             </Typography>
+            {bookedLine && (
+              <>
+                <ObjectDetailField label="工资原行号">{value.id}/{Number(originalLine) + 1}</ObjectDetailField>
+                <ObjectDetailField label="工资项目">{resultName(bookedLine)}</ObjectDetailField>
+                {bookedLine.displayAmount && <ObjectDetailField label="本段金额（显示到分）">{money(bookedLine.displayAmount)} 元</ObjectDetailField>}
+              </>
+            )}
             <ObjectDetailField label="薪资组">{selected.group.name}</ObjectDetailField>
             <ObjectDetailField label="本任职分配">{selected.percent}%</ObjectDetailField>
             <ObjectDetailField label="归组依据">{selected.selectionBasis}</ObjectDetailField>
@@ -165,135 +174,141 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
           {replayed?.id === value.id && <Typography role="status">{replayed.text}</Typography>}
         </>
       )}
-      {value.lines.map((line, index) => (
-        <Stack key={prefix + (index + 1)} spacing={0.5}>
-          <Typography component="h3" variant="subtitle2">
-            {line.time?.kind === 'absence' ? '无薪缺勤' : line.bonus?.name || line.allowance?.name || '基本工资'} · {line.from}{' '}
-            起，至 {line.until} 前
-          </Typography>
-          {line.member && (
-            <>
-              <ObjectDetailField label="薪资组">{line.member.group.name}</ObjectDetailField>
-              <ObjectDetailField label="计划支付日">{line.member.calendar.payDate}</ObjectDetailField>
-              {history && (
-                <Link
-                  id={prefix + (index + 1) + '-membership'}
-                  state={{ payrollMembership: true }}
-                  onClick={rememberDetailOpener}
-                  to={membershipPath(line.member.membershipRevision, index)}
-                >
-                  查看归组原件
-                </Link>
-              )}
-            </>
-          )}
-          <ObjectDetailField label="原约定">
-            {money(line.amount)} 元/
-            {line.bonus ? '次' : line.frequency === 'YEAR' ? '年' : line.frequency === 'DAY' ? '天' : '月'}
-          </ObjectDetailField>
-          {line.time && (
-            <>
-              <ObjectDetailField
-                label={line.time.kind === 'attendance' ? '已采用出勤天数' : '已采用缺勤天数'}
-              >
-                {line.covered} 天
-              </ObjectDetailField>
-              {history && (
-                <Link
-                  id={prefix + (index + 1) + '-quantity'}
-                  to={settlementLink(
-                    {
-                      assignment: value.assignmentId,
-                      month: value.month,
-                      period: value.periodId,
-                      revision: line.time.revision,
-                    },
-                    line.time.kind,
-                  )}
-                  onClick={rememberDetailOpener}
-                  state={{ fromPayroll: true, returnLabel: '返回工资试算' }}
-                >
-                  查看数量原件
-                </Link>
-              )}
-            </>
-          )}
-          {!line.bonus && line.frequency !== 'DAY' && (
-            <>
-              <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>
-              <ObjectDetailField label="覆盖量 / 完整期分母">
-                {line.covered} / {line.member?.calendar.denominator ?? value.calendar.denominator}
-              </ObjectDetailField>
-            </>
-          )}
-          {line.displayAmount && (
-            <ObjectDetailField label="本段金额（显示到分）">{money(line.displayAmount)} 元</ObjectDetailField>
-          )}
-          <ObjectDetailField label="舍入前金额（元）">{line.exact}</ObjectDetailField>
-          <details>
-            <summary>查看采用依据</summary>
-            {history && !line.bonus && !line.allowance && line.frequency !== 'DAY' && (
-              <>
-                <ObjectDetailField label="工资原行号">{value.id}/{index + 1}</ObjectDetailField>
-                <ObjectDetailField label="工资采用号">{line.adoptionId}</ObjectDetailField>
-                <ObjectDetailField label="基本工资核定号">{line.awardId}</ObjectDetailField>
-                <ObjectDetailField label="核定下发事件号">{line.deliveryId}</ObjectDetailField>
-              </>
-            )}
-            {line.allowance && (
-              <>
-                <ObjectDetailField label="享受口径">
-                  {line.allowance.entitlement === 'PERSON' ? '按人' : '按任职'} ·{' '}
-                  {line.allowance.entitlementMonth}
-                </ObjectDetailField>
-                <ObjectDetailField label="金额取法">
-                  {line.allowance.mode === 'FIXED' ? '个人固定额' : '随计划标准'}
-                </ObjectDetailField>
-                <ObjectDetailField label="计划及资格原版">
-                  {line.allowance.planSource} · {line.allowance.scopeVersion}
-                </ObjectDetailField>
-              </>
-            )}
+      {value.lines.map((line, index) => {
+        const number = originalNumber(line, index);
+        const denominator = line.member ? line.member.calendar.denominator : value.calendar.denominator;
+        const source = line.bonus ? bonusRosterPath(line.bonus)
+          : line.awardId && line.revision ? (line.allowance
+            ? '/personnel/employees/' + value.personId + '/assignments/' + value.assignmentId + '?' +
+              new URLSearchParams({ tab: 'pay', allowanceId: line.awardId, allowanceRevision: line.revision })
+            : basePayOriginalPath(value.personId, value.assignmentId, line.awardId, line.revision))
+          : undefined;
+        return (
+          <Stack key={prefix + number} data-result-item={line.resultItem} spacing={0.5}>
+            <Typography component="h3" variant="subtitle2">
+              {resultName(line)} · {line.from}{' '}
+              起{line.until && '，至 ' + line.until + ' 前'}
+            </Typography>
             {line.member && (
               <>
-                <ObjectDetailField label="归组依据">
-                  {line.member.selectionBasis} · {line.member.percent}%
-                </ObjectDetailField>
-                <ObjectDetailField label="支付主体">{line.member.group.employerName}</ObjectDetailField>
-                <ObjectDetailField label="归组原件">{line.member.membershipRevision}</ObjectDetailField>
-                <ObjectDetailField label="日历修订">{line.member.calendar.revision}</ObjectDetailField>
-                <ObjectDetailField label="计薪日">{line.member.calendar.days.join('、')}</ObjectDetailField>
-                {line.member.calendar.adjustment && (
-                  <ObjectDetailField label="支付日调整依据">
-                    {line.member.calendar.adjustment}
-                  </ObjectDetailField>
+                <ObjectDetailField label="薪资组">{line.member.group.name}</ObjectDetailField>
+                <ObjectDetailField label="计划支付日">{line.member.calendar.payDate}</ObjectDetailField>
+                {history && (
+                  <Link
+                    id={prefix + number + '-membership'}
+                    state={{ payrollMembership: true }}
+                    onClick={rememberDetailOpener}
+                    to={membershipPath(line.member.membershipRevision, number - 1)}
+                  >
+                    查看归组原件
+                  </Link>
                 )}
               </>
             )}
-            <ObjectDetailField label="核定修订">{line.revision}</ObjectDetailField>
-            <ObjectDetailField label="项目映射">
-              {line.mapping.item || value.item} · {line.mapping.from} 起 · {line.mapping.revision}
-            </ObjectDetailField>
-          </details>
-          {line.appliedSteps.length > 0 && (
-            <ObjectDetailField label="原报价已应用步骤">{line.appliedSteps.join('、')}</ObjectDetailField>
-          )}
-          {history && (
-            <Link
-              id={prefix + (index + 1) + '-source'}
-              onClick={rememberDetailOpener}
-              state={{ payrollSource: true }}
-              to={line.bonus ? bonusRosterPath(line.bonus) : line.allowance ?
-                '/personnel/employees/' + value.personId + '/assignments/' + value.assignmentId + '?' +
-                  new URLSearchParams({ tab: 'pay', allowanceId: line.awardId, allowanceRevision: line.revision }) :
-                basePayOriginalPath(value.personId, value.assignmentId, line.awardId, line.revision)
-              }
-            >
-              {line.bonus ? '查看奖金授予原件' : line.frequency === 'DAY' ? '查看单价原件' : line.allowance ? '查看待遇原件' : '查看核定原件'}
-            </Link>
-          )}
-        </Stack>
-      ))}
+            {line.amount && (line.bonus || line.frequency) && <ObjectDetailField label="原约定">
+              {money(line.amount)} 元/
+              {line.bonus ? '次' : line.frequency === 'YEAR' ? '年' : line.frequency === 'DAY' ? '天' : '月'}
+            </ObjectDetailField>}
+            {line.time && (
+              <>
+                {line.covered != null && <ObjectDetailField
+                  label={line.time.kind === 'attendance' ? '已采用出勤天数' : '已采用缺勤天数'}
+                >
+                  {line.covered} 天
+                </ObjectDetailField>}
+                {history && (
+                  <Link
+                    id={prefix + number + '-quantity'}
+                    to={settlementLink(
+                      {
+                        assignment: value.assignmentId,
+                        month: value.month,
+                        period: value.periodId,
+                        revision: line.time.revision,
+                      },
+                      line.time.kind,
+                    )}
+                    onClick={rememberDetailOpener}
+                    state={{ fromPayroll: true, returnLabel: '返回工资试算' }}
+                  >
+                    查看数量原件
+                  </Link>
+                )}
+              </>
+            )}
+            {!line.bonus && line.frequency !== 'DAY' && (
+              <>
+                {line.mapping?.factor != null && <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>}
+                {line.covered != null && denominator != null && denominator > 0 && <ObjectDetailField label="覆盖量 / 完整期分母">
+                  {line.covered} / {denominator}
+                </ObjectDetailField>}
+              </>
+            )}
+            {line.displayAmount && (
+              <ObjectDetailField label="本段金额（显示到分）">{money(line.displayAmount)} 元</ObjectDetailField>
+            )}
+            {line.exact && <ObjectDetailField label="舍入前金额（元）">{line.exact}</ObjectDetailField>}
+            <details>
+              <summary>查看采用依据</summary>
+              {history && <ObjectDetailField label="工资原行号">{value.id}/{number}</ObjectDetailField>}
+              {history && !line.bonus && !line.allowance && line.frequency !== 'DAY' && (
+                <>
+                  {line.adoptionId && <ObjectDetailField label="工资采用号">{line.adoptionId}</ObjectDetailField>}
+                  {line.awardId && <ObjectDetailField label="基本工资核定号">{line.awardId}</ObjectDetailField>}
+                  {line.deliveryId && <ObjectDetailField label="核定下发事件号">{line.deliveryId}</ObjectDetailField>}
+                </>
+              )}
+              {line.allowance && (
+                <>
+                  <ObjectDetailField label="享受口径">
+                    {line.allowance.entitlement === 'PERSON' ? '按人' : '按任职'} ·{' '}
+                    {line.allowance.entitlementMonth}
+                  </ObjectDetailField>
+                  <ObjectDetailField label="金额取法">
+                    {line.allowance.mode === 'FIXED' ? '个人固定额' : '随计划标准'}
+                  </ObjectDetailField>
+                  <ObjectDetailField label="计划及资格原版">
+                    {line.allowance.planSource} · {line.allowance.scopeVersion}
+                  </ObjectDetailField>
+                </>
+              )}
+              {line.member && (
+                <>
+                  <ObjectDetailField label="归组依据">
+                    {line.member.selectionBasis} · {line.member.percent}%
+                  </ObjectDetailField>
+                  <ObjectDetailField label="支付主体">{line.member.group.employerName}</ObjectDetailField>
+                  <ObjectDetailField label="归组原件">{line.member.membershipRevision}</ObjectDetailField>
+                  <ObjectDetailField label="日历修订">{line.member.calendar.revision}</ObjectDetailField>
+                  {!!line.member.calendar.days?.length && <ObjectDetailField label="计薪日">{line.member.calendar.days.join('、')}</ObjectDetailField>}
+                  {line.member.calendar.adjustment && (
+                    <ObjectDetailField label="支付日调整依据">
+                      {line.member.calendar.adjustment}
+                    </ObjectDetailField>
+                  )}
+                </>
+              )}
+              {line.revision && <ObjectDetailField label="核定修订">{line.revision}</ObjectDetailField>}
+              {line.mapping?.revision && <ObjectDetailField label="项目映射">
+                {line.mapping.item || value.item} · {line.mapping.from} 起 · {line.mapping.revision}
+              </ObjectDetailField>}
+            </details>
+            {!!line.appliedSteps?.length && (
+              <ObjectDetailField label="原报价已应用步骤">{line.appliedSteps.join('、')}</ObjectDetailField>
+            )}
+            {history && source && (
+              <Link
+                id={prefix + number + '-source'}
+                onClick={rememberDetailOpener}
+                state={{ payrollSource: true }}
+                to={source}
+              >
+                {line.bonus ? '查看奖金授予原件' : line.frequency === 'DAY' ? '查看单价原件' : line.allowance ? '查看待遇原件' : '查看核定原件'}
+              </Link>
+            )}
+          </Stack>
+        );
+      })}
       <ObjectDetailField label="舍入规则">各段按原额计算，各工资项目合计四舍五入到分</ObjectDetailField>
       <details>
         <summary>日历、任职及规则版本</summary>
