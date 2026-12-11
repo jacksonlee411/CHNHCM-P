@@ -5823,6 +5823,54 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-042",
+      "title": "一次计薪输入、撤行与差异查回业务规则",
+      "path": "docs/specs/m10/042-single-input-and-correction-rules.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "in_review",
+      "modules": [
+        "M07",
+        "M08",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "business_spec",
+      "scope": "321 第二批 A 的一次计薪输入、撤行与差异查回业务规则，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
+    },
+    {
+      "id": "CHNHCM-043",
+      "title": "计薪输入工作台与原行返回技术规格",
+      "path": "docs/specs/m10/043-single-input-workbench-contract.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "in_review",
+      "modules": [
+        "M07",
+        "M08",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "technical_design",
+      "scope": "321 第二批 A 的计薪输入工作台与原行返回技术规格，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
     }
   ],
   "first_slice": {
