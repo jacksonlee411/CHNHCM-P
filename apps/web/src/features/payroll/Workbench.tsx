@@ -563,7 +563,7 @@ export function Workbench({ session }: { session: Session }) {
         navigation={
           !draft && (!membershipOpen || !availableResult) && (
             <Button
-              key={fromReceiptLink ? 'receipt-return' : 'workbench-return'}
+              key={fromReceiptLink ? 'receipt-return-' + trial : 'workbench-return'}
               onClick={() => {
                 if (membershipOpen) {
                   backFromMembership();
