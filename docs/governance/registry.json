@@ -5959,7 +5959,7 @@
         "environment": "X1 Carbon，固定 wt-dev-c，文档和源码只读评审。",
         "scope": "321 第 2 批 C 的两份规格及 E/F/A/B 交接。",
         "purpose": "review",
-        "conclusion": "第 1 轮发现重大 7 项、普通 4 项，整改待独立复核。",
+        "conclusion": "首轮重大 7 项、普通 4 项已逐项独立关闭。第二轮重大 4 项、普通 3 项待独立复核，尚未采纳。",
         "evidence_access": "repository",
         "results": [
           {
