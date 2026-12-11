@@ -23,11 +23,82 @@ async function openPayrollSampleJob(page: Page, sample: { assignment: string; si
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
   await search.fill(name);
   await search.press('Enter');
-  await page.locator('a[data-object-link][href*="/assignments/' + sample.assignment + '"]').press('Enter');
-  if (side) await page.locator('a[href*="/assignments/' + sample.side + '"]').filter({ hasText: '1 号兼岗' }).press('Enter');
+  const main = page.locator('a[data-object-link][href*="/assignments/' + sample.assignment + '"]');
+  await main.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + sample.assignment));
+  await expect(page.locator('.object-detail-identity')).toContainText('0 号主岗');
+  if (side) {
+    const other = page.getByRole('link', { name: /^1 号兼岗/ });
+    await other.scrollIntoViewIfNeeded();
+    await other.focus();
+    await expect(other).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + sample.side));
+  }
   await expect(page.locator('.object-detail-identity')).toContainText(side ? '1 号兼岗' : '0 号主岗');
   return page.url();
 }
+
+test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ page }) => {
+  test.setTimeout(180000);
+  await signIn(page);
+  const name = '321 原号 ' + randomUUID().slice(0, 7),
+    sample = await twoPosts(page, { name });
+  const month = '2027-04';
+  const group = await postAwardFixture(page, 'payroll/groups', {
+    code: 'R' + randomUUID().slice(0, 7), name: '321 查回月薪', employerId: sample.employerId,
+    from: '2026-11-01', basis: 'WEEKDAYS', payDay: 15,
+  });
+  for (const id of [sample.assignment, sample.side]) {
+    await postAwardFixture(page, 'payroll/assignments/' + id + '/membership', {
+      from: month + '-01', basis: '合成双岗', shares: [{ groupId: group.id, percent: '100' }],
+    });
+  }
+  const member = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  await deskRow(page, name, sample.side, month);
+  let saved: { id: string; assignmentId: string; periodId: string; submissionId: string } | undefined;
+  await page.route('**/assignments/' + sample.side + '/trials', async route => {
+    const response = await route.fetch({ headers: { ...(await route.request().allHeaders()), origin: new URL(page.url()).origin } });
+    expect(response.status()).toBe(200);
+    saved = await response.json();
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.route('**/payroll/trial-receipts/*', route => route.abort('failed'), { times: 1 });
+  await Promise.all([
+    page.waitForEvent('requestfailed', request => request.url().includes('/payroll/trial-receipts/')),
+    page.getByRole('button', { name: '执行试算', exact: true }).press('Enter'),
+  ]);
+  expect(saved).toMatchObject({ assignmentId: sample.side, periodId: member.periodId });
+  await expect(page.getByText('试算申请 ' + saved!.submissionId, { exact: false })).toBeVisible();
+  const origin = await openPayrollSampleJob(page, sample, name, false);
+  const originLink = page.getByRole('link', { name: '查看本期工资试算' });
+  await originLink.press('Enter');
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.assignment && url.searchParams.has('period'));
+  const assignedURL = page.url();
+  const [confirmed] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/payroll/trial-receipts/' + saved!.submissionId),
+    page.getByRole('button', { name: '按原号查回' }).press('Enter'),
+  ]);
+  expect(confirmed.status()).toBe(200);
+  expect(await confirmed.json()).toMatchObject({ id: saved!.id, assignmentId: sample.side, periodId: member.periodId, submissionId: saved!.submissionId });
+  await expect(page).toHaveURL(assignedURL);
+  const exact = page.getByRole('link', { name: '查看已确认的试算' });
+  const target = new URL((await exact.getAttribute('href'))!, page.url()).searchParams;
+  expect([target.get('assignment'), target.get('period'), target.get('trial')]).toEqual([sample.side, member.periodId, saved!.id]);
+  await expect(page.getByText('800.00 元', { exact: true })).toHaveCount(0);
+  const [trial] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/payroll/trials/' + saved!.id),
+    exact.press('Enter'),
+  ]);
+  expect(trial.status()).toBe(200);
+  await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: '返回查回前页面' }).press('Enter');
+  await expect(page).toHaveURL(assignedURL);
+  await expect(exact).toBeFocused();
+  await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
+  await expect(page).toHaveURL(origin);
+  await expect(originLink).toBeFocused();
+});
 
 for (const zoomed of [false, true]) {
   test(

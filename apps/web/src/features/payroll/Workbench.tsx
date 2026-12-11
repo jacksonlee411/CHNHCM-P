@@ -30,6 +30,7 @@ const base = '/api/v1/payroll/assignments/{assignmentId}';
 type Session = Models['Principal'];
 type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
+type ReceiptLink = Pick<Trial, 'id' | 'assignmentId' | 'periodId'>;
 type Draft = { month: string };
 const clearMembership = (params: URLSearchParams) => {
   params.delete('membershipRevision');
@@ -51,6 +52,7 @@ export function Workbench({ session }: { session: Session }) {
   const term = params.get('assignment') || '',
     trial = params.get('trial') || '';
   const fromAssignment = !!term && route.state?.payrollAssignment === term;
+  const fromReceiptLink = !!term && route.state?.payrollReceiptReturn === trial;
   const membershipOpen = !!term && params.has('membershipRevision');
   const size = Number(params.get('pageSize') || 20);
   const page = Number(params.get('page') || 1);
@@ -87,8 +89,11 @@ export function Workbench({ session }: { session: Session }) {
     }
     if (next.toString() === params.toString()) return;
     appliedParams.current = next;
-    setParams(next, { replace: true, state: route.state });
-  }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.state, setParams]);
+    // The server may clamp an out-of-range page after an access change. Keep
+    // the presentation entry, not the previous read, across that correction.
+    const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
+    setParams(next, { replace: true, state });
+  }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.key, route.state, setParams]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
@@ -98,7 +103,7 @@ export function Workbench({ session }: { session: Session }) {
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
-  useDetailOpener(!!person && !!access && (historyFor !== term || !!past.data));
+  useDetailOpener(!!access && (!term || !!person && (historyFor !== term || !!past.data)));
   const passiveResult = useRef(false);
   const result = useRead(
     person && trial
@@ -127,6 +132,8 @@ export function Workbench({ session }: { session: Session }) {
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const receiptOwner = JSON.stringify([session.instanceId, session.subjectId]);
+  const [receiptLinks, setReceiptLinks] = useState<{ owner: string; links: ReceiptLink[] }>();
   const alive = useRef(true),
     lastControl = useRef<string>('');
   const restoreControl = useRef(false);
@@ -191,9 +198,14 @@ export function Workbench({ session }: { session: Session }) {
   };
   const header = { 'X-CSRF-Token': session.csrf };
   const showTrialReceipt = (v: Trial) => {
-    if (membershipOpen) return;
-    if (fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
-      setError('回执不属于当前任职和工资期，请从工资工作台按原号查看。');
+    if (membershipOpen || fromReceiptLink ||
+      fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
+      // Already confirmed by Go, but it must not replace the original page.
+      // Retain only its navigation identity and re-read on explicit opening.
+      const link = { id: v.id, assignmentId: v.assignmentId, periodId: v.periodId };
+      setReceiptLinks(previous => ({ owner: receiptOwner, links: [
+        ...(previous?.owner === receiptOwner ? previous.links.filter(x => x.id !== link.id) : []), link,
+      ] }));
       return;
     }
     setError('');
@@ -370,6 +382,17 @@ export function Workbench({ session }: { session: Session }) {
           试算申请 {ref.submissionId}
         </Alert>
       ))}
+      {!membershipOpen && receiptLinks?.owner === receiptOwner && receiptLinks.links.filter(ref => ref.id !== trial).map((ref) => {
+        const next = payrollListParams(params);
+        next.set('assignment', ref.assignmentId);
+        next.set('period', ref.periodId);
+        next.set('trial', ref.id);
+        next.delete('selected');
+        return <Alert key={ref.id} severity="info" action={
+          <Button component={Link} id={'payroll-receipt-' + ref.id} to={'?' + next}
+            state={{ payrollReceiptReturn: ref.id }} onClick={rememberDetailOpener}>查看已确认的试算</Button>
+        }>已查回工资试算，当前页面未切换。</Alert>;
+      })}
     </>
   );
   const sourceLine = (s: Source, editable: boolean) => (
@@ -488,7 +511,7 @@ export function Workbench({ session }: { session: Session }) {
                   backFromMembership();
                   return;
                 }
-                if (fromAssignment || route.state?.fromSettlement) {
+                if (fromAssignment || fromReceiptLink || route.state?.fromSettlement) {
                   navigate(-1);
                   return;
                 }
@@ -500,7 +523,7 @@ export function Workbench({ session }: { session: Session }) {
                 });
               }}
             >
-              {membershipOpen ? '返回工资试算' : fromAssignment ? '返回职务信息' :
+              {membershipOpen ? '返回工资试算' : fromReceiptLink ? '返回查回前页面' : fromAssignment ? '返回职务信息' :
                 route.state?.fromSettlement ? '返回工资封存与更正' : '返回工资工作台'}
             </Button>
           )

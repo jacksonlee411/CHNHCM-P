@@ -116,6 +116,7 @@ export function DeskList({
       : 1);
   const returned = useListReturn({
     key: 'payroll-list/' + session.instanceId + '/' + session.subjectId,
+    entryKey: location.state?.payrollListEntry,
     ready: !!desk && !searching,
     apiRef: grid,
     selected: params.get('selected'),

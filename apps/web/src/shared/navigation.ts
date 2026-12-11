@@ -69,13 +69,14 @@ export function usePageTitle(title: string) {
 }
 
 /** Only presentation positions are retained. No object facts or authorization are cached. */
-export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }: {
+export function useListReturn({ key, entryKey, ready, apiRef, selected, rows, pageOffset }: {
   key: string; ready: boolean; apiRef: RefObject<GridApi | null>;
-  selected: string | null; rows: { id: string }[]; pageOffset: number;
+  entryKey?: string; selected: string | null; rows: { id: string }[]; pageOffset: number;
 }) {
   const location = useLocation(), navigation = useNavigationType();
+  const positionKey = entryKey ?? location.key;
   const scroller = useRef<HTMLDivElement>(null);
-  const previous = useRef(location.key), restore = useRef(true), interrupted = useRef(false);
+  const previous = useRef(positionKey), restore = useRef(true), interrupted = useRef(false);
   const cancelRestore = useRef<() => void>(() => {});
   const focusing = useRef(false);
   const [clearedAt, setClearedAt] = useState<string>();
@@ -83,20 +84,20 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') as {
       gridTop?: number; documentTop?: number; rowId?: string; childLink?: boolean; locationKey?: string; selectedAtClick?: string | null;
     } | null; } catch { return null; }
-  }, [key, location.key]);
-  const targetId = clearedAt === location.key ? null
-    : (saved?.locationKey === location.key && saved.selectedAtClick === selected ? saved.rowId : undefined) ?? selected;
+  }, [key, positionKey]);
+  const targetId = clearedAt === positionKey ? null
+    : (saved?.locationKey === positionKey && saved.selectedAtClick === selected ? saved.rowId : undefined) ?? selected;
   const clearReturn = () => {
     cancelRestore.current();
     restore.current = false;
-    setClearedAt(location.key);
+    setClearedAt(positionKey);
     try { sessionStorage.removeItem(key); } catch { /* Local state still ends return positioning. */ }
   };
   useLayoutEffect(() => {
-    if (previous.current !== location.key) {
+    if (previous.current !== positionKey) {
       restore.current = navigation === 'POP' || location.state?.restoreChildLink === true;
       interrupted.current = false;
-      previous.current = location.key;
+      previous.current = positionKey;
     }
     const interrupt = (event: Event) => {
       if (event.type === 'focusin' && focusing.current) return;
@@ -105,7 +106,7 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin'];
     events.forEach(name => document.addEventListener(name, interrupt, true));
     return () => events.forEach(name => document.removeEventListener(name, interrupt, true));
-  }, [location.key, navigation]);
+  }, [positionKey, navigation]);
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!ready || !node || !restore.current || interrupted.current) return;
@@ -147,7 +148,7 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     const focus = () => {
       if (interrupted.current || !node.isConnected) { stop(); return; }
       const row = api.getRowElement(targetId!);
-      const childLink = location.state?.restoreChildLink || (saved?.locationKey === location.key && saved.childLink);
+      const childLink = location.state?.restoreChildLink || (saved?.locationKey === positionKey && saved.childLink);
       const link = (childLink ? row?.querySelector<HTMLElement>('a[data-child-link]') : undefined) ?? row?.querySelector<HTMLElement>('a[data-object-link]');
       if (link) {
         if (!focused) {
@@ -200,16 +201,16 @@ export function useListReturn({ key, ready, apiRef, selected, rows, pageOffset }
     cancelRestore.current = stop;
     frame = requestAnimationFrame(focus);
     return () => { stop(); cancelRestore.current = () => {}; };
-  }, [ready, key, location.key, targetId, saved]);
+  }, [ready, key, positionKey, targetId, saved]);
   const rememberRow = useCallback((rowId?: string, childLink = false) => {
     try {
       if (scroller.current) sessionStorage.setItem(key, JSON.stringify({
         gridTop: apiRef.current?.getScrollPosition?.().top ?? 0,
         documentTop: document.scrollingElement?.scrollTop ?? 0,
-        rowId, childLink, locationKey: location.key, selectedAtClick: selected,
+        rowId, childLink, locationKey: positionKey, selectedAtClick: selected,
       }));
     } catch { /* Navigation remains available. */ }
-  }, [key, location.key, selected]);
+  }, [key, positionKey, selected]);
   const remember = useCallback(() => rememberRow(), [rememberRow]);
   return { scroller, remember, rememberRow, clearReturn, selected: targetId };
 }
