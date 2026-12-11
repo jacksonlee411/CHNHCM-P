@@ -6,7 +6,7 @@
 
 **规划的强项是工资事实的责任划分。** 已有职级定额与薪带、固定及随标津贴、年度奖金、周期调薪、多任职分组和按组分别授权封存与发布。应在这些能力上接入真实规则。把薪标重建一遍、把兼岗同人合并成一条工资，都会丢失已经可以验证的区别。[225 双日历验收](225-payroll-product-acceptance.md) · [年度奖与周期调薪](223-annual-bonus.md) · [工资组封存与独立发布](223-payroll-group-settlement-wages.md)
 
-用户决定的对标范围见 [320 决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)。本次以 2026-12-09 获取的主线 `e21faf353e8957021a88738f15f2f218e49cb4d3` 为界。223 正在执行，224 的 208 张图表达设计，319 的服务范围与薪酬交接已开工。三者分别按已验切片、原型和在办任务引用。[223 进度表](../plans/223-compensation-payroll-roadmap.md#milestone-evidence) · [224 全流程图册](../assets/experience/224-payroll/index.html) · [319 现有派工](../plans/319-hr-service-transfer-and-pay.md)
+用户决定的对标范围见 [320 决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)。本次以 2026-12-09 获取的主线 `e21faf353e8957021a88738f15f2f218e49cb4d3` 为界。223 正在执行，224 的 208 张图表达设计，319 的服务范围与薪酬交接已开工。三者分别按已验切片、原型和在办任务引用。[223 进度表](../plans/223-compensation-payroll-roadmap.md#milestone-evidence) · [224 全流程图册](../archive/assets/experience/224-payroll/index.html) · [319 现有派工](../plans/319-hr-service-transfer-and-pay.md)
 
 <a id="sources"></a>
 
@@ -24,7 +24,7 @@
 
 ### 2.1 从本地部署追一笔工资
 
-沿「设置 HRMS → 产品相关设置 → 全球薪资和缺勤管理」查配置，再从「全球薪资和缺勤管理 → 缺勤和薪资处理 → 检查缺勤/薪资信息 → 按日历组检查结果」查工资。下表列可重复定位的演示键。原始系统截图和登录资料留在原受限环境。[本地组件、快照散列及演示结果](data/224-payroll-prototype-rounds/local-sources.json) · [逐页参照](../specs/m09/224-compensation-payroll-prototypes.md#21-本地-peoplesoft-91-的实际路径)
+沿「设置 HRMS → 产品相关设置 → 全球薪资和缺勤管理」查配置，再从「全球薪资和缺勤管理 → 缺勤和薪资处理 → 检查缺勤/薪资信息 → 按日历组检查结果」查工资。下表列可重复定位的演示键。原始系统截图和登录资料留在原受限环境。[本地组件、快照散列及演示结果](data/224-payroll-prototype-rounds/local-sources.json) · [逐页参照](../archive/specs/m09/224-compensation-payroll-prototypes.md#21-本地-peoplesoft-91-的实际路径)
 
 | 查什么 | 组件和样本 | 在本项目中能发现的差别 |
 | --- | --- | --- |
@@ -97,7 +97,7 @@
 
 ## 4 三份可以独立复算的办理样例
 
-打开[大陆工资核对原型](../specs/m09/prototype/320-mainland-payroll.html)。三个入口分别切换计税方法、原期/更正义务，以及扣款不足时的扣收方式和对第三方的转款约定。页面展示固定案例，无须账号。现有配置、授予、工资工作台等正常办理路径仍在 [224 图册](../assets/experience/224-payroll/index.html)。
+打开[大陆工资核对原型](../specs/m09/prototype/320-mainland-payroll.html)。三个入口分别切换计税方法、原期/更正义务，以及扣款不足时的扣收方式和对第三方的转款约定。页面展示固定案例，无须账号。当时用于走查配置、授予和工资工作台的图稿已归档；后续办理以 [321 各批规格](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs) 为准。
 
 | 样例 | 可重复的输入与预期（人民币元） | 守卫与来源 |
 | --- | --- | --- |

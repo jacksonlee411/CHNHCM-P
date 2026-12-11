@@ -49,5 +49,5 @@ def check_samples(contract, screens):
 
 if __name__ == "__main__":
     contract = (DOCS / "specs/m10/221-award-delivery-adoption.md").read_text()
-    screens = json.loads((DOCS / "assets/experience/224-payroll/design/c-payroll-setup.json").read_text())
+    screens = json.loads((DOCS / "archive/assets/experience/224-payroll/design/c-payroll-setup.json").read_text())
     check_samples(contract, screens)

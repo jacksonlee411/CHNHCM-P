@@ -50,4 +50,4 @@ HR 打开「人员名录 → 任职 → 薪酬 → 更正本次核定」。原�
 
 同一组成项后来改变用途时，经办人仍能从四月工资工作台查看当时的津贴对应，补登记四月缺口，并从配置菜单分别查阅各用途的记录。曾被其他用途误标的旧候选，经核原行及当期依据一致，可以沿原号确认。已取消试算、工资或当期采用确有变化的原件仍可查回。
 
-现有页面参照 224 的个人核定、计薪归属、成员日历、试算明细。归组每一份额显示薪资组、分配比例和实际资格组；试算详情在按需展开的依据中分别显示所用项目、分配状态和资格来源。编辑草稿取消后回原任职、生效日与选行。旧“工资组”、Pay Group 检索及跨入口返回由 A 接入。[224 原型](../m09/224-compensation-payroll-prototypes.md#hr-pay-groups) · [225 原试算](../../verification/225-payroll-product-acceptance.md) · [319 原行](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710)
+归组每一份额显示薪资组、分配比例和实际资格组；试算详情在按需展开的依据中分别显示所用项目、分配状态和资格来源。编辑草稿取消后回原任职、生效日与选行。旧“工资组”、Pay Group 检索及跨入口返回由 A 接入。[计薪归属、成员日历及原件](221-award-delivery-adoption.md#batch1-eligibility) · [225 原试算](../../verification/225-payroll-product-acceptance.md) · [319 原行](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710)

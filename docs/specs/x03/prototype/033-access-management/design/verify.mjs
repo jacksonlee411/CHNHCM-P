@@ -156,15 +156,6 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}, offline: true});
   observe(page);
-  const reference = pathToFileURL(resolve(folder, '../../../../assets/experience/224-payroll/index.html')).href;
-  await page.goto(reference);
-  await page.locator('#path').selectOption({index: 1});
-  await page.locator('#pathbox a').first().click();
-  await expect(page.locator('#vtitle')).toContainText('C01');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#vtitle')).toContainText('C04');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#pathbox a').first()).toBeFocused();
   await start(page);
   results.chromium = browser.version();
   results.desktop = await zoomSize(page);

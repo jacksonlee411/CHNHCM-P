@@ -1463,7 +1463,7 @@
     },
     {
       "id": "CHNHCM-224",
-      "decision": "docs/specs/m09/224-compensation-payroll-prototypes.md",
+      "decision": "docs/archive/specs/m09/224-compensation-payroll-prototypes.md",
       "base_commit": "b37ab5f1dc0a4b141a93ddd137be77fb49f4f2f6",
       "scope": "工资组、有效任职归属与组日历同步到 M10 目标对象、术语、概念映射、薪资领域概念图和模块图。",
       "verification": "docs/verification/224-payroll-prototype-revision.md",

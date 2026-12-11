@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 双任职基本工资 | M10 负责工资组、按日归组、本组日历、工作台与试算。M02 提供主体用途，M04 提供实际任职，M09 沿用各岗已核基本工资，X03 提供当前权限。 | 首验以人民币常规月薪、同一支付主体、每份任职各有一份 100% 分配办理，同时回归一期年薪。 |
 | 个人待遇与资格 | M09、X02 可同期办理计划内固定或随标津贴、具名资格组与组合基准。M10 负责多待遇输入及试算。出勤餐补另依赖 M07 已确认数量。 | 按个人核给、按期试算分别交证。按人津贴跨日历的正式采用、已封存后的改派另在二期封存时签收。 |
-| 共享工资项目对应 | M10 配置维护者另交共享配置入口、按期覆盖预查及从历史缺口返回原任职。首验可预置有效的基本工资映射。 | 用林禾四月的历史缺口独立补验，与许澄双岗使用不同样本。[224 共享配置路径](../../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path) |
+| 共享工资项目对应 | M10 配置维护者另交共享配置入口、按期覆盖预查及从历史缺口返回原任职。首验可预置有效的基本工资映射。 | 用林禾四月的历史缺口独立补验，与许澄双岗使用不同样本。[224 共享配置路径](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path) |
 
-M07 工时尚在规划。待遇负责人可先交付餐补资格和单价，工时负责人交出可查回的确认数量后再签收餐补试算。M10 可先用现行获权的两份任职完成 C25 至 C27。C28 的计薪归属细分权限由 M10 与 X03 在具备相应职责的同一候选另验。[上下文实际状态](../../architecture/contexts.json) · [224 双日历权限范围](../../specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups)
+M07 工时尚在规划。待遇负责人可先交付餐补资格和单价，工时负责人交出可查回的确认数量后再签收餐补试算。M10 可先用现行获权的两份任职完成 C25 至 C27。C28 的计薪归属细分权限由 M10 与 X03 在具备相应职责的同一候选另验。[上下文实际状态](../../architecture/contexts.json) · [224 双日历权限范围](../specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups)
 
 两付款主体、税务承诺和个人实扣的同事务封存，以及工资单、逐笔到账和成本凭证归 223 二期后段。名单冻结、预算预占和一次性授予归三期。M05 录用 4,800 元与个人核定 5,000 元的差异另案补验，本例兼岗可直接使用聘用通知 JS-47。二期联合签收时还要回归全职当量只应用一次、处理步骤改序后原工资可重演。[223 后续分工](../../plans/223-compensation-payroll-roadmap.md#milestone-evidence) · [222 周期分配](../../specs/m09/222-compensation-cycle-allocation.md#grant)
 
@@ -56,7 +56,7 @@ X02 将原适用版本作为单组解释。新版本组内同维任选、跨维�
 
 ## 4 正常菜单、页面与交互
 
-下列菜单采用 224 的角色路径。新配置页接入应用导航和 X03 返回的动作。经办人按实际获授职责办理。一期工作台、薪酬计划及任职薪酬继续作为同构建参考页。[224 原型路径](../../specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups) · [应用导航](../../../apps/web/src/app/App.tsx) · [012 详情模板](../../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates)
+下列菜单采用 224 的角色路径。新配置页接入应用导航和 X03 返回的动作。经办人按实际获授职责办理。一期工作台、薪酬计划及任职薪酬继续作为同构建参考页。[224 原型路径](../specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups) · [应用导航](../../../apps/web/src/app/App.tsx) · [012 详情模板](../../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates)
 
 | 角色与入口 | 本页要决定的字段和动作 | 保存、拒绝或取消后的位置 |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ X02 将原适用版本作为单组解释。新版本组内同维任选、跨维�
 
 **同一入口换角色复查。** C28 只给查询者主岗的金额和来源读权，页面只能打开主岗归组原件及返回。另给核算员主岗的办理、成员和金额权，可单独试算该岗。对一次确需两岗的操作，在事务内复核必要成员及动作，缺权整笔拒绝。D25 的普通核算员看到待补事项和负责角色，D02 兼具配置权者可返回同一共享定义。只负责共享配置的人从配置菜单以组成项和用途维护，所需权限与个人金额读取分别判断。Go 对列表、原件、保存、原号及撤权后的重读执行同一范围，前端按返回值显示控件。[当前工资守卫](../../../internal/contexts/payroll/infra/postgres/store.go) · [032 工资职责](../../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-ac-011)
 
-实施时由 X03 将新增归组、日历职责及其可授权范围接入同一角色目录，核对委派上限、业务日和提交时授权。原有企业范围的查看、试算、配置职责按原许可继续办理，新增权限逐项授予。C28 的联验另用按计薪归属授权的账号。对配置编辑的取消、错误摘要定位、从试算原件回列表的触发焦点，分别在 100% 与原生 200% 留证。[现有动作目录](../../../internal/contexts/access/application/management.go) · [224 页面分工](../../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
+实施时由 X03 将新增归组、日历职责及其可授权范围接入同一角色目录，核对委派上限、业务日和提交时授权。原有企业范围的查看、试算、配置职责按原许可继续办理，新增权限逐项授予。C28 的联验另用按计薪归属授权的账号。对配置编辑的取消、错误摘要定位、从试算原件回列表的触发焦点，分别在 100% 与原生 200% 留证。[现有动作目录](../../../internal/contexts/access/application/management.go) · [224 页面分工](../specs/m09/224-compensation-payroll-prototypes.md#shared-mapping-path)
 
 ## 5 工程交付次序
 
@@ -127,7 +127,7 @@ X02 将原适用版本作为单组解释。新版本组内同维任选、跨维�
 
 | 原条款 | 长期规则或接收方 |
 | --- | --- |
-| 第 1、2 节的领域职责及角色办理 | [220 总体合同](../../architecture/220-compensation-payroll-architecture.md)、[224 页面与角色](../../specs/m09/224-compensation-payroll-prototypes.md)、[032 责任范围](../../specs/x03/032-cross-module-responsibility-scope-matrix.md)。 |
+| 第 1、2 节的领域职责及角色办理 | [220 总体合同](../../architecture/220-compensation-payroll-architecture.md)、[224 页面与角色](../specs/m09/224-compensation-payroll-prototypes.md)、[032 责任范围](../../specs/x03/032-cross-module-responsibility-scope-matrix.md)。 |
 | 第 3、4 节的期间、身份、归组、采用及原件 | [221 工资归组与日历](../../specs/m10/221-award-delivery-adoption.md#pay-groups)、[持续津贴](../../specs/m10/221-award-delivery-adoption.md#recurring-allowance)、[211 制度](../../specs/m09/211-compensation-configuration.md)及[121 按日对象矩阵](../../specs/m02/121-dated-object-admission-matrix.md#payroll-dated-admission)。 |
 | 第 5、6 节中的餐补数量来源 | M09 已交资格与 25.50 元日单价。M07 工时负责人交付含实际任职、期间、单位、确认数量及原修订的公开来源后，M10 核算负责人复验 22 天得 561.00 元、缺数量阻断及两份原件。由[223 阶段二](../../plans/223-compensation-payroll-roadmap.md#milestone-evidence)跟踪。 |
 | 后续正式采用与结算 | 两主体工资封存、税费、应付、银行和成本由 223 二期后段承接。奖金名单、预算与发放由[223 三期](../../plans/223-compensation-payroll-roadmap.md#milestone-evidence)及 [222](../../specs/m09/222-compensation-cycle-allocation.md)承接。 |

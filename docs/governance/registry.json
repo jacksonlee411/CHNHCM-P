@@ -3872,7 +3872,7 @@
         "X02",
         "X03"
       ],
-      "scope": "将五项设计按基本工资试算、复杂待遇与结算、完整奖金周期安排依赖、责任、交付物及验收。",
+      "scope": "跟踪原三阶段已派工作和分项实测。后续实施范围、优先次序和派工统一归 321。",
       "format": "numbered",
       "review": {
         "date": "2026-12-08",
@@ -3889,11 +3889,11 @@
     {
       "id": "CHNHCM-224",
       "title": "薪酬与工资全流程页面原型图册",
-      "path": "docs/specs/m09/224-compensation-payroll-prototypes.md",
+      "path": "docs/archive/specs/m09/224-compensation-payroll-prototypes.md",
       "owner_branch": "wt-dev-c",
       "owner_role": "薪酬、工资及结算体验维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "retired",
       "type": "functional_spec",
       "modules": [
         "M09",
@@ -3907,7 +3907,7 @@
         "X02",
         "X03"
       ],
-      "scope": "按本仓薪酬蓝图逐页绘制桌面原型，串联制度、个人核定、工资配置、周期、核算、法定义务、履行及历史，逐页标识行业与本仓参照，说明发薪与待遇的日常维护、奖金参与和预算配置。",
+      "scope": "原薪酬与工资全流程页面设计及分批评审的历史记录。",
       "format": "numbered",
       "review": {
         "date": "2026-12-02",
@@ -3918,8 +3918,15 @@
       },
       "execution_status": null,
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-11",
+        "reason": "依用户决定整册退役，结束送审。薪酬后续实施由 321 统一安排，已独立采纳的条款归所属对象合同。"
+      },
+      "archive": {
+        "date": "2026-12-11",
+        "reason": "保存原图号、受评版本、逐项走查和来源证据。",
+        "previous_path": "docs/specs/m09/224-compensation-payroll-prototypes.md"
+      }
     },
     {
       "id": "CHNHCM-225",
@@ -5739,7 +5746,7 @@
         "X05",
         "X06"
       ],
-      "scope": "大陆薪酬十批的实物对照、验收和六分支交接。各批承接分支建立业务规则与技术规格，核本机和最新 PeopleSoft，多轮通过后实施。",
+      "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
       "format": "numbered",
       "review": {
         "date": "2026-12-09",
@@ -5748,7 +5755,7 @@
         "result": "accepted",
         "evidence": "docs/verification/321-payroll-naming-review.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "in_progress",
       "superseded_by": [],
       "closure": null,
       "archive": null

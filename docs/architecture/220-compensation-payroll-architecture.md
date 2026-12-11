@@ -4,7 +4,7 @@
 
 薪酬管理员维护企业制度，HR 在任职上确定待遇，薪酬专员按工资期核算，税费、支付与财务经办人分别履行各自的责任。一条工资明细应能追到采用的核定、规则和来源。从年度奖金也应能查回名单、绩效及预算。三个金额各有原件。例如年薪的 12.5% 是制度目标，年度奖金 20,000 元是个人决定，本期采用并结算的金额由工资结果说明。
 
-现有 M09 已交付计划、职级标准、个人基本月薪及基本年薪核定，可以按核定日期查当时依据和随后适用的制度。M10 已交付基本工资的单日历试算，正式封存、税费、支付与成本按 223 后续阶段推进。本篇承接 211、215、216 已采纳的业务口径，以下扩展按 223 分阶段实施。事实由各域 Go 内核和本客户数据库持有。[现行业务规格](../specs/m09/211-compensation-configuration.md#policy-decisions) · [个人核定验收](../verification/217-assignment-pay-implementation.md) · [实施状态](contexts.json) · [登记表](../governance/registry.json)
+现有 M09 已交付计划、职级标准、个人基本月薪及基本年薪核定，可以按核定日期查当时依据和随后适用的制度。原三阶段中 M10 已有基本工资试算与分项封存实测。本篇承接 211、215、216 已采纳的业务口径。税费、支付、成本及其余扩展统一按 [321 的批次与依赖](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) 安排。事实由各域 Go 内核和本客户数据库持有。[现行业务规格](../specs/m09/211-compensation-configuration.md#policy-decisions) · [个人核定验收](../verification/217-assignment-pay-implementation.md) · [实施状态](contexts.json) · [登记表](../governance/registry.json)
 
 ## 2 业务对象和唯一写入者
 
@@ -75,8 +75,8 @@ M09 下发原核定及已应用步骤，M10 持有工资项目映射及按用途
 | PeopleSoft 基础薪酬及浮动薪酬 | 费率代码及组明确比例基准。浮动计划分别办理资格、绩效折算、资金和授予。项目保留已确认的共享薪标及可选基准组。[费率组](https://docs.oracle.com/cd/E28727_01/hcm91fp2/eng/psbooks/hhac/htm/hhac01.htm) · [浮动薪酬](https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hhvc/htm/hhvc03.htm) · [资金约束](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-human-resources-manage-variable-compensation/understanding-variable-compensation-funding.html) |
 | PeopleSoft 周期与 Global Payroll | 借鉴周期建册、建议和落个人记录，以及工资项目、处理清单、分段和累计。项目采用直接授权和本域不可变修订。本地 9.1 既有实验记录显示，虚构人员换任职、组及支付实体后按人累计仍可识别原次数。[周期管理](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.055/peoplesoft-ecompensation-manager-desktop/understanding-cycle-administration.html) · [工资核算](https://docs.oracle.com/cd/E16071_01/hr91pbr0/eng/psbooks/hgpy/htm/hgpy03.htm) · [原件定位](../assets/inventory.json) |
 | Fusion Cloud HCM | 借鉴不同周期日期和从薪酬组成到工资输入的明确映射。项目分别保留 M09 下发及 M10 采用。[周期日期](https://docs.oracle.com/en/cloud/saas/human-resources/faiwc/workforce-compensation-plan-cycle-dates.html) · [薪酬与工资项目](https://docs.oracle.com/en/cloud/saas/human-resources/faiwc/how-compensation-uses-payroll-elements.html) |
-| CubeBox 原型 | 采用餐补试算与解释、跨岗跨组归集、原报价精度及共享步骤改版后重演旧结果的案例。岗位报价出现的半分误差和待办追溯相对原封存金额的口径，分别用精确运算和已确认版本链作对照。使用案例及独立预期，不引入浏览器状态机、模拟参数或外部运行依赖。[资产登记](../assets/inventory.json) · [实施验收路径](../plans/223-compensation-payroll-roadmap.md#matrix) |
+| CubeBox 原型 | 采用餐补试算与解释、跨岗跨组归集、原报价精度及共享步骤改版后重演旧结果的案例。岗位报价出现的半分误差和待办追溯相对原封存金额的口径，分别用精确运算和已确认版本链作对照。使用案例及独立预期，不引入浏览器状态机、模拟参数或外部运行依赖。[资产登记](../assets/inventory.json) · [实施验收路径](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) |
 
 ## 5 实施与评审入口
 
-各域按三个阶段提供真实输入、经办入口、原件与失败恢复证据。先验证基本工资下发到试算，再验证多待遇、多任职及法定义务与支付，最后贯通一次实际制度的奖金周期。路线图列明各阶段的产品范围、责任方和客户启用时需要维护的制度资料。[三阶段路线图](../plans/223-compensation-payroll-roadmap.md) · [设计评审记录](../verification/223-compensation-design-review.md)
+原三阶段按各域真实输入、经办入口、原件与失败恢复记录交付。先验证基本工资下发到试算，再验证多待遇、多任职及法定义务与支付，最后贯通一次实际制度的奖金周期。后续范围、责任及验收出口统一查 [321 十批路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) · [设计评审记录](../verification/223-compensation-design-review.md)

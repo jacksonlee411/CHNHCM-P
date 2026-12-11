@@ -4,7 +4,7 @@
 
 工资经办人应能说明一个人为何入本期名单、每笔工资从哪里来、税费依据哪个地区和期间计算、更正后应补多少，以及钱付给了谁。HR 应能说明员工待遇为什么变化、谁授予、何时进入工资。十批从已具备的基本工资试算出发，覆盖 320 的 G01–G20。每批交一项能从正常菜单办理并按原号复查的结果。国内委外、特定行业报送及依企业制度启用的能力有各自触发条件。[320 对标与命名决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md#before-design) · [20 组差距](../verification/320-mainland-payroll-gap-assessment.md) · [217 项来源索引](../reference/320-mainland-payroll-coverage.csv)
 
-基线为 `main@5c81caa4df234f3f01323e384578cc222467c49c`。223 持有原三阶段交付和分项实测，225 已验双日历，319 的 C 工单继续负责服务范围用于定薪及工资采用。321 负责后续差距、顺序和跨域交付。已有切片在相关批次作为回归，复用时记原证据及剩余差异。224 的逐页原型及 320 的三个交互样例提供设计材料。十批新增交付在本计划编制时均为待启动。方案采纳、各批开工和产品实测分别登记。[223 实际进度](223-compensation-payroll-roadmap.md#milestone-evidence) · [225 双日历](../verification/225-payroll-product-acceptance.md) · [319 定薪原单 #126](https://github.com/jacksonlee411/CHNHCM-P/issues/126) · [224 原型](../specs/m09/224-compensation-payroll-prototypes.md)
+基线为 `main@5c81caa4df234f3f01323e384578cc222467c49c`。223 持有原三阶段交付和分项实测，225 已验双日历，319 的 C 工单继续负责服务范围用于定薪及工资采用。自 2026-12-11 起，本路线图是薪酬模块后续实施的唯一依据，统一确定范围、优先次序、依赖、派工和验收出口。各批规则及实现细节由第 2.1 节规定的两份规格持有，页面遵循 012 和相应对象合同。已有切片在相关批次作为回归，复用时记原证据及剩余差异。320 的三个交互样例随对应批次查证。第 1 批已于 2026-12-11 在主线完成联验，见[首批结单与原址复查](https://github.com/jacksonlee411/CHNHCM-P/issues/149#issuecomment-7620553501)。方案采纳、各批开工和产品实测分别登记。[223 实际进度](223-compensation-payroll-roadmap.md#milestone-evidence) · [225 双日历](../verification/225-payroll-product-acceptance.md) · [319 定薪原单 #126](https://github.com/jacksonlee411/CHNHCM-P/issues/126)
 
 <a id="design-entry"></a>
 
@@ -17,7 +17,7 @@ D 开单时从 217 项按 G 编号选取本批原能力 ID。经办任务还涉�
 | `GP_PYGRP`，PeopleBooks 的 Pay Group Name、Defaults 页。中文 PIA 的 `JOB_DATA`「薪资」页字段「薪资组」，`K6002/0` 的值为 `K6CHNMONTH` | 查支付实体下的组、发薪安排和默认规则，再查任职实际归组 | 项目首选名为「薪资组」，`Pay Group` 和「工资组」可检索到同一词条。M10 持有按日的计薪归属，M04 提供具体任职 | 同一人两份任职可采不同组。改兼岗归属仅影响兼岗。制度显式引用 HR 服务范围时沿 #126 取适用依据。[薪资组词条](../architecture/target/17-terminology-glossary.md#term-m10-payrollgroup) · [Oracle 分组字段](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/defining-pay-groups.html) |
 | `GP_CALENDAR_PERIOD / GP_CALENDAR / GP_CALENDAR_RUN`，期间、日历及日历组，样本 `K6CM06M01JANPAY` | 工资日历选薪资组、期间及运行类型，日历组可含缺勤日历与工资日历 | M10 用「工资日历」表达组的所属期、折算及计划支付，工资行固定当次日历修订 | 仅改计划支付日时，8/22 的覆盖及 800 元不变。原单仍能读回原支付日。一次日历组可含多本日历，每本工资日历分别指向所属薪资组。[221 双日历合同](../specs/m10/221-award-delivery-adoption.md#two-calendar-trial) |
 | `JOB_DATA`「薪酬」的「薪酬代码」「频率」，`GP_RATE_CODE` 的 Definition 页，`GP_EARNING` 的 Calculation 页 | 2008-01-01 任职行的 `K6CBS1` 年额 75,000、月额 6,250。`CN RC BASE SALARY` 引用该代码。`MONTH SALARY` 的计算定义引用该费率，有生成条件 `CN GC ACTIVE` 和金额调整公式 | M09 持有个人基本工资核定。M10 持有「工资项目」、共享映射和运行时采用。用项目词条与原中英文回查同一条款 | 共享映射影响所有适用任职，个人改薪影响本份核定。把本机以金额和频率表达的「薪酬比率」同市场比较中的百分比区分开。缺必要来源与显式零分别显示。[实机记录](../verification/320-mainland-payroll-review.md#native) · [公开采用合同](../specs/m10/221-award-delivery-adoption.md) |
-| `GP_PROCESS` 的 Definition 与 `GP_RSLT_CAL_RUN`「收入和扣减」 | `CN PR PAYROLL` 引用 `CN SE EARNINGS`。2006 年历史工资在第二本日历，月薪 3,409.09 加住房津贴 2,727.27 得毛薪 6,136.36，净薪 5,062.41 | M10 用已发布日历和本次规则试算，保存来源与结果。开始试算、封存工资、发布工资单分别受权 | 2008 年任职与 2006 年工资分别取证。试算不生成应付，历史净额不作当期税法预期。[224 实物链](../specs/m09/224-compensation-payroll-prototypes.md#21-本地-peoplesoft-91-的实际路径) · [本地样本与观察层级](../verification/data/224-payroll-prototype-rounds/local-sources.json) |
+| `GP_PROCESS` 的 Definition 与 `GP_RSLT_CAL_RUN`「收入和扣减」 | `CN PR PAYROLL` 引用 `CN SE EARNINGS`。2006 年历史工资在第二本日历，月薪 3,409.09 加住房津贴 2,727.27 得毛薪 6,136.36，净薪 5,062.41 | M10 用已发布日历和本次规则试算，保存来源与结果。开始试算、封存工资、发布工资单分别受权 | 2008 年任职与 2006 年工资分别取证。试算不生成应付，历史净额不作当期税法预期。[320 本机组件、样本与历史结果](../verification/320-mainland-payroll-review.md#native) |
 
 各批在原对象合同维护项目首选名与可检索的 PeopleSoft 中英文原名，已有词条沿用稳定 ID。字段记录金额、比例、频率、人员或任职等辨别条件。动作记录谁可点、保存单位、是否产生或撤销一笔正式业务。A 用同一概念核对目录、菜单、表单、历史、权限提示和回归用语。以「薪资组」「工资组」「Pay Group」检索术语索引，三种写法应定位同一稳定词条。跨对象共性回 012/514，特有动作留在对象合同。D 核每项沿用、改变、理由和独立预期。实机样本不足时按 134 建可辨认的合成样本，9.1 原件与 9.2 手册、CubeBox 原型、当前 P 仓运行分列。仅某条设计依据未明时标明该条待查，其他已厘清的对象可继续。[命名与保留别名](../governance/015-terminology-naming.md) · [跨对象标准化](../governance/514-cross-object-standardization.md) · [实机授权](../guides/134-parallel-development-baseline.md#local-peoplesoft-validation)
 
@@ -80,7 +80,7 @@ D 开单时从 217 项按 G 编号选取本批原能力 ID。经办任务还涉�
 
 ## 3 十批业务交付及依赖
 
-下表的前置指实际联验所需的**具体成果**。同一批内可分别交付和合入没有依赖的子项。设计取证、词条盘点、提供方合同和独立预期可在前置实现完成前并行。每批的源名称从 [224 组件记录](../verification/data/224-payroll-prototype-rounds/local-sources.json)、[320 分项证据](../verification/320-mainland-payroll-gap-assessment.md#sources)及列出的 PeopleBooks 定位。
+下表的前置指实际联验所需的**具体成果**。同一批内可分别交付和合入没有依赖的子项。设计取证、词条盘点、提供方合同和独立预期可在前置实现完成前并行。每批的源名称从 [320 本机组件记录](../verification/320-mainland-payroll-review.md#native)、[320 分项证据](../verification/320-mainland-payroll-gap-assessment.md#sources)及列出的 PeopleBooks 定位。
 
 | 批次、主责领域及差距 | 先查哪些 PeopleSoft 设计 | 实施路径及前置 | 可独立复算的交付出口 |
 | --- | --- | --- | --- |
