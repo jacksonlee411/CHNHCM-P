@@ -36150,7 +36150,7 @@
         "path": "docs/verification/321-m04-assignment-source.md",
         "related_documents": ["CHNHCM-321", "CHNHCM-506", "CHNHCM-403", "CHNHCM-221", "CHNHCM-003"],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-11",
         "base_commit": "4afe5396a6ae140223f7e54b78ba1dca31826a67",
         "working_tree": "clean",
@@ -36158,7 +36158,7 @@
         "environment": "ThinkPad P53，独立 e146-m04-proof 4621/8621/54621，PostgreSQL 18.6、Chromium 140 标准及原生 200%。另外独立 Go 实库与 4519 原址只读。",
         "scope": "两任期实际原号、前后发布与准确修订、跨止期、现权及撤权、主岗原试算，C/F 交接和临时环境回收。",
         "purpose": "acceptance",
-        "conclusion": "现行 M04 已通过任务内任期边界、原件和现权实测，同一主岗原试算复读不变。实施后独评与 PR 待收口。",
+        "conclusion": "现行 M04 通过任期、原件及现权实测，同一主岗原试算复读不变。实施后三轮无重大、四项普通均独立闭环，无产品改动。",
         "evidence_access": "mixed",
         "results": [
           {
@@ -36180,6 +36180,11 @@
             "check": "独立 Go 实库跨止期三版原采用、过期更正无变化，4519 旧任期原址回查",
             "result": "passed",
             "evidence": "docs/verification/data/321-m04-assignment-source/actual.json"
+          },
+          {
+            "check": "实施后三轮独评，四项证据范围问题均经独立复核关闭，最后两轮无重大",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-assignment-source.md"
           }
         ],
         "limitations": [
