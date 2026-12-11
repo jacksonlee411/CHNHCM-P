@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -99,21 +99,24 @@ export function Workbench({ session }: { session: Session }) {
   // from that first read while binding the period starts a new route read.
   const bindingPeriod = !!readPerson && !!period && !query.period;
   const person = bindingPeriod ? undefined : readPerson;
+  const normalizedParams = useMemo(() => {
+    const next = term ? new URLSearchParams(params) : payrollListParams(params);
+    if (period) {
+      if (!term || bindingPeriod) next.set('period', period);
+      if (!term && access && query.page !== access.page) next.set('page', String(access.page));
+    }
+    return next;
+  }, [params, term, period, bindingPeriod, access, query.page]);
+  const normalizing = normalizedParams.toString() !== params.toString();
   useLayoutEffect(() => {
     // A menu or filter can navigate before React commits the new location.
-    if (ambiguousTrial || window.location.pathname !== route.pathname || window.location.search !== route.search) return;
-    const next = term ? new URLSearchParams(params) : payrollListParams(params);
-    if (access && period) {
-      if (!term || bindingPeriod) next.set('period', period);
-      if (!term && query.page !== access.page) next.set('page', String(access.page));
-    }
-    if (next.toString() === params.toString()) return;
-    appliedParams.current = next;
+    if (!normalizing || ambiguousTrial || window.location.pathname !== route.pathname || window.location.search !== route.search) return;
+    appliedParams.current = normalizedParams;
     // The server may clamp an out-of-range page after an access change. Keep
     // the presentation entry, not the previous read, across that correction.
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
-    setParams(next, { replace: true, state });
-  }, [access, period, term, bindingPeriod, params, query.page, route.pathname, route.search, route.key, route.state, setParams, ambiguousTrial]);
+    setParams(normalizedParams, { replace: true, state });
+  }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
@@ -568,11 +571,9 @@ export function Workbench({ session }: { session: Session }) {
     return (
       <DeskList
         session={session}
-        desk={
-          access && (!access.period || (params.get('period') === access.period && query.page === access.page))
-            ? access
-            : undefined
-        }
+        // A URL correction starts a new authorized read. Only mount interactive
+        // rows for the settled list so a focused link survives its first Enter.
+        desk={normalizing ? undefined : access}
         params={params}
         update={(changes) => {
           setError('');
