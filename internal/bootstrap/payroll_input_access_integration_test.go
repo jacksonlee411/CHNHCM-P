@@ -35,7 +35,12 @@ func TestPayrollInputAccess520(t *testing.T) {
 		rows := b.call("GET", candidates+who, nil, "", 200)
 		var ids []string
 		for _, v := range rows["rows"].([]any) {
-			ids = append(ids, v.(planBody)["id"].(string))
+			row := v.(planBody)
+			ids = append(ids, row["id"].(string))
+			number, ok := row["number"].(string)
+			if len(row) != 4 || row["record"] == nil || row["name"] != "520 林蕴" || !ok || number == "" {
+				t.Fatal("source scope search must expose only the assignment identity and label", row)
+			}
 		}
 		slices.Sort(ids)
 		slices.Sort(expected)
@@ -60,6 +65,13 @@ func TestPayrollInputAccess520(t *testing.T) {
 		Role: mainRole, ConfigID: mainRole, Owner: m.owner, Rights: []string{"assign", "policy", "role"},
 	}}, 200)
 	list(delegate, main.id)
+	assignmentPath := "/api/v1/assignments/" + main.id + "?businessAt=2027-06-01"
+	main.b.call("GET", assignmentPath, nil, "", 200)
+	status, _, err := delegate.response("GET", assignmentPath, nil, "")
+	must(t, err)
+	if status != 403 && status != 404 {
+		t.Fatal("source scope administration must not imply M04 business reads", status)
+	}
 	beforeGrants := fx.scalar("SELECT count(*) FROM access.grant_assignment")
 	issue := func(id string) a.ManagementCommand {
 		return a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: id, ConfigID: id, Source: "duty"}

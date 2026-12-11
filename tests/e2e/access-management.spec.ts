@@ -65,6 +65,7 @@ for (const scale of [1, 2]) {
       await expect(source).toBeFocused();
       await expect(source.getByRole('option', { name: /主岗/ })).toHaveCount(1);
       await expect(source.getByRole('option', { name: /兼岗/ })).toHaveCount(1);
+      await expect(source.getByRole('option', {name: /主岗/})).toHaveText(/^520 林蕴 .* · [^/]+ · 主岗$/);
       await source.selectOption(sample.assignment);
       await expect(source).toHaveValue(sample.assignment);
       await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });

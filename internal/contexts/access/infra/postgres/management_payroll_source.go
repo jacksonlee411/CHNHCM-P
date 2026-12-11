@@ -44,7 +44,7 @@ func (m *manager) sourceAssignmentCandidates(search string, page int) ([]access.
 		if err != nil {
 			return nil, 0, err
 		}
-		return m.queryTermCandidates(terms, search, page, false)
+		return m.sourceAssignmentProjection(terms, search, page)
 	}
 	var terms []access.TermIdentity
 	seen := map[string]bool{}
@@ -66,7 +66,17 @@ func (m *manager) sourceAssignmentCandidates(search string, page int) ([]access.
 		terms = append(terms, items...)
 	}
 	slices.SortFunc(terms, func(a, b access.TermIdentity) int { return strings.Compare(a.ID, b.ID) })
-	return m.queryTermCandidates(terms, search, page, false)
+	return m.sourceAssignmentProjection(terms, search, page)
+}
+
+func (m *manager) sourceAssignmentProjection(terms []access.TermIdentity, search string, page int) ([]access.QueryCandidate, int, error) {
+	rows, total, err := m.queryTermCandidates(terms, search, page, false)
+	for i := range rows {
+		// The security scope picker only needs to distinguish the main and
+		// concurrent assignments. The server resolves the real revision again.
+		rows[i].TermIdentity = access.TermIdentity{ID: rows[i].ID, Record: rows[i].Record}
+	}
+	return rows, total, err
 }
 
 // Only the assignments named by existing scopes appear in ordinary workspace

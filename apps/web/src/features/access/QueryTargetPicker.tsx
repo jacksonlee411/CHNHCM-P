@@ -4,8 +4,9 @@ import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 
 type Candidate = Models['AccessQueryCandidate'];
-function identity(t: Candidate) {
+function identity(t: Candidate, sourceAssignment: boolean) {
   const person = t.name + ' · ' + t.number;
+  if (sourceAssignment) return person + ' · ' + (t.record === 0 ? '主岗' : '兼岗 ' + t.record);
   if (!t.from) return person;
   return [
     person,
@@ -86,7 +87,7 @@ export default function QueryTargetPicker({
             <option value={value}>{selectedLabel}</option>}
           {result?.rows.map((t) => (
             <option key={t.id} value={t.id}>
-              {identity(t)}
+              {identity(t, role === 'payroll-source-assignment-scope')}
             </option>
           ))}
         </select>
