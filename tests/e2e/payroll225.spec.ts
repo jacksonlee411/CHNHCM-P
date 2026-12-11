@@ -654,7 +654,7 @@ for (const zoomed of [false, true]) {
     const command = async (operation: string, body: object) => {
       const requestId = randomUUID();
       const result = await request(admin, 'POST', api + '/access/commands', { instanceId: instance, requestId, operation, ...body });
-      expect(result.status, result.body.code).toBe(200);
+      expect(result.status, operation + ' ' + result.body.code + ' ' + (result.body.message ?? '')).toBe(200);
       expect(result.body).toMatchObject({ requestId, operation });
       const readback = await request(admin, 'GET', api + '/access/submissions/' + requestId);
       expect(readback.status).toBe(200);
@@ -679,7 +679,7 @@ for (const zoomed of [false, true]) {
     const role = (action: 'read' | 'run') => command('role.add', {
       version: { kind: 'role', name: '321 F ' + action + ' ' + tag, effectiveOn: '1900-01-01', actions: ['payroll.' + action] },
       newScope: { kind: 'scope', name: '按计薪归属', targetKind: 'payroll_attribution', targetId: instance },
-      newFields: { kind: 'fields', name: '工资金额', read: ['amount'] },
+      newFields: { kind: 'fields', name: '工资金额', readFields: ['amount'] },
     });
     const readRole = await role('read'), runRole = await role('run');
     const definition = await postAwardFixture(admin, 'payroll/definitions', {
