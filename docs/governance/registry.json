@@ -36623,15 +36623,15 @@
           "CHNHCM-321"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-12",
-        "base_commit": "a710b2c6999e11007ba10933380047a5585b8075",
+        "base_commit": "fdd472e39a4ab9b7887ed609ece2f9de345f0436",
         "working_tree": "clean",
         "change_description": "321 第 2 批 F 的计薪规则、一次输入、实际来源和工资读权独立评审及验证记录。",
-        "environment": "ThinkPad P53 固定 wt-dev-f，方案阶段只读及文档检查，尚无本批产品验证。",
-        "scope": "032 §7、520、现行 X03、Worktime 与 M10 边界和跨域协作。",
+        "environment": "ThinkPad P53 固定 wt-dev-f，隔离 PostgreSQL 18.6，固定 Chromium 1440×900 与原生 200%。4386 原环境未改。",
+        "scope": "032 §7、520、00127、F 公共 X03 现权、来源安全管理和旧 036／519 回归。",
         "purpose": "review",
-        "conclusion": "方案四轮已通过，末两轮无重大，七项重大及七项普通均闭。实施后的评审及联验尚未完成。",
+        "conclusion": "方案与实施分别满足独立评审退出条件。F 提供方和安全管理本地实库及 Chromium 验证通过；消费者与联合验收另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -36643,10 +36643,25 @@
             "check": "方案第 4 轮独评及逐项复核",
             "result": "passed",
             "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "实施第 1、2 轮首次发现候选过量披露及真实再聘重名",
+            "result": "failed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "两个真实 0 号主岗及原出勤分别授阅和按份撤权，迁移原凭证及旧流程回归",
+            "result": "passed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "实施末两轮独评及前两轮重大项独立复核",
+            "result": "passed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
           }
         ],
         "limitations": [
-          "现有来源及产品基线不代表本批实际入口已交付。两阶段独评分别计轮。"
+          "F 验证公共裁权和安全管理，E 的 Worktime 两个直接 GET、M13 与 C 的实际 M10 办理和工资输出待联合验证。没有更新原有 4386 环境。"
         ]
       },
       {
