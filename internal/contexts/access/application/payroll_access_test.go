@@ -108,6 +108,172 @@ func TestPayrollRuleIncludesUncalculatedGroupAndPreviousRuleScope(t *testing.T) 
 	}
 }
 
+func grantPayrollAttribution(instance string, group a.PayrollAttribution, action string, read, write []string) a.Grant {
+	return a.Grant{Action: action, ScopeKind: "payroll_attribution", ScopeID: instance,
+		ReadFields: read, WriteFields: write, Attribution: &a.PayrollScope{
+			Payer: a.ScopeValue{ID: group.Payer}, Definition: a.ScopeValue{ID: group.Definition},
+			Groups: []a.ScopeValue{{ID: group.Group}},
+		}}
+}
+
+func TestPayrollInputCandidateSubmitRequiresBothRightsInEachGroup(t *testing.T) {
+	instance, enterprise := f.NewID(), f.NewID()
+	first := a.PayrollAttribution{Payer: f.NewID(), Definition: f.NewID(), Group: f.NewID()}
+	second := a.PayrollAttribution{Payer: first.Payer, Definition: first.Definition, Group: f.NewID()}
+	target := a.PayrollInputTarget{AssignmentID: f.NewID(), PeriodID: f.NewID(), CalendarID: f.NewID(),
+		CalendarRevision: f.NewID(), ElementID: f.NewID(), Operation: "add",
+		Dates: f.Period{From: "2027-04-01", Until: "2027-05-01"}}
+	span := func(g a.PayrollAttribution, period f.Period) a.PayrollInputSpan {
+		return a.PayrollInputSpan{Group: g, AssignmentID: target.AssignmentID, PeriodID: target.PeriodID,
+			CalendarID: target.CalendarID, CalendarRevision: target.CalendarRevision, Dates: period}
+	}
+	target.Spans = []a.PayrollInputSpan{
+		span(first, f.Period{From: "2027-04-01", Until: "2027-04-16"}),
+		span(second, f.Period{From: "2027-04-16", Until: "2027-05-01"}),
+	}
+	fact := a.PayrollInputFact{InstanceID: instance, EnterpriseID: enterprise, Target: target}
+	rate := []string{"inputOperation", "inputRate", "quantity", "inputUnit"}
+	amount := []string{"inputOperation", "inputAmount"}
+	in := a.Intent{Kind: "payroll-input-candidate", EnterpriseID: enterprise, Action: a.PayrollInputSubmit, PayrollInput: &fact, Fields: rate}
+	read := func(group a.PayrollAttribution) a.Grant {
+		return grantPayrollAttribution(instance, group, a.PayrollInputRead, []string{"inputOperation"}, nil)
+	}
+	write := func(group a.PayrollAttribution, fields ...string) a.Grant {
+		return grantPayrollAttribution(instance, group, a.PayrollInputSubmit, nil, fields)
+	}
+	firstRead, secondRead := read(first), read(second)
+	firstWrite, secondWrite := write(first, rate...), write(second, rate...)
+	all := []a.Grant{firstRead, secondRead, firstWrite, secondWrite}
+	for _, tc := range []struct {
+		name   string
+		grants []a.Grant
+		want   []string
+	}{
+		{"same-group whole shape in each group", all, rate},
+		{"group A read and group B write", []a.Grant{firstRead, secondWrite}, nil},
+		{"both write but group B read revoked", []a.Grant{firstRead, firstWrite, secondWrite}, nil},
+		{"both read but group B write revoked", []a.Grant{firstRead, secondRead, firstWrite}, nil},
+		{"group B shape spread across three grants", []a.Grant{firstRead, secondRead, firstWrite,
+			write(second, "inputOperation", "inputRate"), write(second, "inputOperation", "quantity"),
+			write(second, "inputOperation", "inputUnit")}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DecidePayrollAccess(tc.grants, instance, enterprise, in)
+			if got.Allowed != (tc.want != nil) || len(got.ReadFields) != 0 || !slices.Equal(got.WriteFields, tc.want) {
+				t.Fatalf("submit candidate: %+v, expected write fields %v", got, tc.want)
+			}
+		})
+	}
+
+	in.Fields = amount
+	if got := DecidePayrollAccess(all, instance, enterprise, in); got.Allowed {
+		t.Fatalf("unit-rate grants also covered an amount shape: %+v", got)
+	}
+	amountGrants := []a.Grant{firstRead, secondRead, write(first, amount...), write(second, amount...)}
+	if got := DecidePayrollAccess(amountGrants, instance, enterprise, in); !got.Allowed || !slices.Equal(got.WriteFields, amount) {
+		t.Fatalf("the amount shape did not pass its own exact grants: %+v", got)
+	}
+	for _, fields := range [][]string{{"inputOperation", "inputOperation"}, {"inputAmount"},
+		{"inputOperation", a.PayrollInputTargetKey}, {"inputOperation", "amount"}} {
+		in.Fields = fields
+		grants := []a.Grant{firstRead, secondRead, write(first, "inputOperation", a.PayrollInputTargetKey, "inputAmount"),
+			write(second, "inputOperation", a.PayrollInputTargetKey, "inputAmount")}
+		if got := DecidePayrollAccess(grants, instance, enterprise, in); got.Allowed || len(got.WriteFields) != 0 {
+			t.Fatalf("unsupported candidate shape %v yielded %+v", fields, got)
+		}
+	}
+	in.Fields = amount
+	original := target
+	for _, existing := range []a.PayrollInputFact{
+		{InstanceID: instance, EnterpriseID: enterprise, Target: target, InputID: f.NewID()},
+		{InstanceID: instance, EnterpriseID: enterprise, Target: target, Revision: f.NewID()},
+		{InstanceID: instance, EnterpriseID: enterprise, Target: target, Original: &original},
+	} {
+		in.PayrollInput = &existing
+		if got := DecidePayrollAccess(amountGrants, instance, enterprise, in); got.Allowed {
+			t.Fatalf("existing input was accepted as a first candidate: %+v", got)
+		}
+	}
+
+	// The complete STOP shape from M10 has the operation field alone.
+	fact.Target.Operation = "stop"
+	in.PayrollInput, in.Fields = &fact, []string{"inputOperation"}
+	if got := DecidePayrollAccess(all, instance, enterprise, in); !got.Allowed || !slices.Equal(got.WriteFields, in.Fields) {
+		t.Fatalf("a valid, fully authorized STOP shape was denied: %+v", got)
+	}
+	earlyRights := []a.Grant{firstRead, firstWrite}
+	if DecidePayrollAccess(earlyRights, instance, enterprise, in).Allowed {
+		t.Fatal("an early-only authorization covered the whole period")
+	}
+	fact.Target.Dates.Until = "2027-04-16"
+	fact.Target.Spans = fact.Target.Spans[:1]
+	if !DecidePayrollAccess(earlyRights, instance, enterprise, in).Allowed {
+		t.Fatal("the actual early STOP range did not pass with its full authorization")
+	}
+}
+
+func TestPayrollPayerEligibilityDefaultRequiresRuleReadForActualDay(t *testing.T) {
+	instance, enterprise, payer := f.NewID(), f.NewID(), f.NewID()
+	first := a.PayrollAttribution{Payer: payer, Definition: f.NewID(), Group: f.NewID()}
+	second := a.PayrollAttribution{Payer: payer, Definition: f.NewID(), Group: f.NewID()}
+	spans := []a.PayrollRuleSpan{
+		{Group: first, Period: f.Period{From: "2027-04-01"}},
+		{Group: second, Period: f.Period{From: "2027-04-16"}},
+	}
+	target := a.PayrollPayerEligibilityDefaultTarget{InstanceID: instance, EnterpriseID: enterprise,
+		PayerID: payer, BusinessAt: "2027-04-16", Spans: spans}
+	in := a.Intent{Kind: "payroll-payer-eligibility-default", EnterpriseID: enterprise, Action: a.PayrollRuleRead,
+		PermissionOnly: true, PayrollPayerEligibilityDefault: &target}
+	read := func(group a.PayrollAttribution) a.Grant {
+		return grantPayrollAttribution(instance, group, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil)
+	}
+	firstRead, secondRead := read(first), read(second)
+	maintain := grantPayrollAttribution(instance, second, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField})
+	wage := grantPayrollAttribution(instance, second, "payroll.read", []string{"amount"}, nil)
+	for _, grants := range [][]a.Grant{{firstRead}, {firstRead, maintain}, {firstRead, wage}, {secondRead, maintain}} {
+		if got := DecidePayrollAccess(grants, instance, enterprise, in); got.Allowed {
+			t.Fatalf("the second defined group was not checked against its own rule read: %+v", got)
+		}
+	}
+	both := []a.Grant{firstRead, secondRead}
+	if got := DecidePayrollAccess(both, instance, enterprise, in); !got.Allowed || len(got.ReadFields)+len(got.WriteFields) != 0 {
+		t.Fatalf("the default read must yield just the allow decision: %+v", got)
+	}
+	snapshot := a.SnapshotPayrollIntent(in)
+	target.Spans[1].Group.Payer = f.NewID()
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed || !DecidePayrollAccess(both, instance, enterprise, snapshot).Allowed {
+		t.Fatal("payer mismatch must fail without mutating authorization already tracked in the guard")
+	}
+	target.Spans[1].Group = second
+	target.BusinessAt = "2027-04-15"
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("a future group was accepted as in force on the requested day")
+	}
+	target.Spans = spans[:1]
+	if !DecidePayrollAccess([]a.Grant{firstRead}, instance, enterprise, in).Allowed {
+		t.Fatal("the only effective group covered the prior day")
+	}
+	target.Spans = nil
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("an empty set of actual groups granted a default read")
+	}
+	target.Spans = spans[:1]
+	in.Fields = []string{a.PayrollRuleField}
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("a default read accepted rule write fields")
+	}
+	in.Fields = nil
+	in.PayrollRule = &a.PayrollRuleFact{InstanceID: instance, EnterpriseID: enterprise, RuleID: f.NewID(), Revision: f.NewID(), Spans: spans[:1]}
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("an original rule was mixed into a default-read intent")
+	}
+	in.PayrollRule = nil
+	in.Kind = "payroll-target"
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("a generic payroll target could read the default")
+	}
+}
+
 func TestPayrollSourceTargetAndExactOriginalAreSeparate(t *testing.T) {
 	instance, enterprise := f.NewID(), f.NewID()
 	target := a.PayrollOriginTarget{InstanceID: instance, EnterpriseID: enterprise, AssignmentID: f.NewID(), AssignmentRevision: f.NewID(),

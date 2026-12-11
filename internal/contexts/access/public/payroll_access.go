@@ -40,6 +40,13 @@ type PayrollRuleFact struct {
 	Spans, Original                            []PayrollRuleSpan
 }
 
+// PayrollPayerEligibilityDefaultTarget contains all groups M10 resolves for
+// the actual payer and business day in its configuration transaction.
+type PayrollPayerEligibilityDefaultTarget struct {
+	InstanceID, EnterpriseID, PayerID, BusinessAt string
+	Spans                                         []PayrollRuleSpan
+}
+
 type PayrollInputSpan struct {
 	Group                                                PayrollAttribution
 	AssignmentID, PeriodID, CalendarID, CalendarRevision string
@@ -77,6 +84,15 @@ func PayrollRuleAccess(ctx context.Context, guard Guard, action string, fact Pay
 	return guard.Decide(ctx, Intent{Kind: "payroll-rule-access", Action: action, EnterpriseID: fact.EnterpriseID, PayrollRule: &fact, Fields: changedFields})
 }
 
+// PayrollPayerEligibilityDefaultAccess authorizes the read of the payer's
+// default eligibility setting. M10 confirms the absence of a stored setting
+// in the same transaction and supplies the business value itself.
+func PayrollPayerEligibilityDefaultAccess(ctx context.Context, guard Guard, target PayrollPayerEligibilityDefaultTarget) (bool, error) {
+	decision, err := guard.Decide(ctx, Intent{Kind: "payroll-payer-eligibility-default", Action: PayrollRuleRead,
+		EnterpriseID: target.EnterpriseID, PayrollPayerEligibilityDefault: &target, PermissionOnly: true})
+	return decision.Allowed, err
+}
+
 func PayrollInputAccess(ctx context.Context, guard Guard, action string, fact PayrollInputFact, changedFields []string) (Decision, error) {
 	return guard.Decide(ctx, Intent{Kind: "payroll-input-access", Action: action, EnterpriseID: fact.EnterpriseID, PayrollInput: &fact, Fields: changedFields})
 }
@@ -94,6 +110,14 @@ func PayrollInputCandidateAccess(ctx context.Context, guard Guard, instanceID, e
 	return guard.Decide(ctx, Intent{Kind: "payroll-input-candidate", Action: PayrollInputRead, EnterpriseID: enterpriseID, PayrollInput: &fact})
 }
 
+// PayrollInputCandidateSubmitAccess previews one complete input shape chosen
+// by M10. Actual submission still uses PayrollInputAccess in the write transaction.
+func PayrollInputCandidateSubmitAccess(ctx context.Context, guard Guard, instanceID, enterpriseID string, target PayrollInputTarget, fields []string) (Decision, error) {
+	fact := PayrollInputFact{InstanceID: instanceID, EnterpriseID: enterpriseID, Target: target}
+	return guard.Decide(ctx, Intent{Kind: "payroll-input-candidate", Action: PayrollInputSubmit,
+		EnterpriseID: enterpriseID, PayrollInput: &fact, Fields: fields})
+}
+
 // PayrollOriginEntry checks the actual target, including for a genuinely empty
 // current lookup. It must not be used to return an existing source record.
 func PayrollOriginEntry(ctx context.Context, guard Guard, action string, target PayrollOriginTarget) (Decision, error) {
@@ -106,11 +130,13 @@ func PayrollOriginAccess(ctx context.Context, guard Guard, action string, fact P
 
 // PayrollAccessIntent closes the generic intent and batched-read fallbacks.
 func PayrollAccessIntent(in Intent) bool {
-	if in.PayrollRule != nil || in.PayrollInput != nil || in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || IsPayrollAccessAction(in.Action) {
+	if in.PayrollRule != nil || in.PayrollPayerEligibilityDefault != nil || in.PayrollInput != nil ||
+		in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || IsPayrollAccessAction(in.Action) {
 		return true
 	}
 	switch in.Kind {
-	case "payroll-rule-access", "payroll-input-access", "payroll-input-entry", "payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry":
+	case "payroll-rule-access", "payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
+		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry":
 		return true
 	}
 	return false
@@ -182,6 +208,19 @@ func (f PayrollRuleFact) Valid(instance, enterprise, action string) bool {
 		return foundation.ValidID(f.Revision) && ruleSpansValid(f.Original)
 	}
 	return false
+}
+
+func (t PayrollPayerEligibilityDefaultTarget) Valid(instance, enterprise string) bool {
+	if t.InstanceID != instance || t.EnterpriseID != enterprise || !payrollIDs(instance, enterprise, t.PayerID) ||
+		!foundation.ValidDate(t.BusinessAt) || !ruleSpansValid(t.Spans) {
+		return false
+	}
+	for _, span := range t.Spans {
+		if span.Group.Payer != t.PayerID || !span.Period.Includes(t.BusinessAt) {
+			return false
+		}
+	}
+	return true
 }
 
 func (t PayrollInputTarget) valid() bool {
@@ -271,6 +310,11 @@ func SnapshotPayrollIntent(in Intent) Intent {
 		v := *f
 		v.Spans, v.Original = slices.Clone(f.Spans), slices.Clone(f.Original)
 		in.PayrollRule = &v
+	}
+	if t := in.PayrollPayerEligibilityDefault; t != nil {
+		v := *t
+		v.Spans = slices.Clone(t.Spans)
+		in.PayrollPayerEligibilityDefault = &v
 	}
 	if f := in.PayrollInput; f != nil {
 		v := *f
