@@ -1067,8 +1067,6 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	readFields := []string{"inputTarget", "inputOperation", "inputAmount"}
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, readFields, nil, sideGroup)
 	readGrant := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, sideGroup)
-	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
-	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
 	element := foundation.NewID()
 	manual := planBody{"id": element, "code": "MANUAL-129", "name": "一次收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}
 	program := x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": mainGroup["definitionId"], "from": day,
@@ -1155,6 +1153,8 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if old["gross"] != "30.00" {
 		t.Fatal("兼岗只计合法输入", old)
 	}
+	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
 	correct := planBody{"expectedRevision": revision, "target": target, "directive": "ADD", "value": planBody{"amount": "40"}}
 	key := foundation.NewID()
 	updated := m.clerk.call("POST", inputs+"/"+id+"/revisions", correct, key, 200)
