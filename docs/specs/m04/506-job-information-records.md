@@ -164,10 +164,10 @@ PeopleSoft 的 Bobby 示例在原 0 号记录上办理再聘。其 Job Indicator
 
 ### 6.1 对标与取舍
 
-| 原能力与原件 | 能从原件核到什么 | 项目采用及可辨别的差异 |
-| --- | --- | --- |
-| G02 CORE-004。本地 HRMS 9.1 从「员工团队管理 → 职务信息 → 职务数据」进入 `JOB_DATA` 的「薪资」页 `JOB_DATA2`。CubeBox 008 的「检查职务信息」`GP_PYE_DATA` 另以员工 ID／员工记录区分任职。 | 复用 D 在同一 9.1 演示数据集的实机原件，`K6002/0` 在 2008-01-01 见薪资系统 GP、薪资组 `K6CHNMONTH`，008 具名观察也见支付实体 `K6CHNBI`。这是已保存行的只读核对，未观察同次新增兼岗或更正。2026-12-11 查 Oracle 官方当前目录为 9.2 Update Image 56。PeopleBooks 的 Add Additional Assignment 启用后可独立登记并行任职，Job Data 的 Payroll 页随雇用记录，历史有效行与 Current Job 区分。 | 沿用 Person 与实际任职分别定位。项目用「雇用记录编号」区分 0 号主岗和正号兼岗，跨期采用以实际任期号定位。实际任期下的日期状态和更正修订分开，不照搬 PeopleSoft 的同日序号或 Correct History 覆写语义。兼岗更正后可重读两版，不能因同一人而改动主岗。非员工工资系统分配及切换不在本条。 |
-| G02 CORE-029。本地 `GP_PYGRP` 的「薪资组名称」「默认」，CubeBox 108 P02 与 008 `core-paygroup`。 | 在 `K6CHNMONTH` 原组观察到支付实体、默认适用资格组及发薪相关默认。PeopleBooks 9.2.056 的 Pay Group Name、Defaults 与 Payee Job Data Defaults 区分组的默认和任职覆盖。本批不把 9.1 观察当作新版覆盖的实测。 | 保留首选词「薪资组」，Pay Group、工资组可检索；归组、资格和日历由 M10，在任职来源存在且日期相交时采用。M04 不增加归组、金额、日历或分组核权字段。对同一员工的 0、1 号可独立归组，改任期来源不重写已保存的工资采用。 |
+| 原能力及原件 | 角色、办理与观察边界 | 项目采用 | 差异及辨别结果 |
+| --- | --- | --- | --- |
+| G02 CORE-004。本地 HRMS 9.1 从「员工团队管理 → 职务信息 → 职务数据」进入 `JOB_DATA` 的「薪资」页 `JOB_DATA2`。CubeBox 008 的「检查职务信息」`GP_PYE_DATA` 另以员工 ID／员工记录区分任职。 | 复用 D 在同一 9.1 演示数据集的实机原件，`K6002/0` 在 2008-01-01 见薪资系统（Payroll System）GP、薪资组（Pay Group）`K6CHNMONTH`，008 另见支付实体 `K6CHNBI`。这是已保存行的只读核对，未在 P53 重办。2026-12-11 查 Oracle 当前目录为 9.2 Update Image 56。有相应菜单权限的人事可从 `ADD_PER_ORG_ASGN`／`PER_ORG_INST_ASGN` 进入 `JOB_DATA_CONCUR` 登记并行任职，Payroll 页随雇用记录，历史有效行与 Current Job 区分。 | 沿用人员与实际任职分别定位。项目用「雇用记录编号」区分 0 号主岗和正号兼岗，跨期采用以实际任期号定位。 | 人员号相同不合并任期，日期状态与更正修订分开。不照搬同日序号或 Correct History 的交互和存储。兼岗更正后两版可重读，主岗不变。非员工工资系统分配和切换不在本条。 |
+| G02 CORE-029。本地 `GP_PYGRP` 的「薪资组名称」「默认」，CubeBox 108 P02 与 008 `core-paygroup`。 | 薪资配置经办人可按组查看 `K6CHNMONTH` 下的支付实体、默认适用资格组及发薪相关默认。PeopleBooks 9.2.056 的 `GP_PYGRP_NAME`、`GP_PYGRP_DFLT` 及 Payee Job Data Defaults 区分组的默认和任职覆盖。9.1 只见选定样本，不是新版选项的实测。 | 保留首选词「薪资组」，Pay Group、工资组可检索。归组、资格和日历由 M10，在任职来源存在且日期相交时采用。 | M04 不增加归组、金额、日历或分组核权字段。同一员工的 0、1 号可独立归组，改兼岗任期资料不重写已保存的主岗工资采用。 |
 
 [G02 原能力追踪](../../reference/320-mainland-payroll-coverage.csv) · [本地 9.1 正常菜单实物](../../verification/320-mainland-payroll-review.md#native) · [CubeBox 008 实机索引](https://github.com/jacksonlee411/CubeBox/blob/2deaf9276086f68e07aaa0c2cf7f35025046a9ee/docs/reference/peoplesoft-payroll-008-local-evidence.json) · [CubeBox 108 P02](https://github.com/jacksonlee411/CubeBox/blob/2deaf9276086f68e07aaa0c2cf7f35025046a9ee/docs/reference/payroll-108-peoplesoft-evidence.json) · [Oracle 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [并行任职](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-administer-workforce/adding-additional-assignments.html) · [按日 Job Data](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-administer-workforce/changing-job-data.html) · [薪资组默认与覆盖](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/defining-pay-groups.html)
 
@@ -179,13 +179,15 @@ PeopleSoft 的 Bobby 示例在原 0 号记录上办理再聘。其 Job Indicator
 有当前任职及历史读权方可按原号读回自己的获权任期及准确版本，打开成功后历史只读。撤去该任期的读权后，名录、旧任期书签及办理原号均不得继续披露该任期。仅撤历史权时，获权现行任期仍可读，锁定原版的入口不可读。只获主岗不隐含兼岗，任职读权也不等于工资金额或试算权。返回重新按现权读取保留的人员查找和选中任期。[现权合同](../../architecture/035-hcm-protected-data-and-access-scope.md#scope-evaluation) · [507 正常入口](507-job-information-tab.md#job-tab-layout)
 
 <a id="m04-scn-021"></a>
-**M04-SCN-021 合成双岗。** 复用 319 的任期身份与当前权限模型、225 的日期与计薪算例，在独立实例建立可辨认的「321 联验许澄」。同一工作关系的 0 号主岗从 2027-04-01 起无止期，1 号兼岗覆盖 `[2027-04-21, 2027-05-01)`。先在兼岗登记自 04-22 的地点变更，再办结束任职，原通知用首个不在职日 05-01。选中原地点办理，将生效日更正到 04-23，地点随原事实更正。兼岗任期身份、整体有效期间及原结束办理不变。分别记录结束前尚无止期的版本、结束后更正前原版与更正后继版。实际生成的原号由 E 在 #146 回交，两端用同一对任期和版本。
+**M04-SCN-021 合成双岗。** 复用 319 的任期身份与当前权限模型、225 的日期与计薪算例，在独立实例建立可辨认的「321 联验许澄」。同一工作关系的 0 号主岗从 2027-04-01 起无止期，1 号兼岗覆盖 `[2027-04-21, 2027-05-01)`。在兼岗登记自 04-22 的地点变更，再办结束任职，原通知用首个不在职日 05-01。用同一主岗在更正兼岗前先由现行工资工作台实际保存一笔四月主岗试算，留存当次任期来源、核定、归组和日历采用，试算不产生应付。
+
+从 1 号兼岗的「职务信息」选择 04-22 节点及该笔地点变更，再选「更多操作 → 更正记录」，只更正地点，原生效日仍为 04-22。改日是另一动作，本案不办。兼岗任期身份、整体有效期间及原结束办理不变。记录结束前已含地点办理且尚无止期的发布、结束后更正前原版和更正后继版。实际生成的原号由 E 在 #146 回交，两端用同一对任期和版本。更正后由原工资入口按**同一试算号**重读主岗的原采用，不能用一次新试算或另一人的原行替代。E 用现行工资端做来源对照，C 在 #148 的候选上承接正式联合验证与计薪结论。
 
 | 查对时点 | 主岗 | 兼岗 |
 | --- | --- | --- |
 | 2027-04-20、04-21 | 两日均有效 | 04-20 无任职日事实，04-21 起有效 |
-| 2027-04-22、04-23 | 两日仍为原任期及原安排 | 原版从 04-22 已变更，后继版在 04-22 仍为之前的安排，04-23 起才使用更正值 |
+| 2027-04-22、04-23 | 两日仍为原任期及原安排 | 两版都从 04-22 适用地点变更，原版为乙，后继版为丙。改了地点的修订，不改当日 |
 | 2027-04-30、05-01 | 两日均为同一有效主岗，原首聘及已保存采用仍可查 | 更正前后均为 04-30 最后在职日，05-01 现行无任职日事实。结束前已公布的原来源仍是当时无止期的安排，不能把现行 05-01 回填进该原版 |
 
 <a id="m04-ac-021"></a>
-**M04-AC-021 正常入口与原号联验。** 在正常桌面从人员菜单取得两任期和首件。获权经办人从原兼岗保存更正，按原记录、原修订和后继修订核有效段、日期和原地点，其余已保存事实不变。用独立读者验证只见主岗、补授兼岗和历史后可读、收回兼岗后旧书签和原号均拒绝，主岗继续可读。相同样本交 C #148 与 F #147。C 用四月的主岗整期与兼岗 10 个自然日／8 个工作日核 8,000.00 元与 2,200.00 元月额的采用；自然日 10/30 得 733.33 元，工作日 8/22 得 800.00 元，差额及合计由 C 验。319 的 5,000／5,500 原工资回归与本案新原号分列，不当作本案已验。[225 算例](../../verification/225-payroll-product-acceptance.md#2-许澄双岗) · [319 消费者原件](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710)
+**M04-AC-021 正常入口与原号联验。** 在正常桌面从人员菜单取得两任期和首件。获权经办人从原兼岗保存更正，按原记录、原修订和后继修订核有效段、日期和地点，其余已保存事实不变。用独立读者验证只见主岗，补足兼岗及历史读权后可读；仅撤历史时现行兼岗仍可读，再撤兼岗读权后旧书签和原号均拒绝，主岗继续可读。用当前历史权仍已具备的控制身份确认原件未消失。相同样本交 C #148 与 F #147。C 用四月的主岗整期与兼岗 10 个自然日／8 个工作日核 8,000.00 元与 2,200.00 元月额的采用；自然日 10/30 得 733.33 元，工作日 8/22 得 800.00 元，差额及合计由 C 验。319 的 5,000／5,500 原工资回归与本案新原号分列，不当作本案已验。[225 算例](../../verification/225-payroll-product-acceptance.md#2-许澄双岗) · [319 消费者原件](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710)

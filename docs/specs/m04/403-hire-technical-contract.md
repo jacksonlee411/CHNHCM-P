@@ -173,4 +173,8 @@ E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日�
 
 [OpenAPI](../../../api/openapi.yaml) · [M04 职务读实现](../../../internal/contexts/staffing/infra/postgres/job_information.go) · [工资公开口](../../../internal/contexts/staffing/public/pay_assignment.go) · [公开口实装](../../../internal/contexts/staffing/infra/postgres/pay_assignment.go) · [319 服务来源](../../../internal/contexts/staffing/public/hr_service.go) · [M10 工资采用](../m10/221-award-delivery-adoption.md#two-calendar-trial)
 
-按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。先从正常菜单取得身份并保存，记录打开时 API 的精确版本和状态。对照时间轴、历史短条、键盘、返回、1440×900 及关键流程原生 200%，深链接只用于同一角色已从菜单取得的原件重读及撤权后反例。撤权不清理原件；用仍获权身份反证数据仍在。收集两任期、原入职／新增兼岗／结束／更正办理和原号、业务日、三次发布、两修订、最初主岗采用，以及准入拒绝的状态。主岗原工资行如仅沿用 C 的既有消费者证据，分开标示它的人员、构建与原号。只验证有权读取和实际采用，不把预计金额、现行产品评估或名录命中冒充本批试算。
+按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。从正常菜单取得两任期和原业务单。顺序记录地点原修订 R0 首次发布 S0、结束办理发布 S1、只更正地点产生的修订 R1 及发布 S2。原地点办理以原号和 R0 读回并标明其首次发布 S0，不能把 S0 当作更正前已有结束单的 S1。S1 来自原结束单／回执或当次任期详情，其所含地点修订仍为 R0。以同一兼岗在 05-01 复读三版，S0 有当日段且无止期，S1 和 S2 无当日段且止期为 05-01。再核 04-22 的 S1 地点乙、S2 地点丙和 R0/R1 正确对应。另一任期的发布或另一笔办理的修订不能串读。
+
+主岗先由现行 M10 工作台做四月真实试算，保存当次 `assignmentSource`、原试算及行号、核定采用、归组和日历修订。兼岗更正后从原查询及原试算号重读，核来源、明细、金额均不变，另按 M04 主岗原号读回首聘时采用。C 的 #148 对同一套日期和来源跑目标候选下的兼岗及差额，E 的实测仅核对既有工资消费者如何固定、查回主岗，不建立工资规则。
+
+对照时间轴、历史短条、键盘、返回、1440×900 及关键流程原生 200%，深链接只用于同一角色已从菜单取得的原件重读及撤权后反例。定向任期的正常授权可给 `employment.directory` 和 `employment.read`。现有 M04 历史闸另查既有 `history` 职责，隔离实例缺此历史授权入口时在夹具设置和单撤该项，随后从实际会话和 HTTP 验证；不宣称正常授权菜单支持新增这类历史职责。任期当前读权由正常 X03 菜单实授实撤，撤权不清原件，始终保留一名获权控制读者。F 的工资分组读、试算及撤权按 #147 另验。P53 的重任务同 #103 错峰，不写入 4519、4380 或 F 原址。
