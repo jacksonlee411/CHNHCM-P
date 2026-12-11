@@ -105,6 +105,7 @@ func restoreGrantPredecessor(f *fixture) {
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[]);
+ DROP FUNCTION IF EXISTS access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_raise_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_bonus_permission(uuid,text,uuid,text,text[],text[]);

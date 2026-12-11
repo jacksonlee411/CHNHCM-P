@@ -51,4 +51,4 @@ F 在 P53 固定 `wt-dev-f` 领取 [#160](https://github.com/jacksonlee411/CHNHC
 
 ## 3 实施及验收边界
 
-方案退出后由全球登记簿确认本域 `00127_payroll_input_access`，直接依赖 `00120`。F 的公共判定与 E 的 Worktime/M13 直接接口、C 的 M10 入账和工资输出、A 的角色正常菜单分开核实。P53 重作业先与 E 报 D，原 4386 不参与试写。实施后评审、业务首跑及复验另记，不把 D 联合方案或前批原件当成本批通过。
+方案退出后由全局登记簿确认本域 `00127_payroll_input_access`，直接依赖 `00120`。F 的公共判定与 E 的 Worktime/M13 直接接口、C 的 M10 入账和工资输出、A 的角色正常菜单分开核实。D 确认北京时间 2026-12-12 02:00–03:00 为 P53 首轮 F 验证窗，E 原计划为 09:00–11:00，原 4386 不参与试写。实际起止和运行证据另记。[D 排窗](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7629022117)

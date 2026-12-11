@@ -326,6 +326,11 @@ func (m *manager) directory() error {
 			targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
 		}
 	}
+	sourceAssignments, err := m.sourceAssignmentLabels()
+	if err != nil {
+		return err
+	}
+	targets = append(targets, sourceAssignments...)
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
 		targets = append(targets, access.Target{Kind: access.HRServiceScopeKind, ID: m.instance, Name: "按 HR 服务范围"})

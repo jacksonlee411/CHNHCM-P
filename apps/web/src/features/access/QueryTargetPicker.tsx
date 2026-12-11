@@ -23,6 +23,7 @@ export default function QueryTargetPicker({
   scope,
   fields,
   value,
+  selectedLabel,
   title,
   change,
 }: {
@@ -31,6 +32,7 @@ export default function QueryTargetPicker({
   scope?: string;
   fields?: string;
   value?: string;
+  selectedLabel?: string;
   title: string;
   change: (candidate?: Candidate) => void;
 }) {
@@ -80,6 +82,8 @@ export default function QueryTargetPicker({
           }
         >
           <option value="">请选择</option>
+          {value && selectedLabel && result && !result.rows.some((t) => t.id === value) &&
+            <option value={value}>{selectedLabel}</option>}
           {result?.rows.map((t) => (
             <option key={t.id} value={t.id}>
               {identity(t)}

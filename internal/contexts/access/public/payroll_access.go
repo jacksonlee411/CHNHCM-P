@@ -1,0 +1,277 @@
+package public
+
+import (
+	"context"
+	"slices"
+
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+const (
+	PayrollRuleRead       = "payroll.rule.read"
+	PayrollRuleMaintain   = "payroll.rule.maintain"
+	PayrollInputRead      = "payroll.input.read"
+	PayrollInputSubmit    = "payroll.input.submit"
+	PayrollInputCorrect   = "payroll.input.correct"
+	PayrollInputWithdraw  = "payroll.input.withdraw"
+	AttendanceRead        = "worktime.attendance.read"
+	AttendanceWithdraw    = "worktime.attendance.withdraw"
+	AbsenceRead           = "worktime.absence.read"
+	AbsenceWithdraw       = "worktime.absence.withdraw"
+	DeductionRead         = "benefits.deduction.read"
+	DeductionConfirm      = "benefits.deduction.confirm"
+	DeductionCorrect      = "benefits.deduction.correct"
+	DeductionWithdraw     = "benefits.deduction.withdraw"
+	PayrollSourceScope    = "payroll_source_assignment"
+	PersonalDeduction     = "personal-deduction"
+	PayrollRuleField      = "payrollRule"
+	PayrollInputTargetKey = "inputTarget"
+)
+
+// These facts come from the domain's business transaction, not from the request body.
+// Original spans identify the actual effects of the original being changed.
+type PayrollRuleSpan struct {
+	Group  PayrollAttribution
+	Period foundation.Period
+}
+
+type PayrollRuleFact struct {
+	InstanceID, EnterpriseID, RuleID, Revision string
+	Spans, Original                            []PayrollRuleSpan
+}
+
+type PayrollInputSpan struct {
+	Group                                                PayrollAttribution
+	AssignmentID, PeriodID, CalendarID, CalendarRevision string
+	Dates                                                foundation.Period
+}
+
+type PayrollInputTarget struct {
+	AssignmentID, PeriodID, CalendarID, CalendarRevision, ElementID string
+	Operation                                                       string
+	Dates                                                           foundation.Period
+	Spans                                                           []PayrollInputSpan
+}
+
+type PayrollInputFact struct {
+	InstanceID, EnterpriseID, InputID, Revision string
+	Target                                      PayrollInputTarget
+	Original                                    *PayrollInputTarget
+}
+
+// The source handler resolves the actual assignment for the requested period,
+// including the assignment source version. A target alone never discloses a record.
+type PayrollOriginTarget struct {
+	InstanceID, EnterpriseID, AssignmentID, AssignmentRevision string
+	PersonID, Month, Kind                                      string // attendance, absence, deduction
+}
+
+type PayrollOriginFact struct {
+	Target                           PayrollOriginTarget
+	RecordID, Revision, BusinessAt   string
+	EnrollmentID, EnrollmentRevision string
+	Purpose                          string
+}
+
+func PayrollRuleAccess(ctx context.Context, guard Guard, action string, fact PayrollRuleFact, changedFields []string) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "payroll-rule-access", Action: action, EnterpriseID: fact.EnterpriseID, PayrollRule: &fact, Fields: changedFields})
+}
+
+func PayrollInputAccess(ctx context.Context, guard Guard, action string, fact PayrollInputFact, changedFields []string) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "payroll-input-access", Action: action, EnterpriseID: fact.EnterpriseID, PayrollInput: &fact, Fields: changedFields})
+}
+
+// PayrollInputEntry is a navigation hint. Listing candidates or originals
+// always requires an actual PayrollInputAccess fact.
+func PayrollInputEntry(ctx context.Context, guard Guard, enterpriseID string) (bool, error) {
+	decision, err := guard.Decide(ctx, Intent{Kind: "payroll-input-entry", Action: PayrollInputRead, EnterpriseID: enterpriseID, PermissionOnly: true})
+	return decision.Allowed, err
+}
+
+// PayrollOriginEntry checks the actual target, including for a genuinely empty
+// current lookup. It must not be used to return an existing source record.
+func PayrollOriginEntry(ctx context.Context, guard Guard, action string, target PayrollOriginTarget) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "payroll-origin-entry", Action: action, EnterpriseID: target.EnterpriseID, PayrollOriginTarget: &target, PermissionOnly: true})
+}
+
+func PayrollOriginAccess(ctx context.Context, guard Guard, action string, fact PayrollOriginFact, changedFields []string) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "payroll-origin-access", Action: action, EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact, Fields: changedFields})
+}
+
+// PayrollAccessIntent closes the generic intent and batched-read fallbacks.
+func PayrollAccessIntent(in Intent) bool {
+	if in.PayrollRule != nil || in.PayrollInput != nil || in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || IsPayrollAccessAction(in.Action) {
+		return true
+	}
+	switch in.Kind {
+	case "payroll-rule-access", "payroll-input-access", "payroll-input-entry", "payroll-origin-access", "payroll-origin-entry":
+		return true
+	}
+	return false
+}
+
+func IsPayrollAccessAction(action string) bool {
+	switch action {
+	case PayrollRuleRead, PayrollRuleMaintain, PayrollInputRead, PayrollInputSubmit, PayrollInputCorrect, PayrollInputWithdraw:
+		return true
+	default:
+		return PayrollOriginKind(action) != ""
+	}
+}
+
+func PayrollOriginKind(action string) string {
+	switch action {
+	case AttendanceRead, AttendanceWithdraw:
+		return "attendance"
+	case AbsenceRead, AbsenceWithdraw:
+		return "absence"
+	case DeductionRead, DeductionConfirm, DeductionCorrect, DeductionWithdraw:
+		return "deduction"
+	}
+	return ""
+}
+
+func payrollIDs(ids ...string) bool {
+	for _, id := range ids {
+		if !foundation.ValidID(id) {
+			return false
+		}
+	}
+	return true
+}
+
+func attributionValid(at PayrollAttribution) bool {
+	return payrollIDs(at.Payer, at.Definition, at.Group)
+}
+
+func ruleSpansValid(spans []PayrollRuleSpan) bool {
+	seen := make(map[PayrollRuleSpan]bool, len(spans))
+	for _, span := range spans {
+		if seen[span] || !attributionValid(span.Group) || !span.Period.Valid() {
+			return false
+		}
+		seen[span] = true
+	}
+	return len(spans) > 0
+}
+
+// Valid verifies the shape, not the owner's calculation of affected groups.
+func (f PayrollRuleFact) Valid(instance, enterprise, action string) bool {
+	if f.InstanceID != instance || f.EnterpriseID != enterprise || !payrollIDs(instance, enterprise, f.RuleID) || !ruleSpansValid(f.Spans) {
+		return false
+	}
+	switch action {
+	case PayrollRuleRead:
+		return foundation.ValidID(f.Revision) && len(f.Original) == 0
+	case PayrollRuleMaintain:
+		if f.Revision == "" {
+			return len(f.Original) == 0
+		}
+		return foundation.ValidID(f.Revision) && ruleSpansValid(f.Original)
+	}
+	return false
+}
+
+func (t PayrollInputTarget) valid() bool {
+	if !payrollIDs(t.AssignmentID, t.PeriodID, t.CalendarID, t.CalendarRevision, t.ElementID) || !t.Dates.Valid() {
+		return false
+	}
+	switch t.Operation {
+	case "add", "override", "zero", "stop":
+	default:
+		return false
+	}
+	seen := make(map[PayrollInputSpan]bool, len(t.Spans))
+	target := false
+	for _, s := range t.Spans {
+		if seen[s] || !attributionValid(s.Group) || !payrollIDs(s.AssignmentID, s.PeriodID, s.CalendarID, s.CalendarRevision) ||
+			s.AssignmentID != t.AssignmentID || !s.Dates.Valid() || !s.Dates.Overlaps(t.Dates) {
+			return false
+		}
+		seen[s] = true
+		if s.PeriodID == t.PeriodID && s.CalendarID == t.CalendarID && s.CalendarRevision == t.CalendarRevision {
+			target = true
+		}
+	}
+	return target
+}
+
+func (t PayrollInputTarget) sameLocation(other PayrollInputTarget) bool {
+	return t.AssignmentID == other.AssignmentID && t.PeriodID == other.PeriodID && t.CalendarID == other.CalendarID &&
+		t.ElementID == other.ElementID && t.Dates == other.Dates
+}
+
+func (f PayrollInputFact) Valid(instance, enterprise, action string, fields []string) bool {
+	if f.InstanceID != instance || f.EnterpriseID != enterprise || !payrollIDs(instance, enterprise, f.InputID) || !f.Target.valid() {
+		return false
+	}
+	switch action {
+	case PayrollInputRead:
+		return foundation.ValidID(f.Revision) && f.Original == nil
+	case PayrollInputSubmit:
+		return f.Revision == "" && f.Original == nil && slices.Contains(fields, "inputOperation")
+	case PayrollInputCorrect, PayrollInputWithdraw:
+		if !foundation.ValidID(f.Revision) || f.Original == nil || !f.Original.valid() {
+			return false
+		}
+		moved, operationChanged := !f.Target.sameLocation(*f.Original), f.Target.Operation != f.Original.Operation
+		if action == PayrollInputWithdraw {
+			return !moved && !operationChanged
+		}
+		return (!moved || slices.Contains(fields, PayrollInputTargetKey)) && (!operationChanged || slices.Contains(fields, "inputOperation"))
+	}
+	return false
+}
+
+func (t PayrollOriginTarget) Valid(instance, enterprise, action string) bool {
+	return t.InstanceID == instance && t.EnterpriseID == enterprise &&
+		payrollIDs(instance, enterprise, t.AssignmentID, t.AssignmentRevision, t.PersonID) &&
+		foundation.ValidDate(t.Month+"-01") && t.Kind != "" && PayrollOriginKind(action) == t.Kind
+}
+
+func (f PayrollOriginFact) Valid(instance, enterprise, action string) bool {
+	if !f.Target.Valid(instance, enterprise, action) {
+		return false
+	}
+	if f.Target.Kind != "deduction" {
+		return foundation.ValidID(f.Revision) && f.RecordID == "" && f.BusinessAt == "" &&
+			f.EnrollmentID == "" && f.EnrollmentRevision == "" && f.Purpose == ""
+	}
+	if !payrollIDs(f.RecordID, f.EnrollmentID, f.EnrollmentRevision) || !foundation.ValidDate(f.BusinessAt) ||
+		f.BusinessAt[:7] != f.Target.Month || f.Purpose != PersonalDeduction {
+		return false
+	}
+	if action == DeductionConfirm {
+		return f.Revision == ""
+	}
+	return foundation.ValidID(f.Revision)
+}
+
+// SnapshotPayrollIntent keeps the scopes immutable during the guard's commit-time checks.
+func SnapshotPayrollIntent(in Intent) Intent {
+	in.Fields = slices.Clone(in.Fields)
+	if f := in.PayrollRule; f != nil {
+		v := *f
+		v.Spans, v.Original = slices.Clone(f.Spans), slices.Clone(f.Original)
+		in.PayrollRule = &v
+	}
+	if f := in.PayrollInput; f != nil {
+		v := *f
+		v.Target.Spans = slices.Clone(f.Target.Spans)
+		if f.Original != nil {
+			t := *f.Original
+			t.Spans = slices.Clone(t.Spans)
+			v.Original = &t
+		}
+		in.PayrollInput = &v
+	}
+	if f := in.PayrollOrigin; f != nil {
+		v := *f
+		in.PayrollOrigin = &v
+	}
+	if t := in.PayrollOriginTarget; t != nil {
+		v := *t
+		in.PayrollOriginTarget = &v
+	}
+	return in
+}
