@@ -45,9 +45,17 @@ function render(){
     view.querySelector('#query').value=query;show();form.onsubmit=e=>{e.preventDefault();query=view.querySelector('#query').value;show();};
   }
   const returning=openers.has(id)&&document.getElementById(openers.get(id));(returning||view.querySelector('h1[tabindex]'))?.focus();
-  const back=view.querySelector('[data-back]');if(back)back.onclick=()=>history.back();
-  view.querySelectorAll('a').forEach(a=>a.onclick=()=>{openers.set(id,a.id);});
+  const back=view.querySelector('[data-back]');
+  if(back&&history.state?.fromTrial)back.onclick=()=>history.back();
+  else if(back)back.replaceWith(Object.assign(document.createElement('a'),{href:id==='membership'?'#trial':'#assignment',textContent:id==='membership'?'返回工资试算':'返回职务信息'}));
+  view.querySelectorAll('a').forEach(a=>a.onclick=e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return;
+    openers.set(id,a.id);
+    if((id==='trial'||id==='assignment-trial')&&['#membership','#award'].includes(a.hash)){
+      e.preventDefault();history.pushState({fromTrial:id},'',a.href);render();
+    }
+  });
 }
-window.addEventListener('hashchange',render);render();
+window.addEventListener('popstate',render);window.addEventListener('hashchange',render);render();
 </script>
 </html>

@@ -5786,7 +5786,10 @@
             "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
           }
         ],
-        "limitations": "已存在的 225、319 业务记录不替代本次候选实测；C/E/F 新增原件及原址另验。"
+        "limitations": [
+        "已存在的 225、319 业务记录不替代本次候选实测。",
+        "C/E/F 新增原件及原址另验。"
+      ]
       },
       {
         "path": "docs/verification/039-hr-service-report.md",

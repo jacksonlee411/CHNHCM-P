@@ -4,11 +4,15 @@
 
 2026-12-11，Vivobook 固定树 `wt-dev-a` 从 `21cbc9a4` 快进至派工基线 `96be6916ba2858ae9cf41844fdb0fdb56169c27c`。B 的容量库停机留卷，A 于北京时间 10:28:40 接机领单。原 A 定时器实际于 10:34:09 触发，10:34:14 新会话实收并回原单。未改 B 和既有验收环境。[领单](https://github.com/jacksonlee411/CHNHCM-P/issues/149#issuecomment-7607662268) · [定时实收](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7607767915)
 
-原件对应 G02/CORE-004、CORE-029。按 [040](../specs/m10/040-pay-group-entry-rules.md#1-原件含义与采用) 区分 PeopleSoft 实读、当期 PeopleBooks Image 56、CubeBox `2deaf927` 的 P02 与结果返回原型、P 仓采纳及未采用。Vivobook 冷启动期间先出现 502 和超时；Windows 直连及隔离 Edge 后按正常页面登录，不用 HTTP 就绪证明任何业务字段。已保存的薪资组、任职及结果证据分别可由 [320](320-mainland-payroll-review.md#native) 和 [321](321-payroll-naming-review.md) 查回。账户、截图原件和运行地址不入仓。
+原件对应 G02/CORE-004、CORE-029。[040](../specs/m10/040-pay-group-entry-rules.md#1-原件含义与采用) 区分 PeopleSoft、当期 PeopleBooks Image 56、CubeBox `2deaf927` 的 P02 与结果返回原型以及 P 仓采用。Vivobook 冷启动首次 502、就绪超时；改由 Windows 隔离 Edge 158.0.4370.61 直连，按中文 PIA 登录。菜单浮层自动展开阻断后，从已查明组件地址进入正常搜索页读取既存件，未写数据。`GP_PYGRP` 读出 `K6CHNMONTH`、`K6CHNBI`、`K6CMONTHLY`；`JOB_DATA` `K6002/0` 的薪资页字段「薪资组」为 `K6CHNMONTH`；`GP_RSLT_CAL_RUN` `K6CM06M01` 的收入和扣减页也读出 `K6CHNMONTH`。本次不把读取组件入口写成整条菜单实测。完整正常菜单、结果金额和默认值证据仍按 [320](320-mainland-payroll-review.md#native)、[321](321-payroll-naming-review.md) 和 CubeBox P02 的原件查回。账户、截图原件和运行地址不入仓。
 
 ## 2 方案阶段
 
-待按 003 对 [040](../specs/m10/040-pay-group-entry-rules.md)、[041](../specs/m10/041-pay-group-entry-contract.md)及 [原型](../specs/m10/prototype/041-pay-group-entry.html)由独立评审者从第一轮开始。实质修改、检查版本、首次问题和复核逐轮登记。
+按 003 对 [040](../specs/m10/040-pay-group-entry-rules.md)、[041](../specs/m10/041-pay-group-entry-contract.md)及 [原型](../specs/m10/prototype/041-pay-group-entry.html)由 `a321_independent_review` 逐轮评审。评审代理未参与编写、实施、整改或测试夹具开发。
+
+| 轮次、受评版本 | 独立发现 | 整改及复核 |
+| --- | --- | --- |
+| 方案第 1 轮 `53b70d6c` | 重大 A02-1。定向的无期无组 `/payroll/access?assignmentId=` 会屏蔽可从工作台读取实际获权岗的 C28 角色。普通 A03-1。核定独立书签没有试算号，原型也可能返回外页。普通 A03-2。零基 URL 参数与一基业务原行未区分。普通 A01-1。「工资组成项」属业务术语，不是同名独立目录项。 | 改为复用菜单访问门槛、逐期由工作台核实际行；区分本路由归组书签、无来路的 M09 原件及同标签返回；第二明细及原有零基书签列入反例；不要求新建相近目录项。待独立复核。首个结构检查另发现稳定 ID 格式和验证登记数组不符合检查器，已随修版修复，不计独评发现。 |
 
 ## 3 实施阶段及联验
 
