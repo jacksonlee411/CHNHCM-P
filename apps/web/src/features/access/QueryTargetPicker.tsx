@@ -4,8 +4,9 @@ import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 
 type Candidate = Models['AccessQueryCandidate'];
-function identity(t: Candidate) {
+function identity(t: Candidate, sourceAssignment: boolean) {
   const person = t.name + ' · ' + t.number;
+  if (sourceAssignment) return person + ' · ' + (t.record === 0 ? '主岗' : '兼岗 ' + t.record) + ' · 任职标识 ' + t.id;
   if (!t.from) return person;
   return [
     person,
@@ -23,6 +24,7 @@ export default function QueryTargetPicker({
   scope,
   fields,
   value,
+  selectedLabel,
   title,
   change,
 }: {
@@ -31,6 +33,7 @@ export default function QueryTargetPicker({
   scope?: string;
   fields?: string;
   value?: string;
+  selectedLabel?: string;
   title: string;
   change: (candidate?: Candidate) => void;
 }) {
@@ -61,7 +64,7 @@ export default function QueryTargetPicker({
   return (
     <Stack gap={1}>
       <ObjectTextField
-        label="姓名或人员编号"
+        label={role === 'payroll-source-assignment-scope' ? '姓名、人员编号或任职标识' : '姓名或人员编号'}
         value={q}
         onChange={(e) => {
           change();
@@ -80,9 +83,11 @@ export default function QueryTargetPicker({
           }
         >
           <option value="">请选择</option>
+          {value && selectedLabel && result && !result.rows.some((t) => t.id === value) &&
+            <option value={value}>{selectedLabel}</option>}
           {result?.rows.map((t) => (
             <option key={t.id} value={t.id}>
-              {identity(t)}
+              {identity(t, role === 'payroll-source-assignment-scope')}
             </option>
           ))}
         </select>

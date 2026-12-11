@@ -373,6 +373,10 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 
 `wt-dev-c` 在登记簿领取 `00126 payroll_element_eligibility`，依赖 00125。迁移为原归组份额保存实际资格，在 M10 的试算原件中按有效段、归组和组成项保存资格与当次分配。已有份额按原薪资组默认计算，已有试算仍按其原号读取。[业务规则](../../docs/specs/m10/228-payroll-element-eligibility.md) · [迁移](00126_payroll_element_eligibility.sql)
 
+### 计薪输入及来源任职授权（00127）
+
+`wt-dev-f` 在登记簿领取 `00127 payroll_input_access`，依赖 00120。新增独立的来源任职范围及计薪规则、一次输入、假勤量和福利个人扣费的闭合绑定规则。旧授权委托原校验，不改存量角色、范围、版本和回执。[技术合同](../../docs/specs/x03/520-payroll-input-access-contract.md) · [迁移](00127_payroll_input_access.sql)
+
 ## 假勤及福利来源修订（00128，在途）
 
 `wt-dev-e` 为 #159 领取 00128，依赖 00089、00127。原假勤确认沿用现有修订号、数量及回执，状态为已确认。新增确认按其修订保存实际任期覆盖，撤回后继保留自己的原号和前版。福利分别保存按日参与修订、固定发薪任职的月度费用、个人和单位份额及对应请求回执。源库升级、旧原件和新写入的证据按实际候选回 #159。[技术规格](../../docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md) · [迁移](00128_worktime_benefit_source_revisions.sql)

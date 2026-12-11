@@ -41,7 +41,11 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 	rows, e := tx.Query(ctx, `SELECT t.id,t.person_id,e.employer_id,h.version,t.record_number,lower(t.period)::text,
  coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,'')`+queryTermSource+
 		`WHERE t.instance_id=$1 AND ($3::uuid IS NULL OR t.id=$3) AND (CASE $4::text WHEN 'enterprise' THEN true WHEN 'person' THEN t.person_id=$5::uuid
- WHEN 'employer' THEN e.employer_id=$5::uuid WHEN 'department' THEN s.department_id=$5::uuid ELSE false END) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`,
+ WHEN 'employer' THEN e.employer_id=$5::uuid WHEN 'department' THEN s.department_id=$5::uuid
+ WHEN 'payroll_source_assignment' THEN NOT EXISTS(SELECT FROM staffing.assignment_member m
+   JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
+   WHERE (m.instance_id,m.assignment_id,m.version)=(t.instance_id,t.id,h.version) AND a.kind='CancelHire')
+ ELSE false END) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`,
 		s.Instance, day, nullableQueryID(id), kind, scope)
 	if e != nil {
 		return nil, e

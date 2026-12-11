@@ -29,7 +29,9 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 		return out, e
 	}
 	m.checking = true
-	if role == "person-scope" && subject == "" {
+	if role == "payroll-source-assignment-scope" && subject == "" {
+		out.Rows, out.Total, e = m.sourceAssignmentCandidates(search, page)
+	} else if role == "person-scope" && subject == "" {
 		if !m.permits("policy", "", nil) && !m.permits("role", "", nil) {
 			return out, managementDenied()
 		}
@@ -106,6 +108,13 @@ func (m *manager) candidates(purpose string, scope access.Definition, search, id
 	terms, e := m.store.GrantTerms(m.ctx, scope.TargetKind, scope.TargetID, id, today, protect)
 	if e != nil || len(terms) == 0 {
 		return []access.QueryCandidate{}, 0, e
+	}
+	return m.queryTermCandidates(terms, search, page, protect)
+}
+
+func (m *manager) queryTermCandidates(terms []access.TermIdentity, search string, page int, protect bool) ([]access.QueryCandidate, int, error) {
+	if len(terms) == 0 {
+		return []access.QueryCandidate{}, 0, nil
 	}
 	ids := make([]string, 0, len(terms))
 	byPerson := map[string][]access.TermIdentity{}
