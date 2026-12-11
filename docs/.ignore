@@ -85,5 +85,7 @@
 !/specs/m10/041-pay-group-entry-contract.md
 !/specs/m10/221-award-delivery-adoption.md
 !/specs/m10/228-payroll-element-eligibility.md
+!/specs/m10/322-payroll-input-batch2-business-scenarios.md
+!/specs/m10/323-payroll-input-batch2-integration-contract.md
 !/specs/x03/519-payroll-group-access-contract.md
 !/specs/x06/039-hr-service-attribution-report.md
