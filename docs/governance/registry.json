@@ -5831,7 +5831,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "modules": [
         "M07",
         "M08",
@@ -5840,7 +5840,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 a161_review，未参与编写与整改",
+        "scope": "321 第 2 批 A 方案，按角色走查输入、规则词形、差异、现权及原行返回。",
+        "result": "accepted",
+        "evidence": "docs/verification/042-043-input-workbench-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5855,7 +5861,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "modules": [
         "M07",
         "M08",
@@ -5864,7 +5870,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 a161_review，未参与编写与整改",
+        "scope": "321 第 2 批 A 方案，按角色走查输入、规则词形、差异、现权及原行返回。",
+        "result": "accepted",
+        "evidence": "docs/verification/042-043-input-workbench-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5885,6 +5897,35 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/042-043-input-workbench-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "181d03e88b0f37b64a4d82a398488256052ea69a",
+        "working_tree": "clean",
+        "change_description": "三轮固定候选的方案独评及 X1 中文 9.1 编辑页实读。",
+        "environment": "X1 Carbon 固定 A 树、Windows Edge 和 HR91DMO、本机固定 CubeBox 离线原件。",
+        "scope": "手工输入、撤行、工资差异、检索与原行返回方案。",
+        "purpose": "review",
+        "conclusion": "两项重大、三项普通整改经独立复核，最后连续两轮无重大。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "复核中文编辑页及四项规则定义；三轮方案评审及逐项关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-review.md"
+          }
+        ],
+        "limitations": [
+          "尚待 C/E/F 产品候选，实施后独评及产品双档另交。"
+        ]
+      },
       {
         "path": "docs/verification/040-041-pay-group-entry-batch1.md",
         "related_documents": [

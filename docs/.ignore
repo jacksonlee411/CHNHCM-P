@@ -83,6 +83,8 @@
 !/specs/m09/222-compensation-cycle-allocation.md
 !/specs/m10/040-pay-group-entry-rules.md
 !/specs/m10/041-pay-group-entry-contract.md
+!/specs/m10/042-single-input-and-correction-rules.md
+!/specs/m10/043-single-input-workbench-contract.md
 !/specs/m10/221-award-delivery-adoption.md
 !/specs/m10/228-payroll-element-eligibility.md
 !/specs/x03/519-payroll-group-access-contract.md
