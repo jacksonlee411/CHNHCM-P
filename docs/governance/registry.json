@@ -5528,6 +5528,29 @@
       }
     },
     {
+      "id": "CHNHCM-519",
+      "title": "薪资组读取、试算与撤权技术合同",
+      "path": "docs/specs/x03/519-payroll-group-access-contract.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "X03 授权公共合同维护者",
+      "owner": null,
+      "status": "draft",
+      "type": "technical_design",
+      "modules": [
+        "X03",
+        "M10",
+        "M09",
+        "M04"
+      ],
+      "scope": "321 第 1 批 F 的具名薪资组查阅、试算、授撤和原件读取，区分公共授权、计薪归属及逐人项目资格。沿用 032、028 和 221，不引入并行授权。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-318",
       "title": "职级、职级阶梯及编制额度逐列整改",
       "path": "docs/archive/plans/318-staffing-column-remediation.md",

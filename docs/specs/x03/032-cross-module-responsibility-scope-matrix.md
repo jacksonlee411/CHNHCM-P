@@ -88,3 +88,36 @@ HR 负责人用本目录确定员工、经理和专业经办人能看什么、�
 Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围，并建议优先按 HR 责任范围管理人群，减少角色和范围定义的数量。支持任职级安全的业务可按任职匹配实际责任，工资核算定义另有可复用的安全范围。本项目采用这种分工，同时沿用 028 的完整授予及 213 的直接生效规则。[Fusion 数据角色](https://docs.oracle.com/en/cloud/saas/human-resources/faqbs/data-roles.html) · [责任范围最佳实践](https://docs.oracle.com/en/cloud/saas/human-resources/faqbs/best-practices-for-data-roles-and-security-profiles.html) · [任职范围](https://docs.oracle.com/en/cloud/saas/human-resources/fawhr/assignments.html) · [工资核算范围](https://docs.oracle.com/en/cloud/saas/human-resources/faigp/create-payroll-security-profiles.html)
 
 本机 PeopleSoft HR91 的「HR Administrator → 许可权列表」和「核心行级别安全性 → 安全性访问类型」分别展示工作职责与数据范围。客户配置范围时先定业务对象，再列可用条件和取值。分配职责后可以查回所用的角色及范围。薪酬计划准用见 035，逐份授予与工资保存分别见 028、031。菜单、原记录与原型调整见 [033 本机实页复评](../../archive/plans/033-access-management-prototype-design.md#ps-local-review)。
+
+<a id="x03-payroll-group-batch1"></a>
+
+## 6 薪资组读取、试算与撤权 · 321 第 1 批 F
+
+本节是 F 的范围条款，细化本目录的工资核算职责及 AC-011、AC-012，不替换 [028 完整授予和历史](028-local-account-and-authorization.md#x03-br-004)、[028 工资职责发放](028-local-account-and-authorization.md#8-发放工资核算职责)或 [221 试算与原件](../m10/221-award-delivery-adoption.md#two-calendar-trial)。本批从公共主线 `96be6916` 开始。核算员、查询者是合成验证角色。任职更正、工资日历结果和逐人项目资格分别由 E 与 C 交原件，A 持有术语、入口和返回。此处的「组 A」「组 B」是两个薪资组，不是协作分支。[派工 #147](https://github.com/jacksonlee411/CHNHCM-P/issues/147) · [519 实施技术规格](519-payroll-group-access-contract.md)
+
+### 6.1 来源与项目采用
+
+核对日期为 2026-12-11。Oracle HCM 当前公开目录为 **9.2 Update Image 56**（Global Payroll，2026 年 11 月）。本地 HR91DMO、PeopleTools 8.52.11 沿用已登记的现场原件，F 本次复读其可定位样本和 CubeBox 固定版采集，未重新登录 9.1 办理工资或模拟撤权。9.1 查到的配置、已保存任职和历史工资分列，不把配置展示当成一次运行或权限实测。公开手册描述的是原厂能力及可选配置，不替代 P 仓实际授权。[Oracle 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [本地 9.1 实物索引](../../verification/320-mainland-payroll-review.md#native) · [CubeBox 008、108 固定来源](../../verification/320-mainland-payroll-review.md#cubebox)
+
+| 原能力与实物 | 源系统办理与可证结果 | P 仓采用及业务理由 |
+| --- | --- | --- |
+| G02 CORE-004／029，`GP_PYE_DATA`、`JOB_DATA`「薪资」与 `GP_PYGRP`「薪资组名称」「默认」。008 的 `core-payeedata`、`core-paygroup`，108 的 P01 | 9.1 `K6002/0` 2008-01-01 行选 Global Payroll、`K6CHNMONTH` 和支付实体 `K6CHNBI`。组配置有同组默认资格、排班和折算等设置。9.2 的 Pay Group Name、Defaults 明确同组共用支付实体及频率，任职可逐人覆盖资格默认值 | 沿用稳定词条 PayrollGroup「薪资组」。M04 提供具体任职及起止，M02 提供薪资责任主体资格，M10 维护定义、归组、实际日历及当次采用。按任职核每组，不能因是同一人或同一支付主体就跨组。HR 服务归属不自动成为计薪范围。[9.2 分组及默认](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/defining-pay-groups.html) |
+| `GP_RSLT_CAL_RUN`「收入和扣减」，以及 9.2 `GP_WC_USR_PYGRP`、`GP_RSLT_ADM_SETUP` | 9.1 已保存的 `K6002/0`、`K6CM06M01` 的第二本日历 `K6CM06M01JANPAY` 可追工资项目和结果，但不能证明该角色可运行或撤权。9.2 的 Work Area User Access 可向管理员配置组，Administrator Results 可按角色配置页面和要素。两页不是一套提交时撤权协议 | 取“职责与数据范围分别控制”，不移植 PeopleSoft 页面权限、组默认或结果列表配置。P 仓用 Go 当前权限裁剪原号、金额、列表及可反推合计，试算和封存、发单分开。[工作区按组分配](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/define-paygroups-page.html) · [管理员结果](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/defining-administrator-payroll-results.html) |
+| 关联 CORE-028／035，9.1 `GP_ELIG_GROUP`、`GP_ELEMENT_GROUP` 与 `GP_ED_PYE`。108 P03 的 `K6CMONTHLY`、P04 的 `CN EG EARNINGS`，008 的 `ops-element-assignment` | 本地可见资格组包含元素组，元素组区分按受款人指定与由资格组解析，另有具名任职的元素分配和起止。未用该本地样本核算本批主兼岗或逐人津贴反例 | 本仓的工资访问权回答“经办人可读或可做哪次动作”。同组员工是否可计某项目是 C 的业务资格，由 M09/M10 核个人分配和实际资格、在原工资采用中留凭据。F 不为该规则新建安全角色或把获权当作计入。当前主线组级 `REGULAR`／`BASE_ONLY` 不能表达同组仅某一任职的逐项排除。[9.2 任职覆盖](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/understanding-payroll-system-pay-group-assignments-payee.html) · [C #148](https://github.com/jacksonlee411/CHNHCM-P/issues/148) |
+
+### 6.2 业务规则与验收预期
+
+<a id="x03-br-009"></a>**X03-BR-009 读到本组的原工资。** 有相应任职、原核定历史和本组工资金额读权的查询者，从「工资 → 工资工作台」查获权任职、该工资期及原试算行。当前期工作台按实际计薪归属，原试算按原采用的具名组，二者都用查阅当时的权限。原工资号、来源、期间及金额不得从隐藏行、试算回执、重放、计数或其他组的详情带出。保留能读的单组金额，只有所有计入的任职、金额及当期可比原稿均可读时才展示跨岗合计，禁止拿局部和冒充全额。计划、薪标、职级、原核定及人员识别仍按各自来源权，工资组读权不自动放开这些对象的独立入口。
+
+<a id="x03-br-010"></a>**X03-BR-010 仅对齐权的当期范围试算。** 指定任职和工资期后，M10 对期间内业务实际覆盖的每个有效段、分摊组和纳入该次试算的额外计薪归属逐项核读金额及试算动作。不同组可分别授予。单份授予缺的动作、金额或归属不能拿另一组的权补足。任职、主体用途、日历、核定、采用和项目资格另核，满足授权不是试算必然成功。成功保存试算号和当次采用，不形成正式应付、封存、发单或支付。本批不改其独立动作和保存边界。
+
+<a id="x03-br-011"></a>**X03-BR-011 按份撤回与旧入口。** 由有权安全管理员从原授权收回，经办人不需重新登录，业务服务在当前请求按现权判定。已开主岗且仅撤主岗试算权，旧页面提交须由服务端拒绝，试算、对应结果及业务副作用零新增，仍可按主岗读权查原行。原件已成功的历史事实保留，能否重送写动作或读取原结果分别核权。再撤 B 的读取权，回到菜单、查询列表、直接重开旧书签并按原号读 B，均不得出现兼岗原号、金额、跨岗合计或失权字段。保留 A 的查询、金额和返回落点。不承诺撤回人已经看过、已离线保存的资料。
+
+| 对同一合成人员、两份并行任职的权限 | 现行期应可读 | 现行期可试算及反例 |
+| --- | --- | --- |
+| 只读者，A 的金额读权，无试算 | A 原行 8,000.00 元。B 原号、800.00 元及 8,800.00 元合计不可见 | A 合法格式的提交也须拒绝，零试算 |
+| 核算员，A 的读及试算，无 B 授予 | 同一 A 原行。列表和 A 详情均不披露 B 或合计 | A 可新试算。对确实存在且具备业务前置的 B 提交被拒，零 B 试算 |
+| 独立补授 B 的读，再补授 B 的试算 | 两岗当期可比原行已存在时分别可读 8,000.00／800.00 元，可读 8,800.00 元 | 仅有 B 读权时不得试算 B。齐权后可试算 B。B 兼岗以 2,200 × 8／22 得 800.00 元。独立原试算不新增正式应付 |
+| A 与 B 均已打开，先撤 A 试算，保留读；再只撤 B 读取，保留其余职责 | 撤 A 试算后 A 原件仍可读。撤 B 读后，A 原件仍可读，B 原件、状态、金额和合计不显示 | 用撤权前已打开的 A 页面提交，服务端拒绝且写入为零。B 即使仍有运行职责也不能用它恢复读权或试算 |
+
+用 225 的四月双日历结果与 319 的原行及历史撤权复核，新的授撤和写入只进任务隔离库。组范围、依赖以受测原号和实际授撤时刻为准，表中金额是独立预期。样本二「同组甲可计、乙不可计」从 C 的项目资格原件验，不作为 X03 角色断言。[225 双日历](../../verification/225-payroll-product-acceptance.md) · [036 具名组与撤权](../../verification/036-payroll-group-authorization.md) · [319 工资原行](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710) · [319 X03](https://github.com/jacksonlee411/CHNHCM-P/issues/128)

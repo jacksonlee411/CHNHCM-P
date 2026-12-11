@@ -1,0 +1,43 @@
+# CHNHCM-519 薪资组读取、试算与撤权技术合同
+
+登记信息见[文档登记表](../../governance/registry.json)。适用范围是 321 第 1 批 F。业务规则、原厂证据层级及独立期望以 [032 第 6 节](032-cross-module-responsibility-scope-matrix.md#x03-payroll-group-batch1)为准。既有授权发放及存储仍按 028、035、037，计薪准备、正式封存和发单仍按 221、223。本批复用现有 Go 授权，不引入接口、动作码、策略类别、存储列、迁移或历史授权快照。在基线中找到行为偏差，才由事实及入口的所有域按本规格整改。候选尚未采纳前只用于方案评审。[321](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs) · [#147](https://github.com/jacksonlee411/CHNHCM-P/issues/147)
+
+<a id="x03-payroll-group-intents"></a>
+
+## 1 公共 Go 读法
+
+本节落实 X03-BR-009、X03-BR-010。
+
+| 使用位置 | 事实提供方及输入 | 授权输出与消费者职责 |
+| --- | --- | --- |
+| 安全管理角色和具名授予 | X03 复用 028 的「按计薪归属」。`PayrollScope` 保存同一责任主体、工资定义和一组具名组的稳定 ID，连同授出时的描述、编码及修订。起授日候选由 M10 和 M02 提供，经 X03 核委派上限、角色、期限和用途 | `payroll.read`、`payroll.run` 分开。读角色包含「工资金额」(`amount`)。角色期、授予期及重叠代理沿现行规则。企业和指定任职授予保留，组日历和组维护不暗含金额读权 |
+| 工作台导航与行 | M10 分别请求 `payroll-entry` 和具名目标。可用 `payroll-attribution-entry` 预筛组授权，这两种入口决策只供准入，不等于任何原行有权 | 在业务查询事务中，M10 按任职、工资期间及有效归组构建目标。调用 `Guard.Decide(ctx, Intent{Kind: "payroll-target", EnterpriseID, Action, PayrollAssignment, Attribution})`，其中 `Attribution` 传 `PayrollAttribution{Payer, Definition, Group}`。这是三个稳定 ID，不传显示名替代身份，不从 HTTP、客户端授予缓存或当前人名推定 |
+| 按当期试算或读原件 | M04 提供具体任职，M02 持有责任主体的用途，M10 负责由业务事实解析归属。当期用有效覆盖的每组，原件用已持久化的原区段和原工资行上的确切采用。原数据证据不足，具名组职责不猜组、不回退今日归属 | `payroll.read` 判定允许且本次字段含 `amount`，才继续现有任职、个人原核定历史与各来源读法。`payroll.run` 另求判定。期内分摊跨组要核齐全部参与组，合法企业及定向任职授权沿用原合同。已保存历史不因后来调组改换归属 |
+| 来源及期间 | M09 的计划／薪标、M03 的职级等由来源域解析 `PaySourceFact`，带 `BusinessAt`、`SourceVersion`、`RecordID`、`Revision`。M09 保留个人核定；M10 持有下发采用和原工资行 | 来源域按当前 `PaySourceRead` 及原核定读口裁剪。工资结果获准并不授予独立读来源的所有字段，旧链接也不扩大获权。归属和资格的取数日期不拿来复活经办人的旧授权 |
+
+角色和权限用 [X03 公共类型](../../../internal/contexts/access/public/payroll_scope.go)、[`Guard.Decide` 接口](../../../internal/contexts/access/public/contracts.go)及[原来源判定](../../../internal/contexts/access/public/pay_source.go)。具名组匹配在 [X03 判权](../../../internal/contexts/access/infra/postgres/access.go)，业务事实、每组求交和原件回读在 [M10 归属](../../../internal/contexts/payroll/infra/postgres/attribution.go)、[试算](../../../internal/contexts/payroll/infra/postgres/trial.go)、[工作台](../../../internal/contexts/payroll/infra/postgres/desk.go)。不从 X03 反向依赖 M04 或 M10 的 infra，组合根保持原接线。业务日为 ISO 日期，计薪分母取当次日历，审计时刻保存原时刻，回执以北京时间显示。
+
+<a id="x03-payroll-group-revocation"></a>
+
+## 2 入口裁剪与提交
+
+本节落实 X03-BR-009、X03-BR-011。
+
+- 使用同一真实会话从 `GET /api/v1/payroll/access`、`GET /api/v1/payroll/workbench` 及其 `period`、`assignment` 查询开始。服务端先按现权确定行和可读字段，再计算有效合计、筛选、计数和分页。单岗详情与同一期列表不能在合计上给出矛盾侧证。可试算成员列表与读合计分别按动作覆盖决定。全无相应入口金额读权时走通用拒绝，有入口但具名记录不在当前范围时按现有隐藏策略返回 404，不返回目标对象提示、金额、原号或状态。
+- 原号使用 `GET /api/v1/payroll/trials/{id}`（含 `actions=true`、重放）、会话本人的 `trial-receipts/{submissionId}`，以及需要时的 `trial-batches/{submissionId}`。原工资行是授权通过的原试算 `lines` 内的原行，按试算 ID 和本次原行位次标识，不提供绕过原件授权的独立捷径。旧详情与工资行书签沿既有 `/payroll/workbench?period=…&assignment=…&trial=…` 重读。A 依服务端结果保留可见的期间、查询、分页及返回焦点，失权时不得继续显示旧原行、金额或旧可办动作。
+- 单岗是 `POST /api/v1/payroll/assignments/{assignmentId}/trials`，多岗是 `POST /api/v1/payroll/trial-batches`。同一写事务绑定 X03 守卫及业务原件。授权先于采用及试算写入，按业务需要持锁，提交前复核守卫的权限有效期。授撤、角色发布与业务请求沿当前角色日程／主体共享守卫及授权策略锁序，不更换锁或计时。撤试算成功再送合法请求（有读权、CSRF、正确期间和新幂等号）返回 403。即使旧页按钮仍可点也不落库。撤读后的请求不给出相关原件，同号命中也不能复活旧的读或办理权。
+- 检查授权拒绝前后不变的不是页面提示，而是业务持久事实。比较该任职和该请求的试算头、原件/工资行、批回执及输入收取/采用账本，并复查 B 和无关可读 A 原件。另计封存、工资单及财务或支付命令的存量。正常获权试算只允许试算事实和必要业务采用增量，不能形成正式应付。授权修改自己的原授予修订、命令回执和安全事件按 028 保存，不等同于一次试算。
+
+原接口及响应参照 [OpenAPI](../../../api/openapi.yaml) 和 [业务路由](../../../internal/bootstrap/payroll.go)。浏览器沿原工作台、原查询和动作。按 [012 视口和键盘](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)、[历史与撤权](../m02/012-m02-functional-and-interaction-design.md#m02-ui-history)及 [121](../m02/121-dated-object-admission-matrix.md)核查，F 不重画对象页，专业术语和跨页返回由 A 按 #149 核。既有[工作台原型](../m09/224-compensation-payroll-prototypes.md)继续用作流程参考，原型不能验服务端撤权。
+
+<a id="x03-payroll-group-checks"></a>
+
+## 3 验证矩阵与消费者接续
+
+| 规则 | 同一候选中的检查 | 证据及接续 |
+| --- | --- | --- |
+| X03-BR-009 | 两组各自已成原件。有 A 金额权的只读者走菜单、按期筛选、打开 A 原件，B 的直接原号和旧书签拒绝。再撤 B 读、保留 A 读，复查带期和不带期的入口、原号、重放和本人的原请求回执。无权对象不进入响应、列表计数或合计 | 既有 [225 双岗](../../verification/225-payroll-product-acceptance.md)、[319 历史来源](../../verification/319-pay-domain-delivery.md)和 [036 分组](../../verification/036-payroll-group-authorization.md)是旧基线。新增证据记录实际账号、任职、责任主体、定义、组、期、试算号、行号及请求号，供 A #149 和 C #148 重放 |
+| X03-BR-010 | A 只读、A 读办、两组可读但 B 不能试算、两组齐权。A 读办不可借 B 范围执行。用真实已结条件回算 8,000.00、800.00 和 8,800.00 元。另核成功试算前后正式应付不增 | [实库归属及并发用例](../../../internal/bootstrap/payroll_attribution_integration_test.go)与 [共用双岗浏览器样本](../../../tests/e2e/payroll225.spec.ts)。以实际相关数据计数和原行核金额，不按成功提示认定 |
+| X03-BR-011 | 正常浏览器开 A 的可办详情，安全管理员独立会话撤 A 试算，再从旧页面提交。记录撤回请求/回执/落库时刻与实际 HTTP 响应，零试算、零原行、零业务采用/回执。再撤 B 读后从正常菜单、B 的旧书签及原行查回，A 的可读原件保持 | 在 F 隔离库复用正常授权命令，服务端实测不模拟响应。桌面 1440×900 和关键流程原生 200%。整批跨分支联验由 C 持有，不把 F 样本当 C/E 的新任期、更正或逐人资格验收 |
+
+给 C 的公共调用边界仍是 X03 按当前权限裁决，而 M09/M10 负责逐人分配、工资项目资格和准确采用。给 A 的读取边界是现权工作台及试算原件响应，不复用旧金额或根据可见金额猜合计。C 的固定 4380 原址与 E 的 4519 由原保管方查回，不在 F 的合成业务验证中写入。F 的固定原址只在实际影响到其交付构建时按保管规则更新及复验。
