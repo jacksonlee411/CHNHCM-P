@@ -2,7 +2,9 @@
 
 登记信息见[登记表](../../governance/registry.json)。本规格覆盖 321 第 2 批 A 的维护、检索和回查。派工基线为 `a710b2c6`，跨域验收采用 D 核准的 322／323 候选 `f0ff0405`。[A 原单](https://github.com/jacksonlee411/CHNHCM-P/issues/161) · [联合样本及评审](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7627694255) · [043 页面技术规格](043-single-input-workbench-contract.md)
 
-## 1 办理入口与用词
+<a id="m10-br-042"></a>
+
+## 1 M10-BR-042 办理入口与用词
 
 核算员按任职和工资日历维护的一次指令，页面称「一次计薪输入」，上位词「计薪输入」保留 PayrollInput 的身份和旧称「工资输入」。「实际输入」「一次性（实际输入）」作为一次办理入口的来源用词供检索。已确认出勤、无薪缺勤和福利个人费用按来源分类。输入维护人从正常菜单进入，选择其获权的任职、日历、项目和实例；工资金额查询和试算分别按现权进入。核定待遇及持续津贴仍用原办理入口。[术语治理](../../governance/015-terminology-naming.md) · [321 用词原案](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)
 
@@ -15,7 +17,20 @@
 
 目录以稳定对象键去重。别名只在对应概念下匹配；「生成条件」也可指控制中的判断，「分段」也可指另一配置，检索须保留这些合法结果。已有薪资组及成员日历的检索和返回沿用 [040](040-pay-group-entry-rules.md)。
 
-固定 CubeBox 原仓 `2deaf927` 的 008 原件中，`core-rounding`、`core-proration`、`core-generation` 分别有已保存规则的 component-detail。P12 可对照 320 保留的处理列表原件。008 中个人入口的两次观察分别为 search-page 和 search-no-sample；`GP_PI_GRP_ERNDED` 在能力目录中为本机组件线索。9.2.056 手册区分按一人录入与同一日历下多人录入，实例层选择动作，明细页列组成项和起止日。中文编辑页的本轮取证另在 #161 登记。[CubeBox 对照登记](../../verification/320-mainland-payroll-review.md) · [Oracle 两个输入入口](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/entering-positive-input.html)
+固定 CubeBox 原仓 `2deaf927` 的 008 原件中，`core-rounding`、`core-proration`、`core-generation` 分别有已保存规则的 component-detail。P12 可对照 320 保留的处理列表原件。008 中个人入口的两次观察分别为 search-page 和 search-no-sample；`GP_PI_GRP_ERNDED` 在能力目录中为本机组件线索。9.2.056 手册区分按一人录入与同一日历下多人录入，实例层选择动作，明细页列组成项和起止日。本轮重开中文 HR91DMO，证据如下。[CubeBox 对照登记](../../verification/320-mainland-payroll-review.md) · [Oracle 两个输入入口](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/entering-positive-input.html)
+
+### 1.1 X1 实机词形与项目取用
+
+2026-12-12 在 X1 以中文 Edge 进入 HR91DMO。组件面包屑为「全球薪资和缺勤管理 → 缺勤和薪资处理 → 准备薪资 → 实际输入 (按日历)」。按 `K6CHNMONTH` 和已最终确定的 `K6CM06M01JANPAY` 打开 `GP_PI_GRP_ERNDED`。元素页显示员工 ID、员工记录、收入／扣减、元素和实例；「元素覆盖」页同一行有操作类型、单位、比率、金额、货币和详细信息；来源页有更新人、更新时刻、批处理代码。只查看现有日历和下拉选项。原件是字段与可选动作的证据；工资效果由本项目按第 2 节独立验。个人组件 `GP_PI_MNL_ERNDED` 打开时页名为「一次性 (实际输入)」，现有值搜索键为员工 ID、员工记录、薪资组、日历 ID、姓名。
+
+| 9.1「操作类型」原值/原文 | PeopleBooks | 项目办理用词与取舍 |
+| --- | --- | --- |
+| A／添加 | Add | **附加**。保留常规实例，另增一笔计算，避免与新建输入单的「添加」混淆。 |
+| O／覆盖 | Override | **覆盖**。操作定位可被替代的常规目标；可有独立的附加实例。 |
+| Z／归零 | Resolve to Zero | **本实例按零计算**。确切实例有零行，其他实例继续处理。 |
+| N／不处理 | Do Not Process | **停止处理**。显示适用任职、日历、项目及有效段；撤误录用单独的撤行动作。 |
+
+本轮按日历三个页签的仓外原件为 `group-jan-base.json`、`group-jan-overrides.json`、`group-jan-sources.json`，SHA-256 前缀依次为 `56cb5fab63d9`、`cf4129ffa1ba`、`64a2925e3cef`。个人与按日历入口均保留面向各自办理粒度的检索词；产品单据名采用「一次计薪输入」以与其他来源的计薪输入区分。[本轮证据工单](https://github.com/jacksonlee411/CHNHCM-P/issues/161)
 
 ## 2 送交、更正、撤行与计算动作
 
@@ -28,9 +43,13 @@
 | 本实例按零计算 Resolve to Zero | 同岗同历同项的另一笔覆盖 300，此实例为 0.00 行，另一行仍为 300.00。 |
 | 停止处理 Do Not Process | 上例只将零实例更正为停止，无结束日时，同任职、日历、项目及匹配范围的两笔均无工资行。另验限定段、片及其他任职和日历。有权撤去停止后恢复仍有效的 300 元覆盖；日历明确排除仍无行。 |
 
+用同一在岗任职、项目在处理列表内、日历允许的样本单独改变条件。常规生成未满足时显示对应原因且零行；其余前置齐全时合法覆盖 300 为一行。再使实际资格组排除，仅切主体资格覆盖开关，关闭为资格排除、零行，开启为 300、一行。保持开启，加同范围停止为停止处理、零行，撤去该停止恢复 300、一行；再设日历排除，显示日期排除、零行。每步由获权核算人查本次采用和原试算号。
+
 撤行是对原输入的维护，有独立历史。停止是一条参与计算的指令。对照日期排除、资格排除、常规生成未满足、缺必要量、明确确认零，页面采用 M10 返回的状态及业务原因；可算零的结果有可读原行，无行的情形在获权计算说明中查看。输入维护人无工资读权时只见输入办理结果。[9.2.056 动作原义](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/action-types-processing-rules.html)
 
-## 3 差异和原件样本
+<a id="m10-br-043"></a>
+
+## 3 M10-BR-043 差异和原件样本
 
 - 沈青 2027-06 餐补单价 25.50。没有确认时待补，确认零为 0.00 元，确认 22 天为 561.00 元，更正为 20 天是 510.00 元。获权核算人查两份试算、不同来源修订和相差 51.00 元的对应行。撤回确认后显示需补的来源，旧试算仍引用 22 天原版。取消输入表单、切筛选和返回均不重算。
 - 同一岗、同日、同项目的独立实例 120 与 180 得两行 300。更正前者至 130 后共 310。原号仍读 300；同来源同版重送新增金额及工资行均为零。两人从原修订分别更正，只有一份后继成功，另一人按当前权看冲突及可读原件。
