@@ -89,15 +89,37 @@ func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement)
 }
 
 func (s *Store) candidateTrialsReady(ctx context.Context, u *unit, candidate p.Settlement, forConfirmation bool) (bool, error) {
-	query := `SELECT t.status FROM payroll.candidate_trial ct
+	query := `SELECT t.id::text,t.status FROM payroll.candidate_trial ct
 		JOIN payroll.trial t ON (t.instance_id,t.id)=(ct.instance_id,ct.trial_id)
 		WHERE ct.instance_id=$1 AND ct.candidate_id=$2 ORDER BY t.id`
 	if forConfirmation {
 		query += " FOR SHARE OF t"
 	}
-	var ready bool
-	err := u.tx.QueryRow(ctx, "SELECT count(*)=$3 AND COALESCE(bool_and(status='READY'),false) FROM ("+query+") AS originals", s.Instance, candidate.ID, len(candidate.Trials)).Scan(&ready)
-	return ready, err
+	rows, err := u.tx.Query(ctx, query, s.Instance, candidate.ID)
+	if err != nil {
+		return false, err
+	}
+	states := map[string]string{}
+	var id, status string
+	_, err = pgx.ForEachRow(rows, []any{&id, &status}, func() error {
+		states[id] = status
+		return nil
+	})
+	if err != nil || len(states) == 0 || len(states) != len(candidate.Trials) {
+		return false, err
+	}
+	for _, trial := range candidate.Trials {
+		trial.Status = states[trial.ID]
+		if trial.Status == "STALE" {
+			if err := s.currentStatus(ctx, u, trial.Assignment, &trial); err != nil {
+				return false, err
+			}
+		}
+		if trial.Status != "READY" {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write, runPrevious bool) error {

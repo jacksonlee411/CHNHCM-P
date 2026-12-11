@@ -29,12 +29,12 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT plan_code,id,code,name,frequency,purpose FROM (
- SELECT DISTINCT ON (part.component_id::text) p.code plan_code,part.component_id::text id,part.code code,part.name name,CASE WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part.frequency END frequency,
+ SELECT DISTINCT ON (part.component_id::text,purpose) p.code plan_code,part.component_id::text id,part.code code,part.name name,CASE WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part.frequency END frequency,
  CASE WHEN part.nature='BASIC' THEN 'BASE_PAY' WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONE_TIME_BONUS' ELSE 'RECURRING_ALLOWANCE' END purpose
  FROM compensation.plan p JOIN compensation.plan_version v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
  JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
  WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part.component_id::text=$3) AND (part.nature IN ('BASIC','ALLOWANCE') OR (part.nature IN ('BONUS','PERFORMANCE') AND part.method='PERCENT' AND part.frequency='YEAR'))
- ORDER BY part.component_id::text,v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
+ ORDER BY part.component_id::text,purpose,v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id,purpose`, s.Instance, enterprise, id)
 	if err != nil {
 		return nil, err
 	}

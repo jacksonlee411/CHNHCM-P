@@ -108,7 +108,9 @@ func (s *Store) MappingSetup(ctx context.Context, cred f.Credentials, id, purpos
 			}
 			out.Coverage = append(out.Coverage, p.MappingWindow{Day: day, Mapping: mappingAt(out.Records, day)})
 		}
-		rows, e := u.tx.Query(ctx, setupHistory+" AND operation='mapping' AND target=$2 ORDER BY recorded_at DESC", s.Instance, id)
+		rows, e := u.tx.Query(ctx, setupHistory+` AND operation='mapping' AND target=$2 AND revision IN
+			(SELECT m.revision FROM payroll.mapping m WHERE m.instance_id=$1 AND m.component_id=$2 AND m.purpose=$3)
+			ORDER BY recorded_at DESC`, s.Instance, id, purpose)
 		if e != nil {
 			return e
 		}
@@ -126,7 +128,7 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 		if e != nil {
 			return out, "", e
 		}
-		if len(comps) != 1 || comps[0].Purpose != in.Purpose {
+		if !slices.ContainsFunc(comps, func(v c.PayComponent) bool { return v.Purpose == in.Purpose }) {
 			return out, "", field("purpose", "请选择该组成项的工资用途")
 		}
 		if !f.ValidDate(in.From) {

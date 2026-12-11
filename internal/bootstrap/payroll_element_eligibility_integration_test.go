@@ -565,7 +565,7 @@ func TestPlanNatureChangesUnassignedPeriod228(t *testing.T) {
 	other := fixed210("DUTY-228", "值班津贴", "120", "MONTH")
 	item["entitlement"], other["entitlement"] = "ASSIGNMENT", "ASSIGNMENT"
 	plan := x.b.call("POST", plans210, newPlan210("NATURE-228", planBody{"mode": "ENTERPRISE"}, item, other), f.NewID(), 200)
-	recurringMapping228(x, item, start)
+	recurring := recurringMapping228(x, item, start)
 	recurringMapping228(x, other, start)
 	x.declare226(x.sample.entity, "withholding")
 	x.declare226(x.sample.entity, "contribution")
@@ -615,8 +615,17 @@ func TestPlanNatureChangesUnassignedPeriod228(t *testing.T) {
 	// purpose cannot replace a mapping adopted for its earlier allowance.
 	next := x.b.call("POST", path+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
 	nextTrial := next["trials"].([]any)[0].(planBody)
-	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": item["id"], "purpose": "BASE_PAY",
-		"from": f.DefaultEffectiveDate, "item": "BASIC", "factor": 1, "frequency": "MONTH"}, f.NewID(), 200)
+	base := x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": item["id"], "purpose": "BASE_PAY",
+		"from": f.DefaultEffectiveDate, "item": "BASIC", "factor": 1, "frequency": "MONTH", "expectedRevision": ""}, f.NewID(), 200)
+	for purpose, revision := range map[string]any{"BASE_PAY": base["revision"], "RECURRING_ALLOWANCE": recurring["revision"]} {
+		setup := x.b.call("GET", payrollAPI+"/mappings?componentId="+item["id"].(string)+"&purpose="+purpose+"&businessAt="+start, nil, "", 200)
+		for _, field := range []string{"records", "history", "changes"} {
+			rows := setup[field].([]any)
+			if len(rows) != 1 || rows[0].(planBody)["revision"] != revision {
+				t.Fatal("按组成项和用途查到所属记录及日志", purpose, field, rows)
+			}
+		}
+	}
 	stored := x.b.call("GET", payrollAPI+"/trials/"+nextTrial["id"].(string), nil, "", 200)
 	if stored["status"] != "READY" || !reflect.DeepEqual(stored["eligibility"], nextTrial["eligibility"]) {
 		t.Fatal("另一用途映射不影响已采用的津贴依据", stored["status"])

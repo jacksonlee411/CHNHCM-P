@@ -611,9 +611,29 @@ func monthPeriod(month string) f.Period {
 	return f.Period{From: start.Format(time.DateOnly), Until: start.AddDate(0, 1, 0).Format(time.DateOnly)}
 }
 func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
-	if v.Status != "READY" {
+	if v.Status == "READY" {
+		return s.checkTrialSources(ctx, u, id, v)
+	}
+	if v.Status != "STALE" {
 		return nil
 	}
+	ok, err := s.recheckMappingMarker(ctx, u, v)
+	if err != nil || !ok {
+		return err
+	}
+	checked := *v
+	checked.Status = "READY"
+	if err := s.checkTrialSources(ctx, u, id, &checked); err != nil {
+		if hidden(err) {
+			return nil
+		}
+		return err
+	}
+	v.Status = checked.Status
+	return nil
+}
+
+func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	changed, err := s.unassignedEligibilityChanged(ctx, u, v)
 	if err != nil {
 		return err
