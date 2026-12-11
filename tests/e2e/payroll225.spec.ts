@@ -56,6 +56,11 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   }
   const member = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
   await deskRow(page, name, sample.side, month);
+  const trialPost = '/api/v1/payroll/assignments/' + sample.side + '/trials';
+  let submissions = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === trialPost) submissions++;
+  });
   let saved: { id: string; assignmentId: string; periodId: string; submissionId: string } | undefined;
   await page.route('**/assignments/' + sample.side + '/trials', async route => {
     const response = await route.fetch({ headers: { ...(await route.request().allHeaders()), origin: new URL(page.url()).origin } });
@@ -92,12 +97,20 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   ]);
   expect(trial.status()).toBe(200);
   await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
+  const opened = page.url();
+  const original = page.getByRole('link', { name: '查看核定原件' });
+  await original.press('Enter');
+  await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
+  await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+  await expect(page).toHaveURL(opened);
+  await expect(original).toBeFocused();
   await page.getByRole('button', { name: '返回查回前页面' }).press('Enter');
   await expect(page).toHaveURL(assignedURL);
   await expect(exact).toBeFocused();
   await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
   await expect(page).toHaveURL(origin);
   await expect(originLink).toBeFocused();
+  expect(submissions).toBe(1);
 });
 
 for (const zoomed of [false, true]) {

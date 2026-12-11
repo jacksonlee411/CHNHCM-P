@@ -32,6 +32,15 @@ type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
 type ReceiptLink = Pick<Trial, 'id' | 'assignmentId' | 'periodId'>;
 type Draft = { month: string };
+function readReceiptLinks(key: string): ReceiptLink[] {
+  try {
+    const links: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+    return Array.isArray(links) ? links.flatMap(v =>
+      v && typeof v.id === 'string' && typeof v.assignmentId === 'string' && typeof v.periodId === 'string'
+        ? [{ id: v.id, assignmentId: v.assignmentId, periodId: v.periodId }] : [],
+    ) : [];
+  } catch { return []; }
+}
 const clearMembership = (params: URLSearchParams) => {
   params.delete('membershipRevision');
   params.delete('memberLine');
@@ -132,8 +141,15 @@ export function Workbench({ session }: { session: Session }) {
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const receiptOwner = JSON.stringify([session.instanceId, session.subjectId]);
-  const [receiptLinks, setReceiptLinks] = useState<{ owner: string; links: ReceiptLink[] }>();
+  const receiptKey = 'payroll-receipt-links/' + session.instanceId + '/' + session.subjectId;
+  const [receiptLinks, setReceiptLinks] = useState(() => ({ key: receiptKey, links: readReceiptLinks(receiptKey) }));
+  if (receiptLinks.key !== receiptKey) setReceiptLinks({ key: receiptKey, links: readReceiptLinks(receiptKey) });
+  useLayoutEffect(() => {
+    if (receiptLinks.key !== receiptKey || !receiptLinks.links.length) return;
+    // Allow the original tab to return through M09. Store links, not receipts,
+    // amounts or access decisions, and scope them to the current subject.
+    try { sessionStorage.setItem(receiptKey, JSON.stringify(receiptLinks.links)); } catch { /* In-view links still work. */ }
+  }, [receiptKey, receiptLinks]);
   const alive = useRef(true),
     lastControl = useRef<string>('');
   const restoreControl = useRef(false);
@@ -203,8 +219,8 @@ export function Workbench({ session }: { session: Session }) {
       // Already confirmed by Go, but it must not replace the original page.
       // Retain only its navigation identity and re-read on explicit opening.
       const link = { id: v.id, assignmentId: v.assignmentId, periodId: v.periodId };
-      setReceiptLinks(previous => ({ owner: receiptOwner, links: [
-        ...(previous?.owner === receiptOwner ? previous.links.filter(x => x.id !== link.id) : []), link,
+      setReceiptLinks(previous => ({ key: receiptKey, links: [
+        ...(previous.key === receiptKey ? previous.links.filter(x => x.id !== link.id) : []), link,
       ] }));
       return;
     }
@@ -382,7 +398,7 @@ export function Workbench({ session }: { session: Session }) {
           试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && receiptLinks?.owner === receiptOwner && receiptLinks.links.filter(ref => ref.id !== trial).map((ref) => {
+      {!membershipOpen && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map((ref) => {
         const next = payrollListParams(params);
         next.set('assignment', ref.assignmentId);
         next.set('period', ref.periodId);

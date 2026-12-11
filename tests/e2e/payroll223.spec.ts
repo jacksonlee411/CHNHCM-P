@@ -1029,7 +1029,7 @@ test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', asy
       const edge = clerk.locator('a[data-object-link][href*="' + last + '"]');
       await edge.press('Enter');
       await expect(clerk.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
-      await command('grant.revoke', { subject, recordId: edgeGrant });
+      await command('grant.revoke', { subject, id: edgeGrant, revision: 1 });
       const list = (url: URL, number: string) => url.pathname === '/api/v1/payroll/workbench' &&
         url.searchParams.get('page') === number && url.searchParams.get('ref') === original.searchParams.get('ref');
       const clamped = clerk.waitForResponse(r => list(new URL(r.url()), '2'));
