@@ -364,7 +364,10 @@ func TestOnlyExcludedPost228(t *testing.T) {
 		t.Fatal("同人候选应仅含两份可计工资", candidate["trials"])
 	}
 	// A later first allowance cannot hide missing attribution on earlier active days.
-	gap := x.additionalGradedPost(day, x.grade)
+	gap := x.additionalGradedPost("2027-03-15", x.grade)
+	if gap.id == paid.id || gap.id == excluded.id || paid.id == excluded.id {
+		t.Fatal("三个兼岗应有各自的任职原号", paid.id, excluded.id, gap.id)
+	}
 	const mid = "2027-04-16"
 	_, late := newAllowance226(gap, "LATE228", "后半月津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", mid)
 	gap.b.call("POST", gap.term+"/membership", planBody{"from": mid, "basis": "后半月通知",
