@@ -36511,6 +36511,37 @@
         ]
       },
       {
+        "path": "docs/verification/520-payroll-input-access.md",
+        "related_documents": [
+          "CHNHCM-520",
+          "CHNHCM-032",
+          "CHNHCM-028",
+          "CHNHCM-519",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-12",
+        "base_commit": "a710b2c6999e11007ba10933380047a5585b8075",
+        "working_tree": "clean",
+        "change_description": "321 第 2 批 F 的计薪规则、一次输入、实际来源和工资读权独立评审及验证记录。",
+        "environment": "ThinkPad P53 固定 wt-dev-f，方案阶段只读及文档检查，尚无本批产品验证。",
+        "scope": "032 §7、520、现行 X03、Worktime 与 M10 边界和跨域协作。",
+        "purpose": "review",
+        "conclusion": "方案首轮发现重大四项、普通三项，整改后待独立复核，未实施。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案第 1 轮独立评审的首次发现",
+            "result": "failed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          }
+        ],
+        "limitations": [
+          "现有来源及产品基线不代表本批实际入口已交付。两阶段独评分别计轮。"
+        ]
+      },
+      {
         "path": "docs/verification/519-payroll-group-access.md",
         "related_documents": [
           "CHNHCM-519",

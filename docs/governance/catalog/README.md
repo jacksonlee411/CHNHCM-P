@@ -159,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（133）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（145）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（133）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（146）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -403,6 +403,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 520、032、028、519、321 | [CHNHCM-520 计薪输入授权评审与验证记录](../../verification/520-payroll-input-access.md) | 2026-12-12 草稿 | 方案首轮发现重大四项、普通三项，整改后待独立复核，未实施。 | 本仓报告 |
 | 519、032、028、221、225、319、321 | [CHNHCM-519 321 第 1 批 F 薪资组授权评审与复验](../../verification/519-payroll-group-access.md) | 2026-12-11 定稿 | 方案和实施后各三轮均达标，基线实库 3/3。两次测试夹具首败保留，修后两档撤权 403、失读 404、试算及正式应付零新增。C 组合联验和正式门禁另在原单跟踪。 | 本仓报告 |
 | 321、320、506、403、003 | [CHNHCM-321 第 1 批 M04 任期来源方案独评](../../verification/321-m04-assignment-source-plan-review.md) | 2026-12-11 定稿 | 方案独评三轮，先后发现重大 2 项、普通 5 项，全部独立复核关闭，末两轮无重大；不包含产品实测。 [后续记录](../../verification/321-m04-assignment-source.md) | 本仓报告 |
 | 228、221、215、216、321 | [CHNHCM-228 逐人项目资格与日历试算方案评审](../../verification/228-element-eligibility-plan-review.md) | 2026-12-11 定稿 | 三轮共两项重大、四项普通均经独立复核关闭，最后连续两轮无重大。 | 本仓报告 |
