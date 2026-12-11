@@ -14,6 +14,8 @@
 
 编写方首次结构检查发现 519 两节将业务规则 ID 直接写入标题，触发稳定 ID 标题锚点检查。调整为中性标题并在正文引用同一规则 ID。复验时仓库文档与本地链接结构检查通过。此项是编写方检查，不计独立评审轮数。
 
+D 已核两份规格、三轮分工、发现与复核，并采纳 `24195390`。规格与方案记录已可从 F 源分支的 `5b081a0a` 查阅。D 核收后才开始编写本批回归。P53 错峰按 E 的实际释放时刻接续。[D 采纳](https://github.com/jacksonlee411/CHNHCM-P/issues/147#issuecomment-7608073941) · [P53 释放给 E](https://github.com/jacksonlee411/CHNHCM-P/issues/147#issuecomment-7608029450)
+
 <a id="implementation-review"></a>
 
 ## 2 实施独立评审

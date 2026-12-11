@@ -10,6 +10,7 @@ import { request } from './dated-object-support';
 import { withPolicy } from './grants';
 import { database } from './community-list-support.mjs';
 import { openPersonnel } from './app-navigation';
+import { requireTemporaryProfile } from './access-manager-support';
 
 test.use({ actionTimeout: 17000 });
 
@@ -632,5 +633,279 @@ for (const zoomed of [false, true]) {
     test.setTimeout(480000);
     const { payrollAttributionWorkflow } = await import('./payroll-attribution-workflow');
     await payrollAttributionWorkflow(page, zoomed);
+  });
+}
+
+for (const zoomed of [false, true]) {
+  test('321 F 薪资组原行、试算与撤权 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page: admin, browser }, info) => {
+    test.setTimeout(300000);
+    requireTemporaryProfile();
+    const tag = randomUUID().slice(0, 8), name = '321 F 许澄 ' + tag;
+    const readerLogin = 'f321-reader-' + tag, clerkLogin = 'f321-clerk-' + tag;
+    const api = '/api/v1', pay = api + '/payroll', month = '2027-04';
+    const db = database();
+    await signIn(admin);
+    const sample = await twoPosts(admin, { name });
+    const a = sample.assignment, b = sample.side, payer = sample.employerId;
+    const session = (await request(admin, 'GET', api + '/session')).body;
+    const instance = session.instanceId as string;
+    for (const id of [instance, session.subjectId, sample.id, a, b, payer]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    const command = async (operation: string, body: object) => {
+      const requestId = randomUUID();
+      const result = await request(admin, 'POST', api + '/access/commands', { instanceId: instance, requestId, operation, ...body });
+      expect(result.status, result.body.code).toBe(200);
+      expect(result.body).toMatchObject({ requestId, operation });
+      const readback = await request(admin, 'GET', api + '/access/submissions/' + requestId);
+      expect(readback.status).toBe(200);
+      expect(readback.body).toEqual(result.body);
+      return result.body as { target: string; requestId: string; operation: string; subject?: string; at: string };
+    };
+    const account = async (login: string, displayName: string) => {
+      const { target: subject } = await command('account.create', { login, displayName, owner: instance, password: 'admin1234567' });
+      expect(subject).toMatch(/^[0-9a-f-]{36}$/);
+      // Seed only the equivalent M01/M04/M09 and payer prerequisites for both actors.
+      for (const term of [a, b]) grantPay(instance, subject, term, ['read', 'history']);
+      db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+          VALUES('${instance}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
+          INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+          VALUES('${instance}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
+          INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+          FROM access.subject_grant WHERE principal_id='${session.subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+      return subject;
+    };
+    const readerId = await account(readerLogin, '321 F A 组查询者');
+    const clerkId = await account(clerkLogin, '321 F 具名组核算员');
+    const role = (action: 'read' | 'run') => command('role.add', {
+      version: { kind: 'role', name: '321 F ' + action + ' ' + tag, effectiveOn: '1900-01-01', actions: ['payroll.' + action] },
+      newScope: { kind: 'scope', name: '按计薪归属', targetKind: 'payroll_attribution', targetId: instance },
+      newFields: { kind: 'fields', name: '工资金额', read: ['amount'] },
+    });
+    const readRole = await role('read'), runRole = await role('run');
+    const definition = await postAwardFixture(admin, 'payroll/definitions', {
+      code: 'F' + tag, name: '321 F 常规月薪 ' + tag, frequency: 'MONTH', currency: 'CNY', runType: 'REGULAR', from: '1900-01-01',
+    });
+    const setup = async (label: 'A' | 'B', term: string, day: string) => {
+      const group = await postAwardFixture(admin, 'payroll/groups', {
+        code: 'F' + tag + label, name: '321 F ' + label + ' ' + tag, employerId: payer, definitionId: definition.id,
+        from: '2026-11-01', basis: label === 'A' ? 'CALENDAR' : 'WEEKDAYS', payDay: label === 'A' ? 10 : 15,
+      });
+      const membership = await postAwardFixture(admin, 'payroll/assignments/' + term + '/membership', {
+        from: day, basis: '321 聘用原通知', shares: [{ groupId: group.id, percent: '100' }],
+      });
+      const calendar = await postAwardFixture(admin, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+      return { term, group, membership, calendar, day };
+    };
+    const A = await setup('A', a, '2027-04-01'), B = await setup('B', b, '2027-04-21');
+    const period = A.calendar.periodId as string;
+    expect(B.calendar.periodId).toBe(period);
+    const issue = (subject: string, roleId: string, group: string) => command('grant.issue', {
+      subject, role: roleId, configId: roleId, source: 'duty',
+      attribution: { payer: { id: payer }, definition: { id: definition.id }, groups: [{ id: group }] },
+    });
+    const revoke = (subject: string, id: string) => command('grant.revoke', { subject, id, revision: 1 });
+    const readerA = await issue(readerId, readRole.target, A.group.id);
+    const clerkA = await issue(clerkId, readRole.target, A.group.id);
+    const clerkRunA = await issue(clerkId, runRole.target, A.group.id);
+    const book = pay + '/workbench?period=' + period;
+    const termPath = (id: string) => pay + '/assignments/' + id + '/trials';
+    const trialPath = (id: string) => pay + '/trials/' + id;
+    const receipt = (id: string) => pay + '/trial-receipts/' + id;
+    const run = (page: Page, term: string, key: string) => request(page, 'POST', termPath(term), { periodId: period }, key);
+    const runButton = (page: Page) => page.getByRole('button', { name: '执行试算', exact: true });
+    const financial = ['payroll.sealed_result', 'payroll.payslip', 'payroll.payable', 'payroll.settlement_outbox', 'payment.settlement_inbox', 'cost.settlement_inbox', 'tax.commitment', 'contribution.deduction'];
+    const ledger = ['payroll.trial', 'payroll.trial_original', 'payroll.trial_earning_line', 'payroll.trial_batch',
+      'payroll.trial_attribution_segment', 'payroll.inbox', 'payroll.received_delivery', 'payroll.input', 'payroll.adoption', 'payroll.adoption_basis', ...financial];
+    const snapshot = (tables: string[]) => JSON.parse(db(`SELECT jsonb_object_agg(name, jsonb_build_object('rows', n, 'digest', digest)) FROM (${
+      tables.map(t => `SELECT '${t}' AS name, count(*) AS n, md5(coalesce(string_agg(to_jsonb(x)::text, ',' ORDER BY to_jsonb(x)::text),'')) AS digest FROM ${t} x WHERE instance_id='${instance}'`).join(' UNION ALL ')
+    }) evidence`)) as Record<string, {rows: number; digest: string}>;
+    const formalBefore = snapshot(financial);
+    const seedB = await run(admin, b, randomUUID());
+    expect(seedB.status, seedB.body.code).toBe(200);
+    expect(seedB.body.gross).toBe('800.00');
+    const actorOptions = { baseURL: new URL(admin.url()).origin, viewport: { width: 1440, height: 900 } };
+    const readerContext = await browser.newContext(actorOptions);
+    const clerkContext = zoomed ? undefined : await browser.newContext(actorOptions);
+    let zoom: Awaited<ReturnType<typeof nativeZoomBrowser>> | undefined;
+    try {
+      zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+      const clerk = zoom?.page ?? await clerkContext!.newPage();
+      const readerPage = await readerContext.newPage();
+      await signIn(clerk, clerkLogin);
+      await signIn(readerPage, readerLogin);
+      if (zoom) {
+        await calibrateDesktopWindow(clerk);
+        await zoom.setZoom(2);
+      }
+      const viewport = await clerk.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio }));
+      expect(viewport).toEqual(zoomed ? { width: 640, height: 450, dpr: 2 } : { width: 1440, height: 900, dpr: 1 });
+      const submit = async (page: Page, term: string) => {
+        const result = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === termPath(term));
+        await runButton(page).press('Enter');
+        return result;
+      };
+      const noRun = async (page: Page, term: string) => {
+        const key = randomUUID(), before = snapshot(ledger);
+        const denied = await run(page, term, key);
+        expect([denied.status, denied.body.code]).toEqual([403, 'M10_FORBIDDEN']);
+        expect(snapshot(ledger)).toEqual(before);
+        return key;
+      };
+      const original = async (page: Page, trial: string, amount: string) => {
+        await page.locator('.payroll-trials a[href*="trial=' + trial + '"]').press('Enter');
+        await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeVisible();
+        await expect(page.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
+        const detail = page.getByText('查看采用依据', { exact: true });
+        await expect(detail).toHaveCount(1);
+        await detail.press('Enter');
+        await expect(page.getByText(trial + '/1', { exact: true })).toBeVisible();
+        return page.url();
+      };
+      const onlyA = async (page: Page, aTrial: string, bTrial: string) => {
+        const desk = await request(page, 'GET', book);
+        expect(desk.status).toBe(200);
+        expect(desk.body.total).toBe(1);
+        expect(desk.body.terms).toHaveLength(1);
+        expect(desk.body.terms[0]).toMatchObject({ assignmentId: a, latest: { id: aTrial, gross: '8000.00' } });
+        for (const key of ['combinedGross', 'runMembers']) expect(desk.body.terms[0]).not.toHaveProperty(key);
+        const row = JSON.stringify(desk.body);
+        for (const secret of [b, bTrial, B.group.id, '800.00', '8800.00']) expect(row).not.toContain(secret);
+      };
+      const unavailable = async (page: Page, path: string) => {
+        const hidden = await request(page, 'GET', path);
+        expect([hidden.status, hidden.body.code]).toEqual([404, 'M10_UNAVAILABLE']);
+        expect(hidden.body).not.toHaveProperty('lines');
+        return hidden.status;
+      };
+      await deskRow(clerk, name, a);
+      const adoptionBefore = snapshot(['payroll.adoption'])['payroll.adoption'].rows;
+      const firstA = await submit(clerk, a);
+      expect(firstA.status()).toBe(200);
+      const aTrial = await firstA.json();
+      expect(aTrial).toMatchObject({ assignmentId: a, periodId: period, gross: '8000.00', lines: [{ covered: 30 }] });
+      const adoptionAdded = snapshot(['payroll.adoption'])['payroll.adoption'].rows - adoptionBefore;
+      expect(adoptionAdded).toBeGreaterThan(0);
+      await onlyA(clerk, aTrial.id, seedB.body.id);
+      await unavailable(clerk, trialPath(seedB.body.id));
+      const otherGroupRequest = await noRun(clerk, b);
+      await deskRow(readerPage, name, a);
+      const readBookmark = await original(readerPage, aTrial.id, '8,000.00');
+      await expect(runButton(readerPage)).toHaveCount(0);
+      await expect(readerPage.getByRole('button', { name: '取消试算', exact: true })).toHaveCount(0);
+      await onlyA(readerPage, aTrial.id, seedB.body.id);
+      await unavailable(readerPage, trialPath(seedB.body.id));
+      const readerDenied = await noRun(readerPage, a);
+      await unavailable(readerPage, receipt(readerDenied));
+      const clerkB = await issue(clerkId, readRole.target, B.group.id);
+      const fullRead = await request(clerk, 'GET', book);
+      expect(fullRead.status).toBe(200);
+      expect(fullRead.body.terms.map((x: {combinedGross: string}) => x.combinedGross)).toEqual(['8800.00', '8800.00']);
+      const withoutRunB = await noRun(clerk, b);
+      const clerkRunB = await issue(clerkId, runRole.target, B.group.id);
+      await deskRow(clerk, name, b);
+      const second = await submit(clerk, b);
+      expect(second.status()).toBe(200);
+      const bTrial = await second.json();
+      expect(bTrial).toMatchObject({ assignmentId: b, periodId: period, gross: '800.00',
+        lines: [{ amount: '2200.00', displayAmount: '800.00', covered: 8, member: { calendar: { denominator: 22 } } }] });
+      const bRequest = await request(clerk, 'GET', receipt(bTrial.submissionId));
+      expect(bRequest.status).toBe(200);
+      expect(bRequest.body.id).toBe(bTrial.id);
+      const bBookmark = await original(clerk, bTrial.id, '800.00');
+      await clerk.getByRole('link', { name: '查看归组原件', exact: true }).press('Enter');
+      await expect(clerk.getByRole('heading', { name: '计薪归属原件', exact: true })).toBeVisible();
+      const memberBookmark = clerk.url();
+      expect(new URL(memberBookmark).searchParams.get('memberLine')).toBe('0');
+      expect(new URL(memberBookmark).searchParams.get('membershipRevision')).toBe(bTrial.lines[0].member.membershipRevision);
+      await expect(clerk.getByText(B.group.name, { exact: true })).toBeVisible();
+
+      await deskRow(clerk, name, a);
+      await expect(runButton(clerk)).toBeEnabled();
+      const hold = (url: URL) => url.pathname === pay + '/workbench' || url.pathname.startsWith(pay + '/trials/');
+      let releaseReads!: () => void;
+      const held = new Promise<void>(resolve => { releaseReads = resolve; });
+      await clerk.route(hold, async route => {
+        if (route.request().method() === 'GET') await held;
+        await route.continue();
+      });
+      let deniedKey = '', rejectedAt = '';
+      const beforeRevoke = snapshot(ledger);
+      let revokeA: Awaited<ReturnType<typeof revoke>>;
+      try {
+        revokeA = await revoke(clerkId, clerkRunA.target);
+        const denied = await submit(clerk, a);
+        expect(denied.status()).toBe(403);
+        expect((await denied.json()).code).toBe('M10_FORBIDDEN');
+        deniedKey = (await denied.request().headerValue('Idempotency-Key'))!;
+        expect(deniedKey).toMatch(/^[0-9a-f-]{36}$/);
+        expect(denied.request().postDataJSON()).toEqual({ periodId: period });
+        rejectedAt = new Date().toISOString();
+      } finally {
+        releaseReads();
+        await clerk.unroute(hold);
+      }
+      const afterRevoke = snapshot(ledger);
+      expect(afterRevoke).toEqual(beforeRevoke);
+      await unavailable(clerk, receipt(deniedKey));
+      const stillA = await request(clerk, 'GET', trialPath(aTrial.id) + '?actions=true');
+      expect(stillA.status).toBe(200);
+      expect(stillA.body.gross).toBe('8000.00');
+      expect(stillA.body.canCancel).toBeUndefined();
+      const stillB = await request(clerk, 'GET', book + '&assignment=' + b);
+      expect(stillB.status).toBe(200);
+      expect(stillB.body.terms[0].runAllowed).toBe(true);
+
+      const revokeB = await revoke(clerkId, clerkB.target);
+      const revokedChecks = [];
+      for (const path of [book + '&assignment=' + b, trialPath(bTrial.id), trialPath(bTrial.id) + '/replay', receipt(bTrial.submissionId)])
+        revokedChecks.push([path, await unavailable(clerk, path)]);
+      const revokedReadKey = await noRun(clerk, b);
+      for (const url of [bBookmark, memberBookmark]) {
+        const loaded = clerk.waitForResponse(r => new URL(r.url()).pathname === pay + '/workbench' &&
+          new URL(r.url()).searchParams.get('assignment') === b);
+        await clerk.goto(url);
+        expect((await loaded).status()).toBe(404);
+        await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
+        for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
+          await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
+      }
+      await clerk.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
+      await expect(clerk.locator('a[data-object-link][href*="' + a + '"]')).toBeVisible();
+      await expect(clerk.locator('a[data-object-link][href*="' + b + '"]')).toHaveCount(0);
+      const returned = new URL(clerk.url());
+      expect(returned.searchParams.get('period')).toBe(period);
+      expect(returned.searchParams.get('ref')).toBe(new URL(memberBookmark).searchParams.get('ref'));
+      await onlyA(clerk, aTrial.id, bTrial.id);
+      await deskRow(clerk, name, a);
+      await original(clerk, aTrial.id, '8,000.00');
+      const revokeReader = await revoke(readerId, readerA.target);
+      const access = await request(readerPage, 'GET', pay + '/access');
+      expect(access.status).toBe(200);
+      expect(access.body).toMatchObject({ read: false, run: false });
+      for (const path of [book, trialPath(aTrial.id)]) {
+        const denied = await request(readerPage, 'GET', path);
+        expect([denied.status, denied.body.code]).toEqual([403, 'M10_FORBIDDEN']);
+      }
+      const formalAfter = snapshot(financial);
+      expect(formalAfter).toEqual(formalBefore);
+      const proof = (v: typeof aTrial) => ({
+        id: v.id, submissionId: v.submissionId, line: v.id + '/1', assignmentId: v.assignmentId,
+        amount: v.gross, recordedAt: v.recordedAt, assignmentSource: v.assignmentSource,
+        original: { awardId: v.lines[0].awardId, adoptionId: v.lines[0].adoptionId, deliveryId: v.lines[0].deliveryId,
+          revision: v.lines[0].revision, member: v.lines[0].member },
+      });
+      const route = (url: string) => new URL(url).pathname + new URL(url).search;
+      await info.attach('321-F-实际授权和工资原行', { contentType: 'application/json', body: JSON.stringify({
+        viewport, name, reader: { login: readerLogin, subject: readerId }, clerk: { login: clerkLogin, subject: clerkId },
+        manager: { login: session.login, subject: session.subjectId }, roles: { read: readRole.target, run: runRole.target },
+        payer, definition: definition.id, period, month,
+        groups: [A, B].map(({term, group, membership, calendar, day}) => ({ term, id: group.id, code: group.code, day, membership: membership.revision, calendar: calendar.revision })),
+        grants: { readerA, clerkA, clerkRunA, clerkB, clerkRunB }, revocations: { revokeA, revokeB, revokeReader },
+        originals: { a: proof(aTrial), b: proof(bTrial) }, links: [readBookmark, bBookmark, memberBookmark, returned.toString()].map(route),
+        denials: { otherGroupRequest, readerDenied, withoutRunB, deniedKey, rejectedAt, revokedReadKey, revokedChecks },
+        adoptionAdded, beforeRevoke, afterRevoke, formalBefore, formalAfter,
+      }, null, 2) });
+    } finally {
+      await Promise.all([zoom?.close(), clerkContext?.close(), readerContext.close()]);
+    }
   });
 }

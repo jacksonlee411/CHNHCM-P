@@ -5534,7 +5534,7 @@
       "owner_branch": "wt-dev-f",
       "owner_role": "X03 授权公共合同维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "technical_design",
       "modules": [
         "X03",
@@ -5547,7 +5547,7 @@
       "review": {
         "date": "2026-12-11",
         "reviewer": "独立项目评审者 review_f321",
-        "scope": "方案三轮，包括 032 本批条款、具名组、当前期和历史、反推合计、撤权证据和业务分责。D 采纳及实施后复核另记。",
+        "scope": "D 已采纳方案三轮结论，包括 032 本批条款、具名组、当前期和历史、反推合计、撤权证据和业务分责。实施后复核另记。",
         "result": "accepted",
         "evidence": "docs/verification/519-payroll-group-access.md"
       },
