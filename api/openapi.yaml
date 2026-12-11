@@ -17676,6 +17676,9 @@ components:
         periodId: {type: string, format: uuid}
         businessAt: {type: string, format: date}
         directive: {$ref: '#/components/schemas/OnceInputDirective'}
+        stopUntil:
+          type: string
+          description: 仅用于停止处理。省略时只查目标。空字符串表示整期，日期表示停止至该日前。
         search: {type: string}
         page: {type: integer}
         pageSize: {type: integer}

@@ -148,12 +148,13 @@ type OnceInputAccess struct {
 }
 
 type OnceInputTargetQuery struct {
-	Period     string `json:"periodId"`
-	BusinessAt string `json:"businessAt"`
-	Directive  string `json:"directive"`
-	Search     string `json:"search,omitempty"`
-	Page       int    `json:"page,omitempty"`
-	Size       int    `json:"pageSize,omitempty"`
+	Period     string  `json:"periodId"`
+	BusinessAt string  `json:"businessAt"`
+	Directive  string  `json:"directive"`
+	StopUntil  *string `json:"stopUntil,omitempty"`
+	Search     string  `json:"search,omitempty"`
+	Page       int     `json:"page,omitempty"`
+	Size       int     `json:"pageSize,omitempty"`
 }
 
 type OnceInputTargetOption struct {

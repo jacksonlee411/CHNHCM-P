@@ -9145,6 +9145,8 @@ export interface components {
             /** Format: date */
             businessAt: string;
             directive: components["schemas"]["OnceInputDirective"];
+            /** @description 仅用于停止处理。省略时只查目标。空字符串表示整期，日期表示停止至该日前。 */
+            stopUntil?: string;
             search?: string;
             page?: number;
             pageSize?: number;

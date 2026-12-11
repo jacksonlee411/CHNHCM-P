@@ -468,6 +468,38 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 	period := middle["periodId"].(string)
 	sett := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
 	x.b.call("POST", sett, planBody{"from": "2027-05-16", "eligibilityOverride": true}, foundation.NewID(), 200)
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	var checked []foundation.Period
+	store.InputPolicy.PreviewSubmit = func(_ context.Context, _ a.Guard, _, _ string, rec payrollpg.InputPolicyFact, fields []string) (a.Decision, error) {
+		if rec.Input.Directive != "STOP" || !slices.Equal(fields, []string{"inputOperation"}) {
+			t.Fatal("每一确切停止范围应单独送同一合法字段组合", rec.Input.Directive, fields)
+		}
+		checked = append(checked, rec.Span)
+		return a.Decision{Allowed: true}, nil
+	}
+	selection := planBody{"periodId": period, "businessAt": "2027-05-20", "directive": "STOP"}
+	targetPath := inputPath + "/target-query"
+	neutral := x.b.call("POST", targetPath, selection, "", 200)
+	if neutral["total"] == float64(0) || len(checked) != 0 {
+		t.Fatal("未选截止前只应有获权中性目标")
+	}
+	for _, raw := range neutral["items"].([]any) {
+		if len(raw.(planBody)["directives"].([]any)) != 0 {
+			t.Fatal("中性目标不可直接送交停止")
+		}
+	}
+	selection["stopUntil"] = ""
+	x.b.call("POST", targetPath, selection, "", 200)
+	if len(checked) == 0 || !slices.Contains(checked, foundation.Period{From: "2027-05-01", Until: "2027-06-01"}) {
+		t.Fatal("明确无截止才可核真实整期范围", checked)
+	}
+	checked = nil
+	selection["stopUntil"] = "2027-05-22"
+	x.b.call("POST", targetPath, selection, "", 200)
+	if len(checked) == 0 || !slices.Contains(checked, foundation.Period{From: "2027-05-20", Until: "2027-05-22"}) {
+		t.Fatal("指定日期重取半开停止范围", checked)
+	}
+	store.InputPolicy.PreviewSubmit = nil
 	add := input(middle, "2027-05-20", "ADD")
 	withAdd := x.run(period, foundation.NewID())
 	stop := input(middle, "2027-05-20", "STOP")
