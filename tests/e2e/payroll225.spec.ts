@@ -1488,13 +1488,33 @@ for (const zoomed of [false, true]) {
         return key;
       };
       const original = async (page: Page, trial: string, amount: string) => {
-        await page.locator('.payroll-trials a[href*="trial=' + trial + '"]').press('Enter');
+        // Clicking the same trial can start a new visit at the same URL. Its old
+        // heading and amount do not prove that the new authorized row is ready.
+        const link = page.locator('.payroll-trials a[href*="trial=' + trial + '"]');
+        await expect(link).toBeVisible();
+        const entry = () => page.evaluate(() => window.history.state?.key);
+        const previous = await entry();
+        const [read] = await Promise.all([
+          page.waitForRequest(request => {
+            const url = new URL(request.url());
+            return request.method() === 'GET' && url.pathname === trialPath(trial)
+              && url.searchParams.get('actions') === 'true' && url.searchParams.get('passive') !== 'true'
+              && new URL(page.url()).searchParams.get('trial') === trial;
+          }),
+          link.press('Enter'),
+        ]);
+        const opened = await read.response();
+        expect(opened?.status()).toBe(200);
+        expect(await opened?.json()).toMatchObject({ id: trial });
+        await expect.poll(entry).not.toBe(previous);
         await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeVisible();
         await expect(page.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
         const detail = page.getByText('查看采用依据', { exact: true });
         await expect(detail).toHaveCount(1);
         await detail.press('Enter');
-        await expect(page.getByText(trial + '/1', { exact: true })).toBeVisible();
+        const disclosure = detail.locator('..');
+        await expect(disclosure).toHaveJSProperty('open', true);
+        await expect(disclosure.getByText(trial + '/1', { exact: true })).toBeVisible();
         return page.url();
       };
       const onlyA = async (page: Page, aTrial: string, bTrial: string) => {
@@ -1549,6 +1569,9 @@ for (const zoomed of [false, true]) {
       const bRequest = await request(clerk, 'GET', receipt(bTrial.submissionId));
       expect(bRequest.status).toBe(200);
       expect(bRequest.body.id).toBe(bTrial.id);
+      // First let the submission's automatic read mount the exact row, so it
+      // cannot be mistaken for the fresh read issued by the link below.
+      await expect(clerk.getByText(bTrial.id + '/1', { exact: true })).toHaveCount(1);
       const bBookmark = await original(clerk, bTrial.id, '800.00');
       await clerk.getByRole('link', { name: '查看归组原件', exact: true }).press('Enter');
       await expect(clerk.getByRole('heading', { name: '计薪归属原件', exact: true })).toBeVisible();
