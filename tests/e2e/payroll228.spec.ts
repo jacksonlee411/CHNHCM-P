@@ -150,14 +150,21 @@ for (const zoomed of [false, true]) {
 
         const run = async (employee: Employee, month: string, amount: string, why: string) => {
           await deskRow(page, employee.name, employee.assignment, month);
-          const [response] = await Promise.all([
+          const [response, reloaded] = await Promise.all([
             page.waitForResponse(
               (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/trials'),
             ),
+            page.waitForResponse(r => {
+              const url = new URL(r.url());
+              return r.request().method() === 'GET' && /^\/api\/v1\/payroll\/trials\/[a-f\d-]+$/.test(url.pathname) &&
+                url.searchParams.get('actions') === 'true';
+            }),
             page.getByRole('button', { name: '执行试算', exact: true }).press('Enter'),
           ]);
           expect(response.status(), await response.text()).toBe(200);
           const trial = await response.json();
+          expect(reloaded.status()).toBe(200);
+          expect(await reloaded.json()).toMatchObject({ id: trial.id, assignmentId: employee.assignment, gross: trial.gross });
           await expect(page.getByRole('heading', { name: '试算结果' })).toBeFocused();
           await expect(page.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
           await page.getByText('查看试算采用的项目资格', { exact: true }).press('Enter');
