@@ -557,11 +557,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,126)::bigint) || ARRAY[129]::bigint[]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,127)::bigint) || ARRAY[129]::bigint[]
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ (ARRAY(SELECT generate_series(115,126)::bigint) || ARRAY[129]::bigint[])
+              AND versions[115:] <@ (ARRAY(SELECT generate_series(115,127)::bigint) || ARRAY[129]::bigint[])
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
               AND (NOT 121=ANY(versions) OR 118=ANY(versions))
@@ -570,6 +570,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (NOT 124=ANY(versions) OR 123=ANY(versions))
               AND (NOT 125=ANY(versions) OR 122=ANY(versions))
               AND (NOT 126=ANY(versions) OR 125=ANY(versions))
+              AND (NOT 127=ANY(versions) OR 120=ANY(versions))
               AND (NOT 129=ANY(versions) OR 126=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
@@ -994,12 +995,14 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
                 AND tgfoid=to_regprocedure('compensation.immutable_fact()')))
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (127=ANY(versions))=(to_regprocedure('access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
             WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated
               AND replace(pg_get_expr(conbin,conrelid),'::text','') =
                 '(scope_kind = ANY (ARRAY[''instance'', ''enterprise'', ''bu'', ''department'', ''position'', ''defined_position'', '
                 || '''position_catalog'', ''person'', ''employer'', ''payroll_member'', ''payroll_group'', '
-                || '''payroll_attribution'', ''assignment_population'', ''hr_service'', ''compplan'', ''graderate'', ''grade'']))'))
+                || '''payroll_attribution'', ''assignment_population'', ''hr_service'', ''compplan'', ''graderate'', ''grade'''
+                || CASE WHEN 127=ANY(versions) THEN ', ''payroll_source_assignment''' ELSE '' END || ']))'))
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

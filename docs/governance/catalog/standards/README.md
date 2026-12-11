@@ -81,3 +81,4 @@
 | [512 工作关系合同业务规格](../../../specs/m04/512-employment-contracts.md) | [从本人和工作关系定位首份或既有合同 → 512](../../../specs/m04/512-employment-contracts.md#hr-service-contract) · [合同续订](../../../specs/m04/512-employment-contracts.md#m04-scn-004) | — |
 | [514 业务对象目录与跨对象标准化长期跟踪台账](../../514-cross-object-standardization.md) | — | — |
 | [519 薪资组读取、试算与撤权技术合同](../../../specs/x03/519-payroll-group-access-contract.md) | — | — |
+| [520 计薪输入、来源与工资结果授权技术合同](../../../specs/x03/520-payroll-input-access-contract.md) | — | — |

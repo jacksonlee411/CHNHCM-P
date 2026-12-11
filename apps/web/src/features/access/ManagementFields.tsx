@@ -19,6 +19,7 @@ import {
   version,
   availableGrantBinding,
   isSelectionScope,
+  isFixedSourceScope,
   isPaySourceScope,
   type View,
   type Command,
@@ -119,7 +120,7 @@ export function versionOptions(
         d.id &&
         d.options?.includes(right) &&
         (d.kind !== 'role' || !['assign', 'delegate'].includes(right) ||
-          (version(v, 'scope', d.scope)?.targetKind !== 'hr_service' && !isPaySourceScope(version(v, 'scope', d.scope)?.targetKind)) || availableGrantBinding(v, d, right)) &&
+          (version(v, 'scope', d.scope)?.targetKind !== 'hr_service' && !isFixedSourceScope(version(v, 'scope', d.scope)?.targetKind)) || availableGrantBinding(v, d, right)) &&
         (!definition || d.definitionId === definition),
     )
     .map((d) => ({ id: d.id!, name: versionName(d) }));
@@ -134,25 +135,30 @@ function TargetField({
   d: Definition;
   change: (v: Definition) => void;
 }) {
-  const [selectPerson, setSelectPerson] = useState(d.targetKind === 'person');
-  const targets = (view.targets ?? []).filter(t => t.kind !== 'person');
+  const sourceScope = 'payroll_source_assignment';
+  const selectPerson = d.targetKind === 'person';
+  const selectAssignment = d.targetKind === sourceScope;
+  const targets = (view.targets ?? []).filter(t => t.kind !== 'person' && t.kind !== sourceScope);
   const optionId = (kind?: string, id?: string) => {
     if (isSelectionScope(kind)) return kind;
     if (isPaySourceScope(kind)) return kind + '/' + id;
     return id;
   };
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? 'person-search' : optionId(d.targetKind, d.targetId)}
+    <Pick title="业务目标" required value={selectPerson ? 'person-search' : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
       options={[...targets.map(t => ({
         id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
-      })), {id: 'person-search', name: '指定人员'}]}
+      })), {id: 'person-search', name: '指定人员'}, {id: 'source-assignment-search', name: label(sourceScope)}]}
       change={id => {
-        setSelectPerson(id === 'person-search');
         const target = targets.find(t => optionId(t.kind, t.id) === id);
-        change({...d, targetId: target?.id, targetKind: id === 'person-search' ? 'person' : target?.kind});
+        const kind = id === 'person-search' ? 'person' : id === 'source-assignment-search' ? sourceScope : target?.kind;
+        change({...d, targetId: target?.id, targetKind: kind});
       }}/>
     {selectPerson && <QueryTargetPicker role="person-scope" value={d.targetId} title="范围内人员"
       change={p => change({...d, targetKind:'person',targetId:p?.id})}/>}
+    {selectAssignment && <QueryTargetPicker role="payroll-source-assignment-scope" value={d.targetId} title="来源任职"
+      selectedLabel={d.targetId ? targetName(view, d.targetId, sourceScope) : undefined}
+      change={p => change({...d, targetKind:sourceScope,targetId:p?.id})}/>}
   </>);
 }
 function FieldPolicy({
@@ -389,7 +395,7 @@ export function ManagementFields({
       const kind = version(v,'scope',role?.scope)?.targetKind;
       const attributed = kind === 'payroll_attribution';
       const population = kind === 'assignment_population';
-      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isPaySourceScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isFixedSourceScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };

@@ -23,7 +23,7 @@ func DelegableReadFields() []string {
 			}
 		}
 	}
-	return appendServiceFields(fields, false)
+	return payrollAccessFields(appendServiceFields(fields, false), false)
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
@@ -31,7 +31,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
 	fields = append(fields, "scope", "components", "rates")
-	return appendServiceFields(fields, true)
+	return payrollAccessFields(appendServiceFields(fields, true), true)
 }
 
 func PayDuty(actions []string) bool {
@@ -98,6 +98,14 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.read", "查看工资试算", "工资 → 工资工作台", "getPayrollDesk, getPayrollTerm, getPayrollTrial, getPayrollTrialReceipt")
 	add("payroll.run", "办理工资试算", "工资 → 工资工作台", "receivePayrollDelivery, recoverPayrollDeliveries, runPayrollTrial, cancelPayrollTrial")
 	add("payroll.configure", "维护工资期及项目映射", "工资 → 工资工作台", "createPayrollPeriod, setPayrollMapping")
+	const ruleMenu = "工资 → 工资配置 → 计薪规则"
+	const inputMenu = "工资 → 一次计薪输入"
+	add(access.PayrollRuleRead, "查看计薪规则", ruleMenu, "PayrollRuleAccess")
+	add(access.PayrollRuleMaintain, "维护计薪规则", ruleMenu, "PayrollRuleAccess")
+	add(access.PayrollInputRead, "查看一次计薪输入", inputMenu, "PayrollInputAccess")
+	add(access.PayrollInputSubmit, "送交一次计薪输入", inputMenu, "PayrollInputAccess")
+	add(access.PayrollInputCorrect, "更正一次计薪输入", inputMenu, "PayrollInputAccess")
+	add(access.PayrollInputWithdraw, "撤去一次计薪输入", inputMenu, "PayrollInputAccess")
 	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
 	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
 	add("payroll.group", "维护薪资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
@@ -105,6 +113,16 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.assign", "办理任职归组", "工资 → 工资配置 → 计薪归属", "assignPayrollGroup")
 	add("worktime.attendance", "确认出勤月结", "工资 → 工资工作台", "confirmAttendance")
 	add("worktime.absence", "确认无薪缺勤", "工资 → 工资工作台", "confirmAbsence")
+	const timeMenu = "人员 → 职务信息 → 工时与税费"
+	add(access.AttendanceRead, "查看出勤月结来源", timeMenu, "PayrollOriginAccess")
+	add(access.AttendanceWithdraw, "撤回出勤月结确认", timeMenu, "PayrollOriginAccess")
+	add(access.AbsenceRead, "查看无薪缺勤来源", timeMenu, "PayrollOriginAccess")
+	add(access.AbsenceWithdraw, "撤回无薪缺勤确认", timeMenu, "PayrollOriginAccess")
+	const benefitsMenu = "人员 → 福利"
+	add(access.DeductionRead, "查看福利个人扣费来源", benefitsMenu, "PayrollOriginAccess")
+	add(access.DeductionConfirm, "确认福利个人扣费", benefitsMenu, "PayrollOriginAccess")
+	add(access.DeductionCorrect, "更正福利个人扣费", benefitsMenu, "PayrollOriginAccess")
+	add(access.DeductionWithdraw, "撤回福利个人扣费确认", benefitsMenu, "PayrollOriginAccess")
 	add("tax.assess", "确认适用税务评估", "工资 → 工资工作台", "confirmTaxAssessment")
 	add("contribution.assess", "确认参缴义务", "工资 → 工资工作台", "confirmContributionObligation")
 	add("payroll.seal", "正式封存及确认更正", "工资 → 工资工作台", "confirmSettlement")
@@ -198,7 +216,8 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 // A mandate for these duties follows the scheduled configuration of its own
 // role. Another role with identical fields today can widen independently tomorrow.
 func RoleBoundScope(kind string) bool {
-	return kind == "payroll_attribution" || kind == "assignment_population" || kind == access.HRServiceScopeKind || access.IsPaySourceKind(kind)
+	return kind == "payroll_attribution" || kind == "assignment_population" || kind == access.HRServiceScopeKind ||
+		access.IsFixedSourceScope(kind)
 }
 
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
@@ -238,6 +257,9 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) {
+		return payrollAccessPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)
 	}
 	if access.IsPaySourceKind(scope.TargetKind) || paySourceActions(role.Actions) {
 		return validPaySourceRole(role, scope, fields)

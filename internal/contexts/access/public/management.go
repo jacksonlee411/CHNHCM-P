@@ -232,7 +232,7 @@ type RecoveryCommand struct {
 // TermIdentity contains only the identification needed to distinguish a grant target.
 type TermIdentity struct {
 	ID             string `json:"id"`
-	Person         string `json:"person"`
+	Person         string `json:"person,omitempty"`
 	Employer       string `json:"-"`
 	Version        string `json:"version,omitempty"`
 	Record         int    `json:"record"`
