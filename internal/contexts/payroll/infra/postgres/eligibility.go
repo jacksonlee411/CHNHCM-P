@@ -3,6 +3,7 @@ package postgres
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -17,8 +18,12 @@ const baseEligibility = "BASE_ONLY"
 const exceptPrefix = "EXCEPT:"
 
 type allowanceComponent struct {
-	id, name string
-	mappings []p.Mapping
+	id, name, qualifier string
+	mappings            []p.Mapping
+}
+
+func (c allowanceComponent) label(name string) string {
+	return name + c.qualifier
 }
 
 // Keep the catalog consistent across employees and shares in this transaction.
@@ -50,9 +55,19 @@ func (s *Store) allowanceComponents(ctx context.Context, u *unit) ([]allowanceCo
 		return nil, err
 	}
 	result := []allowanceComponent{}
+	counts := map[string]int{}
 	for _, component := range all {
 		if component.Purpose == c.AllowancePurpose {
-			result = append(result, allowanceComponent{component.ID, component.Name, mappings[component.ID]})
+			counts[component.Name]++
+		}
+	}
+	for _, component := range all {
+		if component.Purpose == c.AllowancePurpose {
+			var qualifier string
+			if counts[component.Name] > 1 {
+				qualifier = " · " + component.PlanCode + "/" + component.Code
+			}
+			result = append(result, allowanceComponent{id: component.ID, name: component.Name, qualifier: qualifier, mappings: mappings[component.ID]})
 		}
 	}
 	u.allowanceCatalog = result
@@ -67,7 +82,7 @@ func (s *Store) eligibilityChoices(ctx context.Context, u *unit) ([]p.Eligibilit
 	choices := []p.EligibilityChoice{{ID: regularEligibility, Name: "常规工资及已核给待遇"}, {ID: baseEligibility, Name: "基本工资"}}
 	for _, component := range all {
 		if len(component.mappings) > 0 {
-			choices = append(choices, p.EligibilityChoice{ID: exceptPrefix + component.id, Name: "常规（除" + component.name + "）", From: component.mappings[0].From})
+			choices = append(choices, p.EligibilityChoice{ID: exceptPrefix + component.id, Name: "常规（除" + component.label(component.name) + "）", From: component.mappings[0].From})
 		}
 	}
 	return choices, nil
@@ -100,6 +115,30 @@ func (m memberWindow) allows(component string) bool {
 	return ok && f.ValidID(excluded) && excluded != component
 }
 
+// Drop a post from a joint calculation only when every input is an allowance
+// explicitly excluded throughout its period. Missing allocations remain pending.
+func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, inputs []c.PeriodDelivery) (bool, error) {
+	if len(inputs) == 0 || slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
+		return in.Delivery.Purpose != c.AllowancePurpose || in.Delivery.Effective == nil
+	}) {
+		return false, nil
+	}
+	for _, in := range inputs {
+		members, err := s.allocationWindows(ctx, u, id, in.Period)
+		if err != nil {
+			var fault *f.Fault
+			if errors.As(err, &fault) && fault.Status < 500 {
+				return false, nil
+			}
+			return false, err
+		}
+		if len(members) == 0 || slices.ContainsFunc(members, func(m memberWindow) bool { return m.allows(in.Delivery.Effective.Component) }) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 func (s *Store) elementDecisions(ctx context.Context, u *unit, members []memberWindow, inputs []c.PeriodDelivery) ([]p.ElementDecision, error) {
 	all, err := s.allowanceComponents(ctx, u)
 	if err != nil {
@@ -108,9 +147,9 @@ func (s *Store) elementDecisions(ctx context.Context, u *unit, members []memberW
 	names := map[string]string{regularEligibility: "常规工资及已核给待遇", baseEligibility: "基本工资"}
 	// A previously selected exception still identifies its component after a mapping is removed.
 	for _, comp := range all {
-		names[exceptPrefix+comp.id] = "常规（除" + comp.name + "）"
+		names[exceptPrefix+comp.id] = "常规（除" + comp.label(comp.name) + "）"
 	}
-	var out []p.ElementDecision
+	out := []p.ElementDecision{}
 	for _, comp := range all {
 		var cuts []string
 		for _, mapping := range comp.mappings {
@@ -130,7 +169,7 @@ func (s *Store) elementDecisions(ctx context.Context, u *unit, members []memberW
 			for _, span := range member.span.Split(cuts) {
 				decision := p.ElementDecision{Period: span, Membership: member.basis.Membership, Group: member.basis.Group.ID, GroupRevision: member.basis.Group.Revision,
 					CalendarRevision: member.basis.Calendar.Revision, Selection: member.selection(), SelectionName: names[member.selection()], Inherited: member.override == "",
-					Component: comp.id, Name: comp.name, Outcome: "UNASSIGNED"}
+					Component: comp.id, Name: comp.label(comp.name), Outcome: "UNASSIGNED"}
 				if mapping := mappingAt(comp.mappings, span.From); mapping != nil {
 					decision.Mapping = mapping.Revision
 				}
@@ -142,7 +181,7 @@ func (s *Store) elementDecisions(ctx context.Context, u *unit, members []memberW
 					v := decision
 					event := in.Delivery
 					v.Source, v.Delivery, v.Version = event.Source, event.ID, event.Version
-					v.Award, v.Revision, v.Name = event.Effective.ID, event.Effective.Revision, event.Effective.ComponentName
+					v.Award, v.Revision, v.Name = event.Effective.ID, event.Effective.Revision, comp.label(event.Effective.ComponentName)
 					v.Outcome = "EXCLUDED"
 					if member.allows(comp.id) {
 						v.Outcome = "INCLUDED"

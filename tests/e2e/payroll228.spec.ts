@@ -43,6 +43,7 @@ for (const zoomed of [false,true]) {
     const zoom=zoomed?await nativeZoomBrowser(true):undefined, page=zoom?.page || initial;
     try {
       await signIn(page);
+      page.setDefaultTimeout(17000);
       const suffix=randomUUID().slice(0,6);
       const alice=await preparePay(page,{name:'321 资格甲'+suffix,deferRateChange:true,minimum:'2000',guidance:'8000'});
       const bob=await colleague(page,alice,'321 资格乙'+suffix), chen=await colleague(page,alice,'321 资格丙'+suffix);
@@ -101,10 +102,10 @@ for (const zoomed of [false,true]) {
       const originalB=await run(bob,'2027-04','8,420.00','可计入');
       await deskRow(page,bob.name,bob.assignment,'2027-05');
       await page.getByRole('link',{name:'计薪归属',exact:true}).press('Enter');
-      await page.getByRole('button',{name:'新增生效记录',exact:true}).press('Enter');
+      await page.getByRole('button',{name:'新增归组',exact:true}).press('Enter');
       await page.locator('#from').fill(may);
       await selectOption(page,'实际项目资格组','常规（除'+items[0].name+'）');
-      await page.getByLabel('归组依据').fill('五月项目资格');
+      await expect(page.getByLabel('归组依据')).not.toHaveAttribute('required', '');
       await saveFromForm(page,'/membership');
       const currentA=await run(alice,'2027-05','8,420.00','可计入');
       const excluded=await run(bob,'2027-05','8,120.00','资格组排除');

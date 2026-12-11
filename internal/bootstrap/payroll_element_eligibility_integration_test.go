@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -103,7 +105,7 @@ func TestPayrollElementEligibility228(t *testing.T) {
 		t.Fatal("缺少具体津贴的实际资格选项", setup["eligibilityChoices"])
 	}
 	share := planBody{"groupId": group["id"], "percent": "100", "eligibility": choice}
-	change := planBody{"expectedVersion": bobPrior["revision"], "from": "2027-05-01", "basis": "本期交通资格", "shares": []planBody{share}}
+	change := planBody{"expectedVersion": bobPrior["revision"], "from": "2027-05-01", "shares": []planBody{share}}
 	key := f.NewID()
 	selected := bob.b.call("POST", bob.term+"/membership", change, key, 200)
 	if replay := bob.b.call("POST", bob.term+"/membership", change, key, 200); replay["revision"] != selected["revision"] {
@@ -112,7 +114,7 @@ func TestPayrollElementEligibility228(t *testing.T) {
 	bob.b.call("POST", bob.term+"/membership", change, f.NewID(), 409)
 	// An up-to-date older window changes another field on the same share.
 	preserved := bob.membership(group, "2027-05-01", "", selected["revision"].(string))
-	if preserved["shares"].([]any)[0].(planBody)["eligibility"] != choice || preserved["basis"] != change["basis"] {
+	if preserved["shares"].([]any)[0].(planBody)["eligibility"] != choice || preserved["basis"] != bobPrior["basis"] {
 		t.Fatal("普通更正未保留原依据及原资格", preserved)
 	}
 	run(alice, may, "8420.00", "INCLUDED")
@@ -195,8 +197,16 @@ func TestPayrollTermCalendar321(t *testing.T) {
 	s0 := state(locationDate)
 	side.b.call("POST", root+"/end", planBody{"date": end, "meaning": "first-inactive", "expectedSourceVersion": s0, "notice": "合成兼岗聘期届满"}, f.NewID(), 200)
 	s1 := state(locationDate)
+	total := func(want string) {
+		t.Helper()
+		list := main.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+main.id, nil, "", 200)
+		if got := list["terms"].([]any)[0].(planBody)["combinedGross"]; got != want {
+			t.Fatalf("两岗合计应为 %s，实得 %v", want, got)
+		}
+	}
 	mainTrial := main.run(period, f.NewID())
 	wrong := side.run(period, f.NewID())
+	total("8733.33")
 	b1 := side.b.call("POST", root+"/location-changes/"+b0["action"].(string)+"/correct", planBody{"businessDate": locationDate, "expectedRevision": b0["revision"], "expectedSourceVersion": s1, "location": seed.sample.locations[2]}, f.NewID(), 200)
 	s2 := state(locationDate)
 	if s0 == s1 || s1 == s2 || b0["action"] != b1["action"] || b0["revision"] == b1["revision"] {
@@ -222,8 +232,10 @@ func TestPayrollTermCalendar321(t *testing.T) {
 	}
 	member := side.membership(week, start, "", badMember["revision"].(string))
 	correct := side.run(period, f.NewID())
+	total("8800.00")
 	moved := main.memberCalendar(week, "2027-04", "2027-05-16", "调支付日", workCal["revision"].(string))
 	paid := side.run(period, f.NewID())
+	total("8800.00")
 	check := func(v, alloc, cal, award planBody, want string, days, den float64) {
 		t.Helper()
 		original := main.b.call("GET", payrollAPI+"/trials/"+v["id"].(string)+"/replay", nil, "", 200)
@@ -246,8 +258,103 @@ func TestPayrollTermCalendar321(t *testing.T) {
 	check(wrong, badMember, badCal, sideAward, "733.33", 10, 30)
 	check(correct, member, workCal, sideAward, "800.00", 8, 22)
 	check(paid, member, moved, sideAward, "800.00", 8, 22)
-	if main.f.scalar("SELECT count(*) FROM payroll.settlement_outbox") != 0 {
+	if main.f.scalar("SELECT count(*) FROM payroll.payable") != 0 || main.f.scalar("SELECT count(*) FROM payroll.settlement_outbox") != 0 {
 		t.Fatal("试算写入正式应付")
 	}
 	t.Logf("同库人员 %s 主岗 %s 兼岗 %s，S0/S1/S2 %s/%s/%s，地点原号 %s，R0/R1 %s/%s。主岗与错组 8733.33，与更正后兼岗 8800.00，差 66.67", main.sample.person, main.id, side.id, s0, s1, s2, b0["action"], b0["revision"], b1["revision"])
+}
+
+func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "资格前半月及旧候选")
+	const month = "2027-05"
+	period := x.period(month, "CALENDAR")
+	x.award("FIRST", month+"-01", "8000", nil)
+	x.mapping(1, "")
+	component := fixed210("E228", "周转津贴", "310", "MONTH")
+	plan := x.b.call("POST", plans210, newPlan210("MAY-228", planBody{"mode": "ENTERPRISE"}, component), f.NewID(), 200)
+	mapping := planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE", "item": "ALLOWANCE", "from": month + "-16", "frequency": "MONTH", "factor": 1, "expectedRevision": ""}
+	x.b.call("POST", payrollAPI+"/mappings", mapping, f.NewID(), 200)
+	first := x.run(period, f.NewID())
+	proof := first["eligibility"].([]any)[0].(planBody)
+	if proof["from"] != month+"-16" || proof["outcome"] != "UNASSIGNED" {
+		t.Fatal("初版应只保存下半月的无分配判定", proof)
+	}
+
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "8000", "0")
+	root := x.term + "/settlement/"
+	cmd := planBody{"periodId": period}
+	candidate := x.b.call("POST", root+"prepare", cmd, f.NewID(), 200)
+	legacy := x.importCandidate(candidate["id"].(string), func(trial *p.Trial) { trial.Eligibility = nil })
+	seal := x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": legacy.ID}, f.NewID(), 200)
+	if seal["candidateId"] != legacy.ID || seal["trials"].([]any)[0].(planBody)["eligibility"] != nil {
+		t.Fatal("旧候选确认时改变了原依据", seal)
+	}
+	before := x.financialCounts()
+	x.b.call("POST", root+"prepare", cmd, f.NewID(), 409)
+	if before != x.financialCounts() {
+		t.Fatal("无变更时产生了正式记账")
+	}
+	mapping["from"] = month + "-01"
+	x.b.call("POST", payrollAPI+"/mappings", mapping, f.NewID(), 200)
+	ref := payrollAPI + "/trials/" + first["id"].(string)
+	if v := x.b.call("GET", ref, nil, "", 200); v["status"] != "STALE" || v["gross"] != "8000.00" {
+		t.Fatal("新覆盖了原未映射期间，原件应待重算且保留原额", v["status"], v["gross"])
+	}
+	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
+		"planId": plan["objectId"], "planRevision": plan["revision"], "componentId": component["id"], "payAssignment": x.id,
+		"from": month + "-01", "validThrough": month + "-15", "mode": "FIXED", "amount": "310"}, f.NewID(), 200)
+	if result := x.run(period, f.NewID()); result["gross"] != "8150.00" {
+		t.Fatal("上半月 310×15/31 的新采用", result["gross"])
+	}
+}
+
+func TestOnlyExcludedPost228(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
+	const day = "2027-04-01"
+	paid, excluded := x.secondPost(day), x.secondPost(day)
+	x.award("FIRST", day, "8000", nil)
+	paid.award("FIRST", day, "2000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	paid.membership(x.group, day, "兼岗聘用", "")
+	_, assigned := newAllowance226(excluded, "SC-228", "当班补贴", "25", "DAY", "ASSIGNMENT", "MEAL", day)
+	duplicate := fixed210("T228", "当班补贴", "10", "MONTH")
+	x.b.call("POST", plans210, newPlan210("OTHER-228", planBody{"mode": "ENTERPRISE"}, duplicate), f.NewID(), 200)
+	choice := "EXCEPT:" + assigned["componentId"].(string)
+	excluded.b.call("POST", excluded.term+"/membership", planBody{"from": day, "basis": "兼岗聘用", "shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": choice}}}, f.NewID(), 200)
+	setup := x.b.call("GET", payrollAPI+"/setup?assignmentId="+excluded.id, nil, "", 200)
+	var label string
+	for _, raw := range setup["eligibilityChoices"].([]any) {
+		v := raw.(planBody)
+		if v["id"] == choice {
+			label = v["name"].(string)
+		}
+	}
+	if !strings.Contains(label, "SC-228-226/SC-228") {
+		t.Fatal("同名选项缺计划和项目编号", label)
+	}
+	detail := func(id string) planBody {
+		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	}
+	if v := detail(excluded.id); v["canRun"] != false || v["issue"] != "工资期内没有有效工资输入" || v["eligibility"].([]any)[0].(planBody)["outcome"] != "EXCLUDED" {
+		t.Fatal("全排除的兼岗应显示资格依据且不催取出勤", v)
+	}
+	x.b.call("POST", excluded.term+"/trials", planBody{"periodId": period}, f.NewID(), 422)
+	members := detail(x.id)["runMembers"].([]any)
+	if len(members) != 2 || slices.Contains(members, any(excluded.id)) {
+		t.Fatal("同人可办岗", members)
+	}
+	x.b.call("POST", payrollAPI+"/trial-batches", planBody{"periodId": period, "assignments": members}, f.NewID(), 200)
+	if detail(x.id)["combinedGross"] != "10000.00" {
+		t.Fatal("两份有工资输入的任职未合计")
+	}
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "10000", "0")
+	candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, f.NewID(), 200)
+	if len(candidate["trials"].([]any)) != 2 {
+		t.Fatal("同人候选应仅含两份可计工资", candidate["trials"])
+	}
 }

@@ -564,7 +564,7 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 				return v, "", e
 			}
 		}
-		if sameDay && in.Basis == "" {
+		if in.Basis == "" && (sameDay || sameAllocation(prior.Shares, in.Shares)) {
 			in.Basis = prior.Basis
 		}
 		if !textField(in.Basis, 500) {
@@ -612,6 +612,25 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 		}
 		return v, id, e
 	})
+}
+
+// Eligibility changes do not change the appointment or transfer behind the allocation.
+func sameAllocation(previous []p.AssignedShare, next []p.Share) bool {
+	if len(previous) == 0 || len(previous) != len(next) {
+		return false
+	}
+	previousPercent := make(map[string]*big.Rat, len(previous))
+	for _, share := range previous {
+		previousPercent[share.Group], _ = new(big.Rat).SetString(share.Percent)
+	}
+	for _, share := range next {
+		percent, ok := new(big.Rat).SetString(share.Percent)
+		prior := previousPercent[share.Group]
+		if !ok || prior == nil || prior.Cmp(percent) != 0 {
+			return false
+		}
+	}
+	return true
 }
 func (s *Store) payerForAssignment(ctx context.Context, u *unit, term st.PayAssignment, payer string, span f.Period) (out []p.PayerAdoption, err error) {
 	// Do not extend today's work location across a later dated transfer.

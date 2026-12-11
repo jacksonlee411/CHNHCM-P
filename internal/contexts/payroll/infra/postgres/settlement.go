@@ -45,9 +45,11 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	if e != nil {
 		return nil, e
 	}
+	byTerm := map[string][]c.PeriodDelivery{}
 	for _, v := range inputs {
 		if v.Delivery.Person == person {
 			ids = append(ids, v.Delivery.Assignment)
+			byTerm[v.Delivery.Assignment] = append(byTerm[v.Delivery.Assignment], v)
 		}
 	}
 	slices.Sort(ids)
@@ -59,6 +61,13 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 			return nil, err
 		}
 		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(monthPeriod(month)) {
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, byTerm[id])
+			if err != nil {
+				return nil, err
+			}
+			if excluded {
+				continue
+			}
 			required = append(required, id)
 		}
 	}
@@ -281,6 +290,11 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 			return false
 		}
 		left, right := &a.Trials[i], &b.Trials[i]
+		if left.Eligibility == nil || right.Eligibility == nil {
+			// The pre-126 writer had no per-element record. Compare every original
+			// amount, allocation, source and calendar that it did record.
+			left.Eligibility, right.Eligibility = nil, nil
+		}
 		if len(left.Attributions) == 0 || len(right.Attributions) == 0 {
 			left.Attributions, right.Attributions = nil, nil
 		} else if a.BonusOnly && b.BonusOnly {

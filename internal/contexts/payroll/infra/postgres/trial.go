@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const noTrialInput = "工资期内没有有效工资输入"
+
 func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key string) (out p.Trial, err error) {
 	if !f.ValidID(periodID) || !f.ValidID(key) {
 		return out, invalid("请选择工资期并使用有效申请号")
@@ -387,7 +389,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		out.Lines = append(out.Lines, bonus...)
 
 		if len(out.Lines) == 0 {
-			return invalid("工资期内没有有效工资输入")
+			return invalid(noTrialInput)
 		}
 		originals, e := s.Feed.PeriodDeliveries(ctx, period, id)
 		if e != nil {
@@ -492,10 +494,21 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if e != nil {
 			return e
 		}
-		required := map[string]bool{}
+		grouped := map[string][]c.PeriodDelivery{}
 		for _, input := range inputs {
 			if input.Delivery.Person == person {
-				required[input.Delivery.Assignment] = true
+				id := input.Delivery.Assignment
+				grouped[id] = append(grouped[id], input)
+			}
+		}
+		required := map[string]bool{}
+		for id, events := range grouped {
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, events)
+			if err != nil {
+				return err
+			}
+			if !excluded {
+				required[id] = true
 			}
 		}
 		for _, id := range ids {
@@ -710,7 +723,7 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 		}
 	}
 	if v.Status == "READY" {
-		return s.allowanceStatus(ctx, id, v)
+		return s.allowanceStatus(ctx, u, id, v)
 	}
 	return nil
 }

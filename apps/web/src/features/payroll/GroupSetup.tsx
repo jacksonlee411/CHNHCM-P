@@ -36,7 +36,8 @@ type Draft =
 // Optional empty fields and the displayed default eligibility have the same form value.
 function draftValues(draft?: Draft) {
   return JSON.stringify(draft, (key, value) =>
-    value === '' || (key === 'eligibility' && value === 'REGULAR') ? undefined : value);
+    value === '' || (key === 'eligibility' && value === (draft?.kind === 'group' ? 'REGULAR' : 'INHERIT'))
+      ? undefined : value);
 }
 type Group = Models['PayrollGroup'];
 function firstPer<T>(rows: T[], key: (v: T) => string | undefined) {
@@ -389,7 +390,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 {draft.kind === 'member' && (
                   <MembershipFields
                     choices={data.eligibilityChoices}
-                    correction={members.some((m) => m.from === draft.input.from)}
+                    prior={members.filter((m) => m.from <= draft.input.from).at(-1)}
                     value={draft.input}
                     groups={groups}
                     update={(input) => edit({ kind: 'member', input })}

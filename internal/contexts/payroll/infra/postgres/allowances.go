@@ -37,7 +37,7 @@ func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []
 	}
 	return false, nil
 }
-func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) error {
+func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	streams, e := s.Feed.AllowanceStreams(ctx, id)
 	if e != nil {
 		return e
@@ -45,6 +45,27 @@ func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) erro
 	defaultWindows := []f.Period{monthPeriod(v.Month)}
 	if v.AllowanceWindows != nil {
 		defaultWindows = *v.AllowanceWindows
+	}
+	var members []memberWindow
+	if len(streams) > 0 && v.Eligibility != nil {
+		// Frozen attributions cover the full active period, including days before
+		// the first mapping or allocation of a subsequently added component.
+		rows, err := u.tx.Query(ctx, `SELECT a."from"::text,a.until::text,coalesce(m.eligibility,g.eligibility,'REGULAR')
+			FROM payroll.trial_attribution_segment a JOIN payroll.membership_share m
+			ON (m.instance_id,m.revision,m.group_id)=(a.instance_id,a.membership_revision,a.group_id)
+			JOIN payroll.group_original g ON (g.instance_id,g.revision)=(a.instance_id,a.group_revision)
+			WHERE a.instance_id=$1 AND a.trial_id=$2 AND a.bonus_grant_id IS NULL ORDER BY a.position1`, s.Instance, v.ID)
+		if err != nil {
+			return err
+		}
+		members, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (memberWindow, error) {
+			var m memberWindow
+			err := row.Scan(&m.span.From, &m.span.Until, &m.override)
+			return m, err
+		})
+		if err != nil {
+			return err
+		}
 	}
 	for _, stream := range streams {
 		head, e := s.Feed.AllowanceHead(ctx, stream)
@@ -56,20 +77,13 @@ func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) erro
 			return e
 		}
 		windows := defaultWindows
-		var specific []f.Period
-		matched := false
-		for _, decision := range v.Eligibility {
-			if decision.Component != current.Original.Component {
-				continue
+		if len(members) > 0 {
+			windows = nil
+			for _, m := range members {
+				if m.allows(current.Original.Component) {
+					windows = append(windows, m.span)
+				}
 			}
-			matched = true
-			selection := memberWindow{override: decision.Selection}
-			if selection.allows(decision.Component) {
-				specific = append(specific, decision.Period)
-			}
-		}
-		if matched {
-			windows = specific
 		}
 		used := v.AllowanceVersions[stream]
 		if used > 0 {

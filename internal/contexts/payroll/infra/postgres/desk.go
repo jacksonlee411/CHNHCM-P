@@ -104,6 +104,15 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		grouped := map[string][]string{}
 		for id, inputs := range byTerm {
 			if len(inputs) > 0 {
+				if candidate, ok := candidates[id]; ok && !candidate.masked {
+					excluded, err := s.onlyExcludedAllowances(ctx, u, id, inputs)
+					if err != nil {
+						return err
+					}
+					if excluded {
+						continue
+					}
+				}
 				who := inputs[0].Delivery.Person
 				grouped[who] = append(grouped[who], id)
 			}
@@ -309,6 +318,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	if len(candidate.inputs) == 0 {
 		return nil
 	}
+	hasEligibleInput := false
 	for _, input := range candidate.inputs {
 		source, e := s.inputSource(ctx, u, input, row.PeriodOnly)
 		if e != nil {
@@ -362,6 +372,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				}
 			}
 		}
+		hasEligibleInput = true
 		if source.Issue != "" {
 			row.Issue = source.Issue
 		}
@@ -418,6 +429,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				return e
 			}
 		}
+	}
+	if !hasEligibleInput && row.Issue == "" {
+		row.Issue = noTrialInput
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil

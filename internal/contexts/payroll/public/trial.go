@@ -235,7 +235,7 @@ type ElementDecision struct {
 }
 
 type Trial struct {
-	Eligibility []ElementDecision `json:"eligibility,omitempty"`
+	Eligibility []ElementDecision `json:"eligibility,omitzero"`
 	// CanCancel is a current capability on a requested detail view. It is never stored in an original.
 	CanCancel          bool                 `json:"canCancel,omitempty"`
 	Attributions       []AttributionSegment `json:"attributions,omitempty"`

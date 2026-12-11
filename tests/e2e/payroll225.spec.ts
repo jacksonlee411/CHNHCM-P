@@ -28,9 +28,25 @@ for (const zoomed of [false, true]) {
       try {
         await signIn(page);
         const name = '许澄 ' + randomUUID().slice(0, 8);
-        const sample = await twoPosts(page, { name });
+        const sample = await twoPosts(page, { name, menuAwards: true });
         if (zoom) {await calibrateDesktopWindow(page);await zoom.setZoom(2);}
         else await page.setViewportSize({ width: 1440, height: 900 });
+        for (const [assignment, from, amount] of [
+          [sample.assignment, '2027-04-01', '8000'], [sample.side, '2027-04-21', '2200'],
+        ]) {
+          await openPay(page, { name, assignment });
+          await page.getByRole('button', { name: '首次定薪', exact: true }).press('Enter');
+          await page.getByLabel('生效日期').fill(from);
+          await choose(page, '薪酬计划', '专业月薪' + sample.monthlyCode);
+          await page.getByLabel('个人基本工资（元/月）').fill(amount);
+          const [saved] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + assignment + '/base-pay')),
+            page.getByRole('button', { name: '保存', exact: true }).press('Enter'),
+          ]);
+          expect(saved.status(), await saved.text()).toBe(200);
+          expect((await saved.json()).award.revision).toBeTruthy();
+          await expect(page.locator('#pay-award-form')).toHaveCount(0);
+        }
         await openPersonnel(page);
         await page.getByRole('grid').waitFor();
         const top = await page

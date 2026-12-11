@@ -152,7 +152,8 @@ SELECT CASE WHEN jsonb_typeof(v->'allowanceVersions')='array' THEN jsonb_set(v,'
         'inherited',d.inherited,'componentId',d.component_id,'name',d.component_name,'mappingRevision',d.mapping_revision,
         'outcome',d.outcome,'sourceId',d.source_id,'awardId',d.award_id,'revision',d.award_revision,
         'deliveryId',d.delivery_id,'version',d.delivery_version,'adoptionId',d.adoption_id,'received',nullif(d.received,false))) ORDER BY d.position))
-        FROM payroll.trial_element_eligibility d WHERE (d.instance_id,d.trial_id)=(inst,trial) GROUP BY d.trial_id),'{}'::jsonb)
+        FROM payroll.trial_element_eligibility d WHERE (d.instance_id,d.trial_id)=(inst,trial) GROUP BY d.trial_id),
+        (SELECT '{"eligibility":[]}'::jsonb FROM payroll.trial_original o WHERE (o.instance_id,o.trial_id)=(inst,trial) AND o.eligibility_count=0),'{}'::jsonb)
 FROM payroll.trial_original_value(inst,trial) original(v)
 $$;
 -- +goose StatementEnd

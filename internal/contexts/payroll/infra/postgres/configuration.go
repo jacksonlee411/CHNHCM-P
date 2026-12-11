@@ -183,7 +183,11 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
  (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
     AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))
  OR EXISTS (SELECT FROM payroll.trial_element_eligibility d WHERE (d.instance_id,d.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
-    AND d.component_id=$2::uuid AND d.period && daterange($3::date,nullif($4,'')::date,'[)')))`, s.Instance, in.Component, in.From, until)
+    AND d.component_id=$2::uuid AND d.period && daterange($3::date,nullif($4,'')::date,'[)'))
+ OR ($5 AND EXISTS (SELECT FROM payroll.trial_attribution_segment a JOIN payroll.trial_original o USING(instance_id,trial_id)
+    WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND o.eligibility_count IS NOT NULL
+      AND a.bonus_grant_id IS NULL AND daterange(a."from",a.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))))`,
+			s.Instance, in.Component, in.From, until, in.Purpose == c.AllowancePurpose && current == nil && !in.Delete)
 		return out, in.Component, e
 	})
 }

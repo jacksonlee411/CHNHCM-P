@@ -267,14 +267,17 @@ export function MembershipFields({
   update,
   groups,
   choices,
-  correction,
+  prior,
 }: {
   choices: EligibilityChoices;
-  correction: boolean;
+  prior?: Models['PayrollSetup']['memberships'][number];
   value: MembershipInput;
   update: (v: MembershipInput) => void;
   groups: Group[];
 }) {
+  const sameShares = prior?.shares.length === value.shares.length && value.shares.every((s) =>
+    prior.shares.some((p) => p.groupId === s.groupId && Number(p.percent) === Number(s.percent)));
+  const carryBasis = prior && (prior.from === value.from || sameShares);
   return (
     <ObjectDetailSection title="任职计薪分配">
       <ObjectTextField
@@ -335,7 +338,8 @@ export function MembershipFields({
       <ObjectTextField
         id="basis"
         label="归组依据"
-        required={!correction}
+        required={!carryBasis}
+        placeholder={carryBasis ? prior.basis : undefined}
         value={value.basis || ''}
         onChange={(e) => update({ ...value, basis: e.target.value })}
       />

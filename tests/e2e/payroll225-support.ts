@@ -65,36 +65,16 @@ export async function addSecondaryPost(
   return side;
 }
 
-export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string} = {}) {
+export async function twoPosts(page: Page, options: {name?:string; sideStart?:string; sideAmount?:string; menuAwards?:boolean} = {}) {
   const name = options.name ?? '许澄',
-    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000' });
+    main = await preparePay(page, { name, deferRateChange: true, minimum: '2000', guidance: '8000',
+      arrival: options.menuAwards ? '2027-04-01' : undefined });
   await declarePayer(page, main.employerId);
   const day = options.sideStart ?? '2027-04-21';
   const side = await addSecondaryPost(page, main, day, main.gradeId);
-  for (const [assignment, from, amount] of [
-    [main.assignment, '2027-04-01', '8000'],
-    [side, day, options.sideAmount ?? '2200'],
-  ]) {
-    const pay = 'compensation/assignments/' + assignment + '/base-pay';
-    const ctx = await request(
-      page,
-      'GET',
-      '/api/v1/' + pay + '/context?businessAt=' + from + '&planId=' + main.planId,
-      undefined,
-      undefined,
-      { 'X-Base-Pay-Format': '4' },
-    );
-    expect(ctx.status, ctx.body.message).toBe(200);
-    await postAwardFixture(page, pay, {
-      action: 'FIRST',
-      effectiveDate: from,
-      expectedVersion: ctx.body.version,
-      planId: main.planId,
-      componentId: ctx.body.selectedBasis.componentId,
-      basisToken: ctx.body.selectedBasis.token,
-      amount,
-      reason: '个人工资决定',
-    });
+  if (!options.menuAwards) {
+    await seedAward(page, main.assignment, main.planId, '2027-04-01', '8000');
+    await seedAward(page, side, main.planId, day, options.sideAmount ?? '2200');
   }
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: main.componentId,
