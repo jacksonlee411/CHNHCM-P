@@ -405,7 +405,7 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 		{"id": rounded, "code": "CONFIRMED-ROUNDED-129", "name": "实际量取整", "method": "PER_UNIT", "proration": "NONE",
 			"rate": "0.5", "unit": "DAY", "quantityKind": "attendance", "roundingId": rounding},
 		percentage(full, fullCode, rounded, "FULL_PERIOD"),
-		{"id": rate, "code": "CONFIRMED-DAY-129", "name": "实际量业务日", "method": "PER_UNIT", "proration": "CALENDAR", "rate": "1", "unit": "DAY", "quantityKind": "attendance"},
+		{"id": rate, "code": "CONFIRMED-DAY-129", "name": "实际量业务日", "method": "PER_UNIT", "proration": "NONE", "rate": "1", "unit": "DAY", "quantityKind": "attendance"},
 		percentage(relay, "CONFIRMED-RELAY-129", rate, "COVERED"),
 		percentage(last, lastCode, relay, "COVERED"),
 		{"id": unrelated, "code": "UNRELATED-129", "name": "不相关金额", "method": "FIXED", "proration": "CALENDAR", "amount": "1"},
