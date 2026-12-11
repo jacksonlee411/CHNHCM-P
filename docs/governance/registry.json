@@ -5534,7 +5534,7 @@
       "owner_branch": "wt-dev-f",
       "owner_role": "X03 授权公共合同维护者",
       "owner": null,
-      "status": "draft",
+      "status": "in_review",
       "type": "technical_design",
       "modules": [
         "X03",
@@ -5544,7 +5544,13 @@
       ],
       "scope": "321 第 1 批 F 的具名薪资组查阅、试算、授撤和原件读取，区分公共授权、计薪归属及逐人项目资格。沿用 032、028 和 221，不引入并行授权。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审者 review_f321",
+        "scope": "方案三轮，包括 032 本批条款、具名组、当前期和历史、反推合计、撤权证据和业务分责。D 采纳及实施后复核另记。",
+        "result": "accepted",
+        "evidence": "docs/verification/519-payroll-group-access.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -36183,18 +36189,33 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-11",
-        "base_commit": "752f5a4e4715ad4681a1b35c62644abe42f766dd",
+        "base_commit": "24195390cbbb6c1703c55d0ba694b409dcdf8fdf",
         "working_tree": "clean",
         "change_description": "321 第 1 批 F 具名薪资组当前授权、撤权后的提交及原件读回，保留两阶段独立评审和实测。",
         "environment": "ThinkPad P53 的 wt-dev-f，只读方案独评。后续产品验证使用独立合成库及 Go HTTP、Chromium。",
         "scope": "同一人的两份任职和两组工资，试算、撤权、合计、旧书签及工资原行。",
         "purpose": "review",
-        "conclusion": "方案首轮独评重大 0、普通 3，整改后待独立复核。实施及实际联验未宣告通过。",
+        "conclusion": "方案三轮重大 0、普通 5，全部独立复核关闭。225、036、319 基线实库复测 3/3。D 采纳、实施验证及组合联验另记。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "两份方案首轮独立评审，发现历史前置、原书签及撤权测试证据三项不足",
             "result": "failed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "第二轮独评发现菜单探测、原请求对照及归属、合计和日期回归两项不足",
+            "result": "failed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "第三轮重新独评，前两轮五项均独立复核关闭，连续三轮无重大",
+            "result": "passed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "产品基线的 225 双日历、036 分组和 319 来源三项 DB/HTTP 根",
+            "result": "passed",
             "evidence": "docs/verification/519-payroll-group-access.md"
           }
         ],
