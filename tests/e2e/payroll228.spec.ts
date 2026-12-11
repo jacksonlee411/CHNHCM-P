@@ -185,7 +185,17 @@ for (const zoomed of [false, true]) {
         await expect(page.getByText(items[1].name + ' · 可计入', { exact: true })).toBeVisible();
         const selected = page.getByText(items[0].name + ' · 资格组排除', { exact: true }).locator('..');
         const link = selected.getByRole('link', { name: '查看本项分配原件' });
-        await link.press('Enter');
+        const source = excluded.trial.eligibility.find((row: { componentId: string }) => row.componentId === items[0].id);
+        const [decision] = await Promise.all([
+          page.waitForResponse(response => response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === '/api/v1/compensation/allowances/' + source.awardId + '/revisions/' + source.revision,
+          { timeout: 30_000 }),
+          link.press('Enter'),
+        ]);
+        expect(decision.status()).toBe(200);
+        expect(await decision.json()).toMatchObject({
+          allowanceId: source.awardId, revision: source.revision, payAssignment: bob.assignment,
+        });
         await expect(page.getByRole('heading', { name: '个人待遇原件' })).toBeVisible();
         await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
         await expect(page).toHaveURL(excluded.url);
