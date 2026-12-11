@@ -69,6 +69,9 @@ func wirePayrollInputAccess(store *paydb.Store) {
 		Candidate: func(ctx context.Context, guard a.Guard, instance, enterprise string, fact paydb.InputPolicyFact) (a.Decision, error) {
 			return a.PayrollInputCandidateAccess(ctx, guard, instance, enterprise, payrollAccessTarget(fact))
 		},
+		PreviewSubmit: func(ctx context.Context, guard a.Guard, instance, enterprise string, fact paydb.InputPolicyFact, fields []string) (a.Decision, error) {
+			return a.PayrollInputCandidateSubmitAccess(ctx, guard, instance, enterprise, payrollAccessTarget(fact), fields)
+		},
 		Decide: func(ctx context.Context, guard a.Guard, instance, enterprise, operation string, next paydb.InputPolicyFact, previous *paydb.InputPolicyFact, changed []string) (a.Decision, error) {
 			fact := a.PayrollInputFact{InstanceID: instance, EnterpriseID: enterprise, InputID: next.Input.ID, Target: payrollAccessTarget(next)}
 			if operation == "read" {
@@ -83,7 +86,15 @@ func wirePayrollInputAccess(store *paydb.Store) {
 	}
 	store.CalculationPolicy = func(ctx context.Context, guard a.Guard, instance, enterprise, operation string, next paydb.CalculationPolicyFact, previous *paydb.CalculationPolicyFact, _ []string) (a.Decision, error) {
 		if operation == "read-default" {
-			return a.Decision{}, nil
+			option := next.PayerOption
+			if option == nil || option.Revision != "" {
+				return a.Decision{}, nil
+			}
+			allowed, err := a.PayrollPayerEligibilityDefaultAccess(ctx, guard, a.PayrollPayerEligibilityDefaultTarget{
+				InstanceID: instance, EnterpriseID: enterprise, PayerID: option.Payer, BusinessAt: option.From,
+				Spans: payrollRuleSpans(next.Scope),
+			})
+			return a.Decision{Allowed: allowed}, err
 		}
 		fact := a.PayrollRuleFact{InstanceID: instance, EnterpriseID: enterprise, RuleID: next.Program.ID, Spans: payrollRuleSpans(next.Scope)}
 		revision := next.Program.Revision
