@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import type { components } from '../../packages/api-client/src/schema';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
@@ -651,7 +652,8 @@ for (const zoomed of [false, true]) {
     const session = (await request(admin, 'GET', api + '/session')).body;
     const instance = session.instanceId as string;
     for (const id of [instance, session.subjectId, sample.id, a, b, payer]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    const command = async (operation: string, body: object) => {
+    type AccessCommand = components['schemas']['AccessManagementCommand'];
+    const command = async (operation: string, body: Omit<AccessCommand, 'instanceId' | 'requestId' | 'operation'>) => {
       const requestId = randomUUID();
       const result = await request(admin, 'POST', api + '/access/commands', { instanceId: instance, requestId, operation, ...body });
       expect(result.status, operation + ' ' + result.body.code + ' ' + (result.body.message ?? '')).toBe(200);
@@ -659,7 +661,7 @@ for (const zoomed of [false, true]) {
       const readback = await request(admin, 'GET', api + '/access/submissions/' + requestId);
       expect(readback.status).toBe(200);
       expect(readback.body).toEqual(result.body);
-      return result.body as { target: string; requestId: string; operation: string; subject?: string; at: string };
+      return result.body as components['schemas']['AccessManagementResult'];
     };
     const account = async (login: string, displayName: string) => {
       const { target: subject } = await command('account.create', { login, displayName, owner: instance, password: 'admin1234567' });
