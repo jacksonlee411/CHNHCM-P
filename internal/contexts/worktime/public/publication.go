@@ -63,6 +63,7 @@ type SourceRevisions interface {
 type Assignment struct {
 	ID, Person, Source string
 	Active             []f.Period
+	LegacyCoverage     []f.Period // Coverage recovered from the expected confirmation's pinned M04 source.
 }
 type Publications interface {
 	Current(ctx context.Context, assignment, month, kind string) (*Publication, error)

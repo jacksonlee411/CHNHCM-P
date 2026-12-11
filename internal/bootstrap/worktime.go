@@ -86,10 +86,13 @@ func (s settlementServices) assignmentAt(ctx context.Context, u assignmentSessio
 	return s.posts.PayAssignment(ctx, u.enterprise, u.subject, u.assignment, day, u.today, writing)
 }
 
+func assignmentMonthPeriod(month string) f.Period {
+	begin, _ := time.Parse("2006-01", month)
+	return f.Period{From: month + "-01", Until: begin.AddDate(0, 1, 0).Format(time.DateOnly)}
+}
+
 func (s settlementServices) activeAssignmentMonth(ctx context.Context, u assignmentSession) ([]f.Period, error) {
-	begin, _ := time.Parse("2006-01", u.month)
-	actual := f.Period{From: u.month + "-01", Until: begin.AddDate(0, 1, 0).Format(time.DateOnly)}
-	return st.ActivePayPeriods(ctx, s.posts, u.enterprise, u.subject, u.assignment, u.today, actual)
+	return st.ActivePayPeriods(ctx, s.posts, u.enterprise, u.subject, u.assignment, u.today, assignmentMonthPeriod(u.month))
 }
 
 func (s settlementServices) assignmentMonth(ctx context.Context, u assignmentSession) (assignmentSession, error) {
@@ -179,16 +182,38 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/worktime/assignments/{assignmentId}/access", func(w http.ResponseWriter, r *http.Request) {
 		v, e := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
 			available := map[string]bool{}
-			active, e := api.Runtime.settlement.activeAssignmentMonth(ctx, u)
+			s := api.Runtime.settlement
+			active, e := s.activeAssignmentMonth(ctx, u)
 			if e != nil {
 				return nil, e
 			}
 			for _, kind := range []string{"attendance", "absence"} {
-				decision, e := a.PayrollOriginEntry(ctx, u.guard, worktimeReadAction(kind), u.originTarget(api.Runtime.Instance, kind))
+				canConfirm, e := u.mayUse(ctx, "worktime."+kind, "quantity")
 				if e != nil {
 					return nil, e
 				}
-				available[kind] = decision.Allowed && len(active) > 0
+				available[kind] = canConfirm
+				target := u.originTarget(api.Runtime.Instance, kind)
+				entry, e := a.PayrollOriginEntry(ctx, u.guard, worktimeReadAction(kind), target)
+				if e != nil {
+					return nil, e
+				}
+				canRead := entry.Allowed
+				if canRead && len(active) == 0 {
+					original, e := s.times.CurrentRevision(ctx, u.assignment, u.month, kind)
+					if e != nil {
+						return nil, e
+					}
+					canRead = false
+					if original.Status != work.SourceMissing {
+						decision, e := worktimeOriginalDecision(ctx, u.guard, target, original)
+						if e != nil {
+							return nil, e
+						}
+						canRead = decision.Allowed
+					}
+				}
+				available[kind+"Read"] = canRead
 			}
 			for _, kind := range []string{"tax", "contribution"} {
 				allowed, e := u.mayUse(ctx, kind+".assess", "amount")
@@ -297,13 +322,41 @@ func (api *API) confirmWorktime(ctx context.Context, u assignmentSession, kind, 
 		return nil, f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
 	}
 	post := work.Assignment{ID: u.post.Assignment, Person: u.post.Person, Source: u.post.Source, Active: u.active}
+	if cmd.Expected != "" {
+		post.LegacyCoverage, err = s.originalWorktimeCoverage(ctx, u, kind, cmd.Expected)
+		if err != nil {
+			return nil, err
+		}
+	}
 	confirmed, err := s.times.Confirm(ctx, post, u.month, kind, u.subject, u.operator, request, cmd)
 	if err != nil {
-		return nil, err
+		return nil, s.worktimeConfirmationError(ctx, u.guard, target, err)
 	}
 	source, err := s.times.OriginalRevision(ctx, u.assignment, u.month, kind, confirmed.Revision)
 	if err != nil {
 		return nil, err
 	}
 	return s.worktimeSourceRecord(ctx, u.guard, target, source)
+}
+
+func (s settlementServices) originalWorktimeCoverage(ctx context.Context, u assignmentSession, kind, expected string) ([]f.Period, error) {
+	prior, err := s.times.CurrentRevision(ctx, u.assignment, u.month, kind)
+	if err != nil || prior.Status != work.SourceConfirmed || prior.Revision != expected ||
+		prior.AssignmentSource != u.post.Source || len(prior.Coverage) != 0 {
+		return nil, err
+	}
+	periods, err := s.posts.OriginalPayPeriods(ctx, u.assignment, prior.AssignmentSource, assignmentMonthPeriod(u.month))
+	if err != nil {
+		return nil, err
+	}
+	var covered []f.Period
+	for _, span := range periods {
+		last := len(covered) - 1
+		if last >= 0 && covered[last].Until == span.From {
+			covered[last].Until = span.Until
+		} else {
+			covered = append(covered, span)
+		}
+	}
+	return covered, nil
 }

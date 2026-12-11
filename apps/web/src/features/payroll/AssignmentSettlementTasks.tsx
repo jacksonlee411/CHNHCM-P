@@ -26,7 +26,9 @@ export function AssignmentSettlementTasks({ assignmentId, day }: { assignmentId:
     'fresh',
   );
   useDetailOpener(!!source.data);
-  const tasks = taskNames.filter((task) => source.data?.[task]);
+  const tasks = taskNames.filter((task) =>
+    task === 'attendance' || task === 'absence' ? source.data?.[`${task}Read`] : source.data?.[task],
+  );
   return (
     <ObjectDetailSection title="工时与税费">
       <ObjectTextField

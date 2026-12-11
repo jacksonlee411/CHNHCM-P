@@ -263,8 +263,12 @@ func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, sub
 			}
 		}
 	}
+	previousCoverage := head.Coverage
+	if len(previousCoverage) == 0 {
+		previousCoverage = post.LegacyCoverage
+	}
 	if head.Status == p.SourceConfirmed && head.Days != nil && *head.Days == *in.Days && slices.Equal(head.Dates, in.Dates) &&
-		head.AbsenceCoverage == coverage && head.AssignmentSource == post.Source && slices.Equal(head.Coverage, post.Active) {
+		head.AbsenceCoverage == coverage && head.AssignmentSource == post.Source && slices.Equal(previousCoverage, post.Active) {
 		return v, f.Fail(422, "TIME_UNCHANGED", "未检测到变更")
 	}
 	published := time.Now().UTC()

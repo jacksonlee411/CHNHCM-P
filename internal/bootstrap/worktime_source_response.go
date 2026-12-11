@@ -58,6 +58,29 @@ func worktimeOriginalDecision(ctx context.Context, guard a.Guard, target a.Payro
 	return a.PayrollOriginAccess(ctx, guard, worktimeReadAction(target.Kind), fact, nil)
 }
 
+func (s settlementServices) worktimeConfirmationError(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cause error) error {
+	var fault *foundation.Fault
+	if target.Kind != "attendance" || !errors.As(cause, &fault) || fault.Code != "TIME_OVERLAP" {
+		return cause
+	}
+	// Confirm has locked this assignment month, so the absence head is the one evaluated by the failed command.
+	source, err := s.times.CurrentRevision(ctx, target.AssignmentID, target.Month, "absence")
+	if err != nil {
+		return err
+	}
+	if source.Status == work.SourceConfirmed {
+		target.Kind = "absence"
+		decision, err := worktimeOriginalDecision(ctx, guard, target, source)
+		if err != nil {
+			return err
+		}
+		if decision.Allowed && slices.Contains(decision.ReadFields, "workDates") {
+			return cause
+		}
+	}
+	return foundation.Fail(422, "TIME_RECHECK", "请复核本期出勤记录后再确认")
+}
+
 func (s settlementServices) worktimeSourceRecord(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision) (*worktimeSourceRecord, error) {
 	decision, err := worktimeOriginalDecision(ctx, guard, target, source)
 	if err != nil {

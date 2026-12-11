@@ -8429,10 +8429,14 @@ export interface components {
             canConfirm: boolean;
         };
         AssignmentSettlementTasks: {
-            /** @description 能查阅所选任职和月份的出勤来源 */
+            /** @description 有出勤月结确认职责 */
             attendance: boolean;
-            /** @description 能查阅所选任职和月份的无薪缺勤来源 */
+            /** @description 有无薪缺勤确认职责 */
             absence: boolean;
+            /** @description 能查阅所选任职和月份的出勤来源 */
+            attendanceRead: boolean;
+            /** @description 能查阅所选任职和月份的无薪缺勤来源 */
+            absenceRead: boolean;
             tax: boolean;
             contribution: boolean;
         };

@@ -129,6 +129,13 @@ func TestWorktimePublicationColumnsUpgrade(t *testing.T) {
 	if fault, ok := err.(*f.Fault); !ok || fault.Code != "TIME_REQUEST" {
 		t.Fatalf("changed request: %v", err)
 	}
+	post.Active = []f.Period{{From: "2028-02-01", Until: "2028-03-01"}}
+	post.LegacyCoverage = post.Active // The caller recovered these dates from the pinned M04 source.
+	_, err = store.Confirm(src, post, corrected.Month, corrected.Kind, subject, "改名后", f.NewID(),
+		work.Confirmation{Expected: corrected.Revision, Days: &corrected.Days, Dates: corrected.Dates})
+	if fault, ok := err.(*f.Fault); !ok || fault.Code != "TIME_UNCHANGED" {
+		t.Fatalf("unchanged migrated confirmation: %v", err)
+	}
 	var count, dates, transactionTimes int
 	must(t, tx.QueryRow(ctx, `SELECT count(*),(SELECT count(*) FROM worktime.publication_date),
 		count(*) FILTER(WHERE recorded_at='2028-03-03') FROM worktime.publication`).Scan(&count, &dates, &transactionTimes))
