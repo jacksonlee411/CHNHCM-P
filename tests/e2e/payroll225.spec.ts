@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
@@ -897,7 +898,8 @@ for (const zoomed of [false, true]) {
           revision: v.lines[0].revision, member: v.lines[0].member },
       });
       const route = (url: string) => new URL(url).pathname + new URL(url).search;
-      await info.attach('321-F-实际授权和工资原行', { contentType: 'application/json', body: JSON.stringify({
+      const evidence = info.outputPath('321-f-evidence.json');
+      writeFileSync(evidence, JSON.stringify({
         viewport, name, reader: { login: readerLogin, subject: readerId }, clerk: { login: clerkLogin, subject: clerkId },
         manager: { login: session.login, subject: session.subjectId }, roles: { read: readRole.target, run: runRole.target },
         payer, definition: definition.id, period, month,
@@ -907,7 +909,8 @@ for (const zoomed of [false, true]) {
         links: [readBookmark, bBookmark, memberBookmark, returned.toString()].map(route),
         denials: { otherGroupRequest, readerDenied, withoutRunB, deniedKey, rejectedAt, revokedReadKey, revokedChecks },
         adoptionAdded, beforeRevoke, afterRevoke, formalBefore, formalAfter,
-      }, null, 2) });
+      }, null, 2) + '\n', { mode: 0o600 });
+      await info.attach('321-F-实际授权和工资原行', { contentType: 'application/json', path: evidence });
     } finally {
       await Promise.all([zoom?.close(), clerkContext?.close(), readerContext.close()]);
     }
