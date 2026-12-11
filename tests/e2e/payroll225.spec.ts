@@ -838,6 +838,7 @@ for (const zoomed of [false, true]) {
         expect((await denied.json()).code).toBe('M10_FORBIDDEN');
         deniedKey = (await denied.request().headerValue('Idempotency-Key'))!;
         expect(deniedKey).toMatch(/^[0-9a-f-]{36}$/);
+        expect(Boolean(await denied.request().headerValue('X-CSRF-Token'))).toBe(true);
         expect(denied.request().postDataJSON()).toEqual({ periodId: period });
         rejectedAt = new Date().toISOString();
       } finally {
@@ -891,16 +892,22 @@ for (const zoomed of [false, true]) {
       }
       const formalAfter = snapshot(financial);
       expect(formalAfter).toEqual(formalBefore);
-      const proof = (v: typeof aTrial) => ({
-        id: v.id, submissionId: v.submissionId, line: v.id + '/1', assignmentId: v.assignmentId,
-        amount: v.gross, recordedAt: v.recordedAt, assignmentSource: v.assignmentSource,
-        original: { awardId: v.lines[0].awardId, adoptionId: v.lines[0].adoptionId, deliveryId: v.lines[0].deliveryId,
-          revision: v.lines[0].revision, member: v.lines[0].member },
-      });
+      const proof = (v: typeof aTrial) => {
+        expect(v.id).toMatch(/^[0-9a-f-]{36}$/);
+        const recordedAt = JSON.parse(db(`SELECT to_json(recorded_at) FROM payroll.trial WHERE instance_id='${instance}' AND id='${v.id}'`));
+        expect(typeof recordedAt).toBe('string');
+        return {
+          id: v.id, submissionId: v.submissionId, line: v.id + '/1', assignmentId: v.assignmentId,
+          amount: v.gross, recordedAt, assignmentSource: v.assignmentSource,
+          original: { awardId: v.lines[0].awardId, adoptionId: v.lines[0].adoptionId, deliveryId: v.lines[0].deliveryId,
+            revision: v.lines[0].revision, member: v.lines[0].member },
+        };
+      };
       const route = (url: string) => new URL(url).pathname + new URL(url).search;
       const evidence = info.outputPath('321-f-evidence.json');
+      const browserWindow = await clerk.evaluate(() => ({ outerWidth, outerHeight, userAgent: navigator.userAgent }));
       writeFileSync(evidence, JSON.stringify({
-        viewport, name, reader: { login: readerLogin, subject: readerId }, clerk: { login: clerkLogin, subject: clerkId },
+        viewport, browserWindow, name, reader: { login: readerLogin, subject: readerId }, clerk: { login: clerkLogin, subject: clerkId },
         manager: { login: session.login, subject: session.subjectId }, roles: { read: readRole.target, run: runRole.target },
         payer, definition: definition.id, period, month,
         groups: [A, B].map(({term, group, membership, calendar, day}) => ({ term, id: group.id, code: group.code, day, membership: membership.revision, calendar: calendar.revision })),
