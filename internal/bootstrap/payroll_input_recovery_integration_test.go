@@ -41,7 +41,7 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	submitA := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, submitFields, groupA)
 	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, submitFields, groupB)
 	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, groupA, groupB)
-	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, submitFields, groupB)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, groupB)
 
 	element := foundation.NewID()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": groupA["definitionId"], "from": start,
@@ -70,7 +70,7 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 		}
 		return decide(ctx, guard, instance, enterprise, action, fact, original, fields)
 	}
-	m.clerk.call("POST", inputs+"/batches", batch, batchKey, 500)
+	m.clerk.call("POST", inputs+"/batches", batch, batchKey, 503)
 	interrupt.Store(false)
 	checkReceipt := func(receipt planBody, states ...string) []any {
 		t.Helper()

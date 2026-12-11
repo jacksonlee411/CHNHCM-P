@@ -159,7 +159,7 @@ func (s *Store) configuredTimeIssue(ctx context.Context, u *unit, assignment str
 	if err != nil {
 		return "", err
 	}
-	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: assignment, period: monthPeriod(calendar.Month), inputs: inputs}
 	instances, err := calculationInstances(windows)
 	if err != nil {
 		return "", err

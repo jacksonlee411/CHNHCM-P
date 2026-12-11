@@ -41,7 +41,7 @@ func describeTrialLines(trial *p.Trial) {
 			switch {
 			case line.ResultItem == benefitResultItem:
 				line.ResultName = "福利个人扣费"
-			case line.ResultItem == "ABSENCE":
+			case isAbsenceDeduction(*line):
 				line.ResultName = "无薪缺勤"
 			case line.Bonus != nil && line.Bonus.Name != "":
 				line.ResultName = line.Bonus.Name

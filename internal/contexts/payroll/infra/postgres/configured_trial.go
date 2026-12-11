@@ -106,17 +106,18 @@ type configuredBasis struct {
 }
 
 type configuredTrial struct {
-	ctx            context.Context
-	store          *Store
-	unit           *unit
-	trial          *p.Trial
-	period         f.Period
-	absence        WorktimeObservation
-	attendance     *w.Publication
-	inputs         []onceInputRecord
-	adopted        []p.Line
-	stopped        bool
-	basePaySources map[string]bool
+	ctx        context.Context
+	store      *Store
+	unit       *unit
+	trial      *p.Trial
+	assignment string
+	period     f.Period
+	absence    WorktimeObservation
+	attendance *w.Publication
+	inputs     []onceInputRecord
+	adopted    []p.Line
+	stopped    bool
+	sources    map[string][]comp.PeriodDelivery
 }
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
@@ -124,7 +125,7 @@ func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.
 	if err != nil {
 		return false, err
 	}
-	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, period: period, absence: absence}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, assignment: trial.Assignment, period: period, absence: absence}
 	if len(windows) > 0 {
 		work.inputs, err = s.currentOnceInputs(ctx, u, trial.Assignment, trial.PeriodID)
 		if err != nil {
@@ -166,7 +167,7 @@ func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialP
 				continue
 			}
 			if input.Directive == string(d.StopInput) {
-				work := configuredTrial{ctx: ctx, store: s, unit: u}
+				work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: input.Target.Assignment, period: input.window}
 				stops, err := work.stopOccurrences(window.parts, window.program.Elements[index], input)
 				if err != nil {
 					return "", err
@@ -335,22 +336,23 @@ func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.Calculati
 		if !span.Valid() || slices.Contains(part.basis.Calendar.ExcludedElements, item.ID) {
 			continue
 		}
-		var cuts []string
-		eligible, err := c.ordinaryEligibility(part, item)
+		eligible, err := c.calculationEligibility(part, item)
 		if err != nil {
 			return nil, err
 		}
-		if !eligible {
+		cuts := eligibilityCuts(eligible)
+		if len(eligible) != 1 || eligible[0] != part.span {
 			rows, err := c.unit.tx.Query(c.ctx, `SELECT DISTINCT lower(effective)::text FROM payroll.calculation_payer_option
 WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date AND lower(effective)<$4::date`,
 				c.store.Instance, part.basis.Group.Employer, span.From, span.Until)
 			if err != nil {
 				return nil, err
 			}
-			cuts, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			payerCuts, err := pgx.CollectRows(rows, pgx.RowTo[string])
 			if err != nil {
 				return nil, err
 			}
+			cuts = append(cuts, payerCuts...)
 		}
 		for _, covered := range span.Split(cuts) {
 			allowed, err := c.elementPermits(part, item, true, covered.From)
@@ -380,36 +382,70 @@ WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Insta
 	if err != nil || excluded {
 		return false, err
 	}
-	eligible, err := c.ordinaryEligibility(part, item)
-	if err != nil || eligible || !once {
-		return eligible, err
+	eligible, err := c.calculationEligibility(part, item)
+	if err != nil {
+		return false, err
+	}
+	if includesCalculationDay(eligible, day) {
+		return true, nil
+	}
+	if !once {
+		return false, nil
 	}
 	option, err := c.store.payerOptionAt(c.ctx, c.unit, part.basis.Group.Employer, day)
 	return option.EligibilityOverride, err
 }
 
-func (c *configuredTrial) ordinaryEligibility(part memberWindow, item p.CalculationElement) (bool, error) {
+func (c *configuredTrial) calculationEligibility(part memberWindow, item p.CalculationElement) ([]f.Period, error) {
 	if part.allows(cmp.Or(item.SourceComponent, item.ID)) {
-		return true, nil
+		return []f.Period{part.span}, nil
 	}
 	if item.SourceComponent == "" {
-		return false, nil
+		return nil, nil
 	}
-	if isBase, ok := c.basePaySources[item.SourceComponent]; ok {
-		return isBase, nil
+	if c.sources == nil {
+		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, c.assignment)
+		if err != nil {
+			return nil, err
+		}
+		c.sources = make(map[string][]comp.PeriodDelivery)
+		for _, input := range inputs {
+			if quote := input.Delivery.Effective; quote != nil && (input.Delivery.Purpose == comp.BasePayPurpose || input.Delivery.Purpose == comp.AllowancePurpose) {
+				c.sources[quote.Component] = append(c.sources[quote.Component], input)
+			}
+		}
 	}
-	components, err := c.store.Feed.PayComponents(c.ctx, c.unit.enterprise, item.SourceComponent)
-	if err != nil {
-		return false, err
+	sources := c.sources[item.SourceComponent]
+	var cuts []string
+	for _, input := range sources {
+		cuts = append(cuts, input.Period.From, input.Period.Until)
 	}
-	isBase := slices.ContainsFunc(components, func(component comp.PayComponent) bool {
-		return component.ID == item.SourceComponent && component.Purpose == comp.BasePayPurpose
-	})
-	if c.basePaySources == nil {
-		c.basePaySources = make(map[string]bool)
+	var eligible []f.Period
+	for _, span := range part.span.Split(cuts) {
+		var base, allowance bool
+		for _, input := range sources {
+			if input.Period.Includes(span.From) {
+				base = base || input.Delivery.Purpose == comp.BasePayPurpose
+				allowance = allowance || input.Delivery.Purpose == comp.AllowancePurpose
+			}
+		}
+		if base && !allowance {
+			eligible = append(eligible, span)
+		}
 	}
-	c.basePaySources[item.SourceComponent] = isBase
-	return isBase, nil
+	return eligible, nil
+}
+
+func eligibilityCuts(eligible []f.Period) []string {
+	var cuts []string
+	for _, span := range eligible {
+		cuts = append(cuts, span.From, span.Until)
+	}
+	return cuts
+}
+
+func includesCalculationDay(spans []f.Period, day string) bool {
+	return slices.ContainsFunc(spans, func(span f.Period) bool { return span.Includes(day) })
 }
 
 func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {

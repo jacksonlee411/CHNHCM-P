@@ -40,7 +40,7 @@ func (s *Store) adoptedSourceRules(ctx context.Context, u *unit, assignment stri
 	if err != nil {
 		return nil, err
 	}
-	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: assignment, period: monthPeriod(calendar.Month), inputs: inputs}
 	out := make(map[adoptedSourceScope][]adoptedSourceRule)
 	for _, instance := range instances {
 		if instance.rule.Method != d.AdoptedAmount {
@@ -94,7 +94,7 @@ func ordinarySourcePeriods(input comp.PeriodDelivery, members []memberWindow, ru
 
 func usesAdoptedComponent(line p.Line, element p.CalculationElement, members []memberWindow) bool {
 	return element.Method == string(d.AdoptedAmount) && line.Component == element.SourceComponent &&
-		line.Member != nil && line.Bonus == nil && line.ResultItem != "ABSENCE" && slices.ContainsFunc(members, func(member memberWindow) bool {
+		line.Member != nil && line.Bonus == nil && !isAbsenceDeduction(line) && slices.ContainsFunc(members, func(member memberWindow) bool {
 		return line.Member.Calendar.ID == member.basis.Calendar.ID && member.span.Overlaps(line.Period)
 	})
 }

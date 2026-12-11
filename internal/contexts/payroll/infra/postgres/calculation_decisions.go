@@ -13,26 +13,25 @@ import (
 
 func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.CalculationElement, actions d.InputApplication, applies bool) error {
 	for _, member := range window.parts {
-		var reason string
+		element := window.elementLabel(member, element)
+		adoptedAmountAffected := slices.ContainsFunc(c.adopted, func(line p.Line) bool {
+			return usesAdoptedComponent(line, element, []memberWindow{member})
+		})
 		if slices.Contains(member.basis.Calendar.ExcludedElements, element.ID) {
-			reason = "CALENDAR_EXCLUDED"
+			c.appendDecision(element, member, member.span, "CALENDAR_EXCLUDED", d.InputOccurrence{}, adoptedAmountAffected)
 		} else {
-			eligible, err := c.ordinaryEligibility(member, element)
+			eligible, err := c.calculationEligibility(member, element)
 			if err != nil {
 				return err
 			}
-			if !eligible {
-				reason = "INELIGIBLE"
-			} else if !applies {
-				reason = "GENERATION_EXCLUDED"
+			for _, span := range member.span.Split(eligibilityCuts(eligible)) {
+				switch {
+				case !includesCalculationDay(eligible, span.From):
+					c.appendDecision(element, member, span, "INELIGIBLE", d.InputOccurrence{}, adoptedAmountAffected)
+				case !applies:
+					c.appendDecision(element, member, span, "GENERATION_EXCLUDED", d.InputOccurrence{}, adoptedAmountAffected)
+				}
 			}
-		}
-		element := window.elementLabel(member, element)
-		if reason != "" {
-			adoptedAmountAffected := slices.ContainsFunc(c.adopted, func(line p.Line) bool {
-				return usesAdoptedComponent(line, element, []memberWindow{member})
-			})
-			c.appendDecision(element, member, member.span, reason, d.InputOccurrence{}, adoptedAmountAffected)
 		}
 		for _, stop := range actions.Stops {
 			if member.span.Overlaps(stop.Window) {

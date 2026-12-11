@@ -20,10 +20,18 @@ func includedInGross(line p.Line) bool {
 	return line.Benefit == nil && (line.Allowance == nil || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance)
 }
 
+func isAbsenceDeduction(line p.Line) bool {
+	if line.Time != nil {
+		return line.Time.Kind == "absence"
+	}
+	return line.Calculation == nil && line.ResultItem == "ABSENCE"
+}
+
 // Replay recalculates each line from its original price, quantity, denominator
 // and share. Older trials used the top-level calendar and a single 100% share.
 func replayGross(t p.Trial) (string, string, error) {
-	amounts := map[string]*big.Rat{}
+	amounts := map[[2]string]*big.Rat{}
+	labels := map[string]bool{}
 	for _, line := range t.Lines {
 		denominator, percent := t.Calendar.Denominator, "100"
 		if line.Member != nil {
@@ -59,7 +67,7 @@ func replayGross(t p.Trial) (string, string, error) {
 				return "", "", conflict("原采用分配比例不可读")
 			}
 			exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
-			if line.ResultItem == "ABSENCE" {
+			if isAbsenceDeduction(line) {
 				exact.Neg(exact)
 			}
 		}
@@ -74,17 +82,24 @@ func replayGross(t p.Trial) (string, string, error) {
 		if item == "" {
 			item = line.Mapping.Item
 		}
-		if amounts[item] == nil {
-			amounts[item] = new(big.Rat)
+		labels[item] = true
+		key := [2]string{"legacy", item}
+		if line.Calculation != nil && line.Calculation.Element != "" {
+			key = [2]string{"configured", line.Calculation.Element}
 		}
-		amounts[item].Add(amounts[item], exact)
+		if amounts[key] == nil {
+			amounts[key] = new(big.Rat)
+		}
+		amounts[key].Add(amounts[key], exact)
 	}
 	sum := new(big.Rat)
-	items := make([]string, 0, len(amounts))
-	for item, amount := range amounts {
-		items = append(items, item)
+	for _, amount := range amounts {
 		rounded, _ := new(big.Rat).SetString(amount.FloatString(2))
 		sum.Add(sum, rounded)
+	}
+	items := make([]string, 0, len(labels))
+	for item := range labels {
+		items = append(items, item)
 	}
 	slices.Sort(items)
 	return sum.FloatString(2), strings.Join(items, "、"), nil

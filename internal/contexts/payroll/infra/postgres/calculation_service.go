@@ -233,7 +233,23 @@ WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(
 		return out, err
 	}
 	if original != nil {
-		err = s.checkRetainedRuleReferences(ctx, u, *original, out)
+		replacement := out
+		if in.Delete {
+			var priorStart string
+			err = u.tx.QueryRow(ctx, `SELECT coalesce(max(lower(period))::text,'') FROM payroll.calculation_program_period
+WHERE instance_id=$1 AND program_id=$2 AND lower(period)<$3::date`, s.Instance, out.ID, out.From).Scan(&priorStart)
+			if err != nil {
+				return out, err
+			}
+			if priorStart != "" {
+				restored, _, err := s.calculationProgramAt(ctx, u, in.Definition, priorStart)
+				if err != nil {
+					return out, err
+				}
+				replacement.Elements = restored.Elements
+			}
+		}
+		err = s.checkRetainedRuleReferences(ctx, u, *original, replacement)
 	}
 	return out, err
 }

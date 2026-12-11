@@ -13,7 +13,7 @@ import (
 func TestPayrollRuleRestoredScope129(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "321 恢复工资规则的真实范围")
 	x.permitPayroll()
-	const start, later, month = "2026-11-01", "2026-11-16", "2026-11"
+	const start, later, month = "2026-11-01", "2026-11-16", "2026-12"
 	groupA := x.payGroup("RULE-RESTORED-A", "CALENDAR", 10)
 	groupB := x.b.call("POST", payrollAPI+"/groups", planBody{
 		"from": later, "code": "RULE-RESTORED-B", "name": "后半月工资组",
@@ -35,6 +35,9 @@ func TestPayrollRuleRestoredScope129(t *testing.T) {
 	next := x.b.call("POST", rules, command, foundation.NewID(), 200)
 	original := rules + "/" + initial["id"].(string) + "/revisions/" + initial["revision"].(string)
 	m.clerk.call("GET", original, nil, "", 200)
+	cal := x.memberCalendar(groupB, month, "", "", "")
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": groupB["id"], "month": month, "expectedVersion": cal["revision"],
+		"excludedElements": []string{retainedID}}, foundation.NewID(), 200)
 	deleted := x.b.call("POST", rules, planBody{"id": initial["id"], "expectedRevision": next["revision"],
 		"definitionId": groupA["definitionId"], "from": later, "delete": true}, foundation.NewID(), 200)
 
@@ -51,9 +54,6 @@ func TestPayrollRuleRestoredScope129(t *testing.T) {
 		}
 	}
 
-	cal := x.memberCalendar(groupB, month, "", "", "")
-	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": groupB["id"], "month": month, "expectedVersion": cal["revision"],
-		"excludedElements": []string{retainedID}}, foundation.NewID(), 200)
 	remove := maps.Clone(command)
 	remove["elements"] = []planBody{updated}
 	x.b.call("POST", rules, remove, foundation.NewID(), 409)
@@ -85,24 +85,27 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 	base := planBody{"id": foundation.NewID(), "code": "WAGE", "name": "实际基本工资", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": basic}
 	meal := planBody{"id": mealID, "code": "MEAL-R2", "name": "实际个人餐补", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": allowance["componentId"]}
 	fixed := planBody{"id": fixedID, "code": "FIXED-R2", "name": "原固定名称", "method": "FIXED", "proration": "NONE", "amount": "100"}
+	small := planBody{"id": foundation.NewID(), "code": "SMALL-R2", "name": "分位对照原项目", "method": "FIXED", "proration": "CALENDAR", "amount": "2.47"}
 	rules := payrollAPI + "/rules"
-	cmd := planBody{"definitionId": group["definitionId"], "from": start, "elements": []planBody{base, meal, fixed}}
+	cmd := planBody{"definitionId": group["definitionId"], "from": start, "elements": []planBody{base, meal, fixed, small}}
 	first := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
 	const inputs = payrollAPI + "/inputs"
 	input := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "directive": "ADD", "value": planBody{"amount": "30"},
 		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": mealID, "businessAt": "2027-04-20"}}, foundation.NewID(), 200)
 	before := x.run(period, foundation.NewID())
-	if before["gross"] != "8100.00" {
+	if before["gross"] != "8102.47" {
 		t.Fatal("正常基薪和固定项目可计，资格排除的餐补与附加不计", before["gross"])
 	}
-	renamedMeal, renamedFixed := maps.Clone(meal), maps.Clone(fixed)
+	renamedBase, renamedMeal, renamedFixed, renamedSmall := maps.Clone(base), maps.Clone(meal), maps.Clone(fixed), maps.Clone(small)
+	renamedBase["code"] = "ABSENCE"
 	renamedMeal["code"] = "BASIC"
 	renamedFixed["code"], renamedFixed["name"] = "FIXED-NEW", "新固定名称"
+	renamedSmall["code"], renamedSmall["name"] = "SMALL-NEW", "分位对照新项目"
 	cmd["id"], cmd["expectedRevision"], cmd["from"] = first["id"], first["revision"], later
-	cmd["elements"] = []planBody{base, renamedMeal, renamedFixed}
+	cmd["elements"] = []planBody{renamedBase, renamedMeal, renamedFixed, renamedSmall}
 	second := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
 	after := x.run(period, foundation.NewID())
-	if after["gross"] != "8100.00" {
+	if after["gross"] != "8102.47" {
 		t.Fatal("显示改名不应改变资格、固定额或计价分母", after["gross"])
 	}
 	labels := map[any]any{first["revision"]: "原固定名称", second["revision"]: "新固定名称"}
@@ -121,7 +124,7 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 		t.Fatal("缺显示更名前或更名后的实际规则原行", labels)
 	}
 	old := x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string)+"/replay", nil, "", 200)
-	if old["gross"] != "8100.00" {
+	if old["gross"] != "8102.47" {
 		t.Fatal("名称改版后仍保留原试算金额", old["gross"])
 	}
 	t.Logf("资格排除输入 %v，两版规则 %v / %v，原试算 %v / %v", input["revision"], first["revision"], second["revision"], before["id"], after["id"])

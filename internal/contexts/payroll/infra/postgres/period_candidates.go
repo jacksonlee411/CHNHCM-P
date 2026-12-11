@@ -206,7 +206,7 @@ func (s *Store) hasConfiguredInput(ctx context.Context, u *unit, assignment stri
 	if err != nil {
 		return false, err
 	}
-	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
+	work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: assignment, period: monthPeriod(calendar.Month), inputs: inputs}
 	month, err := time.Parse("2006-01", calendar.Month)
 	if err != nil {
 		return false, err
