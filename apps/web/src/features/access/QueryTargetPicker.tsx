@@ -6,7 +6,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 type Candidate = Models['AccessQueryCandidate'];
 function identity(t: Candidate, sourceAssignment: boolean) {
   const person = t.name + ' · ' + t.number;
-  if (sourceAssignment) return person + ' · ' + (t.record === 0 ? '主岗' : '兼岗 ' + t.record);
+  if (sourceAssignment) return person + ' · ' + (t.record === 0 ? '主岗' : '兼岗 ' + t.record) + ' · 任职标识 ' + t.id;
   if (!t.from) return person;
   return [
     person,
@@ -64,7 +64,7 @@ export default function QueryTargetPicker({
   return (
     <Stack gap={1}>
       <ObjectTextField
-        label="姓名或人员编号"
+        label={role === 'payroll-source-assignment-scope' ? '姓名、人员编号或任职标识' : '姓名或人员编号'}
         value={q}
         onChange={(e) => {
           change();

@@ -39,8 +39,16 @@ func (m *manager) sourceAssignmentCandidates(search string, page int) ([]access.
 	if !m.permits("policy", "", nil) && !m.permits("role", "", nil) {
 		return nil, 0, managementDenied()
 	}
+	// Exact original lookup is useful when one person has several 0-number
+	// assignments. Apply the same scope before returning anything about it.
+	exact := strings.TrimSpace(search)
+	if foundation.ValidID(exact) {
+		search = ""
+	} else {
+		exact = ""
+	}
 	if m.root {
-		terms, err := m.sourceAssignmentTerms("", false)
+		terms, err := m.sourceAssignmentTerms(exact, false)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -49,7 +57,7 @@ func (m *manager) sourceAssignmentCandidates(search string, page int) ([]access.
 	var terms []access.TermIdentity
 	seen := map[string]bool{}
 	for _, cap := range m.caps {
-		if cap.TargetKind != access.PayrollSourceScope || seen[cap.TargetID] {
+		if cap.TargetKind != access.PayrollSourceScope || seen[cap.TargetID] || exact != "" && exact != cap.TargetID {
 			continue
 		}
 		seen[cap.TargetID] = true
@@ -109,7 +117,8 @@ func (m *manager) sourceAssignmentLabels() ([]access.Target, error) {
 			if row.Record != 0 {
 				post = "兼岗"
 			}
-			out = append(out, access.Target{Kind: access.PayrollSourceScope, ID: row.ID, Code: row.Number, Name: row.Name + " · " + post + " " + strconv.Itoa(row.Record)})
+			out = append(out, access.Target{Kind: access.PayrollSourceScope, ID: row.ID, Code: row.Number,
+				Name: row.Name + " · " + post + " " + strconv.Itoa(row.Record) + " · 任职标识 " + row.ID})
 		}
 	}
 	return out, nil

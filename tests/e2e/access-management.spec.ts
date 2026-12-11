@@ -10,6 +10,7 @@ import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from 
 import { apiBU, apiDepartment, request } from './dated-object-support';
 import { postAwardFixture } from './compensation214-support';
 import { twoPosts } from './payroll225-support';
+import { seed as hireSeed } from './hire-fixture';
 import { open as openBU } from './bu-support';
 import { database } from './community-list-support.mjs';
 
@@ -58,14 +59,14 @@ for (const scale of [1, 2]) {
       await page.getByRole('checkbox', { name: /查看出勤月结来源$/ }).check();
       await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
       await page.getByLabel('业务目标').selectOption({ label: '指定来源任职' });
-      const search = page.getByLabel('姓名或人员编号', { exact: true });
+      const search = page.getByLabel('姓名、人员编号或任职标识', { exact: true });
       await search.fill(person);
       await search.press('Tab');
       const source = page.getByRole('combobox', { name: /^来源任职/ });
       await expect(source).toBeFocused();
       await expect(source.getByRole('option', { name: /主岗/ })).toHaveCount(1);
       await expect(source.getByRole('option', { name: /兼岗/ })).toHaveCount(1);
-      await expect(source.getByRole('option', {name: /主岗/})).toHaveText(/^520 林蕴 .* · [^/]+ · 主岗$/);
+      await expect(source.getByRole('option', {name: /主岗/})).toHaveText(/^520 林蕴 .* · [^/]+ · 主岗 · 任职标识 [a-f0-9-]{36}$/);
       await source.selectOption(sample.assignment);
       await expect(source).toHaveValue(sample.assignment);
       await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });
@@ -93,12 +94,94 @@ for (const scale of [1, 2]) {
       expect(stored.status).toBe(200);
       const original = stored.body.grants.find((g: { state: string; source: string }) => g.state === 'revoked' && g.source === 'duty');
       expect(original?.id).toBeTruthy();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       console.log('520 原授予 ' + original.id + '，主岗 ' + sample.assignment + '，兼岗 ' + sample.side + '，视口 ' + pixels.join('/'));
     } finally {
       await session.close();
     }
   });
 }
+
+test('520 再聘的两个 0 号任职分别确认真实原件', async ({ page }) => {
+  test.setTimeout(120000);
+  requireTemporaryProfile();
+  await login(page, 'admin');
+  const tag = randomUUID().slice(0, 8);
+  const person = await hireSeed(page, true, '2027-04-01', { name: '520 再聘 ' + tag });
+  const employment = { person: person.id, employer: person.employerId, department: person.departmentId, job: person.jobId };
+  const first = await postAwardFixture(page, 'hires', { ...employment, arrival: '2027-04-01', notice: '原任用通知' });
+  const day = '2027-08-31';
+  const path = 'assignments/' + first.assignment;
+  const prior = await request(page, 'GET', '/api/v1/' + path + '?businessAt=' + day);
+  expect(prior.status).toBe(200);
+  const left = await postAwardFixture(page, path + '/leave', { date: day, meaning: 'last-active',
+    notice: '原退出通知', expectedSourceVersion: prior.body.sourceVersion });
+  const arrival = '2027-10-01';
+  const decisionID = randomUUID();
+  const decision = await postAwardFixture(page, 'appointment-decisions', {
+    source: decisionID, number: '再聘决定 ' + tag, roster: false, rows: [{ person: person.id, arrival }],
+  });
+  const rehire = { ...employment, arrival, rehireOf: { action: left.action, revision: left.revision },
+    decision: { source: decisionID, version: decision.version } };
+  const preview = await request(page, 'POST', '/api/v1/hires/preview', rehire);
+  expect(preview.status).toBe(200);
+  const next = await postAwardFixture(page, 'hires', { ...rehire, expected: preview.body.adoption });
+  expect(first.recordNumber).toBe(0);
+  expect(next.recordNumber).toBe(0);
+  expect(next.assignment).not.toBe(first.assignment);
+  const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+  const user = 'source-rehire-' + tag;
+  const account = await request(page, 'POST', '/api/v1/access/commands', {
+    operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId,
+    login: user, password: devPassword,
+  });
+  expect(account.status).toBe(200);
+  for (const [index, original] of [first, next].entries()) {
+    const id = original.assignment as string;
+    const other: string = (index === 0 ? next : first).assignment;
+    const role = '520 再聘来源 ' + tag + ' ' + (index + 1);
+    await menu(page, '角色', 'roles');
+    await click(page, '新建角色');
+    await page.getByLabel('角色名称').fill(role);
+    await page.getByRole('checkbox', { name: /查看出勤月结来源$/ }).check();
+    await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
+    await page.getByLabel('业务目标').selectOption({ label: '指定来源任职' });
+    const search = page.getByLabel('姓名、人员编号或任职标识', { exact: true });
+    await search.fill(person.name);
+    const scope = page.getByRole('combobox', { name: /^来源任职/ });
+    await expect(scope.getByRole('option', { name: /主岗 · 任职标识/ })).toHaveCount(2);
+    const option = (assignment: string) =>
+      scope.getByRole('option', { name: new RegExp('主岗 · 任职标识 ' + assignment + '$') });
+    if (index === 1) {
+      await search.fill(id);
+      await expect(option(other)).toHaveCount(0);
+    }
+    const label = (await option(id).textContent())!.trim();
+    await scope.selectOption({ label });
+    await expect(scope).toHaveValue(id);
+    await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });
+    await page.getByRole('group', { name: '可读字段', exact: true })
+      .getByRole('checkbox', { name: '工时数量', exact: true }).check();
+    await save(page);
+    await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+    await expect(page.getByText(new RegExp('任职标识 ' + id)).first()).toBeVisible();
+    await menu(page, '授权', 'grants');
+    await page.getByLabel('搜索登录名或显示名').fill(user);
+    await click(page, '查询');
+    await page.getByRole('link', { name: user, exact: true }).click();
+    await click(page, '授予权限');
+    await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
+    await save(page);
+    const grant = page.getByRole('row').filter({ hasText: role }).filter({ hasText: '本职' });
+    await expect(grant).toContainText('任职标识 ' + id);
+    await grant.getByRole('button', { name: '撤销此份授予' }).click();
+    await expect(page.locator('#security-command-form')).toContainText('任职标识 ' + id);
+    await expect(page.locator('#security-command-form')).not.toContainText(other);
+    await save(page);
+    await expect(grant).toContainText('已撤销');
+  }
+  console.log('520 同人两个 0 号岗位均分别授予并撤销 ' + first.assignment + ' / ' + next.assignment);
+});
 
 async function journey(p: Page, changeRole = false) {
   p.setDefaultTimeout(15000);

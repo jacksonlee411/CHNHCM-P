@@ -448,7 +448,7 @@ paths:
       - {in: query, name: page, schema: {type: integer, minimum: 1}}
       responses:
         '200':
-          description: 当前委派范围内的人员或实际任期，每页二十项。
+          description: 当前委派范围内的人员或实际任职，每页二十项。指定来源任职可用完整任职标识精确查找，只披露识别字段。
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AccessQueryCandidates'}

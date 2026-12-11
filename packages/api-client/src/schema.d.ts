@@ -17756,7 +17756,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 当前委派范围内的人员或实际任期，每页二十项。 */
+            /** @description 当前委派范围内的人员或实际任职，每页二十项。指定来源任职可用完整任职标识精确查找，只披露识别字段。 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -65,6 +65,13 @@ func TestPayrollInputAccess520(t *testing.T) {
 		Role: mainRole, ConfigID: mainRole, Owner: m.owner, Rights: []string{"assign", "policy", "role"},
 	}}, 200)
 	list(delegate, main.id)
+	knownOwn := delegate.call("GET", candidates+main.id, nil, "", 200)
+	if knownOwn["total"] != float64(1) || knownOwn["rows"].([]any)[0].(planBody)["id"] != main.id {
+		t.Fatal("the exact assignment identifier did not locate the permitted term", knownOwn)
+	}
+	if wrong := delegate.call("GET", candidates+side.id, nil, "", 200); wrong["total"] != float64(0) || len(wrong["rows"].([]any)) != 0 {
+		t.Fatal("knowing a different assignment identifier bypassed the delegated search", wrong)
+	}
 	assignmentPath := "/api/v1/assignments/" + main.id + "?businessAt=2027-06-01"
 	main.b.call("GET", assignmentPath, nil, "", 200)
 	status, _, err := delegate.response("GET", assignmentPath, nil, "")
