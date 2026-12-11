@@ -63,7 +63,7 @@ export function ElementDecisions({ rows, person, assignment, title, original }: 
 type DetailProps = {
   value: Models['PayrollTrial'];
   history: boolean;
-  backFromMembership: () => void;
+  backFromMembership: (opener?: string) => void;
   canCancel: boolean;
   cancel: () => void;
 };
@@ -88,7 +88,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   useLayoutEffect(() => {
     if (focused.current?.visit === visit && focused.current.trial === value.id) return;
     focused.current = { visit, trial: value.id };
-    const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : undefined;
+    const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : state?.membershipOpener;
     if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     (link ?? heading.current)?.focus();
@@ -106,7 +106,9 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   if (membership !== null)
     return (
       <ObjectDetailSection>
-        <HistoryNotice label="返回工资试算" onReturn={backFromMembership} />
+        <HistoryNotice label="返回工资试算" onReturn={() => backFromMembership(
+          history && selected && bookedLine ? prefix + (Number(originalLine) + 1) + '-membership' : undefined,
+        )} />
         {selected && history ? (
           <>
             <Typography component="h2" ref={heading} tabIndex={-1}>

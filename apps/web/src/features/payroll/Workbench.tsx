@@ -224,12 +224,14 @@ export function Workbench({ session }: { session: Session }) {
     setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });
     return true;
   };
-  const backFromMembership = () => {
+  const backFromMembership = (membershipOpener?: string) => {
     if (route.state?.payrollMembership) {
       navigate(-1);
       return;
     }
-    setParams(clearMembership(new URLSearchParams(appliedParams.current)), { replace: true, state: { payrollMembershipReturn: true } });
+    setParams(clearMembership(new URLSearchParams(appliedParams.current)), {
+      replace: true, state: { payrollMembershipReturn: true, membershipOpener },
+    });
   };
   const close = () => {
     setDraft(undefined);

@@ -75,6 +75,10 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   await page.goBack();
   await expect(originals.nth(1)).toBeFocused();
   const isolated = await page.context().newPage();
+  await isolated.goto(bookmark);
+  await expect(isolated.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+  await isolated.getByRole('button', { name: '返回工资试算' }).press('Enter');
+  await expect(isolated.getByRole('link', { name: '查看归组原件', exact: true }).nth(1)).toBeFocused();
   const malformed = new URL(bookmark);
   malformed.searchParams.set('membershipRevision', '');
   await isolated.goto(malformed.toString());
