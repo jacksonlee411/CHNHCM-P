@@ -1252,14 +1252,14 @@
         "X05",
         "X06"
       ],
-      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围，用同角色不同范围、主兼岗与计划限制验证。",
+      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围。第 6 节由 321 第 1 批 F 明确按具名薪资组读工资原行、试算、撤回及合计裁剪，不改变 223 的封存及发单分工。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "A 分支组织三位未参与实施的独立代理逐轮评审，逐项复核，最后连续两轮无重大。",
-        "scope": "工资试算、整笔读权、正式封存和独立发布的分工及原件计薪归属。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审者 review_f321，D 核收本批方案",
+        "scope": "仅 032 第 6 节和对应 519 的 321 第 1 批 F，方案、实施后各三轮。032 前批的整笔读权、封存与独立发布评审原证据由 223 报告保留。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+        "evidence": "docs/verification/519-payroll-group-access.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5547,7 +5547,7 @@
       "review": {
         "date": "2026-12-11",
         "reviewer": "独立项目评审者 review_f321",
-        "scope": "D 已采纳方案三轮结论，包括 032 本批条款、具名组、当前期和历史、反推合计、撤权证据和业务分责。实施后复核另记。",
+        "scope": "方案和实施后分别三轮均达标。032 本批、人事及金额前置、具名组、当前期和历史、反推合计、撤权与业务分责。C 组合联验及远端门禁按原单跟踪。",
         "result": "accepted",
         "evidence": "docs/verification/519-payroll-group-access.md"
       },
@@ -36187,7 +36187,7 @@
           "CHNHCM-321"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-11",
         "base_commit": "f0af1d59a53796d198674fb8e51a66954d7350f9",
         "working_tree": "clean",
@@ -36195,7 +36195,7 @@
         "environment": "ThinkPad P53 的 wt-dev-f，独立合成库 PostgreSQL 18.6，Go HTTP，固定构建 Chromium 140.0.7339.186。桌面 1440×900 与原生 200%。",
         "scope": "同一人的两份任职和两组工资，试算、撤权、合计、旧书签及工资原行。",
         "purpose": "review",
-        "conclusion": "方案三轮已采纳，基线实库 3/3。两次测试夹具首败保留，修后两档实测撤权 403、失读 404、试算及正式应付零新增。实施后评审及 C 组合联验另记。",
+        "conclusion": "方案和实施后各三轮均达标，基线实库 3/3。两次测试夹具首败保留，修后两档撤权 403、失读 404、试算及正式应付零新增。C 组合联验和正式门禁另在原单跟踪。",
         "evidence_access": "repository",
         "results": [
           {
@@ -36227,10 +36227,15 @@
             "check": "同一产品树上真实授撤，桌面和原生 200% 两档旧页拒写、原件及账本",
             "result": "passed",
             "evidence": "docs/verification/519-payroll-group-access.md"
+          },
+          {
+            "check": "实施后三轮重新独立评审，三项普通发现均独立复核关闭",
+            "result": "passed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
           }
         ],
         "limitations": [
-          "9.1 按已登记实物复读，未复办源系统的薪资或撤权。C 的逐人项目资格、E 的具名任期和 A 的入口联验不由本轮方案证明。"
+          "9.1 按已登记实物复读，未复办源系统的薪资或撤权。F 两档未单验撤后 B 裸任职 API，实际 C/E/A 组合及原保管环境另记。"
         ]
       },
       {
