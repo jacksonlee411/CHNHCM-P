@@ -1,6 +1,6 @@
 # CHNHCM-412 假勤确认量与福利扣费来源技术规格
 
-登记见[治理登记表](../../governance/registry.json)。本稿落实 [411](411-confirmed-worktime-benefit-source-rules.md)，当前对照 `main@a710b2c6`。下文区分现行调用和待评接口；没有新的发布合同或本批实测。
+登记见[治理登记表](../../governance/registry.json)。本规格落实 [411](411-confirmed-worktime-benefit-source-rules.md)，对照 `main@a710b2c6`。实施交接和实测另回 #159。[D 采纳记录](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7629022329)
 
 ## 1 规则映射与边界
 
@@ -70,4 +70,4 @@ M13 的「人员 → 人员 → 职务信息 → 福利参与」打开获权人�
 
 **放行次序。** F 的 X03 公共来源判定先实际合入，E 再切换现有两种 GET，不能先切测试或靠兼容工资读作后备。E 在同一候选改 `TestPayrollAttribution036` 的两处已采用缺勤 200 预期：工资只读账号仍能查获权原工资，当前和确切原号两个 Worktime GET 都为 403；只加当事任职该类来源读权后旧源件 200 且不可确认。另以只有确切来源权限及必要任职范围、没有 `basepay.read/history` 或 `payroll.read` 的来源账号走当前、原修订、菜单和拒绝办理，防止旧基本工资硬门掩盖误拦。保留原同组/异组、期、历史和撤权其余断言。C 消费 E 的状态端口和 M13，在实际候选核定待补、旧采用及服务端源字段裁剪，再由 E 开放撤回写入。尚未整体联验前不能只凭一个入口通过宣告授权替换完成。[正式联合口径](https://github.com/jacksonlee411/CHNHCM-P/blob/fdd472e39a4ab9b7887ed609ece2f9de345f0436/docs/specs/m10/323-payroll-input-batch2-integration-contract.md) · [D 给 E 的切换任务](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627797711)
 
-既有 [518](../../verification/518-worktime-publication.md) 与 [223](../../verification/223-settlement-reconciliation.md) 证据继续可查，不移植为本批通过记录。完成 PeopleSoft 可用原件补查和 D/F/C 的联合判断后，方案、实施分别按 [003](../../adr/003-implementation-stages.md#independent-review-rounds) 从第 1 轮独评，实际修订和复核留在 #159。新的 M13 入口只在隔离真实实现、正常菜单和现权验证完成后改登记状态，不能凭目标章节或返回 mock 记交付。P53 待 D 排与 F 错开的实际重作业，再用独立可丢弃 profile 固定 Web/API、迁移并记录真实端口，既有卷不动。稳定后按 [137](../../governance/137-actions-and-validation.md) 从 `wt-dev-e` 直向 main，D 核合入；提交前不把拟议字段当现有合同。
+既有 [518](../../verification/518-worktime-publication.md) 与 [223](../../verification/223-settlement-reconciliation.md) 保留此前版本的证据。本批方案已通过独评，实际实施从 [003](../../adr/003-implementation-stages.md#independent-review-rounds) 第 1 轮独评起记录候选、修订和复核。M13 在隔离库从正常菜单核实际原件及现权后更新登记。P53 由 D 与 F 错峰，用独立可丢弃 profile 固定 Web/API、迁移并记录实际端口，验收原址按保管约定复查。稳定后按 [137](../../governance/137-actions-and-validation.md) 从 `wt-dev-e` 直向 main，由 D 核合入。[D 采纳和资源安排](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7629022329)

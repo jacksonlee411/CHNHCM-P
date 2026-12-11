@@ -1,6 +1,6 @@
 # CHNHCM-411 计薪采用的已确认假勤量与福利扣费业务规则
 
-登记见[治理登记表](../../governance/registry.json)。本稿对应 [#159](https://github.com/jacksonlee411/CHNHCM-P/issues/159) 和 [321 第 2 批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)，对照 `main@a710b2c6`，待独评与联合合同核定。仅讨论 E 所拥有的实际假勤来源与第一项福利来源。
+登记见[治理登记表](../../governance/registry.json)。本规格对应 [#159](https://github.com/jacksonlee411/CHNHCM-P/issues/159) 和 [321 第 2 批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)，记录 E 所拥有的实际假勤来源与第一项福利来源。对照基线为 `main@a710b2c6`。[D 采纳记录](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7629022329)
 
 ## 1 原件与采用取舍
 
@@ -72,4 +72,4 @@
 
 ## 4 前置与待决
 
-D 在 [#157](https://github.com/jacksonlee411/CHNHCM-P/issues/157) 核同日输入身份、变更影响及顺序。F 在 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160) 定来源读、确认写与可披露字段。C 在 [#158](https://github.com/jacksonlee411/CHNHCM-P/issues/158) 确认当前候选对撤回和缺确认的反馈、旧采用锁定及原件返回。E 持有源规则和源口，不要求业务方会签。P53 只报重作业候选窗，由 D 与 F 错峰，先复用已验 4386/4380 证据，不改变保管卷。当前第一轮方案的现场差项及关联资料需待项目评审核对后进入实施。[技术规格](412-confirmed-worktime-benefit-source-contract.md) · [E 现行取数交接](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627513693)
+D 在 [#157](https://github.com/jacksonlee411/CHNHCM-P/issues/157) 核同日输入身份、变更影响及顺序。F 在 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160) 定来源读、确认写与可披露字段。C 在 [#158](https://github.com/jacksonlee411/CHNHCM-P/issues/158) 确认当前候选对撤回和缺确认的反馈、旧采用锁定及原件返回。E 持有源规则和源口。P53 的重作业由 D 与 F 错峰，实际环境及验证结果回 #159。[技术规格](412-confirmed-worktime-benefit-source-contract.md) · [E 现行取数交接](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627513693)

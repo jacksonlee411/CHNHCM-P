@@ -692,6 +692,69 @@ type AnalyticsHrReportScope struct {
 	EmployerID      pgtype.UUID
 }
 
+type BenefitsCommandReceipt struct {
+	InstanceID         string
+	SubjectID          string
+	Operation          string
+	RequestID          string
+	Digest             []byte
+	EnrollmentRevision pgtype.UUID
+	CostRevision       pgtype.UUID
+}
+
+type BenefitsCost struct {
+	InstanceID   string
+	ID           string
+	EnrollmentID string
+	Month        pgtype.Date
+	Purpose      string
+	AssignmentID string
+	Currency     string
+}
+
+type BenefitsCostRevision struct {
+	InstanceID         string
+	Revision           string
+	CostID             string
+	PreviousRevision   pgtype.UUID
+	EnrollmentID       string
+	EnrollmentRevision string
+	AssignmentSource   string
+	BusinessAt         pgtype.Date
+	Status             string
+	PersonalCents      pgtype.Int8
+	EmployerCents      pgtype.Int8
+	SubjectID          string
+	OperatorName       string
+	RecordedAt         pgtype.Timestamptz
+}
+
+type BenefitsEnrollment struct {
+	InstanceID string
+	ID         string
+	PersonID   string
+	OptionID   string
+}
+
+type BenefitsEnrollmentRevision struct {
+	InstanceID       string
+	Revision         string
+	EnrollmentID     string
+	PreviousRevision pgtype.UUID
+	Period           pgtype.Range[pgtype.Date]
+	Deleted          bool
+	SubjectID        string
+	OperatorName     string
+	RecordedAt       pgtype.Timestamptz
+}
+
+type BenefitsPlanOption struct {
+	InstanceID string
+	ID         string
+	Name       string
+	Period     pgtype.Range[pgtype.Date]
+}
+
 type CompensationAllowance struct {
 	InstanceID  string
 	ID          string
@@ -7494,12 +7557,21 @@ type WorktimePublication struct {
 	AssignmentSource    string
 	PersonID            string
 	Unit                string
-	Days                int32
+	Days                pgtype.Int4
 	AbsenceRevision     pgtype.UUID
 	OperatorName        string
 	PublishedSecond     pgtype.Timestamptz
 	PublishedNanosecond int32
 	DateCount           pgtype.Int4
+	Status              string
+}
+
+type WorktimePublicationCoverage struct {
+	InstanceID string
+	Revision   string
+	Month      pgtype.Date
+	Status     string
+	Period     pgtype.Range[pgtype.Date]
 }
 
 type WorktimePublicationDate struct {
