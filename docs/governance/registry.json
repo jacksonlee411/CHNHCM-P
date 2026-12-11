@@ -5700,6 +5700,29 @@
         "reason": "长期业务约定由各对象合同及 004、120、221 持有。第 6 节逐项说明本计划的关闭依据、验证报告和固定原址责任。",
         "previous_path": "docs/plans/227-compensation-relations.md"
       }
+    },
+    {
+      "id": "CHNHCM-228",
+      "title": "薪资组、逐人项目资格与日历试算业务规则",
+      "path": "docs/specs/m10/228-payroll-element-eligibility.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "薪酬核定与工资试算维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "business_spec",
+      "modules": [
+        "M10",
+        "M09",
+        "M04",
+        "X03"
+      ],
+      "scope": "321 第 1 批的任职归组、实际项目资格、个人分配及工资日历两版试算。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
