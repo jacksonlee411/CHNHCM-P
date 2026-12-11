@@ -131,13 +131,31 @@ func TestPayrollElementEligibility228(t *testing.T) {
 	}
 
 	// Withdraw the excluded source without changing the other allowance or basic wage.
+	bob.declare226(bob.sample.entity, "withholding")
+	bob.declare226(bob.sample.entity, "contribution")
+	bob.assess226("2027-05", "8120", "0")
+	settlement := bob.term + "/settlement"
+	candidate := bob.b.call("POST", settlement+"/prepare", planBody{"periodId": may}, f.NewID(), 200)
+	candidateID := candidate["id"].(string)
+	viewPath := settlement + "?periodId=" + may
+	if row := settlementRow(bob.b, viewPath, "candidates", candidateID); row["canConfirm"] != true {
+		t.Fatal("原资格和分配完整时可确认", row)
+	}
 	bob.b.call("POST", "/api/v1/compensation/assignments/"+bob.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": transport["id"], "planRevision": plan["revision"], "allowanceId": bobGrant["allowanceId"], "expectedVersion": bobGrant["revision"], "payAssignment": bob.id, "from": "2027-05-01", "mode": "FIXED", "withdraw": true}, f.NewID(), 200)
+	if row := settlementRow(bob.b, viewPath, "candidates", candidateID); row["canConfirm"] == true || row["needsRecalculation"] != true {
+		t.Fatal("被排除的本期分配已撤，原候选应提示重算", row)
+	}
+	bob.b.call("POST", settlement+"/confirm", planBody{"periodId": may, "candidateId": candidateID}, f.NewID(), 409)
+	if previous := bob.b.call("GET", payrollAPI+"/trials/"+b0["id"].(string), nil, "", 200); previous["status"] != "READY" || previous["gross"] != "8420.00" {
+		t.Fatal("五月生效的撤去影响了四月原试算", previous)
+	}
+	run(bob, may, "8120.00", "UNASSIGNED")
 	reader := bob.f.login("reader", bob.f.readPassword)
 	bob.f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", bob.f.instance, reader.subject, bob.sample.person)
 	bob.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history'])", bob.f.instance, reader.subject, bob.id)
 	link := payrollAPI + "/trials/" + b1["id"].(string)
 	view := reader.call("GET", link, nil, "", 200)
-	if decision(view, transport)["revision"] != bobGrant["revision"] {
+	if view["status"] != "STALE" || decision(view, transport)["revision"] != bobGrant["revision"] {
 		t.Fatal("原分配没有按原号留下")
 	}
 	bob.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", bob.f.instance, reader.subject, bob.id)

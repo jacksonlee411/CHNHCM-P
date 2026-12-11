@@ -46,6 +46,14 @@ func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Tr
 	if v.AllowanceWindows != nil {
 		defaultWindows = *v.AllowanceWindows
 	}
+	// An excluded assignment still supplied the original reason for omitting
+	// the item. Its delivery version is in the decision, outside the pay watermark.
+	evidence := make(map[string]int64)
+	for _, decision := range v.Eligibility {
+		if decision.Source != "" {
+			evidence[decision.Source] = decision.Version
+		}
+	}
 	var members []memberWindow
 	if len(streams) > 0 && v.Eligibility != nil {
 		// Frozen attributions cover the full active period, including days before
@@ -76,18 +84,19 @@ func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Tr
 		if e != nil {
 			return e
 		}
-		windows := defaultWindows
+		paidWindows, evidenceWindows := defaultWindows, defaultWindows
 		if len(members) > 0 {
-			windows = nil
+			paidWindows, evidenceWindows = nil, nil
 			for _, m := range members {
+				evidenceWindows = append(evidenceWindows, m.span)
 				if m.allows(current.Original.Component) {
-					windows = append(windows, m.span)
+					paidWindows = append(paidWindows, m.span)
 				}
 			}
 		}
 		used := v.AllowanceVersions[stream]
 		if used > 0 {
-			overlap, e := s.overlapDuring(ctx, stream, id, windows)
+			overlap, e := s.overlapDuring(ctx, stream, id, paidWindows)
 			if e != nil {
 				return e
 			}
@@ -95,6 +104,9 @@ func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Tr
 				v.Status = "STALE"
 				return nil
 			}
+		}
+		if version, ok := evidence[stream]; ok {
+			used = version
 		}
 		if used == head {
 			continue
@@ -106,7 +118,7 @@ func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Tr
 				return e
 			}
 		}
-		for _, span := range windows {
+		for _, span := range evidenceWindows {
 			if !reflect.DeepEqual(allowancePeriods(old, id, span), allowancePeriods(current, id, span)) {
 				v.Status = "STALE"
 				return nil

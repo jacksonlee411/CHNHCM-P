@@ -299,7 +299,7 @@ export function MembershipFields({
               select
               required
               value={s.groupId}
-              onChange={(e) => setShare({ groupId: e.target.value, percent: s.percent })}
+              onChange={(e) => setShare({ groupId: e.target.value, percent: s.percent, eligibility: 'INHERIT' })}
             >
               {groups.map((g) => (
                 <MenuItem key={g.id} value={g.id}>
@@ -332,7 +332,7 @@ export function MembershipFields({
           </div>
         );
       })}
-      <Button onClick={() => update({ ...value, shares: [...value.shares, { groupId: '', percent: '' }] })}>
+      <Button onClick={() => update({ ...value, shares: [...value.shares, { groupId: '', percent: '', eligibility: 'INHERIT' }] })}>
         增加分配
       </Button>
       <ObjectTextField

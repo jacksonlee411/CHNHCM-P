@@ -184,6 +184,18 @@ for (const zoomed of [false, true]) {
         await expect(page).toHaveURL(excluded.url);
         await expect(link).toBeFocused();
         const absent = await run(chen, '2027-05', '8,000.00', '本期本任职无可采用分配');
+        // Starting from the April desk must still load the May rule when the
+        // intended effective date crosses that independent membership record.
+        await deskRow(page, bob.name, bob.assignment, '2027-04');
+        await page.getByRole('link', { name: '计薪归属', exact: true }).press('Enter');
+        await page.getByRole('button', { name: '新增归组', exact: true }).press('Enter');
+        const picker = page.getByRole('combobox', { name: '实际项目资格组' });
+        await page.locator('#from').fill(april);
+        await expect(picker).toHaveText('沿用薪资组默认');
+        await page.locator('#from').fill('2027-06-01');
+        await expect(picker).toHaveText('常规（除' + items[0].name + '）');
+        const june = await saveFromForm(page, '/membership');
+        expect(june.shares[0].eligibility).toBe('EXCEPT:' + items[0].id);
         for (const original of [originalA, originalB]) {
           await page.goto(original.url);
           await expect(page.getByText('8,420.00 元', { exact: true }).first()).toBeVisible();
