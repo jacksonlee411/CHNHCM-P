@@ -36,6 +36,8 @@ const facets = [
 ] as const;
 // The URL filters the full register before paging. Changing visible columns must not reset its page.
 const gridFilter: GridFilterModel = { items: [] };
+const payrollGroupType = 'payGroup';
+const exactTerm = (value: string) => value.trim().normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
 function CatalogFilterIcon({ field }: { field: string }) {
   const [params] = useSearchParams();
   const active = facets.some((facet) => facet.field === field) && !!params.get(field);
@@ -126,9 +128,15 @@ export function CatalogList({ session }: Props) {
       })),
   };
   const searchName = keyword.replaceAll('／', '/');
+  const queryTerm = exactTerm(keyword);
+  const payrollGroup = registered.find(row => row.key === payrollGroupType);
+  const exactPayrollGroup = !!queryTerm && !!payrollGroup &&
+    [payrollGroup.name, ...(payrollGroup.aliases ?? [])].some(name => exactTerm(name) === queryTerm);
   const matching = registered.filter(
     (row) =>
-      [row.name, ...(row.aliases ?? [])].some(name => name.replaceAll('／', '/').includes(searchName)) &&
+      (exactPayrollGroup
+        ? row.key === payrollGroupType
+        : [row.name, ...(row.aliases ?? [])].some(name => name.replaceAll('／', '/').includes(searchName))) &&
       facets.every(({ field }) => !params.get(field) || params.get(field) === row[field]),
   );
   const requestedSize = Number(params.get('size'));

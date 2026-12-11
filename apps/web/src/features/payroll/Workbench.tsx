@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -20,7 +20,7 @@ import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
-import { DeskList } from './DeskList';
+import { DeskList, payrollListParams } from './DeskList';
 import { ElementDecisions, TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
@@ -30,18 +30,40 @@ const base = '/api/v1/payroll/assignments/{assignmentId}';
 type Session = Models['Principal'];
 type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
+type ReceiptLink = Pick<Trial, 'id' | 'assignmentId' | 'periodId'> & { focusKey: string };
 type Draft = { month: string };
+function readReceiptLinks(key: string): ReceiptLink[] {
+  try {
+    const links: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+    return Array.isArray(links) ? links.flatMap(v =>
+      v && typeof v.id === 'string' && typeof v.assignmentId === 'string' && typeof v.periodId === 'string' && typeof v.focusKey === 'string'
+        ? [{ id: v.id, assignmentId: v.assignmentId, periodId: v.periodId, focusKey: v.focusKey }] : [],
+    ) : [];
+  } catch { return []; }
+}
+const clearMembership = (params: URLSearchParams) => {
+  params.delete('membershipRevision');
+  params.delete('memberLine');
+  return params;
+};
 
 export function Workbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
   const route = useLocation(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [seenVisit, setSeenVisit] = useState(() => ({ key: route.key, index: 0 }));
+  const visit = route.key === seenVisit.key ? seenVisit.index : seenVisit.index + 1;
+  if (route.key !== seenVisit.key) setSeenVisit({ key: route.key, index: visit });
   const appliedParams = useRef(params);
   useLayoutEffect(() => {
     appliedParams.current = params;
   }, [params]);
   const term = params.get('assignment') || '',
     trial = params.get('trial') || '';
+  const ambiguousTrial = params.has('trial') && ['assignment', 'period', 'trial'].some(key => params.getAll(key).length > 1);
+  const fromAssignment = !ambiguousTrial && !!term && route.state?.payrollAssignment === term;
+  const fromReceiptLink = !ambiguousTrial && !!term && route.state?.payrollReceiptReturn === trial;
+  const membershipOpen = !ambiguousTrial && !!term && params.has('membershipRevision');
   const size = Number(params.get('pageSize') || 20);
   const page = Number(params.get('page') || 1);
   const sort = params.get('sort') || 'number';
@@ -55,26 +77,43 @@ export function Workbench({ session }: { session: Session }) {
     sort: ['name', 'number', '-name', '-number'].includes(sort) ? sort : 'number',
   };
   const passive = useRef(false);
-  const desk = useRead(JSON.stringify([session.instanceId, session.subjectId, query]), () => {
+  // POP reuses the browser history key. The visit counter also changes on a
+  // quick return, before any request from the previous view can finish.
+  const desk = useRead(ambiguousTrial ? undefined : JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
     const poll = passive.current;
     passive.current = false;
     return api
       .GET('/api/v1/payroll/workbench', { params: { query: { ...query, passive: poll } } })
       .then(unwrap);
   });
+  const recheckList = useCallback(() => {
+    // Back can settle on the same React location without committing the
+    // intervening search. Discard that uncommitted navigation intent.
+    appliedParams.current = new URLSearchParams(window.location.search);
+    desk.invalidate();
+  }, [desk.invalidate]);
   const access = desk.data,
-    person = term ? access?.terms[0] : undefined,
+    readPerson = term ? access?.terms.find(row => row.assignmentId === term) : undefined,
     period = access?.period || '';
+  // An assignment link can leave the period to Go. Do not expose controls
+  // from that first read while binding the period starts a new route read.
+  const bindingPeriod = !!readPerson && !!period && !query.period;
+  const person = bindingPeriod ? undefined : readPerson;
   useLayoutEffect(() => {
-    if (!access || !period || term || (params.get('period') === period && query.page === access.page)) return;
     // A menu or filter can navigate before React commits the new location.
-    if (window.location.pathname !== route.pathname || window.location.search !== route.search) return;
-    const next = new URLSearchParams(params);
-    next.set('period', period);
-    if (query.page !== access.page) next.set('page', String(access.page));
+    if (ambiguousTrial || window.location.pathname !== route.pathname || window.location.search !== route.search) return;
+    const next = term ? new URLSearchParams(params) : payrollListParams(params);
+    if (access && period) {
+      if (!term || bindingPeriod) next.set('period', period);
+      if (!term && query.page !== access.page) next.set('page', String(access.page));
+    }
+    if (next.toString() === params.toString()) return;
     appliedParams.current = next;
-    setParams(next, { replace: true });
-  }, [access, period, term, params, query.page, route.pathname, route.search, setParams]);
+    // The server may clamp an out-of-range page after an access change. Keep
+    // the presentation entry, not the previous read, across that correction.
+    const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
+    setParams(next, { replace: true, state });
+  }, [access, period, term, bindingPeriod, params, query.page, route.pathname, route.search, route.key, route.state, setParams, ambiguousTrial]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
@@ -84,20 +123,31 @@ export function Workbench({ session }: { session: Session }) {
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
-  useDetailOpener(!!person && !!access && (historyFor !== term || !!past.data));
+  useDetailOpener(!!access && (!term || !!person && (historyFor !== term || !!past.data)));
+  // The current attribution may be outside the reader's groups while the
+  // exact original trial is still allowed. A list/detail denial is not that
+  // original's authorization, and cannot make a partial bookmark exact.
+  const isolatedOriginal = !ambiguousTrial && !person && !!term && !!query.period && !!trial;
+  const originalOnly = isolatedOriginal && desk.status === 404;
+  const deskDenied = desk.status === 401 || desk.status === 403;
+  const hideReceipts = ambiguousTrial || membershipOpen || isolatedOriginal || deskDenied;
+  const resultPeriod = originalOnly ? query.period : period;
   const passiveResult = useRef(false);
   const result = useRead(
-    person && trial
+    !ambiguousTrial && trial && (person || originalOnly)
       ? JSON.stringify([
+          session.instanceId,
           session.subjectId,
+          visit,
           term,
-          period,
+          resultPeriod,
           trial,
-          person.runAllowed,
-          person.history,
-          person.history
+          originalOnly,
+          person?.runAllowed,
+          person?.history,
+          person?.history
             ? person.trials?.find((t) => t.id === trial)?.status
-            : person.sources?.map((s) => s.revision),
+            : person?.sources?.map((s) => s.revision),
         ])
       : undefined,
     () => {
@@ -107,12 +157,44 @@ export function Workbench({ session }: { session: Session }) {
         params: { path: { id: trial }, query: { actions: true, passive: poll } },
       }).then(unwrap);
     },
-    'fresh',
   );
+  const availableResult = result.data?.id === trial && result.data?.assignmentId === term &&
+    result.data?.periodId === resultPeriod ? result.data : undefined;
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const receiptKey = 'payroll-receipt-links/' + session.instanceId + '/' + session.subjectId;
+  const [receiptLinks, setReceiptLinks] = useState(() => ({ key: receiptKey, links: readReceiptLinks(receiptKey) }));
+  const [openingReceipt, setOpeningReceipt] = useState(false);
+  const receiptRequest = useRef<AbortController>(undefined);
+  const cancelReceiptRead = useCallback(() => {
+    const previous = receiptRequest.current;
+    if (!previous) return;
+    receiptRequest.current = undefined;
+    previous.abort();
+    setOpeningReceipt(false);
+  }, []);
+  useLayoutEffect(() => {
+    // A whole-workbench denial supersedes an earlier successful read. A
+    // directed 404 is not a denial of an independently authorized old trial.
+    if (deskDenied) cancelReceiptRead();
+  }, [deskDenied, cancelReceiptRead]);
+  if (receiptLinks.key !== receiptKey) setReceiptLinks({ key: receiptKey, links: readReceiptLinks(receiptKey) });
+  useLayoutEffect(() => {
+    if (receiptLinks.key !== receiptKey) return;
+    // Allow the original tab to return through M09. Store links, not receipts,
+    // amounts or access decisions, and scope them to the current subject.
+    try {
+      if (receiptLinks.links.length) sessionStorage.setItem(receiptKey, JSON.stringify(receiptLinks.links));
+      else sessionStorage.removeItem(receiptKey);
+    } catch { /* In-view links still work. */ }
+  }, [receiptKey, receiptLinks]);
+  useLayoutEffect(() => () => {
+    receiptRequest.current?.abort();
+    receiptRequest.current = undefined;
+  }, [visit, receiptKey]);
+  useEffect(() => setOpeningReceipt(false), [visit, receiptKey]);
   const alive = useRef(true),
     lastControl = useRef<string>('');
   const restoreControl = useRef(false);
@@ -127,15 +209,27 @@ export function Workbench({ session }: { session: Session }) {
     if (error) errorBox.current?.focus();
   }, [error]);
   const setSelection = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(appliedParams.current);
+    const next = term && changes.assignment !== '' ? new URLSearchParams(appliedParams.current) : payrollListParams(appliedParams.current);
+    if ('trial' in changes || 'assignment' in changes || 'period' in changes) clearMembership(next);
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
     if (next.toString() === appliedParams.current.toString()) return false;
+    // A new selection supersedes an outstanding explicit receipt read,
+    // even if a following Back restores the same URL before React commits.
+    cancelReceiptRead();
     appliedParams.current = next;
-    setParams(next, { flushSync: true });
+    const keepAssignment = fromAssignment && next.get('assignment') === term;
+    setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });
     return true;
+  };
+  const backFromMembership = () => {
+    if (route.state?.payrollMembership) {
+      navigate(-1);
+      return;
+    }
+    setParams(clearMembership(new URLSearchParams(appliedParams.current)), { replace: true, state: { payrollMembershipReturn: true } });
   };
   const close = () => {
     setDraft(undefined);
@@ -167,6 +261,23 @@ export function Workbench({ session }: { session: Session }) {
     }
   };
   const header = { 'X-CSRF-Token': session.csrf };
+  const showTrialReceipt = (v: Trial) => {
+    if (hideReceipts || fromReceiptLink ||
+      fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
+      // Already confirmed by Go, but it must not replace the original page.
+      // Retain only its navigation identity and re-read on explicit opening.
+      const link = { id: v.id, assignmentId: v.assignmentId, periodId: v.periodId, focusKey: crypto.randomUUID() };
+      setError('');
+      setReceiptLinks(previous => ({ key: receiptKey, links: [
+        ...(previous.key === receiptKey ? previous.links.filter(x => x.id !== link.id) : []),
+        previous.key === receiptKey ? previous.links.find(x => x.id === link.id) ?? link : link,
+      ] }));
+      return;
+    }
+    setError('');
+    setSelection({ assignment: v.assignmentId, period: v.periodId, trial: v.id });
+    desk.invalidate();
+  };
   const submission = useRuleSubmission<
     { assignment: string; calendar: string },
     Trial & { outcome: 'accepted' }
@@ -188,11 +299,7 @@ export function Workbench({ session }: { session: Session }) {
       ),
       outcome: 'accepted',
     }),
-    finished: (v) => {
-      setError('');
-      setSelection({ assignment: v.assignmentId, period: v.periodId, trial: v.id });
-      desk.invalidate();
-    },
+    finished: showTrialReceipt,
     failed: failure,
     definitive: (e) => e instanceof ApiError && e.status >= 400 && e.status < 500,
   });
@@ -217,9 +324,7 @@ export function Workbench({ session }: { session: Session }) {
     }),
     finished: (value) => {
       const t = value.trials.find((v) => v.assignmentId === term) || value.trials[0];
-      setError('');
-      setSelection({ assignment: t.assignmentId, period: t.periodId, trial: t.id });
-      desk.invalidate();
+      showTrialReceipt(t);
     },
     failed: failure,
     definitive: (e) => e instanceof ApiError && e.status >= 400 && e.status < 500,
@@ -254,10 +359,42 @@ export function Workbench({ session }: { session: Session }) {
     setError('');
     setSelection(changes);
   };
+  async function openDeferredReceipt(ref: ReceiptLink) {
+    if (deskDenied || receiptRequest.current) return;
+    const request = new AbortController(), same = sessionGuard(), href = window.location.href;
+    const current = () => receiptRequest.current === request && !request.signal.aborted && same() && window.location.href === href;
+    receiptRequest.current = request;
+    setOpeningReceipt(true);
+    try {
+      const confirmed = unwrap(await api.GET('/api/v1/payroll/trials/{id}', {
+        params: { path: { id: ref.id } }, signal: request.signal,
+      }));
+      if (!current()) return;
+      if (confirmed.id !== ref.id || confirmed.assignmentId !== ref.assignmentId || confirmed.periodId !== ref.periodId)
+        throw new Error('所选试算与工资期或任职不符');
+      const next = payrollListParams(appliedParams.current);
+      next.set('assignment', ref.assignmentId);
+      next.set('period', ref.periodId);
+      next.set('trial', ref.id);
+      next.delete('selected');
+      setError('');
+      setParams(next, { state: { payrollReceiptReturn: ref.id } });
+    } catch (e) {
+      if (!current()) return;
+      const denied = e instanceof ApiError && [401, 403, 404].includes(e.status);
+      if (denied) setReceiptLinks(previous => ({ ...previous, links: previous.links.filter(link => link.focusKey !== ref.focusKey) }));
+      setError(denied ? '当前不可读取这次工资试算。' : '未能读取这次工资试算，请重试。');
+    } finally {
+      if (receiptRequest.current === request) {
+        receiptRequest.current = undefined;
+        setOpeningReceipt(false);
+      }
+    }
+  }
   const { refresh } = desk;
   const refreshResult = result.refresh;
   useEffect(() => {
-    if (!access) return;
+    if (!access && !availableResult) return;
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') {
         passive.current = true;
@@ -269,8 +406,8 @@ export function Workbench({ session }: { session: Session }) {
       }
     }, 10000);
     return () => clearTimeout(timer);
-  }, [refresh, refreshResult, trial, access]);
-  const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
+  }, [refresh, refreshResult, trial, access, availableResult]);
+  const lostAccess = deskDenied || desk.status === 404;
   useEffect(() => {
     if ((access && !access.configure) || lostAccess) {
       setDraft(undefined);
@@ -285,13 +422,12 @@ export function Workbench({ session }: { session: Session }) {
       restoreControl.current = false;
     }
   }, [draft, access]);
-  const availableResult =
-    result.data?.assignmentId === term && result.data?.periodId === period ? result.data : undefined;
-  const fetchError =
-    desk.error ||
-    past.error ||
-    result.error ||
-    (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
+    originalOnly ? resultError : desk.error || past.error || resultError;
+  useLayoutEffect(() => {
+    if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
+  }, [fetchError, route.key]);
   const blocked = busy || submission.busy || batch.busy;
   const run = (id: string) => {
     submission.start();
@@ -306,7 +442,7 @@ export function Workbench({ session }: { session: Session }) {
           ref={errorBox}
           tabIndex={-1}
           action={
-            fetchError && (
+            fetchError && !ambiguousTrial && (
               <Button
                 onClick={() => {
                   desk.invalidate();
@@ -322,7 +458,7 @@ export function Workbench({ session }: { session: Session }) {
           {error || fetchError}
         </Alert>
       )}
-      {batch.pending.map((ref) => (
+      {!hideReceipts && batch.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -331,7 +467,7 @@ export function Workbench({ session }: { session: Session }) {
           多岗试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {submission.pending.map((ref) => (
+      {!hideReceipts && submission.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -339,6 +475,14 @@ export function Workbench({ session }: { session: Session }) {
         >
           试算申请 {ref.submissionId}
         </Alert>
+      ))}
+      {!hideReceipts && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
+        <Alert key={ref.focusKey} severity="info" action={
+          <Button id={'payroll-receipt-' + ref.focusKey} disabled={openingReceipt} onClick={event => {
+            rememberDetailOpener(event);
+            void openDeferredReceipt(ref);
+          }}>查看已确认的试算</Button>
+        }>已查回工资试算，当前页面未切换。</Alert>
       ))}
     </>
   );
@@ -400,7 +544,27 @@ export function Workbench({ session }: { session: Session }) {
       )}
     </Stack>
   );
-  if (!term && !draft)
+  const trialFacts = availableResult && (
+    <TrialFacts
+      value={availableResult}
+      history={!!person?.history}
+      backFromMembership={backFromMembership}
+      canCancel={!!person && !!availableResult.canCancel && !blocked}
+      cancel={() =>
+        void execute(async () => {
+          unwrap(
+            await api.POST('/api/v1/payroll/trials/{id}/cancel', {
+              params: { path: { id: trial }, header },
+              body: {},
+            }),
+          );
+          desk.invalidate();
+          result.invalidate();
+        })
+      }
+    />
+  );
+  if (!term && !draft && !ambiguousTrial)
     return (
       <DeskList
         session={session}
@@ -414,11 +578,12 @@ export function Workbench({ session }: { session: Session }) {
           setError('');
           if (!setSelection(changes)) desk.refresh();
         }}
+        recheck={recheckList}
         run={run}
         busy={blocked}
         messages={feedback}
         error={desk.error}
-        denied={desk.status === 403 || desk.status === 401}
+        denied={deskDenied}
         create={(el) => edit({ month: '' }, el)}
       />
     );
@@ -431,22 +596,28 @@ export function Workbench({ session }: { session: Session }) {
           </Typography>
         }
         navigation={
-          !draft && (
+          !draft && (!membershipOpen || !availableResult) && (
             <Button
+              key={fromReceiptLink ? 'receipt-return-' + trial : 'workbench-return'}
               onClick={() => {
-                if (route.state?.fromSettlement) {
+                if (membershipOpen) {
+                  backFromMembership();
+                  return;
+                }
+                if (fromAssignment || fromReceiptLink || route.state?.fromSettlement) {
                   navigate(-1);
                   return;
                 }
                 select({
                   assignment: '',
                   trial: '',
-                  period: period || params.get('period') || '',
-                  selected: term,
+                  period: params.getAll('period').length > 1 ? '' : period || params.get('period') || '',
+                  selected: ambiguousTrial ? '' : term,
                 });
               }}
             >
-              {route.state?.fromSettlement ? '返回工资封存与更正' : '返回工资工作台'}
+              {membershipOpen ? '返回工资试算' : fromReceiptLink ? '返回查回前页面' : fromAssignment ? '返回职务信息' :
+                route.state?.fromSettlement ? '返回工资封存与更正' : '返回工资工作台'}
             </Button>
           )
         }
@@ -467,7 +638,7 @@ export function Workbench({ session }: { session: Session }) {
                   {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
                   {person.recordNumber} 号{person.primary ? '主岗' : '兼岗'}
                 </Typography>
-                {person.canAssign && (
+                {!membershipOpen && person.canAssign && (
                   <Button
                     component={Link}
                     onClick={rememberDetailOpener}
@@ -481,7 +652,7 @@ export function Workbench({ session }: { session: Session }) {
                     计薪归属
                   </Button>
                 )}
-                {person.runMembers && (
+                {!membershipOpen && person.runMembers && (
                   <Button
                     disabled={blocked || !person.canRun}
                     onClick={() => {
@@ -492,7 +663,7 @@ export function Workbench({ session }: { session: Session }) {
                     试算本期各岗
                   </Button>
                 )}
-                {person.runAllowed && (
+                {!membershipOpen && person.runAllowed && (
                   <Button variant="contained" disabled={!person.canRun || blocked} onClick={() => run(term)}>
                     执行试算
                   </Button>
@@ -505,6 +676,7 @@ export function Workbench({ session }: { session: Session }) {
       <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
+          {term && access && !person && !bindingPeriod && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}
           {access && draft && access.configure ? (
             <ObjectForm>
               <form
@@ -526,6 +698,8 @@ export function Workbench({ session }: { session: Session }) {
                 </ObjectDetailSection>
               </form>
             </ObjectForm>
+          ) : membershipOpen || originalOnly ? (
+            trialFacts && <ObjectForm>{trialFacts}</ObjectForm>
           ) : (
             person &&
             access && (
@@ -570,12 +744,13 @@ export function Workbench({ session }: { session: Session }) {
                         </thead>
                         <tbody>
                           {person.trials.map((t) => {
-                            const next = new URLSearchParams(params);
+                            const next = clearMembership(new URLSearchParams(params));
+                            if (period) next.set('period', period);
                             next.set('trial', t.id);
                             return (
                               <tr key={t.id}>
                                 <td>
-                                  <Link to={'?' + next}>
+                                  <Link to={'?' + next} replace={fromAssignment} state={fromAssignment ? route.state : undefined}>
                                     <time dateTime={t.recordedAt}>{recordedTime(t.recordedAt)}</time>
                                   </Link>
                                 </td>
@@ -593,25 +768,7 @@ export function Workbench({ session }: { session: Session }) {
                 )}
                 {!availableResult && person.history && <ElementDecisions rows={person.eligibility}
                   person={person.personId} assignment={person.assignmentId} title="查看本期项目资格" />}
-                {availableResult && person && (
-                  <TrialFacts
-                    value={availableResult}
-                    history={person.history}
-                    canCancel={!!availableResult.canCancel && !blocked}
-                    cancel={() =>
-                      void execute(async () => {
-                        unwrap(
-                          await api.POST('/api/v1/payroll/trials/{id}/cancel', {
-                            params: { path: { id: trial }, header },
-                            body: {},
-                          }),
-                        );
-                        desk.invalidate();
-                        result.invalidate();
-                      })
-                    }
-                  />
-                )}
+                {trialFacts}
                 {person.history && (
                   <details open={historyFor === term} onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
                     <summary>{person.periodOnly ? '本期工资来源' : '查看历次工资核定'}</summary>

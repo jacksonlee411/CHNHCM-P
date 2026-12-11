@@ -78,7 +78,7 @@ func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span 
 			from := m.span.From
 			for _, g := range groups {
 				if from != g.span.From || g.group.Definition == "" {
-					return nil, conflict(from + " 起缺少有效工资组或工资定义")
+					return nil, conflict(from + " 起缺少有效薪资组或工资定义")
 				}
 				if share.Employer != g.group.Employer {
 					return nil, conflict(from + " 起支付主体已变化，请复核计薪归属")
@@ -87,7 +87,7 @@ func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span 
 				out = append(out, memberWindow{override: share.Eligibility, span: g.span, basis: p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
 			}
 			if from != m.span.Until {
-				return nil, conflict(from + " 起缺少有效工资组")
+				return nil, conflict(from + " 起缺少有效薪资组")
 			}
 		}
 		if sum.Cmp(big.NewRat(100, 1)) != 0 {

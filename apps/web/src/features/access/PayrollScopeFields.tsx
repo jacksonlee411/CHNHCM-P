@@ -21,7 +21,7 @@ type Dimension = 'payers' | 'definitions' | 'groups';
 const labels = {
   payers: '薪资责任主体',
   definitions: '工资定义',
-  groups: '工资组',
+  groups: '薪资组',
 };
 const dimensions: Dimension[] = ['payers', 'definitions', 'groups'];
 export const emptyPayrollScope = (): Scope => ({
@@ -32,7 +32,7 @@ export const emptyPayrollScope = (): Scope => ({
 const title = (v: Value) => [v.code, v.name].filter(Boolean).join(' · ');
 export function payrollScopeSummary(scope: Scope) {
   const first = scope.groups[0];
-  const groups = scope.groups.length > 1 ? scope.groups.length + ' 个工资组' : first?.code || first?.name;
+  const groups = scope.groups.length > 1 ? scope.groups.length + ' 个薪资组' : first?.code || first?.name;
   return [scope.payer.name, scope.definition.name, groups].filter(Boolean).join(' · ');
 }
 export function PayrollScopeDetail({ scope }: { scope: Scope }) {

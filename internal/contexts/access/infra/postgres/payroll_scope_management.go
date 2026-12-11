@@ -24,7 +24,7 @@ func (m *manager) validatePayrollScope(scope string, proposed *access.PayrollSco
 		return nil
 	}
 	if !scoped || proposed == nil || len(proposed.Groups) == 0 {
-		return invalidManagement("请选择薪资责任主体、工资定义及工资组")
+		return invalidManagement("请选择薪资责任主体、工资定义及薪资组")
 	}
 	day := m.payrollDay(from)
 	rows, e := m.store.PayrollDirectory(m.ctx, day, proposed.Payer.ID, true)
@@ -40,7 +40,7 @@ func (m *manager) validatePayrollScope(scope string, proposed *access.PayrollSco
 	for i, g := range proposed.Groups {
 		r, ok := choices[g.ID]
 		if !ok || !sameSelection(g, r.Group) || !sameSelection(proposed.Definition, r.Definition) || !sameSelection(proposed.Payer, r.Payer) {
-			return invalidManagement("所选工资组或工资定义在起授日已变化，请重新选择")
+			return invalidManagement("所选薪资组或工资定义在起授日已变化，请重新选择")
 		}
 		delete(choices, g.ID)
 		proposed.Groups[i] = r.Group
@@ -85,7 +85,7 @@ func (m *manager) payrollCandidates(q access.ScopeSearch, right string, terms ap
 			}
 		}
 		if !allows(draft) {
-			out.SelectionIssue = "一份有效管理委派须覆盖全部已选工资组"
+			out.SelectionIssue = "一份有效管理委派须覆盖全部已选薪资组"
 		}
 		m.paySelectionDay, m.paySelectionUntil = m.today, q.Until
 		return out, nil

@@ -1,4 +1,4 @@
-import { addSecondaryPost, deskRow, readySingleCalendar } from './payroll225-support';
+import { addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
@@ -9,6 +9,7 @@ import { seed308 } from './staffing308-support';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
 
 test.afterEach(async ({ browser, baseURL }, info) => clearTestRecruitRule(browser, baseURL, info));
 
@@ -872,12 +873,13 @@ for (const scale of [1, 2]) {
   });
 }
 
-test('223 工资列表跨页排序与原行返回', async ({ page }) => {
-  test.setTimeout(180000);
+test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', async ({ page, browser }) => {
+  test.setTimeout(300000);
+  await installPayrollReadGates(page);
   await signIn(page);
   const sample = await fixture(page, false);
   const prefix = '核算分页' + randomUUID().slice(0, 5),
-    ids: string[] = [];
+    ids: string[] = [], people: string[] = [];
   const day = '2027-02-15';
   const headers = { 'X-Base-Pay-Format': '4' };
   for (let i = 23; i >= 1; i--) {
@@ -937,6 +939,7 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
     );
     expect(award.status).toBe(200);
     ids.push(hire.assignment);
+    people.push(person.id);
   }
   const cal = await request(page, 'POST', '/api/v1/payroll/periods', { month: '2027-02' });
   expect(cal.status).toBe(200);
@@ -983,23 +986,135 @@ test('223 工资列表跨页排序与原行返回', async ({ page }) => {
   await expect(search).toHaveValue(prefix);
   await page.getByRole('columnheader', { name: /姓名/ }).click();
   await expect(count).toHaveText('1–20 / 23');
-  await expect.poll(visibleIds).toEqual(ids.reverse().slice(0, 20));
+  await expect.poll(visibleIds).toEqual([...ids].reverse().slice(0, 20));
 
   const applied = new URL(page.url()).searchParams.get('ref');
-  const isLookup = (url: URL) => url.pathname === '/api/v1/persons/queries';
-  const lookup = await delayRead(page, isLookup);
+  const narrowLookup = { path: '/api/v1/persons/queries', method: 'POST' as const, keyword: prefix + '01' };
+  await page.getByRole('button', { name: '下一页' }).press('Enter');
+  await expect(count).toHaveText('21–23 / 23');
+  const priorPage = page.url();
+  const lateLookup = await holdPayrollReply(page, narrowLookup);
+  const newDraft = prefix + ' 未提交草稿';
+  let visibleBeforeReply = false;
   try {
     await search.fill(prefix + '01');
     await search.press('Enter');
-    await lookup.started;
+    await lateLookup.reachedGo();
+    const originalRead = await holdPayrollReply(page, {
+      path: '/api/v1/payroll/workbench',
+      method: 'GET',
+      query: { period: cal.body.id, ref: applied!, page: '2', sort: 'name' },
+    });
+    try {
+      await returnDuringPayrollPeriodChange(page, later.body.id, () => choose(page, '工资期', '2027-03'));
+      await originalRead.reachedGo();
+      await search.fill(newDraft);
+      await expect(search).toBeFocused();
+    } finally {
+      await originalRead.returnToPage();
+    }
+    await originalRead.returned();
+    visibleBeforeReply = await expect.poll(visibleIds).toEqual([...ids].reverse().slice(20)).then(() => true, () => false);
+  } finally {
+    await lateLookup.returnToPage();
+  }
+  await lateLookup.returned();
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect({ visibleBeforeReply, url: page.url() }).toEqual({ visibleBeforeReply: true, url: priorPage });
+  await expect(search).toHaveValue(newDraft);
+  await expect(search).toBeFocused();
+
+  const lookup = await holdPayrollReply(page, narrowLookup);
+  try {
+    await search.fill(prefix + '01');
+    await search.press('Enter');
+    await lookup.reachedGo();
     await choose(page, '工资期', '2027-03');
     await expect(page).toHaveURL((url) => url.searchParams.get('period') === later.body.id);
   } finally {
-    lookup.release();
+    await lookup.returnToPage();
   }
-  expect((await lookup.response).status()).toBe(200);
+  await lookup.returned();
   await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-03');
   await expect(page).toHaveURL((url) => url.searchParams.get('ref') === applied);
+
+  // Give a second session exactly twenty retained rows and one exceptional
+  // row on page 2. Revoke only the exceptional group, through X03.
+  const { instanceId } = sample.who;
+  const command = (operation: string, fields: object) => postAwardFixture(page, 'access/commands', {
+    requestId: randomUUID(), instanceId, operation, ...fields,
+  });
+  const tag = randomUUID().slice(0, 6), login = 'page321-' + tag, role = '321 分页查询 ' + tag;
+  const { target: subject } = await command('account.create', {
+    login, displayName: role, password: 'admin1234567', owner: instanceId,
+  });
+  const normalGroup = await readySingleCalendar(page, sample, '2027-02', false);
+  const edgeGroup = await postAwardFixture(page, 'payroll/groups', {
+    code: 'R' + tag, name: '321 页尾临界组', employerId: sample.employerId,
+    from: entry, basis: 'WEEKDAYS', payDay: 10,
+  });
+  await postAwardFixture(page, 'payroll/member-calendars', { groupId: edgeGroup.id, month: '2027-02', payDate: '' });
+  const firstPage = ids.slice(0, 20), last = ids[20];
+  for (const assignment of [...firstPage, last]) {
+    await postAwardFixture(page, 'payroll/assignments/' + assignment + '/membership', {
+      from: '2027-02-01', basis: '合成分页范围', shares: [{ groupId: assignment === last ? edgeGroup.id : normalGroup.id, percent: '100' }],
+    });
+    grantPay(instanceId, subject, assignment, ['read', 'history']);
+  }
+  database()(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+    SELECT '${instanceId}','${subject}','read',person,ARRAY['arrangement','basis']
+    FROM unnest(ARRAY[${people.map(person => `'${person}'::uuid`).join(',')}]) AS person;
+    INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+    VALUES('${instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY[${people.map(person => `'${person}'::uuid`).join(',')}],ARRAY['name','number']);
+    INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+    FROM access.subject_grant WHERE principal_id='${sample.who.subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+  await publishPayrollGroupRole(page, role, ['查看工资试算']);
+  await grantPayrollGroup(page, login, role, normalGroup);
+  const clerk = await browser.newPage();
+  try {
+    await signIn(clerk, login);
+    for (const back of ['button', 'browser']) {
+      const edgeGrant = await grantPayrollGroup(page, login, role, edgeGroup);
+      await openDesk(clerk);
+      await choose(clerk, '工资期', '2027-02');
+      const query = clerk.getByRole('textbox', { name: '姓名或人员编号' });
+      await query.fill(prefix);
+      await query.press('Enter');
+      const pageCount = clerk.locator('.list-pager [role=status]');
+      await expect(pageCount).toHaveText('1–20 / 21');
+      await clerk.getByRole('button', { name: '下一页' }).press('Enter');
+      await expect(pageCount).toHaveText('21–21 / 21');
+      const original = new URL(clerk.url());
+      const edge = clerk.locator('a[data-object-link][href*="' + last + '"]');
+      await edge.press('Enter');
+      await expect(clerk.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
+      await command('grant.revoke', { subject, id: edgeGrant, revision: 1 });
+      const list = (url: URL, number: string) => url.pathname === '/api/v1/payroll/workbench' &&
+        url.searchParams.get('page') === number && url.searchParams.get('ref') === original.searchParams.get('ref');
+      const clamped = clerk.waitForResponse(r => list(new URL(r.url()), '2'));
+      const normalized = await delayRead(clerk, url => list(url, '1'));
+      try {
+        if (back === 'button') await clerk.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+        else await clerk.goBack();
+        const response = await clamped;
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ page: 1, total: 20 });
+        await normalized.started;
+        if (back === 'browser') await query.focus();
+      } finally {
+        normalized.release();
+      }
+      expect((await normalized.response).status()).toBe(200);
+      await expect(clerk).toHaveURL(url => url.searchParams.get('page') === '1' &&
+        ['ref', 'period'].every(k => url.searchParams.get(k) === original.searchParams.get(k)));
+      await expect(pageCount).toHaveText('1–20 / 20');
+      await expect(query).toHaveValue(prefix);
+      await expect(edge).toHaveCount(0);
+      await expect(back === 'button' ? clerk.getByRole('heading', { name: '工资工作台', exact: true }) : query).toBeFocused();
+    }
+  } finally {
+    await clerk.close();
+  }
 });
 
 async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixture>>, side: string) {

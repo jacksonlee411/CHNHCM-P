@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Alert,
   Button,
@@ -38,12 +39,16 @@ const primaryOptions = [
 const primaryColumn = [
   { field: 'primary', label: '主兼岗', operators: [{ value: 'is', label: '等于' }], values: primaryOptions },
 ];
+const payrollListKeys = new Set(['period', 'ref', 'primary', 'sort', 'page', 'pageSize', 'selected']);
+export const payrollListParams = (params: URLSearchParams) =>
+  new URLSearchParams([...params].filter(([key]) => payrollListKeys.has(key)));
 type Row = Models['PayrollTerm'] & { id: string };
 type Props = {
   session: Models['Principal'];
   desk?: Models['PayrollDesk'];
   params: URLSearchParams;
   update: (changes: Record<string, string>) => void;
+  recheck: () => void;
   create: (trigger: HTMLElement) => void;
   run: (id: string) => void;
   busy: boolean;
@@ -56,6 +61,7 @@ export function DeskList({
   desk,
   params,
   update,
+  recheck,
   create,
   run,
   busy,
@@ -79,12 +85,35 @@ export function DeskList({
     [failure, setFailure] = useState<{ keyword: string; text: string }>();
   const [searching, setSearching] = useState(false),
     request = useRef<{ key: string; href: string } | undefined>(undefined),
+    waitingFor = useRef<string | undefined>(undefined),
     edited = useRef(false);
   const ref = params.get('ref') || '',
     sort = params.get('sort') || 'number',
     requestedSize = Number(params.get('pageSize') || 20),
     size = [20, 50, 100].includes(requestedSize) ? requestedSize : 20;
-  const countKey = JSON.stringify([params.get('period'), ref, primary]);
+  const appliedPeriod = params.get('period');
+  const [switchingPeriod, setSwitchingPeriod] = useState(false);
+  const cancelLookup = useCallback(() => {
+    request.current = undefined;
+    waitingFor.current = undefined;
+    setSearching(false);
+    setFailure(undefined);
+  }, []);
+  useLayoutEffect(() => setSwitchingPeriod(false), [appliedPeriod, location.key]);
+  useLayoutEffect(() => {
+    if (!switchingPeriod) return;
+    // A quick Back can cancel the route before React sees the other period.
+    // Recheck the returned list before leaving the empty switching state.
+    const back = () => {
+      cancelLookup();
+      edited.current = false;
+      recheck();
+      setSwitchingPeriod(false);
+    };
+    window.addEventListener('popstate', back, true);
+    return () => window.removeEventListener('popstate', back, true);
+  }, [cancelLookup, recheck, switchingPeriod]);
+  const countKey = JSON.stringify([appliedPeriod, ref, primary]);
   const lastPage = useRef<{ key: string; total: number; searchable: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
     if (error) lastPage.current = undefined;
@@ -98,11 +127,19 @@ export function DeskList({
     () => (searchable ? [{ field: sort.replace('-', ''), sort: sort.startsWith('-') ? 'desc' : 'asc' }] : []),
     [sort, searchable],
   );
-  const rows = (searching ? [] : desk?.terms || []).map((row) => ({ ...row, id: row.assignmentId }));
+  const rows = useMemo(
+    () => (searching || switchingPeriod ? [] : desk?.terms ?? []).map((row) => ({ ...row, id: row.assignmentId })),
+    [desk?.terms, searching, switchingPeriod],
+  );
+  const ready = !!desk && !searching && !switchingPeriod;
+  const loading = switchingPeriod || searching || (!desk && !error);
   const visible = useRef(new Set<string>());
   useLayoutEffect(() => {
     visible.current = new Set(rows.map((row) => row.id));
-  }, [rows]);
+    // The grid applies its rows prop in a passive effect. Clear or replace its
+    // virtual rows before paint so a new URL cannot present the previous period.
+    grid.current?.setRows(rows);
+  }, [grid, rows]);
   const currentRow = (id: string) =>
     new URLSearchParams(window.location.search).toString() === params.toString() && visible.current.has(id);
   const requestedPage = Number(params.get('page') || 1);
@@ -113,7 +150,8 @@ export function DeskList({
       : 1);
   const returned = useListReturn({
     key: 'payroll-list/' + session.instanceId + '/' + session.subjectId,
-    ready: !!desk && !searching,
+    entryKey: location.state?.payrollListEntry,
+    ready,
     apiRef: grid,
     selected: params.get('selected'),
     rows,
@@ -122,7 +160,7 @@ export function DeskList({
   const editVersion = useRef(0),
     ownRef = useRef<string | undefined>(undefined),
     lastRef = useRef(ref),
-    waitingFor = useRef<string | undefined>(undefined);
+    lastLocationKey = useRef(location.key);
   useLayoutEffect(() => {
     if (lastRef.current !== ref) {
       lastRef.current = ref;
@@ -139,6 +177,8 @@ export function DeskList({
     } else if (desk && !edited.current) setDraft(desk.keyword);
   }, [desk, ref, denied]);
   useLayoutEffect(() => {
+    const newEntry = lastLocationKey.current !== location.key;
+    lastLocationKey.current = location.key;
     if (request.current?.key === location.key) return;
     request.current = undefined;
     if (waitingFor.current !== ref || nav === 'POP') {
@@ -146,7 +186,9 @@ export function DeskList({
       setSearching(false);
     }
     setFailure(undefined);
-    if (nav === 'POP') edited.current = false;
+    // A same-entry Back during a pending period selection was handled in
+    // the native event. Do not erase draft edits made after that event.
+    if (nav === 'POP' && newEntry) edited.current = false;
   }, [location.key, nav, ref]);
   useLayoutEffect(() => () => { request.current = undefined; }, []);
   useLayoutEffect(() => {
@@ -158,6 +200,17 @@ export function DeskList({
   const change = (changes: Record<string, string>) => {
     returned.clearReturn();
     update({ selected: '', ...changes });
+  };
+  const changePeriod = (next: string) => {
+    // Invalidate the old row window before changing the browser URL. The
+    // router and the virtual grid need not commit during the select event.
+    if (next !== appliedPeriod) {
+      flushSync(() => {
+        cancelLookup();
+        setSwitchingPeriod(true);
+      });
+    }
+    change({ period: next, page: '1' });
   };
   async function search(keyword: string) {
     const revision = editVersion.current,
@@ -191,7 +244,7 @@ export function DeskList({
     }
   }
   const link = (row: Row) => {
-    const query = new URLSearchParams(params);
+    const query = payrollListParams(params);
     query.set('period', desk!.period);
     query.set('assignment', row.id);
     query.delete('selected');
@@ -262,7 +315,7 @@ export function DeskList({
   }
   return (
     <ColumnFilterEditor.Provider value={setFilter}>
-      <div className="standard-page" aria-busy={!desk && !error}>
+      <div className="standard-page" aria-busy={loading}>
         <DataGridPage
           apiRef={grid}
           scrollerRef={returned.scroller}
@@ -292,8 +345,8 @@ export function DeskList({
               </Stack>
             ),
           }}
-          ready={!!desk && !searching}
-          loading={searching || (!desk && !error)}
+          ready={ready}
+          loading={loading}
           rowCount={rowCount}
           paginationModel={{ page: page - 1, pageSize: size }}
           onPaginationModelChange={(m) => {
@@ -396,7 +449,7 @@ export function DeskList({
                     }}
                     value={desk?.period || ''}
                     sx={{ minWidth: 135 }}
-                    onChange={(e) => change({ period: e.target.value, page: '1' })}
+                    onChange={(e) => changePeriod(e.target.value)}
                   >
                     {(desk?.calendars || []).map((c) => (
                       <MenuItem key={c.id} value={c.id}>

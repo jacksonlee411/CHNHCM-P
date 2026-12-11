@@ -9213,6 +9213,20 @@
   ],
   "experience_templates": [
     {
+      "id": "EXPERIENCE-E041-PAY-GROUP-ENTRY",
+      "document": "CHNHCM-041",
+      "source_record": "docs/verification/040-041-pay-group-entry-batch1.md",
+      "source_repository": "CHNHCM-P 040/041 新制原型，参照 CubeBox 固定示例、PeopleSoft 9.1 和共享 012。",
+      "scope": "薪资组同义目录搜索、原任职、试算和原行来源的往返草图。",
+      "registered": true,
+      "extracted": false,
+      "implemented": false,
+      "verified": false,
+      "complete_asset_verified": false,
+      "design_evidence": "docs/specs/m10/prototype/041-pay-group-entry.html",
+      "adoption_scope": "仅供设计走查；事实、权限和实测由对应产品合同和验收证据持有。"
+    },
+    {
       "id": "EXPERIENCE-E320-MAINLAND-PAYROLL",
       "document": "CHNHCM-320",
       "source_record": "docs/verification/320-mainland-payroll-gap-assessment.md",

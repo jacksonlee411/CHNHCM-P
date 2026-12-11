@@ -99,7 +99,7 @@ func (s *Store) SaveDefinition(ctx context.Context, cred f.Credentials, key stri
 					return in, "", e
 				}
 				if used {
-					return in, "", conflict("在用工资组仍采用这条定义")
+					return in, "", conflict("在用薪资组仍采用这条定义")
 				}
 				in = original
 				in.Delete = true

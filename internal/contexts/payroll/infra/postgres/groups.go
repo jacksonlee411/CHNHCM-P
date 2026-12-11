@@ -265,7 +265,7 @@ func textField(s string, limit int) bool {
 func (s *Store) groupAt(ctx context.Context, u *unit, id, day string) (v p.Group, err error) {
 	err = u.tx.QueryRow(ctx, "SELECT payroll.group_original_value(instance_id,revision) FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period @> $3::date", s.Instance, id, day).Scan(&v)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = field("groupId", day+" 起缺少有效工资组")
+		err = field("groupId", day+" 起缺少有效薪资组")
 	}
 	return
 }
@@ -305,7 +305,7 @@ func (s *Store) calendarRules(ctx context.Context, u *unit, group, month string)
 		}
 	}
 	if next != span.Until {
-		err = field("groupId", next+" 起缺少有效工资组")
+		err = field("groupId", next+" 起缺少有效薪资组")
 	}
 	return
 }
@@ -319,7 +319,7 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 			return v, "", field("basis", "请选择折算规则")
 		}
 		if !textField(in.Name, 100) || !textField(in.Code, 40) {
-			return v, "", field("name", "请输入工资组名称和编号")
+			return v, "", field("name", "请输入薪资组名称和编号")
 		}
 		if !f.ValidID(in.Employer) {
 			return v, "", field("employerId", "请选择支付主体")
@@ -331,7 +331,7 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 		var original p.Group
 		if id == "" {
 			if in.Delete || in.Expected != "" {
-				return v, "", conflict("新工资组没有前版")
+				return v, "", conflict("新薪资组没有前版")
 			}
 			id = f.NewID()
 			tag, e := u.tx.Exec(ctx, "INSERT INTO payroll.pay_group VALUES($1,$2,$3) ON CONFLICT(instance_id,code) DO NOTHING", s.Instance, id, in.Code)
@@ -339,7 +339,7 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 				return v, "", e
 			}
 			if tag.RowsAffected() == 0 {
-				return v, "", field("code", "工资组编号已使用")
+				return v, "", field("code", "薪资组编号已使用")
 			}
 		} else {
 			if !f.ValidID(id) {
@@ -355,10 +355,10 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 				return v, "", e
 			}
 			if head != in.Expected {
-				return v, "", conflict("工资组已变化，请重新核对")
+				return v, "", conflict("薪资组已变化，请重新核对")
 			}
 			if code != in.Code {
-				return v, "", field("code", "工资组编号须与原记录一致")
+				return v, "", field("code", "薪资组编号须与原记录一致")
 			}
 		}
 		var until string
@@ -434,7 +434,7 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key string, in p.CalendarInput) (p.MemberCalendar, error) {
 	return setupWrite(ctx, s, cred, key, "calendar", "", in, func(ctx context.Context, u *unit, revision string) (v p.MemberCalendar, target string, err error) {
 		if !f.ValidID(in.Group) {
-			return v, "", field("groupId", "请选择工资组")
+			return v, "", field("groupId", "请选择薪资组")
 		}
 		period, e := s.payPeriod(ctx, u, in.Month)
 		if e != nil {
@@ -510,11 +510,11 @@ func shareTotal(shares []p.Share) (*big.Rat, error) {
 	total := new(big.Rat)
 	seen := map[string]bool{}
 	if len(shares) == 0 {
-		return nil, field("shares", "请选择工资组")
+		return nil, field("shares", "请选择薪资组")
 	}
 	for _, v := range shares {
 		if !f.ValidID(v.Group) || seen[v.Group] {
-			return nil, field("shares", "工资组无效或重复")
+			return nil, field("shares", "薪资组无效或重复")
 		}
 		seen[v.Group] = true
 		if !percentPattern.MatchString(v.Percent) {
@@ -679,7 +679,7 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 		if !ok {
 			cal, err = scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, group, periodID))
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && cal.Deleted {
-				return nil, conflict(parts[i].span.From + " 起缺少所选工资组的已发布日历")
+				return nil, conflict(parts[i].span.From + " 起缺少所选薪资组的已发布日历")
 			}
 			if err != nil {
 				return nil, err
@@ -693,7 +693,7 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 				return nil, e
 			}
 			if !same || basis != cal.Basis || !slices.Equal(days, cal.Days) {
-				return nil, conflict("工资组的计薪或支付规则已变化，请重新发布本期日历")
+				return nil, conflict("薪资组的计薪或支付规则已变化，请重新发布本期日历")
 			}
 			calendars[group] = cal
 		}

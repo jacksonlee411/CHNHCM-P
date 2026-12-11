@@ -6,12 +6,16 @@ import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { namedMenu308 } from './staffing308-support';
 import { create as createLegalEntity } from './legal-entity206-support';
-import { payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
+import {
+  payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward,
+  returnDuringPayrollPeriodChange, watchPayrollPeriodWrite, installPayrollReadGates, holdPayrollReply,
+} from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
 import { withPolicy } from './grants';
 import { database } from './community-list-support.mjs';
 import { openPersonnel } from './app-navigation';
+import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
 import { requireTemporaryProfile } from './access-manager-support';
 
 test.use({ actionTimeout: 17000 });
@@ -20,6 +24,198 @@ async function choose(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp('^' + label) }).click();
   await page.getByRole('option', { name: text }).click();
 }
+async function openPayrollSampleJob(page: Page, sample: { assignment: string; side: string }, name: string, side = true) {
+  await openPersonnel(page);
+  const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+  await search.fill(name);
+  await search.press('Enter');
+  const main = page.locator('a[data-object-link][href*="/assignments/' + sample.assignment + '"]');
+  await main.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + sample.assignment));
+  await expect(page.locator('.object-detail-identity')).toContainText('0 号主岗');
+  if (side) {
+    const other = page.getByRole('link', { name: /^1 号兼岗/ });
+    await other.scrollIntoViewIfNeeded();
+    await other.focus();
+    await expect(other).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname.endsWith('/assignments/' + sample.side));
+  }
+  await expect(page.locator('.object-detail-identity')).toContainText(side ? '1 号兼岗' : '0 号主岗');
+  return page.url();
+}
+
+test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ page }) => {
+  test.setTimeout(180000);
+  await installPayrollReadGates(page);
+  await signIn(page);
+  const name = '321 原号 ' + randomUUID().slice(0, 7),
+    sample = await twoPosts(page, { name });
+  const month = '2027-04';
+  const group = await postAwardFixture(page, 'payroll/groups', {
+    code: 'R' + randomUUID().slice(0, 7), name: '321 查回月薪', employerId: sample.employerId,
+    from: '2026-11-01', basis: 'WEEKDAYS', payDay: 15,
+  });
+  for (const [id, from] of [[sample.assignment, month + '-01'], [sample.side, month + '-21']]) {
+    await postAwardFixture(page, 'payroll/assignments/' + id + '/membership', {
+      from, basis: '合成双岗', shares: [{ groupId: group.id, percent: '100' }],
+    });
+  }
+  const member = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  await deskRow(page, name, sample.side, month);
+  const trialPost = '/api/v1/payroll/assignments/' + sample.side + '/trials';
+  let submissions = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === trialPost) submissions++;
+  });
+  let saved: { id: string; assignmentId: string; periodId: string; submissionId: string } | undefined;
+  await page.route('**/assignments/' + sample.side + '/trials', async route => {
+    const response = await route.fetch({ headers: { ...(await route.request().allHeaders()), origin: new URL(page.url()).origin } });
+    expect(response.status()).toBe(200);
+    saved = await response.json();
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.route('**/payroll/trial-receipts/*', route => route.abort('failed'), { times: 1 });
+  await Promise.all([
+    page.waitForEvent('requestfailed', request => request.url().includes('/payroll/trial-receipts/')),
+    page.getByRole('button', { name: '执行试算', exact: true }).press('Enter'),
+  ]);
+  expect(saved).toMatchObject({ assignmentId: sample.side, periodId: member.periodId });
+  await expect(page.getByText('试算申请 ' + saved!.submissionId, { exact: false })).toBeVisible();
+  const origin = await openPayrollSampleJob(page, sample, name, false);
+  const originLink = page.getByRole('link', { name: '查看本期工资试算' });
+  await originLink.press('Enter');
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.assignment && url.searchParams.has('period'));
+  const assignedURL = page.url();
+  const [confirmed] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/payroll/trial-receipts/' + saved!.submissionId),
+    page.getByRole('button', { name: '按原号查回' }).press('Enter'),
+  ]);
+  expect(confirmed.status()).toBe(200);
+  expect(await confirmed.json()).toMatchObject({ id: saved!.id, assignmentId: sample.side, periodId: member.periodId, submissionId: saved!.submissionId });
+  await expect(page).toHaveURL(assignedURL);
+  const exact = page.getByRole('button', { name: '查看已确认的试算' });
+  await expect(exact).not.toHaveAttribute('href', /./);
+  await expect(exact).not.toHaveAttribute('id', new RegExp(saved!.id));
+  await expect(page.getByText('800.00 元', { exact: true })).toHaveCount(0);
+  const exactRead = (url: URL) => url.pathname === '/api/v1/payroll/trials/' + saved!.id && !url.searchParams.has('actions');
+  const [trial] = await Promise.all([
+    page.waitForResponse(response => exactRead(new URL(response.url()))),
+    exact.press('Enter'),
+  ]);
+  expect(trial.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side &&
+    url.searchParams.get('period') === member.periodId && url.searchParams.get('trial') === saved!.id);
+  await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
+  const opened = page.url();
+  const original = page.getByRole('link', { name: '查看核定原件' });
+  await original.press('Enter');
+  await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
+  await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+  await expect(page).toHaveURL(opened);
+  await expect(original).toBeFocused();
+  await page.getByRole('button', { name: '返回查回前页面' }).press('Enter');
+  await expect(page).toHaveURL(assignedURL);
+  await expect(exact).toBeFocused();
+  await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
+  await expect(page).toHaveURL(origin);
+  await expect(originLink).toBeFocused();
+
+  const later = await postAwardFixture(page, 'payroll/periods', { month: '2027-05' });
+  await menu(page, '工资工作台');
+  await choose(page, '工资期', month);
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId);
+  const periodControl = page.getByRole('combobox', { name: '工资期', exact: true });
+  await expect(periodControl).toHaveText(month);
+  await expect(periodControl).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('[role="listbox"]')).toHaveCount(0);
+  const deskPage = page.locator('.standard-page');
+  await expect(deskPage).toHaveAttribute('aria-busy', 'false');
+  const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+  await search.fill(name);
+  await search.focus();
+  await expect(search).toBeFocused();
+  const [submittedQuery, filteredDesk] = await Promise.all([
+    page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/persons/queries'
+      && r.postDataJSON()?.keyword === name),
+    page.waitForRequest(r => {
+      const url = new URL(r.url());
+      return r.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
+        && url.searchParams.get('period') === member.periodId && url.searchParams.has('ref');
+    }),
+    page.keyboard.press('Enter'),
+  ]);
+  const queryResponse = await submittedQuery.response();
+  expect(queryResponse?.status()).toBe(200);
+  const ref = (await queryResponse!.json()).ref;
+  expect(ref).toBeTruthy();
+  expect(new URL(filteredDesk.url()).searchParams.get('ref')).toBe(ref);
+  expect((await filteredDesk.response())?.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId && url.searchParams.get('ref') === ref);
+  await expect(deskPage).toHaveAttribute('aria-busy', 'false');
+  const list = page.url();
+
+  // Keep the valid original read in flight while a real period change is
+  // canceled by browser Back. It must not navigate later without a new click.
+  const exactReply = { path: '/api/v1/payroll/trials/' + saved!.id, method: 'GET' as const, query: { actions: null } };
+  const switched = await holdPayrollReply(page, exactReply);
+  try {
+    await exact.press('Enter');
+    await switched.reachedGo();
+    await returnDuringPayrollPeriodChange(page, later.id, () => choose(page, '工资期', '2027-05'));
+    await search.focus();
+    await expect(search).toBeFocused();
+  } finally {
+    await switched.returnToPage();
+  }
+  await switched.returned();
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(page).toHaveURL(list);
+  await expect(search).toBeFocused();
+  const [openedAgain] = await Promise.all([
+    page.waitForResponse(response => exactRead(new URL(response.url()))),
+    exact.press('Enter'),
+  ]);
+  expect(openedAgain.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side &&
+    url.searchParams.get('period') === member.periodId && url.searchParams.get('trial') === saved!.id);
+  await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: '返回查回前页面' }).press('Enter');
+  await expect(page).toHaveURL(list);
+  await expect(page.locator('a[data-object-link]').first()).toBeVisible();
+  await expect(exact).toBeEnabled();
+  await exact.focus();
+  await expect(exact).toBeFocused();
+  const revoked = await holdPayrollReply(page, exactReply);
+  try {
+    await exact.press('Enter');
+    await revoked.reachedGo();
+    await withPolicy(page, async (where, mutate) => {
+      mutate('DELETE FROM access.subject_grant WHERE ' + where);
+      const [denied] = await Promise.all([
+        page.waitForResponse(reply => {
+          const url = new URL(reply.url());
+          return url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === member.periodId
+            && url.searchParams.get('ref') === new URL(list).searchParams.get('ref') && !url.searchParams.has('assignment');
+        }),
+        page.evaluate(() => window.dispatchEvent(new Event('focus'))),
+      ]);
+      expect(denied.status()).toBe(403);
+      await expect(page.getByRole('alert').filter({ hasText: (await denied.json()).message }).first()).toBeVisible();
+      await expect(page.locator('a[data-object-link]')).toHaveCount(0);
+      await revoked.returnToPage();
+      await revoked.returned();
+      await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await expect(page).toHaveURL(list);
+      await expect(exact).toHaveCount(0);
+    }, 'payroll.read');
+  } finally {
+    await revoked.returnToPage();
+  }
+  expect(submissions).toBe(1);
+});
+
 for (const zoomed of [false, true]) {
   test(
     '225 双岗归组、支付日与原件 ' + (zoomed ? '原生 200%' : '1440×900'),
@@ -57,6 +253,7 @@ for (const zoomed of [false, true]) {
           .evaluate((el) => Math.round(el.getBoundingClientRect().top));
         const slug = randomUUID().slice(0, 5);
         const names = ['自然日主岗' + slug, '工作日兼岗' + slug, '自然日兼岗' + slug];
+        const groupIds: string[] = [];
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const save = async (path: string) => {
           const [r] = await Promise.all([
@@ -70,21 +267,21 @@ for (const zoomed of [false, true]) {
         };
         await menu(page, '核算基础');
         for (let i = 0; i < 3; i++) {
-          await button('新建工资组').press('Enter');
+          await button('新建薪资组').press('Enter');
           await expect(page.locator('#from')).toHaveValue('1900-01-01');
           await page.locator('#from').fill('2026-11-01');
-          await page.getByLabel('工资组编号').fill('PG' + i + slug);
-          await page.getByLabel('工资组名称').fill(names[i]);
+          await page.getByLabel('薪资组编号').fill('PG' + i + slug);
+          await page.getByLabel('薪资组名称').fill(names[i]);
           await page.locator('#employerId').fill(sample.employer);
           await page.getByRole('option', { name: sample.employer, exact: true }).click();
           if (i === 1) await choose(page, '部分期间折算', '工作日（周一至周五）');
           await page.getByLabel('次月计划支付日（日）').fill(String([10, 15, 12][i]));
-          await save('/groups');
+          groupIds.push((await save('/groups')).id);
         }
         await menu(page, '工资日历');
         for (const name of names) {
           await button('新建日历').press('Enter');
-          await choose(page, '工资组', name);
+          await choose(page, '薪资组', name);
           await page.getByLabel('工资月份').fill('2027-04');
           await save('/member-calendars');
         }
@@ -99,7 +296,7 @@ for (const zoomed of [false, true]) {
           await row(id);
           await page.getByRole('link', { name: '计薪归属', exact: true }).press('Enter');
           await page.getByRole('button', {name: /^(更正|登记归组)$/}).press('Enter');
-          await choose(page, '工资组', name);
+          await choose(page, '薪资组', name);
           await page.getByLabel('归组依据').fill(basis);
           if (cancel) {
             await button('取消编辑').press('Enter');
@@ -151,6 +348,12 @@ for (const zoomed of [false, true]) {
         ]);
         expect(reopened.status()).toBe(200);
         await expect(source).toBeFocused();
+        const originalQuery = new URL(original).searchParams;
+        await button('返回工资工作台').press('Enter');
+        await expect(page).toHaveURL(url => ['period', 'ref', 'page'].every(key =>
+          originalQuery.get(key) === url.searchParams.get(key)) && !url.searchParams.has('trial'));
+        await expect(page.locator('a[data-object-link][href*="' + sample.side + '"]')).toBeFocused();
+        await expect(page.getByLabel('姓名或人员编号')).toHaveValue(name);
         await assign(sample.side, names[2], '自然日安排', false);
         const mistaken = await trial('733.33', '2027-05-12');
         await expect(page.getByText('8,733.33 元', { exact: true })).toBeVisible();
@@ -201,6 +404,26 @@ for (const zoomed of [false, true]) {
         expect(paydayOriginal.calendar).not.toBe(correctedOriginal.calendar);
         const proof = { mainOriginal, wrongOriginal, correctedOriginal, paydayOriginal };
         writeFileSync(info.outputPath('321-c-calendar-originals.json'), JSON.stringify(proof, null, 2));
+        for (const key of ['trial', 'assignment', 'period']) {
+          const ambiguous = new URL(corrected);
+          ambiguous.searchParams.append(key, new URL(rescheduled).searchParams.get(key)!);
+          await page.goto(ambiguous.toString());
+          const warning = page.getByText('链接中的任职、工资期或试算不唯一，请返回工作台重新选择。', { exact: true });
+          const originalSource = page.getByRole('link', { name: '查看归组原件' });
+          await expect(warning.or(originalSource)).toBeVisible();
+          if (await originalSource.isVisible()) {
+            const displayed = new URL(page.url()).searchParams.get('trial');
+            const target = new URL((await originalSource.getAttribute('href'))!, page.url()).searchParams.get('trial');
+            await expect(page.getByText('2027-05-15', { exact: true })).toBeVisible();
+            await originalSource.press('Enter');
+            await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+            const sourcePayDate = await page.locator('.object-detail-field').filter({ hasText: '计划支付日' }).innerText();
+            throw new Error(`歧义书签不应显示任何试算。先显示 ${displayed} 的 2027-05-15，原件链接指向 ${target}，实际归组 ${sourcePayDate}`);
+          }
+          await expect(warning).toBeVisible();
+          await expect(page.getByText('2027-05-15', { exact: true })).toHaveCount(0);
+          await expect(page.getByText('2027-05-14', { exact: true })).toHaveCount(0);
+        }
         await reopen(original, sample.side, '800.00', 8, 22, '2027-05-15');
         await info.attach('原试算', {
           body: await page.screenshot({ mask: [page.locator('.app-account-name'), page.getByLabel('登录名'), page.getByLabel('密码')] }),
@@ -211,6 +434,28 @@ for (const zoomed of [false, true]) {
           await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]),
           new URL(original).search,
         );
+        const assignmentOrigin = await openPayrollSampleJob(page, sample, name);
+        const nextDesk = await request(page, 'GET', '/api/v1/payroll/workbench?assignment=' + sample.side);
+        expect(nextDesk.status).toBe(200);
+        const nextPeriod = nextDesk.body.period;
+        const originalPeriod = nextPeriod === originalQuery.get('period');
+        let selectedTrial = originalQuery.get('trial');
+        // A previous suite on this disposable profile may already have opened a later period.
+        if (!originalPeriod) {
+          const month = nextDesk.body.calendars.find((row: { id: string }) => row.id === nextPeriod).month;
+          expect(month > '2027-04').toBe(true);
+          await postAwardFixture(page, 'payroll/member-calendars', { groupId: groupIds[1], month, payDate: '' });
+          selectedTrial = (await postAwardFixture(page, 'payroll/assignments/' + sample.side + '/trials', { periodId: nextPeriod })).id;
+        }
+        const opener = page.getByRole('link', { name: '查看本期工资试算' });
+        await opener.press('Enter');
+        await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side && url.searchParams.get('period') === nextPeriod);
+        await expect(page.getByText(/1 号兼岗/)).toBeVisible();
+        await page.locator('a[href*="trial=' + selectedTrial + '"]').press('Enter');
+        await expect(page.getByText(originalPeriod ? '800.00 元' : '2,200.00 元', { exact: true }).first()).toBeVisible();
+        await button('返回职务信息').press('Enter');
+        await expect(page).toHaveURL(assignmentOrigin);
+        await expect(opener).toBeFocused();
       } catch (error) {
         await info.attach('失败页面', {
           body: await page.screenshot({ mask: [page.locator('.app-account-name'), page.getByLabel('登录名'), page.getByLabel('密码')] }),
@@ -222,6 +467,449 @@ for (const zoomed of [false, true]) {
       }
     },
   );
+}
+
+for (const zoomed of [false, true]) {
+  test('321 复现 319 两期原行与薪资组撤权返回 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page: admin, browser, baseURL }, info) => {
+    test.setTimeout(360000);
+    await signIn(admin);
+    const tag = randomUUID().slice(0, 7), login = 'a321-' + tag, name = '319 兼岗 ' + tag;
+    const sample = await twoPosts(admin, { name, sideStart: '2028-04-01', sideAmount: '5000' });
+    const session = (await request(admin, 'GET', '/api/v1/session')).body;
+    const command = (operation: string, body: object) => postAwardFixture(admin, 'access/commands', {
+      instanceId: session.instanceId, requestId: randomUUID(), operation, ...body,
+    });
+    const subject = (await command('account.create', {
+      login, owner: session.instanceId, displayName: '321 试算查询者', password: 'admin1234567',
+    })).target as string;
+    grantPay(session.instanceId, subject, sample.side, ['read', 'history']);
+    grantPay(session.instanceId, subject, sample.assignment, ['read', 'history']);
+    grantPay(session.instanceId, session.subjectId, sample.side, ['adjust']);
+    const db = database();
+    db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+      VALUES('${session.instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']),
+            ('${session.instanceId}','${subject}','directory','${sample.id}',ARRAY['arrangement','basis']);
+      INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+      VALUES('${session.instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
+      INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+      FROM access.subject_grant WHERE principal_id='${session.subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+    const groupSpec = { from: '2026-11-01', employerId: sample.employerId, basis: 'WEEKDAYS', payDay: 10 };
+    const aprilGroup = await postAwardFixture(admin, 'payroll/groups', { ...groupSpec, code: 'A' + tag, name: '四月薪资组' });
+    const mayGroup = await postAwardFixture(admin, 'payroll/groups', { ...groupSpec, code: 'M' + tag, name: '五月薪资组' });
+    const ungrantedGroup = await postAwardFixture(admin, 'payroll/groups', { ...groupSpec, code: 'U' + tag, name: '另一薪资组' });
+    const members = 'payroll/assignments/' + sample.side + '/membership';
+    const assign = (date: string, groupId: string, expectedVersion?: string) => postAwardFixture(admin, members, {
+      from: date, expectedVersion, basis: '按日合成安排', shares: [{ groupId, percent: '100' }],
+    });
+    const aprilMember = await assign('2028-04-01', aprilGroup.id);
+    const april = await postAwardFixture(admin, 'payroll/member-calendars', { groupId: aprilGroup.id, month: '2028-04', payDate: '' });
+    const may = await postAwardFixture(admin, 'payroll/member-calendars', { groupId: mayGroup.id, month: '2028-05', payDate: '' });
+    const run = (periodId: string) => postAwardFixture(admin, 'payroll/assignments/' + sample.side + '/trials', { periodId });
+    const oldTrial = await run(april.periodId);
+    expect(oldTrial.lines).toHaveLength(1);
+    expect(oldTrial.lines[0].covered).toBe(20);
+    expect(oldTrial.gross).toBe('5000.00');
+    await postAwardFixture(admin, 'payroll/groups', { ...groupSpec, id: aprilGroup.id, expectedVersion: aprilGroup.revision,
+      from: '2028-04-16', code: aprilGroup.code, name: '四月后段薪资组' });
+    const splitTrial = await run(april.periodId);
+    expect(splitTrial.lines).toHaveLength(2);
+    expect(splitTrial.gross).toBe('5000.00');
+    await assign('2028-05-01', mayGroup.id, aprilMember.revision);
+    await seedAward(admin, sample.side, sample.planId, '2028-05-01', '5500', 'ADJUST');
+    const later = await run(may.periodId);
+    expect(later.lines).toHaveLength(1);
+    expect(later.lines[0].covered).toBe(23);
+    expect(later.gross).toBe('5500.00');
+    await postAwardFixture(admin, 'payroll/assignments/' + sample.assignment + '/membership', {
+      from: '2028-05-01', basis: '主岗未授权组对照', shares: [{ groupId: ungrantedGroup.id, percent: '100' }],
+    });
+    await postAwardFixture(admin, 'payroll/member-calendars', { groupId: ungrantedGroup.id, month: '2028-05', payDate: '' });
+    const main = await postAwardFixture(admin, 'payroll/assignments/' + sample.assignment + '/trials', { periodId: may.periodId });
+    const mainPath = '/api/v1/payroll/trials/' + main.id;
+    expect((await request(admin, 'GET', mainPath)).body.gross).toBe('8000.00');
+    const role = '321 按薪资组只读 ' + tag;
+    await publishPayrollGroupRole(admin, role, ['查看工资试算']);
+    const aprilGrant = await grantPayrollGroup(admin, login, role, aprilGroup);
+    const mayGrant = await grantPayrollGroup(admin, login, role, mayGroup);
+
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const context = zoom?.context ?? await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    const page = zoom?.page ?? await context.newPage();
+    page.setDefaultTimeout(20_000);
+    try {
+      await signIn(page, login);
+      if (zoom) { await calibrateDesktopWindow(page); await zoom.setZoom(2); }
+      expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
+      await deskRow(page, name, sample.side, '2028-04');
+      const trialLink = (id: string) => page.locator('a[href*="trial=' + id + '"]');
+      await trialLink(oldTrial.id).press('Enter');
+      await expect(page.getByText('5,000.00 元', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('执行试算', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
+      const oldBookmark = page.url();
+      const award = page.getByRole('link', { name: '查看核定原件' });
+      const original = '/api/v1/compensation/awards/' + oldTrial.lines[0].awardId + '/revisions/' + oldTrial.lines[0].revision;
+      const awardRead = page.waitForResponse(r => new URL(r.url()).pathname === original);
+      await award.press('Enter');
+      expect((await awardRead).status()).toBe(200);
+      await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
+      await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+      await expect(award).toBeFocused();
+
+      // Keep M04 and the payroll-group grant. Revoke this reader's separate
+      // M09 read just as the normal source page checks it.
+      await page.route(url => url.pathname === '/api/v1/compensation/assignments/' + sample.side + '/base-pay/access', async route => {
+        db(`DELETE FROM access.fixture_base_pay_grant WHERE instance_id='${session.instanceId}' AND principal_id='${subject}'
+          AND assignment_id='${sample.side}' AND action='read'`);
+        await route.continue();
+      }, { times: 1 });
+      await award.press('Enter');
+      await expect(page.getByText('所选任职的薪酬不可用', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+      await expect(page).toHaveURL(oldBookmark);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByText('5,000.00 元', { exact: true })).toHaveCount(0);
+      grantPay(session.instanceId, subject, sample.side, ['read']);
+      await page.goto(oldBookmark);
+      await expect(page.getByText('5,000.00 元', { exact: true }).first()).toBeVisible();
+
+      await trialLink(splitTrial.id).press('Enter');
+      const second = page.getByRole('link', { name: '查看归组原件' }).nth(1);
+      await second.press('Enter');
+      await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+      await expect(page.getByText('四月后段薪资组', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: '执行试算' })).toHaveCount(0);
+      const sourceBookmark = page.url();
+
+      await command('grant.revoke', { subject, id: aprilGrant, revision: 1 });
+      const isRead = (url: URL) => url.pathname === '/api/v1/payroll/workbench' &&
+        url.searchParams.get('period') === april.periodId && url.searchParams.get('assignment') === sample.side && url.searchParams.get('passive') !== 'true';
+      let release!: () => void, arrived!: () => void;
+      const hold = new Promise<void>(resolve => { release = resolve; });
+      const started = new Promise<void>(resolve => { arrived = resolve; });
+      await page.route(isRead, async route => { arrived(); await hold; await route.continue(); }, { times: 1 });
+      const denied = page.waitForResponse(r => isRead(new URL(r.url())));
+      try {
+        await page.goBack();
+        await started;
+        await expect(page.getByText('5,000.00 元', { exact: true })).toHaveCount(0);
+        await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
+        await expect(second).toHaveCount(0);
+      } finally { release(); }
+      expect((await denied).status()).toBe(404);
+      await expect(page.getByRole('alert')).toBeFocused();
+      await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+      await expect(page.getByRole('heading', { name: '工资工作台' })).toBeFocused();
+      expect(new URL(page.url()).searchParams.get('period')).toBe(april.periodId);
+      expect((await request(page, 'GET', '/api/v1/payroll/trials/' + oldTrial.id)).status).toBe(404);
+      await page.goto(oldBookmark);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByText('5,000.00 元', { exact: true })).toHaveCount(0);
+
+      await page.goto(sourceBookmark);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+      await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+      await expect(page).toHaveURL(url => url.searchParams.get('period') === april.periodId && !url.searchParams.has('membershipRevision'));
+      const legacy = new URL(page.url());
+      legacy.searchParams.set('period', may.periodId);
+      for (const key of ['membershipRevision', 'memberLine']) legacy.searchParams.set(key, new URL(sourceBookmark).searchParams.get(key)!);
+      await page.goto(legacy.toString());
+      const nextRow = page.locator('a[data-object-link][href*="' + sample.side + '"]');
+      await expect(nextRow).toBeVisible();
+      const href = new URL((await nextRow.getAttribute('href'))!, page.url());
+      expect(href.searchParams.has('membershipRevision') || href.searchParams.has('memberLine')).toBe(false);
+      await nextRow.press('Enter');
+      await trialLink(later.id).press('Enter');
+      await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
+      const mayBookmark = page.url();
+      // Re-open the same-tab recovery control for a previously read April
+      // navigation identity. Its real X03 denial must not create a link/URL
+      // bearing the old trial number or affect the readable May result.
+      await page.evaluate(({ key, id, assignmentId, periodId }) => {
+        sessionStorage.setItem(key, JSON.stringify([{ id, assignmentId, periodId, focusKey: crypto.randomUUID() }]));
+      }, { key: 'payroll-receipt-links/' + session.instanceId + '/' + subject,
+        id: oldTrial.id, assignmentId: sample.side, periodId: april.periodId });
+      await page.reload();
+      const deferred = page.getByRole('button', { name: '查看已确认的试算' });
+      await expect(deferred).not.toHaveAttribute('href', /./);
+      await expect(deferred).not.toHaveAttribute('id', new RegExp(oldTrial.id));
+      const [deniedReceipt] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/trials/' + oldTrial.id),
+        deferred.press('Enter'),
+      ]);
+      expect(deniedReceipt.status()).toBe(404);
+      await expect(page).toHaveURL(mayBookmark);
+      await expect(deferred).toHaveCount(0);
+      await expect(page.getByText('当前不可读取这次工资试算。')).toBeVisible();
+      await expect(page.getByText('5,000.00 元', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
+      console.log('321 319 复现', { zoom: zoomed ? 200 : 100, april: oldTrial.id, split: splitTrial.id, may: later.id, denied: 404 });
+      await info.attach('撤四月权后五月原行', {
+        body: await page.screenshot({ mask: [page.locator('.app-account-name')] }), contentType: 'image/png',
+      });
+
+      const forbiddenAssignment = await openPayrollSampleJob(page, sample, name, false);
+      const opener = page.getByRole('link', { name: '查看本期工资试算' });
+      await opener.press('Enter');
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByText('8,000.00 元', { exact: true })).toHaveCount(0);
+      expect((await request(page, 'GET', mainPath)).status).toBe(404);
+      await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
+      await expect(page).toHaveURL(forbiddenAssignment);
+      const allowedAssignment = await openPayrollSampleJob(page, sample, name);
+      const check = await request(page, 'GET', '/api/v1/payroll/access?assignmentId=' + sample.side);
+      expect(check.body.read).toBe(false);
+      type PeriodBindingWindow = Window & { payrollBindingLinks?: string[] };
+      await page.evaluate(({ period, assignment }) => {
+        const replace = history.replaceState, w = window as PeriodBindingWindow;
+        history.replaceState = function (...args) {
+          replace.apply(this, args);
+          const url = new URL(location.href);
+          if (url.pathname !== '/payroll/workbench' || url.searchParams.get('period') !== period
+            || url.searchParams.get('assignment') !== assignment) return;
+          history.replaceState = replace;
+          w.payrollBindingLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.payroll-trials a'), a => a.href);
+        };
+      }, { assignment: sample.side, period: may.periodId });
+      const periodRead = (url: URL) => url.pathname === '/api/v1/payroll/workbench'
+        && url.searchParams.get('period') === may.periodId && url.searchParams.get('assignment') === sample.side;
+      let releasePeriod!: () => void;
+      const heldPeriod = new Promise<void>(resolve => { releasePeriod = resolve; });
+      await page.route(periodRead, async route => {
+        const response = await route.fetch();
+        await heldPeriod;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      try {
+        const [confirmedPeriod] = await Promise.all([
+          page.waitForRequest(r => r.method() === 'GET' && periodRead(new URL(r.url()))),
+          opener.press('Enter'),
+        ]);
+        await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side && url.searchParams.get('period') === may.periodId);
+        await expect.poll(() => page.evaluate(() => (window as PeriodBindingWindow).payrollBindingLinks)).toEqual([]);
+        await expect(page.locator('.payroll-trials a')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: '返回职务信息', exact: true })).toBeVisible();
+        releasePeriod();
+        expect((await confirmedPeriod.response())?.status()).toBe(200);
+      } finally { releasePeriod(); }
+      const mayTrial = page.locator('.payroll-trials a[href*="trial=' + later.id + '"]');
+      await expect(mayTrial).toBeVisible();
+      const target = new URL((await mayTrial.getAttribute('href'))!, page.url());
+      expect(target.searchParams.get('assignment')).toBe(sample.side);
+      expect(target.searchParams.get('period')).toBe(may.periodId);
+      expect(target.searchParams.get('trial')).toBe(later.id);
+      await mayTrial.focus();
+      await expect(mayTrial).toBeFocused();
+      const [openedMay] = await Promise.all([
+        page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/v1/payroll/trials/' + later.id),
+        page.keyboard.press('Enter'),
+      ]);
+      const mayResult = await openedMay.response();
+      expect(mayResult?.status()).toBe(200);
+      expect(await mayResult!.json()).toMatchObject({ id: later.id, assignmentId: sample.side, periodId: may.periodId, gross: '5500.00' });
+      await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
+
+      const fastBack = await context.newPage();
+      const inMay = (url: URL) => url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === may.periodId;
+      const gates = { detail: () => {}, list: () => {} };
+      try {
+        await fastBack.goto('/', { waitUntil: 'domcontentloaded' });
+        await menu(fastBack, '工资工作台');
+        await expect.poll(() => fastBack.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
+          zoomed ? [640, 450, 2] : [1440, 900, 1],
+        );
+        await choose(fastBack, '工资期', '2028-05');
+        const listed = fastBack.locator('a[data-object-link][href*="' + sample.side + '"]');
+        await expect(listed).toBeVisible();
+        const listUrl = fastBack.url();
+        const detailGate = new Promise<void>(resolve => { gates.detail = resolve; });
+        let previousStatus: number | undefined;
+        await fastBack.route(url => inMay(url) && url.searchParams.get('assignment') === sample.side,
+          async route => {
+            const previous = await route.fetch();
+            previousStatus = previous.status();
+            await detailGate;
+            await route.fulfill({ response: previous }).catch(() => {});
+          }, { times: 1 });
+        await listed.press('Enter');
+        await expect.poll(() => previousStatus).toBe(200);
+        await command('grant.revoke', { subject, id: mayGrant, revision: 1 });
+        const noAssignment = (url: URL) => inMay(url) && !url.searchParams.has('assignment');
+        const listGate = new Promise<void>(resolve => { gates.list = resolve; });
+        await fastBack.route(noAssignment, async route => { await listGate; await route.continue(); }, { times: 1 });
+        const startedList = fastBack.waitForRequest(r => noAssignment(new URL(r.url())));
+        const deniedList = fastBack.waitForResponse(r => noAssignment(new URL(r.url())));
+        await fastBack.goBack();
+        await startedList;
+        await expect(fastBack).toHaveURL(listUrl);
+        await expect(listed).toHaveCount(0);
+        await expect(fastBack.getByText(/5,500\.00/)).toHaveCount(0);
+        gates.detail();
+        gates.list();
+        expect((await deniedList).status()).toBe(403);
+        await expect(fastBack.getByRole('alert')).toBeFocused();
+        await expect(listed).toHaveCount(0);
+      } finally { gates.detail(); gates.list(); await fastBack.close(); }
+
+      const auxiliary = (url: URL) => url.pathname === '/api/v1/persons/' + sample.id + '/employment';
+      let releaseHistory!: () => void, seenHistory!: (status: number) => void;
+      const waitHistory = new Promise<void>(resolve => { releaseHistory = resolve; });
+      const sawHistory = new Promise<number>(resolve => { seenHistory = resolve; });
+      await page.route(auxiliary, async route => {
+        const response = await route.fetch();
+        seenHistory(response.status());
+        await waitHistory;
+        if (zoomed) await route.abort('failed');
+        else await route.fulfill({ response });
+      });
+      try {
+        const terminal = zoomed && page.waitForEvent('requestfailed', request => auxiliary(new URL(request.url())));
+        const [assignmentRead, payrollRight] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/assignments/' + sample.side),
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/access' && !new URL(r.url()).searchParams.has('assignmentId')),
+          page.getByRole('button', { name: '返回职务信息' }).press('Enter'),
+        ]);
+        expect(assignmentRead.status()).toBe(200);
+        expect(await sawHistory).toBe(200);
+        expect([200, 403]).toContain(payrollRight.status());
+        if (payrollRight.status() === 200) expect((await payrollRight.json()).read).toBe(false);
+        if (terminal) { releaseHistory(); await terminal; }
+        await expect(page).toHaveURL(allowedAssignment);
+        await expect(opener).toHaveCount(0);
+        await expect(page.locator('#assignment-record-identity')).toBeFocused();
+      } finally {
+        releaseHistory();
+        await page.unrouteAll({ behavior: 'wait' });
+      }
+      await page.goto(mayBookmark);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
+      await expect(page.getByRole('alert')).toBeFocused();
+    } finally {
+      if (zoom) await zoom.close();
+      else await context.close();
+    }
+  });
+}
+
+for (const zoomed of [false, true]) {
+  test('321 C 当前组不可读仍可查原组试算 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page: admin, browser, baseURL }) => {
+    test.setTimeout(210000);
+    requireTemporaryProfile();
+    await signIn(admin);
+    const tag = randomUUID().slice(0, 7), name = '321 原组 ' + tag, login = 'orig321-' + tag;
+    const sample = await twoPosts(admin, { name });
+    const { instanceId, subjectId } = (await request(admin, 'GET', '/api/v1/session')).body;
+    const command = (operation: string, fields: object) => postAwardFixture(admin, 'access/commands', {
+      requestId: randomUUID(), instanceId, operation, ...fields,
+    });
+    const { target: subject } = await command('account.create', {
+      login, displayName: '321 原薪资组查询者', password: 'admin1234567', owner: instanceId,
+    });
+    grantPay(instanceId, subject, sample.assignment, ['read', 'history']);
+    grantPay(instanceId, subject, sample.side, ['read']);
+    const db = database();
+    db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+      VALUES('${instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
+      INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+      VALUES('${instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
+      INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+      FROM access.subject_grant WHERE principal_id='${subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+    const group = (letter: string, payDay: number) => postAwardFixture(admin, 'payroll/groups', {
+      code: letter + tag, name: '321 ' + letter + ' ' + tag, from: '2026-11-01',
+      employerId: sample.employerId, basis: 'CALENDAR', payDay,
+    });
+    const originalGroup = await group('A', 10), currentGroup = await group('B', 15);
+    const membership = (assignment: string, from: string, id: string, expectedVersion?: string) =>
+      postAwardFixture(admin, 'payroll/assignments/' + assignment + '/membership', {
+        from, expectedVersion, basis: '合成原组改归', shares: [{ groupId: id, percent: '100' }],
+      });
+    const oldMembership = await membership(sample.assignment, '2027-04-01', originalGroup.id);
+    await membership(sample.side, '2027-04-21', originalGroup.id);
+    const month = '2027-04';
+    const april = await postAwardFixture(admin, 'payroll/member-calendars', { groupId: originalGroup.id, month, payDate: '' });
+    await postAwardFixture(admin, 'payroll/member-calendars', { groupId: currentGroup.id, month, payDate: '' });
+    const period = april.periodId as string;
+    const run = () => postAwardFixture(admin, 'payroll/assignments/' + sample.assignment + '/trials', { periodId: period });
+    const a = await run();
+    expect(a).toMatchObject({ gross: '8000.00', lines: [{ member: { group: { id: originalGroup.id } } }] });
+    const role = '321 原 A 薪资组 ' + tag;
+    await publishPayrollGroupRole(admin, role, ['查看工资试算']);
+    const grant = await grantPayrollGroup(admin, login, role, originalGroup);
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const context = zoom?.context ?? await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    const clerk = zoom?.page ?? await context.newPage();
+    try {
+      await signIn(clerk, login);
+      if (zoom) { await calibrateDesktopWindow(clerk); await zoom.setZoom(2); }
+      expect(await clerk.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
+      await deskRow(clerk, name, sample.assignment, month);
+      await clerk.locator('.payroll-trials a[href*="trial=' + a.id + '"]').press('Enter');
+      const heading = clerk.getByRole('heading', { name: '试算结果', exact: true });
+      await expect(heading).toBeVisible();
+      const old = new URL(clerk.url());
+      expect(old.searchParams.get('ref')).toBeTruthy();
+      db(`DELETE FROM access.fixture_base_pay_grant WHERE instance_id='${instanceId}' AND principal_id='${subject}'
+        AND assignment_id='${sample.assignment}' AND action='history';`);
+      await membership(sample.assignment, '2027-04-01', currentGroup.id, oldMembership.revision);
+      const b = await run();
+      expect(b).toMatchObject({ gross: '8000.00', lines: [{ member: { group: { id: currentGroup.id } } }] });
+      const otherPeriod = await postAwardFixture(admin, 'payroll/periods', { month: '2027-05' });
+      const api = '/api/v1/payroll', workbench = api + '/workbench', oldRead = api + '/trials/' + a.id;
+      const deskURL = workbench + '?period=' + period + '&assignment=' + sample.assignment;
+      expect((await request(clerk, 'GET', deskURL)).status).toBe(404);
+      const byNumber = await request(clerk, 'GET', oldRead + '?actions=true');
+      expect(byNumber.status).toBe(200);
+      expect(byNumber.body).toMatchObject({ id: a.id, assignmentId: sample.assignment, periodId: period, gross: '8000.00' });
+      expect(byNumber.body.canCancel).toBeFalsy();
+      expect((await request(clerk, 'GET', api + '/trials/' + b.id + '?actions=true')).status).toBe(404);
+      console.log('321 C 微缩实证', { zoom: zoomed ? 200 : 100, current: 404, original: 200, other: 404 });
+      const [desk, original] = await Promise.all([
+        clerk.waitForResponse(r => new URL(r.url()).pathname === workbench && new URL(r.url()).searchParams.get('assignment') === sample.assignment),
+        clerk.waitForResponse(r => new URL(r.url()).pathname === oldRead, { timeout: 12_000 }),
+        clerk.goto(old.toString()),
+      ]);
+      expect(desk.status()).toBe(404);
+      expect(original.status()).toBe(200);
+      await expect(heading).toBeFocused();
+      await expect(clerk.getByText('8,000.00 元', { exact: true }).first()).toBeVisible();
+      await expect(clerk.getByText(originalGroup.name, { exact: true })).toBeVisible();
+      await expect(clerk.getByText(currentGroup.name, { exact: true })).toHaveCount(0);
+      for (const label of ['本期基本工资输入', '本期各岗应计合计', '查看核定原件', '查看归组原件', '执行试算', '取消试算'])
+        await expect(clerk.getByText(label, { exact: true })).toHaveCount(0);
+      for (const [key, value] of [['period', otherPeriod.id], ['assignment', sample.side]]) {
+        const wrong = new URL(old);
+        wrong.searchParams.set(key, value);
+        await clerk.goto(wrong.toString());
+        await expect(clerk.getByText('所选试算与工资期或任职不符', { exact: true })).toBeVisible();
+        await expect(heading).toHaveCount(0);
+        await expect(clerk.getByText('8,000.00 元', { exact: true })).toHaveCount(0);
+      }
+      await clerk.goto(old.toString());
+      await expect(heading).toBeVisible();
+      await clerk.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
+      await expect(clerk.getByRole('heading', { name: '工资工作台', exact: true })).toBeFocused();
+      await expect(clerk).toHaveURL(url => url.searchParams.get('period') === period &&
+        url.searchParams.get('ref') === old.searchParams.get('ref') && !url.searchParams.has('trial'));
+      await expect(clerk.locator('a[data-object-link][href*="' + sample.side + '"]')).toBeVisible();
+      await expect(clerk.locator('a[data-object-link][href*="' + sample.assignment + '"]')).toHaveCount(0);
+      await clerk.goto(old.toString());
+      await expect(heading).toBeVisible();
+      const afterRevoke = clerk.waitForResponse(r => r.status() === 403 && new URL(r.url()).pathname === workbench &&
+        new URL(r.url()).searchParams.get('assignment') === sample.assignment, { timeout: 25_000 });
+      await command('grant.revoke', { subject, id: grant, revision: 1 });
+      await afterRevoke;
+      await expect(clerk.getByRole('alert')).toBeVisible();
+      await expect(clerk).toHaveURL(old.toString());
+      await expect(heading).toHaveCount(0);
+      await expect(clerk.getByText('8,000.00 元', { exact: true })).toHaveCount(0);
+    } finally {
+      if (zoom) await zoom.close();
+      else await context.close();
+    }
+  });
 }
 
 async function checkMappingDraft(page: Page) {
@@ -378,6 +1066,8 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
   await signIn(page);
   const name = '许澄 ' + randomUUID().slice(0, 8);
   const x = await twoPosts(page, { name });
+  // Exercise a period change even when this test is run outside its CI shard.
+  await postAwardFixture(page, 'payroll/periods', { month: '2027-05' });
   const group = async (id: string, code: string, basis: string, payDay: number, from: string) => {
     const g = await postAwardFixture(page, 'payroll/groups', {
       code: code + randomUUID().slice(0, 5),
@@ -405,7 +1095,7 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     assignments: [x.assignment, x.side],
   });
   const hidden = full.trials.find((t: { assignmentId: string }) => t.assignmentId === x.side).id;
-  const other = await browser.newContext({ baseURL }),
+  const other = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } }),
     reader = await other.newPage();
   const db = database(),
     admin = (await request(page, 'GET', '/api/v1/session')).body;
@@ -457,12 +1147,75 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     expect(primaryOnly.body.terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([
       x.assignment,
     ]);
+    const defaultDesk = await request(reader, 'GET', '/api/v1/payroll/workbench');
+    expect(defaultDesk.status).toBe(200);
+    const previousPeriod = defaultDesk.body.period;
+    const previousMonth = defaultDesk.body.calendars.find((row: { id: string; month: string }) => row.id === previousPeriod)?.month;
+    expect(previousMonth).toMatch(/^\d{4}-\d{2}$/);
+    expect(previousPeriod).not.toBe(cal.periodId);
     await menu(reader, '工资工作台');
-    await choose(reader, '工资期', '2027-04');
-    await expect(reader.locator('a[data-object-link]')).toHaveCount(1);
-    const mainLink=reader.locator('a[data-object-link]');
-    await mainLink.focus();await mainLink.press('Enter');
-    await expect(reader).toHaveURL(new RegExp('assignment='+x.assignment));
+    const periodControl = reader.getByRole('combobox', { name: '工资期', exact: true });
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === previousPeriod);
+    await expect(periodControl).toHaveText(previousMonth);
+    const mainLink = reader.getByRole('grid', { name: '工资工作台' }).locator('a[data-object-link]');
+    await expect(mainLink).toHaveCount(1);
+    const previous = new URL((await mainLink.getAttribute('href'))!, reader.url());
+    expect(previous.searchParams.get('period')).toBe(previousPeriod);
+    expect(previous.searchParams.get('assignment')).toBe(x.assignment);
+    const chooseApril = async () => {
+      await periodControl.click();
+      const option = reader.getByRole('option', { name: '2027-04', exact: true });
+      await expect(option).toHaveAttribute('data-value', cal.periodId);
+      await option.click();
+    };
+    await returnDuringPayrollPeriodChange(reader, cal.periodId, chooseApril);
+    await expect(periodControl).toHaveText(previousMonth);
+    await expect(mainLink).toHaveAttribute('href', new RegExp('period=' + previousPeriod));
+    await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
+    const aprilRead = (url: URL, assignment: string | null) => url.pathname === '/api/v1/payroll/workbench'
+      && url.searchParams.get('period') === cal.periodId && url.searchParams.get('assignment') === assignment;
+    const deskRead = (assignment: string | null) => reader.waitForResponse(response =>
+      response.request().method() === 'GET' && aprilRead(new URL(response.url()), assignment),
+    );
+    // Hold only the real April list read. The previous period's row must not be
+    // present or actionable even if the new results are slow to arrive.
+    let releaseList!: () => void;
+    const pendingList = new Promise<void>(resolve => { releaseList = resolve; });
+    await reader.route(url => aprilRead(url, null), async route => {
+      await pendingList;
+      await route.continue();
+    });
+    const readTransition = await watchPayrollPeriodWrite(reader, cal.periodId);
+    let loadingApril: ReturnType<typeof deskRead>;
+    try {
+      await chooseApril();
+      await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && !url.searchParams.has('assignment'));
+      expect(await readTransition()).toEqual({ links: [], wentBack: false });
+      await expect(reader.locator('a[data-object-link]')).toHaveCount(0);
+      loadingApril = deskRead(null);
+    } finally {
+      releaseList();
+    }
+    const listed = await loadingApril;
+    expect(listed.status()).toBe(200);
+    expect((await listed.json()).terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([x.assignment]);
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && !url.searchParams.has('assignment'));
+    await expect(periodControl).toHaveText('2027-04');
+    // A rendered row alone does not mean the period popup has released focus.
+    await expect(periodControl).toHaveAttribute('aria-expanded', 'false');
+    await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
+    await expect(mainLink).toHaveCount(1);
+    await expect(mainLink).toBeVisible();
+    const target = new URL((await mainLink.getAttribute('href'))!, reader.url());
+    expect(target.pathname).toBe('/payroll/workbench');
+    expect(target.searchParams.get('period')).toBe(cal.periodId);
+    expect(target.searchParams.get('assignment')).toBe(x.assignment);
+    await mainLink.focus();
+    await expect(mainLink).toBeFocused();
+    const [opened] = await Promise.all([deskRead(x.assignment), reader.keyboard.press('Enter')]);
+    expect(opened.status()).toBe(200);
+    expect((await opened.json()).terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([x.assignment]);
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && url.searchParams.get('assignment') === x.assignment);
     const old = full.trials.find((t: { assignmentId: string }) => t.assignmentId === x.assignment).id;
     await reader
       .locator('a[href*="' + old + '"]')
@@ -551,7 +1304,7 @@ async function verifyCalendarRecreation(page: Page) {
   await expect(details.locator('summary')).toBeFocused();
   await expect(details.getByText(/2027-06-01、2027-06-02/)).toBeVisible();
   await button('新建日历').press('Enter');
-  await choose(page, '工资组', name);
+  await choose(page, '薪资组', name);
   await page.getByLabel('工资月份').fill('2027-06');
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/member-calendars')),
@@ -627,7 +1380,7 @@ for (const zoomed of [false, true]) {
 }
 
 for (const zoomed of [false, true]) {
-  test('516 工资组、工资定义和业务单元还原后退出 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: desktop }) => {
+  test('516 薪资组、工资定义和业务单元还原后退出 ' + (zoomed ? '原生200%' : '桌面'), async ({ page: desktop }) => {
     test.setTimeout(150000);
     const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
     const page = zoom?.page ?? desktop;
@@ -645,7 +1398,7 @@ for (const zoomed of [false, true]) {
         from: '1900-01-01', currency: 'CNY', frequency: 'MONTH', runType: 'REGULAR' });
       if (zoom) { await calibrateDesktopWindow(page); await zoom.setZoom(2); }
       await menu(page, '核算基础');
-      for (const [kind, name] of [['工资组', '工资组名称'], ['定义', '定义名称'], ['业务单元', '中文名称']]) {
+      for (const [kind, name] of [['薪资组', '薪资组名称'], ['定义', '定义名称'], ['业务单元', '中文名称']]) {
         if (kind === '定义') await link('工资定义').press('Enter');
         if (kind === '业务单元') await namedMenu308(page, kind, '组织配置', '/settings/organization/business-units');
         const open = kind === '业务单元' ? link('新建') : button('新建' + kind);
@@ -806,13 +1559,33 @@ for (const zoomed of [false, true]) {
         return key;
       };
       const original = async (page: Page, trial: string, amount: string) => {
-        await page.locator('.payroll-trials a[href*="trial=' + trial + '"]').press('Enter');
+        // Clicking the same trial can start a new visit at the same URL. Its old
+        // heading and amount do not prove that the new authorized row is ready.
+        const link = page.locator('.payroll-trials a[href*="trial=' + trial + '"]');
+        await expect(link).toBeVisible();
+        const entry = () => page.evaluate(() => window.history.state?.key);
+        const previous = await entry();
+        const [read] = await Promise.all([
+          page.waitForRequest(request => {
+            const url = new URL(request.url());
+            return request.method() === 'GET' && url.pathname === trialPath(trial)
+              && url.searchParams.get('actions') === 'true' && url.searchParams.get('passive') !== 'true'
+              && new URL(page.url()).searchParams.get('trial') === trial;
+          }),
+          link.press('Enter'),
+        ]);
+        const opened = await read.response();
+        expect(opened?.status()).toBe(200);
+        expect(await opened?.json()).toMatchObject({ id: trial });
+        await expect.poll(entry).not.toBe(previous);
         await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeVisible();
         await expect(page.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
         const detail = page.getByText('查看采用依据', { exact: true });
         await expect(detail).toHaveCount(1);
         await detail.press('Enter');
-        await expect(page.getByText(trial + '/1', { exact: true })).toBeVisible();
+        const disclosure = detail.locator('..');
+        await expect(disclosure).toHaveJSProperty('open', true);
+        await expect(disclosure.getByText(trial + '/1', { exact: true })).toBeVisible();
         return page.url();
       };
       const onlyA = async (page: Page, aTrial: string, bTrial: string) => {
@@ -867,6 +1640,9 @@ for (const zoomed of [false, true]) {
       const bRequest = await request(clerk, 'GET', receipt(bTrial.submissionId));
       expect(bRequest.status).toBe(200);
       expect(bRequest.body.id).toBe(bTrial.id);
+      // First let the submission's automatic read mount the exact row, so it
+      // cannot be mistaken for the fresh read issued by the link below.
+      await expect(clerk.getByText(bTrial.id + '/1', { exact: true })).toHaveCount(1);
       const bBookmark = await original(clerk, bTrial.id, '800.00');
       await clerk.getByRole('link', { name: '查看归组原件', exact: true }).press('Enter');
       await expect(clerk.getByRole('heading', { name: '计薪归属原件', exact: true })).toBeVisible();
@@ -932,6 +1708,25 @@ for (const zoomed of [false, true]) {
         await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
         for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
           await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
+        if (url === memberBookmark) {
+          // The original source first returns to its exact trial. Read again
+          // before continuing to the same authorized, filtered workbench.
+          const [deniedReturn] = await Promise.all([
+            clerk.waitForResponse(response => {
+              const request = new URL(response.url());
+              return request.pathname === pay + '/workbench' && request.searchParams.get('assignment') === b &&
+                request.searchParams.get('period') === period;
+            }),
+            clerk.getByRole('button', { name: '返回工资试算', exact: true }).press('Enter'),
+          ]);
+          expect(deniedReturn.status()).toBe(404);
+          await expect(clerk).toHaveURL(current => ['period', 'assignment', 'trial', 'ref'].every(key =>
+            current.searchParams.get(key) === new URL(bBookmark).searchParams.get(key)) &&
+            !current.searchParams.has('membershipRevision') && !current.searchParams.has('memberLine'));
+          await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
+          for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
+            await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
+        }
       }
       await clerk.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
       await expect(clerk.locator('a[data-object-link][href*="' + a + '"]')).toBeVisible();
@@ -939,6 +1734,7 @@ for (const zoomed of [false, true]) {
       const returned = new URL(clerk.url());
       expect(returned.searchParams.get('period')).toBe(period);
       expect(returned.searchParams.get('ref')).toBe(new URL(memberBookmark).searchParams.get('ref'));
+      expect(returned.searchParams.has('membershipRevision') || returned.searchParams.has('memberLine')).toBe(false);
       await onlyA(clerk, aTrial.id, bTrial.id);
       await deskRow(clerk, name, a);
       await original(clerk, aTrial.id, '8,000.00');

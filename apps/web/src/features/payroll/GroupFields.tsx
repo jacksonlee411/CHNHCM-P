@@ -126,7 +126,7 @@ export function GroupFields({
         .then(unwrap),
   );
   return (
-    <ObjectDetailSection title="工资组资料">
+    <ObjectDetailSection title="薪资组资料">
       <ObjectTextField
         id="from"
         label="生效日期"
@@ -137,7 +137,7 @@ export function GroupFields({
       />
       <ObjectTextField
         id="code"
-        label="工资组编号"
+        label="薪资组编号"
         required
         disabled={!!value.id}
         value={value.code}
@@ -145,7 +145,7 @@ export function GroupFields({
       />
       <ObjectTextField
         id="name"
-        label="工资组名称"
+        label="薪资组名称"
         required
         value={value.name}
         onChange={(e) => update({ ...value, name: e.target.value })}
@@ -239,7 +239,7 @@ export function CalendarFields({
         id="groupId"
         select
         required
-        label="工资组"
+        label="薪资组"
         value={value.groupId}
         disabled={editing}
         onChange={(e) => update({ ...value, groupId: e.target.value })}
@@ -311,7 +311,7 @@ export function MembershipFields({
           <div key={i}>
             <ObjectTextField
               id={i === 0 ? 'shares' : 'share-' + i}
-              label="工资组"
+              label="薪资组"
               select
               required
               value={s.groupId}
@@ -359,7 +359,7 @@ export function MembershipFields({
         value={value.basis || ''}
         onChange={(e) => update({ ...value, basis: e.target.value })}
       />
-      {!groups.length && <Alert severity="info">请先维护适用的工资组。</Alert>}
+      {!groups.length && <Alert severity="info">请先维护适用的薪资组。</Alert>}
     </ObjectDetailSection>
   );
 }

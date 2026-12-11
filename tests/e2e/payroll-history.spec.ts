@@ -66,6 +66,39 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
   const observed = await page.getByText(/^(上半月|下半月)工资组$/).innerText();
   expect(observed).toBe('下半月工资组');
+  const bookmark = page.url();
+  expect(new URL(bookmark).searchParams.get('memberLine')).toBe('1');
+  await page.getByRole('button', { name: '返回工资试算' }).press('Enter');
+  await expect(originals.nth(1)).toBeFocused();
+  await originals.nth(1).press('Enter');
+  await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+  await page.goBack();
+  await expect(originals.nth(1)).toBeFocused();
+  const isolated = await page.context().newPage();
+  const malformed = new URL(bookmark);
+  malformed.searchParams.set('membershipRevision', '');
+  await isolated.goto(malformed.toString());
+  await expect(isolated.getByRole('heading', { name: '所选归属原件不可用' })).toBeVisible();
+  await expect(isolated.getByRole('heading', { name: '试算记录' })).toHaveCount(0);
+  await isolated.getByRole('button', { name: '返回工资试算' }).press('Enter');
+  await expect(isolated.getByRole('heading', { name: '试算结果' })).toBeVisible();
+  await isolated.goto(bookmark);
+  await expect(isolated.getByText('下半月工资组', { exact: true })).toBeVisible();
+  let release!: () => void, arrived!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { arrived = resolve; });
+  await isolated.route(url => url.pathname === '/api/v1/payroll/trials/' + trial.id,
+    async route => { arrived(); await hold; await route.continue(); }, { times: 1 });
+  const returnList = isolated.getByRole('button', { name: '返回工资工作台' });
+  try {
+    await isolated.getByRole('button', { name: '返回工资试算' }).press('Enter');
+    await started;
+    await returnList.focus();
+  } finally { release(); }
+  await expect(isolated).toHaveURL(url => url.searchParams.get('trial') === trial.id && !url.searchParams.has('memberLine'));
+  await expect(isolated.getByRole('heading', { name: '试算结果' })).toBeVisible();
+  await expect(returnList).toBeFocused();
+  await isolated.close();
 });
 
 test('工时和税费原件的准确修订、确认时刻与残缺书签', async ({ page }) => {

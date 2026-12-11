@@ -334,7 +334,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
             )}
             {canCreate && (
               <Button key="new" id="new" variant="contained" onClick={() => open('new')}>
-                {index === 0 ? '新建工资组' : index === 1 ? '新建日历' : member ? '新增归组' : '登记归组'}
+                {index === 0 ? '新建薪资组' : index === 1 ? '新建日历' : member ? '新增归组' : '登记归组'}
               </Button>
             )}
             {existing && (
@@ -429,7 +429,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
             ) : (
               <>
                 {index === 0 && (
-                  <ObjectDetailSection title="工资组">
+                  <ObjectDetailSection title="薪资组">
                     {groups.map((g) => (
                       <Button
                         key={g.id}
@@ -441,7 +441,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         {g.code} · {g.name}
                       </Button>
                     ))}
-                    {!groups.length && <Typography>尚无工资组</Typography>}
+                    {!groups.length && <Typography>尚无薪资组</Typography>}
                     {group && (
                       <>
                         <EffectiveDates
@@ -506,7 +506,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                           onSelect={setDay}
                         />
                         {member.shares.map((s) => (
-                          <ObjectDetailField key={s.groupId} label="工资组与分配">
+                          <ObjectDetailField key={s.groupId} label="薪资组与分配">
                             {data.groups.find((g) => g.revision === s.groupRevision)?.name} · {s.percent}% · {s.eligibility ? eligibilityName(data.eligibilityChoices, s.eligibility, member.from) || s.eligibility : '沿用薪资组默认'}
                           </ObjectDetailField>
                         ))}
@@ -557,7 +557,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                                   查看被删原件
                                 </Button>
                               )}
-                              <ObjectDetailField label="工资组">
+                              <ObjectDetailField label="薪资组">
                                 {data.groups.find((g) => g.revision === c.groupRevision)?.name}
                               </ObjectDetailField>
                               <ObjectDetailField label="计划支付日">{c.payDate}</ObjectDetailField>
@@ -569,7 +569,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                                     ? '工作日'
                                     : '自然日'}
                               </ObjectDetailField>
-                              <ObjectDetailField label="工资组修订">{c.groupRevision}</ObjectDetailField>
+                              <ObjectDetailField label="薪资组修订">{c.groupRevision}</ObjectDetailField>
                               <ObjectDetailField label="计薪日期">{c.days.join('、')}</ObjectDetailField>
                               {c.adjustment && (
                                 <ObjectDetailField label="调整依据">{c.adjustment}</ObjectDetailField>

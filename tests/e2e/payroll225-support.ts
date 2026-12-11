@@ -155,6 +155,104 @@ export async function payrollMenu(page: Page, label: string) {
   }
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
 }
+type ReadGateMatch = { path: string; method: 'GET' | 'POST'; query?: Record<string, string | null>; keyword?: string };
+type ReadGate = {
+  match: ReadGateMatch;
+  wait: Promise<void>;
+  release: () => void;
+  taken?: boolean;
+  status?: number;
+  returned?: boolean;
+};
+type ReadGateWindow = Window & { payrollReadGates: Map<string, ReadGate> };
+export async function installPayrollReadGates(page: Page) {
+  // Let the browser's real authenticated fetch go all the way to Go. Hold
+  // only the delivery to the app, so several reads can be released in order.
+  await page.addInitScript(() => {
+    const gates = (window as ReadGateWindow).payrollReadGates = new Map<string, ReadGate>();
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      let selected: ReadGate | undefined;
+      for (const gate of gates.values()) {
+        const match = gate.match;
+        if (gate.taken || match.path !== url.pathname || match.method !== method ||
+          Object.entries(match.query ?? {}).some(([name, value]) => url.searchParams.get(name) !== value)) continue;
+        if (match.keyword !== undefined) {
+          const copy = new Request(input instanceof Request ? input.clone() : input, init);
+          if ((await copy.json()).keyword !== match.keyword) continue;
+        }
+        if (gate.taken) continue;
+        gate.taken = true;
+        selected = gate;
+        break;
+      }
+      const response = await fetch(input, init);
+      if (selected) {
+        selected.status = response.status;
+        await selected.wait;
+        selected.returned = true;
+      }
+      return response;
+    };
+  });
+}
+export async function holdPayrollReply(page: Page, match: ReadGateMatch) {
+  const id = randomUUID();
+  await page.evaluate(({ id, match }) => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    (window as ReadGateWindow).payrollReadGates.set(id, { match, wait, release });
+  }, { id, match });
+  return {
+    reachedGo: () => expect.poll(() => page.evaluate(id => (window as ReadGateWindow).payrollReadGates.get(id)?.status, id)).toBe(200),
+    returnToPage: () => page.evaluate(id => { (window as ReadGateWindow).payrollReadGates.get(id)?.release(); }, id),
+    returned: () => expect.poll(() => page.evaluate(id => (window as ReadGateWindow).payrollReadGates.get(id)?.returned, id)).toBe(true),
+  };
+}
+
+type PeriodWrite = Window & { payrollPeriodWrite?: { links: string[]; wentBack: boolean } };
+export async function watchPayrollPeriodWrite(page: Page, period: string, goBack = false) {
+  // Observe the native URL write before any later React commit. For the
+  // interrupted variant, use actual browser history to cancel that visit.
+  await page.evaluate(({ period, goBack }) => {
+    const push = history.pushState, browser = window as PeriodWrite;
+    delete browser.payrollPeriodWrite;
+    history.pushState = function (...args) {
+      push.apply(this, args);
+      if (new URLSearchParams(location.search).get('period') !== period) return;
+      history.pushState = push;
+      const observation = {
+        links: Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-object-link]'), link => link.href),
+        wentBack: false,
+      };
+      browser.payrollPeriodWrite = observation;
+      if (goBack) {
+        window.addEventListener('popstate', () => { observation.wentBack = true; }, { once: true });
+        history.back();
+      }
+    };
+  }, { period, goBack });
+  return () => page.evaluate(() => (window as PeriodWrite).payrollPeriodWrite);
+}
+
+export async function returnDuringPayrollPeriodChange(page: Page, period: string, choose: () => Promise<void>) {
+  const previous = page.url();
+  const slowdown = await page.context().newCDPSession(page);
+  try {
+    await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    const observe = await watchPayrollPeriodWrite(page, period, true);
+    await choose();
+    await expect.poll(async () => (await observe())?.wentBack).toBe(true);
+    expect((await observe())?.links).toEqual([]);
+    await expect(page).toHaveURL(previous);
+  } finally {
+    await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await slowdown.detach();
+  }
+}
+
 export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });

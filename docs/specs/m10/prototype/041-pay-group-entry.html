@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>薪资组目录与工资原件 · 041 原型</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#243145;font:15px/1.55 system-ui,sans-serif}
+  header{min-height:64px;padding:17px max(16px,calc((100% - 1120px)/2));background:#233953;color:#fff}
+  nav,form,.links{display:flex;gap:14px;align-items:center;flex-wrap:wrap}nav a{color:white}
+  main{max-width:1152px;margin:auto;padding:16px}article{background:white;border:1px solid #d7dee6;padding:18px;margin-top:10px}
+  h1{margin:0;font-size:23px}a{color:#144a88}button,input,a{font:inherit}input,button{padding:6px 10px}
+  :focus-visible{outline:3px solid #1757a6;outline-offset:3px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px;border-bottom:1px solid #dfe4ec}
+  dl{display:grid;grid-template-columns:minmax(100px,145px) 1fr;gap:6px}dd{margin:0}small{color:#52657b}
+</style>
+<header><nav aria-label="原型入口"><strong>CHNHCM</strong><a href="#catalog">设置 / 业务对象目录</a><a href="#assignment">人员 / 职务信息</a><a href="#list">工资 / 工资工作台</a></nav></header>
+<main><small>041 草图 · 合成示例，可演示键盘返回，不保存或核算工资。</small><section id="view"></section></main>
+<script>
+const view=document.querySelector('#view');
+const route=(id,label)=>'<a id="'+id+'-link" href="#'+id+'">'+label+'</a>';
+const aliases=['薪资组','工资组','Pay Group','PayrollGroup'];
+let query='';
+const openers=new Map();
+const sheets={
+  group:['薪资组','<p>正常入口　工资 → 工资配置 → 核算基础</p>'+route('catalog','返回业务对象目录')],
+  calendar:['薪资组成员日历','<p>正常入口　工资 → 工资配置 → 工资日历</p>'+route('catalog','返回业务对象目录')],
+  assignment:['职务信息','<p>许澄 · 1 号兼岗 · 2027-04-21</p><p>任职安排</p>'+route('assignment-trial','查看本期工资试算')],
+  list:['工资工作台','<p>工资期 2027-04　已查询：许澄　主兼岗：兼岗　原页 2</p><table><thead><tr><th>姓名</th><th>任职</th><th>最近试算毛薪</th></tr></thead><tbody><tr><td>'+route('trial','许澄')+'</td><td>1 号兼岗</td><td>800.00 元</td></tr></tbody></table>'],
+  membership:['计薪归属原件','<p>2027-04 · 1 号兼岗 · 原行 1</p><dl><dt>薪资组</dt><dd>工作日发薪</dd><dt>计划支付日</dt><dd>2027-05-15</dd></dl><button data-back>返回工资试算</button>'],
+  award:['首次定薪原件','<p>2027-04-21 · 1 号兼岗</p><p>核定 2,200.00 元／月</p><button data-back>返回工资试算</button>'],
+};
+const trial='<p>许澄 · 1 号兼岗 · 2027-04</p><dl><dt>薪资组</dt><dd>工作日发薪</dd><dt>覆盖量 / 完整期分母</dt><dd>8 / 22</dd><dt>本段金额</dt><dd>800.00 元</dd></dl><div class="links">'+route('membership','查看归组原件')+route('award','查看核定原件')+'</div>';
+sheets.trial=['试算结果',trial+'<p>'+route('list','返回工资工作台')+'</p>'];
+sheets['assignment-trial']=['试算结果',trial+'<p>'+route('assignment','返回职务信息')+'</p>'];
+function catalog(){
+  return '<h1>业务对象目录</h1><article><form><label>查询对象名称 <input id="query"></label><button>查询</button></form><div id="results"></div></article>';
+}
+function render(){
+  let id=location.hash.slice(1)||'catalog';
+  let s=sheets[id];
+  view.innerHTML=id==='catalog'||!s?catalog():'<h1 tabindex="-1">'+s[0]+'</h1><article>'+s[1]+'</article>';
+  const form=view.querySelector('form');
+  if(form){
+    const show=()=>{const key=query.trim().toLowerCase();document.querySelector('#results').innerHTML=aliases.some(v=>v.toLowerCase()===key)?route('group','薪资组'):
+      /^(薪资组|工资组)成员日历$/.test(key)?route('calendar','薪资组成员日历'):key?'没有匹配的业务对象':route('group','薪资组')+'　'+route('calendar','薪资组成员日历');};
+    view.querySelector('#query').value=query;show();form.onsubmit=e=>{e.preventDefault();query=view.querySelector('#query').value;show();};
+  }
+  const returning=openers.has(id)&&document.getElementById(openers.get(id));(returning||view.querySelector('h1[tabindex]'))?.focus();
+  const back=view.querySelector('[data-back]');
+  if(back&&history.state?.fromTrial)back.onclick=()=>history.back();
+  else if(back)back.replaceWith(Object.assign(document.createElement('a'),{href:id==='membership'?'#trial':'#assignment',textContent:id==='membership'?'返回工资试算':'返回职务信息'}));
+  view.querySelectorAll('a').forEach(a=>a.onclick=e=>{
+    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button)return;
+    openers.set(id,a.id);
+    if((id==='trial'||id==='assignment-trial')&&['#membership','#award'].includes(a.hash)){
+      e.preventDefault();history.pushState({fromTrial:id},'',a.href);render();
+    }
+  });
+}
+window.addEventListener('popstate',render);window.addEventListener('hashchange',render);render();
+</script>
+</html>

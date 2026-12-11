@@ -906,7 +906,7 @@ function ManagementDetail({
         !row.disabled && row.options?.includes('assign') && version(v, 'scope', row.scope)?.targetKind === scopeKind);
       if (current && (draft.configId !== current.configId || draft.role !== current.id || draft.scope !== current.scope || draft.fields !== current.fields)) {
         setDraft({...draft, role:current.id, scope:current.scope, fields:current.fields, configId:current.configId});
-        setError('角色配置已更新，请核对起授日及已选工资组');
+        setError('角色配置已更新，请核对起授日及已选薪资组');
         return;
       }
     }

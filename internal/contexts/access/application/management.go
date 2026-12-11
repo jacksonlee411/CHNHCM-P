@@ -100,7 +100,7 @@ func ManagementCatalog() []access.CatalogAction {
 	add("payroll.configure", "维护工资期及项目映射", "工资 → 工资工作台", "createPayrollPeriod, setPayrollMapping")
 	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
 	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
-	add("payroll.group", "维护工资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
+	add("payroll.group", "维护薪资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
 	add("payroll.calendar", "发布成员日历", "工资 → 工资配置 → 工资日历", "publishMemberCalendar")
 	add("payroll.assign", "办理任职归组", "工资 → 工资配置 → 计薪归属", "assignPayrollGroup")
 	add("worktime.attendance", "确认出勤月结", "工资 → 工资工作台", "confirmAttendance")

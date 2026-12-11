@@ -24,9 +24,12 @@ import { PersonChangeLog } from '../personnel/ChangeLog';
 import { PersonTabs } from '../personnel/PersonTabs';
 import { payAccess } from '../compensation/basePay';
 import { AssignmentSettlementTasks } from '../payroll/AssignmentSettlementTasks';
+import { payrollAccess, payrollPath } from '../payroll/Workbench';
 import { BasePayPanel } from '../compensation/BasePayPanel';
 import { JobInformation, type JobPageMode } from './JobInformation';
 import { currentJobReturn, employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
+
+const payrollOpener = 'assignment-payroll-trial';
 
 export function AssignmentPage({ session }: { session: Models['Principal'] }) {
   const { id = '', assignment = '' } = useParams(),
@@ -63,6 +66,11 @@ function AssignmentDetail({
   const log = params.get('tab') === 'history' && !params.has('sourceVersion');
   const tab = log ? 'history' : pay ? 'pay' : 'job';
   usePageTitle(log ? '变更日志' : pay ? '薪酬' : '职务信息');
+  const payrollSourceBack = pay && route.state?.payrollSource === true && (
+    <Button onClick={() => navigate(-1)}>
+      {route.state.returnLabel === '返回工资工作台' ? '返回工资工作台' : '返回工资试算'}
+    </Button>
+  );
   const source = params.get('sourceVersion') || undefined;
   const view = person.useRead(JSON.stringify([assignment, day, source]), async () =>
     unwrap(
@@ -113,8 +121,20 @@ function AssignmentDetail({
   const payRight = person.useRead(visible && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
   const access = person.useRead(data && !source ? JSON.stringify([id, assignment]) : undefined, () => person.changeAccess(session, id, assignment));
+  const showPayrollShortcut = !!data && tab === 'job' && pageMode === 'browse' && !historyRequested &&
+    (!day || data.effectiveDates?.includes(day));
+  // The menu grant is not a grant for this term or period. The workbench checks
+  // the actual payroll attribution, including for group-scoped readers.
+  const payrollEntry = person.useRead(showPayrollShortcut ? route.key : undefined, payrollAccess, 'fresh');
+  const returningFromPayroll = window.history.state?.detailOpener === payrollOpener;
   const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
-  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse');
+  // Payroll returns to the current record or its link, not to the auxiliary
+  // employment history, which can be slow or independently unavailable.
+  const returnReady = returningFromPayroll
+    ? !showPayrollShortcut || !!payrollEntry.data || !!payrollEntry.error
+    : tab !== 'job' || jobReturnReady;
+  useDetailOpener(visible && returnReady && pageMode === 'browse',
+    returningFromPayroll ? 'assignment-record-identity' : undefined);
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
@@ -230,7 +250,9 @@ function AssignmentDetail({
                       : '返回本人'
               }
             />
-            {data?.name ?? arrangement?.name} {data?.number ?? arrangement?.number}
+            <span id="assignment-record-identity" tabIndex={-1}>
+              {data?.name ?? arrangement?.name} {data?.number ?? arrangement?.number}
+            </span>
           </>
         }
         navigation={
@@ -265,6 +287,7 @@ function AssignmentDetail({
         {view.error && !arrangement && (!checkArrangement || history.data || history.error) && (
           <Alert severity="error" action={<Stack direction="row" gap={1}>
             {returnFromHistory}
+            {payrollSourceBack}
             <Button onClick={history.error && checkArrangement ? history.refresh : view.refresh}>重试</Button>
           </Stack>}>
             {(checkArrangement && history.error) || view.error}
@@ -374,12 +397,23 @@ function AssignmentDetail({
                   onModeChange={setPageMode}
                   onSave={view.refresh}
                 />}
+                {showPayrollShortcut && payrollEntry.data?.read && (
+                  <ObjectDetailSection title="工资试算">
+                    <Link id={payrollOpener} onClick={rememberDetailOpener}
+                      to={payrollPath + '?' + new URLSearchParams({ assignment })}
+                      state={{ payrollAssignment: assignment }}>
+                      查看本期工资试算
+                    </Link>
+                  </ObjectDetailSection>
+                )}
                 {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} />}
               </ObjectForm>}
             </Box>
             {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
-            {pay && payRight.error && <Alert severity="error" action={<Button onClick={payRight.refresh}>重试</Button>}>{payRight.error}</Alert>}
-            {pay && payRight.data && !hasPay && <Alert severity="info">所选任职的薪酬不可用</Alert>}
+            {pay && payRight.error && <Alert severity="error" action={<Stack direction="row" gap={1}>
+              {payrollSourceBack}<Button onClick={payRight.refresh}>重试</Button>
+            </Stack>}>{payRight.error}</Alert>}
+            {pay && payRight.data && !hasPay && <Alert severity="info" action={payrollSourceBack}>所选任职的薪酬不可用</Alert>}
             {tabs && (
               <ObjectTabPanel prefix="person" value="profile" selected={tab}>
                 {null}
