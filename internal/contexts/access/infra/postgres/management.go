@@ -156,7 +156,8 @@ const mandateFrom = ` FROM access.management_mandate m
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',rb.config_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=rb.original_scope THEN rb.scope_id ELSE m.scope_id END)
  JOIN access.policy_version issued_scope ON (issued_scope.instance_id,issued_scope.kind,issued_scope.version_id)=(m.instance_id,'scope',m.scope_id)
- AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade') AND s.scope_kind NOT IN ('compplan','graderate','grade'))
+ AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment')
+   AND s.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment'))
  OR (issued_scope.scope_kind=s.scope_kind AND issued_scope.scope_id=s.scope_id))
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 

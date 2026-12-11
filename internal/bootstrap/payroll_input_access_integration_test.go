@@ -69,6 +69,24 @@ func TestPayrollInputAccess520(t *testing.T) {
 		t.Fatal("out-of-scope candidate or grant was persisted", got)
 	}
 	sourceGrant := m.cmd(delegate, issue(mainRole), 200)["target"].(string)
+	schedule := func(id, kind, targetID, name string) a.ManagementCommand {
+		in := role(kind, targetID, name, a.AttendanceRead, []string{"quantity"}, nil)
+		in.Version.DefinitionID, in.Version.EffectiveOn = id, "2099-01-01"
+		in.Revision = 1
+		return in
+	}
+	m.cmd(m.root, schedule(mainRole, a.PayrollSourceScope, side.id, "已有主岗授予不能改到兼岗"), 400)
+	m.cmd(m.root, schedule(mainRole, "enterprise", m.enterprise, "已有单岗授予不能扩大到企业"), 400)
+	pendingRole := m.cmd(m.root, role(a.PayrollSourceScope, main.id, "先排期再授予", a.AttendanceRead, []string{"quantity"}, nil), 200)["target"].(string)
+	m.cmd(m.root, schedule(pendingRole, a.PayrollSourceScope, side.id, "未发角色可另排兼岗"), 200)
+	m.cmd(m.root, issue(pendingRole), 400)
+	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{
+		Role: pendingRole, ConfigID: pendingRole, Owner: m.owner, Rights: []string{"assign"},
+	}}, 400)
+	noConfig := issue(mainRole)
+	noConfig.ConfigID = ""
+	m.cmd(m.root, noConfig, 409)
+
 	dsn, err := url.Parse(fx.server.URL)
 	must(t, err)
 	store := accessdb.Store{Pool: fx.runtime.Pool, Instance: fx.instance, EnterpriseID: func(context.Context) (string, error) { return m.enterprise, nil }}
@@ -155,6 +173,16 @@ func TestPayrollInputAccess520(t *testing.T) {
 		withGuard(func(ctx context.Context, g a.Guard) {
 			entry, err := a.PayrollInputEntry(ctx, g, m.enterprise)
 			must(t, err)
+			candidate, err := a.PayrollInputCandidateAccess(ctx, g, fx.instance, m.enterprise, inputTarget)
+			must(t, err)
+			if candidate.Allowed != read || read && !slices.Equal(candidate.ReadFields, []string{"inputAmount", "inputOperation"}) {
+				t.Fatalf("candidate before first input: %+v", candidate)
+			}
+			history, err := a.PayrollInputAccess(ctx, g, a.PayrollInputRead, input, nil)
+			must(t, err)
+			if history.Allowed {
+				t.Fatal("a candidate without a saved revision was treated as an original")
+			}
 			result, err := a.PayrollInputAccess(ctx, g, a.PayrollInputSubmit, input, []string{"inputOperation", "inputAmount"})
 			must(t, err)
 			if entry != read || result.Allowed != submit || len(result.ReadFields) != 0 {

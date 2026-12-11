@@ -7,7 +7,7 @@ ALTER TABLE access.policy_version DROP CONSTRAINT policy_version_scope_kind_chec
 
 ALTER FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_payroll_input_permission;
 -- +goose StatementBegin
-CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
+CREATE OR REPLACE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
  RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE
  WHEN action='payroll.rule.read' THEN scope_kind='payroll_attribution' AND scope_id=instance_id

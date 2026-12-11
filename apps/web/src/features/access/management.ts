@@ -127,6 +127,7 @@ export const pages = (rights: string[] = []) =>
     })[area].some((r) => rights.includes(r)),
   );
 export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
+export const isFixedSourceScope = (kind?: string) => kind === 'payroll_source_assignment' || isPaySourceScope(kind);
 export const isSelectionScope = (kind?: string) =>
   kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>

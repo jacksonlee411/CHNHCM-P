@@ -217,7 +217,7 @@ func (c ManagementCeiling) AllowsDelegation(rights []string, days int) bool {
 // role. Another role with identical fields today can widen independently tomorrow.
 func RoleBoundScope(kind string) bool {
 	return kind == "payroll_attribution" || kind == "assignment_population" || kind == access.HRServiceScopeKind ||
-		kind == access.PayrollSourceScope || access.IsPaySourceKind(kind)
+		access.IsFixedSourceScope(kind)
 }
 
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {

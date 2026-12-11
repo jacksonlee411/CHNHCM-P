@@ -81,11 +81,17 @@ func PayrollInputAccess(ctx context.Context, guard Guard, action string, fact Pa
 	return guard.Decide(ctx, Intent{Kind: "payroll-input-access", Action: action, EnterpriseID: fact.EnterpriseID, PayrollInput: &fact, Fields: changedFields})
 }
 
-// PayrollInputEntry is a navigation hint. Listing candidates or originals
-// always requires an actual PayrollInputAccess fact.
+// PayrollInputEntry is a navigation hint, not a candidate or original check.
 func PayrollInputEntry(ctx context.Context, guard Guard, enterpriseID string) (bool, error) {
 	decision, err := guard.Decide(ctx, Intent{Kind: "payroll-input-entry", Action: PayrollInputRead, EnterpriseID: enterpriseID, PermissionOnly: true})
 	return decision.Allowed, err
+}
+
+// PayrollInputCandidateAccess filters actual selectable targets before any
+// input exists. ReadFields are field capabilities, not original input values.
+func PayrollInputCandidateAccess(ctx context.Context, guard Guard, instanceID, enterpriseID string, target PayrollInputTarget) (Decision, error) {
+	fact := PayrollInputFact{InstanceID: instanceID, EnterpriseID: enterpriseID, Target: target}
+	return guard.Decide(ctx, Intent{Kind: "payroll-input-candidate", Action: PayrollInputRead, EnterpriseID: enterpriseID, PayrollInput: &fact})
 }
 
 // PayrollOriginEntry checks the actual target, including for a genuinely empty
@@ -104,10 +110,16 @@ func PayrollAccessIntent(in Intent) bool {
 		return true
 	}
 	switch in.Kind {
-	case "payroll-rule-access", "payroll-input-access", "payroll-input-entry", "payroll-origin-access", "payroll-origin-entry":
+	case "payroll-rule-access", "payroll-input-access", "payroll-input-entry", "payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry":
 		return true
 	}
 	return false
+}
+
+// IsFixedSourceScope describes issued object scopes that cannot follow a role
+// schedule onto a different object or to an enterprise-wide selection.
+func IsFixedSourceScope(kind string) bool {
+	return kind == PayrollSourceScope || IsPaySourceKind(kind)
 }
 
 func IsPayrollAccessAction(action string) bool {
@@ -221,6 +233,11 @@ func (f PayrollInputFact) Valid(instance, enterprise, action string, fields []st
 		return (!moved || slices.Contains(fields, PayrollInputTargetKey)) && (!operationChanged || slices.Contains(fields, "inputOperation"))
 	}
 	return false
+}
+
+func (f PayrollInputFact) ValidCandidate(instance, enterprise string) bool {
+	return f.InstanceID == instance && f.EnterpriseID == enterprise && payrollIDs(instance, enterprise) &&
+		f.InputID == "" && f.Revision == "" && f.Original == nil && f.Target.valid()
 }
 
 func (t PayrollOriginTarget) Valid(instance, enterprise, action string) bool {

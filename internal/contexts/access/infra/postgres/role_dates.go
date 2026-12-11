@@ -94,12 +94,12 @@ func (m *manager) issueRole(right, owner, role, scope, fields, config string) (a
 	d, ok := m.roleAt(role, m.today)
 	if !ok || d.Disabled || d.Inactive {
 		original := m.versions[definitionKey{"role", config}]
-		if original.DefinitionID == role && access.IsPaySourceKind(m.versions[definitionKey{"scope", original.Scope}].TargetKind) {
+		if original.DefinitionID == role && access.IsFixedSourceScope(m.versions[definitionKey{"scope", original.Scope}].TargetKind) {
 			return d, changedManagement()
 		}
 		return d, invalidManagement("该角色今天没有可授予的配置")
 	}
-	if access.IsPaySourceKind(m.versions[definitionKey{"scope", d.Scope}].TargetKind) && config == "" {
+	if access.IsFixedSourceScope(m.versions[definitionKey{"scope", d.Scope}].TargetKind) && config == "" {
 		return d, changedManagement()
 	}
 	if (config != "" && config != d.ID) || (scope != "" && scope != d.Scope) || (fields != "" && fields != d.Fields) {
@@ -151,6 +151,9 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 		}
 		s := m.versions[definitionKey{"scope", scope}]
 		if !samePaySourceScope(intended, s) {
+			if intended.TargetKind == access.PayrollSourceScope || s.TargetKind == access.PayrollSourceScope {
+				return invalidManagement("已有授予或委派指向不同来源任职，请另建角色")
+			}
 			return invalidManagement("已有授予或委派指向另一制度原件，请另建角色")
 		}
 		if (intended.TargetKind == access.HRServiceScopeKind) != (hrService != nil) {

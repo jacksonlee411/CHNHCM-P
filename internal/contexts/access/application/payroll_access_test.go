@@ -69,6 +69,18 @@ func TestPayrollInputRequiresWholeFieldsAndBothTargets(t *testing.T) {
 	if DecidePayrollAccess(reads, instance, enterprise, in).Allowed {
 		t.Fatal("generic payroll target was accepted")
 	}
+	in.Kind = "payroll-input-candidate"
+	fact.InputID, fact.Revision = "", ""
+	if !DecidePayrollAccess(reads, instance, enterprise, in).Allowed {
+		t.Fatal("a legitimate covered target without an existing input was not selectable")
+	}
+	if DecidePayrollAccess(reads[:1], instance, enterprise, in).Allowed {
+		t.Fatal("a candidate included an unauthorized group")
+	}
+	in.Kind = "payroll-input-access"
+	if DecidePayrollAccess(reads, instance, enterprise, in).Allowed {
+		t.Fatal("an existing input read was allowed without its original key and revision")
+	}
 }
 
 func TestPayrollRuleIncludesUncalculatedGroupAndPreviousRuleScope(t *testing.T) {
