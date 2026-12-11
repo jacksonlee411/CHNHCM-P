@@ -16,7 +16,6 @@ import (
 	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
-	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
@@ -1465,74 +1464,85 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 	t.Logf("福利源 %s，120 旧采用 %v，追溯 B 采用 %v，140 新采用 %v，开放候选 %v / %v，净差 20.00 元", firstCost.ID, a0["adoptionId"], b0["adoptionId"], b1["adoptionId"], open120["id"], open140["id"])
 }
 
-type worktimeHeadFixture struct {
-	w.SourceRevisions
-	withdrawn  *w.SourceRevision
-	reconciled *string
-}
-
-func (fixture worktimeHeadFixture) CurrentRevision(ctx context.Context, assignment, month, kind string) (w.SourceRevision, error) {
-	actual, err := fixture.SourceRevisions.CurrentRevision(ctx, assignment, month, kind)
-	if err != nil || fixture.withdrawn.Revision == "" || assignment != fixture.withdrawn.Assignment || month != fixture.withdrawn.Month {
-		return actual, err
-	}
-	if kind == "absence" {
-		return *fixture.withdrawn, nil
-	}
-	if actual.Revision == *fixture.reconciled {
-		actual.AbsenceCoverage = fixture.withdrawn.Revision
-	}
-	return actual, nil
-}
-
-func (fixture worktimeHeadFixture) OriginalRevision(ctx context.Context, assignment, month, kind, revision string) (w.SourceRevision, error) {
-	if kind == "absence" && revision != "" && revision == fixture.withdrawn.Revision && assignment == fixture.withdrawn.Assignment && month == fixture.withdrawn.Month {
-		return *fixture.withdrawn, nil
-	}
-	return fixture.SourceRevisions.OriginalRevision(ctx, assignment, month, kind, revision)
-}
-
 func TestPayrollWorktimeObservation129(t *testing.T) {
-	x := newPayrollNamed(t, "MONTH", "321 假勤观察和工资原号")
+	x := newPayrollNamed(t, "MONTH", "321 假勤撤回和工资原号")
 	const month, from = "2027-06", "2027-06-01"
 	x.award("FIRST", from, "8000", nil)
 	x.mapping(1, "")
 	period := x.period(month, "WEEKDAYS")
 	newAllowance226(x, "DAY-129", "出勤餐补", "25.50", "DAY", "ASSIGNMENT", "MEAL", from)
-	attendancePath := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
-	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
-	store := x.f.runtime.Payroll.(*payrollpg.Store)
-	var reconciled string
-	post := x.b.call("GET", "/api/v1/assignments/"+x.id+"?businessAt="+from, nil, "", 200)
-	withdrawn := w.SourceRevision{Status: w.SourceWithdrawn, Assignment: x.id, Month: month, Kind: "absence",
-		AssignmentSource: post["sourceVersion"].(string), Person: x.sample.person}
-	store.Times = worktimeHeadFixture{SourceRevisions: store.Times, withdrawn: &withdrawn, reconciled: &reconciled}
-	old := x.run(period, foundation.NewID())
-	if old["gross"] != "8561.00" {
-		t.Fatal("已确认 22 天可形成 561.00 元餐补", old)
+
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	grantSource := func(action, title string, fields []string) {
+		t.Helper()
+		role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+			Version:   &a.Definition{Kind: "role", Name: title, EffectiveOn: "1900-01-01", Actions: []string{action}},
+			NewScope:  &a.Definition{Kind: "scope", Name: title + "范围", TargetKind: a.PayrollSourceScope, TargetID: x.id},
+			NewFields: &a.Definition{Kind: "fields", Name: title + "字段", Read: fields}},
+			200)["target"].(string)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty"}, 200)
 	}
-	withdrawn.Revision = foundation.NewID()
+	grantSource(a.AbsenceRead, "只读本岗缺勤原件", []string{"quantity"})
+
+	worktime := "/api/v1/worktime/assignments/" + x.id
+	monthQuery := "?month=" + month
+	absencePath, attendancePath := worktime+"/absence", worktime+"/attendance"+monthQuery
+	absence := x.b.call("POST", absencePath+monthQuery, planBody{"days": 0}, foundation.NewID(), 200)
+	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
+	old := x.run(period, foundation.NewID())
+	if old["gross"] != "8561.00" || old["absenceRevision"] != absence["revision"] {
+		t.Fatal("已确认无缺勤、22 天出勤应得 561.00 元餐补，并保留两份源修订", old["gross"], old["absenceRevision"])
+	}
+
+	withdrawID := foundation.NewID()
+	withdrawal := planBody{"expectedRevision": absence["revision"]}
+	withdraw := func(status int) planBody {
+		t.Helper()
+		return m.clerk.call("POST", absencePath+"/withdraw"+monthQuery, withdrawal, withdrawID, status)
+	}
+	original := absencePath + monthQuery + "&revision=" + absence["revision"].(string)
+	if view := m.clerk.call("GET", absencePath+monthQuery, nil, "", 200); view["canWithdraw"] != false {
+		t.Fatal("独立读取缺勤不足以撤回")
+	}
+	withdraw(403)
+	grantSource(a.AbsenceWithdraw, "撤回本岗缺勤确认", nil)
+	if view := m.clerk.call("GET", absencePath+monthQuery, nil, "", 200); view["canWithdraw"] != true {
+		t.Fatal("当前实际修订同时获读和撤回权可办理")
+	}
+	withdrawn := withdraw(200)
+	if withdrawn["status"] != "withdrawn" || withdrawn["days"] != nil || withdrawn["previous"] != absence["revision"] {
+		t.Fatal("真实撤回须保留前版并取消可采用数量", withdrawn)
+	}
+	if replay := withdraw(200); replay["revision"] != withdrawn["revision"] {
+		t.Fatal("撤回请求原号应查回同一修订", replay["revision"])
+	}
+	view := m.clerk.call("GET", original, nil, "", 200)
+	if view["record"].(planBody)["days"] != float64(0) || view["canWithdraw"] != false {
+		t.Fatal("确切原确认零可读且原版不可撤", view)
+	}
+
 	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
 	request := foundation.NewID()
 	blocked := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, request, 409)
 	if blocked["message"] != "缺勤确认已变化，请核对并重新确认出勤月结" || x.f.scalar("SELECT count(*) FROM payroll.trial") != count {
-		t.Fatal("现金影响须区分已撤回缺勤头和缺过确认，拒绝不留新试算", blocked)
+		t.Fatal("真实撤回之后应待出勤重核，拒绝不留新试算", blocked)
 	}
 	desk := x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)
 	if row := desk["terms"].([]any)[0].(planBody); row["canRun"] != false || row["issue"] != blocked["message"] {
-		t.Fatal("工作台与运行使用同一缺勤观察", row)
+		t.Fatal("工作台与运行应观察到同一真实撤回头", row)
 	}
-	rec := x.b.call("POST", attendancePath, planBody{"days": 23, "expectedRevision": first["revision"]}, foundation.NewID(), 200)
-	reconciled = rec["revision"].(string)
+	reconciled := x.b.call("POST", attendancePath, planBody{"days": 23, "expectedRevision": first["revision"]}, foundation.NewID(), 200)
 	latest := x.run(period, request)
-	if latest["gross"] != "8586.50" || latest["absenceRevision"] != withdrawn.Revision {
-		t.Fatal("重核后使用 23 天及撤回缺勤的观察头", latest)
+	if latest["gross"] != "8586.50" || latest["absenceRevision"] != withdrawn["revision"] || latest["attendanceRevision"] != reconciled["revision"] {
+		t.Fatal("重核后应使用 23 天和实际撤回缺勤的观察头", latest)
 	}
 	oldCopy := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
-	if oldCopy["gross"] != "8561.00" || oldCopy["attendanceRevision"] != first["revision"] {
-		t.Fatal("旧 561.00 元及出勤原修订仍可重演", oldCopy)
+	if oldCopy["gross"] != "8561.00" || oldCopy["attendanceRevision"] != first["revision"] || oldCopy["absenceRevision"] != absence["revision"] {
+		t.Fatal("旧 561.00 元及原有两份确认仍可重演", oldCopy)
 	}
-	t.Logf("首份出勤 %v、合成缺勤撤回头 %s、再确认 %s，工资原号 %v / %v，餐补 561.00 → 586.50", first["revision"], withdrawn.Revision, reconciled, old["id"], latest["id"])
+	t.Logf("原缺勤确认与实际撤回 %v / %v，出勤确认与再确认 %v / %v，工资原号 %v / %v，餐补 561.00 → 586.50",
+		absence["revision"], withdrawn["revision"], first["revision"], reconciled["revision"], old["id"], latest["id"])
 }
 
 func TestPayrollTrialUpgrade129(t *testing.T) {
