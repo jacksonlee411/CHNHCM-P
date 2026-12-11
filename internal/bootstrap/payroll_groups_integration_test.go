@@ -27,9 +27,14 @@ func (x *payrollCase) membership(group planBody, from, basis, expected string) p
 func (x *payrollCase) secondPost(day string) *payrollCase { return x.secondGradedPost(day, x.grade) }
 func (x *payrollCase) secondGradedPost(day, grade string) *payrollCase {
 	b := x.b
-	root := "/api/v1/assignments/" + x.id
 	pol := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": pol["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2026-11-01"}}, f.NewID(), 200)
+	return x.additionalGradedPost(day, grade)
+}
+
+func (x *payrollCase) additionalGradedPost(day, grade string) *payrollCase {
+	b := x.b
+	root := "/api/v1/assignments/" + x.id
 	first := b.call("GET", root+"?businessAt="+day, nil, "", 200)
 	id := b.call("POST", root+"/additional-assignments", planBody{"expectedSourceVersion": first["sourceVersion"], "from": day, "parallel": false, "job": x.sample.job, "department": x.sample.dep, "notice": "JS-47"}, f.NewID(), 200)["assignment"].(string)
 	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", x.f.instance, b.subject, id)

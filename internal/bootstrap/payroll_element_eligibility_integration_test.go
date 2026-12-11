@@ -314,7 +314,8 @@ func TestOnlyExcludedPost228(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
 	const day = "2027-04-01"
 	const prior = "2027-03-01"
-	paid, excluded := x.secondPost(day), x.secondPost(prior)
+	paid := x.secondPost(day)
+	excluded := x.additionalGradedPost(prior, x.grade)
 	x.award("FIRST", day, "8000", nil)
 	paid.award("FIRST", day, "2000", nil)
 	x.mapping(1, "")
@@ -363,7 +364,7 @@ func TestOnlyExcludedPost228(t *testing.T) {
 		t.Fatal("同人候选应仅含两份可计工资", candidate["trials"])
 	}
 	// A later first allowance cannot hide missing attribution on earlier active days.
-	gap := x.secondPost(day)
+	gap := x.additionalGradedPost(day, x.grade)
 	const mid = "2027-04-16"
 	_, late := newAllowance226(gap, "LATE228", "后半月津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", mid)
 	gap.b.call("POST", gap.term+"/membership", planBody{"from": mid, "basis": "后半月通知",

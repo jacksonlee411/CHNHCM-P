@@ -473,10 +473,13 @@ export async function verifyPaySaveOrder(
     const amount = clerk.getByLabel('个人基本工资（元/月）');
     await expect(amount).toHaveValue('8000.00');
     await expect(clerk.getByLabel('更正缘由')).toHaveCount(0);
+    await expect(clerk.getByText('生效日制度', {exact:true})).toBeVisible();
     await amount.fill('8050');
+    const save = button(clerk, '保存');
+    await expect(save).toBeEnabled();
     const [saved] = await Promise.all([
-      clerk.waitForResponse(r => r.request().method()==='POST' && new URL(r.url()).pathname === path),
-      button(clerk,'保存').press('Enter'),
+      clerk.waitForResponse(r => r.request().method()==='POST' && new URL(r.url()).pathname === path, {timeout:30000}),
+      save.press('Enter'),
     ]);
     expect(saved.status(), await saved.text()).toBe(200);
     expect(saved.request().postDataJSON()).not.toHaveProperty('note');
