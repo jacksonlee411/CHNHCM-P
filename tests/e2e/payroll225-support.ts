@@ -121,6 +121,7 @@ export async function seedAward(
 export async function payrollMenu(page: Page, label: string) {
   const section = label === '工资工作台' ? '工资核算' : '工资配置';
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  let target = page.getByRole('menuitem', { name: label, exact: true });
   // Native zoom can change the viewport before the navigation renders its drawer.
   if (await page.evaluate(() => innerWidth < 900)) await expect(drawer).toBeVisible();
   if (await drawer.isVisible()) {
@@ -130,14 +131,22 @@ export async function payrollMenu(page: Page, label: string) {
     if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
     const group = nav.getByRole('button', { name: section, exact: true });
     if ((await group.getAttribute('aria-expanded')) !== 'true') await group.click();
-    await nav.getByRole('button', { name: label, exact: true }).click();
+    target = nav.getByRole('button', { name: label, exact: true });
   } else {
     if (!(await page.getByRole('button', { name: section, exact: true }).isVisible())) {
       await page.getByRole('button', { name: '切换应用', exact: true }).click();
       await page.getByRole('menuitem', { name: '工资', exact: true }).click();
     }
     await page.getByRole('button', { name: section, exact: true }).click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
+  }
+  if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
+    const [list] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/payroll/workbench', { timeout: 30_000 }),
+      target.click(),
+    ]);
+    expect(list.status()).toBe(200);
+  } else {
+    await target.click();
   }
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
 }
