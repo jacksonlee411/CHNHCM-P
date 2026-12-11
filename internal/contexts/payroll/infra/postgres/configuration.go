@@ -193,7 +193,10 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 				offered = append(offered, period.Period)
 			}
 		}
-		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (EXISTS
+		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY'
+ AND ($5='ONE_TIME_BONUS' OR NOT EXISTS (SELECT FROM payroll.trial_attribution_segment a
+    WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND a.bonus_grant_id IS NOT NULL))
+ AND (EXISTS
  (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
     AND CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END=$5
     AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))

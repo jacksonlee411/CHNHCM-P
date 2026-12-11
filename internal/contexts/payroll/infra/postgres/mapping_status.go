@@ -24,14 +24,14 @@ func (s *Store) recheckMappingMarker(ctx context.Context, u *unit, t *p.Trial) (
 		  AND ($4 OR EXISTS (SELECT FROM payroll.mapping m JOIN payroll.trial_earning_line l
 		    ON l.instance_id=m.instance_id AND l.component_id=m.component_id
 		    WHERE m.instance_id=r.instance_id AND m.revision=r.revision AND l.trial_id=t.id
-		      AND m.purpose<>CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END))
+		      AND (($5 AND NOT l.bonus_present) OR m.purpose<>CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END)))
 	) AND NOT EXISTS (
 		SELECT FROM payroll.trial_attribution_segment a WHERE a.instance_id=$1 AND a.trial_id=$2
 		  AND (NOT $5 OR a.bonus_grant_id IS NOT NULL)
 		  AND NOT EXISTS (SELECT FROM payroll.membership_period m WHERE m.instance_id=a.instance_id
 		    AND m.assignment_id=$3 AND m.purpose='REGULAR' AND m.revision=a.membership_revision
 		    AND m.period @> daterange(a."from",a.until,'[)'))
-	)`, s.Instance, t.ID, t.Assignment, t.Eligibility != nil && !separateBonus, separateBonus).Scan(&possible)
+	)`, s.Instance, t.ID, t.Assignment, t.Eligibility != nil, separateBonus).Scan(&possible)
 	if err != nil || !possible {
 		return false, err
 	}
