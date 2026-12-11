@@ -36170,6 +36170,39 @@
         ]
       },
       {
+        "path": "docs/verification/519-payroll-group-access.md",
+        "related_documents": [
+          "CHNHCM-519",
+          "CHNHCM-032",
+          "CHNHCM-028",
+          "CHNHCM-221",
+          "CHNHCM-225",
+          "CHNHCM-319",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-11",
+        "base_commit": "752f5a4e4715ad4681a1b35c62644abe42f766dd",
+        "working_tree": "clean",
+        "change_description": "321 第 1 批 F 具名薪资组当前授权、撤权后的提交及原件读回，保留两阶段独立评审和实测。",
+        "environment": "ThinkPad P53 的 wt-dev-f，只读方案独评。后续产品验证使用独立合成库及 Go HTTP、Chromium。",
+        "scope": "同一人的两份任职和两组工资，试算、撤权、合计、旧书签及工资原行。",
+        "purpose": "review",
+        "conclusion": "方案首轮独评重大 0、普通 3，整改后待独立复核。实施及实际联验未宣告通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "两份方案首轮独立评审，发现历史前置、原书签及撤权测试证据三项不足",
+            "result": "failed",
+            "evidence": "docs/verification/519-payroll-group-access.md"
+          }
+        ],
+        "limitations": [
+          "9.1 按已登记实物复读，未复办源系统的薪资或撤权。C 的逐人项目资格、E 的具名任期和 A 的入口联验不由本轮方案证明。"
+        ]
+      },
+      {
         "path": "docs/verification/321-payroll-batch-specifications-review.md",
         "related_documents": [
           "CHNHCM-321",
