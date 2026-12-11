@@ -244,6 +244,104 @@ func TestPayrollInputAccess520(t *testing.T) {
 	t.Logf("未归组任职 %s、兼岗 %s，同一实际来源修订 %s，授予 %s，同会话撤读。E 的两类直接 GET 保持原交付顺序。", main.id, side.id, fact.Revision, sourceGrant)
 }
 
+func TestPayrollInputAccess520RehireOriginals(t *testing.T) {
+	x := setupDatedAssignment(t, "2027-04-01", "520 再聘来源")
+	fx, operator := x.h.f, x.h.b
+	m := newQueryManager(fx, x.bu)
+	assignmentPath := func(id string) string { return "/api/v1/assignments/" + id }
+	original := func(id, month string, dates ...string) a.PayrollOriginFact {
+		t.Helper()
+		got := operator.call("POST", "/api/v1/worktime/assignments/"+id+"/attendance?month="+month,
+			planBody{"days": len(dates), "dates": dates}, f.NewID(), 200)
+		return a.PayrollOriginFact{
+			Target: a.PayrollOriginTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise,
+				PersonID: got["personId"].(string), AssignmentID: id, AssignmentRevision: got["assignmentSource"].(string),
+				Month: month, Kind: "attendance"},
+			Revision: got["revision"].(string),
+		}
+	}
+	oldID := x.hire["assignment"].(string)
+	old := original(oldID, "2027-06", "2027-06-01", "2027-06-02")
+	const leaveDate, arrival = "2027-08-31", "2027-10-01"
+	prior := operator.call("GET", assignmentPath(oldID)+"?businessAt="+leaveDate, nil, "", 200)
+	left := operator.call("POST", assignmentPath(oldID)+"/leave", planBody{
+		"expectedSourceVersion": prior["sourceVersion"], "date": leaveDate, "meaning": "last-active", "notice": "原退出通知",
+	}, f.NewID(), 200)
+	decision := f.NewID()
+	elected := operator.call("POST", "/api/v1/appointment-decisions", planBody{
+		"source": decision, "number": "520 再聘决定", "roster": false,
+		"rows": []planBody{{"person": x.person, "arrival": arrival}},
+	}, f.NewID(), 200)
+	hire := planBody{"person": x.person, "employer": x.entity, "department": x.dep, "job": x.job, "arrival": arrival,
+		"rehireOf": planBody{"action": left["action"], "revision": left["revision"]},
+		"decision": planBody{"source": decision, "version": elected["version"]}}
+	hire["expected"] = operator.call("POST", "/api/v1/hires/preview", hire, "", 200)["adoption"]
+	next := operator.call("POST", "/api/v1/hires", hire, f.NewID(), 200)
+	newID := next["assignment"].(string)
+	if newID == oldID || x.hire["recordNumber"] != 0.0 || next["recordNumber"] != 0.0 {
+		t.Fatal("the old and new primary employment must each have its own original", x.hire, next)
+	}
+	fresh := original(newID, "2027-10", "2027-10-12", "2027-10-13", "2027-10-14")
+	if old.Target.PersonID != x.person || fresh.Target.PersonID != x.person || old.Revision == fresh.Revision {
+		t.Fatal("the two original publications must belong to two periods for the same person")
+	}
+
+	const candidates = "/api/v1/access/query-targets?role=payroll-source-assignment-scope&q="
+	dsn, err := url.Parse(fx.server.URL)
+	must(t, err)
+	store := accessdb.Store{Pool: fx.runtime.Pool, Instance: fx.instance, EnterpriseID: func(context.Context) (string, error) { return m.enterprise, nil }}
+	check := func(oldRead, newRead bool) {
+		t.Helper()
+		must(t, pgx.BeginFunc(fx.ctx, fx.runtime.Pool, func(tx pgx.Tx) error {
+			guard, err := store.Guard(fx.ctx, tx, a.Credentials{Token: m.clerk.client.Jar.Cookies(dsn)[0].Value})
+			if err != nil {
+				return err
+			}
+			ctx := guard.Bind(fx.ctx)
+			for i, fact := range []a.PayrollOriginFact{old, fresh} {
+				want := []bool{oldRead, newRead}[i]
+				entry, err := a.PayrollOriginEntry(ctx, guard, a.AttendanceRead, fact.Target)
+				must(t, err)
+				exact, err := a.PayrollOriginAccess(ctx, guard, a.AttendanceRead, fact, nil)
+				must(t, err)
+				if entry.Allowed != want || exact.Allowed != want || want && !slices.Equal(exact.ReadFields, []string{"quantity"}) ||
+					!want && len(exact.ReadFields) != 0 {
+					t.Fatalf("month %s, original %s: wanted %v, entry %+v, exact %+v", fact.Target.Month, fact.Revision, want, entry, exact)
+				}
+			}
+			return guard.ValidateUse()
+		}))
+	}
+	grant := func(id, title string) string {
+		t.Helper()
+		found := m.root.call("GET", candidates+id, nil, "", 200)
+		if found["total"] != 1.0 || found["rows"].([]any)[0].(planBody)["id"] != id {
+			t.Fatal("exact lookup did not select the intended original assignment", found)
+		}
+		role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+			Version:   &a.Definition{Kind: "role", Name: title, EffectiveOn: "1900-01-01", Actions: []string{a.AttendanceRead}},
+			NewScope:  &a.Definition{Kind: "scope", Name: title + "范围", TargetKind: a.PayrollSourceScope, TargetID: id},
+			NewFields: &a.Definition{Kind: "fields", Name: title + "字段", Read: []string{"quantity"}},
+		}, 200)["target"].(string)
+		return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty"}, 200)["target"].(string)
+	}
+	before := fx.scalar("SELECT count(*) FROM worktime.publication")
+	check(false, false)
+	oldGrant := grant(oldID, "520 原聘来源")
+	check(true, false)
+	newGrant := grant(newID, "520 再聘来源")
+	check(true, true)
+	m.revoke(oldGrant)
+	check(false, true)
+	m.revoke(newGrant)
+	check(false, false)
+	if before != 2 || fx.scalar("SELECT count(*) FROM worktime.publication") != before {
+		t.Fatal("scope or revoke must not modify the two original publications")
+	}
+	t.Logf("520 同人再聘：旧岗 %s / 原出勤 %s / 授予 %s，新岗 %s / 原出勤 %s / 授予 %s",
+		oldID, old.Revision, oldGrant, newID, fresh.Revision, newGrant)
+}
+
 func TestPayrollInputAccess520Upgrade(t *testing.T) {
 	ctx := t.Context()
 	pool := newStaffingMigrationPool(t)

@@ -102,10 +102,7 @@ for (const scale of [1, 2]) {
   });
 }
 
-test('520 再聘的两个 0 号任职分别确认真实原件', async ({ page }) => {
-  test.setTimeout(120000);
-  requireTemporaryProfile();
-  await login(page, 'admin');
+async function rehireSources(page: Page, pixels: number[]) {
   const tag = randomUUID().slice(0, 8);
   const person = await hireSeed(page, true, '2027-04-01', { name: '520 再聘 ' + tag });
   const employment = { person: person.id, employer: person.employerId, department: person.departmentId, job: person.jobId };
@@ -136,6 +133,7 @@ test('520 再聘的两个 0 号任职分别确认真实原件', async ({ page })
     login: user, password: devPassword,
   });
   expect(account.status).toBe(200);
+  const roles: { label: string; assignment: string }[] = [];
   for (const [index, original] of [first, next].entries()) {
     const id = original.assignment as string;
     const other: string = (index === 0 ? next : first).assignment;
@@ -174,14 +172,43 @@ test('520 再聘的两个 0 号任职分别确认真实原件', async ({ page })
     await save(page);
     const grant = page.getByRole('row').filter({ hasText: role }).filter({ hasText: '本职' });
     await expect(grant).toContainText('任职标识 ' + id);
+    await expect(grant).toContainText('生效中');
+    roles.push({ label: role, assignment: id });
+  }
+  for (const [index, role] of roles.entries()) {
+    const other = roles[1 - index];
+    const grant = page.getByRole('row').filter({ hasText: role.label }).filter({ hasText: '本职' });
+    const otherGrant = page.getByRole('row').filter({ hasText: other.label }).filter({ hasText: '本职' });
     await grant.getByRole('button', { name: '撤销此份授予' }).click();
-    await expect(page.locator('#security-command-form')).toContainText('任职标识 ' + id);
-    await expect(page.locator('#security-command-form')).not.toContainText(other);
+    await expect(page.locator('#security-command-form')).toContainText('任职标识 ' + role.assignment);
+    await expect(page.locator('#security-command-form')).not.toContainText(other.assignment);
     await save(page);
     await expect(grant).toContainText('已撤销');
+    await expect(otherGrant).toContainText(index === 0 ? '生效中' : '已撤销');
   }
-  console.log('520 同人两个 0 号岗位均分别授予并撤销 ' + first.assignment + ' / ' + next.assignment);
-});
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  console.log('520 同人两个 0 号岗位分别授予和撤销 ' + first.assignment + ' / ' + next.assignment + '，视口 ' + pixels.join('/'));
+}
+
+for (const scale of [1, 2]) {
+  test('520 再聘的两个 0 号任职分别确认真实原件 ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+    test.setTimeout(120000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      await rehireSources(page, pixels);
+    } finally {
+      await session.close();
+    }
+  });
+}
 
 async function journey(p: Page, changeRole = false) {
   p.setDefaultTimeout(15000);
