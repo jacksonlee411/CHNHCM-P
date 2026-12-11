@@ -15712,6 +15712,43 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/personal-costs:
+    get:
+      operationId: listBenefitPersonalCosts
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 所选任职和月份的获权个人费用
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [records]
+                properties:
+                  records: {type: array, items: {$ref: '#/components/schemas/BenefitPersonalCostSource'}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/personal-costs/{costId}/revisions/{revision}:
+    get:
+      operationId: readBenefitPersonalCostOriginal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: costId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 按当前权限读取的个人费用原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitPersonalCostSource'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/tax/assignments/{assignmentId}/assessment:
     get:
       operationId: readTaxAssessment
@@ -16864,6 +16901,21 @@ components:
         absence: {type: boolean, description: 能查阅所选任职和月份的无薪缺勤来源}
         tax: {type: boolean}
         contribution: {type: boolean}
+    BenefitPersonalCostSource:
+      type: object
+      additionalProperties: false
+      required: [id, revision, assignmentId, month, businessAt, status]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        businessAt: {type: string, format: date}
+        status: {type: string, enum: [confirmed, withdrawn]}
+        currency: {type: string, enum: [CNY]}
+        personalCents: {type: integer, minimum: 0, description: 获权确认费用的个人份额以分计}
+        recordedAt: {type: string, format: date-time}
     PayrollTimeBasis:
       type: object
       additionalProperties: false
