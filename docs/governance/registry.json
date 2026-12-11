@@ -5836,7 +5836,13 @@
       "modules": ["M10", "M07", "M08", "M09", "M13", "X03"],
       "scope": "321 第 2 批的计薪规则、一次输入、实际量与个人福利扣费采用、工资原件和现权读取。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
+        "scope": "工资规则、一次输入采用与 M10 原件两份规格的第 1 轮。",
+        "result": "changes_requested",
+        "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5854,7 +5860,13 @@
       "modules": ["M10", "M07", "M08", "M09", "M13", "X03"],
       "scope": "321 第 2 批的 M10 领域计算、来源采用身份、事务去重、HTTP 及工资结果原件。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
+        "scope": "工资规则、一次输入采用与 M10 原件两份规格的第 1 轮。",
+        "result": "changes_requested",
+        "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5873,6 +5885,29 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/229-230-payroll-input-batch2-plan-review.md",
+        "related_documents": ["CHNHCM-229", "CHNHCM-230", "CHNHCM-321"],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-12",
+        "base_commit": "aae944cc6681d4099eb77e63deb8a0392c3d4f6d",
+        "working_tree": "clean",
+        "change_description": "对 C 的工资规则、一次计薪输入、多域采用和原件规格组织独立方案评审。",
+        "environment": "X1 Carbon，固定 wt-dev-c，文档和源码只读评审。",
+        "scope": "321 第 2 批 C 的两份规格及 E/F/A/B 交接。",
+        "purpose": "review",
+        "conclusion": "第 1 轮发现重大 7 项、普通 4 项，整改待独立复核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "跨请求原单、独立候选、段归属、工资现权、分档、福利连续更正及候选集合。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          }
+        ],
+        "limitations": ["本记录为方案评审，业务及原址实测在实际候选登记。"]
+      },
       {
         "path": "docs/verification/040-041-pay-group-entry-batch1.md",
         "related_documents": [
