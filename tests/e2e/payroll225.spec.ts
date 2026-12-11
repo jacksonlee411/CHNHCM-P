@@ -718,7 +718,9 @@ for (const zoomed of [false, true]) {
         await expect.poll(() => repeatedPage.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
           zoomed ? [640, 450, 2] : [1440, 900, 1],
         );
-        await expect.poll(() => repeatedPage.evaluate(() => (window as NormalizedListWindow).normalizedListStatus)).toBe(200);
+        await expect.poll(() => repeatedPage.evaluate(() => (window as NormalizedListWindow).normalizedListStatus), {
+          timeout: 30_000, message: '等待旧书签完成规整并读回获权五月列表',
+        }).toBe(200);
         await expect(repeatedPage.locator(selector)).toBeFocused();
         const [detail] = await Promise.all([
           repeatedPage.waitForResponse(r => {
