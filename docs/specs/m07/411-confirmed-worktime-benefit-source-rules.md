@@ -12,7 +12,7 @@
 | CN-008、CN-017。008 无逐项实机关联，本项目 223 已实际核无薪缺勤、重新确认及月内实际日。 | 核算员从 Absence and Payroll Processing → Review Absence/Payroll Info → Results by Calendar 的 Absence Data 查询 Day Count、有薪/无薪天数、Ending Balance 及 Forecast Value。这是结果读口，不能确认实际天数。[Absence Data](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-absence-management/viewing-daily-results-absence-take-process.html) | 采用可查的实际确认，无薪缺勤单列。[223 回归](../../verification/223-settlement-reconciliation.md) | 仅额度变化不改变实际无薪天数，不推导加班时数/费率、调休或假期结转。 |
 | AB-001。008 无逐项实机关联，没有本机已运行工资采用的结论。 | 核算按 Take 处理实际日有薪/无薪结果，再由工资采用；Entitlement 处理额度。[Entitlement and Take](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/absence-entitlement-absence-take-processes.html) | 采用源域对真实日期的确认和版本。 | 余额、预测或计划不是计薪流水，不照搬 Positive Input 文件或原厂流程。 |
 | AB-003、AB-004。008 保留 `absence-take` 组件详情，未证余额不足处理。 | 配置员使用 Absence Takes → Day Formula 配置日计数与关联收入/扣减；Forecasting 供预测结果，不等于 Take 已运行。[Absence Takes](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-absence-management/defining-absence-take-elements.html) | 同日冲突沿用源端实际日期校验和待重核，不拟新优先级。 | 半天、等待期、转无薪、转其他假别及其映射待相应立项。 |
-| AB-008。224 实机原件 `ABS` 是 `GP_ABS_EVENT` 组件详情，未为本批新建事件或跑完整取数。[实机来源登记](../../verification/data/224-payroll-prototype-rounds/local-sources.json) | Payee Data → Maintain Absences → Create and Maintain Absence Requests；经办人录入假别、开始与结束，Forecast 页另作预测。[Absence Entry](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-absence-management/understanding-absence-entry.html) | 使用已确认日期与相应任职；保存确认后可回原件。 | 不以自助申请、预测或审批表达已实际休假。 |
+| AB-008。320 复用的实机原件 `ABS` 是 `GP_ABS_EVENT` 组件详情，未为本批新建事件或跑完整取数。[实机来源说明](../../verification/320-mainland-payroll-review.md#native) | Payee Data → Maintain Absences → Create and Maintain Absence Requests；经办人录入假别、开始与结束，Forecast 页另作预测。[Absence Entry](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-absence-management/understanding-absence-entry.html) | 使用已确认日期与相应任职；保存确认后可回原件。 | 不以自助申请、预测或审批表达已实际休假。 |
 | CN-028。008 无逐项本机关联。 | 福利经办人先维护参与人计划，再按选项登记。Deduction Table 的 plan type、deduction code 与处理规则另维护。这套 Base Benefits 扣费说明属于北美工资或 Payroll Interface。[计划参与](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-manage-base-benefits/enrolling-participants-benefit-programs-plans.html) · [Deduction Codes](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-manage-base-benefits/setting-deduction-codes.html) | M13 交已确认本人费用来源，M10 独立裁决工资采用；参与、单位成本、个人确认、实际扣费分开。[M13 原目标](../../architecture/target/modules/m13.md) | 不把北美设定当中国扣费参数，不要求供应商付款、报销、费率引擎或税务计算。 |
 
 ## 2 事实与版本规则
@@ -41,7 +41,7 @@
 
 参与登记本身不生成扣费。未参与、已有参与但费用未确认、已确认仅单位承担、已确认个人金额分别可判。第一切片的一次普通费用对应一份参与、一个所属月和同一个人缴费用途。经办人从该参与选月办理，重复打开或用新请求号提交同一月份与用途，不得新建第二条费用。两个独立参与可分别提供真实费用，即使同日、同金额且 M10 映到同一项。联合联验的两笔同日一次输入也可由 M10 独立提供，不能靠重复制一份参与或费用制造。
 
-确认保存费用种类、所属期、支付责任用途、币种及明确的个人与单位份额。首期人民币，费用为非负金额，单位份额不送为个人扣费；个人金额缺失不能当作明确零。已确认个人费用是可消费事实，不是工资已扣或福利供应商已收。更正重用原件身份并追加修订，可更正金额及同一任职的事实依据，不直接换任职或复制到别的参与。本期确需在同一份月度费用下改变计薪任职的，保持原件和候选不变并提示无此办理，批次不做跨岗迁移。撤回原办理保留原版。误增且没有确认来源的参与可普通删除并留日志；已有费用原件的参与不能连带删除原费用或工资原采用。
+确认保存费用种类、所属期、支付责任用途、币种及明确的个人与单位份额。首期人民币，费用为非负金额，单位份额不送为个人扣费；个人金额缺失不能当作明确零。已确认个人费用是可消费事实，不是工资已扣或福利供应商已收。更正重用原件身份并追加修订，可更正金额及同一任职的事实依据，不直接换任职或复制到别的参与。本期确需在同一份月度费用下改变计薪任职的，保持原件和候选不变并提示无此办理，批次不做跨岗迁移。撤回原办理保留原版。误增且从未产生确认来源的参与可普通删除并留日志。已有费用原件不能连带删除。更正或结束参与不得让仍有效的已确认费用失去其本来适用的业务日，先按费用自己的动作办理，再更正参与。费用首次确认与参与删除或缩短竞争时，后提交的业务命令必须重读当前事实再判，不能两件均凭旧条件保存。
 
 <a id="m07-br-412"></a>
 
@@ -59,9 +59,11 @@
 | --- | --- | --- |
 | 初次缺源 → 确认零 → 确认 22 → 更正确认 20 → 撤回当次确认 | 缺源时待补；零天的餐补为 0；22 天为 561.00；20 天为 510.00；撤回后待补，22 和 20 的旧原件及各自采用留存。 | 默认计 22 或按零处理缺失、通过撤回删除老原件、用最新任职替换旧来源。 |
 | 已确认 22 天后登记同日无薪缺勤；重试列同一日，再按实际非重叠日期重新核对；另只改余额或预测 | 初次新缺勤使旧月结待重核，重叠被拒、核对后新月结引用确切缺勤；余额/预测反例不产生实际量或采用。 | 新缺勤被忽略、自动减一天而不留确认、用余额充当实休记录。 |
+| 另用 23 个合成工作日的日历，确认 1 个无薪日和已核对该原版的 22 天出勤，再撤回该缺勤 | 旧试算仍按原号为 561.00 元；新试算待重核。经办重新确认实际 23 天后，才按同一 25.50 元得 586.50 元。 | 撤回一旦保存就自动多算一天，或旧试算也变为 586.50 元。 |
 | 整月确认 22 且无实际日期；M04 更正任期，仅在岗到 06-16 前 | 即使工作台只剩一段也须待核；原 22 天及工资采用可按旧号查询。重核以后才供新试算使用。 | 新试算直接用全月 22，或以新任职日历替换老原件。 |
 | 同人同任职同日发两个真实计薪输入，分别有独立实例；对第一笔同版本重送及并发 | 两笔按各自规则可采用；重送不增实例或金额；更正第一笔后旧两笔仍可按号核对。 | 用同一天或同项作为唯一键，或者拿两个请求号复制同一原件。 |
-| 无参与、参与未确认、确认单位 80.00 且个人为 0.00、确认个人 120.00；再按原件更正个人额为 100.00 | 前两例各自说明原因；单位 80.00 不是个人扣费，后两版个人费用分别可按原号读为 120.00 和 100.00。C 从 M10 独立核是否计入与原采用。 | 参与或单位成本自动进入个人扣费；同人兼岗收到复制；更正补写旧工资行。 |
+| 无参与、参与未确认、确认单位 80.00 且个人为 0.00、确认个人 120.00；再按原件更正个人额为 140.00 | 前两例各自说明原因；单位 80.00 不是个人扣费，后两版个人费用分别可按原号读为 120.00 和 140.00。C 从 M10 独立核是否计入与原采用。 | 参与或单位成本自动进入个人扣费；同人兼岗收到复制；更正补写旧工资行。 |
+| 对同一参与并发首次确认费用与误增删除，另试结束日期覆盖费用日 | 删除或缩短先成功后，失去有效参与的费用不能确认；费用先确认时，删除或排除该费用日的缩短被拒。 | 有效费用挂在已删参与或已经排除的日期上，或者为通过更正改旧采用。 |
 | 核算员与费用经办人同时处理同一任职所属月，一方还未读到任何费用 | 采用前后能看见实际确认是否已经完成。先占住观察的一方完成后，另一方才能发布新状态，后续有影响的确认须重新核当前。 | 在首次确认或撤回已生效时，仍把先前空读当当前并静默通过旧候选。 |
 | 只有输入维护权、只有工资金额权、只获一类来源读权，以及原页打开后撤权 | 只呈现真实获权范围。错误任职/期及撤权原号不得查回，拒绝时零写；同一正确原号在重新获权后读取实际版本。 | 无权源藏在响应、工资金额倒推源、以一个合法原号查别岗或别期。 |
 
