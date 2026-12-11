@@ -8317,7 +8317,10 @@ export interface components {
             delete?: boolean;
             excludedElements?: string[];
         };
-        PayrollMemberCalendar: components["schemas"]["PayrollMemberCalendarProjection"] & Record<string, never>;
+        PayrollMemberCalendar: components["schemas"]["PayrollMemberCalendarProjection"] & {
+            denominator: number;
+            days: string[];
+        };
         PayrollMemberCalendarProjection: {
             id: string;
             month: string;

@@ -16770,6 +16770,9 @@ components:
         - $ref: '#/components/schemas/PayrollMemberCalendarProjection'
         - type: object
           required: [denominator, days]
+          properties:
+            denominator: {type: integer}
+            days: {type: array, items: {type: string}}
     PayrollMemberCalendarProjection:
       type: object
       additionalProperties: false
