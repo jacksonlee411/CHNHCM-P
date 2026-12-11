@@ -329,7 +329,7 @@ export function Workbench({ session }: { session: Session }) {
     setOpeningReceipt(true);
     try {
       const confirmed = unwrap(await api.GET('/api/v1/payroll/trials/{id}', {
-        params: { path: { id: ref.id }, query: { passive: true } }, signal: request.signal,
+        params: { path: { id: ref.id } }, signal: request.signal,
       }));
       if (!current()) return;
       if (confirmed.id !== ref.id || confirmed.assignmentId !== ref.assignmentId || confirmed.periodId !== ref.periodId)

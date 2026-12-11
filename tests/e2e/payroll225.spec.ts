@@ -94,7 +94,7 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   const [trial] = await Promise.all([
     page.waitForResponse(response => {
       const url = new URL(response.url());
-      return url.pathname === '/api/v1/payroll/trials/' + saved!.id && url.searchParams.get('passive') === 'true';
+      return url.pathname === '/api/v1/payroll/trials/' + saved!.id && !url.searchParams.has('actions');
     }),
     exact.press('Enter'),
   ]);
