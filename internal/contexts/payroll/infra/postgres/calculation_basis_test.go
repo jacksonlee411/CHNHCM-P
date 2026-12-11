@@ -96,8 +96,9 @@ func TestCoveredBasisKeepsRoundedInputOnItsBusinessDay(t *testing.T) {
 	rounding := &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}
 	work := configuredTrial{}
 	for _, original := range []f.Period{whole, last} {
+		coverage := big.NewRat(int64(civilDays(original)), 30)
 		entry := configuredEarning{
-			line:   p.Line{Period: original, Calculation: &p.CalculationOriginal{Unrounded: "1/2"}},
+			line:   p.Line{Period: original, Calculation: &p.CalculationOriginal{Instance: "rounded", Unrounded: "1/2", Coverage: coverage.RatString()}},
 			amount: big.NewRat(1, 1), coveredRounding: rounding, precedingUnrounded: new(big.Rat),
 			assigned:   []datedBasisAmount{{businessAt: "2027-04-20", amount: big.NewRat(1, 2)}},
 			fullAmount: new(big.Rat),
@@ -116,6 +117,66 @@ func TestCoveredBasisKeepsRoundedInputOnItsBusinessDay(t *testing.T) {
 			if err != nil || !full.proven || full.ordinary.Sign() != 0 || len(full.assigned) != 1 || full.assigned[0].amount.Cmp(big.NewRat(1, 1)) != 0 {
 				t.Fatalf("a full-period reference must also consume the posted yuan on its original date, got %+v, %v", full, err)
 			}
+		}
+	}
+}
+
+func TestFullBasisUsesPostedOrdinaryAndDatedShares(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	entry := configuredEarning{
+		line:               p.Line{Period: whole, Calculation: &p.CalculationOriginal{Instance: "rounded", Unrounded: "7/10", Coverage: "1"}},
+		amount:             big.NewRat(1, 1),
+		fullAmount:         big.NewRat(1, 5),
+		coveredRounding:    &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp},
+		precedingUnrounded: new(big.Rat),
+		assigned:           []datedBasisAmount{{businessAt: "2027-04-20", amount: big.NewRat(1, 2)}},
+	}
+	work := configuredTrial{}
+	for _, scope := range []string{string(d.FullPeriodBasis), string(d.CoveredBasis)} {
+		item := p.CalculationElement{Proration: "CALENDAR", Bases: []p.CalculationReference{{Element: "B", Scope: scope}}}
+		basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 1)}}
+		err := work.processedBasis(item, whole, map[string][]configuredEarning{"B": {entry}}, &basis, nil, false)
+		if err != nil || basis.PartAmount.Cmp(big.NewRat(1, 1)) != 0 {
+			t.Fatalf("%s must consume only the actual posted yuan, got %v, %v", scope, basis.PartAmount, err)
+		}
+	}
+}
+
+func TestCoveredBasisRetainsRoundedOrdinaryDatesThroughLaterRules(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	first := f.Period{From: whole.From, Until: "2027-04-16"}
+	last := f.Period{From: first.Until, Until: whole.Until}
+	rounding := &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}
+	work := configuredTrial{}
+	for _, parts := range [][]f.Period{{whole}, {first, last}} {
+		preceding := new(big.Rat)
+		retained := new(big.Rat)
+		for _, part := range parts {
+			raw := big.NewRat(int64(civilDays(part)), 30)
+			paid, err := d.RoundCalculationSlices(rounding, []*big.Rat{preceding, raw})
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry := configuredEarning{
+				line:   p.Line{Period: part, Calculation: &p.CalculationOriginal{Unrounded: raw.RatString()}},
+				amount: paid[1], coveredRounding: rounding, precedingUnrounded: new(big.Rat).Set(preceding),
+			}
+			preceding.Add(preceding, raw)
+			b := p.CalculationElement{Proration: "CALENDAR", Bases: []p.CalculationReference{{Element: "B", Scope: "COVERED"}}}
+			basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: raw}}
+			if err := work.processedBasis(b, part, map[string][]configuredEarning{"B": {entry}}, &basis, nil, false); err != nil {
+				t.Fatal(err)
+			}
+			middle := configuredEarning{line: p.Line{Period: part, Calculation: &p.CalculationOriginal{}},
+				amount: basis.PartAmount, distributed: basis.distributed}
+			after, err := work.coveredBasis(middle, last, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			retained.Add(retained, after.amount)
+		}
+		if retained.Sign() != 0 {
+			t.Fatalf("after the first half has paid the whole yuan, the last half must remain zero, got %v", retained)
 		}
 	}
 }

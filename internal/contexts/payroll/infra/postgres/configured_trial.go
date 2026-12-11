@@ -74,6 +74,7 @@ type configuredEarning struct {
 	amount             *big.Rat
 	fullAmount         *big.Rat
 	assigned           []datedBasisAmount
+	distributed        []datedBasisAmount
 	coveredRounding    *d.Rounding
 	precedingUnrounded *big.Rat
 	proration          string
@@ -87,7 +88,8 @@ type datedBasisAmount struct {
 
 type configuredBasis struct {
 	d.CalculationBasis
-	assigned []datedBasisAmount
+	assigned    []datedBasisAmount
+	distributed []datedBasisAmount
 }
 
 type configuredTrial struct {
@@ -423,17 +425,14 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			if err != nil {
 				full = nil
 			}
-			for i, assignment := range basis.assigned {
-				amount := new(big.Rat).Mul(assignment.amount, rule.Percent)
-				basis.assigned[i].amount = amount.Quo(amount, big.NewRat(100, 1))
-			}
 			exact = append(exact, val)
 			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
 			trace.ProgramRevision = member.calculationRevision
 			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
 			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
-			out = append(out, configuredEarning{line: line, fullAmount: full, assigned: basis.assigned, proration: item.Proration})
+			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration,
+				assigned: scaledBasisAmounts(basis.assigned, rule.Percent), distributed: scaledBasisAmounts(basis.distributed, rule.Percent)})
 		}
 	}
 	values, err := d.RoundCalculationSlices(rule.Rounding, exact)
@@ -458,6 +457,14 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 		out[i].line.DisplayAmount = amount.FloatString(2)
 	}
 	return out, nil
+}
+
+func scaledBasisAmounts(values []datedBasisAmount, percent *big.Rat) []datedBasisAmount {
+	for i, value := range values {
+		amount := new(big.Rat).Mul(value.amount, percent)
+		values[i].amount = amount.Quo(amount, big.NewRat(100, 1))
+	}
+	return values
 }
 
 func calculationBasisLines(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning) []int {
@@ -585,6 +592,9 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 				}
 				part.Add(&part, value.amount)
 				dates = append(dates, value.assigned...)
+				if !useUnrounded {
+					basis.distributed = append(basis.distributed, value.distributed...)
+				}
 			}
 			if periodShare != nil && !useUnrounded {
 				assigned, err := c.weightedPaidInputBasis(entries, periodShare)
@@ -605,6 +615,9 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 		}
 		if !useUnrounded {
 			basis.assigned = append(basis.assigned, dates...)
+			if ref.Scope != string(d.CoveredBasis) {
+				basis.distributed = append(basis.distributed, dates...)
+			}
 		}
 		if ref.Scope != string(d.CoveredBasis) {
 			requiresPart = requiresPart || assigned.Sign() != 0
@@ -683,18 +696,54 @@ func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f
 				}
 			}
 		}
-		if entry.fullAmount == nil {
+		fullAmount := entry.fullAmount
+		if fullAmount != nil && entry.coveredRounding != nil && entry.line.Time == nil && !useUnrounded {
+			var err error
+			fullAmount, err = c.paidOrdinaryFullBasis(entries, entry)
+			if err != nil {
+				return out, err
+			}
+		}
+		if fullAmount == nil {
 			out.proven = false
-		} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(entry.fullAmount) != 0 {
+		} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(fullAmount) != 0 {
 			out.proven = false
 		} else {
-			fullByInstance[trace.Instance] = entry.fullAmount
+			fullByInstance[trace.Instance] = fullAmount
 		}
 	}
 	for _, full := range fullByInstance {
 		out.ordinary.Add(out.ordinary, full)
 	}
 	return out, nil
+}
+
+func (c *configuredTrial) paidOrdinaryFullBasis(entries []configuredEarning, selected configuredEarning) (*big.Rat, error) {
+	paid, coverage := new(big.Rat), new(big.Rat)
+	for _, entry := range entries {
+		trace := entry.line.Calculation
+		if trace.Instance != selected.line.Calculation.Instance || entry.coveredRounding == nil || entry.fullAmount == nil ||
+			entry.fullAmount.Cmp(selected.fullAmount) != 0 {
+			continue
+		}
+		fraction, ok := new(big.Rat).SetString(trace.Coverage)
+		if !ok {
+			return nil, conflict("待核前序工资覆盖期间")
+		}
+		piece, err := c.coveredBasis(entry, entry.line.Period, false)
+		if err != nil {
+			return nil, err
+		}
+		paid.Add(paid, piece.amount)
+		for _, input := range piece.assigned {
+			paid.Sub(paid, input.amount)
+		}
+		coverage.Add(coverage, fraction)
+	}
+	if coverage.Sign() == 0 {
+		return selected.fullAmount, nil
+	}
+	return paid.Quo(paid, coverage), nil
 }
 
 func (c *configuredTrial) weightedPaidInputBasis(entries []configuredEarning, periodShare *big.Rat) (*big.Rat, error) {
@@ -720,8 +769,9 @@ func (c *configuredTrial) weightedPaidInputBasis(entries []configuredEarning, pe
 }
 
 type coveredBasisAmount struct {
-	amount   *big.Rat
-	assigned []datedBasisAmount
+	amount      *big.Rat
+	assigned    []datedBasisAmount
+	distributed []datedBasisAmount
 }
 
 func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period, useUnrounded bool) (coveredBasisAmount, error) {
@@ -741,9 +791,10 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 		}
 	}
 	if entry.line.Calculation.InputRevision != "" {
-		return coveredBasisAmount{amount: amount, assigned: []datedBasisAmount{{businessAt: original.From, amount: amount}}}, nil
+		value := datedBasisAmount{businessAt: original.From, amount: amount}
+		return coveredBasisAmount{amount: amount, assigned: []datedBasisAmount{value}, distributed: []datedBasisAmount{value}}, nil
 	}
-	if len(entry.assigned) == 0 && (part == original || amount.Sign() == 0) {
+	if len(entry.distributed) == 0 && len(entry.assigned) == 0 && rounding == nil && (part == original || amount.Sign() == 0) {
 		return coveredBasisAmount{amount: amount}, nil
 	}
 	raw := amount
@@ -768,6 +819,9 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 			record = &original
 		}
 		if record == nil || len(record.Dates) == 0 {
+			if part == original {
+				return coveredBasisAmount{amount: amount}, nil
+			}
 			return coveredBasisAmount{}, conflict("计薪依据待核")
 		}
 		count = func(period f.Period) int { return coveredDays(record.Dates, period) }
@@ -776,9 +830,13 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 		count = func(period f.Period) int { return coveredDays(days, period) }
 	}
 	ordinary := new(big.Rat).Set(raw)
-	byDate := make(map[string]*big.Rat, len(entry.assigned))
+	daily := entry.distributed
+	if len(daily) == 0 {
+		daily = entry.assigned
+	}
+	byDate := make(map[string]*big.Rat, len(daily))
 	var dates []string
-	for _, value := range entry.assigned {
+	for _, value := range daily {
 		ordinary.Sub(ordinary, value.amount)
 		if byDate[value.businessAt] == nil {
 			byDate[value.businessAt] = new(big.Rat)
@@ -826,14 +884,38 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 		return coveredBasisAmount{}, err
 	}
 	out := coveredBasisAmount{amount: value}
-	for _, date := range dates {
-		if part.Includes(date) {
-			before := prefix(date, dayPeriod(date).Until)
-			value, err := applied(before, byDate[date])
+	assignedByDate := make(map[string]*big.Rat, len(entry.assigned))
+	for _, input := range entry.assigned {
+		if !part.Includes(input.businessAt) {
+			continue
+		}
+		if assignedByDate[input.businessAt] == nil {
+			assignedByDate[input.businessAt] = new(big.Rat)
+		}
+		assignedByDate[input.businessAt].Add(assignedByDate[input.businessAt], input.amount)
+	}
+	for day := part.From; day < part.Until; day = dayPeriod(day).Until {
+		until := dayPeriod(day).Until
+		before := prefix(day, day)
+		onDay := prefix(until, until)
+		value, err := applied(before, onDay.Sub(onDay, before))
+		if err != nil {
+			return coveredBasisAmount{}, err
+		}
+		if value.Sign() != 0 {
+			out.distributed = append(out.distributed, datedBasisAmount{businessAt: day, amount: value})
+		}
+		if assigned := assignedByDate[day]; assigned != nil {
+			before := prefix(day, until)
+			if scheduled := byDate[day]; scheduled != nil {
+				before.Add(before, scheduled)
+			}
+			before.Sub(before, assigned)
+			paid, err := applied(before, assigned)
 			if err != nil {
 				return coveredBasisAmount{}, err
 			}
-			out.assigned = append(out.assigned, datedBasisAmount{businessAt: date, amount: value})
+			out.assigned = append(out.assigned, datedBasisAmount{businessAt: day, amount: paid})
 		}
 	}
 	return out, nil
