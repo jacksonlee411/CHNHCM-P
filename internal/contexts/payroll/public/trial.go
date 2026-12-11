@@ -34,20 +34,21 @@ type TrialSummary struct {
 	RecordedAt string `json:"recordedAt"`
 }
 type Term struct {
-	PeriodOnly    bool           `json:"periodOnly,omitempty"`
-	RunMembers    []string       `json:"runMembers,omitempty"`
-	RunAllowed    bool           `json:"runAllowed"`
-	CanAssign     bool           `json:"canAssign"`
-	CombinedGross string         `json:"combinedGross,omitempty"`
-	RecordNumber  int            `json:"recordNumber"`
-	Primary       bool           `json:"primary"`
-	CanRun        bool           `json:"canRun"`
-	History       bool           `json:"history"`
-	Issue         string         `json:"issue,omitempty"`
-	Latest        *TrialSummary  `json:"latest,omitempty"`
-	Sources       []Source       `json:"sources,omitempty"`
-	Trials        []TrialSummary `json:"trials,omitempty"`
-	Blocker       *Source        `json:"blocker,omitempty"`
+	Eligibility   []ElementDecision `json:"eligibility,omitempty"`
+	PeriodOnly    bool              `json:"periodOnly,omitempty"`
+	RunMembers    []string          `json:"runMembers,omitempty"`
+	RunAllowed    bool              `json:"runAllowed"`
+	CanAssign     bool              `json:"canAssign"`
+	CombinedGross string            `json:"combinedGross,omitempty"`
+	RecordNumber  int               `json:"recordNumber"`
+	Primary       bool              `json:"primary"`
+	CanRun        bool              `json:"canRun"`
+	History       bool              `json:"history"`
+	Issue         string            `json:"issue,omitempty"`
+	Latest        *TrialSummary     `json:"latest,omitempty"`
+	Sources       []Source          `json:"sources,omitempty"`
+	Trials        []TrialSummary    `json:"trials,omitempty"`
+	Blocker       *Source           `json:"blocker,omitempty"`
 
 	Assignment string `json:"assignmentId"`
 	Person     string `json:"personId"`
@@ -209,7 +210,32 @@ type AttributionSegment struct {
 	DefinitionRevision string `json:"definitionRevision"`
 	Percent            string `json:"percent"`
 }
+
+// ElementDecision is the original qualification of one recurring component on one pay share.
+type ElementDecision struct {
+	foundation.Period
+	Membership       string `json:"membershipRevision"`
+	GroupRevision    string `json:"groupRevision"`
+	Group            string `json:"groupId"`
+	CalendarRevision string `json:"calendarRevision"`
+	Selection        string `json:"selection"`
+	SelectionName    string `json:"selectionName"`
+	Inherited        bool   `json:"inherited"`
+	Component        string `json:"componentId"`
+	Name             string `json:"name"`
+	Mapping          string `json:"mappingRevision,omitempty"`
+	Outcome          string `json:"outcome"`
+	Source           string `json:"sourceId,omitempty"`
+	Award            string `json:"awardId,omitempty"`
+	Revision         string `json:"revision,omitempty"`
+	Delivery         string `json:"deliveryId,omitempty"`
+	Version          int64  `json:"version,omitempty"`
+	Received         bool   `json:"received,omitempty"`
+	Adoption         string `json:"adoptionId,omitempty"`
+}
+
 type Trial struct {
+	Eligibility []ElementDecision `json:"eligibility,omitempty"`
 	// CanCancel is a current capability on a requested detail view. It is never stored in an original.
 	CanCancel          bool                 `json:"canCancel,omitempty"`
 	Attributions       []AttributionSegment `json:"attributions,omitempty"`

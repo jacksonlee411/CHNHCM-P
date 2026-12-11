@@ -150,7 +150,7 @@ func (x *payrollCase) ledger(excludeTrial string) map[string]string {
 			case "trial":
 				query += " WHERE (instance_id,id)<>($1::uuid,$2::uuid)"
 				args = []any{f.instance, excludeTrial}
-			case "trial_original", "trial_earning_line", "trial_applied_step", "trial_line_payer_use", "trial_line_use_binding", "trial_attribution_segment", "trial_allowance_window", "trial_allowance_watermark":
+			case "trial_original", "trial_earning_line", "trial_applied_step", "trial_line_payer_use", "trial_line_use_binding", "trial_attribution_segment", "trial_allowance_window", "trial_allowance_watermark", "trial_element_eligibility":
 				query += " WHERE (instance_id,trial_id)<>($1::uuid,$2::uuid)"
 				args = []any{f.instance, excludeTrial}
 			}

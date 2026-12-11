@@ -245,7 +245,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return d.Conflict()
 			}
 			originalPlan = row.adoption.Basis.PlanID
-			canCorrect := rights.Write("correct", originalPlan, false, "note")
+			canCorrect := rights.Write("correct", originalPlan, false)
 			canWithdraw := rights.Write("withdraw", originalPlan, false, "note")
 			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
 				return unavailable()

@@ -316,7 +316,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		}
 		if input.Delivery.Purpose == c.AllowancePurpose {
 			members, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
-			if e == nil && !slices.ContainsFunc(members, func(v memberWindow) bool { return v.basis.Group.Eligibility != "BASE_ONLY" }) {
+			if e == nil && !slices.ContainsFunc(members, func(v memberWindow) bool { return v.allows(input.Delivery.Effective.Component) }) {
 				continue
 			}
 			if e != nil {
@@ -350,7 +350,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 						cuts = append(cuts, m.From)
 					}
 					for _, m := range members {
-						if m.basis.Group.Eligibility == "BASE_ONLY" {
+						if !m.allows(input.Delivery.Effective.Component) {
 							continue
 						}
 						for _, part := range m.span.Split(cuts) {
@@ -399,8 +399,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		break
 	}
 	if row.Issue == "" {
+		var windows []memberWindow
 		for _, window := range candidate.active {
-			_, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, window)
+			parts, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, window)
 			if e != nil {
 				var fault *f.Fault
 				if !errors.As(e, &fault) || fault.Status >= 500 {
@@ -408,6 +409,13 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				}
 				row.Issue = fault.Message
 				break
+			}
+			windows = append(windows, parts...)
+		}
+		if detail && row.History && row.Issue == "" {
+			row.Eligibility, e = s.elementDecisions(ctx, u, windows, candidate.inputs)
+			if e != nil {
+				return e
 			}
 		}
 	}

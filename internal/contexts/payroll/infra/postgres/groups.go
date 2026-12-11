@@ -160,6 +160,10 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 		if err != nil {
 			return err
 		}
+		out.EligibilityChoices, err = s.eligibilityChoices(ctx, u)
+		if err != nil {
+			return err
+		}
 		out.Memberships = []p.Membership{}
 		if assignment != "" {
 			allowed, e := u.permits(ctx, "assign", assignment, "")
@@ -396,11 +400,20 @@ func (s *Store) SaveGroup(ctx context.Context, cred f.Credentials, key string, i
 				return v, "", e
 			}
 			v.Definition, v.DefinitionRevision, v.DefinitionName = definition.ID, definition.Revision, definition.Name
-			if in.Eligibility != "" && in.Eligibility != "REGULAR" && in.Eligibility != "BASE_ONLY" {
-				return v, "", field("eligibility", "请选择项目资格组")
-			}
-			if v.Eligibility == "" {
-				v.Eligibility = "REGULAR"
+			if in.Eligibility == "" {
+				v.Eligibility = regularEligibility
+				if in.ID != "" {
+					var prior string
+					e = u.tx.QueryRow(ctx, "SELECT coalesce((SELECT o.eligibility FROM payroll.group_period p JOIN payroll.group_original o USING(instance_id,revision) WHERE p.instance_id=$1 AND p.group_id=$2 AND p.period @> $3::date),'')", s.Instance, id, in.From).Scan(&prior)
+					if e != nil {
+						return v, "", e
+					}
+					if prior != "" {
+						v.Eligibility = prior
+					}
+				}
+			} else if e = s.validateEligibility(ctx, u, in.Eligibility, in.From); e != nil {
+				return v, "", e
 			}
 
 		}
@@ -524,9 +537,6 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 		if !f.ValidDate(in.From) {
 			return v, "", field("from", "请选择归组生效日期")
 		}
-		if !textField(in.Basis, 500) {
-			return v, "", field("basis", "请填写本次归组的聘用或调动依据")
-		}
 		if _, e := shareTotal(in.Shares); e != nil {
 			return v, "", e
 		}
@@ -547,6 +557,19 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 		if in.Expected != head {
 			return v, "", conflict("本任职的计薪分配已变化，请重新核对")
 		}
+		var prior p.Membership
+		if head != "" {
+			e = u.tx.QueryRow(ctx, "SELECT payroll.membership_original_value(instance_id,revision) FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period @> $3::date", s.Instance, id, in.From).Scan(&prior)
+			if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+				return v, "", e
+			}
+		}
+		if sameDay && in.Basis == "" {
+			in.Basis = prior.Basis
+		}
+		if !textField(in.Basis, 500) {
+			return v, "", field("basis", "请填写本次归组的聘用或调动依据")
+		}
 		if head != "" && !sameDay && in.From != term.From && !strings.HasSuffix(in.From, "-01") {
 			return v, "", field("from", "后续转组从工资期首生效")
 		}
@@ -559,6 +582,21 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 			group, e := s.groupAt(ctx, u, share.Group, in.From)
 			if e != nil {
 				return v, "", e
+			}
+			switch share.Eligibility {
+			case "":
+				for _, old := range prior.Shares {
+					if old.Group == share.Group {
+						share.Eligibility = old.Eligibility
+						break
+					}
+				}
+			case "INHERIT":
+				share.Eligibility = ""
+			default:
+				if e = s.validateEligibility(ctx, u, share.Eligibility, in.From); e != nil {
+					return v, "", e
+				}
 			}
 			// M10 records the selected payer. M04 supplies this post's actual BU and location.
 			legal, e := s.payerForAssignment(ctx, u, term, group.Employer, span)
@@ -646,8 +684,9 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 }
 
 type memberWindow struct {
-	span  f.Period
-	basis p.MemberBasis
+	override string
+	span     f.Period
+	basis    p.MemberBasis
 }
 
 func coveredDays(days []string, part f.Period) int {

@@ -78,14 +78,21 @@ type MemberCalendar struct {
 	Days          []string `json:"days"`
 	Deleted       bool     `json:"deleted,omitempty"`
 }
+type EligibilityChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	From string `json:"from,omitempty"`
+}
+
 type Share struct {
-	Group   string `json:"groupId"`
-	Percent string `json:"percent"`
+	Eligibility string `json:"eligibility,omitempty"`
+	Group       string `json:"groupId"`
+	Percent     string `json:"percent"`
 }
 type MembershipInput struct {
 	Expected string  `json:"expectedVersion,omitempty"`
 	From     string  `json:"from"`
-	Basis    string  `json:"basis"`
+	Basis    string  `json:"basis,omitempty"`
 	Shares   []Share `json:"shares"`
 }
 type AssignedShare struct {
@@ -111,18 +118,19 @@ type SetupChange struct {
 	RecordedAt string `json:"recordedAt"`
 }
 type Setup struct {
-	Definitions       []Definition     `json:"definitions"`
-	CreateGroup       bool             `json:"canCreateGroup"`
-	ManageDefinitions bool             `json:"manageDefinitions"`
-	EditableGroups    []string         `json:"editableGroups"`
-	CalendarGroups    []string         `json:"calendarGroups"`
-	Changes           []SetupChange    `json:"changes"`
-	DefaultDate       string           `json:"defaultEffectiveDate"`
-	Groups            []Group          `json:"groups"`
-	Calendars         []MemberCalendar `json:"calendars"`
-	Memberships       []Membership     `json:"memberships"`
-	AssignmentFrom    string           `json:"assignmentFrom,omitempty"`
-	Employer          string           `json:"employerId,omitempty"`
+	EligibilityChoices []EligibilityChoice `json:"eligibilityChoices"`
+	Definitions        []Definition        `json:"definitions"`
+	CreateGroup        bool                `json:"canCreateGroup"`
+	ManageDefinitions  bool                `json:"manageDefinitions"`
+	EditableGroups     []string            `json:"editableGroups"`
+	CalendarGroups     []string            `json:"calendarGroups"`
+	Changes            []SetupChange       `json:"changes"`
+	DefaultDate        string              `json:"defaultEffectiveDate"`
+	Groups             []Group             `json:"groups"`
+	Calendars          []MemberCalendar    `json:"calendars"`
+	Memberships        []Membership        `json:"memberships"`
+	AssignmentFrom     string              `json:"assignmentFrom,omitempty"`
+	Employer           string              `json:"employerId,omitempty"`
 }
 type MemberBasis struct {
 	Processing       *Definition     `json:"processing,omitempty"`

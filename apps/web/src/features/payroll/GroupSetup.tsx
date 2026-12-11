@@ -198,7 +198,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
             expectedVersion: data.memberships[0]?.revision,
             from: type === 'edit' && member ? member.from : searchDay || data.assignmentFrom || '',
             basis: type === 'edit' && member ? member.basis : '',
-            shares: member?.shares.map((s) => ({ groupId: s.groupId, percent: s.percent })) || [
+            shares: member?.shares.map((s) => ({ groupId: s.groupId, percent: s.percent, eligibility: s.eligibility })) || [
               { groupId: '', percent: '100' },
             ],
           },
@@ -356,6 +356,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 {draft.kind === 'group' && (
                   <GroupFields
                     definitions={data.definitions}
+                    choices={data.eligibilityChoices}
                     value={draft.input}
                     csrf={session.csrf}
                     update={(input) => edit({ kind: 'group', input })}
@@ -387,6 +388,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 )}
                 {draft.kind === 'member' && (
                   <MembershipFields
+                    choices={data.eligibilityChoices}
+                    correction={members.some((m) => m.from === draft.input.from)}
                     value={draft.input}
                     groups={groups}
                     update={(input) => edit({ kind: 'member', input })}
@@ -422,7 +425,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         </ObjectDetailField>
                         <ObjectDetailField label="工资定义">{group.definitionName}</ObjectDetailField>
                         <ObjectDetailField label="默认项目资格组">
-                          {group.eligibility === 'BASE_ONLY' ? '基本工资' : '常规工资及已核给待遇'}
+                          {data.eligibilityChoices.find((v) => v.id === (group.eligibility || 'REGULAR'))?.name || group.eligibility}
                         </ObjectDetailField>
                         <ObjectDetailField label="发薪安排">次月 {group.payDay} 日</ObjectDetailField>
                       </>
@@ -474,7 +477,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         />
                         {member.shares.map((s) => (
                           <ObjectDetailField key={s.groupId} label="工资组与分配">
-                            {data.groups.find((g) => g.revision === s.groupRevision)?.name} · {s.percent}%
+                            {data.groups.find((g) => g.revision === s.groupRevision)?.name} · {s.percent}% · {s.eligibility ? data.eligibilityChoices.find((v) => v.id === s.eligibility)?.name || s.eligibility : '沿用薪资组默认'}
                           </ObjectDetailField>
                         ))}
                         <ObjectDetailField label="归组依据">{member.basis}</ObjectDetailField>

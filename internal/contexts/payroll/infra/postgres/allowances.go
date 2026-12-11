@@ -42,14 +42,34 @@ func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) erro
 	if e != nil {
 		return e
 	}
-	windows := []f.Period{monthPeriod(v.Month)}
+	defaultWindows := []f.Period{monthPeriod(v.Month)}
 	if v.AllowanceWindows != nil {
-		windows = *v.AllowanceWindows
+		defaultWindows = *v.AllowanceWindows
 	}
 	for _, stream := range streams {
 		head, e := s.Feed.AllowanceHead(ctx, stream)
 		if e != nil {
 			return e
+		}
+		current, e := s.Feed.AllowanceEvent(ctx, stream, head)
+		if e != nil {
+			return e
+		}
+		windows := defaultWindows
+		var specific []f.Period
+		matched := false
+		for _, decision := range v.Eligibility {
+			if decision.Component != current.Original.Component {
+				continue
+			}
+			matched = true
+			selection := memberWindow{override: decision.Selection}
+			if selection.allows(decision.Component) {
+				specific = append(specific, decision.Period)
+			}
+		}
+		if matched {
+			windows = specific
 		}
 		used := v.AllowanceVersions[stream]
 		if used > 0 {
@@ -64,10 +84,6 @@ func (s *Store) allowanceStatus(ctx context.Context, id string, v *p.Trial) erro
 		}
 		if used == head {
 			continue
-		}
-		current, e := s.Feed.AllowanceEvent(ctx, stream, head)
-		if e != nil {
-			return e
 		}
 		var old c.Delivery
 		if used > 0 {

@@ -8110,16 +8110,18 @@ export interface components {
         PayrollShare: {
             groupId: string;
             percent: string;
+            eligibility?: string;
         };
         PayrollMembershipInput: {
             expectedVersion?: string;
             from: string;
-            basis: string;
+            basis?: string;
             shares: components["schemas"]["PayrollShare"][];
         };
         PayrollAssignedShare: {
             groupId: string;
             percent: string;
+            eligibility?: string;
             groupRevision: string;
             employerId: string;
             legal: components["schemas"]["LegalAdoption"][];
@@ -8142,10 +8144,17 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
         };
+        PayrollEligibilityChoice: {
+            id: string;
+            name: string;
+            /** Format: date */
+            from?: string;
+        };
         PayrollSetup: {
             definitions: components["schemas"]["PayrollDefinition"][];
             canCreateGroup: boolean;
             manageDefinitions: boolean;
+            eligibilityChoices: components["schemas"]["PayrollEligibilityChoice"][];
             editableGroups: string[];
             calendarGroups: string[];
             defaultEffectiveDate: string;
@@ -8201,6 +8210,7 @@ export interface components {
             month: string;
         };
         PayrollTerm: {
+            eligibility?: components["schemas"]["PayrollElementDecision"][];
             periodOnly?: boolean;
             canAssign: boolean;
             runAllowed: boolean;
@@ -8700,7 +8710,45 @@ export interface components {
             definitionRevision: string;
             percent: string;
         };
+        PayrollElementDecision: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            membershipRevision: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            groupRevision: string;
+            /** Format: uuid */
+            calendarRevision: string;
+            selection: string;
+            selectionName: string;
+            inherited: boolean;
+            /** Format: uuid */
+            componentId: string;
+            name: string;
+            /** Format: uuid */
+            mappingRevision?: string;
+            /** @enum {string} */
+            outcome: "INCLUDED" | "EXCLUDED" | "UNASSIGNED";
+            /** Format: uuid */
+            sourceId?: string;
+            /** Format: uuid */
+            awardId?: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            deliveryId?: string;
+            /** Format: int64 */
+            version?: number;
+            received?: boolean;
+            /** Format: uuid */
+            adoptionId?: string;
+        };
         PayrollTrial: {
+            eligibility?: components["schemas"]["PayrollElementDecision"][];
             /** @description Returned when cancellation of this original is currently allowed and actions were requested. */
             canCancel?: boolean;
             attributions?: components["schemas"]["PayrollAttributionSegment"][];

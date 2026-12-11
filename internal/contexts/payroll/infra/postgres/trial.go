@@ -74,7 +74,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if err := s.authorizeResult(ctx, rights.CanRead("history"), out); err != nil {
 				return err
 			}
-			return s.currentStatus(ctx, u, out.Assignment, &out)
+			e = s.currentStatus(ctx, u, out.Assignment, &out)
+			projectEligibility(&out, rights.CanRead("history"))
+			return e
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
@@ -191,7 +193,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		allowanceWindows := []f.Period{}
 		for _, member := range members {
-			if member.basis.Group.Eligibility != "BASE_ONLY" {
+			if member.selection() != baseEligibility {
 				allowanceWindows = append(allowanceWindows, member.span)
 			}
 		}
@@ -216,7 +218,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			eligible := func(snapshot c.Delivery) bool {
 				for _, part := range allowancePeriods(snapshot, id, period) {
 					if slices.ContainsFunc(members, func(m memberWindow) bool {
-						return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+						return m.span.Overlaps(part.Period) && m.allows(part.Quote.Component)
 					}) {
 						return true
 					}
@@ -224,7 +226,13 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				return false
 			}
 			if eligible(event) {
-				overlap, e := s.overlapDuring(ctx, stream, id, allowanceWindows)
+				var windows []f.Period
+				for _, m := range members {
+					if m.allows(event.Original.Component) {
+						windows = append(windows, m.span)
+					}
+				}
+				overlap, e := s.overlapDuring(ctx, stream, id, windows)
 				if e != nil {
 					return e
 				}
@@ -272,7 +280,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				part := v.event.Parts[v.index]
 				q = &part.Quote
 				if !slices.ContainsFunc(members, func(m memberWindow) bool {
-					return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+					return m.span.Overlaps(part.Period) && m.allows(part.Quote.Component)
 				}) {
 					continue
 				}
@@ -295,7 +303,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			for _, part := range (f.Period{From: v.from, Until: v.until}).Split(cuts) {
 				for _, member := range members {
-					if benefit != nil && member.basis.Group.Eligibility == "BASE_ONLY" {
+					if benefit != nil && !member.allows(q.Component) {
 						continue
 					}
 					window := member.span
@@ -381,10 +389,22 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if len(out.Lines) == 0 {
 			return invalid("工资期内没有有效工资输入")
 		}
+		originals, e := s.Feed.PeriodDeliveries(ctx, period, id)
+		if e != nil {
+			return e
+		}
+		out.Eligibility, e = s.elementDecisions(ctx, u, members, originals)
+		if e != nil {
+			return e
+		}
 		if e := s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
 			return e
 		}
-		return s.finishTrial(ctx, u, &out, persist)
+		if e = s.finishTrial(ctx, u, &out, persist); e != nil {
+			return e
+		}
+		projectEligibility(&out, rights.CanRead("history"))
+		return nil
 	}()
 	return
 }
@@ -747,7 +767,9 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, l
 			}
 			out.Status = "CANCELLED"
 		}
-		return s.currentStatus(ctx, u, id, &out)
+		e = s.currentStatus(ctx, u, id, &out)
+		projectEligibility(&out, r.CanRead("history"))
+		return e
 	})
 	return
 }
@@ -781,6 +803,7 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 		if e := s.currentStatus(ctx, u, v.Assignment, &v); e != nil {
 			return nil, e
 		}
+		projectEligibility(&v, rights[ids[i]])
 		out = append(out, v)
 	}
 	return out, nil

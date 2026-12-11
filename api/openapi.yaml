@@ -16526,10 +16526,11 @@ components:
       properties:
         groupId: {type: string}
         percent: {type: string}
+        eligibility: {type: string}
     PayrollMembershipInput:
       type: object
       additionalProperties: false
-      required: [from, basis, shares]
+      required: [from, shares]
       properties:
         expectedVersion: {type: string}
         from: {type: string}
@@ -16542,6 +16543,7 @@ components:
       properties:
         groupId: {type: string}
         percent: {type: string}
+        eligibility: {type: string}
         groupRevision: {type: string}
         employerId: {type: string}
         legal: {type: array, items: {$ref: '#/components/schemas/LegalAdoption'}}
@@ -16566,14 +16568,23 @@ components:
         revision: {type: string, format: uuid}
         operator: {type: string}
         recordedAt: {type: string, format: date-time}
+    PayrollEligibilityChoice:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        from: {type: string, format: date}
     PayrollSetup:
       type: object
       additionalProperties: false
-      required: [defaultEffectiveDate, groups, calendars, memberships, changes, definitions, canCreateGroup, manageDefinitions, editableGroups, calendarGroups]
+      required: [defaultEffectiveDate, groups, calendars, memberships, changes, definitions, canCreateGroup, manageDefinitions, editableGroups, calendarGroups, eligibilityChoices]
       properties:
         definitions: {type: array, items: {$ref: '#/components/schemas/PayrollDefinition'}}
         canCreateGroup: {type: boolean}
         manageDefinitions: {type: boolean}
+        eligibilityChoices: {type: array, items: {$ref: '#/components/schemas/PayrollEligibilityChoice'}}
         editableGroups: {type: array, items: {type: string}}
         calendarGroups: {type: array, items: {type: string}}
         defaultEffectiveDate: {type: string}
@@ -16641,6 +16652,7 @@ components:
       additionalProperties: false
       required: [assignmentId, personId, name, number, recordNumber, primary, runAllowed, canAssign, canRun, history]
       properties:
+        eligibility: {type: array, items: {$ref: '#/components/schemas/PayrollElementDecision'}}
         periodOnly: {type: boolean}
         canAssign: {type: boolean}
         runAllowed: {type: boolean}
@@ -17159,11 +17171,37 @@ components:
         groupRevision: {type: string, format: uuid}
         definitionRevision: {type: string, format: uuid}
         percent: {type: string}
+    PayrollElementDecision:
+      type: object
+      additionalProperties: false
+      required: [from, until, membershipRevision, groupId, groupRevision, calendarRevision, selection, selectionName, inherited, componentId, name, outcome]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        membershipRevision: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        groupRevision: {type: string, format: uuid}
+        calendarRevision: {type: string, format: uuid}
+        selection: {type: string}
+        selectionName: {type: string}
+        inherited: {type: boolean}
+        componentId: {type: string, format: uuid}
+        name: {type: string}
+        mappingRevision: {type: string, format: uuid}
+        outcome: {type: string, enum: [INCLUDED, EXCLUDED, UNASSIGNED]}
+        sourceId: {type: string, format: uuid}
+        awardId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        deliveryId: {type: string, format: uuid}
+        version: {type: integer, format: int64}
+        received: {type: boolean}
+        adoptionId: {type: string, format: uuid}
     PayrollTrial:
       type: object
       additionalProperties: false
       required: [periodId, calendarId, item, submissionId, id, month, status, assignmentId, personId, allocationId, assignmentSource, employerId, calendar, calendarName, rule, watermark, lines, gross]
       properties:
+        eligibility: {type: array, items: {$ref: '#/components/schemas/PayrollElementDecision'}}
         canCancel: {type: boolean, description: Returned when cancellation of this original is currently allowed and actions were requested.}
         attributions: {type: array, items: {$ref: '#/components/schemas/PayrollAttributionSegment'}}
         allowanceVersions: {type: object, additionalProperties: {type: integer}}

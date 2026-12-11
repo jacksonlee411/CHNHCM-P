@@ -179,9 +179,11 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 				break
 			}
 		}
-		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
+		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (EXISTS
  (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
-    AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, in.Component, in.From, until)
+    AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))
+ OR EXISTS (SELECT FROM payroll.trial_element_eligibility d WHERE (d.instance_id,d.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
+    AND d.component_id=$2::uuid AND d.period && daterange($3::date,nullif($4,'')::date,'[)')))`, s.Instance, in.Component, in.From, until)
 		return out, in.Component, e
 	})
 }

@@ -84,7 +84,7 @@ func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span 
 					return nil, conflict(from + " 起支付主体已变化，请复核计薪归属")
 				}
 				from = g.span.Until
-				out = append(out, memberWindow{g.span, p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
+				out = append(out, memberWindow{override: share.Eligibility, span: g.span, basis: p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
 			}
 			if from != m.span.Until {
 				return nil, conflict(from + " 起缺少有效工资组")

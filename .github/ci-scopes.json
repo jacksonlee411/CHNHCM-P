@@ -93,6 +93,7 @@
         "raise-cycle.spec.ts",
         "payroll-history.spec.ts",
         "payroll225.spec.ts",
+        "payroll228.spec.ts",
         "payroll226.spec.ts"
       ],
       "backend_prefixes": [
