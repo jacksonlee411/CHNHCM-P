@@ -8658,6 +8658,8 @@ export interface components {
             displayAmount?: string;
             time?: components["schemas"]["PayrollTimeBasis"];
             resultItem?: string;
+            resultItemName?: string;
+            originalLine?: number;
             allowance?: components["schemas"]["PayrollAllowanceBasis"];
             member?: components["schemas"]["PayrollMemberBasis"];
             /** Format: date */

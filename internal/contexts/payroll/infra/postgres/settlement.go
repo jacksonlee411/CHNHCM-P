@@ -452,6 +452,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		}
 		return s.statutoryTimes(ctx, &out)
 	})
+	if err == nil {
+		describeTrialResults(out.Trials)
+	}
 	return
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {

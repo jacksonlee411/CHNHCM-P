@@ -178,6 +178,8 @@ type Line struct {
 	DisplayAmount string          `json:"displayAmount,omitempty"`
 	Time          *TimeBasis      `json:"time,omitempty"`
 	ResultItem    string          `json:"resultItem,omitempty"`
+	ResultName    string          `json:"resultItemName,omitempty"`
+	OriginalLine  int             `json:"originalLine,omitempty"`
 	Allowance     *AllowanceBasis `json:"allowance,omitempty"`
 	Member        *MemberBasis    `json:"member,omitempty"`
 	foundation.Period

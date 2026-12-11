@@ -17131,6 +17131,8 @@ components:
         displayAmount: {type: string}
         time: {$ref: '#/components/schemas/PayrollTimeBasis'}
         resultItem: {type: string}
+        resultItemName: {type: string}
+        originalLine: {type: integer, minimum: 1}
         allowance: {$ref: '#/components/schemas/PayrollAllowanceBasis'}
         member: {$ref: '#/components/schemas/PayrollMemberBasis'}
         from: {type: string, format: date}

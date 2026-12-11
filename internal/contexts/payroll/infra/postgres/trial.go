@@ -41,6 +41,9 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 	if err == nil {
 		err = issue
 	}
+	if err == nil {
+		describeTrialLines(&out)
+	}
 	return
 }
 func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error {
@@ -542,6 +545,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	if err != nil {
 		return nil, err
 	}
+	describeTrialResults(out)
 	return
 }
 
@@ -759,6 +763,10 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 	return nil
 }
 func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, lookup p.TrialLookup) (out p.Trial, err error) {
+	return s.readTrial(ctx, cred, key, lookup, false)
+}
+
+func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, lookup p.TrialLookup, replay bool) (out p.Trial, err error) {
 	if !f.ValidID(key) {
 		return out, missing()
 	}
@@ -811,9 +819,18 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, l
 			}
 			out.Status = "CANCELLED"
 		}
-		e = s.currentStatus(ctx, u, id, &out)
+		if e = s.currentStatus(ctx, u, id, &out); e != nil {
+			return e
+		}
+		if replay {
+			out.Gross, out.Item, e = replayGross(out)
+			if e != nil {
+				return e
+			}
+		}
 		projectEligibility(&out, r.CanRead("history"))
-		return e
+		describeTrialLines(&out)
+		return nil
 	})
 	return
 }
@@ -876,5 +893,8 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e
 	})
+	if err == nil {
+		describeTrialResults(out)
+	}
 	return
 }

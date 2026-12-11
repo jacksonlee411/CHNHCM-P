@@ -189,6 +189,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					}
 				}
 			}
+			describeTrialResults(v.Trials)
 			out.Candidates = append(out.Candidates, v)
 		}
 		rows, e = u.tx.Query(ctx, `SELECT payroll.sealed_original_result(r.instance_id,r.id),payroll.slip_original_value(s.instance_id,s.id) FROM payroll.sealed_result r LEFT JOIN payroll.payslip s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
@@ -226,6 +227,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			if e = s.statutoryTimes(ctx, &row.result); e != nil {
 				return e
 			}
+			describeTrialResults(row.result.Trials)
 			out.Results = append(out.Results, row.result)
 			if row.slip != nil {
 				out.Slips = append(out.Slips, *row.slip)
