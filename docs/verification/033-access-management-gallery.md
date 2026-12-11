@@ -16,7 +16,7 @@
 
 ## 2 浏览器与证据
 
-Chromium 140.0.7339.186 在断网浏览器上下文通过本地文件打开 224 和 033。224 对照了从路径进入、翻至下一图、退出后焦点回到原入口。033 从目录检索、双图对照、原尺寸阅读和目录返回分别验证。下表记录图册浏览结果。[同构建的 224 图册](../assets/experience/224-payroll/index.html) · [033 浏览器复验程序](../specs/x03/prototype/033-access-management/design/verify.mjs) · [浏览器结果与实测尺寸](data/033-access-management-gallery/browser.json)
+Chromium 140.0.7339.186 在断网浏览器上下文通过本地文件打开 224 和 033。224 对照了从路径进入、翻至下一图、退出后焦点回到原入口。033 从目录检索、双图对照、原尺寸阅读和目录返回分别验证。下表记录图册浏览结果。[同构建的 224 图册](../archive/assets/experience/224-payroll/index.html) · [033 浏览器复验程序](../specs/x03/prototype/033-access-management/design/verify.mjs) · [浏览器结果与实测尺寸](data/033-access-management-gallery/browser.json)
 
 | 检查 | 已核对的结果 |
 | --- | --- |

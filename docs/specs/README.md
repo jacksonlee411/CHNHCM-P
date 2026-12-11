@@ -52,7 +52,7 @@
 
 中国大陆薪酬以 PeopleSoft 为功能基准，每批各分支建立业务规则与实施技术规格，两份的编写、最新版本核对及评审要求见[分支规格交付](../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs)。薪资组的首选名、其余建议用语及覆盖批次见[命名对照](../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)。十批的接入条件及六分支分工见[实施路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches)。查[对标决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md)、[分项缺口与核算样例](../verification/320-mainland-payroll-gap-assessment.md)和[缺口场景交互原型](m09/prototype/320-mainland-payroll.html)。
 
-[薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [设计及实施路线图](../archive/plans/210-compensation-configuration-roadmap.md)
+[薪酬体系配置业务方案与制度样例](m09/211-compensation-configuration.md) · [后台页面与交互设计](m09/212-compensation-configuration-pages.md) · [可点击桌面原型](m09/prototype/compensation-configuration.html) · [已归档的配置计划](../archive/plans/210-compensation-configuration-roadmap.md)
 
 ## M09 员工首次定薪与按日调薪
 
@@ -60,7 +60,7 @@
 
 ## 实施与验证去向
 
-薪酬与工资核算的后续设计按经办任务查阅。[薪酬与工资逐页原型及 PeopleSoft 对照](m09/224-compensation-payroll-prototypes.md) · [七阶段原型复审证据](../verification/224-payroll-prototype-rounds.md) · [M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [薪资组与逐人资格](m10/228-payroll-element-eligibility.md) · [三阶段实施路线图](../plans/223-compensation-payroll-roadmap.md)
+各批按 [321](../plans/321-mainland-payroll-peoplesoft-roadmap.md) 选用对象合同。[M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [薪资组与逐人资格](m10/228-payroll-element-eligibility.md)
 
 从目录或任职定位薪资组及工资原件，按 [040 业务规则](m10/040-pay-group-entry-rules.md) 和 [041 实施技术规格](m10/041-pay-group-entry-contract.md) 核对首选用语、检索别名、原岗及原期返回、工资原行和当前读权。[评审与验证](../verification/040-041-pay-group-entry-batch1.md)
 

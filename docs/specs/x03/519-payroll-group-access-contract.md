@@ -1,6 +1,6 @@
 # CHNHCM-519 薪资组读取、试算与撤权技术合同
 
-登记信息见[文档登记表](../../governance/registry.json)。适用范围是 321 第 1 批 F。业务规则、原厂证据层级及独立期望以 [032 第 6 节](032-cross-module-responsibility-scope-matrix.md#x03-payroll-group-batch1)为准。既有授权发放及存储仍按 028、035、037，计薪准备、正式封存和发单仍按 221、223。本批复用现有 Go 授权，不引入接口、动作码、策略类别、存储列、迁移或历史授权快照。在基线中找到行为偏差，才由事实及入口的所有域按本规格整改。候选尚未采纳前只用于方案评审。[321](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs) · [#147](https://github.com/jacksonlee411/CHNHCM-P/issues/147)
+登记信息见[文档登记表](../../governance/registry.json)。适用范围是 321 第 1 批 F。业务规则、原厂证据层级及独立期望以 [032 第 6 节](032-cross-module-responsibility-scope-matrix.md#x03-payroll-group-batch1)为准。既有授权发放及存储仍按 028、035、037，计薪准备、正式封存和发单按 221 工资采用合同办理。本批复用现有 Go 授权，不引入接口、动作码、策略类别、存储列、迁移或历史授权快照。在基线中找到行为偏差，才由事实及入口的所有域按本规格整改。候选尚未采纳前只用于方案评审。[321](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#branch-specs) · [#147](https://github.com/jacksonlee411/CHNHCM-P/issues/147)
 
 <a id="x03-payroll-group-intents"></a>
 
@@ -30,7 +30,7 @@
 - 单岗是 `POST /api/v1/payroll/assignments/{assignmentId}/trials`，多岗是 `POST /api/v1/payroll/trial-batches`。同一写事务绑定 X03 守卫及业务原件。授权先于采用及试算写入，按业务需要持锁，提交前复核守卫的权限有效期。授撤、角色发布与业务请求沿当前角色日程／主体共享守卫及授权策略锁序，不更换锁或计时。撤试算成功再送合法请求（有读权、有效会话及 CSRF、正确期间和新幂等号）应为 403 `M10_FORBIDDEN`，不是 CSRF 的 `AUTH_REQUEST_VALIDATION_FAILED`。即使旧页按钮仍可点也不落库。本人的被拒请求号无成功回执。撤读后的请求不给出相关原件，同号命中也不能复活旧的读或办理权。
 - 检查授权拒绝前后不变的不是页面提示，而是业务持久事实。比较该任职和该请求的试算头、原件/工资行、批回执及输入收取/采用账本，并复查 B 和无关可读 A 原件。另计封存、工资单及财务或支付命令的存量。正常获权试算只允许试算事实和必要业务采用增量，不能形成正式应付。授权修改自己的原授予修订、命令回执和安全事件按 028 保存，不等同于一次试算。
 
-原接口及响应参照 [OpenAPI](../../../api/openapi.yaml) 和 [业务路由](../../../internal/bootstrap/payroll.go)。浏览器沿原工作台、原查询和动作。按 [012 视口和键盘](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)、[历史与撤权](../m02/012-m02-functional-and-interaction-design.md#m02-ui-history)及 [121](../m02/121-dated-object-admission-matrix.md)核查，F 不重画对象页，专业术语和跨页返回由 A 按 #149 核。既有[工作台原型](../m09/224-compensation-payroll-prototypes.md)继续用作流程参考，原型不能验服务端撤权。
+原接口及响应参照 [OpenAPI](../../../api/openapi.yaml) 和 [业务路由](../../../internal/bootstrap/payroll.go)。浏览器沿原工作台、原查询和动作。按 [012 视口和键盘](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)、[历史与撤权](../m02/012-m02-functional-and-interaction-design.md#m02-ui-history)及 [121](../m02/121-dated-object-admission-matrix.md)核查，F 不重画对象页，专业术语和跨页返回由 A 按 #149 核。从[薪资组入口与原件返回](../m10/041-pay-group-entry-contract.md)进入，撤权结果见[实测](../../verification/519-payroll-group-access.md)。
 
 <a id="x03-payroll-group-checks"></a>
 

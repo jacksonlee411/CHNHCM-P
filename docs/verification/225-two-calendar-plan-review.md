@@ -10,7 +10,7 @@
 
 初稿并列了待遇、餐补和受限主岗查询，尚未写清哪些上游会影响签收。逐项对照 223 二期里程碑、221 首验及上下文登记，把 C25 至 C27 双岗基本工资列为 M10 首验，预置有效映射即可开始。C28 由 M10 与 X03 另交专业范围，林禾历史映射缺口独立办理。M09、X02 可先做制度和核给，出勤餐补取数等 M07 确认数量。两付款主体的净薪、税费、封存和资金回执留在二期后段，年度预算与一次性奖金沿 222 进入三期。[223 路线图](../plans/223-compensation-payroll-roadmap.md#stage-two) · [上下文登记](../architecture/contexts.json)
 
-按“只有一期授权和两份基本工资”“已确定单价、尚缺天数”“仅原型能展示主岗专业范围”三个前提复评，均能在方案第 1、5 节找到可交的结果、等待的来源和接收责任人。以 M02 原端口核对另一反例，甲公司只有用人用途时，M10 仍须取得 `payroll` 的有效声明及必要绑定才能办理归组。通过。[用途端口](../../internal/contexts/organization/public/legal_purpose.go) · [224 归组路径](../specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups)
+按“只有一期授权和两份基本工资”“已确定单价、尚缺天数”“仅原型能展示主岗专业范围”三个前提复评，均能在方案第 1、5 节找到可交的结果、等待的来源和接收责任人。以 M02 原端口核对另一反例，甲公司只有用人用途时，M10 仍须取得 `payroll` 的有效声明及必要绑定才能办理归组。通过。[用途端口](../../internal/contexts/organization/public/legal_purpose.go) · [224 归组路径](../archive/specs/m09/224-compensation-payroll-prototypes.md#hr-pay-groups)
 
 ## 3 第二轮 · 对象、存储与原件
 
@@ -20,13 +20,13 @@
 
 ## 4 第三轮 · 页面、交互、角色与权限
 
-初稿的 C28 行将“只可读主岗”和“主岗单笔可办”写在同一角色下。逐项读取原型的路由、动作和明细，C28 只有主岗 8,000.00 元、2027-05-10 及归组原件，动作只有查看原件、返回任职。正文已拆成纯查询者、具有主岗办理权的核算员、提交前失权三个用例。现行 `within` 会统一检查工资金额读权，`Map` 还会先取具体任职。新增共享配置入口须按配置权限独立办理，兼具权限者才从个人缺口返回原岗。[C28 原图](../assets/experience/224-payroll/screens/C28.png) · [当前守卫](../../internal/contexts/payroll/infra/postgres/store.go) · [映射入口](../../internal/contexts/payroll/infra/postgres/configuration.go)
+初稿的 C28 行将“只可读主岗”和“主岗单笔可办”写在同一角色下。逐项读取原型的路由、动作和明细，C28 只有主岗 8,000.00 元、2027-05-10 及归组原件，动作只有查看原件、返回任职。正文已拆成纯查询者、具有主岗办理权的核算员、提交前失权三个用例。现行 `within` 会统一检查工资金额读权，`Map` 还会先取具体任职。新增共享配置入口须按配置权限独立办理，兼具权限者才从个人缺口返回原岗。[C28 原图](../archive/assets/experience/224-payroll/screens/C28.png) · [当前守卫](../../internal/contexts/payroll/infra/postgres/store.go) · [映射入口](../../internal/contexts/payroll/infra/postgres/configuration.go)
 
-复评核对 19 张页面的正常菜单，并从源数据复核 C14 一次保存、C28 唯一获权行、D02 与 D25 的配置动作差异。A23 的推荐顺序回到自己的菜单，A08、A26 随计划整版提交。与一期共享组件对照后，正文补入日期轴、删除记录及日志、字段错误定位、关闭草稿和返回焦点，并列出 100% 与原生 200% 的产品复测路径。通过。[224 菜单](../assets/experience/224-payroll/design/catalog.json) · [C 组原型数据](../assets/experience/224-payroll/design/c-payroll-setup.json) · [012 模板](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates) · [212 组件与差异](../specs/m09/212-compensation-configuration-pages.md#reference-pages)
+复评核对 19 张页面的正常菜单，并从源数据复核 C14 一次保存、C28 唯一获权行、D02 与 D25 的配置动作差异。A23 的推荐顺序回到自己的菜单，A08、A26 随计划整版提交。与一期共享组件对照后，正文补入日期轴、删除记录及日志、字段错误定位、关闭草稿和返回焦点，并列出 100% 与原生 200% 的产品复测路径。通过。[224 菜单](../archive/assets/experience/224-payroll/design/catalog.json) · [C 组原型数据](../archive/assets/experience/224-payroll/design/c-payroll-setup.json) · [012 模板](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-maintenance-templates) · [212 组件与差异](../specs/m09/212-compensation-configuration-pages.md#reference-pages)
 
 ## 5 第四轮 · 独立预期、存量升级与交付
 
-初稿只有金额和日期，未写清第二行另有自然日制度，也没有说明第三行只改变哪项安排。现已补足工作日假设、兼岗归组依据及支付日修订。直接用 224 的任职起日和月额重算 **225 正文** 的三行，各岗覆盖量、分母、应计、合计及两列日期全部一致。在内存分别替换兼岗分母、同折算合计、第二组支付日、修订支付日，四个错误样本均被检出。原表保留。另跑 223 的 13 项算例和 224 的 141 组跨图复核，均通过。[223 判定器](data/223-payroll-milestone-review/check_calendars.py) · [13 项算例](data/223-compensation-design/check_examples.py) · [跨图复核](../assets/experience/224-payroll/design/reconcile-samples.py)
+初稿只有金额和日期，未写清第二行另有自然日制度，也没有说明第三行只改变哪项安排。现已补足工作日假设、兼岗归组依据及支付日修订。直接用 224 的任职起日和月额重算 **225 正文** 的三行，各岗覆盖量、分母、应计、合计及两列日期全部一致。在内存分别替换兼岗分母、同折算合计、第二组支付日、修订支付日，四个错误样本均被检出。原表保留。另跑 223 的 13 项算例和 224 的 141 组跨图复核，均通过。[223 判定器](data/223-payroll-milestone-review/check_calendars.py) · [13 项算例](data/223-compensation-design/check_examples.py) · [跨图复核](../archive/assets/experience/224-payroll/design/reconcile-samples.py)
 
 可在仓根用 Python 标准库复跑下列核对。取表自 225，独立期望由既有判定器从 C25、C26 的原始资料计算。
 

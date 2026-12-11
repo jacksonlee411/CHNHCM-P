@@ -7,7 +7,7 @@
 | 规则 | 实现位置与字段 | 明确不变的权威事实 |
 | --- | --- | --- |
 | [M10-BR-040](040-pay-group-entry-rules.md#m10-br-040) | Go 目录 `objectcatalog/register.json` 的 `payGroup.name/aliases`、`payCalendar.name/aliases` 及各对象的现行表述。目录页使用既有受权列表，精确识别这一个稳定类型或其别名，保留模块和类别过滤。其他类型的部分匹配及视图分页语义不变。配置、历史、试算、X03 授予及相关错误文字同步；旧名仅作为查询词或历史原值。 | 目录接口、可见项目权、`payGroup`、`payCalendar`、`payroll.group` 及 `payroll_group` 等标识不改。M10 配置持久值、数据、能力、路由不改。 |
-| [M10-BR-041](040-pay-group-entry-rules.md#m10-br-041) | M04 可读当前任期的浏览态复用不带任职的 `GET /api/v1/payroll/access` 菜单权合同，打开和返回职务信息时均取得新结果再显示入口，不复用应用壳旧值。禁止用不带组或期的定向 `access?assignmentId=` 筛掉 C28 等按计薪归属获权者。链接只带实际任职 ID；打开时 `GET /api/v1/payroll/workbench` 负责逐期、逐段和实际任职的结果与动作授权，成功后把实际 `period` 固定在 URL。 | 任职身份、日期由 M04 供给；本期、可用来源、试算权和金额由 M10/X03 给出；页面不推算日历、规则、归组或读取范围，不根据链接可见性或 URL 倒推权限。 |
+| [M10-BR-041](040-pay-group-entry-rules.md#m10-br-041) | M04 可读当前任期的浏览态复用不带任职的 `GET /api/v1/payroll/access` 菜单权合同，打开和返回职务信息时均取得新结果再显示入口，不复用应用壳旧值。禁止用不带组或期的定向 `access?assignmentId=` 筛掉仅按计薪归属获权的查询者。链接只带实际任职 ID；打开时 `GET /api/v1/payroll/workbench` 负责逐期、逐段和实际任职的结果与动作授权，成功后把实际 `period` 固定在 URL。 | 任职身份、日期由 M04 供给；本期、可用来源、试算权和金额由 M10/X03 给出；页面不推算日历、规则、归组或读取范围，不根据链接可见性或 URL 倒推权限。 |
 | [M10-BR-042](040-pay-group-entry-rules.md#m10-br-042) | `Workbench`、`TrialFacts` 和工作台列表。结果以 `assignment + period + trial` 验明身份，明细链接按试算号、原序号和来源种类标识。归组沿 `membershipRevision/memberLine` 旧书签，核定沿 M09 准确的 `award/awardRevision`。返回使用同标签历史条目、允许的查询参数和共用焦点恢复。 | M10 使用当前动作权、历史权及原采用校验，M09 核来源的当前读权。仅在各域确认后展示其获权结果；路由、快照、缓存、显示权限与返回状态均不能代替 Go。 |
 
 ## 2 页面、定位与权限
