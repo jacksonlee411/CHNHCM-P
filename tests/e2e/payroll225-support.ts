@@ -161,6 +161,47 @@ export async function payrollMenu(page: Page, label: string) {
   }
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
 }
+type PeriodWrite = Window & { payrollPeriodWrite?: { links: string[]; wentBack: boolean } };
+export async function watchPayrollPeriodWrite(page: Page, period: string, goBack = false) {
+  // Observe the native URL write before any later React commit. For the
+  // interrupted variant, use actual browser history to cancel that visit.
+  await page.evaluate(({ period, goBack }) => {
+    const push = history.pushState, browser = window as PeriodWrite;
+    delete browser.payrollPeriodWrite;
+    history.pushState = function (...args) {
+      push.apply(this, args);
+      if (new URLSearchParams(location.search).get('period') !== period) return;
+      history.pushState = push;
+      const observation = {
+        links: Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-object-link]'), link => link.href),
+        wentBack: false,
+      };
+      browser.payrollPeriodWrite = observation;
+      if (goBack) {
+        window.addEventListener('popstate', () => { observation.wentBack = true; }, { once: true });
+        history.back();
+      }
+    };
+  }, { period, goBack });
+  return () => page.evaluate(() => (window as PeriodWrite).payrollPeriodWrite);
+}
+
+export async function returnDuringPayrollPeriodChange(page: Page, period: string, choose: () => Promise<void>) {
+  const previous = page.url();
+  const slowdown = await page.context().newCDPSession(page);
+  try {
+    await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    const observe = await watchPayrollPeriodWrite(page, period, true);
+    await choose();
+    await expect.poll(async () => (await observe())?.wentBack).toBe(true);
+    expect((await observe())?.links).toEqual([]);
+    await expect(page).toHaveURL(previous);
+  } finally {
+    await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await slowdown.detach();
+  }
+}
+
 export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });

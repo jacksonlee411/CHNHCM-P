@@ -199,6 +199,14 @@ export function Workbench({ session }: { session: Session }) {
       else next.delete(key);
     }
     if (next.toString() === appliedParams.current.toString()) return false;
+    // A new selection supersedes an outstanding explicit receipt read,
+    // even if a following Back restores the same URL before React commits.
+    const previousReceiptRead = receiptRequest.current;
+    if (previousReceiptRead) {
+      receiptRequest.current = undefined;
+      previousReceiptRead.abort();
+      setOpeningReceipt(false);
+    }
     appliedParams.current = next;
     const keepAssignment = fromAssignment && next.get('assignment') === term;
     setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });

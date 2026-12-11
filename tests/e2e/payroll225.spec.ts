@@ -6,7 +6,10 @@ import { signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { namedMenu308 } from './staffing308-support';
 import { create as createLegalEntity } from './legal-entity206-support';
-import { payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward } from './payroll225-support';
+import {
+  payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward,
+  returnDuringPayrollPeriodChange, watchPayrollPeriodWrite,
+} from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
 import { withPolicy } from './grants';
@@ -94,11 +97,9 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   await expect(exact).not.toHaveAttribute('href', /./);
   await expect(exact).not.toHaveAttribute('id', new RegExp(saved!.id));
   await expect(page.getByText('800.00 元', { exact: true })).toHaveCount(0);
+  const exactRead = (url: URL) => url.pathname === '/api/v1/payroll/trials/' + saved!.id && !url.searchParams.has('actions');
   const [trial] = await Promise.all([
-    page.waitForResponse(response => {
-      const url = new URL(response.url());
-      return url.pathname === '/api/v1/payroll/trials/' + saved!.id && !url.searchParams.has('actions');
-    }),
+    page.waitForResponse(response => exactRead(new URL(response.url()))),
     exact.press('Enter'),
   ]);
   expect(trial.status()).toBe(200);
@@ -118,6 +119,54 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
   await expect(page).toHaveURL(origin);
   await expect(originLink).toBeFocused();
+
+  const later = await postAwardFixture(page, 'payroll/periods', { month: '2027-05' });
+  await menu(page, '工资工作台');
+  await choose(page, '工资期', month);
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId);
+  const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+  await search.fill(name);
+  await search.press('Enter');
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId && !!url.searchParams.get('ref'));
+  const list = page.url();
+
+  // Keep the valid original read in flight while a real period change is
+  // canceled by browser Back. It must not navigate later without a new click.
+  let allowReply!: () => void, reportFetched!: (status: number) => void, reportDelivered!: () => void;
+  const hold = new Promise<void>(resolve => { allowReply = resolve; });
+  const fetched = new Promise<number>(resolve => { reportFetched = resolve; });
+  const delivered = new Promise<void>(resolve => { reportDelivered = resolve; });
+  await page.route(exactRead, async route => {
+    try {
+      const response = await route.fetch();
+      reportFetched(response.status());
+      await hold;
+      await route.fulfill({ response }).catch(() => { /* The client can cancel before delivery. */ });
+    } finally {
+      reportDelivered();
+    }
+  }, { times: 1 });
+  try {
+    await exact.press('Enter');
+    expect(await fetched).toBe(200);
+    await returnDuringPayrollPeriodChange(page, later.id, () => choose(page, '工资期', '2027-05'));
+    await search.focus();
+    await expect(search).toBeFocused();
+  } finally {
+    allowReply();
+  }
+  await delivered;
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(page).toHaveURL(list);
+  await expect(search).toBeFocused();
+  const [openedAgain] = await Promise.all([
+    page.waitForResponse(response => exactRead(new URL(response.url()))),
+    exact.press('Enter'),
+  ]);
+  expect(openedAgain.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side &&
+    url.searchParams.get('period') === member.periodId && url.searchParams.get('trial') === saved!.id);
+  await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
   expect(submissions).toBe(1);
 });
 
@@ -977,42 +1026,10 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
       await expect(option).toHaveAttribute('data-value', cal.periodId);
       await option.click();
     };
-    type NavigationProbe = Window & { c28PeriodNavigation?: { links: string[]; wentBack: boolean } };
-    const readTransition = () => reader.evaluate(() => (window as NavigationProbe).c28PeriodNavigation);
-    // Observe the real URL write before React can catch up. For the first
-    // selection only, exercise browser Back immediately after that write.
-    const observeApril = (goBack: boolean) => reader.evaluate(({ april, goBack }) => {
-      const push = history.pushState;
-      history.pushState = function (...args) {
-        push.apply(this, args);
-        if (new URLSearchParams(window.location.search).get('period') !== april) return;
-        history.pushState = push;
-        const observation = {
-          links: Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-object-link]'), link => link.href),
-          wentBack: false,
-        };
-        (window as NavigationProbe).c28PeriodNavigation = observation;
-        if (goBack) {
-          window.addEventListener('popstate', () => { observation.wentBack = true; }, { once: true });
-          history.back();
-        }
-      };
-    }, { april: cal.periodId, goBack });
-    const slowdown = await other.newCDPSession(reader);
-    try {
-      await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-      await observeApril(true);
-      await chooseApril();
-      await expect.poll(async () => (await readTransition())?.wentBack).toBe(true);
-      expect((await readTransition())?.links).toEqual([]);
-      await expect(reader).toHaveURL(previousUrl);
-      await expect(periodControl).toHaveText(previousMonth);
-      await expect(mainLink).toHaveAttribute('href', new RegExp('period=' + previousPeriod));
-      await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
-    } finally {
-      await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      await slowdown.detach();
-    }
+    await returnDuringPayrollPeriodChange(reader, cal.periodId, chooseApril);
+    await expect(periodControl).toHaveText(previousMonth);
+    await expect(mainLink).toHaveAttribute('href', new RegExp('period=' + previousPeriod));
+    await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
     const aprilRead = (url: URL, assignment: string | null) => url.pathname === '/api/v1/payroll/workbench'
       && url.searchParams.get('period') === cal.periodId && url.searchParams.get('assignment') === assignment;
     const deskRead = (assignment: string | null) => reader.waitForResponse(response =>
@@ -1026,7 +1043,7 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
       await pendingList;
       await route.continue();
     });
-    await observeApril(false);
+    const readTransition = await watchPayrollPeriodWrite(reader, cal.periodId);
     let loadingApril: ReturnType<typeof deskRead>;
     try {
       await chooseApril();

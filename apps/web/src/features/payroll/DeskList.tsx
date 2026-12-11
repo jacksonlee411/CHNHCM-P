@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Alert,
@@ -85,6 +85,7 @@ export function DeskList({
     [failure, setFailure] = useState<{ keyword: string; text: string }>();
   const [searching, setSearching] = useState(false),
     request = useRef<{ key: string; href: string } | undefined>(undefined),
+    waitingFor = useRef<string | undefined>(undefined),
     edited = useRef(false);
   const ref = params.get('ref') || '',
     sort = params.get('sort') || 'number',
@@ -92,18 +93,26 @@ export function DeskList({
     size = [20, 50, 100].includes(requestedSize) ? requestedSize : 20;
   const appliedPeriod = params.get('period');
   const [switchingPeriod, setSwitchingPeriod] = useState(false);
+  const cancelLookup = useCallback(() => {
+    request.current = undefined;
+    waitingFor.current = undefined;
+    setSearching(false);
+    setFailure(undefined);
+  }, []);
   useLayoutEffect(() => setSwitchingPeriod(false), [appliedPeriod, location.key]);
   useLayoutEffect(() => {
     if (!switchingPeriod) return;
     // A quick Back can cancel the route before React sees the other period.
     // Recheck the returned list before leaving the empty switching state.
     const back = () => {
+      cancelLookup();
+      edited.current = false;
       recheck();
       setSwitchingPeriod(false);
     };
     window.addEventListener('popstate', back, true);
     return () => window.removeEventListener('popstate', back, true);
-  }, [recheck, switchingPeriod]);
+  }, [cancelLookup, recheck, switchingPeriod]);
   const countKey = JSON.stringify([appliedPeriod, ref, primary]);
   const lastPage = useRef<{ key: string; total: number; searchable: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
@@ -151,7 +160,7 @@ export function DeskList({
   const editVersion = useRef(0),
     ownRef = useRef<string | undefined>(undefined),
     lastRef = useRef(ref),
-    waitingFor = useRef<string | undefined>(undefined);
+    lastLocationKey = useRef(location.key);
   useLayoutEffect(() => {
     if (lastRef.current !== ref) {
       lastRef.current = ref;
@@ -168,6 +177,8 @@ export function DeskList({
     } else if (desk && !edited.current) setDraft(desk.keyword);
   }, [desk, ref, denied]);
   useLayoutEffect(() => {
+    const newEntry = lastLocationKey.current !== location.key;
+    lastLocationKey.current = location.key;
     if (request.current?.key === location.key) return;
     request.current = undefined;
     if (waitingFor.current !== ref || nav === 'POP') {
@@ -175,7 +186,9 @@ export function DeskList({
       setSearching(false);
     }
     setFailure(undefined);
-    if (nav === 'POP') edited.current = false;
+    // A same-entry Back during a pending period selection was handled in
+    // the native event. Do not erase draft edits made after that event.
+    if (nav === 'POP' && newEntry) edited.current = false;
   }, [location.key, nav, ref]);
   useLayoutEffect(() => () => { request.current = undefined; }, []);
   useLayoutEffect(() => {
@@ -191,7 +204,12 @@ export function DeskList({
   const changePeriod = (next: string) => {
     // Invalidate the old row window before changing the browser URL. The
     // router and the virtual grid need not commit during the select event.
-    if (next !== appliedPeriod) flushSync(() => setSwitchingPeriod(true));
+    if (next !== appliedPeriod) {
+      flushSync(() => {
+        cancelLookup();
+        setSwitchingPeriod(true);
+      });
+    }
     change({ period: next, page: '1' });
   };
   async function search(keyword: string) {
