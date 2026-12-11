@@ -173,7 +173,11 @@ E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日�
 
 [OpenAPI](../../../api/openapi.yaml) · [M04 职务读实现](../../../internal/contexts/staffing/infra/postgres/job_information.go) · [工资公开口](../../../internal/contexts/staffing/public/pay_assignment.go) · [公开口实装](../../../internal/contexts/staffing/infra/postgres/pay_assignment.go) · [319 服务来源](../../../internal/contexts/staffing/public/hr_service.go) · [M10 工资采用](../m10/221-award-delivery-adoption.md#two-calendar-trial)
 
-按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。从正常菜单取得两任期和原业务单。顺序记录地点原修订 R0 首次发布 S0、结束办理发布 S1、只更正地点产生的修订 R1 及发布 S2。原地点办理以原号和 R0 读回并标明其首次发布 S0，不能把 S0 当作更正前已有结束单的 S1。S1 来自原结束单／回执或当次任期详情，其所含地点修订仍为 R0。以同一兼岗在 05-01 复读三版，S0 有当日段且无止期，S1 和 S2 无当日段且止期为 05-01。再核 04-22 的 S1 地点乙、S2 地点丙和 R0/R1 正确对应。另一任期的发布或另一笔办理的修订不能串读。
+按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。从正常菜单取得两任期和原业务单。顺序记录地点原修订 R0 首次发布 S0、结束办理发布 S1、只更正地点产生的修订 R1 及发布 S2。原地点办理以原号和 R0 读回并标明其首次发布 S0，不能把 S0 当作更正前已有结束单的 S1。结束回执只定位 `action`／`revision`，再用该动作 `GET /api/v1/employment-actions/{id}?adoptedRef={revision}` 的 `action.sourceVersion` 取 S1，也可在更正前从任期详情取 S1。S1 仍含地点修订 R0。以同一兼岗在 05-01 复读三版，S0 有当日段且无止期，S1 和 S2 无当日段且止期为 05-01。再核 04-22 的 S1 地点乙、S2 地点丙和 R0/R1 正确对应。另一任期的发布或另一笔办理的修订不能串读。
+
+正常菜单「结束任职」使用 `POST /api/v1/assignments/{id}/end`，带兼岗、`date=2027-05-01`、`meaning=first-inactive`、原通知和 `expectedSourceVersion=S0`。同一兼岗的地点更正使用 `POST /api/v1/assignments/{id}/location-changes/{action}/correct`，带原办理、`businessDate=2027-04-22`、新地点、`expectedSourceVersion=S1`、`expectedRevision=R0`。保存后保持原办理号，新增 R1/S2。另用其余前置相同的过期版本请求，核返回冲突且无新增修订及发布。
+
+用同一对任期在绑定事务核跨止期窗 `[2027-04-20, 2027-05-02)`。主岗的 `ActivePayPeriods` 覆盖全窗，兼岗仅 `[2027-04-21, 2027-05-01)`。`OriginalPayPeriods` 读取 S0 在 05-01 仍有段，S1 和 S2 均无。比较覆盖时，`PayCoverageChanged` 以 S0 比现行 S2 为真，以 S1 比现行 S2 为假。单验整个四月不足以分辨停在 05-01 的版本差异。
 
 主岗先由现行 M10 工作台做四月真实试算，保存当次 `assignmentSource`、原试算及行号、核定采用、归组和日历修订。兼岗更正后从原查询及原试算号重读，核来源、明细、金额均不变，另按 M04 主岗原号读回首聘时采用。C 的 #148 对同一套日期和来源跑目标候选下的兼岗及差额，E 的实测仅核对既有工资消费者如何固定、查回主岗，不建立工资规则。
 
