@@ -247,7 +247,7 @@ func matchesIntent(grant access.Grant, in access.Intent) bool {
 // The same scope validation is used by commands and batched reads. A batch may
 // reuse the formatted day and validation of an identical adjacent scope fact.
 func validIntentScope(in access.Intent, day string) bool {
-	if in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
+	if access.PayrollAccessIntent(in) || in.PaySource != nil || in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
 		return false
 	}
 	if in.HRServiceObject != nil || strings.HasPrefix(in.Action, "hrserviceobject.") {
@@ -399,6 +399,9 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if access.PayrollAccessIntent(in) {
+		return app.DecidePayrollAccess(g.grants, g.p.InstanceID, g.sourceEnterprise, in)
+	}
 	if s := in.ReportScope; s != nil || in.Kind == "hr-service-report-scope" {
 		if s == nil || in.Kind != "hr-service-report-scope" || s.EnterpriseID != in.EnterpriseID || in.PaySource != nil ||
 			in.HRService != nil || in.HRServiceObject != nil || in.UnregisteredService != nil ||
@@ -501,7 +504,8 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		return access.Decision{}, err
 	}
 	g.refresh()
-	if in.ReportScope != nil || in.UnregisteredService != nil {
+	payrollAccess := access.PayrollAccessIntent(in)
+	if payrollAccess || in.ReportScope != nil || in.UnregisteredService != nil {
 		if g.sourceEnterprise == "" {
 			if g.store.EnterpriseID == nil {
 				return access.Decision{}, nil
@@ -515,6 +519,9 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		if g.sourceEnterprise != in.EnterpriseID {
 			return access.Decision{}, nil
 		}
+	}
+	if payrollAccess {
+		in = access.SnapshotPayrollIntent(in)
 	}
 	if in.ReportScope != nil {
 		scope := *in.ReportScope

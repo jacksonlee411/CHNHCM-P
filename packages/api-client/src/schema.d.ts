@@ -12577,10 +12577,11 @@ export interface components {
             failureDetails?: components["schemas"]["FailureDetails"];
             readFields?: string[];
         };
+        /** @description 指定来源任职的候选仅返回任职号、姓名、人员编号与主兼岗标识。其他定向查询保持其人员与当前原修订字段。 */
         AccessQueryCandidate: {
             id: string;
-            person: string;
-            version: string;
+            person?: string;
+            version?: string;
             record: number;
             from?: string;
             last?: string;
@@ -17755,7 +17756,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 当前委派范围内的人员或实际任期，每页二十项。 */
+            /** @description 当前委派范围内的人员或实际任职，每页二十项。指定来源任职可用完整任职标识精确查找，只披露识别字段。 */
             200: {
                 headers: {
                     [name: string]: unknown;

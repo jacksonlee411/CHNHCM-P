@@ -5684,6 +5684,38 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-520",
+      "title": "计薪输入、来源与工资结果授权技术合同",
+      "path": "docs/specs/x03/520-payroll-input-access-contract.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "X03 授权公共合同维护者",
+      "owner": null,
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "X03",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13"
+      ],
+      "scope": "321 第 2 批 F：计薪规则和一次输入的动作、字段及归属，来源读与工资金额读分别判定，原件现权与撤权拒绝。M10、Worktime 与 M13 拥有各自原件及事务。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审者 review_f321",
+        "scope": "方案四轮，重大七项和普通七项经独立复核全闭，末两轮无重大。实施后评审另行计轮。",
+        "result": "accepted",
+        "evidence": "docs/verification/520-payroll-input-access.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-318",
       "title": "职级、职级阶梯及编制额度逐列整改",
       "path": "docs/archive/plans/318-staffing-column-remediation.md",
@@ -36579,6 +36611,57 @@
         ],
         "limitations": [
           "此次以原保存页面核中文，图片、既有验收及机构实际回执保留原版本。运行产品标签和其余候选由相应批次实施、实测。"
+        ]
+      },
+      {
+        "path": "docs/verification/520-payroll-input-access.md",
+        "related_documents": [
+          "CHNHCM-520",
+          "CHNHCM-032",
+          "CHNHCM-028",
+          "CHNHCM-519",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "fdd472e39a4ab9b7887ed609ece2f9de345f0436",
+        "working_tree": "clean",
+        "change_description": "321 第 2 批 F 的计薪规则、一次输入、实际来源和工资读权独立评审及验证记录。",
+        "environment": "ThinkPad P53 固定 wt-dev-f，隔离 PostgreSQL 18.6，固定 Chromium 1440×900 与原生 200%。4386 原环境未改。",
+        "scope": "032 §7、520、00127、F 公共 X03 现权、来源安全管理和旧 036／519 回归。",
+        "purpose": "review",
+        "conclusion": "方案与实施分别满足独立评审退出条件。F 提供方和安全管理本地实库及 Chromium 验证通过；消费者与联合验收另记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案第 1 轮独立评审的首次发现",
+            "result": "failed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "方案第 4 轮独评及逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "实施第 1、2 轮首次发现候选过量披露及真实再聘重名",
+            "result": "failed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "两个真实 0 号主岗及原出勤分别授阅和按份撤权，迁移原凭证及旧流程回归",
+            "result": "passed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          },
+          {
+            "check": "实施末两轮独评及前两轮重大项独立复核",
+            "result": "passed",
+            "evidence": "docs/verification/520-payroll-input-access.md"
+          }
+        ],
+        "limitations": [
+          "F 验证公共裁权和安全管理，E 的 Worktime 两个直接 GET、M13 与 C 的实际 M10 办理和工资输出待联合验证。没有更新原有 4386 环境。"
         ]
       },
       {

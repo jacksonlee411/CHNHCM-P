@@ -1,0 +1,87 @@
+# CHNHCM-520 计薪输入、来源与工资结果授权技术合同
+
+方案独评已通过。适用 [321 第 2 批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batches) 的 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，现行实现核对基线为 `main@a710b2c6`，联合合同使用 `main@fdd472e3` 的 [322](../m10/322-payroll-input-batch2-business-scenarios.md)／[323](../m10/323-payroll-input-batch2-integration-contract.md)，对应 [032 §7](032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2)。不更换 [519 第 1 批读、试算与撤权](519-payroll-group-access-contract.md)。未接线和实测时不得用目录动作证明数据权限。[逐轮证据](../../verification/520-payroll-input-access.md)
+
+<a id="x03-input-current-and-ownership"></a>
+
+## 1 当前缺项与模块接入
+
+本节对应 [X03-BR-012](032-cross-module-responsibility-scope-matrix.md#x03-br-012) 至 [X03-BR-015](032-cross-module-responsibility-scope-matrix.md#x03-br-015)。
+
+| 当前事实 | 本批处理与唯一执行者 |
+| --- | --- |
+| X03 管理目录已有 `payroll.configure`（现行期与项目映射）、具名组 `payroll.read`、`run`、`seal` 和 `publish`。尚无一次输入及新规则的独立范围与字段规则，现行 Go 通用工资校验只容工资金额读权与空的写集合 | F 扩充动作目录、范围候选、角色与字段发布、实际授予和委派上限校验。使用安全管理当前菜单、同一角色／范围／字段及审计存储。候选使用服务端动作目录，字段与范围补中文显示及正反例。不通过原 `payroll.configure`、试算或金额读取授予新动作。 |
+| M10 工作台用实际任职、个人基本工资读、具名 `PayrollAttribution` 等前置，老入口不能让无工资金额权限的录入人打开一次输入 | C 持有规则、日历、组成项、实际归属、一次输入、修订、采用和回执。一次输入菜单、查找、命令与结果页能力分开；C 以同一事务解析并锁定真实对象，调用 F 后再写入。A 消费 C 已裁剪的字段、行为和返回上下文。 |
+| `PaySourceRead` 只覆盖薪酬计划、职级薪标、职级。Worktime GET 当前先试确认动作，再可回退到 `payroll.read` 和 `payrollTimeRead`；其 `Publications.Current/Original` 是源事实内部读取，不是用户鉴权 | E 持有出勤／缺勤确认与福利扣费，组合根按 E 源入口方案接现权。对本批 Worktime 现行同一确认量的 GET（含原修订）替换工资授权回退，避免页面隐藏后仍可通过旧 API 读取。原确认经办要求的权限、M04 任职及 M10 内部采用保持；新独立读角色回归原件。税费、参缴和既有 319 制度读口不在此替换中。 |
+| 安全管理的 `payroll_member` 候选从 M10 `membership_period` 取数，M04 通用目录只列岗位。只授一份未归工资组的真实任职不能走前者 | F 加仅供本批来源动作的独立任职范围 `payroll_source_assignment`。M04 通过公开的任职候选和按 ID 核实口提供真实任职、所在企业与必要识别字段；组合根接 X03。来源范围不要求已经归工资组，不让 X03 读 M04/M10 私表。 |
+| M13 首个个人扣费事实由 E 建立，不能把工资行、付款人或日历当作其可读来源 | E 已定 411／412：参与按人，每笔确认的个人费用必须明示唯一给薪任职及其来源修订。传人员作一致性检查，不作读权兜底；C 持有采用，工资读取另按归属。F 不创建费用事实，不读 E/C 的私表。[E 的身份与接线](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627720089) |
+
+[X03 动作目录](../../../internal/contexts/access/application/management.go) · [X03 权限匹配](../../../internal/contexts/access/infra/postgres/access.go) · [现有 Worktime 原件 HTTP](../../../internal/bootstrap/worktime.go) · [Worktime 公开采用](../../../internal/contexts/worktime/public/publication.go) · [现有制度来源读](../../../internal/contexts/access/public/pay_source.go)
+
+治理须同时满足 Go 和 DB。当前 `access.check_binding` 的 trigger 经 00058 调用 `access.valid_permission`，既有 00080、00114、00120 分别承接具名范围及后继动作。F 在方案通过、按全局登记簿取得编号后，用新增 goose 迁移增列 `scope_kind` 允许值并扩展该函数。新范围和动作使用闭合的允许组合，旧动作委托上一版，不改已交付迁移、不批改原授予。同步 upgrader 对明确约束的识别。SQL 校验动作、字段和范围形状；具体任职存在、企业、业务版本和委派语义由同事务的公开业务口与 X03 实查。应用启动前由正式 upgrader 完成依赖。验证旧授予、回执和已有的允许组合保留，伪造作用域类型或无效动作／字段的绑定拒绝。F 的提供方候选不提前切 E/C 的业务路由。[现行绑定校验](../../../db/migrations/00058_access_grant_versions.sql) · [计薪归属校验](../../../db/migrations/00080_payroll_attribution_scope.sql) · [现行来源校验](../../../db/migrations/00120_access_pay_source_object_scope.sql) · [全局迁移登记](../../../db/migrations/README.md)
+
+<a id="x03-input-intents"></a>
+
+## 2 Go 判定、发放和最小字段
+
+对应 [X03-BR-012](032-cross-module-responsibility-scope-matrix.md#x03-br-012)、[X03-BR-013](032-cross-module-responsibility-scope-matrix.md#x03-br-013) 及 [X03-BR-014](032-cross-module-responsibility-scope-matrix.md#x03-br-014)。候选在 `internal/contexts/access/public` 包发布下列应用函数，不扩展 `Guard` 接口或复制角色合并算法。函数最终调用同一个 `Guard.Decide`。新动作和事实类型须同时匹配，拒绝用通用 `payroll-target`、空事实或旧的企业权限绕过。
+
+| 角色动作 | 公开 Go 候选和提供方 | 发放范围及最小字段 |
+| --- | --- | --- |
+| `payroll.rule.read`、`payroll.rule.maintain` | `PayrollRuleAccess(ctx, guard, action, fact PayrollRuleFact, changedFields []string) (Decision, error)`。M10 提供实例、企业、实际规则修订、日期范围和原新配置共同影响的归属段。 | 复用 `PayrollScope`。规则内容是同一份不可拆开授予的 `payrollRule`，读保留范围所需的识别字段；采用者、计算结果和原工资不在其中。不把内容的子项当成可独立授予。 |
+| `payroll.input.read`、`payroll.input.submit`、`payroll.input.correct`、`payroll.input.withdraw` | `PayrollInputAccess(ctx, guard, action, fact PayrollInputFact, changedFields []string) (Decision, error)`。M10 提供实例、企业、精确任职、工资期、成员日历及修订、元素、适用区间、处理指令和全部真实归属段。已存在的事实带输入号、原修订及原范围。 | 复用具名组作用域。候选可改字段为 `inputOperation`、`inputAmount`、`quantity`、`inputUnit`、`inputRate`。由 M10 决定目标可否更改。允许移动时，实际变化的任职／期／日历／元素／适用段由定位字段 `inputTarget` 授权，另按原新归属双判。没有定位字段写权不影响用未改的原值定位。处理指令是附加、覆盖、按实例算零或停止处理，不等于送交、更正或撤行动作。`amount` 不属于输入。撤行不改字段，单列动作。 |
+| 已确认出勤、无薪缺勤量及已确认个人扣费来源读 | `PayrollOriginEntry(ctx, guard, action, target PayrollOriginTarget) (Decision, error)` 核 M04 已解析的岗、月和源种类可否在该目标查询；同事务内也用它核同一目标能否读真正的空态，不授任何源原件字段。`PayrollOriginAccess(ctx, guard, action, fact PayrollOriginFact, changedFields []string) (Decision, error)` 判存在的具体事实。E 供实例、企业、实际任职及任职修订、人员、对象、种类、业务日／期和源修订。Worktime 原键是任职、月、类型，确切原号另核修订。M13 带个人费用键、源修订、给薪任职及其修订、所属期和个人实扣用途。 | `worktime.attendance.read`、`worktime.absence.read` 必须授 `quantity`（量和单位），可另授权 `workDates` 及 `sourceAudit`，不能只授日期来反推无权数量。`benefits.deduction.read` 至少授 `deductionAmount`（个人金额和币种）。这些动作只配 `payroll_source_assignment` 或显式授同类型动作的来源企业范围，不按同人另一岗、工资组或参与授权兜底。M09 制度仍用 `PaySourceRead`。 |
+| 源端确认、更正与撤回 | E 在来源事务解析真实任职、期和原版本。Worktime 确认与更正继续用旧 `worktime.attendance`／`worktime.absence`，保持原企业及 `quantity` 前置。新撤回及 M13 命令用 `PayrollOriginAccess` 和不可混用的动作事实。首次确认判已解析的候选及有效参与，不伪造已保存修订；更正或撤回必须核确切原件与修订。 | 候选为 `worktime.attendance.withdraw`、`worktime.absence.withdraw` 及 `benefits.deduction.confirm/correct/withdraw`。撤回不写数量或金额，M13 确认／更正须覆 `deductionAmount` 写字段。源类型、实际对象、动作各授。读取权和 M10 撤行不授源端撤回。E 将实际编码及字段回 #160，未接入不声称已支持。 |
+| 工资金额、原行及试算 | 原 `Intent{Kind:"payroll-target", Attribution:&actual, ...}`，保持 519。C 建立来源检查与结果检查的交集，不用 `payroll.read` 或 `run` 去取替代来源字段。 | 原有 `payroll.read`＋`amount` 和试算 `payroll.run` 各自发放。金额是获权结果，不是输入字段、原来源成本或费率。无来源权时不用比较结果、选择器、标签、隐藏字段或可还原数量的派生细节兜底。 |
+
+目标 ID、日期或期来自服务端业务查询，浏览器提供的标识仅定位。空归属、重复／不相容的目标标识、无效客户或企业、用途或源事实不符时拒绝。原件由原修订定位，业务日决定读哪份事实，授权时刻取当前请求。当前来源 GET 在同一事务按实际岗月种类先重新核目标现权，再查 `Current`。确认该目标获权且 `Current` 确实为空，才回「未确认」；有记录时再用该真实事实核其源版本和字段。精确原件、回执及工资引用一律按实际源版本判，不能沿用界面能力、空态许可或对另一原号的许可。错原号、同月另一类、无权与未确认各依实际入口语义处理。M10 导航从显式的 `payroll.input.read` 判断入口候选，实际对象和字段仍逐条判定；办理动作不附送输入读。
+
+在「安全管理」发布、发放和委派时，`payroll_source_assignment` 绑定 M04 稳定任职号。选项只回姓名、人员编号、主兼岗记录号及该稳定任职标识，不回部门、任期、人员内部号或源修订。同一人离职后再聘会有两条 0 号主岗，主岗号不能充当任职身份。每份获管任职均显示其稳定标识，亦可按完整标识精确查找；角色详情和授予、撤销复用这个标识，不以标签暗示另一份无权候选。由本实例 M04 的任职候选与现行任职查证口供给和锁定任职归属，查询前应用管理员原有管理范围，先裁后计数。保存新的作用域、发放或委派均在同一管理事务复核同一个受覆盖的真实企业、任职和必要修订。直接交另岗 ID、跨企业或超出委派的任职不能凭旧候选通过。授予与委派固定所选角色配置，并贯穿其实际期间保留原任职。已有授予或委派后安排改岗，或者先排了另岗未来版再发穿过切点的授权，都要拒绝，不能随角色排期转岗或扩大到企业。实际改岗另建角色或按不跨界的期限发放。运行中即使遇到不一致记录，守卫也不采用换岗后的授权或委派。委派限同一有效上限覆盖角色、动作、字段、该任职与有效期，字段权限不能拼接。只在明确要求企业范围时另授相应源动作。正常来源页面保持 M04 任职识别，不附赠 M09 金额或工资权。已获权历史按真实原件判定，不在失效的当前事实里找替代。不向现有角色自动加新动作或字段。[现有工资候选](../../../internal/contexts/payroll/infra/postgres/management_targets.go) · [M04 任职候选基础](../../../internal/contexts/staffing/infra/postgres/query_terms.go) · [M04 再聘对象](../m04/506-job-information-records.md#m04-scn-003) · [实际授予的读取约束](../../../db/queries/access/queries.sql)
+
+一次请求中的多组对象，对实际每组分别检查，各组返回字段取交集，不能用一个组的字段补足另一个组。每组完整写字段必须由同一份有效授予覆盖，不能把仅可写量与仅可写值的两份授予拼成一条命令。一次输入的送、改、撤还独立要求该组的输入读权，办理判定自身不披露任何字段；需要回显原值和结果时另调用读取。采用不同读写字段策略分开发放，不从工资动作附赠输入或来源。M10 对照原值解析真实变更，不能采用浏览器自报的变更清单。原号历史读取按原范围和查阅时现权，候选预览不能用来读旧记录。业务判定与权限分开。[Go 公共合同](../../../internal/contexts/access/public/payroll_access.go)
+
+| M10 解析范围的顺序 | 判定边界 |
+| --- | --- |
+| 先确认定位 | 工资期限定记录所属期，目标成员日历 ID 与采用时实际修订限定哪本日历。用 M10 持有的任职与实际在岗、组份额和日历有效段逐段交集，再核元素和输入指令。只改支付日不是切换目标日历、所属期或归属。两本同月日历不能互换。用于授权的每份事实含实际组、成员日历、修订及有效区间，不能简化成请求的某一天或仅看第一组。 |
+| 再确认影响 | 缺结束日按 C 解析的目标日历范围处理，不代表其他日历获权。C 先判可办理的目标及适用区间，解析覆盖所针对的确切常规实例。其许可的跨段或跨目标命令先列明实际日历、实例及全部受影响组（含没有工资行的有效段）；不能把业务不成立的参数当授权反例。更正与撤行核原修订和当次实际作用的原新范围。同范围覆盖 300、停止无行、撤止恢复 300 单独按 322／323 验证，由 C 实施规则、F 验实际作用范围。 |
+| 配置向下追引用 | 新建规则至少明确一个具体适用归属。公共规则变更由 C 追到直接、间接引用该版本的处理列表和原／新日期段内受影响组；读策略独立。未获 B 权不能修改覆盖 B 的规则，即使 B 尚无已算金额。新组以后采用同一规则时核新采用的真实组，不能从先前配置发布者的 A 权继承。已有明确旧采用保持原版本。 |
+
+[现行逐段查归属](../../../internal/contexts/payroll/infra/postgres/attribution.go) · [221 日历、计薪归属与采用](../m10/221-award-delivery-adoption.md#pay-groups) · [D 采纳的联合顺序和反例](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7627694255)
+
+<a id="x03-input-projection-and-transaction"></a>
+
+## 3 在每个实际入口执行与验证持久结果
+
+对应 [X03-BR-013](032-cross-module-responsibility-scope-matrix.md#x03-br-013) 至 [X03-BR-015](032-cross-module-responsibility-scope-matrix.md#x03-br-015)。
+
+- M10 的输入列表、搜索、详情、修订和请求回执各按当前权限。独立菜单的 `PayrollInputEntry` 不为候选或原件放行。尚无历史输入时，`PayrollInputCandidateAccess(ctx, guard, instanceID, enterpriseID, target)` 按 C 解析出的真实任职、项目、日历和对应处理指令判候选范围及获权字段提示，由 C 先裁剪再计数和分页。不要求造输入号和修订，也不授权输入值、原件、工资或回执。既存输入另用 `PayrollInputAccess` 加原号及确切修订。独立写动作不自动带出读取字段，录入同范围需输入读权。成功响应只含本次获权输入事实，不回显工资金额、差异、试算动作或来源提示。
+- E 按**已选实际任职、所属月和来源种类**接原「职务信息 → 工时与税费」。现行 `GET /api/v1/worktime/assignments/{assignmentId}/access` 中 `attendance`、`absence` 仍表示确认能力，新增独立 `attendanceRead`、`absenceRead` 和撤回能力。E 在 `AssignmentSettlementTasks.tsx`、`TimeRecord.tsx` 用所选岗月的能力，不沿用页面初始任职日期的月份。未经选月时，中性入口和月选择不因默认月无权而封死；选定后只展示该岗月实际 GET 授予的内容和 `canConfirm` 等，不把只读映成 `u.write`。默认七月无权者能在正常入口改选获权六月，切回七月不沿用六月原件、动作或空态。换月、还焦和旧书签均重判。只获来源读者保持 M04 正常任职识别，无需工资、M09 金额或其历史许可。两个 Worktime GET 不留工资读取后备。税务、参缴的正常返回及权限原合同不改。#036 先前的工资角色只读缺勤 200 是历史证据；E 切换的同一候选将旧用例改为工资角色两个有效 GET 均 403，另授该岗缺勤读才 200 且无确认，其他分组和历史断言保留。[D 核定 E 的实际入口](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7628237681)
+- Worktime 的当前、精确原版、办理成功及其同号响应都不直接返回整份 `Publication`。对同一确切岗月、种类、原修订投影已获权的身份、量及单位。普通来源读的 `workDates` 不能脱离 `quantity`，日期条数就能反推量；经办审计按 `sourceAudit` 裁剪。保留旧确认职责在同类合法的确认／更正中带回当次必需数量、已填日期和预期修订的能力，不因此取得异类引用、非必需审计或工资。只有确切缺勤原件也获权才回 `absenceCoverage` 对应明细、版本号或链接。未授权不呈现源的「未确认」。M13 只对实际给薪任职的个人费用返回获权字段，不从参与、单位份额或另一岗的等额费用回显。[Worktime 原路由](../../../internal/bootstrap/worktime.go) · [现行任职入口](../../../apps/web/src/features/payroll/AssignmentSettlementTasks.tsx) · [036 切换交接](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627745308)
+- C 在同一守卫事务读取不变的工资原稿，先用完整记录核算或重演（含原数量与单价），再在返回边界经统一白名单投影。不得在 `replayGross` 前删数据或改写存量。获权的结果金额、真实工资项目、归属范围、工资期和行号可回。未获权来源不回 `attendanceRevision`、`absenceRevision`、`time`、对应来源号或版本、当次源单价、覆盖量、可还原受限数量的 `exact` 等组合及链接。原 561.00 元仍可读，不附带可推出 22 天的 25.50 元单价或等价中间值，不用零代替省略。结果名称取获权原工资项目，不依赖受裁剪的 `time.kind`；无薪缺勤扣减不误显为基本工资，也不为保名称补发受限来源字段。差异两版须各有相关工资金额读权，各来源按对应版本核。只缺来源读权不阻已获权的内部采用或试算。E 按现权读实际来源，A 只呈现服务端投影。[工资重演](../../../internal/contexts/payroll/infra/postgres/trial.go) · [工资响应类型](../../../internal/contexts/payroll/public/trial.go) · [现有工资项目显示](../../../apps/web/src/features/payroll/TrialFacts.tsx)
+- C、E 的授权检查绑定当前请求事务、同一客户与真实事实。提交前复核当前权限与期限，只保存对象允许更改的列。重送已成功请求时先核当次权与目标，再回原成功事实的获权最小投影；只撤办理权时同号写拒、可读项照旧。只撤输入读权时不满足重送的前置，拒绝写并裁掉旧回执，不能借同一请求键绕过。按 323，已知失败行可单独补办并重验该行现权，结果未知先按原号查，成功行不重建。C 定义同键异值、事务和 API。拒绝不写业务输入头、修订、撤行、采用、成功回执或试算，安全记录分开。F 不改 M10 的输入、历史表或去重键。源撤回后继先开放读取并由 C 验证按待补处理、保留旧采用，未验证前 E 不开放能改变计薪的源撤回命令。[323 同号和补办](../m10/323-payroll-input-batch2-integration-contract.md) · [D 定的切换次序](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7627799408)
+- 不可办理的现权动作由服务端拒绝并适用当前域错误码。对象无权或不可用时用与同一入口缺失一致的响应，不带身份、金额、原号、源状态或可定位对象的细节；保留获权对象上动作拒绝的 403。向原页发送有效会话、CSRF、正确原件／版本和新的请求号，避免误把格式、版本冲突或会话问题当撤权命中。真实读、写、重放和回执均重查当前权。
+
+| 工资的实际响应边界 | 在返还前应保护的内容 |
+| --- | --- |
+| 工作台、任职期详情、试算及其重演和取消、单／批办理与回执、两版差异及导出 | 所有返回中的来源嵌套试算、原件及可反推的组合都用同一投影；不是只在 `/trials/{id}` 或前端遮链接。 |
+| 已有 `GET /api/v1/payroll/assignments/{assignmentId}/settlement`，同路由的 `prepare`／`confirm`／`cancel` 及同号响应 | 已有封存候选和已封存结果都内嵌原 `Trials`。保留原工资与封存的范围校验、原号和已有应付，再对每个嵌套试算落实来源投影。不改正式封存或税费的业务条件。 |
+| 工作台的来源提示、试算未完成响应及差异说明 | 未获来源权时只显示实际办理所需的「计薪依据待核」，不附受限来源的状态、费率、是哪种确认或哪份修订变化，不把「无权披露」伪装成「未确认」或「已确认 0」。对同一结果有具体来源读权并符合获权字段时，才回对应的明确状态及原件证据。 |
+
+[工资 HTTP](../../../internal/bootstrap/payroll.go) · [封存 HTTP](../../../internal/bootstrap/settlement.go) · [封存嵌套事实](../../../internal/contexts/payroll/public/settlement.go) · [封存读取](../../../internal/contexts/payroll/infra/postgres/settlement_read.go) · [工资工作台](../../../internal/contexts/payroll/infra/postgres/desk.go) · [计薪待补原因](../../../internal/contexts/payroll/infra/postgres/time.go)
+
+<a id="x03-input-verification"></a>
+
+## 4 实测设计与交接
+
+使用可丢弃合成库、能从正常菜单办理的实际账号。第一阶段独评仅按下面的独立预期推演，不记为实测。F 单独核 X03 公共判定和角色发放，C/E 完成实际 API 后，F 与 A/C/E 用同一构建和角色执行菜单、直连 API、数据库原件对照。未接入的消费者不记为已验。用 [012 桌面和关键流程原生 200%](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)；不更改 4386 和 C/E 的验收原址。运行前 P53 重作业报 D 与 E 错峰。
+
+跨月和空态用独立对照。默认无权的七月仍能选获权六月，当月能力、正文、原号和动作按所选月重取，切回七月不保留六月内容。同一已获权岗月在未确认、显式零、已有确认及撤回四个状态各有实测，按真实旧修订还能回原版。相同岗月只有工资读权时无来源空态、无确切原件回显。
+
+| 规则 | 正向与可区分的反向证据 |
+| --- | --- |
+| [X03-BR-012](032-cross-module-responsibility-scope-matrix.md#x03-br-012) | 具名 A 能更正仅影响 A 的规则；通过处理列表后续间接影响 B 且 B 无金额的共用规则，在只有 A 时合法写请求失败，齐权后保存后继，原版可查。通过正常安全菜单实际选岗组、发布角色、发放再生效；权限委派只有 A 或没有所改字段时拒绝。Go 和 DB 的不合规组合均拒，旧工资期、映射及角色回归。 |
+| [X03-BR-013](032-cross-module-responsibility-scope-matrix.md#x03-br-013) | 同期两本 A/B 工资日历。获权者在实际 A 日历送交 300.00、更正、撤行，不见 8,000.00 工资或试算。用 M10 合法目标对照缺 B 权的原号、同人另一岗或实际跨段适用的操作，B 段无金额也不能省略。若 M10 定案支持更正移动，齐权方保持原号得一份后继，缺任一边或 `inputTarget` 即拒；已保存原件和采用保持。另按 322 用合法同范围场景验证覆盖 300、停止无行、撤止仍 300。无输入权的工资只读者不能送、改、撤。同组两份授予分别只可写量或值，不能同时改两项。 |
+| [X03-BR-014](032-cross-module-responsibility-scope-matrix.md#x03-br-014) | 正常安全菜单能单授**未归组在岗任职**的来源读；只有该岗委派的管理员选不到另一岗，强交其 ID 也不获权。仅有 M04 识别和该岗出勤读的账号从正常入口读当前与原修订，不见确认、工资或异类引用。日期选项没有量不能发布。工资只读账户仍可查获权钱，但该工资任职的两个 Worktime GET 403，另授该岗来源读后查同一原件 200 且无确认。错岗、错期、错种类及撤读后复开旧书签。旧确认人保有同类处理，写入及同号返回不携无权跨源字段。C 用 561.00 跑详情、试算成功与待补、封存候选和已封存原件、办理及其重送、重演和差异，不回缺权人的来源号、可反推的 25.50／22 或实际源状态，且不减少获权金额。M13 同人两岗等额不并权，按 322 核实际给薪岗确认 120 元、更正 140 元及原版，来源确认不是已扣工资。 |
+| [X03-BR-015](032-cross-module-responsibility-scope-matrix.md#x03-br-015) | 先使有效输入命令同号首送与重送 200 且只一件，记录原号和原版本。以两次独立授予复用：只撤动作，同号写拒而原件读保持；只撤读权，同号及旧原号、书签、回执不回显。以合法新请求从旧表单提交，区分 CSRF、版本冲突或不存在。批录只重试已知失败行时重判每行现权，结果未知先查原号，成功不重建。由未失权者原号及计数查修订、回执、来源采用、工资及正式应付均不增，业务写不含安全审计。保留 #147 两组 8,000.00／800.00 及撤权回归。 |
+
+C #158 持有规则、输入、结果、M10 API 和整批资料，按独立菜单验证零已有输入也能选合法目标。A #161 持有工资侧入口、焦点及已审中文词，消费 C/E 的获权结果。差异双侧获权才返回配对和两侧原号，仅一侧获权可查该侧普通原件，不提供差额。E #159 持有来源原号、来源页及源 API，含同人另一岗、跨月命中与拒绝、原税费入口的对照；共用 OpenAPI 及生成物先纳 E 的 Worktime 改动，C 同步后按两边实际口重新生成 M10 交付。B #162 在实际并发与去重验证沿同一授权矩阵造合法与应拒的组，不用输入维护人读取工资。[D 交 Worktime 文件与生成顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7628237681) · [D 核双版差异](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7628236931) · [C 零已有输入的再核](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7628400941) · [#157 联验顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/157)

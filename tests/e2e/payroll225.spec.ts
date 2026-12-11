@@ -614,15 +614,75 @@ for (const zoomed of [false, true]) {
       const legacy = new URL(page.url());
       legacy.searchParams.set('period', may.periodId);
       for (const key of ['membershipRevision', 'memberLine']) legacy.searchParams.set(key, new URL(sourceBookmark).searchParams.get(key)!);
-      await page.goto(legacy.toString());
-      const nextRow = page.locator('a[data-object-link][href*="' + sample.side + '"]');
-      await expect(nextRow).toBeVisible();
-      const href = new URL((await nextRow.getAttribute('href'))!, page.url());
-      expect(href.searchParams.has('membershipRevision') || href.searchParams.has('memberLine')).toBe(false);
-      await nextRow.press('Enter');
-      await trialLink(later.id).press('Enter');
-      await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
+      // Use the real reader tab for failure evidence, not the admin page fixture.
+      type FocusRecord = { event: string; focus: string; may: boolean; detail: boolean };
+      type MayReaderWindow = Window & { mayReaderFocus?: FocusRecord[] };
+      await page.addInitScript(({ period, assignment, trial }) => {
+        if (location.pathname !== '/payroll/workbench' || new URLSearchParams(location.search).get('period') !== period) return;
+        const focus: FocusRecord[] = [];
+        (window as MayReaderWindow).mayReaderFocus = focus;
+        const sampleFocus = (event: FocusEvent | KeyboardEvent) => {
+          if (focus.length >= 16 || (event instanceof KeyboardEvent && event.key !== 'Enter')) return;
+          const current = new URLSearchParams(location.search);
+          const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+          const target = new URLSearchParams(link?.search);
+          focus.push({ event: event.type, may: current.get('period') === period, detail: current.get('assignment') === assignment,
+            focus: target.get('trial') === trial ? 'trial' : target.get('assignment') === assignment ? 'assignment' : 'other' });
+        };
+        document.addEventListener('focusin', sampleFocus, { passive: true });
+        document.addEventListener('keydown', sampleFocus, { passive: true });
+      }, { period: may.periodId, assignment: sample.side, trial: later.id });
+      const route = (value: string) => {
+        const url = new URL(value);
+        return { workbench: url.pathname === '/payroll/workbench' || url.pathname === '/api/v1/payroll/workbench',
+          may: url.searchParams.get('period') === may.periodId, detail: url.searchParams.get('assignment') === sample.side,
+          legacy: url.searchParams.has('membershipRevision') || url.searchParams.has('memberLine'),
+          exact: url.searchParams.get('trial') === later.id || url.pathname === '/api/v1/payroll/trials/' + later.id };
+      };
+      const moves: ReturnType<typeof route>[] = [];
+      const reads: (ReturnType<typeof route> & { status: number; listed?: boolean })[] = [];
+      const onFrame = (frame: ReturnType<Page['mainFrame']>) => {
+        if (frame === page.mainFrame() && moves.length < 16) moves.push(route(frame.url()));
+      };
+      const onRead = (response: Awaited<ReturnType<Page['waitForResponse']>>) => {
+        const url = new URL(response.url()), isDesk = url.pathname === '/api/v1/payroll/workbench';
+        if (reads.length >= 16 || response.request().method() !== 'GET' ||
+          (!isDesk && url.pathname !== '/api/v1/payroll/trials/' + later.id)) return;
+        const read: typeof reads[number] = { ...route(response.url()), status: response.status() };
+        reads.push(read);
+        if (isDesk && read.may && read.detail && response.ok()) void response.json().then((body: {
+          terms?: { assignmentId: string; trials?: { id: string }[] }[];
+        }) => {
+          if (!Array.isArray(body?.terms)) return;
+          const term = body.terms.find(row => row?.assignmentId === sample.side);
+          if (term?.trials !== undefined && !Array.isArray(term.trials)) return;
+          read.listed = term?.trials?.some(t => t?.id === later.id) ?? false;
+        }).catch(() => {});
+      };
+      page.on('framenavigated', onFrame);
+      page.on('response', onRead);
+      try {
+        await page.goto(legacy.toString());
+        const nextRow = page.locator('a[data-object-link][href*="' + sample.side + '"]');
+        await expect(nextRow).toBeVisible();
+        const href = new URL((await nextRow.getAttribute('href'))!, page.url());
+        expect(href.searchParams.has('membershipRevision') || href.searchParams.has('memberLine')).toBe(false);
+        await nextRow.press('Enter');
+        await trialLink(later.id).press('Enter');
+        await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
+        await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
+      } catch (error) {
+        const focus = await page.evaluate(() => (window as MayReaderWindow).mayReaderFocus).catch(() => undefined);
+        const hasExactLink = await trialLink(later.id).count().then(count => count > 0).catch(() => undefined);
+        console.error(JSON.stringify({ event: '319-may-reader-failure', zoom: zoomed ? 200 : 100,
+          current: route(page.url()), moves, focus, reads, hasExactLink }));
+        await page.screenshot({ path: info.outputPath('319-reader-failure.png'),
+          mask: [page.locator('.app-account-name'), page.getByLabel('登录名'), page.getByLabel('密码')] }).catch(() => {});
+        throw error;
+      } finally {
+        page.off('framenavigated', onFrame);
+        page.off('response', onRead);
+      }
       const mayBookmark = page.url();
       // Re-open the same-tab recovery control for a previously read April
       // navigation identity. Its real X03 denial must not create a link/URL
