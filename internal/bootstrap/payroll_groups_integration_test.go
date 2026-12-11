@@ -39,7 +39,13 @@ func (x *payrollCase) additionalGradedPost(day, grade string) *payrollCase {
 	id := b.call("POST", root+"/additional-assignments", planBody{"expectedSourceVersion": first["sourceVersion"], "from": day, "parallel": false, "job": x.sample.job, "department": x.sample.dep, "notice": "JS-47"}, f.NewID(), 200)["assignment"].(string)
 	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", x.f.instance, b.subject, id)
 	root = "/api/v1/assignments/" + id
-	b.call("POST", root+"/grade-records", planBody{"businessDate": day, "expectedSourceVersion": b.call("GET", root+"?businessAt="+day, nil, "", 200)["sourceVersion"], "grade": grade, "notice": "兼岗任用职级"}, f.NewID(), 200)
+	term := b.call("GET", root+"?businessAt="+day, nil, "", 200)
+	current, _ := term["state"].(planBody)["grade"].(planBody)
+	if current == nil {
+		b.call("POST", root+"/grade-records", planBody{"businessDate": day, "expectedSourceVersion": term["sourceVersion"], "grade": grade, "notice": "兼岗任用职级"}, f.NewID(), 200)
+	} else if current["id"] != grade {
+		x.t.Fatal("兼岗已有职级与本案任用职级不同", current["id"], grade)
+	}
 	next := *x
 	next.id, next.term, next.pay = id, payrollAPI+"/assignments/"+id, "/api/v1/compensation/assignments/"+id+"/base-pay"
 	return &next
