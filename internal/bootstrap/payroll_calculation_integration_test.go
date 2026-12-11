@@ -617,6 +617,60 @@ func TestPayrollPayerDefaultDayScope129(t *testing.T) {
 	}
 }
 
+func TestPayrollPayerDefaultChoiceUsesLiveRuleRead129(t *testing.T) {
+	x := newPayrollCase(t, "MONTH")
+	x.permitPayroll()
+	groupA := x.payGroup("129-LIVE-PAYER-A", "CALENDAR", 10)
+	definitionB := x.b.call("POST", payrollAPI+"/definitions", planBody{"from": "2026-11-01", "code": "129-LIVE-PAYER-DEF-B",
+		"name": "同付款主体的另一工资定义", "frequency": "MONTH", "currency": "CNY", "runType": "REGULAR"}, foundation.NewID(), 200)
+	groupB := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-16", "code": "129-LIVE-PAYER-B", "name": "暂无任职的有效工资组",
+		"employerId": x.sample.entity, "definitionId": definitionB["id"], "basis": "CALENDAR", "payDay": 15}, foundation.NewID(), 200)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, groupA)
+	const flag = "/eligibility-override"
+	choices := payrollAPI + "/payers" + flag + "/candidates"
+	current := payrollAPI + "/payers/" + x.sample.entity + flag
+	expectChoice := func(payer, day string, want bool) {
+		t.Helper()
+		response := m.clerk.call("GET", choices+"?payerId="+payer+"&businessAt="+day+"&pageSize=1", nil, "", 200)
+		items := response["items"].([]any)
+		count := 0
+		if want {
+			count = 1
+		}
+		if response["total"] != float64(count) || len(items) != count {
+			t.Fatal("当日全部实际组决定纯规则读能否选择该付款主体", response)
+		}
+		if want {
+			item := items[0].(planBody)
+			if len(item) != 2 || item["payerId"] != x.sample.entity || item["name"] == "" {
+				t.Fatal("获权选择只需实际主体身份和名称", item)
+			}
+		}
+	}
+	expectDefault := func(day string) {
+		t.Helper()
+		option := m.clerk.call("GET", current+"?businessAt="+day, nil, "", 200)
+		if option["eligibilityOverride"] != false || option["revision"] != nil {
+			t.Fatal("确无设置的获权当期应按真实默认关闭", option)
+		}
+	}
+	expectChoice(x.sample.entity, "2026-11-15", true)
+	expectDefault("2026-11-15")
+	expectChoice(x.sample.entity, "2026-11-16", false)
+	expectChoice(foundation.NewID(), "2026-11-16", false)
+	m.clerk.call("GET", current+"?businessAt=2026-11-16", nil, "", 404)
+	secondRead := grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, groupB)
+	expectChoice(x.sample.entity, "2026-11-16", true)
+	expectDefault("2026-11-16")
+	m.revoke(secondRead)
+	expectChoice(x.sample.entity, "2026-11-16", false)
+	m.clerk.call("GET", current+"?businessAt=2026-11-16", nil, "", 404)
+	expectDefault("2026-11-15")
+	t.Logf("付款主体 %s 的当日全组分别来自定义 %v / %v，组 %v / %v", x.sample.entity,
+		groupA["definitionId"], groupB["definitionId"], groupA["id"], groupB["id"])
+}
+
 func TestPayrollPayerStoredRuleReadHidesUnauthorisedOriginal129(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	x.permitPayroll()
@@ -1014,7 +1068,6 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	readFields := []string{"inputTarget", "inputOperation", "inputAmount"}
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, readFields, nil, sideGroup)
 	readGrant := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, sideGroup)
-	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
 	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
 	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
 	element := foundation.NewID()
@@ -1023,14 +1076,32 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		"elements": []planBody{manual},
 	}, foundation.NewID(), 200)
 	const inputs = payrollAPI + "/inputs"
-	entries := m.clerk.call("GET", inputs+"/access", nil, "", 200)
-	if entries["submit"] != true || len(entries["periods"].([]any)) != 1 {
-		t.Fatal("首次输入前应能从正常入口找到获权工资期", entries)
+	checkChoices := func(canSubmit bool) {
+		t.Helper()
+		entries := m.clerk.call("GET", inputs+"/access", nil, "", 200)
+		if entries["read"] != true || entries["submit"] != canSubmit || len(entries["periods"].([]any)) != 1 {
+			t.Fatal("首次输入前，读权独立打开已发布工资期", entries)
+		}
+		choices := m.clerk.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": "2027-04-20", "directive": "ADD"}, "", 200)
+		items := choices["items"].([]any)
+		if choices["total"] != float64(1) || len(items) != 1 {
+			t.Fatal("只可选实际已授的 A 组兼岗", choices)
+		}
+		choice := items[0].(planBody)
+		if choice["assignmentId"] != side.id || choice["calendarId"] != sideCalendar["id"] || choice["calendarRevision"] != sideCalendar["revision"] {
+			t.Fatal("首次输入候选按具体任职、日历及确切修订", choice)
+		}
+		directives := choice["directives"].([]any)
+		if !canSubmit && (len(directives) != 0 || choice["valueForms"] != nil) {
+			t.Fatal("只读候选不得开放送交形状", choice)
+		}
+		if canSubmit && (!slices.Equal(directives, []any{"ADD"}) || !slices.Equal(choice["valueForms"].([]any), []any{"AMOUNT"})) {
+			t.Fatal("独立的真实送交权只开放实际获权的完整金额形状", choice)
+		}
 	}
-	choices := m.clerk.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": "2027-04-20", "directive": "ADD"}, "", 200)
-	if choices["total"] != float64(1) || choices["items"].([]any)[0].(planBody)["assignmentId"] != side.id {
-		t.Fatal("只可选实际已授的 A 组兼岗", choices)
-	}
+	checkChoices(false)
+	submitGrant := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
+	checkChoices(true)
 	m.clerk.call("GET", payrollAPI+"/workbench?period="+period, nil, "", 403)
 	target := planBody{"assignmentId": side.id, "periodId": period, "calendarId": sideCalendar["id"], "elementId": element, "businessAt": "2027-04-20"}
 	other := maps.Clone(target)
@@ -1043,8 +1114,19 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("另一组直交产生了输入修订", count)
 	}
 	request := foundation.NewID()
-	original := m.clerk.call("POST", inputs, newEntry(target), request, 200)
+	form := newEntry(target)
+	original := m.clerk.call("POST", inputs, form, request, 200)
 	id, revision := original["id"].(string), original["revision"].(string)
+	m.revoke(submitGrant)
+	checkChoices(false)
+	m.clerk.call("POST", inputs, form, request, 403)
+	m.clerk.call("POST", inputs, newEntry(target), foundation.NewID(), 403)
+	if receipt := m.clerk.call("GET", inputs+"/receipts/submit/"+request, nil, "", 200); receipt["revision"] != revision {
+		t.Fatal("只撤送交权须保持现权查回已有原件", receipt)
+	}
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 1 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 1 {
+		t.Fatal("只撤送交后，同号及新申请均不得新增修订和回执")
+	}
 	side.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
 	sett := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
 	conf := x.b.call("POST", sett, planBody{"from": day, "eligibilityOverride": true}, foundation.NewID(), 200)
