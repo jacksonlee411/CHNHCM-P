@@ -5819,16 +5819,16 @@
           "CHNHCM-321"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-11",
-        "base_commit": "673204c137b7bda9dc69f03f9bdd5d4434e66dc9",
+        "base_commit": "d611aa693a04b582a8dc082819ae8fa07e8cded5",
         "working_tree": "clean",
         "change_description": "普通误录核定、个人组成项资格、归组与日历试算，以及存量原件升级。",
-        "environment": "X1 Carbon 固定 C 树，隔离 PostgreSQL 18.6 与 Chromium 桌面。",
-        "scope": "321 第一批 C 牵头的 M09/M10 办理、E/F/A 菜单联验与 4380 原址。",
+        "environment": "X1 Carbon 固定 C 树，隔离 PostgreSQL 18.6、Chromium 桌面 100% 与原生 200%，保管库 4380。",
+        "scope": "321 第 1 批 M09 核定、M10 归组、逐人资格与日历试算，E/F/A 入口、221/225/319 回归及 4380 原址。",
         "purpose": "acceptance",
-        "conclusion": "已核独立实库的双岗原行、逐人资格和存量复制升级，实施复核与正式交付持续登记。",
-        "evidence_access": "repository",
+        "conclusion": "方案三轮。实施修订后连续两轮无重大、发现全部销项。双岗折算、逐人资格、跨用途映射、原组授权、正常菜单及 4380 原试算均有原号与实测证据。",
+        "evidence_access": "mixed",
         "results": [
           {
             "check": "同人主兼岗及两版原行、只改支付日的原采用。",
@@ -5839,10 +5839,56 @@
             "check": "实施后首轮独立评审。",
             "result": "failed",
             "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施独评前五轮发现的跨期、状态、资格或原件问题。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施前五轮的整改及独立销项。第六、七轮均无重大或普通问题。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "第八轮实库首败，默认日的未来项目、同项其他用途及升级前已误标的原候选。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "修订版核旧库原标志、按期真实变化对照、按原用途读写、并发及封存。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "覆盖最后修订的独立第九、十轮均无重大、普通和遗留。含已封常规与当次奖金补付的正反对照。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "各候选菜单在原件响应前提前断言，复跑临时服务缺桌面显示。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "正常菜单两档业务用例、两岗折算、三人资格、原件及授权回查。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
+          },
+          {
+            "check": "同一人同项个人待遇等待锁返回 503 时零落库，沿原表单同号重试 200，核给、修订、回执、下发各一笔。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
+          },
+          {
+            "check": "4380 原库按留存书签查回 2,500.00 元和原采用，135 项摘要及 31 个原件完整。",
+            "result": "passed",
+            "evidence": "docs/verification/data/228-payroll-eligibility/321-batch1-menu-originals.json"
           }
         ],
         "limitations": [
-          "E、F 的原环境和 C 的隔离库分别记录。"
+          "E、F 的原环境和 C 的隔离库分别记录。",
+          "业务用例采用合成人员、津贴及本地账号。保管库备份和完整运行日志由 X1 的 wt-dev-c 保管。"
         ]
       },
       {
@@ -36342,7 +36388,13 @@
       },
       {
         "path": "docs/verification/321-m04-assignment-source.md",
-        "related_documents": ["CHNHCM-321", "CHNHCM-506", "CHNHCM-403", "CHNHCM-221", "CHNHCM-003"],
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-506",
+          "CHNHCM-403",
+          "CHNHCM-221",
+          "CHNHCM-003"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-11",
@@ -36389,7 +36441,13 @@
       },
       {
         "path": "docs/verification/321-m04-assignment-source-plan-review.md",
-        "related_documents": ["CHNHCM-321", "CHNHCM-320", "CHNHCM-506", "CHNHCM-403", "CHNHCM-003"],
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-506",
+          "CHNHCM-403",
+          "CHNHCM-003"
+        ],
         "format": "numbered",
         "status": "final",
         "date": "2026-12-11",
