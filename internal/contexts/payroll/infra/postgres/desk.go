@@ -105,7 +105,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		for id, inputs := range byTerm {
 			if len(inputs) > 0 {
 				if candidate, ok := candidates[id]; ok && !candidate.masked {
-					excluded, err := s.onlyExcludedAllowances(ctx, u, id, span, inputs)
+					excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, inputs)
 					if err != nil {
 						return err
 					}

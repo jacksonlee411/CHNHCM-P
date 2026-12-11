@@ -503,7 +503,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		}
 		required := map[string]bool{}
 		for id, events := range grouped {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, monthPeriod(month), events)
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, p.PayPeriod{ID: in.Period, Month: month}, events)
 			if err != nil {
 				return err
 			}

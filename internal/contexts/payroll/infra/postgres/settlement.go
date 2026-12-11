@@ -31,12 +31,12 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	}
 	return nil
 }
-func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month string, lock bool) ([]string, error) {
-	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
+func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
+	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(calendar.Month), "")
 	if e != nil {
 		return nil, e
 	}
-	period := monthPeriod(month)
+	period := monthPeriod(calendar.Month)
 	rows, e := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.membership_period WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)')`, s.Instance, person, period.From, period.Until)
 	if e != nil {
 		return nil, e
@@ -60,8 +60,8 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 		if err != nil {
 			return nil, err
 		}
-		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(monthPeriod(month)) {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, period, byTerm[id])
+		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(period) {
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, byTerm[id])
 			if err != nil {
 				return nil, err
 			}
@@ -130,12 +130,12 @@ func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials [
 	}
 	return nil
 }
-func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month string, prior p.Settlement, bonusOnly bool) ([]string, []c.BonusGrant, error) {
+func (s *Store) settlementInputs(ctx context.Context, u *unit, person string, calendar p.PayPeriod, prior p.Settlement, bonusOnly bool) ([]string, []c.BonusGrant, error) {
 	var ids []string
 	var grants []c.BonusGrant
 	var e error
 	if bonusOnly {
-		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(month))
+		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(calendar.Month))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -151,7 +151,7 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month str
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
 	} else {
-		ids, e = s.settlementMembers(ctx, u, person, month, u.action == "settlement")
+		ids, e = s.settlementMembers(ctx, u, person, calendar, u.action == "settlement")
 		if e != nil {
 			return nil, nil, e
 		}
@@ -160,7 +160,7 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month str
 }
 
 func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist, bonusOnly bool) (out p.Settlement, err error) {
-	ids, grants, e := s.settlementInputs(ctx, u, person, month, prior, bonusOnly)
+	ids, grants, e := s.settlementInputs(ctx, u, person, p.PayPeriod{ID: period, Month: month}, prior, bonusOnly)
 	if e != nil {
 		return out, e
 	}

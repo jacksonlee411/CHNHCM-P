@@ -117,34 +117,29 @@ func (m memberWindow) allows(component string) bool {
 
 // Drop a post from a joint calculation only when every input is an allowance
 // explicitly excluded throughout its period. Missing allocations remain pending.
-func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period f.Period, inputs []c.PeriodDelivery) (bool, error) {
+func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery) (bool, error) {
 	if len(inputs) == 0 || slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
 		return in.Delivery.Purpose != c.AllowancePurpose || in.Delivery.Effective == nil
 	}) {
 		return false, nil
 	}
-	active, err := s.activeWindows(ctx, u, id, period)
+	active, err := s.activeWindows(ctx, u, id, monthPeriod(period.Month))
 	if err != nil {
 		return false, err
 	}
-	for _, in := range inputs {
-		for _, window := range active {
-			if !window.Overlaps(in.Period) {
-				continue
+	for _, window := range active {
+		members, err := s.memberWindows(ctx, u, id, period.ID, window)
+		if err != nil {
+			var fault *f.Fault
+			if errors.As(err, &fault) && fault.Status < 500 {
+				return false, nil
 			}
-			window.From = max(window.From, in.Period.From)
-			if in.Period.Until != "" {
-				window.Until = min(window.Until, in.Period.Until)
-			}
-			members, err := s.allocationWindows(ctx, u, id, window)
-			if err != nil {
-				var fault *f.Fault
-				if errors.As(err, &fault) && fault.Status < 500 {
-					return false, nil
-				}
-				return false, err
-			}
-			if len(members) == 0 || slices.ContainsFunc(members, func(m memberWindow) bool { return m.allows(in.Delivery.Effective.Component) }) {
+			return false, err
+		}
+		for _, m := range members {
+			if slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
+				return m.span.Overlaps(in.Period) && m.allows(in.Delivery.Effective.Component)
+			}) {
 				return false, nil
 			}
 		}
