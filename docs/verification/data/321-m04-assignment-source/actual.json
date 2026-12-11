@@ -762,7 +762,8 @@
       "reopened": 200
     },
     "historyPath": "/personnel/employees/42d39626-c6aa-483f-aa53-fadc543b8fe3/assignments/6116d56c-14a9-4f70-ab47-4197d793fa64?page=1&from=directory&selected=6116d56c-14a9-4f70-ab47-4197d793fa64&assignmentDay=2027-04-22&action=6381d3c0-e9c8-4d45-a00e-6a4ca83da660&adoptedRef=47bfc297-e87c-4cb3-bb14-fc1de069a0f2",
-    "menuReturn": "/personnel/employees?selected=128b7af0-f3d5-4caa-be1f-2ed08103b254&page=1"
+    "afterAddBackLinkSanitized": "/personnel/employees?selected=128b7af0-f3d5-4caa-be1f-2ed08103b254&page=1",
+    "afterAddBackLinkScope": "Captured after adding the secondary assignment from the primary, not after browser history return."
   },
   "native200": {
     "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
@@ -910,5 +911,47 @@
     "bytes": 4376104,
     "archiveEntries": 3324,
     "readableCatalog": true
+  },
+  "postCorrectionExitArchive": {
+    "scope": "Offline read of assignment_member/assignment_exit in the private synthetic dump after correction. Does not rerun HTTP or restore a database.",
+    "backupSHA256": "1a17d46dcfae1428ae53dabc56a72434978efa86829400be72544d78cb153a16",
+    "exitRow": {
+      "assignment_id": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+      "action_id": "32093550-7995-4f89-abb7-66f01f65e8c6",
+      "revision": "851abf7b-6701-43d6-8e3e-04b858dd2cf0",
+      "first_inactive": "2027-05-01"
+    },
+    "versionMembers": [
+      {
+        "assignment_id": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "version": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+        "action_id": "32093550-7995-4f89-abb7-66f01f65e8c6",
+        "revision": "851abf7b-6701-43d6-8e3e-04b858dd2cf0"
+      },
+      {
+        "assignment_id": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "version": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+        "action_id": "32093550-7995-4f89-abb7-66f01f65e8c6",
+        "revision": "851abf7b-6701-43d6-8e3e-04b858dd2cf0"
+      }
+    ]
+  },
+  "zeroPayableCheck": {
+    "runtimeCountedAt": "2026-12-11T11:05:20+08:00",
+    "runtimeProfile": "e146-m04-proof",
+    "runtimeSQL": "SELECT (SELECT count(*) FROM payroll.payable), (SELECT count(*) FROM payroll.settlement_receipt), (SELECT count(*) FROM payroll.settlement_candidate)",
+    "runtimeOutput": "0|0|0",
+    "offlineArchiveAfterTrial": {
+      "payable": 0,
+      "settlement_receipt": 0,
+      "settlement_candidate": 0,
+      "trial": 1
+    },
+    "archiveMatchedTrialId": "b9f4355f-1c26-4cf4-807c-b8770b99d1a7"
+  },
+  "browserRunLogsSHA256": {
+    "browser-baseline04.log": "33651eb81dbc361fc9fed9de8c1277b8614a5a141c9a4361d2f28c6d93a972fc",
+    "browser-exact04.log": "b8606db21d53aa3fdcaf7a31ffb75124e9ea157750cdef209814d23a0c47f0fb",
+    "browser-main04.log": "b292e38542c8d17e594600c06f41a844fa49251321711100237808898e657dde"
   }
 }
