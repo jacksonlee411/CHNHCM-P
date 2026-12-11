@@ -179,15 +179,31 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 				break
 			}
 		}
+		// A first mapping may cover a previously unassigned item. Only the
+		// plan dates offering this purpose can add evidence to a regular share.
+		offered := []f.Period{}
+		if in.Purpose == c.AllowancePurpose && current == nil && !in.Delete {
+			periods, err := s.Feed.AllowanceComponentPeriods(ctx, u.enterprise, in.Component, f.Period{From: in.From, Until: until})
+			if err != nil {
+				return out, "", err
+			}
+			for _, period := range periods {
+				offered = append(offered, period.Period)
+			}
+		}
 		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND (EXISTS
  (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
+    AND CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END=$5
     AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))
- OR EXISTS (SELECT FROM payroll.trial_element_eligibility d WHERE (d.instance_id,d.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
-    AND d.component_id=$2::uuid AND d.period && daterange($3::date,nullif($4,'')::date,'[)'))
- OR ($5 AND EXISTS (SELECT FROM payroll.trial_attribution_segment a JOIN payroll.trial_original o USING(instance_id,trial_id)
+ OR ($5='RECURRING_ALLOWANCE' AND EXISTS (SELECT FROM payroll.trial_element_eligibility d
+    WHERE (d.instance_id,d.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND d.component_id=$2::uuid
+      AND d.period && daterange($3::date,nullif($4,'')::date,'[)')))
+ OR EXISTS (SELECT FROM payroll.trial_attribution_segment a JOIN payroll.trial_original o USING(instance_id,trial_id)
+    JOIN jsonb_to_recordset($6::jsonb) AS plan("from" date,until date) ON daterange(a."from",a.until,'[)') &&
+      (daterange(plan."from",plan.until,'[)') * daterange($3::date,nullif($4,'')::date,'[)'))
     WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND o.eligibility_count IS NOT NULL
-      AND a.bonus_grant_id IS NULL AND daterange(a."from",a.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))))`,
-			s.Instance, in.Component, in.From, until, in.Purpose == c.AllowancePurpose && current == nil && !in.Delete)
+      AND a.bonus_grant_id IS NULL))`,
+			s.Instance, in.Component, in.From, until, in.Purpose, offered)
 		return out, in.Component, e
 	})
 }

@@ -533,6 +533,11 @@ func TestUnrelatedPlanKeepsOriginalEligibility228(t *testing.T) {
 	plan := newPlan210("MAY-228", planBody{"mode": "ENTERPRISE"}, other)
 	plan["effectiveDate"] = "2027-05-01"
 	x.b.call("POST", plans210, plan, f.NewID(), 200)
+	recurringMapping228(x, other, f.DefaultEffectiveDate)
+	stored := x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string), nil, "", 200)
+	if stored["status"] != "READY" || !reflect.DeepEqual(stored["eligibility"], before["eligibility"]) {
+		t.Fatal("五月才有的项目采用默认映射日期，四月原件仍应就绪", stored["status"])
+	}
 	fresh := x.run(period, f.NewID())
 	now := fresh["eligibility"].([]any)[0].(planBody)
 	if now["componentId"] != original["componentId"] || !reflect.DeepEqual(now, original) || fresh["gross"] != "8300.00" {
@@ -605,6 +610,24 @@ func TestPlanNatureChangesUnassignedPeriod228(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("核不到上半月仍可选择的津贴")
+	}
+	// This stable component now also serves as base pay. Configuring that
+	// purpose cannot replace a mapping adopted for its earlier allowance.
+	next := x.b.call("POST", path+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
+	nextTrial := next["trials"].([]any)[0].(planBody)
+	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": item["id"], "purpose": "BASE_PAY",
+		"from": f.DefaultEffectiveDate, "item": "BASIC", "factor": 1, "frequency": "MONTH"}, f.NewID(), 200)
+	stored := x.b.call("GET", payrollAPI+"/trials/"+nextTrial["id"].(string), nil, "", 200)
+	if stored["status"] != "READY" || !reflect.DeepEqual(stored["eligibility"], nextTrial["eligibility"]) {
+		t.Fatal("另一用途映射不影响已采用的津贴依据", stored["status"])
+	}
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", next["id"].(string)); row["canConfirm"] != true {
+		t.Fatal("仅配置另一用途，候选应可确认", row["needsRecalculation"])
+	}
+	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": next["id"]}, f.NewID(), 200)
+	sealed := seal["trials"].([]any)[0].(planBody)
+	if sealed["id"] != nextTrial["id"] || !reflect.DeepEqual(sealed["eligibility"], nextTrial["eligibility"]) || !reflect.DeepEqual(sealed["lines"], nextTrial["lines"]) {
+		t.Fatal("用原号封存月内两段依据及原工资行", sealed["id"])
 	}
 }
 

@@ -204,7 +204,19 @@ for (const zoomed of [false, true]) {
         const june = await saveFromForm(page, '/membership');
         expect(june.shares[0].eligibility).toBe('EXCEPT:' + items[0].id);
         for (const original of [originalA, originalB]) {
-          await page.goto(original.url);
+          const [loaded] = await Promise.all([
+            page.waitForResponse(response => {
+              const url = new URL(response.url());
+              return response.request().method() === 'GET' && url.pathname === '/api/v1/payroll/trials/' + original.trial.id &&
+                url.searchParams.get('actions') === 'true' && url.searchParams.get('passive') !== 'true';
+            }, { timeout: 30_000 }),
+            page.goto(original.url),
+          ]);
+          expect(loaded.status()).toBe(200);
+          expect(await loaded.json()).toMatchObject({
+            id: original.trial.id, assignmentId: original.trial.assignmentId, periodId: original.trial.periodId,
+            gross: '8420.00', eligibility: original.trial.eligibility,
+          });
           await expect(page.getByText('8,420.00 元', { exact: true }).first()).toBeVisible();
           const proof = original.trial.eligibility.find(
             (r: { componentId: string }) => r.componentId === items[0].id,

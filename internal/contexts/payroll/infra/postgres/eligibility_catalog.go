@@ -36,7 +36,7 @@ func (s *Store) allowanceComponents(ctx context.Context, u *unit, span f.Period)
 	if cached := u.allowanceCatalogs[span]; cached != nil {
 		return cached, nil
 	}
-	records, err := s.Feed.AllowanceComponentPeriods(ctx, u.enterprise, span)
+	records, err := s.Feed.AllowanceComponentPeriods(ctx, u.enterprise, "", span)
 	if err != nil {
 		return nil, err
 	}

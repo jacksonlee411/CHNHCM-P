@@ -41,7 +41,7 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.PayComponent])
 }
 
-func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise string, span foundation.Period) ([]c.AllowanceComponentPeriod, error) {
+func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]c.AllowanceComponentPeriod, error) {
 	tx, err := feedTx(ctx)
 	if err != nil {
 		return nil, err
@@ -51,7 +51,8 @@ func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise string
 		JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
 		WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND v.active AND part.nature='ALLOWANCE'
 		AND v.valid_period && daterange(nullif($3,'')::date,nullif($4,'')::date,'[)')
-		ORDER BY part.component_id,v.start_date`, s.Instance, enterprise, span.From, span.Until)
+		AND ($5='' OR part.component_id=nullif($5,'')::uuid)
+		ORDER BY part.component_id,v.start_date`, s.Instance, enterprise, span.From, span.Until, component)
 	if err != nil {
 		return nil, err
 	}
