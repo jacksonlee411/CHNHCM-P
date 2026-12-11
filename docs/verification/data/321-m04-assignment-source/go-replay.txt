@@ -1,0 +1,128 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"net/url"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	staffingdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+func TestAssignmentPaySource321Evidence(t *testing.T) {
+	type M = map[string]any
+	x := setupDatedAssignment(t, "2027-04-01", "321 联验许澄·Go 独立复现")
+	db, b := x.h.f, x.h.b
+	post := func(path string, data M, status int) M {
+		t.Helper()
+		return b.call("POST", path, data, f.NewID(), status)
+	}
+	pathOf := func(id string) string { return "/api/v1/assignments/" + id }
+	view := func(id, day, source string) M {
+		t.Helper()
+		url := pathOf(id) + "?businessAt=" + day
+		if source != "" {
+			url += "&sourceVersion=" + source
+		}
+		return b.call("GET", url, nil, "", 200)
+	}
+	action := func(receipt M) M {
+		t.Helper()
+		return b.call("GET", "/api/v1/employment-actions/"+receipt["action"].(string)+"?adoptedRef="+receipt["revision"].(string), nil, "", 200)
+	}
+	const start, fixDay, stop = "2027-04-21", "2027-04-22", "2027-05-01"
+	main := x.hire["assignment"].(string)
+	mainBefore := view(main, stop, "")
+	mainOriginal := action(x.hire)
+	policy := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	post("/api/v1/assignment-policies", M{"expectedVersion": policy["version"], "row": M{
+		"id": f.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2027-04-01",
+	}}, 200)
+	add := post(pathOf(main)+"/additional-assignments", M{"expectedSourceVersion": mainBefore["sourceVersion"], "from": start, "parallel": false,
+		"job": x.job, "department": x.dep, "notice": "321 合成兼岗"}, 200)
+	side := add["assignment"].(string)
+	before := view(side, fixDay, "")
+	r0 := post(pathOf(side)+"/location-changes", M{"expectedSourceVersion": before["sourceVersion"],
+		"businessDate": fixDay, "location": x.locations[1]}, 200)
+	open := view(side, stop, "")
+	s0 := open["sourceVersion"].(string)
+	end := post(pathOf(side)+"/end", M{"expectedSourceVersion": s0, "date": stop, "meaning": "first-inactive", "notice": "321 兼岗止于四月末"}, 200)
+	s1 := view(side, fixDay, "")["sourceVersion"].(string)
+	if action(end)["action"].(M)["sourceVersion"] != s1 || action(r0)["action"].(M)["sourceVersion"] != s0 {
+		t.Fatal("结束和地点原办理应对应不同首次发布")
+	}
+	change := M{"expectedSourceVersion": s1, "expectedRevision": r0["revision"], "businessDate": fixDay, "location": x.locations[2]}
+	correction := pathOf(side) + "/location-changes/" + r0["action"].(string) + "/correct"
+	r1 := post(correction, change, 200)
+	s2 := view(side, fixDay, "")["sourceVersion"].(string)
+	if r0["action"] != r1["action"] || r0["revision"] == r1["revision"] || s1 == s2 || action(r1)["action"].(M)["sourceVersion"] != s2 {
+		t.Fatal("更正应保留原办理并新发修订和来源")
+	}
+	s2Original := action(r1)
+	pubs := func() int {
+		return db.scalar("SELECT count(*) FROM staffing.assignment_publication WHERE instance_id=$1 AND assignment_id=$2", db.instance, side)
+	}
+	count := pubs()
+	post(correction, change, 409)
+	if pubs() != count || !reflect.DeepEqual(action(r1), s2Original) {
+		t.Fatal("过期写入推进了发布或修订")
+	}
+	if historical := view(side, stop, s0); historical["until"] != nil || historical["state"] == nil || historical["from"] != start {
+		t.Errorf("打开历史开放发布必须保持无止期且 %s 仍有日段，得到 %+v", stop, historical)
+	}
+	for _, version := range []string{s1, s2} {
+		if historical := view(side, stop, version); historical["until"] != stop || historical["state"] != nil {
+			t.Errorf("关闭发布止于 %s，应无当日日段：%+v", stop, historical)
+		}
+	}
+	if got := view(main, stop, ""); !reflect.DeepEqual(got, mainBefore) || !reflect.DeepEqual(action(x.hire), mainOriginal) {
+		t.Fatal("兼岗更正改动了同人的主岗或原首聘采用")
+	}
+	b.call("GET", pathOf(side)+"?businessAt="+fixDay+"&sourceVersion="+mainBefore["sourceVersion"].(string), nil, "", 404)
+
+	store := db.runtime.Hires.(*staffingdb.Store)
+	origin, err := url.Parse(db.server.URL)
+	must(t, err)
+	tx, err := db.runtime.Pool.Begin(db.ctx)
+	must(t, err)
+	defer tx.Rollback(db.ctx)
+	guard, err := store.Guard(db.ctx, tx, f.Credentials{Token: b.client.Jar.Cookies(origin)[0].Value})
+	must(t, err)
+	ctx := dbtx.With(guard.Bind(db.ctx), tx)
+	enterprise, err := store.Organization.StaffingEnterprise(ctx, false)
+	must(t, err)
+	today := time.Now().In(f.Shanghai).Format(time.DateOnly)
+	span := f.Period{From: "2027-04-20", Until: "2027-05-02"}
+	gotMain, err := st.ActivePayPeriods(ctx, store, enterprise.ID, b.subject, main, today, span)
+	must(t, err)
+	gotSide, err := st.ActivePayPeriods(ctx, store, enterprise.ID, b.subject, side, today, span)
+	must(t, err)
+	if !slices.Equal(gotMain, []f.Period{span}) || !slices.Equal(gotSide, []f.Period{{From: start, Until: stop}}) {
+		t.Fatal("跨止期当前计薪覆盖", gotMain, gotSide)
+	}
+	for _, v := range []struct {
+		source, until string
+		changed       bool
+	}{{s0, span.Until, true}, {s1, stop, false}, {s2, stop, false}} {
+		spans, err := store.OriginalPayPeriods(ctx, side, v.source, span)
+		must(t, err)
+		expected := []f.Period{{From: start, Until: fixDay}, {From: fixDay, Until: v.until}}
+		if !slices.Equal(spans, expected) {
+			t.Fatalf("原版 %s 日期段 %+v，与 %+v 不符", v.source, spans, expected)
+		}
+		changed, err := store.PayCoverageChanged(ctx, enterprise.ID, b.subject, side, v.source, today, span)
+		must(t, err)
+		if changed != v.changed {
+			t.Errorf("原版 %s 的有效覆盖对比应为 %t", v.source, v.changed)
+		}
+		t.Logf("兼岗 %s 原版 %s，采用区间 %v，覆盖相对现行变化 %t", side, v.source, spans, changed)
+	}
+	t.Logf("同人 %s／关系 %s，主岗 %s 覆盖 %v，兼岗 %s 覆盖 %v；过期写入 409 且发布数 %d 不变",
+		x.person, x.hire["employment"], main, gotMain, side, gotSide, count)
+}

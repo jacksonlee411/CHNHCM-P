@@ -158,3 +158,27 @@ T04 拟用 `POST /api/v1/assignments/{id}/promotions` 提交普通晋升，用 `
 **提交和历史。** 按期望来源在既有守卫内一次推进所有受影响的根。同一旧来源上的并发写入须重核，过期请求返回冲突。可定位的通知按其在本人任期上的原事项核对。整组已办时定位原两笔，只定位到一项已办时回原笔核对。无稳定编号的通知沿第 5 节按原提交号和已有安排核对。共同办理的两个动作、任职日状态、适用的资源变化、回执与 Outbox 同时提交。任一阶段写入失败时全部业务变化回滚。响应丢失时按原提交号查回，同号同内容返回原来两笔，同号异内容按已有协议拒绝。更正或撤销后重送成功的旧请求仍只查回原终态。[原提交恢复](#hire-recovery)
 
 按 `sourceVersion` 读取当时成员的准确修订。旧来源入口定位该次保存确认的关系来源、所选任职来源及动作修订，按当前权限计数。只变更工作关系时，任职沿用当时适用的来源。按 `adoptedRef` 读取当时采用的版本。当前列表中已撤销原笔占一行，其当前有效发生次数为零。真实 DB/API 用打乱的动作标识和登记顺序验证两种排序，另验不同动作基于同一旧来源的竞争、失败回滚和重送。在同批实测中记录补录前后新增修订、来源成员和读写耗时。[事务验收](506-job-information-records.md#m04-ac-019)
+
+<a id="assignment-payroll-source"></a>
+## 9 321 第 1 批的任期来源交接
+
+E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日安排、职务页和工资公开口。M04 唯一持有实际任期与不可变发布，业务编号和 UUID 均由正常办理生成。本批不另建任职、并行接口、表或前端规则。若实测证实现有读口的版本或期间投影错配，只在原 M04 实现修正并增定向回归。没有确认差异时交规格及实测，不改产品。[#146 责任边界](https://github.com/jacksonlee411/CHNHCM-P/issues/146)
+
+| 目的 | 现有入口与合同 | 消费边界 |
+| --- | --- | --- |
+| 菜单选岗与按日读 | 「人员」搜索本人的人员编号或姓名，分别打开两任职。从实际页面采集 `person`、`employment`、`assignment`、`recordNumber`。名录查询和按日「在任」不是同一结论，未来或已结束的任期仍可能可定位。以 `GET /api/v1/assignments/{id}?businessAt=YYYY-MM-DD` 的 `from`／`until` 核整任期，`state.from`／`state.until` 核适用日段。无 `state` 表示该来源该日无日资料，不等于原身份不存在。 | 仅用 UUID 唯一定位每个实际任期，不用人号、0／1 号、显示名称或薪资组反推任期。日期是业务日，空上界表示无已登记止期，非「今日」。按日的闭开区间仅由 Go 与 PostgreSQL 判定。 |
+| 读取锁定的任期来源 | 同一任期 GET 带原 `businessAt` 和确切 `sourceVersion`，浏览器用原职务页的历史链接。按该发布选成员及 `daterange` 分段，读回当时的全任期和该日适用段。结束前来源未有止期时应保持空，和更正后仍有效的关闭版按日比较。调用不修改数据，原来源不借用当前头的值。 | 当前请求仍须具备人员及目标任期的读权，带来源另核历史权。无权、丢失或跨任期版本不披露来源正文，保留产品原有不披露错误。获权也不跨到另一任期、报价、工资或人事资料。 |
+| 读取准确办理修订 | 「职务信息 → 变更日志」以及 `GET /api/v1/employment-actions/{id}?adoptedRef={revision}`。用同一原地点变更号读前后修订，另读原结束及主岗首聘，比较原采用身份及原要素；当前动作与被更正动作身份区分。 | `sourceVersion` 是任期发布，不是 `adoptedRef`。原件定位仍按当前动作、任期与字段读权裁剪。日级投影由 M04 生成，更正只推进作用到的任期及需重算的后继，保留动作、版本、回执及原记录时刻。 |
+| Go 给工资的事实 | `staffing/public.PayAssignments` 在消费者绑定事务内提供 `PayAssignment`、`PayPersonPosts`、`OriginalPayPeriods` 和 `PayCoverageChanged`。`PayAssignment` 分别接受工资业务日和调用方从服务端取的当日，返回稳定任期、`Source`、整体 `From/Until`、日段 `SegmentFrom/SegmentUntil`、`Active/NextChange`。`ActivePayPeriods` 扫闭开期间按段取并合并相邻有效区间。 | `OriginalPayPeriods` 只读消费者钉住的 `assignmentId/assignmentSource` 相交日段，不是可向外直传的现权接口。M09/M10 在各自作用域先核当前主体、动作及字段，再引用原件；X03 的薪资组授权不替代 M04 对原职务页的现权。319 的 `HRServiceAt` 另取关系或任期的服务归属，不返回工资归组。 |
+
+[OpenAPI](../../../api/openapi.yaml) · [M04 职务读实现](../../../internal/contexts/staffing/infra/postgres/job_information.go) · [工资公开口](../../../internal/contexts/staffing/public/pay_assignment.go) · [公开口实装](../../../internal/contexts/staffing/infra/postgres/pay_assignment.go) · [319 服务来源](../../../internal/contexts/staffing/public/hr_service.go) · [M10 工资采用](../m10/221-award-delivery-adoption.md#two-calendar-trial)
+
+按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。从正常菜单取得两任期和原业务单。顺序记录地点原修订 R0 首次发布 S0、结束办理发布 S1、只更正地点产生的修订 R1 及发布 S2。原地点办理以原号和 R0 读回并标明其首次发布 S0，不能把 S0 当作更正前已有结束单的 S1。结束回执只定位 `action`／`revision`，再用该动作 `GET /api/v1/employment-actions/{id}?adoptedRef={revision}` 的 `action.sourceVersion` 取 S1，也可在更正前从任期详情取 S1。S1 仍含地点修订 R0。以同一兼岗在 05-01 复读三版，S0 有当日段且无止期，S1 和 S2 无当日段且止期为 05-01。再核 04-22 的 S1 地点乙、S2 地点丙和 R0/R1 正确对应。另一任期的发布或另一笔办理的修订不能串读。
+
+正常菜单「结束任职」使用 `POST /api/v1/assignments/{id}/end`，带兼岗、`date=2027-05-01`、`meaning=first-inactive`、原通知和 `expectedSourceVersion=S0`。同一兼岗的地点更正使用 `POST /api/v1/assignments/{id}/location-changes/{action}/correct`，带原办理、`businessDate=2027-04-22`、新地点、`expectedSourceVersion=S1`、`expectedRevision=R0`。保存后保持原办理号，新增 R1/S2。另用其余前置相同的过期版本请求，核返回冲突且无新增修订及发布。
+
+用同一对任期在绑定事务核跨止期窗 `[2027-04-20, 2027-05-02)`。主岗的 `ActivePayPeriods` 覆盖全窗，兼岗仅 `[2027-04-21, 2027-05-01)`。`OriginalPayPeriods` 读取 S0 在 05-01 仍有段，S1 和 S2 均无。比较覆盖时，`PayCoverageChanged` 以 S0 比现行 S2 为真，以 S1 比现行 S2 为假。单验整个四月不足以分辨停在 05-01 的版本差异。
+
+主岗先由现行 M10 工作台做四月真实试算，保存当次 `assignmentSource`、原试算及行号、核定采用、归组和日历修订。兼岗更正后从原查询及原试算号重读，核来源、明细、金额均不变，另按 M04 主岗原号读回首聘时采用。C 的 #148 对同一套日期和来源跑目标候选下的兼岗及差额，E 的实测仅核对既有工资消费者如何固定、查回主岗，不建立工资规则。
+
+对照时间轴、历史短条、键盘、返回、1440×900 及关键流程原生 200%，深链接只用于同一角色已从菜单取得的原件重读及撤权后反例。定向任期的正常授权可给 `employment.directory` 和 `employment.read`。现有 M04 历史闸另查既有 `history` 职责，隔离实例缺此历史授权入口时在夹具设置和单撤该项，随后从实际会话和 HTTP 验证；不宣称正常授权菜单支持新增这类历史职责。任期当前读权由正常 X03 菜单实授实撤，撤权不清原件，始终保留一名获权控制读者。F 的工资分组读、试算及撤权按 #147 另验。P53 的重任务同 #103 错峰，不写入 4519、4380 或 F 原址。
