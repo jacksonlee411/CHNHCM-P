@@ -50,4 +50,6 @@ I7 在 `25a57010` 已实际完成单次提交被 Go 接受、客户端丢失提�
 
 Go/PostgreSQL 五项定向复验在 `3789009e` 全部通过，包括 `TestAccessManagementBusinessObjectCatalog`、`TestPaySourceAccess319`、`TestPayrollTwoCalendarTrial225`、`TestReview225CalendarsAndEmployment`、`TestPayrollFullPeriodAwardOriginals319`。账实与权限预期以各用例为准。之后有关回执、夹页和辅助历史的产品差异都在 Web；已合 #150、#151 的产品差异分别为文档/原件及 F 的附加浏览器用例，不改变这批产品判断的 Go 版本。[任职合同 #150](https://github.com/jacksonlee411/CHNHCM-P/pull/150) · [F 现权合同 #151](https://github.com/jacksonlee411/CHNHCM-P/pull/151)
 
+同步 #151 后同固定构建再跑 A 225 与 F 519，两档 225 通过。F 两档已实际核验旧试算及旧归组书签拒读、金额与原号不见，随后因 519 用例沿用旧的一步返回按钮而未回到 A 行。041 明确允许从直达归组书签先退到原试算。按合同校正用例，新增对原岗、原期、原试算和原检索同时保持的检查，以及再取一次真实 404 后才回列表。未改变 F 现权/零写断言或其既有原证据。早期候选的 `ci-ready` 生成物和 DB 升级前置已通过，浏览器预检在发现 F 用例分歧后主动结束，另对含共用用例调整的候选完整预检。
+
 本记录只定稿 A 的入口证据。原址 4519 的 2028 年四月 `3c966f6d-6785-42bb-bdab-c126a96ac5ff/1`、五月 `e8e2d132-bf70-492b-ab8f-0abca148d914/1` 是既有原件，A 在自有临时库复现期、金额、天数和授权关系，未改变原址，也不写为在原号上复跑。4380 的原址及 C 新增逐人资格、E 原任职、F 现权组合由 C 按同一联验构建查回。远程门禁、原址回执和是否合入各在原单记录。[原址原号](https://github.com/jacksonlee411/CHNHCM-P/issues/126#issuecomment-7604813710) · [C 牵头原单](https://github.com/jacksonlee411/CHNHCM-P/issues/148)

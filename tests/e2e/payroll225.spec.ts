@@ -1292,6 +1292,25 @@ for (const zoomed of [false, true]) {
         await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
         for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
           await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
+        if (url === memberBookmark) {
+          // The original source first returns to its exact trial. Read again
+          // before continuing to the same authorized, filtered workbench.
+          const [deniedReturn] = await Promise.all([
+            clerk.waitForResponse(response => {
+              const request = new URL(response.url());
+              return request.pathname === pay + '/workbench' && request.searchParams.get('assignment') === b &&
+                request.searchParams.get('period') === period;
+            }),
+            clerk.getByRole('button', { name: '返回工资试算', exact: true }).press('Enter'),
+          ]);
+          expect(deniedReturn.status()).toBe(404);
+          await expect(clerk).toHaveURL(current => ['period', 'assignment', 'trial', 'ref'].every(key =>
+            current.searchParams.get(key) === new URL(bBookmark).searchParams.get(key)) &&
+            !current.searchParams.has('membershipRevision') && !current.searchParams.has('memberLine'));
+          await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
+          for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
+            await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
+        }
       }
       await clerk.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
       await expect(clerk.locator('a[data-object-link][href*="' + a + '"]')).toBeVisible();
@@ -1299,6 +1318,7 @@ for (const zoomed of [false, true]) {
       const returned = new URL(clerk.url());
       expect(returned.searchParams.get('period')).toBe(period);
       expect(returned.searchParams.get('ref')).toBe(new URL(memberBookmark).searchParams.get('ref'));
+      expect(returned.searchParams.has('membershipRevision') || returned.searchParams.has('memberLine')).toBe(false);
       await onlyA(clerk, aTrial.id, bTrial.id);
       await deskRow(clerk, name, a);
       await original(clerk, aTrial.id, '8,000.00');
