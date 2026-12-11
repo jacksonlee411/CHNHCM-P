@@ -767,9 +767,10 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 }
 
 type memberWindow struct {
-	override string
-	span     f.Period
-	basis    p.MemberBasis
+	override            string
+	span                f.Period
+	basis               p.MemberBasis
+	calculationRevision string
 }
 
 func coveredDays(days []string, part f.Period) int {

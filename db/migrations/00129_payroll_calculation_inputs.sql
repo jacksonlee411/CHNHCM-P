@@ -64,7 +64,8 @@ CREATE TABLE payroll.calculation_rule (
     position integer NOT NULL CHECK (position > 0),
     code text NOT NULL CHECK (code <> ''),
     name text NOT NULL CHECK (name <> ''),
-    method text NOT NULL CHECK (method IN ('FIXED', 'PER_UNIT', 'PERCENTAGE', 'BANDED')),
+    method text NOT NULL CHECK (method IN ('FIXED', 'PER_UNIT', 'PERCENTAGE', 'BANDED', 'ADOPTED_AMOUNT')),
+    source_component_id uuid,
     unit text NOT NULL,
     quantity_kind text CHECK (quantity_kind IN ('attendance', 'absence')),
     proration text NOT NULL CHECK (proration IN ('NONE', 'CALENDAR')),
@@ -77,14 +78,17 @@ CREATE TABLE payroll.calculation_rule (
     PRIMARY KEY (instance_id, program_revision, element_id),
     UNIQUE (instance_id, program_revision, position),
     UNIQUE (instance_id, program_revision, code),
+    UNIQUE (instance_id, program_revision, source_component_id),
     FOREIGN KEY (instance_id, program_revision) REFERENCES payroll.calculation_program_revision (instance_id, revision),
     FOREIGN KEY (instance_id, program_revision, rounding_id) REFERENCES payroll.calculation_rounding,
     CHECK (minimum <= maximum),
+    CHECK ((method = 'ADOPTED_AMOUNT') = (source_component_id IS NOT NULL)),
     CHECK (CASE method
         WHEN 'FIXED' THEN amount IS NOT NULL AND rate IS NULL AND percent IS NULL AND quantity_kind IS NULL
         WHEN 'PER_UNIT' THEN rate IS NOT NULL AND amount IS NULL AND percent IS NULL AND quantity_kind IS NOT NULL
         WHEN 'PERCENTAGE' THEN percent IS NOT NULL AND rate IS NULL AND amount IS NULL AND quantity_kind IS NULL
         WHEN 'BANDED' THEN amount IS NULL AND rate IS NULL AND percent IS NULL AND quantity_kind IS NOT NULL
+        WHEN 'ADOPTED_AMOUNT' THEN amount IS NULL AND rate IS NULL AND percent IS NULL AND quantity_kind IS NULL
     END)
 );
 
@@ -409,8 +413,10 @@ BEGIN
         PERFORM payroll.trial_base_earning_line_store(inst, trial, slot, members, line);
         RETURN;
     END IF;
-    PERFORM payroll.trial_base_earning_line_store(inst, trial, slot, members,
-        (line - 'mapping') || jsonb_build_object('appliedSteps','[]'::jsonb));
+    IF coalesce(line->>'adoptionId','')='' THEN
+        line := (line - 'mapping') || jsonb_build_object('appliedSteps','[]'::jsonb);
+    END IF;
+    PERFORM payroll.trial_base_earning_line_store(inst, trial, slot, members, line);
     INSERT INTO payroll.trial_calculation
         (instance_id, trial_id, position, program_revision, element_id, business_instance, input_revision, result_name)
     VALUES (inst, trial, slot, (original->>'programRevision')::uuid, (original->>'elementId')::uuid,

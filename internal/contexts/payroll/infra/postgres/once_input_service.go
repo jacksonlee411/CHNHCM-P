@@ -366,7 +366,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			if err != nil {
 				return nil, err
 			}
-			if !decision.Allowed {
+			if !decision.Allowed || !slices.Contains(decision.ReadFields, "inputTarget") {
 				continue
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,

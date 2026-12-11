@@ -15,6 +15,7 @@ const (
 	ConfirmedUnitRate CalculationMethod = "PER_UNIT"
 	PercentageOfBasis CalculationMethod = "PERCENTAGE"
 	BandedUnitRate    CalculationMethod = "BANDED"
+	AdoptedAmount     CalculationMethod = "ADOPTED_AMOUNT"
 )
 
 type BasisScope string
@@ -114,6 +115,9 @@ func (rule CalculationRule) Validate() error {
 		valid = len(rule.Bases) > 0 && nonnegative(rule.Percent) && rule.Amount == nil && rule.Rate == nil && len(rule.Bands) == 0
 	case BandedUnitRate:
 		valid = rule.Unit != "" && validBands(rule.Bands) && rule.Amount == nil && rule.Rate == nil && rule.Percent == nil && len(rule.Bases) == 0
+	case AdoptedAmount:
+		valid = rule.Amount == nil && rule.Rate == nil && rule.Percent == nil && len(rule.Bases) == 0 && len(rule.Bands) == 0 &&
+			rule.Minimum == nil && rule.Maximum == nil && rule.Rounding == nil
 	}
 	if !valid {
 		return calculationError("规则计价方式与金额、单位、基准或分档不匹配")
@@ -183,6 +187,11 @@ func (rule CalculationRule) Evaluate(basis CalculationBasis) (*big.Rat, error) {
 	switch rule.Method {
 	case FixedAmount:
 		full = new(big.Rat).Set(rule.Amount)
+	case AdoptedAmount:
+		if !nonnegative(basis.FullAmount) {
+			return nil, calculationError("待核已采用的工资金额")
+		}
+		full = new(big.Rat).Set(basis.FullAmount)
 	case ConfirmedUnitRate, BandedUnitRate:
 		if !nonnegative(basis.FullQuantity) || !nonnegative(basis.Quantity) || basis.Quantity.Cmp(basis.FullQuantity) > 0 {
 			return nil, calculationError("待核已确认的全期及分段数量")

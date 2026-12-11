@@ -111,7 +111,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 			total := new(big.Rat)
 			for _, id := range ids {
 				item, ok := candidates[id]
-				if !ok || !item.term.History || item.masked {
+				if !ok || item.masked {
 					total = nil
 					break
 				}
@@ -199,6 +199,7 @@ type deskCandidate struct {
 	head       int64
 	masked     bool
 	configured bool
+	current    bool
 }
 
 // Determine row membership before counting or paginating. A visible historical
@@ -228,7 +229,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 		if !hasTrial || !rights.CanRead("history") {
 			return candidate, false, nil
 		}
-		trials, e := s.periodTrials(ctx, u, id, calendar, false)
+		trials, e := s.periodTrials(ctx, u, id, calendar, false, false)
 		candidate.masked = true
 		return candidate, len(trials) > 0, e
 	}
@@ -253,6 +254,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	candidate.coverage = span
 	candidate.active = post.active
 	candidate.configured = post.configured || post.benefit
+	candidate.current = post.current
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
 		return candidate, false, e
@@ -279,14 +281,14 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 }
 
 func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.PayPeriod, detail bool) error {
-	if row.History {
-		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail)
+	if row.History || candidate.current && !candidate.masked {
+		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail && row.History, !row.History)
 		if e != nil {
 			return e
 		}
 		if len(trials) > 0 {
 			row.Latest = &trials[0]
-			if detail {
+			if detail && row.History {
 				row.Trials = trials
 			}
 		}
@@ -332,6 +334,19 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = source.Issue
 			}
 			if detail {
+				if source.Frequency == "DAY" {
+					head, err := s.worktimeHead(ctx, u, row.Assignment, calendar.Month, "attendance")
+					if err != nil {
+						return err
+					}
+					allowed, err := s.readTimeAmounts(ctx, u, row.Assignment, calendar.Month, "attendance", head.Revision)
+					if err != nil {
+						return err
+					}
+					if !allowed {
+						continue
+					}
+				}
 				row.Sources = append(row.Sources, source)
 			}
 		}
@@ -381,6 +396,12 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		}
 		if candidate.configured && row.Issue == "" {
 			row.Issue, e = s.configuredTimeIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
+			if e != nil {
+				return e
+			}
+		}
+		if row.Issue == "" {
+			row.Issue, e = s.benefitIssue(ctx, u, row.Assignment, calendar.Month, windows)
 			if e != nil {
 				return e
 			}
@@ -468,7 +489,7 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 	return p.Source{OriginalFrom: originalFrom, Component: quote.Component, Purpose: event.Purpose, Period: span, Version: event.Version, ID: event.ID, Award: quote.ID, Revision: quote.Revision, Amount: quote.Amount, Frequency: quote.Frequency, Action: event.Action, Issue: issue, Mappings: ms, Mapping: current}, nil
 }
 
-func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all bool) ([]p.TrialSummary, error) {
+func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all, currentOnly bool) ([]p.TrialSummary, error) {
 	sql := `SELECT id::text,status,payroll.trial_original_result(instance_id,id),recorded_at FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`
 	general, e := u.permits(ctx, "read", id, "")
@@ -508,6 +529,16 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 		}
 		if e = s.currentStatus(ctx, u, id, &v.trial); e != nil {
 			return nil, e
+		}
+		if currentOnly {
+			if v.trial.Status != "READY" {
+				return out, nil
+			}
+			if err := s.authorizeResult(ctx, u, false, v.trial); hidden(err) {
+				return out, nil
+			} else if err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, p.TrialSummary{TrialRef: v.trial.TrialRef, Gross: v.trial.Gross, RecordedAt: v.recorded.UTC().Format(time.RFC3339Nano)})
 		if !all {

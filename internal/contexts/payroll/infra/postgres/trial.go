@@ -572,6 +572,20 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 	if history {
 		return nil
 	}
+	for _, decision := range trial.CalculationDecisions {
+		if decision.InputRevision == "" {
+			continue
+		}
+		var current bool
+		err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.once_input_current
+WHERE instance_id=$1 AND input_id=$2 AND revision=$3 AND NOT withdrawn)`, s.Instance, decision.Input, decision.InputRevision).Scan(&current)
+		if err != nil {
+			return err
+		}
+		if !current {
+			return missing()
+		}
+	}
 	head, err := s.Feed.DeliveryHead(ctx, trial.Assignment)
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"slices"
 	"time"
 
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
@@ -23,6 +24,7 @@ func compileCalculationProgram(in p.CalculationProgramData) ([]d.CalculationRule
 		rounding[rule.ID] = &d.Rounding{Stage: d.RoundingStage(rule.Stage), Direction: d.RoundingDirection(rule.Direction), Places: rule.Places}
 	}
 	codes := make(map[string]bool, len(in.Elements))
+	sources := make(map[string]bool)
 	compiled := make([]d.CalculationRule, 0, len(in.Elements))
 	for _, element := range in.Elements {
 		if !f.ValidID(element.ID) || !textField(element.Code, 40) || !textField(element.Name, 100) || codes[element.Code] ||
@@ -30,6 +32,14 @@ func compileCalculationProgram(in p.CalculationProgramData) ([]d.CalculationRule
 			return nil, field("elements", "请填写唯一的工资项目编号、名称和期间分摊口径")
 		}
 		codes[element.Code] = true
+		if element.Method == string(d.AdoptedAmount) {
+			if !f.ValidID(element.SourceComponent) || sources[element.SourceComponent] {
+				return nil, field("sourceComponentId", "请选择唯一的既有核定或个人待遇组成项")
+			}
+			sources[element.SourceComponent] = true
+		} else if element.SourceComponent != "" {
+			return nil, field("sourceComponentId", "来源组成项适用于采用已核金额的项目")
+		}
 		rule, err := compileCalculationElement(element, rounding[element.Rounding])
 		if err != nil {
 			return nil, err
@@ -39,7 +49,24 @@ func compileCalculationProgram(in p.CalculationProgramData) ([]d.CalculationRule
 	if err := d.ValidateProcessingOrder(compiled); err != nil {
 		return nil, err
 	}
+	preceding := make(map[string]p.CalculationElement, len(in.Elements))
+	for i, element := range in.Elements {
+		rule := compiled[i]
+		full := rule.Minimum != nil || rule.Maximum != nil || rule.Rounding != nil && rule.Rounding.Stage == d.RoundFullValue
+		if full && slices.ContainsFunc(element.Bases, func(base p.CalculationReference) bool { return base.Scope == string(d.CoveredBasis) }) {
+			for _, base := range element.Bases {
+				if base.Scope == string(d.CoveredBasis) && !sameRuleCoverage(element, preceding[base.Element]) {
+					return nil, field("bases", "完整期上下限或取整须引用可证明具有同一分母的已折算基准")
+				}
+			}
+		}
+		preceding[element.ID] = element
+	}
 	return compiled, nil
+}
+
+func sameRuleCoverage(result, earlier p.CalculationElement) bool {
+	return earlier.QuantityKind == "" && earlier.Proration == result.Proration
 }
 
 func compileCalculationElement(in p.CalculationElement, rounding *d.Rounding) (out d.CalculationRule, err error) {
@@ -131,7 +158,7 @@ FROM payroll.calculation_rounding WHERE instance_id=$1 AND program_revision=$2 O
 	if err != nil {
 		return err
 	}
-	rows, err = u.tx.Query(ctx, `SELECT e.element_id::text, e.code, e.name, e.method, e.unit, coalesce(e.quantity_kind,''), e.proration,
+	rows, err = u.tx.Query(ctx, `SELECT e.element_id::text, e.code, e.name, e.method, coalesce(e.source_component_id::text,''), e.unit, coalesce(e.quantity_kind,''), e.proration,
 coalesce(trim_scale(e.amount)::text,''),coalesce(trim_scale(e.rate)::text,''),coalesce(trim_scale(e.percent)::text,''),coalesce(trim_scale(e.minimum)::text,''),coalesce(trim_scale(e.maximum)::text,''),
 coalesce(e.rounding_id::text,''), ARRAY(SELECT m.month::int FROM payroll.calculation_month m
 WHERE (m.instance_id,m.program_revision,m.element_id)=(e.instance_id,e.program_revision,e.element_id) ORDER BY m.month)
@@ -140,7 +167,7 @@ FROM payroll.calculation_rule e WHERE e.instance_id=$1 AND e.program_revision=$2
 		return err
 	}
 	program.Elements, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (item p.CalculationElement, err error) {
-		err = row.Scan(&item.ID, &item.Code, &item.Name, &item.Method, &item.Unit, &item.QuantityKind, &item.Proration,
+		err = row.Scan(&item.ID, &item.Code, &item.Name, &item.Method, &item.SourceComponent, &item.Unit, &item.QuantityKind, &item.Proration,
 			&item.Amount, &item.Rate, &item.Percent, &item.Minimum, &item.Maximum, &item.Rounding, &item.Months)
 		return
 	})
@@ -208,11 +235,11 @@ VALUES ($1,$2,$3,$4,$5,$6,$7)`, s.Instance, program.Revision, rule.ID, rule.Name
 	}
 	for i, item := range program.Elements {
 		batch.Queue(`INSERT INTO payroll.calculation_rule
-(instance_id,program_revision,element_id,position,code,name,method,unit,quantity_kind,proration,amount,rate,percent,minimum,maximum,rounding_id)
+(instance_id,program_revision,element_id,position,code,name,method,unit,quantity_kind,proration,amount,rate,percent,minimum,maximum,rounding_id,source_component_id)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,''),$10,nullif($11,'')::numeric,nullif($12,'')::numeric,
-nullif($13,'')::numeric,nullif($14,'')::numeric,nullif($15,'')::numeric,nullif($16,'')::uuid)`,
+nullif($13,'')::numeric,nullif($14,'')::numeric,nullif($15,'')::numeric,nullif($16,'')::uuid,nullif($17,'')::uuid)`,
 			s.Instance, program.Revision, item.ID, i+1, item.Code, item.Name, item.Method, item.Unit, item.QuantityKind,
-			item.Proration, item.Amount, item.Rate, item.Percent, item.Minimum, item.Maximum, item.Rounding)
+			item.Proration, item.Amount, item.Rate, item.Percent, item.Minimum, item.Maximum, item.Rounding, item.SourceComponent)
 	}
 	for _, item := range program.Elements {
 		for _, base := range item.Bases {

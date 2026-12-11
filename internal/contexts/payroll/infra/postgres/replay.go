@@ -37,7 +37,7 @@ func replayGross(t p.Trial) (string, string, error) {
 				return "", "", conflict("福利扣费与工资原件不一致")
 			}
 			exact = big.NewRat(-cost.Cents, 100)
-		} else if line.Calculation != nil {
+		} else if line.Calculation != nil && line.Adoption == "" {
 			var ok bool
 			exact, ok = new(big.Rat).SetString(line.Exact)
 			if !ok {
@@ -53,7 +53,7 @@ func replayGross(t p.Trial) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		if line.Calculation == nil && line.Benefit == nil {
+		if (line.Calculation == nil || line.Adoption != "") && line.Benefit == nil {
 			share, ok := new(big.Rat).SetString(percent)
 			if !ok {
 				return "", "", conflict("原采用分配比例不可读")

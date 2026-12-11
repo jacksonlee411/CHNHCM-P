@@ -98,6 +98,12 @@ func (s *Store) verifyConfiguredOriginal(ctx context.Context, u *unit, trial p.T
 			}
 			continue
 		}
+		if rule.Method == d.AdoptedAmount {
+			if line.Adoption == "" || line.Component != rule.item.SourceComponent || trace.Instance != adoptedInstance(line.Award) {
+				return conflict("工资行缺少已核来源的原采用")
+			}
+			continue
+		}
 		basis, err := originalCalculationBasis(*trace)
 		if err != nil {
 			return err
@@ -106,7 +112,7 @@ func (s *Store) verifyConfiguredOriginal(ctx context.Context, u *unit, trial p.T
 		if err != nil || !matchesOriginalAmount(value, trace.Unrounded) {
 			return conflict("工资规则的原中间量与重演不符")
 		}
-		key := [3]string{trace.ProgramRevision, trace.Instance, line.Member.Calendar.ID}
+		key := [3]string{trace.Element, trace.Instance, line.Member.Calendar.ID}
 		if groups[key] == nil {
 			groups[key] = &originalGroup{policy: rule.Rounding}
 		}

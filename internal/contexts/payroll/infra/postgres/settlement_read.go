@@ -125,7 +125,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		if !visible {
-			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, false)
+			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, false, false)
 			if e != nil {
 				return e
 			}
@@ -182,7 +182,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				if e != nil {
 					return e
 				}
-				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous {
+				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && !openOnlyBatch2(v, head) {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
 					if e != nil {
 						return e

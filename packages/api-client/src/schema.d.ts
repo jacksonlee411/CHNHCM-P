@@ -8897,7 +8897,9 @@ export interface components {
             code: string;
             name: string;
             /** @enum {string} */
-            method: "FIXED" | "PER_UNIT" | "PERCENTAGE" | "BANDED";
+            method: "FIXED" | "PER_UNIT" | "PERCENTAGE" | "BANDED" | "ADOPTED_AMOUNT";
+            /** Format: uuid */
+            sourceComponentId?: string;
             /** @enum {string} */
             proration: "NONE" | "CALENDAR";
             unit?: string;
@@ -8984,6 +8986,10 @@ export interface components {
             displayAmount: string;
             /** Format: uuid */
             adoptionId?: string;
+            /** Format: uuid */
+            inputId?: string;
+            /** Format: uuid */
+            inputRevision?: string;
         };
         PayrollTrialComparison: {
             /** Format: uuid */

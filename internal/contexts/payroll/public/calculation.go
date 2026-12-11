@@ -27,22 +27,23 @@ type CalculationReference struct {
 
 // CalculationElement is ordered by its position in the program's Elements.
 type CalculationElement struct {
-	ID           string                 `json:"id"`
-	Code         string                 `json:"code"`
-	Name         string                 `json:"name"`
-	Method       string                 `json:"method"`
-	Unit         string                 `json:"unit,omitempty"`
-	QuantityKind string                 `json:"quantityKind,omitempty"`
-	Proration    string                 `json:"proration"`
-	Amount       string                 `json:"amount,omitempty"`
-	Rate         string                 `json:"rate,omitempty"`
-	Percent      string                 `json:"percent,omitempty"`
-	Minimum      string                 `json:"minimum,omitempty"`
-	Maximum      string                 `json:"maximum,omitempty"`
-	Months       []int                  `json:"months,omitempty"`
-	Rounding     string                 `json:"roundingId,omitempty"`
-	Bases        []CalculationReference `json:"bases,omitempty"`
-	Bands        []CalculationBand      `json:"bands,omitempty"`
+	ID              string                 `json:"id"`
+	Code            string                 `json:"code"`
+	Name            string                 `json:"name"`
+	Method          string                 `json:"method"`
+	SourceComponent string                 `json:"sourceComponentId,omitempty"`
+	Unit            string                 `json:"unit,omitempty"`
+	QuantityKind    string                 `json:"quantityKind,omitempty"`
+	Proration       string                 `json:"proration"`
+	Amount          string                 `json:"amount,omitempty"`
+	Rate            string                 `json:"rate,omitempty"`
+	Percent         string                 `json:"percent,omitempty"`
+	Minimum         string                 `json:"minimum,omitempty"`
+	Maximum         string                 `json:"maximum,omitempty"`
+	Months          []int                  `json:"months,omitempty"`
+	Rounding        string                 `json:"roundingId,omitempty"`
+	Bases           []CalculationReference `json:"bases,omitempty"`
+	Bands           []CalculationBand      `json:"bands,omitempty"`
 }
 
 type CalculationProgramData struct {

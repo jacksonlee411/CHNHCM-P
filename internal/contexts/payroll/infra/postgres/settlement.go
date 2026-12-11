@@ -384,6 +384,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if action != "confirm" {
 				return v, invalid("工资办理动作无效")
 			}
+			if openOnlyBatch2(v, head) {
+				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
+			}
 			if v.Previous != head.ID {
 				return v, conflict("上一确认结果已变化，请重新核算")
 			}
@@ -427,6 +430,18 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		return s.projectSettlementTrials(ctx, u, out.Trials)
 	})
 	return
+}
+
+func openOnlyBatch2(candidate, prior p.Settlement) bool {
+	if candidate.BonusOnly {
+		return false
+	}
+	usesBatch2 := func(trial p.Trial) bool {
+		return len(trial.CalculationDecisions) > 0 || slices.ContainsFunc(trial.Lines, func(line p.Line) bool {
+			return line.Benefit != nil || line.Calculation != nil
+		})
+	}
+	return slices.ContainsFunc(candidate.Trials, usesBatch2) || slices.ContainsFunc(prior.Trials, usesBatch2)
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 	_, e := u.tx.Exec(ctx, insertSeal, s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)

@@ -80,19 +80,32 @@ func ApplyInputDirectives(records []InputOccurrence) (InputApplication, error) {
 		return cmp.Compare(a.ID, b.ID)
 	})
 	var application InputApplication
-	seen := make(map[string]InputOccurrence, len(ordered))
+	type entryPart struct {
+		id   string
+		stop foundation.Period
+	}
+	seen := make(map[entryPart]InputOccurrence, len(ordered))
+	identities := make(map[string]InputOccurrence, len(ordered))
 	unique := make([]InputOccurrence, 0, len(ordered))
 	for _, record := range ordered {
 		if record.ID == "" || record.Revision == "" || record.Window.Until == "" || !record.Window.Valid() || !record.Window.Includes(record.BusinessAt) {
 			return application, calculationError("计薪输入原件及适用期间无效")
 		}
-		if original, ok := seen[record.ID]; ok {
+		key := entryPart{id: record.ID}
+		if original, ok := identities[record.ID]; ok && (original.Revision != record.Revision || original.Directive != record.Directive) {
+			return application, calculationError("同一输入存在不一致的现行原件")
+		}
+		identities[record.ID] = record
+		if record.Directive == StopInput {
+			key.stop = record.Window
+		}
+		if original, ok := seen[key]; ok {
 			if original != record {
 				return application, calculationError("同一输入存在不一致的现行原件")
 			}
 			continue
 		}
-		seen[record.ID] = record
+		seen[key] = record
 		if record.Directive == StopInput {
 			application.Stops = append(application.Stops, record)
 		} else {

@@ -81,20 +81,41 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.window = f.Period{From: t.BusinessAt, Until: min(in.StopUntil, period.Until)}
 		}
 	case d.OverrideInput:
-		if in.OverrideTarget != "" && in.OverrideTarget != program.ID+"/"+t.Element {
-			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
-		}
-		record.OverrideTarget = program.ID + "/" + t.Element
-		record.window = f.Period{From: max(program.From, working.From), Until: working.Until}
-		var end string
-		err = u.tx.QueryRow(ctx, `SELECT coalesce(upper(period)::text,'') FROM payroll.calculation_program_period
-WHERE instance_id=$1 AND revision=$2`, s.Instance, program.Revision).Scan(&end)
+		windows, err := s.trialProgramWindows(ctx, u, parts)
 		if err != nil {
 			return record, err
 		}
-		if end != "" {
-			record.window.Until = min(end, record.window.Until)
+		instances, err := calculationInstances(windows)
+		if err != nil {
+			return record, err
 		}
+		index := slices.IndexFunc(instances, func(instance calculationInstance) bool {
+			if instance.element.ID != t.Element || instance.window.parts[0].basis.Calendar.ID != t.Calendar {
+				return false
+			}
+			_, found := configuredMemberAt(instance.window.parts, t.BusinessAt)
+			return found
+		})
+		if index < 0 {
+			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
+		}
+		instance := instances[index]
+		targets := []string{instance.window.instance}
+		if instance.rule.Method == d.AdoptedAmount {
+			targets, err = s.adoptedOverrideTargets(ctx, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
+			if err != nil {
+				return record, err
+			}
+		}
+		chosen := in.OverrideTarget
+		if chosen == "" && len(targets) == 1 {
+			chosen = targets[0]
+		}
+		if !slices.Contains(targets, chosen) {
+			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
+		}
+		record.OverrideTarget = chosen
+		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
 	}
 	for _, segment := range active {
 		span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}

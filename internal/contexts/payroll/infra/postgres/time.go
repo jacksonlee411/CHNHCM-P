@@ -157,28 +157,31 @@ func (s *Store) configuredTimeIssue(ctx context.Context, u *unit, assignment str
 		return "", err
 	}
 	work := configuredTrial{ctx: ctx, store: s, unit: u, inputs: inputs}
-	for _, window := range windows {
-		for _, item := range window.program.Elements {
-			if item.QuantityKind == "" || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
-				continue
-			}
-			_, applied, err := work.applicableInputs(window, item)
+	instances, err := calculationInstances(windows)
+	if err != nil {
+		return "", err
+	}
+	for _, instance := range instances {
+		window, item := instance.window, instance.element
+		if item.QuantityKind == "" || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
+			continue
+		}
+		_, applied, err := work.applicableInputs(window, item)
+		if err != nil {
+			return "", err
+		}
+		for _, member := range window.parts {
+			allowed, err := work.elementPermits(member, item, false, member.span.From)
 			if err != nil {
 				return "", err
 			}
-			for _, member := range window.parts {
-				allowed, err := work.elementPermits(member, item, false, member.span.From)
-				if err != nil {
-					return "", err
-				}
-				if !allowed {
-					continue
-				}
-				for _, span := range applied.OrdinaryWindows(window.program.ID+"/"+item.ID, member.span) {
-					issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, span, coverage)
-					if issue != "" || err != nil {
-						return issue, err
-					}
+			if !allowed {
+				continue
+			}
+			for _, span := range applied.OrdinaryWindows(window.instance, member.span) {
+				issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, span, coverage)
+				if issue != "" || err != nil {
+					return issue, err
 				}
 			}
 		}

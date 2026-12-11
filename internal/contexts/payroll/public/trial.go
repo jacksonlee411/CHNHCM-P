@@ -373,6 +373,8 @@ type ComparedPayrollLine struct {
 	ResultName    string `json:"resultItemName"`
 	DisplayAmount string `json:"displayAmount"`
 	Adoption      string `json:"adoptionId,omitempty"`
+	Input         string `json:"inputId,omitempty"`
+	InputRevision string `json:"inputRevision,omitempty"`
 }
 
 type PayrollLineDifference struct {

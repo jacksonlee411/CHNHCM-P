@@ -8,11 +8,14 @@ import (
 	"slices"
 	"testing"
 
+	"chnhcm.local/chnhcm/db/migrations"
+	"chnhcm.local/chnhcm/internal/bootstrap"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 // This case exercises the M10 transactions, installed schema and HTTP routes
@@ -378,6 +381,10 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 		t.Fatal("同一源版及归属重送应复用接收、采用")
 	}
 	open120 := prepare(788000)
+	closed := x.b.call("POST", x.term+"/settlement/confirm", planBody{"periodId": period, "candidateId": open120["id"]}, foundation.NewID(), 409)
+	if closed["message"] != "本批新增计薪规则、一次输入及福利扣费仅作开放核对" || x.f.scalar("SELECT count(*) FROM payroll.sealed_result") != 0 {
+		t.Fatal("开放福利差额不得进入正式封存", closed)
+	}
 	moved := x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-16", "expectedVersion": member["revision"],
 		"correct": true, "shares": []planBody{{"groupId": groupB["id"], "percent": "100"}}}, foundation.NewID(), 200)
 	b0 := benefit(x.run(period, foundation.NewID()), groupB, "-120.00")
@@ -467,4 +474,57 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 		t.Fatal("旧 561.00 元及出勤原修订仍可重演", oldCopy)
 	}
 	t.Logf("首份出勤 %v、合成缺勤撤回头 %s、再确认 %s，工资原号 %v / %v，餐补 561.00 → 586.50", first["revision"], observedAbsence, reconciled, old["id"], latest["id"])
+}
+
+func TestPayrollTrialUpgrade129(t *testing.T) {
+	ctx, pool := t.Context(), newStaffingMigrationPool(t)
+	prior := hireMigrationSet(t, func(v string) bool { return v <= "00126" })
+	must(t, bootstrap.Migrate(ctx, pool, prior))
+	instance, person, period := foundation.NewID(), foundation.NewID(), foundation.NewID()
+	_, err := pool.Exec(ctx, `INSERT INTO payroll.pay_period(instance_id,id,month) VALUES ($1,$2,'2027-04-01')`, instance, period)
+	must(t, err)
+	legacy := []p.Trial{}
+	for _, in := range []struct {
+		amount, gross     string
+		covered, fullDays int
+	}{{"8000", "8000.00", 22, 22}, {"2200", "800.00", 8, 22}} {
+		post, cal, owner := foundation.NewID(), foundation.NewID(), foundation.NewID()
+		trial := p.Trial{
+			TrialRef: p.TrialRef{ID: foundation.NewID(), Status: "READY", Month: "2027-04"},
+			PeriodID: period, CalendarID: cal, Item: "BASIC", Submission: foundation.NewID(), Assignment: post, Person: person,
+			Employer: owner, Calendar: p.Calendar{ID: cal, Month: "2027-04", Basis: "WEEKDAYS", Denominator: in.fullDays},
+			CalendarName: "旧工作日工资", Gross: in.gross,
+			Lines: []p.Line{{Period: foundation.Period{From: "2027-04-01", Until: "2027-05-01"},
+				Award: foundation.NewID(), Revision: foundation.NewID(), Delivery: foundation.NewID(), Adoption: foundation.NewID(),
+				Version: 1, Component: foundation.NewID(), Currency: "CNY", Unit: "PER_MONTH", Frequency: "MONTH",
+				Amount: in.amount, DisplayAmount: in.gross, Applied: []string{"原按实际工作日折算"}, Covered: in.covered, Exact: in.gross,
+				Mapping: p.Mapping{Revision: foundation.NewID(), From: "1900-01-01", Item: "BASIC", Frequency: "MONTH", Factor: 1}}},
+		}
+		must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `WITH head AS (
+ INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,status)
+ VALUES($1,$2,$3,$4,$5,$6,'READY') RETURNING instance_id,id
+) SELECT payroll.trial_original_store(instance_id,id,payroll.trial_allowance_inputs($7::jsonb)) FROM head`,
+				instance, trial.ID, foundation.NewID(), trial.Submission, trial.Assignment, trial.PeriodID, trial)
+			return err
+		}))
+		legacy = append(legacy, trial)
+	}
+	read := func() []string {
+		t.Helper()
+		out := make([]string, len(legacy))
+		for i, trial := range legacy {
+			must(t, pool.QueryRow(ctx, `SELECT payroll.trial_original_result($1,$2)::text`, instance, trial.ID).Scan(&out[i]))
+		}
+		return out
+	}
+	before := read()
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
+		if !slices.Equal(read(), before) {
+			t.Fatal("新的规则、福利和日历扩展改变了既有试算原稿")
+		}
+	}
+	t.Logf("00126 旧主岗 %s、兼岗 %s，既有采用 %s / %s，原工资 JSON 升级前后相同", legacy[0].ID, legacy[1].ID, legacy[0].Lines[0].Adoption, legacy[1].Lines[0].Adoption)
 }

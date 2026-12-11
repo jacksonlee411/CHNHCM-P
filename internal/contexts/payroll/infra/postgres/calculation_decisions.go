@@ -50,7 +50,7 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 func (c *configuredTrial) appendDecision(program p.CalculationProgram, element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence) {
 	group, cal := member.basis.Group, member.basis.Calendar
 	c.trial.CalculationDecisions = append(c.trial.CalculationDecisions, p.CalculationDecision{
-		Period: period, Outcome: outcome, ProgramRevision: program.Revision, Element: element.ID,
+		Period: period, Outcome: outcome, ProgramRevision: member.calculationRevision, Element: element.ID,
 		ResultItem: element.Code, ResultName: element.Name, Calendar: cal.ID, CalendarRevision: cal.Revision,
 		Payer: group.Employer, Definition: group.Definition, Group: group.ID, GroupRevision: group.Revision,
 		Input: input.ID, InputRevision: input.Revision,

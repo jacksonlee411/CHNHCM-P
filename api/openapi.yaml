@@ -17406,7 +17406,8 @@ components:
         id: {type: string, format: uuid}
         code: {type: string}
         name: {type: string}
-        method: {type: string, enum: [FIXED, PER_UNIT, PERCENTAGE, BANDED]}
+        method: {type: string, enum: [FIXED, PER_UNIT, PERCENTAGE, BANDED, ADOPTED_AMOUNT]}
+        sourceComponentId: {type: string, format: uuid}
         proration: {type: string, enum: [NONE, CALENDAR]}
         unit: {type: string}
         quantityKind: {type: string, enum: [attendance, absence]}
@@ -17493,6 +17494,8 @@ components:
         resultItemName: {type: string}
         displayAmount: {type: string}
         adoptionId: {type: string, format: uuid}
+        inputId: {type: string, format: uuid}
+        inputRevision: {type: string, format: uuid}
     PayrollTrialComparison:
       type: object
       additionalProperties: false

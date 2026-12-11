@@ -96,7 +96,7 @@ func (s *Store) appendBenefitDeductions(ctx context.Context, u *unit, trial *p.T
 		}
 		member, err := benefitMember(cost, members)
 		if err != nil {
-			return err
+			return s.projectBenefitIssue(ctx, u, cost, err)
 		}
 		if member == nil {
 			continue
@@ -110,6 +110,35 @@ func (s *Store) appendBenefitDeductions(ctx context.Context, u *unit, trial *p.T
 			DisplayAmount: amount.FloatString(2), Exact: amount.RatString(), Applied: []string{}})
 	}
 	return nil
+}
+
+func (s *Store) benefitIssue(ctx context.Context, u *unit, id, month string, members []memberWindow) (string, error) {
+	costs, err := s.benefitCosts(ctx, u, id, month)
+	if err != nil {
+		return "", err
+	}
+	for _, cost := range costs {
+		if _, err := benefitMember(cost, members); err != nil {
+			err = s.projectBenefitIssue(ctx, u, cost, err)
+			var fault *f.Fault
+			if errors.As(err, &fault) && fault.Status < 500 {
+				return fault.Message, nil
+			}
+			return "", err
+		}
+	}
+	return "", nil
+}
+
+func (s *Store) projectBenefitIssue(ctx context.Context, u *unit, cost p.BenefitDeduction, issue error) error {
+	allowed, err := s.readBenefitOriginal(ctx, u, cost)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return conflict(payrollSourcesPending)
+	}
+	return issue
 }
 
 func (s *Store) adoptBenefitDeduction(ctx context.Context, u *unit, cost *p.BenefitDeduction, member p.MemberBasis, period string, persist bool) error {

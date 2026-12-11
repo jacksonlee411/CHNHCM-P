@@ -40,10 +40,10 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 			}
 			for i := range out.Rows {
 				if ref := out.Rows[i].Before; ref != nil {
-					ref.Adoption = before.Lines[ref.OriginalLine-1].Adoption
+					applyComparisonOrigin(ref, before.Lines[ref.OriginalLine-1])
 				}
 				if ref := out.Rows[i].Current; ref != nil {
-					ref.Adoption = current.Lines[ref.OriginalLine-1].Adoption
+					applyComparisonOrigin(ref, current.Lines[ref.OriginalLine-1])
 				}
 			}
 		case current.ID != "":
@@ -165,6 +165,16 @@ func indexComparisonLines(trial p.Trial) map[payrollLineIdentity][]int {
 func comparisonLine(trial p.Trial, line p.Line) *p.ComparedPayrollLine {
 	return &p.ComparedPayrollLine{Trial: trial.ID, OriginalLine: line.OriginalLine,
 		ResultItem: line.ResultItem, ResultName: line.ResultName, DisplayAmount: line.DisplayAmount}
+}
+
+func applyComparisonOrigin(ref *p.ComparedPayrollLine, line p.Line) {
+	ref.Adoption = line.Adoption
+	if line.Benefit != nil {
+		ref.Adoption = line.Benefit.Adoption
+	}
+	if line.Calculation != nil && line.Calculation.InputRevision != "" {
+		ref.Input, ref.InputRevision = line.Calculation.Instance, line.Calculation.InputRevision
+	}
 }
 
 func payrollDifference(amount, original string) string {

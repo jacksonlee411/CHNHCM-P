@@ -7,6 +7,7 @@ import (
 	"time"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
@@ -215,7 +216,7 @@ func (s *Store) hasConfiguredInput(ctx context.Context, u *unit, assignment stri
 			if err != nil || len(actions.Stops)+len(actions.Applied) > 0 {
 				return err == nil, err
 			}
-			if len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
+			if item.Method == string(d.AdoptedAmount) || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
 				continue
 			}
 			for _, member := range window.parts {
