@@ -5780,6 +5780,43 @@
         ]
       },
       {
+        "path": "docs/verification/228-payroll-element-eligibility.md",
+        "related_documents": [
+          "CHNHCM-228",
+          "CHNHCM-215",
+          "CHNHCM-216",
+          "CHNHCM-221",
+          "CHNHCM-225",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-11",
+        "base_commit": "673204c137b7bda9dc69f03f9bdd5d4434e66dc9",
+        "working_tree": "clean",
+        "change_description": "普通误录核定、个人组成项资格、归组与日历试算，以及存量原件升级。",
+        "environment": "X1 Carbon 固定 C 树，隔离 PostgreSQL 18.6 与 Chromium 桌面。",
+        "scope": "321 第一批 C 牵头的 M09/M10 办理、E/F/A 菜单联验与 4380 原址。",
+        "purpose": "acceptance",
+        "conclusion": "已核独立实库的双岗原行、逐人资格和存量复制升级，实施复核与正式交付持续登记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "同人主兼岗及两版原行、只改支付日的原采用。",
+            "result": "passed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          },
+          {
+            "check": "实施后首轮独立评审。",
+            "result": "failed",
+            "evidence": "docs/verification/228-payroll-element-eligibility.md"
+          }
+        ],
+        "limitations": [
+          "E、F 的原环境和 C 的隔离库分别记录。"
+        ]
+      },
+      {
         "path": "docs/verification/039-hr-service-report.md",
         "related_documents": [
           "CHNHCM-039",
