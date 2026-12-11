@@ -298,6 +298,75 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	t.Logf("末级停止前半期切分前后及另停一天原号 %v / %v / %v", half["id"], halfSplit["id"], singleDay["id"])
 }
 
+func TestPayrollCoveredBasisKeepsInputDateAfterRounding129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 已折算基数与原输入日期")
+	const start, middle = "2027-04-01", "2027-04-16"
+	x.award("FIRST", start, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	x.group = x.payGroup("129-COVERED", "CALENDAR", 10)
+	x.membership(x.group, "2026-11-01", "正常发薪归属", "")
+	calendar := x.memberCalendar(x.group, "2027-04", "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+
+	base, middleRatio, finalRatio := foundation.NewID(), foundation.NewID(), foundation.NewID()
+	zero, rounded, finalRounded := foundation.NewID(), foundation.NewID(), foundation.NewID()
+	rounding, unrelated := foundation.NewID(), foundation.NewID()
+	fixed := func(id, code, amount string) planBody {
+		return planBody{"id": id, "code": code, "name": code, "method": "FIXED", "proration": "CALENDAR", "amount": amount}
+	}
+	ratio := func(id, code, proration, percent, source string) planBody {
+		return planBody{"id": id, "code": code, "name": code, "method": "PERCENTAGE", "proration": proration, "percent": percent,
+			"bases": []planBody{{"elementId": source, "scope": "COVERED"}}}
+	}
+	const finalRatioCode, finalRoundedCode = "COVERED-C-129", "ROUNDED-C-129"
+	round := ratio(rounded, "ROUNDED-B-129", "CALENDAR", "10", zero)
+	round["roundingId"] = rounding
+	elements := []planBody{fixed(base, "COVERED-A-129", "100"),
+		ratio(middleRatio, "COVERED-B-129", "NONE", "10", base), ratio(finalRatio, finalRatioCode, "CALENDAR", "10", middleRatio),
+		fixed(zero, "ROUNDED-A-129", "0"), round, ratio(finalRounded, finalRoundedCode, "CALENDAR", "100", rounded),
+		fixed(unrelated, "UNRELATED-129", "1")}
+	program := planBody{"definitionId": x.group["definitionId"], "from": start, "elements": elements,
+		"roundingRules": []planBody{{"id": rounding, "name": "覆盖后四舍五入到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}}}
+	initial := x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
+	target := func(element, day string) planBody {
+		return planBody{"assignmentId": x.id, "periodId": calendar["periodId"], "calendarId": calendar["id"], "elementId": element, "businessAt": day}
+	}
+	for element, amount := range map[string]string{base: "30", zero: "5"} {
+		x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "ADD", "value": planBody{"amount": amount},
+			"target": target(element, "2027-04-20")}, foundation.NewID(), 200)
+	}
+	for _, element := range []string{finalRatio, finalRounded} {
+		x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": middle,
+			"target": target(element, start)}, foundation.NewID(), 200)
+	}
+	check := func(trial planBody) {
+		t.Helper()
+		amounts := map[string][]string{}
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			code := line["resultItem"].(string)
+			amounts[code] = append(amounts[code], line["displayAmount"].(string))
+		}
+		if !slices.Equal(amounts[finalRatioCode], []string{"0.80"}) || !slices.Equal(amounts[finalRoundedCode], []string{"1.00"}) {
+			t.Fatal("后半月应采用 8 元基准和整笔 1 元入账工资", amounts[finalRatioCode], amounts[finalRoundedCode])
+		}
+	}
+	before := x.run(calendar["periodId"].(string), foundation.NewID())
+	check(before)
+	program["id"], program["expectedRevision"], program["from"] = initial["id"], initial["revision"], middle
+	elements[len(elements)-1]["amount"] = "2"
+	x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
+	after := x.run(calendar["periodId"].(string), foundation.NewID())
+	check(after)
+	check(x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string)+"/replay", nil, "", 200))
+	t.Logf("已折算基数无关切分前后原号 %v / %v，后半月两项均为 0.80 和 1.00", before["id"], after["id"])
+}
+
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
 	m.t.Helper()
 	name := action + " " + foundation.NewID()

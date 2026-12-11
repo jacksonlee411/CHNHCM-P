@@ -30,9 +30,69 @@ func TestCompletePeriodCapUsesUnroundedAmountsAcrossShareChanges(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		value, err := rule.Evaluate(d.CalculationBasis{FullAmount: full.ordinary, PartAmount: part, Coverage: coverage})
+		value, err := rule.Evaluate(d.CalculationBasis{FullAmount: full.ordinary, PartAmount: part.amount, Coverage: coverage})
 		if err != nil || value.Cmp(big.NewRat(120, 100)) != 0 {
 			t.Fatalf("half %d should receive 1.20 before its original share, got %v, %v", i+1, value, err)
+		}
+	}
+}
+
+func TestCoveredBasisRetainsInputDateThroughAnUnproratedRule(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	first := f.Period{From: whole.From, Until: "2027-04-16"}
+	last := f.Period{From: first.Until, Until: whole.Until}
+	earlier := map[string][]configuredEarning{"A": {
+		{line: p.Line{Period: whole, Exact: "100", Calculation: &p.CalculationOriginal{Instance: "A"}},
+			amount: big.NewRat(100, 1), fullAmount: big.NewRat(100, 1)},
+		{line: p.Line{Period: dayPeriod("2027-04-20"), Exact: "30", Calculation: &p.CalculationOriginal{InputRevision: "added"}},
+			amount: big.NewRat(30, 1)},
+	}}
+	item := p.CalculationElement{Proration: "NONE", Bases: []p.CalculationReference{{Element: "A", Scope: "COVERED"}}}
+	work := configuredTrial{}
+	for _, parts := range [][]f.Period{{whole}, {first, last}} {
+		amount := new(big.Rat)
+		for _, part := range parts {
+			basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(int64(civilDays(part)), 30)}}
+			if err := work.processedBasis(item, part, earlier, &basis, big.NewRat(1, 1), false); err != nil {
+				t.Fatal(err)
+			}
+			for i := range basis.assigned {
+				basis.assigned[i].amount = new(big.Rat).Quo(basis.assigned[i].amount, big.NewRat(10, 1))
+			}
+			earned := configuredEarning{line: p.Line{Period: part, Calculation: &p.CalculationOriginal{Instance: "B"}},
+				amount: new(big.Rat).Quo(basis.PartAmount, big.NewRat(10, 1)), assigned: basis.assigned}
+			covered, err := work.coveredBasis(earned, last, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			amount.Add(amount, covered.amount)
+		}
+		if amount.Cmp(big.NewRat(8, 1)) != 0 {
+			t.Fatalf("the following rule must take 8 as the covered basis and yield 0.80, got %v", amount)
+		}
+	}
+}
+
+func TestCoveredBasisKeepsRoundedInputOnItsBusinessDay(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	first := f.Period{From: whole.From, Until: "2027-04-16"}
+	last := f.Period{From: first.Until, Until: whole.Until}
+	rounding := &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}
+	work := configuredTrial{}
+	for _, original := range []f.Period{whole, last} {
+		entry := configuredEarning{
+			line:   p.Line{Period: original, Calculation: &p.CalculationOriginal{Unrounded: "1/2"}},
+			amount: big.NewRat(1, 1), coveredRounding: rounding, precedingUnrounded: new(big.Rat),
+			assigned: []datedBasisAmount{{businessAt: "2027-04-20", amount: big.NewRat(1, 2)}},
+		}
+		before, err := work.coveredBasis(entry, first, false)
+		if err != nil || before.amount.Sign() != 0 {
+			t.Fatalf("the first half has no earnings from the dated input, got %v, %v", before.amount, err)
+		}
+		after, err := work.coveredBasis(entry, last, false)
+		if err != nil || after.amount.Cmp(big.NewRat(1, 1)) != 0 || len(after.assigned) != 1 ||
+			after.assigned[0].businessAt != "2027-04-20" || after.assigned[0].amount.Cmp(big.NewRat(1, 1)) != 0 {
+			t.Fatalf("the full rounded yuan belongs to 20 April, got %+v, %v", after, err)
 		}
 	}
 }
