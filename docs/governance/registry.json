@@ -5810,15 +5810,15 @@
           "CHNHCM-321"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-11",
-        "base_commit": "7f3f76799114836cc07eea5334a8f4ab13f050b3",
-        "working_tree": "dirty",
-        "change_description": "受测产品和测试与候选一致，仅在此基线上整理证据文档。方案、早期受测候选、修复及实测分别留档。",
+        "base_commit": "b405bb51e7bb419afc679c7a4e029c27a0d15d18",
+        "working_tree": "clean",
+        "change_description": "同义目录、M04 按岗进入与 M09/M10 原件现权返回。方案、浏览器各次固定构建、Go 回归及首败与复验分别留档。",
         "environment": "Vivobook 固定 A 树、隔离 PostgreSQL 18.6 和固定 Chromium；桌面 1440×900、原生 200%。另读 PeopleSoft 9.1、当期 PeopleBooks 及 CubeBox 原件。",
         "scope": "321 第一批 A 的目录、任职、工资试算及原件返回。",
         "purpose": "review",
-        "conclusion": "方案三轮通过，实施首轮至第二轮发现已独立销项；实施第三轮、C 联验和主线放行分别登记。",
+        "conclusion": "方案和实施各三轮，末两轮均无重大，实施 I1–I8 独立销项。A 已有入口的桌面与原生放大实证已登记，C 联验与主线放行另记。",
         "evidence_access": "mixed",
         "results": [
           {
@@ -5833,6 +5833,16 @@
           },
           {
             "check": "跨核定原件的独立原号查回、回焦及单提交定向复验。",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          },
+          {
+            "check": "目录四词、双岗、第二归组来源、夹页两种返回及 319 两档，原岗现权和辅助历史异常分开实测。",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          },
+          {
+            "check": "实施三轮独立评审及 I1–I8 的逐项独立复核。",
             "result": "passed",
             "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
           }
