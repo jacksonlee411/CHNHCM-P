@@ -49,9 +49,9 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
     code: 'R' + randomUUID().slice(0, 7), name: '321 查回月薪', employerId: sample.employerId,
     from: '2026-11-01', basis: 'WEEKDAYS', payDay: 15,
   });
-  for (const id of [sample.assignment, sample.side]) {
+  for (const [id, from] of [[sample.assignment, month + '-01'], [sample.side, month + '-21']]) {
     await postAwardFixture(page, 'payroll/assignments/' + id + '/membership', {
-      from: month + '-01', basis: '合成双岗', shares: [{ groupId: group.id, percent: '100' }],
+      from, basis: '合成双岗', shares: [{ groupId: group.id, percent: '100' }],
     });
   }
   const member = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
@@ -87,15 +87,20 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   expect(confirmed.status()).toBe(200);
   expect(await confirmed.json()).toMatchObject({ id: saved!.id, assignmentId: sample.side, periodId: member.periodId, submissionId: saved!.submissionId });
   await expect(page).toHaveURL(assignedURL);
-  const exact = page.getByRole('link', { name: '查看已确认的试算' });
-  const target = new URL((await exact.getAttribute('href'))!, page.url()).searchParams;
-  expect([target.get('assignment'), target.get('period'), target.get('trial')]).toEqual([sample.side, member.periodId, saved!.id]);
+  const exact = page.getByRole('button', { name: '查看已确认的试算' });
+  await expect(exact).not.toHaveAttribute('href', /./);
+  await expect(exact).not.toHaveAttribute('id', new RegExp(saved!.id));
   await expect(page.getByText('800.00 元', { exact: true })).toHaveCount(0);
   const [trial] = await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/payroll/trials/' + saved!.id),
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/v1/payroll/trials/' + saved!.id && url.searchParams.get('passive') === 'true';
+    }),
     exact.press('Enter'),
   ]);
   expect(trial.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side &&
+    url.searchParams.get('period') === member.periodId && url.searchParams.get('trial') === saved!.id);
   await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
   const opened = page.url();
   const original = page.getByRole('link', { name: '查看核定原件' });
@@ -451,6 +456,27 @@ for (const zoomed of [false, true]) {
       await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
       await expect(page.getByText('本期各岗应计合计')).toHaveCount(0);
       const mayBookmark = page.url();
+      // Re-open the same-tab recovery control for a previously read April
+      // navigation identity. Its real X03 denial must not create a link/URL
+      // bearing the old trial number or affect the readable May result.
+      await page.evaluate(({ key, id, assignmentId, periodId }) => {
+        sessionStorage.setItem(key, JSON.stringify([{ id, assignmentId, periodId, focusKey: crypto.randomUUID() }]));
+      }, { key: 'payroll-receipt-links/' + session.instanceId + '/' + subject,
+        id: oldTrial.id, assignmentId: sample.side, periodId: april.periodId });
+      await page.reload();
+      const deferred = page.getByRole('button', { name: '查看已确认的试算' });
+      await expect(deferred).not.toHaveAttribute('href', /./);
+      await expect(deferred).not.toHaveAttribute('id', new RegExp(oldTrial.id));
+      const [deniedReceipt] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/trials/' + oldTrial.id),
+        deferred.press('Enter'),
+      ]);
+      expect(deniedReceipt.status()).toBe(404);
+      await expect(page).toHaveURL(mayBookmark);
+      await expect(deferred).toHaveCount(0);
+      await expect(page.getByText('当前不可读取这次工资试算。')).toBeVisible();
+      await expect(page.getByText('5,000.00 元', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
       console.log('321 319 复现', { zoom: zoomed ? 200 : 100, april: oldTrial.id, split: splitTrial.id, may: later.id, denied: 404 });
       await info.attach('撤四月权后五月原行', {
         body: await page.screenshot({ mask: [page.locator('.app-account-name')] }), contentType: 'image/png',

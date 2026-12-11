@@ -30,14 +30,14 @@ const base = '/api/v1/payroll/assignments/{assignmentId}';
 type Session = Models['Principal'];
 type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
-type ReceiptLink = Pick<Trial, 'id' | 'assignmentId' | 'periodId'>;
+type ReceiptLink = Pick<Trial, 'id' | 'assignmentId' | 'periodId'> & { focusKey: string };
 type Draft = { month: string };
 function readReceiptLinks(key: string): ReceiptLink[] {
   try {
     const links: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
     return Array.isArray(links) ? links.flatMap(v =>
-      v && typeof v.id === 'string' && typeof v.assignmentId === 'string' && typeof v.periodId === 'string'
-        ? [{ id: v.id, assignmentId: v.assignmentId, periodId: v.periodId }] : [],
+      v && typeof v.id === 'string' && typeof v.assignmentId === 'string' && typeof v.periodId === 'string' && typeof v.focusKey === 'string'
+        ? [{ id: v.id, assignmentId: v.assignmentId, periodId: v.periodId, focusKey: v.focusKey }] : [],
     ) : [];
   } catch { return []; }
 }
@@ -143,13 +143,23 @@ export function Workbench({ session }: { session: Session }) {
     [busy, setBusy] = useState(false);
   const receiptKey = 'payroll-receipt-links/' + session.instanceId + '/' + session.subjectId;
   const [receiptLinks, setReceiptLinks] = useState(() => ({ key: receiptKey, links: readReceiptLinks(receiptKey) }));
+  const [openingReceipt, setOpeningReceipt] = useState(false);
+  const receiptRequest = useRef<AbortController>(undefined);
   if (receiptLinks.key !== receiptKey) setReceiptLinks({ key: receiptKey, links: readReceiptLinks(receiptKey) });
   useLayoutEffect(() => {
-    if (receiptLinks.key !== receiptKey || !receiptLinks.links.length) return;
+    if (receiptLinks.key !== receiptKey) return;
     // Allow the original tab to return through M09. Store links, not receipts,
     // amounts or access decisions, and scope them to the current subject.
-    try { sessionStorage.setItem(receiptKey, JSON.stringify(receiptLinks.links)); } catch { /* In-view links still work. */ }
+    try {
+      if (receiptLinks.links.length) sessionStorage.setItem(receiptKey, JSON.stringify(receiptLinks.links));
+      else sessionStorage.removeItem(receiptKey);
+    } catch { /* In-view links still work. */ }
   }, [receiptKey, receiptLinks]);
+  useLayoutEffect(() => () => {
+    receiptRequest.current?.abort();
+    receiptRequest.current = undefined;
+  }, [visit, receiptKey]);
+  useEffect(() => setOpeningReceipt(false), [visit, receiptKey]);
   const alive = useRef(true),
     lastControl = useRef<string>('');
   const restoreControl = useRef(false);
@@ -218,9 +228,11 @@ export function Workbench({ session }: { session: Session }) {
       fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
       // Already confirmed by Go, but it must not replace the original page.
       // Retain only its navigation identity and re-read on explicit opening.
-      const link = { id: v.id, assignmentId: v.assignmentId, periodId: v.periodId };
+      const link = { id: v.id, assignmentId: v.assignmentId, periodId: v.periodId, focusKey: crypto.randomUUID() };
+      setError('');
       setReceiptLinks(previous => ({ key: receiptKey, links: [
-        ...(previous.key === receiptKey ? previous.links.filter(x => x.id !== link.id) : []), link,
+        ...(previous.key === receiptKey ? previous.links.filter(x => x.id !== link.id) : []),
+        previous.key === receiptKey ? previous.links.find(x => x.id === link.id) ?? link : link,
       ] }));
       return;
     }
@@ -309,6 +321,38 @@ export function Workbench({ session }: { session: Session }) {
     setError('');
     setSelection(changes);
   };
+  async function openDeferredReceipt(ref: ReceiptLink) {
+    if (receiptRequest.current) return;
+    const request = new AbortController(), same = sessionGuard(), href = window.location.href;
+    const current = () => receiptRequest.current === request && !request.signal.aborted && same() && window.location.href === href;
+    receiptRequest.current = request;
+    setOpeningReceipt(true);
+    try {
+      const confirmed = unwrap(await api.GET('/api/v1/payroll/trials/{id}', {
+        params: { path: { id: ref.id }, query: { passive: true } }, signal: request.signal,
+      }));
+      if (!current()) return;
+      if (confirmed.id !== ref.id || confirmed.assignmentId !== ref.assignmentId || confirmed.periodId !== ref.periodId)
+        throw new Error('所选试算与工资期或任职不符');
+      const next = payrollListParams(appliedParams.current);
+      next.set('assignment', ref.assignmentId);
+      next.set('period', ref.periodId);
+      next.set('trial', ref.id);
+      next.delete('selected');
+      setError('');
+      setParams(next, { state: { payrollReceiptReturn: ref.id } });
+    } catch (e) {
+      if (!current()) return;
+      const denied = e instanceof ApiError && [401, 403, 404].includes(e.status);
+      if (denied) setReceiptLinks(previous => ({ ...previous, links: previous.links.filter(link => link.focusKey !== ref.focusKey) }));
+      setError(denied ? '当前不可读取这次工资试算。' : '未能读取这次工资试算，请重试。');
+    } finally {
+      if (receiptRequest.current === request) {
+        receiptRequest.current = undefined;
+        setOpeningReceipt(false);
+      }
+    }
+  }
   const { refresh } = desk;
   const refreshResult = result.refresh;
   useEffect(() => {
@@ -398,17 +442,14 @@ export function Workbench({ session }: { session: Session }) {
           试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map((ref) => {
-        const next = payrollListParams(params);
-        next.set('assignment', ref.assignmentId);
-        next.set('period', ref.periodId);
-        next.set('trial', ref.id);
-        next.delete('selected');
-        return <Alert key={ref.id} severity="info" action={
-          <Button component={Link} id={'payroll-receipt-' + ref.id} to={'?' + next}
-            state={{ payrollReceiptReturn: ref.id }} onClick={rememberDetailOpener}>查看已确认的试算</Button>
-        }>已查回工资试算，当前页面未切换。</Alert>;
-      })}
+      {!membershipOpen && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
+        <Alert key={ref.focusKey} severity="info" action={
+          <Button id={'payroll-receipt-' + ref.focusKey} disabled={openingReceipt} onClick={event => {
+            rememberDetailOpener(event);
+            void openDeferredReceipt(ref);
+          }}>查看已确认的试算</Button>
+        }>已查回工资试算，当前页面未切换。</Alert>
+      ))}
     </>
   );
   const sourceLine = (s: Source, editable: boolean) => (

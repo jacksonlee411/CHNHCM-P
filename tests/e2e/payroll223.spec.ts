@@ -1005,7 +1005,10 @@ test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', asy
     });
     grantPay(instanceId, subject, assignment, ['read', 'history']);
   }
-  database()(`INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+  database()(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+    SELECT '${instanceId}','${subject}','read',person,ARRAY['arrangement','basis']
+    FROM unnest(ARRAY[${people.map(person => `'${person}'::uuid`).join(',')}]) AS person;
+    INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
     VALUES('${instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY[${people.map(person => `'${person}'::uuid`).join(',')}],ARRAY['name','number']);
     INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
     FROM access.subject_grant WHERE principal_id='${sample.who.subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
