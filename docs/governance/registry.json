@@ -5823,6 +5823,42 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-229",
+      "title": "工资规则与一次计薪输入业务规则",
+      "path": "docs/specs/m10/229-payroll-rules-and-once-input.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资计算与来源采用维护者",
+      "owner": null,
+      "status": "draft",
+      "type": "business_spec",
+      "modules": ["M10", "M07", "M08", "M09", "M13", "X03"],
+      "scope": "321 第 2 批的计薪规则、一次输入、实际量与个人福利扣费采用、工资原件和现权读取。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-230",
+      "title": "工资规则与一次计薪输入技术规格",
+      "path": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "owner_branch": "wt-dev-c",
+      "owner_role": "工资计算与来源采用维护者",
+      "owner": null,
+      "status": "draft",
+      "type": "technical_design",
+      "modules": ["M10", "M07", "M08", "M09", "M13", "X03"],
+      "scope": "321 第 2 批的 M10 领域计算、来源采用身份、事务去重、HTTP 及工资结果原件。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
