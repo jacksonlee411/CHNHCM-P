@@ -41,7 +41,7 @@
 
 目录、归属、授权、制度条件均由各自的 Go 域持有。各接口在提供方与首个实际调用处核对授权用途、业务日、对象身份、版本、冲突及缺省值。X06 从公开合同取数，固定指标、报告日和来源版本，导出回执关联同一报告。涉及跨域写入的判断随业务事务提交；不完整的公共接口先在责任分支联调，面向用户开放的每项办理都须具备真实守卫。新增存储使用具名列或明细表，各域按实际授权领取全局迁移号。D 排定公共契约、组合根、登记表及生成文件的修改顺序。[领域与依赖](../architecture/004-repository-layout.md) · [按日技术合同](../specs/m02/120-dated-maintenance-technical-contract.md) · [迁移登记](../../db/migrations/README.md)
 
-初次派工给 Vivobook 排定北京时间 12 月 9 日 08:00–09:00 准备、09:00–12:00 独占执行。A 与 B 同机期间曾按当时的 A 优先规则排窗。A 迁往 X1 Carbon 后，D 按 Vivobook 的实际独占条件在原 #98 安排 B；X1 Carbon 的 A、C、D 和 P53 的 E、F 各按同机实际作业错峰。窗口以原单实排和实发为准。[三机协作](../governance/005-branches-and-documents.md#21-固定分支主线分工) · [首批已排窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7505834707) · [A 主机交接](https://github.com/jacksonlee411/CHNHCM-P/issues/155)
+初次派工给 Vivobook 排定北京时间 12 月 9 日 08:00–09:00 准备、09:00–12:00 独占执行。A 与 B 同机期间曾按当时的 A 优先规则排窗。交接期间及 A 迁往 X1 Carbon 后，D 按 005 §2.1 和 Vivobook 的实际独占条件在原 #98 安排 B；X1 Carbon 的 A、C、D 和 P53 的 E、F 各按同机实际作业错峰。窗口以原单实排和实发为准。[三机协作](../governance/005-branches-and-documents.md#21-固定分支主线分工) · [首批已排窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7505834707) · [A 主机交接](https://github.com/jacksonlee411/CHNHCM-P/issues/155)
 
 ## 5 联合验收与关闭
 

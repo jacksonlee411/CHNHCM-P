@@ -16,4 +16,4 @@ D 在 X1 Carbon 建立固定工作树 `/home/jason/projects/CHNHCM-P-wt-dev-a`�
 
 方案由未参与编写、修订或实施的项目评审者独立走读。首轮发现 B 旧让机条件与切换冲突、旧端冻结与收单对账证据不足两项重大问题，以及新 A 会话启动责任一项普通问题。V2 补足，评审者在第二轮逐项复核关闭，第二、三轮分别重新推演用机、停写、收单和回退。最终连续两轮无重大问题。[V2 与首轮问题](https://github.com/jacksonlee411/CHNHCM-P/issues/155#issuecomment-7625377234) · [三轮方案评审及采纳](https://github.com/jacksonlee411/CHNHCM-P/issues/155#issuecomment-7625441146)
 
-治理候选的实施后独评、正式门禁和合入记录由 D 在 #155 留下逐轮版本及链接。此前 Vivobook 的优先和让机规则可按当时的 319 启动记录核查，321 的业务与命名评审沿用原件。[319 启动和治理评审](319-branch-dispatch.md) · [321 命名评审](321-payroll-naming-review.md) · [本次实核原单](https://github.com/jacksonlee411/CHNHCM-P/issues/155)
+治理候选以独立评审的逐轮候选、发现、整改及复核为据。正式门禁、合入记录及两端回执见 #155 的实际原件。此前 Vivobook 的优先和让机规则可按当时的 319 启动记录核查，321 的业务与命名评审沿用原件。[319 启动和治理评审](319-branch-dispatch.md) · [321 命名评审](321-payroll-naming-review.md) · [逐轮实施独评](https://github.com/jacksonlee411/CHNHCM-P/issues/155#issuecomment-7625853357) · [本次实核原单](https://github.com/jacksonlee411/CHNHCM-P/issues/155)
