@@ -149,7 +149,7 @@ func TestPayrollTwoCalendarTrial225(t *testing.T) {
 	side.b.call("POST", main.term+"/trials", planBody{"periodId": period}, originalKey, 409)
 	t.Logf("许澄四月 %s，三组预期均命中；主岗 %s，兼岗 15 日 %s、12 日 %s、14 日 %s；%d 张业务表与 Outbox 对账一致", period, m["id"], first["id"], naturalResult["id"], revised["id"], len(before))
 	main.b = side.b
-	t.Run("C28", func(t *testing.T) { main.checkMemberAccess(t, side, period, m, first) })
+	t.Run("primary_assignment_access", func(t *testing.T) { main.checkMemberAccess(t, side, period, m, first) })
 
 }
 

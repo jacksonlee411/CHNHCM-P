@@ -20,14 +20,13 @@
 | [143 部门全选、业务单元导出与冷态保存实施方案](../../plans/143-department-selection-bu-export-and-cold-save.md) | active | in_progress | 原位 |
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | active | in_progress | 原位 |
+| [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
 ## 待启动计划
 
-| 编号与正文 | 文档状态 | 执行状态 | 保存位置 |
-| --- | --- | --- | --- |
-| [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | active | not_started | 原位 |
+当前登记为零。
 
 <a id="catalog-review"></a>
 
@@ -47,7 +46,6 @@
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) · [M02-BR-144 范围身份、子范围固定上层、全期间可用与引用守卫 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-identity) · [M02-BR-145 工作关系基础归属、具体任期限期例外、首次登记与移交 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [#hr-relationship-contract-access 从本人和工作关系定位首份或既有合同 → 512](../../specs/m04/512-employment-contracts.md#hr-service-contract) · [M02-BR-146 人事日常办理与按日交接的 M04 源事实 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-BR-146 任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-population) · [M02-AC-144 同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-AC-144 删除误停、保留原修订及保护未来指派 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-maintenance) · [M02-AC-144 主兼岗、移交前历史、汇总和下载撤权 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-access) |
-| [224 薪酬与工资全流程页面原型图册](../../specs/m09/224-compensation-payroll-prototypes.md) | in_review | — | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -144,6 +142,7 @@
 | --- | --- | --- | --- |
 | [016 M02 生效记录与修订历史决策](../../archive/adr/016-m02-effective-record-history.md) | superseded | — | 物理归档 |
 | [112 DataGrid Pro未转译源码接入](../../archive/adr/112-datagrid-pro-source-integration.md) | superseded | — | 物理归档 |
+| [224 薪酬与工资全流程页面原型图册](../../archive/specs/m09/224-compensation-payroll-prototypes.md) | retired | — | 物理归档 |
 
 <a id="catalog-reserved"></a>
 

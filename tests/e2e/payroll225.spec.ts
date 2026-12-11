@@ -1061,7 +1061,7 @@ test('225 个人待遇从任职薪酬核给、取消及查阅原件', async ({ p
   await expect(page.getByText('个人固定额', { exact: true })).toBeVisible();
 });
 
-test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, browser, baseURL },info) => {
+test('225 主岗只读、主岗办理与提交前撤权', async ({ page, browser, baseURL },info) => {
   test.setTimeout(300000);
   await signIn(page);
   const name = '许澄 ' + randomUUID().slice(0, 8);

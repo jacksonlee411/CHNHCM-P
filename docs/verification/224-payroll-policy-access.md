@@ -2,7 +2,7 @@
 
 ## 1 评审范围
 
-2026-12-02 在 `wt-dev-c` 的 `4305e2c` 上修订并复验 212 可点击表单和 224 图册。原 192 张中重画 16 张，另增 7 张。最终 199 张原型、14 条走查路径、201 页 PDF 通过本轮设计复验。212 使用预置结果的合成表单，224 为可按路径翻阅的逐页原图。[212 离线表单](../specs/m09/prototype/compensation-configuration.html) · [224 图册](../assets/experience/224-payroll/index.html) · [PDF](../assets/experience/224-payroll/payroll-atlas.pdf) · [原图摘要、图号及各章检查数](data/224-payroll-policy-access/summary.json)
+2026-12-02 在 `wt-dev-c` 的 `4305e2c` 上修订并复验 212 可点击表单和 224 图册。原 192 张中重画 16 张，另增 7 张。最终 199 张原型、14 条走查路径、201 页 PDF 通过本轮设计复验。212 使用预置结果的合成表单，224 为可按路径翻阅的逐页原图。[212 离线表单](../specs/m09/prototype/compensation-configuration.html) · [224 图册](../archive/assets/experience/224-payroll/index.html) · [PDF](../archive/assets/experience/224-payroll/payroll-atlas.pdf) · [原图摘要、图号及各章检查数](data/224-payroll-policy-access/summary.json)
 
 ## 2 角色、日期与独立预期
 

@@ -12,13 +12,13 @@
 2. 用 CubeBox 在固定提交保存的实机调查、业务原型与算例补充反例。注明原型运行和客户自定义 PeopleSoft 实验各自的版本。CubeBox 的分期、暂缓数和验收结论只描述原项目。
 3. 用 Oracle PeopleBooks 查清组件的业务语义、版本差异和本机缺样的能力。大陆法定口径再以适用于该地区和期间的主管部门文件核对。采用不同对象或交互时，以角色能办成的事、最后写入的事实和可复算结果作判断。
 
-早期设计采用过 Fusion、SAP 等来源。220 第 4 节和 224 的图注保留原采用来历。自本决定起，新增功能的对齐判断依上列基准；原有业务合同、合成案例和已经验过的结果仍按各自版本引用。[220 历史采用说明](../architecture/220-compensation-payroll-architecture.md) · [224 逐页原型](../specs/m09/224-compensation-payroll-prototypes.md)
+早期设计采用过 Fusion、SAP 等来源。220 第 4 节保留原采用来历。自本决定起，新增功能的对齐判断依上列基准；原有业务合同、合成案例和已经验过的结果仍按各自版本引用。[220 历史采用说明](../architecture/220-compensation-payroll-architecture.md) · [后续实施唯一路线图](../plans/321-mainland-payroll-peoplesoft-roadmap.md)
 
 ## 3 在本项目中的落点
 
 M09 持有制度、个人核定及预算授予，M10 持有计薪采用、核算、工资累计、封存及工资单。M11 持有扣缴评估和所得确认，M12 持有参缴义务和工资实扣，M14 持有资金履行，M15 持有成本及过账。保留 Go 权威、显式适用范围、当前授权、准确原采用和不可变修订。PeopleSoft 的 SetID、维护审批、页面名称及客户扩展示例各按本项目已有合同判断。[领域合同](../architecture/220-compensation-payroll-architecture.md) · [后台维护](213-administrator-maintenance-and-effectivity.md) · [中国大陆责任与账本](../architecture/target/04-china-localization.md)
 
-每项差距记录对照对象、项目已有行为、缺少的办理结果、后果、主责及可复查的样例。优先级用于讨论投入顺序；实施范围、迁移和派工仍按现行路线图与各批授权办理。对照清单将核算与相邻系统、按需能力分别定位，便于以后按原编号复查。[缺口分析与复验条件](../verification/320-mainland-payroll-gap-assessment.md#priorities) · [逐项来源索引](../reference/320-mainland-payroll-coverage.csv) · [三阶段进度](../plans/223-compensation-payroll-roadmap.md#milestone-evidence)
+每项差距记录对照对象、项目已有行为、缺少的办理结果、后果、主责及可复查的样例。优先级用于讨论投入顺序；实施范围、迁移和派工统一按 321 与各批授权办理。对照清单将核算与相邻系统、按需能力分别定位，便于以后按原编号复查。[缺口分析与复验条件](../verification/320-mainland-payroll-gap-assessment.md#priorities) · [逐项来源索引](../reference/320-mainland-payroll-coverage.csv) · [三阶段进度](../plans/223-compensation-payroll-roadmap.md#milestone-evidence)
 
 <a id="before-design"></a>
 
