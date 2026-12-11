@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -43,16 +44,35 @@ func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []
 // Compare the business parts actually covered by this post's settlement. A new
 // envelope can repeat the same parts when an allowance changes in a later month.
 func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Settlement) (bool, error) {
+	original.Trials = slices.Clone(original.Trials)
 	current.Trials = slices.Clone(current.Trials)
 	for i, before := range original.Trials {
 		if i >= len(current.Trials) || before.Assignment != current.Trials[i].Assignment {
 			return false, nil
 		}
-		if err := s.compareAllowanceReceipts(ctx, before, &current.Trials[i]); err != nil {
+		original.Trials[i].Eligibility = settlementElementDecisions(before.Eligibility)
+		current.Trials[i].Eligibility = settlementElementDecisions(current.Trials[i].Eligibility)
+		if err := s.compareAllowanceReceipts(ctx, original.Trials[i], &current.Trials[i]); err != nil {
 			return false, err
 		}
 	}
 	return sameSettlementInputs(original, current), nil
+}
+
+// The catalog can add a disambiguating label or change its display order for a
+// later plan. Compare the selected rules and dated decisions by their identities.
+// These copies are never written back into a candidate or a sealed original.
+func settlementElementDecisions(rows []p.ElementDecision) []p.ElementDecision {
+	values := slices.Clone(rows)
+	for i := range values {
+		values[i].Name, values[i].SelectionName = "", ""
+	}
+	slices.SortStableFunc(values, func(a, b p.ElementDecision) int {
+		return cmp.Or(cmp.Compare(a.Component, b.Component), cmp.Compare(a.From, b.From), cmp.Compare(a.Until, b.Until),
+			cmp.Compare(a.Group, b.Group), cmp.Compare(a.Membership, b.Membership), cmp.Compare(a.Source, b.Source),
+			cmp.Compare(a.Award, b.Award), cmp.Compare(a.Revision, b.Revision))
+	})
+	return values
 }
 
 // Only adjust the comparison copy. Confirmation keeps the actual original's
@@ -142,7 +162,6 @@ func (s *Store) compareAllowanceReceipts(ctx context.Context, before p.Trial, af
 			now.Version, now.Delivery, now.Adoption = old.Version, old.Delivery, old.Adoption
 		}
 	}
-	after.Eligibility = slices.Clone(after.Eligibility)
 	for j, old := range before.Eligibility {
 		if j >= len(after.Eligibility) || old.Source == "" {
 			continue

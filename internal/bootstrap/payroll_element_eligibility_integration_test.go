@@ -511,6 +511,45 @@ func TestPriorGrantKeepsOriginalAllowanceLines228(t *testing.T) {
 	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
 }
 
+func TestUnrelatedPlanKeepsOriginalEligibility228(t *testing.T) {
+	const april = "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "四月原资格与五月同名项目")
+	period := x.period("2027-04", "CALENDAR")
+	x.award("FIRST", april, "8000", nil)
+	x.mapping(1, "")
+	grant, _ := newAllowance226(x, "APR-228", "交通津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", april)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "8300", "0")
+	path := x.term + "/settlement"
+	cmd := planBody{"periodId": period}
+	candidate := x.b.call("POST", path+"/prepare", cmd, f.NewID(), 200)
+	before := candidate["trials"].([]any)[0].(planBody)
+	original := before["eligibility"].([]any)[0].(planBody)
+	if original["outcome"] != "INCLUDED" || original["sourceId"] != grant["allowanceId"] || original["name"] != "交通津贴" {
+		t.Fatal("当时的原来源与显示名", original)
+	}
+	other := fixed210("MAY-228", "交通津贴", "900", "MONTH")
+	plan := newPlan210("MAY-228", planBody{"mode": "ENTERPRISE"}, other)
+	plan["effectiveDate"] = "2027-05-01"
+	x.b.call("POST", plans210, plan, f.NewID(), 200)
+	fresh := x.run(period, f.NewID())
+	now := fresh["eligibility"].([]any)[0].(planBody)
+	if now["componentId"] != original["componentId"] || now["name"] == original["name"] || fresh["gross"] != "8300.00" {
+		t.Fatal("相同组成项的新菜单限定名及原额", now, fresh["gross"])
+	}
+	id := candidate["id"].(string)
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true {
+		t.Fatal("四月原候选仍可确认", row)
+	}
+	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
+	frozen := seal["trials"].([]any)[0].(planBody)
+	if frozen["id"] != before["id"] || !reflect.DeepEqual(frozen["eligibility"], before["eligibility"]) || !reflect.DeepEqual(frozen["lines"], before["lines"]) {
+		t.Fatal("封存保留当时的显示名、资格、原采用和工资行", frozen["eligibility"])
+	}
+	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
+}
+
 func TestOnlyExcludedPost228(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
 	const day = "2027-04-01"
