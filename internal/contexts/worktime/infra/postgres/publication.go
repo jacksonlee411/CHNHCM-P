@@ -76,7 +76,7 @@ func (s *Store) head(ctx context.Context, assignment, month, kind string, confir
 	}
 	v, _, e := scanPublication(tx.QueryRow(ctx, "SELECT "+publicationColumns+" FROM worktime.publication p WHERE instance_id=$1 AND assignment_id=$2 AND month=$3 AND kind=$4 ORDER BY version DESC LIMIT 1", s.Instance, assignment, month+"-01", kind))
 	if errors.Is(e, pgx.ErrNoRows) {
-		return p.SourceRevision{Status: p.SourceMissing}, nil
+		return p.SourceRevision{Status: p.SourceMissing, Assignment: assignment, Month: month, Kind: kind}, nil
 	}
 	return v, e
 }

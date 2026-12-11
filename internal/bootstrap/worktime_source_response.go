@@ -11,9 +11,10 @@ import (
 // worktimeSourceRead carries the current decision for the selected original.
 // Related originals are admitted separately and identified by exact revision.
 type worktimeSourceRead struct {
-	allowed, quantity, dates bool
-	operator, recordedAt     bool
-	previous, absence        string
+	assignment, month, kind, revision string
+	allowed, quantity, dates          bool
+	operator, recordedAt              bool
+	previous, absence                 string
 }
 
 type worktimeSourceRecord struct {
@@ -32,13 +33,17 @@ type worktimeSourceRecord struct {
 }
 
 func projectWorktimeSource(source work.SourceRevision, read worktimeSourceRead) (*worktimeSourceRecord, error) {
-	if !read.allowed {
+	if !read.allowed || read.assignment == "" || read.assignment != source.Assignment || read.month != source.Month ||
+		read.kind != source.Kind || read.revision != source.Revision {
 		return nil, foundation.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
 	}
 	switch source.Status {
 	case work.SourceMissing:
 		return nil, nil
 	case work.SourceConfirmed, work.SourceWithdrawn:
+		if source.Revision == "" {
+			return nil, errors.New("missing worktime source revision")
+		}
 	default:
 		return nil, errors.New("invalid worktime source status")
 	}
