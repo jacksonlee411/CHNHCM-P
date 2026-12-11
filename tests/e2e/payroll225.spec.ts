@@ -201,8 +201,7 @@ for (const zoomed of [false, true]) {
         expect(paydayOriginal.calendar).not.toBe(correctedOriginal.calendar);
         const proof = { mainOriginal, wrongOriginal, correctedOriginal, paydayOriginal };
         writeFileSync(info.outputPath('321-c-calendar-originals.json'), JSON.stringify(proof, null, 2));
-        await page.goto(original);
-        await expect(page.getByText('2027-05-15', { exact: true })).toBeVisible();
+        await reopen(original, sample.side, '800.00', 8, 22, '2027-05-15');
         await info.attach('原试算', {
           body: await page.screenshot({ mask: [page.locator('.app-account-name'), page.getByLabel('登录名'), page.getByLabel('密码')] }),
           contentType: 'image/png',
