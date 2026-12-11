@@ -5783,25 +5783,35 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-11",
-        "base_commit": "96be6916ba2858ae9cf41844fdb0fdb56169c27c",
+        "base_commit": "7f3f76799114836cc07eea5334a8f4ab13f050b3",
         "working_tree": "dirty",
-        "change_description": "方案文档及待评原型在派工基线上准备，尚未改产品。",
-        "environment": "Vivobook 固定 A 树，PeopleSoft 9.1 演示 VM、Oracle HCM Image 56 公开资料、CubeBox 固定原件。",
+        "change_description": "受测产品和测试与候选一致，仅在此基线上整理证据文档。方案、早期受测候选、修复及实测分别留档。",
+        "environment": "Vivobook 固定 A 树、隔离 PostgreSQL 18.6 和固定 Chromium；桌面 1440×900、原生 200%。另读 PeopleSoft 9.1、当期 PeopleBooks 及 CubeBox 原件。",
         "scope": "321 第一批 A 的目录、任职、工资试算及原件返回。",
         "purpose": "review",
-        "conclusion": "两份规格三轮方案评审通过，实施验证与 C 联验分别登记。",
+        "conclusion": "方案三轮通过，实施首轮至第二轮发现已独立销项；实施第三轮、C 联验和主线放行分别登记。",
         "evidence_access": "mixed",
         "results": [
           {
-            "check": "方案独立评审",
-            "result": "not_run",
+            "check": "040 和 041 的三轮方案独评及逐项复核。",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          },
+          {
+            "check": "目录、225 和 319 的五项 PostgreSQL/Go 回归。",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          },
+          {
+            "check": "跨核定原件的独立原号查回、回焦及单提交定向复验。",
+            "result": "passed",
             "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
           }
         ],
         "limitations": [
-        "已存在的 225、319 业务记录不替代本次候选实测。",
-        "C/E/F 新增原件及原址另验。"
-      ]
+          "记录 225、319 的隔离实例复现，未复跑既有 4519/4380 原址。",
+          "C/E/F 新增原件联编后的发薪组、个人资格和实际原址由责任方另验；不涉及正式工资封存或付款。"
+        ]
       },
       {
         "path": "docs/verification/039-hr-service-report.md",
