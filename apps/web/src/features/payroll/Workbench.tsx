@@ -93,14 +93,18 @@ export function Workbench({ session }: { session: Session }) {
     desk.invalidate();
   }, [desk.invalidate]);
   const access = desk.data,
-    person = term ? access?.terms.find(row => row.assignmentId === term) : undefined,
+    readPerson = term ? access?.terms.find(row => row.assignmentId === term) : undefined,
     period = access?.period || '';
+  // An assignment link can leave the period to Go. Do not expose controls
+  // from that first read while binding the period starts a new route read.
+  const bindingPeriod = !!readPerson && !!period && !query.period;
+  const person = bindingPeriod ? undefined : readPerson;
   useLayoutEffect(() => {
     // A menu or filter can navigate before React commits the new location.
     if (ambiguousTrial || window.location.pathname !== route.pathname || window.location.search !== route.search) return;
     const next = term ? new URLSearchParams(params) : payrollListParams(params);
     if (access && period) {
-      if (!term || person && !query.period) next.set('period', period);
+      if (!term || bindingPeriod) next.set('period', period);
       if (!term && query.page !== access.page) next.set('page', String(access.page));
     }
     if (next.toString() === params.toString()) return;
@@ -109,7 +113,7 @@ export function Workbench({ session }: { session: Session }) {
     // the presentation entry, not the previous read, across that correction.
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(next, { replace: true, state });
-  }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.key, route.state, setParams, ambiguousTrial]);
+  }, [access, period, term, bindingPeriod, params, query.page, route.pathname, route.search, route.key, route.state, setParams, ambiguousTrial]);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
@@ -672,7 +676,7 @@ export function Workbench({ session }: { session: Session }) {
       <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
-          {term && access && !person && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}
+          {term && access && !person && !bindingPeriod && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}
           {access && draft && access.configure ? (
             <ObjectForm>
               <form
@@ -741,6 +745,7 @@ export function Workbench({ session }: { session: Session }) {
                         <tbody>
                           {person.trials.map((t) => {
                             const next = clearMembership(new URLSearchParams(params));
+                            if (period) next.set('period', period);
                             next.set('trial', t.id);
                             return (
                               <tr key={t.id}>

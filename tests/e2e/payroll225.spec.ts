@@ -125,10 +125,34 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   await menu(page, '工资工作台');
   await choose(page, '工资期', month);
   await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId);
+  const periodControl = page.getByRole('combobox', { name: '工资期', exact: true });
+  await expect(periodControl).toHaveText(month);
+  await expect(periodControl).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('[role="listbox"]')).toHaveCount(0);
+  const deskPage = page.locator('.standard-page');
+  await expect(deskPage).toHaveAttribute('aria-busy', 'false');
   const search = page.getByRole('textbox', { name: '姓名或人员编号' });
   await search.fill(name);
-  await search.press('Enter');
-  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId && !!url.searchParams.get('ref'));
+  await search.focus();
+  await expect(search).toBeFocused();
+  const [submittedQuery, filteredDesk] = await Promise.all([
+    page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/persons/queries'
+      && r.postDataJSON()?.keyword === name),
+    page.waitForRequest(r => {
+      const url = new URL(r.url());
+      return r.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
+        && url.searchParams.get('period') === member.periodId && url.searchParams.has('ref');
+    }),
+    page.keyboard.press('Enter'),
+  ]);
+  const queryResponse = await submittedQuery.response();
+  expect(queryResponse?.status()).toBe(200);
+  const ref = (await queryResponse!.json()).ref;
+  expect(ref).toBeTruthy();
+  expect(new URL(filteredDesk.url()).searchParams.get('ref')).toBe(ref);
+  expect((await filteredDesk.response())?.status()).toBe(200);
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === member.periodId && url.searchParams.get('ref') === ref);
+  await expect(deskPage).toHaveAttribute('aria-busy', 'false');
   const list = page.url();
 
   // Keep the valid original read in flight while a real period change is
@@ -637,9 +661,54 @@ for (const zoomed of [false, true]) {
       const allowedAssignment = await openPayrollSampleJob(page, sample, name);
       const check = await request(page, 'GET', '/api/v1/payroll/access?assignmentId=' + sample.side);
       expect(check.body.read).toBe(false);
-      await opener.press('Enter');
-      await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side && url.searchParams.get('period') === may.periodId);
-      await trialLink(later.id).press('Enter');
+      type PeriodBindingWindow = Window & { payrollBindingLinks?: string[] };
+      await page.evaluate(({ period, assignment }) => {
+        const replace = history.replaceState, w = window as PeriodBindingWindow;
+        history.replaceState = function (...args) {
+          replace.apply(this, args);
+          const url = new URL(location.href);
+          if (url.pathname !== '/payroll/workbench' || url.searchParams.get('period') !== period
+            || url.searchParams.get('assignment') !== assignment) return;
+          history.replaceState = replace;
+          w.payrollBindingLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.payroll-trials a'), a => a.href);
+        };
+      }, { assignment: sample.side, period: may.periodId });
+      const periodRead = (url: URL) => url.pathname === '/api/v1/payroll/workbench'
+        && url.searchParams.get('period') === may.periodId && url.searchParams.get('assignment') === sample.side;
+      let releasePeriod!: () => void;
+      const heldPeriod = new Promise<void>(resolve => { releasePeriod = resolve; });
+      await page.route(periodRead, async route => {
+        const response = await route.fetch();
+        await heldPeriod;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      try {
+        const [confirmedPeriod] = await Promise.all([
+          page.waitForRequest(r => r.method() === 'GET' && periodRead(new URL(r.url()))),
+          opener.press('Enter'),
+        ]);
+        await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side && url.searchParams.get('period') === may.periodId);
+        await expect.poll(() => page.evaluate(() => (window as PeriodBindingWindow).payrollBindingLinks)).toEqual([]);
+        await expect(page.locator('.payroll-trials a')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: '返回职务信息', exact: true })).toBeVisible();
+        releasePeriod();
+        expect((await confirmedPeriod.response())?.status()).toBe(200);
+      } finally { releasePeriod(); }
+      const mayTrial = page.locator('.payroll-trials a[href*="trial=' + later.id + '"]');
+      await expect(mayTrial).toBeVisible();
+      const target = new URL((await mayTrial.getAttribute('href'))!, page.url());
+      expect(target.searchParams.get('assignment')).toBe(sample.side);
+      expect(target.searchParams.get('period')).toBe(may.periodId);
+      expect(target.searchParams.get('trial')).toBe(later.id);
+      await mayTrial.focus();
+      await expect(mayTrial).toBeFocused();
+      const [openedMay] = await Promise.all([
+        page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/v1/payroll/trials/' + later.id),
+        page.keyboard.press('Enter'),
+      ]);
+      const mayResult = await openedMay.response();
+      expect(mayResult?.status()).toBe(200);
+      expect(await mayResult!.json()).toMatchObject({ id: later.id, assignmentId: sample.side, periodId: may.periodId, gross: '5500.00' });
       await expect(page.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
 
       const fastBack = await context.newPage();
@@ -1078,15 +1147,17 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     expect(primaryOnly.body.terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([
       x.assignment,
     ]);
+    const defaultDesk = await request(reader, 'GET', '/api/v1/payroll/workbench');
+    expect(defaultDesk.status).toBe(200);
+    const previousPeriod = defaultDesk.body.period;
+    const previousMonth = defaultDesk.body.calendars.find((row: { id: string; month: string }) => row.id === previousPeriod)?.month;
+    expect(previousMonth).toMatch(/^\d{4}-\d{2}$/);
+    expect(previousPeriod).not.toBe(cal.periodId);
     await menu(reader, '工资工作台');
     const periodControl = reader.getByRole('combobox', { name: '工资期', exact: true });
-    await expect(periodControl).toHaveText(/^\d{4}-\d{2}$/);
-    await expect(reader).toHaveURL(url => !!url.searchParams.get('period'));
-    const previousMonth = (await periodControl.textContent())!;
-    expect(previousMonth).not.toBe('2027-04');
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === previousPeriod);
+    await expect(periodControl).toHaveText(previousMonth);
     const mainLink = reader.getByRole('grid', { name: '工资工作台' }).locator('a[data-object-link]');
-    const previousUrl = reader.url();
-    const previousPeriod = new URL(previousUrl).searchParams.get('period');
     await expect(mainLink).toHaveCount(1);
     const previous = new URL((await mainLink.getAttribute('href'))!, reader.url());
     expect(previous.searchParams.get('period')).toBe(previousPeriod);
