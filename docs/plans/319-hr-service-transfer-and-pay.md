@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | **A · 服务目录与统计** | A1 按 144 设计两个 M02 目录的身份、按日版本、候选与引用守卫，复用组织维护表单。A2 为 X06 首份服务归属报告列出两种读权、指标和测试名单，会同各域在 514 核对菜单、用语和对象目录。 | 「设置 → 组织配置」可维护范围与子范围、停用、删除误增记录并查日志。A2 拟增「报表 → HR 服务归属」，支持查询、发布、回看及获权导出。员工统计取报告日 M04 任职实际采用的 BU，与该任职当日解析的服务归属交叉筛选。A 牵头这个 X06 只读切片，M02、M04 继续持有源事实。[目录与归属](../specs/m02/144-business-unit-and-hr-management-area.md#m02-br-144) · [报表合同](../architecture/target/modules/x06.md) · [514 跨对象台账](../governance/514-cross-object-standardization.md) |
 | **A · 部门按日继承** | A 按 146 在部门候选、Go 写守卫、树与路径中处理跨 BU 层级，列出旧库切换日前后及已排未来记录。A 接续原单预查提交 `2541c7e6` 与迁移 00115，D 办理原号衔接。 | 「部门」可沿用上级或独立指定。保存复核全影响期间与后代，列表、树、选择、路径、历史和导出按现权一致。A 对部门模型、迁移及新旧结果实测负责，E 核同一任职采用的 BU，F 协核权限。[部门合同](../specs/m02/118-department-business-requirements.md#m02-br-024) · [146 决定](../adr/146-department-management-unit-inheritance.md#department-bu-inheritance) |
-| **B · 容量专项** | 仅在 D 确认 A 无任务时启动 [#98](https://github.com/jacksonlee411/CHNHCM-P/issues/98)，按各场景阶段 P95 和相同条件复验。 | 结果回 125、143 容量计划。产品交付所需的验证由各责任分支办理。 |
+| **B · 容量专项** | D 依 [005 的当前用机约定](../governance/005-branches-and-documents.md#21-固定分支主线分工)在 [#98](https://github.com/jacksonlee411/CHNHCM-P/issues/98)排容量窗，按各场景阶段 P95 和相同条件复验。 | 结果回 125、143 容量计划。产品交付所需的验证由各责任分支办理。 |
 | **C · 服务范围用于定薪及工资** | C1 在 X02 现有计划适用条件中增加可选的服务范围条件。建议首批按制度逐项列入稳定身份，上层项只含直接归上层的任职，需要哪一子范围就显式列入哪一项。按同一任职、制度业务日、实际职级判定。并行准备无此条件的旧计划、主兼岗和已封存工资对照。C 接续 #117 原址工作。 | 「设置 → 薪酬配置」维护条件，从「人员 → 薪酬」核定，沿 M09 下发、M10 采用、试算和工资原件核回完整来源。只在制度明示时重判该条件；移交本身不产生调薪、改组或封存。C 负责 X02、M09、M10 的本域改动与合成案例。[计划资格](../specs/m09/211-compensation-configuration.md) · [工资采用与历史](../specs/m10/221-award-delivery-adoption.md) |
 | **D · 统筹与集成** | D1 核对 #103、#98、#117，确定共同基线、各公共接口的提供方、受影响消费者、迁移领号顺序及三台机器的实测窗口。按本文五条产品工作线和集成任务登记派工。 | D2 逐批核对源分支 PR、同一笔业务原号和失败前后读数，协调独评、合入顺序及保管分支的原址复查。最终交回每条业务出口的证据和仍在原单的容量结果。[005 固定分工](../governance/005-branches-and-documents.md) · [#103 派工总单](https://github.com/jacksonlee411/CHNHCM-P/issues/103) |
 | **E · 人事服务归属与关系合同** | E1 在 M04 工作关系上设计基础归属，具体任期上设计有期限的例外，提供按日解析和已安排使用区间。E2 从既有人员、关系合同和职务信息入口推演首次登记、移交及到期。 | 「人员」可选择具体关系或任职，首次指派、移交、提前结束、更正和删除误增记录可按原号追溯。支持只有关系权、没有可见任职时查办该关系的首份合同。E 负责本域写事务、历史及旧库升级。[关系与例外](../specs/m02/144-business-unit-and-hr-management-area.md#m02-br-145) · [首份合同](../specs/m02/144-business-unit-and-hr-management-area.md#hr-relationship-contract-access) |
@@ -41,7 +41,7 @@
 
 目录、归属、授权、制度条件均由各自的 Go 域持有。各接口在提供方与首个实际调用处核对授权用途、业务日、对象身份、版本、冲突及缺省值。X06 从公开合同取数，固定指标、报告日和来源版本，导出回执关联同一报告。涉及跨域写入的判断随业务事务提交；不完整的公共接口先在责任分支联调，面向用户开放的每项办理都须具备真实守卫。新增存储使用具名列或明细表，各域按实际授权领取全局迁移号。D 排定公共契约、组合根、登记表及生成文件的修改顺序。[领域与依赖](../architecture/004-repository-layout.md) · [按日技术合同](../specs/m02/120-dated-maintenance-technical-contract.md) · [迁移登记](../../db/migrations/README.md)
 
-三台主机各有分工。初次派工曾给 Vivobook 排定 12 月 9 日 08:00–09:00 准备、09:00–12:00 独占执行，时刻为北京时间。后续改按 005 的 A 优先规则，由 D 在 A 无任务时启动 B。P53 的 E、F 交替使用实库和浏览器重任务，另一方推进 Go 或合同工作。X1 Carbon 由 C 运行产品与固定库复验，D 用远程检查和原件核收。后续窗口以原单实排和实发为准。[三机协作](../governance/005-branches-and-documents.md#6-并行开发与跨主机协作) · [首批已排窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7505834707)
+初次派工给 Vivobook 排定北京时间 12 月 9 日 08:00–09:00 准备、09:00–12:00 独占执行。A 与 B 同机期间曾按当时的 A 优先规则排窗。A 迁往 X1 Carbon 后，D 按 Vivobook 的实际独占条件在原 #98 安排 B；X1 Carbon 的 A、C、D 和 P53 的 E、F 各按同机实际作业错峰。窗口以原单实排和实发为准。[三机协作](../governance/005-branches-and-documents.md#21-固定分支主线分工) · [首批已排窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7505834707) · [A 主机交接](https://github.com/jacksonlee411/CHNHCM-P/issues/155)
 
 ## 5 联合验收与关闭
 
