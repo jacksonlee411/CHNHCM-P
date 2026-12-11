@@ -395,7 +395,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		out.Eligibility, e = s.elementDecisions(ctx, u, members, originals)
+		out.Eligibility, e = s.elementDecisions(ctx, u, period, members, originals)
 		if e != nil {
 			return e
 		}
@@ -612,6 +612,14 @@ func monthPeriod(month string) f.Period {
 }
 func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	if v.Status != "READY" {
+		return nil
+	}
+	changed, err := s.unassignedEligibilityChanged(ctx, u, v)
+	if err != nil {
+		return err
+	}
+	if changed {
+		v.Status = "STALE"
 		return nil
 	}
 	grants, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))

@@ -79,9 +79,10 @@ type MemberCalendar struct {
 	Deleted       bool     `json:"deleted,omitempty"`
 }
 type EligibilityChoice struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	From string `json:"from,omitempty"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	From  string `json:"from,omitempty"`
+	Until string `json:"until,omitempty"`
 }
 
 type Share struct {

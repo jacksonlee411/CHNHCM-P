@@ -535,8 +535,8 @@ func TestUnrelatedPlanKeepsOriginalEligibility228(t *testing.T) {
 	x.b.call("POST", plans210, plan, f.NewID(), 200)
 	fresh := x.run(period, f.NewID())
 	now := fresh["eligibility"].([]any)[0].(planBody)
-	if now["componentId"] != original["componentId"] || now["name"] == original["name"] || fresh["gross"] != "8300.00" {
-		t.Fatal("相同组成项的新菜单限定名及原额", now, fresh["gross"])
+	if now["componentId"] != original["componentId"] || !reflect.DeepEqual(now, original) || fresh["gross"] != "8300.00" {
+		t.Fatal("五月才生效的同名项目须保留四月资格、采用和名称", now, fresh["gross"])
 	}
 	id := candidate["id"].(string)
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true {
@@ -548,6 +548,64 @@ func TestUnrelatedPlanKeepsOriginalEligibility228(t *testing.T) {
 		t.Fatal("封存保留当时的显示名、资格、原采用和工资行", frozen["eligibility"])
 	}
 	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
+}
+
+func TestPlanNatureChangesUnassignedPeriod228(t *testing.T) {
+	const start, change, end = "2027-04-01", "2027-04-16", "2027-05-01"
+	x := newPayrollNamed(t, "MONTH", "四月中旬调整未分配项目性质")
+	period := x.period("2027-04", "CALENDAR")
+	x.award("FIRST", start, "8000", nil)
+	x.mapping(1, "")
+	item := fixed210("TRAVEL-228", "交通津贴", "300", "MONTH")
+	other := fixed210("DUTY-228", "值班津贴", "120", "MONTH")
+	item["entitlement"], other["entitlement"] = "ASSIGNMENT", "ASSIGNMENT"
+	plan := x.b.call("POST", plans210, newPlan210("NATURE-228", planBody{"mode": "ENTERPRISE"}, item, other), f.NewID(), 200)
+	recurringMapping228(x, item, start)
+	recurringMapping228(x, other, start)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "8000", "0")
+	path := x.term + "/settlement"
+	candidate := x.b.call("POST", path+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
+	before := candidate["trials"].([]any)[0].(planBody)
+	item["nature"], item["entitlement"] = "BASIC", ""
+	x.b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, change, planBody{"components": []planBody{item, other}}), f.NewID(), 200)
+	original := x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string), nil, "", 200)
+	if original["status"] != "STALE" || !reflect.DeepEqual(original["eligibility"], before["eligibility"]) || !reflect.DeepEqual(original["lines"], before["lines"]) {
+		t.Fatal("原号须保留调整前的两项全月依据并标待重算", original["status"], original["eligibility"])
+	}
+	id := candidate["id"].(string)
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] == true || row["needsRecalculation"] != true {
+		t.Fatal("当天起实际资格期间改变，原候选须待重算", row["canConfirm"], row["needsRecalculation"])
+	}
+	x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 409)
+	fresh := x.run(period, f.NewID())
+	rows := fresh["eligibility"].([]any)
+	expected := map[any]string{item["id"]: change, other["id"]: end}
+	for _, raw := range rows {
+		r := raw.(planBody)
+		if r["outcome"] != "UNASSIGNED" || r["from"] != start || r["until"] != expected[r["componentId"]] {
+			t.Fatal("按各自计划生效段核未分配", r)
+		}
+		delete(expected, r["componentId"])
+	}
+	if len(expected) != 0 || fresh["gross"] != "8000.00" || !reflect.DeepEqual(fresh["lines"], before["lines"]) {
+		t.Fatal("未分配项目没有新增工资行", fresh["gross"], rows)
+	}
+	setup := x.b.call("GET", payrollAPI+"/setup", nil, "", 200)
+	found := false
+	for _, raw := range setup["eligibilityChoices"].([]any) {
+		r := raw.(planBody)
+		if r["id"] == "EXCEPT:"+item["id"].(string) {
+			found = true
+			if r["from"] != start || r["until"] != change {
+				t.Fatal("办理选项也须遵守同一段日期", r)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("核不到上半月仍可选择的津贴")
+	}
 }
 
 func TestOnlyExcludedPost228(t *testing.T) {

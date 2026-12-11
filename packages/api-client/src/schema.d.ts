@@ -8149,6 +8149,8 @@ export interface components {
             name: string;
             /** Format: date */
             from?: string;
+            /** Format: date */
+            until?: string;
         };
         PayrollSetup: {
             definitions: components["schemas"]["PayrollDefinition"][];

@@ -37,7 +37,7 @@ type Store struct {
 	People        func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
-	allowanceCatalog           []allowanceComponent
+	allowanceCatalogs          map[f.Period]*allowanceCatalog
 	guard                      a.Guard
 	action                     string
 	cred                       f.Credentials

@@ -404,7 +404,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			windows = append(windows, parts...)
 		}
 		if detail && row.History && row.Issue == "" {
-			row.Eligibility, e = s.elementDecisions(ctx, u, windows, candidate.inputs)
+			row.Eligibility, e = s.elementDecisions(ctx, u, monthPeriod(calendar.Month), windows, candidate.inputs)
 			if e != nil {
 				return e
 			}

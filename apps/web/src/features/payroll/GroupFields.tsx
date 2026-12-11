@@ -11,8 +11,24 @@ export type MembershipInput = Models['PayrollMembershipInput'];
 type Group = Models['PayrollGroup'];
 type EligibilityChoices = Models['PayrollSetup']['eligibilityChoices'];
 
+function eligibilityOnDate(choice: EligibilityChoices[number], day: string) {
+  return (!choice.from || choice.from <= day) && (!choice.until || day < choice.until);
+}
+
+export function eligibilityName(choices: EligibilityChoices, id: string, day: string) {
+  const records = choices.filter((v) => v.id === id);
+  return (records.find((v) => eligibilityOnDate(v, day))
+    ?? records.filter((v) => !v.from || v.from <= day).at(-1)
+    ?? records[0])?.name;
+}
+
 function eligibilityOptions(choices: EligibilityChoices, day: string, selected?: string) {
-  return choices.filter((v) => !v.from || v.from <= day || v.id === selected).map((v) => (
+  const active = choices.filter((v) => eligibilityOnDate(v, day));
+  if (selected && !active.some((v) => v.id === selected)) {
+    const name = eligibilityName(choices, selected, day);
+    if (name) active.push({ id: selected, name });
+  }
+  return active.map((v) => (
     <MenuItem key={v.id} value={v.id}>{v.name}</MenuItem>
   ));
 }

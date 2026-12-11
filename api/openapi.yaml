@@ -16576,6 +16576,7 @@ components:
         id: {type: string}
         name: {type: string}
         from: {type: string, format: date}
+        until: {type: string, format: date}
     PayrollSetup:
       type: object
       additionalProperties: false

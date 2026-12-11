@@ -40,6 +40,26 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.PayComponent])
 }
+
+func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise string, span foundation.Period) ([]c.AllowanceComponentPeriod, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT v.start_date::text,coalesce(v.until_date::text,''),part.component_id::text,p.code,part.code,part.name
+		FROM compensation.plan p JOIN compensation.plan_period v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
+		JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
+		WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND v.active AND part.nature='ALLOWANCE'
+		AND v.valid_period && daterange(nullif($3,'')::date,nullif($4,'')::date,'[)')
+		ORDER BY part.component_id,v.start_date`, s.Instance, enterprise, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (part c.AllowanceComponentPeriod, err error) {
+		err = row.Scan(&part.From, &part.Until, &part.ID, &part.PlanCode, &part.Code, &part.Name)
+		return
+	})
+}
 func (s *Store) DeliveryHead(ctx context.Context, assignment string) (n int64, err error) {
 	tx, err := feedTx(ctx)
 	if err != nil {
