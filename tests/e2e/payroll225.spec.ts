@@ -877,6 +877,8 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
   await signIn(page);
   const name = '许澄 ' + randomUUID().slice(0, 8);
   const x = await twoPosts(page, { name });
+  // Exercise a period change even when this test is run outside its CI shard.
+  await postAwardFixture(page, 'payroll/periods', { month: '2027-05' });
   const group = async (id: string, code: string, basis: string, payDay: number, from: string) => {
     const g = await postAwardFixture(page, 'payroll/groups', {
       code: code + randomUUID().slice(0, 5),
@@ -904,7 +906,7 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
     assignments: [x.assignment, x.side],
   });
   const hidden = full.trials.find((t: { assignmentId: string }) => t.assignmentId === x.side).id;
-  const other = await browser.newContext({ baseURL }),
+  const other = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } }),
     reader = await other.newPage();
   const db = database(),
     admin = (await request(page, 'GET', '/api/v1/session')).body;
@@ -957,11 +959,104 @@ test('225 C28 主岗只读、主岗办理与提交前撤权', async ({ page, bro
       x.assignment,
     ]);
     await menu(reader, '工资工作台');
-    await choose(reader, '工资期', '2027-04');
-    await expect(reader.locator('a[data-object-link]')).toHaveCount(1);
-    const mainLink=reader.locator('a[data-object-link]');
-    await mainLink.focus();await mainLink.press('Enter');
-    await expect(reader).toHaveURL(new RegExp('assignment='+x.assignment));
+    const periodControl = reader.getByRole('combobox', { name: '工资期', exact: true });
+    await expect(periodControl).toHaveText(/^\d{4}-\d{2}$/);
+    await expect(reader).toHaveURL(url => !!url.searchParams.get('period'));
+    const previousMonth = (await periodControl.textContent())!;
+    expect(previousMonth).not.toBe('2027-04');
+    const mainLink = reader.getByRole('grid', { name: '工资工作台' }).locator('a[data-object-link]');
+    const previousUrl = reader.url();
+    const previousPeriod = new URL(previousUrl).searchParams.get('period');
+    await expect(mainLink).toHaveCount(1);
+    const previous = new URL((await mainLink.getAttribute('href'))!, reader.url());
+    expect(previous.searchParams.get('period')).toBe(previousPeriod);
+    expect(previous.searchParams.get('assignment')).toBe(x.assignment);
+    const chooseApril = async () => {
+      await periodControl.click();
+      const option = reader.getByRole('option', { name: '2027-04', exact: true });
+      await expect(option).toHaveAttribute('data-value', cal.periodId);
+      await option.click();
+    };
+    type NavigationProbe = Window & { c28PeriodNavigation?: { links: string[]; wentBack: boolean } };
+    const readTransition = () => reader.evaluate(() => (window as NavigationProbe).c28PeriodNavigation);
+    // Observe the real URL write before React can catch up. For the first
+    // selection only, exercise browser Back immediately after that write.
+    const observeApril = (goBack: boolean) => reader.evaluate(({ april, goBack }) => {
+      const push = history.pushState;
+      history.pushState = function (...args) {
+        push.apply(this, args);
+        if (new URLSearchParams(window.location.search).get('period') !== april) return;
+        history.pushState = push;
+        const observation = {
+          links: Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-object-link]'), link => link.href),
+          wentBack: false,
+        };
+        (window as NavigationProbe).c28PeriodNavigation = observation;
+        if (goBack) {
+          window.addEventListener('popstate', () => { observation.wentBack = true; }, { once: true });
+          history.back();
+        }
+      };
+    }, { april: cal.periodId, goBack });
+    const slowdown = await other.newCDPSession(reader);
+    try {
+      await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+      await observeApril(true);
+      await chooseApril();
+      await expect.poll(async () => (await readTransition())?.wentBack).toBe(true);
+      expect((await readTransition())?.links).toEqual([]);
+      await expect(reader).toHaveURL(previousUrl);
+      await expect(periodControl).toHaveText(previousMonth);
+      await expect(mainLink).toHaveAttribute('href', new RegExp('period=' + previousPeriod));
+      await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
+    } finally {
+      await slowdown.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await slowdown.detach();
+    }
+    const aprilRead = (url: URL, assignment: string | null) => url.pathname === '/api/v1/payroll/workbench'
+      && url.searchParams.get('period') === cal.periodId && url.searchParams.get('assignment') === assignment;
+    const deskRead = (assignment: string | null) => reader.waitForResponse(response =>
+      response.request().method() === 'GET' && aprilRead(new URL(response.url()), assignment),
+    );
+    // Hold only the real April list read. The previous period's row must not be
+    // present or actionable even if the new results are slow to arrive.
+    let releaseList!: () => void;
+    const pendingList = new Promise<void>(resolve => { releaseList = resolve; });
+    await reader.route(url => aprilRead(url, null), async route => {
+      await pendingList;
+      await route.continue();
+    });
+    await observeApril(false);
+    let loadingApril: ReturnType<typeof deskRead>;
+    try {
+      await chooseApril();
+      await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && !url.searchParams.has('assignment'));
+      expect(await readTransition()).toEqual({ links: [], wentBack: false });
+      await expect(reader.locator('a[data-object-link]')).toHaveCount(0);
+      loadingApril = deskRead(null);
+    } finally {
+      releaseList();
+    }
+    const listed = await loadingApril;
+    expect(listed.status()).toBe(200);
+    expect((await listed.json()).terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([x.assignment]);
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && !url.searchParams.has('assignment'));
+    await expect(periodControl).toHaveText('2027-04');
+    // A rendered row alone does not mean the period popup has released focus.
+    await expect(periodControl).toHaveAttribute('aria-expanded', 'false');
+    await expect(reader.locator('[role="listbox"]')).toHaveCount(0);
+    await expect(mainLink).toHaveCount(1);
+    await expect(mainLink).toBeVisible();
+    const target = new URL((await mainLink.getAttribute('href'))!, reader.url());
+    expect(target.pathname).toBe('/payroll/workbench');
+    expect(target.searchParams.get('period')).toBe(cal.periodId);
+    expect(target.searchParams.get('assignment')).toBe(x.assignment);
+    await mainLink.focus();
+    await expect(mainLink).toBeFocused();
+    const [opened] = await Promise.all([deskRead(x.assignment), reader.keyboard.press('Enter')]);
+    expect(opened.status()).toBe(200);
+    expect((await opened.json()).terms.map((term: { assignmentId: string }) => term.assignmentId)).toEqual([x.assignment]);
+    await expect(reader).toHaveURL(url => url.searchParams.get('period') === cal.periodId && url.searchParams.get('assignment') === x.assignment);
     const old = full.trials.find((t: { assignmentId: string }) => t.assignmentId === x.assignment).id;
     await reader
       .locator('a[href*="' + old + '"]')

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -86,6 +86,12 @@ export function Workbench({ session }: { session: Session }) {
       .GET('/api/v1/payroll/workbench', { params: { query: { ...query, passive: poll } } })
       .then(unwrap);
   });
+  const recheckList = useCallback(() => {
+    // Back can settle on the same React location without committing the
+    // intervening search. Discard that uncommitted navigation intent.
+    appliedParams.current = new URLSearchParams(window.location.search);
+    desk.invalidate();
+  }, [desk.invalidate]);
   const access = desk.data,
     person = term ? access?.terms.find(row => row.assignmentId === term) : undefined,
     period = access?.period || '';
@@ -552,6 +558,7 @@ export function Workbench({ session }: { session: Session }) {
           setError('');
           if (!setSelection(changes)) desk.refresh();
         }}
+        recheck={recheckList}
         run={run}
         busy={blocked}
         messages={feedback}

@@ -203,12 +203,13 @@ test('浏览器退回同词的目录页时丢弃未提交输入', async ({ page 
 async function findByPageTerms(page: Page) {
   const query = page.getByRole('textbox', { name: '查询对象名称' });
   const links = page.getByRole('grid').getByRole('link');
-  for (const [key, name, keyword] of [
-    ['payCalendar', '工资组成员日历', '工资日历'],
-    ['country', '国家／地区', '国家/地区'],
-    ['credential', '专业技术与资格证书', '专业技术职称'],
+  const calendarName = '薪资组成员日历';
+  for (const { key, name, aliases } of [
+    { key: 'payCalendar', name: calendarName, aliases: ['工资日历', '工资组成员日历'] },
+    { key: 'country', name: '国家／地区', aliases: ['国家/地区'] },
+    { key: 'credential', name: '专业技术与资格证书', aliases: ['专业技术职称'] },
   ]) {
-    for (const term of [keyword, name]) {
+    for (const term of [...aliases, name]) {
       await query.fill(term);
       await query.press('Enter');
       await expect(links).toHaveCount(1);
@@ -224,13 +225,13 @@ async function findByPageTerms(page: Page) {
   await query.fill('工资日历');
   await query.press('Enter');
   await query.fill('国家/地区');
-  await expect(links).toHaveText('工资组成员日历');
+  await expect(links).toHaveText(calendarName);
   await expect(query).toHaveValue('国家/地区');
   await query.press('Enter');
   await expect(links).toHaveText('国家／地区');
   await page.goBack();
   await expect(query).toHaveValue('工资日历');
-  await expect(links).toHaveText('工资组成员日历');
+  await expect(links).toHaveText(calendarName);
 }
 
 test('目录按页面用词与正式名称查到同一类型', async ({ page }) => {
