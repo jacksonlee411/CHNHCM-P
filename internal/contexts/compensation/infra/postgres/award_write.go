@@ -109,8 +109,8 @@ func (s *Store) writeAward(ctx context.Context, u *unit, assignment, key string,
 		if !rights.Write(action, r.adoption.Basis.PlanID, false, fields...) {
 			return denied()
 		}
-		if in.Note == "" && preview == nil {
-			return d.Invalid("note", "请说明本次更正或撤去的缘由")
+		if in.Action == "WITHDRAW" && in.Note == "" && preview == nil {
+			return d.Invalid("note", "请说明本次撤去的缘由")
 		}
 		r.Previous = r.Revision
 	} else {
@@ -335,11 +335,9 @@ func awardWriteFields(action string, in c.ConfirmAward) []string {
 	switch action {
 	case "first", "adjust":
 		fields = []string{"effectiveDate", "planId", "componentId", "amount"}
-		if in.Note != "" {
-			fields = append(fields, "note")
-		}
-	case "correct", "withdraw":
-		fields = []string{"note"}
+	}
+	if action == "withdraw" || in.Note != "" {
+		fields = append(fields, "note")
 	}
 	if action == "adjust" || in.Reason != nil {
 		fields = append(fields, "reason")
@@ -359,7 +357,7 @@ func awardWriteFields(action string, in c.ConfirmAward) []string {
 }
 func awardCandidateFields(action string) []string {
 	if action == "correct" {
-		return []string{"note", "planId", "componentId"}
+		return []string{"planId", "componentId"}
 	}
 	return awardWriteFields(action, c.ConfirmAward{})
 }

@@ -19,6 +19,7 @@ import {
   CalendarFields,
   GroupFields,
   MembershipFields,
+  eligibilityName,
   type GroupInput,
   type CalendarInput,
   type MembershipInput,
@@ -36,9 +37,18 @@ type Draft =
 // Optional empty fields and the displayed default eligibility have the same form value.
 function draftValues(draft?: Draft) {
   return JSON.stringify(draft, (key, value) =>
-    value === '' || (key === 'eligibility' && value === 'REGULAR') ? undefined : value);
+    value === '' || (key === 'eligibility' && value === (draft?.kind === 'group' ? 'REGULAR' : 'INHERIT'))
+      ? undefined : value);
 }
 type Group = Models['PayrollGroup'];
+type Membership = Models['PayrollSetup']['memberships'][number];
+
+function membershipShares(member?: Membership): MembershipInput['shares'] {
+  return member?.shares.map(({ groupId, percent, eligibility }) => ({
+    groupId, percent, eligibility: eligibility || 'INHERIT',
+  })) || [{ groupId: '', percent: '100', eligibility: 'INHERIT' }];
+}
+
 function firstPer<T>(rows: T[], key: (v: T) => string | undefined) {
   const seen = new Set<string | undefined>();
   return rows.filter((row) => {
@@ -71,6 +81,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const [draft, setDraft] = useState<Draft>(),
     [busy, setBusy] = useState(false);
   const baseline = useRef<Draft | undefined>(undefined);
+  const membershipSource = useRef<Membership | undefined>(undefined);
   const [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   const [searchDay, setSearchDay] = useState(
@@ -141,6 +152,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     a.from.localeCompare(b.from),
   );
   const member = members.find((m) => m.from === day) || members.at(-1);
+  const memberAt = (date: string) => members.filter((m) => m.from <= date).at(-1);
   const groupInput = (g: Group): GroupInput => ({
     id: g.id,
     from: g.from,
@@ -190,21 +202,39 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         },
         type,
       );
-    if (index === 2)
+    if (index === 2) {
+      const from = type === 'edit' && member ? member.from : searchDay || data.assignmentFrom || '';
+      membershipSource.current = memberAt(from);
       begin(
         {
           kind: 'member',
           input: {
             expectedVersion: data.memberships[0]?.revision,
-            from: type === 'edit' && member ? member.from : searchDay || data.assignmentFrom || '',
+            from,
             basis: type === 'edit' && member ? member.basis : '',
-            shares: member?.shares.map((s) => ({ groupId: s.groupId, percent: s.percent })) || [
-              { groupId: '', percent: '100' },
-            ],
+            shares: membershipShares(membershipSource.current),
           },
         },
         type,
       );
+    }
+  };
+  const updateMembership = (input: MembershipInput) => {
+    if (draft?.kind !== 'member') return;
+    const old = draft.input;
+    if (input.from !== old.from && input.from) {
+      const previous = membershipSource.current, effective = memberAt(input.from);
+      if (previous?.revision !== effective?.revision) {
+        if (JSON.stringify(old.shares) === JSON.stringify(membershipShares(previous))) {
+          input = { ...input, shares: membershipShares(effective) };
+        }
+        if (trigger.current === 'edit' && old.basis === previous?.basis) {
+          input = { ...input, basis: effective?.basis || '' };
+        }
+        membershipSource.current = effective;
+      }
+    }
+    edit({ kind: 'member', input });
   };
   const save = async (v: Draft, key: string) => {
     if (busy) return;
@@ -356,6 +386,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 {draft.kind === 'group' && (
                   <GroupFields
                     definitions={data.definitions}
+                    choices={data.eligibilityChoices}
                     value={draft.input}
                     csrf={session.csrf}
                     update={(input) => edit({ kind: 'group', input })}
@@ -387,9 +418,11 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 )}
                 {draft.kind === 'member' && (
                   <MembershipFields
+                    choices={data.eligibilityChoices}
+                    prior={memberAt(draft.input.from)}
                     value={draft.input}
                     groups={groups}
-                    update={(input) => edit({ kind: 'member', input })}
+                    update={updateMembership}
                   />
                 )}
               </form>
@@ -422,7 +455,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         </ObjectDetailField>
                         <ObjectDetailField label="工资定义">{group.definitionName}</ObjectDetailField>
                         <ObjectDetailField label="默认项目资格组">
-                          {group.eligibility === 'BASE_ONLY' ? '基本工资' : '常规工资及已核给待遇'}
+                          {eligibilityName(data.eligibilityChoices, group.eligibility || 'REGULAR', group.from) || group.eligibility}
                         </ObjectDetailField>
                         <ObjectDetailField label="发薪安排">次月 {group.payDay} 日</ObjectDetailField>
                       </>
@@ -474,7 +507,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         />
                         {member.shares.map((s) => (
                           <ObjectDetailField key={s.groupId} label="薪资组与分配">
-                            {data.groups.find((g) => g.revision === s.groupRevision)?.name} · {s.percent}%
+                            {data.groups.find((g) => g.revision === s.groupRevision)?.name} · {s.percent}% · {s.eligibility ? eligibilityName(data.eligibilityChoices, s.eligibility, member.from) || s.eligibility : '沿用薪资组默认'}
                           </ObjectDetailField>
                         ))}
                         <ObjectDetailField label="归组依据">{member.basis}</ObjectDetailField>

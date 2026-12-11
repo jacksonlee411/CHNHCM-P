@@ -29,16 +29,37 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT plan_code,id,code,name,frequency,purpose FROM (
- SELECT DISTINCT ON (part.component_id::text) p.code plan_code,part.component_id::text id,part.code code,part.name name,CASE WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part.frequency END frequency,
+ SELECT DISTINCT ON (part.component_id::text,purpose) p.code plan_code,part.component_id::text id,part.code code,part.name name,CASE WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONCE' ELSE part.frequency END frequency,
  CASE WHEN part.nature='BASIC' THEN 'BASE_PAY' WHEN part.nature IN ('BONUS','PERFORMANCE') THEN 'ONE_TIME_BONUS' ELSE 'RECURRING_ALLOWANCE' END purpose
  FROM compensation.plan p JOIN compensation.plan_version v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
  JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
  WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND ($3='' OR part.component_id::text=$3) AND (part.nature IN ('BASIC','ALLOWANCE') OR (part.nature IN ('BONUS','PERFORMANCE') AND part.method='PERCENT' AND part.frequency='YEAR'))
- ORDER BY part.component_id::text,v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id`, s.Instance, enterprise, id)
+ ORDER BY part.component_id::text,purpose,v.recorded_at DESC,v.id DESC) c ORDER BY plan_code,code,id,purpose`, s.Instance, enterprise, id)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.PayComponent])
+}
+
+func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]c.AllowanceComponentPeriod, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT v.start_date::text,coalesce(v.until_date::text,''),part.component_id::text,p.code,part.code,part.name
+		FROM compensation.plan p JOIN compensation.plan_period v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
+		JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
+		WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND v.active AND part.nature='ALLOWANCE'
+		AND v.valid_period && daterange(nullif($3,'')::date,nullif($4,'')::date,'[)')
+		AND ($5='' OR part.component_id=nullif($5,'')::uuid)
+		ORDER BY part.component_id,v.start_date`, s.Instance, enterprise, span.From, span.Until, component)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (part c.AllowanceComponentPeriod, err error) {
+		err = row.Scan(&part.From, &part.Until, &part.ID, &part.PlanCode, &part.Code, &part.Name)
+		return
+	})
 }
 func (s *Store) DeliveryHead(ctx context.Context, assignment string) (n int64, err error) {
 	tx, err := feedTx(ctx)

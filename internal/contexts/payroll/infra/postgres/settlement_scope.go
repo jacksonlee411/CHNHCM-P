@@ -251,13 +251,13 @@ func settlementActionAvailable(err error) (bool, error) {
 	return err == nil, err
 }
 
-func (s *Store) canPrepareSettlement(ctx context.Context, u *unit, person, month string, prior p.Settlement, bonusOnly bool) (bool, error) {
+func (s *Store) canPrepareSettlement(ctx context.Context, u *unit, person string, calendar p.PayPeriod, prior p.Settlement, bonusOnly bool) (bool, error) {
 	if !u.access.Run {
 		return false, nil
 	}
-	ids, grants, err := s.settlementInputs(ctx, u, person, month, prior, bonusOnly)
+	ids, grants, err := s.settlementInputs(ctx, u, person, calendar, prior, bonusOnly)
 	if err == nil {
-		err = s.requirePreparation(ctx, u, month, prior, ids, grants, bonusOnly)
+		err = s.requirePreparation(ctx, u, calendar.Month, prior, ids, grants, bonusOnly)
 	}
 	return settlementActionAvailable(err)
 }

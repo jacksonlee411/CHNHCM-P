@@ -259,7 +259,7 @@ export function BasePayEditor({
     )
       return;
     const command: Command = { ...salaryInput };
-    if (award) command.note = note;
+    if (withdrawing) command.note = note;
     if (!withdrawing) {
       if (correction ? reason !== originalReason : action === 'ADJUST' || reason !== '') command.reason = reason;
       if (changesPay) {
@@ -499,11 +499,11 @@ export function BasePayEditor({
                 />
               </>
             )}
-            {award && (
+            {withdrawing && (
               <ObjectTextField
                 required
                 id="pay-note"
-                label={withdrawing ? '撤去缘由' : '更正缘由'}
+                label="撤去缘由"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />

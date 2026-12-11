@@ -557,18 +557,19 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,125)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,126)::bigint)
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ ARRAY(SELECT generate_series(115,125)::bigint)
+              AND versions[115:] <@ ARRAY(SELECT generate_series(115,126)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
               AND (NOT 121=ANY(versions) OR 118=ANY(versions))
               AND (NOT 122=ANY(versions) OR (117=ANY(versions) AND 118=ANY(versions)))
               AND (NOT 123=ANY(versions) OR 121=ANY(versions))
               AND (NOT 124=ANY(versions) OR 123=ANY(versions))
-              AND (NOT 125=ANY(versions) OR 122=ANY(versions)))
+              AND (NOT 125=ANY(versions) OR 122=ANY(versions))
+              AND (NOT 126=ANY(versions) OR 125=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -928,6 +929,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             SELECT FROM unnest(ARRAY['hr_management_item','hr_management_revision','hr_management_publication','hr_management_member']) rel
             WHERE NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('organization.' || rel)
               AND tgname='immutable_' || rel AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('organization.immutable_history()'))))
+          AND (126=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.trial_element_eligibility')
+              AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+          AND (126=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.membership_share')
+              AND attname='eligibility' AND atttypid='text'::regtype AND NOT attisdropped)
           AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
           AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
               AND tgname='immutable_original' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector

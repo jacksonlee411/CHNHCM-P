@@ -108,7 +108,9 @@ func (s *Store) MappingSetup(ctx context.Context, cred f.Credentials, id, purpos
 			}
 			out.Coverage = append(out.Coverage, p.MappingWindow{Day: day, Mapping: mappingAt(out.Records, day)})
 		}
-		rows, e := u.tx.Query(ctx, setupHistory+" AND operation='mapping' AND target=$2 ORDER BY recorded_at DESC", s.Instance, id)
+		rows, e := u.tx.Query(ctx, setupHistory+` AND operation='mapping' AND target=$2 AND revision IN
+			(SELECT m.revision FROM payroll.mapping m WHERE m.instance_id=$1 AND m.component_id=$2 AND m.purpose=$3)
+			ORDER BY recorded_at DESC`, s.Instance, id, purpose)
 		if e != nil {
 			return e
 		}
@@ -126,7 +128,7 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 		if e != nil {
 			return out, "", e
 		}
-		if len(comps) != 1 || comps[0].Purpose != in.Purpose {
+		if !slices.ContainsFunc(comps, func(v c.PayComponent) bool { return v.Purpose == in.Purpose }) {
 			return out, "", field("purpose", "请选择该组成项的工资用途")
 		}
 		if !f.ValidDate(in.From) {
@@ -179,9 +181,34 @@ func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.Ma
 				break
 			}
 		}
-		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY' AND EXISTS
+		// A first mapping may cover a previously unassigned item. Only the
+		// plan dates offering this purpose can add evidence to a regular share.
+		offered := []f.Period{}
+		if in.Purpose == c.AllowancePurpose && current == nil && !in.Delete {
+			periods, err := s.Feed.AllowanceComponentPeriods(ctx, u.enterprise, in.Component, f.Period{From: in.From, Until: until})
+			if err != nil {
+				return out, "", err
+			}
+			for _, period := range periods {
+				offered = append(offered, period.Period)
+			}
+		}
+		_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND status='READY'
+ AND ($5='ONE_TIME_BONUS' OR NOT EXISTS (SELECT FROM payroll.trial_attribution_segment a
+    WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND a.bonus_grant_id IS NOT NULL))
+ AND (EXISTS
  (SELECT FROM payroll.trial_earning_line l WHERE (l.instance_id,l.trial_id)=(payroll.trial.instance_id,payroll.trial.id)
-    AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))`, s.Instance, in.Component, in.From, until)
+    AND CASE WHEN l.bonus_present THEN 'ONE_TIME_BONUS' WHEN l.allowance_present THEN 'RECURRING_ALLOWANCE' ELSE 'BASE_PAY' END=$5
+    AND l.component_id=$2::uuid AND daterange(l."from",l.until,'[)') && daterange($3::date,nullif($4,'')::date,'[)'))
+ OR ($5='RECURRING_ALLOWANCE' AND EXISTS (SELECT FROM payroll.trial_element_eligibility d
+    WHERE (d.instance_id,d.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND d.component_id=$2::uuid
+      AND d.period && daterange($3::date,nullif($4,'')::date,'[)')))
+ OR EXISTS (SELECT FROM payroll.trial_attribution_segment a JOIN payroll.trial_original o USING(instance_id,trial_id)
+    JOIN jsonb_to_recordset($6::jsonb) AS plan("from" date,until date) ON daterange(a."from",a.until,'[)') &&
+      (daterange(plan."from",plan.until,'[)') * daterange($3::date,nullif($4,'')::date,'[)'))
+    WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id) AND o.eligibility_count IS NOT NULL
+      AND a.bonus_grant_id IS NULL))`,
+			s.Instance, in.Component, in.From, until, in.Purpose, offered)
 		return out, in.Component, e
 	})
 }

@@ -13,6 +13,12 @@ import (
 // Import the historical wire shape under new identities in this test database.
 // Candidate membership and every original earning line still point to real trials.
 func (x *payrollCase) legacyCandidate(source string, drop func(p.AttributionSegment) bool) p.Settlement {
+	return x.importCandidate(source, func(trial *p.Trial) {
+		trial.Attributions = slices.DeleteFunc(trial.Attributions, drop)
+	})
+}
+
+func (x *payrollCase) importCandidate(source string, legacyShape func(*p.Trial)) p.Settlement {
 	x.t.Helper()
 	tx, err := x.f.admin.Begin(x.f.ctx)
 	must(x.t, err)
@@ -21,7 +27,7 @@ func (x *payrollCase) legacyCandidate(source string, drop func(p.AttributionSegm
 	must(x.t, tx.QueryRow(x.f.ctx, "SELECT payroll.candidate_original_result($1,$2)", x.f.instance, source).Scan(&v))
 	for i := range v.Trials {
 		trial := &v.Trials[i]
-		trial.Attributions = slices.DeleteFunc(trial.Attributions, drop)
+		legacyShape(trial)
 		trial.ID, trial.Submission = f.NewID(), f.NewID()
 		_, err = tx.Exec(x.f.ctx, `WITH h AS (
             INSERT INTO payroll.trial(instance_id,id,subject_id,request_id,assignment_id,period_id,status)

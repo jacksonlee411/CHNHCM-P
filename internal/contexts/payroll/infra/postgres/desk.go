@@ -104,6 +104,15 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		grouped := map[string][]string{}
 		for id, inputs := range byTerm {
 			if len(inputs) > 0 {
+				if candidate, ok := candidates[id]; ok && !candidate.masked {
+					excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, inputs)
+					if err != nil {
+						return err
+					}
+					if excluded {
+						continue
+					}
+				}
 				who := inputs[0].Delivery.Person
 				grouped[who] = append(grouped[who], id)
 			}
@@ -309,64 +318,46 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	if len(candidate.inputs) == 0 {
 		return nil
 	}
+	hasEligibleInput := false
 	for _, input := range candidate.inputs {
-		source, e := s.inputSource(ctx, u, input, row.PeriodOnly)
-		if e != nil {
-			return e
-		}
+		spans := []f.Period{input.Period}
 		if input.Delivery.Purpose == c.AllowancePurpose {
-			members, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
-			if e == nil && !slices.ContainsFunc(members, func(v memberWindow) bool { return v.basis.Group.Eligibility != "BASE_ONLY" }) {
-				continue
-			}
-			if e != nil {
+			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
+			if err != nil {
 				var fault *f.Fault
-				if !errors.As(e, &fault) || fault.Status >= 500 {
-					return e
+				if !errors.As(err, &fault) || fault.Status >= 500 {
+					return err
 				}
 				row.Issue = fault.Message
+				continue
 			}
-			source.Stream, source.Name = input.Delivery.Source, input.Delivery.Effective.ComponentName
-			if input.Issue != "" {
-				source.Issue = input.Issue
-			} else if source.Issue == "" && source.Frequency == "DAY" {
-				absence, err := s.Times.Current(ctx, row.Assignment, calendar.Month, "absence")
-				if err != nil {
-					return err
-				}
-				fact, pending, err := s.currentAttendance(ctx, row.Assignment, calendar.Month, absence)
-				if err != nil {
-					return err
-				}
-				if fact == nil {
-					source.Issue = pending
-				} else {
-					mappings, e := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
-					if e != nil {
-						return e
-					}
-					var cuts []string
-					for _, m := range mappings {
-						cuts = append(cuts, m.From)
-					}
-					for _, m := range members {
-						if m.basis.Group.Eligibility == "BASE_ONLY" {
-							continue
-						}
-						for _, part := range m.span.Split(cuts) {
-							if _, err = attendanceDays(fact, part, candidate.coverage); err != nil {
-								source.Issue = err.Error()
-							}
-						}
+			spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+		}
+		for _, span := range spans {
+			segment := input
+			segment.Period = span
+			source, err := s.inputSource(ctx, u, segment, row.PeriodOnly)
+			if err != nil {
+				return err
+			}
+			if input.Delivery.Purpose == c.AllowancePurpose {
+				source.Stream, source.Name = input.Delivery.Source, input.Delivery.Effective.ComponentName
+				if input.Issue != "" {
+					source.Issue = input.Issue
+				} else if source.Issue == "" && source.Frequency == "DAY" {
+					source.Issue, err = s.deskAttendanceIssue(ctx, u, row.Assignment, calendar.Month, segment, candidate.coverage)
+					if err != nil {
+						return err
 					}
 				}
 			}
-		}
-		if source.Issue != "" {
-			row.Issue = source.Issue
-		}
-		if detail {
-			row.Sources = append(row.Sources, source)
+			hasEligibleInput = true
+			if source.Issue != "" {
+				row.Issue = source.Issue
+			}
+			if detail {
+				row.Sources = append(row.Sources, source)
+			}
 		}
 	}
 	// Automatic adoption must process pending predecessors in order, including
@@ -399,8 +390,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		break
 	}
 	if row.Issue == "" {
+		var windows []memberWindow
 		for _, window := range candidate.active {
-			_, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, window)
+			parts, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, window)
 			if e != nil {
 				var fault *f.Fault
 				if !errors.As(e, &fault) || fault.Status >= 500 {
@@ -409,10 +401,61 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = fault.Message
 				break
 			}
+			windows = append(windows, parts...)
 		}
+		if detail && row.History && row.Issue == "" {
+			row.Eligibility, e = s.elementDecisions(ctx, u, monthPeriod(calendar.Month), windows, candidate.inputs)
+			if e != nil {
+				return e
+			}
+		}
+	}
+	if !hasEligibleInput && row.Issue == "" {
+		row.Issue = noTrialInput
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil
+}
+
+func allowancePayPeriods(span f.Period, members []memberWindow, component string) []f.Period {
+	var cuts []string
+	for _, m := range members {
+		cuts = append(cuts, m.span.From, m.span.Until)
+	}
+	var payable []f.Period
+	for _, period := range span.Split(cuts) {
+		if slices.ContainsFunc(members, func(m memberWindow) bool {
+			return m.span.Includes(period.From) && m.allows(component)
+		}) {
+			payable = append(payable, period)
+		}
+	}
+	return payable
+}
+
+func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month string, input c.PeriodDelivery, coverage f.Period) (string, error) {
+	absence, err := s.Times.Current(ctx, id, month, "absence")
+	if err != nil {
+		return "", err
+	}
+	fact, pending, err := s.currentAttendance(ctx, id, month, absence)
+	if err != nil || fact == nil {
+		return pending, err
+	}
+	mappings, err := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
+	if err != nil {
+		return "", err
+	}
+	var cuts []string
+	for _, m := range mappings {
+		cuts = append(cuts, m.From)
+	}
+	for _, part := range input.Period.Split(cuts) {
+		if _, err := attendanceDays(fact, part, coverage); err != nil {
+			return err.Error(), nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Store) inputSource(ctx context.Context, u *unit, input c.PeriodDelivery, periodOnly bool) (p.Source, error) {

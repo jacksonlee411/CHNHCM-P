@@ -1558,12 +1558,13 @@ test('031 多部门和准用计划在逐份授予中保存、取消和查回', a
   await verifyPayScopePicker(page,login);
 });
 
-for(const order of ['revoke-first','save-first','proxy-only'] as const){
-  test('031 工资旧表单与逐份撤权 '+order,async({page,browser,baseURL})=>{
+for(const order of ['revoke-first','save-first','proxy-only','correct-100','correct-200'] as const){
+  const name = order.startsWith('correct') ? '228 无说明写权的普通核定更正 ' : '031 工资旧表单与逐份撤权 ';
+  test(name+order,async({page,browser,baseURL})=>{
     test.setTimeout(150000);
     requireTemporaryProfile();bootstrap();await login(page,'admin');
     const manager=await browser.newPage({baseURL,viewport:{width:1440,height:900}});
-    const native=order==='save-first'?undefined:await nativeZoomBrowser(true,1440);
+    const native=order==='save-first'||order==='correct-100'?undefined:await nativeZoomBrowser(true,1440);
     const clerk=native?.page??await browser.newPage({baseURL,viewport:{width:1440,height:900}});
     try{
       manager.setDefaultTimeout(12000);clerk.setDefaultTimeout(12000);

@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const noTrialInput = "工资期内没有有效工资输入"
+
 func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key string) (out p.Trial, err error) {
 	if !f.ValidID(periodID) || !f.ValidID(key) {
 		return out, invalid("请选择工资期并使用有效申请号")
@@ -74,7 +76,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if err := s.authorizeResult(ctx, rights.CanRead("history"), out); err != nil {
 				return err
 			}
-			return s.currentStatus(ctx, u, out.Assignment, &out)
+			e = s.currentStatus(ctx, u, out.Assignment, &out)
+			projectEligibility(&out, rights.CanRead("history"))
+			return e
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
@@ -139,7 +143,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		rows, e := u.tx.Query(ctx, `SELECT lower(i.period * daterange($3,$4,'[)'))::text,upper(i.period * daterange($3,$4,'[)'))::text,
     payroll.received_delivery_value(b.instance_id,b.delivery_id),a.id::text,coalesce(i.part_index,-1) FROM payroll.input i JOIN payroll.adoption a USING(instance_id,source_id,version)
-    JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index NULLS FIRST,i.source_id`, s.Instance, id, period.From, period.Until)
+    JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index IS NOT NULL,i.source_id,i.part_index`, s.Instance, id, period.From, period.Until)
 		if e != nil {
 			return e
 		}
@@ -191,7 +195,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		allowanceWindows := []f.Period{}
 		for _, member := range members {
-			if member.basis.Group.Eligibility != "BASE_ONLY" {
+			if member.selection() != baseEligibility {
 				allowanceWindows = append(allowanceWindows, member.span)
 			}
 		}
@@ -216,7 +220,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			eligible := func(snapshot c.Delivery) bool {
 				for _, part := range allowancePeriods(snapshot, id, period) {
 					if slices.ContainsFunc(members, func(m memberWindow) bool {
-						return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+						return m.span.Overlaps(part.Period) && m.allows(part.Quote.Component)
 					}) {
 						return true
 					}
@@ -224,7 +228,13 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				return false
 			}
 			if eligible(event) {
-				overlap, e := s.overlapDuring(ctx, stream, id, allowanceWindows)
+				var windows []f.Period
+				for _, m := range members {
+					if m.allows(event.Original.Component) {
+						windows = append(windows, m.span)
+					}
+				}
+				overlap, e := s.overlapDuring(ctx, stream, id, windows)
 				if e != nil {
 					return e
 				}
@@ -272,7 +282,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				part := v.event.Parts[v.index]
 				q = &part.Quote
 				if !slices.ContainsFunc(members, func(m memberWindow) bool {
-					return m.span.Overlaps(part.Period) && m.basis.Group.Eligibility != "BASE_ONLY"
+					return m.span.Overlaps(part.Period) && m.allows(part.Quote.Component)
 				}) {
 					continue
 				}
@@ -295,7 +305,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			for _, part := range (f.Period{From: v.from, Until: v.until}).Split(cuts) {
 				for _, member := range members {
-					if benefit != nil && member.basis.Group.Eligibility == "BASE_ONLY" {
+					if benefit != nil && !member.allows(q.Component) {
 						continue
 					}
 					window := member.span
@@ -379,22 +389,37 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		out.Lines = append(out.Lines, bonus...)
 
 		if len(out.Lines) == 0 {
-			return invalid("工资期内没有有效工资输入")
+			return invalid(noTrialInput)
+		}
+		originals, e := s.Feed.PeriodDeliveries(ctx, period, id)
+		if e != nil {
+			return e
+		}
+		out.Eligibility, e = s.elementDecisions(ctx, u, period, members, originals)
+		if e != nil {
+			return e
 		}
 		if e := s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
 			return e
 		}
-		return s.finishTrial(ctx, u, &out, persist)
+		if e = s.finishTrial(ctx, u, &out, persist); e != nil {
+			return e
+		}
+		projectEligibility(&out, rights.CanRead("history"))
+		return nil
 	}()
 	return
 }
 
-func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
-	var e error
-	first := out.Lines[0].Member
+func useFirstTrialMember(out *p.Trial, first *p.MemberBasis) {
 	out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
 	out.Allocation, out.Employer = first.Membership, first.Group.Employer
 	out.Rule = first.Processing.Rule
+}
+
+func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
+	var e error
+	useFirstTrialMember(out, out.Lines[0].Member)
 	out.Gross, out.Item, e = replayGross(*out)
 	if e != nil {
 		return e
@@ -472,10 +497,21 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if e != nil {
 			return e
 		}
-		required := map[string]bool{}
+		grouped := map[string][]c.PeriodDelivery{}
 		for _, input := range inputs {
 			if input.Delivery.Person == person {
-				required[input.Delivery.Assignment] = true
+				id := input.Delivery.Assignment
+				grouped[id] = append(grouped[id], input)
+			}
+		}
+		required := map[string]bool{}
+		for id, events := range grouped {
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, p.PayPeriod{ID: in.Period, Month: month}, events)
+			if err != nil {
+				return err
+			}
+			if !excluded {
+				required[id] = true
 			}
 		}
 		for _, id := range ids {
@@ -575,7 +611,35 @@ func monthPeriod(month string) f.Period {
 	return f.Period{From: start.Format(time.DateOnly), Until: start.AddDate(0, 1, 0).Format(time.DateOnly)}
 }
 func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
-	if v.Status != "READY" {
+	if v.Status == "READY" {
+		return s.checkTrialSources(ctx, u, id, v)
+	}
+	if v.Status != "STALE" {
+		return nil
+	}
+	ok, err := s.recheckMappingMarker(ctx, u, v)
+	if err != nil || !ok {
+		return err
+	}
+	checked := *v
+	checked.Status = "READY"
+	if err := s.checkTrialSources(ctx, u, id, &checked); err != nil {
+		if hidden(err) {
+			return nil
+		}
+		return err
+	}
+	v.Status = checked.Status
+	return nil
+}
+
+func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial) error {
+	changed, err := s.unassignedEligibilityChanged(ctx, u, v)
+	if err != nil {
+		return err
+	}
+	if changed {
+		v.Status = "STALE"
 		return nil
 	}
 	grants, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))
@@ -690,7 +754,7 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 		}
 	}
 	if v.Status == "READY" {
-		return s.allowanceStatus(ctx, id, v)
+		return s.allowanceStatus(ctx, u, id, v)
 	}
 	return nil
 }
@@ -747,7 +811,9 @@ func (s *Store) ReadTrial(ctx context.Context, cred f.Credentials, key string, l
 			}
 			out.Status = "CANCELLED"
 		}
-		return s.currentStatus(ctx, u, id, &out)
+		e = s.currentStatus(ctx, u, id, &out)
+		projectEligibility(&out, r.CanRead("history"))
+		return e
 	})
 	return
 }
@@ -781,6 +847,7 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 		if e := s.currentStatus(ctx, u, v.Assignment, &v); e != nil {
 			return nil, e
 		}
+		projectEligibility(&v, rights[ids[i]])
 		out = append(out, v)
 	}
 	return out, nil

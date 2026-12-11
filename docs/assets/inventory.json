@@ -9526,6 +9526,19 @@
       ],
       "adoptions": [
         {
+          "document": "CHNHCM-228",
+          "scope": "同人两任职按日历试算，各取原核定和采用。把同一结果项目的两个组成项分别核对，区分有分配但资格排除与个人未分配。",
+          "implemented": true,
+          "verified": true,
+          "complete_asset_verified": false,
+          "evidence": "docs/verification/228-payroll-element-eligibility.md",
+          "target_files": [
+            "internal/contexts/payroll/infra/postgres/eligibility.go",
+            "internal/bootstrap/payroll_element_eligibility_integration_test.go",
+            "tests/e2e/payroll228.spec.ts"
+          ]
+        },
+        {
           "document": "CHNHCM-223",
           "scope": "基本工资按工资期和任职试算，从结果追查原核定、日历与分摊，取消保留原试算。",
           "target_files": [

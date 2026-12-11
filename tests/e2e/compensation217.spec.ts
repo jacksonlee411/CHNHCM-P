@@ -226,7 +226,7 @@ test('217 原年薪更正时选择同计划的新薪标修订', async ({ page })
   await page.getByRole('combobox', { name: '核定依据' }).click();
   await page.getByRole('option', { name: /采用原生效日的现行薪标/ }).click();
   await expect(fields(page).filter({ hasText: '个人基本年薪' })).toContainText('186,000.00 元/年');
-  await page.getByLabel('更正缘由').fill('原通知载明 186000 元');
+  await expect(page.getByLabel('更正缘由')).toHaveCount(0);
   await savePay(page);
   await page.getByRole('tab',{name:'变更日志'}).click();
   const records = page.getByRole('table', { name: '变更日志' });

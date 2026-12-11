@@ -32,7 +32,7 @@ func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
 
 func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
 	if !v.BonusOnly {
-		current, err := s.settlementMembers(ctx, u, v.Person, v.Month, false)
+		current, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false)
 		if err != nil {
 			return false, err
 		}
@@ -90,7 +90,8 @@ func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, hea
 	if err != nil {
 		return false, err
 	}
-	return !sameSettlementInputs(v, checked), nil
+	same, err := s.sameSettlementBasis(ctx, v, checked)
+	return !same, err
 }
 
 // A reader may still see the original after losing access to a current
@@ -142,11 +143,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
-		out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, false)
+		out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, false)
 		if e != nil {
 			return e
 		}
-		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, out.Month, head, true)
+		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, true)
 		if e != nil {
 			return e
 		}

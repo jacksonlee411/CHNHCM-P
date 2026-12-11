@@ -30,10 +30,13 @@ func scopeOf(department, grade, plan string) *access.PayScope {
 	}
 	return s
 }
-func (m *queryManager) dutyRole(name, action string) string {
+func (m *queryManager) dutyRole(name, action string, fields ...string) string {
+	if len(fields) == 0 {
+		fields = []string{"effectiveDate", "planId", "componentId", "amount", "reason", "note"}
+	}
 	return m.cmd(m.root, access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: []string{"basepay." + action, "basepay.use"}},
 		NewScope:  &access.Definition{Kind: "scope", Name: "负责的任职", TargetKind: "enterprise", TargetID: m.enterprise},
-		NewFields: &access.Definition{Kind: "fields", Name: "办理工资字段", Read: []string{"amount"}, Write: []string{"effectiveDate", "planId", "componentId", "amount", "reason", "note"}}}, 200)["target"].(string)
+		NewFields: &access.Definition{Kind: "fields", Name: "办理工资字段", Read: []string{"amount"}, Write: fields}}, 200)["target"].(string)
 }
 func (m *queryManager) duty(role string, s *access.PayScope, proxy bool) string {
 	m.t.Helper()
@@ -482,4 +485,34 @@ func TestBasePayScopedProxyExpiresBeforeCommit(t *testing.T) {
 			t.Fatalf("保留本职 %t，核定/回执 %d/%d", keepDuty, a, b)
 		}
 	}
+}
+
+func TestOrdinaryAwardCorrection228(t *testing.T) {
+	p := newPayScopeScenario(t)
+	const day = "2026-12-16"
+	post := p.secondary
+	path := payPath(post)
+	orig := p.clerk.call("POST", path, payInput(p.clerk, post, day, "ADJUST", p.a, "8500"), foundation.NewID(), 200)["award"].(planBody)
+	role := p.dutyRole("更正个人核定金额", "correct", "effectiveDate", "planId", "componentId", "amount", "reason")
+	p.duty(role, scopeOf(p.operations, p.grade, p.a), false)
+	query := "?businessAt=" + day + "&action=CORRECT&selectedAwardId=" + orig["awardId"].(string) + "&expectedRevision=" + orig["revision"].(string) + "&planId=" + p.a
+	view := p.clerk.call("GET", path+"/context"+query, nil, "", 200)
+	basis := view["selectedBasis"].(planBody)
+	in := planBody{"action": "CORRECT", "effectiveDate": day, "awardId": orig["awardId"], "expectedRevision": orig["revision"], "expectedVersion": view["version"], "amount": "8550", "planId": p.a, "componentId": basis["componentId"], "basisToken": basis["token"]}
+	key := foundation.NewID()
+	in["note"] = "旧表单的说明"
+	p.clerk.call("POST", path, in, key, 403)
+	if _, receipts := p.count(post, key); receipts != 0 {
+		t.Fatal("无字段写权的旧表单留下回执")
+	}
+	delete(in, "note")
+	saved := p.clerk.call("POST", path, in, foundation.NewID(), 200)["award"].(planBody)
+	if saved["awardId"] != orig["awardId"] || saved["revision"] == orig["revision"] || saved["amount"] != "8550.00" {
+		t.Fatal("普通更正没有保留工资身份或金额", saved)
+	}
+	old := p.clerk.call("GET", "/api/v1/compensation/awards/"+orig["awardId"].(string)+"/revisions/"+orig["revision"].(string), nil, "", 200)
+	if old["amount"] != "8500.00" {
+		t.Fatal("更正前金额未按原号保留", old)
+	}
+	t.Logf("核定 %s，原修订 %s，普通更正修订 %s，无说明写权角色可更正原金额", orig["awardId"], orig["revision"], saved["revision"])
 }

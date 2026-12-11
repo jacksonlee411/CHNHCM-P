@@ -31,12 +31,12 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	}
 	return nil
 }
-func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month string, lock bool) ([]string, error) {
-	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
+func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
+	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(calendar.Month), "")
 	if e != nil {
 		return nil, e
 	}
-	period := monthPeriod(month)
+	period := monthPeriod(calendar.Month)
 	rows, e := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.membership_period WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)')`, s.Instance, person, period.From, period.Until)
 	if e != nil {
 		return nil, e
@@ -45,9 +45,11 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 	if e != nil {
 		return nil, e
 	}
+	byTerm := map[string][]c.PeriodDelivery{}
 	for _, v := range inputs {
 		if v.Delivery.Person == person {
 			ids = append(ids, v.Delivery.Assignment)
+			byTerm[v.Delivery.Assignment] = append(byTerm[v.Delivery.Assignment], v)
 		}
 	}
 	slices.Sort(ids)
@@ -58,7 +60,14 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 		if err != nil {
 			return nil, err
 		}
-		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(monthPeriod(month)) {
+		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(period) {
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, byTerm[id])
+			if err != nil {
+				return nil, err
+			}
+			if excluded {
+				continue
+			}
 			required = append(required, id)
 		}
 	}
@@ -80,15 +89,37 @@ func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement)
 }
 
 func (s *Store) candidateTrialsReady(ctx context.Context, u *unit, candidate p.Settlement, forConfirmation bool) (bool, error) {
-	query := `SELECT t.status FROM payroll.candidate_trial ct
+	query := `SELECT t.id::text,t.status FROM payroll.candidate_trial ct
 		JOIN payroll.trial t ON (t.instance_id,t.id)=(ct.instance_id,ct.trial_id)
 		WHERE ct.instance_id=$1 AND ct.candidate_id=$2 ORDER BY t.id`
 	if forConfirmation {
 		query += " FOR SHARE OF t"
 	}
-	var ready bool
-	err := u.tx.QueryRow(ctx, "SELECT count(*)=$3 AND COALESCE(bool_and(status='READY'),false) FROM ("+query+") AS originals", s.Instance, candidate.ID, len(candidate.Trials)).Scan(&ready)
-	return ready, err
+	rows, err := u.tx.Query(ctx, query, s.Instance, candidate.ID)
+	if err != nil {
+		return false, err
+	}
+	states := map[string]string{}
+	var id, status string
+	_, err = pgx.ForEachRow(rows, []any{&id, &status}, func() error {
+		states[id] = status
+		return nil
+	})
+	if err != nil || len(states) == 0 || len(states) != len(candidate.Trials) {
+		return false, err
+	}
+	for _, trial := range candidate.Trials {
+		trial.Status = states[trial.ID]
+		if trial.Status == "STALE" {
+			if err := s.currentStatus(ctx, u, trial.Assignment, &trial); err != nil {
+				return false, err
+			}
+		}
+		if trial.Status != "READY" {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write, runPrevious bool) error {
@@ -121,12 +152,12 @@ func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials [
 	}
 	return nil
 }
-func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month string, prior p.Settlement, bonusOnly bool) ([]string, []c.BonusGrant, error) {
+func (s *Store) settlementInputs(ctx context.Context, u *unit, person string, calendar p.PayPeriod, prior p.Settlement, bonusOnly bool) ([]string, []c.BonusGrant, error) {
 	var ids []string
 	var grants []c.BonusGrant
 	var e error
 	if bonusOnly {
-		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(month))
+		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(calendar.Month))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -142,7 +173,7 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month str
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
 	} else {
-		ids, e = s.settlementMembers(ctx, u, person, month, u.action == "settlement")
+		ids, e = s.settlementMembers(ctx, u, person, calendar, u.action == "settlement")
 		if e != nil {
 			return nil, nil, e
 		}
@@ -151,7 +182,7 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person, month str
 }
 
 func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period string, prior p.Settlement, persist, bonusOnly bool) (out p.Settlement, err error) {
-	ids, grants, e := s.settlementInputs(ctx, u, person, month, prior, bonusOnly)
+	ids, grants, e := s.settlementInputs(ctx, u, person, p.PayPeriod{ID: period, Month: month}, prior, bonusOnly)
 	if e != nil {
 		return out, e
 	}
@@ -281,6 +312,11 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 			return false
 		}
 		left, right := &a.Trials[i], &b.Trials[i]
+		if left.Eligibility == nil || right.Eligibility == nil {
+			// The pre-126 writer had no per-element record. Compare every original
+			// amount, allocation, source and calendar that it did record.
+			left.Eligibility, right.Eligibility = nil, nil
+		}
 		if len(left.Attributions) == 0 || len(right.Attributions) == 0 {
 			left.Attributions, right.Attributions = nil, nil
 		} else if a.BonusOnly && b.BonusOnly {
@@ -342,7 +378,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 					base.NetDelta = v.NetDelta
 					base.Earnings = sortedBalances(base.Earnings, base.Earnings)
 					base.Net = sortedBalances(base.Net, base.Net)
-					if sameSettlementInputs(v, base) {
+					same, err := s.sameSettlementBasis(ctx, base, v)
+					if err != nil {
+						return v, err
+					}
+					if same {
 						return v, conflict("来源、工资及税费均无变化")
 					}
 				}
@@ -383,7 +423,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e = s.statutoryTimes(ctx, &v); e != nil {
 				return v, e
 			}
-			if !sameSettlementInputs(v, checked) {
+			same, e := s.sameSettlementBasis(ctx, v, checked)
+			if e != nil {
+				return v, e
+			}
+			if !same {
 				return v, conflict("工资、日历或来源已变化，请重新核算")
 			}
 			ready, e := s.candidateTrialsReady(ctx, u, v, true)

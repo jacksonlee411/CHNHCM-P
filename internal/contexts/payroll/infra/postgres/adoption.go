@@ -299,14 +299,27 @@ func (s *Store) adoptionMappings(ctx context.Context, u *unit, event c.Delivery)
 			if e != nil {
 				return nil, "", e
 			}
-			projected := event
-			projected.Period = part.Period
-			projected.Effective = &part.Quote
-			maps, issue := applicableMappings(projected, ms)
-			if issue != "" {
-				return nil, issue, nil
+			var cuts []string
+			for _, mapping := range ms {
+				cuts = append(cuts, mapping.From)
 			}
-			used = append(used, maps...)
+			for _, span := range part.Period.Split(cuts) {
+				mapping := mappingAt(ms, span.From)
+				if issue := mappingIssue(&part.Quote, mapping); issue != "" {
+					// Only waive a mapping when all dated shares explicitly exclude
+					// this allowance. An unresolved allocation still needs its mapping.
+					members, err := s.allocationWindows(ctx, u, part.Assignment, span)
+					var fault *f.Fault
+					if err != nil && (!errors.As(err, &fault) || fault.Status != 409) {
+						return nil, "", err
+					}
+					if err == nil && len(members) > 0 && !slices.ContainsFunc(members, func(m memberWindow) bool { return m.allows(part.Quote.Component) }) {
+						continue
+					}
+					return nil, span.From + " · " + issue, nil
+				}
+				used = append(used, *mapping)
+			}
 		}
 		return used, "", nil
 	}

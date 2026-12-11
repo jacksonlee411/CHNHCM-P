@@ -3338,6 +3338,7 @@ type PayrollMembershipShare struct {
 	GroupRevision *string
 	EmployerID    *string
 	LegalCount    *int32
+	Eligibility   *string
 }
 
 type PayrollPayDefinition struct {
@@ -3736,6 +3737,32 @@ type PayrollTrialEarningLine struct {
 	MemberPresent             bool
 }
 
+type PayrollTrialElementEligibility struct {
+	InstanceID         string
+	TrialID            string
+	Position           int32
+	MemberCount        int32
+	Period             pgtype.Range[pgtype.Date]
+	MembershipRevision string
+	GroupID            string
+	GroupRevision      string
+	CalendarRevision   string
+	Selection          string
+	SelectionName      string
+	Inherited          bool
+	ComponentID        string
+	ComponentName      string
+	MappingRevision    *string
+	Outcome            string
+	SourceID           *string
+	AwardID            *string
+	AwardRevision      *string
+	DeliveryID         *string
+	DeliveryVersion    *int64
+	AdoptionID         *string
+	Received           bool
+}
+
 type PayrollTrialLinePayerUse struct {
 	InstanceID     string
 	TrialID        string
@@ -3790,6 +3817,7 @@ type PayrollTrialOriginal struct {
 	AbsenceRevision        *string
 	AllowanceWindowsCount  *int32
 	AllowanceVersionsCount *int32
+	EligibilityCount       *int32
 }
 
 type PersonnelAddressPlaceAdoption struct {

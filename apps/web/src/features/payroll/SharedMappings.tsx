@@ -19,7 +19,9 @@ import { usePageTitle } from '../../shared/navigation';
 export const mappingItem = { path: '/payroll/config/mappings', label: '工资项目对应' };
 type Input = Models['PayrollMappingRequest'];
 type Mapping = Models['PayrollMapping'];
-const purposeName = (purpose: string) => (purpose === 'BASE_PAY' ? '基本工资' : '持续津贴');
+const purposeName = (purpose: string) =>
+  purpose === 'BASE_PAY' ? '基本工资' : purpose === 'ONE_TIME_BONUS' ? '一次性奖金' : '持续津贴';
+const componentChoice = (item: { id: string; purpose: string }) => item.id + '/' + item.purpose;
 
 export function SharedMappings({ session }: { session: Models['Principal'] }) {
   usePageTitle(mappingItem.label);
@@ -58,7 +60,12 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
       .then(unwrap),
   );
   const data = query.data,
-    item = data?.components.find((c) => c.id === component);
+    item = data?.components.find((c) => c.id === component && c.purpose === purpose);
+  const seenComponents = new Set<string>(), multiplePurposes = new Set<string>();
+  for (const c of data?.components || []) {
+    if (seenComponents.has(c.id)) multiplePurposes.add(c.id);
+    seenComponents.add(c.id);
+  }
   const record = data?.records.find((r) => r.from === day) || data?.records.at(-1);
   const reset = () => {
     reread.current++;
@@ -258,10 +265,10 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
               <ObjectTextField
                 select
                 label="薪酬组成项"
-                value={component}
+                value={item ? componentChoice(item) : ''}
                 disabled={!!draft || !!location.state?.payrollReturn}
                 onChange={(e) => {
-                  const v = data.components.find((c) => c.id === e.target.value);
+                  const v = data.components.find((c) => componentChoice(c) === e.target.value);
                   if (v) {
                     setParams({ componentId: v.id, purpose: v.purpose });
                     setDay('');
@@ -270,8 +277,8 @@ export function SharedMappings({ session }: { session: Models['Principal'] }) {
                 }}
               >
                 {data.components.map((c) => (
-                  <MenuItem key={c.id} value={c.id}>
-                    {c.planCode} · {c.code} · {c.name}
+                  <MenuItem key={componentChoice(c)} value={componentChoice(c)}>
+                    {c.planCode} · {c.code} · {c.name}{multiplePurposes.has(c.id) && ' · ' + purposeName(c.purpose)}
                   </MenuItem>
                 ))}
               </ObjectTextField>

@@ -314,7 +314,7 @@ export async function verifyPaySaveOrder(
   manager: Page,
   clerk: Page,
   login: (p: Page, user: string) => Promise<void>,
-  order: 'revoke-first' | 'save-first' | 'proxy-only',
+  order: 'revoke-first' | 'save-first' | 'proxy-only' | 'correct-100' | 'correct-200',
   zoomClerk?: () => Promise<void>,
 ) {
   const { preparePay, openPay, first } = await import(
@@ -446,9 +446,10 @@ export async function verifyPaySaveOrder(
   sql(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
     SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields FROM access.subject_grant
     WHERE principal_id='${admin}' AND action IN ('compplan.read','graderate.read','graderate.reference','grade.read')`);
+  const correcting = order === 'correct-100' || order === 'correct-200';
   const duty = await role(
-    '基本工资经办员 · 调薪',
-    ['basepay.adjust', 'basepay.use'],
+    correcting ? '更正个人基本工资' : '基本工资经办员 · 调薪',
+    [correcting ? 'basepay.correct' : 'basepay.adjust', 'basepay.use'],
     ['amount'],
     ['amount', 'reason', 'effectiveDate', 'planId', 'componentId'],
   );
@@ -463,6 +464,30 @@ export async function verifyPaySaveOrder(
     },
   };
   let revoked = await cmd('grant.issue', { ...grant, source: 'duty' });
+  if (correcting) {
+    await login(clerk, user);
+    await zoomClerk?.();
+    await openPay(clerk, sample, '8,000.00 元/月');
+    await button(clerk, '更多操作 · ' + first).press('Enter');
+    await clerk.getByRole('menuitem', {name:'更正本次核定'}).press('Enter');
+    const amount = clerk.getByLabel('个人基本工资（元/月）');
+    await expect(amount).toHaveValue('8000.00');
+    await expect(clerk.getByLabel('更正缘由')).toHaveCount(0);
+    await expect(clerk.getByText('生效日制度', {exact:true})).toBeVisible();
+    await amount.fill('8050');
+    const save = button(clerk, '保存');
+    await expect(save).toBeEnabled();
+    const [saved] = await Promise.all([
+      clerk.waitForResponse(r => r.request().method()==='POST' && new URL(r.url()).pathname === path, {timeout:30000}),
+      save.press('Enter'),
+    ]);
+    expect(saved.status(), await saved.text()).toBe(200);
+    expect(saved.request().postDataJSON()).not.toHaveProperty('note');
+    await expect(clerk.getByText('8,050.00 元/月', {exact:true}).first()).toBeVisible();
+    const receipt=await saved.json();
+    console.log('228 普通核定更正',order,receipt.award.awardId,receipt.award.revision);
+    return;
+  }
   if (order === 'proxy-only')
     revoked = await cmd('grant.issue', {
       ...grant,

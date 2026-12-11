@@ -148,7 +148,7 @@ async function payJourney(page: Page) {
   await page.getByRole('menuitem', {name:'更正本次核定'}).click();
   await expect(amount).toHaveValue('12100.00');
   await amount.fill('12000');
-  await page.getByLabel('更正缘由').fill('核对原通知');
+  await expect(page.getByLabel('更正缘由')).toHaveCount(0);
   await expect(page.getByText('生效日制度', { exact: true })).toBeVisible();
   await button('保存').click();
   // Open the next decision as soon as the prior form closes. Its timeline version must include the correction.
@@ -338,7 +338,7 @@ test('513 个人月薪原件复制及返回',async({page})=>{
  await page.getByRole('menuitem',{name:'更正本次核定',exact:true}).click();
  const field=page.locator('#pay-amount');expect(Number(await field.inputValue())).toBe(13000);
  await field.fill('13100');await page.getByRole('textbox',{name:'业务原因'}).fill('复核另一笔的写入');
- await page.getByRole('textbox',{name:'更正缘由'}).fill('核对原件返回的办理目标');
+ await expect(page.getByLabel('更正缘由')).toHaveCount(0);
  const result=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/'+api);
  await page.locator('button[type=submit][form=pay-award-form]').click();
  const saved=await result;expect(saved.status(),await saved.text()).toBe(200);expect(saved.request().postDataJSON().awardId).toBe(b.awardId);
