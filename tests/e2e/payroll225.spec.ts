@@ -715,11 +715,29 @@ for (const zoomed of [false, true]) {
           };
         }, { selector, period: may.periodId });
         await repeatedPage.goto(repeated.href);
+        await expect.poll(() => repeatedPage.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
+          zoomed ? [640, 450, 2] : [1440, 900, 1],
+        );
         await expect.poll(() => repeatedPage.evaluate(() => (window as NormalizedListWindow).normalizedListStatus)).toBe(200);
         await expect(repeatedPage.locator(selector)).toBeFocused();
-        await repeatedPage.keyboard.press('Enter');
-        await expect(repeatedPage).toHaveURL(url => url.searchParams.get('assignment') === sample.side);
-        await repeatedPage.locator('a[href*="trial=' + later.id + '"]').press('Enter');
+        const [detail] = await Promise.all([
+          repeatedPage.waitForResponse(r => {
+            const url = new URL(r.url());
+            return url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === may.periodId &&
+              url.searchParams.get('assignment') === sample.side && url.searchParams.get('passive') !== 'true';
+          }),
+          repeatedPage.keyboard.press('Enter'),
+        ]);
+        expect(detail.status()).toBe(200);
+        await expect(repeatedPage).toHaveURL(url => url.searchParams.get('period') === may.periodId &&
+          url.searchParams.get('assignment') === sample.side);
+        const [original] = await Promise.all([
+          repeatedPage.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/trials/' + later.id),
+          repeatedPage.locator('a[href*="trial=' + later.id + '"]').press('Enter'),
+        ]);
+        expect(original.status()).toBe(200);
+        expect(await original.json()).toMatchObject({ id: later.id, assignmentId: sample.side, periodId: may.periodId, gross: '5500.00' });
+        await expect(repeatedPage).toHaveURL(url => url.searchParams.get('trial') === later.id);
         await expect(repeatedPage.getByText('5,500.00 元', { exact: true }).first()).toBeVisible();
       } finally {
         await repeatedPage.close();
