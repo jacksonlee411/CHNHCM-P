@@ -11,10 +11,14 @@ import (
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	benefitdomain "chnhcm.local/chnhcm/internal/contexts/benefits/domain"
+	benefitdb "chnhcm.local/chnhcm/internal/contexts/benefits/infra/postgres"
+	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -313,8 +317,19 @@ func TestPayrollWageReadProjection129(t *testing.T) {
 	t.Logf("无薪缺勤源 %v，工资原号 %s，应计 2900.00，获权工资扣减 −100.00，另一岗存在性不随双版返回", source["revision"], mainID)
 }
 
-// The provider fixture supplies only the facts on the agreed M13 read boundary.
-// Membership, original adoptions, calculation and open settlements use real PostgreSQL and X03.
+type benefitHeadFixture struct {
+	b.PersonalCosts
+	withdrawn *b.PersonalCost
+}
+
+func (fixture benefitHeadFixture) CurrentPersonalCosts(ctx context.Context, assignment, month string) ([]b.PersonalCost, error) {
+	actual, err := fixture.PersonalCosts.CurrentPersonalCosts(ctx, assignment, month)
+	if err == nil && fixture.withdrawn != nil && assignment == fixture.withdrawn.Assignment && month == fixture.withdrawn.Month {
+		return []b.PersonalCost{*fixture.withdrawn}, nil
+	}
+	return actual, err
+}
+
 func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "321 个人福利扣费采用")
 	const day, month = "2027-04-01", "2027-04"
@@ -337,18 +352,45 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 	}, 200)["target"].(string)
 	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: x.b.subject, Source: "duty"}, 200)
 	post := x.b.call("GET", "/api/v1/assignments/"+x.id+"?businessAt=2027-04-20", nil, "", 200)
-	observe := payrollpg.BenefitCostObservation{State: "confirmed", BenefitDeduction: p.BenefitDeduction{
-		Cost: foundation.NewID(), SourceRevision: foundation.NewID(), Enrollment: foundation.NewID(), EnrollmentRevision: foundation.NewID(),
-		Assignment: x.id, AssignmentSource: post["sourceVersion"].(string), Person: x.sample.person, Month: month,
-		Purpose: a.PersonalDeduction, BusinessAt: "2027-04-20", Cents: 12000,
-	}}
-	store := x.f.runtime.Payroll.(*payrollpg.Store)
-	store.Benefits = func(_ context.Context, assignment, payMonth string) ([]payrollpg.BenefitCostObservation, error) {
-		if assignment == x.id && payMonth == month {
-			return []payrollpg.BenefitCostObservation{observe, observe}, nil
-		}
-		return nil, nil
+	ctx := t.Context()
+	pool := x.f.runtime.Pool
+	source := &benefitdb.Store{Instance: x.f.runtime.Instance}
+	option := foundation.NewID()
+	_, err := pool.Exec(ctx, "INSERT INTO benefits.plan_option(instance_id,id,name,period) VALUES($1,$2,'合成个人福利',daterange('2027-04-01',NULL,'[)'))",
+		x.f.runtime.Instance, option)
+	must(t, err)
+	withinSource := func(action func(context.Context) error) {
+		t.Helper()
+		must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return action(dbtx.With(ctx, tx)) }))
 	}
+	actor := func() benefitdb.CommandActor {
+		return benefitdb.CommandActor{Subject: x.b.subject, Name: "合成福利经办", Request: foundation.NewID()}
+	}
+	var enrollment b.Enrollment
+	withinSource(func(ctx context.Context) error {
+		var err error
+		enrollment, err = source.ChangeEnrollment(ctx, actor(), benefitdb.EnrollmentCommand{
+			Person: x.sample.person, Option: option, Effective: foundation.Period{From: day},
+		})
+		return err
+	})
+	basis := benefitdomain.AssignmentBasis{ID: x.id, Person: x.sample.person, Source: post["sourceVersion"].(string), Active: true,
+		Effective: foundation.Period{From: day, Until: "2027-05-01"}}
+	command := benefitdb.CostConfirmation{
+		Person: x.sample.person, Enrollment: enrollment.ID, EnrollmentRevision: enrollment.Revision,
+		Assignment: x.id, Month: month, BusinessAt: "2027-04-20",
+		Shares: benefitdomain.CostShares{PersonalCents: 12000, EmployerCents: 8000},
+	}
+	confirmSource := func(in benefitdb.CostConfirmation) (cost b.PersonalCost) {
+		t.Helper()
+		withinSource(func(ctx context.Context) error {
+			var err error
+			cost, err = source.ConfirmCost(ctx, actor(), in, basis)
+			return err
+		})
+		return
+	}
+	firstCost := confirmSource(command)
 	benefit := func(trial planBody, group planBody, amount string) planBody {
 		t.Helper()
 		if trial["gross"] != "8000.00" {
@@ -391,7 +433,8 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 	if a0["sourceReceiptId"] != b0["sourceReceiptId"] || a0["adoptionId"] == b0["adoptionId"] {
 		t.Fatal("追溯归组应沿同一源接收，保留两份真实归属采用")
 	}
-	observe.SourceRevision, observe.Cents = foundation.NewID(), 14000
+	command.Cost, command.Expected, command.Shares.PersonalCents = firstCost.ID, firstCost.Revision, 14000
+	correctedCost := confirmSource(command)
 	b1 := benefit(x.run(period, foundation.NewID()), groupB, "-140.00")
 	open140 := prepare(786000)
 	trialPath := payrollAPI + "/trials/" + first["id"].(string) + "/replay"
@@ -405,12 +448,43 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 	x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-21", "expectedVersion": back["revision"],
 		"correct": true, "shares": []planBody{{"groupId": groupB["id"], "percent": "100"}}}, foundation.NewID(), 200)
 	benefit(x.run(period, foundation.NewID()), groupA, "-140.00")
-	observe.State, observe.SourceRevision, observe.Cents = "withdrawn", foundation.NewID(), 0
+	// The consumer accepts a withdrawn head. The source write stays under E's gate.
+	withdrawn := correctedCost
+	withdrawn.Status, withdrawn.Revision, withdrawn.Previous, withdrawn.PersonalCents = b.CostWithdrawn, foundation.NewID(), correctedCost.Revision, nil
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	store.Benefits = benefitHeadFixture{PersonalCosts: store.Benefits, withdrawn: &withdrawn}
 	without := x.run(period, foundation.NewID())
 	if slices.ContainsFunc(without["lines"].([]any), func(raw any) bool { return raw.(planBody)["resultItem"] == "BENEFIT_DEDUCTION" }) {
 		t.Fatal("撤回后当期不再计个人扣费", without)
 	}
-	t.Logf("福利源 %s，120 旧采用 %v，追溯 B 采用 %v，140 新采用 %v，开放候选 %v / %v，净差 20.00 元", observe.Cost, a0["adoptionId"], b0["adoptionId"], b1["adoptionId"], open120["id"], open140["id"])
+	t.Logf("福利源 %s，120 旧采用 %v，追溯 B 采用 %v，140 新采用 %v，开放候选 %v / %v，净差 20.00 元", firstCost.ID, a0["adoptionId"], b0["adoptionId"], b1["adoptionId"], open120["id"], open140["id"])
+}
+
+type worktimeHeadFixture struct {
+	w.SourceRevisions
+	withdrawn  *w.SourceRevision
+	reconciled *string
+}
+
+func (fixture worktimeHeadFixture) CurrentRevision(ctx context.Context, assignment, month, kind string) (w.SourceRevision, error) {
+	actual, err := fixture.SourceRevisions.CurrentRevision(ctx, assignment, month, kind)
+	if err != nil || fixture.withdrawn.Revision == "" || assignment != fixture.withdrawn.Assignment || month != fixture.withdrawn.Month {
+		return actual, err
+	}
+	if kind == "absence" {
+		return *fixture.withdrawn, nil
+	}
+	if actual.Revision == *fixture.reconciled {
+		actual.AbsenceCoverage = fixture.withdrawn.Revision
+	}
+	return actual, nil
+}
+
+func (fixture worktimeHeadFixture) OriginalRevision(ctx context.Context, assignment, month, kind, revision string) (w.SourceRevision, error) {
+	if kind == "absence" && revision != "" && revision == fixture.withdrawn.Revision && assignment == fixture.withdrawn.Assignment && month == fixture.withdrawn.Month {
+		return *fixture.withdrawn, nil
+	}
+	return fixture.SourceRevisions.OriginalRevision(ctx, assignment, month, kind, revision)
 }
 
 func TestPayrollWorktimeObservation129(t *testing.T) {
@@ -423,36 +497,15 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 	attendancePath := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
 	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
 	store := x.f.runtime.Payroll.(*payrollpg.Store)
-	var observedAbsence, reconciled string
-	store.ObserveWorktime = func(ctx context.Context, assignment, selectedMonth, kind string) (payrollpg.WorktimeObservation, error) {
-		record, err := store.Times.Current(ctx, assignment, selectedMonth, kind)
-		if err != nil {
-			return payrollpg.WorktimeObservation{}, err
-		}
-		if kind == "absence" && observedAbsence != "" {
-			return payrollpg.WorktimeObservation{State: "withdrawn", Revision: observedAbsence}, nil
-		}
-		if record == nil {
-			return payrollpg.WorktimeObservation{State: "missing"}, nil
-		}
-		if record.Revision == reconciled {
-			record.AbsenceCoverage = observedAbsence
-		}
-		return payrollpg.WorktimeObservation{State: "confirmed", Revision: record.Revision, Publication: record,
-			Coverage: []foundation.Period{{From: from, Until: "2027-07-01"}}}, nil
-	}
-	store.OriginalWorktime = func(ctx context.Context, assignment, selectedMonth, kind, revision string) (w.Publication, error) {
-		if revision == observedAbsence && kind == "absence" {
-			return w.Publication{Assignment: assignment, Month: selectedMonth, Kind: kind, Revision: revision,
-				AssignmentSource: first["assignmentSource"].(string), Person: x.sample.person}, nil
-		}
-		return store.Times.Original(ctx, assignment, revision)
-	}
+	var reconciled string
+	withdrawn := w.SourceRevision{Status: w.SourceWithdrawn, Assignment: x.id, Month: month, Kind: "absence",
+		AssignmentSource: first["assignmentSource"].(string), Person: x.sample.person}
+	store.Times = worktimeHeadFixture{SourceRevisions: store.Times, withdrawn: &withdrawn, reconciled: &reconciled}
 	old := x.run(period, foundation.NewID())
 	if old["gross"] != "8561.00" {
 		t.Fatal("已确认 22 天可形成 561.00 元餐补", old)
 	}
-	observedAbsence = foundation.NewID()
+	withdrawn.Revision = foundation.NewID()
 	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
 	request := foundation.NewID()
 	blocked := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, request, 409)
@@ -466,14 +519,14 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 	rec := x.b.call("POST", attendancePath, planBody{"days": 23, "expectedRevision": first["revision"]}, foundation.NewID(), 200)
 	reconciled = rec["revision"].(string)
 	latest := x.run(period, request)
-	if latest["gross"] != "8586.50" || latest["absenceRevision"] != observedAbsence {
+	if latest["gross"] != "8586.50" || latest["absenceRevision"] != withdrawn.Revision {
 		t.Fatal("重核后使用 23 天及撤回缺勤的观察头", latest)
 	}
 	oldCopy := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
 	if oldCopy["gross"] != "8561.00" || oldCopy["attendanceRevision"] != first["revision"] {
 		t.Fatal("旧 561.00 元及出勤原修订仍可重演", oldCopy)
 	}
-	t.Logf("首份出勤 %v、合成缺勤撤回头 %s、再确认 %s，工资原号 %v / %v，餐补 561.00 → 586.50", first["revision"], observedAbsence, reconciled, old["id"], latest["id"])
+	t.Logf("首份出勤 %v、合成缺勤撤回头 %s、再确认 %s，工资原号 %v / %v，餐补 561.00 → 586.50", first["revision"], withdrawn.Revision, reconciled, old["id"], latest["id"])
 }
 
 func TestPayrollTrialUpgrade129(t *testing.T) {

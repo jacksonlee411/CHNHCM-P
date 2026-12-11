@@ -113,7 +113,7 @@ func wirePayrollInputAccess(store *paydb.Store) {
 			}
 			return a.PayrollOriginEntry(ctx, guard, payrollTimeReadAction(kind), target)
 		},
-		Read: func(ctx context.Context, guard a.Guard, instance, enterprise string, original w.Publication) (a.Decision, error) {
+		Read: func(ctx context.Context, guard a.Guard, instance, enterprise string, original w.SourceRevision) (a.Decision, error) {
 			target := a.PayrollOriginTarget{
 				InstanceID: instance, EnterpriseID: enterprise, AssignmentID: original.Assignment, AssignmentRevision: original.AssignmentSource,
 				PersonID: original.Person, Month: original.Month, Kind: original.Kind,

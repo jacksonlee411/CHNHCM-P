@@ -112,9 +112,61 @@ func TestPayrollAttribution036(t *testing.T) {
 	absenceInput := planBody{"days": 0, "dates": []string{}}
 	absence := side.b.call("POST", absencePath, absenceInput, absenceKey, 200)
 	absenceOriginal := absencePath + "&revision=" + absence["revision"].(string)
-	m.clerk.call("GET", absenceOriginal, nil, "", 403)
-	if xu.clerk.call("GET", absenceOriginal, nil, "", 200)["canConfirm"] != false {
-		t.Fatal("工资组查询者可修改缺勤来源")
+	for _, reader := range []*browser{m.clerk, xu.clerk} {
+		reader.call("GET", absencePath, nil, "", 403)
+		reader.call("GET", absenceOriginal, nil, "", 403)
+	}
+	sourceRole := m.cmd(m.root, a.ManagementCommand{
+		Operation: "role.add",
+		Version:   &a.Definition{Kind: "role", Name: "036 指定缺勤来源读", EffectiveOn: "1900-01-01", Actions: []string{a.AbsenceRead}},
+		NewScope:  &a.Definition{Kind: "scope", Name: "036 兼岗缺勤范围", TargetKind: a.PayrollSourceScope, TargetID: side.id},
+		NewFields: &a.Definition{Kind: "fields", Name: "036 缺勤量", Read: []string{"quantity"}},
+	}, 200)["target"].(string)
+	grantSourceRead := func(subject string) string {
+		return issue(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: sourceRole, ConfigID: sourceRole, Source: "duty"})
+	}
+	checkSourceRead := func(reader *browser) {
+		t.Helper()
+		for _, path := range []string{absencePath, absenceOriginal} {
+			view := reader.call("GET", path, nil, "", 200)
+			record := view["record"].(planBody)
+			if view["canConfirm"] != false || record["revision"] != absence["revision"] || record["days"] != 0.0 || record["unit"] != "DAY" {
+				t.Fatal("获权来源应回原修订和明确零且不可确认", view)
+			}
+			for _, field := range []string{"assignmentSource", "personId", "dates", "operator", "recordedAt"} {
+				if _, exposed := record[field]; exposed {
+					t.Fatalf("仅获缺勤数量的读者得到 %s: %v", field, record)
+				}
+			}
+		}
+	}
+	sourceOnly := *m
+	sourceOnly.account = m.create("036-source-only", m.owner, m.password)
+	sourceOnly.clerk = fx.login("036-source-only", m.password)
+	sourceOnly.grant(ep, side.id, "duty", nil)
+	grantSourceRead(sourceOnly.account)
+	access := sourceOnly.clerk.call("GET", "/api/v1/worktime/assignments/"+side.id+"/access?month=2027-04", nil, "", 200)
+	if access["absence"] != true || access["attendance"] != false {
+		t.Fatal("只读角色可从任职菜单进入获权缺勤", access)
+	}
+	for _, check := range []struct {
+		month string
+		want  bool
+	}{{"2027-03", false}, {"2027-05", true}} {
+		v := sourceOnly.clerk.call("GET", "/api/v1/worktime/assignments/"+side.id+"/access?month="+check.month, nil, "", 200)
+		if v["absence"] != check.want {
+			t.Fatalf("所选月份 %s 的来源入口不符 %v", check.month, v)
+		}
+	}
+	sourceOnly.clerk.call("GET", strings.Replace(absencePath, "2027-04", "2027-03", 1), nil, "", 403)
+	if empty := sourceOnly.clerk.call("GET", strings.Replace(absencePath, "2027-04", "2027-05", 1), nil, "", 200); empty["record"] != nil || empty["canConfirm"] != false {
+		t.Fatal("获权月份的真实空态", empty)
+	}
+	checkSourceRead(sourceOnly.clerk)
+	beforeSourceOnlyWrite := fx.scalar("SELECT count(*) FROM worktime.publication")
+	sourceOnly.clerk.call("POST", absencePath, absenceInput, f.NewID(), 403)
+	if fx.scalar("SELECT count(*) FROM worktime.publication") != beforeSourceOnlyWrite {
+		t.Fatal("来源只读角色不能新增确认")
 	}
 	// Simulate a backward wall-clock step without modifying any previously saved result.
 	fx.exec("ALTER TABLE payroll.trial ALTER COLUMN recorded_at SET DEFAULT (clock_timestamp() + interval '5 minutes')")
@@ -266,7 +318,13 @@ func TestPayrollAttribution036(t *testing.T) {
 		t.Fatal("原组经办人应可取消原试算", got)
 	}
 	xu.clerk.call("GET", original+"/replay", nil, "", 200)
-	xu.clerk.call("GET", absenceOriginal, nil, "", 200)
+	xu.clerk.call("GET", absenceOriginal, nil, "", 403)
+	xu.clerk.call("GET", absencePath, nil, "", 403)
+	xuSourceGrant := grantSourceRead(xu.account)
+	checkSourceRead(xu.clerk)
+	m.revoke(xuSourceGrant)
+	xu.clerk.call("GET", original+"/replay", nil, "", 200)
+	xu.clerk.call("GET", absenceOriginal, nil, "", 403)
 	xu.clerk.call("GET", absencePath, nil, "", 403)
 	xu.clerk.call("POST", side.term+"/trials", planBody{"periodId": period}, f.NewID(), 403)
 	extra := issue(m.root, cmd(m.account, scope(natural)))

@@ -18,9 +18,6 @@ type WorktimeObservation struct {
 	Coverage        []f.Period
 }
 
-type WorktimeReader func(ctx context.Context, assignment, month, kind string) (WorktimeObservation, error)
-type WorktimeOriginalReader func(ctx context.Context, assignment, month, kind, revision string) (w.Publication, error)
-
 type worktimeKey struct{ assignment, month, kind string }
 
 func (s *Store) worktimeHead(ctx context.Context, u *unit, assignment, month, kind string) (WorktimeObservation, error) {
@@ -40,31 +37,37 @@ func (s *Store) worktimeHead(ctx context.Context, u *unit, assignment, month, ki
 }
 
 func (s *Store) observeWorktime(ctx context.Context, assignment, month, kind string) (WorktimeObservation, error) {
-	if s.ObserveWorktime == nil {
-		record, err := s.Times.Current(ctx, assignment, month, kind)
-		if err != nil || record == nil {
-			return WorktimeObservation{State: "missing"}, err
-		}
-		return WorktimeObservation{State: "confirmed", Revision: record.Revision, Publication: record}, nil
-	}
-	head, err := s.ObserveWorktime(ctx, assignment, month, kind)
+	source, err := s.Times.CurrentRevision(ctx, assignment, month, kind)
 	if err != nil {
 		return WorktimeObservation{}, err
 	}
-	valid := false
-	switch head.State {
-	case "missing":
-		valid = head.Revision == "" && head.Publication == nil
-	case "withdrawn":
-		valid = f.ValidID(head.Revision) && head.Publication == nil
-	case "confirmed":
-		record := head.Publication
-		valid = f.ValidID(head.Revision) && record != nil && record.Revision == head.Revision && record.Assignment == assignment && record.Month == month && record.Kind == kind
+	valid := source.Assignment == assignment && source.Month == month && source.Kind == kind && f.ValidID(source.Revision)
+	var record *w.Publication
+	switch source.Status {
+	case w.SourceMissing:
+		valid = source.Revision == "" && source.Days == nil
+	case w.SourceWithdrawn:
+		valid = valid && source.Days == nil
+	case w.SourceConfirmed:
+		valid = valid && source.Days != nil
+		if valid {
+			publication := worktimePublication(source)
+			record = &publication
+		}
+	default:
+		valid = false
 	}
 	if !valid {
 		return WorktimeObservation{}, conflict("计薪来源的确认状态与原号不一致")
 	}
-	return head, nil
+	return WorktimeObservation{State: string(source.Status), Revision: source.Revision, Publication: record, Coverage: source.Coverage}, nil
+}
+
+func worktimePublication(source w.SourceRevision) w.Publication {
+	return w.Publication{Revision: source.Revision, Previous: source.Previous, Version: source.Version,
+		Kind: source.Kind, Month: source.Month, Assignment: source.Assignment, AssignmentSource: source.AssignmentSource,
+		Person: source.Person, Unit: source.Unit, Days: *source.Days, Dates: source.Dates,
+		AbsenceCoverage: source.AbsenceCoverage, Operator: source.Operator, RecordedAt: source.RecordedAt}
 }
 
 // Attendance is usable only against the absence revision that the time clerk

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -24,7 +25,7 @@ import (
 type Store struct {
 	Tax               tax.Service
 	Contributions     contrib.Service
-	Times             work.Publications
+	Times             work.SourceRevisions
 	Pool              *pgxpool.Pool
 	Instance          string
 	Guard             func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
@@ -37,9 +38,7 @@ type Store struct {
 	InputPolicy       InputPolicy
 	CalculationPolicy CalculationPolicy
 	TimeSourcePolicy  TimeSourcePolicy
-	ObserveWorktime   WorktimeReader
-	OriginalWorktime  WorktimeOriginalReader
-	Benefits          BenefitReader
+	Benefits          b.PersonalCosts
 	People            func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {

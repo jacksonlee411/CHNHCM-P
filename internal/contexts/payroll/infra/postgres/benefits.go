@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
@@ -20,10 +21,6 @@ type BenefitCostObservation struct {
 	p.BenefitDeduction
 }
 
-// The composition root adapts the same-transaction M13 reader to the facts
-// consumed by payroll. Existing payroll owns only the receipt and attribution.
-type BenefitReader func(ctx context.Context, assignment, month string) ([]BenefitCostObservation, error)
-
 type benefitKey struct{ assignment, month string }
 
 func (s *Store) benefitCosts(ctx context.Context, u *unit, assignment, month string) ([]p.BenefitDeduction, error) {
@@ -34,13 +31,17 @@ func (s *Store) benefitCosts(ctx context.Context, u *unit, assignment, month str
 	if costs, ok := u.benefits[key]; ok {
 		return costs, nil
 	}
-	observed, err := s.Benefits(ctx, assignment, month)
+	observed, err := s.Benefits.CurrentPersonalCosts(ctx, assignment, month)
 	if err != nil {
 		return nil, err
 	}
 	seen := make(map[string]BenefitCostObservation, len(observed))
 	var costs []p.BenefitDeduction
-	for _, value := range observed {
+	for _, source := range observed {
+		value, err := observeBenefitCost(source)
+		if err != nil {
+			return nil, err
+		}
 		cost := value.BenefitDeduction
 		if cost.Assignment != assignment || cost.Month != month || cost.Purpose != a.PersonalDeduction || !f.ValidID(cost.Cost) || !f.ValidID(cost.SourceRevision) {
 			return nil, conflict("个人扣费与实际发薪任职或所属期不一致")
@@ -68,6 +69,48 @@ func (s *Store) benefitCosts(ctx context.Context, u *unit, assignment, month str
 	}
 	u.benefits[key] = costs
 	return costs, nil
+}
+
+func observeBenefitCost(source b.PersonalCost) (BenefitCostObservation, error) {
+	cost := p.BenefitDeduction{Cost: source.ID, SourceRevision: source.Revision, Enrollment: source.Enrollment,
+		EnrollmentRevision: source.EnrollmentSource, Assignment: source.Assignment, AssignmentSource: source.AssignmentSource,
+		Person: source.Person, Month: source.Month, Purpose: source.Purpose, BusinessAt: source.BusinessAt}
+	switch source.Status {
+	case b.CostConfirmed:
+		if source.PersonalCents == nil || source.Currency != "CNY" {
+			return BenefitCostObservation{}, conflict("个人扣费缺少已确认的人民币金额")
+		}
+		cost.Cents = *source.PersonalCents
+	case b.CostWithdrawn:
+		if source.PersonalCents != nil {
+			return BenefitCostObservation{}, conflict("已撤回的个人扣费存在确认金额")
+		}
+	default:
+		return BenefitCostObservation{}, conflict("个人扣费来源状态不可用")
+	}
+	return BenefitCostObservation{State: string(source.Status), BenefitDeduction: cost}, nil
+}
+
+func (s *Store) verifyBenefitOriginals(ctx context.Context, trial p.Trial) error {
+	for _, line := range trial.Lines {
+		if line.Benefit == nil {
+			continue
+		}
+		old := *line.Benefit
+		record, err := s.Benefits.OriginalPersonalCost(ctx, old.Assignment, old.Month, old.Cost, old.SourceRevision)
+		if err != nil {
+			return err
+		}
+		original, err := observeBenefitCost(record)
+		if err != nil {
+			return err
+		}
+		old.Receipt, old.Adoption = "", ""
+		if original.State != string(b.CostConfirmed) || original.BenefitDeduction != old {
+			return conflict("福利扣费与确切源修订不一致")
+		}
+	}
+	return nil
 }
 
 func benefitMember(cost p.BenefitDeduction, members []memberWindow) (*p.MemberBasis, error) {

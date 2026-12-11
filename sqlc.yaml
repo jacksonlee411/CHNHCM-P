@@ -82,3 +82,22 @@ sql:
         overrides:
           - db_type: uuid
             go_type: string
+  - engine: postgresql
+    schema: *migrations
+    queries: db/queries/benefits
+    gen:
+      go:
+        package: generated
+        out: internal/contexts/benefits/infra/postgres/generated
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: uuid
+            go_type: string
+          - db_type: uuid
+            nullable: true
+            go_type:
+              type: string
+              pointer: true

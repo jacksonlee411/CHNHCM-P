@@ -8601,30 +8601,36 @@ export interface components {
             dates?: string[];
         };
         TimePublication: {
+            /** @enum {string} */
+            status: "confirmed" | "withdrawn";
             /** Format: uuid */
             revision: string;
             /** Format: uuid */
             previous?: string;
-            version: number;
             kind: string;
             month: string;
             /** Format: uuid */
             assignmentId: string;
-            /** Format: uuid */
-            assignmentSource: string;
-            /** Format: uuid */
-            personId: string;
-            unit: string;
-            days: number;
+            unit?: string;
+            /** @description 只在获权确认原件中返回数量，明确零为 0 */
+            days?: number;
             dates?: string[];
             /** Format: uuid */
             absenceCoverage?: string;
-            operator: string;
-            recordedAt: string;
+            operator?: string;
+            recordedAt?: string;
         };
         TimeRecordView: {
             record: components["schemas"]["TimePublication"] | null;
             canConfirm: boolean;
+        };
+        AssignmentSettlementTasks: {
+            /** @description 能查阅所选任职和月份的出勤来源 */
+            attendance: boolean;
+            /** @description 能查阅所选任职和月份的无薪缺勤来源 */
+            absence: boolean;
+            tax: boolean;
+            contribution: boolean;
         };
         PayrollTimeBasis: {
             /** Format: uuid */
@@ -35634,9 +35640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["AssignmentSettlementTasks"];
                 };
             };
             /** @description Unavailable */

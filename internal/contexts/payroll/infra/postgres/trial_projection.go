@@ -16,7 +16,7 @@ import (
 // original. Assessing a source here never changes access to the wage result.
 type TimeSourcePolicy struct {
 	Entry func(context.Context, a.Guard, string, string, string, string, string) (a.Decision, error)
-	Read  func(context.Context, a.Guard, string, string, w.Publication) (a.Decision, error)
+	Read  func(context.Context, a.Guard, string, string, w.SourceRevision) (a.Decision, error)
 }
 
 func describeTrialLines(trial *p.Trial) {
@@ -208,14 +208,14 @@ func (s *Store) readTimeAmounts(ctx context.Context, u *unit, assignment, month,
 		}
 		return decision.Allowed, err
 	} else {
-		original, e := s.worktimeOrigin(ctx, assignment, month, kind, revision)
+		original, e := s.Times.OriginalRevision(ctx, assignment, month, kind, revision)
 		if hidden(e) {
 			return false, nil
 		}
 		if e != nil {
 			return false, e
 		}
-		if original.Kind != kind || original.Month != month || original.Assignment != assignment {
+		if original.Revision != revision || original.Kind != kind || original.Month != month || original.Assignment != assignment {
 			return false, nil
 		}
 		decision, err = s.TimeSourcePolicy.Read(ctx, u.guard, s.Instance, u.enterprise, original)
@@ -224,10 +224,15 @@ func (s *Store) readTimeAmounts(ctx context.Context, u *unit, assignment, month,
 }
 
 func (s *Store) worktimeOrigin(ctx context.Context, assignment, month, kind, revision string) (w.Publication, error) {
-	if s.OriginalWorktime != nil {
-		return s.OriginalWorktime(ctx, assignment, month, kind, revision)
+	value, err := s.Times.OriginalRevision(ctx, assignment, month, kind, revision)
+	if err != nil {
+		return w.Publication{}, err
 	}
-	return s.Times.Original(ctx, assignment, revision)
+	if value.Status != w.SourceConfirmed || value.Days == nil || value.Revision != revision ||
+		value.Assignment != assignment || value.Month != month || value.Kind != kind {
+		return w.Publication{}, conflict("计薪引用须对应有确认量的确切原件")
+	}
+	return worktimePublication(value), nil
 }
 
 func (s *Store) projectSettlementTrials(ctx context.Context, u *unit, trials []p.Trial) error {

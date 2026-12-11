@@ -889,6 +889,9 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 			if e = s.verifyConfiguredOriginal(ctx, u, out); e != nil {
 				return e
 			}
+			if e = s.verifyBenefitOriginals(ctx, out); e != nil {
+				return e
+			}
 			out.Gross, out.Item, e = replayGross(out)
 			if e != nil {
 				return e
