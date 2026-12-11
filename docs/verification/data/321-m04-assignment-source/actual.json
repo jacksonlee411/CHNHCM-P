@@ -1,0 +1,914 @@
+{
+  "reviewedPlan": "5f34911d4f2a945ce5686be84b0eba4270437e41",
+  "productCommit": "4afe5396a6ae140223f7e54b78ba1dca31826a67",
+  "unchangedProductBaseline": "96be6916ba2858ae9cf41844fdb0fdb56169c27c",
+  "buildManifestSHA256": "9e1a44d2b5124d6216fb062098082c5bf8eff58741a174e66f4a32af2c32e38b",
+  "buildSourceFiles": 2422,
+  "fixture": "Synthetic, loopback only. The browser search context token is omitted.",
+  "profile": {
+    "name": "e146-m04-proof",
+    "web": 4621,
+    "api": 8621,
+    "postgres": 54621,
+    "postgresVersion": "18.6",
+    "releasedAt": "2026-12-11T11:05:41+08:00"
+  },
+  "browserCase": {
+    "name": "321 联验许澄·04",
+    "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+    "number": "P00000004",
+    "bu": "1bd1084c-b878-4dd5-9947-455f737839f5",
+    "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+    "main": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+    "side": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+    "browser": "140.0.7339.186",
+    "viewport": [
+      1440,
+      900,
+      1
+    ],
+    "v0": "360f0139-cdf5-4950-bb26-228194a59f80",
+    "v1": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+    "v2": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+    "initial": {
+      "status": 200,
+      "number": "P00000004",
+      "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+      "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+      "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+      "recordNumber": 1,
+      "sourceVersion": "360f0139-cdf5-4950-bb26-228194a59f80",
+      "businessAt": "2027-05-01",
+      "from": "2027-04-21",
+      "primaryJob": false,
+      "state": {
+        "from": "2027-04-22",
+        "department": "研发5b623f9d",
+        "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+        "job": "专员5b623f9d",
+        "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+        "location": "321 地点乙11fb5e"
+      }
+    },
+    "pinnedAtEnd": {
+      "status": 200,
+      "number": "P00000004",
+      "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+      "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+      "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+      "recordNumber": 1,
+      "sourceVersion": "360f0139-cdf5-4950-bb26-228194a59f80",
+      "businessAt": "2027-05-01",
+      "from": "2027-04-21",
+      "primaryJob": false,
+      "state": {
+        "from": "2027-04-22",
+        "department": "研发5b623f9d",
+        "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+        "job": "专员5b623f9d",
+        "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+        "location": "321 地点乙11fb5e"
+      }
+    },
+    "mainBefore": {
+      "status": 200,
+      "number": "P00000004",
+      "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+      "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+      "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+      "recordNumber": 0,
+      "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+      "businessAt": "2027-04-30",
+      "from": "2027-04-01",
+      "primaryJob": true,
+      "state": {
+        "from": "2027-04-01",
+        "department": "研发5b623f9d",
+        "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+        "job": "专员5b623f9d",
+        "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+      }
+    },
+    "hireOriginal": {
+      "status": 200,
+      "action": {
+        "id": "337b0a3d-db49-428f-9334-2e5d7ef86a5d",
+        "revision": "24271dbc-61f2-4a94-88f9-269423377cdb",
+        "sourceVersion": "6dd3cf9c-8e63-4d20-8361-4ee6dba43c76",
+        "businessDate": "2027-04-01",
+        "kind": "Hire",
+        "recordNumber": 0,
+        "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+        "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+        "recordedAt": "2026-12-11T03:02:46.388950Z"
+      },
+      "revisions": [
+        {
+          "recordedAt": "2026-12-11T03:02:46.388950Z"
+        }
+      ],
+      "sources": {
+        "status": 200,
+        "action": "337b0a3d-db49-428f-9334-2e5d7ef86a5d",
+        "revision": "24271dbc-61f2-4a94-88f9-269423377cdb",
+        "rule": "T02-employee-1",
+        "segments": [
+          {
+            "from": "2027-04-01",
+            "departmentName": "研发5b623f9d",
+            "departmentSource": "07511f1f-1ee0-40eb-b072-85e32489817b",
+            "departmentRevision": "445a8140-6271-4726-acfd-f88e156d19e8",
+            "jobName": "专员5b623f9d",
+            "jobSource": "0eac1c44-3b85-4d58-8b4b-04d151574ad5",
+            "jobRevision": "0d615175-2f05-4fb4-b2ae-ca8ef5907838",
+            "policy": "41785e12-d8da-4fce-b92a-131b59c68d6a",
+            "policyVersion": "c06809d9-af1b-443f-8891-9cfa26d0dbc6"
+          }
+        ],
+        "legal": [
+          {
+            "entityName": "用人单位5b623f9d",
+            "from": "2027-04-01"
+          }
+        ],
+        "trialReopened": 200
+      }
+    },
+    "exitOriginal": {
+      "status": 200,
+      "action": {
+        "id": "32093550-7995-4f89-abb7-66f01f65e8c6",
+        "revision": "851abf7b-6701-43d6-8e3e-04b858dd2cf0",
+        "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+        "businessDate": "2027-05-01",
+        "kind": "EndAssignment",
+        "recordNumber": 1,
+        "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+        "recordedAt": "2026-12-11T03:02:51.426474Z"
+      },
+      "revisions": [
+        {
+          "recordedAt": "2026-12-11T03:02:51.426474Z"
+        }
+      ],
+      "exit": {
+        "date": "2027-05-01",
+        "meaning": "first-inactive",
+        "firstInactive": "2027-05-01"
+      }
+    },
+    "revisions": [
+      {
+        "status": 200,
+        "action": {
+          "id": "6381d3c0-e9c8-4d45-a00e-6a4ca83da660",
+          "revision": "47bfc297-e87c-4cb3-bb14-fc1de069a0f2",
+          "sourceVersion": "360f0139-cdf5-4950-bb26-228194a59f80",
+          "businessDate": "2027-04-22",
+          "kind": "DataChange",
+          "recordNumber": 1,
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordedAt": "2026-12-11T03:02:49.525809Z"
+        },
+        "revisions": [
+          {
+            "recordedAt": "2026-12-11T03:02:56.230268Z"
+          },
+          {
+            "recordedAt": "2026-12-11T03:02:49.525809Z"
+          }
+        ],
+        "location": {
+          "after": "321 地点乙11fb5e"
+        }
+      },
+      {
+        "status": 200,
+        "action": {
+          "id": "6381d3c0-e9c8-4d45-a00e-6a4ca83da660",
+          "revision": "aa80f67b-38de-4771-b14f-04b64d4566c2",
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessDate": "2027-04-22",
+          "kind": "DataChange",
+          "recordNumber": 1,
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordedAt": "2026-12-11T03:02:49.525809Z"
+        },
+        "revisions": [
+          {
+            "recordedAt": "2026-12-11T03:02:56.230268Z"
+          },
+          {
+            "recordedAt": "2026-12-11T03:02:49.525809Z"
+          }
+        ],
+        "location": {
+          "after": "321 地点丙11fb5e"
+        }
+      }
+    ],
+    "map": [
+      {
+        "day": "2027-04-20",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-04-20",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": null
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-04-20",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": null
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-04-20",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      },
+      {
+        "day": "2027-04-21",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-04-21",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-21",
+            "until": "2027-04-22",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-04-21",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-21",
+            "until": "2027-04-22",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-04-21",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      },
+      {
+        "day": "2027-04-22",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-04-22",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点乙11fb5e"
+          }
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-04-22",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点丙11fb5e"
+          }
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-04-22",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      },
+      {
+        "day": "2027-04-23",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-04-23",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点乙11fb5e"
+          }
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-04-23",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点丙11fb5e"
+          }
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-04-23",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      },
+      {
+        "day": "2027-04-30",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-04-30",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点乙11fb5e"
+          }
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-04-30",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": {
+            "from": "2027-04-22",
+            "until": "2027-05-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64",
+            "location": "321 地点丙11fb5e"
+          }
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-04-30",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      },
+      {
+        "day": "2027-05-01",
+        "original": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "5c514b21-88cb-4749-b599-d921de6aa6d6",
+          "businessAt": "2027-05-01",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": null
+        },
+        "current": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 1,
+          "sourceVersion": "f8709b00-ea89-4807-bbf4-ef5815cfd1c6",
+          "businessAt": "2027-05-01",
+          "from": "2027-04-21",
+          "until": "2027-05-01",
+          "lastActive": "2027-04-30",
+          "primaryJob": false,
+          "state": null
+        },
+        "primary": {
+          "status": 200,
+          "number": "P00000004",
+          "person": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+          "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+          "employment": "0d0661dd-39c6-4784-8adb-ba7e775bbf05",
+          "recordNumber": 0,
+          "sourceVersion": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+          "businessAt": "2027-05-01",
+          "from": "2027-04-01",
+          "primaryJob": true,
+          "state": {
+            "from": "2027-04-01",
+            "department": "研发5b623f9d",
+            "departmentId": "950e24ea-eb83-4c2b-866d-e822e3d5895e",
+            "job": "专员5b623f9d",
+            "jobId": "a2b0d606-0288-4aea-b404-279e4190ac64"
+          }
+        }
+      }
+    ],
+    "receipts": [
+      {
+        "path": "/api/v1/hires",
+        "key": "f9b8edc3-1d0f-44e1-9a5e-08d7c96a2180",
+        "status": 200,
+        "action": "337b0a3d-db49-428f-9334-2e5d7ef86a5d",
+        "revision": "24271dbc-61f2-4a94-88f9-269423377cdb",
+        "assignment": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+        "outcome": "accepted"
+      },
+      {
+        "path": "/api/v1/assignments/128b7af0-f3d5-4caa-be1f-2ed08103b254/additional-assignments",
+        "key": "9c37431d-588c-4efb-b419-3cbc40e1aa4c",
+        "status": 200,
+        "action": "a146a9e3-67c2-4a41-89c2-58f858f5f0d0",
+        "revision": "6fc166ce-e2e8-4b38-8a93-a0f44a8226f5",
+        "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "outcome": "accepted"
+      },
+      {
+        "path": "/api/v1/assignments/6116d56c-14a9-4f70-ab47-4197d793fa64/location-changes",
+        "key": "df2320ad-03f9-4902-a1c2-ae8bc9743a3b",
+        "status": 200,
+        "action": "6381d3c0-e9c8-4d45-a00e-6a4ca83da660",
+        "revision": "47bfc297-e87c-4cb3-bb14-fc1de069a0f2",
+        "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "outcome": "accepted"
+      },
+      {
+        "path": "/api/v1/assignments/6116d56c-14a9-4f70-ab47-4197d793fa64/end",
+        "key": "d1f190f2-e8e0-4d4b-a0d2-d4b634009bd4",
+        "status": 200,
+        "action": "32093550-7995-4f89-abb7-66f01f65e8c6",
+        "revision": "851abf7b-6701-43d6-8e3e-04b858dd2cf0",
+        "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "outcome": "accepted"
+      },
+      {
+        "path": "/api/v1/assignments/6116d56c-14a9-4f70-ab47-4197d793fa64/location-changes/6381d3c0-e9c8-4d45-a00e-6a4ca83da660/correct",
+        "key": "56ff7dac-f366-4598-b5aa-5c8db4d74ad3",
+        "status": 200,
+        "action": "6381d3c0-e9c8-4d45-a00e-6a4ca83da660",
+        "revision": "aa80f67b-38de-4771-b14f-04b64d4566c2",
+        "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+        "outcome": "accepted"
+      }
+    ],
+    "wrongAssignment": {
+      "status": 404,
+      "state": null,
+      "code": "ASSIGNMENT_UNAVAILABLE"
+    },
+    "wrongRevision": {
+      "status": 404,
+      "code": "ACTION_REVISION_UNAVAILABLE",
+      "action": {},
+      "revisions": []
+    },
+    "primaryTrial": {
+      "id": "b9f4355f-1c26-4cf4-807c-b8770b99d1a7",
+      "path": "/payroll/workbench?period=d788a4ec-5320-4e07-8795-9ead324db865&page=1&assignment=128b7af0-f3d5-4caa-be1f-2ed08103b254&trial=b9f4355f-1c26-4cf4-807c-b8770b99d1a7",
+      "saved": 200,
+      "original": {
+        "id": "b9f4355f-1c26-4cf4-807c-b8770b99d1a7",
+        "periodId": "d788a4ec-5320-4e07-8795-9ead324db865",
+        "submissionId": "2c175b7a-2b78-4a14-9bc1-3201acbeab2a",
+        "assignmentId": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+        "personId": "42d39626-c6aa-483f-aa53-fadc543b8fe3",
+        "assignmentSource": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+        "calendarId": "28b06a63-b229-4c47-8d26-b8c952162ffd",
+        "item": "BASIC",
+        "status": "READY",
+        "gross": "8000.00",
+        "calendar": {
+          "id": "28b06a63-b229-4c47-8d26-b8c952162ffd",
+          "month": "2027-04",
+          "basis": "CALENDAR",
+          "denominator": 30
+        },
+        "lines": [
+          {
+            "displayAmount": "8000.00",
+            "member": {
+              "processing": {
+                "id": "7cddbc4d-2a6c-4c40-9efc-46334bcb9ae2",
+                "revision": "4e0ad22f-d3b2-4182-9328-8ac8458ddb98",
+                "code": "REGULAR-CNY",
+                "name": "境内常规月薪",
+                "from": "1900-01-01",
+                "frequency": "MONTH",
+                "currency": "CNY",
+                "runType": "REGULAR",
+                "rule": "BASIC-CNY-MONTH/HALF_UP-2/v1"
+              },
+              "membershipRevision": "de84f25a-aae5-4b4b-a5db-87cc1d8b4f76",
+              "selectionBasis": "聘任通知",
+              "assignmentSource": "cd8dd2bc-300f-488e-9330-0ed2846eaf38",
+              "group": {
+                "definitionId": "7cddbc4d-2a6c-4c40-9efc-46334bcb9ae2",
+                "eligibility": "REGULAR",
+                "id": "d65f0ef0-33a5-42f0-a073-d51f2e6337f7",
+                "from": "2026-11-01",
+                "code": "T2abca8df",
+                "name": "单组月薪",
+                "employerId": "db4d2ea7-867c-4d6d-8299-87de40f1ffa1",
+                "basis": "CALENDAR",
+                "payDay": 10,
+                "revision": "22f6dcf6-93f3-4c0d-9494-d3db958cbfbe",
+                "definitionName": "境内常规月薪",
+                "definitionRevision": "4e0ad22f-d3b2-4182-9328-8ac8458ddb98",
+                "employerName": "用人单位5b623f9d",
+                "legal": [
+                  {
+                    "from": "2026-11-01",
+                    "entityName": "用人单位5b623f9d",
+                    "entityVersion": "648d6702-7dca-46a0-ae9c-c08624967d63",
+                    "entityRevision": "ee716904-65ab-4e74-bf3b-80fa643afe7a",
+                    "purposeVersion": "89c89518-df5b-46e7-a664-de148a522b65",
+                    "declaration": "8da8047e-c495-4d26-bcef-f697549308f0",
+                    "bindings": []
+                  }
+                ]
+              },
+              "calendar": {
+                "id": "28b06a63-b229-4c47-8d26-b8c952162ffd",
+                "month": "2027-04",
+                "basis": "CALENDAR",
+                "denominator": 30,
+                "periodId": "d788a4ec-5320-4e07-8795-9ead324db865",
+                "revision": "f6569177-13bb-4f9b-8a92-d5ad5a04c6f1",
+                "groupId": "d65f0ef0-33a5-42f0-a073-d51f2e6337f7",
+                "groupRevision": "22f6dcf6-93f3-4c0d-9494-d3db958cbfbe",
+                "payDate": "2027-05-10"
+              },
+              "percent": "100",
+              "legal": [
+                {
+                  "from": "2027-04-01",
+                  "until": "2027-05-01",
+                  "entityName": "用人单位5b623f9d",
+                  "entityVersion": "648d6702-7dca-46a0-ae9c-c08624967d63",
+                  "entityRevision": "ee716904-65ab-4e74-bf3b-80fa643afe7a",
+                  "purposeVersion": "89c89518-df5b-46e7-a664-de148a522b65",
+                  "declaration": "8da8047e-c495-4d26-bcef-f697549308f0",
+                  "bindings": []
+                }
+              ]
+            },
+            "from": "2027-04-01",
+            "until": "2027-05-01",
+            "awardId": "6fefdbea-64c9-4ee1-ace9-9274bd979512",
+            "revision": "cb036609-6f08-4ba6-aac6-70eaf8a9757d",
+            "deliveryId": "28fdb580-8496-429c-913c-fa3ec8445963",
+            "adoptionId": "83a01867-d7ad-484b-a4c9-929e8e6af54f",
+            "version": 1,
+            "componentId": "3ceeb887-97aa-4ad3-9f9f-aac85fa1a5e1",
+            "currency": "CNY",
+            "unit": "PER_MONTH",
+            "frequency": "MONTH",
+            "amount": "8000.00",
+            "appliedSteps": [],
+            "mapping": {
+              "item": "BASIC",
+              "revision": "0bd12b77-9d1b-4714-bafe-29cf93331b4d",
+              "from": "2026-11-01",
+              "frequency": "MONTH",
+              "factor": 1
+            },
+            "covered": 30,
+            "exact": "8000"
+          }
+        ]
+      },
+      "reopened": 200
+    },
+    "historyPath": "/personnel/employees/42d39626-c6aa-483f-aa53-fadc543b8fe3/assignments/6116d56c-14a9-4f70-ab47-4197d793fa64?page=1&from=directory&selected=6116d56c-14a9-4f70-ab47-4197d793fa64&assignmentDay=2027-04-22&action=6381d3c0-e9c8-4d45-a00e-6a4ca83da660&adoptedRef=47bfc297-e87c-4cb3-bb14-fc1de069a0f2",
+    "menuReturn": "/personnel/employees?selected=128b7af0-f3d5-4caa-be1f-2ed08103b254&page=1"
+  },
+  "native200": {
+    "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+    "dimensions": [
+      640,
+      450,
+      2
+    ],
+    "restored": [
+      1280,
+      900,
+      1
+    ]
+  },
+  "readerProof": {
+    "actor": "e146-reader-125f12",
+    "assignment": "6116d56c-14a9-4f70-ab47-4197d793fa64",
+    "main": "128b7af0-f3d5-4caa-be1f-2ed08103b254",
+    "grants": {
+      "identity": "faa5d578-9df2-43e3-8b1d-10dffcc34cec",
+      "primary": "e99628a2-6b0a-4d41-9bc7-ca0d07b2866a",
+      "secondary": "0c3adfe0-1dcf-47c2-a5e4-f77aa89508e9"
+    },
+    "statuses": [
+      {
+        "stage": "只授主岗",
+        "current": 403,
+        "old": 403,
+        "newer": 403,
+        "oldRecord": 403,
+        "newRecord": 403,
+        "main": 200,
+        "disclosed": []
+      },
+      {
+        "stage": "同一兼岗读且具历史",
+        "current": 200,
+        "old": 200,
+        "newer": 200,
+        "oldRecord": 200,
+        "newRecord": 200,
+        "main": 200,
+        "disclosed": [
+          "321 地点丙11fb5e",
+          "321 地点乙11fb5e",
+          "321 地点丙11fb5e",
+          "321 地点乙11fb5e",
+          "321 地点丙11fb5e"
+        ]
+      },
+      {
+        "stage": "仅撤历史",
+        "current": 200,
+        "old": 403,
+        "newer": 403,
+        "oldRecord": 403,
+        "newRecord": 403,
+        "main": 200,
+        "disclosed": [
+          "321 地点丙11fb5e"
+        ]
+      },
+      {
+        "stage": "实际撤兼岗定向职责，历史夹具仍在",
+        "current": 403,
+        "old": 403,
+        "newer": 403,
+        "oldRecord": 403,
+        "newRecord": 403,
+        "main": 200,
+        "disclosed": []
+      }
+    ],
+    "originalControl": 200
+  },
+  "payablesAndSettlementRows": {
+    "payable": 0,
+    "settlementReceipt": 0,
+    "settlementCandidate": 0
+  },
+  "goIndependentReplay": {
+    "name": "TestAssignmentPaySource321Evidence",
+    "durationSeconds": 37.484,
+    "sourceSHA256": "5c4c3420deecfc5381f456b64ab2d70e245a617f568d2717eb5643dacb585d59",
+    "fixtureNote": "Separate PostgreSQL, same date and role design, different generated IDs.",
+    "actual": [
+      "兼岗 ca3ff9d1-0a93-487d-acd1-f6f4bbc5e355 原版 60cf1516-c056-4168-a783-ceca7da8c83b，采用区间 [{2027-04-21 2027-04-22} {2027-04-22 2027-05-02}]，覆盖相对现行变化 true",
+      "兼岗 ca3ff9d1-0a93-487d-acd1-f6f4bbc5e355 原版 bf9b1769-98f5-4e9e-8089-f2d38efc6613，采用区间 [{2027-04-21 2027-04-22} {2027-04-22 2027-05-01}]，覆盖相对现行变化 false",
+      "兼岗 ca3ff9d1-0a93-487d-acd1-f6f4bbc5e355 原版 b7c0f598-acca-4717-9fce-6e92d984fefa，采用区间 [{2027-04-21 2027-04-22} {2027-04-22 2027-05-01}]，覆盖相对现行变化 false",
+      "同人 2fc0ad1a-cda7-465e-84cb-8607984c7f89／关系 8dc7275c-f071-4cb3-ba18-1c7628c43920，主岗 8b0209f8-57b4-41bd-97f6-737b8a505bd6 覆盖 [{2027-04-20 2027-05-02}]，兼岗 ca3ff9d1-0a93-487d-acd1-f6f4bbc5e355 覆盖 [{2027-04-21 2027-05-01}]；过期写入 409 且发布数 4 不变"
+    ]
+  },
+  "original4519ReadOnly": {
+    "baseURL": "http://127.0.0.1:4519",
+    "browser": "140.0.7339.186",
+    "date": "2027-04-30",
+    "evidence": [
+      {
+        "status": 200,
+        "number": "P00000003",
+        "person": "f4845d9d-8390-489b-9ee6-ed01cdb2743d",
+        "assignment": "3241c82b-2058-453d-961f-598bb6cd6a1c",
+        "employment": "2692731a-0d02-42dd-a415-71bb3d37a020",
+        "recordNumber": 0,
+        "sourceVersion": "21ab14ab-09b5-4934-80ae-baff503cba9c",
+        "businessAt": "2027-04-30",
+        "from": "2026-12-01",
+        "primaryJob": true,
+        "state": {
+          "from": "2027-04-01",
+          "department": "研发f4af08e6",
+          "departmentId": "b4c18b17-6eb3-4371-899f-d0591b8ae21b",
+          "job": "专员f4af08e6",
+          "jobId": "3923167d-cdb0-4372-827f-35dc0053b47c"
+        }
+      },
+      {
+        "status": 200,
+        "number": "P00000003",
+        "person": "f4845d9d-8390-489b-9ee6-ed01cdb2743d",
+        "assignment": "73bb3d55-2009-4e91-94a9-13afe58ccf90",
+        "employment": "2692731a-0d02-42dd-a415-71bb3d37a020",
+        "recordNumber": 1,
+        "sourceVersion": "bb176134-c1fd-4b15-a375-d039f77d6dbb",
+        "businessAt": "2027-04-30",
+        "from": "2026-12-01",
+        "primaryJob": false,
+        "state": {
+          "from": "2027-04-01",
+          "department": "兼岗联验部门",
+          "departmentId": "f2088173-a95a-4afb-9255-e7ae417f6434",
+          "job": "专员f4af08e6",
+          "jobId": "3923167d-cdb0-4372-827f-35dc0053b47c"
+        }
+      }
+    ],
+    "reportedTrial": {
+      "status": 404,
+      "code": "M10_UNAVAILABLE"
+    }
+  },
+  "localPrivateReplay": {
+    "wholeRestoreExecuted": false,
+    "sha256": "1a17d46dcfae1428ae53dabc56a72434978efa86829400be72544d78cb153a16",
+    "bytes": 4376104,
+    "archiveEntries": 3324,
+    "readableCatalog": true
+  }
+}
