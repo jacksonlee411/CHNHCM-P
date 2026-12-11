@@ -8,7 +8,7 @@ import { namedMenu308 } from './staffing308-support';
 import { create as createLegalEntity } from './legal-entity206-support';
 import {
   payrollMenu as menu, deskRow, declarePayer, twoPosts, readySingleCalendar, seedAward,
-  returnDuringPayrollPeriodChange, watchPayrollPeriodWrite,
+  returnDuringPayrollPeriodChange, watchPayrollPeriodWrite, installPayrollReadGates, holdPayrollReply,
 } from './payroll225-support';
 import { preparePay, postAwardFixture, openPay, grantPay } from './compensation214-support';
 import { request } from './dated-object-support';
@@ -47,6 +47,7 @@ async function openPayrollSampleJob(page: Page, sample: { assignment: string; si
 
 test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ page }) => {
   test.setTimeout(180000);
+  await installPayrollReadGates(page);
   await signIn(page);
   const name = '321 原号 ' + randomUUID().slice(0, 7),
     sample = await twoPosts(page, { name });
@@ -132,30 +133,18 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
 
   // Keep the valid original read in flight while a real period change is
   // canceled by browser Back. It must not navigate later without a new click.
-  let allowReply!: () => void, reportFetched!: (status: number) => void, reportDelivered!: () => void;
-  const hold = new Promise<void>(resolve => { allowReply = resolve; });
-  const fetched = new Promise<number>(resolve => { reportFetched = resolve; });
-  const delivered = new Promise<void>(resolve => { reportDelivered = resolve; });
-  await page.route(exactRead, async route => {
-    try {
-      const response = await route.fetch();
-      reportFetched(response.status());
-      await hold;
-      await route.fulfill({ response }).catch(() => { /* The client can cancel before delivery. */ });
-    } finally {
-      reportDelivered();
-    }
-  }, { times: 1 });
+  const exactReply = { path: '/api/v1/payroll/trials/' + saved!.id, method: 'GET' as const, query: { actions: null } };
+  const switched = await holdPayrollReply(page, exactReply);
   try {
     await exact.press('Enter');
-    expect(await fetched).toBe(200);
+    await switched.reachedGo();
     await returnDuringPayrollPeriodChange(page, later.id, () => choose(page, '工资期', '2027-05'));
     await search.focus();
     await expect(search).toBeFocused();
   } finally {
-    allowReply();
+    await switched.returnToPage();
   }
-  await delivered;
+  await switched.returned();
   await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await expect(page).toHaveURL(list);
   await expect(search).toBeFocused();
@@ -167,6 +156,39 @@ test('321 跨岗原号查回保留来路并重新读取精确试算', async ({ p
   await expect(page).toHaveURL(url => url.searchParams.get('assignment') === sample.side &&
     url.searchParams.get('period') === member.periodId && url.searchParams.get('trial') === saved!.id);
   await expect(page.getByText('800.00 元', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: '返回查回前页面' }).press('Enter');
+  await expect(page).toHaveURL(list);
+  await expect(page.locator('a[data-object-link]').first()).toBeVisible();
+  await expect(exact).toBeEnabled();
+  await exact.focus();
+  await expect(exact).toBeFocused();
+  const revoked = await holdPayrollReply(page, exactReply);
+  try {
+    await exact.press('Enter');
+    await revoked.reachedGo();
+    await withPolicy(page, async (where, mutate) => {
+      mutate('DELETE FROM access.subject_grant WHERE ' + where);
+      const [denied] = await Promise.all([
+        page.waitForResponse(reply => {
+          const url = new URL(reply.url());
+          return url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === member.periodId
+            && url.searchParams.get('ref') === new URL(list).searchParams.get('ref') && !url.searchParams.has('assignment');
+        }),
+        page.evaluate(() => window.dispatchEvent(new Event('focus'))),
+      ]);
+      expect(denied.status()).toBe(403);
+      await expect(page.getByRole('alert').filter({ hasText: (await denied.json()).message }).first()).toBeVisible();
+      await expect(page.locator('a[data-object-link]')).toHaveCount(0);
+      await revoked.returnToPage();
+      await revoked.returned();
+      await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await expect(page).toHaveURL(list);
+      await expect(exact).toHaveCount(0);
+    }, 'payroll.read');
+  } finally {
+    await revoked.returnToPage();
+  }
   expect(submissions).toBe(1);
 });
 

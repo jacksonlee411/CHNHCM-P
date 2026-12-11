@@ -125,7 +125,8 @@ export function Workbench({ session }: { session: Session }) {
   // original's authorization, and cannot make a partial bookmark exact.
   const isolatedOriginal = !ambiguousTrial && !person && !!term && !!query.period && !!trial;
   const originalOnly = isolatedOriginal && desk.status === 404;
-  const hideReceipts = ambiguousTrial || membershipOpen || isolatedOriginal;
+  const deskDenied = desk.status === 401 || desk.status === 403;
+  const hideReceipts = ambiguousTrial || membershipOpen || isolatedOriginal || deskDenied;
   const resultPeriod = originalOnly ? query.period : period;
   const passiveResult = useRef(false);
   const result = useRead(
@@ -163,6 +164,18 @@ export function Workbench({ session }: { session: Session }) {
   const [receiptLinks, setReceiptLinks] = useState(() => ({ key: receiptKey, links: readReceiptLinks(receiptKey) }));
   const [openingReceipt, setOpeningReceipt] = useState(false);
   const receiptRequest = useRef<AbortController>(undefined);
+  const cancelReceiptRead = useCallback(() => {
+    const previous = receiptRequest.current;
+    if (!previous) return;
+    receiptRequest.current = undefined;
+    previous.abort();
+    setOpeningReceipt(false);
+  }, []);
+  useLayoutEffect(() => {
+    // A whole-workbench denial supersedes an earlier successful read. A
+    // directed 404 is not a denial of an independently authorized old trial.
+    if (deskDenied) cancelReceiptRead();
+  }, [deskDenied, cancelReceiptRead]);
   if (receiptLinks.key !== receiptKey) setReceiptLinks({ key: receiptKey, links: readReceiptLinks(receiptKey) });
   useLayoutEffect(() => {
     if (receiptLinks.key !== receiptKey) return;
@@ -201,12 +214,7 @@ export function Workbench({ session }: { session: Session }) {
     if (next.toString() === appliedParams.current.toString()) return false;
     // A new selection supersedes an outstanding explicit receipt read,
     // even if a following Back restores the same URL before React commits.
-    const previousReceiptRead = receiptRequest.current;
-    if (previousReceiptRead) {
-      receiptRequest.current = undefined;
-      previousReceiptRead.abort();
-      setOpeningReceipt(false);
-    }
+    cancelReceiptRead();
     appliedParams.current = next;
     const keepAssignment = fromAssignment && next.get('assignment') === term;
     setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });
@@ -348,7 +356,7 @@ export function Workbench({ session }: { session: Session }) {
     setSelection(changes);
   };
   async function openDeferredReceipt(ref: ReceiptLink) {
-    if (receiptRequest.current) return;
+    if (deskDenied || receiptRequest.current) return;
     const request = new AbortController(), same = sessionGuard(), href = window.location.href;
     const current = () => receiptRequest.current === request && !request.signal.aborted && same() && window.location.href === href;
     receiptRequest.current = request;
@@ -395,7 +403,7 @@ export function Workbench({ session }: { session: Session }) {
     }, 10000);
     return () => clearTimeout(timer);
   }, [refresh, refreshResult, trial, access, availableResult]);
-  const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
+  const lostAccess = deskDenied || desk.status === 404;
   useEffect(() => {
     if ((access && !access.configure) || lostAccess) {
       setDraft(undefined);
@@ -571,7 +579,7 @@ export function Workbench({ session }: { session: Session }) {
         busy={blocked}
         messages={feedback}
         error={desk.error}
-        denied={desk.status === 403 || desk.status === 401}
+        denied={deskDenied}
         create={(el) => edit({ month: '' }, el)}
       />
     );

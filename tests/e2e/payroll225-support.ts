@@ -161,6 +161,63 @@ export async function payrollMenu(page: Page, label: string) {
   }
   await expect(page.getByRole('heading', { level: 1, name: label, exact: true })).toBeVisible();
 }
+type ReadGateMatch = { path: string; method: 'GET' | 'POST'; query?: Record<string, string | null>; keyword?: string };
+type ReadGate = {
+  match: ReadGateMatch;
+  wait: Promise<void>;
+  release: () => void;
+  taken?: boolean;
+  status?: number;
+  returned?: boolean;
+};
+type ReadGateWindow = Window & { payrollReadGates: Map<string, ReadGate> };
+export async function installPayrollReadGates(page: Page) {
+  // Let the browser's real authenticated fetch go all the way to Go. Hold
+  // only the delivery to the app, so several reads can be released in order.
+  await page.addInitScript(() => {
+    const gates = (window as ReadGateWindow).payrollReadGates = new Map<string, ReadGate>();
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      let selected: ReadGate | undefined;
+      for (const gate of gates.values()) {
+        const match = gate.match;
+        if (gate.taken || match.path !== url.pathname || match.method !== method ||
+          Object.entries(match.query ?? {}).some(([name, value]) => url.searchParams.get(name) !== value)) continue;
+        if (match.keyword !== undefined) {
+          const copy = new Request(input instanceof Request ? input.clone() : input, init);
+          if ((await copy.json()).keyword !== match.keyword) continue;
+        }
+        if (gate.taken) continue;
+        gate.taken = true;
+        selected = gate;
+        break;
+      }
+      const response = await fetch(input, init);
+      if (selected) {
+        selected.status = response.status;
+        await selected.wait;
+        selected.returned = true;
+      }
+      return response;
+    };
+  });
+}
+export async function holdPayrollReply(page: Page, match: ReadGateMatch) {
+  const id = randomUUID();
+  await page.evaluate(({ id, match }) => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    (window as ReadGateWindow).payrollReadGates.set(id, { match, wait, release });
+  }, { id, match });
+  return {
+    reachedGo: () => expect.poll(() => page.evaluate(id => (window as ReadGateWindow).payrollReadGates.get(id)?.status, id)).toBe(200),
+    returnToPage: () => page.evaluate(id => { (window as ReadGateWindow).payrollReadGates.get(id)?.release(); }, id),
+    returned: () => expect.poll(() => page.evaluate(id => (window as ReadGateWindow).payrollReadGates.get(id)?.returned, id)).toBe(true),
+  };
+}
+
 type PeriodWrite = Window & { payrollPeriodWrite?: { links: string[]; wentBack: boolean } };
 export async function watchPayrollPeriodWrite(page: Page, period: string, goBack = false) {
   // Observe the native URL write before any later React commit. For the

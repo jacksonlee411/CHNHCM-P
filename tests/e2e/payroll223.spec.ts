@@ -1,4 +1,4 @@
-import { addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange } from './payroll225-support';
+import { addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
@@ -854,6 +854,7 @@ for (const scale of [1, 2]) {
 
 test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', async ({ page, browser }) => {
   test.setTimeout(300000);
+  await installPayrollReadGates(page);
   await signIn(page);
   const sample = await fixture(page, false);
   const prefix = '核算分页' + randomUUID().slice(0, 5),
@@ -967,54 +968,52 @@ test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', asy
   await expect.poll(visibleIds).toEqual([...ids].reverse().slice(0, 20));
 
   const applied = new URL(page.url()).searchParams.get('ref');
-  const isLookup = (url: URL) => url.pathname === '/api/v1/persons/queries';
+  const narrowLookup = { path: '/api/v1/persons/queries', method: 'POST' as const, keyword: prefix + '01' };
   await page.getByRole('button', { name: '下一页' }).press('Enter');
   await expect(count).toHaveText('21–23 / 23');
   const priorPage = page.url();
-  const lateLookup = await delayRead(page, isLookup);
+  const lateLookup = await holdPayrollReply(page, narrowLookup);
   const newDraft = prefix + ' 未提交草稿';
   let visibleBeforeReply = false;
   try {
     await search.fill(prefix + '01');
     await search.press('Enter');
-    await lateLookup.started;
-    const originalRead = await delayRead(page, url =>
-      url.pathname === '/api/v1/payroll/workbench'
-        && url.searchParams.get('period') === cal.body.id && url.searchParams.get('ref') === applied
-        && url.searchParams.get('page') === '2' && url.searchParams.get('sort') === 'name',
-    );
+    await lateLookup.reachedGo();
+    const originalRead = await holdPayrollReply(page, {
+      path: '/api/v1/payroll/workbench',
+      method: 'GET',
+      query: { period: cal.body.id, ref: applied!, page: '2', sort: 'name' },
+    });
     try {
       await returnDuringPayrollPeriodChange(page, later.body.id, () => choose(page, '工资期', '2027-03'));
-      await originalRead.started;
+      await originalRead.reachedGo();
       await search.fill(newDraft);
       await expect(search).toBeFocused();
     } finally {
-      originalRead.release();
+      await originalRead.returnToPage();
     }
-    expect((await originalRead.response).status()).toBe(200);
+    await originalRead.returned();
     visibleBeforeReply = await expect.poll(visibleIds).toEqual([...ids].reverse().slice(20)).then(() => true, () => false);
   } finally {
-    lateLookup.release();
+    await lateLookup.returnToPage();
   }
-  const late = await lateLookup.response;
-  expect(late.status()).toBe(200);
-  await late.finished();
+  await lateLookup.returned();
   await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect({ visibleBeforeReply, url: page.url() }).toEqual({ visibleBeforeReply: true, url: priorPage });
   await expect(search).toHaveValue(newDraft);
   await expect(search).toBeFocused();
 
-  const lookup = await delayRead(page, isLookup);
+  const lookup = await holdPayrollReply(page, narrowLookup);
   try {
     await search.fill(prefix + '01');
     await search.press('Enter');
-    await lookup.started;
+    await lookup.reachedGo();
     await choose(page, '工资期', '2027-03');
     await expect(page).toHaveURL((url) => url.searchParams.get('period') === later.body.id);
   } finally {
-    lookup.release();
+    await lookup.returnToPage();
   }
-  expect((await lookup.response).status()).toBe(200);
+  await lookup.returned();
   await expect(page.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-03');
   await expect(page).toHaveURL((url) => url.searchParams.get('ref') === applied);
 
