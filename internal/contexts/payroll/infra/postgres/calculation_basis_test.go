@@ -211,12 +211,19 @@ func TestBasisRetainsConfirmedQuantityAndItsBusinessDate(t *testing.T) {
 	if _, err := work.coveredBasis(entry, last, false); err == nil {
 		t.Fatal("a portion alone cannot claim an unspecified positive quantity")
 	}
-	entry.amount, entry.line.Calculation.Quantity = new(big.Rat), "0"
+	attendance.Days, entry.line.Time.Days = 0, 0
+	entry.amount, entry.line.Calculation.Quantity, entry.line.Calculation.FullQuantity = new(big.Rat), "0", "0"
 	entry.coveredRounding = &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}
 	entry.line.Calculation.Unrounded = "0"
 	covered, err = work.coveredBasis(entry, last, false)
 	if err != nil || covered.amount.Sign() != 0 || covered.undatedQuantity {
 		t.Fatalf("a confirmed zero stays zero in every covered portion without daily detail, got %+v, %v", covered, err)
+	}
+	entry.line.Adoption, entry.line.Calculation.Quantity, entry.line.Calculation.FullQuantity = "daily-allowance", "", ""
+	entry.coveredRounding = nil
+	adopted, err := work.coveredBasis(entry, last, false)
+	if err != nil || adopted.amount.Sign() != 0 || adopted.undatedQuantity {
+		t.Fatalf("the adopted daily allowance also knows zero from its confirmed source, got %+v, %v", adopted, err)
 	}
 }
 

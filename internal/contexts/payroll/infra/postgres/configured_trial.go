@@ -838,7 +838,8 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 			record = &original
 		}
 		if record == nil || len(record.Dates) == 0 {
-			zero := entry.line.Calculation.Quantity == "0"
+			quantity := entry.line.Calculation.Quantity
+			zero := quantity == "0" || quantity == "" && entry.line.Time.Days == 0
 			if part == original || zero {
 				return coveredBasisAmount{amount: amount, undatedQuantity: !zero}, nil
 			}
