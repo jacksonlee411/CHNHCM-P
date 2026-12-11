@@ -73,8 +73,14 @@ type configuredEarning struct {
 	line       p.Line
 	amount     *big.Rat
 	fullAmount *big.Rat
+	assigned   *big.Rat
 	proration  string
 	position   int
+}
+
+type configuredBasis struct {
+	d.CalculationBasis
+	assigned *big.Rat
 }
 
 type configuredTrial struct {
@@ -395,28 +401,33 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			if base <= 0 || covered > base {
 				return nil, conflict("实际计薪日历覆盖无法确定")
 			}
-			basis := d.CalculationBasis{Coverage: big.NewRat(int64(covered), int64(base))}
+			basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(int64(covered), int64(base))}}
 			timeBasis, err := c.ruleBasis(item, span, earlier, &basis, periodShare, useUnrounded)
 			if err != nil {
 				return nil, err
 			}
-			val, err := rule.Evaluate(basis)
+			val, err := rule.Evaluate(basis.CalculationBasis)
 			if err != nil {
 				return nil, err
 			}
-			fullBasis := basis
+			fullBasis := basis.CalculationBasis
 			fullBasis.Coverage, fullBasis.PartAmount, fullBasis.Quantity = nil, nil, basis.FullQuantity
 			full, err := rule.Evaluate(fullBasis)
 			if err != nil {
 				full = nil
 			}
+			var assigned *big.Rat
+			if basis.assigned != nil {
+				assigned = new(big.Rat).Mul(basis.assigned, rule.Percent)
+				assigned.Quo(assigned, big.NewRat(100, 1))
+			}
 			exact = append(exact, val)
-			trace := calculationTrace(window.program, item, instance, basis, val)
+			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
 			trace.ProgramRevision = member.calculationRevision
 			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
 			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
-			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration})
+			out = append(out, configuredEarning{line: line, fullAmount: full, assigned: assigned, proration: item.Proration})
 		}
 	}
 	values, err := d.RoundCalculationSlices(rule.Rounding, exact)
@@ -486,7 +497,7 @@ func civilDays(period f.Period) int {
 	return int(last.Sub(first).Hours() / 24)
 }
 
-func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis, periodShare *big.Rat, useUnrounded bool) (*p.TimeBasis, error) {
+func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *configuredBasis, periodShare *big.Rat, useUnrounded bool) (*p.TimeBasis, error) {
 	if item.QuantityKind != "" {
 		record := c.absence.Publication
 		if item.QuantityKind == "attendance" {
@@ -533,22 +544,24 @@ func (c *configuredTrial) requireAttendance() (*w.Publication, error) {
 	return record, nil
 }
 
-func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *d.CalculationBasis, periodShare *big.Rat, useUnrounded bool) error {
+func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Period, earlier map[string][]configuredEarning, basis *configuredBasis, periodShare *big.Rat, useUnrounded bool) error {
 	if len(item.Bases) == 0 {
 		return nil
 	}
 	basis.FullAmount = new(big.Rat)
 	partAmount := new(big.Rat)
+	assignedAmount := new(big.Rat)
 	requiresPart := false
 	known := true
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
-		amount, err := fullPrecedingBasis(entries, span, basis.Coverage, periodShare)
+		amount, err := fullPrecedingBasis(entries, span, basis.Coverage, periodShare, useUnrounded)
 		if err != nil {
 			return err
 		}
-		known = known && amount.proven && amount.assigned.Sign() == 0
+		known = known && amount.proven
 		basis.FullAmount.Add(basis.FullAmount, amount.ordinary)
+		assignedAmount.Add(assignedAmount, amount.assigned)
 		var part big.Rat
 		if ref.Scope == string(d.CoveredBasis) {
 			requiresPart = true
@@ -571,8 +584,11 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	if requiresPart {
 		basis.PartAmount = partAmount
 	}
-	if !known {
+	if !known || useUnrounded && assignedAmount.Sign() != 0 {
 		basis.FullAmount = nil
+	}
+	if known && !useUnrounded && assignedAmount.Sign() != 0 {
+		basis.assigned = assignedAmount
 	}
 	return nil
 }
@@ -582,13 +598,24 @@ type precedingAmounts struct {
 	proven             bool
 }
 
-func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, periodShare *big.Rat) (precedingAmounts, error) {
+func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
 	out := precedingAmounts{ordinary: new(big.Rat), assigned: new(big.Rat), proven: true}
 	if periodShare != nil {
 		for _, entry := range entries {
 			amount, ok := new(big.Rat).SetString(entry.line.Exact)
 			if !ok {
 				return out, conflict("前序工资金额不可读")
+			}
+			if useUnrounded {
+				raw, err := unroundedBasisAmount(entry)
+				if err != nil {
+					return out, err
+				}
+				share, ok := new(big.Rat).SetString(entry.line.Member.Percent)
+				if !ok || share.Sign() <= 0 {
+					return out, conflict("实际计薪归组比例不可用")
+				}
+				amount.Mul(raw, share).Quo(amount, big.NewRat(100, 1))
 			}
 			out.ordinary.Add(out.ordinary, amount)
 		}
@@ -605,7 +632,12 @@ func fullPrecedingBasis(entries []configuredEarning, span f.Period, coverage, pe
 		trace := entry.line.Calculation
 		if trace.InputRevision != "" {
 			out.assigned.Add(out.assigned, entry.amount)
-		} else if entry.fullAmount == nil {
+			continue
+		}
+		if entry.assigned != nil {
+			out.assigned.Add(out.assigned, entry.assigned)
+		}
+		if entry.fullAmount == nil {
 			out.proven = false
 		} else if full := fullByInstance[trace.Instance]; full != nil && full.Cmp(entry.fullAmount) != 0 {
 			out.proven = false
@@ -630,12 +662,11 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 		return new(big.Rat), nil
 	}
 	amount := entry.amount
-	trace := entry.line.Calculation
-	if useUnrounded && entry.line.Adoption == "" && trace.InputRevision == "" {
-		var ok bool
-		amount, ok = new(big.Rat).SetString(trace.Unrounded)
-		if !ok {
-			return nil, conflict("前序工资原精度不可读")
+	if useUnrounded {
+		var err error
+		amount, err = unroundedBasisAmount(entry)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if part == original || amount.Sign() == 0 {
@@ -666,6 +697,18 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 		return nil, conflict("计薪依据待核")
 	}
 	return new(big.Rat).Mul(amount, big.NewRat(int64(numerator), int64(denominator))), nil
+}
+
+func unroundedBasisAmount(entry configuredEarning) (*big.Rat, error) {
+	trace := entry.line.Calculation
+	if entry.line.Adoption != "" || trace.InputRevision != "" {
+		return entry.amount, nil
+	}
+	amount, ok := new(big.Rat).SetString(trace.Unrounded)
+	if !ok {
+		return nil, conflict("前序工资原精度不可读")
+	}
+	return amount, nil
 }
 
 func recordEarning(window trialProgramWindow, item p.CalculationElement, input onceInputRecord) (configuredEarning, error) {

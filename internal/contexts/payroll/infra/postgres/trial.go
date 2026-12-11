@@ -207,12 +207,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		var adoptedRules map[adoptedSourceScope][]adoptedSourceRule
-		if len(streams) > 0 {
-			adoptedRules, e = s.adoptedSourceRules(ctx, u, id, p.PayPeriod{ID: periodID, Month: month}, members)
-			if e != nil {
-				return e
-			}
+		adoptedRules, e := s.adoptedSourceRules(ctx, u, id, p.PayPeriod{ID: periodID, Month: month}, members)
+		if e != nil {
+			return e
 		}
 		paidAllowanceWindows := func(event c.Delivery) []f.Period {
 			var paid []f.Period
@@ -333,7 +330,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency,
 						Amount: q.Amount, Applied: q.Applied}
 					mappingProblem := mappingIssue(q, m)
-					if benefit != nil && (sourceIssue != "" || mappingProblem != "") {
+					if len(adoptedRules) > 0 && (sourceIssue != "" || mappingProblem != "") {
 						delivery := v.event
 						delivery.Effective = q
 						selected := ordinarySourcePeriods(c.PeriodDelivery{Period: part, Delivery: delivery}, []memberWindow{member}, adoptedRules)
@@ -341,10 +338,10 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 							out.Lines = append(out.Lines, line)
 							continue
 						}
-						if sourceIssue != "" {
-							issue = conflict(sourceIssue)
-							return nil
-						}
+					}
+					if sourceIssue != "" {
+						issue = conflict(sourceIssue)
+						return nil
 					}
 					if mappingProblem != "" {
 						return invalid(part.From + " · " + mappingProblem)
@@ -640,9 +637,7 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 			if e != nil {
 				return e
 			}
-			if !slices.ContainsFunc(allowancePeriods(current, trial.Assignment, line.Period), func(part c.AllowancePart) bool {
-				return part.Quote.Revision == line.Revision && part.Quote.PlanRevision == line.Allowance.PlanRevision && part.Quote.Amount == line.Amount
-			}) {
+			if !matchesCurrentAllowance(line, allowancePeriods(current, trial.Assignment, line.Period)) {
 				return missing()
 			}
 			continue
@@ -652,6 +647,23 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 		}
 	}
 	return nil
+}
+
+func matchesCurrentAllowance(line p.Line, observed []c.AllowancePart) bool {
+	var matching []f.Period
+	var boundaries []string
+	for _, part := range observed {
+		if part.Quote.Revision == line.Revision && part.Quote.PlanRevision == line.Allowance.PlanRevision && part.Quote.Amount == line.Amount {
+			matching = append(matching, part.Period)
+			boundaries = append(boundaries, part.Period.From, part.Period.Until)
+		}
+	}
+	for _, span := range line.Period.Split(boundaries) {
+		if !slices.ContainsFunc(matching, func(part f.Period) bool { return part.Includes(span.From) }) {
+			return false
+		}
+	}
+	return true
 }
 func monthPeriod(month string) f.Period {
 	start, _ := time.Parse("2006-01", month)
