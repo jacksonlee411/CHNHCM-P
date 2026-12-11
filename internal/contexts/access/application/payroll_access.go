@@ -246,8 +246,9 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 	case "payroll-input-access", "payroll-input-candidate":
 		if f := in.PayrollInput; f != nil &&
 			(in.Kind == "payroll-input-access" && f.Valid(instance, enterprise, in.Action, in.Fields) ||
-				in.Kind == "payroll-input-candidate" && f.ValidCandidate(instance, enterprise) &&
-					(in.Action == access.PayrollInputRead || in.Action == access.PayrollInputSubmit && validInputCandidateSubmitFields(in.Fields))) {
+				in.Kind == "payroll-input-candidate" &&
+					(in.Action == access.PayrollInputRead && f.ValidCandidate(instance, enterprise) ||
+						in.Action == access.PayrollInputSubmit && f.ValidSubmitCandidate(instance, enterprise) && validInputCandidateSubmitFields(in.Fields))) {
 			groups := make([]access.PayrollAttribution, 0, len(f.Target.Spans))
 			for _, s := range f.Target.Spans {
 				groups = append(groups, s.Group)

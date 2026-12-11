@@ -165,6 +165,20 @@ func TestPayrollInputCandidateSubmitRequiresBothRightsInEachGroup(t *testing.T) 
 		})
 	}
 
+	for _, change := range []func(*a.PayrollInputSpan){
+		func(span *a.PayrollInputSpan) { span.PeriodID = f.NewID() },
+		func(span *a.PayrollInputSpan) { span.CalendarID = f.NewID() },
+		func(span *a.PayrollInputSpan) { span.CalendarRevision = f.NewID() },
+	} {
+		bad := fact
+		bad.Target.Spans = slices.Clone(target.Spans)
+		change(&bad.Target.Spans[1])
+		in.PayrollInput = &bad
+		if got := DecidePayrollAccess(all, instance, enterprise, in); got.Allowed || len(got.WriteFields) != 0 {
+			t.Fatalf("a conflicting span within the first submit candidate yielded %+v", got)
+		}
+	}
+	in.PayrollInput = &fact
 	in.Fields = amount
 	if got := DecidePayrollAccess(all, instance, enterprise, in); got.Allowed {
 		t.Fatalf("unit-rate grants also covered an amount shape: %+v", got)
@@ -239,6 +253,18 @@ func TestPayrollPayerEligibilityDefaultRequiresRuleReadForActualDay(t *testing.T
 	if got := DecidePayrollAccess(both, instance, enterprise, in); !got.Allowed || len(got.ReadFields)+len(got.WriteFields) != 0 {
 		t.Fatalf("the default read must yield just the allow decision: %+v", got)
 	}
+	duplicate := spans[0]
+	duplicate.Period.From = "2027-04-02"
+	target.Spans = []a.PayrollRuleSpan{spans[0], spans[1], duplicate}
+	if DecidePayrollAccess(both, instance, enterprise, in).Allowed {
+		t.Fatal("two covering periods were accepted for the same group on one day")
+	}
+	duplicate.Group.Definition = second.Definition
+	target.Spans[2] = duplicate
+	if DecidePayrollAccess(append(slices.Clone(both), read(duplicate.Group)), instance, enterprise, in).Allowed {
+		t.Fatal("the same group was accepted with two different definitions on one day")
+	}
+	target.Spans = spans
 	snapshot := a.SnapshotPayrollIntent(in)
 	target.Spans[1].Group.Payer = f.NewID()
 	if DecidePayrollAccess(both, instance, enterprise, in).Allowed || !DecidePayrollAccess(both, instance, enterprise, snapshot).Allowed {

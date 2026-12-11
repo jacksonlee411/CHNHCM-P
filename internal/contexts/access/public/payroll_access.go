@@ -212,13 +212,16 @@ func (f PayrollRuleFact) Valid(instance, enterprise, action string) bool {
 
 func (t PayrollPayerEligibilityDefaultTarget) Valid(instance, enterprise string) bool {
 	if t.InstanceID != instance || t.EnterpriseID != enterprise || !payrollIDs(instance, enterprise, t.PayerID) ||
-		!foundation.ValidDate(t.BusinessAt) || !ruleSpansValid(t.Spans) {
+		!foundation.ValidDate(t.BusinessAt) || len(t.Spans) == 0 {
 		return false
 	}
+	seen := make(map[string]bool, len(t.Spans))
 	for _, span := range t.Spans {
-		if span.Group.Payer != t.PayerID || !span.Period.Includes(t.BusinessAt) {
+		if seen[span.Group.Group] || span.Group.Payer != t.PayerID || !attributionValid(span.Group) ||
+			!span.Period.Valid() || !span.Period.Includes(t.BusinessAt) {
 			return false
 		}
+		seen[span.Group.Group] = true
 	}
 	return true
 }
@@ -277,6 +280,21 @@ func (f PayrollInputFact) Valid(instance, enterprise, action string, fields []st
 func (f PayrollInputFact) ValidCandidate(instance, enterprise string) bool {
 	return f.InstanceID == instance && f.EnterpriseID == enterprise && payrollIDs(instance, enterprise) &&
 		f.InputID == "" && f.Revision == "" && f.Original == nil && f.Target.valid()
+}
+
+// ValidSubmitCandidate requires all incoming spans to come from the one
+// published member calendar M10 resolved for this first submission.
+func (f PayrollInputFact) ValidSubmitCandidate(instance, enterprise string) bool {
+	if !f.ValidCandidate(instance, enterprise) {
+		return false
+	}
+	for _, span := range f.Target.Spans {
+		if span.PeriodID != f.Target.PeriodID || span.CalendarID != f.Target.CalendarID ||
+			span.CalendarRevision != f.Target.CalendarRevision {
+			return false
+		}
+	}
+	return true
 }
 
 func (t PayrollOriginTarget) Valid(instance, enterprise, action string) bool {
