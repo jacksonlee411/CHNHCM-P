@@ -20,7 +20,7 @@ import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
-import { DeskList } from './DeskList';
+import { DeskList, payrollListParams } from './DeskList';
 import { TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
@@ -31,6 +31,11 @@ type Session = Models['Principal'];
 type Source = Models['PayrollDelivery'];
 type Trial = Models['PayrollTrial'];
 type Draft = { month: string };
+const clearMembership = (params: URLSearchParams) => {
+  params.delete('membershipRevision');
+  params.delete('memberLine');
+  return params;
+};
 
 export function Workbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
@@ -46,7 +51,7 @@ export function Workbench({ session }: { session: Session }) {
   const term = params.get('assignment') || '',
     trial = params.get('trial') || '';
   const fromAssignment = !!term && route.state?.payrollAssignment === term;
-  const membershipOpen = params.has('membershipRevision');
+  const membershipOpen = !!term && params.has('membershipRevision');
   const size = Number(params.get('pageSize') || 20);
   const page = Number(params.get('page') || 1);
   const sort = params.get('sort') || 'number';
@@ -73,12 +78,14 @@ export function Workbench({ session }: { session: Session }) {
     person = term ? access?.terms.find(row => row.assignmentId === term) : undefined,
     period = access?.period || '';
   useLayoutEffect(() => {
-    if (!access || !period || (term ? !person || !!query.period : params.get('period') === period && query.page === access.page)) return;
     // A menu or filter can navigate before React commits the new location.
     if (window.location.pathname !== route.pathname || window.location.search !== route.search) return;
-    const next = new URLSearchParams(params);
-    next.set('period', period);
-    if (!term && query.page !== access.page) next.set('page', String(access.page));
+    const next = term ? new URLSearchParams(params) : payrollListParams(params);
+    if (access && period) {
+      if (!term || person && !query.period) next.set('period', period);
+      if (!term && query.page !== access.page) next.set('page', String(access.page));
+    }
+    if (next.toString() === params.toString()) return;
     appliedParams.current = next;
     setParams(next, { replace: true, state: route.state });
   }, [access, period, term, person, params, query.page, query.period, route.pathname, route.search, route.state, setParams]);
@@ -134,7 +141,8 @@ export function Workbench({ session }: { session: Session }) {
     if (error) errorBox.current?.focus();
   }, [error]);
   const setSelection = (changes: Record<string, string>) => {
-    const next = new URLSearchParams(appliedParams.current);
+    const next = term && changes.assignment !== '' ? new URLSearchParams(appliedParams.current) : payrollListParams(appliedParams.current);
+    if ('trial' in changes || 'assignment' in changes || 'period' in changes) clearMembership(next);
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -150,10 +158,7 @@ export function Workbench({ session }: { session: Session }) {
       navigate(-1);
       return;
     }
-    const next = new URLSearchParams(appliedParams.current);
-    next.delete('membershipRevision');
-    next.delete('memberLine');
-    setParams(next, { replace: true });
+    setParams(clearMembership(new URLSearchParams(appliedParams.current)), { replace: true, state: { payrollMembershipReturn: true } });
   };
   const close = () => {
     setDraft(undefined);
@@ -186,6 +191,7 @@ export function Workbench({ session }: { session: Session }) {
   };
   const header = { 'X-CSRF-Token': session.csrf };
   const showTrialReceipt = (v: Trial) => {
+    if (membershipOpen) return;
     if (fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
       setError('回执不属于当前任职和工资期，请从工资工作台按原号查看。');
       return;
@@ -314,8 +320,8 @@ export function Workbench({ session }: { session: Session }) {
     result.error ||
     (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
   useLayoutEffect(() => {
-    if (term && fetchError && document.activeElement === document.body) errorBox.current?.focus();
-  }, [term, fetchError, route.key]);
+    if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
+  }, [fetchError, route.key]);
   const blocked = busy || submission.busy || batch.busy;
   const run = (id: string) => {
     submission.start();
@@ -346,7 +352,7 @@ export function Workbench({ session }: { session: Session }) {
           {error || fetchError}
         </Alert>
       )}
-      {batch.pending.map((ref) => (
+      {!membershipOpen && batch.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -355,7 +361,7 @@ export function Workbench({ session }: { session: Session }) {
           多岗试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {submission.pending.map((ref) => (
+      {!membershipOpen && submission.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -424,6 +430,26 @@ export function Workbench({ session }: { session: Session }) {
       )}
     </Stack>
   );
+  const trialFacts = availableResult && person && (
+    <TrialFacts
+      value={availableResult}
+      history={person.history}
+      backFromMembership={backFromMembership}
+      canCancel={!!availableResult.canCancel && !blocked}
+      cancel={() =>
+        void execute(async () => {
+          unwrap(
+            await api.POST('/api/v1/payroll/trials/{id}/cancel', {
+              params: { path: { id: trial }, header },
+              body: {},
+            }),
+          );
+          desk.invalidate();
+          result.invalidate();
+        })
+      }
+    />
+  );
   if (!term && !draft)
     return (
       <DeskList
@@ -469,8 +495,6 @@ export function Workbench({ session }: { session: Session }) {
                 select({
                   assignment: '',
                   trial: '',
-                  membershipRevision: '',
-                  memberLine: '',
                   period: period || params.get('period') || '',
                   selected: term,
                 });
@@ -498,7 +522,7 @@ export function Workbench({ session }: { session: Session }) {
                   {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
                   {person.recordNumber} 号{person.primary ? '主岗' : '兼岗'}
                 </Typography>
-                {person.canAssign && (
+                {!membershipOpen && person.canAssign && (
                   <Button
                     component={Link}
                     onClick={rememberDetailOpener}
@@ -512,7 +536,7 @@ export function Workbench({ session }: { session: Session }) {
                     计薪归属
                   </Button>
                 )}
-                {person.runMembers && (
+                {!membershipOpen && person.runMembers && (
                   <Button
                     disabled={blocked || !person.canRun}
                     onClick={() => {
@@ -523,7 +547,7 @@ export function Workbench({ session }: { session: Session }) {
                     试算本期各岗
                   </Button>
                 )}
-                {person.runAllowed && (
+                {!membershipOpen && person.runAllowed && (
                   <Button variant="contained" disabled={!person.canRun || blocked} onClick={() => run(term)}>
                     执行试算
                   </Button>
@@ -558,6 +582,8 @@ export function Workbench({ session }: { session: Session }) {
                 </ObjectDetailSection>
               </form>
             </ObjectForm>
+          ) : membershipOpen ? (
+            trialFacts && <ObjectForm>{trialFacts}</ObjectForm>
           ) : (
             person &&
             access && (
@@ -602,7 +628,7 @@ export function Workbench({ session }: { session: Session }) {
                         </thead>
                         <tbody>
                           {person.trials.map((t) => {
-                            const next = new URLSearchParams(params);
+                            const next = clearMembership(new URLSearchParams(params));
                             next.set('trial', t.id);
                             return (
                               <tr key={t.id}>
@@ -623,26 +649,7 @@ export function Workbench({ session }: { session: Session }) {
                     )}
                   </ObjectDetailSection>
                 )}
-                {availableResult && person && (
-                  <TrialFacts
-                    value={availableResult}
-                    history={person.history}
-                    backFromMembership={backFromMembership}
-                    canCancel={!!availableResult.canCancel && !blocked}
-                    cancel={() =>
-                      void execute(async () => {
-                        unwrap(
-                          await api.POST('/api/v1/payroll/trials/{id}/cancel', {
-                            params: { path: { id: trial }, header },
-                            body: {},
-                          }),
-                        );
-                        desk.invalidate();
-                        result.invalidate();
-                      })
-                    }
-                  />
-                )}
+                {trialFacts}
                 {person.history && (
                   <details open={historyFor === term} onToggle={(e) => setHistoryFor(e.currentTarget.open ? term : '')}>
                     <summary>{person.periodOnly ? '本期工资来源' : '查看历次工资核定'}</summary>

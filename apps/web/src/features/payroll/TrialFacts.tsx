@@ -23,14 +23,14 @@ type DetailProps = {
   cancel: () => void;
 };
 export function TrialFacts({ value, history, backFromMembership, canCancel, cancel }: DetailProps) {
-  const { key: visit } = useLocation(),
+  const { key: visit, state } = useLocation(),
     navigation = useNavigationType(),
     [params] = useSearchParams();
   const membership = params.get('membershipRevision');
   const originalLine = params.get('memberLine');
-  const matches = value.lines.filter((line, index) =>
-    line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(index)),
-  );
+  const matches = membership && params.getAll('membershipRevision').length === 1 && params.getAll('memberLine').length <= 1
+    ? value.lines.filter((line, index) => line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(index)))
+    : [];
   const first = matches[0]?.member;
   const selected = matches.every(({ member }) =>
     member?.group.revision === first?.group.revision && member?.calendar.revision === first?.calendar.revision &&
@@ -43,12 +43,12 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     if (focused.current?.visit === visit && focused.current.trial === value.id) return;
     focused.current = { visit, trial: value.id };
     const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : undefined;
-    if (navigation === 'POP' && document.activeElement !== document.body) return;
+    if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     (link ?? heading.current)?.focus();
-  }, [visit, value.id, navigation, prefix]);
+  }, [visit, value.id, navigation, prefix, state]);
   const [replayed, setReplay] = useState<{ id: string; text: string }>();
-  if (membership)
+  if (membership !== null)
     return (
       <ObjectDetailSection>
         <HistoryNotice label="返回工资试算" onReturn={backFromMembership} />

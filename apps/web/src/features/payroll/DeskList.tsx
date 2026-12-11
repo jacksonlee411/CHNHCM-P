@@ -38,6 +38,9 @@ const primaryOptions = [
 const primaryColumn = [
   { field: 'primary', label: '主兼岗', operators: [{ value: 'is', label: '等于' }], values: primaryOptions },
 ];
+const payrollListKeys = new Set(['period', 'ref', 'primary', 'sort', 'page', 'pageSize', 'selected']);
+export const payrollListParams = (params: URLSearchParams) =>
+  new URLSearchParams([...params].filter(([key]) => payrollListKeys.has(key)));
 type Row = Models['PayrollTerm'] & { id: string };
 type Props = {
   session: Models['Principal'];
@@ -191,7 +194,7 @@ export function DeskList({
     }
   }
   const link = (row: Row) => {
-    const query = new URLSearchParams(params);
+    const query = payrollListParams(params);
     query.set('period', desk!.period);
     query.set('assignment', row.id);
     query.delete('selected');
