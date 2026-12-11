@@ -230,7 +230,8 @@ for (const zoomed of [false, true]) {
     grantPay(session.instanceId, session.subjectId, sample.side, ['adjust']);
     const db = database();
     db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
-      VALUES('${session.instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
+      VALUES('${session.instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']),
+            ('${session.instanceId}','${subject}','directory','${sample.id}',ARRAY['arrangement','basis']);
       INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
       VALUES('${session.instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
       INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
