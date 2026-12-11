@@ -66,6 +66,11 @@ function AssignmentDetail({
   const log = params.get('tab') === 'history' && !params.has('sourceVersion');
   const tab = log ? 'history' : pay ? 'pay' : 'job';
   usePageTitle(log ? '变更日志' : pay ? '薪酬' : '职务信息');
+  const payrollSourceBack = pay && route.state?.payrollSource === true && (
+    <Button onClick={() => navigate(-1)}>
+      {route.state.returnLabel === '返回工资工作台' ? '返回工资工作台' : '返回工资试算'}
+    </Button>
+  );
   const source = params.get('sourceVersion') || undefined;
   const view = person.useRead(JSON.stringify([assignment, day, source]), async () =>
     unwrap(
@@ -278,6 +283,7 @@ function AssignmentDetail({
         {view.error && !arrangement && (!checkArrangement || history.data || history.error) && (
           <Alert severity="error" action={<Stack direction="row" gap={1}>
             {returnFromHistory}
+            {payrollSourceBack}
             <Button onClick={history.error && checkArrangement ? history.refresh : view.refresh}>重试</Button>
           </Stack>}>
             {(checkArrangement && history.error) || view.error}
@@ -400,8 +406,10 @@ function AssignmentDetail({
               </ObjectForm>}
             </Box>
             {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}
-            {pay && payRight.error && <Alert severity="error" action={<Button onClick={payRight.refresh}>重试</Button>}>{payRight.error}</Alert>}
-            {pay && payRight.data && !hasPay && <Alert severity="info">所选任职的薪酬不可用</Alert>}
+            {pay && payRight.error && <Alert severity="error" action={<Stack direction="row" gap={1}>
+              {payrollSourceBack}<Button onClick={payRight.refresh}>重试</Button>
+            </Stack>}>{payRight.error}</Alert>}
+            {pay && payRight.data && !hasPay && <Alert severity="info" action={payrollSourceBack}>所选任职的薪酬不可用</Alert>}
             {tabs && (
               <ObjectTabPanel prefix="person" value="profile" selected={tab}>
                 {null}

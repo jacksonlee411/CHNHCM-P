@@ -67,7 +67,7 @@ export function Workbench({ session }: { session: Session }) {
   const passive = useRef(false);
   // POP reuses the browser history key. The visit counter also changes on a
   // quick return, before any request from the previous view can finish.
-  const desk = useRead(JSON.stringify([session.instanceId, session.subjectId, query, term ? visit : null]), () => {
+  const desk = useRead(JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
     const poll = passive.current;
     passive.current = false;
     return api
