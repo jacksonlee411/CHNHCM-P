@@ -92,15 +92,6 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 		if !app.ValidPublication(d, scope, fields) {
 			return "", invalidManagement("动作、目标和字段不适用于同一职责")
 		}
-		if scope.TargetKind == access.PayrollSourceScope {
-			ok, err := m.actualSourceAssignment(scope.TargetID)
-			if err != nil {
-				return "", err
-			}
-			if !ok {
-				return "", managementDenied()
-			}
-		}
 		v.Actions = d.Actions
 	}
 	m.published[key] = true
