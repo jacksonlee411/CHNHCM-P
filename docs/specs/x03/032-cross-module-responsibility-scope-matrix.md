@@ -132,7 +132,7 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 
 ### 7.1 实物、词形及取舍
 
-2026-12-12 复查 Oracle 官方当前目录为 HCM 9.2 Update Image 56。X1 的 HR91DMO 为 HRMS 9.1；从 CubeBox `2deaf927` 核 008／108 公开于项目的登记，摘要前缀 `9240ebba27bc`、`14064683fb11` 与 P 仓 320 的原件清单完全一致。本轮 F 复核的是已登记证据，不将搜索页写成已打开编辑页，也不将现行手册的英文字段写作已见的中文。项目上位词沿用「计薪输入」，稳定身份及旧词检索由 A 对照实际编辑页定稿。[Oracle 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [本机与 CubeBox 取证](../../verification/320-mainland-payroll-review.md#native) · [320 的原能力索引](../../reference/320-mainland-payroll-coverage.csv) · [321 词形安排](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#name-plan)
+2026-12-12 复查 Oracle 官方当前目录为 HCM 9.2 Update Image 56。X1 的 HR91DMO 为 HRMS 9.1；F 从 CubeBox `2deaf927` 核 008／108 的既有登记，摘要前缀 `9240ebba27bc`、`14064683fb11` 与 P 仓 320 一致。008 的个人输入证据只到搜索。A 在 X1 本次另从既有演示行打开个人及按日历两个编辑页，实见 N／Z／A／O 四种操作，按日历页还有独立数量口径及来源；未保存或计算。这是 A 的实机取证，不是 F 重跑或本批产品证据。产品词形按 A 的受评「一次计薪输入」「附加／覆盖／本实例按零计算／停止处理」，撤行仍是独立维护职责。[Oracle 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [本机与 CubeBox 取证](../../verification/320-mainland-payroll-review.md#native) · [A 本次编辑页取证](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7628167259) · [320 的原能力索引](../../reference/320-mainland-payroll-coverage.csv)
 
 | 来源 | 能证明的对象、字段或结果 | 本项目采用 |
 | --- | --- | --- |

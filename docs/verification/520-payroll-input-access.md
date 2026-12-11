@@ -4,7 +4,7 @@
 
 F 在 P53 固定 `wt-dev-f` 领取 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7627405363)，先原地快进至 `a710b2c6999e11007ba10933380047a5585b8075`。本批先验 [032 §7](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2) 与 [520 技术规格](../specs/x03/520-payroll-input-access-contract.md)。D 的联合 [322](../specs/m10/322-payroll-input-batch2-business-scenarios.md)／[323](../specs/m10/323-payroll-input-batch2-integration-contract.md) 在 00:59:28 随 [#163](https://github.com/jacksonlee411/CHNHCM-P/pull/163) 合入 `fdd472e39a4ab9b7887ed609ece2f9de345f0436`。F 在原分支合入该基线，目录冲突按合并后的登记重新生成。独立项目评审者 `review_f321` 未参与编写、实施、测试编写或整改。
 
-从本地固定树核已有 9.1 的登记、既有授权及源口。F 未重登 X1 PeopleSoft。Oracle 官方 2026-12-12 核为 Image 56。原候选的 `make docs`（236 项脚本测试）、仓库结构、`git diff --check`、X03 的公开及应用包单测已通过。不记成产品、实库或浏览器验证。
+从本地固定树核已有 9.1 的登记、既有授权及源口。F 未重登 X1 PeopleSoft，另外引用 A 本次在 HR91DMO 实际打开个人与日历编辑页的记录。Oracle 官方 2026-12-12 核为 Image 56。原候选的 `make docs`（236 项脚本测试）、仓库结构、`git diff --check`、X03 的公开及应用包单测已通过。不记成产品、实库或浏览器验证。[A 实机原件](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7628167259)
 
 ## 2 方案独立评审
 
@@ -36,6 +36,14 @@ F 在 P53 固定 `wt-dev-f` 领取 [#160](https://github.com/jacksonlee411/CHNHC
 | F160-P11 | 普通。仅日期可反推源量，旧确认人和同号写响应的可见字段不清。 | `workDates` 不能单独发放，正常同类办理的旧确认人保留必要的量、日期及预期修订，不把此权扩为异类引用或审计。成功与同号写响应同样裁剪。 |
 | F160-P12 | 普通。福利示例 120→100 与 322 的共同预期 120→140 混写。 | 联验统一 120→140，按实际给薪任职核两版和同人另一份等额费用，源确认不代替工资扣减。 |
 | F160-P13 | 普通。已知失败行可否单独补办没有沿用 323。 | 已知失败可独立补办、重判当前权；结果未知先按原号查，成功行保留且不重建。 |
+
+独立复核在 `15c523f410de3f2edf26eaafb5b9daa7b1e2688d` 逐项关闭以上六项，不另计轮。该候选 `make docs` 通过 236 项脚本测试，结构核查 749 份 Markdown、20,846 条本地链接，`git diff --check` 通过。
+
+### 2.3 第 3 轮首次发现
+
+受评 `15c523f410de3f2edf26eaafb5b9daa7b1e2688d`，树 `78b82b2b613bf0b2b06c7efe9865b8560ceac6e6`。独立评审者重新检查 032、520、联合 322／323、现行安全管理、Worktime 正常入口、工资响应与 519 旧页、两类书签及原行。首次重大 0、普通 1，连续无重大 1。519 相对发单基线不变。[原单实报](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7628589324)
+
+**F160-P14（普通）**。默认岗月无权时，原 Worktime 能力判断会连月份选择一起隐藏，无法转到获权月份。导航、当月查阅与实际办理应分开。当月合法目标有能力且读到确实无确认时允许显示「未确认」，不能以导航能力或假原号替代真实原件判定。整改把中性选月、同事务重判所选岗月、正当空态、确切旧版和异类引用分开。验默认七月无权、选六月可读、切回不残留及已获权的缺／零／撤回／旧版，另保持被裁来源的原工资项目名称。D 在第二轮后明确现有来源页与两 GET 均由 E 切换，A 保工资侧入口，生成物 E 先、C 后，已纳入交接。普通项待独立复核，随后完整第四轮。[D 实际文件分工](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7628237681)
 
 ## 3 实施及验收边界
 
