@@ -668,8 +668,9 @@ func TestPayrollPayerStoredRuleReadHidesUnauthorisedOriginal129(t *testing.T) {
 func TestPayrollPayerRestoredRuleUsesAllActiveGroups129(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	x.permitPayroll()
+	const initialDate, succeedingDate = "2026-11-01", "2026-11-16"
 	groupA := x.payGroup("129-RESTORED-A", "CALENDAR", 10)
-	groupB := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2027-04-16", "code": "129-RESTORED-B", "name": "后半月生效的实际组",
+	groupB := x.b.call("POST", payrollAPI+"/groups", planBody{"from": succeedingDate, "code": "129-RESTORED-B", "name": "后半月生效的实际组",
 		"employerId": x.sample.entity, "definitionId": groupA["definitionId"], "basis": "CALENDAR", "payDay": 15}, foundation.NewID(), 200)
 	m := newQueryManager(x.f, x.sample.bu)
 	for _, grant := range []struct {
@@ -680,23 +681,23 @@ func TestPayrollPayerRestoredRuleUsesAllActiveGroups129(t *testing.T) {
 		grantCalculationRole(m, grant.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, grant.groups...)
 	}
 	base := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
-	initial := x.b.call("POST", base, planBody{"from": "2027-04-01", "eligibilityOverride": true}, foundation.NewID(), 200)
-	succeeding := x.b.call("POST", base, planBody{"from": "2027-04-16", "expectedRevision": initial["revision"], "eligibilityOverride": false}, foundation.NewID(), 200)
+	initial := x.b.call("POST", base, planBody{"from": initialDate, "eligibilityOverride": true}, foundation.NewID(), 200)
+	succeeding := x.b.call("POST", base, planBody{"from": succeedingDate, "expectedRevision": initial["revision"], "eligibilityOverride": false}, foundation.NewID(), 200)
 	original := base + "/revisions/" + initial["revision"].(string)
-	for _, path := range []string{base + "?businessAt=2027-04-15", original} {
+	for _, path := range []string{base + "?businessAt=2026-11-15", original} {
 		if record := m.clerk.call("GET", path, nil, "", 200); record["revision"] != initial["revision"] {
 			t.Fatal("有效后继存在时，前版影响只获 A 授予的日期范围", record)
 		}
 	}
-	withdrawn := x.b.call("POST", base, planBody{"from": "2027-04-16", "expectedRevision": succeeding["revision"], "delete": true}, foundation.NewID(), 200)
-	current := base + "?businessAt=2027-04-20"
+	withdrawn := x.b.call("POST", base, planBody{"from": succeedingDate, "expectedRevision": succeeding["revision"], "delete": true}, foundation.NewID(), 200)
+	current := base + "?businessAt=2026-11-20"
 	for _, path := range []string{current, original} {
 		if record := x.b.call("GET", path, nil, "", 200); record["revision"] != initial["revision"] || record["eligibilityOverride"] != true {
 			t.Fatal("删除后继后，当期应恢复实际覆盖 A 和 B 的前版", record)
 		}
 		m.clerk.call("GET", path, nil, "", 404)
 	}
-	change := planBody{"from": "2027-04-01", "expectedRevision": withdrawn["revision"], "eligibilityOverride": false}
+	change := planBody{"from": initialDate, "expectedRevision": withdrawn["revision"], "eligibilityOverride": false}
 	m.clerk.call("POST", base, change, foundation.NewID(), 403)
 	if x.f.scalar("SELECT count(*) FROM payroll.calculation_payer_option WHERE instance_id=$1 AND payer_id=$2", x.f.instance, x.sample.entity) != 3 ||
 		x.f.scalar("SELECT count(*) FROM payroll.calculation_payer_receipt WHERE instance_id=$1 AND payer_id=$2", x.f.instance, x.sample.entity) != 3 {
