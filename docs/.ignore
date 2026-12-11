@@ -12,6 +12,7 @@
 !/specs/m04/
 !/specs/m09/
 !/specs/m10/
+!/specs/x03/
 !/specs/x06/
 !/adr/002-technology-stack.md
 !/adr/003-implementation-stages.md
@@ -82,4 +83,5 @@
 !/specs/m09/222-compensation-cycle-allocation.md
 !/specs/m10/221-award-delivery-adoption.md
 !/specs/m10/228-payroll-element-eligibility.md
+!/specs/x03/519-payroll-group-access-contract.md
 !/specs/x06/039-hr-service-attribution-report.md
