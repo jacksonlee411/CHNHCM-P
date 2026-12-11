@@ -567,7 +567,7 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	known := true
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
-		amount, err := fullPrecedingBasis(entries, span, periodShare, useUnrounded)
+		amount, err := c.fullPrecedingBasis(entries, span, periodShare, useUnrounded)
 		if err != nil {
 			return err
 		}
@@ -585,6 +585,13 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 				}
 				part.Add(&part, value.amount)
 				dates = append(dates, value.assigned...)
+			}
+			if periodShare != nil && !useUnrounded {
+				assigned, err := c.weightedPaidInputBasis(entries, periodShare)
+				if err != nil {
+					return err
+				}
+				basis.FullAmount.Sub(basis.FullAmount, assigned)
 			}
 		} else if !amount.proven {
 			return conflict("待核实际工资基准")
@@ -627,7 +634,7 @@ type precedingAmounts struct {
 	proven   bool
 }
 
-func fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
+func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
 	out := precedingAmounts{ordinary: new(big.Rat), proven: true}
 	if periodShare != nil {
 		for _, entry := range entries {
@@ -663,9 +670,17 @@ func fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare 
 			out.assigned = append(out.assigned, datedBasisAmount{businessAt: entry.line.From, amount: entry.amount})
 			continue
 		}
-		for _, value := range entry.assigned {
-			if span.Includes(value.businessAt) {
-				out.assigned = append(out.assigned, value)
+		if len(entry.assigned) > 0 && entry.coveredRounding != nil && !useUnrounded {
+			paid, err := c.coveredBasis(entry, span, false)
+			if err != nil {
+				return out, err
+			}
+			out.assigned = append(out.assigned, paid.assigned...)
+		} else {
+			for _, value := range entry.assigned {
+				if span.Includes(value.businessAt) {
+					out.assigned = append(out.assigned, value)
+				}
 			}
 		}
 		if entry.fullAmount == nil {
@@ -680,6 +695,28 @@ func fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare 
 		out.ordinary.Add(out.ordinary, full)
 	}
 	return out, nil
+}
+
+func (c *configuredTrial) weightedPaidInputBasis(entries []configuredEarning, periodShare *big.Rat) (*big.Rat, error) {
+	total := new(big.Rat)
+	for _, entry := range entries {
+		if entry.line.Calculation.InputRevision == "" && len(entry.assigned) == 0 {
+			continue
+		}
+		covered, err := c.coveredBasis(entry, entry.line.Period, false)
+		if err != nil {
+			return nil, err
+		}
+		share, ok := new(big.Rat).SetString(entry.line.Member.Percent)
+		if !ok || share.Sign() <= 0 {
+			return nil, conflict("实际计薪归组比例不可用")
+		}
+		share.Quo(share, big.NewRat(100, 1))
+		for _, assignment := range covered.assigned {
+			total.Add(total, new(big.Rat).Mul(assignment.amount, share))
+		}
+	}
+	return total.Quo(total, periodShare), nil
 }
 
 type coveredBasisAmount struct {
