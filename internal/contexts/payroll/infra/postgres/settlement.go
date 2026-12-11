@@ -61,7 +61,7 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person, month st
 			return nil, err
 		}
 		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(monthPeriod(month)) {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, byTerm[id])
+			excluded, err := s.onlyExcludedAllowances(ctx, u, id, period, byTerm[id])
 			if err != nil {
 				return nil, err
 			}

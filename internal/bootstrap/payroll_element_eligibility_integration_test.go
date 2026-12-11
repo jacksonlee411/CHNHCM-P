@@ -313,17 +313,20 @@ func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
 func TestOnlyExcludedPost228(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
 	const day = "2027-04-01"
-	paid, excluded := x.secondPost(day), x.secondPost(day)
+	const prior = "2027-03-01"
+	paid, excluded := x.secondPost(day), x.secondPost(prior)
 	x.award("FIRST", day, "8000", nil)
 	paid.award("FIRST", day, "2000", nil)
 	x.mapping(1, "")
 	period := x.period("2027-04", "CALENDAR")
 	paid.membership(x.group, day, "兼岗聘用", "")
-	_, assigned := newAllowance226(excluded, "SC-228", "当班补贴", "25", "DAY", "ASSIGNMENT", "MEAL", day)
+	previous := excluded.membership(x.group, prior, "兼岗聘用", "")
+	_, assigned := newAllowance226(excluded, "SC-228", "当班补贴", "25", "DAY", "ASSIGNMENT", "MEAL", prior)
 	duplicate := fixed210("T228", "当班补贴", "10", "MONTH")
 	x.b.call("POST", plans210, newPlan210("OTHER-228", planBody{"mode": "ENTERPRISE"}, duplicate), f.NewID(), 200)
+	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": duplicate["id"], "purpose": "RECURRING_ALLOWANCE", "item": "ALLOWANCE", "from": prior, "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, f.NewID(), 200)
 	choice := "EXCEPT:" + assigned["componentId"].(string)
-	excluded.b.call("POST", excluded.term+"/membership", planBody{"from": day, "basis": "兼岗聘用", "shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": choice}}}, f.NewID(), 200)
+	excluded.b.call("POST", excluded.term+"/membership", planBody{"from": day, "expectedVersion": previous["revision"], "shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": choice}}}, f.NewID(), 200)
 	setup := x.b.call("GET", payrollAPI+"/setup?assignmentId="+excluded.id, nil, "", 200)
 	var label string
 	for _, raw := range setup["eligibilityChoices"].([]any) {
@@ -338,7 +341,9 @@ func TestOnlyExcludedPost228(t *testing.T) {
 	detail := func(id string) planBody {
 		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+id, nil, "", 200)["terms"].([]any)[0].(planBody)
 	}
-	if v := detail(excluded.id); v["canRun"] != false || v["issue"] != "工资期内没有有效工资输入" || v["eligibility"].([]any)[0].(planBody)["outcome"] != "EXCLUDED" {
+	if v := detail(excluded.id); v["canRun"] != false || v["issue"] != "工资期内没有有效工资输入" || !slices.ContainsFunc(v["eligibility"].([]any), func(raw any) bool {
+		return raw.(planBody)["componentId"] == assigned["componentId"] && raw.(planBody)["outcome"] == "EXCLUDED"
+	}) {
 		t.Fatal("全排除的兼岗应显示资格依据且不催取出勤", v)
 	}
 	x.b.call("POST", excluded.term+"/trials", planBody{"periodId": period}, f.NewID(), 422)
