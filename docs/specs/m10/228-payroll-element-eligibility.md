@@ -4,7 +4,7 @@
 
 321 第 1 批由 C 维护本业务规格和 [221 第 9 节技术规格](221-award-delivery-adoption.md#batch1-eligibility)。HR 在具体任职上确认待遇，工资经办人选择其计薪归属、逐项核对本月资格并试算。M04 交任期，M09 交核定与个人待遇分配，M10 保存归组、日历、逐项判断和工资原行，X03 依当前身份授权。[批次派工](https://github.com/jacksonlee411/CHNHCM-P/issues/148)
 
-联验按 E 的 M04-BR-015（506 第 6 节、403 第 9 节）取“321 联验许澄”：主岗自 2027-04-01 起，兼岗自 04-21 至 05-01 前，地点由 04-22 更正为 04-23。两次地点分段均保留原任期，四月覆盖仍为八个工作日。F 提供 X03-BR-009/010/011，分别核工资办理、原金额和待遇来源所需权限。两树已给出规则与样本口径，同候选的实际原号随联验登记。[E 任期交件](https://github.com/jacksonlee411/CHNHCM-P/issues/146#issuecomment-7607883463) · [F 授权交件](https://github.com/jacksonlee411/CHNHCM-P/issues/148#issuecomment-7607905979)
+联验按 E 的 M04-BR-015（506 第 6 节、403 第 9 节）取“321 联验许澄”：主岗自 2027-04-01 起，兼岗自 04-21 至 05-01 前，地点由 04-22 更正为 04-23。两次地点分段均保留原任期，四月覆盖仍为八个工作日。F 的 X03-BR-009 核原组工资读权，010 核当期全部归属段的试算权，011 核按份撤权后旧页和原号的现权。M09 个人核定、待遇原件由 M09 读口判权。两树已给出规则与样本口径，同候选的实际原号随联验登记。[E 任期交件](https://github.com/jacksonlee411/CHNHCM-P/issues/146#issuecomment-7607883463) · [F 授权交件](https://github.com/jacksonlee411/CHNHCM-P/issues/148#issuecomment-7607905979)
 
 2026-12-11 核对 Oracle HCM 当前目录为 9.2 Update Image 56。本机 HR91DMO 9.1 沿用已保存的中文 PIA 原件。本次重读 X1 保管的页面提取，并将 P01–09、P12、P13、P15 对到 CubeBox 固定提交 `2deaf927` 的 108 清单。P03 提取摘要 `87ec3848408d`，P04 成员 `6d5647cdca90`，日历 `bf53cd8b8f75`。下表的历史金额与当期手册分别取证。[本机任职和工资原件](../../verification/320-mainland-payroll-review.md#native) · [CubeBox 108 取证清单](https://github.com/jacksonlee411/CubeBox/blob/2deaf9276086f68e07aaa0c2cf7f35025046a9ee/docs/reference/payroll-108-peoplesoft-evidence.json) · [Oracle HCM 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html)
 
