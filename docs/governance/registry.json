@@ -84,7 +84,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "modules": [
         "M04",
         "M09",
@@ -92,7 +92,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 a321_independent_review，未参与编写与整改",
+        "scope": "321 第一批 A 的同义目录、任职到本期及工资原行的现权返回，方案三轮独评。",
+        "result": "accepted",
+        "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -107,7 +113,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "modules": [
         "M04",
         "M09",
@@ -115,7 +121,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审代理 a321_independent_review，未参与编写与整改",
+        "scope": "321 第一批 A 的同义目录、任职到本期及工资原行的现权返回，方案三轮独评。",
+        "result": "accepted",
+        "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5777,7 +5789,7 @@
         "environment": "Vivobook 固定 A 树，PeopleSoft 9.1 演示 VM、Oracle HCM Image 56 公开资料、CubeBox 固定原件。",
         "scope": "321 第一批 A 的目录、任职、工资试算及原件返回。",
         "purpose": "review",
-        "conclusion": "两份规格及原型拟送方案第一轮，实施及 C 的联验尚未执行。",
+        "conclusion": "两份规格三轮方案评审通过，实施验证与 C 联验分别登记。",
         "evidence_access": "mixed",
         "results": [
           {

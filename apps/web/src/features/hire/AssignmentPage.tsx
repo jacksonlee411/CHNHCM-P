@@ -24,9 +24,12 @@ import { PersonChangeLog } from '../personnel/ChangeLog';
 import { PersonTabs } from '../personnel/PersonTabs';
 import { payAccess } from '../compensation/basePay';
 import { AssignmentSettlementTasks } from '../payroll/AssignmentSettlementTasks';
+import { payrollAccess, payrollPath } from '../payroll/Workbench';
 import { BasePayPanel } from '../compensation/BasePayPanel';
 import { JobInformation, type JobPageMode } from './JobInformation';
 import { currentJobReturn, employmentHistoryReturn, personnelReturn, profileReturn } from './jobLinks';
+
+const payrollOpener = 'assignment-payroll-trial';
 
 export function AssignmentPage({ session }: { session: Models['Principal'] }) {
   const { id = '', assignment = '' } = useParams(),
@@ -113,8 +116,16 @@ function AssignmentDetail({
   const payRight = person.useRead(visible && !source ? JSON.stringify([assignment, payAccessDay, session.subjectId]) : undefined, () => payAccess(assignment, payAccessDay));
   const profile = person.useRead(data?.primaryJob ? id : undefined, () => person.profile(id));
   const access = person.useRead(data && !source ? JSON.stringify([id, assignment]) : undefined, () => person.changeAccess(session, id, assignment));
+  const showPayrollShortcut = !!data && tab === 'job' && pageMode === 'browse' && !historyRequested &&
+    (!day || data.effectiveDates?.includes(day));
+  // The menu grant is not a grant for this term or period. The workbench checks
+  // the actual payroll attribution, including for group-scoped readers.
+  const payrollEntry = person.useRead(showPayrollShortcut ? route.key : undefined, payrollAccess, 'fresh');
+  const returningFromPayroll = window.history.state?.detailOpener === payrollOpener;
   const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
-  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse');
+  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse' &&
+    (!returningFromPayroll || !showPayrollShortcut || !!payrollEntry.data || !!payrollEntry.error),
+    returningFromPayroll ? 'assignment-record-identity' : undefined);
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',
     query = person.parse(params);
@@ -230,7 +241,9 @@ function AssignmentDetail({
                       : '返回本人'
               }
             />
-            {data?.name ?? arrangement?.name} {data?.number ?? arrangement?.number}
+            <span id="assignment-record-identity" tabIndex={-1}>
+              {data?.name ?? arrangement?.name} {data?.number ?? arrangement?.number}
+            </span>
           </>
         }
         navigation={
@@ -374,6 +387,15 @@ function AssignmentDetail({
                   onModeChange={setPageMode}
                   onSave={view.refresh}
                 />}
+                {showPayrollShortcut && payrollEntry.data?.read && (
+                  <ObjectDetailSection title="工资试算">
+                    <Link id={payrollOpener} onClick={rememberDetailOpener}
+                      to={payrollPath + '?' + new URLSearchParams({ assignment })}
+                      state={{ payrollAssignment: assignment }}>
+                      查看本期工资试算
+                    </Link>
+                  </ObjectDetailSection>
+                )}
                 {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} />}
               </ObjectForm>}
             </Box>

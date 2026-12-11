@@ -5,8 +5,9 @@ import { Button, Stack, Typography } from '@mui/material';
 import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { message } from '../../shared/useRead';
+import { rememberDetailOpener } from '../../shared/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { money } from '../compensation/rates';
 
 export const trialStatus: Record<string, string> = {
@@ -14,18 +15,16 @@ export const trialStatus: Record<string, string> = {
   STALE: '需重新计算',
   CANCELLED: '已取消',
 };
-let originalLink: { visit: string; id: string } | undefined;
-
 type DetailProps = {
   value: Models['PayrollTrial'];
   history: boolean;
+  backFromMembership: () => void;
   canCancel: boolean;
   cancel: () => void;
 };
-export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
-  const location = useLocation(),
-    visit = location.key,
-    navigate = useNavigate(),
+export function TrialFacts({ value, history, backFromMembership, canCancel, cancel }: DetailProps) {
+  const { key: visit } = useLocation(),
+    navigation = useNavigationType(),
     [params] = useSearchParams();
   const membership = params.get('membershipRevision');
   const originalLine = params.get('memberLine');
@@ -39,35 +38,26 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
   ) ? first : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef<{ visit: string; trial: string } | null>(null);
+  const prefix = 'payroll-line-' + value.id + '-';
   useLayoutEffect(() => {
     if (focused.current?.visit === visit && focused.current.trial === value.id) return;
-    const link = originalLink?.visit === visit ? document.getElementById(originalLink.id) : null;
-    (link ?? heading.current)?.focus();
     focused.current = { visit, trial: value.id };
-    if (!membership) originalLink = undefined;
-  }, [visit, value.id, membership]);
+    const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : undefined;
+    if (navigation === 'POP' && document.activeElement !== document.body) return;
+    const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
+    (link ?? heading.current)?.focus();
+  }, [visit, value.id, navigation, prefix]);
   const [replayed, setReplay] = useState<{ id: string; text: string }>();
   if (membership)
     return (
       <ObjectDetailSection>
-        <HistoryNotice
-          label="返回工资试算"
-          onReturn={() => {
-            if (location.state?.payrollMembership) navigate(-1);
-            else {
-              const next = new URLSearchParams(params);
-              next.delete('membershipRevision');
-              next.delete('memberLine');
-              navigate('?' + next, { replace: true });
-            }
-          }}
-        />
+        <HistoryNotice label="返回工资试算" onReturn={backFromMembership} />
         {selected && history ? (
           <>
             <Typography component="h2" ref={heading} tabIndex={-1}>
               计薪归属原件
             </Typography>
-            <ObjectDetailField label="工资组">{selected.group.name}</ObjectDetailField>
+            <ObjectDetailField label="薪资组">{selected.group.name}</ObjectDetailField>
             <ObjectDetailField label="本任职分配">{selected.percent}%</ObjectDetailField>
             <ObjectDetailField label="归组依据">{selected.selectionBasis}</ObjectDetailField>
             <ObjectDetailField label="计划支付日">{selected.calendar.payDate}</ObjectDetailField>
@@ -80,7 +70,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
             <ObjectDetailField label="任职来源">{selected.assignmentSource}</ObjectDetailField>
           </>
         ) : (
-          <Typography>所选归属原件不可用</Typography>
+          <Typography component="h2" ref={heading} tabIndex={-1}>所选归属原件不可用</Typography>
         )}
       </ObjectDetailSection>
     );
@@ -121,25 +111,20 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
         </>
       )}
       {value.lines.map((line, index) => (
-        <Stack
-          key={(line.time?.kind || '') + line.from + line.adoptionId + (line.member?.group.id || '')}
-          spacing={0.5}
-        >
+        <Stack key={prefix + (index + 1)} spacing={0.5}>
           <Typography component="h3" variant="subtitle2">
             {line.time?.kind === 'absence' ? '无薪缺勤' : line.bonus?.name || line.allowance?.name || '基本工资'} · {line.from}{' '}
             起，至 {line.until} 前
           </Typography>
           {line.member && (
             <>
-              <ObjectDetailField label="工资组">{line.member.group.name}</ObjectDetailField>
+              <ObjectDetailField label="薪资组">{line.member.group.name}</ObjectDetailField>
               <ObjectDetailField label="计划支付日">{line.member.calendar.payDate}</ObjectDetailField>
               {history && (
                 <Link
-                  id={'member-' + line.adoptionId + '-' + line.from + '-' + line.member.group.id}
+                  id={prefix + (index + 1) + '-membership'}
                   state={{ payrollMembership: true }}
-                  onClick={(e) => {
-                    originalLink = { visit, id: e.currentTarget.id };
-                  }}
+                  onClick={rememberDetailOpener}
                   to={
                     '?' +
                     new URLSearchParams({
@@ -167,7 +152,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
               </ObjectDetailField>
               {history && (
                 <Link
-                  id={'quantity-' + line.adoptionId + '-' + line.from + '-' + line.member?.group.id}
+                  id={prefix + (index + 1) + '-quantity'}
                   to={settlementLink(
                     {
                       assignment: value.assignmentId,
@@ -177,9 +162,7 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
                     },
                     line.time.kind,
                   )}
-                  onClick={(e) => {
-                    originalLink = { visit, id: e.currentTarget.id };
-                  }}
+                  onClick={rememberDetailOpener}
                   state={{ fromPayroll: true, returnLabel: '返回工资试算' }}
                 >
                   查看数量原件
@@ -249,10 +232,8 @@ export function TrialFacts({ value, history, canCancel, cancel }: DetailProps) {
           )}
           {history && (
             <Link
-              id={'trial-original-' + line.adoptionId + '-' + line.from + '-' + (line.member?.group.id || '')}
-              onClick={(e) => {
-                originalLink = { visit, id: e.currentTarget.id };
-              }}
+              id={prefix + (index + 1) + '-source'}
+              onClick={rememberDetailOpener}
               state={{ payrollSource: true }}
               to={line.bonus ? bonusRosterPath(line.bonus) : line.allowance ?
                 '/personnel/employees/' + value.personId + '/assignments/' + value.assignmentId + '?' +

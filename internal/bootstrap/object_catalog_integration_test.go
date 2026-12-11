@@ -68,6 +68,9 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 			!strings.Contains(row["roles"].(string), "核算员")) {
 			t.Fatal("工资试算未带实际办理角色及结果实现")
 		}
+		if key == "payGroup" && (name != "薪资组" || !reflect.DeepEqual(row["aliases"], []any{"工资组", "Pay Group", "PayrollGroup"})) {
+			t.Fatal("薪资组未沿用同一目录项及其可检索别名")
+		}
 		menu := row["menu"].(string)
 		if strings.Contains(menu, "人员名录") || strings.Contains(row["entrySummary"].(string), "人员名录") {
 			t.Fatalf("%s 的现行入口仍指向人员名录", key)
@@ -93,7 +96,7 @@ func TestAccessManagementBusinessObjectCatalog(t *testing.T) {
 	governor := f.login(appointed.Login, appointed.Password)
 	for _, pair := range []struct{ key, parent, entry string }{
 		{"component", "薪酬计划", "/settings/compensation/plans"},
-		{"payCalendar", "工资组", "/payroll/config/calendars"},
+		{"payCalendar", "薪资组", "/payroll/config/calendars"},
 		{"paymentLine", "工资付款请求", "/payroll/workbench"},
 		{"payrollJournalLine", "工资成本凭证", "/payroll/workbench"},
 		{"bonusFunding", "年度奖金周期", "/compensation/bonus-cycles"},

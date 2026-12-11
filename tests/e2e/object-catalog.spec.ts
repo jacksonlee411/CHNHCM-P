@@ -15,6 +15,49 @@ async function apply(page: Page, field: string, value: string) {
   await page.getByRole('option', { name: value, exact: true }).click();
   await dialog.getByRole('button', { name: '应用', exact: true }).click();
 }
+
+async function payGroupAliases(page: Page) {
+  await openCatalog(page);
+  const query = page.getByRole('textbox', { name: '查询对象名称' });
+  const links = page.locator('a[data-object-link]');
+  for (const word of ['薪资组', '工资组', 'Pay Group', 'PayrollGroup']) {
+    await query.fill(word);
+    await query.press('Enter');
+    await expect(links).toHaveText(['薪资组']);
+    await expect(links.first()).toHaveAttribute('href', /\/payGroup\?/);
+  }
+  await apply(page, '所属模块', 'M09');
+  await expect(links).toHaveCount(0);
+  await expect(page.getByText('没有匹配的业务对象')).toBeVisible();
+  await apply(page, '所属模块', 'M10');
+  const group = links.first();
+  await expect(group).toHaveText('薪资组');
+  await group.press('Enter');
+  const entry = page.getByRole('link', { name: '前往办理入口' });
+  await entry.press('Enter');
+  await expect(page.getByRole('button', { name: '新建薪资组', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(entry).toBeFocused();
+  await page.getByRole('link', { name: '返回目录' }).press('Enter');
+  await expect(group).toBeFocused();
+  await expect(query).toHaveValue('PayrollGroup');
+  await expect(page.getByRole('button', { name: '所属模块：M10' })).toBeVisible();
+  await query.fill('工资组成员日历');
+  await query.press('Enter');
+  await expect(links).toHaveText(['薪资组成员日历']);
+  await expect(links.first()).toHaveAttribute('href', /\/payCalendar\?/);
+}
+
+test('321 薪资组四词同项、列筛选与办理返回 1440×900', async ({ page }) => {
+  await login(page, 'admin');
+  expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual([1440, 900, 1]);
+  await payGroupAliases(page);
+});
+
+native200Test('321 薪资组四词同项、列筛选与办理返回 原生 200%', async ({ page }) => {
+  await login(page, 'admin');
+  await payGroupAliases(page);
+});
 test('管理员从设置查询类型、筛选及键盘返回；新增工资对象随本版交付', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page, 'admin');
@@ -465,7 +508,7 @@ test('原生 200% 通过设置查找对象并返回原行', async () => {
     await expect(p.getByRole('button', { name: '验证与复核', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await query.fill('工资日历');
     await apply(p, '所属模块', 'M10');
-    const calendar = p.getByRole('link', { name: '工资组成员日历', exact: true });
+    const calendar = p.getByRole('link', { name: '薪资组成员日历', exact: true });
     await calendar.press('Enter');
     const entry = p.getByRole('link', { name: '前往办理入口' });
     await entry.press('Enter');

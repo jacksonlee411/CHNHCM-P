@@ -48,11 +48,11 @@ export async function grantPayrollGroup(page: Page, login: string, role: string,
   await page.getByRole('link', { name: login, exact: true }).click();
   await button('授予权限').click();
   await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
-  for (const [label, value] of [['薪资责任主体', group.employerName], ['工资定义', group.definitionName], ['工资组', group.code]]) {
+  for (const [label, value] of [['薪资责任主体', group.employerName], ['工资定义', group.definitionName], ['薪资组', group.code]]) {
     await button('选择' + label).click();
     const dialog = page.getByRole('dialog', { name: '选择' + label, exact: true });
     await dialog.getByLabel('名称或编码').fill(value);
-    await dialog.getByRole(label === '工资组' ? 'checkbox' : 'radio', { name: new RegExp(value) }).check();
+    await dialog.getByRole(label === '薪资组' ? 'checkbox' : 'radio', { name: new RegExp(value) }).check();
     await dialog.getByRole('button', { name: '应用选择' }).click();
   }
   const saved = page.waitForResponse(r => r.url().endsWith('/access/commands') && r.request().method() === 'POST');
@@ -159,7 +159,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       await dlg.getByRole('button', { name: '应用选择' }).click();
     }
     const selectGroups = async (cancel: boolean) => {
-      const dlg = await open('工资组');
+      const dlg = await open('薪资组');
       await dlg.getByLabel('名称或编码').fill('PG' + tag);
       await expect(dlg.getByText(/21 项$/)).toBeVisible();
       await dlg.getByRole('checkbox', { name: new RegExp(groups[0].code) }).check();
@@ -168,7 +168,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       await expect(dlg.getByText('已选 2 项')).toBeVisible();
       if (cancel) {
         await page.keyboard.press('Escape');
-        await expect(btn('选择工资组')).toBeFocused();
+        await expect(btn('选择薪资组')).toBeFocused();
         return;
       }
       // Retain only the primary group for the limited payroll session.
@@ -224,7 +224,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
         await dlg.getByRole('radio', { name: new RegExp(text) }).check();
         await dlg.getByRole('button', { name: '应用选择' }).click();
       }
-      const dlg = await open('工资组');
+      const dlg = await open('薪资组');
       for (const code of codes) {
         await dlg.getByLabel('名称或编码').fill(code);
         await dlg.getByRole('checkbox', { name: new RegExp(code) }).check();
@@ -259,7 +259,7 @@ export async function payrollAttributionWorkflow(initial: Page, zoomed: boolean)
       await expect(row).toContainText('生效中');
       await row.getByRole('link').first().press('Enter');
       const groupField = page.locator('.object-detail-field')
-        .filter({ has: page.getByText('工资组', { exact: true }) }).locator('.object-field-value');
+        .filter({ has: page.getByText('薪资组', { exact: true }) }).locator('.object-field-value');
       const expectedGroups = duty.groups.map(g => g.code + ' · ' + g.name).sort();
       await expect.poll(async () => (await groupField.innerText()).split('、').sort()).toEqual(expectedGroups);
       const issued = JSON.parse(db(`select json_build_object('action',action,'kind',scope_kind,'read',read_fields,'write',write_fields,'binding',attribution)
