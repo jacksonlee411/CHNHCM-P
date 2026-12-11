@@ -10,7 +10,7 @@ import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from 
 import { apiBU, apiDepartment, request } from './dated-object-support';
 import { postAwardFixture } from './compensation214-support';
 import { twoPosts } from './payroll225-support';
-import { seed as hireSeed } from './hire-fixture';
+import { ensureEmployeePolicy, seed as hireSeed } from './hire-fixture';
 import { open as openBU } from './bu-support';
 import { database } from './community-list-support.mjs';
 
@@ -972,22 +972,7 @@ for (const zoom of [1, 2])
         minimum: '7000',
       });
       const who = (await request(page, 'GET', '/api/v1/session')).body;
-      const rules = (await request(page, 'GET', '/api/v1/assignment-policies'))
-        .body;
-      if (
-        !rules.rows?.some((r: { purpose: string }) => r.purpose === 'secondary')
-      ) {
-        await postAwardFixture(page, 'assignment-policies', {
-          expectedVersion: rules.version,
-          row: {
-            id: randomUUID(),
-            category: 'Employee',
-            purpose: 'secondary',
-            mode: 'JobOnly',
-            from: entry,
-          },
-        });
-      }
+      await ensureEmployeePolicy(page, 'secondary', first);
       const detail = async (id: string) =>
         (
           await request(
