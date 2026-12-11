@@ -5901,7 +5901,7 @@
       "review": {
         "date": "2026-12-12",
         "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
-        "scope": "工资规则、一次输入采用与 M10 原件，两份规格第 1 至第 5 轮。",
+        "scope": "工资规则、一次输入采用与 M10 原件，两份规格第 1 至第 6 轮。",
         "result": "changes_requested",
         "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
       },
@@ -5925,7 +5925,7 @@
       "review": {
         "date": "2026-12-12",
         "reviewer": "独立项目评审代理 review_321，未参与编写或整改",
-        "scope": "工资规则、一次输入采用与 M10 原件，两份规格第 1 至第 5 轮。",
+        "scope": "工资规则、一次输入采用与 M10 原件，两份规格第 1 至第 6 轮。",
         "result": "changes_requested",
         "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
       },
@@ -5959,7 +5959,7 @@
         "environment": "X1 Carbon，固定 wt-dev-c，文档和源码只读评审。",
         "scope": "321 第 2 批 C 的两份规格及 E/F/A/B 交接。",
         "purpose": "review",
-        "conclusion": "前四轮 17 项重大、11 项普通已独立关闭。第五轮重大 0 项、普通 2 项待独立复核，连续无重大 1 轮。",
+        "conclusion": "前五轮 17 项重大、13 项普通已独立关闭。第六轮重大 0 项、普通 2 项待独立复核，连续无重大 2 轮。",
         "evidence_access": "repository",
         "results": [
           {
