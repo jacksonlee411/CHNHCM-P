@@ -322,7 +322,7 @@ func TestPayrollAttribution036(t *testing.T) {
 	xu.clerk.call("GET", absencePath, nil, "", 403)
 	xuSourceGrant := grantSourceRead(xu.account)
 	checkSourceRead(xu.clerk)
-	m.revoke(xuSourceGrant)
+	xu.revoke(xuSourceGrant)
 	xu.clerk.call("GET", original+"/replay", nil, "", 200)
 	xu.clerk.call("GET", absenceOriginal, nil, "", 403)
 	xu.clerk.call("GET", absencePath, nil, "", 403)

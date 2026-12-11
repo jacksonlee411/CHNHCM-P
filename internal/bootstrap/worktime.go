@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	benefit "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	cost "chnhcm.local/chnhcm/internal/contexts/cost/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -19,15 +20,16 @@ import (
 )
 
 type settlementServices struct {
-	payments     payment.Service
-	costs        cost.Service
-	tax          tax.Service
-	contribution contrib.Service
-	guard        func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	enterprise   org.EnterpriseFloor
-	payAccess    a.BasePayAuthorizer
-	posts        st.PayAssignments
-	times        interface {
+	payments      payment.Service
+	costs         cost.Service
+	tax           tax.Service
+	contribution  contrib.Service
+	personalCosts benefit.PersonalCosts
+	guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	enterprise    org.EnterpriseFloor
+	payAccess     a.BasePayAuthorizer
+	posts         st.PayAssignments
+	times         interface {
 		work.Publications
 		work.SourceRevisions
 	}
@@ -156,7 +158,7 @@ func endOfWorkMonth(month string) string {
 	return start.AddDate(0, 1, -1).Format(time.DateOnly)
 }
 
-func (api *API) withWorktimeSource(r *http.Request, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+func (api *API) withAssignmentSource(r *http.Request, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	s := api.Runtime.settlement
 	return api.withAssignmentRequest(r, func(ctx context.Context, u assignmentSession) (any, error) {
 		post, err := s.assignmentAt(ctx, u, u.month+"-01", false)
@@ -175,7 +177,7 @@ type worktimeRecordView struct {
 
 func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/worktime/assignments/{assignmentId}/access", func(w http.ResponseWriter, r *http.Request) {
-		v, e := api.withWorktimeSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+		v, e := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
 			available := map[string]bool{}
 			active, e := api.Runtime.settlement.activeAssignmentMonth(ctx, u)
 			if e != nil {
@@ -203,7 +205,7 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	for _, kind := range []string{"attendance", "absence"} {
 		path := "/api/v1/worktime/assignments/{assignmentId}/" + kind
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			v, e := api.withWorktimeSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+			v, e := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
 				return api.readWorktime(ctx, u, kind, r.URL.Query().Get("revision"))
 			})
 			respond(w, 200, v, e)

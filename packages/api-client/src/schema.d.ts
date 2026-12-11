@@ -7401,6 +7401,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/benefits/assignments/{assignmentId}/personal-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBenefitPersonalCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/personal-costs/{costId}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBenefitPersonalCostOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tax/assignments/{assignmentId}/assessment": {
         parameters: {
             query?: never;
@@ -8635,6 +8667,27 @@ export interface components {
             absence: boolean;
             tax: boolean;
             contribution: boolean;
+        };
+        BenefitPersonalCostSource: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** Format: uuid */
+            assignmentId: string;
+            month: string;
+            /** Format: date */
+            businessAt: string;
+            /** @enum {string} */
+            status: "confirmed" | "withdrawn";
+            /** @enum {string} */
+            currency?: "CNY";
+            /** @description 获权确认费用的个人份额以分计 */
+            personalCents?: number;
+            /** Format: date-time */
+            recordedAt?: string;
         };
         PayrollTimeBasis: {
             /** Format: uuid */
@@ -35793,6 +35846,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBenefitPersonalCosts: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选任职和月份的获权个人费用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        records: components["schemas"]["BenefitPersonalCostSource"][];
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBenefitPersonalCostOriginal: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+                costId: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限读取的个人费用原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitPersonalCostSource"];
                 };
             };
             /** @description Unavailable */
