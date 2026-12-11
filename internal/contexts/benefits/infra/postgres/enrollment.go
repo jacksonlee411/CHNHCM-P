@@ -14,6 +14,27 @@ import (
 
 var _ public.Enrollments = (*Store)(nil)
 
+func (s *Store) EnrollmentOptions(ctx context.Context, person, startOn string) ([]public.EnrollmentOption, error) {
+	if !foundation.ValidID(person) || !foundation.ValidDate(startOn) {
+		return nil, foundation.Fail(422, "BENEFIT_ENROLLMENT_INPUT", "请选择人员和有效的参与起日")
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := generated.New(tx).EnrollmentOptionsAt(ctx, generated.EnrollmentOptionsAtParams{
+		InstanceID: s.Instance, PersonID: person, StartOn: dbBusinessDate(startOn),
+	})
+	if err != nil {
+		return nil, err
+	}
+	options := make([]public.EnrollmentOption, 0, len(rows))
+	for _, row := range rows {
+		options = append(options, public.EnrollmentOption{ID: row.ID, Name: row.Name})
+	}
+	return options, nil
+}
+
 func (s *Store) CurrentEnrollments(ctx context.Context, person string) ([]public.Enrollment, error) {
 	if !foundation.ValidID(person) {
 		return nil, foundation.Fail(422, "BENEFIT_ENROLLMENT_PERSON", "请选择人员")
