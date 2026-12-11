@@ -143,7 +143,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		rows, e := u.tx.Query(ctx, `SELECT lower(i.period * daterange($3,$4,'[)'))::text,upper(i.period * daterange($3,$4,'[)'))::text,
     payroll.received_delivery_value(b.instance_id,b.delivery_id),a.id::text,coalesce(i.part_index,-1) FROM payroll.input i JOIN payroll.adoption a USING(instance_id,source_id,version)
-    JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index NULLS FIRST,i.source_id`, s.Instance, id, period.From, period.Until)
+    JOIN payroll.inbox b USING(instance_id,source_id,version) WHERE i.instance_id=$1 AND i.assignment_id=$2 AND i.period && daterange($3,$4,'[)') ORDER BY lower(i.period),i.part_index IS NOT NULL,i.source_id,i.part_index`, s.Instance, id, period.From, period.Until)
 		if e != nil {
 			return e
 		}
@@ -411,12 +411,15 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 	return
 }
 
-func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
-	var e error
-	first := out.Lines[0].Member
+func useFirstTrialMember(out *p.Trial, first *p.MemberBasis) {
 	out.Calendar, out.CalendarID, out.CalendarName = first.Calendar.Calendar, first.Calendar.ID, first.Group.Name
 	out.Allocation, out.Employer = first.Membership, first.Group.Employer
 	out.Rule = first.Processing.Rule
+}
+
+func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist bool) error {
+	var e error
+	useFirstTrialMember(out, out.Lines[0].Member)
 	out.Gross, out.Item, e = replayGross(*out)
 	if e != nil {
 		return e

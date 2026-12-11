@@ -120,7 +120,12 @@ func (s *Store) compareAllowanceReceipts(ctx context.Context, before p.Trial, af
 			after.AllowanceVersions[source] = original
 		}
 	}
-	after.Lines = slices.Clone(after.Lines)
+	ordered := originalAllowanceOrder(before.Lines, after.Lines)
+	if len(ordered) > 0 && ordered[0].Member != after.Lines[0].Member && ordered[0].Member != nil && ordered[0].Member.Processing != nil {
+		// The trial header repeats the member of its first earning line.
+		useFirstTrialMember(after, ordered[0].Member)
+	}
+	after.Lines = ordered
 	for j, old := range before.Lines {
 		if j >= len(after.Lines) || old.Allowance == nil {
 			continue
@@ -162,6 +167,52 @@ func (s *Store) compareAllowanceReceipts(ctx context.Context, before p.Trial, af
 		}
 	}
 	return nil
+}
+
+// Line numbers are local to a saved trial. Align a recalculation with those
+// original numbers for comparison; neither trial's stored rows are reordered.
+func originalAllowanceOrder(original, current []p.Line) []p.Line {
+	aligned := slices.Clone(current)
+	if len(original) != len(current) {
+		return aligned
+	}
+	type identity struct {
+		source, award, revision, component, group, membership string
+		period                                                f.Period
+	}
+	key := func(line p.Line) identity {
+		v := identity{source: line.Allowance.Source, award: line.Award, revision: line.Revision, component: line.Component, period: line.Period}
+		if line.Member != nil {
+			v.group, v.membership = line.Member.Group.ID, line.Member.Membership
+		}
+		return v
+	}
+	available := make(map[identity][]p.Line)
+	var other []p.Line
+	for _, line := range current {
+		if line.Allowance == nil {
+			other = append(other, line)
+		} else {
+			id := key(line)
+			available[id] = append(available[id], line)
+		}
+	}
+	for i, line := range original {
+		if line.Allowance == nil {
+			if len(other) == 0 {
+				return slices.Clone(current)
+			}
+			aligned[i], other = other[0], other[1:]
+			continue
+		}
+		id := key(line)
+		matches := available[id]
+		if len(matches) == 0 {
+			return slices.Clone(current)
+		}
+		aligned[i], available[id] = matches[0], matches[1:]
+	}
+	return aligned
 }
 
 func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {

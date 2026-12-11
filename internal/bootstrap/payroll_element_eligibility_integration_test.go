@@ -467,6 +467,50 @@ func TestExcludedOriginalBeforeAdoption228(t *testing.T) {
 	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
 }
 
+func TestPriorGrantKeepsOriginalAllowanceLines228(t *testing.T) {
+	const april = "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "两项津贴原行与前期补登")
+	period := x.period("2027-04", "CALENDAR")
+	x.award("FIRST", april, "8000", nil)
+	x.mapping(1, "")
+	transport, transportCmd := newAllowance226(x, "R4-T", "交通津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", april)
+	duty, dutyCmd := newAllowance226(x, "R4-D", "值班津贴", "120", "MONTH", "ASSIGNMENT", "ALLOWANCE", april)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "8420", "0")
+	path := x.term + "/settlement"
+	cmd := planBody{"periodId": period}
+	candidate := x.b.call("POST", path+"/prepare", cmd, f.NewID(), 200)
+	// Earlier writers ordered different allowances by the part's position
+	// within its own delivery. Import the other possible original ordering.
+	legacy := x.importCandidate(candidate["id"].(string), func(trial *p.Trial) {
+		if len(trial.Lines) != 3 || trial.Lines[1].Allowance == nil || trial.Lines[2].Allowance == nil {
+			t.Fatal("缺两份津贴原行", trial.Lines)
+		}
+		trial.Lines[1], trial.Lines[2] = trial.Lines[2], trial.Lines[1]
+	})
+	trialID := legacy.Trials[0].ID
+	original := x.b.call("GET", payrollAPI+"/trials/"+trialID, nil, "", 200)
+	grant, change := transport, transportCmd
+	if legacy.Trials[0].Lines[2].Allowance.Source == duty["allowanceId"] {
+		grant, change = duty, dutyCmd
+	}
+	change["from"], change["allowanceId"], change["expectedVersion"] = "2027-03-01", grant["allowanceId"], grant["revision"]
+	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", change, f.NewID(), 200)
+	if fresh := x.run(period, f.NewID()); fresh["gross"] != "8420.00" {
+		t.Fatal("补三月分配后四月原额", fresh["gross"])
+	}
+	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", legacy.ID); view["canConfirm"] != true {
+		t.Fatal("可沿原行确认", view)
+	}
+	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": legacy.ID}, f.NewID(), 200)
+	sealed := seal["trials"].([]any)[0].(planBody)
+	if sealed["id"] != trialID || sealed["gross"] != "8420.00" || !reflect.DeepEqual(sealed["lines"], original["lines"]) || !reflect.DeepEqual(sealed["eligibility"], original["eligibility"]) {
+		t.Fatal("须保留原号、原行顺序、原资格与各自采用", sealed["id"], sealed["lines"])
+	}
+	x.b.call("POST", path+"/prepare", cmd, f.NewID(), 409)
+}
+
 func TestOnlyExcludedPost228(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "同人三岗资格")
 	const day = "2027-04-01"
