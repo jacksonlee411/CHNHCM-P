@@ -140,11 +140,16 @@ export async function payrollMenu(page: Page, label: string) {
     await page.getByRole('button', { name: section, exact: true }).click();
   }
   if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
-    const [list] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/payroll/workbench', { timeout: 30_000 }),
+    const [request] = await Promise.all([
+      page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return new URL(page.url()).pathname === '/payroll/workbench'
+          && request.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
+          && !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
+      }, { timeout: 30_000 }),
       target.click(),
     ]);
-    expect(list.status()).toBe(200);
+    expect((await request.response())?.status()).toBe(200);
   } else {
     await target.click();
   }
