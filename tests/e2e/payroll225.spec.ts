@@ -126,7 +126,7 @@ for (const zoomed of [false, true]) {
         };
         await assign(sample.side, names[1], 'JS-47', true);
         await assign(sample.assignment, names[0], '主岗聘用通知', false);
-        await trial('8,000.00', '2027-05-10');
+        const primary = await trial('8,000.00', '2027-05-10');
         await assign(sample.side, names[1], 'JS-47', false);
         const original = await trial('800.00', '2027-05-15');
         await expect(page.getByText('8,800.00 元', { exact: true })).toBeVisible();
@@ -152,9 +152,11 @@ for (const zoomed of [false, true]) {
         expect(reopened.status()).toBe(200);
         await expect(source).toBeFocused();
         await assign(sample.side, names[2], '自然日安排', false);
-        await trial('733.33', '2027-05-12');
+        const mistaken = await trial('733.33', '2027-05-12');
         await expect(page.getByText('8,733.33 元', { exact: true })).toBeVisible();
         await assign(sample.side, names[1], '经 JS-47 核正', false);
+        const corrected = await trial('800.00', '2027-05-15');
+        await expect(page.getByText('8,800.00 元', { exact: true })).toBeVisible();
         await menu(page, '工资日历');
         await button(names[1] + ' · 2027-04').click();
         await button('更正').click();
@@ -164,8 +166,41 @@ for (const zoomed of [false, true]) {
         await page.getByLabel('本期支付日调整依据').fill('休息日提前支付');
         await save('/member-calendars');
         await row(sample.side);
-        await trial('800.00', '2027-05-14');
+        const rescheduled = await trial('800.00', '2027-05-14');
         await expect(page.getByText('8,800.00 元', { exact: true })).toBeVisible();
+        const reopen = async (url: string, assignment: string, amount: string, covered: number, denominator: number, day: string) => {
+          const id = new URL(url).searchParams.get('trial');
+          const [response] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/payroll/trials/' + id),
+            page.goto(url),
+          ]);
+          expect(response.status()).toBe(200);
+          const result: components['schemas']['PayrollTrial'] = await response.json();
+          expect(result).toMatchObject({ id, assignmentId: assignment, gross: amount.replace(',', '') });
+          expect(result.assignmentSource).toBeTruthy();
+          expect(result.lines.reduce((n, line) => n + line.covered, 0)).toBe(covered);
+          const line = result.lines[0];
+          expect(line.revision).toBeTruthy();
+          expect(line.adoptionId).toBeTruthy();
+          expect(line.member?.membershipRevision).toBeTruthy();
+          expect(line.member?.calendar).toMatchObject({ denominator, payDate: day });
+          await expect(page.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
+          await expect(page.getByText(day, { exact: true })).toBeVisible();
+          return { id, amount, assignmentSource: result.assignmentSource, award: line.revision, adoption: line.adoptionId,
+            membership: line.member!.membershipRevision, calendar: line.member!.calendar.revision, covered, denominator, day };
+        };
+        const mainOriginal = await reopen(primary, sample.assignment, '8,000.00', 30, 30, '2027-05-10');
+        const wrongOriginal = await reopen(mistaken, sample.side, '733.33', 10, 30, '2027-05-12');
+        const correctedOriginal = await reopen(corrected, sample.side, '800.00', 8, 22, '2027-05-15');
+        const paydayOriginal = await reopen(rescheduled, sample.side, '800.00', 8, 22, '2027-05-14');
+        expect(new Set([mainOriginal.id, wrongOriginal.id, correctedOriginal.id, paydayOriginal.id]).size).toBe(4);
+        expect(correctedOriginal).toMatchObject({ award: wrongOriginal.award, adoption: wrongOriginal.adoption });
+        expect(correctedOriginal.membership).not.toBe(wrongOriginal.membership);
+        expect(paydayOriginal).toMatchObject({ award: correctedOriginal.award, adoption: correctedOriginal.adoption,
+          assignmentSource: correctedOriginal.assignmentSource, membership: correctedOriginal.membership });
+        expect(paydayOriginal.calendar).not.toBe(correctedOriginal.calendar);
+        const proof = { mainOriginal, wrongOriginal, correctedOriginal, paydayOriginal };
+        writeFileSync(info.outputPath('321-c-calendar-originals.json'), JSON.stringify(proof, null, 2));
         await page.goto(original);
         await expect(page.getByText('2027-05-15', { exact: true })).toBeVisible();
         await info.attach('原试算', {
