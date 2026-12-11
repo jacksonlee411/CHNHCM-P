@@ -10,7 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
-      "primary_workstream": "牵头业务对象目录与跨对象标准化，维护目录登记、共用页面交互和业务用语，与各对象维护者核对差异。",
+      "primary_workstream": "在 X1 Carbon 的公共固定树牵头业务对象目录与跨对象标准化，维护目录登记、共用页面交互和业务用语，与各对象维护者核对差异。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -21,7 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
-      "primary_workstream": "负责性能与容量专项。仅在 D 确认 A 无任务时启动；A 有在办、等检查或联验的任务时，B 待命。A 接到新任务时，B 安全收尾并让机。其他分支所需的业务实现、验证和交接由 D 派给相应责任方。",
+      "primary_workstream": "使用 Vivobook 负责性能与容量专项。D 排定独占窗口，B 开工前核实主机实际占用和专项条件。Vivobook 原址维护排在 B 窗口之外。",
       "document_range": {
         "start": 100,
         "end": 199,
@@ -251,11 +251,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
-        "scope": "第 2.1 节 Vivobook 的启动条件、让机和跨分支责任。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
+        "scope": "第 2.1 节 A、B 主机分配及容量计时条件，第 6 节同一固定分支的换机收单交接。",
         "result": "accepted",
-        "evidence": "docs/verification/319-branch-dispatch.md"
+        "evidence": "docs/verification/005-a-x1-host-handoff.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5675,11 +5675,11 @@
       "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 dispatch_review，未参与实施与整改",
-        "scope": "第 3 至 6 节部门改派、原号衔接、容量待命与部门和任职 BU 的联验。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
+        "scope": "第 3、4 节 B 的现行容量排窗引用及三台主机的历史和现行分工。",
         "result": "accepted",
-        "evidence": "docs/verification/319-branch-dispatch.md"
+        "evidence": "docs/verification/005-a-x1-host-handoff.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -5749,11 +5749,11 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 review320，未参与本次编写或整改",
-        "scope": "第 2.2 节逐项术语建议、分批、分支责任、原名检索、同名异义及原授权与历史保护。前期十批、分支两份规格及多轮评审见原记录。",
+        "date": "2026-12-11",
+        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
+        "scope": "第 4 节 B 的容量排期及 X1 Carbon、Vivobook 和 P53 的用机。批次及命名评审见原记录。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-naming-review.md"
+        "evidence": "docs/verification/005-a-x1-host-handoff.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -30927,6 +30927,45 @@
         "conclusion": "职务系列和职务首批完成 38 个实库根、29 项浏览器及 4380 双角色菜单核对。职级、岗位和跨域真实消费者另验。",
         "evidence_access": "restricted",
         "follow_up": "docs/verification/308-job-page-standard-implementation.md"
+      },
+      {
+        "path": "docs/verification/005-a-x1-host-handoff.md",
+        "related_documents": [
+          "CHNHCM-005",
+          "CHNHCM-319",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-11",
+        "base_commit": "83b6bedfb945acffe5ab188b1c49e0c5bd1aff11",
+        "working_tree": "dirty",
+        "change_description": "先在已验主线准备 X1 Carbon 的 A 工作树，再在 D 独立交付树检查 005、319、321 与登记的用机衔接。",
+        "environment": "X1 Carbon 固定 A 树、独立治理候选和 GitHub 原单。",
+        "scope": "主机分工、Vivobook 正式容量窗、A 工作树和定时收单交接。",
+        "purpose": "handoff",
+        "conclusion": "A 的 X1 工作树及独立 profile 已备妥，B 的 Vivobook 窗口已在原单登记。新端收单以实际切换回执为准。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案首轮的 B 窗口衔接、旧端冻结和游标，及新端会话启动责任。",
+            "result": "failed",
+            "evidence": "docs/verification/005-a-x1-host-handoff.md"
+          },
+          {
+            "check": "V2 的改动经第二轮复核关闭，第二、三轮连续无重大问题。",
+            "result": "passed",
+            "evidence": "docs/verification/005-a-x1-host-handoff.md"
+          },
+          {
+            "check": "X1 上 A 固定树、冻结安装、独立 profile 和停机登记端口核对。",
+            "result": "passed",
+            "evidence": "docs/verification/005-a-x1-host-handoff.md"
+          }
+        ],
+        "limitations": [
+          "两机实际停用与启用、首条定时消息送达和治理 PR 的门禁与合入由 #155 跟踪。"
+        ]
       },
       {
         "path": "docs/verification/005-agents-entry-simplification.md",
