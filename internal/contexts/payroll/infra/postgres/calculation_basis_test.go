@@ -7,6 +7,7 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -178,6 +179,44 @@ func TestCoveredBasisRetainsRoundedOrdinaryDatesThroughLaterRules(t *testing.T) 
 		if retained.Sign() != 0 {
 			t.Fatalf("after the first half has paid the whole yuan, the last half must remain zero, got %v", retained)
 		}
+	}
+}
+
+func TestBasisRetainsConfirmedQuantityAndItsBusinessDate(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	last := f.Period{From: "2027-04-16", Until: whole.Until}
+	attendance := &w.Publication{Days: 1, Dates: []string{"2027-04-20"}}
+	work := configuredTrial{attendance: attendance}
+	entry := configuredEarning{
+		line: p.Line{Period: last, Time: &p.TimeBasis{Kind: "attendance", Days: 1},
+			Calculation: &p.CalculationOriginal{Instance: "attendance", Unrounded: "1/2", Coverage: "1/2", FullQuantity: "1", Quantity: "1"}},
+		amount: big.NewRat(1, 1), fullAmount: big.NewRat(1, 2),
+		coveredRounding: &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}, precedingUnrounded: new(big.Rat),
+	}
+	basis, err := work.fullPrecedingBasis([]configuredEarning{entry}, whole, nil, false)
+	if err != nil || basis.ordinary.Cmp(big.NewRat(1, 1)) != 0 {
+		t.Fatalf("the full quantity is one actual confirmed day and its posted rate yields one yuan, got %v, %v", basis.ordinary, err)
+	}
+	entry.line.Period, entry.coveredRounding = whole, nil
+	covered, err := work.coveredBasis(entry, whole, false)
+	if err != nil || len(covered.distributed) != 1 || covered.distributed[0].businessAt != "2027-04-20" ||
+		covered.distributed[0].amount.Cmp(big.NewRat(1, 1)) != 0 {
+		t.Fatalf("the entire covered basis must retain its single confirmed day, got %+v, %v", covered, err)
+	}
+	attendance.Dates = nil
+	covered, err = work.coveredBasis(entry, whole, false)
+	if err != nil || !covered.undatedQuantity {
+		t.Fatalf("aggregate quantity may be used whole and must retain the lack of daily detail, got %+v, %v", covered, err)
+	}
+	if _, err := work.coveredBasis(entry, last, false); err == nil {
+		t.Fatal("a portion alone cannot claim an unspecified positive quantity")
+	}
+	entry.amount, entry.line.Calculation.Quantity = new(big.Rat), "0"
+	entry.coveredRounding = &d.Rounding{Stage: d.RoundCoveredValue, Direction: d.HalfUp}
+	entry.line.Calculation.Unrounded = "0"
+	covered, err = work.coveredBasis(entry, last, false)
+	if err != nil || covered.amount.Sign() != 0 || covered.undatedQuantity {
+		t.Fatalf("a confirmed zero stays zero in every covered portion without daily detail, got %+v, %v", covered, err)
 	}
 }
 

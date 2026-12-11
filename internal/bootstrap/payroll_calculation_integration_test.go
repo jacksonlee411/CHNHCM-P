@@ -379,6 +379,70 @@ func TestPayrollCoveredBasisKeepsInputDateAfterRounding129(t *testing.T) {
 	t.Logf("已折算基数无关切分前后原号 %v / %v，两类引用的后半月金额均为 0.80 和 1.00，普通已入账原位保留为后半月零", before["id"], after["id"])
 }
 
+func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 前序真实出勤日")
+	const day, middle, month = "2027-04-01", "2027-04-16", "2027-04"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	x.group = x.payGroup("129-CONFIRMED", "CALENDAR", 10)
+	x.membership(x.group, "2026-11-01", "实际发薪归属", "")
+	calendar := x.memberCalendar(x.group, month, "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	rounded, rate, rounding, full, relay, last, unrelated := foundation.NewID(), foundation.NewID(), foundation.NewID(), foundation.NewID(),
+		foundation.NewID(), foundation.NewID(), foundation.NewID()
+	const fullCode, lastCode = "CONFIRMED-FULL-129", "CONFIRMED-COVERED-129"
+	percentage := func(id, code, source, scope string) planBody {
+		return planBody{"id": id, "code": code, "name": code, "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "100",
+			"bases": []planBody{{"elementId": source, "scope": scope}}}
+	}
+	elements := []planBody{
+		{"id": rounded, "code": "CONFIRMED-ROUNDED-129", "name": "实际量取整", "method": "PER_UNIT", "proration": "NONE",
+			"rate": "0.5", "unit": "DAY", "quantityKind": "attendance", "roundingId": rounding},
+		percentage(full, fullCode, rounded, "FULL_PERIOD"),
+		{"id": rate, "code": "CONFIRMED-DAY-129", "name": "实际量业务日", "method": "PER_UNIT", "proration": "CALENDAR", "rate": "1", "unit": "DAY", "quantityKind": "attendance"},
+		percentage(relay, "CONFIRMED-RELAY-129", rate, "COVERED"),
+		percentage(last, lastCode, relay, "COVERED"),
+		{"id": unrelated, "code": "UNRELATED-129", "name": "不相关金额", "method": "FIXED", "proration": "CALENDAR", "amount": "1"},
+	}
+	program := planBody{"definitionId": x.group["definitionId"], "from": day, "elements": elements,
+		"roundingRules": []planBody{{"id": rounding, "name": "覆盖后到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}}}
+	initial := x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
+	attendance := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
+	confirmed := x.b.call("POST", attendance, planBody{"days": 1, "dates": []string{"2027-04-20"}}, foundation.NewID(), 200)
+	x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": middle,
+		"target": planBody{"assignmentId": x.id, "periodId": calendar["periodId"], "calendarId": calendar["id"], "elementId": last, "businessAt": day}}, foundation.NewID(), 200)
+	check := func(trial planBody, fullAmounts []string, lastAmount string) {
+		t.Helper()
+		amounts := map[string][]string{}
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			code := line["resultItem"].(string)
+			amounts[code] = append(amounts[code], line["displayAmount"].(string))
+		}
+		if !slices.Equal(amounts[fullCode], fullAmounts) || !slices.Equal(amounts[lastCode], []string{lastAmount}) {
+			t.Fatal("已确认天数、取整入账和业务日期均须用于后序基准", amounts[fullCode], amounts[lastCode])
+		}
+	}
+	period := calendar["periodId"].(string)
+	before := x.run(period, foundation.NewID())
+	check(before, []string{"1.00"}, "1.00")
+	program["id"], program["expectedRevision"], program["from"] = initial["id"], initial["revision"], middle
+	elements[len(elements)-1]["amount"] = "2"
+	x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
+	after := x.run(period, foundation.NewID())
+	check(after, []string{"0.50", "0.50"}, "1.00")
+	x.b.call("POST", attendance, planBody{"days": 0, "expectedRevision": confirmed["revision"]}, foundation.NewID(), 200)
+	zero := x.run(period, foundation.NewID())
+	check(zero, []string{"0.00", "0.00"}, "0.00")
+	check(x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string)+"/replay", nil, "", 200), []string{"1.00"}, "1.00")
+	t.Logf("20 日真实出勤的切分前后及确认零原号 %v / %v / %v", before["id"], after["id"], zero["id"])
+}
+
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
 	m.t.Helper()
 	name := action + " " + foundation.NewID()
