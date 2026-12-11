@@ -107,3 +107,4 @@
 {"number":"00126","branch":"wt-dev-c","name":"payroll_element_eligibility","purpose":"321 第一批逐人项目资格及试算原件 #148","depends_on":["00125"],"status":"merged","main":"b06c1a68a49af70bc8e0dc918fe2b7711ec4bf77","blob":"3d5e645e02b85b83743ee3c67d01b9d852a028a1"}
 {"number":"00127","branch":"wt-dev-f","name":"payroll_input_access","purpose":"CHNHCM-520 计薪规则、输入与独立来源任职的授权绑定","depends_on":["00120"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
 {"number":"00128","branch":"wt-dev-e","name":"worktime_benefit_source_revisions","purpose":"321 第2批 #159 假勤来源确认状态和原覆盖、福利参与及确认扣费的具名不可变原件","depends_on":["00089","00127"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
+{"number":"00129","branch":"wt-dev-c","name":"payroll_calculation_inputs","purpose":"CHNHCM-229/230 工资规则、一次计薪输入、计算原件和采用具名存储","depends_on":["00126"],"status":"reserved","main":"fdd472e39a4ab9b7887ed609ece2f9de345f0436"}
