@@ -109,7 +109,7 @@ func TestPayrollInputAccess520(t *testing.T) {
 	dsn, err := url.Parse(fx.server.URL)
 	must(t, err)
 	store := accessdb.Store{Pool: fx.runtime.Pool, Instance: fx.instance, EnterpriseID: func(context.Context) (string, error) { return m.enterprise, nil }}
-	withGuard := func(fn func(context.Context, a.Guard)) {
+	withGuard := func(t *testing.T, fn func(context.Context, a.Guard)) {
 		t.Helper()
 		err := pgx.BeginFunc(fx.ctx, fx.runtime.Pool, func(tx pgx.Tx) error {
 			guard, err := store.Guard(fx.ctx, tx, a.Credentials{Token: m.clerk.client.Jar.Cookies(dsn)[0].Value})
@@ -127,7 +127,7 @@ func TestPayrollInputAccess520(t *testing.T) {
 	target := a.PayrollOriginTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise, PersonID: original["personId"].(string),
 		AssignmentID: main.id, AssignmentRevision: original["assignmentSource"].(string), Month: month, Kind: "attendance"}
 	fact := a.PayrollOriginFact{Target: target, Revision: original["revision"].(string)}
-	withGuard(func(ctx context.Context, g a.Guard) {
+	withGuard(t, func(ctx context.Context, g a.Guard) {
 		entry, err := a.PayrollOriginEntry(ctx, g, a.AttendanceRead, target)
 		must(t, err)
 		got, err := a.PayrollOriginAccess(ctx, g, a.AttendanceRead, fact, nil)
@@ -155,7 +155,7 @@ func TestPayrollInputAccess520(t *testing.T) {
 		t.Fatal("a read-only subject produced a confirmation")
 	}
 	m.revoke(sourceGrant)
-	withGuard(func(ctx context.Context, g a.Guard) {
+	withGuard(t, func(ctx context.Context, g a.Guard) {
 		got, err := a.PayrollOriginAccess(ctx, g, a.AttendanceRead, fact, nil)
 		must(t, err)
 		if got.Allowed {
@@ -170,26 +170,90 @@ func TestPayrollInputAccess520(t *testing.T) {
 	calendar := main.memberCalendar(group, month, "", "", "")
 	main.membership(group, "2026-11-01", "520 核算归属", "")
 	attribution := a.PayrollAttribution{Payer: main.sample.entity, Definition: group["definitionId"].(string), Group: group["id"].(string)}
-	scope := &a.PayrollScope{Payer: a.ScopeValue{ID: attribution.Payer}, Definition: a.ScopeValue{ID: attribution.Definition},
-		Groups: []a.ScopeValue{{ID: attribution.Group}}}
-	inputGrant := func(name, action string, read, write []string) string {
-		roleID := m.cmd(m.root, role("payroll_attribution", fx.instance, name, action, read, write), 200)["target"].(string)
-		grant := issue(roleID)
-		grant.Attribution = scope
-		return m.cmd(m.root, grant, 200)["target"].(string)
+	browserFor := func(t *testing.T, b *browser) *browser {
+		copy := *b
+		fixture := *b.f
+		fixture.t = t
+		copy.f = &fixture
+		return &copy
 	}
-	inputRead := inputGrant("520 输入查阅", a.PayrollInputRead, []string{"inputOperation", "inputAmount"}, nil)
-	inputSubmit := inputGrant("520 输入送交", a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"})
+	payrollGrant := func(t *testing.T, at a.PayrollAttribution, name, action string, read, write []string) string {
+		t.Helper()
+		issuer := browserFor(t, m.root)
+		roleID := m.cmd(issuer, role("payroll_attribution", fx.instance, name, action, read, write), 200)["target"].(string)
+		grant := issue(roleID)
+		grant.Attribution = &a.PayrollScope{Payer: a.ScopeValue{ID: at.Payer}, Definition: a.ScopeValue{ID: at.Definition},
+			Groups: []a.ScopeValue{{ID: at.Group}}}
+		return m.cmd(issuer, grant, 200)["target"].(string)
+	}
+	revoke := func(t *testing.T, id string) {
+		t.Helper()
+		m.cmd(browserFor(t, m.root), a.ManagementCommand{Operation: "grant.revoke", Subject: m.account, ID: id, Revision: 1}, 200)
+	}
+	amountFields := []string{"inputOperation", "inputAmount"}
+	inputRead := payrollGrant(t, attribution, "520 输入查阅", a.PayrollInputRead, amountFields, nil)
 	dates := f.Period{From: month + "-01", Until: "2027-07-01"}
 	inputTarget := a.PayrollInputTarget{AssignmentID: main.id, PeriodID: calendar["periodId"].(string),
 		CalendarID: calendar["id"].(string), CalendarRevision: calendar["revision"].(string),
 		ElementID: f.NewID(), Operation: "add", Dates: dates}
 	inputTarget.Spans = []a.PayrollInputSpan{{Group: attribution, AssignmentID: main.id, PeriodID: inputTarget.PeriodID,
 		CalendarID: inputTarget.CalendarID, CalendarRevision: inputTarget.CalendarRevision, Dates: dates}}
+	t.Run("first_input_candidate", func(t *testing.T) {
+		payrollBrowser := browserFor(t, main.b)
+		mainCase, sideCase := *main, *side
+		mainCase.b, sideCase.b = payrollBrowser, payrollBrowser
+		groupB := payrollBrowser.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-25", "code": "520-INPUT-B",
+			"name": "520 兼岗输入", "employerId": main.sample.entity, "definitionId": attribution.Definition,
+			"basis": "CALENDAR", "payDay": 12}, f.NewID(), 200)
+		calendarB := mainCase.memberCalendar(groupB, month, "", "", "")
+		sideCase.membership(groupB, dates.From, "520 兼岗归组", "")
+		atB := a.PayrollAttribution{Payer: attribution.Payer, Definition: groupB["definitionId"].(string), Group: groupB["id"].(string)}
+		targetB := inputTarget
+		targetB.AssignmentID, targetB.PeriodID = side.id, calendarB["periodId"].(string)
+		targetB.CalendarID, targetB.CalendarRevision = calendarB["id"].(string), calendarB["revision"].(string)
+		targetB.Spans = []a.PayrollInputSpan{{Group: atB, AssignmentID: side.id, PeriodID: targetB.PeriodID,
+			CalendarID: targetB.CalendarID, CalendarRevision: targetB.CalendarRevision, Dates: dates}}
+
+		assertCandidate := func(target a.PayrollInputTarget, fields []string, canRead, canSubmit bool) {
+			t.Helper()
+			withGuard(t, func(ctx context.Context, g a.Guard) {
+				read, err := a.PayrollInputCandidateAccess(ctx, g, fx.instance, m.enterprise, target)
+				must(t, err)
+				submit, err := a.PayrollInputCandidateSubmitAccess(ctx, g, fx.instance, m.enterprise, target, fields)
+				must(t, err)
+				if read.Allowed != canRead || submit.Allowed != canSubmit || len(read.WriteFields)+len(submit.ReadFields) != 0 ||
+					canSubmit && !slices.Equal(submit.WriteFields, fields) || !canSubmit && len(submit.WriteFields) != 0 {
+					t.Fatalf("input candidate: read %+v and submit %+v, expected %v/%v", read, submit, canRead, canSubmit)
+				}
+			})
+		}
+		payrollGrant(t, atB, "520 兼岗金额送交", a.PayrollInputSubmit, nil, amountFields)
+		assertCandidate(inputTarget, amountFields, true, false)
+		assertCandidate(targetB, amountFields, false, false)
+		readB := payrollGrant(t, atB, "520 兼岗输入查阅", a.PayrollInputRead, amountFields, nil)
+		assertCandidate(targetB, amountFields, true, true)
+		assertCandidate(inputTarget, amountFields, true, false)
+
+		rate := []string{"inputOperation", "inputRate", "quantity", "inputUnit"}
+		for _, key := range rate[1:] {
+			payrollGrant(t, atB, "520 单授 "+key, a.PayrollInputSubmit, nil, []string{"inputOperation", key})
+		}
+		assertCandidate(targetB, rate, true, false)
+		rateB := payrollGrant(t, atB, "520 兼岗完整量价送交", a.PayrollInputSubmit, nil, rate)
+		assertCandidate(targetB, rate, true, true)
+		revoke(t, rateB)
+		assertCandidate(targetB, rate, true, false)
+		revoke(t, readB)
+		assertCandidate(targetB, amountFields, false, false)
+		t.Logf("同一查询者从 A 任职 %s 的只读和 B 任职 %s 的只写起步，按实历 %s / %s 核完整形状和分撤权",
+			main.id, side.id, inputTarget.CalendarID, targetB.CalendarID)
+	})
+
+	inputSubmit := payrollGrant(t, attribution, "520 输入送交", a.PayrollInputSubmit, nil, amountFields)
 	input := a.PayrollInputFact{InstanceID: fx.instance, EnterpriseID: m.enterprise, InputID: f.NewID(), Target: inputTarget}
 	checkInput := func(read, submit bool) {
 		t.Helper()
-		withGuard(func(ctx context.Context, g a.Guard) {
+		withGuard(t, func(ctx context.Context, g a.Guard) {
 			entry, err := a.PayrollInputEntry(ctx, g, m.enterprise)
 			must(t, err)
 			candidate, err := a.PayrollInputCandidateAccess(ctx, g, fx.instance, m.enterprise, inputTarget)
@@ -202,7 +266,7 @@ func TestPayrollInputAccess520(t *testing.T) {
 			if history.Allowed {
 				t.Fatal("a candidate without a saved revision was treated as an original")
 			}
-			result, err := a.PayrollInputAccess(ctx, g, a.PayrollInputSubmit, input, []string{"inputOperation", "inputAmount"})
+			result, err := a.PayrollInputAccess(ctx, g, a.PayrollInputSubmit, input, amountFields)
 			must(t, err)
 			if entry != read || result.Allowed != submit || len(result.ReadFields) != 0 {
 				t.Fatalf("input with separate read and command rights: entry %v decision %+v", entry, result)
@@ -217,9 +281,60 @@ func TestPayrollInputAccess520(t *testing.T) {
 	checkInput(true, true)
 	m.revoke(inputSubmit)
 	checkInput(true, false)
-	inputGrant("520 输入送交另授", a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"})
+	payrollGrant(t, attribution, "520 输入送交另授", a.PayrollInputSubmit, nil, amountFields)
 	m.revoke(inputRead)
 	checkInput(false, false)
+
+	t.Run("payer_eligibility_default_read", func(t *testing.T) {
+		payrollBrowser := browserFor(t, main.b)
+		definition := payrollBrowser.call("POST", payrollAPI+"/definitions", planBody{"code": "520-OTHER-REGULAR",
+			"name": "520 资格开关另一工资定义", "from": "1900-01-01", "frequency": "MONTH",
+			"currency": "CNY", "runType": "REGULAR"}, f.NewID(), 200)
+		other := payrollBrowser.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-16", "code": "520-EMPTY-PAYER-GROUP",
+			"name": "520 同主体无成员组", "employerId": main.sample.entity, "definitionId": definition["id"],
+			"basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+		atOther := a.PayrollAttribution{Payer: attribution.Payer, Definition: other["definitionId"].(string), Group: other["id"].(string)}
+		if atOther.Definition == attribution.Definition {
+			t.Fatal("expected a real second payroll definition")
+		}
+		const countGroups = "SELECT count(*) FROM payroll.group_period WHERE instance_id=$1 AND employer_id=$2 AND period @> $3::date"
+		if payrollBrowser.f.scalar(countGroups, fx.instance, attribution.Payer, "2026-11-15") != 1 ||
+			payrollBrowser.f.scalar(countGroups, fx.instance, attribution.Payer, "2026-11-16") != 2 {
+			t.Fatal("the payer's actual effective groups did not change on the selected day")
+		}
+		if payrollBrowser.f.scalar("SELECT count(*) FROM payroll.membership_share WHERE instance_id=$1 AND group_id=$2", fx.instance, atOther.Group) != 0 {
+			t.Fatal("the effective second group must have no payroll members")
+		}
+		first := a.PayrollRuleSpan{Group: attribution, Period: f.Period{From: "2026-11-01"}}
+		second := a.PayrollRuleSpan{Group: atOther, Period: f.Period{From: "2026-11-16"}}
+		before := a.PayrollPayerEligibilityDefaultTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise,
+			PayerID: attribution.Payer, BusinessAt: "2026-11-15", Spans: []a.PayrollRuleSpan{first}}
+		current := before
+		current.BusinessAt, current.Spans = "2026-11-16", []a.PayrollRuleSpan{first, second}
+		assertRead := func(target a.PayrollPayerEligibilityDefaultTarget, want bool) {
+			t.Helper()
+			withGuard(t, func(ctx context.Context, g a.Guard) {
+				got, err := a.PayrollPayerEligibilityDefaultAccess(ctx, g, target)
+				must(t, err)
+				if got != want {
+					t.Fatalf("%s with %d actual groups: read %v, expected %v", target.BusinessAt, len(target.Spans), got, want)
+				}
+			})
+		}
+		readA := payrollGrant(t, attribution, "520 首组规则只读", a.PayrollRuleRead, []string{a.PayrollRuleField}, nil)
+		maintainB := payrollGrant(t, atOther, "520 另一组规则维护", a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField})
+		assertRead(before, true)
+		assertRead(current, false)
+		payrollGrant(t, atOther, "520 另一组规则只读", a.PayrollRuleRead, []string{a.PayrollRuleField}, nil)
+		assertRead(current, true)
+		revoke(t, maintainB)
+		assertRead(current, true)
+		revoke(t, readA)
+		assertRead(current, false)
+		assertRead(before, false)
+		t.Logf("付款主体 %s 同一会话核 11-15 单组、11-16 两实际定义 %s/%s 及空成员组 %s 的规则读权",
+			attribution.Payer, attribution.Definition, atOther.Definition, atOther.Group)
+	})
 
 	for _, p := range []struct {
 		kind, id, action string
