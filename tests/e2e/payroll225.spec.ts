@@ -853,6 +853,9 @@ for (const zoomed of [false, true]) {
       const stillB = await request(clerk, 'GET', book + '&assignment=' + b);
       expect(stillB.status).toBe(200);
       expect(stillB.body.terms[0].runAllowed).toBe(true);
+      const bAfterRevokingA = await run(clerk, b, randomUUID());
+      expect(bAfterRevokingA.status, bAfterRevokingA.body.code).toBe(200);
+      expect(bAfterRevokingA.body.gross).toBe('800.00');
 
       const revokeB = await revoke(clerkId, clerkB.target);
       const revokedChecks = [];
@@ -900,7 +903,8 @@ for (const zoomed of [false, true]) {
         payer, definition: definition.id, period, month,
         groups: [A, B].map(({term, group, membership, calendar, day}) => ({ term, id: group.id, code: group.code, day, membership: membership.revision, calendar: calendar.revision })),
         grants: { readerA, clerkA, clerkRunA, clerkB, clerkRunB }, revocations: { revokeA, revokeB, revokeReader },
-        originals: { a: proof(aTrial), b: proof(bTrial) }, links: [readBookmark, bBookmark, memberBookmark, returned.toString()].map(route),
+        originals: { a: proof(aTrial), b: proof(bTrial), bAfterRevokingA: proof(bAfterRevokingA.body) },
+        links: [readBookmark, bBookmark, memberBookmark, returned.toString()].map(route),
         denials: { otherGroupRequest, readerDenied, withoutRunB, deniedKey, rejectedAt, revokedReadKey, revokedChecks },
         adoptionAdded, beforeRevoke, afterRevoke, formalBefore, formalAfter,
       }, null, 2) });
