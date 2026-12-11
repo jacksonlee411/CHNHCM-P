@@ -13,11 +13,6 @@ type Confirmation struct {
 	Days     *int     `json:"days"`
 	Dates    []string `json:"dates,omitempty"`
 }
-
-type Withdrawal struct {
-	Expected string `json:"expectedRevision"`
-}
-
 type Publication struct {
 	Revision         string   `json:"revision"`
 	Previous         string   `json:"previous,omitempty"`
@@ -74,10 +69,4 @@ type Publications interface {
 	Original(ctx context.Context, assignment, revision string) (Publication, error)
 	ConfirmationReceipt(ctx context.Context, assignment, month, kind, subject, request string, command Confirmation) (SourceRevision, error)
 	Confirm(ctx context.Context, assignment Assignment, month, kind, subject, operator, request string, command Confirmation) (Publication, error)
-}
-
-// Withdrawals appends a successor to the selected confirmation in the caller's
-// transaction. The caller checks the current action and result read permissions.
-type Withdrawals interface {
-	Withdraw(ctx context.Context, assignment, month, kind, subject, operator, request string, command Withdrawal) (SourceRevision, error)
 }
