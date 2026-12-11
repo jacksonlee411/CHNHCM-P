@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
+import { native200Test } from './native-zoom-support';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { entry, postAwardFixture, preparePay } from './compensation214-support';
@@ -38,8 +39,8 @@ function statutorySource(employer: string, tax: boolean, gross = '8000') {
   };
 }
 
-test('月中改组名后，从第二段工资打开当时的归组原件', async ({ page }) => {
-  const name = '分段原件样员';
+async function openSecondPayrollLine({ page }: { page: Page }) {
+  const name = '分段原件样员' + randomUUID().slice(0, 7);
   const sample = await basicPay(page, name);
   await declarePayer(page, sample.employerId);
   const groupBody = {
@@ -60,10 +61,20 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   const trial = await (await response).json();
   expect(trial.lines.map((l: { member: { group: { name: string } } }) => l.member.group.name))
     .toEqual(['上半月工资组', '下半月工资组']);
+  await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
+  const term = page.locator('a[data-object-link][href*="' + sample.assignment + '"]');
+  await expect(term).toBeFocused();
+  await expect(page.getByLabel('姓名或人员编号')).toHaveValue(name);
+  const filter = new URL(page.url()).searchParams.get('ref');
+  expect(filter).toBeTruthy();
+  await term.press('Enter');
+  await page.locator('a[href*="trial=' + trial.id + '"]').press('Enter');
   const originals = page.getByRole('link', { name: '查看归组原件', exact: true });
   await expect(originals).toHaveCount(2);
-  await originals.nth(1).click();
-  await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+  await originals.nth(1).press('Enter');
+  await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeFocused();
+  await expect(page.getByText(trial.id + '/2', { exact: true })).toBeVisible();
   const observed = await page.getByText(/^(上半月|下半月)工资组$/).innerText();
   expect(observed).toBe('下半月工资组');
   const bookmark = page.url();
@@ -74,11 +85,15 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   await expect(page.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
   await page.goBack();
   await expect(originals.nth(1)).toBeFocused();
+  await expect(originals.nth(1)).toBeInViewport();
+  expect(new URL(page.url()).searchParams.get('ref')).toBe(filter);
   const isolated = await page.context().newPage();
   await isolated.goto(bookmark);
   await expect(isolated.getByRole('heading', { name: '计薪归属原件' })).toBeVisible();
+  await expect(isolated.getByText(trial.id + '/2', { exact: true })).toBeVisible();
   await isolated.getByRole('button', { name: '返回工资试算' }).press('Enter');
   await expect(isolated.getByRole('link', { name: '查看归组原件', exact: true }).nth(1)).toBeFocused();
+  await expect(isolated.getByRole('link', { name: '查看归组原件', exact: true }).nth(1)).toBeInViewport();
   const malformed = new URL(bookmark);
   malformed.searchParams.set('membershipRevision', '');
   await isolated.goto(malformed.toString());
@@ -103,7 +118,11 @@ test('月中改组名后，从第二段工资打开当时的归组原件', async
   await expect(isolated.getByRole('heading', { name: '试算结果' })).toBeVisible();
   await expect(returnList).toBeFocused();
   await isolated.close();
-});
+}
+
+const secondLineTitle = '月中改组名后，从第二段工资打开当时的归组原件';
+test(secondLineTitle, openSecondPayrollLine);
+native200Test(secondLineTitle + '（原生 200%）', openSecondPayrollLine);
 
 test('工时和税费原件的准确修订、确认时刻与残缺书签', async ({ page }) => {
   const name = '来源核查样员';
