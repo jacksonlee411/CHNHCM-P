@@ -2,7 +2,7 @@
 
 ## 1 实际派工
 
-北京时间 2026-12-12，按用户授权从 `main@a710b2c6999e11007ba10933380047a5585b8075` 开始第 2 批。五张产品实施单各设一个牵头。A、C、E、F 由本人在各原单实际领单。B 的规模单已发布，仍在 Vivobook 原会话优先办理 #98。按 X1 的已排取证窗口提供 A 的本机 PeopleSoft/CubeBox 原件，P53 的 E、F 先核轻量原件及公开接口。原 4380 继续由 C 保管。[派工和实际领单登记](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7627278089) · [整批交接原单](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7627298723) · [A 取证窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7627459813) · [B 的 #98 提前开窗](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7626508717)
+北京时间 2026-12-12，按用户授权从 `main@a710b2c6999e11007ba10933380047a5585b8075` 开始第 2 批。四张产品实施单及 B 的容量验收单各设一个牵头。A、C、E、F 本人已在各原单领单。B 在 Vivobook 原会话优先办理 #98。D 已预排 A 在 X1 本机核 PeopleSoft/CubeBox，实际起止和编辑页证据由 A 在 #161 回填。P53 的 E、F 先核现行原件及公开接口。4380 由 C 保管。[派工和实际领单登记](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7627278089) · [整批交接原单](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7627298723) · [A 取证窗口](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7627459813) · [B 的 #98 提前开窗](https://github.com/jacksonlee411/CHNHCM-P/issues/98#issuecomment-7626508717)
 
 ## 2 联合方案三轮复核
 
@@ -16,4 +16,4 @@
 
 ## 3 交付与产品证据
 
-当前记录对应方案采纳。D 的文档与派工候选独立按实施后阶段从第一轮计数。产品候选由五个责任分支分别交付，C 根据 [322 业务规则](../specs/m10/322-payroll-input-batch2-business-scenarios.md) 和 [323 技术规格](../specs/m10/323-payroll-input-batch2-integration-contract.md) 汇总真实接口、合成样本、修订与原号、角色和浏览器结果，原址复验另行回执。各阶段的实际候选、评审、合入和留卷记录见 [D 实施原单](https://github.com/jacksonlee411/CHNHCM-P/issues/157) 及相应分支原单。
+当前记录对应方案采纳。D 的文档与派工候选按实施后阶段从第一轮独立评审。A、C、E、F 各交本域产品候选，C 根据 322、323 汇总真实接口、合成样本、修订与原号、角色和浏览器结果，4380 原址复验另行回执。B 在 #98 当窗实际收尾、正式输入入口可用及 D 排定独占窗后，按 #162 交规模、防重和复测证据。各阶段的实际候选、评审、合入和留卷记录见本批及相应分支原单。[322 业务规则](../specs/m10/322-payroll-input-batch2-business-scenarios.md) · [323 技术规格](../specs/m10/323-payroll-input-batch2-integration-contract.md) · [D 实施原单](https://github.com/jacksonlee411/CHNHCM-P/issues/157) · [B 容量验收单](https://github.com/jacksonlee411/CHNHCM-P/issues/162)
