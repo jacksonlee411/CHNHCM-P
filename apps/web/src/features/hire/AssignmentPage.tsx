@@ -128,8 +128,12 @@ function AssignmentDetail({
   const payrollEntry = person.useRead(showPayrollShortcut ? route.key : undefined, payrollAccess, 'fresh');
   const returningFromPayroll = window.history.state?.detailOpener === payrollOpener;
   const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
-  useDetailOpener(visible && (tab !== 'job' || jobReturnReady) && pageMode === 'browse' &&
-    (!returningFromPayroll || !showPayrollShortcut || !!payrollEntry.data || !!payrollEntry.error),
+  // Payroll returns to the current record or its link, not to the auxiliary
+  // employment history, which can be slow or independently unavailable.
+  const returnReady = returningFromPayroll
+    ? !showPayrollShortcut || !!payrollEntry.data || !!payrollEntry.error
+    : tab !== 'job' || jobReturnReady;
+  useDetailOpener(visible && returnReady && pageMode === 'browse',
     returningFromPayroll ? 'assignment-record-identity' : undefined);
   const otherTerms = history.data?.terms.filter((t) => t.assignment !== assignment);
   const listed = params.get('from') === 'directory',

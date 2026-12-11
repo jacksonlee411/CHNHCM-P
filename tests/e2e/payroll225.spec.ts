@@ -540,10 +540,36 @@ for (const zoomed of [false, true]) {
         await expect(listed).toHaveCount(0);
       } finally { gates.detail(); gates.list(); await fastBack.close(); }
 
-      await page.getByRole('button', { name: '返回职务信息' }).press('Enter');
-      await expect(page).toHaveURL(allowedAssignment);
-      await expect(opener).toHaveCount(0);
-      await expect(page.locator('#assignment-record-identity')).toBeFocused();
+      const auxiliary = (url: URL) => url.pathname === '/api/v1/persons/' + sample.id + '/employment';
+      let releaseHistory!: () => void, seenHistory!: (status: number) => void;
+      const waitHistory = new Promise<void>(resolve => { releaseHistory = resolve; });
+      const sawHistory = new Promise<number>(resolve => { seenHistory = resolve; });
+      await page.route(auxiliary, async route => {
+        const response = await route.fetch();
+        seenHistory(response.status());
+        await waitHistory;
+        if (zoomed) await route.abort('failed');
+        else await route.fulfill({ response });
+      });
+      try {
+        const terminal = zoomed && page.waitForEvent('requestfailed', request => auxiliary(new URL(request.url())));
+        const [assignmentRead, payrollRight] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/assignments/' + sample.side),
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/access' && !new URL(r.url()).searchParams.has('assignmentId')),
+          page.getByRole('button', { name: '返回职务信息' }).press('Enter'),
+        ]);
+        expect(assignmentRead.status()).toBe(200);
+        expect(await sawHistory).toBe(200);
+        expect([200, 403]).toContain(payrollRight.status());
+        if (payrollRight.status() === 200) expect((await payrollRight.json()).read).toBe(false);
+        if (terminal) { releaseHistory(); await terminal; }
+        await expect(page).toHaveURL(allowedAssignment);
+        await expect(opener).toHaveCount(0);
+        await expect(page.locator('#assignment-record-identity')).toBeFocused();
+      } finally {
+        releaseHistory();
+        await page.unrouteAll({ behavior: 'wait' });
+      }
       await page.goto(mayBookmark);
       await expect(page.getByRole('alert')).toBeVisible();
       await page.getByRole('button', { name: '返回工资工作台' }).press('Enter');
