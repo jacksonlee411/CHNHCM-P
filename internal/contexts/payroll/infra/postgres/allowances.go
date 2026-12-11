@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -39,52 +40,128 @@ func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []
 	return false, nil
 }
 
-// A later allowance publication carries every effective period of the stream.
-// For a nonpaying item, compare the part for this post and these days before
-// treating a different envelope as a change to an existing settlement.
+// Compare the business parts actually covered by this post's settlement. A new
+// envelope can repeat the same parts when an allowance changes in a later month.
 func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Settlement) (bool, error) {
 	current.Trials = slices.Clone(current.Trials)
-	events := map[string]c.Delivery{}
-	eventFor := func(d p.ElementDecision) (c.Delivery, error) {
-		if event, ok := events[d.Delivery]; ok {
-			return event, nil
-		}
-		event, err := s.Feed.AllowanceEvent(ctx, d.Source, d.Version)
-		if err == nil {
-			events[d.Delivery] = event
-		}
-		return event, err
-	}
 	for i, before := range original.Trials {
 		if i >= len(current.Trials) || before.Assignment != current.Trials[i].Assignment {
 			return false, nil
 		}
-		after := &current.Trials[i]
-		if before.Eligibility == nil || after.Eligibility == nil || len(before.Eligibility) != len(after.Eligibility) {
-			continue
-		}
-		after.Eligibility = slices.Clone(after.Eligibility)
-		for j, old := range before.Eligibility {
-			now := &after.Eligibility[j]
-			if old.Outcome != "EXCLUDED" || now.Outcome != "EXCLUDED" || old.Source != now.Source ||
-				old.Revision != now.Revision || old.Period != now.Period || old.Version == now.Version {
-				continue
-			}
-			first, err := eventFor(old)
-			if err != nil {
-				return false, err
-			}
-			latest, err := eventFor(*now)
-			if err != nil {
-				return false, err
-			}
-			parts := allowancePeriods(first, before.Assignment, old.Period)
-			if len(parts) > 0 && reflect.DeepEqual(parts, allowancePeriods(latest, after.Assignment, now.Period)) {
-				now.Delivery, now.Version, now.Received, now.Adoption = old.Delivery, old.Version, old.Received, old.Adoption
-			}
+		if err := s.compareAllowanceReceipts(ctx, before, &current.Trials[i]); err != nil {
+			return false, err
 		}
 	}
 	return sameSettlementInputs(original, current), nil
+}
+
+// Only adjust the comparison copy. Confirmation keeps the actual original's
+// delivery, adoption, lines and version even when a later receipt is equivalent.
+func (s *Store) compareAllowanceReceipts(ctx context.Context, before p.Trial, after *p.Trial) error {
+	var windows []f.Period
+	for _, part := range before.Attributions {
+		if part.BonusGrant == "" {
+			windows = append(windows, part.Period)
+		}
+	}
+	if len(windows) == 0 {
+		windows = []f.Period{monthPeriod(before.Month)}
+		if before.AllowanceWindows != nil {
+			windows = *before.AllowanceWindows
+		}
+	}
+	type versions struct {
+		source            string
+		original, current int64
+	}
+	matches := map[versions]bool{}
+	equivalent := func(source string, original, current int64) (bool, error) {
+		if source == "" || original <= 0 || current <= 0 {
+			return false, nil
+		}
+		if original == current {
+			return true, nil
+		}
+		key := versions{source, original, current}
+		if same, ok := matches[key]; ok {
+			return same, nil
+		}
+		old, err := s.Feed.AllowanceEvent(ctx, source, original)
+		if err != nil {
+			return false, err
+		}
+		latest, err := s.Feed.AllowanceEvent(ctx, source, current)
+		if err != nil {
+			return false, err
+		}
+		found := false
+		for _, w := range windows {
+			parts := allowancePeriods(old, before.Assignment, w)
+			if !reflect.DeepEqual(parts, allowancePeriods(latest, before.Assignment, w)) {
+				matches[key] = false
+				return false, nil
+			}
+			found = found || len(parts) > 0
+		}
+		matches[key] = found
+		return found, nil
+	}
+	after.AllowanceVersions = maps.Clone(after.AllowanceVersions)
+	for source, original := range before.AllowanceVersions {
+		current := after.AllowanceVersions[source]
+		if original == current {
+			continue
+		}
+		same, err := equivalent(source, original, current)
+		if err != nil {
+			return err
+		}
+		if same {
+			after.AllowanceVersions[source] = original
+		}
+	}
+	after.Lines = slices.Clone(after.Lines)
+	for j, old := range before.Lines {
+		if j >= len(after.Lines) || old.Allowance == nil {
+			continue
+		}
+		now := &after.Lines[j]
+		if now.Allowance == nil || old.Allowance.Source != now.Allowance.Source || old.Revision != now.Revision || old.Period != now.Period || old.Version == now.Version {
+			continue
+		}
+		same, err := equivalent(old.Allowance.Source, old.Version, now.Version)
+		if err != nil {
+			return err
+		}
+		if same {
+			now.Version, now.Delivery, now.Adoption = old.Version, old.Delivery, old.Adoption
+		}
+	}
+	after.Eligibility = slices.Clone(after.Eligibility)
+	for j, old := range before.Eligibility {
+		if j >= len(after.Eligibility) || old.Source == "" {
+			continue
+		}
+		now := &after.Eligibility[j]
+		if old.Source != now.Source || old.Revision != now.Revision || old.Outcome != now.Outcome || old.Period != now.Period {
+			continue
+		}
+		if old.Version == now.Version {
+			// An excluded allocation may have completed adoption since the trial.
+			if old.Outcome == "EXCLUDED" && old.Delivery == now.Delivery {
+				now.Received, now.Adoption = old.Received, old.Adoption
+			}
+			continue
+		}
+		same, err := equivalent(old.Source, old.Version, now.Version)
+		if err != nil {
+			return err
+		}
+		if same {
+			now.Delivery, now.Version, now.Received, now.Adoption = old.Delivery, old.Version, old.Received, old.Adoption
+		}
+	}
+	return nil
 }
 
 func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {

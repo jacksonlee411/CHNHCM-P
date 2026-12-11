@@ -329,38 +329,51 @@ func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
 }
 
 func TestExcludedAllowanceInLaterMonth228(t *testing.T) {
-	x := newPayrollNamed(t, "MONTH", "前期排除项原候选")
+	checkAllowanceInLaterMonth228(t, true)
+}
+
+func TestIncludedAllowanceInLaterMonth228(t *testing.T) {
+	checkAllowanceInLaterMonth228(t, false)
+}
+
+func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
+	t.Helper()
+	x := newPayrollNamed(t, "MONTH", "前期个人津贴原候选")
 	const day = "2027-04-01"
 	period := x.period("2027-04", "CALENDAR")
 	x.award("FIRST", day, "8000", nil)
 	x.mapping(1, "")
 	grant, command := newAllowance226(x, "T-228", "次月撤去的津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", day)
-	setup := x.b.call("GET", payrollAPI+"/setup?assignmentId="+x.id, nil, "", 200)
-	original := setup["memberships"].([]any)[0].(planBody)
-	x.b.call("POST", x.term+"/membership", planBody{"from": day, "expectedVersion": original["revision"],
-		"shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": "EXCEPT:" + command["componentId"].(string)}}}, f.NewID(), 200)
+	gross, amount, outcome := "8300", "8300.00", "INCLUDED"
+	if excluded {
+		gross, amount, outcome = "8000", "8000.00", "EXCLUDED"
+		setup := x.b.call("GET", payrollAPI+"/setup?assignmentId="+x.id, nil, "", 200)
+		original := setup["memberships"].([]any)[0].(planBody)
+		x.b.call("POST", x.term+"/membership", planBody{"from": day, "expectedVersion": original["revision"],
+			"shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": "EXCEPT:" + command["componentId"].(string)}}}, f.NewID(), 200)
+	}
 	x.declare226(x.sample.entity, "withholding")
 	x.declare226(x.sample.entity, "contribution")
-	x.assess226("2027-04", "8000", "0")
+	x.assess226("2027-04", gross, "0")
 	path := x.term + "/settlement"
 	prepare := planBody{"periodId": period}
 	candidate := x.b.call("POST", path+"/prepare", prepare, f.NewID(), 200)
 	first := candidate["trials"].([]any)[0].(planBody)
 	proof := first["eligibility"].([]any)[0].(planBody)
-	if proof["outcome"] != "EXCLUDED" || proof["revision"] != grant["revision"] || first["gross"] != "8000.00" {
-		t.Fatal("四月候选应保留被排除的原分配", proof, first["gross"])
+	if proof["outcome"] != outcome || proof["revision"] != grant["revision"] || first["gross"] != amount {
+		t.Fatal("四月候选应保留原资格和金额", proof, first["gross"])
 	}
 	command["from"], command["allowanceId"], command["expectedVersion"], command["withdraw"] = "2027-05-01", grant["allowanceId"], grant["revision"], true
 	delete(command, "amount")
 	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
 	id := candidate["id"].(string)
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
-		t.Fatal("次月重新下发不应阻断本月排除依据", row)
+		t.Fatal("次月重新下发不应阻断本月工资依据", row)
 	}
 	sealed := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
 	frozen := sealed["trials"].([]any)[0].(planBody)
-	if frozen["id"] != first["id"] || !reflect.DeepEqual(frozen["eligibility"], first["eligibility"]) {
-		t.Fatal("确认应沿用原号及原排除依据", frozen)
+	if frozen["id"] != first["id"] || !reflect.DeepEqual(frozen["eligibility"], first["eligibility"]) || !reflect.DeepEqual(frozen["lines"], first["lines"]) || !reflect.DeepEqual(frozen["allowanceVersions"], first["allowanceVersions"]) {
+		t.Fatal("确认应沿用原试算、应得行、资格与原采用", frozen)
 	}
 	x.b.call("POST", path+"/prepare", prepare, f.NewID(), 409)
 }

@@ -320,64 +320,44 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	}
 	hasEligibleInput := false
 	for _, input := range candidate.inputs {
-		source, e := s.inputSource(ctx, u, input, row.PeriodOnly)
-		if e != nil {
-			return e
-		}
+		spans := []f.Period{input.Period}
 		if input.Delivery.Purpose == c.AllowancePurpose {
-			members, e := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
-			if e == nil && !slices.ContainsFunc(members, func(v memberWindow) bool { return v.allows(input.Delivery.Effective.Component) }) {
-				continue
-			}
-			if e != nil {
+			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
+			if err != nil {
 				var fault *f.Fault
-				if !errors.As(e, &fault) || fault.Status >= 500 {
-					return e
+				if !errors.As(err, &fault) || fault.Status >= 500 {
+					return err
 				}
 				row.Issue = fault.Message
+				continue
 			}
-			source.Stream, source.Name = input.Delivery.Source, input.Delivery.Effective.ComponentName
-			if input.Issue != "" {
-				source.Issue = input.Issue
-			} else if source.Issue == "" && source.Frequency == "DAY" {
-				absence, err := s.Times.Current(ctx, row.Assignment, calendar.Month, "absence")
-				if err != nil {
-					return err
-				}
-				fact, pending, err := s.currentAttendance(ctx, row.Assignment, calendar.Month, absence)
-				if err != nil {
-					return err
-				}
-				if fact == nil {
-					source.Issue = pending
-				} else {
-					mappings, e := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
-					if e != nil {
-						return e
-					}
-					var cuts []string
-					for _, m := range mappings {
-						cuts = append(cuts, m.From)
-					}
-					for _, m := range members {
-						if !m.allows(input.Delivery.Effective.Component) {
-							continue
-						}
-						for _, part := range m.span.Split(cuts) {
-							if _, err = attendanceDays(fact, part, candidate.coverage); err != nil {
-								source.Issue = err.Error()
-							}
-						}
+			spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+		}
+		for _, span := range spans {
+			segment := input
+			segment.Period = span
+			source, err := s.inputSource(ctx, u, segment, row.PeriodOnly)
+			if err != nil {
+				return err
+			}
+			if input.Delivery.Purpose == c.AllowancePurpose {
+				source.Stream, source.Name = input.Delivery.Source, input.Delivery.Effective.ComponentName
+				if input.Issue != "" {
+					source.Issue = input.Issue
+				} else if source.Issue == "" && source.Frequency == "DAY" {
+					source.Issue, err = s.deskAttendanceIssue(ctx, u, row.Assignment, calendar.Month, segment, candidate.coverage)
+					if err != nil {
+						return err
 					}
 				}
 			}
-		}
-		hasEligibleInput = true
-		if source.Issue != "" {
-			row.Issue = source.Issue
-		}
-		if detail {
-			row.Sources = append(row.Sources, source)
+			hasEligibleInput = true
+			if source.Issue != "" {
+				row.Issue = source.Issue
+			}
+			if detail {
+				row.Sources = append(row.Sources, source)
+			}
 		}
 	}
 	// Automatic adoption must process pending predecessors in order, including
@@ -435,6 +415,47 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil
+}
+
+func allowancePayPeriods(span f.Period, members []memberWindow, component string) []f.Period {
+	var cuts []string
+	for _, m := range members {
+		cuts = append(cuts, m.span.From, m.span.Until)
+	}
+	var payable []f.Period
+	for _, period := range span.Split(cuts) {
+		if slices.ContainsFunc(members, func(m memberWindow) bool {
+			return m.span.Includes(period.From) && m.allows(component)
+		}) {
+			payable = append(payable, period)
+		}
+	}
+	return payable
+}
+
+func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month string, input c.PeriodDelivery, coverage f.Period) (string, error) {
+	absence, err := s.Times.Current(ctx, id, month, "absence")
+	if err != nil {
+		return "", err
+	}
+	fact, pending, err := s.currentAttendance(ctx, id, month, absence)
+	if err != nil || fact == nil {
+		return pending, err
+	}
+	mappings, err := s.mappingRecords(ctx, u, input.Delivery.Effective.Component, input.Delivery.Purpose, false)
+	if err != nil {
+		return "", err
+	}
+	var cuts []string
+	for _, m := range mappings {
+		cuts = append(cuts, m.From)
+	}
+	for _, part := range input.Period.Split(cuts) {
+		if _, err := attendanceDays(fact, part, coverage); err != nil {
+			return err.Error(), nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Store) inputSource(ctx context.Context, u *unit, input c.PeriodDelivery, periodOnly bool) (p.Source, error) {

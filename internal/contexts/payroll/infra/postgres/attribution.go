@@ -106,8 +106,8 @@ type membershipWindow struct {
 }
 
 func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT payroll.membership_original_value(instance_id,revision),lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
+	rows, e := u.tx.Query(ctx, `SELECT payroll.membership_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
+ FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
 	}
@@ -117,8 +117,8 @@ func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span 
 	})
 }
 func (s *Store) groupWindows(ctx context.Context, u *unit, id string, span f.Period) ([]groupWindow, error) {
-	rows, e := u.tx.Query(ctx, `SELECT payroll.group_original_value(instance_id,revision),lower(period * daterange($3,$4,'[)'))::text,upper(period * daterange($3,$4,'[)'))::text
- FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3,$4,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
+	rows, e := u.tx.Query(ctx, `SELECT payroll.group_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
+ FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
 	}
