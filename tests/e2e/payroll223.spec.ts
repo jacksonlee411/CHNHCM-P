@@ -669,7 +669,19 @@ for (const scale of [1, 2]) {
       await openRegister(history);
       const people = history.getByRole('textbox', { name: '姓名或人员编号' });
       await people.fill(term.name);
-      await people.press('Enter');
+      const previousRef = new URL(history.url()).searchParams.get('ref');
+      const [hireList] = await Promise.all([
+        history.waitForResponse(response => {
+          const url = new URL(response.url()), ref = url.searchParams.get('ref');
+          return response.request().method() === 'GET' && url.pathname === '/api/v1/employment-actions' &&
+            !!ref && ref !== previousRef;
+        }, { timeout: 30_000 }),
+        people.press('Enter'),
+      ]);
+      expect(hireList.status()).toBe(200);
+      expect(await hireList.json()).toMatchObject({
+        total: 1, keyword: term.name, rows: [{ id: hireAction, assignment: term.assignment, kind: 'Hire' }],
+      });
       await expect(history.getByText('1 笔办理', { exact: true })).toBeVisible();
       await history.locator('a[data-object-link]').filter({ hasText: '入职' }).click();
       await history.getByRole('link', { name: '撤销未来入职' }).click();
