@@ -78,6 +78,56 @@
   "bootstrap_exception": "main seeds documents in wt-dev-a range once; fixed branches start at bootstrap commit",
   "documents": [
     {
+      "id": "CHNHCM-322",
+      "title": "工资规则、一次输入与假勤联验业务规则",
+      "path": "docs/specs/m10/322-payroll-input-batch2-business-scenarios.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "draft",
+      "type": "business_spec",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 2 批的跨域场景、独立预期、分工与业务验收出口。",
+      "owner": null,
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-323",
+      "title": "工资规则、一次输入与假勤联验技术规格",
+      "path": "docs/specs/m10/323-payroll-input-batch2-integration-contract.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "draft",
+      "type": "technical_design",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 2 批的来源、消费者交接、同日身份、去重、处理次序和联验门禁。",
+      "owner": null,
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-040",
       "title": "薪资组目录、任职与工资原件入口业务规则",
       "path": "docs/specs/m10/040-pay-group-entry-rules.md",
