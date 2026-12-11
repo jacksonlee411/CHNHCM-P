@@ -8317,7 +8317,8 @@ export interface components {
             delete?: boolean;
             excludedElements?: string[];
         };
-        PayrollMemberCalendar: {
+        PayrollMemberCalendar: components["schemas"]["PayrollMemberCalendarProjection"] & Record<string, never>;
+        PayrollMemberCalendarProjection: {
             id: string;
             month: string;
             basis: string;
@@ -8401,7 +8402,7 @@ export interface components {
             selectionBasis: string;
             assignmentSource: string;
             group: components["schemas"]["PayrollGroup"];
-            calendar: components["schemas"]["PayrollMemberCalendar"];
+            calendar: components["schemas"]["PayrollMemberCalendarProjection"];
             percent: string;
             legal: components["schemas"]["LegalAdoption"][];
         };

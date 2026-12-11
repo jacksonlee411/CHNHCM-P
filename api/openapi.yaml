@@ -16766,6 +16766,11 @@ components:
         delete: {type: boolean}
         excludedElements: {type: array, items: {type: string, format: uuid}}
     PayrollMemberCalendar:
+      allOf:
+        - $ref: '#/components/schemas/PayrollMemberCalendarProjection'
+        - type: object
+          required: [denominator, days]
+    PayrollMemberCalendarProjection:
       type: object
       additionalProperties: false
       required: [id, month, basis, periodId, revision, groupId, groupRevision, payDate]
@@ -16871,7 +16876,7 @@ components:
         selectionBasis: {type: string}
         assignmentSource: {type: string}
         group: {$ref: '#/components/schemas/PayrollGroup'}
-        calendar: {$ref: '#/components/schemas/PayrollMemberCalendar'}
+        calendar: {$ref: '#/components/schemas/PayrollMemberCalendarProjection'}
         percent: {type: string}
         legal: {type: array, items: {$ref: '#/components/schemas/LegalAdoption'}}
     PayrollAccess:
