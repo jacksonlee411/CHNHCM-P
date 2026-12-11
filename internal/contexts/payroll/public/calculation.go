@@ -141,6 +141,7 @@ type OnceInput struct {
 	Predecessor      string   `json:"previousRevision,omitempty"`
 	CalendarRevision string   `json:"calendarRevision,omitempty"`
 	Withdrawn        bool     `json:"withdrawn"`
+	Operator         string   `json:"operator,omitempty"`
 	RecordedAt       string   `json:"recordedAt,omitempty"`
 	Actions          []string `json:"actions,omitempty"`
 	OnceInputData

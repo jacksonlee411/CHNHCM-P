@@ -21,6 +21,15 @@ type onceInputCommand struct {
 	Data                              p.OnceInputData
 }
 
+func submitOnceInputCommand(in p.OnceInputSubmission) onceInputCommand {
+	return onceInputCommand{Operation: "submit", EntryKey: in.EntryKey, Data: in.OnceInputData}
+}
+
+func (in onceInputCommand) digest() ([sha256.Size]byte, error) {
+	encoded, err := json.Marshal(in)
+	return sha256.Sum256(encoded), err
+}
+
 type onceInputAuthorization func(context.Context, string, *onceInputRecord, onceInputRecord, []string) (p.OnceInput, error)
 
 func canonicalOnceInput(in p.OnceInputData) p.OnceInputData {
@@ -89,12 +98,11 @@ func (s *Store) saveOnceInputCommand(ctx context.Context, u *unit, request strin
 		return empty, invalid("一次计薪输入的办理动作无效")
 	}
 	in.Data = canonicalOnceInput(in.Data)
-	encoded, err := json.Marshal(in)
+	digest, err := in.digest()
 	if err != nil {
 		return empty, err
 	}
-	digest := sha256.Sum256(encoded)
-	if err = dbtx.Lock(ctx, "payroll/once-receipt/"+s.Instance+"/"+u.subject+"/"+in.Operation+"/"+request); err != nil {
+	if err = s.lockOnceInputReceipt(ctx, u, in.Operation, request); err != nil {
 		return empty, err
 	}
 	if found, saved, err := s.replayOnceInputCommand(ctx, u, request, in.Operation, digest[:], authorize); found || err != nil {
@@ -104,6 +112,10 @@ func (s *Store) saveOnceInputCommand(ctx context.Context, u *unit, request strin
 		return s.submitOnceInputRecord(ctx, u, request, in, digest[:], authorize)
 	}
 	return s.reviseOnceInputRecord(ctx, u, request, in, digest[:], authorize)
+}
+
+func (s *Store) lockOnceInputReceipt(ctx context.Context, u *unit, operation, request string) error {
+	return dbtx.Lock(ctx, "payroll/once-receipt/"+s.Instance+"/"+u.subject+"/"+operation+"/"+request)
 }
 
 func (s *Store) replayOnceInputCommand(ctx context.Context, u *unit, request, operation string, digest []byte, authorize onceInputAuthorization) (bool, p.OnceInput, error) {

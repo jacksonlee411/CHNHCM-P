@@ -17698,6 +17698,7 @@ components:
         previousRevision: {type: string, format: uuid}
         calendarRevision: {type: string, format: uuid}
         withdrawn: {type: boolean}
+        operator: {type: string, format: uuid}
         recordedAt: {type: string, format: date-time}
         actions: {type: array, items: {type: string}}
         target: {$ref: '#/components/schemas/OnceInputTarget'}

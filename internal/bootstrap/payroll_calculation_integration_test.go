@@ -1465,8 +1465,17 @@ func TestPayrollBenefitDeductionAdoption129(t *testing.T) {
 }
 
 func TestPayrollWorktimeObservation129(t *testing.T) {
+	testPayrollWorktimeObservation129(t, "2027-06", []string{}, "8561.00", "")
+}
+
+func TestPayrollPositiveAbsenceObservation129(t *testing.T) {
+	testPayrollWorktimeObservation129(t, "2027-03", []string{"2027-03-01"}, "8213.17", "-347.83")
+}
+
+func testPayrollWorktimeObservation129(t *testing.T, month string, absenceDates []string, oldGross, deduction string) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 假勤撤回和工资原号")
-	const month, from = "2027-06", "2027-06-01"
+	from := month + "-01"
 	x.award("FIRST", from, "8000", nil)
 	x.mapping(1, "")
 	period := x.period(month, "WEEKDAYS")
@@ -1488,12 +1497,31 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 	worktime := "/api/v1/worktime/assignments/" + x.id
 	monthQuery := "?month=" + month
 	absencePath, attendancePath := worktime+"/absence", worktime+"/attendance"+monthQuery
-	absence := x.b.call("POST", absencePath+monthQuery, planBody{"days": 0}, foundation.NewID(), 200)
+	absence := x.b.call("POST", absencePath+monthQuery, planBody{"days": len(absenceDates), "dates": absenceDates}, foundation.NewID(), 200)
 	first := x.b.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)
 	old := x.run(period, foundation.NewID())
-	if old["gross"] != "8561.00" || old["absenceRevision"] != absence["revision"] {
-		t.Fatal("已确认无缺勤、22 天出勤应得 561.00 元餐补，并保留两份源修订", old["gross"], old["absenceRevision"])
+	if old["gross"] != oldGross || old["absenceRevision"] != absence["revision"] {
+		t.Fatal("22 天出勤及已确认缺勤须分别采用，保留工资和来源原号", old["gross"], old["absenceRevision"])
 	}
+	if deduction != "" && !slices.ContainsFunc(old["lines"].([]any), func(raw any) bool {
+		line := raw.(planBody)
+		if line["resultItem"] != "ABSENCE" || line["displayAmount"] != deduction {
+			return false
+		}
+		return line["member"].(planBody)["calendar"].(planBody)["denominator"] == float64(23)
+	}) {
+		t.Fatal("一天缺勤应按 23 天日历扣减 347.83 元", old["lines"])
+	}
+	checkAllowance := func(trial planBody, amount string) {
+		t.Helper()
+		if !slices.ContainsFunc(trial["lines"].([]any), func(raw any) bool {
+			line := raw.(planBody)
+			return line["allowance"] != nil && line["displayAmount"] == amount
+		}) {
+			t.Fatal("应查到从实际出勤采用的日额餐补", amount, trial["lines"])
+		}
+	}
+	checkAllowance(old, "561.00")
 
 	withdrawID := foundation.NewID()
 	withdrawal := planBody{"expectedRevision": absence["revision"]}
@@ -1518,8 +1546,8 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 		t.Fatal("撤回请求原号应查回同一修订", replay["revision"])
 	}
 	view := m.clerk.call("GET", original, nil, "", 200)
-	if view["record"].(planBody)["days"] != float64(0) || view["canWithdraw"] != false {
-		t.Fatal("确切原确认零可读且原版不可撤", view)
+	if view["record"].(planBody)["days"] != float64(len(absenceDates)) || view["canWithdraw"] != false {
+		t.Fatal("确切原确认可读且原版不可撤", view)
 	}
 
 	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
@@ -1537,10 +1565,12 @@ func TestPayrollWorktimeObservation129(t *testing.T) {
 	if latest["gross"] != "8586.50" || latest["absenceRevision"] != withdrawn["revision"] || latest["attendanceRevision"] != reconciled["revision"] {
 		t.Fatal("重核后应使用 23 天和实际撤回缺勤的观察头", latest)
 	}
+	checkAllowance(latest, "586.50")
 	oldCopy := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
-	if oldCopy["gross"] != "8561.00" || oldCopy["attendanceRevision"] != first["revision"] || oldCopy["absenceRevision"] != absence["revision"] {
-		t.Fatal("旧 561.00 元及原有两份确认仍可重演", oldCopy)
+	if oldCopy["gross"] != oldGross || oldCopy["attendanceRevision"] != first["revision"] || oldCopy["absenceRevision"] != absence["revision"] {
+		t.Fatal("旧工资及原有两份确认仍可按原号重演", oldCopy)
 	}
+	checkAllowance(oldCopy, "561.00")
 	t.Logf("原缺勤确认与实际撤回 %v / %v，出勤确认与再确认 %v / %v，工资原号 %v / %v，餐补 561.00 → 586.50",
 		absence["revision"], withdrawn["revision"], first["revision"], reconciled["revision"], old["id"], latest["id"])
 }

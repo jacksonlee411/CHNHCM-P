@@ -44,19 +44,29 @@ func calculationInstances(windows []trialProgramWindow) ([]calculationInstance, 
 			index, found := previous[key]
 			if found {
 				old := &instances[index]
-				found = old.last == position-1 && reflect.DeepEqual(old.element, element) && reflect.DeepEqual(old.rule.Rounding, rule.Rounding) && maps.Equal(old.bases, bases)
+				found = old.last == position-1 && sameCalculationElement(old.element, element) && reflect.DeepEqual(old.rule.Rounding, rule.Rounding) && maps.Equal(old.bases, bases)
 			}
 			if !found {
 				index = len(instances)
 				instance := window.program.ID + "/" + element.ID + "/" + window.parts[0].span.From
-				instances = append(instances, calculationInstance{window: trialProgramWindow{program: window.program, instance: instance}, element: element, rule: rule, bases: bases})
+				instances = append(instances, calculationInstance{
+					window:  trialProgramWindow{program: window.program, instance: instance, labels: make(map[string]calculationLabels)},
+					element: element, rule: rule, bases: bases,
+				})
 				previous[key] = index
 			}
 			instance := &instances[index]
 			instance.last = position
+			instance.window.labels[window.program.Revision] = calculationLabels{code: element.Code, name: element.Name}
 			instance.window.parts = append(instance.window.parts, window.parts...)
 			inOrder[element.ID] = index
 		}
 	}
 	return instances, nil
+}
+
+func sameCalculationElement(a, b p.CalculationElement) bool {
+	a.Code, a.Name = "", ""
+	b.Code, b.Name = "", ""
+	return reflect.DeepEqual(a, b)
 }

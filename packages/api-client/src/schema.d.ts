@@ -9161,6 +9161,8 @@ export interface components {
             /** Format: uuid */
             calendarRevision?: string;
             withdrawn: boolean;
+            /** Format: uuid */
+            operator?: string;
             /** Format: date-time */
             recordedAt?: string;
             actions?: string[];

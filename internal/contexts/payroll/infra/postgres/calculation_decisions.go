@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"cmp"
 	"context"
 	"slices"
 
@@ -12,17 +11,23 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.CalculationElement, actions d.InputApplication, applies bool) {
+func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.CalculationElement, actions d.InputApplication, applies bool) error {
 	for _, member := range window.parts {
 		var reason string
-		switch {
-		case slices.Contains(member.basis.Calendar.ExcludedElements, element.ID):
+		if slices.Contains(member.basis.Calendar.ExcludedElements, element.ID) {
 			reason = "CALENDAR_EXCLUDED"
-		case element.Code != "BASIC" && !member.allows(cmp.Or(element.SourceComponent, element.ID)):
-			reason = "INELIGIBLE"
-		case !applies:
-			reason = "GENERATION_EXCLUDED"
+		} else {
+			eligible, err := c.ordinaryEligibility(member, element)
+			if err != nil {
+				return err
+			}
+			if !eligible {
+				reason = "INELIGIBLE"
+			} else if !applies {
+				reason = "GENERATION_EXCLUDED"
+			}
 		}
+		element := window.elementLabel(member, element)
 		if reason != "" {
 			adoptedAmountAffected := slices.ContainsFunc(c.adopted, func(line p.Line) bool {
 				return usesAdoptedComponent(line, element, []memberWindow{member})
@@ -49,6 +54,7 @@ func (c *configuredTrial) recordDecisions(window trialProgramWindow, element p.C
 			}
 		}
 	}
+	return nil
 }
 
 func (c *configuredTrial) appendDecision(element p.CalculationElement, member memberWindow, period f.Period, outcome string, input d.InputOccurrence, adoptedAmountAffected bool) {

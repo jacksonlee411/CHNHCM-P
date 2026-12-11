@@ -14,6 +14,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const onceInputBatchResults = `FROM payroll.once_input_batch_item i
+LEFT JOIN payroll.once_input_batch_outcome o USING (instance_id,subject_id,batch_id,request_id)
+LEFT JOIN payroll.once_input_receipt r ON o.request_id IS NULL AND r.instance_id=i.instance_id AND r.subject_id=i.subject_id
+    AND r.operation='submit' AND r.request_id=i.request_id AND r.digest=i.digest
+WHERE i.instance_id=$1 AND i.subject_id=$2 AND i.batch_id=$3`
+
 func (s *Store) SubmitOnceInputBatch(ctx context.Context, cred f.Credentials, key string, in p.OnceInputBatch) (p.OnceInputBatchReceipt, error) {
 	if !f.ValidID(key) || len(in.Entries) == 0 {
 		return p.OnceInputBatchReceipt{}, invalid("请选择待录入原单并提供有效申请号")
@@ -73,8 +79,12 @@ func (s *Store) storeOnceInputBatch(ctx context.Context, u *unit, key string, di
 	}
 	var batch pgx.Batch
 	for i, entry := range entries {
-		batch.Queue(`INSERT INTO payroll.once_input_batch_item (instance_id,subject_id,batch_id,position,request_id) VALUES ($1,$2,$3,$4,$5)`,
-			s.Instance, u.subject, key, i+1, entry.RequestID)
+		itemDigest, err := submitOnceInputCommand(entry.OnceInputSubmission).digest()
+		if err != nil {
+			return err
+		}
+		batch.Queue(`INSERT INTO payroll.once_input_batch_item (instance_id,subject_id,batch_id,position,request_id,digest) VALUES ($1,$2,$3,$4,$5,$6)`,
+			s.Instance, u.subject, key, i+1, entry.RequestID, itemDigest[:])
 	}
 	return u.tx.SendBatch(ctx, &batch).Close()
 }
@@ -91,23 +101,13 @@ func (s *Store) processOnceBatchItem(ctx context.Context, cred f.Credentials, ba
 		if err = dbtx.Lock(ctx, "payroll/once-batch-item/"+s.Instance+"/"+u.subject+"/"+batch+"/"+entry.RequestID); err != nil {
 			return err
 		}
-		var id, revision string
-		err = u.tx.QueryRow(ctx, `SELECT coalesce(input_id::text,''),coalesce(revision::text,'') FROM payroll.once_input_batch_outcome
-WHERE instance_id=$1 AND subject_id=$2 AND batch_id=$3 AND request_id=$4`, s.Instance, u.subject, batch, entry.RequestID).Scan(&id, &revision)
-		if err == nil {
-			if id == "" {
-				return nil
-			}
-			original, err := s.onceInputRecord(ctx, u, id, revision)
-			if err != nil {
-				return err
-			}
-			_, err = s.authorizeOnceInputOriginal(ctx, u, "submit", original, func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
-				return s.authorizeInput(ctx, u, operation, old, record, fields)
-			})
+		if err = s.lockOnceInputReceipt(ctx, u, "submit", entry.RequestID); err != nil {
 			return err
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
+		var finished bool
+		err = u.tx.QueryRow(ctx, `SELECT o.request_id IS NOT NULL OR r.request_id IS NOT NULL `+onceInputBatchResults+` AND i.request_id=$4`,
+			s.Instance, u.subject, batch, entry.RequestID).Scan(&finished)
+		if err != nil || finished {
 			return err
 		}
 		var result p.OnceInput
@@ -116,9 +116,7 @@ WHERE instance_id=$1 AND subject_id=$2 AND batch_id=$3 AND request_id=$4`, s.Ins
 			rowUnit.tx = tx
 			ctx := dbtx.With(ctx, tx)
 			var err error
-			result, err = s.saveOnceInputCommand(ctx, &rowUnit, entry.RequestID, onceInputCommand{
-				Operation: "submit", EntryKey: entry.EntryKey, Data: entry.OnceInputData,
-			}, func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
+			result, err = s.saveOnceInputCommand(ctx, &rowUnit, entry.RequestID, submitOnceInputCommand(entry.OnceInputSubmission), func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
 				return s.authorizeInput(ctx, &rowUnit, operation, old, record, fields)
 			})
 			return err
@@ -152,9 +150,8 @@ func (s *Store) OnceInputBatchReceipt(ctx context.Context, cred f.Credentials, k
 		if !allowed {
 			return forbidden()
 		}
-		rows, err := u.tx.Query(ctx, `SELECT i.request_id::text,coalesce(o.fault_code,''),coalesce(o.input_id::text,''),coalesce(o.revision::text,'')
-FROM payroll.once_input_batch_item i LEFT JOIN payroll.once_input_batch_outcome o USING (instance_id,subject_id,batch_id,request_id)
-WHERE i.instance_id=$1 AND i.subject_id=$2 AND i.batch_id=$3 ORDER BY i.position`, s.Instance, u.subject, key)
+		rows, err := u.tx.Query(ctx, `SELECT i.request_id::text,coalesce(o.fault_code,''),
+coalesce(o.input_id::text,r.input_id::text,''),coalesce(o.revision::text,r.revision::text,'') `+onceInputBatchResults+` ORDER BY i.position`, s.Instance, u.subject, key)
 		if err != nil {
 			return err
 		}

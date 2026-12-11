@@ -259,6 +259,7 @@ CREATE TABLE payroll.once_input_batch_item (
     batch_id uuid NOT NULL,
     position integer NOT NULL CHECK (position > 0),
     request_id uuid NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
     PRIMARY KEY (instance_id, subject_id, batch_id, position),
     UNIQUE (instance_id, subject_id, batch_id, request_id),
     FOREIGN KEY (instance_id, subject_id, batch_id) REFERENCES payroll.once_input_batch

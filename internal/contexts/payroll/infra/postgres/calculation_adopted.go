@@ -164,7 +164,8 @@ func (c *configuredTrial) adoptedEarnings(window trialProgramWindow, item p.Calc
 				}
 				trace := calculationTrace(window.program, item, instance, d.CalculationBasis{FullAmount: full}, exact)
 				trace.ProgramRevision = member.calculationRevision
-				line.Calculation, line.ResultItem, line.ResultName = &trace, item.Code, item.Name
+				label := window.elementLabel(member, item)
+				line.Calculation, line.ResultItem, line.ResultName = &trace, label.Code, label.Name
 				values = append(values, configuredEarning{line: line, amount: baseValue, fullAmount: full, proration: "CALENDAR"})
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
@@ -21,6 +22,16 @@ type trialProgramWindow struct {
 	program  p.CalculationProgram
 	parts    []memberWindow
 	instance string
+	labels   map[string]calculationLabels
+}
+
+type calculationLabels struct{ code, name string }
+
+func (w trialProgramWindow) elementLabel(part memberWindow, item p.CalculationElement) p.CalculationElement {
+	if labels, ok := w.labels[part.calculationRevision]; ok {
+		item.Code, item.Name = labels.code, labels.name
+	}
+	return item
 }
 
 func (s *Store) trialProgramWindows(ctx context.Context, u *unit, members []memberWindow) ([]trialProgramWindow, error) {
@@ -95,16 +106,17 @@ type configuredBasis struct {
 }
 
 type configuredTrial struct {
-	ctx        context.Context
-	store      *Store
-	unit       *unit
-	trial      *p.Trial
-	period     f.Period
-	absence    WorktimeObservation
-	attendance *w.Publication
-	inputs     []onceInputRecord
-	adopted    []p.Line
-	stopped    bool
+	ctx            context.Context
+	store          *Store
+	unit           *unit
+	trial          *p.Trial
+	period         f.Period
+	absence        WorktimeObservation
+	attendance     *w.Publication
+	inputs         []onceInputRecord
+	adopted        []p.Line
+	stopped        bool
+	basePaySources map[string]bool
 }
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence WorktimeObservation) (bool, error) {
@@ -249,7 +261,9 @@ func (c *configuredTrial) calculatePrograms(windows []trialProgramWindow) error 
 		}
 		c.stopped = c.stopped || len(application.Stops) > 0
 		applies := rule.AppliesIn(int(month.Month()))
-		c.recordDecisions(window, item, application, applies)
+		if err = c.recordDecisions(window, item, application, applies); err != nil {
+			return err
+		}
 		var ordinary []configuredEarning
 		if applies {
 			if rule.Method == d.AdoptedAmount {
@@ -322,7 +336,11 @@ func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.Calculati
 			continue
 		}
 		var cuts []string
-		if item.Code != "BASIC" && !part.allows(cmp.Or(item.SourceComponent, item.ID)) {
+		eligible, err := c.ordinaryEligibility(part, item)
+		if err != nil {
+			return nil, err
+		}
+		if !eligible {
 			rows, err := c.unit.tx.Query(c.ctx, `SELECT DISTINCT lower(effective)::text FROM payroll.calculation_payer_option
 WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date AND lower(effective)<$4::date`,
 				c.store.Instance, part.basis.Group.Employer, span.From, span.Until)
@@ -362,14 +380,36 @@ WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Insta
 	if err != nil || excluded {
 		return false, err
 	}
-	if item.Code == "BASIC" || part.allows(cmp.Or(item.SourceComponent, item.ID)) {
-		return true, nil
-	}
-	if !once {
-		return false, nil
+	eligible, err := c.ordinaryEligibility(part, item)
+	if err != nil || eligible || !once {
+		return eligible, err
 	}
 	option, err := c.store.payerOptionAt(c.ctx, c.unit, part.basis.Group.Employer, day)
 	return option.EligibilityOverride, err
+}
+
+func (c *configuredTrial) ordinaryEligibility(part memberWindow, item p.CalculationElement) (bool, error) {
+	if part.allows(cmp.Or(item.SourceComponent, item.ID)) {
+		return true, nil
+	}
+	if item.SourceComponent == "" {
+		return false, nil
+	}
+	if isBase, ok := c.basePaySources[item.SourceComponent]; ok {
+		return isBase, nil
+	}
+	components, err := c.store.Feed.PayComponents(c.ctx, c.unit.enterprise, item.SourceComponent)
+	if err != nil {
+		return false, err
+	}
+	isBase := slices.ContainsFunc(components, func(component comp.PayComponent) bool {
+		return component.ID == item.SourceComponent && component.Purpose == comp.BasePayPurpose
+	})
+	if c.basePaySources == nil {
+		c.basePaySources = make(map[string]bool)
+	}
+	c.basePaySources[item.SourceComponent] = isBase
+	return isBase, nil
 }
 
 func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {
@@ -431,7 +471,8 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
 			trace.ProgramRevision = member.calculationRevision
 			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
-			line := p.Line{ResultItem: item.Code, ResultName: item.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
+			label := window.elementLabel(member, item)
+			line := p.Line{ResultItem: label.Code, ResultName: label.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
 			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration,
 				assigned: scaledBasisAmounts(basis.assigned, rule.Percent), distributed: scaledBasisAmounts(basis.distributed, rule.Percent),
@@ -974,8 +1015,9 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	// Normalize it only for a later rule which will apply that same share.
 	basisAmount := new(big.Rat).Mul(amount, big.NewRat(100, 1))
 	basisAmount.Quo(basisAmount, share)
+	label := window.elementLabel(part, item)
 	return configuredEarning{amount: basisAmount, line: p.Line{Calculation: &trace, Period: dayPeriod(input.Target.BusinessAt), Member: &part.basis,
-		Component: item.ID, ResultItem: item.Code, ResultName: item.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2), Applied: []string{}}}, nil
+		Component: item.ID, ResultItem: label.Code, ResultName: label.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2), Applied: []string{}}}, nil
 }
 
 func calculationTrace(program p.CalculationProgram, item p.CalculationElement, instance string, basis d.CalculationBasis, value *big.Rat) p.CalculationOriginal {

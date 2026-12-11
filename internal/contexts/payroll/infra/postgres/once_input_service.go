@@ -79,7 +79,25 @@ func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, o
 			return p.OnceInput{ID: record.ID, Revision: record.Revision, Withdrawn: record.Withdrawn}, nil
 		}
 	}
-	return projectOnceInput(record.OnceInput, read.ReadFields), nil
+	visible := projectOnceInput(record.OnceInput, read.ReadFields)
+	if visible.Predecessor == "" {
+		return visible, nil
+	}
+	if old == nil || old.Revision != visible.Predecessor {
+		previous, err := s.onceInputRecord(ctx, u, record.ID, visible.Predecessor)
+		if err != nil {
+			return p.OnceInput{}, err
+		}
+		old = &previous
+	}
+	previousRead, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "read", inputPolicyFact(*old), nil, nil)
+	if err != nil && !hidden(err) {
+		return p.OnceInput{}, err
+	}
+	if err != nil || !previousRead.Allowed {
+		visible.Predecessor = ""
+	}
+	return visible, nil
 }
 
 func projectOnceInput(input p.OnceInput, fields []string) p.OnceInput {
@@ -88,7 +106,7 @@ func projectOnceInput(input p.OnceInput, fields []string) p.OnceInput {
 		input.CalendarRevision, input.OverrideTarget, input.StopUntil = "", "", ""
 	}
 	if !slices.Contains(fields, "inputOperation") {
-		input.Directive = ""
+		input.Directive, input.Operator = "", ""
 	}
 	if input.Value != nil {
 		value := *input.Value
@@ -131,7 +149,7 @@ func (s *Store) onceInputCommand(ctx context.Context, cred f.Credentials, key st
 }
 
 func (s *Store) SubmitOnceInput(ctx context.Context, cred f.Credentials, key string, in p.OnceInputSubmission) (p.OnceInput, error) {
-	return s.onceInputCommand(ctx, cred, key, onceInputCommand{Operation: "submit", EntryKey: in.EntryKey, Data: in.OnceInputData})
+	return s.onceInputCommand(ctx, cred, key, submitOnceInputCommand(in))
 }
 
 func (s *Store) CorrectOnceInput(ctx context.Context, cred f.Credentials, id, key string, in p.OnceInputCorrection) (p.OnceInput, error) {

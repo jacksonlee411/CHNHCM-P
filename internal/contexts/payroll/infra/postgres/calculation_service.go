@@ -80,8 +80,8 @@ ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.Fr
 }
 
 func (s *Store) calculationRuleEnd(ctx context.Context, u *unit, program p.CalculationProgram) (until string, err error) {
-	err = u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(effective))::text,'') FROM payroll.calculation_program_revision
-WHERE instance_id=$1 AND program_id=$2 AND lower(effective)>$3::date`, s.Instance, program.ID, program.From).Scan(&until)
+	err = u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(period))::text,'') FROM payroll.calculation_program_period
+WHERE instance_id=$1 AND program_id=$2 AND lower(period)>$3::date`, s.Instance, program.ID, program.From).Scan(&until)
 	return
 }
 

@@ -27,7 +27,7 @@ type onceInputRecord struct {
 const onceInputColumns = `input_id::text,revision::text,coalesce(predecessor::text,''),withdrawn,assignment_id::text,
 period_id::text,calendar_id::text,calendar_revision::text,element_id::text,business_at::text,lower(applies)::text,upper(applies)::text,
 coalesce(stop_until::text,''),directive,coalesce(override_target,''),coalesce(trim_scale(amount)::text,''),
-coalesce(trim_scale(rate)::text,''),coalesce(trim_scale(units)::text,''),coalesce(unit,''),recorded_at`
+coalesce(trim_scale(rate)::text,''),coalesce(trim_scale(units)::text,''),coalesce(unit,''),operator_id::text,recorded_at`
 
 func scanOnceInput(row pgx.Row) (out onceInputRecord, err error) {
 	var value p.OnceInputValue
@@ -35,7 +35,7 @@ func scanOnceInput(row pgx.Row) (out onceInputRecord, err error) {
 	target := &out.Target
 	err = row.Scan(&out.ID, &out.Revision, &out.Predecessor, &out.Withdrawn, &target.Assignment, &target.Period, &target.Calendar,
 		&out.CalendarRevision, &target.Element, &target.BusinessAt, &out.window.From, &out.window.Until,
-		&out.StopUntil, &out.Directive, &out.OverrideTarget, &value.Amount, &value.Rate, &value.Units, &value.Unit, &at)
+		&out.StopUntil, &out.Directive, &out.OverrideTarget, &value.Amount, &value.Rate, &value.Units, &value.Unit, &out.Operator, &at)
 	if err != nil {
 		return out, err
 	}
@@ -103,6 +103,7 @@ RETURNING recorded_at`, s.Instance, record.ID, record.Revision, record.Predecess
 		return err
 	}
 	record.RecordedAt = at.UTC().Format(time.RFC3339Nano)
+	record.Operator = u.subject
 	var batch pgx.Batch
 	for i, attribution := range record.scope {
 		batch.Queue(`INSERT INTO payroll.once_input_attribution
