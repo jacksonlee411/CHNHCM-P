@@ -5622,6 +5622,32 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-520",
+      "title": "计薪输入、来源与工资结果授权技术合同",
+      "path": "docs/specs/x03/520-payroll-input-access-contract.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "X03 授权公共合同维护者",
+      "owner": null,
+      "status": "draft",
+      "type": "technical_design",
+      "modules": [
+        "X03",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13"
+      ],
+      "scope": "321 第 2 批 F：计薪规则和一次输入的动作、字段及归属，来源读与工资金额读分别判定，原件现权与撤权拒绝。M10、Worktime 与 M13 拥有各自原件及事务。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-318",
       "title": "职级、职级阶梯及编制额度逐列整改",
       "path": "docs/archive/plans/318-staffing-column-remediation.md",
