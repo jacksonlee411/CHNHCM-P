@@ -256,6 +256,10 @@ func pathMatchingIDsLimit(ctx context.Context, u Unit, in org.DepartmentListInpu
 			return nil, unavailableQueryPath(err)
 		}
 		row := listMember{t: t, r: r, fields: fields, path: path}
+		if in.Status != "all" && row.has("status") {
+			status := d.Status(*t, plan.Day)
+			row.status = &status
+		}
 		if row.matches(in) {
 			ids = append(ids, id)
 			if limit > 0 && len(ids) > limit {
