@@ -584,6 +584,124 @@ for (const zoomed of [false, true]) {
   });
 }
 
+for (const zoomed of [false, true]) {
+  test('321 C 当前组不可读仍可查原组试算 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page: admin, browser, baseURL }) => {
+    test.setTimeout(210000);
+    requireTemporaryProfile();
+    await signIn(admin);
+    const tag = randomUUID().slice(0, 7), name = '321 原组 ' + tag, login = 'orig321-' + tag;
+    const sample = await twoPosts(admin, { name });
+    const { instanceId, subjectId } = (await request(admin, 'GET', '/api/v1/session')).body;
+    const command = (operation: string, fields: object) => postAwardFixture(admin, 'access/commands', {
+      requestId: randomUUID(), instanceId, operation, ...fields,
+    });
+    const { target: subject } = await command('account.create', {
+      login, displayName: '321 原薪资组查询者', password: 'admin1234567', owner: instanceId,
+    });
+    grantPay(instanceId, subject, sample.assignment, ['read', 'history']);
+    grantPay(instanceId, subject, sample.side, ['read']);
+    const db = database();
+    db(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
+      VALUES('${instanceId}','${subject}','read','${sample.id}',ARRAY['arrangement','basis']);
+      INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+      VALUES('${instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${sample.id}'::uuid],ARRAY['name','number']);
+      INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+      FROM access.subject_grant WHERE principal_id='${subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+    const group = (letter: string, payDay: number) => postAwardFixture(admin, 'payroll/groups', {
+      code: letter + tag, name: '321 ' + letter + ' ' + tag, from: '2026-11-01',
+      employerId: sample.employerId, basis: 'CALENDAR', payDay,
+    });
+    const originalGroup = await group('A', 10), currentGroup = await group('B', 15);
+    const membership = (assignment: string, from: string, id: string, expectedVersion?: string) =>
+      postAwardFixture(admin, 'payroll/assignments/' + assignment + '/membership', {
+        from, expectedVersion, basis: '合成原组改归', shares: [{ groupId: id, percent: '100' }],
+      });
+    const oldMembership = await membership(sample.assignment, '2027-04-01', originalGroup.id);
+    await membership(sample.side, '2027-04-21', originalGroup.id);
+    const month = '2027-04';
+    const april = await postAwardFixture(admin, 'payroll/member-calendars', { groupId: originalGroup.id, month, payDate: '' });
+    await postAwardFixture(admin, 'payroll/member-calendars', { groupId: currentGroup.id, month, payDate: '' });
+    const period = april.periodId as string;
+    const run = () => postAwardFixture(admin, 'payroll/assignments/' + sample.assignment + '/trials', { periodId: period });
+    const a = await run();
+    expect(a).toMatchObject({ gross: '8000.00', lines: [{ member: { group: { id: originalGroup.id } } }] });
+    const role = '321 原 A 薪资组 ' + tag;
+    await publishPayrollGroupRole(admin, role, ['查看工资试算']);
+    const grant = await grantPayrollGroup(admin, login, role, originalGroup);
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const context = zoom?.context ?? await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+    const clerk = zoom?.page ?? await context.newPage();
+    try {
+      await signIn(clerk, login);
+      if (zoom) { await calibrateDesktopWindow(clerk); await zoom.setZoom(2); }
+      expect(await clerk.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
+      await deskRow(clerk, name, sample.assignment, month);
+      await clerk.locator('.payroll-trials a[href*="trial=' + a.id + '"]').press('Enter');
+      const heading = clerk.getByRole('heading', { name: '试算结果', exact: true });
+      await expect(heading).toBeVisible();
+      const old = new URL(clerk.url());
+      expect(old.searchParams.get('ref')).toBeTruthy();
+      db(`DELETE FROM access.fixture_base_pay_grant WHERE instance_id='${instanceId}' AND principal_id='${subject}'
+        AND assignment_id='${sample.assignment}' AND action='history';`);
+      await membership(sample.assignment, '2027-04-01', currentGroup.id, oldMembership.revision);
+      const b = await run();
+      expect(b).toMatchObject({ gross: '8000.00', lines: [{ member: { group: { id: currentGroup.id } } }] });
+      const otherPeriod = await postAwardFixture(admin, 'payroll/periods', { month: '2027-05' });
+      const api = '/api/v1/payroll', workbench = api + '/workbench', oldRead = api + '/trials/' + a.id;
+      const deskURL = workbench + '?period=' + period + '&assignment=' + sample.assignment;
+      expect((await request(clerk, 'GET', deskURL)).status).toBe(404);
+      const byNumber = await request(clerk, 'GET', oldRead + '?actions=true');
+      expect(byNumber.status).toBe(200);
+      expect(byNumber.body).toMatchObject({ id: a.id, assignmentId: sample.assignment, periodId: period, gross: '8000.00' });
+      expect(byNumber.body.canCancel).toBeFalsy();
+      expect((await request(clerk, 'GET', api + '/trials/' + b.id + '?actions=true')).status).toBe(404);
+      console.log('321 C 微缩实证', { zoom: zoomed ? 200 : 100, current: 404, original: 200, other: 404 });
+      const [desk, original] = await Promise.all([
+        clerk.waitForResponse(r => new URL(r.url()).pathname === workbench && new URL(r.url()).searchParams.get('assignment') === sample.assignment),
+        clerk.waitForResponse(r => new URL(r.url()).pathname === oldRead, { timeout: 12_000 }),
+        clerk.goto(old.toString()),
+      ]);
+      expect(desk.status()).toBe(404);
+      expect(original.status()).toBe(200);
+      await expect(heading).toBeFocused();
+      await expect(clerk.getByText('8,000.00 元', { exact: true }).first()).toBeVisible();
+      await expect(clerk.getByText(originalGroup.name, { exact: true })).toBeVisible();
+      await expect(clerk.getByText(currentGroup.name, { exact: true })).toHaveCount(0);
+      for (const label of ['本期基本工资输入', '本期各岗应计合计', '查看核定原件', '查看归组原件', '执行试算', '取消试算'])
+        await expect(clerk.getByText(label, { exact: true })).toHaveCount(0);
+      for (const [key, value] of [['period', otherPeriod.id], ['assignment', sample.side]]) {
+        const wrong = new URL(old);
+        wrong.searchParams.set(key, value);
+        await clerk.goto(wrong.toString());
+        await expect(clerk.getByText('所选试算与工资期或任职不符', { exact: true })).toBeVisible();
+        await expect(heading).toHaveCount(0);
+        await expect(clerk.getByText('8,000.00 元', { exact: true })).toHaveCount(0);
+      }
+      await clerk.goto(old.toString());
+      await expect(heading).toBeVisible();
+      await clerk.getByRole('button', { name: '返回工资工作台', exact: true }).press('Enter');
+      await expect(clerk.getByRole('heading', { name: '工资工作台', exact: true })).toBeFocused();
+      await expect(clerk).toHaveURL(url => url.searchParams.get('period') === period &&
+        url.searchParams.get('ref') === old.searchParams.get('ref') && !url.searchParams.has('trial'));
+      await expect(clerk.locator('a[data-object-link][href*="' + sample.side + '"]')).toBeVisible();
+      await expect(clerk.locator('a[data-object-link][href*="' + sample.assignment + '"]')).toHaveCount(0);
+      await clerk.goto(old.toString());
+      await expect(heading).toBeVisible();
+      const afterRevoke = clerk.waitForResponse(r => r.status() === 403 && new URL(r.url()).pathname === workbench &&
+        new URL(r.url()).searchParams.get('assignment') === sample.assignment, { timeout: 25_000 });
+      await command('grant.revoke', { subject, id: grant, revision: 1 });
+      await afterRevoke;
+      await expect(clerk.getByRole('alert')).toBeVisible();
+      await expect(clerk).toHaveURL(old.toString());
+      await expect(heading).toHaveCount(0);
+      await expect(clerk.getByText('8,000.00 元', { exact: true })).toHaveCount(0);
+    } finally {
+      if (zoom) await zoom.close();
+      else await context.close();
+    }
+  });
+}
+
 async function checkMappingDraft(page: Page) {
   const api = '/api/v1/payroll/mappings';
   const componentId = new URL(page.url()).searchParams.get('componentId')!;

@@ -113,20 +113,29 @@ export function Workbench({ session }: { session: Session }) {
     'fresh',
   );
   useDetailOpener(!!access && (!term || !!person && (historyFor !== term || !!past.data)));
+  // The current attribution may be outside the reader's groups while the
+  // exact original trial is still allowed. A list/detail denial is not that
+  // original's authorization, and cannot make a partial bookmark exact.
+  const isolatedOriginal = !person && !!term && !!query.period && !!trial &&
+    ['assignment', 'period', 'trial'].every(key => params.getAll(key).length === 1);
+  const originalOnly = isolatedOriginal && desk.status === 404;
+  const resultPeriod = originalOnly ? query.period : period;
   const passiveResult = useRef(false);
   const result = useRead(
-    person && trial
+    trial && (person || originalOnly)
       ? JSON.stringify([
+          session.instanceId,
           session.subjectId,
           visit,
           term,
-          period,
+          resultPeriod,
           trial,
-          person.runAllowed,
-          person.history,
-          person.history
+          originalOnly,
+          person?.runAllowed,
+          person?.history,
+          person?.history
             ? person.trials?.find((t) => t.id === trial)?.status
-            : person.sources?.map((s) => s.revision),
+            : person?.sources?.map((s) => s.revision),
         ])
       : undefined,
     () => {
@@ -137,6 +146,8 @@ export function Workbench({ session }: { session: Session }) {
       }).then(unwrap);
     },
   );
+  const availableResult = result.data?.id === trial && result.data?.assignmentId === term &&
+    result.data?.periodId === resultPeriod ? result.data : undefined;
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -224,7 +235,7 @@ export function Workbench({ session }: { session: Session }) {
   };
   const header = { 'X-CSRF-Token': session.csrf };
   const showTrialReceipt = (v: Trial) => {
-    if (membershipOpen || fromReceiptLink ||
+    if (membershipOpen || isolatedOriginal || fromReceiptLink ||
       fromAssignment && (v.assignmentId !== term || v.periodId !== (params.get('period') || period))) {
       // Already confirmed by Go, but it must not replace the original page.
       // Retain only its navigation identity and re-read on explicit opening.
@@ -356,7 +367,7 @@ export function Workbench({ session }: { session: Session }) {
   const { refresh } = desk;
   const refreshResult = result.refresh;
   useEffect(() => {
-    if (!access) return;
+    if (!access && !availableResult) return;
     const timer = window.setTimeout(() => {
       if (document.visibilityState === 'visible') {
         passive.current = true;
@@ -368,7 +379,7 @@ export function Workbench({ session }: { session: Session }) {
       }
     }, 10000);
     return () => clearTimeout(timer);
-  }, [refresh, refreshResult, trial, access]);
+  }, [refresh, refreshResult, trial, access, availableResult]);
   const lostAccess = desk.status === 401 || desk.status === 403 || desk.status === 404;
   useEffect(() => {
     if ((access && !access.configure) || lostAccess) {
@@ -384,13 +395,8 @@ export function Workbench({ session }: { session: Session }) {
       restoreControl.current = false;
     }
   }, [draft, access]);
-  const availableResult = result.data?.id === trial &&
-    result.data?.assignmentId === term && result.data?.periodId === period ? result.data : undefined;
-  const fetchError =
-    desk.error ||
-    past.error ||
-    result.error ||
-    (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const fetchError = originalOnly ? resultError : desk.error || past.error || resultError;
   useLayoutEffect(() => {
     if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
   }, [fetchError, route.key]);
@@ -424,7 +430,7 @@ export function Workbench({ session }: { session: Session }) {
           {error || fetchError}
         </Alert>
       )}
-      {!membershipOpen && batch.pending.map((ref) => (
+      {!membershipOpen && !isolatedOriginal && batch.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -433,7 +439,7 @@ export function Workbench({ session }: { session: Session }) {
           多岗试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && submission.pending.map((ref) => (
+      {!membershipOpen && !isolatedOriginal && submission.pending.map((ref) => (
         <Alert
           key={ref.submissionId}
           severity="info"
@@ -442,7 +448,7 @@ export function Workbench({ session }: { session: Session }) {
           试算申请 {ref.submissionId}
         </Alert>
       ))}
-      {!membershipOpen && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
+      {!membershipOpen && !isolatedOriginal && receiptLinks.key === receiptKey && receiptLinks.links.filter(ref => ref.id !== trial).map(ref => (
         <Alert key={ref.focusKey} severity="info" action={
           <Button id={'payroll-receipt-' + ref.focusKey} disabled={openingReceipt} onClick={event => {
             rememberDetailOpener(event);
@@ -510,12 +516,12 @@ export function Workbench({ session }: { session: Session }) {
       )}
     </Stack>
   );
-  const trialFacts = availableResult && person && (
+  const trialFacts = availableResult && (
     <TrialFacts
       value={availableResult}
-      history={person.history}
+      history={!!person?.history}
       backFromMembership={backFromMembership}
-      canCancel={!!availableResult.canCancel && !blocked}
+      canCancel={!!person && !!availableResult.canCancel && !blocked}
       cancel={() =>
         void execute(async () => {
           unwrap(
@@ -663,7 +669,7 @@ export function Workbench({ session }: { session: Session }) {
                 </ObjectDetailSection>
               </form>
             </ObjectForm>
-          ) : membershipOpen ? (
+          ) : membershipOpen || originalOnly ? (
             trialFacts && <ObjectForm>{trialFacts}</ObjectForm>
           ) : (
             person &&
