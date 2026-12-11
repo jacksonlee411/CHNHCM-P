@@ -47,9 +47,9 @@ type CalculationElement struct {
 
 type CalculationProgramData struct {
 	Definition string                `json:"definitionId"`
-	From       string                `json:"from"`
-	Elements   []CalculationElement  `json:"elements"`
-	Rounding   []CalculationRounding `json:"roundingRules"`
+	From       string                `json:"from,omitempty"`
+	Elements   []CalculationElement  `json:"elements,omitempty"`
+	Rounding   []CalculationRounding `json:"roundingRules,omitempty"`
 }
 
 type CalculationProgram struct {
@@ -62,10 +62,27 @@ type CalculationProgram struct {
 }
 
 type CalculationProgramCommand struct {
-	ID       string `json:"id,omitempty"`
-	Expected string `json:"expectedRevision,omitempty"`
-	Delete   bool   `json:"delete,omitempty"`
-	CalculationProgramData
+	ID                     string `json:"id,omitempty"`
+	Expected               string `json:"expectedRevision,omitempty"`
+	Delete                 bool   `json:"delete,omitempty"`
+	CalculationProgramData `json:",inline"`
+}
+
+type PayerCalculationOption struct {
+	Payer               string `json:"payerId"`
+	From                string `json:"from"`
+	Revision            string `json:"revision,omitempty"`
+	Predecessor         string `json:"previousRevision,omitempty"`
+	RecordedAt          string `json:"recordedAt,omitempty"`
+	EligibilityOverride bool   `json:"eligibilityOverride"`
+	Deleted             bool   `json:"deleted,omitempty"`
+}
+
+type PayerCalculationCommand struct {
+	From                string `json:"from,omitempty"`
+	Expected            string `json:"expectedRevision,omitempty"`
+	EligibilityOverride *bool  `json:"eligibilityOverride,omitempty"`
+	Delete              bool   `json:"delete,omitempty"`
 }
 
 type OnceInputTarget struct {
@@ -92,13 +109,13 @@ type OnceInputData struct {
 }
 
 type OnceInputSubmission struct {
-	EntryKey string `json:"entryKey"`
-	OnceInputData
+	EntryKey      string `json:"entryKey"`
+	OnceInputData `json:",inline"`
 }
 
 type OnceInputCorrection struct {
-	Expected string `json:"expectedRevision"`
-	OnceInputData
+	Expected      string `json:"expectedRevision"`
+	OnceInputData `json:",inline"`
 }
 
 type OnceInput struct {
@@ -157,8 +174,8 @@ type OnceInputTargets struct {
 }
 
 type OnceInputBatchEntry struct {
-	RequestID string `json:"requestId"`
-	OnceInputSubmission
+	RequestID           string `json:"requestId"`
+	OnceInputSubmission `json:",inline"`
 }
 
 type OnceInputBatch struct {
@@ -181,6 +198,9 @@ type CalculationService interface {
 	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)
 	CalculationProgramRevision(context.Context, foundation.Credentials, string, string) (CalculationProgram, error)
 	SaveCalculationProgram(context.Context, foundation.Credentials, string, CalculationProgramCommand) (CalculationProgram, error)
+	PayerCalculationOption(context.Context, foundation.Credentials, string, string) (PayerCalculationOption, error)
+	PayerCalculationRevision(context.Context, foundation.Credentials, string, string) (PayerCalculationOption, error)
+	SavePayerCalculationOption(context.Context, foundation.Credentials, string, string, PayerCalculationCommand) (PayerCalculationOption, error)
 }
 
 type OnceInputService interface {

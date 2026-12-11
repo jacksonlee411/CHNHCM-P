@@ -16123,6 +16123,51 @@ paths:
         default:
           description: 该请求不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/{payer}/eligibility-override:
+    get:
+      operationId: getPayrollPayerCalculationOption
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 所选责任主体的有效资格覆盖设置
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: savePayrollPayerCalculationOption
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationCommand'}}}
+      responses:
+        '200':
+          description: 资格覆盖设置受理原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/{payer}/eligibility-override/revisions/{revision}:
+    get:
+      operationId: getPayrollPayerCalculationRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 所选资格覆盖设置修订原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/access:
     get:
       operationId: getPayrollAccess
@@ -17393,7 +17438,7 @@ components:
     PayrollCalculationProgram:
       type: object
       additionalProperties: false
-      required: [id, revision, definitionId, from, recordedAt, elements, roundingRules]
+      required: [id, revision, definitionId, from, recordedAt]
       properties:
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}
@@ -17416,6 +17461,26 @@ components:
         delete: {type: boolean}
         elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
         roundingRules: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationRounding'}}
+    PayrollPayerCalculationOption:
+      type: object
+      additionalProperties: false
+      required: [payerId, from, eligibilityOverride]
+      properties:
+        payerId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        revision: {type: string, format: uuid}
+        previousRevision: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+        eligibilityOverride: {type: boolean}
+        deleted: {type: boolean}
+    PayrollPayerCalculationCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        from: {type: string, format: date}
+        expectedRevision: {type: string, format: uuid}
+        eligibilityOverride: {type: boolean}
+        delete: {type: boolean}
     ComparedPayrollLine:
       type: object
       additionalProperties: false
@@ -17600,7 +17665,7 @@ components:
     PayrollLine:
       type: object
       additionalProperties: false
-      required: [from, until, awardId, revision, deliveryId, adoptionId, version, componentId, currency, unit, frequency, amount, appliedSteps, mapping, covered, exact]
+      required: [from, componentId, currency, resultItem, resultItemName, displayAmount, originalLine]
       properties:
         bonus: {$ref: '#/components/schemas/PayrollBonusBasis'}
         displayAmount: {type: string}
@@ -17608,6 +17673,7 @@ components:
         resultItem: {type: string}
         resultItemName: {type: string}
         originalLine: {type: integer, minimum: 1}
+        calculation: {$ref: '#/components/schemas/PayrollCalculationOriginal'}
         allowance: {$ref: '#/components/schemas/PayrollAllowanceBasis'}
         member: {$ref: '#/components/schemas/PayrollMemberBasis'}
         from: {type: string, format: date}
@@ -17626,6 +17692,21 @@ components:
         mapping: {$ref: '#/components/schemas/PayrollMapping'}
         covered: {type: integer}
         exact: {type: string}
+    PayrollCalculationOriginal:
+      type: object
+      additionalProperties: false
+      required: [programRevision, elementId, instanceId]
+      properties:
+        programRevision: {type: string, format: uuid}
+        elementId: {type: string, format: uuid}
+        instanceId: {type: string}
+        inputRevision: {type: string, format: uuid}
+        fullQuantity: {type: string}
+        quantity: {type: string}
+        fullBasis: {type: string}
+        partBasis: {type: string}
+        coverage: {type: string}
+        unrounded: {type: string}
     PayrollBatchReceipt:
       type: object
       additionalProperties: false

@@ -132,13 +132,37 @@ CREATE TABLE payroll.calculation_payer_option (
     instance_id uuid NOT NULL,
     payer_id uuid NOT NULL,
     revision uuid NOT NULL,
+    predecessor uuid,
     effective daterange NOT NULL CHECK (NOT isempty(effective) AND NOT lower_inf(effective) AND upper_inf(effective)),
     eligibility_override boolean NOT NULL,
+    deleted boolean NOT NULL,
+    operator_id uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     ordinal bigint GENERATED ALWAYS AS IDENTITY,
-    PRIMARY KEY (instance_id, payer_id, revision)
+    PRIMARY KEY (instance_id, payer_id, revision),
+    FOREIGN KEY (instance_id, payer_id, predecessor) REFERENCES payroll.calculation_payer_option
 );
 CREATE INDEX payroll_calculation_payer_dates
     ON payroll.calculation_payer_option (instance_id, payer_id, lower(effective), ordinal DESC);
+
+CREATE VIEW payroll.calculation_payer_period AS
+SELECT r.*, daterange(lower(r.effective),
+    lead(lower(r.effective)) OVER (PARTITION BY r.instance_id, r.payer_id ORDER BY lower(r.effective)), '[)') AS period
+FROM (
+    SELECT DISTINCT ON (instance_id, payer_id, lower(effective)) * FROM payroll.calculation_payer_option
+    ORDER BY instance_id, payer_id, lower(effective), ordinal DESC
+) r WHERE NOT r.deleted;
+
+CREATE TABLE payroll.calculation_payer_receipt (
+    instance_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
+    payer_id uuid NOT NULL,
+    revision uuid NOT NULL,
+    PRIMARY KEY (instance_id, subject_id, request_id),
+    FOREIGN KEY (instance_id, payer_id, revision) REFERENCES payroll.calculation_payer_option
+);
 
 CREATE TABLE payroll.once_input (
     instance_id uuid NOT NULL,
@@ -303,22 +327,23 @@ $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-CREATE FUNCTION payroll.trial_earning_line_store(inst uuid, trial uuid, position integer, members integer, line jsonb) RETURNS void
+CREATE FUNCTION payroll.trial_earning_line_store(inst uuid, trial uuid, slot integer, members integer, line jsonb) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
     original jsonb := line->'calculation';
 BEGIN
     IF original IS NULL THEN
-        PERFORM payroll.trial_base_earning_line_store(inst, trial, position, members, line);
+        PERFORM payroll.trial_base_earning_line_store(inst, trial, slot, members, line);
         RETURN;
     END IF;
-    PERFORM payroll.trial_base_earning_line_store(inst, trial, position, members, line - 'mapping');
+    PERFORM payroll.trial_base_earning_line_store(inst, trial, slot, members,
+        (line - 'mapping') || jsonb_build_object('appliedSteps','[]'::jsonb));
     INSERT INTO payroll.trial_calculation
         (instance_id, trial_id, position, program_revision, element_id, business_instance, input_revision, result_name)
-    VALUES (inst, trial, position, (original->>'programRevision')::uuid, (original->>'elementId')::uuid,
+    VALUES (inst, trial, slot, (original->>'programRevision')::uuid, (original->>'elementId')::uuid,
         original->>'instanceId', (original->>'inputRevision')::uuid, line->>'resultItemName');
     INSERT INTO payroll.trial_calculation_value (instance_id, trial_id, position, role, numerator, denominator)
-    SELECT inst, trial, position, role, split_part(raw, '/', 1)::numeric, nullif(split_part(raw, '/', 2), '')::numeric
+    SELECT inst, trial, slot, role, split_part(raw, '/', 1)::numeric, nullif(split_part(raw, '/', 2), '')::numeric
     FROM jsonb_each_text(original) item(role, raw)
     WHERE role IN ('fullQuantity', 'quantity', 'fullBasis', 'partBasis', 'coverage', 'unrounded');
 END $$;
@@ -355,7 +380,7 @@ BEGIN
     FOREACH table_name IN ARRAY ARRAY[
         'calculation_program', 'calculation_program_revision', 'calculation_program_receipt', 'calculation_rounding', 'calculation_rule',
         'calculation_basis_reference', 'calculation_band', 'calculation_month', 'calculation_calendar_exclusion',
-        'calculation_payer_option', 'once_input', 'once_input_revision', 'once_input_attribution', 'once_input_receipt',
+        'calculation_payer_option', 'calculation_payer_receipt', 'once_input', 'once_input_revision', 'once_input_attribution', 'once_input_receipt',
         'once_input_batch', 'once_input_batch_item', 'once_input_batch_outcome',
         'trial_calculation', 'trial_calculation_value', 'trial_configuration'
     ] LOOP
@@ -365,7 +390,7 @@ BEGIN
 END $$;
 -- +goose StatementEnd
 
-GRANT SELECT ON payroll.calculation_program_period, payroll.once_input_current TO chnhcm_app;
+GRANT SELECT ON payroll.calculation_program_period, payroll.calculation_payer_period, payroll.once_input_current TO chnhcm_app;
 GRANT USAGE ON SEQUENCE payroll.calculation_program_revision_ordinal_seq,
     payroll.calculation_payer_option_ordinal_seq, payroll.once_input_revision_ordinal_seq TO chnhcm_app;
 

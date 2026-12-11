@@ -32,47 +32,18 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	return nil
 }
 func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
-	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(calendar.Month), "")
+	posts, e := s.periodCandidates(ctx, u, calendar, person, lock)
 	if e != nil {
 		return nil, e
 	}
-	period := monthPeriod(calendar.Month)
-	rows, e := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.membership_period WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)')`, s.Instance, person, period.From, period.Until)
-	if e != nil {
-		return nil, e
-	}
-	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
-	if e != nil {
-		return nil, e
-	}
-	byTerm := map[string][]c.PeriodDelivery{}
-	for _, v := range inputs {
-		if v.Delivery.Person == person {
-			ids = append(ids, v.Delivery.Assignment)
-			byTerm[v.Delivery.Assignment] = append(byTerm[v.Delivery.Assignment], v)
-		}
-	}
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	var required []string
-	for _, id := range ids {
-		term, _, err := s.assignmentRights(ctx, u, id, lock)
-		if err != nil {
-			return nil, err
-		}
-		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(period) {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, byTerm[id])
-			if err != nil {
-				return nil, err
-			}
-			if excluded {
-				continue
-			}
-			required = append(required, id)
-		}
-	}
+	required := contributingAssignments(posts)
 	if len(required) == 0 {
 		return nil, conflict("工资期没有有效任职和已确认待遇")
+	}
+	for _, id := range required {
+		if _, _, err := s.assignmentRights(ctx, u, id, false); err != nil {
+			return nil, err
+		}
 	}
 	return required, nil
 }
@@ -216,7 +187,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		if e != nil {
 			return out, e
 		}
-		if len(trial.Lines) == 0 {
+		if bonusOnly && len(trial.Lines) == 0 {
 			continue
 		}
 		out.Trials = append(out.Trials, trial)

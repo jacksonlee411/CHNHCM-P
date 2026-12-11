@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"math/big"
 	"slices"
 	"time"
@@ -83,6 +82,7 @@ type configuredTrial struct {
 	absence    *w.Publication
 	attendance *w.Publication
 	inputs     []onceInputRecord
+	stopped    bool
 }
 
 func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.Trial, period f.Period, members []memberWindow, absence *w.Publication) (bool, error) {
@@ -97,13 +97,14 @@ func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.
 	if trial.CalculationDigest, err = s.calculationDigest(ctx, u, windows, inputs); err != nil {
 		return false, err
 	}
+	before := len(trial.Lines)
 	work := configuredTrial{ctx: ctx, store: s, unit: u, trial: trial, period: period, absence: absence, inputs: inputs}
 	for _, window := range windows {
 		if err := work.calculateProgram(window); err != nil {
 			return false, err
 		}
 	}
-	return true, nil
+	return work.stopped || len(trial.Lines) > before, nil
 }
 
 func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialProgramWindow, inputs []onceInputRecord) (string, error) {
@@ -130,14 +131,11 @@ func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialP
 			if !found || actual.basis.Calendar.ID != input.Target.Calendar || !slices.ContainsFunc(window.program.Elements, func(e p.CalculationElement) bool { return e.ID == input.Target.Element }) {
 				continue
 			}
-			var revision string
-			err := u.tx.QueryRow(ctx, `SELECT revision::text FROM payroll.calculation_payer_option
-WHERE instance_id=$1 AND payer_id=$2 AND effective @> $3::date ORDER BY lower(effective) DESC,ordinal DESC LIMIT 1`,
-				s.Instance, actual.basis.Group.Employer, input.Target.BusinessAt).Scan(&revision)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			option, err := s.payerOptionAt(ctx, u, actual.basis.Group.Employer, input.Target.BusinessAt)
+			if err != nil {
 				return "", err
 			}
-			facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, revision})
+			facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, option.Revision})
 		}
 	}
 	value, err := json.Marshal(facts)
@@ -204,6 +202,7 @@ func (c *configuredTrial) calculateProgram(window trialProgramWindow) error {
 		if err != nil {
 			return err
 		}
+		c.stopped = c.stopped || len(application.Stops) > 0
 		var ordinary []configuredEarning
 		if rule.AppliesIn(int(month.Month())) {
 			ordinary, err = c.ordinaryEarnings(window, item, rule, application, processed)
@@ -272,14 +271,8 @@ WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Insta
 	if !once {
 		return false, nil
 	}
-	var override bool
-	err = c.unit.tx.QueryRow(c.ctx, `SELECT eligibility_override FROM payroll.calculation_payer_option
-WHERE instance_id=$1 AND payer_id=$2 AND effective @> $3::date ORDER BY lower(effective) DESC,ordinal DESC LIMIT 1`,
-		c.store.Instance, part.basis.Group.Employer, day).Scan(&override)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return override, err
+	option, err := c.store.payerOptionAt(c.ctx, c.unit, part.basis.Group.Employer, day)
+	return option.EligibilityOverride, err
 }
 
 func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {

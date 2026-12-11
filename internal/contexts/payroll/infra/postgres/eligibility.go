@@ -48,15 +48,11 @@ func (m memberWindow) allows(component string) bool {
 
 // Drop a post from a joint calculation only when every input is an allowance
 // explicitly excluded throughout its period. Missing allocations remain pending.
-func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery) (bool, error) {
+func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery, active []f.Period) (bool, error) {
 	if len(inputs) == 0 || slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
 		return in.Delivery.Purpose != c.AllowancePurpose || in.Delivery.Effective == nil
 	}) {
 		return false, nil
-	}
-	active, err := s.activeWindows(ctx, u, id, monthPeriod(period.Month))
-	if err != nil {
-		return false, err
 	}
 	for _, window := range active {
 		members, err := s.memberWindows(ctx, u, id, period.ID, window)

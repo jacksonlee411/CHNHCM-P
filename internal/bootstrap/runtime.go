@@ -557,11 +557,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,126)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,126)::bigint) || ARRAY[129]::bigint[]
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ ARRAY(SELECT generate_series(115,126)::bigint)
+              AND versions[115:] <@ (ARRAY(SELECT generate_series(115,126)::bigint) || ARRAY[129]::bigint[])
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
               AND (NOT 121=ANY(versions) OR 118=ANY(versions))
@@ -569,7 +569,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (NOT 123=ANY(versions) OR 121=ANY(versions))
               AND (NOT 124=ANY(versions) OR 123=ANY(versions))
               AND (NOT 125=ANY(versions) OR 122=ANY(versions))
-              AND (NOT 126=ANY(versions) OR 125=ANY(versions)))
+              AND (NOT 126=ANY(versions) OR 125=ANY(versions))
+              AND (NOT 129=ANY(versions) OR 126=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -933,6 +934,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
           AND (126=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.membership_share')
               AND attname='eligibility' AND atttypid='text'::regtype AND NOT attisdropped)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['calculation_program','calculation_program_revision','calculation_program_receipt',
+              'calculation_rounding','calculation_rule','calculation_basis_reference','calculation_band','calculation_month',
+              'calculation_calendar_exclusion','calculation_payer_option','calculation_payer_receipt','once_input','once_input_revision','once_input_attribution',
+              'once_input_receipt','once_input_batch','once_input_batch_item','once_input_batch_outcome','trial_calculation',
+              'trial_calculation_value','trial_configuration']) rel
+              WHERE (129=ANY(versions))<>(to_regclass('payroll.'||rel) IS NOT NULL)
+                 OR (129=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.'||rel)
+                    AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()')))
+          AND (129=ANY(versions))=(to_regclass('payroll.calculation_program_period') IS NOT NULL)
+          AND (129=ANY(versions))=(to_regclass('payroll.calculation_payer_period') IS NOT NULL)
+          AND (129=ANY(versions))=(to_regclass('payroll.once_input_current') IS NOT NULL)
+          AND (129=ANY(versions))=(to_regprocedure('payroll.trial_base_original_result(uuid,uuid)') IS NOT NULL)
           AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
           AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
               AND tgname='immutable_original' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector

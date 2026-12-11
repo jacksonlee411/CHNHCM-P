@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"slices"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
+	"github.com/jackc/pgx/v5"
 )
 
 // TimeSourcePolicy adapts the X03 public source reads to an actual worktime
@@ -67,9 +69,6 @@ func describeTrialResults(trials []p.Trial) {
 
 func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial) error {
 	describeTrialLines(trial)
-	if s.TimeSourcePolicy.Read == nil {
-		return nil
-	}
 	permissions := map[[2]string]bool{}
 	canRead := func(kind, revision string) (bool, error) {
 		if revision == "" {
@@ -87,16 +86,23 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 	}
 	for i := range trial.Lines {
 		line := &trial.Lines[i]
-		if line.Time == nil {
-			continue
-		}
-		allowed, err := canRead(line.Time.Kind, line.Time.Revision)
+		allowed, err := s.canReadCalculationLine(ctx, u, *line)
 		if err != nil {
 			return err
 		}
+		if allowed && line.Time != nil && s.TimeSourcePolicy.Read != nil {
+			allowed, err = canRead(line.Time.Kind, line.Time.Revision)
+			if err != nil {
+				return err
+			}
+		}
 		if !allowed {
 			line.HideSource()
+			trial.Calendar.Denominator = 0
 		}
+	}
+	if s.TimeSourcePolicy.Read == nil {
+		return nil
 	}
 	var err error
 	if trial.AttendanceRevision, err = permittedTimeRevision(trial.AttendanceRevision, "attendance", canRead); err != nil {
@@ -104,6 +110,56 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 	}
 	trial.AbsenceRevision, err = permittedTimeRevision(trial.AbsenceRevision, "absence", canRead)
 	return err
+}
+
+func (s *Store) canReadCalculationLine(ctx context.Context, u *unit, line p.Line) (bool, error) {
+	trace := line.Calculation
+	if trace == nil {
+		return true, nil
+	}
+	if line.Member == nil || s.CalculationPolicy == nil {
+		return false, nil
+	}
+	group := line.Member.Group
+	span := InputPolicyScope{Period: line.Period, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}}
+	allowed, err := s.readCalculationAttribution(ctx, u, trace.ProgramRevision, span)
+	if err != nil || !allowed || trace.InputRevision == "" {
+		return allowed, err
+	}
+	return s.readCalculationInput(ctx, u, trace.Instance, trace.InputRevision)
+}
+
+func (s *Store) readCalculationAttribution(ctx context.Context, u *unit, revision string, span InputPolicyScope) (bool, error) {
+	if s.CalculationPolicy == nil {
+		return false, nil
+	}
+	program, err := scanCalculationProgram(u.tx.QueryRow(ctx, `SELECT `+calculationProgramIdentity+`
+FROM payroll.calculation_program p JOIN payroll.calculation_program_revision r ON (p.instance_id,p.id)=(r.instance_id,r.program_id)
+WHERE p.instance_id=$1 AND p.definition_id=$2 AND r.revision=$3`, s.Instance, span.Definition, revision))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	fact := CalculationPolicyFact{Program: program, Scope: []InputPolicyScope{span}}
+	decision, err := s.CalculationPolicy(ctx, u.guard, s.Instance, u.enterprise, "read", fact, nil, nil)
+	return decision.Allowed, err
+}
+
+func (s *Store) readCalculationInput(ctx context.Context, u *unit, id, revision string) (bool, error) {
+	input, err := s.onceInputRecord(ctx, u, id, revision)
+	if err != nil {
+		return false, err
+	}
+	visible, err := s.authorizeInput(ctx, u, "read", nil, input, nil)
+	if hidden(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return input.Value == nil || visible.Value != nil && *visible.Value == *input.Value, nil
 }
 
 func permittedTimeRevision(revision, kind string, check func(string, string) (bool, error)) (string, error) {

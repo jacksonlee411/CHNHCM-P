@@ -16,8 +16,9 @@ import (
 )
 
 type CalculationPolicyFact struct {
-	Program p.CalculationProgram
-	Scope   []InputPolicyScope
+	Program     p.CalculationProgram
+	PayerOption *p.PayerCalculationOption
+	Scope       []InputPolicyScope
 }
 
 type CalculationPolicy func(context.Context, a.Guard, string, string, string, CalculationPolicyFact, *CalculationPolicyFact, []string) (a.Decision, error)
@@ -37,6 +38,13 @@ func (s *Store) allowCalculationProgram(ctx context.Context, u *unit, operation 
 			return err
 		}
 		original = &v
+	}
+	return s.requireCalculationPolicy(ctx, u, operation, fact, original, fields)
+}
+
+func (s *Store) requireCalculationPolicy(ctx context.Context, u *unit, operation string, fact CalculationPolicyFact, original *CalculationPolicyFact, fields []string) error {
+	if s.CalculationPolicy == nil {
+		return forbidden()
 	}
 	decision, err := s.CalculationPolicy(ctx, u.guard, s.Instance, u.enterprise, operation, fact, original, fields)
 	if err != nil {

@@ -508,39 +508,19 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if used {
 			return conflict("同一申请号已用于单岗试算")
 		}
-		inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(month), "")
+		posts, e := s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, person, false)
 		if e != nil {
 			return e
-		}
-		grouped := map[string][]c.PeriodDelivery{}
-		for _, input := range inputs {
-			if input.Delivery.Person == person {
-				id := input.Delivery.Assignment
-				grouped[id] = append(grouped[id], input)
-			}
-		}
-		required := map[string]bool{}
-		for id, events := range grouped {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, p.PayPeriod{ID: in.Period, Month: month}, events)
-			if err != nil {
-				return err
-			}
-			if !excluded {
-				required[id] = true
-			}
 		}
 		for _, id := range ids {
 			if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
 				return e
 			}
 		}
-		if len(required) != len(ids) {
+		if !slices.Equal(ids, contributingAssignments(posts)) {
 			return conflict("本次所需任职已变化，请重读办理范围")
 		}
 		for _, id := range ids {
-			if !required[id] {
-				return conflict("本次所需任职已变化，请重读办理范围")
-			}
 			v, issue, e := s.runInUnit(ctx, u, id, in.Period, f.NewID())
 			if e != nil {
 				return e

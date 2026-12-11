@@ -26,4 +26,22 @@ func (a *API) payrollRuleRoutes(mux *http.ServeMux) {
 		value, err := a.Runtime.Payroll.CalculationProgramRevision(r.Context(), credentials(r), r.PathValue("id"), r.PathValue("revision"))
 		respond(w, http.StatusOK, value, err)
 	})
+	const option = "/api/v1/payroll/payers/{payer}/eligibility-override"
+	mux.HandleFunc("GET "+option, func(w http.ResponseWriter, r *http.Request) {
+		value, err := a.Runtime.Payroll.PayerCalculationOption(r.Context(), credentials(r), r.PathValue("payer"), r.URL.Query().Get("businessAt"))
+		respond(w, http.StatusOK, value, err)
+	})
+	mux.HandleFunc("POST "+option, func(w http.ResponseWriter, r *http.Request) {
+		var in p.PayerCalculationCommand
+		if _, err := decode(r, &in); err != nil {
+			writeError(w, err)
+			return
+		}
+		value, err := a.Runtime.Payroll.SavePayerCalculationOption(r.Context(), credentials(r), r.PathValue("payer"), r.Header.Get("Idempotency-Key"), in)
+		respond(w, http.StatusOK, value, err)
+	})
+	mux.HandleFunc("GET "+option+"/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
+		value, err := a.Runtime.Payroll.PayerCalculationRevision(r.Context(), credentials(r), r.PathValue("payer"), r.PathValue("revision"))
+		respond(w, http.StatusOK, value, err)
+	})
 }

@@ -222,6 +222,15 @@ func (line *Line) HideSource() {
 	line.sourceRestricted = true
 	line.Time = nil
 	line.Calculation = nil
+	line.Allowance = nil
+	line.Award, line.Revision, line.Delivery, line.Adoption = "", "", "", ""
+	if line.Member != nil {
+		member := *line.Member
+		member.Calendar.Calendar.Denominator = 0
+		member.Calendar.Days = nil
+		member.Calendar.ExcludedElements = nil
+		line.Member = &member
+	}
 }
 
 func (line Line) MarshalJSON() ([]byte, error) {
@@ -231,11 +240,18 @@ func (line Line) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		originalLine
-		Amount *string  `json:"amount,omitempty"`
-		Exact  *string  `json:"exact,omitempty"`
-		Days   *int     `json:"covered,omitempty"`
-		Steps  []string `json:"appliedSteps,omitempty"`
-		Map    *Mapping `json:"mapping,omitempty"`
+		Amount    *string  `json:"amount,omitempty"`
+		Exact     *string  `json:"exact,omitempty"`
+		Days      *int     `json:"covered,omitempty"`
+		Steps     []string `json:"appliedSteps,omitempty"`
+		Map       *Mapping `json:"mapping,omitempty"`
+		Award     *string  `json:"awardId,omitempty"`
+		Revision  *string  `json:"revision,omitempty"`
+		Delivery  *string  `json:"deliveryId,omitempty"`
+		Adoption  *string  `json:"adoptionId,omitempty"`
+		Version   *int64   `json:"version,omitempty"`
+		Unit      *string  `json:"unit,omitempty"`
+		Frequency *string  `json:"frequency,omitempty"`
 	}{originalLine: originalLine(line)})
 }
 

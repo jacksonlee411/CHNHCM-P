@@ -16,16 +16,36 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 	}
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
 		current, err := s.comparisonOriginal(ctx, u, id)
-		if err != nil && !hidden(err) {
-			return err
+		if err != nil {
+			if !hidden(err) {
+				return err
+			}
+			current = p.Trial{}
 		}
 		before, err := s.comparisonOriginal(ctx, u, previous)
-		if err != nil && !hidden(err) {
-			return err
+		if err != nil {
+			if !hidden(err) {
+				return err
+			}
+			before = p.Trial{}
 		}
 		switch {
 		case current.ID != "" && before.ID != "":
 			out = compareOriginalTrials(before, current)
+			if err := s.projectPayrollTrial(ctx, u, &before); err != nil {
+				return err
+			}
+			if err := s.projectPayrollTrial(ctx, u, &current); err != nil {
+				return err
+			}
+			for i := range out.Rows {
+				if ref := out.Rows[i].Before; ref != nil {
+					ref.Adoption = before.Lines[ref.OriginalLine-1].Adoption
+				}
+				if ref := out.Rows[i].Current; ref != nil {
+					ref.Adoption = current.Lines[ref.OriginalLine-1].Adoption
+				}
+			}
 		case current.ID != "":
 			original = &current
 			return s.projectPayrollTrial(ctx, u, original)

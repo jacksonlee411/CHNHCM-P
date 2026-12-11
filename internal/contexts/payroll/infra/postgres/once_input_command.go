@@ -176,7 +176,7 @@ WHERE h.instance_id=$1 AND h.entry_key=$2`, s.Instance, in.EntryKey).Scan(&id, &
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return empty, err
 	}
-	if err = s.lockOnceInputAssignments(ctx, in.Data.Target.Assignment); err != nil {
+	if err = s.lockPayAssignments(ctx, in.Data.Target.Assignment); err != nil {
 		return empty, err
 	}
 	record, err := s.resolveOnceInput(ctx, u, in.Data)
@@ -212,7 +212,7 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if prior.Revision != in.Expected || prior.Withdrawn {
 		return empty, conflict("一次计薪输入的当前版已变化，请重新读取")
 	}
-	if err = s.lockOnceInputAssignments(ctx, prior.Target.Assignment, in.Data.Target.Assignment); err != nil {
+	if err = s.lockPayAssignments(ctx, prior.Target.Assignment, in.Data.Target.Assignment); err != nil {
 		return empty, err
 	}
 	record := prior
@@ -238,7 +238,7 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	return s.persistOnceInputCommand(ctx, u, request, in.Operation, digest, &prior, record, authorize)
 }
 
-func (s *Store) lockOnceInputAssignments(ctx context.Context, assignments ...string) error {
+func (s *Store) lockPayAssignments(ctx context.Context, assignments ...string) error {
 	slices.Sort(assignments)
 	for _, id := range slices.Compact(assignments) {
 		if id != "" {

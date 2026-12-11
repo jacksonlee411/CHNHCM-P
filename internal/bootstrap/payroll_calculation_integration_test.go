@@ -17,8 +17,11 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	x.award("FIRST", "2027-04-01", "8000", nil)
 	x.mapping(1, "")
-	period := x.period("2027-04", "WEEKDAYS")
+	x.permitPayroll()
+	x.group = x.payGroup("PG-129", "WEEKDAYS", 10)
+	x.membership(x.group, "2026-11-01", "首次任用通知", "")
 	cal := x.memberCalendar(x.group, "2027-04", "", "", "")
+	period := cal["periodId"].(string)
 	store, ok := x.f.runtime.Payroll.(*payrollpg.Store)
 	if !ok {
 		t.Fatal("the payroll API must use the PostgreSQL store")

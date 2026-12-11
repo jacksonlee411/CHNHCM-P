@@ -7721,6 +7721,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/payers/{payer}/eligibility-override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollPayerCalculationOption"];
+        put?: never;
+        post: operations["savePayrollPayerCalculationOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollPayerCalculationRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/access": {
         parameters: {
             query?: never;
@@ -8903,8 +8935,8 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             deleted?: boolean;
-            elements: components["schemas"]["PayrollCalculationElement"][];
-            roundingRules: components["schemas"]["PayrollCalculationRounding"][];
+            elements?: components["schemas"]["PayrollCalculationElement"][];
+            roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
         };
         PayrollCalculationProgramCommand: {
             /** Format: uuid */
@@ -8918,6 +8950,28 @@ export interface components {
             delete?: boolean;
             elements?: components["schemas"]["PayrollCalculationElement"][];
             roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
+        };
+        PayrollPayerCalculationOption: {
+            /** Format: uuid */
+            payerId: string;
+            /** Format: date */
+            from: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            previousRevision?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            eligibilityOverride: boolean;
+            deleted?: boolean;
+        };
+        PayrollPayerCalculationCommand: {
+            /** Format: date */
+            from?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            eligibilityOverride?: boolean;
+            delete?: boolean;
         };
         ComparedPayrollLine: {
             /** Format: uuid */
@@ -9060,36 +9114,52 @@ export interface components {
         };
         PayrollLine: {
             bonus?: components["schemas"]["PayrollBonusBasis"];
-            displayAmount?: string;
+            displayAmount: string;
             time?: components["schemas"]["PayrollTimeBasis"];
-            resultItem?: string;
-            resultItemName?: string;
-            originalLine?: number;
+            resultItem: string;
+            resultItemName: string;
+            originalLine: number;
+            calculation?: components["schemas"]["PayrollCalculationOriginal"];
             allowance?: components["schemas"]["PayrollAllowanceBasis"];
             member?: components["schemas"]["PayrollMemberBasis"];
             /** Format: date */
             from: string;
             /** Format: date */
-            until: string;
+            until?: string;
             /** Format: uuid */
-            awardId: string;
+            awardId?: string;
             /** Format: uuid */
-            revision: string;
+            revision?: string;
             /** Format: uuid */
-            deliveryId: string;
+            deliveryId?: string;
             /** Format: uuid */
-            adoptionId: string;
-            version: number;
+            adoptionId?: string;
+            version?: number;
             /** Format: uuid */
             componentId: string;
             currency: string;
-            unit: string;
-            frequency: string;
-            amount: string;
-            appliedSteps: string[];
-            mapping: components["schemas"]["PayrollMapping"];
-            covered: number;
-            exact: string;
+            unit?: string;
+            frequency?: string;
+            amount?: string;
+            appliedSteps?: string[];
+            mapping?: components["schemas"]["PayrollMapping"];
+            covered?: number;
+            exact?: string;
+        };
+        PayrollCalculationOriginal: {
+            /** Format: uuid */
+            programRevision: string;
+            /** Format: uuid */
+            elementId: string;
+            instanceId: string;
+            /** Format: uuid */
+            inputRevision?: string;
+            fullQuantity?: string;
+            quantity?: string;
+            fullBasis?: string;
+            partBasis?: string;
+            coverage?: string;
+            unrounded?: string;
         };
         PayrollBatchReceipt: {
             /** Format: uuid */
@@ -36559,6 +36629,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollCalculationProgram"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollPayerCalculationOption: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+            };
+            header?: never;
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选责任主体的有效资格覆盖设置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePayrollPayerCalculationOption: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollPayerCalculationCommand"];
+            };
+        };
+        responses: {
+            /** @description 资格覆盖设置受理原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollPayerCalculationRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payer: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选资格覆盖设置修订原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
                 };
             };
             /** @description 该请求不可用 */
