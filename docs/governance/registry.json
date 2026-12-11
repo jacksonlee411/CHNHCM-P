@@ -78,6 +78,68 @@
   "bootstrap_exception": "main seeds documents in wt-dev-a range once; fixed branches start at bootstrap commit",
   "documents": [
     {
+      "id": "CHNHCM-322",
+      "title": "工资规则、一次输入与假勤联验业务规则",
+      "path": "docs/specs/m10/322-payroll-input-batch2-business-scenarios.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 2 批的跨域场景、独立预期、分工与业务验收出口。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 placement_review，未参与编写与整改",
+        "scope": "321 第 2 批跨域办理、事实交接和联验的方案三轮独立评审。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch2-coordination-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-323",
+      "title": "工资规则、一次输入与假勤联验技术规格",
+      "path": "docs/specs/m10/323-payroll-input-batch2-integration-contract.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 2 批的来源、消费者交接、同日身份、去重、处理次序和联验门禁。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 placement_review，未参与编写与整改",
+        "scope": "321 第 2 批跨域办理、事实交接和联验的方案三轮独立评审。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch2-coordination-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-040",
       "title": "薪资组目录、任职与工资原件入口业务规则",
       "path": "docs/specs/m10/040-pay-group-entry-rules.md",
@@ -5863,6 +5925,41 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/321-batch2-coordination-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "f0ff0405fdc3d7297f73558c93bd3de906257dd7",
+        "working_tree": "clean",
+        "change_description": "第 2 批跨域业务规则和技术规格的评审、采纳及实际派工。",
+        "environment": "X1 Carbon 的固定 D 树及公共 GitHub 原单。按现有源码、原件和合成场景推演。",
+        "scope": "第 2 批 322、323 的计划方案独评及 D 启动交接证据。",
+        "purpose": "review",
+        "conclusion": "三轮独立评审，发现的重大三项、普通五项均完成独立复核，末两轮无重大，联合方案采纳。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮发现输入次序和停止、撤回后继、多来源和福利授权等问题。",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch2-coordination-review.md"
+          },
+          {
+            "check": "复核整改并推演停止与覆盖同场、来源直查和工资金额读权，三轮均有固定版本。",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch2-coordination-review.md"
+          }
+        ],
+        "limitations": [
+          "产品新增能力、实库与正常入口、容量、各 PR 门禁与用户原址复验分别由原单持有。"
+        ]
+      },
       {
         "path": "docs/verification/040-041-pay-group-entry-batch1.md",
         "related_documents": [
