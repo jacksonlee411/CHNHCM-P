@@ -158,3 +158,19 @@ T04 拟用 `POST /api/v1/assignments/{id}/promotions` 提交普通晋升，用 `
 **提交和历史。** 按期望来源在既有守卫内一次推进所有受影响的根。同一旧来源上的并发写入须重核，过期请求返回冲突。可定位的通知按其在本人任期上的原事项核对。整组已办时定位原两笔，只定位到一项已办时回原笔核对。无稳定编号的通知沿第 5 节按原提交号和已有安排核对。共同办理的两个动作、任职日状态、适用的资源变化、回执与 Outbox 同时提交。任一阶段写入失败时全部业务变化回滚。响应丢失时按原提交号查回，同号同内容返回原来两笔，同号异内容按已有协议拒绝。更正或撤销后重送成功的旧请求仍只查回原终态。[原提交恢复](#hire-recovery)
 
 按 `sourceVersion` 读取当时成员的准确修订。旧来源入口定位该次保存确认的关系来源、所选任职来源及动作修订，按当前权限计数。只变更工作关系时，任职沿用当时适用的来源。按 `adoptedRef` 读取当时采用的版本。当前列表中已撤销原笔占一行，其当前有效发生次数为零。真实 DB/API 用打乱的动作标识和登记顺序验证两种排序，另验不同动作基于同一旧来源的竞争、失败回滚和重送。在同批实测中记录补录前后新增修订、来源成员和读写耗时。[事务验收](506-job-information-records.md#m04-ac-019)
+
+<a id="assignment-payroll-source"></a>
+## 9 321 第 1 批的任期来源交接
+
+E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日安排、职务页和工资公开口。M04 唯一持有实际任期与不可变发布，业务编号和 UUID 均由正常办理生成。本批不另建任职、并行接口、表或前端规则。若实测证实现有读口的版本或期间投影错配，只在原 M04 实现修正并增定向回归。没有确认差异时交规格及实测，不改产品。[#146 责任边界](https://github.com/jacksonlee411/CHNHCM-P/issues/146)
+
+| 目的 | 现有入口与合同 | 消费边界 |
+| --- | --- | --- |
+| 菜单选岗与按日读 | 「人员」搜索本人的人员编号或姓名，分别打开两任职。从实际页面采集 `person`、`employment`、`assignment`、`recordNumber`。名录查询和按日「在任」不是同一结论，未来或已结束的任期仍可能可定位。以 `GET /api/v1/assignments/{id}?businessAt=YYYY-MM-DD` 的 `from`／`until` 核整任期，`state.from`／`state.until` 核适用日段。无 `state` 表示该来源该日无日资料，不等于原身份不存在。 | 仅用 UUID 唯一定位每个实际任期，不用人号、0／1 号、显示名称或薪资组反推任期。日期是业务日，空上界表示无已登记止期，非「今日」。按日的闭开区间仅由 Go 与 PostgreSQL 判定。 |
+| 读取锁定的任期来源 | 同一任期 GET 带原 `businessAt` 和确切 `sourceVersion`，浏览器用原职务页的历史链接。按该发布选成员及 `daterange` 分段，读回当时的全任期和该日适用段。结束前来源未有止期时应保持空，和更正后仍有效的关闭版按日比较。调用不修改数据，原来源不借用当前头的值。 | 当前请求仍须具备人员及目标任期的读权，带来源另核历史权。无权、丢失或跨任期版本不披露来源正文，保留产品原有不披露错误。获权也不跨到另一任期、报价、工资或人事资料。 |
+| 读取准确办理修订 | 「职务信息 → 变更日志」以及 `GET /api/v1/employment-actions/{id}?adoptedRef={revision}`。用同一原地点变更号读前后修订，另读原结束及主岗首聘，比较原采用身份及原要素；当前动作与被更正动作身份区分。 | `sourceVersion` 是任期发布，不是 `adoptedRef`。原件定位仍按当前动作、任期与字段读权裁剪。日级投影由 M04 生成，更正只推进作用到的任期及需重算的后继，保留动作、版本、回执及原记录时刻。 |
+| Go 给工资的事实 | `staffing/public.PayAssignments` 在消费者绑定事务内提供 `PayAssignment`、`PayPersonPosts`、`OriginalPayPeriods` 和 `PayCoverageChanged`。`PayAssignment` 分别接受工资业务日和调用方从服务端取的当日，返回稳定任期、`Source`、整体 `From/Until`、日段 `SegmentFrom/SegmentUntil`、`Active/NextChange`。`ActivePayPeriods` 扫闭开期间按段取并合并相邻有效区间。 | `OriginalPayPeriods` 只读消费者钉住的 `assignmentId/assignmentSource` 相交日段，不是可向外直传的现权接口。M09/M10 在各自作用域先核当前主体、动作及字段，再引用原件；X03 的薪资组授权不替代 M04 对原职务页的现权。319 的 `HRServiceAt` 另取关系或任期的服务归属，不返回工资归组。 |
+
+[OpenAPI](../../../api/openapi.yaml) · [M04 职务读实现](../../../internal/contexts/staffing/infra/postgres/job_information.go) · [工资公开口](../../../internal/contexts/staffing/public/pay_assignment.go) · [公开口实装](../../../internal/contexts/staffing/infra/postgres/pay_assignment.go) · [319 服务来源](../../../internal/contexts/staffing/public/hr_service.go) · [M10 工资采用](../m10/221-award-delivery-adoption.md#two-calendar-trial)
+
+按 [M04-SCN-021](506-job-information-records.md#m04-scn-021) 和 [M04-AC-021](506-job-information-records.md#m04-ac-021) 在独立 PostgreSQL 和同一 Go／Web 候选执行。先从正常菜单取得身份并保存，记录打开时 API 的精确版本和状态。对照时间轴、历史短条、键盘、返回、1440×900 及关键流程原生 200%，深链接只用于同一角色已从菜单取得的原件重读及撤权后反例。撤权不清理原件；用仍获权身份反证数据仍在。收集两任期、原入职／新增兼岗／结束／更正办理和原号、业务日、三次发布、两修订、最初主岗采用，以及准入拒绝的状态。主岗原工资行如仅沿用 C 的既有消费者证据，分开标示它的人员、构建与原号。只验证有权读取和实际采用，不把预计金额、现行产品评估或名录命中冒充本批试算。
