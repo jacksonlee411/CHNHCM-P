@@ -391,7 +391,11 @@ for (const zoomed of [false, true]) {
       const inMay = (url: URL) => url.pathname === '/api/v1/payroll/workbench' && url.searchParams.get('period') === may.periodId;
       const gates = { detail: () => {}, list: () => {} };
       try {
+        await fastBack.goto('/', { waitUntil: 'domcontentloaded' });
         await menu(fastBack, '工资工作台');
+        await expect.poll(() => fastBack.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
+          zoomed ? [640, 450, 2] : [1440, 900, 1],
+        );
         await choose(fastBack, '工资期', '2028-05');
         const listed = fastBack.locator('a[data-object-link][href*="' + sample.side + '"]');
         await expect(listed).toBeVisible();
