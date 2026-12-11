@@ -43,6 +43,10 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       alive.current = false;
     };
   }, []);
+  function clearFeedback() {
+    setError('');
+    setNotice('');
+  }
   async function run(
     signature: string,
     submit: (header: { 'X-CSRF-Token': string; 'Idempotency-Key': string }) => Promise<unknown>,
@@ -51,8 +55,7 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
-    setError('');
-    setNotice('');
+    clearFeedback();
     if (pending.current.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
     const same = sessionGuard();
     try {
@@ -75,7 +78,7 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       }
     }
   }
-  return { busy, error, notice, run };
+  return { busy, error, notice, run, clearFeedback };
 }
 
 export function SettlementPageFrame({

@@ -32,6 +32,7 @@ type settlementServices struct {
 	times         interface {
 		work.Publications
 		work.SourceRevisions
+		work.Withdrawals
 	}
 }
 type assignmentSession struct {
@@ -171,8 +172,9 @@ func (api *API) withAssignmentSource(r *http.Request, fn func(context.Context, a
 }
 
 type worktimeRecordView struct {
-	Record     *worktimeSourceRecord `json:"record"`
-	CanConfirm bool                  `json:"canConfirm"`
+	Record      *worktimeSourceRecord `json:"record"`
+	CanConfirm  bool                  `json:"canConfirm"`
+	CanWithdraw bool                  `json:"canWithdraw"`
 }
 
 func (api *API) worktimeRoutes(mux *http.ServeMux) {
@@ -221,6 +223,17 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 			})
 			respond(w, 200, v, e)
 		})
+		mux.HandleFunc("POST "+path+"/withdraw", func(w http.ResponseWriter, r *http.Request) {
+			var cmd work.Withdrawal
+			if _, err := decode(r, &cmd); err != nil {
+				writeError(w, err)
+				return
+			}
+			v, err := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+				return api.withdrawWorktime(ctx, u, kind, r.Header.Get("Idempotency-Key"), cmd)
+			})
+			respond(w, http.StatusOK, v, err)
+		})
 	}
 }
 
@@ -262,8 +275,57 @@ func (api *API) readWorktime(ctx context.Context, u assignmentSession, kind, rev
 	}
 	if len(active) > 0 {
 		view.CanConfirm, err = u.mayUse(ctx, "worktime."+kind, "quantity")
+		if err != nil {
+			return view, err
+		}
 	}
-	return view, err
+	if source.Status == work.SourceConfirmed {
+		decision, err := worktimeRevisionDecision(ctx, u.guard, target, source, worktimeWithdrawalAction(kind))
+		if err != nil {
+			return view, err
+		}
+		view.CanWithdraw = decision.Allowed
+	}
+	return view, nil
+}
+
+func (api *API) withdrawWorktime(ctx context.Context, u assignmentSession, kind, request string, cmd work.Withdrawal) (*worktimeSourceRecord, error) {
+	s := api.Runtime.settlement
+	target := u.originTarget(api.Runtime.Instance, kind)
+	readAction := worktimeReadAction(kind)
+	entry, err := a.PayrollOriginEntry(ctx, u.guard, readAction, target)
+	if err != nil {
+		return nil, err
+	}
+	if !entry.Allowed {
+		return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
+	}
+	if !f.ValidID(cmd.Expected) {
+		return nil, f.Fail(422, "TIME_INPUT", "请选择要撤回的确认修订")
+	}
+	original, err := s.times.OriginalRevision(ctx, u.assignment, u.month, kind, cmd.Expected)
+	if err != nil {
+		return nil, err
+	}
+	read, err := worktimeRevisionDecision(ctx, u.guard, target, original, readAction)
+	if err != nil {
+		return nil, err
+	}
+	if !read.Allowed {
+		return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
+	}
+	action, err := worktimeRevisionDecision(ctx, u.guard, target, original, worktimeWithdrawalAction(kind))
+	if err != nil {
+		return nil, err
+	}
+	if !action.Allowed {
+		return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能撤回此项确认")
+	}
+	result, err := s.times.Withdraw(ctx, u.assignment, u.month, kind, u.subject, u.operator, request, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return s.worktimeSourceRecord(ctx, u.guard, target, result)
 }
 
 func (api *API) confirmWorktime(ctx context.Context, u assignmentSession, kind, request string, cmd work.Confirmation) (*worktimeSourceRecord, error) {

@@ -9,12 +9,85 @@ import (
 	"testing"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	workdb "chnhcm.local/chnhcm/internal/contexts/worktime/infra/postgres"
 	work "chnhcm.local/chnhcm/internal/contexts/worktime/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
+
+func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
+	const start, month = "2027-06-01", "2027-06"
+	x := setupDatedAssignment(t, start, "合成假勤撤回人")
+	f, operator := x.h.f, x.h.b
+	assignment := x.hire["assignment"].(string)
+	source := operator.call("GET", "/api/v1/assignments/"+assignment+"?businessAt="+start, nil, "", 200)["sourceVersion"].(string)
+	var absence work.Publication
+	store := &workdb.Store{Instance: f.instance}
+	must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+		post := work.Assignment{ID: assignment, Person: x.person, Source: source,
+			Active: []foundation.Period{{From: start, Until: "2027-07-01"}}}
+		one := 1
+		var err error
+		absence, err = store.Confirm(dbtx.With(f.ctx, tx), post, month, "absence", operator.subject, "合成经办", foundation.NewID(),
+			work.Confirmation{Days: &one, Dates: []string{"2027-06-12"}})
+		return err
+	}))
+	m := newQueryManager(f, x.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), assignment, "duty", nil)
+	grant := func(action, title string, read []string) string {
+		t.Helper()
+		role := m.cmd(m.root, access.ManagementCommand{
+			Operation: "role.add",
+			Version:   &access.Definition{Kind: "role", Name: title, EffectiveOn: "1900-01-01", Actions: []string{action}},
+			NewScope:  &access.Definition{Kind: "scope", Name: title + "范围", TargetKind: access.PayrollSourceScope, TargetID: assignment},
+			NewFields: &access.Definition{Kind: "fields", Name: title + "字段", Read: read},
+		}, 200)["target"].(string)
+		return m.cmd(m.root, access.ManagementCommand{
+			Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty",
+		}, 200)["target"].(string)
+	}
+	path := "/api/v1/worktime/assignments/" + assignment + "/absence"
+	current := path + "?month=" + month
+	previous := current + "&revision=" + absence.Revision
+	request := foundation.NewID()
+	body := planBody{"expectedRevision": absence.Revision}
+	withdraw := func(status int) planBody {
+		return m.clerk.call("POST", path+"/withdraw?month="+month, body, request, status)
+	}
+	readGrant := grant(access.AbsenceRead, "查看本岗缺勤量", []string{"quantity"})
+	if view := m.clerk.call("GET", current, nil, "", 200); view["canWithdraw"] != false {
+		t.Fatal("来源读权不得开放撤回", view)
+	}
+	withdraw(403)
+	withdrawGrant := grant(access.AbsenceWithdraw, "撤回本岗缺勤", nil)
+	if view := m.clerk.call("GET", current, nil, "", 200); view["canWithdraw"] != true || view["canConfirm"] != false {
+		t.Fatal("撤回与确认应分别授权", view)
+	}
+	if view := m.clerk.call("GET", previous, nil, "", 200); view["canWithdraw"] != false {
+		t.Fatal("原件应保持只读", view)
+	}
+	success := withdraw(200)
+	if success["status"] != "withdrawn" || success["previous"] != absence.Revision || success["days"] != nil || success["dates"] != nil {
+		t.Fatal("撤回回执应给后继和原版，有效量保持空缺", success)
+	}
+	if replay := withdraw(200); replay["revision"] != success["revision"] {
+		t.Fatal("同号应查回同一后继", replay)
+	}
+	m.revoke(withdrawGrant)
+	withdraw(403)
+	if view := m.clerk.call("GET", previous, nil, "", 200); view["record"].(planBody)["days"] != 1.0 {
+		t.Fatal("单撤办理权时原缺勤仍获权可查", view)
+	}
+	grant(access.AbsenceWithdraw, "仅授本岗撤回", nil)
+	m.revoke(readGrant)
+	withdraw(403)
+	m.clerk.call("GET", previous, nil, "", 403)
+	if f.scalar("SELECT count(*) FROM worktime.publication WHERE instance_id=$1", f.instance) != 2 {
+		t.Fatal("失败及同号重试不得新增修订")
+	}
+}
 
 func TestWorktimeWithdrawalRetainsOriginalsAndIdempotentResult(t *testing.T) {
 	ctx := t.Context()
