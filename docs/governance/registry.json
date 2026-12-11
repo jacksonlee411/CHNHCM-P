@@ -5812,13 +5812,13 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-11",
-        "base_commit": "b405bb51e7bb419afc679c7a4e029c27a0d15d18",
-        "working_tree": "clean",
-        "change_description": "同义目录、M04 按岗进入与 M09/M10 原件现权返回。方案、浏览器各次固定构建、Go 回归及首败与复验分别留档。",
+        "base_commit": "2b5005c0055a43aa5fd497212e4d066967337c76",
+        "working_tree": "dirty",
+        "change_description": "受测产品与测试均和基线一致，仅另外编辑本证据文档。同义目录、按岗入口、原组独立读取和原行准确返回。各次固定构建及首败、复验分别留档。",
         "environment": "Vivobook 固定 A 树、隔离 PostgreSQL 18.6 和固定 Chromium；桌面 1440×900、原生 200%。另读 PeopleSoft 9.1、当期 PeopleBooks 及 CubeBox 原件。",
         "scope": "321 第一批 A 的目录、任职、工资试算及原件返回。",
         "purpose": "review",
-        "conclusion": "方案和实施各三轮，末两轮均无重大，实施 I1–I8 独立销项。A 已有入口的桌面与原生放大实证已登记，C 联验与主线放行另记。",
+        "conclusion": "方案三轮、实施七轮，分别连续末两轮无重大，实施 I1–I10 独立销项。A 桌面与原生放大实证已登记，C 联验和主线放行另记。",
         "evidence_access": "mixed",
         "results": [
           {
@@ -5842,14 +5842,20 @@
             "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
           },
           {
-            "check": "实施三轮独立评审及 I1–I8 的逐项独立复核。",
+            "check": "实施七轮独立评审及 I1–I10 的逐项独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+          },
+          {
+            "check": "改归组后原书签现权读回、错身份和开放页面撤权，以及同额两试算的歧义书签和支付日。",
             "result": "passed",
             "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
           }
         ],
         "limitations": [
           "记录 225、319 的隔离实例复现，未复跑既有 4519/4380 原址。",
-          "C/E/F 新增原件联编后的发薪组、个人资格和实际原址由责任方另验；不涉及正式工资封存或付款。"
+          "C/E/F 新增原件联编后的发薪组、个人资格和实际原址由责任方另验；不涉及正式工资封存或付款。",
+          "没有独立实测整页浏览器缓存恢复的首帧或两份查回回执同时到达。"
         ]
       },
       {
