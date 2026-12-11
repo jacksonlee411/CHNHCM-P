@@ -90,7 +90,8 @@ func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, hea
 	if err != nil {
 		return false, err
 	}
-	return !sameSettlementInputs(v, checked), nil
+	same, err := s.sameSettlementBasis(ctx, v, checked)
+	return !same, err
 }
 
 // A reader may still see the original after losing access to a current

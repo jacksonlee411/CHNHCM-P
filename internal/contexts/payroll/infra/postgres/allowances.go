@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -37,6 +38,55 @@ func (s *Store) overlapDuring(ctx context.Context, stream, id string, windows []
 	}
 	return false, nil
 }
+
+// A later allowance publication carries every effective period of the stream.
+// For a nonpaying item, compare the part for this post and these days before
+// treating a different envelope as a change to an existing settlement.
+func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Settlement) (bool, error) {
+	current.Trials = slices.Clone(current.Trials)
+	events := map[string]c.Delivery{}
+	eventFor := func(d p.ElementDecision) (c.Delivery, error) {
+		if event, ok := events[d.Delivery]; ok {
+			return event, nil
+		}
+		event, err := s.Feed.AllowanceEvent(ctx, d.Source, d.Version)
+		if err == nil {
+			events[d.Delivery] = event
+		}
+		return event, err
+	}
+	for i, before := range original.Trials {
+		if i >= len(current.Trials) || before.Assignment != current.Trials[i].Assignment {
+			return false, nil
+		}
+		after := &current.Trials[i]
+		if before.Eligibility == nil || after.Eligibility == nil || len(before.Eligibility) != len(after.Eligibility) {
+			continue
+		}
+		after.Eligibility = slices.Clone(after.Eligibility)
+		for j, old := range before.Eligibility {
+			now := &after.Eligibility[j]
+			if old.Outcome != "EXCLUDED" || now.Outcome != "EXCLUDED" || old.Source != now.Source ||
+				old.Revision != now.Revision || old.Period != now.Period || old.Version == now.Version {
+				continue
+			}
+			first, err := eventFor(old)
+			if err != nil {
+				return false, err
+			}
+			latest, err := eventFor(*now)
+			if err != nil {
+				return false, err
+			}
+			parts := allowancePeriods(first, before.Assignment, old.Period)
+			if len(parts) > 0 && reflect.DeepEqual(parts, allowancePeriods(latest, after.Assignment, now.Period)) {
+				now.Delivery, now.Version, now.Received, now.Adoption = old.Delivery, old.Version, old.Received, old.Adoption
+			}
+		}
+	}
+	return sameSettlementInputs(original, current), nil
+}
+
 func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
 	streams, e := s.Feed.AllowanceStreams(ctx, id)
 	if e != nil {

@@ -356,7 +356,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 					base.NetDelta = v.NetDelta
 					base.Earnings = sortedBalances(base.Earnings, base.Earnings)
 					base.Net = sortedBalances(base.Net, base.Net)
-					if sameSettlementInputs(v, base) {
+					same, err := s.sameSettlementBasis(ctx, base, v)
+					if err != nil {
+						return v, err
+					}
+					if same {
 						return v, conflict("来源、工资及税费均无变化")
 					}
 				}
@@ -397,7 +401,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e = s.statutoryTimes(ctx, &v); e != nil {
 				return v, e
 			}
-			if !sameSettlementInputs(v, checked) {
+			same, e := s.sameSettlementBasis(ctx, v, checked)
+			if e != nil {
+				return v, e
+			}
+			if !same {
 				return v, conflict("工资、日历或来源已变化，请重新核算")
 			}
 			ready, e := s.candidateTrialsReady(ctx, u, v, true)
