@@ -210,7 +210,11 @@ func (s *Store) PayerCalculationOption(ctx context.Context, cred f.Credentials, 
 			return err
 		}
 		out = value
-		return s.readPayerOption(ctx, u, value)
+		err = s.readPayerOption(ctx, u, value)
+		if hidden(err) {
+			return missing()
+		}
+		return err
 	})
 	return
 }
@@ -225,7 +229,11 @@ func (s *Store) PayerCalculationRevision(ctx context.Context, cred f.Credentials
 			return err
 		}
 		out = value
-		return s.readPayerOption(ctx, u, out)
+		err = s.readPayerOption(ctx, u, out)
+		if hidden(err) {
+			return missing()
+		}
+		return err
 	})
 	return
 }

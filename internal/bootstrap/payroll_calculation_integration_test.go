@@ -617,6 +617,54 @@ func TestPayrollPayerDefaultDayScope129(t *testing.T) {
 	}
 }
 
+func TestPayrollPayerStoredRuleReadHidesUnauthorisedOriginal129(t *testing.T) {
+	x := newPayrollCase(t, "MONTH")
+	x.permitPayroll()
+	group := x.payGroup("129-ORIGINAL-PAYER", "CALENDAR", 10)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	read := grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	const onDate = "?businessAt=2027-04-16"
+	const option = "/eligibility-override"
+	base := payrollAPI + "/payers/" + x.sample.entity + option
+	saved := x.b.call("POST", base, planBody{"from": "2027-04-01", "eligibilityOverride": true}, foundation.NewID(), 200)
+	revision := saved["revision"].(string)
+	current, original := base+onDate, base+"/revisions/"+revision
+	verifyReadable := func() {
+		t.Helper()
+		for _, path := range []string{current, original} {
+			record := m.clerk.call("GET", path, nil, "", 200)
+			if record["revision"] != revision || record["eligibilityOverride"] != true {
+				t.Fatal("具名规则读应按当前权读取实际已存原件", record)
+			}
+		}
+	}
+	verifyReadable()
+	maintain := grantCalculationRole(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	form := planBody{"from": "2027-04-16", "expectedRevision": revision, "eligibilityOverride": false}
+	m.revoke(maintain)
+	m.clerk.call("POST", base, form, foundation.NewID(), 403)
+	for _, table := range []string{"calculation_payer_period", "calculation_payer_option", "calculation_payer_receipt"} {
+		count := x.f.scalar("SELECT count(*) FROM payroll."+table+" WHERE instance_id=$1 AND payer_id=$2", x.f.instance, x.sample.entity)
+		if count != 1 {
+			t.Fatal("撤维护后旧表单须留存原设置、原修订和原成功回执各一份", table, count)
+		}
+	}
+	verifyReadable()
+	m.revoke(read)
+	unknownPayer := payrollAPI + "/payers/" + foundation.NewID() + option
+	unknownRevision := foundation.NewID()
+	absent := m.clerk.call("GET", unknownPayer+onDate, nil, "", 404)
+	for _, path := range []string{current, original, base + "/revisions/" + unknownRevision, unknownPayer + "/revisions/" + revision} {
+		hidden := m.clerk.call("GET", path, nil, "", 404)
+		if hidden["code"] != absent["code"] || hidden["message"] != absent["message"] {
+			t.Fatal("撤读后的已存件与未知主体或修订应使用相同响应", hidden, absent)
+		}
+	}
+	t.Logf("规则 %v 的实际原修订 %s，撤维护后仍可读，撤读后与未知原件一致返回404", saved["payerId"], revision)
+}
+
 func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
 	x := newPayrollCase(t, "MONTH")
 	const day, month = "2027-04-01", "2027-04"
