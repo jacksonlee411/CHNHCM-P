@@ -639,6 +639,7 @@ for (const zoomed of [false, true])
     async ({ page, browser }) => {
       test.setTimeout(900000);
       await signIn(page);
+      await expect(page.getByRole('heading', { name: '业务单元', exact: true })).toBeVisible();
       const tag = randomUUID().slice(0, 6);
       const x = await prepareSingle(page, '江宁', '2027-08', '8000');
       await roles(page, x.employerId);
@@ -692,7 +693,10 @@ for (const zoomed of [false, true])
         await postTask('出勤月结');
         await nameOf(actor, '登记并确认').press('Enter');
         await actor.getByLabel('实际出勤天数').fill('22');
-        expect((await submit(actor, '确认保存', '/attendance')).operator).toBe(logins.time);
+        const confirmed = await submit(actor, '确认保存', '/attendance');
+        expect(confirmed).toMatchObject({ assignmentId: x.assignment, days: 22, operator: logins.time });
+        await expect(actor.getByText(confirmed.revision, { exact: true })).toBeVisible();
+        await expect(actor.getByRole('region', { name: '出勤月结正文' }).getByText(logins.time!, { exact: true })).toBeVisible();
         expect(
           (
             await request(
@@ -724,6 +728,9 @@ for (const zoomed of [false, true])
         }
         await use('payroll');
         await wageTask();
+        await nameOf(actor, '返回工资工作台').press('Enter');
+        await expect(actor.getByRole('link', { name: '工资封存与更正', exact: true })).toBeFocused();
+        await openSettlement(actor);
         await submit(actor, '准备正式封存', '/prepare');
         const result = await submit(actor, '确认封存', '/confirm');
         expect(result.operator).toBe(logins.payroll);

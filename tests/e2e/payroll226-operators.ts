@@ -55,7 +55,10 @@ export async function settlementOperators(
       const detail = await request(manager, 'GET', '/api/v1/access/roles?object=' + id);
       expect(detail.status, detail.body.message).toBe(200);
       const v = detail.body.versions.find((v: { id: string }) => v.id === id);
-      return { role: id, scope: v.scope as string, fields: v.fields as string };
+      return {
+        role: id, scope: v.scope as string, fields: v.fields as string,
+        ...(targetKind === 'payroll_source_assignment' ? { configId: v.configId } : {}),
+      };
     });
     bindings.set(key, binding);
     return binding;
