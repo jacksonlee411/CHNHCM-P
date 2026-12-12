@@ -31,12 +31,18 @@ func sortedBalances(current, prior []p.ItemBalance) []p.ItemBalance {
 }
 
 // Allocate a stable earning's rounded cents by cumulative differences,
-// first across payers, then across display codes within the payer.
+// first across payers, then by date within the payer. A change of code
+// must not change which half of a month receives a residual cent.
 // Distinct earnings may reuse a code. Combine them only after rounding.
 func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
 	type portion struct{ payer, item string }
+	type share struct {
+		portion
+		from   string
+		amount *big.Rat
+	}
 	ids := trialEarningMappings(t)
-	amounts := map[earningIdentity]map[portion]*big.Rat{}
+	amounts := map[earningIdentity][]share{}
 	for _, line := range t.Lines {
 		if !includedInGross(line) {
 			continue
@@ -50,31 +56,21 @@ func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
 		}
 		key, item := ids.identify(line)
 		where := portion{line.Member.Group.Employer, item}
-		if amounts[key] == nil {
-			amounts[key] = map[portion]*big.Rat{}
-		}
-		shares := amounts[key]
-		if shares[where] == nil {
-			shares[where] = new(big.Rat)
-		}
-		shares[where].Add(shares[where], amount)
+		amounts[key] = append(amounts[key], share{where, line.From, amount})
 	}
 	byLabel := map[portion]*big.Int{}
 	for _, shares := range amounts {
-		order := make([]portion, 0, len(shares))
-		for part := range shares {
-			order = append(order, part)
-		}
-		slices.SortFunc(order, func(a, b portion) int {
+		slices.SortStableFunc(shares, func(a, b share) int {
 			if a.payer != b.payer {
 				return strings.Compare(a.payer, b.payer)
 			}
-			return strings.Compare(a.item, b.item)
+			return strings.Compare(a.from, b.from)
 		})
 		sum := new(big.Rat)
 		prior := new(big.Int)
-		for _, part := range order {
-			sum.Add(sum, shares[part])
+		for _, row := range shares {
+			part := row.portion
+			sum.Add(sum, row.amount)
 			scaled := new(big.Rat).Mul(sum, big.NewRat(100, 1))
 			next, ok := new(big.Int).SetString(scaled.FloatString(0), 10)
 			if !ok || !next.IsInt64() {

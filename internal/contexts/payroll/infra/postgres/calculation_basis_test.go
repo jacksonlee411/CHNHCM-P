@@ -343,3 +343,34 @@ func TestRequiredBasisEvidence321(t *testing.T) {
 		}
 	}
 }
+
+func TestSettlementRoundingIdentity321(t *testing.T) {
+	line := func(project, code, payer, day string) p.Line {
+		member := &p.MemberBasis{Percent: "100"}
+		member.Group.Employer = payer
+		return p.Line{Period: dayPeriod(day), ResultItem: code, Member: member, Exact: "247/200", Calculation: &p.CalculationOriginal{Element: project}}
+	}
+	first := line("X", "Z-early", "A", "2027-04-01")
+	later := line("X", "A-late", "A", "2027-04-16")
+	check := func(next p.Line, want string, items map[string]int64) {
+		t.Helper()
+		// Deliberately reverse the storage order and label sort order.
+		trial := p.Trial{Lines: []p.Line{next, first}}
+		total, _, err := replayGross(trial)
+		if err != nil || total != want {
+			t.Fatal(total, err)
+		}
+		balances, err := earningBalances(trial)
+		if err != nil || len(balances) != len(items) {
+			t.Fatal(balances, err)
+		}
+		for _, v := range balances {
+			if cents, ok := items[v.Payer+"/"+v.Item]; !ok || cents != v.Cents {
+				t.Fatal(v, items)
+			}
+		}
+	}
+	check(later, "2.47", map[string]int64{"A/Z-early": 124, "A/A-late": 123})
+	check(line("X", "B-code", "B", "2027-04-01"), "2.47", map[string]int64{"A/Z-early": 124, "B/B-code": 123})
+	check(line("Y", "Z-early", "A", "2027-04-16"), "2.48", map[string]int64{"A/Z-early": 248})
+}

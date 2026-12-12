@@ -141,15 +141,23 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 		x.assess226(month, amount, "0")
 		candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
 		var total, smallTotal float64
+		splitCents := map[string]float64{}
 		for _, v := range candidate["earnings"].([]any) {
 			row := v.(planBody)
 			total += row["cents"].(float64)
 			if row["item"] == "SMALL-R2" || row["item"] == "SMALL-NEW" {
 				smallTotal += row["cents"].(float64)
+				splitCents[row["item"].(string)] = row["cents"].(float64)
 			}
 		}
-		if candidate["grossCents"] != cents || total != cents || smallTotal != cents-810000 {
-			t.Fatal("封存准备与试算不符", candidate["grossCents"], total, smallTotal)
+		if cents == 810247 && (len(splitCents) != 2 || splitCents["SMALL-R2"] != 124 || splitCents["SMALL-NEW"] != 123) {
+			t.Fatal("前后半月依次为1.24与1.23，不受显示编号排序影响", splitCents)
+		}
+		if cents == 810248 && (len(splitCents) != 1 || splitCents["SMALL-R2"] != 248) {
+			t.Fatal("同一编号两个项目各为1.24", splitCents)
+		}
+		if candidate["grossCents"] != cents || candidate["netCents"] != cents || total != cents || smallTotal != cents-810000 {
+			t.Fatal("封存准备与试算不符", candidate["grossCents"], candidate["netCents"], total, smallTotal)
 		}
 		return candidate
 	}
@@ -168,7 +176,6 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 		t.Fatal("同额核对后旧试算原行丢失")
 	}
 	t.Log("同项目换编号准备8102.47、同编号换项目规则、试算、准备8102.48", one["id"], third["revision"], split["id"], two["id"])
-
 }
 
 func TestPayrollAdoptedWageAtRuleCut129(t *testing.T) {
