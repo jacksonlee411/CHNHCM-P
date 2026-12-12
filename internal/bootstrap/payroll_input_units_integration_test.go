@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -1611,4 +1612,210 @@ func TestPayrollStopRuleGroupGap321(t *testing.T) {
 	}
 	t.Log("全期停止原件、转出与转回、移除空档、撤行、移除前段", original["revision"], away["revision"], back["revision"], changed["revision"], removed["revision"], early["revision"])
 	t.Log("停止、转组、中段移除、撤回的试算", all["id"], moved["id"], after["id"], resumed["id"])
+}
+
+// April 2027 has eleven weekdays on either side of the 16th. Supply the
+// confirmed dates independently of the payroll calendar under test.
+func aprilAttendance321(t *testing.T, label string) (*unitPayroll321, []string) {
+	t.Helper()
+	x := newPayrollNamed(t, "MONTH", label)
+	x.award("FIRST", start321, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	group := x.payGroup("MEAL-321", "WEEKDAYS", 10)
+	x.membership(group, start321, "主岗计薪", "")
+	cal := x.memberCalendar(group, "2027-04", "", "", "")
+	days := []string{
+		"2027-04-01", "2027-04-02", "2027-04-05", "2027-04-06", "2027-04-07", "2027-04-08",
+		"2027-04-09", "2027-04-12", "2027-04-13", "2027-04-14", "2027-04-15",
+		"2027-04-16", "2027-04-19", "2027-04-20", "2027-04-21", "2027-04-22", "2027-04-23",
+		"2027-04-26", "2027-04-27", "2027-04-28", "2027-04-29", "2027-04-30",
+	}
+	actual := cal["days"].([]any)
+	if len(actual) != len(days) {
+		t.Fatal("四月应有 22 个工作日", actual)
+	}
+	for i, d := range days {
+		if actual[i] != d {
+			t.Fatal("四月工作日", d, actual[i])
+		}
+	}
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	t.Log("任职、薪资组、日历、所属期", x.id, group["id"], cal["id"], cal["periodId"])
+	return &unitPayroll321{payrollCase: x, clerk: m, g: group, cal: cal, periodID: cal["periodId"].(string)}, days
+}
+
+func (u *unitPayroll321) checkRuleVersions321(versions ...planBody) {
+	u.t.Helper()
+	for _, v := range versions {
+		got := u.b.call("GET", ruleAPI+"/"+v["id"].(string)+"/revisions/"+v["revision"].(string), nil, "", 200)
+		if got["revision"] != v["revision"] || len(got["elements"].([]any)) == 0 || !reflect.DeepEqual(got["elements"], v["elements"]) {
+			u.t.Fatal("按原修订回读完整计薪规则", got)
+		}
+	}
+}
+
+type mealPart321 struct {
+	from, quantity, amount string
+	program                planBody
+}
+
+func (u *unitPayroll321) checkMeal321(trial, source planBody, want ...mealPart321) {
+	u.t.Helper()
+	if trial["attendanceRevision"] != source["revision"] {
+		u.t.Fatal("须采用本次确认的出勤", trial["attendanceRevision"], source["revision"])
+	}
+	parts := make(map[string]planBody)
+	for _, raw := range trial["lines"].([]any) {
+		line := raw.(planBody)
+		if line["resultItem"] != "MEAL-321" {
+			continue
+		}
+		day := line["from"].(string)
+		if parts[day] != nil {
+			u.t.Fatal("餐补行重复", day)
+		}
+		parts[day] = line
+	}
+	if len(parts) != len(want) {
+		u.t.Fatal("餐补行数", parts)
+	}
+	var adoption string
+	for _, part := range want {
+		line := parts[part.from]
+		calc, _ := line["calculation"].(planBody)
+		basis, _ := line["time"].(planBody)
+		id, _ := basis["adoptionId"].(string)
+		if line["displayAmount"] != part.amount || calc["quantity"] != part.quantity ||
+			calc["programRevision"] != part.program["revision"] || basis["revision"] != source["revision"] ||
+			basis["days"] != source["days"] || calc["fullQuantity"] != strconv.Itoa(int(source["days"].(float64))) || basis["kind"] != "attendance" || !foundation.ValidID(id) ||
+			(adoption != "" && id != adoption) || line["originalLine"] == nil {
+			u.t.Fatal("餐补原行应保留当段规则、数量、金额和整月确认采用", part.from, line)
+		}
+		adoption = id
+		u.t.Log("工资、原行、毛薪、起日、规则、出勤、采用、当段天数、金额", trial["id"], line["originalLine"], trial["gross"],
+			part.from, calc["programRevision"], basis["revision"], adoption, calc["quantity"], line["displayAmount"])
+	}
+	u.timeCount321(source, 1)
+}
+
+func TestPayrollAprilPriceChange321(t *testing.T) {
+	u, days := aprilAttendance321(t, "四月餐补调价")
+	item := planBody{"id": foundation.NewID(), "code": "MEAL-321", "name": "出勤餐补", "method": "PER_UNIT",
+		"proration": "NONE", "unit": "DAY", "quantityKind": "attendance", "rate": "25.50"}
+	first := u.rule(nil, start321, 200, item)
+	path := u.attendance321()
+	total := u.b.call("POST", path, planBody{"days": 22}, foundation.NewID(), 200)
+	old := u.trial("8561.00")
+	u.checkMeal321(old, total, mealPart321{start321, "22", "561.00", first})
+
+	item["rate"] = "27.00"
+	next := u.rule(first, middle321, 200, item)
+	const issue = "期间内待遇或计薪归属分段，请在出勤月结补齐实际日期"
+	checkTrialDesk321(t, u.payrollCase, u.periodID, issue)
+	rows := trialRows321(u.payrollCase)
+	key := foundation.NewID()
+	blocked := u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, key, 409)
+	if blocked["message"] != issue || trialRows321(u.payrollCase) != rows {
+		t.Fatal("调价后不能拆分无日期的整月数量，拒绝不新增", blocked)
+	}
+	t.Log("缺实际日期，拒绝请求、前后行数", key, rows)
+	dated := u.b.call("POST", path, planBody{"days": 22, "dates": days, "expectedRevision": total["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	repriced := u.run(u.periodID, key)
+	if repriced["gross"] != "8577.50" {
+		t.Fatal("基本工资加 25.50 × 11 和 27.00 × 11", repriced["gross"])
+	}
+	u.checkMeal321(repriced, dated, mealPart321{start321, "11", "280.50", first}, mealPart321{middle321, "11", "297.00", next})
+	zero := u.b.call("POST", path, planBody{"days": 0, "expectedRevision": dated["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	none := u.trial("8000.00")
+	u.checkMeal321(none, zero, mealPart321{start321, "0", "0.00", first}, mealPart321{middle321, "0", "0.00", next})
+	u.checkRuleVersions321(first, next)
+	for _, v := range []planBody{old, repriced, none} {
+		u.replay(v)
+	}
+}
+
+func TestPayrollAprilBands321(t *testing.T) {
+	u, days := aprilAttendance321(t, "四月餐补整月择档")
+	item := planBody{"id": foundation.NewID(), "code": "MEAL-321", "name": "分档餐补", "method": "BANDED",
+		"proration": "NONE", "unit": "DAY", "quantityKind": "attendance", "bands": []planBody{
+			{"from": "0", "until": "10", "rate": "25.50"}, {"from": "10", "rate": "27.00"}}}
+	other := fixed321("OTHER-321", "11")
+	other["months"] = []int{5}
+	first := u.rule(nil, start321, 200, item, other)
+	path := u.attendance321()
+	actual := append(slices.Clone(days[:5]), days[11:16]...)
+	nine := u.b.call("POST", path, planBody{"days": 9, "dates": actual[:9]}, foundation.NewID(), 200)
+	low := u.trial("8229.50")
+	u.checkMeal321(low, nine, mealPart321{start321, "9", "229.50", first})
+	ten := u.b.call("POST", path, planBody{"days": 10, "dates": actual, "expectedRevision": nine["revision"]}, foundation.NewID(), 200)
+	high := u.trial("8270.00")
+	u.checkMeal321(high, ten, mealPart321{start321, "10", "270.00", first})
+
+	other["amount"] = "12"
+	next := u.rule(first, middle321, 200, item, other)
+	split := u.trial("8270.00")
+	u.checkMeal321(split, ten, mealPart321{start321, "5", "135.00", first}, mealPart321{middle321, "5", "135.00", next})
+	u.checkRuleVersions321(first, next)
+	for _, v := range []planBody{low, high, split} {
+		u.replay(v)
+	}
+}
+
+func TestPayrollAprilCappedBasis321(t *testing.T) {
+	u := newUnitPayroll321(t, "四月计薪次序和原比例")
+	base, extra := u.wage(), fixed321("EXTRA-321", "1000")
+	ref := func(item planBody) planBody { return planBody{"elementId": item["id"], "scope": "FULL_PERIOD"} }
+	ratio := planBody{"id": foundation.NewID(), "code": "PCT-321", "name": "基薪比例", "method": "PERCENTAGE",
+		"proration": "CALENDAR", "percent": "10", "bases": []planBody{ref(base)}}
+	check := func(program planBody, gross, amount, from string) planBody {
+		t.Helper()
+		v := u.trial(gross)
+		count := 0
+		for _, raw := range v["lines"].([]any) {
+			line := raw.(planBody)
+			if line["resultItem"] != "PCT-321" {
+				continue
+			}
+			count++
+			if line["from"] != from || line["displayAmount"] != amount || line["calculation"].(planBody)["programRevision"] != program["revision"] {
+				t.Fatal("按本版比例基准、上限及覆盖顺序计算", line)
+			}
+			t.Log("工资、原行、毛薪、起日、规则、比例金额", v["id"], line["originalLine"], v["gross"], from, program["revision"], amount)
+		}
+		if count != 1 {
+			t.Fatal("应有一行比例工资", count)
+		}
+		return v
+	}
+	one := u.rule(nil, start321, 200, base, extra, ratio)
+	first := check(one, "9800.00", "800.00", start321)
+	ratio["bases"] = []planBody{ref(base), ref(extra)}
+	two := u.rule(one, start321, 200, base, extra, ratio)
+	both := check(two, "9900.00", "900.00", start321)
+	ratio["maximum"] = "850"
+	three := u.rule(two, start321, 200, base, extra, ratio)
+	u.stopFirst321(ratio, start321)
+	half := check(three, "9425.00", "425.00", middle321)
+
+	rows := ruleCounts(u.payrollCase)
+	invalid := maps.Clone(ratio)
+	invalid["bases"] = []planBody{ref(ratio)}
+	u.rule(three, start321, 422, base, extra, invalid)
+	other := maps.Clone(ratio)
+	other["id"], other["code"], other["bases"] = foundation.NewID(), "LOOP-321", []planBody{ref(ratio)}
+	invalid["bases"] = []planBody{ref(other)}
+	u.rule(three, start321, 422, base, extra, invalid, other)
+	if ruleCounts(u.payrollCase) != rows {
+		t.Fatal("直接和间接循环必须拒绝，规则及成功回执零增")
+	}
+	t.Log("循环拒绝前后规则、修订、回执", rows)
+	u.checkRuleVersions321(one, two, three)
+	for _, v := range []planBody{first, both, half} {
+		u.replay(v)
+	}
 }
