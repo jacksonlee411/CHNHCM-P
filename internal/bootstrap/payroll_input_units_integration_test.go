@@ -993,7 +993,12 @@ func TestPayrollPaidDatedRelay321(t *testing.T) {
 	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount"}, u.g)
 	changed := u.b.call("POST", inputs321+"/"+add["id"].(string)+"/revisions", planBody{
 		"target": entry["target"], "expectedRevision": add["revision"], "directive": "ADD", "value": planBody{"amount": "1.10"}}, foundation.NewID(), 200)
-	u.pendingStatus321(409)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, false)
+	rows := trialRows321(u.payrollCase)
+	blocked := u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 422)
+	if blocked["code"] != "M10_RULE_VALUE" || blocked["message"] != "待核可用于完整期计算的基准及覆盖" || rows != trialRows321(u.payrollCase) {
+		t.Fatal("分段附加不能还原全期上限，拒算零增", blocked)
+	}
 	u.replay(zero)
 	t.Log("取整后实付零与实付一元，规则、确认、附加0.10、8000.10、改1.10", rule["revision"], undated["revision"], add["revision"], zero["id"], changed["revision"])
 }
