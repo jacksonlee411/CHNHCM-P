@@ -223,7 +223,11 @@ func (o *observePeriod321) HasActivePayDay(ctx context.Context, id string, span 
 
 func TestPayrollStopRuleMultiple321(t *testing.T) {
 	u := newUnitPayroll321(t, "321 一份移除申请含两份兼岗的停止")
-	low, high := u.secondPost(start321), u.additionalGradedPost(start321, u.grade)
+	// Two distinct hires, both active throughout April before the exit.
+	low, high := u.secondPost(start321), u.additionalGradedPost("2027-03-15", u.grade)
+	if low.id == high.id || low.id == u.id || high.id == u.id {
+		t.Fatal("须有三个不同的任职", low.id, high.id, u.id)
+	}
 	if low.id > high.id {
 		low, high = high, low
 	}
