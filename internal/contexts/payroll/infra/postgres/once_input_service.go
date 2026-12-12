@@ -217,7 +217,7 @@ func (s *Store) OnceInputs(ctx context.Context, cred f.Credentials, query p.Once
 WHERE instance_id=$1 AND ($2='' OR period_id=nullif($2,'')::uuid) AND ($3='' OR assignment_id=nullif($3,'')::uuid)
   AND ($4='' OR calendar_id=nullif($4,'')::uuid) AND ($5='' OR element_id=nullif($5,'')::uuid)
   AND ($6='' OR input_id=nullif($6,'')::uuid)
-ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, query.Element, query.Input)
+ORDER BY input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, query.Element, query.Input)
 		if e != nil {
 			return e
 		}
@@ -228,6 +228,7 @@ ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment,
 		if e != nil {
 			return e
 		}
+		filterByTarget := query.Period != "" || query.Assignment != "" || query.Calendar != "" || query.Element != ""
 		visible := make([]p.OnceInput, 0)
 		for _, keys := range ids {
 			record, e := s.onceInputRecord(ctx, u, keys[0], keys[1])
@@ -241,12 +242,21 @@ ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment,
 			if e != nil {
 				return e
 			}
+			// The SQL filter narrows candidates only. A hidden target cannot
+			// match a target filter or affect the resulting page counts.
+			if filterByTarget && item.Target.Assignment == "" {
+				continue
+			}
 			item.Actions, e = s.onceInputActions(ctx, u, record, item)
 			if e != nil {
 				return e
 			}
 			visible = append(visible, item)
 		}
+		// Sort on readable dates. Equal or hidden dates retain input ID order.
+		slices.SortStableFunc(visible, func(a, b p.OnceInput) int {
+			return strings.Compare(b.Target.BusinessAt, a.Target.BusinessAt)
+		})
 		out.Total = len(visible)
 		out.Items, out.Page = inputPage(visible, query.Page, query.Size)
 		return nil
