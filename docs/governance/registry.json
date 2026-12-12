@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施第六轮两重大、两普通经独立复核销项，工作台前序基数补验和相邻回归各六项通过。第七轮首见一重大、一普通均已独立关闭，连续无重大 0 轮。",
+        "conclusion": "实施第八轮首见两项重大，完整期比例的原日及更正拟岗字段均经独立复核销项。连续无重大 0 轮，后续整轮与原址另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6225,6 +6225,21 @@
           },
           {
             "check": "原额实际期间核 16 至 25 日。337cd319 保留全期原件缺失待核与按覆盖段核零两个预期，五表及原号回归通过。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "全期比例双后项、主兼岗 ADD、双号 OVERRIDE 同版三库，换号及跨岗拒写零增。分授与相邻五库通过。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "完整期上限未触及和取整未改额，保留首次误算。b48e530a 五笔工资逐行重演，六四日历实付 30 只计一次。相邻 5 加 3 通过。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "实施第 8 轮对 337cd319 查 111 件，首见重大 2、普通 0。b48e530a 两项经原评审者定向复核已关闭，连续无重大 0 轮。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
