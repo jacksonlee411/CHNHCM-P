@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施第九轮完整期日历与两份原额并存、停止截止更正及入口退读均经独立复核。首见重大 1、普通 2，连续无重大 0 轮，后续整轮与原址另记。",
+        "conclusion": "实施第十轮首见重大 1、普通 1，同号待遇后段、两笔覆盖及工作台修订均已独立复核。连续无重大 0 轮，后续整轮和原址另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6255,6 +6255,21 @@
           },
           {
             "check": "实施第 9 轮首评 b48e530a，重大 1、普通 2。原评审者核 39cf21f6 两项普通和固定额，核 833cc345 双号余项，均已销项。连续无重大 0 轮。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "dbb48bc9 同一待遇号前半月覆盖和后半月真实调额得 8,400.00，等额换修订工作台与实际拒算一致。两例修前后及五项相邻均已复验。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "8156effe 同号两笔覆盖并存得 8,700.00，后段更正至 8,710.00，撤去后回 8,400.00，真重叠三次拒写均零增，七版按原号逐行重演。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "实施第 10 轮对 833cc345 重查 111 件。首见重大 1、普通 1，原评审者逐项核 dbb48bc9 与 8156effe，全部关闭。连续无重大 0 轮。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
