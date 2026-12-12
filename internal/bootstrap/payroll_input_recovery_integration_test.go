@@ -192,8 +192,8 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	if moved["previousRevision"] != one["revision"] || moved["operator"] != m.account || moved["value"] != nil {
 		t.Fatal("新组仅可读目标和动作时，保留前版原号及经办人，隐藏金额", moved)
 	}
-	if got := current(moved["revision"]); got["target"].(planBody)["assignmentId"] != side.id || got["previousRevision"] != one["revision"] {
-		t.Fatal("旧原号定位到新任职", got)
+	if got := current(moved["revision"]); got["target"].(planBody)["assignmentId"] != side.id || got["previousRevision"] != one["revision"] || !reflect.DeepEqual(got["actions"], []any{"withdraw"}) {
+		t.Fatal("按原号定位新任职，金额不可读时无可更正项，仍可撤行", got)
 	}
 	if got := m.clerk.call("GET", currentPath+"&assignmentId="+x.id, nil, "", 200); got["total"] != float64(0) {
 		t.Fatal("原筛选与新目标不相符", got)

@@ -260,15 +260,23 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	}
 	fact := inputPolicyFact(record)
 	var actions []string
-	fieldSets := [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
+	var fieldSets [][]string
+	src := inputCorrectionSource{original: record, visible: visible}
+	if !src.partialValue() {
+		fieldSets = [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
+	}
 	if record.Directive == "ZERO" || record.Directive == "STOP" && record.window == dayPeriod(record.Target.BusinessAt) {
 		fieldSets = append(fieldSets, []string{"inputOperation"})
 	}
-	if record.Value != nil {
-		if record.Value.Amount != "" {
+	if v := visible.Value; v != nil {
+		if v.Amount != "" {
 			fieldSets = append(fieldSets, []string{"inputAmount"})
-		} else {
-			fieldSets = append(fieldSets, []string{"inputRate"}, []string{"quantity"})
+		}
+		if v.Rate != "" {
+			fieldSets = append(fieldSets, []string{"inputRate"})
+		}
+		if v.Units != "" {
+			fieldSets = append(fieldSets, []string{"quantity"})
 		}
 	}
 	for _, fields := range fieldSets {
@@ -454,7 +462,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			} else if query.StopUntil != nil {
 				data.StopUntil = *query.StopUntil
 			}
-			record, err := s.resolveOnceInput(ctx, u, data, true)
+			record, err := s.resolveOnceInput(ctx, u, data, true, nil)
 			if inputTargetUnavailable(err) {
 				continue
 			}

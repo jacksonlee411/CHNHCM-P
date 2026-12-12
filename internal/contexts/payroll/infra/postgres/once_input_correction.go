@@ -37,16 +37,22 @@ func (src inputCorrectionSource) partialValue() bool {
 	return v != nil && (src.visible.Value == nil || *v != *src.visible.Value)
 }
 
+func (src inputCorrectionSource) sameLocation(record onceInputRecord) bool {
+	return src.visible.Target.Assignment != "" && src.visible.Directive != "" &&
+		record.Target == src.original.Target && record.window == src.original.window &&
+		record.Directive == src.original.Directive && record.StopUntil == src.original.StopUntil
+}
+
 // A partial projection can edit the visible parts of an existing measured
 // value in place. Restore concealed parts only inside the transaction. Never
 // compare user guesses with hidden values or carry them to another target.
-func (src inputCorrectionSource) correctionData(in p.OnceInputData) (p.OnceInputData, error) {
+func (src inputCorrectionSource) correctionData(resolved onceInputRecord) (p.OnceInputData, error) {
+	in := resolved.OnceInputData
 	if !src.partialValue() {
 		return in, nil
 	}
 	old, shown := src.original, src.visible.Value
-	if shown == nil || in.Value == nil || in.Target != old.Target || in.Directive != old.Directive ||
-		in.OverrideTarget != old.OverrideTarget || in.StopUntil != old.StopUntil || in.Value.Amount != "" {
+	if shown == nil || in.Value == nil || !src.sameLocation(resolved) || in.OverrideTarget != old.OverrideTarget || in.Value.Amount != "" {
 		return in, forbidden()
 	}
 	next := *in.Value
@@ -75,7 +81,8 @@ func (src inputCorrectionSource) correctionData(in p.OnceInputData) (p.OnceInput
 func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inputCorrectionSource, record onceInputRecord, unitName string, draft *p.OnceInputCorrectionDraft, read []string, option *p.OnceInputTargetOption) error {
 	prior := src.original
 	if src.partialValue() {
-		if v := src.visible.Value; v != nil && (v.Rate != "" || v.Units != "") && record.Target == prior.Target && record.Directive == prior.Directive {
+		matches := src.sameLocation(record) && (record.Directive != "OVERRIDE" || slices.Contains(record.overrideOptions, prior.OverrideTarget))
+		if v := src.visible.Value; matches && v != nil && (v.Rate != "" || v.Units != "") {
 			option.AvailableForms = []string{"RATE_UNITS"}
 			if v.Unit != "" && slices.Contains(read, "inputUnit") {
 				option.Units = []string{v.Unit}
@@ -108,7 +115,7 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 		return nil
 	}
 	record.Value = draft.Value
-	data, err := src.correctionData(record.OnceInputData)
+	data, err := src.correctionData(record)
 	if err != nil {
 		return nil
 	}

@@ -104,8 +104,17 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	if got := option(q); got["units"] != nil || !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
 		t.Fatal("缺单价读权仍可单改数量", got)
 	}
-	body["value"] = planBody{"units": "10", "rate": "25.5"}
-	m.clerk.call("POST", path, body, foundation.NewID(), 403)
+	for _, guess := range []planBody{{"units": "10", "rate": "25.5"}, {"units": "10", "rate": "26"}, {"units": "10", "unit": "DAY"}} {
+		body["value"] = guess
+		q["draft"] = planBody{"value": guess}
+		if got := option(q); got["changedFields"] != nil || got["valueForms"] != nil {
+			t.Fatal("猜填未获读的单价或单位不得预览为可办", got)
+		}
+		m.clerk.call("POST", path, body, foundation.NewID(), 403)
+	}
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 2 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 2 {
+		t.Fatal("猜填未获读的单价或单位不得新增修订或回执")
+	}
 	body["value"] = planBody{"units": "10"}
 	partial := m.clerk.call("POST", path, body, foundation.NewID(), 200)
 	if got := partial["value"].(planBody); len(got) != 1 || got["units"] != "10" {
@@ -114,6 +123,31 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	if total := x.run(period, foundation.NewID())["gross"]; total != "8255.00" {
 		t.Fatal("保留原单价并采用新数量", total)
 	}
+	// A single ordinary instance is resolved by Go for both the draft
+	// and the save. Neither request needs to supply the override identity.
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputRate", "quantity", "inputUnit"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputRate", "quantity", "inputUnit"}, g)
+	over := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE",
+		"value": planBody{"rate": "25.50", "units": "8", "unit": "DAY"}}, foundation.NewID(), 200)
+	overQ := planBody{"periodId": period, "businessAt": day, "directive": "OVERRIDE", "inputId": over["id"], "expectedRevision": over["revision"],
+		"draft": planBody{"value": planBody{"units": "9"}}}
+	if got := option(overQ); !slices.Equal(got["overrideTargets"].([]any), []any{over["overrideTarget"]}) || !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
+		t.Fatal("覆盖唯一目标应可只更正数量", got)
+	}
+	overPath := inputs + "/" + over["id"].(string) + "/revisions"
+	overChange := planBody{"target": target, "directive": "OVERRIDE", "expectedRevision": over["revision"], "value": planBody{"units": "9"}}
+	overKey := foundation.NewID()
+	overNext := m.clerk.call("POST", overPath, overChange, overKey, 200)
+	if v := overNext["value"].(planBody); len(v) != 1 || v["units"] != "9" || over["overrideTarget"] == nil || overNext["overrideTarget"] != over["overrideTarget"] {
+		t.Fatal("唯一覆盖实例须与原版一致且只回数量", overNext)
+	}
+	if got := m.clerk.call("POST", overPath, overChange, overKey, 200); got["revision"] != overNext["revision"] {
+		t.Fatal("只交数量的更正同键须回原修订", got)
+	}
+	if total := x.run(period, foundation.NewID())["gross"]; total != "8484.50" {
+		t.Fatal("原附加 255 与覆盖 229.50 各计一次", total)
+	}
+	t.Logf("唯一覆盖实例 %v，8 天 %v，9 天 %v，附加及覆盖合计 484.50", over["overrideTarget"], over["revision"], overNext["revision"])
 	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputRate", "inputUnit"}, nil, g)
 	fresh := m.clerk.call("GET", path+"/"+partial["revision"].(string), nil, "", 200)["value"].(planBody)
 	if fresh["rate"] != "25.5" || fresh["unit"] != "DAY" || fresh["units"] != "10" {
@@ -136,6 +170,9 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("换型不应拼合两份字段授权", got)
 	}
 	m.clerk.call("POST", path, body, foundation.NewID(), 403)
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 6 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 6 {
+		t.Fatal("拆分授予拒绝及同键重送均无新增")
+	}
 	full := []string{"inputAmount", "inputRate", "quantity", "inputUnit"}
 	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, full, g)
 	if got := option(q); !slices.Equal(got["changedFields"].([]any), []any{"inputAmount", "inputRate", "quantity", "inputUnit"}) {

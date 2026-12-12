@@ -188,7 +188,7 @@ WHERE h.instance_id=$1 AND h.entry_key=$2`, s.Instance, in.EntryKey).Scan(&id, &
 	if err = s.lockPayAssignments(ctx, in.Data.Target.Assignment); err != nil {
 		return empty, err
 	}
-	record, err := s.resolveOnceInput(ctx, u, in.Data, false)
+	record, err := s.resolveOnceInput(ctx, u, in.Data, false, nil)
 	if err != nil {
 		return empty, err
 	}
@@ -232,11 +232,8 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if in.Operation == "withdraw" {
 		record.Withdrawn = true
 	} else {
-		data, e := (inputCorrectionSource{original: prior, visible: visible}).correctionData(in.Data)
-		if e != nil {
-			return empty, e
-		}
-		record, err = s.resolveOnceInput(ctx, u, data, false)
+		src := inputCorrectionSource{original: prior, visible: visible}
+		record, err = s.resolveOnceInput(ctx, u, in.Data, false, &src)
 		if err != nil {
 			return empty, err
 		}

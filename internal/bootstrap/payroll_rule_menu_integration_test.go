@@ -186,7 +186,16 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 	m.clerk.call("POST", ruleAPI, change, foundation.NewID(), 409)
 	change["action"], change["sourceRevision"], change["from"] = "delete", v2, later
 	delete(change, "elements")
-	tombstone := m.clerk.call("POST", ruleAPI, change, foundation.NewID(), 200)
+	deleteKey := foundation.NewID()
+	tombstone := m.clerk.call("POST", ruleAPI, change, deleteKey, 200)
+	deleted := m.clerk.call("GET", ruleAPI+"/"+id+"/revisions/"+tombstone["revision"].(string), nil, "", 200)
+	recovered := m.clerk.call("GET", ruleAPI+"/receipts/"+deleteKey, nil, "", 200)["result"].(planBody)
+	for _, result := range []planBody{tombstone, deleted, recovered} {
+		if result["operator"] != m.account || result["operator"] == x.b.subject || result["sourceRevision"] != v2 || result["previousRevision"] != corrected["revision"] {
+			t.Fatal("异人删除须分别记录删除人、被删原版及登记前版", result)
+		}
+	}
+	x.b.call("GET", ruleAPI+"/receipts/"+deleteKey, nil, "", 404)
 	if got := m.clerk.call("GET", receipt, nil, "", 200)["result"].(planBody); got["revision"] != v1 || got["elements"].([]any)[0].(planBody)["amount"] != "100" {
 		t.Fatal("更正、删除后应查回真实首版", got)
 	}

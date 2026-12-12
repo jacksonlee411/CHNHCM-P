@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) resolveOnceInput(ctx context.Context, u *unit, in p.OnceInputData, listing bool) (record onceInputRecord, err error) {
+func (s *Store) resolveOnceInput(ctx context.Context, u *unit, in p.OnceInputData, listing bool, correction *inputCorrectionSource) (record onceInputRecord, err error) {
 	record.OnceInputData = in
 	t := in.Target
 	if !f.ValidID(t.Assignment) || !f.ValidID(t.Calendar) || !f.ValidID(t.Period) || !f.ValidID(t.Element) || !f.ValidDate(t.BusinessAt) {
@@ -60,12 +60,6 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		return record, field("elementId", "所选工资项目不在当日的实际处理列表中")
 	}
 	directive := d.InputDirective(in.Directive)
-	// A read-only search for a correction target may precede the draft.
-	if !listing || in.Value != nil || (directive != d.AddInput && directive != d.OverrideInput) {
-		if _, err = onceInputValue(in, program.Elements[item].Unit); err != nil {
-			return record, err
-		}
-	}
 	if directive != d.StopInput && in.StopUntil != "" || directive != d.OverrideInput && in.OverrideTarget != "" {
 		return record, field("directive", "请仅填写该计薪指令适用的目标和日期")
 	}
@@ -123,6 +117,20 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.overrideOptions = targets
 		}
 		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
+	}
+	// Resolve the actual instance and window before retaining any value
+	// from a partial projection, just as the draft preview does.
+	if correction != nil {
+		record.OnceInputData, err = correction.correctionData(record)
+		if err != nil {
+			return record, err
+		}
+	}
+	// A read-only search for a correction target may precede the draft.
+	if !listing || in.Value != nil || (directive != d.AddInput && directive != d.OverrideInput) {
+		if _, err = onceInputValue(record.OnceInputData, program.Elements[item].Unit); err != nil {
+			return record, err
+		}
 	}
 	for _, segment := range active {
 		span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}
