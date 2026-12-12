@@ -1073,45 +1073,89 @@ test('223 工资列表跨页排序与原行返回，321 撤权夹页还焦', asy
   const clerk = await browser.newPage();
   try {
     await signIn(clerk, login);
-    for (const back of ['button', 'browser']) {
+    const verifyReturn = async (back: 'button' | 'browser') => {
       const edgeGrant = await grantPayrollGroup(page, login, role, edgeGroup);
       await openDesk(clerk);
       await choose(clerk, '工资期', '2027-02');
+      const period = cal.body.id;
+      await expect(clerk).toHaveURL(url => url.searchParams.get('period') === period && !url.searchParams.has('ref'));
+      await expect(clerk.getByRole('listbox', { includeHidden: true })).toHaveCount(0);
       const query = clerk.getByRole('textbox', { name: '姓名或人员编号' });
+      await query.click();
+      await expect(query).toBeFocused();
       await query.fill(prefix);
-      await query.press('Enter');
+      await expect(query).toHaveValue(prefix);
+
+      // This clerk sees the same 21 rows before and after searching. Bind the
+      // list reads to the reference issued for this submission, not the count.
+      const list = (url: URL, number: string) => url.pathname === '/api/v1/payroll/workbench' &&
+        !url.searchParams.has('assignment') && url.searchParams.get('page') === number;
+      const issuedRef = async () => {
+        const lookup = await clerk.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/persons/queries' &&
+          r.request().method() === 'POST' && r.request().postDataJSON().keyword === prefix);
+        expect(lookup.status()).toBe(200);
+        const { ref } = await lookup.json();
+        expect(ref).toMatch(/\S/);
+        return ref;
+      };
+      const [ref, first] = await Promise.all([
+        issuedRef(),
+        clerk.waitForResponse(r => {
+          const url = new URL(r.url());
+          return list(url, '1') && url.searchParams.has('ref');
+        }),
+        query.press('Enter'),
+        expect(clerk).toHaveURL(url => !!url.searchParams.get('ref')),
+      ]);
+      const sameSearch = (url: URL) => url.searchParams.get('period') === period && url.searchParams.get('ref') === ref;
+      const checkList = async (response: typeof first, pageNumber: number, total: number, assignments: string[]) => {
+        expect(response.status()).toBe(200);
+        expect(response.request().method()).toBe('GET');
+        expect(sameSearch(new URL(response.url()))).toBe(true);
+        const body = await response.json();
+        expect(body).toMatchObject({ period, keyword: prefix, searchable: true, page: pageNumber, total });
+        expect(body.terms.map((term: { assignmentId: string }) => term.assignmentId).sort()).toEqual([...assignments].sort());
+      };
+      await checkList(first, 1, 21, firstPage);
+      await expect(clerk).toHaveURL(sameSearch);
+      await expect(clerk.getByRole('combobox', { name: '工资期', exact: true })).toHaveText('2027-02');
       const pageCount = clerk.locator('.list-pager [role=status]');
       await expect(pageCount).toHaveText('1–20 / 21');
-      await clerk.getByRole('button', { name: '下一页' }).press('Enter');
+      await expect(query).toHaveValue(prefix);
+      const [second] = await Promise.all([
+        clerk.waitForResponse(r => list(new URL(r.url()), '2')),
+        clerk.getByRole('button', { name: '下一页' }).press('Enter'),
+      ]);
+      await checkList(second, 2, 21, [last]);
       await expect(pageCount).toHaveText('21–21 / 21');
       const original = new URL(clerk.url());
+      expect(sameSearch(original)).toBe(true);
+      expect(original.searchParams.get('page')).toBe('2');
       const edge = clerk.locator('a[data-object-link][href*="' + last + '"]');
       await edge.press('Enter');
       await expect(clerk.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
       await command('grant.revoke', { subject, id: edgeGrant, revision: 1 });
-      const list = (url: URL, number: string) => url.pathname === '/api/v1/payroll/workbench' &&
-        url.searchParams.get('page') === number && url.searchParams.get('ref') === original.searchParams.get('ref');
       const clamped = clerk.waitForResponse(r => list(new URL(r.url()), '2'));
       const normalized = await delayRead(clerk, url => list(url, '1'));
       try {
         if (back === 'button') await clerk.getByRole('button', { name: '返回工资工作台' }).press('Enter');
         else await clerk.goBack();
-        const response = await clamped;
-        expect(response.status()).toBe(200);
-        expect(await response.json()).toMatchObject({ page: 1, total: 20 });
+        await checkList(await clamped, 1, 20, firstPage);
         await normalized.started;
         if (back === 'browser') await query.focus();
       } finally {
         normalized.release();
       }
-      expect((await normalized.response).status()).toBe(200);
+      await checkList(await normalized.response, 1, 20, firstPage);
       await expect(clerk).toHaveURL(url => url.searchParams.get('page') === '1' &&
         ['ref', 'period'].every(k => url.searchParams.get(k) === original.searchParams.get(k)));
       await expect(pageCount).toHaveText('1–20 / 20');
       await expect(query).toHaveValue(prefix);
       await expect(edge).toHaveCount(0);
       await expect(back === 'button' ? clerk.getByRole('heading', { name: '工资工作台', exact: true }) : query).toBeFocused();
-    }
+    };
+    await test.step('撤销尾行权限后用按钮返回', () => verifyReturn('button'));
+    await test.step('撤销尾行权限后用浏览器后退', () => verifyReturn('browser'));
   } finally {
     await clerk.close();
   }
