@@ -244,9 +244,15 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             {line.displayAmount && (
               <ObjectDetailField label="本段金额（显示到分）">{money(line.displayAmount)} 元</ObjectDetailField>
             )}
-            {line.exact && <ObjectDetailField label="舍入前金额（元）">{line.exact}</ObjectDetailField>}
+            {line.exact && <ObjectDetailField label="本段精确额（元）">{line.exact}</ObjectDetailField>}
             <details>
               <summary>查看采用依据</summary>
+              {line.calculation?.unrounded && (
+                <ObjectDetailField label={line.calculation.inputRevision ? '一次输入金额（元）' :
+                  line.awardId ? '本段采用额（元）' : '本段规则计算值（元）'}>
+                  {line.calculation.unrounded}
+                </ObjectDetailField>
+              )}
               {history && <ObjectDetailField label="工资原行号">{value.id}/{number}</ObjectDetailField>}
               {history && !line.bonus && !line.allowance && line.frequency !== 'DAY' && (
                 <>
@@ -306,7 +312,9 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
           </Stack>
         );
       })}
-      <ObjectDetailField label="舍入规则">各段按原额计算，各工资项目合计四舍五入到分</ObjectDetailField>
+      <ObjectDetailField label="金额计算">
+        常规计薪如需取整，先按规则取整，再按归组份额确定本段精确额。各工资项目分别汇总各段精确额，四舍五入到分。
+      </ObjectDetailField>
       <details>
         <summary>日历、任职及规则版本</summary>
         <ObjectDetailField label="日历标识">{value.calendarId}</ObjectDetailField>

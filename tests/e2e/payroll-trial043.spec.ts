@@ -108,6 +108,8 @@ async function dailyProof(page: Page, admin: Page) {
         await expect(row.getByText('已采用出勤天数')).toBeVisible();
         await expect(row.getByText('1 天', {exact:true})).toBeVisible();
         await expect(row.getByText('25.50 元', {exact:true})).toBeVisible();
+        await expect(row.getByText('本段采用额（元）', { exact: true })).toHaveCount(1);
+        await expect(row.getByText('本段规则计算值（元）', { exact: true })).toHaveCount(0);
         console.info('043 日额来源', x.tag, rule.revision, daily.decision.revision, source.revision, value.id, code, source.days);
       }
       await verifyDays({revision:confirmation.revision,days:1});
@@ -253,6 +255,8 @@ async function configuredProof(page: Page, admin: Page) {
         await checkGross(page, days === 22 ? '8,681.00' : '8,630.00');
         const row = page.locator('[data-result-item="SAME"]');
         await expect(row.getByText('120.00 元', { exact: true }).first()).toBeVisible();
+        await expect(row.getByText('一次输入金额（元）', { exact: true })).toHaveCount(1);
+        await expect(row.getByText('本段规则计算值（元）', { exact: true })).toHaveCount(0);
         await expect(row.getByText(/原报价折算期数|覆盖量|覆盖比例|完整期分母/)).toHaveCount(0);
         console.info('043 无映射一次输入', input.id, input.revision, results[1].id);
       }
@@ -262,7 +266,175 @@ async function configuredProof(page: Page, admin: Page) {
   } finally { await ctx.close(); }
 }
 
-for (const [title, verify] of [['覆盖量及本段数量', configuredProof], ['日额实际采用天数', dailyProof], ['单撤出勤数量读', timeAccess]] as const) {
+async function roundingProof(page: Page, admin: Page) {
+  bootstrap();
+  const x = await sample(admin);
+  const middle = '2027-04-16', code = 'ROUND-129';
+  const roundingId = randomUUID(), elementId = randomUUID(), other = randomUUID(), control = randomUUID();
+  const program = (amount: string, months?: number[]) => ({
+    definitionId: x.definition.id,
+    roundingRules: [{ id: roundingId, name: '到分取整', stage: 'COVERED_VALUE', direction: 'HALF_UP', places: 2 }],
+    elements: [
+      { id: elementId, code, name: '同一金额取整', method: 'FIXED', proration: 'CALENDAR', amount: '2.47', roundingId, months },
+      { id: other, code: 'UNRELATED-129', name: '另一项定额', method: 'FIXED', proration: 'CALENDAR', amount },
+      { id: control, code: 'CENTS-129', name: '按项目合计到分', method: 'FIXED', proration: 'CALENDAR', amount: '2.45' },
+    ],
+  });
+  const first = await x.register({ ...program('1'), action: 'create', from: day });
+  const second = await x.register({ ...program('2'), action: 'insert', from: middle,
+    id: first.id, expectedRevision: first.revision });
+  // BASIC 8000.00, the unrelated 0.50 + 1.00 and the unrounded 1.225 + 1.225 are unchanged.
+  const same = { revision: second.revision, instances: 1, exact: '123/100', display: '1.23',
+    total: '2.47', gross: '8006.42', shownGross: '8,006.42' };
+  type Example = typeof same;
+  type Line = { resultItem: string; originalLine: number; from: string; displayAmount: string; exact?: string;
+    calculation?: { instanceId: string; unrounded: string } };
+  type Trial = { id: string; gross: string; lines: Line[] };
+  const originals = new Map<string, Line[]>();
+  function verify(body: Trial, id: string, example: Example, granted: boolean, stage: string) {
+    expect(body).toMatchObject({ id, assignmentId: x.term.assignment, periodId: x.calendar.periodId, gross: example.gross });
+    const lines = body.lines.filter(line => line.resultItem === code);
+    expect(lines).toMatchObject([
+      { from: day, until: middle, displayAmount: '1.24' },
+      { from: middle, until: '2027-05-01', displayAmount: example.display },
+    ]);
+    const cents = body.lines.filter(line => line.resultItem === 'CENTS-129');
+    expect(cents).toMatchObject([
+      { from: day, until: middle, displayAmount: '1.23' },
+      { from: middle, until: '2027-05-01', displayAmount: '1.22' },
+    ]);
+    const both = [...lines, ...cents];
+    if (stage === '试算') originals.set(id, both);
+    const original = originals.get(id)!;
+    for (const [i, line] of both.entries()) {
+      expect(line.originalLine).toBe(body.lines.indexOf(line) + 1);
+      expect(line.originalLine).toBe(original[i].originalLine);
+    }
+    expect(body.lines.filter(l => l.resultItem === 'UNRELATED-129').map(l => l.displayAmount)).toEqual(['0.50', '1.00']);
+    if (granted) {
+      const trace = { elementId, unrounded: '247/200', instanceId: expect.stringMatching(/.+/) };
+      expect(lines).toMatchObject([
+        { exact: '31/25', calculation: { ...trace, programRevision: first.revision } },
+        { exact: example.exact, calculation: { ...trace, programRevision: example.revision } },
+      ]);
+      expect(new Set(lines.map(l => l.calculation!.instanceId)).size).toBe(example.instances);
+      const plain = { elementId: control, unrounded: '49/40', instanceId: expect.stringMatching(/.+/) };
+      expect(cents).toMatchObject([
+        { exact: '49/40', calculation: { ...plain, programRevision: first.revision } },
+        { exact: '49/40', calculation: { ...plain, programRevision: example.revision } },
+      ]);
+      expect(new Set(cents.map(l => l.calculation!.instanceId)).size).toBe(1);
+      expect(both.map(l => l.calculation!.instanceId)).toEqual(original.map(l => l.calculation!.instanceId));
+    } else {
+      for (const line of both) {
+        expect(line).not.toHaveProperty('calculation');
+        expect(line).not.toHaveProperty('exact');
+      }
+    }
+    console.info('043 取整回包', stage, id, granted, both.map(l =>
+      [l.resultItem, l.originalLine, l.from, l.calculation?.instanceId, l.calculation?.unrounded, l.exact, l.displayAmount]),
+      '毛薪', body.gross, '项目预期', example.total);
+  }
+  async function show(id: string, example: Example, granted: boolean) {
+    await expect(page).toHaveURL(url => url.searchParams.get('trial') === id);
+    await checkGross(page, example.shownGross);
+    const itemRows = (item: string) => page.locator('[data-result-item="' + item + '"]');
+    await expect(itemRows(code)).toHaveCount(2);
+    await expect(itemRows('CENTS-129')).toHaveCount(2);
+    for (const [item, from, raw, exact, display] of [
+      [code, day, '247/200', '31/25', '1.24'], [code, middle, '247/200', example.exact, example.display],
+      ['CENTS-129', day, '49/40', '49/40', '1.23'], ['CENTS-129', middle, '49/40', '49/40', '1.22'],
+    ]) {
+      const rows = itemRows(item);
+      const row = rows.filter({ has: page.getByRole('heading', { name: new RegExp(from + ' 起') }) });
+      const field = (label: string) => row.locator('.object-detail-field').filter({ has: page.getByText(label, { exact: true }) });
+      const amount = field('本段金额（显示到分）').getByText(display + ' 元', { exact: true });
+      await amount.scrollIntoViewIfNeeded();
+      await expect(amount).toBeVisible();
+      await expect(amount).toBeInViewport();
+      const basis = row.getByText('查看采用依据', { exact: true });
+      const number = originals.get(id)!.find(l => l.resultItem === item && l.from === from)!.originalLine;
+      await basis.press('Enter');
+      await expect(basis).toBeFocused();
+      await expect(field('工资原行号').getByText(id + '/' + number, { exact: true })).toBeVisible();
+      await basis.press('Enter');
+      if (granted) {
+        await expect(field('本段精确额（元）').getByText(exact, { exact: true })).toBeVisible();
+        const label = '本段规则计算值（元）';
+        const opener = row.locator('details').filter({ has: page.getByText(label, { exact: true }) }).locator('summary');
+        await opener.press('Enter');
+        await expect(opener).toBeFocused();
+        const value = field(label).getByText(raw, { exact: true });
+        await value.scrollIntoViewIfNeeded();
+        await expect(value).toBeVisible();
+        await expect(value).toBeInViewport();
+        await opener.press('Enter');
+        await expect(value).toBeHidden();
+      } else {
+        await expect(row.getByText(/本段精确额|本段规则计算值|247\/200|31\/25|123\/100|49\/40/)).toHaveCount(0);
+      }
+      console.info('043 取整页面', id, number, item, from, await amount.innerText(), granted ? [raw, exact] : '来源受限');
+    }
+    await expect(page.getByText('常规计薪如需取整，先按规则取整，再按归组份额确定本段精确额。各工资项目分别汇总各段精确额，四舍五入到分。',
+      { exact: true })).toBeVisible();
+  }
+  const root = '/api/v1/payroll/trials/';
+  async function open(example: Example, granted: boolean, original?: string) {
+    await deskRow(page, x.name, x.term.assignment, month);
+    const [response, id] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return r.request().method() === 'GET' && url.searchParams.get('passive') !== 'true' &&
+          (original ? url.pathname === root + original : /^\/api\/v1\/payroll\/trials\/[^/]+$/.test(url.pathname));
+      }),
+      (async () => {
+        if (original) {
+          await page.locator('.payroll-trials a[href*="trial=' + original + '"]').press('Enter');
+          return original;
+        }
+        const { result } = await write(page, '执行试算', 'trials');
+        verify(result, result.id, example, true, '试算');
+        return result.id as string;
+      })(),
+    ]);
+    expect(response.status()).toBe(200);
+    verify(await response.json(), id, example, granted, original ? '原号重开' : '试算后读取');
+    await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeFocused();
+    await show(id, example, granted);
+    if (original) {
+      const replay = await heldReplay(page, id);
+      expect(replay.status()).toBe(200);
+      verify(await replay.json(), id, example, granted, '重演');
+      await expect(page.getByText('原快照重演毛薪 ' + example.shownGross + ' 元', { exact: true })).toBeVisible();
+      await show(id, example, granted);
+    }
+    await button(page, '返回工资工作台').press('Enter');
+    return id;
+  }
+  const ctx = await admin.context().browser()!.newContext({ baseURL: new URL(admin.url()).origin });
+  try {
+    const manager = await ctx.newPage();
+    await signIn(manager, loginName);
+    const revoke = await x.grant('payroll.rule.read', ['payrollRule'], [], x.subjectId, x.group, manager);
+    const examples = new Map<string, Example>();
+    try {
+      await signIn(page);
+      examples.set(await open(same, true), same);
+      const third = await x.register({ ...program('2', [4]), action: 'correct', from: middle,
+        id: first.id, expectedRevision: second.revision, sourceRevision: second.revision });
+      const separate = { revision: third.revision, instances: 2, exact: '31/25', display: '1.24',
+        total: '2.48', gross: '8006.43', shownGross: '8,006.43' };
+      examples.set(await open(separate, true), separate);
+      expect(examples.size).toBe(2);
+      for (const [id, example] of examples) await open(example, true, id);
+    } finally { await revoke(); }
+    for (const [id, example] of examples) await open(example, false, id);
+    expect(trialCount(x.term.assignment)).toBe(2);
+  } finally { await ctx.close(); }
+}
+
+for (const [title, verify] of [['覆盖量及本段数量', configuredProof], ['日额实际采用天数', dailyProof],
+  ['单撤出勤数量读', timeAccess], ['规则取整与项目到分', roundingProof]] as const) {
   for (const zoom of [false, true]) {
     const suite = zoom ? native200Test : test;
     suite('043 原行' + title + (zoom ? '（原生 200%）' : '（桌面）'), async ({ page, browser, baseURL }) => {
