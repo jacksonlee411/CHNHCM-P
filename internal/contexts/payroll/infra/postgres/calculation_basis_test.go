@@ -406,7 +406,6 @@ func TestUndatedCoveredBasisAvailability321(t *testing.T) {
 				whole.From = "2027-04-10"
 			}
 			first := f.Period{From: whole.From, Until: "2027-04-16"}
-			last := f.Period{From: first.Until, Until: whole.Until}
 			member := memberWindow{span: whole}
 			member.basis.Percent = "100"
 			member.basis.Calendar = p.MemberCalendar{Calendar: p.Calendar{ID: f.NewID(), Month: "2027-04", Basis: "CALENDAR", Denominator: 2}, Days: []string{whole.From, "2027-04-20"}}
@@ -436,39 +435,22 @@ func TestUndatedCoveredBasisAvailability321(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			facts := make([]precedingAvailability, len(all))
-			for i := range facts {
-				facts[i].applies = true
-				span := whole
-				if i == 3 {
-					span = last
-					facts[i].application.Stops = []d.InputOccurrence{{Directive: d.StopInput, Window: first}}
-				}
-				if !facts[i].include(all[i], span, member.basis.Calendar, facts) {
-					t.Fatal("不能在验证前序金额前推断缺日期", i)
-				}
-				if i == 0 {
-					facts[i].undated = []f.Period{whole}
-					if tc.withInput {
-						var input onceInputRecord
-						input.ID, input.Revision = f.NewID(), f.NewID()
-						input.Directive, input.Target.BusinessAt = "ADD", "2027-04-20"
-						input.Value = &p.OnceInputValue{Amount: "0.40"}
-						facts[i].records = map[string]onceInputRecord{input.ID: input}
-						facts[i].application.Applied = []d.InputOccurrence{{ID: input.ID, BusinessAt: input.Target.BusinessAt}}
-						facts[i].days = []string{input.Target.BusinessAt}
-					}
-					if tc.method == "ADOPTED_AMOUNT" {
-						facts[i].sources = []p.Line{{Member: &member.basis, Period: whole, Award: f.NewID(), Component: quantity.SourceComponent, Frequency: "DAY", Amount: tc.rate}}
-					}
-				}
+			facts := basisPrerequisites(all, 4)
+			facts[3].application.Stops = []d.InputOccurrence{{Directive: d.StopInput, Window: first}}
+			if tc.withInput {
+				var input onceInputRecord
+				input.ID, input.Revision = f.NewID(), f.NewID()
+				input.Directive, input.Target.BusinessAt = "ADD", "2027-04-20"
+				input.Value = &p.OnceInputValue{Amount: "0.40"}
+				facts[0].records = map[string]onceInputRecord{input.ID: input}
+				facts[0].application.Applied = []d.InputOccurrence{{ID: input.ID, BusinessAt: input.Target.BusinessAt}}
 			}
-			if !facts[3].check || facts[2].check {
-				t.Fatal("只有下游再次切分时需要查实计额")
+			if tc.method == "ADOPTED_AMOUNT" {
+				facts[0].sources = []p.Line{{Member: &member.basis, Period: whole, Award: f.NewID(), Component: quantity.SourceComponent, Frequency: "DAY", Amount: tc.rate}}
 			}
 			u := &unit{worktime: map[worktimeKey]WorktimeObservation{{"test", "2027-04", "absence"}: {}}}
 			calc := configuredTrial{store: &Store{}, unit: u, assignment: "test", period: monthPeriod("2027-04"), attendance: &w.Publication{Kind: "attendance", Revision: f.NewID(), Days: 1}}
-			err = calc.checkUndatedBasis("2027-04", whole, all, facts)
+			err = calc.checkConfiguredBases("2027-04", whole, all, facts)
 			fault, ok := err.(*f.Fault)
 			if (err != nil) != tc.pending || tc.pending && (!ok || fault.Status != 409 || fault.Message != "计薪依据待核") {
 				t.Fatalf("预检与实际分段条件不符 %+v", fault)
