@@ -303,14 +303,18 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 		t.Fatal("旧覆盖只替换被选中的后继核定范围", old["gross"])
 	}
 	x.award("WITHDRAW", cut, "", adjusted)
+	side := x.secondPost(start)
+	side.membership(group, start, "同人兼岗归组", "")
+	side.award("FIRST", start, "2200", nil)
+	sideTrial := side.run(period, foundation.NewID())
 	other := hirePayrollEmployee(x, "321 正常任职", start)
 	other.membership(group, start, "另人正常归组", "")
 	other.award("FIRST", start, "6000", nil)
 	otherTrial := other.run(period, foundation.NewID())
 	desk := payrollAPI + "/workbench?period=" + period
-	for _, query := range []string{"", "&assignment=" + x.id, "&assignment=" + other.id} {
+	for _, query := range []string{"", "&assignment=" + x.id, "&assignment=" + other.id, "&assignment=" + side.id} {
 		list := x.b.call("GET", desk+query, nil, "", 200)["terms"].([]any)
-		if query == "" && len(list) != 2 || query != "" && len(list) != 1 {
+		if query == "" && len(list) != 3 || query != "" && len(list) != 1 {
 			t.Fatal("覆盖冲突不应影响其他行", len(list))
 		}
 		for _, raw := range list {
@@ -319,6 +323,10 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 				if row["issue"] == nil || row["canRun"] != false || row["runAllowed"] != false || row["combinedGross"] != nil || row["runMembers"] != nil {
 					t.Fatal("失效覆盖须留行待核", row)
 				}
+			} else if row["assignmentId"] == side.id {
+				if row["canRun"] != true || row["combinedGross"] != nil || row["runMembers"] != nil || row["latest"].(planBody)["id"] != sideTrial["id"] {
+					t.Fatal("同人正常岗可办但不提供部分合计和联算", row)
+				}
 			} else if row["assignmentId"] != other.id || row["canRun"] != true || row["combinedGross"] != "6000.00" || row["latest"].(planBody)["id"] != otherTrial["id"] {
 				t.Fatal("无关人员仍可核算", row)
 			}
@@ -326,6 +334,7 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 	}
 	beforeBlocked := x.f.scalar("SELECT count(*) FROM payroll.trial")
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	x.b.call("POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{x.id, side.id}, "periodId": period}, foundation.NewID(), 409)
 	if x.f.scalar("SELECT count(*) FROM payroll.trial") != beforeBlocked {
 		t.Fatal("覆盖原件已变化时应待核且零新增")
 	}
