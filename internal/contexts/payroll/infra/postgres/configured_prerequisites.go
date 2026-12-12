@@ -91,7 +91,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 							return payrollSourcesPending, nil
 						}
 						current.sources = append(current.sources, p.Line{
-							Member: &member.basis, Period: part, Award: quote.ID, Component: quote.Component,
+							Member: &member.basis, Period: part, Award: quote.ID, Revision: quote.Revision, Component: quote.Component,
 							Frequency: quote.Frequency, Amount: quote.Amount, Mapping: *mapping,
 						})
 						if quote.Frequency == "DAY" {

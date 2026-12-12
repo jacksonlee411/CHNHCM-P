@@ -368,10 +368,20 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if err != nil {
 			return nil, d.InputApplication{}, err
 		}
-		if !slices.ContainsFunc(sources, func(source comp.PeriodDelivery) bool {
+		index := slices.IndexFunc(sources, func(source comp.PeriodDelivery) bool {
 			return hasAdoptedAmount(source, input.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
-		}) {
+		})
+		if index < 0 {
 			return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
+		}
+		// One allowance ID can now have several dated revisions. Replace
+		// only the one at the input date, never beyond the accepted scope.
+		// The original input and its authorization periods stay immutable.
+		source := sources[index].Period
+		applied := &application.Applied[i].Window
+		applied.From = max(input.Window.From, source.From)
+		if source.Until != "" {
+			applied.Until = min(input.Window.Until, source.Until)
 		}
 	}
 	if item.Method == string(d.AdoptedAmount) {
