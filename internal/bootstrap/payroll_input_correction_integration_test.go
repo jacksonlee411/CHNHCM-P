@@ -432,3 +432,67 @@ func TestPayrollOverrideOrdinaryWindow321(t *testing.T) {
 	}
 	t.Log("月中、无关改版、实际目标、覆盖修订、补齐后工资8300", middle["revision"], last["revision"], want, saved["revision"], after["id"])
 }
+
+func TestPayrollInputListFieldScope321(t *testing.T) {
+	const start, inputs = "2027-04-01", payrollAPI + "/inputs"
+	x := newPayrollNamed(t, "MONTH", "321 输入列表按读取字段")
+	x.permitPayroll()
+	group := x.payGroup("FIELD-321", "CALENDAR", 10)
+	x.membership(group, start, "本月归组", "")
+	cal := x.memberCalendar(group, "2027-04", "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	id := foundation.NewID()
+	item := planBody{"id": id, "code": "EXTRA", "name": "独立附加", "method": "FIXED", "proration": "NONE", "amount": "100"}
+	x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": start, "elements": []planBody{item}}, foundation.NewID(), 200)
+	create := func(day, amount string) planBody {
+		target := planBody{"assignmentId": x.id, "periodId": cal["periodId"], "calendarId": cal["id"], "elementId": id, "businessAt": day}
+		return x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": amount}}, foundation.NewID(), 200)
+	}
+	first, second := create(start, "120"), create("2027-04-20", "150")
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount"}, nil, group)
+	byID := "inputId=" + first["id"].(string)
+	byRevision := inputs + "/" + first["id"].(string) + "/revisions/" + first["revision"].(string)
+	filters := []string{"assignmentId=" + x.id, "periodId=" + cal["periodId"].(string), "calendarId=" + cal["id"].(string), "elementId=" + id}
+	read := func(query string) planBody { return m.clerk.call("GET", inputs+"?"+query, nil, "", 200) }
+	assert := func(targetRead bool) {
+		t.Helper()
+		list := read("pageSize=1&page=2")
+		if list["total"] != float64(2) || list["page"] != float64(2) || len(list["items"].([]any)) != 1 {
+			t.Fatal("获权金额列表分页", list["total"], list["page"])
+		}
+		byKey := read(byID)
+		if byKey["total"] != float64(1) {
+			t.Fatal("原号仍可定位")
+		}
+		for _, v := range []planBody{byKey["items"].([]any)[0].(planBody), m.clerk.call("GET", byRevision, nil, "", 200)} {
+			if v["id"] != first["id"] || v["value"].(planBody)["amount"] != "120" || (v["target"] != nil) != targetRead || v["directive"] != nil {
+				t.Fatal("原号按实际字段回读", v["id"], targetRead)
+			}
+		}
+		for _, filter := range filters {
+			page := read(filter + "&pageSize=1&page=2")
+			single := read(filter + "&" + byID)
+			if targetRead {
+				if page["total"] != float64(2) || page["page"] != float64(2) || page["items"].([]any)[0].(planBody)["id"] != first["id"] || single["total"] != float64(1) {
+					t.Error("读目标后应按业务日倒序及原号筛选", filter)
+				}
+				continue
+			}
+			for _, v := range []planBody{page, single} {
+				if v["total"] != float64(0) || v["page"] != float64(1) || len(v["items"].([]any)) != 0 {
+					t.Error("仅金额读时目标条件不计入行、总数和页码", filter, v["total"], v["page"])
+				}
+			}
+		}
+	}
+	assert(false)
+	target := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
+	assert(true)
+	m.revoke(target)
+	assert(false)
+	t.Log("两件输入按金额、加读目标、撤回目标分阶段核列表及原号", first["id"], first["revision"], second["id"], second["revision"])
+}
