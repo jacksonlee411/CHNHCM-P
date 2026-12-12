@@ -267,7 +267,7 @@
       "review": {
         "date": "2026-12-13",
         "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
-        "scope": "第 4.4 节 321 第二批的整版计数与复核、第三批起的范围划分、计数和最终确认。本次方案评审，实施后另评。",
+        "scope": "第 4.4 节 321 第二批的整版计数与复核、第三批起的范围划分、计数和最终确认。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-payroll-review-scope.md"
       },
@@ -315,7 +315,7 @@
       "review": {
         "date": "2026-12-13",
         "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
-        "scope": "第 5 节 321 薪酬交件、同类排查、第五轮后专项分析与 D 核收。本次方案评审，实施后另评。",
+        "scope": "第 5 节 321 薪酬交件、同类排查、第五轮后专项分析与 D 核收。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-payroll-review-scope.md"
       },
@@ -5893,7 +5893,7 @@
       "review": {
         "date": "2026-12-13",
         "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
-        "scope": "第 2.1 节两批评审方式的衔接及跨域影响核查。本次方案评审，实施后另评。",
+        "scope": "第 2.1 节两批评审方式的衔接及跨域影响核查。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-payroll-review-scope.md"
       },
@@ -5987,15 +5987,15 @@
           "CHNHCM-321"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-13",
-        "base_commit": "543d7c821e23e633f1e70d0976ef9d20187579d4",
-        "working_tree": "dirty",
-        "change_description": "D 固定树相对主线修订 003、005、321、计划及验证模板、评审技能和关联登记。",
+        "base_commit": "ef09ee37ccaa5a85effb138fc5b7e0d0bfd7c16d",
+        "working_tree": "clean",
+        "change_description": "以实施后第二、三轮受评候选为基线，核 003、005、321、计划及验证模板、评审技能和关联登记。受评后仅补录报告、登记与目录。",
         "environment": "D 固定工作树，独立项目评审者只读核查，GitHub 原单留证。",
         "scope": "321 第二批整版评审的执行改进和第三批起新阶段按业务范围评审的适用边界、计数与交接。",
         "purpose": "governance",
-        "conclusion": "方案首轮两项普通已修正并独立复核，三轮通过。实施后评审另计。",
+        "conclusion": "方案和实施后独评各三轮通过。方案两项普通和实施后一项普通均已独立复核关闭。第二批保持整版计数，第三批起新阶段按范围评审。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6009,8 +6009,18 @@
             "evidence": "docs/verification/003-payroll-review-scope.md"
           },
           {
-            "check": "实施后独立评审",
-            "result": "not_run",
+            "check": "实施后首轮验证模板仍要求基线未变",
+            "result": "failed",
+            "evidence": "docs/verification/003-payroll-review-scope.md"
+          },
+          {
+            "check": "验证模板修订的独立复核及实施后第二、三轮评审",
+            "result": "passed",
+            "evidence": "docs/verification/003-payroll-review-scope.md"
+          },
+          {
+            "check": "两版文档范围的 make ci-ready、登记与链接核对、git diff --check",
+            "result": "passed",
             "evidence": "docs/verification/003-payroll-review-scope.md"
           }
         ],
