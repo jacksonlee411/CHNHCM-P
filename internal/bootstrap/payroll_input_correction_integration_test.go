@@ -456,6 +456,8 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	otherCal := x.memberCalendar(other, "2027-04", "", "", "")
 	cal := x.memberCalendar(group, "2027-04", "", "", "")
 	m := newQueryManager(x.f, x.sample.bu)
+	// The clerk creates the two main-assignment receipts before read grants change.
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group, other)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group, other)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group, other)
