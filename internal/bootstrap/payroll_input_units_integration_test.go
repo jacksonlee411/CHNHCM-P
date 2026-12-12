@@ -1556,3 +1556,54 @@ func TestPayrollStopRuleReference321(t *testing.T) {
 	}
 	t.Log("前段更正、后段拒绝后规则计数、主兼试算", early["revision"], counts, after["id"], sideAfter["id"])
 }
+
+func TestPayrollStopRuleGroupGap321(t *testing.T) {
+	const cut = "2027-04-10"
+	u, member := newUnitPayrollFrom321(t, "321 无截止停止中间改归另一组", start321)
+	b := u.payGroup("TEMP-321", "CALENDAR", 12)
+	u.memberCalendar(b, "2027-04", "", "", "")
+	m := u.clerk
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g, b)
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, u.g, b)
+	x, y := fixed321("KEEP-321", "0"), fixed321("SWITCH-321", "300")
+	first := u.rule(nil, start321, 200, x, y)
+	second := u.rule(first, cut, 200, x, y)
+	last := u.rule(second, middle321, 200, x, y)
+	stop := u.entry(y, day321, "STOP", nil)
+	delete(stop, "value")
+	original := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	all := u.trial("8000.00")
+	change := planBody{"id": first["id"], "definitionId": u.g["definitionId"], "action": "correct", "expectedRevision": last["revision"], "elements": []planBody{x}}
+	remove := func(source planBody, want int) planBody {
+		t.Helper()
+		change["from"], change["sourceRevision"] = source["from"], source["revision"]
+		counts := ruleCounts(u.payrollCase)
+		got := u.b.call("POST", ruleAPI, change, foundation.NewID(), want)
+		if want == 409 && ruleCounts(u.payrollCase) != counts {
+			t.Fatal("拒绝移除不得留下修订和回执")
+		}
+		if want == 200 {
+			change["expectedRevision"] = got["revision"]
+		}
+		return got
+	}
+	remove(second, 409)
+	move := func(from string, g, prior planBody) planBody {
+		return u.b.call("POST", u.term+"/membership", planBody{"from": from, "correct": true, "expectedVersion": prior["revision"], "shares": []planBody{{"groupId": g["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	away := move(cut, b, member)
+	back := move(middle321, u.g, away)
+	moved := u.trial("8060.00") // Only the other calendar pays 300 × 6/30.
+	remove(first, 409)
+	remove(last, 409)
+	changed := remove(second, 200)
+	after := u.trial("8000.00")
+	removed := u.b.call("POST", inputs321+"/"+original["id"].(string)+"/withdrawals", planBody{"expectedRevision": original["revision"]}, foundation.NewID(), 200)
+	resumed := u.trial("8240.00")
+	early := remove(first, 200)
+	for _, trial := range []planBody{all, moved, after, resumed} {
+		u.replay(trial)
+	}
+	t.Log("全期停止原件、转出与转回、移除空档、撤行、移除前段", original["revision"], away["revision"], back["revision"], changed["revision"], removed["revision"], early["revision"])
+	t.Log("停止、转组、中段移除、撤回的试算", all["id"], moved["id"], after["id"], resumed["id"])
+}
