@@ -122,10 +122,44 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await open.press('Enter');
     await expect(dialog).toBeVisible();
     await command('grant.revoke', { subject, id: grant, revision: 1 });
-    const denied = await submit();
+    const lookupPrefix = '/api/v1/' + root + '/withdrawals/';
+    // The refusal may reach the sender while a second tab is still
+    // checking that same request. Delay both real responses in turn.
+    const refusal = Promise.withResolvers<string>();
+    const releaseRefusal = Promise.withResolvers<void>();
+    const checked = Promise.withResolvers<string>();
+    const releaseCheck = Promise.withResolvers<void>();
+    await page.route(url => url.pathname === path, async route => {
+      const response = await route.fetch();
+      refusal.resolve(route.request().headers()['idempotency-key']);
+      await releaseRefusal.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const submitting = submit();
+    const refusedId = await refusal.promise;
+    const waiting = await session.context.newPage();
+    await waiting.route(url => url.pathname.startsWith(lookupPrefix), async route => {
+      const response = await route.fetch();
+      const lookup = await response.json();
+      expect(lookup.outcome).toBe('pending');
+      checked.resolve(lookup.submissionId);
+      await releaseCheck.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await waiting.goto(page.url());
+    expect(await checked.promise).toBe(refusedId);
+    releaseRefusal.resolve();
+    const denied = await submitting;
     expect(denied.status()).toBe(403);
     expect(await denied.text()).not.toContain(first.revision);
     await expect(dialog).toBeHidden();
+    await expect.poll(() => waiting.evaluate(() =>
+      Object.keys(localStorage).filter(key => key.startsWith('chnhcm:withdrawal:')))).toEqual([]);
+    releaseCheck.resolve();
+    await expect(waiting.getByRole('button', { name: '更正确认', exact: true })).toBeEnabled();
+    await expect(waiting.getByRole('button', { name: /查看保存结果|重试保存/ })).toHaveCount(0);
+    await waiting.close();
+    await page.bringToFront();
     await expect(original).toBeVisible();
     await expect(open).toHaveCount(0);
     expect((await request(page, 'GET', current)).body).toMatchObject({
@@ -138,7 +172,6 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     // refresh, or from this page's original request, without auto-posting.
     const queries: string[] = [];
     const writes: string[] = [];
-    const lookupPrefix = '/api/v1/' + root + '/withdrawals/';
     page.on('request', req => {
       const url = new URL(req.url());
       if (url.pathname.startsWith(lookupPrefix)) queries.push(url.pathname.slice(lookupPrefix.length));
@@ -446,10 +479,70 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await expect(exact).toHaveCount(0);
     await expect(page.getByText(lost, { exact: true })).toHaveCount(0);
     expect(writes).toHaveLength(priorWrites + 1);
+    const pair: { id: string; revision: string; next: string }[] = [];
+    if (!absence) {
+      // Follow W1 from this entry. Before returning, W2 is committed in
+      // another tab and superseded, with its POST and first lookup lost.
+      const url = page.url();
+      const withdrawAndConfirm = async (actor: Page, previous: string, drop: boolean) => {
+        await actor.route(u => u.pathname === path, async route => {
+          const response = await route.fetch();
+          expect(response.status()).toBe(200);
+          const w = await response.json();
+          expect(w).toMatchObject({ previous, status: 'withdrawn' });
+          const next = await postAwardFixture(admin, root + '?month=' + month, {
+            expectedRevision: w.revision, days: quantity + 1,
+          });
+          pair.push({ id: route.request().headers()['idempotency-key'], revision: w.revision, next: next.revision });
+          if (drop) await route.abort('failed');
+          else await route.fulfill({ response });
+        }, { times: 1 });
+        await actor.getByRole('button', { name: '撤回确认', exact: true }).press('Enter');
+        await actor.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
+      };
+      await withdrawAndConfirm(page, correction.revision, false);
+      await expect(exact).toBeFocused();
+      await exact.press('Enter');
+      await expect(page.getByText(pair[0].revision, { exact: true })).toBeVisible();
+      const actor = await session.context.newPage();
+      await actor.route(u => u.pathname.startsWith(lookupPrefix), route =>
+        route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '合成第二笔读取中断' } }), { times: 1 });
+      await actor.goto(url);
+      await withdrawAndConfirm(actor, pair[0].next, true);
+      await expect(actor.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
+      await actor.close();
+      await page.bringToFront();
+      const [one, two] = pair;
+      const releaseFirst = Promise.withResolvers<void>();
+      const isFirst = (u: URL) => u.pathname === '/api/v1/' + root && u.searchParams.get('revision') === one.revision;
+      await page.route(isFirst, async route => {
+        await releaseFirst.promise;
+        await route.continue();
+      });
+      const second = page.getByRole('link', { name: '查看另一次撤回原件', exact: true });
+      try {
+        await button('返回本次确认').press('Enter');
+        await expect(second).toHaveAttribute('href', new RegExp('revision=' + two.revision));
+        expect(queries.at(-1)).toBe(two.id);
+      } finally {
+        releaseFirst.resolve();
+      }
+      await expect(exact).toBeFocused();
+      await page.unroute(isFirst);
+      await expect(exact).toHaveAttribute('href', new RegExp('revision=' + one.revision));
+      await expect(page.getByText(two.next, { exact: true })).toBeVisible();
+      for (const [trigger, item] of [[second, two], [exact, one]] as const) {
+        await trigger.press('Enter');
+        await expect(page.getByText(item.revision, { exact: true })).toBeVisible();
+        await button('返回本次确认').press('Enter');
+        await expect(trigger).toBeFocused();
+      }
+    }
     await info.attach(label + '撤回与重确认', {
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
-        originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing, writes, queries }),
+        originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing,
+        refusedId, pair, writes, queries }),
       contentType: 'application/json',
     });
   } finally {

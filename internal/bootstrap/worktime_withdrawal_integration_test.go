@@ -127,6 +127,33 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 	check(operator, path, month, request, nil, 200, "pending", "", "")
 	check(m.clerk, path, month, never, absentProof, 200, "not_applied", "", "")
 	m.clerk.call("POST", url, body, never, 409)
+	// A request is scoped to the actual assignment, not just the person.
+	policies := operator.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	operator.call("POST", "/api/v1/assignment-policies", planBody{
+		"expectedVersion": policies["version"], "row": planBody{"id": foundation.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": start},
+	}, foundation.NewID(), 200)
+	const sideDay = "2027-05-02"
+	mainPath := "/api/v1/assignments/" + assignment
+	side := operator.call("POST", mainPath+"/additional-assignments", planBody{
+		"expectedSourceVersion": operator.call("GET", mainPath+"?businessAt="+sideDay, nil, "", 200)["sourceVersion"],
+		"from":                  sideDay, "parallel": false, "department": x.dep, "job": x.job, "notice": "同人兼岗"},
+		foundation.NewID(), 200)["assignment"].(string)
+	m.grant(m.role("employment", "enterprise", m.enterprise), side, "duty", nil)
+	grantFor(side, access.AbsenceRead, "同人兼岗缺勤原件", []string{"quantity"})
+	sideRead := "/api/v1/worktime/assignments/" + side + "/absence"
+	m.clerk.call("GET", sideRead+"?month="+month, nil, "", 200)
+	check(m.clerk, sideRead, month, request, nil, 200, "pending", "", "")
+	check(m.clerk, sideRead, month, request, proof, 200, "pending", "", "")
+	check(m.clerk, path, month, request, proof, 200, "accepted", w, "")
+	if f.scalar("SELECT count(*) FROM worktime.publication WHERE assignment_id=$1", side) != 0 {
+		t.Fatal("查询主岗请求号不得向同人兼岗写发布记录")
+	}
+	t.Logf("同人主岗 %s，兼岗 %s，主岗原号 %s 两种查询均未披露，兼岗零新增", assignment, side, request)
+	sidePath := "/api/v1/assignments/" + side
+	operator.call("POST", sidePath+"/end", planBody{
+		"expectedSourceVersion": operator.call("GET", sidePath+"?businessAt=2027-05-25", nil, "", 200)["sourceVersion"],
+		"date":                  "2027-05-25", "meaning": "last-active", "notice": "兼岗期满",
+	}, foundation.NewID(), 200)
 	otherPerson := operator.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "合成错岗回执", "primaryDocument": planBody{"kind": "passport", "number": "G159-SCOPE"}}, "", 200)["id"]
 	other := operator.call("POST", "/api/v1/hires", planBody{"person": otherPerson, "employer": x.entity, "department": x.dep, "job": x.job, "arrival": start, "location": x.locations[0], "notice": "合成另岗"}, foundation.NewID(), 200)["assignment"].(string)
 	m.grant(m.role("employment", "enterprise", m.enterprise), other, "duty", nil)

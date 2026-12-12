@@ -114,10 +114,10 @@ export function useTimeWithdrawal(
         if (same() && slot.current) {
           try {
             const saved = read(slot.current);
-            if (saved) {
-              if (attempt.current?.id !== saved.requestId) clearRetry();
-              setPending(saved);
-            }
+            // Another tab can also have received a definitive refusal
+            // and released the slot while this lookup was in flight.
+            if (!saved || attempt.current?.id !== saved.requestId) clearRetry();
+            setPending(saved);
           } catch {
             setReady(false);
             setError('暂时无法读取撤回进度，请重新加载。');

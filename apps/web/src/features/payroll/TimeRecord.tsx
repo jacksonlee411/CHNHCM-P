@@ -25,29 +25,43 @@ const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
 export function TimeRecord({ session }: { session: Operator }) {
   const selection = useSettlementLocation();
   const route = useLocation();
-  const [anchor, setAnchor] = useState<{ entry: string; task: string; revision: string }>();
-  // The calling history entry owns a locator, never a copy of the record.
-  // A fresh read of that exact revision must authorize the link on return.
+  const [anchor, setAnchor] = useState<{ entry: string; task: string; receipt?: string; recovered?: string }>();
+  const owns = anchor?.entry === route.key && anchor.task === selection.task;
+  // The history entry retains its opener independently of a result that
+  // another tab left for recovery. Both links require fresh reads on return.
   return <TimeRecordContent
     key={route.key}
     session={session}
     selection={selection}
-    receipt={!selection.revision && route.key === anchor?.entry && selection.task === anchor.task ? anchor.revision : undefined}
-    setReceipt={revision => setAnchor(previous => {
-      if (revision) return { entry: route.key, task: selection.task, revision };
-      // Losing access to a linked absence does not revoke the attendance
-      // receipt. The owning entry will authorize it afresh on return.
+    receipt={owns ? anchor.receipt : undefined}
+    recovered={owns ? anchor.recovered : undefined}
+    setReceipt={(revision, denied) => setAnchor(previous => {
+      const local = previous?.task === selection.task && previous.entry === route.key;
+      if (revision) {
+        if (!local || (!previous.receipt && !previous.recovered)) {
+          return { entry: route.key, task: selection.task, receipt: revision };
+        }
+        if (previous.receipt === revision || previous.recovered === revision) return previous;
+        return window.history.state?.detailOpener === 'withdrawal-recovered'
+          ? { ...previous, receipt: revision }
+          : { ...previous, recovered: revision };
+      }
       if (previous?.task !== selection.task) return previous;
-      return previous.entry === route.key || previous.revision === selection.revision ? undefined : previous;
+      const remove = denied ?? selection.revision;
+      if (!remove) return local ? undefined : previous;
+      if (previous.receipt === remove) return { ...previous, receipt: undefined };
+      if (previous.recovered === remove) return { ...previous, recovered: undefined };
+      return previous;
     })}
   />;
 }
 
-function TimeRecordContent({ session, selection, receipt, setReceipt }: {
+function TimeRecordContent({ session, selection, receipt, recovered, setReceipt }: {
   session: Operator;
   selection: ReturnType<typeof useSettlementLocation>;
   receipt?: string;
-  setReceipt: (revision?: string) => void;
+  recovered?: string;
+  setReceipt: (revision?: string, denied?: string) => void;
 }) {
   const { assignmentId, month, revision, task, invalidOriginal } = selection;
   const [params] = useSearchParams();
@@ -69,25 +83,32 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
     () => api.GET(path, { params: { path: { assignmentId }, query: { month, revision: receipt } } }).then(unwrap),
     'fresh',
   );
+  const hasRecovered = !!recovered && !!record && record.revision !== recovered;
+  const other = useRead(
+    hasRecovered ? JSON.stringify([session.instanceId, session.subjectId, path, assignmentId, month, recovered]) : undefined,
+    () => api.GET(path, { params: { path: { assignmentId }, query: { month, revision: recovered } } }).then(unwrap),
+    'fresh',
+  );
   const opener = useRef<HTMLButtonElement>(null);
   const withdrawalState = useRef<HTMLParagraphElement>(null);
   const receiptLink = useRef<HTMLAnchorElement>(null);
   const focusWithdrawalState = useRef(false);
-  useDetailOpener(
-    !!view.error || (!!view.data && (!superseded || !!original.data || !!original.error)),
-    view.error ? 'settlement-read-error' : 'time-record-heading',
-  );
   const canConfirm = view.data?.canConfirm === true;
   const canWithdraw = view.data?.canWithdraw === true && record?.status === 'confirmed';
   const withdrawal = useTimeWithdrawal(
     { session, assignmentId, month, kind: task === 'absence' ? 'absence' : 'attendance' },
     !revision && !invalidOriginal,
     (result) => {
-      focusWithdrawalState.current = !!result;
-      setReceipt(result);
+      focusWithdrawalState.current = !!result && !receipt && !recovered;
+      if (result) setReceipt(result);
       setWithdrawalRevision(undefined);
       view.invalidate();
     },
+  );
+  useDetailOpener(
+    !!view.error || (!!view.data && (!!revision || (withdrawal.ready && !withdrawal.busy)) &&
+      (!superseded || !!original.data || !!original.error) && (!hasRecovered || !!other.data || !!other.error)),
+    view.error ? 'settlement-read-error' : 'time-record-heading',
   );
   const blocked = !withdrawal.ready || withdrawal.pending || withdrawal.busy;
   const withdrawalOpen = !withdrawal.pending && !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
@@ -108,9 +129,15 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
     }
   }, [view.data, view.status, canWithdraw, record?.revision, withdrawalRevision]);
   useEffect(() => {
-    if ([401, 403, 404].includes(view.status ?? 0) || [401, 403, 404].includes(original.status ?? 0)) {
+    if ([401, 403, 404].includes(view.status ?? 0)) {
       focusWithdrawalState.current = false;
       setReceipt(undefined);
+      return;
+    }
+    if (recovered && [401, 403, 404].includes(other.status ?? 0)) setReceipt(undefined, recovered);
+    if (receipt && [401, 403, 404].includes(original.status ?? 0)) {
+      focusWithdrawalState.current = false;
+      setReceipt(undefined, receipt);
       return;
     }
     if (!focusWithdrawalState.current || !record || !receipt) return;
@@ -119,7 +146,7 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
       focusWithdrawalState.current = false;
       target.focus();
     }
-  }, [receipt, record, superseded, original.data, original.status, view.status]);
+  }, [receipt, recovered, record, superseded, original.data, original.status, other.status, view.status]);
   function cancel() {
     setDraft(null);
     setDirty(false);
@@ -203,9 +230,9 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
             {withdrawal.busy ? '正在确认撤回结果…' : '暂时无法确认保存结果。'}
           </Alert>
         )}
-        {receipt && (view.error || original.error) && (
+        {((receipt && (view.error || original.error)) || (recovered && (view.error || other.error))) && (
           <Alert severity="warning" action={
-            <Button onClick={() => (view.error ? view : original).invalidate()}>重读撤回结果</Button>
+            <Button onClick={() => (view.error ? view : original.error ? original : other).invalidate()}>重读撤回结果</Button>
           }>
             撤回已办妥，暂时无法读取结果。
           </Alert>
@@ -277,6 +304,14 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
                     state={{ fromPayroll: true, returnLabel: '返回本次确认' }}
                   >
                     查看本次撤回原件
+                  </Link>
+                </Typography>
+              )}
+              {hasRecovered && recovered && other.data?.record?.revision === recovered && (
+                <Typography>
+                  <Link id="withdrawal-recovered" onClick={rememberDetailOpener} to={setOriginal(recovered, task)}
+                    state={{ fromPayroll: true, returnLabel: '返回本次确认' }}>
+                    查看另一次撤回原件
                   </Link>
                 </Typography>
               )}
