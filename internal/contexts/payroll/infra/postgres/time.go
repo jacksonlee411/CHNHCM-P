@@ -159,28 +159,31 @@ func (s *Store) timeIssue(ctx context.Context, u *unit, assignment, month, kind,
 	return message, nil
 }
 
-func (s *Store) timePortionStatus(ctx context.Context, u *unit, assignment, month, kind string, span, coverage f.Period) (bool, string, error) {
+func (s *Store) timePortionStatus(ctx context.Context, u *unit, assignment, month, kind string, span, coverage f.Period) (int, string, error) {
 	absence, err := s.worktimeHead(ctx, u, assignment, month, "absence")
 	if err != nil {
-		return false, "", err
+		return 0, "", err
 	}
 	record := absence.Publication
 	if kind == "attendance" {
 		var issue string
 		record, issue, err = s.currentAttendance(ctx, u, assignment, month, absence)
 		if issue != "" || err != nil {
-			return false, issue, err
+			return 0, issue, err
 		}
 	}
 	if record == nil {
 		issue, err := s.absenceQuantityIssue(ctx, u, assignment, month, absence)
-		return false, issue, err
+		return 0, issue, err
 	}
 	if _, err := attendanceDays(record, span, coverage); err != nil {
 		issue, err := s.timeIssue(ctx, u, assignment, month, kind, record.Revision, err.Error())
-		return false, issue, err
+		return 0, issue, err
 	}
-	return record.Days > 0 && len(record.Dates) == 0, "", nil
+	if len(record.Dates) == 0 {
+		return record.Days, "", nil
+	}
+	return 0, "", nil
 }
 
 func (s *Store) absenceQuantityIssue(ctx context.Context, u *unit, assignment, month string, absence WorktimeObservation) (string, error) {

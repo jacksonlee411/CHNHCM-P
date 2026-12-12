@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"math/big"
 	"slices"
 	"time"
 
@@ -102,8 +103,8 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 							if issue != "" || err != nil {
 								return issue, err
 							}
-							if undated {
-								current.undated = append(current.undated, part)
+							if undated > 0 {
+								current.undated = append(current.undated, undatedBasis{Period: part})
 							}
 						}
 					}
@@ -135,8 +136,9 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 					continue
 				}
 				undated, issue, err := s.timePortionStatus(ctx, u, assignment, calendar.Month, item.QuantityKind, ordinary, coverage)
-				if undated {
-					current.undated = append(current.undated, ordinary)
+				if undated > 0 {
+					quantity := big.NewRat(int64(undated), 1)
+					current.undated = append(current.undated, undatedBasis{Period: ordinary, paid: fullSliceAmount(instance.rule, d.CalculationBasis{Quantity: quantity, FullQuantity: quantity})})
 				}
 				if issue != "" || err != nil {
 					return issue, err
@@ -147,10 +149,31 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 	return "", nil
 }
 
+// A confirmed quantity with no dates cannot itself be split. Its
+// full-period result can still prove a derived zero, which needs no date.
+type undatedBasis struct {
+	f.Period
+	paid *big.Rat
+}
+
+// Only a single whole source is evaluated here. Use the same price,
+// bands and rounding as calculation, without adopting a time record.
+func fullSliceAmount(rule d.CalculationRule, basis d.CalculationBasis) *big.Rat {
+	value, err := rule.Evaluate(basis)
+	if err != nil {
+		return nil
+	}
+	paid, err := d.RoundCalculationSlices(rule.Rounding, []*big.Rat{value})
+	if err != nil {
+		return nil
+	}
+	return paid[0]
+}
+
 // Keep the same distinction as calculationBasisCuts and processedBasis:
 // ordinary sources cut the next rule, dated inputs stay on their own day.
 type precedingAvailability struct {
-	undated []f.Period
+	undated []undatedBasis
 	present bool
 	cuts    []string
 	days    []string
@@ -179,8 +202,13 @@ func (fct *precedingAvailability) include(instance calculationInstance, span f.P
 				if original.From < span.From || original.Until > span.Until {
 					return false
 				}
-				if rule.Percent.Sign() > 0 && !slices.Contains(fct.undated, span) {
-					fct.undated = append(fct.undated, span)
+				var paid *big.Rat
+				if original.Period == span && original.paid != nil && len(item.Bases) == 1 && len(prior.days) == 0 && !full {
+					paid = fullSliceAmount(rule, d.CalculationBasis{PartAmount: original.paid})
+				}
+				if rule.Percent.Sign() > 0 && (paid == nil || paid.Sign() != 0) &&
+					!slices.ContainsFunc(fct.undated, func(part undatedBasis) bool { return part.Period == span }) {
+					fct.undated = append(fct.undated, undatedBasis{Period: span, paid: paid})
 				}
 			}
 		}
