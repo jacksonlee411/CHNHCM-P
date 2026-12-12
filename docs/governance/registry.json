@@ -6154,6 +6154,36 @@
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
+            "check": "R42 修前五例复现，修后首测排除唯一项目的预期错误，5/6。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "761bec49 补无输入及独立固定额对照，六项实库通过，含旧工资升级与三权分撤。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "实施 R6 两重大两普通实库首败。原位更正、同号扩段、分位以及无日期预检。普通转组建样 422 单列。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "cd53159e 四项修后及相邻各 4/4，原两重大及分位独立复核关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "普通 2 定向复核追加前序零单价反向误挡，3bfef761 两处工作台首败。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "425579c9 原正量与单一基数零价 2/2。多基数和时间采用表计数另核。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
             "check": "本批 4380 原址复验。",
             "result": "not_run",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
