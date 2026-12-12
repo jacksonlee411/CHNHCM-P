@@ -100,10 +100,41 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       canConfirm: true, canWithdraw: false, record: { revision: first.revision, days: quantity },
     });
 
-    await issue('恢复本岗撤回' + tag);
+    const restoredGrant = await issue('恢复本岗撤回' + tag);
     await page.reload();
+    // Nothing reached the server. Recover from the immutable original on
+    // refresh, or from this page's original request, without auto-posting.
+    const queries: string[] = [];
+    const writes: string[] = [];
+    const lookupPrefix = '/api/v1/' + root + '/withdrawals/';
+    page.on('request', req => {
+      const url = new URL(req.url());
+      if (url.pathname.startsWith(lookupPrefix)) queries.push(url.pathname.slice(lookupPrefix.length));
+      if (url.pathname === path && req.method() === 'POST') writes.push(req.headers()['idempotency-key']);
+    });
+    await page.route(url => url.pathname === path, route => route.abort('failed'), { times: 1 });
     await open.press('Enter');
-    const posted = await submit();
+    const send = () => dialog.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
+    await send();
+    const retry = button('重试保存');
+    const check = button('查看保存结果');
+    await expect(retry).toBeEnabled();
+    expect(writes).toHaveLength(1);
+    expect(queries).toEqual(writes);
+    await expect(open).toHaveCount(0);
+    await expect(button('更正确认')).toHaveCount(0);
+    if (absence) {
+      await page.reload();
+      await expect(retry).toBeEnabled();
+      expect(queries).toEqual([writes[0], writes[0]]);
+      expect(writes).toHaveLength(1);
+    }
+    const [posted] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST'),
+      retry.press('Enter'),
+    ]);
+    expect(posted.request().postDataJSON()).toEqual(body);
+    expect(writes).toEqual([writes[0], writes[0]]);
     expect(posted.status(), await posted.text()).toBe(200);
     const withdrawn = await posted.json();
     expect(withdrawn).toMatchObject({ previous: first.revision, status: 'withdrawn' });
@@ -190,9 +221,62 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await button('返回本次确认').press('Enter');
     await expect(prior).toBeFocused();
     await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
+    // A real withdrawal W has committed and another operator has already
+    // confirmed B. Drop the POST response, not the write itself.
+    let lost = '', nextHead = '';
+    const priorReads = queries.length, priorWrites = writes.length;
+    await page.route(url => url.pathname === path, async route => {
+      const result = await route.fetch();
+      expect(result.status(), await result.text()).toBe(200);
+      const saved = await result.json();
+      expect(saved.previous).toBe(concurrent);
+      lost = saved.revision;
+      const next = await postAwardFixture(admin, root + '?month=' + month, {
+        ...confirmation, expectedRevision: lost,
+      });
+      nextHead = next.revision;
+      await route.abort('failed');
+    }, { times: 1 });
+    // Test both automatic resolution and a temporarily unavailable lookup.
+    if (absence) {
+      await page.route(url => url.pathname.startsWith(lookupPrefix), route =>
+        route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '合成查回中断' } }), { times: 1 });
+    }
+    await open.press('Enter');
+    await send();
+    if (absence) {
+      await expect(check).toBeEnabled();
+      await expect(retry).toHaveCount(0);
+      await expect(open).toHaveCount(0);
+      await expect(button('更正确认')).toHaveCount(0);
+      expect(queries).toHaveLength(priorReads + 1);
+      await command('grant.revoke', { subject, id: restoredGrant, revision: 1 });
+      if (zoomed) await page.reload();
+      else await check.press('Enter');
+    }
+    await expect(exact).toBeFocused();
+    expect(lost).toBeTruthy();
+    expect(nextHead).toBeTruthy();
+    const lostRequest = writes[priorWrites];
+    expect(writes).toHaveLength(priorWrites + 1);
+    expect(queries.slice(priorReads)).toEqual(absence ? [lostRequest, lostRequest] : [lostRequest]);
+    await expect(page.getByText(nextHead, { exact: true })).toBeVisible();
+    await expect(exact).toHaveAttribute('href', new RegExp('revision=' + lost));
+    await exact.press('Enter');
+    await expect(page.getByText(lost, { exact: true })).toBeVisible();
+    await expect(open).toHaveCount(0);
+    await button('返回本次确认').press('Enter');
+    await expect(page.getByText(nextHead, { exact: true })).toBeVisible();
+    if (absence) await expect(open).toHaveCount(0);
+    expect((await request(page, 'GET', current)).body.record).toMatchObject({
+      revision: nextHead, previous: lost, status: 'confirmed', days: quantity,
+    });
+    expect(writes).toHaveLength(priorWrites + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await info.attach(label + '撤回与重确认', {
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
-        withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status() }),
+        withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
+        originalRequest: writes[0], lostRequest, lost, nextHead, writes, queries }),
       contentType: 'application/json',
     });
   } finally {
