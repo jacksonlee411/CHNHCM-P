@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -130,6 +131,44 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 		t.Fatal("名称改版后仍保留原试算金额", old["gross"])
 	}
 	t.Logf("资格排除输入 %v，两版规则 %v / %v，原试算 %v / %v", input["revision"], first["revision"], second["revision"], before["id"], after["id"])
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	prepare := func(trial planBody, amount string, cents float64) planBody {
+		t.Helper()
+		if trial["gross"] != amount {
+			t.Fatal("试算金额", trial["gross"], amount)
+		}
+		x.assess226(month, amount, "0")
+		candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
+		var total, smallTotal float64
+		for _, v := range candidate["earnings"].([]any) {
+			row := v.(planBody)
+			total += row["cents"].(float64)
+			if row["item"] == "SMALL-R2" || row["item"] == "SMALL-NEW" {
+				smallTotal += row["cents"].(float64)
+			}
+		}
+		if candidate["grossCents"] != cents || total != cents || smallTotal != cents-810000 {
+			t.Fatal("封存准备与试算不符", candidate["grossCents"], total, smallTotal)
+		}
+		return candidate
+	}
+	one := prepare(after, "8102.47", 810247)
+	// Same display code, distinct stable elements. Each exact 1.235
+	// rounds separately, unlike two halves of one renamed element.
+	different := maps.Clone(small)
+	different["id"] = foundation.NewID()
+	cmd["action"], cmd["expectedRevision"], cmd["sourceRevision"] = "correct", second["revision"], second["revision"]
+	cmd["elements"] = []planBody{renamedBase, renamedMeal, renamedFixed, different}
+	third := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
+	split := x.run(period, foundation.NewID())
+	two := prepare(split, "8102.48", 810248)
+	original := x.b.call("GET", payrollAPI+"/trials/"+after["id"].(string)+"/replay", nil, "", 200)
+	if original["gross"] != "8102.47" || !reflect.DeepEqual(original["lines"], after["lines"]) {
+		t.Fatal("同额核对后旧试算原行丢失")
+	}
+	t.Log("同项目换编号准备8102.47、同编号换项目规则、试算、准备8102.48", one["id"], third["revision"], split["id"], two["id"])
+
 }
 
 func TestPayrollAdoptedWageAtRuleCut129(t *testing.T) {

@@ -227,3 +227,95 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	t.Logf("原金额 120 %v，单价与数量更正 %v", amount["revision"], converted["revision"])
 	t.Logf("单价 25.50，输入 %v，8 天 %v 对应 %v / %v，9 天 %v 对应 %v / %v", saved["id"], saved["revision"], first["id"], first["gross"], updated["revision"], last["id"], last["gross"])
 }
+
+func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
+	const month, start, day = "2027-04", "2027-04-01", "2027-04-20"
+	const inputs = payrollAPI + "/inputs"
+	x := newPayrollNamed(t, "MONTH", "321 覆盖原额的作用段")
+	x.award("FIRST", start, "6000", nil)
+	award := x.award("ADJUST", "2027-04-16", "8000", nil)
+	x.award("ADJUST", "2027-04-26", "9000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("ORIGINAL-321", "CALENDAR", 10)
+	initial := x.membership(g, start, "当月归组", "")
+	cal := x.memberCalendar(g, month, "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputRate", "quantity", "inputUnit"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputRate", "quantity", "inputUnit"}, g)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "quantity"}, nil, g)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"quantity"}, g)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
+	source := component210(plan["record"].(planBody), "BASIC")["id"]
+	id := foundation.NewID()
+	element := planBody{"id": id, "code": "WAGE", "name": "覆盖期基本工资", "method": "ADOPTED_AMOUNT", "unit": "DAY", "proration": "CALENDAR", "sourceComponentId": source}
+	x.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": g["definitionId"], "from": start, "elements": []planBody{element}}, foundation.NewID(), 200)
+	target := planBody{"periodId": period, "businessAt": day, "assignmentId": x.id, "calendarId": cal["id"], "elementId": id}
+	saved := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "value": planBody{"rate": "25.50", "units": "8", "unit": "DAY"}}, foundation.NewID(), 200)
+	if saved["overrideTarget"] != "award/"+award["awardId"].(string) {
+		t.Fatal("覆盖未命中该日核定")
+	}
+	scope := func(v planBody) {
+		t.Helper()
+		var span string
+		must(t, x.f.admin.QueryRow(t.Context(), "SELECT applies::text FROM payroll.once_input_revision WHERE instance_id=$1 AND revision=$2", x.f.instance, v["revision"]).Scan(&span))
+		exact := x.f.scalar("SELECT count(*) FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 AND period=daterange('2027-04-16','2027-04-26','[)') AND group_id=$3", x.f.instance, v["revision"], g["id"])
+		if span != "[2027-04-16,2027-04-26)" || exact != 1 {
+			t.Error("原额有效期与实际归属应为 16 至 25 日", span, exact)
+		}
+	}
+	scope(saved)
+	old := x.run(period, foundation.NewID())
+	decisions := old["calculationDecisions"].([]any)
+	if old["gross"] != "4704.00" || !slices.ContainsFunc(decisions, func(raw any) bool {
+		d := raw.(planBody)
+		return d["outcome"] == "OVERRIDDEN" && d["inputRevision"] == saved["revision"] && d["from"] == "2027-04-16" && d["until"] == "2027-04-26"
+	}) {
+		t.Error("试算应只覆盖中间核定", old["gross"], decisions)
+	}
+	other := x.payGroup("OUTSIDE-321", "CALENDAR", 10)
+	x.memberCalendar(other, month, "", "", "")
+	transfer := func(from string, group, previous planBody) planBody {
+		t.Helper()
+		return x.b.call("POST", x.term+"/membership", planBody{"from": from, "correct": true, "expectedVersion": previous["revision"], "shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	back := transfer("2027-04-10", g, transfer("2027-04-03", other, initial))
+	path := inputs + "/" + saved["id"].(string) + "/revisions"
+	correct := func(original planBody, units string, status int) planBody {
+		t.Helper()
+		value := planBody{"units": units}
+		q := planBody{"periodId": period, "businessAt": day, "directive": "OVERRIDE", "inputId": saved["id"], "expectedRevision": original["revision"], "draft": planBody{"value": value}}
+		options := m.clerk.call("POST", inputs+"/target-query", q, "", 200)["items"].([]any)
+		if len(options) != 1 {
+			t.Fatal("实际覆盖候选", len(options))
+		}
+		got := options[0].(planBody)
+		if status == 200 {
+			if fields, _ := got["changedFields"].([]any); !slices.Equal(fields, []any{"quantity"}) || got["units"] != nil {
+				t.Error("只改覆盖数量应允许且不暴露单位", got["changedFields"])
+			}
+		} else if got["changedFields"] != nil || got["availableForms"] != nil {
+			t.Fatal("作用段内改组不得保留隐藏值")
+		}
+		return m.clerk.call("POST", path, planBody{"target": target, "directive": "OVERRIDE", "expectedRevision": original["revision"], "value": value}, foundation.NewID(), status)
+	}
+	next := correct(saved, "9", 200)
+	scope(next)
+	if v := next["value"].(planBody); len(v) != 1 || v["units"] != "9" {
+		t.Fatal("部分读不得见到单价和单位")
+	}
+	trial := x.run(period, foundation.NewID())
+	if trial["gross"] != "4729.50" {
+		t.Fatal("6000 × 15 / 30 + 9 × 25.50 + 9000 × 5 / 30", trial["gross"])
+	}
+	transfer("2027-04-19", g, transfer("2027-04-17", other, back))
+	correct(next, "10", 403)
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 2 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 2 {
+		t.Fatal("拒绝应零新增")
+	}
+	t.Log("核定16至25日、输入、仅改数量版、试算4729.50", award["awardId"], saved["revision"], next["revision"], trial["id"])
+}
