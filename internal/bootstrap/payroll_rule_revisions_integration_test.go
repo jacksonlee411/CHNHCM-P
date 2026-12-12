@@ -661,6 +661,11 @@ func TestPayrollMissingRequiredFullBasis321(t *testing.T) {
 	}
 	cancelled := x.b.call("POST", path+"/"+zero["id"].(string)+"/withdrawals", planBody{"expectedRevision": zero["revision"]}, foundation.NewID(), 200)
 	checkBasisDesk321(t, x, period, false)
+	rows = costRows321(x)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	if costRows321(x) != rows {
+		t.Fatal("撤回算零以后缺少全期依据，试算须零新增")
+	}
 	t.Log("前序明确零、试算8000、撤回后再待核", zero["revision"], explicit["id"], cancelled["revision"])
 	grant := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": source["id"], "planRevision": plan["revision"], "payAssignment": x.id, "from": day, "mode": "FIXED", "amount": "5300"}, foundation.NewID(), 200)
 	checkBasisDesk321(t, x, period, true)
@@ -717,5 +722,19 @@ func TestPayrollDatedOnlyBasis321(t *testing.T) {
 	if values[start] != "0.00" || values[later] != "3.00" || len(values) != 2 {
 		t.Fatal("前半月无发生额，20 日附加只在后半月计比例", values)
 	}
+	ratio["minimum"] = "600"
+	command["action"], command["expectedRevision"], command["sourceRevision"] = "correct", second["revision"], second["revision"]
+	limited := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, false)
+	rows := costRows321(x)
+	blocked := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	if blocked["message"] != "待核可用于完整期计算的基准及覆盖" || costRows321(x) != rows {
+		t.Fatal("当日附加不能按半月分母还原，不得套用全期下限", blocked["message"])
+	}
+	prior := x.b.call("GET", payrollAPI+"/trials/"+after["id"].(string)+"/replay", nil, "", 200)
+	if prior["gross"] != "8033.00" {
+		t.Fatal("改为全期保底后旧工资仍应可查")
+	}
+	t.Log("新增完整期下限、无法还原整期时待核", limited["revision"], blocked["message"])
 	t.Log("附加、前后规则、两版工资均8033.00", added["revision"], first["revision"], second["revision"], before["id"], after["id"], values)
 }
