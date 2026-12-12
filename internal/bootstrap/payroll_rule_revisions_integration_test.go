@@ -1335,10 +1335,36 @@ func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
 	changed := x.b.call("POST", ruleAPI, req, foundation.NewID(), 200)
 	t.Log("仅另项月中改额", changed["revision"])
 	after := check(map[string]string{start: "405.00", cut: "408.00"})
-	rows := costRows321(x)
+	// One allowance keeps its ID and amount but switches from a fixed
+	// grant to the plan standard. The two revisions are real cuts.
+	idGrant := strings.TrimPrefix(allowance, "award/")
+	var planRevision string
+	for _, raw := range before["lines"].([]any) {
+		line := raw.(planBody)
+		if line["awardId"] == idGrant {
+			planRevision = line["allowance"].(planBody)["planRevision"].(string)
+		}
+	}
+	prior := originals[allowance].revision
+	follow := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
+		"planId": x.plan, "componentId": component["id"], "planRevision": planRevision,
+		"allowanceId": idGrant, "expectedVersion": prior, "payAssignment": x.id, "from": cut, "mode": "FOLLOW",
+	}, foundation.NewID(), 200)
+	if follow["allowanceId"] != idGrant || follow["revision"] == prior || follow["mode"] != "FOLLOW" || follow["quote"].(planBody)["amount"] != "100.00" {
+		t.Fatal("应改随标准，保留原号及100元并新增生效修订", follow)
+	}
+	t.Log("同待遇改随标准，登记号、原修订、新修订", idGrant, prior, follow["revision"])
+	previous := trialRows321(x)
+	checkBasisDesk321(t, x, period, false)
+	denied := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	if denied["code"] != "M10_RULE_VALUE" || trialRows321(x) != previous {
+		t.Fatal("真实修订切分应待核且不新增", denied, previous, trialRows321(x))
+	}
+	t.Log("两版待遇待核及拒算前后", denied, previous, trialRows321(x))
+	rows := trialRows321(x)
 	for _, tx := range []planBody{before, after} {
 		replayed := x.b.call("GET", payrollAPI+"/trials/"+tx["id"].(string)+"/replay", nil, "", 200)
-		if rows != costRows321(x) || tx["gross"] != replayed["gross"] || !reflect.DeepEqual(tx["lines"], replayed["lines"]) {
+		if rows != trialRows321(x) || tx["gross"] != replayed["gross"] || !reflect.DeepEqual(tx["lines"], replayed["lines"]) {
 			t.Fatal("双原件的原号重演变化", tx["id"])
 		}
 	}
