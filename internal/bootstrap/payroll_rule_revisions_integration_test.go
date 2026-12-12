@@ -643,10 +643,24 @@ func checkBasisDesk321(t *testing.T, x *payrollCase, period string, canRun bool)
 	checkTrialDesk321(t, x, period, issue)
 }
 
+type trialWrites321 struct {
+	costs                    [5]int
+	adopted, time, decisions int
+}
+
+func trialRows321(x *payrollCase) trialWrites321 {
+	return trialWrites321{
+		costs:     costRows321(x),
+		adopted:   x.f.scalar("SELECT count(*) FROM payroll.adoption"),
+		time:      x.f.scalar("SELECT count(*) FROM payroll.time_adoption"),
+		decisions: x.f.scalar("SELECT count(*) FROM payroll.trial_calculation_decision"),
+	}
+}
+
 func checkTrialDesk321(t *testing.T, x *payrollCase, period string, issue any) {
 	t.Helper()
 	canRun := issue == nil
-	before := costRows321(x)
+	before := trialRows321(x)
 	for _, suffix := range []string{"", "&assignment=" + x.id} {
 		rows := x.b.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)["terms"].([]any)
 		if len(rows) != 1 {
@@ -657,7 +671,7 @@ func checkTrialDesk321(t *testing.T, x *payrollCase, period string, issue any) {
 			t.Error("列表及详情试算许可及提示不符", suffix, canRun, issue, row["canRun"], row["issue"])
 		}
 	}
-	if costRows321(x) != before {
+	if trialRows321(x) != before {
 		t.Fatal("工作台读口不得新增工资或采用")
 	}
 }

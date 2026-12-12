@@ -87,9 +87,9 @@ func (u *unitPayroll321) trial(gross string) planBody {
 
 func (u *unitPayroll321) replay(v planBody) {
 	u.t.Helper()
-	rows := costRows321(u.payrollCase)
+	rows := trialRows321(u.payrollCase)
 	got := u.b.call("GET", payrollAPI+"/trials/"+v["id"].(string)+"/replay", nil, "", 200)
-	if got["gross"] != v["gross"] || !reflect.DeepEqual(got["lines"], v["lines"]) || costRows321(u.payrollCase) != rows {
+	if got["gross"] != v["gross"] || !reflect.DeepEqual(got["lines"], v["lines"]) || trialRows321(u.payrollCase) != rows {
 		u.t.Fatal("原号重演须保持旧行和金额且不新增", v["id"])
 	}
 }
@@ -97,9 +97,9 @@ func (u *unitPayroll321) replay(v planBody) {
 func (u *unitPayroll321) pending() {
 	u.t.Helper()
 	checkBasisDesk321(u.t, u.payrollCase, u.periodID, false)
-	rows := costRows321(u.payrollCase)
+	rows := trialRows321(u.payrollCase)
 	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 422)
-	if costRows321(u.payrollCase) != rows {
+	if trialRows321(u.payrollCase) != rows {
 		u.t.Fatal("待核试算留下记录")
 	}
 }
@@ -648,11 +648,11 @@ func TestPayrollJoinedOverrideIncompleteMonth321(t *testing.T) {
 	path := inputs321 + "/" + old["id"].(string) + "/revisions"
 	draft := planBody{"amount": "70"}
 	body := planBody{"target": old["target"], "directive": "OVERRIDE", "expectedRevision": old["revision"], "value": draft, "overrideTarget": month}
-	counts, rows := u.counts(), costRows321(u.payrollCase)
+	counts, rows := u.counts(), trialRows321(u.payrollCase)
 	u.b.call("POST", inputs321, u.entry(item, day321, "OVERRIDE", draft), foundation.NewID(), 409)
 	m.clerk.call("POST", path, body, foundation.NewID(), 409)
 	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 409)
-	if u.counts() != counts || costRows321(u.payrollCase) != rows {
+	if u.counts() != counts || trialRows321(u.payrollCase) != rows {
 		t.Fatal("月初缺归组，整期覆盖、扩段及整期试算应拒绝且不写")
 	}
 	q := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "OVERRIDE", "inputId": old["id"], "expectedRevision": old["revision"]}
@@ -776,11 +776,61 @@ func TestPayrollZeroUndatedRelay321(t *testing.T) {
 	unit["rate"] = "1"
 	v2 := u.rule(v1, start321, 200, unit, all, last)
 	checkBasisDesk321(t, u.payrollCase, u.periodID, false)
-	rows := costRows321(u.payrollCase)
+	rows := trialRows321(u.payrollCase)
 	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 409)
-	if rows != costRows321(u.payrollCase) {
+	if rows != trialRows321(u.payrollCase) {
 		t.Fatal("正额缺日拒绝不增")
 	}
 	u.replay(zero)
 	t.Log("1天无日期，零额可计，正额待核，确认、规则两版及零额工资", confirmed["revision"], v1["revision"], v2["revision"], zero["id"])
+
+	// The first successful trial already adopted the original confirmation.
+	// Use a fresh, unadopted head to catch writes by a preview or a refusal.
+	fresh := func(original planBody, dates ...string) planBody {
+		return u.b.call("POST", path, planBody{"days": 1, "dates": append([]string{}, dates...), "expectedRevision": original["revision"]}, foundation.NewID(), 200)
+	}
+	day := fresh(confirmed, day321)
+	undated := fresh(day)
+	adoptions := func() int {
+		return u.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", undated["revision"])
+	}
+	other := fixed321("PAIR-321", "0")
+	all["bases"] = []planBody{{"elementId": unit["id"], "scope": "COVERED"}, {"elementId": other["id"], "scope": "COVERED"}}
+	v3 := u.rule(v2, start321, 200, unit, other, all, last)
+	rows = trialRows321(u.payrollCase)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, false)
+	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 409)
+	if trialRows321(u.payrollCase) != rows || adoptions() != 0 {
+		t.Fatal("正额未经日期确认不得新增工时采用或工资")
+	}
+
+	unit["rate"] = "0"
+	v4 := u.rule(v3, start321, 200, unit, other, all, last)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	if adoptions() != 0 {
+		t.Fatal("工作台不得采用时间确认")
+	}
+	twoZero := u.trial("8000.00")
+	if adoptions() != 1 {
+		t.Fatal("成功试算只采用一次")
+	}
+	proved := map[any]bool{unit["id"]: true, other["id"]: true, all["id"]: true, last["id"]: true}
+	for _, row := range twoZero["lines"].([]any) {
+		v := row.(planBody)
+		if proved[v["componentId"]] && v["displayAmount"] == "0.00" {
+			delete(proved, v["componentId"])
+		}
+	}
+	if len(proved) != 0 {
+		t.Fatal("两份零额前序及两份派生值均须有原行", proved)
+	}
+	unit["rate"] = "1"
+	v5 := u.rule(v4, start321, 200, unit, other, all, last)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, false)
+	dated := fresh(undated, day321)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	active := u.trial("8003.00")
+	u.replay(twoZero)
+	u.replay(active)
+	t.Log("双基数无日期、正价、零价、零额工资、恢复正价、补20日和8003", undated["revision"], v3["revision"], v4["revision"], twoZero["id"], v5["revision"], dated["revision"], active["id"])
 }

@@ -498,10 +498,9 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 	checkBasisDesk321(t, x, period, true)
 	undated := x.b.call("POST", attendance, planBody{"days": 1, "dates": []string{}, "expectedRevision": confirmed["revision"]}, foundation.NewID(), 200)
 	checkBasisDesk321(t, x, period, false)
-	adoptions := costRows321(x)
-	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
+	adoptions := trialRows321(x)
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
-	if x.f.scalar("SELECT count(*) FROM payroll.trial") != count || costRows321(x) != adoptions {
+	if trialRows321(x) != adoptions || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", undated["revision"]) != 0 {
 		t.Fatal("非零整月确认缺日期时，后半月待核不得保存试算或新增采用")
 	}
 	zeroSource := x.b.call("POST", attendance, planBody{"days": 0, "expectedRevision": undated["revision"]}, foundation.NewID(), 200)
