@@ -156,7 +156,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 			}
 		}
 	}
-	err = work.checkUndatedBasis(calendar.Month, instances, facts)
+	err = work.checkUndatedBasis(calendar.Month, coverage, instances, facts)
 	if inputTargetUnavailable(err) {
 		return payrollSourcesPending, nil
 	}
@@ -167,7 +167,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 // narrower downstream basis needs the actual preceding amounts, since
 // a derived zero can be split even when the original count could not.
 // Check just the affected expressions and all their preceding instances.
-func (c configuredTrial) checkUndatedBasis(month string, instances []calculationInstance, facts []precedingAvailability) error {
+func (c configuredTrial) checkUndatedBasis(month string, coverage f.Period, instances []calculationInstance, facts []precedingAvailability) error {
 	if !slices.ContainsFunc(facts, func(fact precedingAvailability) bool { return fact.check }) {
 		return nil
 	}
@@ -178,6 +178,9 @@ func (c configuredTrial) checkUndatedBasis(month string, instances []calculation
 			}
 		}
 	}
+	// Reading the source catalog uses the month. A confirmation covers
+	// just the live assignment, as in the corresponding trial.
+	c.period = coverage
 	c.checkingBasis = true
 	c.trial = &p.Trial{Assignment: c.assignment, TrialRef: p.TrialRef{Month: month}}
 	var err error
@@ -226,19 +229,18 @@ func (fct *precedingAvailability) include(instance calculationInstance, span f.P
 		if !prior.present && needsOriginalBasis(ref, full) {
 			return false
 		}
-		// The full confirmed count proves the original interval, but
-		// cannot determine which days fall in a smaller covered basis.
-		if ref.Scope == string(d.CoveredBasis) {
-			for _, original := range prior.undated {
-				if !original.Overlaps(span) {
-					continue
-				}
-				if original.From < span.From || original.Until > span.Until {
-					fct.check = true
-				}
-				if !slices.Contains(fct.undated, span) {
-					fct.undated = append(fct.undated, span)
-				}
+		// Even a full-period reference can need a shorter paid slice
+		// when dated inputs share covered rounding with an undated count.
+		// Only a covered reference carries that count to the next rule.
+		for _, original := range prior.undated {
+			if !original.Overlaps(span) {
+				continue
+			}
+			if original.From < span.From || original.Until > span.Until {
+				fct.check = true
+			}
+			if ref.Scope == string(d.CoveredBasis) && !slices.Contains(fct.undated, span) {
+				fct.undated = append(fct.undated, span)
 			}
 		}
 		if item.Proration != "CALENDAR" && ref.Scope != string(d.CoveredBasis) {
