@@ -1419,8 +1419,10 @@ func TestPayrollRetainedAllowanceOverride321(t *testing.T) {
 	x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": start,
 		"elements": []planBody{{"id": element, "code": "TWO-AMOUNTS", "name": "基本和个人待遇", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component["id"]}}}, foundation.NewID(), 200)
 	target := planBody{"assignmentId": x.id, "calendarId": cal["id"], "periodId": period, "elementId": element, "businessAt": day}
-	put := func() planBody {
-		return x.b.call("POST", inputs321, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "overrideTarget": "award/" + id, "value": planBody{"amount": "300"}}, foundation.NewID(), 200)
+	entry := func(at, amount string) planBody {
+		location := maps.Clone(target)
+		location["businessAt"] = at
+		return planBody{"entryKey": foundation.NewID(), "target": location, "directive": "OVERRIDE", "overrideTarget": "award/" + id, "value": planBody{"amount": amount}}
 	}
 	change := func(previous planBody, from, amount string) planBody {
 		return x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
@@ -1467,7 +1469,8 @@ func TestPayrollRetainedAllowanceOverride321(t *testing.T) {
 		}
 		return trial
 	}
-	old := put()
+	front, oldKey := entry(day, "300"), foundation.NewID()
+	old := x.b.call("POST", inputs321, front, oldKey, 200)
 	path := inputOriginal321(old)
 	accepted := x.b.call("GET", path, nil, "", 200)
 	first := check(old, nil)
@@ -1479,13 +1482,91 @@ func TestPayrollRetainedAllowanceOverride321(t *testing.T) {
 	if !reflect.DeepEqual(accepted, x.b.call("GET", path, nil, "", 200)) {
 		t.Fatal("重算不应修改受理原件", old)
 	}
+	// The prior input remains recorded for June but now replaces only
+	// the first half. A second input can use the newly effective amount.
+	grantCalculationRole(m, x.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount", "inputTarget"}, group)
+	tables := (&unitPayroll321{payrollCase: x}).counts
+	const lateDay = "2027-06-20"
+	back, request := entry(lateDay, "400"), foundation.NewID()
+	before := tables()
+	status, late, err := x.b.response("POST", inputs321, back, request)
+	must(t, err)
+	t.Log("后半月另办请求、结果、输入、修订及三表", request, status, late["id"], late["revision"], before, tables())
+	if status != 200 || before != [3]int{1, 1, 1} || tables() != [3]int{2, 2, 2} {
+		t.Fatal("两份当前作用段不重叠", late)
+	}
+	restore := func(saved, data planBody, key string) {
+		t.Helper()
+		before := tables()
+		for _, v := range []planBody{
+			x.b.call("POST", inputs321, data, key, 200),
+			x.b.call("GET", inputs321+"/receipts/submit/"+key, nil, "", 200),
+			x.b.call("GET", inputOriginal321(saved), nil, "", 200),
+		} {
+			if v["id"] != saved["id"] || v["revision"] != saved["revision"] || v["overrideTarget"] != "award/"+id || tables() != before {
+				t.Fatal("两张覆盖须按自身请求和原号恢复", saved, v)
+			}
+		}
+	}
+	restore(old, front, oldKey)
+	restore(late, back, request)
+	both := func(second planBody, amount, gross string) planBody {
+		t.Helper()
+		checkBasisDesk321(t, x, period, true)
+		tx := x.run(period, foundation.NewID())
+		values, spans := map[string]string{}, map[string]string{}
+		for _, raw := range tx["lines"].([]any) {
+			line := raw.(planBody)
+			if line["awardId"] == id {
+				t.Fatal("待遇两个有效段均已有覆盖", line)
+			}
+			if trace, _ := line["calculation"].(planBody); trace["inputRevision"] != nil {
+				values[trace["inputRevision"].(string)] = line["displayAmount"].(string)
+			}
+		}
+		for _, raw := range tx["calculationDecisions"].([]any) {
+			row := raw.(planBody)
+			if row["outcome"] != "OVERRIDDEN" {
+				t.Fatal("应仅有两份覆盖", row)
+			}
+			spans[row["inputRevision"].(string)] = row["from"].(string) + "/" + row["until"].(string)
+		}
+		t.Log("两份覆盖工资、合计、金额和有效段", tx["id"], tx["gross"], values, spans)
+		if tx["gross"] != gross || !maps.Equal(values, map[string]string{old["revision"].(string): "300.00", second["revision"].(string): amount}) || !maps.Equal(spans, map[string]string{old["revision"].(string): start + "/" + cut, second["revision"].(string): cut + "/" + end}) {
+			t.Fatal("应分别覆盖前后两段", tx["id"])
+		}
+		return tx
+	}
+	two := both(late, "400.00", "8700.00")
+	for _, at := range []string{"2027-06-09", "2027-06-23"} {
+		x.b.call("POST", inputs321, entry(at, "90"), foundation.NewID(), 409)
+	}
+	revise := func(at, amount string, code int) planBody {
+		command := entry(at, amount)
+		delete(command, "entryKey")
+		command["expectedRevision"] = late["revision"]
+		return x.b.call("POST", inputs321+"/"+late["id"].(string)+"/revisions", command, foundation.NewID(), code)
+	}
+	revise("2027-06-09", "400", 409)
+	if tables() != [3]int{2, 2, 2} {
+		t.Fatal("真实重叠拒写须零增", tables())
+	}
+	updated := revise(lateDay, "410", 200)
+	if tables() != [3]int{2, 3, 3} {
+		t.Fatal("后段更正只追加一版", tables())
+	}
+	corrected := both(updated, "410.00", "8710.00")
+	restore(old, front, oldKey)
+	restore(late, back, request)
+	x.b.call("POST", inputs321+"/"+late["id"].(string)+"/withdrawals", planBody{"expectedRevision": updated["revision"]}, foundation.NewID(), 200)
+	remaining := check(old, later)
 	x.b.call("POST", inputs321+"/"+old["id"].(string)+"/withdrawals", planBody{"expectedRevision": old["revision"]}, foundation.NewID(), 200)
-	fourth := check(put(), later)
+	fourth := check(x.b.call("POST", inputs321, entry(day, "300"), foundation.NewID(), 200), later)
 	rows := trialRows321(x)
-	for _, tx := range []planBody{first, second, third, fourth} {
+	for _, tx := range []planBody{first, second, third, two, corrected, remaining, fourth} {
 		replay := x.b.call("GET", payrollAPI+"/trials/"+tx["id"].(string)+"/replay", nil, "", 200)
 		if replay["gross"] != tx["gross"] || !reflect.DeepEqual(replay["lines"], tx["lines"]) || !reflect.DeepEqual(replay["calculationDecisions"], tx["calculationDecisions"]) || trialRows321(x) != rows {
-			t.Fatal("四版应各按原号重演且零写入", tx["id"])
+			t.Fatal("各版应按原号重演且零写入", tx["id"])
 		}
 	}
 }
