@@ -487,6 +487,7 @@ for (const zoomed of [false, true]) {
     async ({ page: admin }, info) => {
       test.setTimeout(180_000);
       await signIn(admin);
+      await expect(admin.getByRole('heading', { name: '业务单元', exact: true })).toBeVisible();
       const tag = randomUUID().slice(0, 8);
       const person = await seed(admin, true, entry, { name: '追溯出勤' + tag, arrival: entry });
       const { assignment } = await postAwardFixture(admin, 'hires', {
@@ -558,7 +559,23 @@ for (const zoomed of [false, true]) {
         await expect(nameOf(page, '更正确认')).toHaveCount(0);
         await expect(page.getByRole('link', { name: '查看覆盖的缺勤原件' })).toHaveCount(0);
         const prior = page.getByRole('link', { name: '查看前一修订', exact: true });
-        await openLink(page, '查看前一修订');
+        const [read] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + path + '/attendance' &&
+            new URL(r.url()).searchParams.get('revision') === first.revision),
+          openLink(page, '查看前一修订'),
+        ]);
+        expect(read.status()).toBe(200);
+        const old = await read.json();
+        expect(old).toMatchObject({ canConfirm: false, record: {
+          assignmentId: assignment, revision: first.revision, month: '2027-06', days: 22,
+        } });
+        expect(old.record.absenceCoverage).toBeUndefined();
+        expect(old.record.operator).toBeUndefined();
+        await info.attach('在岗段移出六月后原出勤可读', {
+          body: JSON.stringify({ viewport, assignment, day, leave: leave.revision, first: old.record.revision,
+            latest: latest.revision, month: old.record.month, days: old.record.days, canConfirm: old.canConfirm }),
+          contentType: 'application/json',
+        });
         const original = page.getByText(first.revision, { exact: true });
         await expect(original).toBeVisible();
         await expect(page.getByText('22 天', { exact: true })).toBeVisible();
@@ -574,15 +591,25 @@ for (const zoomed of [false, true]) {
         await openLink(page, '出勤月结');
         await openLink(page, '查看前一修订');
         await expect(original).toBeVisible();
+        // Disable Playwright's forced focus on each tab before testing a real focus refresh.
+        async function nativeFocus(target: Page) {
+          const client = await session.context.newCDPSession(target);
+          await client.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+          await client.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+        }
+        await nativeFocus(page);
         const otherTab = await session.context.newPage();
+        await nativeFocus(otherTab);
         await otherTab.bringToFront();
-        await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden');
+        await expect.poll(() => otherTab.evaluate(() => document.hasFocus())).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
         await command('grant.revoke', { subject, id: grant, revision: 1 });
         const [denied] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + path + '/attendance' &&
             new URL(r.url()).searchParams.get('revision') === first.revision && r.status() === 403),
           page.bringToFront(),
         ]);
+        await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
         expect(await denied.text()).not.toContain(first.revision);
         await expect(page.getByRole('alert').filter({ hasText: '当前权限不能查看此项原件' })).toBeVisible();
         await expect(original).toHaveCount(0);
