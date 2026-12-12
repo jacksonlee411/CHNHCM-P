@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, unwrap } from '@chnhcm/api-client';
@@ -93,6 +93,7 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
   const withdrawalState = useRef<HTMLParagraphElement>(null);
   const receiptLink = useRef<HTMLAnchorElement>(null);
   const focusWithdrawalState = useRef(false);
+  const refocus = useRef('');
   const canConfirm = view.data?.canConfirm === true;
   const canWithdraw = view.data?.canWithdraw === true && record?.status === 'confirmed';
   const withdrawal = useTimeWithdrawal(
@@ -102,14 +103,27 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
       focusWithdrawalState.current = !!result && !receipt && !recovered;
       if (result) setReceipt(result);
       setWithdrawalRevision(undefined);
+      // Recovery can refresh the page after the opener has already
+      // regained focus. Preserve that control across this second read.
+      const active = document.activeElement?.id;
+      if (active === 'withdrawal-receipt' || active === 'withdrawal-recovered') refocus.current = active;
       view.invalidate();
     },
   );
-  useDetailOpener(
-    !!view.error || (!!view.data && (!!revision || (withdrawal.ready && !withdrawal.busy)) &&
-      (!superseded || !!original.data || !!original.error) && (!hasRecovered || !!other.data || !!other.error)),
-    view.error ? 'settlement-read-error' : 'time-record-heading',
-  );
+  const canRestore = (id: string) => !!view.error || (!!view.data && (
+    id === 'withdrawal-receipt' ? !superseded || !!original.data || !!original.error :
+    id === 'withdrawal-recovered' ? !hasRecovered || !!other.data || !!other.error : true
+  ));
+  const fallback = view.error ? 'settlement-read-error' : 'time-record-heading';
+  useDetailOpener(canRestore(window.history.state?.detailOpener), fallback);
+  useLayoutEffect(() => {
+    const id = refocus.current;
+    if (!id || !canRestore(id)) return;
+    refocus.current = '';
+    if (document.activeElement === document.body) {
+      (document.getElementById(id) ?? document.getElementById(fallback))?.focus();
+    }
+  });
   const blocked = !withdrawal.ready || withdrawal.pending || withdrawal.busy;
   const withdrawalOpen = !withdrawal.pending && !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
   const activeDraft = canConfirm && !blocked ? draft : null;

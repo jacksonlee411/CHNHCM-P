@@ -138,6 +138,12 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     const submitting = submit();
     const refusedId = await refusal.promise;
     const waiting = await session.context.newPage();
+    await waiting.addInitScript(id => window.addEventListener('storage', event => {
+      if (event.key?.startsWith('chnhcm:withdrawal:') && !event.newValue &&
+          event.oldValue && JSON.parse(event.oldValue).requestId === id) {
+        document.documentElement.dataset.releaseSeen = id;
+      }
+    }), refusedId);
     await waiting.route(url => url.pathname.startsWith(lookupPrefix), async route => {
       const response = await route.fetch();
       const lookup = await response.json();
@@ -153,6 +159,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     expect(denied.status()).toBe(403);
     expect(await denied.text()).not.toContain(first.revision);
     await expect(dialog).toBeHidden();
+    await expect(waiting.locator('html')).toHaveAttribute('data-release-seen', refusedId);
     await expect.poll(() => waiting.evaluate(() =>
       Object.keys(localStorage).filter(key => key.startsWith('chnhcm:withdrawal:')))).toEqual([]);
     releaseCheck.resolve();
@@ -534,7 +541,22 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       for (const [trigger, item] of [[second, two], [exact, one]] as const) {
         await trigger.press('Enter');
         await expect(page.getByText(item.revision, { exact: true })).toBeVisible();
-        await button('返回本次确认').press('Enter');
+        const unrelated = item === one ? two : one;
+        const held = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+        await page.route(u => u.pathname === '/api/v1/' + root && u.searchParams.get('revision') === unrelated.revision,
+          async route => {
+            held.resolve();
+            await release.promise;
+            await route.continue();
+          }, { times: 1 });
+        try {
+          await button('返回本次确认').press('Enter');
+          await held.promise;
+          await expect(trigger).toBeFocused();
+        } finally {
+          release.resolve();
+        }
+        await expect(trigger === second ? exact : second).toBeVisible();
         await expect(trigger).toBeFocused();
       }
     }
