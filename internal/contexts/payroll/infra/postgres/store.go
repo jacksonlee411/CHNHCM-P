@@ -36,6 +36,7 @@ type Store struct {
 	Assignments       st.PayAssignments
 	Feed              c.DeliveryFeed
 	InputPolicy       InputPolicy
+	RuleEntry         func(context.Context, a.Guard, string) (bool, error)
 	CalculationPolicy CalculationPolicy
 	TimeSourcePolicy  TimeSourcePolicy
 	Benefits          b.PersonalCosts
@@ -182,6 +183,13 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.Access, err error) {
 	err = s.within(ctx, cred, "", func(ctx context.Context, u *unit) error {
 		out = u.access
+		if s.RuleEntry != nil {
+			allowed, err := s.RuleEntry(ctx, u.guard, u.enterprise)
+			if err != nil {
+				return err
+			}
+			out.RuleRead = allowed
+		}
 		if id != "" && out.Read {
 			_, rights, e := s.term(ctx, u, id, false)
 			if hidden(e) {

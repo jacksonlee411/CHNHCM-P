@@ -65,22 +65,44 @@ type CalculationProgram struct {
 type CalculationProgramCommand struct {
 	ID                     string `json:"id,omitempty"`
 	Expected               string `json:"expectedRevision,omitempty"`
-	Delete                 bool   `json:"delete,omitempty"`
+	Action                 string `json:"action"`
+	SourceRevision         string `json:"sourceRevision,omitempty"`
 	CalculationProgramData `json:",inline"`
+	// LegacyDelete is only for comparing a previously accepted request.
+	LegacyDelete *bool `json:"-"`
+}
+
+type CalculationDefinitionQuery struct {
+	BusinessAt, Search string
+	Page, Size         int
 }
 
 type CalculationDefinitionOption struct {
-	Definition       string   `json:"definitionId"`
-	Code             string   `json:"code"`
-	Name             string   `json:"name"`
-	Actions          []string `json:"actions"`
-	DefaultDate      string   `json:"defaultEffectiveDate,omitempty"`
-	ProgramID        string   `json:"programId,omitempty"`
-	ExpectedRevision string   `json:"expectedRevision,omitempty"`
+	Definition string `json:"definitionId"`
+	Code       string `json:"code"`
+	Name       string `json:"name"`
 }
 
 type CalculationDefinitionOptions struct {
 	Items []CalculationDefinitionOption `json:"items"`
+	Page  int                           `json:"page"`
+	Total int                           `json:"total"`
+}
+
+type CalculationRuleActionQuery struct {
+	Definition, BusinessAt, From, Action, SourceRevision string
+}
+
+type CalculationRuleActionPreview struct {
+	Allowed          bool   `json:"allowed"`
+	DefaultDate      string `json:"defaultEffectiveDate,omitempty"`
+	ProgramID        string `json:"programId,omitempty"`
+	ExpectedRevision string `json:"expectedRevision,omitempty"`
+}
+
+type CalculationRuleReceipt struct {
+	Request string             `json:"requestId"`
+	Result  CalculationProgram `json:"result"`
 }
 
 type PayerCalculationOption struct {
@@ -228,9 +250,11 @@ type OnceInputBatchReceipt struct {
 }
 
 type CalculationService interface {
-	CalculationDefinitionOptions(context.Context, foundation.Credentials, string) (CalculationDefinitionOptions, error)
+	CalculationDefinitionOptions(context.Context, foundation.Credentials, CalculationDefinitionQuery) (CalculationDefinitionOptions, error)
+	PreviewCalculationRuleAction(context.Context, foundation.Credentials, CalculationRuleActionQuery) (CalculationRuleActionPreview, error)
 	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)
 	CalculationProgramRevision(context.Context, foundation.Credentials, string, string) (CalculationProgram, error)
+	CalculationRuleReceipt(context.Context, foundation.Credentials, string) (CalculationRuleReceipt, error)
 	SaveCalculationProgram(context.Context, foundation.Credentials, string, CalculationProgramCommand) (CalculationProgram, error)
 	PayerCalculationChoices(context.Context, foundation.Credentials, PayerCalculationChoiceQuery) (PayerCalculationChoices, error)
 	PayerCalculationOption(context.Context, foundation.Credentials, string, string) (PayerCalculationOption, error)

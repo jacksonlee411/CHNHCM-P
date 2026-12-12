@@ -29,9 +29,9 @@ func TestPayrollRuleRestoredScope129(t *testing.T) {
 	first := planBody{"id": firstID, "code": "FIXED", "name": "固定工资项目", "method": "FIXED", "proration": "NONE", "amount": "100"}
 	retained := planBody{"id": retainedID, "code": "RETAINED", "name": "被日历引用项目", "method": "FIXED", "proration": "NONE", "amount": "30"}
 	const rules = payrollAPI + "/rules"
-	command := planBody{"definitionId": groupA["definitionId"], "from": start, "elements": []planBody{first, retained}}
+	command := planBody{"action": "create", "definitionId": groupA["definitionId"], "from": start, "elements": []planBody{first, retained}}
 	initial := x.b.call("POST", rules, command, foundation.NewID(), 200)
-	command["id"], command["expectedRevision"], command["from"] = initial["id"], initial["revision"], later
+	command["action"], command["id"], command["expectedRevision"], command["from"] = "insert", initial["id"], initial["revision"], later
 	next := x.b.call("POST", rules, command, foundation.NewID(), 200)
 	original := rules + "/" + initial["id"].(string) + "/revisions/" + initial["revision"].(string)
 	m.clerk.call("GET", original, nil, "", 200)
@@ -39,13 +39,14 @@ func TestPayrollRuleRestoredScope129(t *testing.T) {
 	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": groupB["id"], "month": month, "payDate": cal["payDate"], "expectedVersion": cal["revision"],
 		"excludedElements": []string{retainedID}}, foundation.NewID(), 200)
 	deleted := x.b.call("POST", rules, planBody{"id": initial["id"], "expectedRevision": next["revision"],
-		"definitionId": groupA["definitionId"], "from": later, "delete": true}, foundation.NewID(), 200)
+		"definitionId": groupA["definitionId"], "from": later, "action": "delete", "sourceRevision": next["revision"]}, foundation.NewID(), 200)
 
 	x.b.call("GET", original, nil, "", 200)
-	m.clerk.call("GET", original, nil, "", 403)
-	m.clerk.call("GET", rules+"?definitionId="+groupA["definitionId"].(string)+"&businessAt=2026-11-20", nil, "", 403)
+	m.clerk.call("GET", original, nil, "", 404)
+	m.clerk.call("GET", rules+"?definitionId="+groupA["definitionId"].(string)+"&businessAt=2026-11-20", nil, "", 404)
 	updated := maps.Clone(first)
 	updated["name"] = "更正项目名称"
+	command["action"], command["sourceRevision"] = "correct", initial["revision"]
 	command["expectedRevision"], command["from"], command["elements"] = deleted["revision"], start, []planBody{updated, retained}
 	m.clerk.call("POST", rules, command, foundation.NewID(), 403)
 	for _, table := range []string{"calculation_program_revision", "calculation_program_receipt"} {
@@ -87,7 +88,7 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 	fixed := planBody{"id": fixedID, "code": "FIXED-R2", "name": "原固定名称", "method": "FIXED", "proration": "NONE", "amount": "100"}
 	small := planBody{"id": foundation.NewID(), "code": "SMALL-R2", "name": "分位对照原项目", "method": "FIXED", "proration": "CALENDAR", "amount": "2.47"}
 	rules := payrollAPI + "/rules"
-	cmd := planBody{"definitionId": group["definitionId"], "from": start, "elements": []planBody{base, meal, fixed, small}}
+	cmd := planBody{"action": "create", "definitionId": group["definitionId"], "from": start, "elements": []planBody{base, meal, fixed, small}}
 	first := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
 	const inputs = payrollAPI + "/inputs"
 	input := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "directive": "ADD", "value": planBody{"amount": "30"},
@@ -101,7 +102,7 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 	renamedMeal["code"] = "BASIC"
 	renamedFixed["code"], renamedFixed["name"] = "FIXED-NEW", "新固定名称"
 	renamedSmall["code"], renamedSmall["name"] = "SMALL-NEW", "分位对照新项目"
-	cmd["id"], cmd["expectedRevision"], cmd["from"] = first["id"], first["revision"], later
+	cmd["action"], cmd["id"], cmd["expectedRevision"], cmd["from"] = "insert", first["id"], first["revision"], later
 	cmd["elements"] = []planBody{renamedBase, renamedMeal, renamedFixed, renamedSmall}
 	second := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
 	after := x.run(period, foundation.NewID())
@@ -154,7 +155,7 @@ func testPayrollAdoptedWageAtRuleCut129(t *testing.T, adjusted, wantGross string
 	m := newQueryManager(x.f, x.sample.bu)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
-	rule := x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": x.group["definitionId"], "from": cut,
+	rule := x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": cut,
 		"elements": []planBody{{"id": foundation.NewID(), "code": "BASIC", "name": "沿用原基本工资",
 			"method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component}},
 	}, foundation.NewID(), 200)
@@ -218,7 +219,7 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
 
 	element := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": group["definitionId"], "from": start,
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": group["definitionId"], "from": start,
 		"elements": []planBody{{"id": element, "code": "ACTUAL-USE", "name": "实际原额",
 			"method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component["id"]}},
 	}, foundation.NewID(), 200)
@@ -288,7 +289,7 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
 	element := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": group["definitionId"], "from": start,
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": group["definitionId"], "from": start,
 		"elements": []planBody{{"id": element, "code": "WITHDRAW-WAGE", "name": "按原核定计薪",
 			"method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component}},
 	}, foundation.NewID(), 200)

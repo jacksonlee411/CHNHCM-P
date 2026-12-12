@@ -37,7 +37,11 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 		t.Fatal("the payroll API must use the PostgreSQL store")
 	}
 	store.CalculationPolicy = func(_ context.Context, guard a.Guard, _, _, _ string, fact payrollpg.CalculationPolicyFact, _ *payrollpg.CalculationPolicyFact, _ []string) (a.Decision, error) {
-		return a.Decision{Allowed: guard.Principal().ID == x.b.subject && fact.Program.Definition == x.group["definitionId"]}, nil
+		definition := fact.Program.Definition
+		if fact.Definition != nil {
+			definition = fact.Definition.ID
+		}
+		return a.Decision{Allowed: guard.Principal().ID == x.b.subject && definition == x.group["definitionId"]}, nil
 	}
 	store.InputPolicy = payrollpg.InputPolicy{
 		Entry: func(_ context.Context, guard a.Guard, _, _, _ string) (a.Decision, error) {
@@ -50,7 +54,7 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	}
 	base, dependent := foundation.NewID(), foundation.NewID()
 	program := x.b.call("POST", payrollAPI+"/rules", planBody{
-		"definitionId": x.group["definitionId"], "from": "2027-04-01",
+		"action": "create", "definitionId": x.group["definitionId"], "from": "2027-04-01",
 		"elements": []planBody{
 			{"id": base, "code": "FIXED-129", "name": "具名固定收入", "method": "FIXED", "proration": "NONE", "amount": "100"},
 			{"id": dependent, "code": "RATIO-129", "name": "前序比例收入", "method": "PERCENTAGE", "proration": "NONE", "percent": "10",
@@ -129,8 +133,8 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	}) {
 		t.Fatal("日历排除应优先控制常规与手工项目并留原依据", excluded)
 	}
-	x.b.call("POST", payrollAPI+"/rules", planBody{"id": program["id"], "expectedRevision": program["revision"],
-		"definitionId": x.group["definitionId"], "from": "2027-04-01", "delete": true}, foundation.NewID(), 409)
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "delete", "id": program["id"], "expectedRevision": program["revision"],
+		"definitionId": x.group["definitionId"], "from": "2027-04-01", "sourceRevision": program["revision"]}, foundation.NewID(), 409)
 	t.Logf("固定规则 %v，附加原件 %v，撤行前试算 %v，覆盖后试算 %v，旧稿重演 %v，两版差 %v", program["revision"], added["revision"], original["id"], updated["id"], old["id"], comp["difference"])
 }
 
@@ -164,10 +168,13 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	}
 	change := func(prior planBody, from string, elements []planBody, status int) planBody {
 		t.Helper()
-		cmd := planBody{"definitionId": x.group["definitionId"], "from": from, "elements": elements,
+		cmd := planBody{"action": "create", "definitionId": x.group["definitionId"], "from": from, "elements": elements,
 			"roundingRules": []planBody{{"id": rounding, "name": "到分取整", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 2}}}
 		if prior != nil {
-			cmd["id"], cmd["expectedRevision"] = prior["id"], prior["revision"]
+			cmd["id"], cmd["expectedRevision"], cmd["action"] = prior["id"], prior["revision"], "insert"
+			if prior["from"] == from {
+				cmd["action"], cmd["sourceRevision"] = "correct", prior["revision"]
+			}
 		}
 		return x.b.call("POST", payrollAPI+"/rules", cmd, foundation.NewID(), status)
 	}
@@ -339,7 +346,7 @@ func TestPayrollCoveredBasisKeepsInputDateAfterRounding129(t *testing.T) {
 		fixed(steppedBase, "STEPPED-A-129", "1"), step, ratio(continued, "STEPPED-C-129", "CALENDAR", "100", stepped),
 		ratio(finalStepped, finalSteppedCode, "CALENDAR", "100", continued),
 		fixed(unrelated, "UNRELATED-129", "1")}
-	program := planBody{"definitionId": x.group["definitionId"], "from": start, "elements": elements,
+	program := planBody{"action": "create", "definitionId": x.group["definitionId"], "from": start, "elements": elements,
 		"roundingRules": []planBody{{"id": rounding, "name": "覆盖后四舍五入到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}}}
 	initial := x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
 	target := func(element, day string) planBody {
@@ -370,7 +377,7 @@ func TestPayrollCoveredBasisKeepsInputDateAfterRounding129(t *testing.T) {
 	}
 	before := x.run(calendar["periodId"].(string), foundation.NewID())
 	check(before)
-	program["id"], program["expectedRevision"], program["from"] = initial["id"], initial["revision"], middle
+	program["action"], program["id"], program["expectedRevision"], program["from"] = "insert", initial["id"], initial["revision"], middle
 	elements[len(elements)-1]["amount"] = "2"
 	x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
 	after := x.run(calendar["periodId"].(string), foundation.NewID())
@@ -416,7 +423,7 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 		percentage(adoptedLast, adoptedCode, adopted, "COVERED"),
 		{"id": unrelated, "code": "UNRELATED-129", "name": "不相关金额", "method": "FIXED", "proration": "CALENDAR", "amount": "1"},
 	}
-	program := planBody{"definitionId": x.group["definitionId"], "from": day, "elements": elements,
+	program := planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day, "elements": elements,
 		"roundingRules": []planBody{{"id": rounding, "name": "覆盖后到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}}}
 	initial := x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
 	attendance := "/api/v1/worktime/assignments/" + x.id + "/attendance?month=" + month
@@ -452,7 +459,7 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 	zeroBefore := x.run(period, foundation.NewID())
 	check(zeroBefore, []string{"0.00"}, "0.00", "0.00")
 	confirmed = x.b.call("POST", attendance, planBody{"days": 1, "dates": []string{"2027-04-20"}, "expectedRevision": zeroSource["revision"]}, foundation.NewID(), 200)
-	program["id"], program["expectedRevision"], program["from"] = initial["id"], initial["revision"], middle
+	program["action"], program["id"], program["expectedRevision"], program["from"] = "insert", initial["id"], initial["revision"], middle
 	elements[len(elements)-1]["amount"] = "2"
 	x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)
 	after := x.run(period, foundation.NewID())
@@ -496,7 +503,7 @@ func TestPayrollDerivedBasisKeepsSourcePermission129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation"}, x.group)
 	measured, derived := foundation.NewID(), foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": x.group["definitionId"], "from": day, "elements": []planBody{
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day, "elements": []planBody{
 		{"id": measured, "code": "ATTENDED-129", "name": "已确认日额", "method": "PER_UNIT", "proration": "NONE", "unit": "DAY", "quantityKind": "attendance", "rate": "25.50"},
 		{"id": derived, "code": "CAPPED-129", "name": "有上限的后序工资", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "1",
 			"bases": []planBody{{"elementId": measured, "scope": "FULL_PERIOD"}}},
@@ -784,7 +791,7 @@ func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
 	item := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": x.group["definitionId"], "from": day, "elements": []planBody{{
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day, "elements": []planBody{{
 		"id": item, "code": "MAY-ONLY-129", "name": "仅五月生成", "method": "FIXED", "proration": "NONE", "amount": "30", "months": []int{5},
 	}}}, foundation.NewID(), 200)
 	x.award("CORRECT", day, "8100", award)
@@ -828,7 +835,7 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 	element := foundation.NewID()
 	dailyItem := planBody{"id": element, "code": "ADOPTED-MEAL-129", "name": "实际确认餐补", "method": "ADOPTED_AMOUNT",
 		"proration": "CALENDAR", "unit": "DAY", "sourceComponentId": allowance["componentId"]}
-	program := x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": group["definitionId"], "from": day,
+	program := x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": group["definitionId"], "from": day,
 		"elements": []planBody{dailyItem},
 	}, foundation.NewID(), 200)
 	assertDesk := func(canRun bool) {
@@ -874,7 +881,7 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 	baseElement := foundation.NewID()
 	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
 	baseComponent := component210(plan["record"].(planBody), "BASIC")["id"].(string)
-	x.b.call("POST", payrollAPI+"/rules", planBody{"id": program["id"], "expectedRevision": program["revision"], "definitionId": group["definitionId"], "from": day,
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "correct", "sourceRevision": program["revision"], "id": program["id"], "expectedRevision": program["revision"], "definitionId": group["definitionId"], "from": day,
 		"elements": []planBody{dailyItem,
 			{"id": baseElement, "code": "BASIC", "name": "实际基本工资", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": baseComponent},
 			{"id": foundation.NewID(), "code": "OTHER-EARNING-129", "name": "独立定额", "method": "FIXED", "proration": "NONE", "amount": "30"}},
@@ -916,7 +923,7 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
 	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, groupA, groupB)
 	base, percent := foundation.NewID(), foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": groupA["definitionId"], "from": day, "elements": []planBody{
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": groupA["definitionId"], "from": day, "elements": []planBody{
 		{"id": base, "code": "SHARE-BASE-129", "name": "普通份额基数", "method": "FIXED", "proration": "NONE", "amount": "100"},
 		{"id": percent, "code": "SHARE-RATIO-129", "name": "归组后比例", "method": "PERCENTAGE", "proration": "NONE", "percent": "10",
 			"bases": []planBody{{"elementId": base, "scope": "FULL_PERIOD"}}},
@@ -1069,7 +1076,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	readGrant := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, sideGroup)
 	element := foundation.NewID()
 	manual := planBody{"id": element, "code": "MANUAL-129", "name": "一次收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}
-	program := x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": mainGroup["definitionId"], "from": day,
+	program := x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": mainGroup["definitionId"], "from": day,
 		"elements": []planBody{manual},
 	}, foundation.NewID(), 200)
 	const inputs = payrollAPI + "/inputs"
@@ -1197,7 +1204,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	side.b.call("POST", side.term+"/membership", planBody{"from": day, "expectedVersion": sideMember["revision"],
 		"shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "REGULAR"}}}, foundation.NewID(), 200)
 	adopted := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"id": program["id"], "expectedRevision": program["revision"], "definitionId": mainGroup["definitionId"], "from": day,
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "correct", "sourceRevision": program["revision"], "id": program["id"], "expectedRevision": program["revision"], "definitionId": mainGroup["definitionId"], "from": day,
 		"elements": []planBody{manual, {"id": adopted, "code": "CLOSED-CALENDAR-129", "name": "兼岗已分配月津贴", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": allowance["componentId"]}},
 	}, foundation.NewID(), 200)
 	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": sideGroup["id"], "month": month, "payDate": "",

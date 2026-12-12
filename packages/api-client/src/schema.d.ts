@@ -7769,6 +7769,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/rules/maintenance-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationRuleMaintenanceContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules/receipts/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationRuleReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/rules/{id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -8494,6 +8526,7 @@ export interface components {
             calendar?: boolean;
             assign?: boolean;
             read: boolean;
+            ruleRead: boolean;
             history?: boolean;
             run: boolean;
             configure: boolean;
@@ -9042,19 +9075,28 @@ export interface components {
             }[];
         };
         PayrollCalculationDefinitionOptions: {
+            page: number;
+            total: number;
             items: {
                 /** Format: uuid */
                 definitionId: string;
                 code: string;
                 name: string;
-                actions: ("create" | "insert" | "correct" | "delete")[];
-                /** Format: date */
-                defaultEffectiveDate?: string;
-                /** Format: uuid */
-                programId?: string;
-                /** Format: uuid */
-                expectedRevision?: string;
             }[];
+        };
+        PayrollCalculationRuleActionPreview: {
+            allowed: boolean;
+            /** Format: date */
+            defaultEffectiveDate?: string;
+            /** Format: uuid */
+            programId?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+        };
+        PayrollCalculationRuleReceipt: {
+            /** Format: uuid */
+            requestId: string;
+            result: components["schemas"]["PayrollCalculationProgram"];
         };
         PayrollCalculationProgram: {
             /** Format: uuid */
@@ -9081,8 +9123,14 @@ export interface components {
             /** Format: uuid */
             definitionId: string;
             /** Format: date */
-            from?: string;
-            delete?: boolean;
+            from: string;
+            /** @enum {string} */
+            action: "create" | "insert" | "correct" | "delete";
+            /**
+             * Format: uuid
+             * @description 更正和删除所选的确切修订，与登记头分别校验
+             */
+            sourceRevision?: string;
             elements?: components["schemas"]["PayrollCalculationElement"][];
             roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
         };
@@ -36937,6 +36985,9 @@ export interface operations {
         parameters: {
             query?: {
                 businessAt?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
             };
             header?: never;
             path?: never;
@@ -36944,7 +36995,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 所选业务日获权的工资定义及可办动作 */
+            /** @description 按所选日真实组范围裁定的工资定义，编号与名称均可检索 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36954,6 +37005,74 @@ export interface operations {
                 };
             };
             /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationRuleMaintenanceContext: {
+        parameters: {
+            query: {
+                definitionId: string;
+                businessAt: string;
+                action: "create" | "insert" | "correct" | "delete";
+                /** @description 仅申请首次建议日期时可省略 */
+                from?: string;
+                /** @description 更正与删除须传所选记录的确切修订 */
+                sourceRevision?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本动作按拟生效日核定的可办结果，已有对象获准时附登记头 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationRuleActionPreview"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationRuleReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人申请号对应的获权成功原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationRuleReceipt"];
+                };
+            };
+            /** @description 暂不可用，不能据此推断请求未提交 */
             default: {
                 headers: {
                     [name: string]: unknown;

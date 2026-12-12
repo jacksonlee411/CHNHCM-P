@@ -44,7 +44,7 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, groupB)
 
 	element := foundation.NewID()
-	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": groupA["definitionId"], "from": start,
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": groupA["definitionId"], "from": start,
 		"elements": []planBody{{"id": element, "code": "BATCH-EARN", "name": "批录附加收入", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}},
 	}, foundation.NewID(), 200)
 	newEntry := func(assignment string, cal planBody, day, amount string) planBody {

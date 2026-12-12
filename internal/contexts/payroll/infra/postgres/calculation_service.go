@@ -1,10 +1,7 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -13,7 +10,6 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -25,7 +21,7 @@ type CalculationPolicyFact struct {
 }
 
 type CalculationDefinitionTarget struct {
-	ID, BusinessAt string
+	ID, BusinessAt, Until string
 }
 
 type CalculationPolicy func(context.Context, a.Guard, string, string, string, CalculationPolicyFact, *CalculationPolicyFact, []string) (a.Decision, error)
@@ -82,10 +78,12 @@ ORDER BY g.group_id,lower(g.period)`, s.Instance, definition, from, until)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (scope InputPolicyScope, err error) {
-		err = row.Scan(&scope.Payer, &scope.Definition, &scope.Group, &scope.From, &scope.Until)
-		return
-	})
+	return pgx.CollectRows(rows, scanCalculationScope)
+}
+
+func scanCalculationScope(row pgx.CollectableRow) (scope InputPolicyScope, err error) {
+	err = row.Scan(&scope.Payer, &scope.Definition, &scope.Group, &scope.From, &scope.Until)
+	return
 }
 
 func (s *Store) calculationRuleEnd(ctx context.Context, u *unit, program p.CalculationProgram) (until string, err error) {
@@ -106,14 +104,19 @@ func (s *Store) CalculationPrograms(ctx context.Context, cred f.Credentials, def
 		if day == "" {
 			day = u.today
 		}
-		program, found, err := s.calculationProgramAt(ctx, u, definition, day)
-		if err != nil || !found {
+		program, err := s.readCalculationDefinition(ctx, u, definition, day)
+		if hidden(err) {
+			return missing()
+		}
+		if err != nil {
 			return err
 		}
-		if err = s.allowCalculationProgram(ctx, u, "read", program, nil, nil); err != nil {
-			return err
+		if program.Revision != "" {
+			if err := s.filterRulePredecessor(ctx, u, &program); err != nil {
+				return err
+			}
+			out = append(out, program)
 		}
-		out = append(out, program)
 		return nil
 	})
 	return out, err
@@ -125,11 +128,14 @@ func (s *Store) CalculationProgramRevision(ctx context.Context, cred f.Credentia
 	}
 	err = s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
 		var err error
-		out, err = s.calculationProgramOriginal(ctx, u, id, revision)
-		if err != nil {
-			return err
+		out, err = s.readRuleOriginal(ctx, u, id, revision)
+		if err == nil {
+			err = s.filterRulePredecessor(ctx, u, &out)
 		}
-		return s.allowCalculationProgram(ctx, u, "read", out, nil, nil)
+		if hidden(err) {
+			return missing()
+		}
+		return err
 	})
 	return
 }
@@ -145,128 +151,6 @@ WHERE p.instance_id=$1 AND p.id=$2 AND r.revision=$3`, s.Instance, id, revision)
 		return out, err
 	}
 	err = s.loadCalculationProgram(ctx, u, &out)
-	return out, err
-}
-
-func (s *Store) SaveCalculationProgram(ctx context.Context, cred f.Credentials, key string, in p.CalculationProgramCommand) (out p.CalculationProgram, err error) {
-	if in.ID == "" && in.From == "" {
-		in.From = f.DefaultEffectiveDate
-	}
-	if !f.ValidID(key) || !f.ValidID(in.Definition) || !f.ValidDate(in.From) || in.ID != "" && (!f.ValidID(in.ID) || !f.ValidID(in.Expected)) {
-		return out, invalid("请选择实际工资定义、生效日及相应版本")
-	}
-	if !in.Delete {
-		if _, err = compileCalculationProgram(in.CalculationProgramData); err != nil {
-			return out, err
-		}
-	}
-	raw, err := json.Marshal(in)
-	if err != nil {
-		return out, err
-	}
-	digest := sha256.Sum256(raw)
-	err = s.within(ctx, cred, "calculation-rules-write", func(ctx context.Context, u *unit) error {
-		if err := dbtx.Lock(ctx, "payroll/calculation-receipt/"+s.Instance+"/"+u.subject+"/"+key); err != nil {
-			return err
-		}
-		var id, revision string
-		var previous []byte
-		err := u.tx.QueryRow(ctx, `SELECT program_id::text,revision::text,digest FROM payroll.calculation_program_receipt
-WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key).Scan(&id, &revision, &previous)
-		if err == nil {
-			if !bytes.Equal(previous, digest[:]) {
-				return conflict("该规则申请号已用于其他办理")
-			}
-			out, err = s.calculationProgramOriginal(ctx, u, id, revision)
-			if err != nil {
-				return err
-			}
-			return s.allowCalculationProgram(ctx, u, "read", out, nil, nil)
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		out, err = s.prepareCalculationProgram(ctx, u, in)
-		if err != nil {
-			return err
-		}
-		if err = s.storeCalculationProgram(ctx, u, &out); err != nil {
-			return err
-		}
-		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.calculation_program_receipt
-(instance_id,subject_id,request_id,digest,program_id,revision) VALUES ($1,$2,$3,$4,$5,$6)`, s.Instance, u.subject, key, digest[:], out.ID, out.Revision)
-		return err
-	})
-	return
-}
-
-func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.CalculationProgramCommand) (out p.CalculationProgram, err error) {
-	if _, err = s.resolveDefinition(ctx, u, in.Definition, in.From); err != nil {
-		return out, err
-	}
-	out = p.CalculationProgram{Revision: f.NewID(), Deleted: in.Delete, CalculationProgramData: in.CalculationProgramData}
-	var original *p.CalculationProgram
-	exists, predecessor, err := s.calculationProgramHead(ctx, u, in.Definition)
-	out.Predecessor = predecessor
-	if errors.Is(err, pgx.ErrNoRows) {
-		if in.ID != "" || in.Expected != "" || in.Delete {
-			return out, missing()
-		}
-		out.ID = f.NewID()
-	} else {
-		if err != nil {
-			return out, err
-		}
-		out.ID = exists
-		prior, active, err := s.calculationProgramAt(ctx, u, in.Definition, in.From)
-		if err != nil {
-			return out, err
-		}
-		if active {
-			if err = s.allowCalculationProgram(ctx, u, "read", prior, nil, nil); err != nil {
-				return out, err
-			}
-			original = &prior
-		}
-		if err = s.readCalculationProgramHead(ctx, u, exists, predecessor, prior.Revision); err != nil {
-			return out, err
-		}
-	}
-	if in.Delete {
-		out.Elements, out.Rounding = nil, nil
-	}
-	fields := calculationChanges(original, out)
-	if err = s.allowCalculationProgram(ctx, u, "maintain", out, original, fields); err != nil {
-		return out, err
-	}
-	if exists != "" && (exists != in.ID || predecessor != in.Expected) {
-		return out, conflict("工资处理列表已变化，请重新读取")
-	}
-	if in.Delete && (original == nil || original.From != in.From) {
-		return out, field("from", "请选择要删除的确切生效记录")
-	}
-	if err = s.validateCalculationSources(ctx, u, out.CalculationProgramData); err != nil {
-		return out, err
-	}
-	if original != nil {
-		replacement := out
-		if in.Delete {
-			var priorStart string
-			err = u.tx.QueryRow(ctx, `SELECT coalesce(max(lower(period))::text,'') FROM payroll.calculation_program_period
-WHERE instance_id=$1 AND program_id=$2 AND lower(period)<$3::date`, s.Instance, out.ID, out.From).Scan(&priorStart)
-			if err != nil {
-				return out, err
-			}
-			if priorStart != "" {
-				restored, _, err := s.calculationProgramAt(ctx, u, in.Definition, priorStart)
-				if err != nil {
-					return out, err
-				}
-				replacement.Elements = restored.Elements
-			}
-		}
-		err = s.checkRetainedRuleReferences(ctx, u, *original, replacement)
-	}
 	return out, err
 }
 

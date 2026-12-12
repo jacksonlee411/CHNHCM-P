@@ -7,6 +7,7 @@ import (
 )
 
 type Access struct {
+	RuleRead  bool `json:"ruleRead"`
 	Group     bool `json:"group"`
 	Assign    bool `json:"assign"`
 	Calendar  bool `json:"calendar"`

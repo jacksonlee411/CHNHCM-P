@@ -16172,12 +16172,45 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: query, name: businessAt, schema: {type: string, format: date}}
+      - {in: query, name: search, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100}}
       responses:
         '200':
-          description: 所选业务日获权的工资定义及可办动作
+          description: 按所选日真实组范围裁定的工资定义，编号与名称均可检索
           content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationDefinitionOptions'}}}
         default:
           description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/rules/maintenance-context:
+    get:
+      operationId: getPayrollCalculationRuleMaintenanceContext
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: definitionId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: action, required: true, schema: {type: string, enum: [create, insert, correct, delete]}}
+      - {in: query, name: from, description: 仅申请首次建议日期时可省略, schema: {type: string, format: date}}
+      - {in: query, name: sourceRevision, description: 更正与删除须传所选记录的确切修订, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本动作按拟生效日核定的可办结果，已有对象获准时附登记头
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationRuleActionPreview'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/rules/receipts/{requestId}:
+    get:
+      operationId: getPayrollCalculationRuleReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本人申请号对应的获权成功原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationRuleReceipt'}}}
+        default:
+          description: 暂不可用，不能据此推断请求未提交
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/rules/{id}/revisions/{revision}:
     get:
@@ -16972,12 +17005,13 @@ components:
     PayrollAccess:
       type: object
       additionalProperties: false
-      required: [read, run, configure]
+      required: [read, run, configure, ruleRead]
       properties:
         group: {type: boolean}
         calendar: {type: boolean}
         assign: {type: boolean}
         read: {type: boolean}
+        ruleRead: {type: boolean}
         history: {type: boolean}
         run: {type: boolean}
         configure: {type: boolean}
@@ -17564,24 +17598,36 @@ components:
     PayrollCalculationDefinitionOptions:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, page, total]
       properties:
+        page: {type: integer, minimum: 1}
+        total: {type: integer, minimum: 0}
         items:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [definitionId, code, name, actions]
+            required: [definitionId, code, name]
             properties:
               definitionId: {type: string, format: uuid}
               code: {type: string}
               name: {type: string}
-              actions:
-                type: array
-                items: {type: string, enum: [create, insert, correct, delete]}
-              defaultEffectiveDate: {type: string, format: date}
-              programId: {type: string, format: uuid}
-              expectedRevision: {type: string, format: uuid}
+    PayrollCalculationRuleActionPreview:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+        defaultEffectiveDate: {type: string, format: date}
+        programId: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+    PayrollCalculationRuleReceipt:
+      type: object
+      additionalProperties: false
+      required: [requestId, result]
+      properties:
+        requestId: {type: string, format: uuid}
+        result: {$ref: '#/components/schemas/PayrollCalculationProgram'}
     PayrollCalculationProgram:
       type: object
       additionalProperties: false
@@ -17599,13 +17645,14 @@ components:
     PayrollCalculationProgramCommand:
       type: object
       additionalProperties: false
-      required: [definitionId]
+      required: [action, definitionId, from]
       properties:
         id: {type: string, format: uuid}
         expectedRevision: {type: string, format: uuid}
         definitionId: {type: string, format: uuid}
         from: {type: string, format: date}
-        delete: {type: boolean}
+        action: {type: string, enum: [create, insert, correct, delete]}
+        sourceRevision: {type: string, format: uuid, description: 更正和删除所选的确切修订，与登记头分别校验}
         elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
         roundingRules: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationRounding'}}
     PayrollPayerCalculationChoices:
