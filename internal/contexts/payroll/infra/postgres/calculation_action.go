@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"strings"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -159,6 +160,11 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 		out.SourceRevision, out.Operator = target.current.Revision, u.subject
 		out.Elements, out.Rounding = nil, nil
 	} else {
+		for _, item := range out.Elements {
+			if item.Unit != "" && strings.TrimSpace(item.Unit) == "" {
+				return out, field("unit", "请填写可辨认的计量单位，或清空可选单位")
+			}
+		}
 		if _, err = compileCalculationProgram(out.CalculationProgramData); err != nil {
 			return out, err
 		}

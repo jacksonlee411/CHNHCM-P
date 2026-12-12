@@ -291,6 +291,9 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 		if v.Units != "" {
 			fieldSets = append(fieldSets, []string{"quantity"})
 		}
+		if v.Unit != "" {
+			fieldSets = append(fieldSets, []string{"inputUnit"})
+		}
 	}
 	for _, fields := range fieldSets {
 		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, fields)
@@ -492,11 +495,11 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
 			if !neutralStop && original != nil {
-				if err := s.previewOnceInputCorrection(ctx, u, *original, record, element.Unit, query.Draft, read, &option); err != nil {
+				if err := s.previewOnceInputCorrection(ctx, u, *original, record, availableInputUnit(element.Unit), query.Draft, read, &option); err != nil {
 					return nil, err
 				}
 			} else if !neutralStop {
-				if err := s.previewOnceInputSubmit(ctx, u, record, element.Unit, &option); err != nil {
+				if err := s.previewOnceInputSubmit(ctx, u, record, availableInputUnit(element.Unit), &option); err != nil {
 					return nil, err
 				}
 			}

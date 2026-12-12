@@ -103,10 +103,12 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 	prior := src.original
 	if src.partialValue() {
 		matches := src.canRetainValueAt(record) && (record.Directive != "OVERRIDE" || record.OverrideTarget == prior.OverrideTarget)
-		if v := src.visible.Value; matches && v != nil && (v.Rate != "" || v.Units != "") {
+		v := src.visible.Value
+		unitVisible := v != nil && v.Unit != "" && slices.Contains(read, "inputUnit")
+		if matches && unitName != "" && (unitVisible || prior.Value.Unit == unitName && v != nil && (v.Rate != "" || v.Units != "")) {
 			option.AvailableForms = []string{"RATE_UNITS"}
-			if v.Unit != "" && slices.Contains(read, "inputUnit") {
-				option.Units = []string{v.Unit}
+			if unitVisible {
+				option.Units = []string{unitName}
 			}
 		}
 	} else if record.Directive == "ADD" || record.Directive == "OVERRIDE" {

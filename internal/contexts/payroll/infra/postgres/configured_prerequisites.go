@@ -40,25 +40,35 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 	}
 	for i, instance := range instances {
 		window, item := instance.window, instance.element
-		if len(item.Bases) == 0 && item.QuantityKind == "" && !referenced[i] {
+		independent := len(item.Bases) == 0 && item.QuantityKind == "" && !referenced[i]
+		if independent && !slices.ContainsFunc(inputs, func(r onceInputRecord) bool {
+			return r.Target.Element == item.ID && (r.Directive == "OVERRIDE" || r.Value != nil && r.Value.Unit != "")
+		}) {
 			continue
 		}
 		current := &facts[i]
 		records, applied, err := work.applicableInputs(window, item)
+		if inputTargetUnavailable(err) {
+			return payrollSourcesPending, nil
+		}
 		if err != nil {
 			return "", err
 		}
 		current.present = len(applied.Applied) > 0
 		for _, input := range applied.Applied {
-			value, err := onceInputValue(records[input.ID].OnceInputData, item.Unit)
+			part, ok := configuredMemberAt(window.parts, input.BusinessAt)
+			if !ok {
+				return payrollSourcesPending, nil
+			}
+			value, err := onceInputValue(records[input.ID].OnceInputData, window.elementLabel(part, item).Unit)
 			if err != nil {
-				return "", err
+				return payrollSourcesPending, nil
 			}
 			if value.Sign() > 0 {
 				current.days = append(current.days, input.BusinessAt)
 			}
 		}
-		if !instance.rule.AppliesIn(int(month.Month())) {
+		if independent || !instance.rule.AppliesIn(int(month.Month())) {
 			continue
 		}
 		if instance.rule.Method == d.AdoptedAmount {

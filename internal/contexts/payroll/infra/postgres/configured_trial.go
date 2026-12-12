@@ -25,11 +25,11 @@ type trialProgramWindow struct {
 	labels   map[string]calculationLabels
 }
 
-type calculationLabels struct{ code, name string }
+type calculationLabels struct{ code, name, unit string }
 
 func (w trialProgramWindow) elementLabel(part memberWindow, item p.CalculationElement) p.CalculationElement {
 	if labels, ok := w.labels[part.calculationRevision]; ok {
-		item.Code, item.Name = labels.code, labels.name
+		item.Code, item.Name, item.Unit = labels.code, labels.name, labels.unit
 	}
 	return item
 }
@@ -550,7 +550,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			trace.ProgramRevision = member.calculationRevision
 			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
 			label := window.elementLabel(member, item)
-			line := p.Line{ResultItem: label.Code, ResultName: label.Name, Component: item.ID, Currency: "CNY", Unit: item.Unit,
+			line := p.Line{ResultItem: label.Code, ResultName: label.Name, Component: item.ID, Currency: "CNY", Unit: label.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}
 			out = append(out, configuredEarning{line: line, fullAmount: full, proration: item.Proration,
 				assigned: scaledBasisAmounts(basis.assigned, rule.Percent), distributed: scaledBasisAmounts(basis.distributed, rule.Percent),
@@ -1084,7 +1084,8 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	if !valid {
 		return configuredEarning{}, conflict("一次计薪输入的实际发薪归属已变化")
 	}
-	amount, err := onceInputValue(input.OnceInputData, item.Unit)
+	label := window.elementLabel(part, item)
+	amount, err := onceInputValue(input.OnceInputData, label.Unit)
 	if err != nil {
 		return configuredEarning{}, err
 	}
@@ -1099,7 +1100,6 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	// Normalize it only for a later rule which will apply that same share.
 	basisAmount := new(big.Rat).Mul(amount, big.NewRat(100, 1))
 	basisAmount.Quo(basisAmount, share)
-	label := window.elementLabel(part, item)
 	return configuredEarning{amount: basisAmount, line: p.Line{Calculation: &trace, Period: dayPeriod(input.Target.BusinessAt), Member: &part.basis,
 		Component: item.ID, ResultItem: label.Code, ResultName: label.Name, Currency: "CNY", Exact: amount.RatString(), DisplayAmount: amount.FloatString(2), Applied: []string{}}}, nil
 }

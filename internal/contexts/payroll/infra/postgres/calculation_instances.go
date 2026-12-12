@@ -57,7 +57,7 @@ func calculationInstances(windows []trialProgramWindow) ([]calculationInstance, 
 			}
 			instance := &instances[index]
 			instance.last = position
-			instance.window.labels[window.program.Revision] = calculationLabels{code: element.Code, name: element.Name}
+			instance.window.labels[window.program.Revision] = calculationLabels{code: element.Code, name: element.Name, unit: element.Unit}
 			instance.window.parts = append(instance.window.parts, window.parts...)
 			inOrder[element.ID] = index
 		}
@@ -68,5 +68,10 @@ func calculationInstances(windows []trialProgramWindow) ([]calculationInstance, 
 func sameCalculationElement(a, b p.CalculationElement) bool {
 	a.Code, a.Name = "", ""
 	b.Code, b.Name = "", ""
+	// A manual unit changes the accepted value on that day, not the
+	// ordinary basis, coverage, or rounding of a non-measured item.
+	if a.QuantityKind == "" && b.QuantityKind == "" {
+		a.Unit, b.Unit = "", ""
+	}
 	return reflect.DeepEqual(a, b)
 }

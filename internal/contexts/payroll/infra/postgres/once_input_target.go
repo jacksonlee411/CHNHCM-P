@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/big"
 	"slices"
+	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -144,12 +145,21 @@ func (s *Store) inputCalendarMembers(ctx context.Context, u *unit, assignment, p
 	return s.membersWithCalendars(ctx, u, period, parts)
 }
 
+// Empty or blank legacy units cannot be used on a new command or trial.
+// Replay uses the original domain value with the exact recorded unit.
+func availableInputUnit(unit string) string {
+	if strings.TrimSpace(unit) == "" {
+		return ""
+	}
+	return unit
+}
+
 func onceInputValue(input p.OnceInputData, unit string) (*big.Rat, error) {
 	value := d.InputValue{}
 	if input.Value != nil {
 		value = d.InputValue(*input.Value)
 	}
-	return d.InputDirective(input.Directive).Value(value, unit)
+	return d.InputDirective(input.Directive).Value(value, availableInputUnit(unit))
 }
 
 func activePeriodAt(periods []f.Period, day string) (f.Period, bool) {
