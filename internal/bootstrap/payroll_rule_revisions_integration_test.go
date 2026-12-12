@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -889,27 +890,42 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	other := h.create("PAYER-MIX321", "CN", "legal_person")["id"].(string)
 	x.declare226(other, "payroll")
 	first := x.payGroup("MIXED-321", "CALENDAR", 10)
+	// Authorize the second payer from a real earlier attribution. Neither
+	// granting nor revoking access changes the April payroll timeline.
+	const prior = "2026-11-02"
+	move := func(group planBody, day, payer string) planBody {
+		t.Helper()
+		return x.b.call("POST", payrollAPI+"/groups", planBody{"id": first["id"], "expectedVersion": group["revision"],
+			"from": day, "code": first["code"], "name": first["name"], "employerId": payer,
+			"definitionId": first["definitionId"], "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	}
+	earlier := move(first, prior, other)
+	first = move(earlier, "2026-11-03", first["employerId"].(string))
 	member := x.membership(first, start321, "月初发薪安排", "")
-	second := x.b.call("POST", payrollAPI+"/groups", planBody{"id": first["id"], "expectedVersion": first["revision"],
-		"from": middle321, "code": first["code"], "name": first["name"], "employerId": other,
-		"definitionId": first["definitionId"], "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	second := move(first, middle321, other)
 	revised := x.b.call("POST", x.term+"/membership", planBody{"from": middle321, "expectedVersion": member["revision"],
 		"correct": true, "shares": []planBody{{"groupId": second["id"], "percent": "100"}}}, foundation.NewID(), 200)
 	cal := x.memberCalendar(first, "2027-04", "", "", "")
 	m := newQueryManager(x.f, x.sample.bu)
 	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
-	for _, group := range []planBody{first, second} {
-		grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
-		grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	start, err := time.ParseInLocation(time.DateOnly, prior, foundation.Shanghai)
+	must(t, err)
+	grantSecond := func(subject, action string, read, write []string) string {
+		t.Helper()
+		return grantCalculationRoleFrom(m, subject, action, read, write, &start, earlier)
 	}
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, first)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, first)
+	grantSecond(x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil)
+	grantSecond(x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField})
 	unit := planBody{"id": foundation.NewID(), "name": "当日原额", "code": "MIXED", "method": "ADOPTED_AMOUNT",
 		"proration": "CALENDAR", "sourceComponentId": component["id"], "unit": "DAY"}
 	u := &unitPayroll321{x, m, first, cal, cal["periodId"].(string)}
 	u.rule(nil, start321, 200, unit)
 	fields := []string{"inputTarget", "inputOperation", "inputAmount", "quantity", "inputRate", "inputUnit"}
 	readFirst := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
-	readSecond := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, second)
-	write := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, fields[1:], second)
+	readSecond := grantSecond(m.account, a.PayrollInputRead, fields, nil)
+	write := grantSecond(m.account, a.PayrollInputSubmit, nil, fields[1:])
 	amount, both := []any{"AMOUNT"}, []any{"AMOUNT", "RATE_UNITS"}
 	query := planBody{"periodId": cal["periodId"], "businessAt": day321, "directive": "OVERRIDE"}
 	preview := func() planBody {
@@ -972,10 +988,12 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	send := func(id string, value planBody, status int) planBody {
 		t.Helper()
 		body := u.entry(unit, day321, "OVERRIDE", value)
-		body["overrideTarget"] = id
+		if id != "" {
+			body["overrideTarget"] = id
+		}
 		before := u.counts()
 		input := m.clerk.call("POST", inputs321, body, foundation.NewID(), status)
-		if status == 403 && u.counts() != before {
+		if status != 200 && u.counts() != before {
 			t.Fatal("拒送不得新增输入、修订及回执")
 		}
 		return input
@@ -983,22 +1001,35 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	check([]any{}, both)
 	value := planBody{"amount": "300"}
 	send(long, value, 403)
+	send(long, manual321("DAY"), 403)
+	send("", value, 422)
+	m.revoke(readFirst)
+	single := preview()["items"].([]any)[0].(planBody)
+	if single["overrideOptions"] != nil || !reflect.DeepEqual(single["overrideTargets"], []any{short}) ||
+		!reflect.DeepEqual(single["valueForms"], both) || !reflect.DeepEqual(single["units"], []any{"DAY"}) {
+		t.Fatal("单号可见仍按短段办理", single)
+	}
+	send("", value, 422)
 	shortInput := send(short, manual321("DAY"), 200)
+	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
 	writeFirst := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, first)
 	check(amount, both)
 	send(long, manual321("DAY"), 403)
 	longInput := send(long, value, 200)
-	m.revoke(writeFirst)
-	m.revoke(write)
-	check([]any{}, []any{})
-	send(short, value, 403)
 	m.revoke(readFirst)
-	single := preview()["items"].([]any)[0].(planBody)
+	send(long, value, 403)
+	m.revoke(write)
+	send(short, value, 403)
+	single = preview()["items"].([]any)[0].(planBody)
 	if single["overrideOptions"] != nil || !reflect.DeepEqual(single["overrideTargets"], []any{short}) ||
 		!reflect.DeepEqual(single["directives"], []any{}) || single["valueForms"] != nil || single["units"] != nil {
 		t.Fatal("撤甲读后只列乙的只读原号", single)
 	}
-	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, second)
+	m.revoke(writeFirst)
+	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
+	check([]any{}, []any{})
+	m.revoke(readFirst)
+	grantSecond(m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"})
 	single = preview()["items"].([]any)[0].(planBody)
 	if single["overrideOptions"] != nil || !reflect.DeepEqual(single["overrideTargets"], []any{short}) ||
 		!reflect.DeepEqual(single["valueForms"], amount) || single["units"] != nil {
