@@ -1640,7 +1640,7 @@ func aprilAttendance321(t *testing.T, label string) (*unitPayroll321, []string) 
 			t.Fatal("四月工作日", d, actual[i])
 		}
 	}
-	m := newQueryManager(x.f, x.sample.bu)
+	m := x.newPeriodClerk()
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
 	t.Log("任职、薪资组、日历、所属期", x.id, group["id"], cal["id"], cal["periodId"])
@@ -1651,6 +1651,24 @@ func (u *unitPayroll321) checkRuleVersions321(versions ...planBody) {
 	u.t.Helper()
 	for _, v := range versions {
 		got := u.b.call("GET", ruleAPI+"/"+v["id"].(string)+"/revisions/"+v["revision"].(string), nil, "", 200)
+		// A read from numeric columns may omit trailing zeros. Compare
+		// the exact rate while retaining band order and all other fields.
+		for _, version := range []planBody{got, v} {
+			for _, raw := range version["elements"].([]any) {
+				element := raw.(planBody)
+				bands, _ := element["bands"].([]any)
+				for _, entry := range append(slices.Clone(bands), element) {
+					row := entry.(planBody)
+					if rate, ok := row["rate"].(string); ok {
+						value, valid := new(big.Rat).SetString(rate)
+						if !valid {
+							u.t.Fatal("无效单价", rate)
+						}
+						row["rate"] = value.RatString()
+					}
+				}
+			}
+		}
 		if got["revision"] != v["revision"] || len(got["elements"].([]any)) == 0 || !reflect.DeepEqual(got["elements"], v["elements"]) {
 			u.t.Fatal("按原修订回读完整计薪规则", got)
 		}
@@ -1718,10 +1736,17 @@ func TestPayrollAprilPriceChange321(t *testing.T) {
 	rows := trialRows321(u.payrollCase)
 	key := foundation.NewID()
 	blocked := u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, key, 409)
-	if blocked["message"] != issue || trialRows321(u.payrollCase) != rows {
+	if after := trialRows321(u.payrollCase); after != rows || blocked["message"] != issue || blocked["code"] != "M10_CONFLICT" {
 		t.Fatal("调价后不能拆分无日期的整月数量，拒绝不新增", blocked)
 	}
-	t.Log("缺实际日期，拒绝请求、前后行数", key, rows)
+	m := u.clerk
+	m.groupDuty(m.payrollRole("本组核算无出勤读", "payroll.read", "payroll.run"), nil, u.g)
+	m.clerk.call("GET", path+"&revision="+total["revision"].(string), nil, "", 403)
+	redacted := m.clerk.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 409)
+	if after := trialRows321(u.payrollCase); after != rows || redacted["message"] != "计薪依据待核" {
+		t.Fatal("无出勤现权仅给通用提示，拒绝不新增", redacted)
+	}
+	t.Log("缺实际日期，拒绝请求、前后行数、有权与无权提示", key, rows, blocked["message"], redacted["message"])
 	dated := u.b.call("POST", path, planBody{"days": 22, "dates": days, "expectedRevision": total["revision"]}, foundation.NewID(), 200)
 	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
 	repriced := u.run(u.periodID, key)

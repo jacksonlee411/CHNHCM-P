@@ -175,8 +175,8 @@ func (s *Store) timePortionIssue(ctx context.Context, u *unit, assignment, month
 	if record == nil {
 		return s.absenceQuantityIssue(ctx, u, assignment, month, absence)
 	}
-	if _, err := attendanceDays(record, span, coverage); err != nil {
-		return s.timeIssue(ctx, u, assignment, month, kind, record.Revision, err.Error())
+	if _, issue := attendanceDays(record, span, coverage); issue != "" {
+		return s.timeIssue(ctx, u, assignment, month, kind, record.Revision, issue)
 	}
 	return "", nil
 }
@@ -189,14 +189,14 @@ func (s *Store) absenceQuantityIssue(ctx context.Context, u *unit, assignment, m
 	return s.timeIssue(ctx, u, assignment, month, "absence", absence.Revision, message)
 }
 
-func attendanceDays(v *w.Publication, part, coverage f.Period) (int, error) {
+func attendanceDays(v *w.Publication, part, coverage f.Period) (int, string) {
 	if len(v.Dates) == 0 {
 		if v.Days == 0 || part == coverage {
-			return v.Days, nil
+			return v.Days, ""
 		}
-		return 0, conflict("期间内待遇或计薪归属分段，请在出勤月结补齐实际日期")
+		return 0, "期间内待遇或计薪归属分段，请在出勤月结补齐实际日期"
 	}
-	return coveredDays(v.Dates, part), nil
+	return coveredDays(v.Dates, part), ""
 }
 func (s *Store) adoptTime(ctx context.Context, u *unit, v *w.Publication) (*p.TimeBasis, error) {
 	// The publication lock is already held by this transaction. A second delivery

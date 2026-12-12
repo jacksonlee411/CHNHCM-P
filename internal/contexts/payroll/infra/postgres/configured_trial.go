@@ -838,9 +838,9 @@ func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, ea
 			}
 			return nil, conflict(message)
 		}
-		quantity, err := attendanceDays(record, span, c.period)
-		if err != nil {
-			message, err := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, item.QuantityKind, record.Revision, err.Error())
+		quantity, issue := attendanceDays(record, span, c.period)
+		if issue != "" {
+			message, err := c.store.timeIssue(c.ctx, c.unit, c.trial.Assignment, c.trial.Month, item.QuantityKind, record.Revision, issue)
 			if err != nil {
 				return nil, err
 			}

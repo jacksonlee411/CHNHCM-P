@@ -495,8 +495,8 @@ func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month stri
 		cuts = append(cuts, m.From)
 	}
 	for _, part := range input.Period.Split(cuts) {
-		if _, err := attendanceDays(fact, part, coverage); err != nil {
-			return s.timeIssue(ctx, u, id, month, "attendance", fact.Revision, err.Error())
+		if _, issue := attendanceDays(fact, part, coverage); issue != "" {
+			return s.timeIssue(ctx, u, id, month, "attendance", fact.Revision, issue)
 		}
 	}
 	return "", nil
