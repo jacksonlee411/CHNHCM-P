@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "第三轮定向复核已核销五项重大、一项普通。另核个人费用、同人联算和单发奖金。223、043 原行首件及两段重演后继分版通过。",
+        "conclusion": "第三轮六项重大、两项普通及定向新增一项重大、两项普通均已复核销项。第四轮三项重大，前两项首次修后实库通过，补充反例与后续验证分别登记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6100,6 +6100,26 @@
           },
           {
             "check": "修订夹具后临时库 8/8、费用组首跑 7/8 后定向 3/3。按标题重选 223 和 043 首件 8/8，后继双档及前置 7/7。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "第三轮定向增补发现一项重大、两项普通。修前三个实库反例，修后首组 5/6，历史联算夹具误读原聘用期间。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "按 M04 实际日期读口修正后历史联算 1/1。资格与目录 6/6、相邻回归 8/8、含反序及历史重号的规则组 5/5。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "第四轮三项重大。原额作用段和显示编号分币修前 0/2。完整期缺前序仍发保底 0/1。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "8353d766 原额段内外更正及两组分币准备 2/2。e77cfbf5 三包单元及集成编译通过。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
