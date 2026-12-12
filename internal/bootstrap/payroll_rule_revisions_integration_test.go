@@ -1244,3 +1244,97 @@ func mixedOverridePermissions321(t *testing.T, mode string) {
 	}
 	t.Log("两段主体、两段归属、整月与后半月原额、金额和量价输入修订", first["employerId"], second["employerId"], member["revision"], revised["revision"], long, short, longInput["revision"], shortInput["revision"])
 }
+
+func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
+	x, component, basic, allowance := newMixedAmounts321(t)
+	const start, cut, day = "2027-06-01", "2027-06-16", "2027-06-20"
+	group := x.payGroup("PARALLEL-321", "CALENDAR", 10)
+	x.membership(group, start321, "整月基本工资与个人待遇", "")
+	cal := x.memberCalendar(group, "2027-06", "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	id := foundation.NewID()
+	adopt := planBody{"id": id, "code": "PARALLEL", "name": "两份持续采用", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component["id"]}
+	ratio := planBody{"id": foundation.NewID(), "code": "RATIO", "name": "全期比例", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "1000", "bases": []planBody{{"elementId": id, "scope": "FULL_PERIOD"}}}
+	other := fixed321("UNRELATED", "10")
+	req := planBody{"definitionId": group["definitionId"], "action": "create", "from": start, "elements": []planBody{adopt, ratio, other}}
+	first := x.b.call("POST", ruleAPI, req, foundation.NewID(), 200)
+	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": id, "businessAt": day}
+	add := x.b.call("POST", inputs321, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": "30"}}, foundation.NewID(), 200)
+	t.Log("同项整月原号、首次规则及附加", basic, allowance, first["revision"], add["revision"])
+	type source struct{ revision, adoption, mapping string }
+	originals := map[string]source{}
+	check := func(want map[string]string) planBody {
+		t.Helper()
+		rows := costRows321(x)
+		status, trial, err := x.b.response("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID())
+		must(t, err)
+		if status != 200 {
+			t.Fatalf("试算应成功，实际 %d %v，试算前后 %v %v", status, trial, rows, costRows321(x))
+		}
+		count := 0
+		values := map[string]string{}
+		awards := map[string]int{}
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			trace, _ := line["calculation"].(planBody)
+			if trace["inputRevision"] == add["revision"] {
+				count++
+				if line["displayAmount"] != "30.00" || line["from"] != day {
+					t.Fatal("附加金额及日期", line)
+				}
+			}
+			if line["resultItem"] == "RATIO" {
+				refs, _ := trace["basisOriginalLines"].([]any)
+				if trace["fullBasis"] != "8130" || len(refs) != 2*len(want)+1 {
+					t.Fatal("应完整引用两份原额及当日附加", trace)
+				}
+				from := line["from"].(string)
+				if _, ok := values[from]; ok {
+					t.Fatal("同段比例重复", line)
+				}
+				values[from] = line["displayAmount"].(string)
+			}
+			if award, _ := line["awardId"].(string); award != "" {
+				key := "award/" + award
+				awards[key]++
+				entry := source{line["revision"].(string), line["adoptionId"].(string), line["mapping"].(planBody)["revision"].(string)}
+				if prior, ok := originals[key]; ok && entry != prior || entry.revision == "" || entry.adoption == "" || entry.mapping == "" {
+					t.Fatal("同一核定的采用、映射应完整不变", line)
+				}
+				originals[key] = entry
+				full := map[string]string{basic: "8000.00", allowance: "100.00"}
+				if len(want) == 2 {
+					full[basic] = "4000.00"
+					full[allowance] = "50.00"
+				}
+				if _, ok := want[line["from"].(string)]; !ok || line["covered"] != float64(30/len(want)) || line["displayAmount"] != full[key] {
+					t.Fatal("两份原额应覆盖相同的整月", line)
+				}
+			}
+		}
+		t.Log("两份整月采用的工资及逐段比例", trial["id"], values, awards, originals, count)
+		if count != 1 || !maps.Equal(values, want) || !maps.Equal(awards, map[string]int{basic: len(want), allowance: len(want)}) {
+			t.Fatal("同一组成项的两份整月原号应分别保留，附加按原日进入比例", values, awards, want)
+		}
+		checkBasisDesk321(t, x, period, true)
+		return trial
+	}
+	before := check(map[string]string{start: "813.00"})
+	other["amount"] = "20"
+	req["action"], req["id"], req["expectedRevision"], req["from"] = "insert", first["id"], first["revision"], cut
+	changed := x.b.call("POST", ruleAPI, req, foundation.NewID(), 200)
+	t.Log("仅另项月中改额", changed["revision"])
+	after := check(map[string]string{start: "405.00", cut: "408.00"})
+	rows := costRows321(x)
+	for _, tx := range []planBody{before, after} {
+		replayed := x.b.call("GET", payrollAPI+"/trials/"+tx["id"].(string)+"/replay", nil, "", 200)
+		if rows != costRows321(x) || tx["gross"] != replayed["gross"] || !reflect.DeepEqual(tx["lines"], replayed["lines"]) {
+			t.Fatal("双原件的原号重演变化", tx["id"])
+		}
+	}
+}
