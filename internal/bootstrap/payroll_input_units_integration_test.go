@@ -1053,8 +1053,14 @@ func checkFullBasisRetainsDay321(t *testing.T, proration string) {
 		}
 		b := ratio(prefix+"-B", proration, scope, base)
 		switch prefix {
-		case "LARGE", "PART":
+		case "LARGE":
 			b["maximum"] = "1000"
+		case "PART":
+			// A covered reference with a full-period cap must share
+			// its predecessor's calendar denominator.
+			if proration == "CALENDAR" {
+				b["maximum"] = "1000"
+			}
 		case "ROUND":
 			b["roundingId"] = rounding
 		}
