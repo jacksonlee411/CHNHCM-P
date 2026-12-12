@@ -1052,13 +1052,50 @@ func mixedOverridePermissions321(t *testing.T, batch bool) {
 	}
 	send("", value, 422)
 	shortInput := send(short, manual321("DAY"), 200)
+	if !batch {
+		grantSecond(m.account, a.PayrollInputCorrect, nil, []string{"quantity"})
+		change := manual321("DAY")
+		change["units"] = "9"
+		query["inputId"], query["expectedRevision"] = shortInput["id"], shortInput["revision"]
+		draft := planBody{"value": change}
+		query["draft"] = draft
+		option := preview()["items"].([]any)[0].(planBody)
+		if !reflect.DeepEqual(option["overrideTargets"], []any{short}) || !reflect.DeepEqual(option["directives"], []any{}) ||
+			option["changedFields"] != nil || option["valueForms"] != nil {
+			t.Error("实际多号仅一号可读，省略原额号不得给更正许可", option["directives"], option["changedFields"])
+		}
+		path := inputs321 + "/" + shortInput["id"].(string) + "/revisions"
+		command := planBody{"target": shortInput["target"], "expectedRevision": shortInput["revision"], "directive": "OVERRIDE", "value": change}
+		before := u.counts()
+		m.clerk.call("POST", path, command, foundation.NewID(), 422)
+		if before != u.counts() {
+			t.Fatal("更正缺目标不得落单")
+		}
+		draft["overrideTarget"], command["overrideTarget"] = short, short
+		option = preview()["items"].([]any)[0].(planBody)
+		if !reflect.DeepEqual(option["changedFields"], []any{"quantity"}) || !reflect.DeepEqual(option["valueForms"], []any{"RATE_UNITS"}) {
+			t.Fatal("明示原额号应仅改数量", option)
+		}
+		revision := m.clerk.call("POST", path, command, foundation.NewID(), 200)
+		if revision["id"] != shortInput["id"] || revision["overrideTarget"] != short || revision["revision"] == shortInput["revision"] {
+			t.Fatal("后半月数量更正须守原号和原件", revision)
+		}
+		t.Log("多号只读后半月，省号拒写，明示后数量 8 改 9", short, shortInput["revision"], revision["revision"])
+		delete(query, "inputId")
+		delete(query, "expectedRevision")
+		delete(query, "draft")
+	}
 	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
 	accepted := u.entry(unit, day321, "OVERRIDE", value)
 	accepted["overrideTarget"] = long
 	request := foundation.NewID()
 	longInput := m.clerk.call("POST", inputs321, accepted, request, 200)
 	before := u.counts()
-	if before != [3]int{2, 2, 2} || longInput["overrideTarget"] != long {
+	want := [3]int{2, 2, 2}
+	if !batch {
+		want = [3]int{2, 3, 3}
+	}
+	if before != want || longInput["overrideTarget"] != long {
 		t.Fatal("恢复后整月原号首次办理", longInput, before)
 	}
 	checkOriginal := func(input planBody) {
@@ -1073,7 +1110,8 @@ func mixedOverridePermissions321(t *testing.T, batch bool) {
 		t.Fatal("同一请求不应新增回执")
 	}
 	checkOriginal(m.clerk.call("POST", inputs321, accepted, foundation.NewID(), 200))
-	if u.counts() != [3]int{2, 2, 3} {
+	want[2]++
+	if u.counts() != want {
 		t.Fatal("同原单换请求仅登记成功回执", u.counts())
 	}
 	t.Log("恢复后重选、同请求恢复、同原单换请求，输入、修订、三表", longInput["id"], longInput["revision"], before, u.counts())
