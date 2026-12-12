@@ -425,24 +425,14 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	create := func() planBody {
 		return u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 200)
 	}
-	one, two := create(), create()
-	item["unit"] = "HOUR"
-	v2 := u.rule(v1, start321, 200, item)
-	u.pending()
-	stop := u.entry(item, day321, "STOP", nil)
-	delete(stop, "value")
-	suppressed := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
-	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
-	u.trial("8000.00")
-	u.b.call("POST", inputs321+"/"+suppressed["id"].(string)+"/withdrawals", planBody{"expectedRevision": suppressed["revision"]}, foundation.NewID(), 200)
-	u.pending()
 	current := func(input planBody, can bool) planBody {
 		t.Helper()
 		page := m.clerk.call("GET", inputs321+"?inputId="+input["id"].(string), nil, "", 200)
 		row := page["items"].([]any)[0].(planBody)
 		actions, _ := row["actions"].([]any)
+		t.Log("量价输入号、修订、期望可改与实际动作", input["id"], input["revision"], can, actions)
 		if slices.Contains(actions, "correct") != can {
-			t.Fatal("列表更正动作不符", actions, can)
+			t.Error("列表更正动作不符", actions, can)
 		}
 		return row
 	}
@@ -463,6 +453,35 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 		body := planBody{"expectedRevision": input["revision"], "directive": "ADD", "target": input["target"], "value": value}
 		return m.clerk.call("POST", inputs321+"/"+input["id"].(string)+"/revisions", body, key, status)
 	}
+	one, two := create(), create()
+	aligned := func(input planBody, value planBody) {
+		t.Helper()
+		before := u.counts()
+		current(input, false)
+		got := preview(input, value)
+		if got["changedFields"] != nil || len(got["directives"].([]any)) != 0 {
+			t.Fatal("原单位无需更正", got)
+		}
+		change(input, value, foundation.NewID(), 409)
+		if u.counts() != before {
+			t.Fatal("相同单位不得增加修订")
+		}
+	}
+	aligned(one, manual321("DAY"))
+	change(one, manual321("HOUR"), foundation.NewID(), 422)
+	if u.counts() != [3]int{2, 2, 2} {
+		t.Fatal("规则尚未变更，不得写入异单位", u.counts())
+	}
+	item["unit"] = "HOUR"
+	v2 := u.rule(v1, start321, 200, item)
+	u.pending()
+	stop := u.entry(item, day321, "STOP", nil)
+	delete(stop, "value")
+	suppressed := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.trial("8000.00")
+	u.b.call("POST", inputs321+"/"+suppressed["id"].(string)+"/withdrawals", planBody{"expectedRevision": suppressed["revision"]}, foundation.NewID(), 200)
+	u.pending()
 	requireUnitProgram321(t, current(one, true), v1)
 	checkOffer := func(input, value planBody) {
 		t.Helper()
@@ -481,6 +500,7 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	checkOffer(one, newValue)
 	updated := change(one, newValue, request, 200)
 	requireUnitProgram321(t, updated, v2)
+	aligned(updated, newValue)
 	if updated["id"] != one["id"] || updated["previousRevision"] != one["revision"] || updated["value"].(planBody)["unit"] != "HOUR" {
 		t.Fatal("单位更正补后继", updated)
 	}
@@ -503,6 +523,11 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	qRead := read("quantity")
 	qWrite := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"quantity"}, u.g)
 	qOnly := planBody{"units": "9"}
+	current(two, false)
+	current(updated, true)
+	if got := preview(updated, qOnly); !reflect.DeepEqual(got["changedFields"], []any{"quantity"}) || got["units"] != nil {
+		t.Fatal("原位数量可改而单位不披露", got)
+	}
 	for _, draft := range []planBody{nil, qOnly, {"units": "9", "unit": "HOUR"}} {
 		option := preview(two, draft)
 		if option["units"] != nil || option["availableForms"] != nil || option["changedFields"] != nil || len(option["directives"].([]any)) != 0 {
@@ -528,6 +553,7 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 		t.Fatal("更正后仍仅返回单位", next)
 	}
 	requireUnitProgram321(t, next, v2)
+	aligned(next, partial)
 	m.revoke(rules)
 	hidden := m.clerk.call("GET", receipt, nil, "", 200)
 	requireUnitProgram321(t, hidden, nil)
