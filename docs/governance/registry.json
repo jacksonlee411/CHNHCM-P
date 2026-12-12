@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "原整版第 13 轮重大 1、普通 1 已独立复核关闭，连续无重大 0 轮。旧作用段增补实施独评另计。",
+        "conclusion": "整版第 13 轮重大 1、普通 1 已独立复核关闭。旧作用段增补实施前两轮各 1 重大已复核关闭，连续无重大 0 轮，后续全评另计。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6370,6 +6370,16 @@
           },
           {
             "check": "f73bf079 仅补资格测试必填字段，1/1，明确零、整期停止开关边界及日历排除按号通过，窗口合计 14 项通过。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "a48908c9 普通覆盖修前失配两项、反向原已正确，修后三项及相邻两项 5/5，原受理和旧作用分列。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "a6dec7bf 归属待核五项仅回通用 409，补齐后实核甲乙甲、重送与两笔相邻办理 3/3，保留修前首败和期中更正建样的 422。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
