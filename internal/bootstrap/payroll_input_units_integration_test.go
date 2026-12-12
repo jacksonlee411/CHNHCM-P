@@ -1506,3 +1506,53 @@ func TestPayrollInputDirectiveActions321(t *testing.T) {
 	}
 	t.Log("按原位更正量价、撤回、原截止", measured["revision"], removed["revision"], old["stopUntil"])
 }
+
+func TestPayrollStopRuleReference321(t *testing.T) {
+	const hired = "2027-04-10"
+	main := newPayrollNamed(t, "MONTH", "321 兼岗停止只影响同组实际在任段")
+	side := main.secondPost(hired)
+	side.award("FIRST", hired, "2000", nil)
+	u, _ := unitPayrollCase321(main, start321, start321)
+	side.membership(u.g, hired, "兼岗十日起任", "")
+	m := u.clerk
+	m.grant(m.role("employment", "enterprise", m.enterprise), side.id, "duty", nil)
+	x, y := fixed321("KEEP-321", "0"), fixed321("SIDE-321", "300")
+	first := u.rule(nil, start321, 200, x, y)
+	y["name"] = "十日起项目"
+	second := u.rule(first, hired, 200, x, y)
+	stop := u.entry(y, day321, "STOP", nil)
+	delete(stop, "value")
+	stop["target"].(planBody)["assignmentId"] = side.id
+	original := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	other := func() planBody {
+		t.Helper()
+		trial := side.run(u.periodID, foundation.NewID())
+		if trial["gross"] != "1400.00" {
+			t.Fatal("兼岗应为 2000 × 21/30，停止项目不加钱", trial["id"], trial["gross"])
+		}
+		return trial
+	}
+	before, sideBefore := u.trial("8300.00"), other()
+	change := planBody{"id": first["id"], "definitionId": u.g["definitionId"], "action": "correct", "from": start321, "expectedRevision": second["revision"], "sourceRevision": first["revision"], "elements": []planBody{x}}
+	status, early, err := u.b.response("POST", ruleAPI, change, foundation.NewID())
+	must(t, err)
+	t.Log("1、10 日规则、兼岗停止及修订、主兼试算、移除前九天返回", first["revision"], second["revision"], original["id"], original["revision"], before["id"], sideBefore["id"], status)
+	if status != 200 {
+		t.Fatal("兼岗尚未起任，前九天允许移除", early)
+	}
+	counts, inputs := ruleCounts(main), u.counts()
+	change["from"], change["expectedRevision"], change["sourceRevision"] = hired, early["revision"], second["revision"]
+	u.b.call("POST", ruleAPI, change, foundation.NewID(), 409)
+	if ruleCounts(main) != counts || u.counts() != inputs || counts != [3]int{1, 3, 3} {
+		t.Fatal("实际停止段不得移除，拒绝后不留修订或回执", ruleCounts(main), u.counts())
+	}
+	got := u.b.call("GET", inputOriginal321(original), nil, "", 200)
+	if got["directive"] != "STOP" || got["revision"] != original["revision"] || got["stopUntil"] != nil {
+		t.Fatal("保留无截止停止原件", got)
+	}
+	after, sideAfter := u.trial("8210.00"), other() // 8,000 + 300 × 21/30.
+	for _, trial := range []planBody{before, sideBefore, after, sideAfter} {
+		u.replay(trial)
+	}
+	t.Log("前段更正、后段拒绝后规则计数、主兼试算", early["revision"], counts, after["id"], sideAfter["id"])
+}
