@@ -524,8 +524,25 @@ func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
 	}
 	first := x.b.call("POST", ruleAPI, command(ordered, []planBody{a, b}, []planBody{cents, integer}), foundation.NewID(), 200)
 	opened := x.b.call("GET", ruleAPI+"/"+first["id"].(string)+"/revisions/"+first["revision"].(string), nil, "", 200)
-	reverse := []planBody{integer, cents}
-	reject(foundation.NewID(), command(opened, []planBody{b, a}, reverse), 409, true)
+	pair := func(v any) []planBody {
+		t.Helper()
+		rows := v.([]any)
+		if len(rows) != 2 {
+			t.Fatal("应从原件读到两条", v)
+		}
+		return []planBody{rows[0].(planBody), rows[1].(planBody)}
+	}
+	savedRatio := opened["elements"].([]any)[2].(planBody)
+	if savedRatio["id"] != ratio["id"] {
+		t.Fatal("原件处理顺序不符", savedRatio)
+	}
+	bases := pair(savedRatio["bases"])
+	rounds := pair(opened["roundingRules"])
+	reversedBases := []planBody{bases[1], bases[0]}
+	reverse := []planBody{rounds[1], rounds[0]}
+	reject(foundation.NewID(), command(opened, reversedBases, rounds), 409, true)
+	reject(foundation.NewID(), command(opened, bases, reverse), 409, true)
+	reject(foundation.NewID(), command(opened, reversedBases, reverse), 409, true)
 	scope := maps.Clone(a)
 	scope["scope"] = "COVERED"
 	changed := x.b.call("POST", ruleAPI, command(opened, []planBody{b, scope}, reverse), foundation.NewID(), 200)
