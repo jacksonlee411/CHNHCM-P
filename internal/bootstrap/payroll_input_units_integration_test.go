@@ -1431,6 +1431,10 @@ func TestPayrollInputDirectiveActions321(t *testing.T) {
 	save(zero, "STOP", "2027-04-02", 403)
 	save(stop, "ZERO", "", 403)
 	save(zero, "ADD", "", 403)
+	split := right("inputAmount")
+	actions(zero, false)
+	save(zero, "ADD", "", 403)
+	m.revoke(split)
 	m.revoke(operation)
 	amount := right("inputOperation", "inputAmount")
 	actions(zero, true)
@@ -1440,11 +1444,25 @@ func TestPayrollInputDirectiveActions321(t *testing.T) {
 	}
 	added := save(zero, "ADD", "", 200)
 	m.revoke(amount)
-	right("inputOperation", "inputTarget")
+	locate := right("inputOperation", "inputTarget")
 	actions(stop, true)
 	reset := save(stop, "ZERO", "", 200)
 	if added["value"].(planBody)["amount"] != "50" || reset["stopUntil"] != nil || u.counts() != [3]int{2, 4, 4} {
 		t.Fatal("按同一授予更正和清除截止", added, reset)
 	}
 	t.Log("算零改附加和停止改算零", added["revision"], reset["revision"], u.counts())
+	m.revoke(locate)
+	right("inputOperation", "inputRate", "quantity", "inputUnit")
+	actions(reset, false)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputRate", "quantity", "inputUnit"}, nil, u.g)
+	actions(reset, true)
+	data := planBody{"target": stop["target"], "expectedRevision": reset["revision"], "directive": "ADD", "value": manual321("DAY")}
+	path := inputs321 + "/" + stop["id"].(string)
+	measured := m.clerk.call("POST", path+"/revisions", data, foundation.NewID(), 200)
+	removed := m.clerk.call("POST", path+"/withdrawals", planBody{"expectedRevision": measured["revision"]}, foundation.NewID(), 200)
+	old := m.clerk.call("GET", inputOriginal321(stop), nil, "", 200)
+	if old["stopUntil"] != next || removed["withdrawn"] != true || u.counts() != [3]int{2, 6, 6} {
+		t.Fatal("补量价读、更正、撤行应保留原截止", old, removed, u.counts())
+	}
+	t.Log("按原位更正量价、撤回、原截止", measured["revision"], removed["revision"], old["stopUntil"])
 }
