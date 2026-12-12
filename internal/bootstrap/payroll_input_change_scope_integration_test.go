@@ -14,6 +14,14 @@ import (
 )
 
 func TestPayrollStopPayerChange321(t *testing.T) {
+	testStopPayerChange321(t, false)
+}
+
+func TestPayrollStopPayerShorten321(t *testing.T) {
+	testStopPayerChange321(t, true)
+}
+
+func testStopPayerChange321(t *testing.T, shortenOnly bool) {
 	x := newPayrollNamed(t, "MONTH", "321 停止后薪资组付款主体期中变更")
 	x.award("FIRST", start321, "8000", nil)
 	x.mapping(1, "")
@@ -71,6 +79,20 @@ func TestPayrollStopPayerChange321(t *testing.T) {
 	counts := u.counts()
 	cmd := planBody{"expectedRevision": stop["revision"]}
 	key := foundation.NewID()
+	if shortenOnly {
+		cmd["target"], cmd["directive"], cmd["stopUntil"] = stop["target"], "STOP", middle321
+		code, out, err := m.clerk.response("POST", path+"/revisions", cmd, key)
+		must(t, err)
+		t.Log("仅甲缩段申请、状态、修订、前后计数", key, code, out["revision"], counts, u.counts())
+		if code == 200 {
+			restored := u.run(u.periodID, foundation.NewID())
+			t.Log("单侧缩段后试算、毛薪", restored["id"], restored["gross"])
+		}
+		if code != 403 || u.counts() != counts {
+			t.Fatal("缺乙授权的缩段应拒绝且零增")
+		}
+		return
+	}
 	code, out, err := m.clerk.response("POST", path+"/withdrawals", cmd, key)
 	must(t, err)
 	t.Log("仅甲撤行申请、状态、修订、前后计数", key, code, out["revision"], counts, u.counts())
