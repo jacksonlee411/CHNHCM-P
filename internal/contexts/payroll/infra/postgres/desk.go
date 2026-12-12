@@ -98,20 +98,11 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		batchMembers := map[string][]string{}
 		for who, ids := range grouped {
 			allowed := len(ids) > 1
-			for _, id := range ids {
-				c, ok := candidates[id]
-				if !ok || !c.term.RunAllowed || c.masked {
-					allowed = false
-					break
-				}
-			}
-			if allowed {
-				batchMembers[who] = slices.Sorted(slices.Values(ids))
-			}
 			total := new(big.Rat)
 			for _, id := range ids {
 				item, ok := candidates[id]
 				if !ok || item.masked {
+					allowed = false
 					total = nil
 					break
 				}
@@ -119,15 +110,22 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 				if e := s.fillDeskRow(ctx, u, &facts, item, calendar, false); e != nil {
 					return e
 				}
-				if facts.Issue != "" || facts.Latest == nil || facts.Latest.Status != "READY" {
+				allowed = allowed && facts.CanRun
+				if total == nil || facts.Issue != "" || facts.Latest == nil || facts.Latest.Status != "READY" {
 					total = nil
-					break
+					if !allowed {
+						break
+					}
+					continue
 				}
 				amount, ok := new(big.Rat).SetString(facts.Latest.Gross)
 				if !ok {
 					return invalid("试算金额无法读取")
 				}
 				total.Add(total, amount)
+			}
+			if allowed {
+				batchMembers[who] = slices.Sorted(slices.Values(ids))
 			}
 			if total != nil {
 				sums[who] = total.FloatString(2)

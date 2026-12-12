@@ -1702,21 +1702,34 @@ func TestPayrollTrialUpgrade129(t *testing.T) {
 }
 
 func TestPayrollZeroAbsenceCoverage129(t *testing.T) {
-	x := newPayrollNamed(t, "MONTH", "321 常规月薪缺勤待核")
+	main := newPayrollNamed(t, "MONTH", "321 常规月薪缺勤待核")
+	x := main.secondPost("2027-04-01")
+	main.award("FIRST", "2027-04-01", "2200", nil)
 	x.award("FIRST", "2027-04-01", "8000", nil)
-	x.mapping(1, "")
-	period := x.period("2027-04", "CALENDAR")
+	main.mapping(1, "")
+	period := main.period("2027-04", "CALENDAR")
+	x.membership(main.group, "2027-04-01", "兼岗聘用", "")
 	absence := "/api/v1/worktime/assignments/" + x.id + "/absence?month=2027-04"
 	zero := x.b.call("POST", absence, planBody{"days": 0, "dates": []string{}}, foundation.NewID(), 200)
 	full := x.run(period, foundation.NewID())
 	root := "/api/v1/assignments/" + x.id
-	x.b.call("POST", root+"/leave", planBody{"date": "2027-04-15", "meaning": "last-active", "notice": "合成聘期届满", "expectedSourceVersion": x.b.call("GET", root+"?businessAt=2027-04-15", nil, "", 200)["sourceVersion"]}, foundation.NewID(), 200)
+	x.b.call("POST", root+"/end", planBody{"date": "2027-04-16", "meaning": "first-inactive", "notice": "合成聘期届满", "expectedSourceVersion": x.b.call("GET", root+"?businessAt=2027-04-15", nil, "", 200)["sourceVersion"]}, foundation.NewID(), 200)
 	check := func(ready bool) {
 		t.Helper()
-		for _, query := range []string{"", "&assignment=" + x.id} {
-			row := x.b.call("GET", payrollAPI+"/workbench?period="+period+query, nil, "", 200)["terms"].([]any)[0].(planBody)
-			if row["canRun"] != ready || (row["issue"] == nil) != ready {
-				t.Fatal("零缺勤也须按实际任期核对", row)
+		for _, query := range []string{"", "&assignment=" + x.id, "&assignment=" + main.id} {
+			rows := x.b.call("GET", payrollAPI+"/workbench?period="+period+query, nil, "", 200)["terms"].([]any)
+			if len(rows) == 0 {
+				t.Fatal("缺少待核或正常任职")
+			}
+			for _, raw := range rows {
+				row := raw.(planBody)
+				canRun := row["assignmentId"] == main.id || ready
+				if row["canRun"] != canRun || (row["issue"] == nil) != canRun {
+					t.Fatal("零缺勤也须按实际任期核对", row)
+				}
+				if query != "" && (row["runMembers"] != nil) != ready {
+					t.Fatal("只有两岗均可办理时才能联算", row)
+				}
 			}
 		}
 	}
