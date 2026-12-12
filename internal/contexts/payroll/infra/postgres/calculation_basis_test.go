@@ -335,8 +335,8 @@ func TestRequiredBasisEvidence321(t *testing.T) {
 				}
 				if share == nil {
 					row.line.Period = dayPeriod("2027-04-11")
-					if _, err := value(scope, []configuredEarning{row}, share); err == nil {
-						t.Fatal("另一段的原件不能补本段")
+					if v, err := value(scope, []configuredEarning{row}, share); err != nil || v.Sign() != 0 {
+						t.Fatal("另一段已有原件，本段为零不计保底", v, err)
 					}
 				}
 			}

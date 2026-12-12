@@ -637,3 +637,46 @@ func TestPayrollMissingRequiredFullBasis321(t *testing.T) {
 	}
 	t.Log("缺原额返回", status, "原工资、规则、津贴、试算13900.00", initial["id"], rule["revision"], grant["revision"], updated["id"])
 }
+
+func TestPayrollDatedOnlyBasis321(t *testing.T) {
+	const start, later, day = "2027-04-01", "2027-04-16", "2027-04-20"
+	x := newPayrollNamed(t, "MONTH", "321 有前序原件，日期片未发生")
+	x.award("FIRST", start, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("DATED-321", "CALENDAR", 10)
+	x.membership(g, start, "按月计薪", "")
+	cal := x.memberCalendar(g, "2027-04", "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, g)
+	id := foundation.NewID()
+	item := planBody{"id": id, "code": "EXTRA", "name": "五月常规", "method": "FIXED", "proration": "CALENDAR", "months": []int{5}, "amount": "100"}
+	ratio := planBody{"id": foundation.NewID(), "code": "RATIO", "name": "按前序实际值计", "method": "PERCENTAGE", "percent": "10", "proration": "CALENDAR", "bases": []planBody{{"elementId": id, "scope": "FULL_PERIOD"}}}
+	unused := planBody{"id": foundation.NewID(), "code": "OTHER", "name": "无关边界", "method": "FIXED", "proration": "NONE", "months": []int{5}, "amount": "11"}
+	command := planBody{"definitionId": g["definitionId"], "action": "create", "from": start, "elements": []planBody{item, ratio, unused}}
+	first := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": id, "businessAt": day}, "directive": "ADD", "value": planBody{"amount": "30"}}, foundation.NewID(), 200)
+	before := x.run(period, foundation.NewID())
+	unused["amount"] = "12"
+	command["action"], command["from"], command["id"], command["expectedRevision"] = "insert", later, first["id"], first["revision"]
+	second := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	after := x.run(period, foundation.NewID())
+	if before["gross"] != "8033.00" || after["gross"] != before["gross"] {
+		t.Fatal("8000 + 30 + 3", before["gross"], after["gross"])
+	}
+	values := map[string]string{}
+	for _, raw := range after["lines"].([]any) {
+		line := raw.(planBody)
+		if line["resultItem"] == "RATIO" {
+			values[line["from"].(string)] = line["displayAmount"].(string)
+		}
+	}
+	if values[start] != "0.00" || values[later] != "3.00" || len(values) != 2 {
+		t.Fatal("前半月无发生额，20 日附加只在后半月计比例", values)
+	}
+	t.Log("附加、前后规则、两版工资均8033.00", added["revision"], first["revision"], second["revision"], before["id"], after["id"], values)
+}
