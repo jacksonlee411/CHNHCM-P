@@ -19,7 +19,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	x.mapping(1, "")
 	x.permitPayroll()
 	g := x.payGroup("RATE-UNITS-129", "CALENDAR", 10)
-	x.membership(g, start, "当月归组", "")
+	initial := x.membership(g, start, "当月归组", "")
 	cal := x.memberCalendar(g, month, "", "", "")
 	period := cal["periodId"].(string)
 	m := newQueryManager(x.f, x.sample.bu)
@@ -148,6 +148,23 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("原附加 255 与覆盖 229.50 各计一次", total)
 	}
 	t.Logf("唯一覆盖实例 %v，8 天 %v，9 天 %v，附加及覆盖合计 484.50", over["overrideTarget"], over["revision"], overNext["revision"])
+	// The instance retains its first and last day. Losing ten days in the
+	// middle still changes the actual target, unlike a split inside A.
+	other := x.payGroup("RATE-UNITS-B-129", "CALENDAR", 10)
+	x.memberCalendar(other, month, "", "", "")
+	transfer := x.membership(other, "2027-04-12", "中间十天归另一组", initial["revision"].(string))
+	back := x.membership(g, "2027-04-22", "回原组", transfer["revision"].(string))
+	overQ["expectedRevision"], overChange["expectedRevision"] = overNext["revision"], overNext["revision"]
+	overChange["value"] = planBody{"units": "10"}
+	overQ["draft"] = planBody{"value": overChange["value"]}
+	if got := option(overQ); got["changedFields"] != nil || got["availableForms"] != nil {
+		t.Fatal("首尾相同而实际作用段减少时不得沿用隐藏值", got)
+	}
+	m.clerk.call("POST", overPath, overChange, foundation.NewID(), 403)
+	x.membership(g, "2027-04-12", "更正后全月仍归原组", back["revision"].(string))
+	if got := option(overQ); !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
+		t.Fatal("同一归属只多切段仍应可单改数量", got)
+	}
 	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputRate", "inputUnit"}, nil, g)
 	fresh := m.clerk.call("GET", path+"/"+partial["revision"].(string), nil, "", 200)["value"].(planBody)
 	if fresh["rate"] != "25.5" || fresh["unit"] != "DAY" || fresh["units"] != "10" {

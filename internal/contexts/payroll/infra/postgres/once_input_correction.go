@@ -37,10 +37,31 @@ func (src inputCorrectionSource) partialValue() bool {
 	return v != nil && (src.visible.Value == nil || *v != *src.visible.Value)
 }
 
-func (src inputCorrectionSource) sameLocation(record onceInputRecord) bool {
-	return src.visible.Target.Assignment != "" && src.visible.Directive != "" &&
-		record.Target == src.original.Target && record.window == src.original.window &&
-		record.Directive == src.original.Directive && record.StopUntil == src.original.StopUntil
+// Both the recorded positions and resolved membership windows are in date
+// order for the selected calendar. Only coalesce adjacent equal attributions.
+func inputCoverage(spans []onceInputAttribution) []onceInputAttribution {
+	if len(spans) < 2 {
+		return spans
+	}
+	out := make([]onceInputAttribution, 0, len(spans))
+	for _, part := range spans {
+		if i := len(out) - 1; i >= 0 && out[i].Until == part.From && out[i].PayrollAttribution == part.PayrollAttribution {
+			out[i].Until = part.Until
+		} else {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func (prior onceInputRecord) sameLocation(record onceInputRecord) bool {
+	return record.Target == prior.Target && record.window == prior.window &&
+		slices.Equal(inputCoverage(record.scope), inputCoverage(prior.scope))
+}
+
+func (src inputCorrectionSource) canRetainValueAt(record onceInputRecord) bool {
+	return src.visible.Target.Assignment != "" && src.visible.Directive != "" && len(record.scope) > 0 &&
+		src.original.sameLocation(record) && record.Directive == src.original.Directive && record.StopUntil == src.original.StopUntil
 }
 
 // A partial projection can edit the visible parts of an existing measured
@@ -52,7 +73,7 @@ func (src inputCorrectionSource) correctionData(resolved onceInputRecord) (p.Onc
 		return in, nil
 	}
 	old, shown := src.original, src.visible.Value
-	if shown == nil || in.Value == nil || !src.sameLocation(resolved) || in.OverrideTarget != old.OverrideTarget || in.Value.Amount != "" {
+	if shown == nil || in.Value == nil || !src.canRetainValueAt(resolved) || in.OverrideTarget != old.OverrideTarget || in.Value.Amount != "" {
 		return in, forbidden()
 	}
 	next := *in.Value
@@ -81,7 +102,7 @@ func (src inputCorrectionSource) correctionData(resolved onceInputRecord) (p.Onc
 func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inputCorrectionSource, record onceInputRecord, unitName string, draft *p.OnceInputCorrectionDraft, read []string, option *p.OnceInputTargetOption) error {
 	prior := src.original
 	if src.partialValue() {
-		matches := src.sameLocation(record) && (record.Directive != "OVERRIDE" || slices.Contains(record.overrideOptions, prior.OverrideTarget))
+		matches := src.canRetainValueAt(record) && (record.Directive != "OVERRIDE" || slices.Contains(record.overrideOptions, prior.OverrideTarget))
 		if v := src.visible.Value; matches && v != nil && (v.Rate != "" || v.Units != "") {
 			option.AvailableForms = []string{"RATE_UNITS"}
 			if v.Unit != "" && slices.Contains(read, "inputUnit") {

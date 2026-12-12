@@ -118,20 +118,6 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		}
 		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
 	}
-	// Resolve the actual instance and window before retaining any value
-	// from a partial projection, just as the draft preview does.
-	if correction != nil {
-		record.OnceInputData, err = correction.correctionData(record)
-		if err != nil {
-			return record, err
-		}
-	}
-	// A read-only search for a correction target may precede the draft.
-	if !listing || in.Value != nil || (directive != d.AddInput && directive != d.OverrideInput) {
-		if _, err = onceInputValue(record.OnceInputData, program.Elements[item].Unit); err != nil {
-			return record, err
-		}
-	}
 	for _, segment := range active {
 		span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}
 		if !span.Valid() {
@@ -151,6 +137,20 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 	}
 	if len(record.scope) == 0 {
 		return record, field("calendarId", "一次计薪输入必须对应实际计薪归属")
+	}
+	// Resolve the instance and its full coverage before retaining any value
+	// from a partial projection, just as the draft preview does.
+	if correction != nil {
+		record.OnceInputData, err = correction.correctionData(record)
+		if err != nil {
+			return record, err
+		}
+	}
+	// A read-only search for a correction target may precede the draft.
+	if !listing || in.Value != nil || (directive != d.AddInput && directive != d.OverrideInput) {
+		if _, err = onceInputValue(record.OnceInputData, program.Elements[item].Unit); err != nil {
+			return record, err
+		}
 	}
 	return record, nil
 }

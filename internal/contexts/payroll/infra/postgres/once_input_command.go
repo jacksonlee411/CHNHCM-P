@@ -59,7 +59,7 @@ func changedOnceInputFields(prior *onceInputRecord, value onceInputRecord) []str
 	}
 	current := canonicalOnceInput(value.OnceInputData)
 	var changed []string
-	if prior != nil && (previous.Target != current.Target || previous.OverrideTarget != current.OverrideTarget || prior.window != value.window) {
+	if prior != nil && (previous.OverrideTarget != current.OverrideTarget || !prior.sameLocation(value)) {
 		changed = append(changed, "inputTarget")
 	}
 	if previous.Directive != current.Directive {
