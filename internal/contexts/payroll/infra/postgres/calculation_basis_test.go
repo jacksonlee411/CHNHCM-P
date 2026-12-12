@@ -381,3 +381,76 @@ func TestSettlementRoundingIdentity321(t *testing.T) {
 	check(line("X", "B-code", "B", "2027-04-01"), "2.47", map[string]int64{"A/Z-early": 124, "B/B-code": 123})
 	check(line("Y", "Z-early", "A", "2027-04-16"), "2.48", map[string]int64{"A/Z-early": 248})
 }
+
+// No transaction is available in this fixture. The same calculation
+// for a workbench check must not attempt to persist a time adoption.
+func TestUndatedCoveredBasisAvailability321(t *testing.T) {
+	whole := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	first := f.Period{From: whole.From, Until: "2027-04-16"}
+	last := f.Period{From: first.Until, Until: whole.Until}
+	member := memberWindow{span: whole}
+	member.basis.Percent = "100"
+	member.basis.Calendar = p.MemberCalendar{Calendar: p.Calendar{ID: f.NewID(), Month: "2027-04", Basis: "CALENDAR", Denominator: 2}, Days: []string{whole.From, "2027-04-20"}}
+	window := trialProgramWindow{parts: []memberWindow{member}}
+	window.program.ID, window.program.Revision = f.NewID(), f.NewID()
+	covered := func(id string) p.CalculationReference { return p.CalculationReference{Element: id, Scope: "COVERED"} }
+	for _, tc := range []struct {
+		name, method, rate, fixed string
+		pending                   bool
+	}{
+		{"两项均零", "PER_UNIT", "0", "0", false},
+		{"正单价", "PER_UNIT", "1", "0", true},
+		{"零单价与正固定额", "PER_UNIT", "0", "12", true},
+		{"零档价", "BANDED", "0", "0", false},
+		{"正档价", "BANDED", "8", "0", true},
+		{"日额来源", "ADOPTED_AMOUNT", "7", "0", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			quantity := p.CalculationElement{ID: f.NewID(), Name: "出勤", Code: "Q", Method: tc.method, Unit: "DAY", Proration: "NONE", QuantityKind: "attendance"}
+			switch tc.method {
+			case "PER_UNIT":
+				quantity.Rate = tc.rate
+			case "BANDED":
+				quantity.Bands = []p.CalculationBand{{From: "0", Rate: tc.rate}}
+			case "ADOPTED_AMOUNT":
+				quantity.SourceComponent, quantity.QuantityKind, quantity.Proration = f.NewID(), "", "CALENDAR"
+			}
+			fixed := p.CalculationElement{ID: f.NewID(), Name: "固定", Code: "F", Method: "FIXED", Amount: tc.fixed, Proration: "CALENDAR"}
+			both := p.CalculationElement{ID: f.NewID(), Name: "合计", Code: "B", Method: "PERCENTAGE", Percent: "100", Proration: "CALENDAR", Bases: []p.CalculationReference{covered(quantity.ID), covered(fixed.ID)}}
+			partial := p.CalculationElement{ID: f.NewID(), Name: "后半月", Code: "P", Method: "PERCENTAGE", Percent: "100", Proration: "CALENDAR", Bases: []p.CalculationReference{covered(both.ID)}}
+			window.program.Elements = []p.CalculationElement{quantity, fixed, both, partial}
+			all, err := calculationInstances([]trialProgramWindow{window})
+			if err != nil {
+				t.Fatal(err)
+			}
+			facts := make([]precedingAvailability, len(all))
+			for i := range facts {
+				facts[i].applies = true
+				span := whole
+				if i == 3 {
+					span = last
+					facts[i].application.Stops = []d.InputOccurrence{{Directive: d.StopInput, Window: first}}
+				}
+				if !facts[i].include(all[i], span, member.basis.Calendar, facts) {
+					t.Fatal("不能在验证前序金额前推断缺日期", i)
+				}
+				if i == 0 {
+					facts[i].undated = []f.Period{whole}
+					if tc.method == "ADOPTED_AMOUNT" {
+						facts[i].sources = []p.Line{{Member: &member.basis, Period: whole, Award: f.NewID(), Component: quantity.SourceComponent, Frequency: "DAY", Amount: tc.rate}}
+					}
+				}
+			}
+			if !facts[3].check || facts[2].check {
+				t.Fatal("只有下游再次切分时需要查实计额")
+			}
+			u := &unit{worktime: map[worktimeKey]WorktimeObservation{{"test", "2027-04", "absence"}: {}}}
+			calc := configuredTrial{store: &Store{}, unit: u, assignment: "test", period: whole, attendance: &w.Publication{Kind: "attendance", Revision: f.NewID(), Days: 1}}
+			err = calc.checkUndatedBasis("2027-04", all, facts)
+			fault, ok := err.(*f.Fault)
+			if (err != nil) != tc.pending || tc.pending && (!ok || fault.Status != 409 || fault.Message != "计薪依据待核") {
+				t.Fatalf("预检与实际分段条件不符 %+v", fault)
+			}
+		})
+	}
+}

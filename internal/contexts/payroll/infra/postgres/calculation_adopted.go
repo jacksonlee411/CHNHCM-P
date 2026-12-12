@@ -182,7 +182,7 @@ func adoptedFullAmount(line p.Line) (*big.Rat, error) {
 }
 
 func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, error) {
-	if line.Period == span && (line.Frequency != "DAY" || line.Time != nil) {
+	if line.Period == span && line.Exact != "" && (line.Frequency != "DAY" || line.Time != nil) {
 		return line, nil
 	}
 	if line.Member == nil {
@@ -209,7 +209,7 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 		if err != nil {
 			return line, err
 		}
-		line.Time, err = c.store.adoptTime(c.ctx, c.unit, original)
+		line.Time, err = c.timeBasis(original)
 		if err != nil {
 			return line, err
 		}

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"math/big"
 	"slices"
 	"time"
 
@@ -29,9 +28,9 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 	if err != nil {
 		return "", err
 	}
-	// Track the presence of actual preceding instances without calculating
-	// wages or writing adoptions from a workbench read. Applied inputs,
-	// including explicit zeros, count even outside the ordinary months.
+	// Most prerequisites follow from coverage alone. Keep the accepted
+	// input set for the rare case where a downstream cut needs an exact
+	// preceding amount. The workbench never records a wage or adoption.
 	facts := make([]precedingAvailability, len(instances))
 	referenced := make([]bool, len(instances))
 	for _, instance := range instances {
@@ -55,6 +54,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 		if err != nil {
 			return "", err
 		}
+		current.records, current.application = records, applied
 		current.present = len(applied.Applied) > 0
 		for _, input := range applied.Applied {
 			part, ok := configuredMemberAt(window.parts, input.BusinessAt)
@@ -69,7 +69,8 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				current.days = append(current.days, input.BusinessAt)
 			}
 		}
-		if independent || !instance.rule.AppliesIn(int(month.Month())) {
+		current.applies = instance.rule.AppliesIn(int(month.Month()))
+		if independent || !current.applies {
 			continue
 		}
 		if instance.rule.Method == d.AdoptedAmount {
@@ -98,13 +99,23 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				for _, span := range spans {
 					for _, part := range mappingPeriods(span, mappings) {
 						current.addPart(part)
-						if source.Delivery.Effective.Frequency == "DAY" {
+						quote := source.Delivery.Effective
+						member, found := configuredMemberAt(window.parts, part.From)
+						mapping := mappingAt(mappings, part.From)
+						if !found || mappingIssue(quote, mapping) != "" {
+							return payrollSourcesPending, nil
+						}
+						current.sources = append(current.sources, p.Line{
+							Member: &member.basis, Period: part, Award: quote.ID, Component: quote.Component,
+							Frequency: quote.Frequency, Amount: quote.Amount, Mapping: *mapping,
+						})
+						if quote.Frequency == "DAY" {
 							undated, issue, err := s.timePortionStatus(ctx, u, assignment, calendar.Month, "attendance", part, coverage)
 							if issue != "" || err != nil {
 								return issue, err
 							}
 							if undated > 0 {
-								current.undated = append(current.undated, undatedBasis{Period: part})
+								current.undated = append(current.undated, part)
 							}
 						}
 					}
@@ -137,8 +148,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				}
 				undated, issue, err := s.timePortionStatus(ctx, u, assignment, calendar.Month, item.QuantityKind, ordinary, coverage)
 				if undated > 0 {
-					quantity := big.NewRat(int64(undated), 1)
-					current.undated = append(current.undated, undatedBasis{Period: ordinary, paid: fullSliceAmount(instance.rule, d.CalculationBasis{Quantity: quantity, FullQuantity: quantity})})
+					current.undated = append(current.undated, ordinary)
 				}
 				if issue != "" || err != nil {
 					return issue, err
@@ -146,37 +156,61 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 			}
 		}
 	}
-	return "", nil
+	err = work.checkUndatedBasis(calendar.Month, instances, facts)
+	if inputTargetUnavailable(err) {
+		return payrollSourcesPending, nil
+	}
+	return "", err
 }
 
-// A confirmed quantity with no dates cannot itself be split. Its
-// full-period result can still prove a derived zero, which needs no date.
-type undatedBasis struct {
-	f.Period
-	paid *big.Rat
-}
-
-// Only a single whole source is evaluated here. Use the same price,
-// bands and rounding as calculation, without adopting a time record.
-func fullSliceAmount(rule d.CalculationRule, basis d.CalculationBasis) *big.Rat {
-	value, err := rule.Evaluate(basis)
-	if err != nil {
+// A positive quantity without dates may be used over its full span. A
+// narrower downstream basis needs the actual preceding amounts, since
+// a derived zero can be split even when the original count could not.
+// Check just the affected expressions and all their preceding instances.
+func (c configuredTrial) checkUndatedBasis(month string, instances []calculationInstance, facts []precedingAvailability) error {
+	if !slices.ContainsFunc(facts, func(fact precedingAvailability) bool { return fact.check }) {
 		return nil
 	}
-	paid, err := d.RoundCalculationSlices(rule.Rounding, []*big.Rat{value})
-	if err != nil {
-		return nil
+	for i := len(instances) - 1; i >= 0; i-- {
+		if facts[i].check && facts[i].applies {
+			for _, base := range instances[i].bases {
+				facts[base].check = true
+			}
+		}
 	}
-	return paid[0]
+	c.checkingBasis = true
+	c.trial = &p.Trial{Assignment: c.assignment, TrialRef: p.TrialRef{Month: month}}
+	var err error
+	c.absence, err = c.store.worktimeHead(c.ctx, c.unit, c.assignment, month, "absence")
+	if err != nil {
+		return err
+	}
+	processed := make([][]configuredEarning, len(instances))
+	for i, instance := range instances {
+		fact := facts[i]
+		if !fact.check {
+			continue
+		}
+		c.adopted = fact.sources
+		processed[i], err = c.instanceEarnings(instance, fact.applies, fact.records, fact.application, processed)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Keep the same distinction as calculationBasisCuts and processedBasis:
 // ordinary sources cut the next rule, dated inputs stay on their own day.
 type precedingAvailability struct {
-	undated []undatedBasis
-	present bool
-	cuts    []string
-	days    []string
+	records        map[string]onceInputRecord
+	application    d.InputApplication
+	sources        []p.Line
+	applies, check bool
+	undated        []f.Period
+	present        bool
+	cuts           []string
+	days           []string
 }
 
 func (fct *precedingAvailability) addPart(part f.Period) {
@@ -200,15 +234,10 @@ func (fct *precedingAvailability) include(instance calculationInstance, span f.P
 					continue
 				}
 				if original.From < span.From || original.Until > span.Until {
-					return false
+					fct.check = true
 				}
-				var paid *big.Rat
-				if original.Period == span && original.paid != nil && len(item.Bases) == 1 && len(prior.days) == 0 && !full {
-					paid = fullSliceAmount(rule, d.CalculationBasis{PartAmount: original.paid})
-				}
-				if rule.Percent.Sign() > 0 && (paid == nil || paid.Sign() != 0) &&
-					!slices.ContainsFunc(fct.undated, func(part undatedBasis) bool { return part.Period == span }) {
-					fct.undated = append(fct.undated, undatedBasis{Period: span, paid: paid})
+				if !slices.Contains(fct.undated, span) {
+					fct.undated = append(fct.undated, span)
 				}
 			}
 		}

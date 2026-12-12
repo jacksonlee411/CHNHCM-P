@@ -117,6 +117,7 @@ type configuredTrial struct {
 	inputs           []onceInputRecord
 	adopted          []p.Line
 	stopped          bool
+	checkingBasis    bool
 	publishedSources map[string][]comp.PeriodDelivery
 }
 
@@ -253,10 +254,6 @@ func (c *configuredTrial) calculatePrograms(windows []trialProgramWindow) error 
 	}
 	for i, instance := range instances {
 		item, rule, window := instance.element, instance.rule, instance.window
-		earlier := make(map[string][]configuredEarning, len(instance.bases))
-		for element, index := range instance.bases {
-			earlier[element] = processed[index]
-		}
 		records, application, err := c.applicableInputs(window, item)
 		if err != nil {
 			return err
@@ -266,23 +263,9 @@ func (c *configuredTrial) calculatePrograms(windows []trialProgramWindow) error 
 		if err = c.recordDecisions(window, item, application, applies); err != nil {
 			return err
 		}
-		var ordinary []configuredEarning
-		if applies {
-			if rule.Method == d.AdoptedAmount {
-				ordinary, err = c.adoptedEarnings(window, item, application)
-			} else {
-				ordinary, err = c.ordinaryEarnings(window, item, rule, application, earlier)
-			}
-			if err != nil {
-				return err
-			}
-		}
-		for _, input := range application.Applied {
-			line, err := recordEarning(window, item, records[input.ID])
-			if err != nil {
-				return err
-			}
-			ordinary = append(ordinary, line)
+		ordinary, err := c.instanceEarnings(instance, applies, records, application, processed)
+		if err != nil {
+			return err
 		}
 		processed[i] = ordinary
 		for j := range ordinary {
@@ -291,6 +274,36 @@ func (c *configuredTrial) calculatePrograms(windows []trialProgramWindow) error 
 		}
 	}
 	return nil
+}
+
+// Both the trial and a read-only check of an unresolved basis must use
+// the same effective sources, pricing, slices and rounded amounts.
+func (c *configuredTrial) instanceEarnings(instance calculationInstance, applies bool, records map[string]onceInputRecord, application d.InputApplication, processed [][]configuredEarning) ([]configuredEarning, error) {
+	item, rule, window := instance.element, instance.rule, instance.window
+	earlier := make(map[string][]configuredEarning, len(instance.bases))
+	for element, index := range instance.bases {
+		earlier[element] = processed[index]
+	}
+	var err error
+	var ordinary []configuredEarning
+	if applies {
+		if rule.Method == d.AdoptedAmount {
+			ordinary, err = c.adoptedEarnings(window, item, application)
+		} else {
+			ordinary, err = c.ordinaryEarnings(window, item, rule, application, earlier)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, input := range application.Applied {
+		line, err := recordEarning(window, item, records[input.ID])
+		if err != nil {
+			return nil, err
+		}
+		ordinary = append(ordinary, line)
+	}
+	return ordinary, nil
 }
 
 func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.CalculationElement) (map[string]onceInputRecord, d.InputApplication, error) {
@@ -675,9 +688,16 @@ func (c *configuredTrial) ruleBasis(item p.CalculationElement, span f.Period, ea
 			return nil, conflict(message)
 		}
 		basis.FullQuantity, basis.Quantity = big.NewRat(int64(record.Days), 1), big.NewRat(int64(quantity), 1)
-		return c.store.adoptTime(c.ctx, c.unit, record)
+		return c.timeBasis(record)
 	}
 	return nil, c.processedBasis(item, span, earlier, basis, periodShare, useUnrounded)
+}
+
+func (c *configuredTrial) timeBasis(record *w.Publication) (*p.TimeBasis, error) {
+	if c.checkingBasis {
+		return &p.TimeBasis{Revision: record.Revision, Kind: record.Kind, Days: record.Days}, nil
+	}
+	return c.store.adoptTime(c.ctx, c.unit, record)
 }
 
 func (c *configuredTrial) requireAttendance() (*w.Publication, error) {
