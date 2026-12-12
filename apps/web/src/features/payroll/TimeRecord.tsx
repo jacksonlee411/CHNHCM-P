@@ -33,7 +33,13 @@ export function TimeRecord({ session }: { session: Operator }) {
     session={session}
     selection={selection}
     receipt={!selection.revision && route.key === anchor?.entry && selection.task === anchor.task ? anchor.revision : undefined}
-    setReceipt={revision => setAnchor(revision ? { entry: route.key, task: selection.task, revision } : undefined)}
+    setReceipt={revision => setAnchor(previous => {
+      if (revision) return { entry: route.key, task: selection.task, revision };
+      // Losing access to a linked absence does not revoke the attendance
+      // receipt. The owning entry will authorize it afresh on return.
+      if (previous?.task !== selection.task) return previous;
+      return previous.entry === route.key || previous.revision === selection.revision ? undefined : previous;
+    })}
   />;
 }
 

@@ -401,6 +401,15 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       await expect(page.getByText(coverage, { exact: true })).toBeVisible();
       await button('返回出勤月结').press('Enter');
       await expect(covered).toBeFocused();
+      // Only the linked absence loses read access. W itself is still readable.
+      await page.route(url => url.pathname.endsWith('/absence') && url.searchParams.get('revision') === coverage,
+        route => route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成缺勤原件不可读' } }), { times: 1 });
+      await covered.press('Enter');
+      await expect(page.locator('#settlement-read-error')).toBeVisible();
+      await expect(page.getByText(coverage, { exact: true })).toHaveCount(0);
+      expect((await request(page, 'GET', current + '&revision=' + lost)).status).toBe(200);
+      await button('返回出勤月结').press('Enter');
+      await expect(covered).toBeFocused();
       await button('返回本次确认').press('Enter');
       await expect(prior).toBeFocused();
       await expect(page.getByText(lost, { exact: true })).toBeVisible();
