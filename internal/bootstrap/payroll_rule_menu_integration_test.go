@@ -415,3 +415,95 @@ func TestPayrollRuleLaterAmbiguity321(t *testing.T) {
 	}
 	t.Log("规则、原制度、后设制度、同号、原试算", version["revision"], p["objectId"], q["objectId"], source["id"], trial["id"])
 }
+
+func TestPayrollRuleOverrideScope321(t *testing.T) {
+	const day, month, inputs = "2027-04-01", "2027-04", payrollAPI + "/inputs"
+	x := newPayrollNamed(t, "MONTH", "321 日历与制度覆盖范围")
+	base := x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("TARGET-321", "CALENDAR", 10)
+	x.membership(g, day, "四月受聘", "")
+	cal := x.memberCalendar(g, month, "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount"}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, g)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
+	source := component210(plan["record"].(planBody), "BASIC")["id"]
+	element := foundation.NewID()
+	item := planBody{"id": element, "code": "ORIGINAL", "name": "原额", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": source}
+	x.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": g["definitionId"], "from": day, "elements": []planBody{item}}, foundation.NewID(), 200)
+	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": element, "businessAt": day}
+	ref := "award/" + base["awardId"].(string)
+	list := func(want bool) {
+		t.Helper()
+		got := x.b.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": day, "directive": "OVERRIDE"}, "", 200)["items"].([]any)
+		if !want {
+			if len(got) != 0 {
+				t.Fatal("没有实际覆盖目标", got)
+			}
+			return
+		}
+		if len(got) != 1 {
+			t.Fatal("应有一个实际目标", got)
+		}
+		refs := got[0].(planBody)["overrideTargets"].([]any)
+		if len(refs) != 1 || refs[0] != ref {
+			t.Fatal("唯一目标原额", refs)
+		}
+	}
+	list(true)
+	key := foundation.NewID()
+	cmd := planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "value": planBody{"amount": "8300"}}
+	accepted := x.b.call("POST", inputs, cmd, key, 200)
+	name := inputs + "/" + accepted["id"].(string)
+	if accepted["overrideTarget"] != ref {
+		t.Fatal("自动选择错误")
+	}
+	trial := x.run(period, foundation.NewID())
+	if trial["gross"] != "8300.00" {
+		t.Fatal("唯一归属覆盖金额", trial["gross"])
+	}
+	counts := func() [3]int {
+		return [3]int{x.f.scalar("SELECT count(*) FROM payroll.once_input"), x.f.scalar("SELECT count(*) FROM payroll.once_input_revision"), x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt")}
+	}
+	blocked := func() {
+		t.Helper()
+		before := counts()
+		list(false)
+		for _, id := range []string{"", ref} {
+			newInput := maps.Clone(cmd)
+			newInput["entryKey"], newInput["overrideTarget"] = foundation.NewID(), id
+			x.b.call("POST", inputs, newInput, foundation.NewID(), 422)
+			x.b.call("POST", name+"/revisions", planBody{"expectedRevision": accepted["revision"], "target": target, "directive": "OVERRIDE", "overrideTarget": id, "value": planBody{"amount": "8400"}}, foundation.NewID(), 422)
+		}
+		if got := x.b.call("POST", inputs, cmd, key, 200); got["revision"] != accepted["revision"] || before != counts() {
+			t.Fatal("原号重送或拒绝后多写", before, counts())
+		}
+	}
+	publish := func(exclusions []string) {
+		cal = x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": g["id"], "month": month, "payDate": cal["payDate"], "expectedVersion": cal["revision"], "excludedElements": exclusions}, foundation.NewID(), 200)
+	}
+	publish([]string{element})
+	blocked()
+	publish([]string{})
+	list(true)
+	other := fixed210("ALT", "别的制度原号", "300", "MONTH")
+	other["id"] = source
+	cmdPlan := newPlan210("ALT-321", planBody{"mode": "ENTERPRISE"}, other)
+	cmdPlan["effectiveDate"] = "2027-06-01"
+	x.b.call("POST", plans210, cmdPlan, foundation.NewID(), 200)
+	blocked()
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	read := x.b.call("GET", payrollAPI+"/trials/"+trial["id"].(string), nil, "", 200)
+	if read["gross"] != "8300.00" {
+		t.Fatal("旧试算丢失原额")
+	}
+	withdrawn := x.b.call("POST", name+"/withdrawals", planBody{"expectedRevision": accepted["revision"]}, foundation.NewID(), 200)
+	t.Log("先唯一甲，日历排除后重新开放，再有后设制度重号。核定、输入、原试算、撤回", ref, accepted["revision"], trial["id"], withdrawn["revision"], counts())
+}

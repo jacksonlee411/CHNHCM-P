@@ -100,6 +100,11 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		instance := instances[index]
 		targets := []string{instance.window.instance}
 		if instance.rule.Method == d.AdoptedAmount {
+			// A published calendar exclusion cannot be overridden by an
+			// input. Do not offer a quote which no longer has this target.
+			if slices.Contains(calendar.ExcludedElements, t.Element) {
+				return record, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
+			}
 			targets, err = s.adoptedOverrideTargets(ctx, u, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
 			if err != nil {
 				return record, err
