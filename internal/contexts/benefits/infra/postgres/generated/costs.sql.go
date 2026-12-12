@@ -160,3 +160,56 @@ func (q *Queries) OriginalPersonalCost(ctx context.Context, arg OriginalPersonal
 	)
 	return i, err
 }
+
+const positivePersonalCostAssignments = `-- name: PositivePersonalCostAssignments :many
+SELECT DISTINCT e.person_id, c.assignment_id
+FROM benefits.cost c
+JOIN benefits.enrollment e ON (e.instance_id, e.id) = (c.instance_id, c.enrollment_id)
+JOIN benefits.cost_revision r ON (r.instance_id, r.cost_id) = (c.instance_id, c.id)
+WHERE c.instance_id = $1 AND c.month = $2
+    AND ($3::uuid IS NULL OR e.person_id = $3::uuid)
+    AND c.purpose = $4
+    AND NOT EXISTS (
+        SELECT FROM benefits.cost_revision successor
+        WHERE (successor.instance_id, successor.cost_id, successor.previous_revision) = (r.instance_id, r.cost_id, r.revision)
+    )
+    AND r.status = 'confirmed' AND r.personal_cents > 0
+ORDER BY e.person_id, c.assignment_id
+`
+
+type PositivePersonalCostAssignmentsParams struct {
+	InstanceID string
+	Month      pgtype.Date
+	PersonID   *string
+	Purpose    string
+}
+
+type PositivePersonalCostAssignmentsRow struct {
+	PersonID     string
+	AssignmentID string
+}
+
+func (q *Queries) PositivePersonalCostAssignments(ctx context.Context, arg PositivePersonalCostAssignmentsParams) ([]PositivePersonalCostAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, positivePersonalCostAssignments,
+		arg.InstanceID,
+		arg.Month,
+		arg.PersonID,
+		arg.Purpose,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PositivePersonalCostAssignmentsRow{}
+	for rows.Next() {
+		var i PositivePersonalCostAssignmentsRow
+		if err := rows.Scan(&i.PersonID, &i.AssignmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
