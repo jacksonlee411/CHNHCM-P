@@ -140,3 +140,40 @@ func TestCalculationRequiresPrecedingBasis(t *testing.T) {
 		t.Fatal("indirect cycles must be rejected")
 	}
 }
+
+func TestUnchangedPercentage321(t *testing.T) {
+	rule := CalculationRule{Element: "B", Method: PercentageOfBasis, Percent: big.NewRat(10, 1),
+		Bases:   []BasisReference{{Element: "A", Scope: FullPeriodBasis}},
+		Minimum: big.NewRat(10, 1), Maximum: big.NewRat(15, 1),
+		Rounding: &Rounding{Stage: RoundFullValue, Places: 2, Direction: HalfUp}}
+	for _, tc := range []struct {
+		value  string
+		retain bool
+		want   string
+	}{
+		{"0", false, "0"}, {"50", false, "5"}, {"100", true, "5"}, {"130", true, "6.5"}, {"150", true, "7.5"},
+		{"130.01", false, "6.5"}, {"151", false, "7.5"},
+	} {
+		full := decimal(t, tc.value)
+		linear, ok := rule.UnchangedPercentage(full)
+		if ok != tc.retain || rule.Maximum == nil || rule.Minimum == nil || rule.Rounding == nil {
+			t.Fatal(tc, ok)
+		}
+		part := CalculationBasis{FullAmount: full, Coverage: big.NewRat(1, 2)}
+		got, err := rule.Evaluate(part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertValue(t, got, tc.want)
+		part.PartAmount = big.NewRat(80, 1)
+		got, err = linear.Evaluate(part)
+		if ok {
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertValue(t, got, "8")
+		} else if err == nil {
+			t.Fatal("完整期金额有变时不得另行套用分段比例", tc)
+		}
+	}
+}

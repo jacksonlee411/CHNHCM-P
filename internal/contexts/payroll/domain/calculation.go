@@ -244,6 +244,28 @@ func (rule CalculationRule) Evaluate(basis CalculationBasis) (*big.Rat, error) {
 	return full.Mul(full, coverage), nil
 }
 
+// UnchangedPercentage returns the linear rule for allocating a proven
+// whole-period value. Only use it after verifying the original basis. A
+// binding limit or full-value rounding change requires the normal allocation.
+func (rule CalculationRule) UnchangedPercentage(full *big.Rat) (CalculationRule, bool) {
+	if rule.Method != PercentageOfBasis || !nonnegative(full) || rule.Validate() != nil {
+		return rule, false
+	}
+	raw := new(big.Rat).Mul(full, rule.Percent)
+	raw.Quo(raw, big.NewRat(100, 1))
+	if rule.Minimum != nil && raw.Cmp(rule.Minimum) < 0 || rule.Maximum != nil && raw.Cmp(rule.Maximum) > 0 {
+		return rule, false
+	}
+	if rule.Rounding != nil && rule.Rounding.Stage == RoundFullValue {
+		if rule.Rounding.round(raw).Cmp(raw) != 0 {
+			return rule, false
+		}
+		rule.Rounding = nil
+	}
+	rule.Minimum, rule.Maximum = nil, nil
+	return rule, true
+}
+
 func (r Rounding) valid() bool {
 	return (r.Stage == RoundFullValue || r.Stage == RoundCoveredValue) && r.Places >= 0 && r.Places <= 8 &&
 		(r.Direction == HalfUp || r.Direction == TowardZero || r.Direction == AwayFromZero)

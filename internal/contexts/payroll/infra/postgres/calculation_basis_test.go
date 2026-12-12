@@ -484,17 +484,19 @@ func TestWeightedFullBasisRetainsDay321(t *testing.T) {
 	item := p.CalculationElement{Proration: "NONE", Bases: []p.CalculationReference{{Element: "A", Scope: "FULL_PERIOD"}}}
 	for _, test := range []struct {
 		day, percent, paid string
+		normalized         int64
 		want               [2]string
 	}{
-		{"2027-04-20", "100", "30", [2]string{"3.00", "8.00"}},
-		{"2027-04-10", "60", "18", [2]string{"4.80", "5.00"}},
+		{"2027-04-20", "100", "30", 30, [2]string{"3.00", "8.00"}},
+		{"2027-04-10", "60", "18", 30, [2]string{"4.80", "5.00"}},
+		{"2027-04-10", "60", "30", 50, [2]string{"6.00", "5.00"}},
 	} {
-		// Half of 100 at 60%, half at 100%. The extra 30 is paid
+		// Half of 100 at 60%, half at 100%. The one-off is paid
 		// at the share on the actual day, never the monthly mean.
 		earlier := map[string][]configuredEarning{"A": {
-			{line: p.Line{Period: first, Exact: "30", Member: &p.MemberBasis{Percent: "60"}, Calculation: &p.CalculationOriginal{Instance: "A"}}, amount: big.NewRat(50, 1)},
-			{line: p.Line{Period: last, Exact: "50", Member: &p.MemberBasis{Percent: "100"}, Calculation: &p.CalculationOriginal{Instance: "A"}}, amount: big.NewRat(50, 1)},
-			{line: p.Line{Period: dayPeriod(test.day), Exact: test.paid, Member: &p.MemberBasis{Percent: test.percent}, Calculation: &p.CalculationOriginal{InputRevision: "added"}}, amount: big.NewRat(30, 1)},
+			{line: p.Line{Period: first, Exact: "30", Member: &p.MemberBasis{Percent: "60"}, Calculation: &p.CalculationOriginal{Instance: "A", Unrounded: "50"}}, amount: big.NewRat(50, 1)},
+			{line: p.Line{Period: last, Exact: "50", Member: &p.MemberBasis{Percent: "100"}, Calculation: &p.CalculationOriginal{Instance: "A", Unrounded: "50"}}, amount: big.NewRat(50, 1)},
+			{line: p.Line{Period: dayPeriod(test.day), Exact: test.paid, Member: &p.MemberBasis{Percent: test.percent}, Calculation: &p.CalculationOriginal{InputRevision: "added"}}, amount: big.NewRat(test.normalized, 1)},
 		}}
 		for i, span := range []f.Period{first, last} {
 			basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 2)}}
@@ -517,6 +519,16 @@ func TestWeightedFullBasisRetainsDay321(t *testing.T) {
 			got := part.Mul(part, big.NewRat(percent, 1000))
 			if got.FloatString(2) != test.want[i] {
 				t.Fatal(test.day, span, got, test.want[i])
+			}
+			capped := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 2)}}
+			if err := work.processedBasis(item, span, earlier, &capped, big.NewRat(4, 5), true); err != nil {
+				t.Fatal(err)
+			}
+			rule := d.CalculationRule{Element: "B", Method: d.PercentageOfBasis, Percent: big.NewRat(10, 1), Maximum: big.NewRat(1000, 1),
+				Bases: []d.BasisReference{{Element: "A", Scope: d.FullPeriodBasis}}}
+			value, full, err := capped.evaluate(rule)
+			if err != nil || full.Cmp(big.NewRat(10, 1)) != 0 || value.Mul(value, big.NewRat(percent, 100)).Cmp(got) != 0 {
+				t.Fatal("未触限仍按原日分配，向下游另传普通整月 10", test.day, span, value, full, err)
 			}
 		}
 	}

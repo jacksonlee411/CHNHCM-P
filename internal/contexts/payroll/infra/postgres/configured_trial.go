@@ -100,6 +100,8 @@ type datedBasisAmount struct {
 
 type configuredBasis struct {
 	d.CalculationBasis
+	// Dated share already included in the original full-precision total.
+	fullInputs      big.Rat
 	assigned        []datedBasisAmount
 	distributed     []datedBasisAmount
 	undatedQuantity bool
@@ -558,15 +560,9 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			if err != nil {
 				return nil, err
 			}
-			val, err := rule.Evaluate(basis.CalculationBasis)
+			val, full, err := basis.evaluate(rule)
 			if err != nil {
 				return nil, err
-			}
-			fullBasis := basis.CalculationBasis
-			fullBasis.Coverage, fullBasis.PartAmount, fullBasis.Quantity = nil, nil, basis.FullQuantity
-			full, err := rule.Evaluate(fullBasis)
-			if err != nil {
-				full = nil
 			}
 			exact = append(exact, val)
 			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
@@ -602,6 +598,45 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 		out[i].line.DisplayAmount = amount.FloatString(2)
 	}
 	return out, nil
+}
+
+func (basis *configuredBasis) evaluate(rule d.CalculationRule) (*big.Rat, *big.Rat, error) {
+	// Validate the original full basis and any required common coverage
+	// before allocating a linear result to the days on which it was earned.
+	val, err := rule.Evaluate(basis.CalculationBasis)
+	if err != nil {
+		return nil, nil, err
+	}
+	fullBasis := basis.CalculationBasis
+	fullBasis.Coverage, fullBasis.PartAmount, fullBasis.Quantity = nil, nil, basis.FullQuantity
+	if basis.fullInputs.Sign() != 0 {
+		if linear, ok := rule.UnchangedPercentage(basis.FullAmount); ok {
+			// The trace keeps the entire pre-limit basis for replay. Later
+			// full-period references need just its ordinary portion plus the
+			// exact inputs falling within their own dates.
+			fullBasis.FullAmount = new(big.Rat).Sub(basis.FullAmount, &basis.fullInputs)
+			if fullBasis.FullAmount.Sign() < 0 {
+				return nil, nil, conflict("待核实际工资基准")
+			}
+			basis.PartAmount = new(big.Rat).Mul(fullBasis.FullAmount, basis.Coverage)
+			for _, v := range basis.assigned {
+				basis.PartAmount.Add(basis.PartAmount, v.amount)
+			}
+			rule = linear
+			val, err = rule.Evaluate(basis.CalculationBasis)
+			if err != nil {
+				return nil, nil, err
+			}
+		} else {
+			// A changed full value remains one amount allocated by coverage.
+			basis.assigned, basis.distributed = nil, nil
+		}
+	}
+	full, err := rule.Evaluate(fullBasis)
+	if err != nil {
+		full = nil
+	}
+	return val, full, nil
 }
 
 func scaledBasisAmounts(values []datedBasisAmount, percent *big.Rat) []datedBasisAmount {
@@ -738,6 +773,7 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 		}
 		known = known && amount.proven
 		basis.FullAmount.Add(basis.FullAmount, amount.ordinary)
+		basis.fullInputs.Add(&basis.fullInputs, &amount.fullInputs)
 		dates := amount.assigned
 		var part big.Rat
 		if ref.Scope == string(d.CoveredBasis) {
@@ -765,15 +801,18 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 		if periodShare == nil {
 			assignedAmount.Add(assignedAmount, assigned)
 		}
-		if !useUnrounded {
-			basis.assigned = append(basis.assigned, dates...)
-			if ref.Scope != string(d.CoveredBasis) {
-				basis.distributed = append(basis.distributed, dates...)
-			}
-		}
+		basis.assigned = append(basis.assigned, dates...)
 		if ref.Scope != string(d.CoveredBasis) {
-			requiresPart = requiresPart || assigned.Sign() != 0
-			part.Mul(amount.ordinary, basis.Coverage).Add(&part, assigned)
+			basis.distributed = append(basis.distributed, dates...)
+			part.Mul(amount.ordinary, basis.Coverage)
+			// For a weighted, full-precision reference the original amount
+			// already includes every input. Check the full rule first.
+			if periodShare == nil || !useUnrounded {
+				requiresPart = requiresPart || assigned.Sign() != 0
+				part.Add(&part, assigned)
+			}
+		} else if useUnrounded {
+			basis.distributed = append(basis.distributed, dates...)
 		}
 		partAmount.Add(partAmount, &part)
 	}
@@ -786,6 +825,7 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	if known && useUnrounded && assignedAmount.Sign() != 0 {
 		if basis.Coverage.Cmp(big.NewRat(1, 1)) == 0 {
 			basis.FullAmount.Add(basis.FullAmount, assignedAmount)
+			basis.fullInputs.Set(assignedAmount)
 		} else {
 			basis.FullAmount = nil
 		}
@@ -794,9 +834,10 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 }
 
 type precedingAmounts struct {
-	ordinary *big.Rat
-	assigned []datedBasisAmount
-	proven   bool
+	ordinary   *big.Rat
+	fullInputs big.Rat
+	assigned   []datedBasisAmount
+	proven     bool
 }
 
 func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f.Period, periodShare *big.Rat, useUnrounded bool) (precedingAmounts, error) {
@@ -816,7 +857,18 @@ func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f
 				if !ok || share.Sign() <= 0 {
 					return out, conflict("实际计薪归组比例不可用")
 				}
-				amount.Mul(raw, share).Quo(amount, big.NewRat(100, 1))
+				share.Quo(share, big.NewRat(100, 1))
+				amount.Mul(raw, share)
+				dates := entry.assigned
+				if entry.line.Calculation.InputRevision != "" {
+					dates = []datedBasisAmount{{businessAt: entry.line.From, amount: raw}}
+				}
+				for _, dated := range dates {
+					out.fullInputs.Add(&out.fullInputs, new(big.Rat).Mul(dated.amount, share))
+					if span.Includes(dated.businessAt) {
+						out.assigned = append(out.assigned, dated)
+					}
+				}
 			} else if entry.line.Calculation.InputRevision != "" || len(entry.assigned) != 0 {
 				// Only ordinary pay is spread over the weighted period.
 				// A paid input keeps its date and that day's member share,
@@ -842,6 +894,7 @@ func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f
 		// Spread the already assigned earnings over the same weighting that the
 		// dependent rule will apply, including a change in the period's shares.
 		out.ordinary.Quo(out.ordinary, periodShare)
+		out.fullInputs.Quo(&out.fullInputs, periodShare)
 		return out, nil
 	}
 	fullByInstance := make(map[string]*big.Rat)
