@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -127,25 +129,30 @@ func (s *Store) onceInputOverrideConflict(ctx context.Context, u *unit, record o
 	if record.Directive != string(d.OverrideInput) || record.Withdrawn {
 		return nil
 	}
-	// For an award the new target covers the entire current intersection
-	// of rule instance, membership and quote. A prior input for the same
-	// award belongs to this intersection only if its business day is in it.
-	// A retained ordinary override, by contrast, may cover only a subrange.
-	var exists bool
+	// An award is resolved for the current quote and rule instance.
+	// The member may have left this calendar and returned in that span.
+	// A retained ordinary override can cover just a subrange, so its
+	// overlap check still uses the accepted window.
 	target := record.Target
-	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payroll.once_input_current
+	rows, err := u.tx.Query(ctx, `SELECT business_at::text FROM payroll.once_input_current
 WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND calendar_id=$4 AND element_id=$5
 AND input_id<>$6 AND NOT withdrawn AND directive='OVERRIDE'
 AND (override_target=$7 OR (split_part($7,'/',1)<>'award' AND split_part(override_target,'/',1)=split_part($7,'/',1)))
-AND (split_part($7,'/',1)<>'award' OR business_at <@ daterange($8::date,$9::date,'[)'))
-AND applies && daterange($8::date,$9::date,'[)'))`,
+AND applies && daterange($8::date,$9::date,'[)')`,
 		s.Instance, target.Assignment, target.Period, target.Calendar, target.Element, record.ID, record.OverrideTarget,
-		record.window.From, record.window.Until).Scan(&exists)
+		record.window.From, record.window.Until)
 	if err != nil {
 		return err
 	}
-	if exists {
-		return conflict("同一普通计薪目标已有重叠覆盖")
+	defer rows.Close()
+	for rows.Next() {
+		var day string
+		if err := rows.Scan(&day); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(record.OverrideTarget, "award/") || slices.ContainsFunc(record.scope, func(part onceInputAttribution) bool { return part.Includes(day) }) {
+			return conflict("同一普通计薪目标已有重叠覆盖")
+		}
 	}
-	return nil
+	return rows.Err()
 }
