@@ -600,6 +600,16 @@ func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
 
 func checkBasisDesk321(t *testing.T, x *payrollCase, period string, canRun bool) {
 	t.Helper()
+	var issue any
+	if !canRun {
+		issue = "计薪依据待核"
+	}
+	checkTrialDesk321(t, x, period, issue)
+}
+
+func checkTrialDesk321(t *testing.T, x *payrollCase, period string, issue any) {
+	t.Helper()
+	canRun := issue == nil
 	before := costRows321(x)
 	for _, suffix := range []string{"", "&assignment=" + x.id} {
 		rows := x.b.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)["terms"].([]any)
@@ -607,8 +617,8 @@ func checkBasisDesk321(t *testing.T, x *payrollCase, period string, canRun bool)
 			t.Fatal("工资工作台应有本岗", len(rows))
 		}
 		row := rows[0].(planBody)
-		if row["assignmentId"] != x.id || row["canRun"] != canRun || canRun && row["issue"] != nil || !canRun && row["issue"] != "计薪依据待核" {
-			t.Error("列表及详情应按实际前序判待核", suffix, canRun, row["canRun"], row["issue"])
+		if row["assignmentId"] != x.id || row["canRun"] != canRun || row["issue"] != issue {
+			t.Error("列表及详情试算许可及提示不符", suffix, canRun, issue, row["canRun"], row["issue"])
 		}
 	}
 	if costRows321(x) != before {

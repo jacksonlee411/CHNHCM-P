@@ -191,8 +191,13 @@ func TestPayrollManualUnitTrial321(t *testing.T) {
 		return u.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": "", "expectedVersion": previous["revision"], "excludedElements": elements}, foundation.NewID(), 200)
 	}
 	excluded := exclude([]any{item["id"]}, u.cal)
+	checkTrialDesk321(t, u.payrollCase, u.periodID, "工资期内没有有效工资输入")
+	control := u.rule(clear, start321, 200, item, fixed321("ACTIVE-321", "100"))
 	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	only := u.trial("100.00")
+	u.rule(control, start321, 200, item)
 	exclude([]any{}, excluded)
+	u.replay(only)
 	u.pending()
 	rows := u.counts()
 	u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 422)
@@ -203,7 +208,7 @@ func TestPayrollManualUnitTrial321(t *testing.T) {
 	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
 	after := u.trial("8000.00")
 	u.replay(before)
-	t.Log("受理 V1、V2、首算 V3、原输入、原请求、试算204、撤行沿V1、清空、旧算、恢复8000", v1["revision"], v2["revision"], v3["revision"], saved["revision"], request, before["id"], withdrawn["revision"], clear["revision"], old["id"], after["id"])
+	t.Log("受理 V1、V2、首算 V3、原输入、原请求、试算204、撤行沿V1、清空、旧算、恢复8000、排除后仅余100", v1["revision"], v2["revision"], v3["revision"], saved["revision"], request, before["id"], withdrawn["revision"], clear["revision"], old["id"], after["id"], only["id"])
 }
 
 func fixed321(code, amount string) planBody {
