@@ -622,14 +622,14 @@ func TestCurrentAdoptedOverride321(t *testing.T) {
 	other := row(f.NewID(), month)
 	parts := []c.PeriodDelivery{other, row(id, back), row(id, front)}
 	for _, p := range []f.Period{front, back} {
-		if got, ok := currentAdoptedOverride(parts, adoptedInstance(id), p.From, month); !ok || got != p {
+		if got, src := currentAdoptedOverride(parts, adoptedInstance(id), p.From, month); src == nil || src.Effective.ID != id || got != p {
 			t.Fatal("同号两版应各自命中", p, got)
 		}
-		if got, ok := currentAdoptedOverride([]c.PeriodDelivery{row(id, f.Period{From: month.From})}, adoptedInstance(id), p.From, p); !ok || got != p {
+		if got, src := currentAdoptedOverride([]c.PeriodDelivery{row(id, f.Period{From: month.From})}, adoptedInstance(id), p.From, p); src == nil || got != p {
 			t.Fatal("来源延长不能扩大原范围", p, got)
 		}
 	}
-	if _, ok := currentAdoptedOverride(parts[:2], adoptedInstance(id), front.From, month); ok {
+	if _, src := currentAdoptedOverride(parts[:2], adoptedInstance(id), front.From, month); src != nil {
 		t.Fatal("另一号或另一天的金额不能代替原件")
 	}
 }

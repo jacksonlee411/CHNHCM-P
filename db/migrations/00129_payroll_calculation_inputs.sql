@@ -456,6 +456,18 @@ SELECT payroll.trial_base_earning_line_value(inst,trial,slot) || coalesce((
     SELECT jsonb_build_object('resultItemName', t.result_name, 'calculation',
         jsonb_strip_nulls(jsonb_build_object('programRevision', t.program_revision, 'elementId', t.element_id,
             'instanceId', t.business_instance, 'inputRevision', t.input_revision,
+            -- Match the actual covered entitlement even when no ordinary
+            -- amount survived. Do not join to the current input or quote.
+            'overriddenAllowance', (SELECT DISTINCT e.award_revision
+                FROM payroll.once_input_revision i
+                JOIN payroll.trial_original o ON (o.instance_id,o.trial_id,o.assignment_id)=(i.instance_id,t.trial_id,i.assignment_id)
+                JOIN payroll.trial_earning_line l ON (l.instance_id,l.trial_id,l.position1)=(o.instance_id,o.trial_id,t.position)
+                JOIN payroll.calculation_rule r ON (r.instance_id,r.program_revision,r.element_id)=(i.instance_id,t.program_revision,i.element_id)
+                JOIN payroll.trial_element_eligibility e ON (e.instance_id,e.trial_id,e.component_id)=(l.instance_id,l.trial_id,r.source_component_id)
+                    AND (e.membership_revision,e.group_revision,e.calendar_revision)=(l.member_membership_revision,l.member_group_revision,l.member_calendar_revision)
+                WHERE (i.instance_id,i.revision)=(t.instance_id,t.input_revision)
+                    AND i.input_id::text=t.business_instance AND i.element_id=t.element_id AND i.period_id=o.period_id
+                    AND i.override_target='award/'||e.award_id::text AND i.business_at=l."from" AND i.business_at <@ e.period),
             'basisOriginalLines', (SELECT jsonb_agg(b.basis_position ORDER BY b.basis_position)
                 FROM payroll.trial_calculation_basis_line b WHERE (b.instance_id,b.trial_id,b.position)=(t.instance_id,t.trial_id,t.position)))) || coalesce((
         SELECT jsonb_object_agg(v.role, v.numerator::text || coalesce('/' || v.denominator::text,''))

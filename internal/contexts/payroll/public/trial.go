@@ -177,17 +177,35 @@ type BonusBasis struct {
 }
 
 type CalculationOriginal struct {
-	ProgramRevision    string `json:"programRevision"`
-	Element            string `json:"elementId"`
-	Instance           string `json:"instanceId"`
-	InputRevision      string `json:"inputRevision,omitempty"`
-	FullQuantity       string `json:"fullQuantity,omitempty"`
-	Quantity           string `json:"quantity,omitempty"`
-	FullBasis          string `json:"fullBasis,omitempty"`
-	PartBasis          string `json:"partBasis,omitempty"`
-	Coverage           string `json:"coverage,omitempty"`
-	Unrounded          string `json:"unrounded"`
-	BasisOriginalLines []int  `json:"basisOriginalLines,omitempty"`
+	// Derived from the exact input and original entitlement for internal
+	// processing only. It is neither a new adoption nor a response field.
+	OverriddenAllowance string `json:"-"`
+	ProgramRevision     string `json:"programRevision"`
+	Element             string `json:"elementId"`
+	Instance            string `json:"instanceId"`
+	InputRevision       string `json:"inputRevision,omitempty"`
+	FullQuantity        string `json:"fullQuantity,omitempty"`
+	Quantity            string `json:"quantity,omitempty"`
+	FullBasis           string `json:"fullBasis,omitempty"`
+	PartBasis           string `json:"partBasis,omitempty"`
+	Coverage            string `json:"coverage,omitempty"`
+	Unrounded           string `json:"unrounded"`
+	BasisOriginalLines  []int  `json:"basisOriginalLines,omitempty"`
+}
+
+// The original reader supplies this link from immutable revisions.
+func (v *CalculationOriginal) UnmarshalJSON(data []byte) error {
+	type original CalculationOriginal
+	var stored struct {
+		original
+		Allowance string `json:"overriddenAllowance"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	*v = CalculationOriginal(stored.original)
+	v.OverriddenAllowance = stored.Allowance
+	return nil
 }
 
 type BenefitDeduction struct {

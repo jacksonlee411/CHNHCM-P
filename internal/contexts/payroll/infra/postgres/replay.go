@@ -17,7 +17,10 @@ func endOfMonth(month string) string {
 }
 
 func includedInGross(line p.Line) bool {
-	return line.Benefit == nil && (line.Allowance == nil || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance)
+	// A manual replacement follows the original earning's processing
+	// order without inheriting its amount, delivery or adoption.
+	allowance := line.Allowance != nil || line.Calculation != nil && line.Calculation.OverriddenAllowance != ""
+	return line.Benefit == nil && (!allowance || line.Member == nil || line.Member.Processing == nil || line.Member.Processing.Rule != d.GrossBeforeAllowance)
 }
 
 func isAbsenceDeduction(line p.Line) bool {

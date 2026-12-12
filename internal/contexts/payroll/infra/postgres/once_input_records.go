@@ -23,6 +23,7 @@ type onceInputRecord struct {
 	p.OnceInput
 	window              f.Period
 	payerRule           string
+	overriddenAllowance string
 	unitProgramRevision string
 	availableUnit       string
 	scope               []onceInputAttribution

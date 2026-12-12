@@ -337,20 +337,22 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 			continue
 		}
 		input.payerRule = payerRule
-		records[input.ID] = input
 		actual := input.window
 		if item.Method == string(d.AdoptedAmount) && input.Directive == string(d.OverrideInput) {
 			sources, err := c.calculationSources(item.SourceComponent)
 			if err != nil {
 				return nil, d.InputApplication{}, err
 			}
-			var ok bool
-			actual, ok = currentAdoptedOverride(sources, input.OverrideTarget, input.Target.BusinessAt, input.window)
-			if !ok {
+			var source *comp.Delivery
+			actual, source = currentAdoptedOverride(sources, input.OverrideTarget, input.Target.BusinessAt, input.window)
+			if source == nil {
 				// A STOP can suppress the input before it needs an amount.
 				unavailable[input.ID] = true
+			} else if source.Purpose == comp.AllowancePurpose {
+				input.overriddenAllowance = source.Effective.Revision
 			}
 		}
+		records[input.ID] = input
 		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
 			Directive: d.InputDirective(input.Directive), Window: actual, OverrideTarget: input.OverrideTarget})
 	}
@@ -1289,6 +1291,7 @@ func recordEarning(window trialProgramWindow, item p.CalculationElement, input o
 	trace := calculationTrace(window.program, item, input.ID, d.CalculationBasis{}, amount)
 	trace.ProgramRevision = part.calculationRevision
 	trace.InputRevision = input.Revision
+	trace.OverriddenAllowance = input.overriddenAllowance
 	share, ok := new(big.Rat).SetString(part.basis.Percent)
 	if !ok || share.Sign() <= 0 {
 		return configuredEarning{}, conflict("一次输入的实际计薪归组比例不可用")
