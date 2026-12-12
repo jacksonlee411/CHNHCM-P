@@ -356,9 +356,11 @@ func TestPayrollRuleSourceFrequencyPeriods129(t *testing.T) {
 	const april, may = "2027-04-01", "2027-05-01"
 	monthly, daily := fixed210("APR-M", "四月月额", "120", "MONTH"), fixed210("APR-D", "四月日额", "30", "DAY")
 	plan := x.b.call("POST", plans210, newPlan210("PAY-FREQ-129", planBody{"mode": "ENTERPRISE"}, monthly, daily), foundation.NewID(), 200)
+	allowances := "/api/v1/compensation/assignments/" + x.id + "/allowances"
+	award := x.b.call("POST", allowances, planBody{"planId": plan["objectId"], "componentId": daily["id"], "planRevision": plan["revision"], "payAssignment": x.id, "from": april, "mode": "FIXED", "amount": "30"}, foundation.NewID(), 200)
 	nextDaily, nextMonthly := fixed210("APR-M", "四月月额", "120", "DAY"), fixed210("APR-D", "四月日额", "30", "MONTH")
 	nextDaily["id"], nextMonthly["id"] = monthly["id"], daily["id"]
-	x.b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, may, planBody{"components": []planBody{nextDaily, nextMonthly}}), foundation.NewID(), 200)
+	laterPlan := x.b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, may, planBody{"components": []planBody{nextDaily, nextMonthly}}), foundation.NewID(), 200)
 	x.permitPayroll()
 	group := x.payGroup("PG-FREQ-129", "CALENDAR", 10)
 	m := newQueryManager(x.f, x.sample.bu)
@@ -384,6 +386,8 @@ func TestPayrollRuleSourceFrequencyPeriods129(t *testing.T) {
 	form := planBody{"action": "create", "definitionId": group["definitionId"], "from": april, "elements": elements(monthly["id"])}
 	reject(form) // The open interval also contains May's daily amount.
 	form["from"], form["elements"] = may, elements(daily["id"])
+	reject(form) // Fixed daily award still payable after the catalog changes.
+	x.b.call("POST", allowances, planBody{"planId": plan["objectId"], "componentId": daily["id"], "planRevision": laterPlan["revision"], "payAssignment": x.id, "from": may, "mode": "FIXED", "withdraw": true, "allowanceId": award["allowanceId"], "expectedVersion": award["revision"]}, foundation.NewID(), 200)
 	later := x.b.call("POST", ruleAPI, form, foundation.NewID(), 200)
 	form["id"], form["expectedRevision"], form["action"], form["from"] = later["id"], later["revision"], "insert", april
 	reject(form) // April is daily even though the latest registration is monthly.

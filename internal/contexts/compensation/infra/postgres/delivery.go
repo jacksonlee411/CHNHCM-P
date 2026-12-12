@@ -49,13 +49,34 @@ func (s *Store) RecurringPayFrequencies(ctx context.Context, enterprise, compone
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT part.frequency
-		FROM compensation.plan p JOIN compensation.plan_period v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
+	// Fixed awards retain their quote after a catalog change. Only the
+	// effective base-pay timeline and the latest allowance publication count.
+	if err = s.readAllowancePublication(ctx, tx); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `WITH latest AS (
+		SELECT DISTINCT ON(source_id) instance_id,source_id,version
+		FROM compensation.allowance_outbox WHERE instance_id=$1 ORDER BY source_id,version DESC
+	), scope AS (
+		SELECT id FROM compensation.plan WHERE instance_id=$1 AND enterprise_id=$2
+	)
+	SELECT part.frequency
+		FROM scope p JOIN compensation.plan_period v ON v.instance_id=$1 AND v.plan_id=p.id
 		JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
-		WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND v.active AND part.component_id=$3
-		AND part.nature IN ('BASIC','ALLOWANCE')
+		WHERE v.active AND part.component_id=$3 AND part.nature IN ('BASIC','ALLOWANCE')
 		AND v.valid_period && daterange($4::date,nullif($5,'')::date,'[)')
-		ORDER BY part.frequency`, s.Instance, enterprise, component, span.From, span.Until)
+	UNION
+	SELECT d.effective_frequency
+		FROM compensation.award_period a JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
+		JOIN scope p ON d.effective_plan_id=p.id
+		WHERE a.instance_id=$1 AND d.purpose='BASE_PAY' AND d.effective_component_id=$3
+		AND a.valid_period && daterange($4::date,nullif($5,'')::date,'[)')
+	UNION
+	SELECT a.quote_frequency
+		FROM latest JOIN compensation.allowance_event_part a USING(instance_id,source_id,version)
+		JOIN scope p ON p.id=a.quote_plan_id WHERE a.quote_component_id=$3
+		AND daterange(a.part_from,a.part_until,'[)') && daterange($4::date,nullif($5,'')::date,'[)')
+	ORDER BY 1`, s.Instance, enterprise, component, span.From, span.Until)
 	if err != nil {
 		return nil, err
 	}
