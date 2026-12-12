@@ -4832,6 +4832,54 @@
       }
     },
     {
+      "id": "CHNHCM-411",
+      "title": "计薪采用的已确认假勤量与福利扣费业务规则",
+      "path": "docs/specs/m07/411-confirmed-worktime-benefit-source-rules.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的 Worktime 和福利提供方维护者",
+      "owner": null,
+      "status": "active",
+      "type": "business_spec",
+      "modules": ["M07", "M08", "M13"],
+      "scope": "321 第 2 批 E 的任职确认量、缺/零/撤回、原修订及首个福利参与与已确认个人扣费；不裁决 M10 金额。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立评审者 review146，D 采纳",
+        "scope": "五轮复核假勤确认、零与撤回、福利参与及费用原件、采用和现权读法。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-412",
+      "title": "假勤确认量与福利扣费来源技术规格",
+      "path": "docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的 Worktime 和福利提供方维护者",
+      "owner": null,
+      "status": "active",
+      "type": "technical_design",
+      "modules": ["M07", "M08", "M13"],
+      "scope": "321 第 2 批 E 的源域入口、不可变版本、当前授权、事务、计薪读取和真实验证合同。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立评审者 review146，D 采纳",
+        "scope": "五轮复核假勤与福利的源端事务、公开端口、原版、字段现权、接入及验证顺序。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-500",
       "title": "人员模块实施路线图",
       "path": "docs/archive/plans/500-personnel-roadmap.md",
@@ -36778,6 +36826,57 @@
           "历史职责由既有隔离夹具提供，兼岗正常授权和撤回实办。原生 200% 只核原件复读及返回姓名查询，未重复写入或验证自动还焦。",
           "仓外合成归档已核目录及指定表行，未整库还原。",
           "C 的薪资组归组、逐人项目资格及兼岗金额，F 的按组试算和读权另由各原单联验。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-batch2-worktime-benefit-plan-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-411",
+          "CHNHCM-412",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "37d481bf15901ae540398d9168a56021a5588ea7",
+        "working_tree": "clean",
+        "change_description": "#159 的双规格逐轮独评与整改，核 Worktime 确认量、原件、撤回和福利首个源切片。",
+        "environment": "ThinkPad P53 固定 E，未参与起草的独立项目评审代理，公开规范及仓内保全证据。",
+        "scope": "411、412、当前 Go/API、D/F/C 已公开交接、518、223 与共同权限边界。",
+        "purpose": "review",
+        "conclusion": "五轮首次发现重大 8 项、普通 11 项，逐项独立复核关闭。第 4、5 轮连续无重大，第 5 轮无新发现，方案满足独评退出条件交 D 核。不含产品实测。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "切换、任期缩短、独立投影、费用身份与空读锁，以及四项普通发现",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+          },
+          {
+            "check": "首轮 9 项已独立关闭，第二轮实际来源鉴权、参与事务及三项普通发现由第 3 轮关闭",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+          },
+          {
+            "check": "第二轮 5 项已独立关闭，第三轮显式零分段、旧成功回执及按人参与原件由第 4 轮关闭",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+          },
+          {
+            "check": "第 4 轮无重大，成功修订现权和同类日期/数量外投影两项普通在第 5 轮关闭",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+          },
+          {
+            "check": "第 5 轮无新增，五轮发现全部独立复核且最终两轮连续无重大",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "未跑 PeopleSoft、数据库、浏览器或产品实现。D 联合正文第 1 轮不可取，第 2 轮按已合入的 322 和 323 补核。"
         ]
       },
       {

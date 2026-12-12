@@ -12,7 +12,9 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	workdb "chnhcm.local/chnhcm/internal/contexts/worktime/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -124,9 +126,8 @@ func TestPayrollInputAccess520(t *testing.T) {
 	const month = "2027-06"
 	sourcePath := "/api/v1/worktime/assignments/" + main.id + "/attendance?month=" + month
 	original := main.b.call("POST", sourcePath, planBody{"days": 2, "dates": []string{"2027-06-01", "2027-06-02"}}, f.NewID(), 200)
-	target := a.PayrollOriginTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise, PersonID: original["personId"].(string),
-		AssignmentID: main.id, AssignmentRevision: original["assignmentSource"].(string), Month: month, Kind: "attendance"}
-	fact := a.PayrollOriginFact{Target: target, Revision: original["revision"].(string)}
+	fact := readAttendanceFact(t, fx, m.enterprise, main.id, month, original["revision"].(string))
+	target := fact.Target
 	withGuard(t, func(ctx context.Context, g a.Guard) {
 		entry, err := a.PayrollOriginEntry(ctx, g, a.AttendanceRead, target)
 		must(t, err)
@@ -482,12 +483,7 @@ func TestPayrollInputAccess520RehireOriginals(t *testing.T) {
 		t.Helper()
 		got := operator.call("POST", "/api/v1/worktime/assignments/"+id+"/attendance?month="+month,
 			planBody{"days": len(dates), "dates": dates}, f.NewID(), 200)
-		return a.PayrollOriginFact{
-			Target: a.PayrollOriginTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise,
-				PersonID: got["personId"].(string), AssignmentID: id, AssignmentRevision: got["assignmentSource"].(string),
-				Month: month, Kind: "attendance"},
-			Revision: got["revision"].(string),
-		}
+		return readAttendanceFact(t, fx, m.enterprise, id, month, got["revision"].(string))
 	}
 	oldID := x.hire["assignment"].(string)
 	old := original(oldID, "2027-06", "2027-06-01", "2027-06-02")
@@ -569,6 +565,23 @@ func TestPayrollInputAccess520RehireOriginals(t *testing.T) {
 	}
 	t.Logf("520 同人再聘：旧岗 %s / 原出勤 %s / 授予 %s，新岗 %s / 原出勤 %s / 授予 %s",
 		oldID, old.Revision, oldGrant, newID, fresh.Revision, newGrant)
+}
+
+func readAttendanceFact(t *testing.T, fx *fixture, enterprise, assignment, month, revision string) (out a.PayrollOriginFact) {
+	t.Helper()
+	store := &workdb.Store{Instance: fx.instance}
+	must(t, pgx.BeginFunc(fx.ctx, fx.runtime.Pool, func(tx pgx.Tx) error {
+		source, err := store.OriginalRevision(dbtx.With(fx.ctx, tx), assignment, month, "attendance", revision)
+		if err != nil {
+			return err
+		}
+		out = a.PayrollOriginFact{Target: a.PayrollOriginTarget{
+			InstanceID: fx.instance, EnterpriseID: enterprise, PersonID: source.Person, AssignmentID: source.Assignment,
+			AssignmentRevision: source.AssignmentSource, Month: source.Month, Kind: source.Kind,
+		}, Revision: source.Revision}
+		return nil
+	}))
+	return out
 }
 
 func TestPayrollInputAccess520Upgrade(t *testing.T) {

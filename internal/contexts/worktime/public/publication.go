@@ -29,12 +29,45 @@ type Publication struct {
 	Operator         string   `json:"operator"`
 	RecordedAt       string   `json:"recordedAt"`
 }
+
+type SourceStatus string
+
+const (
+	SourceMissing   SourceStatus = "missing"
+	SourceConfirmed SourceStatus = "confirmed"
+	SourceWithdrawn SourceStatus = "withdrawn"
+)
+
+// SourceRevision is the state-aware original for internal adoption. A missing
+// source has no revision, and a withdrawal has a revision and no quantity.
+type SourceRevision struct {
+	Status               SourceStatus
+	Revision, Previous   string
+	Version              int
+	Kind, Month          string
+	Assignment           string
+	AssignmentSource     string
+	Person, Unit         string
+	Days                 *int
+	Dates                []string
+	Coverage             []f.Period
+	AbsenceCoverage      string
+	Operator, RecordedAt string
+}
+
+type SourceRevisions interface {
+	CurrentRevision(ctx context.Context, assignment, month, kind string) (SourceRevision, error)
+	OriginalRevision(ctx context.Context, assignment, month, kind, revision string) (SourceRevision, error)
+}
+
 type Assignment struct {
 	ID, Person, Source string
 	Active             []f.Period
+	LegacyCoverage     []f.Period // Coverage recovered from the expected confirmation's pinned M04 source.
 }
 type Publications interface {
 	Current(ctx context.Context, assignment, month, kind string) (*Publication, error)
 	Original(ctx context.Context, assignment, revision string) (Publication, error)
+	ConfirmationReceipt(ctx context.Context, assignment, month, kind, subject, request string, command Confirmation) (SourceRevision, error)
 	Confirm(ctx context.Context, assignment Assignment, month, kind, subject, operator, request string, command Confirmation) (Publication, error)
 }

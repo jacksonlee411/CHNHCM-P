@@ -10,6 +10,7 @@
 !/specs/m02/
 !/specs/m03/
 !/specs/m04/
+!/specs/m07/
 !/specs/m09/
 !/specs/m10/
 !/specs/x03/
@@ -76,6 +77,8 @@
 !/specs/m04/506-job-information-records.md
 !/specs/m04/507-job-information-tab.md
 !/specs/m04/512-employment-contracts.md
+!/specs/m07/411-confirmed-worktime-benefit-source-rules.md
+!/specs/m07/412-confirmed-worktime-benefit-source-contract.md
 !/specs/m09/211-compensation-configuration.md
 !/specs/m09/212-compensation-configuration-pages.md
 !/specs/m09/215-assignment-base-pay.md

@@ -15,7 +15,14 @@ export type Operator = Models['Principal'];
 export function useSettlementLocation() {
   const [params] = useSearchParams();
   const revisions = params.getAll('revision');
+  const tasks = params.getAll('task');
+  const worktime = tasks.some(task => task === 'attendance' || task === 'absence');
+  const invalidWorktimeTarget = worktime && (
+    tasks.length !== 1 || params.getAll('period').length > 1 ||
+    ['assignment', 'month'].some(name => params.getAll(name).length !== 1 || !params.get(name))
+  );
   return {
+    invalidWorktimeTarget,
     invalidOriginal: revisions.length > 1 || revisions[0] === '',
     assignmentId: params.get('assignment') || '',
     periodId: params.get('period') || '',
