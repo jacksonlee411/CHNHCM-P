@@ -117,12 +117,12 @@ export function useTimeWithdrawal(
     const version = ++generation.current;
     const restore = () => perform(async current => {
       const key = 'chnhcm:withdrawal:' + await digest([...owner, ...source]);
-      if (!current()) return;
+      if (generation.current !== version) return;
       slot.current = key;
       const ref = read(key);
       setPending(ref);
       setReady(true);
-      if (ref) await resolve(ref, current);
+      if (ref && current()) await resolve(ref, current);
     });
     // Wait until the current mount owns the automatic read (also in StrictMode).
     void Promise.resolve().then(() => {

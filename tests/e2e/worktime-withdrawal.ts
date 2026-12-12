@@ -248,8 +248,18 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     }, { times: 1 });
     // Test both automatic resolution and a temporarily unavailable lookup.
     if (absence) {
-      await page.route(url => url.pathname.startsWith(lookupPrefix), route =>
-        route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '合成查回中断' } }), { times: 1 });
+      await page.route(url => url.pathname.startsWith(lookupPrefix), async route => {
+        // Model a failed logout in another tab: invalidate this response's
+        // generation without changing the signed-in principal or credentials.
+        if (!zoomed) {
+          const result = await route.fetch();
+          expect(result.status()).toBe(200);
+          await page.evaluate(() => localStorage.setItem('chnhcm-session-generation', 'requests:' + crypto.randomUUID()));
+          await route.fulfill({ response: result });
+        } else {
+          await route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '合成查回中断' } });
+        }
+      }, { times: 1 });
     }
     await open.press('Enter');
     await send();
