@@ -87,9 +87,9 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
   const withdrawalOpen = !withdrawal.pending && !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
   const activeDraft = canConfirm && !blocked ? draft : null;
   useEffect(() => {
-    if (withdrawal.pending) setWithdrawalRevision(undefined);
+    if (withdrawal.pending || withdrawal.error) setWithdrawalRevision(undefined);
     if ([401, 403, 404].includes(view.status ?? 0) || (view.data && !canWithdraw)) withdrawal.clearRetry();
-  }, [withdrawal.pending, view.status, view.data, canWithdraw, withdrawal.retry]);
+  }, [withdrawal.pending, withdrawal.error, view.status, view.data, canWithdraw, withdrawal.retry]);
   useEffect(() => {
     if ((view.data && !view.data.canConfirm) || [401, 403, 404].includes(view.status ?? 0)) {
       setDraft(null);
@@ -217,14 +217,14 @@ function TimeRecordContent({ session, selection, receipt, setReceipt }: {
                   expectedRevision: activeDraft.expected,
                 };
                 if (
-                  await cmd.run(
+                  await withdrawal.confirm(() => cmd.run(
                     JSON.stringify([path, assignmentId, month, body]),
                     (header) =>
                       api
                         .POST(path, { params: { path: { assignmentId }, query: { month }, header }, body })
                         .then(unwrap),
                     '已保存确认修订',
-                  )
+                  ))
                 )
                   cancel();
               }}

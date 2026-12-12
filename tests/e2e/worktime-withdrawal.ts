@@ -56,7 +56,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
   const users = await settlementOperators(admin, { ...person, assignment }, tag, ['time'], async (key, work) => {
     const value = await work();
     if (key.startsWith('binding-worktime.')) workRoles.add((value as { role: string }).role);
-    if (key.startsWith('grant-') && [...workRoles].some(id => key.endsWith('-' + id))) readGrants.push(String(value));
+    if (key.startsWith('grant-') && [...workRoles].some(id => key.endsWith('-' + id + '-'))) readGrants.push(String(value));
     return value;
   });
   const width = zoomed ? 1280 : 1440;
@@ -143,9 +143,18 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       if (url.pathname.startsWith(lookupPrefix)) queries.push(url.pathname.slice(lookupPrefix.length));
       if (url.pathname === path && req.method() === 'POST') writes.push(req.headers()['idempotency-key']);
     });
+    const send = () => dialog.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
+    // Without a cross-tab reservation no command may leave the browser.
+    await open.press('Enter');
+    await page.evaluate(() => { Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true }); });
+    await send();
+    await expect(page.getByText('暂时无法保留撤回进度，请重新加载。', { exact: true })).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(queries).toEqual([]);
+    await page.reload();
+    await expect(original).toBeVisible();
     await page.route(url => url.pathname === path, route => route.abort('failed'), { times: 1 });
     await open.press('Enter');
-    const send = () => dialog.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
     await send();
     const retry = button('重试保存');
     const check = button('查看保存结果');
@@ -360,7 +369,8 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await exact.press('Enter');
     await expect(page.getByText(lost, { exact: true })).toBeVisible();
     if (absence) {
-      expect(readGrants.length).toBeGreaterThan(0);
+      expect(workRoles.size).toBe(2);
+      expect(new Set(readGrants).size).toBe(2);
       for (const id of readGrants) await command('grant.revoke', { subject, id, revision: 1 });
       expect((await request(page, 'GET', current + '&revision=' + lost)).status).toBe(403);
     } else {

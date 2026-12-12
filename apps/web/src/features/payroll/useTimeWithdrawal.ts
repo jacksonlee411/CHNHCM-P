@@ -109,6 +109,20 @@ export function useTimeWithdrawal(
     } finally {
       if (generation.current === version) {
         if (!same()) clearRetry();
+        // A storage change while busy can represent a later withdrawal.
+        // Never let completion of an older request hide that pending ID.
+        if (same() && slot.current) {
+          try {
+            const saved = read(slot.current);
+            if (saved) {
+              if (attempt.current?.id !== saved.requestId) clearRetry();
+              setPending(saved);
+            }
+          } catch {
+            setReady(false);
+            setError('暂时无法读取撤回进度，请重新加载。');
+          }
+        }
         running.current = false;
         setBusy(false);
       }
@@ -150,6 +164,28 @@ export function useTimeWithdrawal(
       window.removeEventListener('storage', storage);
     };
   }, [enabled, assignmentId, month, kind, session.instanceId, session.subjectId]);
+
+  async function confirm(send: () => Promise<boolean>) {
+    if (!ready || pending || running.current) return false;
+    const key = slot.current, same = sessionGuard(), version = generation.current;
+    let sent: Promise<boolean> | undefined;
+    try {
+      // A form may still be visible before another tab's storage event.
+      await navigator.locks.request(key, () => {
+        if (!same() || version !== generation.current || running.current) return;
+        const saved = read(key);
+        if (saved) {
+          clearRetry();
+          setPending(saved);
+          return;
+        }
+        sent = send();
+      });
+    } catch {
+      if (same() && version === generation.current) setError('暂时无法读取撤回进度，请重新加载。');
+    }
+    return sent ?? false;
+  }
 
   function submit(expectedRevision: string) {
     if (!ready || !expectedRevision) return;
@@ -216,7 +252,7 @@ export function useTimeWithdrawal(
   }
 
   return {
-    ready, pending: !!pending, busy, error, notice, submit,
+    ready, pending: !!pending, busy, error, notice, submit, confirm,
     clear: () => { setError(''); setNotice(''); },
     check: () => pending && perform(current => resolve(pending, current)),
     retry, clearRetry,
