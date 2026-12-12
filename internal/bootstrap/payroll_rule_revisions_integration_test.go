@@ -809,5 +809,9 @@ func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
 	if costRows321(x) != rows {
 		t.Fatal("实际原行切段后不能套用完整期保底")
 	}
+	prior := x.b.call("GET", payrollAPI+"/trials/"+before["id"].(string)+"/replay", nil, "", 200)
+	if prior["gross"] != before["gross"] || !reflect.DeepEqual(prior["lines"], before["lines"]) || costRows321(x) != rows {
+		t.Fatal("拒绝后旧原行与金额不变，重演零写")
+	}
 	t.Log("原行切段、明确零、旧工资、20日附加30后待核", rule["revision"], zero["revision"], before["id"], add["revision"])
 }

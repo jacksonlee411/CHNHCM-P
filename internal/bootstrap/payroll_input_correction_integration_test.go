@@ -430,21 +430,36 @@ func TestPayrollOverrideOrdinaryWindow321(t *testing.T) {
 	if original["overrideTarget"] != want || after["gross"] != "8300.00" || replay["gross"] != after["gross"] {
 		t.Fatal("只覆盖后半月普通实例，8000+300", original["overrideTarget"], after["gross"], replay["gross"])
 	}
+	lookup := inputs + "/" + saved["id"].(string) + "/revisions/" + saved["revision"].(string)
+	reader := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputAmount"}, nil, g)
+	if visible := m.clerk.call("GET", lookup, nil, "", 200); visible["overrideTarget"] != want || visible["value"].(planBody)["amount"] != "300" {
+		t.Fatal("按实际覆盖段读回金额与目标")
+	}
+	m.revoke(reader)
+	m.clerk.call("GET", lookup, nil, "", 404)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, g)
+	if projected := m.clerk.call("GET", lookup, nil, "", 200); projected["overrideTarget"] != want || projected["value"] != nil {
+		t.Fatal("恢复目标读不恢复金额读")
+	}
 	t.Log("月中、无关改版、实际目标、覆盖修订、补齐后工资8300", middle["revision"], last["revision"], want, saved["revision"], after["id"])
 }
 
 func TestPayrollInputListFieldScope321(t *testing.T) {
 	const start, inputs = "2027-04-01", payrollAPI + "/inputs"
 	x := newPayrollNamed(t, "MONTH", "321 输入列表按读取字段")
+	side := x.secondPost(start)
 	x.permitPayroll()
 	group := x.payGroup("FIELD-321", "CALENDAR", 10)
+	other := x.payGroup("SIDE-321", "CALENDAR", 15)
 	x.membership(group, start, "本月归组", "")
+	side.membership(other, start, "兼岗归组", "")
+	otherCal := x.memberCalendar(other, "2027-04", "", "", "")
 	cal := x.memberCalendar(group, "2027-04", "", "", "")
 	m := newQueryManager(x.f, x.sample.bu)
-	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
-	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
-	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
-	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group, other)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group, other)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group, other)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group, other)
 	id := foundation.NewID()
 	item := planBody{"id": id, "code": "EXTRA", "name": "独立附加", "method": "FIXED", "proration": "NONE", "amount": "100"}
 	x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": start, "elements": []planBody{item}}, foundation.NewID(), 200)
@@ -494,5 +509,61 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	assert(true)
 	m.revoke(target)
 	assert(false)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount", "inputTarget"}, nil, other)
+	var sideIDs []string
+	for _, day := range []string{"2027-04-05", "2027-04-10", "2027-04-25"} {
+		sideTarget := planBody{"elementId": id, "periodId": cal["periodId"], "assignmentId": side.id, "businessAt": day, "calendarId": otherCal["id"]}
+		v := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": sideTarget, "directive": "ADD", "value": planBody{"amount": "200"}}, foundation.NewID(), 200)
+		sideIDs = append(sideIDs, v["id"].(string))
+	}
+	common := "periodId=" + cal["periodId"].(string) + "&elementId=" + id
+	mixed := func(full bool) {
+		t.Helper()
+		expected := []string{sideIDs[2], sideIDs[1], sideIDs[0]}
+		if full {
+			expected = []string{sideIDs[2], second["id"].(string), sideIDs[1], sideIDs[0], first["id"].(string)}
+		}
+		var ids []string
+		for _, page := range []string{"1", "2", "3"} {
+			v := read(common + "&pageSize=2&page=" + page)
+			if v["total"] != float64(len(expected)) {
+				t.Error("按获权目标计算总数", full, v["total"])
+			}
+			if !full && page == "3" {
+				if v["page"] != float64(2) || len(v["items"].([]any)) != 1 {
+					t.Error("末页只余一项", v["page"])
+				}
+				continue
+			}
+			for _, raw := range v["items"].([]any) {
+				ids = append(ids, raw.(planBody)["id"].(string))
+			}
+		}
+		if !slices.Equal(ids, expected) {
+			t.Error("混合字段授权分页", full, ids)
+		}
+		named := read(common + "&assignmentId=" + x.id + "&calendarId=" + cal["id"].(string))
+		if full {
+			if named["total"] != float64(2) {
+				t.Error("恢复主岗目标读后应有两行")
+			}
+		} else {
+			unknown := read(common + "&assignmentId=" + foundation.NewID() + "&calendarId=" + cal["id"].(string))
+			if named["total"] != float64(0) || named["total"] != unknown["total"] || named["page"] != unknown["page"] || len(named["items"].([]any)) != 0 || len(unknown["items"].([]any)) != 0 {
+				t.Error("无目标读和无结果均为空页")
+			}
+		}
+		if read(byID)["total"] != float64(1) || read("pageSize=1")["total"] != float64(5) {
+			t.Fatal("金额原号和不按目标筛选的五项仍可读")
+		}
+		t.Log("混合授权、页内原号与组合筛选", full, ids, named["total"])
+	}
+	mixed(false)
+	restored := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
+	mixed(true)
+	m.revoke(restored)
+	mixed(false)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
+	mixed(true)
 	t.Log("两件输入按金额、加读目标、撤回目标分阶段核列表及原号", first["id"], first["revision"], second["id"], second["revision"])
 }
