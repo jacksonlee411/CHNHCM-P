@@ -923,3 +923,36 @@ func confirmRelay321(t *testing.T, trial, item planBody, amount string) {
 	}
 	t.Fatal("未见派生实付行", trial["id"], item["code"], amount)
 }
+
+func TestPayrollUndatedAwardShares321(t *testing.T) {
+	u, member := newUnitPayrollFrom321(t, "321 两份归组下的核定原额与无日期出勤", start321)
+	other := u.payGroup("PAIR-321", "CALENDAR", 15)
+	u.memberCalendar(other, "2027-04", "", "", "")
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, other)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, other)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, other)
+	split := u.b.call("POST", u.term+"/membership", planBody{"from": start321, "expectedVersion": member["revision"],
+		"shares": []planBody{{"groupId": u.g["id"], "percent": "60"}, {"groupId": other["id"], "percent": "40"}}}, foundation.NewID(), 200)
+	wage := u.wage()
+	unit, pct, _ := undatedElements321("0")
+	pct["percent"], pct["maximum"] = "10", "700"
+	pct["bases"] = []planBody{{"elementId": wage["id"], "scope": "COVERED"}, {"elementId": unit["id"], "scope": "FULL_PERIOD"}}
+	rule := u.rule(nil, start321, 200, wage, unit, pct)
+	u.stopFirst321(pct, start321)
+	confirmed := u.b.call("POST", u.attendance321(), planBody{"days": 1, "dates": []string{}}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.timeCount321(confirmed, 0)
+	// 700 × 15/30 × 60% + 700 × 40% on top of the same 8,000.
+	pair := u.trial("8490.00")
+	u.timeCount321(confirmed, 1)
+	confirmRelay321(t, pair, pct, "210.00")
+	confirmRelay321(t, pair, pct, "280.00")
+	single := u.membership(u.g, start321, "整份归组", split["revision"].(string))
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	whole := u.trial("8350.00")
+	confirmRelay321(t, whole, pct, "350.00")
+	u.replay(pair)
+	u.replay(whole)
+	t.Log("已核月额加零单价出勤，规则、确认、六四归组、8490、整份归组、8350", rule["revision"], confirmed["revision"], split["revision"], pair["id"], single["revision"], whole["id"])
+}
