@@ -127,7 +127,9 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 	record.ID = prior.ID
 	if record.Directive == "OVERRIDE" {
 		retaining := record.OverrideTarget == prior.OverrideTarget && record.Target == prior.Target && !strings.HasPrefix(prior.OverrideTarget, "award/")
-		if draft.OverrideTarget == "" && len(record.overrideOptions) != 1 && !retaining {
+		// Saving resolves the actual instances before filtering by read scope.
+		// A single visible quote need not be the only actual quote.
+		if draft.OverrideTarget == "" && len(record.overrideLocations) != 1 && !retaining {
 			return nil
 		}
 		if draft.OverrideTarget != "" {
