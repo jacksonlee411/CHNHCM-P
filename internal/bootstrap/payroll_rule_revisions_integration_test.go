@@ -1677,14 +1677,29 @@ func TestPayrollAllowanceOverrideProcessing321(t *testing.T) {
 				continue
 			}
 			seen++
-			if line["displayAmount"] != display || line["allowance"] != nil || line["adoptionId"] != "" || line["awardId"] != "" || trace["overrideTarget"] != nil || trace["overriddenAllowance"] != nil {
+			if line["displayAmount"] != display || line["allowance"] != nil || trace["instanceId"] != input["id"] || line["adoptionId"] == "" || line["awardId"] != "" || line["deliveryId"] != "" || trace["overrideTarget"] != nil || trace["overriddenAllowance"] != nil {
 				t.Fatal("手工行与原津贴分开", line)
 			}
 		}
 		if seen != 1 || tx["gross"] != gross {
 			t.Error("覆盖的汇总位置错误", seen, tx["gross"], gross)
 		}
-		u.assess226(month, gross, "0")
+		// The response identifies the manual input. Its stored line must not
+		// claim the M09 adoption, even if a prior ordinary run received it.
+		matches := u.f.scalar(`SELECT count(*) FROM payroll.trial_calculation c
+JOIN payroll.trial_earning_line l ON (l.instance_id,l.trial_id,l.position1)=(c.instance_id,c.trial_id,c.position)
+JOIN payroll.once_input_revision i ON (i.instance_id,i.revision)=(c.instance_id,c.input_revision)
+JOIN payroll.trial_element_eligibility e ON (e.instance_id,e.trial_id,e.membership_revision,e.group_revision,e.calendar_revision)
+=(l.instance_id,l.trial_id,l.member_membership_revision,l.member_group_revision,l.member_calendar_revision)
+WHERE c.trial_id=$1 AND i.input_id=$2 AND i.revision=$3 AND i.business_at=l."from" AND i.business_at <@ e.period
+AND e.award_id=$4 AND e.award_revision=$5 AND i.override_target='award/'||e.award_id::text
+AND e.outcome='INCLUDED' AND l.adoption_id IS NULL AND NOT l.allowance_present`, tx["id"], input["id"], input["revision"], grant["allowanceId"], grant["revision"])
+		if matches != 1 {
+			t.Fatal("本次输入修订应唯一指向当时个人待遇，原行不冒用采用号", matches)
+		}
+		if display == "200.00" || gross != "10000.00" {
+			u.assess226(month, gross, "1000")
+		}
 		before := trialRows321(u.payrollCase)
 		code, candidate, err := u.b.response("POST", u.term+"/settlement/prepare", planBody{"periodId": u.periodID}, foundation.NewID())
 		must(t, err)
@@ -1700,7 +1715,7 @@ func TestPayrollAllowanceOverrideProcessing321(t *testing.T) {
 		for _, raw := range candidate["earnings"].([]any) {
 			sum += raw.(planBody)["cents"].(float64)
 		}
-		if sum != cents || candidate["grossCents"] != cents || candidate["netCents"] != cents {
+		if sum != cents || candidate["grossCents"] != cents || candidate["netCents"] != cents-100000 {
 			t.Fatal("明细、毛薪及净额应一致", sum, candidate["grossCents"], candidate["netCents"])
 		}
 		return tx
@@ -1719,7 +1734,42 @@ func TestPayrollAllowanceOverrideProcessing321(t *testing.T) {
 	extra := submit(item, "", "25")
 	added := u.trial("10125.00")
 	t.Log("普通、提前汇总、基本工资覆盖和独立附加", regular["id"], ordinary["id"], wage["revision"], replaced["id"], extra["revision"], added["id"])
+	prefix := u.term + "/settlement/"
+	period := planBody{"periodId": u.periodID}
+	before := trialRows321(u.payrollCase)
+	u.b.call("POST", prefix+"prepare", period, foundation.NewID(), 409)
+	if trialRows321(u.payrollCase) != before || u.financialCounts() != [4]int{} {
+		t.Fatal("税额依据不符须整笔回滚")
+	}
+	u.assess226(month, "10125", "1000")
+	final := u.b.call("POST", prefix+"prepare", period, foundation.NewID(), 200)
+	confirm := planBody{"periodId": u.periodID, "candidateId": final["id"]}
+	key := foundation.NewID()
+	result := u.b.call("POST", prefix+"confirm", confirm, key, 200)
+	if result["grossCents"] != 1012500.0 || result["netCents"] != 912500.0 || u.financialCounts() != [4]int{1, 1, 1, 1} {
+		t.Fatal("毛薪、实扣、净薪和单次封存", result["grossCents"], result["netCents"], u.financialCounts())
+	}
 	u.restart()
+	if again := u.b.call("POST", prefix+"confirm", confirm, key, 200); again["id"] != result["id"] || u.financialCounts() != [4]int{1, 1, 1, 1} {
+		t.Fatal("重启原键应只回原封存")
+	}
+	path := "/api/v1/cost/results/" + result["id"].(string)
+	u.b.call("POST", path, planBody{"action": "open", "postingMonth": month}, foundation.NewID(), 200)
+	journal := u.b.call("POST", path, planBody{"action": "prepare", "postingMonth": month}, foundation.NewID(), 200)
+	count := 0
+	for _, raw := range journal["entries"].([]any) {
+		row := raw.(planBody)
+		if row["item"] == "EMPLOYER_CONTRIBUTION" {
+			count++
+			if row["payerId"] != u.sample.entity || row["assignmentId"] != u.id || row["deltaCents"] != 20000.0 {
+				t.Fatal("参缴成本须跟随计入毛薪的付款主体", row)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatal("单位缴费应仅一次", count)
+	}
+	t.Log("M09 原号和修订、最终候选、封存、原键、毛薪和净薪分值", grant["allowanceId"], grant["revision"], final["id"], result["id"], key, result["grossCents"], result["netCents"])
 	for _, v := range []planBody{regular, ordinary, equal, updated, reordered, replaced, added} {
 		u.replay(v)
 	}
