@@ -226,6 +226,10 @@ func (rule CalculationRule) Evaluate(basis CalculationBasis) (*big.Rat, error) {
 		if !nonnegative(basis.FullAmount) {
 			return nil, calculationError("待核实际工资基准")
 		}
+		// A proven zero basis is not an entitlement to a minimum.
+		if basis.FullAmount.Sign() == 0 {
+			return new(big.Rat), nil
+		}
 		full = new(big.Rat).Mul(basis.FullAmount, factor)
 	}
 	if rule.Minimum != nil && full.Cmp(rule.Minimum) < 0 {

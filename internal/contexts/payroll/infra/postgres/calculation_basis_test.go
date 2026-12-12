@@ -308,3 +308,38 @@ func TestCurrentAllowanceMustStillCoverTheEntireOriginalWageLine(t *testing.T) {
 		t.Fatal("contiguous matching parts still cover the original and should not require history access")
 	}
 }
+
+func TestRequiredBasisEvidence321(t *testing.T) {
+	work := configuredTrial{}
+	span := dayPeriod("2027-04-10")
+	value := func(scope string, rows []configuredEarning, share *big.Rat) (*big.Rat, error) {
+		basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 1)}}
+		item := p.CalculationElement{Bases: []p.CalculationReference{{Element: "X", Scope: scope}}}
+		if err := work.processedBasis(item, span, map[string][]configuredEarning{"X": rows}, &basis, share, true); err != nil {
+			return nil, err
+		}
+		rule := d.CalculationRule{Element: f.NewID(), Method: d.PercentageOfBasis, Bases: []d.BasisReference{{Element: "X", Scope: d.BasisScope(scope)}}, Percent: big.NewRat(10, 1), Minimum: big.NewRat(600, 1)}
+		return rule.Evaluate(basis.CalculationBasis)
+	}
+	for _, scope := range []string{"FULL_PERIOD", "COVERED"} {
+		for _, share := range []*big.Rat{nil, big.NewRat(1, 1)} {
+			if _, err := value(scope, nil, share); err == nil {
+				t.Fatal("缺前序原件", scope, share)
+			}
+			for _, tt := range []struct{ original, want int64 }{{0, 0}, {5300, 600}, {8500, 850}} {
+				amount := big.NewRat(tt.original, 1)
+				row := configuredEarning{line: p.Line{Period: span, Exact: amount.RatString(), Member: &p.MemberBasis{Percent: "100"}, Calculation: &p.CalculationOriginal{Instance: "X", Unrounded: amount.RatString()}}, amount: amount, fullAmount: amount, proration: "NONE"}
+				got, err := value(scope, []configuredEarning{row}, share)
+				if err != nil || got.Cmp(big.NewRat(tt.want, 1)) != 0 {
+					t.Fatal("基数有原件", scope, share, tt, got, err)
+				}
+				if share == nil {
+					row.line.Period = dayPeriod("2027-04-11")
+					if _, err := value(scope, []configuredEarning{row}, share); err == nil {
+						t.Fatal("另一段的原件不能补本段")
+					}
+				}
+			}
+		}
+	}
+}

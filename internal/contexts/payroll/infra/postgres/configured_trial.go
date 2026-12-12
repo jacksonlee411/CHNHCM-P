@@ -688,6 +688,14 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 	known := true
 	for _, ref := range item.Bases {
 		entries := earlier[ref.Element]
+		// A limit, full-value rounding or a full-period reference needs
+		// an actual preceding result. An empty covered slice alone can
+		// still contribute zero to an uncapped covered percentage.
+		if ref.Scope == string(d.FullPeriodBasis) || useUnrounded {
+			if len(entries) == 0 || periodShare == nil && !slices.ContainsFunc(entries, func(entry configuredEarning) bool { return entry.line.Period.Overlaps(span) }) {
+				return conflict("待核实际工资基准，缺少前序项目原件")
+			}
+		}
 		amount, err := c.fullPrecedingBasis(entries, span, periodShare, useUnrounded)
 		if err != nil {
 			return err
