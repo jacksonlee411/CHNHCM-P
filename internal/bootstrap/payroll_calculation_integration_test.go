@@ -1506,32 +1506,37 @@ func testPayrollWorktimeObservation129(t *testing.T, month string, absenceDates 
 	if old["gross"] != oldGross || old["absenceRevision"] != absence["revision"] {
 		t.Fatal("22 天出勤及已确认缺勤须分别采用，保留工资和来源原号", old["gross"], old["absenceRevision"])
 	}
-	if deduction != "" && !slices.ContainsFunc(old["lines"].([]any), func(raw any) bool {
-		line := raw.(planBody)
-		if line["resultItem"] != "ABSENCE" || line["displayAmount"] != deduction {
-			return false
-		}
-		return line["member"].(planBody)["calendar"].(planBody)["denominator"] == float64(23)
-	}) {
-		t.Fatal("一天缺勤应按 23 天日历扣减 347.83 元", old["lines"])
-	}
-	mealAdoption := func(trial planBody, amount string) string {
+	adoptionsFor := func(trial planBody, meal string, days int, withheld string) (attendanceID, absenceID string) {
 		t.Helper()
 		for _, raw := range trial["lines"].([]any) {
 			line := raw.(planBody)
-			if line["allowance"] != nil && line["displayAmount"] == amount {
-				basis, _ := line["time"].(planBody)
-				id, _ := basis["adoptionId"].(string)
-				if basis["revision"] != trial["attendanceRevision"] || !foundation.ValidID(id) {
-					t.Fatal("餐补须关联本次使用的出勤原件与采用号", line)
+			kind, amount, quantity, target := "attendance", meal, days, &attendanceID
+			switch {
+			case line["resultItem"] == "ABSENCE":
+				kind, amount, quantity, target = "absence", withheld, len(absenceDates), &absenceID
+				if amount == "" || line["member"].(planBody)["calendar"].(planBody)["denominator"] != float64(23) {
+					t.Fatal("只允许已确认的一天缺勤按 23 天日历扣减", line)
 				}
-				return id
+			case line["allowance"] == nil:
+				continue
 			}
+			basis, _ := line["time"].(planBody)
+			id, _ := basis["adoptionId"].(string)
+			if *target != "" || line["displayAmount"] != amount || basis["kind"] != kind || basis["days"] != float64(quantity) ||
+				basis["revision"] != trial[kind+"Revision"] || !foundation.ValidID(id) ||
+				x.f.scalar(`SELECT count(*) FROM payroll.time_adoption
+					WHERE instance_id=$1 AND id=$2 AND source_revision=$3 AND kind=$4 AND assignment_id=$5`,
+					x.f.instance, id, basis["revision"], kind, x.id) != 1 {
+				t.Fatal("金额行须唯一并能按采用号定位对应的假勤原修订", kind, line)
+			}
+			*target = id
 		}
-		t.Fatal("应查到从实际出勤采用的日额餐补", amount, trial["lines"])
-		return ""
+		if attendanceID == "" || withheld != "" && absenceID == "" {
+			t.Fatal("缺少应计的餐补或缺勤扣减", trial["lines"])
+		}
+		return attendanceID, absenceID
 	}
-	firstAdoption := mealAdoption(old, "561.00")
+	firstAdoption, absenceAdoption := adoptionsFor(old, "561.00", 22, deduction)
 
 	previous := absence["revision"].(string)
 	withdrawn := seedWithdrawnAbsence128(x.f, previous)
@@ -1568,10 +1573,7 @@ func testPayrollWorktimeObservation129(t *testing.T, month string, absenceDates 
 	if latest["gross"] != "8586.50" || latest["absenceRevision"] != withdrawn || latest["attendanceRevision"] != reconciled["revision"] {
 		t.Fatal("重核后应使用 23 天和撤回后继", latest)
 	}
-	if slices.ContainsFunc(latest["lines"].([]any), func(raw any) bool { return raw.(planBody)["resultItem"] == "ABSENCE" }) {
-		t.Fatal("已撤回缺勤不应再生成扣减行", latest["lines"])
-	}
-	latestAdoption := mealAdoption(latest, "586.50")
+	latestAdoption, _ := adoptionsFor(latest, "586.50", 23, "")
 	if latestAdoption == firstAdoption || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", withdrawn) != 0 {
 		t.Fatal("出勤新修订须另行采用，撤回的缺勤不得作为数量采用")
 	}
@@ -1579,12 +1581,16 @@ func testPayrollWorktimeObservation129(t *testing.T, month string, absenceDates 
 	if oldCopy["gross"] != oldGross || oldCopy["attendanceRevision"] != first["revision"] || oldCopy["absenceRevision"] != absence["revision"] {
 		t.Fatal("旧工资及原有两份确认仍可按原号重演", oldCopy)
 	}
-	if mealAdoption(oldCopy, "561.00") != firstAdoption {
-		t.Fatal("旧餐补须保留首次出勤采用号")
+	if mealID, absenceID := adoptionsFor(oldCopy, "561.00", 22, deduction); mealID != firstAdoption || absenceID != absenceAdoption {
+		t.Fatal("旧餐补与缺勤扣减须分别保留首次采用号")
+	}
+	if absenceAdoption != "" {
+		t.Logf("缺勤扣减 %s，23 天分母，重演保留缺勤采用 %s", deduction, absenceAdoption)
 	}
 	newCopy := x.b.call("GET", payrollAPI+"/trials/"+latest["id"].(string)+"/replay", nil, "", 200)
+	mealID, _ := adoptionsFor(newCopy, "586.50", 23, "")
 	if newCopy["gross"] != "8586.50" || newCopy["absenceRevision"] != withdrawn ||
-		newCopy["attendanceRevision"] != reconciled["revision"] || mealAdoption(newCopy, "586.50") != latestAdoption {
+		newCopy["attendanceRevision"] != reconciled["revision"] || mealID != latestAdoption {
 		t.Fatal("重确认后的工资原号须保留撤回后继、出勤修订及新采用", newCopy)
 	}
 	t.Logf("原缺勤确认与预置撤回后继 %v / %v，出勤确认与再确认 %v / %v，工资原号 %v / %v，出勤采用 %s / %s，餐补 561.00 → 586.50",
