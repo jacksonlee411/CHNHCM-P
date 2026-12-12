@@ -735,6 +735,69 @@ func TestPayrollDatedOnlyBasis321(t *testing.T) {
 	if prior["gross"] != "8033.00" {
 		t.Fatal("改为全期保底后旧工资仍应可查")
 	}
+	// Retain the original day through another percentage. The second
+	// percentage requires a restorable full-period basis.
+	delete(ratio, "minimum")
+	last := planBody{"id": foundation.NewID(), "code": "MIN", "name": "末级保底", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "minimum": "600", "bases": []planBody{{"elementId": ratio["id"], "scope": "FULL_PERIOD"}}}
+	command["elements"] = []planBody{item, ratio, unused, last}
+	command["sourceRevision"], command["expectedRevision"] = limited["revision"], limited["revision"]
+	chain := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, false)
+	rows = costRows321(x)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	if costRows321(x) != rows {
+		t.Fatal("穿透两层前序仍待核，不得新增")
+	}
+	ratio["percent"] = "0"
+	command["sourceRevision"], command["expectedRevision"] = chain["revision"], chain["revision"]
+	zero := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
+	confirmed := x.run(period, foundation.NewID())
+	if confirmed["gross"] != "8030.00" {
+		t.Fatal("中间比例为零不能触发保底", confirmed["gross"])
+	}
+	t.Log("两层前序待核、改零比例后恢复、工资8030", chain["revision"], zero["revision"], confirmed["id"])
 	t.Log("新增完整期下限、无法还原整期时待核", limited["revision"], blocked["message"])
 	t.Log("附加、前后规则、两版工资均8033.00", added["revision"], first["revision"], second["revision"], before["id"], after["id"], values)
+}
+
+func TestPayrollDatedBasisOriginalCuts321(t *testing.T) {
+	const start, day = "2027-04-01", "2027-04-20"
+	x := newPayrollNamed(t, "MONTH", "321 原额切分与日期附加")
+	x.award("FIRST", start, "8000", nil)
+	x.award("ADJUST", "2027-04-16", "8100", nil)
+	x.award("ADJUST", "2027-04-26", "8200", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("DATED-321", "CALENDAR", 10)
+	x.membership(g, start, "按月计薪", "")
+	cal := x.memberCalendar(g, "2027-04", "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, g)
+	id := foundation.NewID()
+	item := planBody{"id": id, "code": "EXTRA", "name": "五月常规", "method": "FIXED", "proration": "CALENDAR", "months": []int{5}, "amount": "100"}
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
+	original := planBody{"id": foundation.NewID(), "code": "ORIG", "name": "核定原额", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component210(plan["record"].(planBody), "BASIC")["id"]}
+	ratio := planBody{"id": foundation.NewID(), "code": "RATIO", "name": "保底基数的原额分段", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "minimum": "600", "bases": []planBody{{"elementId": id, "scope": "FULL_PERIOD"}, {"elementId": original["id"], "scope": "FULL_PERIOD"}}}
+	cmd := planBody{"definitionId": g["definitionId"], "action": "create", "from": start, "elements": []planBody{item, original, ratio}}
+	rule := x.b.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": id, "businessAt": day}
+	put := func(value string) planBody {
+		return x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": value}}, foundation.NewID(), 200)
+	}
+	zero := put("0")
+	checkBasisDesk321(t, x, period, true)
+	before := x.run(period, foundation.NewID())
+	add := put("30")
+	checkBasisDesk321(t, x, period, false)
+	rows := costRows321(x)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	if costRows321(x) != rows {
+		t.Fatal("真实核定切段后不能套用完整期保底")
+	}
+	t.Log("核定切段、明确零、旧工资、20日附加30后待核", rule["revision"], zero["revision"], before["id"], add["revision"])
 }
