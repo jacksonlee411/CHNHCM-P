@@ -374,3 +374,61 @@ func checkOverrideWindow321(t *testing.T, late bool) {
 	}
 	t.Log("核定16至25日、输入、仅改数量版、试算4704与4729.50", award["awardId"], saved["revision"], next["revision"], old["id"], trial["id"])
 }
+
+func TestPayrollOverrideOrdinaryWindow321(t *testing.T) {
+	const start, join, day = "2027-04-01", "2027-04-16", "2027-04-20"
+	const inputs = payrollAPI + "/inputs"
+	x := newPayrollNamed(t, "MONTH", "321 月中首次生效的普通固定额")
+	x.award("FIRST", start, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("FIXED-321", "CALENDAR", 10)
+	late := x.membership(g, join, "当月中段归组", "")
+	cal := x.memberCalendar(g, "2027-04", "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, g)
+	continuing := planBody{"id": foundation.NewID(), "code": "MAY", "name": "下月起发", "method": "FIXED", "proration": "CALENDAR", "amount": "100", "months": []int{5}}
+	cmd := planBody{"definitionId": g["definitionId"], "action": "create", "from": start, "elements": []planBody{continuing}}
+	initial := x.b.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	id := foundation.NewID()
+	fixed := planBody{"id": id, "code": "MID", "name": "月中固定额", "method": "FIXED", "proration": "CALENDAR", "amount": "200"}
+	cmd["action"], cmd["from"], cmd["id"], cmd["expectedRevision"] = "insert", join, initial["id"], initial["revision"]
+	cmd["elements"] = []planBody{continuing, fixed}
+	middle := x.b.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	continuing["amount"] = "110"
+	cmd["from"], cmd["expectedRevision"] = "2027-04-26", middle["revision"]
+	last := x.b.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	target := planBody{"periodId": period, "calendarId": cal["id"], "assignmentId": x.id, "elementId": continuing["id"], "businessAt": day}
+	data := planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "value": planBody{"amount": "300"}}
+	x.b.call("POST", inputs, data, foundation.NewID(), 409)
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 0 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 0 {
+		t.Fatal("连续规则段内缺归属不得写入")
+	}
+	target["elementId"] = id
+	options := x.b.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": day, "directive": "OVERRIDE"}, "", 200)["items"].([]any)
+	want := initial["id"].(string) + "/" + id + "/" + join
+	if len(options) != 1 || options[0].(planBody)["elementId"] != id || !slices.Equal(options[0].(planBody)["overrideTargets"].([]any), []any{want}) {
+		t.Error("只应列出完整归组的月中普通实例", options)
+	}
+	saved := x.b.call("POST", inputs, data, foundation.NewID(), 200)
+	if saved["overrideTarget"] != want || x.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-16','2027-05-01','[)')", saved["revision"]) != 1 {
+		t.Fatal("作用期必须跨无关改版保持后半月", saved["overrideTarget"])
+	}
+	rows := costRows321(x)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	if costRows321(x) != rows {
+		t.Fatal("月初缺归组，整期试算不得写入")
+	}
+	x.membership(g, start, "补齐月初归组", late["revision"].(string))
+	after := x.run(period, foundation.NewID())
+	original := x.b.call("GET", inputs+"/"+saved["id"].(string)+"/revisions/"+saved["revision"].(string), nil, "", 200)
+	replay := x.b.call("GET", payrollAPI+"/trials/"+after["id"].(string)+"/replay", nil, "", 200)
+	if original["overrideTarget"] != want || after["gross"] != "8300.00" || replay["gross"] != after["gross"] {
+		t.Fatal("只覆盖后半月普通实例，8000+300", original["overrideTarget"], after["gross"], replay["gross"])
+	}
+	t.Log("月中、无关改版、实际目标、覆盖修订、补齐后工资8300", middle["revision"], last["revision"], want, saved["revision"], after["id"])
+}

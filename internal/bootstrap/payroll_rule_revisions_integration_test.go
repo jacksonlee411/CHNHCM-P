@@ -761,13 +761,23 @@ func TestPayrollDatedOnlyBasis321(t *testing.T) {
 	t.Log("附加、前后规则、两版工资均8033.00", added["revision"], first["revision"], second["revision"], before["id"], after["id"], values)
 }
 
-func TestPayrollDatedBasisOriginalCuts321(t *testing.T) {
+func TestPayrollDatedBasisOriginalCuts321(t *testing.T) { checkDatedBasisCuts321(t, false) }
+func TestPayrollDatedBasisMappingCuts321(t *testing.T)  { checkDatedBasisCuts321(t, true) }
+
+func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
+	t.Helper()
 	const start, day = "2027-04-01", "2027-04-20"
 	x := newPayrollNamed(t, "MONTH", "321 原额切分与日期附加")
 	x.award("FIRST", start, "8000", nil)
-	x.award("ADJUST", "2027-04-16", "8100", nil)
-	x.award("ADJUST", "2027-04-26", "8200", nil)
-	x.mapping(1, "")
+	if !mappingOnly {
+		x.award("ADJUST", "2027-04-16", "8100", nil)
+		x.award("ADJUST", "2027-04-26", "8200", nil)
+	}
+	mapping := x.mapping(1, "")
+	if mappingOnly {
+		next := x.mapOn("2027-04-16", "REG-BASE", 1, mapping["revision"].(string))
+		t.Log("核定原额整月不变、映射切段", mapping["revision"], next["revision"])
+	}
 	x.permitPayroll()
 	g := x.payGroup("DATED-321", "CALENDAR", 10)
 	x.membership(g, start, "按月计薪", "")
@@ -797,7 +807,7 @@ func TestPayrollDatedBasisOriginalCuts321(t *testing.T) {
 	rows := costRows321(x)
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
 	if costRows321(x) != rows {
-		t.Fatal("真实核定切段后不能套用完整期保底")
+		t.Fatal("实际原行切段后不能套用完整期保底")
 	}
-	t.Log("核定切段、明确零、旧工资、20日附加30后待核", rule["revision"], zero["revision"], before["id"], add["revision"])
+	t.Log("原行切段、明确零、旧工资、20日附加30后待核", rule["revision"], zero["revision"], before["id"], add["revision"])
 }
