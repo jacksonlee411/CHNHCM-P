@@ -287,9 +287,8 @@ func checkOverrideWindow321(t *testing.T, late bool) {
 		t.Helper()
 		var span string
 		must(t, x.f.admin.QueryRow(t.Context(), "SELECT applies::text FROM payroll.once_input_revision WHERE instance_id=$1 AND revision=$2", x.f.instance, v["revision"]).Scan(&span))
-		exact := x.f.scalar("SELECT count(*) FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 AND period=daterange('2027-04-16','2027-04-26','[)') AND group_id=$3", x.f.instance, v["revision"], g["id"])
-		if span != "[2027-04-16,2027-04-26)" || exact != 1 {
-			t.Error("原额有效期与实际归属应为 16 至 25 日", span, exact)
+		if span != "[2027-04-16,2027-04-26)" {
+			t.Error("原额有效期应为 16 至 25 日", span)
 		}
 	}
 	scope(saved)
@@ -315,6 +314,7 @@ func checkOverrideWindow321(t *testing.T, late bool) {
 	if late {
 		next := correct(saved, "9", 200)
 		scope(next)
+		checkAcceptedEffect321(x, cal, g, saved, next, "2027-04-26")
 		before := costRows321(x)
 		x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
 		if costRows321(x) != before {
@@ -340,6 +340,7 @@ func checkOverrideWindow321(t *testing.T, late bool) {
 	back := transfer("2027-04-10", g, transfer("2027-04-03", other, initial))
 	next := correct(saved, "9", 200)
 	scope(next)
+	checkAcceptedEffect321(x, cal, g, saved, next, "2027-04-26")
 	if v := next["value"].(planBody); len(v) != 1 || v["units"] != "9" {
 		t.Fatal("部分读不得见到单价和单位")
 	}
@@ -358,6 +359,12 @@ func checkOverrideWindow321(t *testing.T, late bool) {
 	later["businessAt"] = "2027-04-27"
 	m.clerk.call("POST", path, planBody{"target": later, "directive": "OVERRIDE", "expectedRevision": next["revision"], "value": planBody{"units": "10"}}, foundation.NewID(), 403)
 	transfer("2027-04-19", g, transfer("2027-04-17", other, back))
+	row := m.clerk.call("GET", inputs+"?inputId="+saved["id"].(string), nil, "", 200)["items"].([]any)
+	actions, _ := row[0].(planBody)["actions"].([]any)
+	if len(row) != 1 || slices.Contains(actions, "correct") {
+		t.Fatal("转出和转回后仅数量权不可保留隐藏量价", actions)
+	}
+
 	correct(next, "10", 403)
 	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 2 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 2 {
 		t.Fatal("拒绝应零新增")
@@ -640,4 +647,20 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	}
 	t.Log("仅改隐藏日 04-01 到 04-28 后翻页、再撤金额、只恢复目标", request, corrected["revision"])
 	t.Log("两件输入按金额、加读目标、撤回目标分阶段核列表及原号", first["id"], first["revision"], second["id"], second["revision"])
+}
+
+func checkAcceptedEffect321(x *payrollCase, cal, g, original, next planBody, until string) {
+	x.t.Helper()
+	for i, v := range []planBody{original, next} {
+		var n, accepted, effect int
+		must(x.t, x.f.admin.QueryRow(x.t.Context(), `SELECT count(*),
+ count(*) FILTER(WHERE a.prior_effect_calendar_revision IS NULL AND a.period=daterange('2027-04-16',$4::date,'[)') AND a.group_id=$3 AND r.calendar_revision=$5 AND r.calendar_id=$6),
+ count(*) FILTER(WHERE a.prior_effect_calendar_revision=$5 AND a.period=daterange('2027-04-16',$4::date,'[)') AND a.group_id=$3)
+ FROM payroll.once_input_attribution a JOIN payroll.once_input_revision r ON (r.instance_id,r.revision)=(a.instance_id,a.input_revision)
+ WHERE a.instance_id=$1 AND a.input_revision=$2`, x.f.instance, v["revision"], g["id"], until, cal["revision"], cal["id"]).Scan(&n, &accepted, &effect))
+		if n != 1+i || accepted != 1 || effect != i {
+			x.t.Fatal("核原件受理、旧作用和本次日历", n, accepted, effect)
+		}
+		x.t.Log("受理及旧作用记录、修订、组、日历修订及截止", accepted, effect, v["revision"], g["id"], cal["revision"], until)
+	}
 }

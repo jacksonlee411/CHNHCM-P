@@ -748,6 +748,7 @@ func TestPayrollJoinedOverrideIncompleteMonth321(t *testing.T) {
 	if corrected["overrideTarget"] != half || corrected["previousRevision"] != old["revision"] || u.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-16','2027-05-01','[)')", corrected["revision"]) != 1 {
 		t.Fatal("不能改变覆盖原段", corrected)
 	}
+	checkAcceptedEffect321(u.payrollCase, u.cal, u.g, old, corrected, "2027-05-01")
 	for _, uri := range []string{inputOriginal321(old), inputs321 + "/receipts/submit/" + key} {
 		original := u.b.call("GET", uri, nil, "", 200)
 		if original["revision"] != old["revision"] || original["overrideTarget"] != half || original["value"].(planBody)["amount"] != "80" {
