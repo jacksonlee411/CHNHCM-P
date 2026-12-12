@@ -148,18 +148,31 @@ func TestHasActivePayDay321(t *testing.T) {
 	must(t, verify.Commit(ctx))
 	t.Logf("主岗 %s 兼岗 %s，起任 %s，结束 %s，追溯 %s，4 月 9/10/15/16 否、真、真、否", x.main, side, before, ended, current["sourceVersion"])
 
-	hire := life.hirePerson("撤销入职对照", "")
+	// Cancellation is allowed only before arrival on the database's Shanghai
+	// clock. Keep this sample beyond both today and the fixture's policy start.
+	var future f.Period
+	must(t, db.admin.QueryRow(ctx, `SELECT arrival::text, (arrival+1)::text
+		FROM (SELECT greatest((clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date, $1::date)+2 AS arrival) d`,
+		month.From).Scan(&future.From, &future.Until))
+	person := b.call("POST", "/api/v1/persons", orderInput{
+		"submissionId": f.NewID(), "name": "撤销入职对照",
+		"primaryDocument": orderInput{"kind": "passport", "number": f.NewID()},
+	}, "", 200)["id"]
+	hire := b.call("POST", "/api/v1/hires", orderInput{
+		"person": person, "employer": x.entity, "department": x.dep, "job": x.job,
+		"arrival": future.From, "notice": "拟到岗任用",
+	}, f.NewID(), 200)
 	cancelled := hire["assignment"].(string)
 	pre := p.begin()
-	p.check(pre, cancelled, month, true)
+	p.check(pre, cancelled, future, true)
 	must(t, pre.Commit(ctx))
 	b.call("POST", employmentActionPath(hire["action"].(string), "")+"/cancel", orderInput{
 		"revision": hire["revision"], "reason": "到岗前撤销任用",
 	}, f.NewID(), 200)
 	post := p.begin()
-	p.check(post, cancelled, month, false)
+	p.check(post, cancelled, future, false)
 	must(t, post.Commit(ctx))
-	t.Logf("取消任职 %s 由真转否", cancelled)
+	t.Logf("拟到岗 %s，取消任职 %s 由真转否", future.From, cancelled)
 	p.gapsAndMissing(x.main, side, month)
 }
 
