@@ -81,10 +81,11 @@ func TestPayrollOnceInputAdoption129(t *testing.T) {
 		src.adoption = adoption
 		sources[amount] = src
 	}
+	positions := map[[2]string]float64{}
 	checkTrial := func(trial planBody, firstAmount string, visible bool) {
 		t.Helper()
 		want := map[string]bool{firstAmount: true, "180.00": true}
-		for _, raw := range trial["lines"].([]any) {
+		for i, raw := range trial["lines"].([]any) {
 			line := raw.(planBody)
 			if line["resultItem"] != "ONCE-129" {
 				continue
@@ -93,6 +94,12 @@ func TestPayrollOnceInputAdoption129(t *testing.T) {
 			if !want[amount] {
 				t.Fatalf("额外手工原行 %v", line)
 			}
+			position := float64(i + 1)
+			key := [2]string{trial["id"].(string), amount}
+			if old := positions[key]; line["originalLine"] != position || (old != 0 && old != position) {
+				t.Fatalf("原工资行序号不符 %v，位置 %v", key, position)
+			}
+			positions[key] = position
 			delete(want, amount)
 			check(line, amount, visible, false)
 		}
@@ -109,7 +116,7 @@ func TestPayrollOnceInputAdoption129(t *testing.T) {
 	checkTrial(x.b.call("GET", payrollAPI+"/trial-receipts/"+request, nil, "", 200), "120.00", true)
 	for _, visible := range []bool{true, false} {
 		if !visible {
-			m.revoke(read)
+			m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: x.b.subject, ID: read, Revision: 1}, 200)
 		}
 		for _, suffix := range []string{"", "/replay"} {
 			checkTrial(x.b.call("GET", trials+oldID+suffix, nil, "", 200), "120.00", visible)
@@ -128,6 +135,9 @@ func TestPayrollOnceInputAdoption129(t *testing.T) {
 			pair, ok := want[amount]
 			if !ok || row["change"] != "PAIRED" || row["difference"] != pair[1] || left["trialId"] != oldID || right["trialId"] != newID {
 				t.Fatal("差异未按原件对应", row)
+			}
+			if left["originalLine"] != positions[[2]string{oldID, amount}] || right["originalLine"] != positions[[2]string{newID, pair[0]}] {
+				t.Fatal("两侧序号须各自定位原工资行", row)
 			}
 			delete(want, amount)
 			check(left, amount, visible, true)
