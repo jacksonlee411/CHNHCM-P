@@ -27,6 +27,7 @@ type onceInputRecord struct {
 	unitProgramRevision string
 	availableUnit       string
 	scope               []onceInputAttribution
+	priorEffect         onceInputEffect
 	overrideOptions     []string
 	overrideLocations   map[string]overrideLocation
 }
@@ -73,7 +74,7 @@ func (s *Store) onceInputRecord(ctx context.Context, u *unit, id, revision strin
 
 func (s *Store) inputAttributions(ctx context.Context, u *unit, revision string) ([]onceInputAttribution, error) {
 	rows, err := u.tx.Query(ctx, `SELECT lower(period)::text,upper(period)::text,payer_id::text,definition_id::text,group_id::text
-FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 ORDER BY position`, s.Instance, revision)
+FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 AND prior_effect_calendar_revision IS NULL ORDER BY position`, s.Instance, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -117,12 +118,16 @@ RETURNING recorded_at`, s.Instance, record.ID, record.Revision, record.Predecess
 	record.RecordedAt = at.UTC().Format(time.RFC3339Nano)
 	record.Operator = u.subject
 	var batch pgx.Batch
-	for i, attribution := range record.scope {
-		batch.Queue(`INSERT INTO payroll.once_input_attribution
-(instance_id,input_revision,position,period,payer_id,definition_id,group_id)
-VALUES ($1,$2,$3,daterange($4::date,$5::date,'[)'),$6,$7,$8)`, s.Instance, record.Revision, i+1,
-			attribution.From, attribution.Until, attribution.Payer, attribution.Definition, attribution.Group)
+	queue := func(scope []onceInputAttribution, revision string) {
+		for _, attribution := range scope {
+			batch.Queue(`INSERT INTO payroll.once_input_attribution
+(instance_id,input_revision,position,period,payer_id,definition_id,group_id,prior_effect_calendar_revision)
+VALUES ($1,$2,$3,daterange($4::date,$5::date,'[)'),$6,$7,$8,nullif($9,'')::uuid)`, s.Instance, record.Revision, batch.Len()+1,
+				attribution.From, attribution.Until, attribution.Payer, attribution.Definition, attribution.Group, revision)
+		}
 	}
+	queue(record.scope, "")
+	queue(record.priorEffect.scope, record.priorEffect.calendarRevision)
 	return u.tx.SendBatch(ctx, &batch).Close()
 }
 
@@ -156,4 +161,53 @@ AND applies && daterange($8::date,$9::date,'[)')`,
 		}
 	}
 	return rows.Err()
+}
+
+// The successor owns this evidence. Only a replay of its successful
+// command needs it. Ordinary revision reads deliberately omit it.
+type onceInputEffect struct {
+	calendarRevision string
+	scope            []onceInputAttribution
+}
+
+func (effect *onceInputEffect) add(prior onceInputRecord, revision, group string, part onceInputAttribution) error {
+	n := len(effect.scope)
+	if revision == "" || group != part.Group || !part.Valid() || part.Until == "" || part.From < prior.window.From || part.Until > prior.window.Until ||
+		n > 0 && (effect.calendarRevision != revision || effect.scope[n-1].Until > part.From) {
+		return conflict("无法核对一次输入办理时的实际计薪归属")
+	}
+	effect.calendarRevision = revision
+	effect.scope = append(effect.scope, part)
+	return nil
+}
+
+func (s *Store) recordedInputEffect(ctx context.Context, u *unit, prior, next onceInputRecord) (out onceInputEffect, err error) {
+	// Use a left join so a mismatched calendar cannot silently remove a
+	// recorded segment from the authority check.
+	rows, err := u.tx.Query(ctx, `SELECT a.position,a.prior_effect_calendar_revision::text,coalesce(c.group_id::text,''),
+ lower(a.period)::text,upper(a.period)::text,a.payer_id::text,a.definition_id::text,a.group_id::text
+ FROM payroll.once_input_attribution a
+ LEFT JOIN payroll.calendar_revision r ON (a.instance_id,a.prior_effect_calendar_revision)=(r.instance_id,r.revision) AND NOT r.deleted
+ LEFT JOIN payroll.member_calendar c ON (r.instance_id,r.calendar_id)=(c.instance_id,c.id) AND c.id=$3 AND c.period_id=$4
+ WHERE a.instance_id=$1 AND a.input_revision=$2 AND a.prior_effect_calendar_revision IS NOT NULL
+ ORDER BY a.position`, s.Instance, next.Revision, prior.Target.Calendar, prior.Target.Period)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var position int
+		var revision, group string
+		var seg onceInputAttribution
+		if err = rows.Scan(&position, &revision, &group, &seg.From, &seg.Until, &seg.Payer, &seg.Definition, &seg.Group); err != nil {
+			return out, err
+		}
+		if position != len(next.scope)+len(out.scope)+1 {
+			return out, conflict("一次输入办理时的计薪归属顺序不完整")
+		}
+		if err = out.add(prior, revision, group, seg); err != nil {
+			return out, err
+		}
+	}
+	return out, rows.Err()
 }

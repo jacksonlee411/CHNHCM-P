@@ -17,7 +17,7 @@ func TestPartialInputCorrectionRetainsOnlySameInstance129(t *testing.T) {
 	original.window = f.Period{From: "2027-04-01", Until: "2027-05-01"}
 	original.scope = []onceInputAttribution{{Period: original.window, PayrollAttribution: a.PayrollAttribution{Payer: f.NewID(), Definition: f.NewID(), Group: f.NewID()}}}
 	original.Value = &p.OnceInputValue{Rate: "25.5", Unit: "DAY", Units: "8"}
-	src := inputCorrectionSource{original, projectOnceInput(original.OnceInput, []string{"inputTarget", "inputOperation", "quantity"})}
+	src := inputCorrectionSource{original: original, visible: projectOnceInput(original.OnceInput, []string{"inputTarget", "inputOperation", "quantity"})}
 	next := original
 	next.Value = &p.OnceInputValue{Units: "9"}
 	data, err := src.correctionData(next)
@@ -62,7 +62,7 @@ func TestPartialInputCorrectionChecksInteriorCoverage129(t *testing.T) {
 	moved.scope[1].Payer = f.NewID()
 	check := func(prior, next onceInputRecord, allowed bool) {
 		t.Helper()
-		src := inputCorrectionSource{prior, projectOnceInput(prior.OnceInput, []string{"inputTarget", "inputOperation", "quantity"})}
+		src := inputCorrectionSource{original: prior, visible: projectOnceInput(prior.OnceInput, []string{"inputTarget", "inputOperation", "quantity"})}
 		next.Value = &p.OnceInputValue{Units: "9"}
 		_, err := src.correctionData(next)
 		next.Value = &p.OnceInputValue{Rate: "25.5", Unit: "DAY", Units: "9"}

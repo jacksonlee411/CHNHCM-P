@@ -54,12 +54,7 @@ func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, o
 		return p.OnceInput{}, forbidden()
 	}
 	value := inputPolicyFact(record)
-	var original *InputPolicyFact
-	if old != nil {
-		fact := inputPolicyFact(*old)
-		original = &fact
-	}
-	action, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, operation, value, original, fields)
+	action, err := s.decideInputChange(ctx, u, operation, value, old, record.priorEffect, fields)
 	if err != nil {
 		return p.OnceInput{}, err
 	}
@@ -233,6 +228,7 @@ ORDER BY input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, 
 		}
 		filterByTarget := query.Period != "" || query.Assignment != "" || query.Calendar != "" || query.Element != ""
 		visible := make([]p.OnceInput, 0)
+		records := make(map[string]onceInputRecord)
 		for _, keys := range ids {
 			record, e := s.onceInputRecord(ctx, u, keys[0], keys[1])
 			if e != nil {
@@ -250,10 +246,7 @@ ORDER BY input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, 
 			if filterByTarget && item.Target.Assignment == "" {
 				continue
 			}
-			item.Actions, e = s.onceInputActions(ctx, u, record, item)
-			if e != nil {
-				return e
-			}
+			records[record.ID] = record
 			visible = append(visible, item)
 		}
 		// Sort on readable dates. Equal or hidden dates retain input ID order.
@@ -262,6 +255,25 @@ ORDER BY input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, 
 		})
 		out.Total = len(visible)
 		out.Items, out.Page = inputPage(visible, query.Page, query.Size)
+		var assignments []string
+		var indexes []int
+		for i, item := range out.Items {
+			if !item.Withdrawn && item.Target.Assignment != "" && item.Directive != "" {
+				assignments = append(assignments, item.Target.Assignment)
+				indexes = append(indexes, i)
+			}
+		}
+		order, e := s.inputReadOrder(ctx, u, assignments)
+		if e != nil {
+			return e
+		}
+		for _, pos := range order {
+			item := &out.Items[indexes[pos]]
+			item.Actions, e = s.onceInputActions(ctx, u, records[item.ID], *item)
+			if e != nil {
+				return e
+			}
+		}
 		return nil
 	})
 	return
@@ -273,9 +285,20 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	}
 	fact := inputPolicyFact(record)
 	var actions []string
-	src := inputCorrectionSource{original: record, visible: visible}
+	cal, err := s.priorInputCalendar(ctx, u, record)
+	if err != nil {
+		return nil, err
+	}
+	effect, err := s.currentInputEffect(ctx, u, record, cal)
+	if inputTargetUnavailable(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	src := inputCorrectionSource{original: record, visible: visible, effect: effect}
 	if !src.partialValue() {
-		move, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, []string{"inputTarget"})
+		move, err := s.decideInputChange(ctx, u, "correct", fact, &record, effect, []string{"inputTarget"})
 		if err != nil {
 			return nil, err
 		}
@@ -292,7 +315,7 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 			actions = append(actions, "correct")
 		}
 	}
-	withdraw, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "withdraw", fact, &fact, nil)
+	withdraw, err := s.decideInputChange(ctx, u, "withdraw", fact, &record, effect, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -328,9 +351,8 @@ func (s *Store) canCorrectInputInPlace(ctx context.Context, u *unit, src inputCo
 	if err := s.previewOnceInputCorrection(ctx, u, src, next, next.availableUnit, nil, read, &option); err != nil {
 		return false, err
 	}
-	old := inputPolicyFact(prior)
 	for _, fields := range src.inPlaceChanges(next.availableUnit, option.AvailableForms) {
-		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", inputPolicyFact(next), &old, fields)
+		decision, err := s.decideInputChange(ctx, u, "correct", inputPolicyFact(next), &prior, src.effect, fields)
 		if err != nil || decision.Allowed {
 			return decision.Allowed, err
 		}
@@ -379,8 +401,17 @@ ORDER BY 2 DESC,3,4`, s.Instance)
 		if err != nil {
 			return err
 		}
+		assignments := make([]string, len(possible))
+		for i, candidate := range possible {
+			assignments[i] = candidate.assignment
+		}
+		order, err := s.inputReadOrder(ctx, u, assignments)
+		if err != nil {
+			return err
+		}
 		included := map[string]bool{}
-		for _, candidate := range possible {
+		for _, pos := range order {
+			candidate := possible[pos]
 			if included[candidate.period] {
 				continue
 			}
@@ -394,6 +425,7 @@ ORDER BY 2 DESC,3,4`, s.Instance)
 				out.Periods = append(out.Periods, p.PayPeriod{ID: candidate.period, Month: candidate.month})
 			}
 		}
+		slices.SortFunc(out.Periods, func(a, b p.PayPeriod) int { return strings.Compare(b.Month, a.Month) })
 		return nil
 	})
 	return
@@ -430,6 +462,14 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		}
 		assignments, e := pgx.CollectRows(rows, pgx.RowTo[string])
 		if e != nil {
+			return e
+		}
+		if e = s.prepareInputChange(ctx, u, original, assignments); e != nil {
+			if hidden(e) {
+				out.Items = []p.OnceInputTargetOption{}
+				out.Page = 1
+				return nil
+			}
 			return e
 		}
 		search := strings.ToLower(strings.TrimSpace(query.Search))

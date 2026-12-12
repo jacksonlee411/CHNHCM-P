@@ -10,6 +10,7 @@ import (
 
 type inputCorrectionSource struct {
 	original onceInputRecord
+	effect   onceInputEffect
 	visible  p.OnceInput
 }
 
@@ -214,8 +215,7 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 	if len(fields) == 0 {
 		return nil
 	}
-	original := inputPolicyFact(prior)
-	decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", inputPolicyFact(record), &original, fields)
+	decision, err := s.decideInputChange(ctx, u, "correct", inputPolicyFact(record), &prior, src.effect, fields)
 	if err != nil || !decision.Allowed {
 		return err
 	}

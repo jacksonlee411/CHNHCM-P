@@ -153,6 +153,10 @@ func (s *Store) authorizeOnceInputOriginal(ctx context.Context, u *unit, operati
 			return p.OnceInput{}, err
 		}
 		prior = &original
+		record.priorEffect, err = s.recordedInputEffect(ctx, u, original, record)
+		if err != nil {
+			return p.OnceInput{}, err
+		}
 	}
 	if _, err := authorize(ctx, operation, prior, record, changedOnceInputFields(prior, record)); err != nil {
 		return p.OnceInput{}, err
@@ -241,16 +245,27 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if err = s.lockPayAssignments(ctx, prior.Target.Assignment, in.Data.Target.Assignment); err != nil {
 		return empty, err
 	}
+	src := inputCorrectionSource{original: prior, visible: visible}
+	var candidates []string
+	if in.Operation == "correct" {
+		candidates = []string{in.Data.Target.Assignment}
+	}
+	if err = s.prepareInputChange(ctx, u, &src, candidates); err != nil {
+		if hidden(err) {
+			return empty, forbidden()
+		}
+		return empty, err
+	}
 	record := prior
 	if in.Operation == "withdraw" {
 		record.Withdrawn = true
 	} else {
-		src := inputCorrectionSource{original: prior, visible: visible}
 		record, err = s.resolveOnceInput(ctx, u, in.Data, false, &src)
 		if err != nil {
 			return empty, err
 		}
 	}
+	record.priorEffect = src.effect
 	record.ID, record.Revision, record.Predecessor = in.ID, f.NewID(), prior.Revision
 	changed := changedOnceInputFields(&prior, record)
 	if in.Operation == "correct" && len(changed) == 0 {
