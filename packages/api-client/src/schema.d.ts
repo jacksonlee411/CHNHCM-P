@@ -7753,6 +7753,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/rules/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationDefinitionOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/rules/{id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -9023,6 +9039,21 @@ export interface components {
                 elementId: string;
                 /** @enum {string} */
                 scope: "FULL_PERIOD" | "COVERED";
+            }[];
+        };
+        PayrollCalculationDefinitionOptions: {
+            items: {
+                /** Format: uuid */
+                definitionId: string;
+                code: string;
+                name: string;
+                actions: ("create" | "insert" | "correct" | "delete")[];
+                /** Format: date */
+                defaultEffectiveDate?: string;
+                /** Format: uuid */
+                programId?: string;
+                /** Format: uuid */
+                expectedRevision?: string;
             }[];
         };
         PayrollCalculationProgram: {
@@ -36889,6 +36920,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollCalculationProgram"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationDefinitionOptions: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选业务日获权的工资定义及可办动作 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationDefinitionOptions"];
                 };
             };
             /** @description 该请求不可用 */

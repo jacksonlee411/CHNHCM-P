@@ -16166,6 +16166,19 @@ paths:
         default:
           description: 该请求不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/rules/definitions:
+    get:
+      operationId: getPayrollCalculationDefinitionOptions
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 所选业务日获权的工资定义及可办动作
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalculationDefinitionOptions'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/rules/{id}/revisions/{revision}:
     get:
       operationId: getPayrollCalculationProgramRevision
@@ -17548,6 +17561,27 @@ components:
             properties:
               elementId: {type: string, format: uuid}
               scope: {type: string, enum: [FULL_PERIOD, COVERED]}
+    PayrollCalculationDefinitionOptions:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [definitionId, code, name, actions]
+            properties:
+              definitionId: {type: string, format: uuid}
+              code: {type: string}
+              name: {type: string}
+              actions:
+                type: array
+                items: {type: string, enum: [create, insert, correct, delete]}
+              defaultEffectiveDate: {type: string, format: date}
+              programId: {type: string, format: uuid}
+              expectedRevision: {type: string, format: uuid}
     PayrollCalculationProgram:
       type: object
       additionalProperties: false

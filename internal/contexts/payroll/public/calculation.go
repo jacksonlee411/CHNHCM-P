@@ -69,6 +69,20 @@ type CalculationProgramCommand struct {
 	CalculationProgramData `json:",inline"`
 }
 
+type CalculationDefinitionOption struct {
+	Definition       string   `json:"definitionId"`
+	Code             string   `json:"code"`
+	Name             string   `json:"name"`
+	Actions          []string `json:"actions"`
+	DefaultDate      string   `json:"defaultEffectiveDate,omitempty"`
+	ProgramID        string   `json:"programId,omitempty"`
+	ExpectedRevision string   `json:"expectedRevision,omitempty"`
+}
+
+type CalculationDefinitionOptions struct {
+	Items []CalculationDefinitionOption `json:"items"`
+}
+
 type PayerCalculationOption struct {
 	Payer               string `json:"payerId"`
 	From                string `json:"from"`
@@ -214,6 +228,7 @@ type OnceInputBatchReceipt struct {
 }
 
 type CalculationService interface {
+	CalculationDefinitionOptions(context.Context, foundation.Credentials, string) (CalculationDefinitionOptions, error)
 	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)
 	CalculationProgramRevision(context.Context, foundation.Credentials, string, string) (CalculationProgram, error)
 	SaveCalculationProgram(context.Context, foundation.Credentials, string, CalculationProgramCommand) (CalculationProgram, error)

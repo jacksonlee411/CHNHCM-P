@@ -9,6 +9,10 @@ import (
 
 func (a *API) payrollRuleRoutes(mux *http.ServeMux) {
 	const prefix = "/api/v1/payroll/rules"
+	mux.HandleFunc("GET "+prefix+"/definitions", func(w http.ResponseWriter, r *http.Request) {
+		value, err := a.Runtime.Payroll.CalculationDefinitionOptions(r.Context(), credentials(r), r.URL.Query().Get("businessAt"))
+		respond(w, http.StatusOK, value, err)
+	})
 	mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		value, err := a.Runtime.Payroll.CalculationPrograms(r.Context(), credentials(r), q.Get("definitionId"), q.Get("businessAt"))

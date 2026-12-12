@@ -20,7 +20,12 @@ import (
 type CalculationPolicyFact struct {
 	Program     p.CalculationProgram
 	PayerOption *p.PayerCalculationOption
+	Definition  *CalculationDefinitionTarget
 	Scope       []InputPolicyScope
+}
+
+type CalculationDefinitionTarget struct {
+	ID, BusinessAt string
 }
 
 type CalculationPolicy func(context.Context, a.Guard, string, string, string, CalculationPolicyFact, *CalculationPolicyFact, []string) (a.Decision, error)
@@ -64,22 +69,29 @@ func (s *Store) calculationPolicyFact(ctx context.Context, u *unit, program p.Ca
 	if err != nil {
 		return out, err
 	}
+	out.Scope, err = s.calculationScopes(ctx, u, program.Definition, program.From, until)
+	return out, err
+}
+
+func (s *Store) calculationScopes(ctx context.Context, u *unit, definition, from, until string) ([]InputPolicyScope, error) {
 	rows, err := u.tx.Query(ctx, `SELECT g.employer_id::text,d.id::text,g.group_id::text,greatest(lower(g.period),$3::date)::text,
 coalesce(upper(g.period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'') FROM payroll.group_period g
 JOIN payroll.pay_definition d ON (g.instance_id,g.definition_revision)=(d.instance_id,d.revision)
 WHERE g.instance_id=$1 AND d.id=$2 AND g.period && daterange($3::date,nullif($4,'')::date,'[)')
-ORDER BY g.group_id,lower(g.period)`, s.Instance, program.Definition, program.From, until)
+ORDER BY g.group_id,lower(g.period)`, s.Instance, definition, from, until)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	out.Scope, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (scope InputPolicyScope, err error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (scope InputPolicyScope, err error) {
 		err = row.Scan(&scope.Payer, &scope.Definition, &scope.Group, &scope.From, &scope.Until)
 		return
 	})
-	return out, err
 }
 
 func (s *Store) calculationRuleEnd(ctx context.Context, u *unit, program p.CalculationProgram) (until string, err error) {
+	if program.ID == "" {
+		return "", nil
+	}
 	err = u.tx.QueryRow(ctx, `SELECT coalesce(min(lower(period))::text,'') FROM payroll.calculation_program_period
 WHERE instance_id=$1 AND program_id=$2 AND lower(period)>$3::date`, s.Instance, program.ID, program.From).Scan(&until)
 	return
@@ -192,13 +204,10 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 	if _, err = s.resolveDefinition(ctx, u, in.Definition, in.From); err != nil {
 		return out, err
 	}
-	out = p.CalculationProgram{ID: in.ID, Revision: f.NewID(), Deleted: in.Delete, CalculationProgramData: in.CalculationProgramData}
+	out = p.CalculationProgram{Revision: f.NewID(), Deleted: in.Delete, CalculationProgramData: in.CalculationProgramData}
 	var original *p.CalculationProgram
-	var exists string
-	err = u.tx.QueryRow(ctx, `SELECT p.id::text,r.revision::text FROM payroll.calculation_program p
-JOIN LATERAL (SELECT revision FROM payroll.calculation_program_revision
-WHERE instance_id=p.instance_id AND program_id=p.id ORDER BY ordinal DESC LIMIT 1) r ON true
-WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(&exists, &out.Predecessor)
+	exists, predecessor, err := s.calculationProgramHead(ctx, u, in.Definition)
+	out.Predecessor = predecessor
 	if errors.Is(err, pgx.ErrNoRows) {
 		if in.ID != "" || in.Expected != "" || in.Delete {
 			return out, missing()
@@ -208,26 +217,33 @@ WHERE p.instance_id=$1 AND p.definition_id=$2`, s.Instance, in.Definition).Scan(
 		if err != nil {
 			return out, err
 		}
-		if exists != in.ID || out.Predecessor != in.Expected {
-			return out, conflict("工资处理列表已变化，请重新读取")
-		}
+		out.ID = exists
 		prior, active, err := s.calculationProgramAt(ctx, u, in.Definition, in.From)
 		if err != nil {
 			return out, err
 		}
 		if active {
+			if err = s.allowCalculationProgram(ctx, u, "read", prior, nil, nil); err != nil {
+				return out, err
+			}
 			original = &prior
 		}
-		if in.Delete {
-			if !active || prior.From != in.From {
-				return out, field("from", "请选择要删除的确切生效记录")
-			}
-			out.Elements, out.Rounding = nil, nil
+		if err = s.readCalculationProgramHead(ctx, u, exists, predecessor, prior.Revision); err != nil {
+			return out, err
 		}
+	}
+	if in.Delete {
+		out.Elements, out.Rounding = nil, nil
 	}
 	fields := calculationChanges(original, out)
 	if err = s.allowCalculationProgram(ctx, u, "maintain", out, original, fields); err != nil {
 		return out, err
+	}
+	if exists != "" && (exists != in.ID || predecessor != in.Expected) {
+		return out, conflict("工资处理列表已变化，请重新读取")
+	}
+	if in.Delete && (original == nil || original.From != in.From) {
+		return out, field("from", "请选择要删除的确切生效记录")
 	}
 	if err = s.validateCalculationSources(ctx, u, out.CalculationProgramData); err != nil {
 		return out, err
