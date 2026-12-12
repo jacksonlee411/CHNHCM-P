@@ -598,20 +598,45 @@ func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
 	t.Log("两基数和两条取整互换不增，整期转覆盖范围新增一版", first["revision"], changed["revision"], counts())
 }
 
+func checkBasisDesk321(t *testing.T, x *payrollCase, period string, canRun bool) {
+	t.Helper()
+	before := costRows321(x)
+	for _, suffix := range []string{"", "&assignment=" + x.id} {
+		rows := x.b.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)["terms"].([]any)
+		if len(rows) != 1 {
+			t.Fatal("工资工作台应有本岗", len(rows))
+		}
+		row := rows[0].(planBody)
+		if row["assignmentId"] != x.id || row["canRun"] != canRun || canRun && row["issue"] != nil || !canRun && row["issue"] != "计薪依据待核" {
+			t.Error("列表及详情应按实际前序判待核", suffix, canRun, row["canRun"], row["issue"])
+		}
+	}
+	if costRows321(x) != before {
+		t.Fatal("工作台读口不得新增工资或采用")
+	}
+}
+
 func TestPayrollMissingRequiredFullBasis321(t *testing.T) {
 	const day = "2027-04-01"
 	x := newPayrollNamed(t, "MONTH", "321 全期原额缺项")
 	x.award("FIRST", day, "8000", nil)
 	x.mapping(1, "")
-	period := x.period("2027-04", "CALENDAR")
-	g := x.group
+	x.permitPayroll()
+	g := x.payGroup("BASIS-321", "CALENDAR", 10)
+	x.membership(g, day, "当月归组", "")
+	cal := x.memberCalendar(g, "2027-04", "", "", "")
+	period := cal["periodId"].(string)
 	m := newQueryManager(x.f, x.sample.bu)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, g)
 	source := fixed210("BASIS-X", "津贴基数", "5300", "MONTH")
 	source["entitlement"] = "ASSIGNMENT"
 	plan := x.b.call("POST", plans210, newPlan210("BASIS-321", planBody{"mode": "ENTERPRISE"}, source), foundation.NewID(), 200)
 	recurringMapping228(x, source, day)
+	checkBasisDesk321(t, x, period, true)
 	initial := x.run(period, foundation.NewID())
 	if initial["gross"] != "8000.00" {
 		t.Fatal("无依赖的原工资", initial["gross"])
@@ -621,12 +646,24 @@ func TestPayrollMissingRequiredFullBasis321(t *testing.T) {
 	percent := planBody{"id": foundation.NewID(), "code": "PCT", "name": "全期比例", "method": "PERCENTAGE", "percent": "10", "proration": "NONE", "minimum": "600", "bases": []planBody{{"elementId": id, "scope": "FULL_PERIOD"}}}
 	rule := x.b.call("POST", ruleAPI, planBody{"definitionId": g["definitionId"], "action": "create", "from": day, "elements": []planBody{item, percent}}, foundation.NewID(), 200)
 	rows := costRows321(x)
+	checkBasisDesk321(t, x, period, false)
 	status, v, err := x.b.response("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID())
 	must(t, err)
 	if status != 409 || costRows321(x) != rows {
 		t.Error("无前序原额不得发放保底", status, v["gross"], rows, costRows321(x))
 	}
+	path := payrollAPI + "/inputs"
+	zero := x.b.call("POST", path, planBody{"entryKey": foundation.NewID(), "target": planBody{"periodId": period, "businessAt": day, "assignmentId": x.id, "calendarId": cal["id"], "elementId": id}, "directive": "ZERO"}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
+	explicit := x.run(period, foundation.NewID())
+	if explicit["gross"] != "8000.00" {
+		t.Fatal("前序已核零额不得套用下限", explicit["gross"])
+	}
+	cancelled := x.b.call("POST", path+"/"+zero["id"].(string)+"/withdrawals", planBody{"expectedRevision": zero["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, false)
+	t.Log("前序明确零、试算8000、撤回后再待核", zero["revision"], explicit["id"], cancelled["revision"])
 	grant := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": source["id"], "planRevision": plan["revision"], "payAssignment": x.id, "from": day, "mode": "FIXED", "amount": "5300"}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
 	updated := x.run(period, foundation.NewID())
 	if updated["gross"] != "13900.00" {
 		t.Fatal("8000 + 5300 + 600", updated["gross"])
@@ -660,10 +697,12 @@ func TestPayrollDatedOnlyBasis321(t *testing.T) {
 	command := planBody{"definitionId": g["definitionId"], "action": "create", "from": start, "elements": []planBody{item, ratio, unused}}
 	first := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
 	added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": id, "businessAt": day}, "directive": "ADD", "value": planBody{"amount": "30"}}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
 	before := x.run(period, foundation.NewID())
 	unused["amount"] = "12"
 	command["action"], command["from"], command["id"], command["expectedRevision"] = "insert", later, first["id"], first["revision"]
 	second := x.b.call("POST", ruleAPI, command, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
 	after := x.run(period, foundation.NewID())
 	if before["gross"] != "8033.00" || after["gross"] != before["gross"] {
 		t.Fatal("8000 + 30 + 3", before["gross"], after["gross"])
