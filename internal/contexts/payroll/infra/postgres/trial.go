@@ -265,26 +265,16 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			out.AllowanceVersions[stream] = adopted
 		}
-		absenceHead, e := s.worktimeHead(ctx, u, id, month, "absence")
+		absenceHead, pendingAbsence, e := s.confirmedAbsence(ctx, u, id, month)
 		if e != nil {
 			return e
 		}
+		if pendingAbsence != "" {
+			issue = conflict(pendingAbsence)
+			return nil
+		}
 		out.AbsenceRevision = absenceHead.Revision
 		absence := absenceHead.Publication
-		if absence != nil {
-			valid, err := s.timeCoverageMatches(ctx, u, absenceHead)
-			if err != nil {
-				return err
-			}
-			if !valid {
-				message, err := s.timeIssue(ctx, u, id, month, "absence", absence.Revision, "任职实际期间已变化或无法核实，请重新核对缺勤确认")
-				if err != nil {
-					return err
-				}
-				issue = conflict(message)
-				return nil
-			}
-		}
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
@@ -732,22 +722,24 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 		v.Status = "STALE"
 		return nil
 	}
-	absence, err := s.worktimeHead(ctx, u, id, v.Month, "absence")
-	if err != nil {
-		return err
-	}
-	if absence.Revision != v.AbsenceRevision {
-		v.Status = "STALE"
-		return nil
-	}
-	if v.AttendanceRevision != "" {
-		current, pending, err := s.currentAttendance(ctx, u, id, v.Month, absence)
+	if !hasSeparateBonus(*v) {
+		absence, err := s.worktimeHead(ctx, u, id, v.Month, "absence")
 		if err != nil {
 			return err
 		}
-		if pending != "" || current == nil || current.Revision != v.AttendanceRevision {
+		if absence.Revision != v.AbsenceRevision {
 			v.Status = "STALE"
 			return nil
+		}
+		if v.AttendanceRevision != "" {
+			current, pending, err := s.currentAttendance(ctx, u, id, v.Month, absence)
+			if err != nil {
+				return err
+			}
+			if pending != "" || current == nil || current.Revision != v.AttendanceRevision {
+				v.Status = "STALE"
+				return nil
+			}
 		}
 	}
 	benefitsChanged, err := s.benefitSourcesChanged(ctx, u, *v)
@@ -760,7 +752,7 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 	// Regular trials use every active segment, including days without earnings.
 	// A separate bonus deliberately carries the sealed regular wage unchanged.
 	parts := v.Attributions
-	if slices.ContainsFunc(parts, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+	if hasSeparateBonus(*v) {
 		parts = slices.DeleteFunc(slices.Clone(parts), func(part p.AttributionSegment) bool { return part.BonusGrant == "" })
 	}
 	if len(parts) > 0 {

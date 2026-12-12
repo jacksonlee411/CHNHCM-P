@@ -421,6 +421,12 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 			windows = append(windows, parts...)
 		}
+		if row.Issue == "" {
+			_, row.Issue, e = s.confirmedAbsence(ctx, u, row.Assignment, calendar.Month)
+			if e != nil {
+				return e
+			}
+		}
 		if candidate.configured && row.Issue == "" {
 			row.Issue, e = s.configuredTimeIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
 			if e != nil {

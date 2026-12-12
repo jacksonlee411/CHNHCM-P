@@ -106,6 +106,20 @@ func (s *Store) currentAttendance(ctx context.Context, u *unit, assignment, mont
 	return record, "", nil
 }
 
+// Confirmed zero days still describe a particular period of employment.
+func (s *Store) confirmedAbsence(ctx context.Context, u *unit, id, month string) (WorktimeObservation, string, error) {
+	head, err := s.worktimeHead(ctx, u, id, month, "absence")
+	if err != nil || head.Publication == nil {
+		return head, "", err
+	}
+	valid, err := s.timeCoverageMatches(ctx, u, head)
+	if err != nil || valid {
+		return head, "", err
+	}
+	message, err := s.timeIssue(ctx, u, id, month, "absence", head.Revision, "任职实际期间已变化或无法核实，请重新核对缺勤确认")
+	return head, message, err
+}
+
 func (s *Store) timeCoverageMatches(ctx context.Context, u *unit, head WorktimeObservation) (bool, error) {
 	record := head.Publication
 	period := monthPeriod(record.Month)
