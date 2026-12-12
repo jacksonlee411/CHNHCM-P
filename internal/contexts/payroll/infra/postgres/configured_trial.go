@@ -482,6 +482,14 @@ func includesCalculationDay(spans []f.Period, day string) bool {
 	return slices.ContainsFunc(spans, func(span f.Period) bool { return span.Includes(day) })
 }
 
+func needsUnroundedBasis(rule d.CalculationRule) bool {
+	return rule.Minimum != nil || rule.Maximum != nil || rule.Rounding != nil && rule.Rounding.Stage == d.RoundFullValue
+}
+
+func needsOriginalBasis(ref p.CalculationReference, useUnrounded bool) bool {
+	return ref.Scope == string(d.FullPeriodBasis) || useUnrounded
+}
+
 func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {
 	instance := window.instance
 	var exact []*big.Rat
@@ -499,7 +507,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			return nil, err
 		}
 	}
-	useUnrounded := rule.Minimum != nil || rule.Maximum != nil || rule.Rounding != nil && rule.Rounding.Stage == d.RoundFullValue
+	useUnrounded := needsUnroundedBasis(rule)
 	for _, member := range window.parts {
 		valid, err := c.elementPermits(member, item, false, member.span.From, "")
 		if err != nil {
@@ -691,7 +699,7 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 		// Check the preceding instance before looking at individual slices.
 		// A dated addition on the 20th proves zero for the first half,
 		// but an entirely absent source cannot justify a full-period floor.
-		if len(entries) == 0 && (ref.Scope == string(d.FullPeriodBasis) || useUnrounded) {
+		if len(entries) == 0 && needsOriginalBasis(ref, useUnrounded) {
 			return conflict("待核实际工资基准，缺少前序项目原件")
 		}
 		amount, err := c.fullPrecedingBasis(entries, span, periodShare, useUnrounded)

@@ -229,6 +229,24 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 	return line, nil
 }
 
+// A source contributes only on the parts left after calendar, eligibility,
+// stop and override. Both plan checks and the workbench use this scope.
+func ordinaryAdoption(row comp.PeriodDelivery, window trialProgramWindow, item p.CalculationElement, application d.InputApplication) bool {
+	for _, m := range window.parts {
+		if slices.Contains(m.basis.Calendar.ExcludedElements, item.ID) || row.Delivery.Purpose == comp.AllowancePurpose && !m.allows(item.SourceComponent) {
+			continue
+		}
+		span := f.Period{From: max(m.span.From, row.Period.From), Until: m.span.Until}
+		if row.Period.Until != "" {
+			span.Until = min(span.Until, row.Period.Until)
+		}
+		if span.Valid() && len(application.OrdinaryWindows(adoptedInstance(row.Delivery.Effective.ID), span)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // A later plan may introduce the same component ID. Check only quotes
 // needed by a real ordinary or override window. Unrelated or wholly
 // excluded pay must not be blocked by a catalog ambiguity.
@@ -250,19 +268,7 @@ func (c *configuredTrial) checkAdoptedSources(window trialProgramWindow, item p.
 			return input.Directive == d.OverrideInput && input.OverrideTarget == target && row.Period.Includes(input.BusinessAt)
 		})
 		if !needed && regular {
-			for _, m := range window.parts {
-				if slices.Contains(m.basis.Calendar.ExcludedElements, item.ID) || row.Delivery.Purpose == comp.AllowancePurpose && !m.allows(item.SourceComponent) {
-					continue
-				}
-				span := f.Period{From: max(m.span.From, row.Period.From), Until: m.span.Until}
-				if row.Period.Until != "" {
-					span.Until = min(span.Until, row.Period.Until)
-				}
-				if span.Valid() && len(application.OrdinaryWindows(target, span)) > 0 {
-					needed = true
-					break
-				}
-			}
+			needed = ordinaryAdoption(row, window, item, application)
 		}
 		if !needed {
 			continue
@@ -283,8 +289,12 @@ func (c *configuredTrial) checkAdoptedSources(window trialProgramWindow, item p.
 // A missing FOLLOW standard retains the old quote ID for audit. Only
 // an actual quoted amount (including an explicit zero) can be replaced.
 func hasAdoptedAmount(row comp.PeriodDelivery, day string) bool {
+	return row.Period.Includes(day) && quotedAmountAvailable(row)
+}
+
+func quotedAmountAvailable(row comp.PeriodDelivery) bool {
 	q := row.Delivery.Effective
-	return row.Bonus == nil && row.Issue == "" && row.Period.Includes(day) &&
+	return row.Bonus == nil && row.Issue == "" &&
 		(row.Delivery.Purpose == comp.BasePayPurpose || row.Delivery.Purpose == comp.AllowancePurpose) &&
 		q != nil && f.ValidID(q.ID) && q.Amount != ""
 }

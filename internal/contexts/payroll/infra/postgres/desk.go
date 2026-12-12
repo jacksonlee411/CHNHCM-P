@@ -436,7 +436,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 		}
 		if candidate.configured && row.Issue == "" {
-			row.Issue, e = s.configuredTimeIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
+			row.Issue, e = s.configuredPrerequisiteIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
 			if e != nil {
 				return e
 			}
