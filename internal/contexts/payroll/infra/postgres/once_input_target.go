@@ -76,43 +76,11 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.window = f.Period{From: t.BusinessAt, Until: min(in.StopUntil, period.Until)}
 		}
 	case d.OverrideInput:
-		parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, calendar.Group, working)
+		record.overrideLocations, err = s.overrideLocations(ctx, u, in, member, program.Elements[item], working)
 		if err != nil {
 			return record, err
 		}
-		windows, err := s.trialProgramWindows(ctx, u, parts)
-		if err != nil {
-			return record, err
-		}
-		instances, err := calculationInstances(windows)
-		if err != nil {
-			return record, err
-		}
-		index := slices.IndexFunc(instances, func(instance calculationInstance) bool {
-			if instance.element.ID != t.Element || instance.window.parts[0].basis.Calendar.ID != t.Calendar {
-				return false
-			}
-			_, found := configuredMemberAt(instance.window.parts, t.BusinessAt)
-			return found
-		})
-		if index < 0 {
-			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
-		}
-		instance := instances[index]
-		targets := []string{instance.window.instance}
-		if instance.rule.Method == d.AdoptedAmount {
-			// A published calendar exclusion cannot be overridden by an
-			// input. Do not offer a quote which no longer has this target.
-			if slices.Contains(calendar.ExcludedElements, t.Element) {
-				return record, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
-			}
-			periods, err := s.adoptedOverrideTargets(ctx, u, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
-			if err != nil {
-				return record, err
-			}
-			record.overridePeriods = periods
-			targets = slices.Sorted(maps.Keys(periods))
-		}
+		targets := slices.Sorted(maps.Keys(record.overrideLocations))
 		chosen := in.OverrideTarget
 		if chosen == "" && (len(targets) == 1 || listing && len(targets) > 0) {
 			chosen = targets[0]
@@ -120,29 +88,27 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		if !slices.Contains(targets, chosen) {
 			return record, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
 		}
-		record.OverrideTarget = chosen
+		record = record.forOverride(chosen)
 		if listing {
 			record.overrideOptions = targets
 		}
-		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
 	}
-	if !listing {
-		record = record.forOverride(record.OverrideTarget)
-	}
-	for _, segment := range active {
-		span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}
-		if !span.Valid() {
-			continue
-		}
-		owned, err := s.allocationWindows(ctx, u, t.Assignment, span)
-		if err != nil {
-			return record, err
-		}
-		for _, part := range owned {
-			group := part.basis.Group
-			if group.ID == calendar.Group {
-				record.scope = append(record.scope, onceInputAttribution{Period: part.span,
-					PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+	if directive != d.OverrideInput {
+		for _, segment := range active {
+			span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}
+			if !span.Valid() {
+				continue
+			}
+			owned, err := s.allocationWindows(ctx, u, t.Assignment, span)
+			if err != nil {
+				return record, err
+			}
+			for _, part := range owned {
+				group := part.basis.Group
+				if group.ID == calendar.Group {
+					record.scope = append(record.scope, onceInputAttribution{Period: part.span,
+						PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+				}
 			}
 		}
 	}
@@ -195,28 +161,96 @@ func dayPeriod(day string) f.Period {
 	return f.Period{From: day, Until: at.AddDate(0, 0, 1).Format(time.DateOnly)}
 }
 
-// Use the effective M09 quote segment containing the input day. A
-// preview can have several choices, each with its own actual dates.
+type overrideLocation struct {
+	window f.Period
+	scope  []onceInputAttribution
+}
+
 func (record onceInputRecord) forOverride(id string) onceInputRecord {
-	span, ok := record.overridePeriods[id]
-	if !ok {
-		return record
-	}
-	record.OverrideTarget = id
-	record.window.From = max(record.window.From, span.From)
-	if span.Until != "" {
-		record.window.Until = min(record.window.Until, span.Until)
-	}
-	// A write constructs attributions after the intersection.
-	// For a listing, clip the already resolved group spans per choice.
-	owned := record.scope
-	record.scope = nil
-	for _, a := range owned {
-		a.From = max(a.From, record.window.From)
-		a.Until = min(a.Until, record.window.Until)
-		if a.Period.Valid() {
-			record.scope = append(record.scope, a)
-		}
+	if loc, ok := record.overrideLocations[id]; ok {
+		record.OverrideTarget = id
+		record.window, record.scope = loc.window, loc.scope
 	}
 	return record
+}
+
+func (s *Store) overrideInstance(ctx context.Context, u *unit, t p.OnceInputTarget, parts []memberWindow) (calculationInstance, error) {
+	windows, err := s.trialProgramWindows(ctx, u, parts)
+	if err != nil {
+		return calculationInstance{}, err
+	}
+	instances, err := calculationInstances(windows)
+	if err != nil {
+		return calculationInstance{}, err
+	}
+	for _, instance := range instances {
+		if instance.element.ID == t.Element && instance.window.parts[0].basis.Calendar.ID == t.Calendar {
+			if _, ok := configuredMemberAt(instance.window.parts, t.BusinessAt); ok {
+				return instance, nil
+			}
+		}
+	}
+	return calculationInstance{}, field("overrideTarget", "请选择该日历上处理列表的普通计算目标")
+}
+
+func instancePeriod(parts []memberWindow) f.Period {
+	return f.Period{From: parts[0].span.From, Until: parts[len(parts)-1].span.Until}
+}
+
+func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputData, member memberWindow, item p.CalculationElement, working f.Period) (map[string]overrideLocation, error) {
+	t := in.Target
+	candidates := map[string]f.Period{"": working}
+	if item.Method == string(d.AdoptedAmount) {
+		if slices.Contains(member.basis.Calendar.ExcludedElements, t.Element) {
+			return nil, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
+		}
+		// Bound the search by this definition's rule history. This copy
+		// cannot establish membership or authorize any input.
+		member.span = working
+		rule, err := s.overrideInstance(ctx, u, t, []memberWindow{member})
+		if err != nil {
+			return nil, err
+		}
+		working = instancePeriod(rule.window.parts)
+		candidates, err = s.adoptedOverrideTargets(ctx, u, t.Assignment, item.SourceComponent, t.BusinessAt)
+		if err != nil {
+			return nil, err
+		}
+	}
+	locations := make(map[string]overrideLocation)
+	var unavailable error
+	for id, source := range candidates {
+		// Each quote has its own effective dates. Only real membership
+		// within the intersection can contribute to the input's scope.
+		span := working
+		span.From = max(span.From, source.From)
+		if source.Until != "" {
+			span.Until = min(span.Until, source.Until)
+		}
+		parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, member.basis.Group.ID, span)
+		if err != nil {
+			if id != "" && id != in.OverrideTarget && inputTargetUnavailable(err) {
+				unavailable = err
+				continue
+			}
+			return nil, err
+		}
+		instance, err := s.overrideInstance(ctx, u, t, parts)
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			id = instance.window.instance
+		}
+		loc := overrideLocation{window: instancePeriod(instance.window.parts)}
+		for _, part := range instance.window.parts {
+			group := part.basis.Group
+			loc.scope = append(loc.scope, onceInputAttribution{Period: part.span, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+		}
+		locations[id] = loc
+	}
+	if len(locations) == 0 && unavailable != nil {
+		return nil, unavailable
+	}
+	return locations, nil
 }

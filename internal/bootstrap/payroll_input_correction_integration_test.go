@@ -228,17 +228,23 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	t.Logf("单价 25.50，输入 %v，8 天 %v 对应 %v / %v，9 天 %v 对应 %v / %v", saved["id"], saved["revision"], first["id"], first["gross"], updated["revision"], last["id"], last["gross"])
 }
 
-func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
+func TestPayrollOverrideActualSourceWindow321(t *testing.T) { checkOverrideWindow321(t, false) }
+func TestPayrollOverridePartialMembership321(t *testing.T)  { checkOverrideWindow321(t, true) }
+
+func checkOverrideWindow321(t *testing.T, late bool) {
+	t.Helper()
 	const month, start, day = "2027-04", "2027-04-01", "2027-04-20"
 	const inputs = payrollAPI + "/inputs"
 	x := newPayrollNamed(t, "MONTH", "321 覆盖原额的作用段")
-	x.award("FIRST", start, "6000", nil)
-	award := x.award("ADJUST", "2027-04-16", "8000", nil)
-	x.award("ADJUST", "2027-04-26", "9000", nil)
+	first := x.award("FIRST", start, "6000", nil)
+	join := start
+	if late {
+		join = "2027-04-16"
+	}
 	x.mapping(1, "")
 	x.permitPayroll()
 	g := x.payGroup("ORIGINAL-321", "CALENDAR", 10)
-	initial := x.membership(g, start, "当月归组", "")
+	initial := x.membership(g, join, "当月归组", "")
 	cal := x.memberCalendar(g, month, "", "", "")
 	period := cal["periodId"].(string)
 	m := newQueryManager(x.f, x.sample.bu)
@@ -255,7 +261,25 @@ func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
 	element := planBody{"id": id, "code": "WAGE", "name": "覆盖期基本工资", "method": "ADOPTED_AMOUNT", "unit": "DAY", "proration": "CALENDAR", "sourceComponentId": source}
 	x.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": g["definitionId"], "from": start, "elements": []planBody{element}}, foundation.NewID(), 200)
 	target := planBody{"periodId": period, "businessAt": day, "assignmentId": x.id, "calendarId": cal["id"], "elementId": id}
-	saved := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "value": planBody{"rate": "25.50", "units": "8", "unit": "DAY"}}, foundation.NewID(), 200)
+	entry := planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "value": planBody{"rate": "25.50", "units": "8", "unit": "DAY"}}
+	options := func() []any {
+		return m.clerk.call("POST", inputs+"/target-query", planBody{"periodId": period, "businessAt": day, "directive": "OVERRIDE"}, "", 200)["items"].([]any)
+	}
+	if late {
+		if len(options()) != 0 {
+			t.Fatal("原额期间归组有缺口，应无候选")
+		}
+		x.b.call("POST", inputs, entry, foundation.NewID(), 409)
+		if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 0 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 0 {
+			t.Fatal("作用段内缺口不得写入")
+		}
+	}
+	award := x.award("ADJUST", "2027-04-16", "8000", nil)
+	x.award("ADJUST", "2027-04-26", "9000", nil)
+	if got := options(); len(got) != 1 || !slices.Equal(got[0].(planBody)["overrideTargets"].([]any), []any{"award/" + award["awardId"].(string)}) {
+		t.Fatal("业务日应可选中实际归组的核定", got)
+	}
+	saved := x.b.call("POST", inputs, entry, foundation.NewID(), 200)
 	if saved["overrideTarget"] != "award/"+award["awardId"].(string) {
 		t.Fatal("覆盖未命中该日核定")
 	}
@@ -269,21 +293,6 @@ func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
 		}
 	}
 	scope(saved)
-	old := x.run(period, foundation.NewID())
-	decisions := old["calculationDecisions"].([]any)
-	if old["gross"] != "4704.00" || !slices.ContainsFunc(decisions, func(raw any) bool {
-		d := raw.(planBody)
-		return d["outcome"] == "OVERRIDDEN" && d["inputRevision"] == saved["revision"] && d["from"] == "2027-04-16" && d["until"] == "2027-04-26"
-	}) {
-		t.Error("试算应只覆盖中间核定", old["gross"], decisions)
-	}
-	other := x.payGroup("OUTSIDE-321", "CALENDAR", 10)
-	x.memberCalendar(other, month, "", "", "")
-	transfer := func(from string, group, previous planBody) planBody {
-		t.Helper()
-		return x.b.call("POST", x.term+"/membership", planBody{"from": from, "correct": true, "expectedVersion": previous["revision"], "shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
-	}
-	back := transfer("2027-04-10", g, transfer("2027-04-03", other, initial))
 	path := inputs + "/" + saved["id"].(string) + "/revisions"
 	correct := func(original planBody, units string, status int) planBody {
 		t.Helper()
@@ -303,6 +312,32 @@ func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
 		}
 		return m.clerk.call("POST", path, planBody{"target": target, "directive": "OVERRIDE", "expectedRevision": original["revision"], "value": value}, foundation.NewID(), status)
 	}
+	if late {
+		next := correct(saved, "9", 200)
+		scope(next)
+		before := costRows321(x)
+		x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+		if costRows321(x) != before {
+			t.Fatal("全月试算仍须逐日核归组，不得写入")
+		}
+		t.Log("月中起归组，段内缺口拒写，实际十天完整可办，整月待核", award["awardId"], saved["revision"], next["revision"])
+		return
+	}
+	old := x.run(period, foundation.NewID())
+	decisions := old["calculationDecisions"].([]any)
+	if old["gross"] != "4704.00" || !slices.ContainsFunc(decisions, func(raw any) bool {
+		d := raw.(planBody)
+		return d["outcome"] == "OVERRIDDEN" && d["inputRevision"] == saved["revision"] && d["from"] == "2027-04-16" && d["until"] == "2027-04-26"
+	}) {
+		t.Error("试算应只覆盖中间核定", old["gross"], decisions)
+	}
+	other := x.payGroup("OUTSIDE-321", "CALENDAR", 10)
+	x.memberCalendar(other, month, "", "", "")
+	transfer := func(from string, group, previous planBody) planBody {
+		t.Helper()
+		return x.b.call("POST", x.term+"/membership", planBody{"from": from, "correct": true, "expectedVersion": previous["revision"], "shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	back := transfer("2027-04-10", g, transfer("2027-04-03", other, initial))
 	next := correct(saved, "9", 200)
 	scope(next)
 	if v := next["value"].(planBody); len(v) != 1 || v["units"] != "9" {
@@ -312,10 +347,30 @@ func TestPayrollOverrideActualSourceWindow321(t *testing.T) {
 	if trial["gross"] != "4729.50" {
 		t.Fatal("6000 × 15 / 30 + 9 × 25.50 + 9000 × 5 / 30", trial["gross"])
 	}
+	original := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
+	if original["gross"] != "4704.00" || !slices.ContainsFunc(original["lines"].([]any), func(raw any) bool {
+		line := raw.(planBody)
+		return line["awardId"] == first["awardId"] && line["from"] == start && line["until"] == "2027-04-16" && line["covered"] == float64(15)
+	}) {
+		t.Error("旧试算原首段应保留十五天", original["gross"], original["lines"])
+	}
+	later := maps.Clone(target)
+	later["businessAt"] = "2027-04-27"
+	m.clerk.call("POST", path, planBody{"target": later, "directive": "OVERRIDE", "expectedRevision": next["revision"], "value": planBody{"units": "10"}}, foundation.NewID(), 403)
 	transfer("2027-04-19", g, transfer("2027-04-17", other, back))
 	correct(next, "10", 403)
 	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 2 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 2 {
 		t.Fatal("拒绝应零新增")
 	}
-	t.Log("核定16至25日、输入、仅改数量版、试算4729.50", award["awardId"], saved["revision"], next["revision"], trial["id"])
+	if v := m.clerk.call("GET", path+"/"+next["revision"].(string), nil, "", 200)["value"].(planBody); len(v) != 1 || v["units"] != "9" {
+		t.Fatal("按原号只可见数量", v)
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputRate", "inputUnit"}, nil, g)
+	for i, record := range []planBody{saved, next} {
+		v := m.clerk.call("GET", path+"/"+record["revision"].(string), nil, "", 200)["value"].(planBody)
+		if v["units"] != []string{"8", "9"}[i] || v["rate"] != "25.5" || v["unit"] != "DAY" {
+			t.Fatal("增权后按原号读两版", v)
+		}
+	}
+	t.Log("核定16至25日、输入、仅改数量版、试算4704与4729.50", award["awardId"], saved["revision"], next["revision"], old["id"], trial["id"])
 }
