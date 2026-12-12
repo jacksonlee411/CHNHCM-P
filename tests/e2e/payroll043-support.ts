@@ -8,6 +8,37 @@ import { database } from './community-list-support.mjs';
 
 export const month = '2027-04', day = month + '-01';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+// Hold the actual Go response, not a synthetic authorization outcome.
+export async function heldReplay(page: Page, trial: string, during?: () => Promise<void>) {
+  let release!: () => void, held: import('@playwright/test').Request | undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/trials/' + trial + '/replay', async route => {
+    const result = await route.fetch();
+    held = route.request();
+    await gate;
+    await route.fulfill({ response: result });
+  }, { times: 1 });
+  try {
+    await button(page, '按原快照重演').press('Enter');
+    await expect.poll(() => !!held, { timeout: 18000 }).toBe(true);
+    await expect(page.getByText('正在按原快照重演…', { exact: true })).toBeVisible();
+    await assertCheckingReplay(page);
+    if (during) await during();
+    const received = page.waitForResponse(r => r.request() === held);
+    release();
+    return await received;
+  } finally { release(); }
+}
+export async function assertCheckingReplay(page: Page) {
+  await expect(page.locator('[data-result-item]')).toHaveCount(0);
+  await expect(page.getByText(/原快照重演毛薪|查看本次计算|查看输入原件|查看数量原件|工资采用号/)).toHaveCount(0);
+  await expect(page.locator('.payroll-trials')).toHaveCount(0);
+}
+export function trialCount(assignment: string) {
+  expect(assignment).toMatch(/^[0-9a-f-]{36}$/);
+  return Number(database()("select count(*) from payroll.trial where assignment_id='" + assignment + "'"));
+}
+
 export async function write(page: Page, label: string, path: string, expected = 200) {
   await expect(button(page, label)).toBeEnabled();
   const [response] = await Promise.all([

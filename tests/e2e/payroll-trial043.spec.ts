@@ -6,7 +6,7 @@ import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { entry, postAwardFixture } from './compensation214-support';
 import { deskRow } from './payroll225-support';
-import { button, day, month, sample, write } from './payroll043-support';
+import { assertCheckingReplay, button, day, heldReplay, month, sample, trialCount, write } from './payroll043-support';
 
 test.describe.configure({ timeout: 300_000 });
 
@@ -286,8 +286,12 @@ async function timeAccess(page: Page, admin: Page) {
     { id: randomUUID(), code: 'SHIFT', name: '出勤津贴', method: 'PER_UNIT', proration: 'NONE',
       unit: 'DAY', quantityKind: 'attendance', rate: '25.50' },
   ] });
-  const time = await postAwardFixture(admin, 'worktime/assignments/' + x.term.assignment + '/attendance?month=' + month,
-    { days: 0, dates: [] });
+  const attendance = 'worktime/assignments/' + x.term.assignment + '/attendance?month=' + month;
+  const oneDay = await postAwardFixture(admin, attendance, { days: 1, dates: ['2027-04-20'] });
+  const prior = await postAwardFixture(admin, 'payroll/assignments/' + x.term.assignment + '/trials',
+    { periodId: x.calendar.periodId });
+  expect(prior.gross).toBe('8025.50');
+  const time = await postAwardFixture(admin, attendance, { days: 0, dates: [], expectedRevision: oneDay.revision });
   const trial = await postAwardFixture(admin, 'payroll/assignments/' + x.term.assignment + '/trials',
     { periodId: x.calendar.periodId });
   const name = '本岗出勤数量' + x.tag;
@@ -314,31 +318,62 @@ async function timeAccess(page: Page, admin: Page) {
     return rows[0];
   }
   const replay = button(page, '按原快照重演');
-  const replayPath = '/trials/' + trial.id + '/replay';
+  const before = trialCount(x.term.assignment);
+  expect(before).toBe(2);
   async function replayAndRead(withTime: boolean) {
-    let received = false;
-    const row = await read(async () => {
-      const [response] = await Promise.all([
-        page.waitForResponse(r => {
-          if (!new URL(r.url()).pathname.endsWith(replayPath)) return false;
-          received = true;
-          return true;
-        }),
-        replay.press('Enter'),
-      ]);
-      expect(response.status()).toBe(200);
-      const body = await response.json();
+    let resume!: () => void, pending: import('@playwright/test').Request | undefined;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    const path = '**/trials/' + trial.id + '?**';
+    let answered = false;
+    await page.route(path, async route => {
+      const request = route.request();
+      if (answered && new URL(request.url()).searchParams.get('passive') !== 'true') {
+        pending = request;
+        await gate;
+      }
+      await route.continue();
+    });
+    const received = (r: import('@playwright/test').Response) => {
+      if (!new URL(r.url()).pathname.endsWith('/trials/' + trial.id + '/replay')) return;
+      answered = true;
+    };
+    page.on('response', received);
+    try {
+      const answer = await heldReplay(page, trial.id);
+      expect(answer.status()).toBe(200);
+      const body = await answer.json();
       expect(body).toMatchObject({ id: trial.id, gross: '8000.00' });
       expect(JSON.stringify(body).includes(time.revision)).toBe(withTime);
-    }, () => received);
-    await expect(page.getByText('原快照重演毛薪 8,000.00 元', { exact: true })).toBeVisible();
-    console.info('043 原行重演', trial.id, withTime, time.revision);
-    return row;
+      await expect.poll(() => !!pending, { timeout: 18000 }).toBe(true);
+      await assertCheckingReplay(page);
+      const row = await read(async () => resume(), () => !!pending);
+      expect((await pending!.response())!.status()).toBe(200);
+      await expect(page.getByText('原快照重演毛薪 8,000.00 元', { exact: true })).toBeVisible();
+      console.info('043 两段原行重演', trial.id, withTime, time.revision);
+      return row;
+    } finally {
+      resume();
+      page.off('response', received);
+      await page.unroute(path);
+    }
   }
   try {
     await signIn(page, x.login);
     await deskRow(page, x.name, x.term.assignment, month);
-    const row = await read(() => page.locator('.payroll-trials a[href*="trial=' + trial.id + '"]').press('Enter'));
+    await page.locator('.payroll-trials a[href*="trial=' + prior.id + '"]').press('Enter');
+    await checkGross(page, '8,025.50');
+    const delayed = await heldReplay(page, prior.id, async () => {
+      await button(page, '返回工资工作台').press('Enter');
+      await deskRow(page, x.name, x.term.assignment, month);
+      await read(() => page.locator('.payroll-trials a[href*="trial=' + trial.id + '"]').press('Enter'));
+    });
+    expect(delayed.status()).toBe(200);
+    expect(await delayed.json()).toMatchObject({ id: prior.id, gross: '8025.50' });
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await expect(page.getByText(/原快照重演毛薪/)).toHaveCount(0);
+    await checkGross(page, '8,000.00');
+    console.info('043 换号后实收旧重演', prior.id, trial.id, delayed.status());
+    const row = await read(() => page.reload());
     expect(row).toMatchObject({ covered: 30, time: { revision: time.revision, days: 0 },
       calculation: { programRevision: program.revision, quantity: '0' } });
     expect((await replayAndRead(true)).time.revision).toBe(time.revision);
@@ -356,15 +391,13 @@ async function timeAccess(page: Page, admin: Page) {
   const refreshed = await read(() => page.reload());
   expect(refreshed).not.toHaveProperty('time');
   await removeSalary();
-  const [denied] = await Promise.all([
-    page.waitForResponse(r => new URL(r.url()).pathname.endsWith(replayPath)),
-    replay.press('Enter'),
-  ]);
+  const denied = await heldReplay(page, trial.id);
   expect([403, 404]).toContain(denied.status());
   await expect(page.getByRole('alert').or(page.getByText('本期未找到该任职的可读工资资料')).first()).toBeVisible();
   await expect(shift).toHaveCount(0);
   await expect(replay).toHaveCount(0);
   await expect(page.getByText(/8,000\.00|8000\.00/)).toHaveCount(0);
+  expect(trialCount(x.term.assignment)).toBe(before);
   console.info('043 撤工资后重演', trial.id, denied.status());
   console.info('043 单撤出勤', trial.id, time.revision, program.revision, '工资仍为 8000.00，原行为 0.00');
 }
