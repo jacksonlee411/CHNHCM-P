@@ -171,10 +171,46 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 	third := x.b.call("POST", rules, cmd, foundation.NewID(), 200)
 	split := x.run(period, foundation.NewID())
 	two := prepare(split, "8102.48", 810248)
+	checkSmall := func(trial planBody, last string) {
+		t.Helper()
+		want := map[any]string{start: "1.24", later: last}
+		for _, raw := range trial["lines"].([]any) {
+			row := raw.(planBody)
+			if row["componentId"] != small["id"] && row["componentId"] != different["id"] {
+				continue
+			}
+			if row["displayAmount"] != want[row["from"]] {
+				t.Errorf("原号 %v 的 %v 应为 %s，实收 %v", trial["id"], row["from"], want[row["from"]], row["displayAmount"])
+			}
+			delete(want, row["from"])
+		}
+		if len(want) != 0 {
+			t.Fatal("缺半月原行", want)
+		}
+	}
+	checkSmall(after, "1.23")
+	checkSmall(split, "1.24")
+	comp := x.b.call("GET", payrollAPI+"/trials/"+split["id"].(string)+"/comparison?previousTrialId="+after["id"].(string), nil, "", 200)
+	wantDelta := map[string]string{"REMOVED": "-1.23", "ADDED": "1.24"}
+	for _, raw := range comp["rows"].([]any) {
+		row := raw.(planBody)
+		change := row["change"].(string)
+		if change == "PAIRED" && row["difference"] == "0.00" {
+			continue
+		}
+		if delta, ok := wantDelta[change]; !ok || row["difference"] != delta {
+			t.Errorf("原行增减差额不符，应按实际分位核对 %v", row)
+		}
+		delete(wantDelta, change)
+	}
+	if len(wantDelta) != 0 || comp["difference"] != "0.01" {
+		t.Error("替换后半月项目应多一分", wantDelta, comp["difference"])
+	}
 	original := x.b.call("GET", payrollAPI+"/trials/"+after["id"].(string)+"/replay", nil, "", 200)
 	if original["gross"] != "8102.47" || !reflect.DeepEqual(original["lines"], after["lines"]) {
 		t.Fatal("同额核对后旧试算原行丢失")
 	}
+	checkSmall(original, "1.23")
 	t.Log("同项目换编号准备8102.47、同编号换项目规则、试算、准备8102.48", one["id"], third["revision"], split["id"], two["id"])
 }
 
