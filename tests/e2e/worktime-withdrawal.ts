@@ -164,6 +164,21 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     expect(queries).toEqual(writes);
     await expect(open).toHaveCount(0);
     await expect(button('更正确认')).toHaveCount(0);
+    const delayed = absence && zoomed ? await session.context.newPage() : undefined;
+    const releaseOld = Promise.withResolvers<void>();
+    if (delayed) {
+      const started = Promise.withResolvers<void>();
+      await delayed.route(url => url.pathname.startsWith(lookupPrefix), async route => {
+        started.resolve();
+        await releaseOld.promise;
+        const response = await route.fetch();
+        expect((await response.json()).revision).toBeTruthy();
+        await route.fulfill({ response });
+      }, { times: 1 });
+      await delayed.goto(page.url());
+      await started.promise;
+      await page.bringToFront();
+    }
     if (absence) {
       await page.reload();
       await expect(retry).toBeEnabled();
@@ -303,6 +318,19 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         }
       }, { times: 1 });
     }
+    const form = absence && !zoomed ? await session.context.newPage() : undefined;
+    const confirmations: string[] = [];
+    if (form) {
+      await form.addInitScript(() => window.addEventListener('storage', e => {
+        if (e.key?.startsWith('chnhcm:withdrawal:')) e.stopImmediatePropagation();
+      }, true));
+      await form.goto(page.url());
+      await form.getByRole('button', { name: '更正确认', exact: true }).press('Enter');
+      await form.getByLabel('实际日期').fill('2027-06-15');
+      form.on('request', req => {
+        if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/' + root) confirmations.push(req.url());
+      });
+    }
     const other = absence ? await session.context.newPage() : undefined;
     const otherPosts: string[] = [];
     if (other) {
@@ -327,6 +355,19 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       expect(otherPosts).toEqual([competing]);
       expect(await other.evaluate(k => JSON.parse(localStorage.getItem(k)!).requestId, slot)).toBe(writes[priorWrites]);
       await other.close();
+      if (delayed) {
+        releaseOld.resolve();
+        await expect(delayed.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
+        await expect(delayed.getByRole('button', { name: '更正确认', exact: true })).toHaveCount(0);
+        expect(await delayed.evaluate(k => JSON.parse(localStorage.getItem(k)!).requestId, slot)).toBe(writes[priorWrites]);
+        await delayed.close();
+      }
+      if (form) {
+        await form.getByRole('button', { name: '确认保存', exact: true }).press('Enter');
+        await expect(form.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
+        expect(confirmations).toEqual([]);
+        await form.close();
+      }
     } else await send();
     if (absence) {
       await expect(check).toBeEnabled();
