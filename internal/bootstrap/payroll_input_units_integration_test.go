@@ -1028,7 +1028,15 @@ func TestPayrollPaidDatedRelay321(t *testing.T) {
 }
 
 func TestPayrollFullBasisRetainsDay321(t *testing.T) {
-	u, member := newUnitPayrollFrom321(t, "321 全期比例中间项保留一次收入的日期", start321)
+	checkFullBasisRetainsDay321(t, "NONE")
+}
+
+func TestPayrollCalendarBasisRetainsDay321(t *testing.T) {
+	checkFullBasisRetainsDay321(t, "CALENDAR")
+}
+
+func checkFullBasisRetainsDay321(t *testing.T, proration string) {
+	u, member := newUnitPayrollFrom321(t, "321 全期比例中间项保留一次收入的日期 "+proration, start321)
 	base := fixed321("ONEDAY-A", "100")
 	ratio := func(code, proration, scope string, source planBody) planBody {
 		return planBody{"id": foundation.NewID(), "code": code, "name": code, "method": "PERCENTAGE", "percent": "10",
@@ -1038,10 +1046,14 @@ func TestPayrollFullBasisRetainsDay321(t *testing.T) {
 	items := []planBody{base, unrelated}
 	var stopFirst []planBody
 	rounding := foundation.NewID()
-	for _, prefix := range []string{"ONEDAY", "LARGE", "ROUND"} {
-		b := ratio(prefix+"-B", "NONE", "FULL_PERIOD", base)
+	for _, prefix := range []string{"ONEDAY", "LARGE", "ROUND", "PART"} {
+		scope := "FULL_PERIOD"
+		if prefix == "PART" {
+			scope = "COVERED"
+		}
+		b := ratio(prefix+"-B", proration, scope, base)
 		switch prefix {
-		case "LARGE":
+		case "LARGE", "PART":
 			b["maximum"] = "1000"
 		case "ROUND":
 			b["roundingId"] = rounding
@@ -1063,6 +1075,8 @@ func TestPayrollFullBasisRetainsDay321(t *testing.T) {
 	check := func(basePay, ordinary, want string) planBody {
 		t.Helper()
 		tx := u.run(u.periodID, foundation.NewID())
+		t.Log("中间项折算、当版原号", proration, tx["id"])
+		checkBasisDesk321(t, u.payrollCase, u.periodID, true)
 		totals := map[string]*big.Rat{}
 		for _, raw := range tx["lines"].([]any) {
 			line := raw.(planBody)
@@ -1083,6 +1097,7 @@ func TestPayrollFullBasisRetainsDay321(t *testing.T) {
 			"ONEDAY-A": basePay, "ONEDAY-B": ordinary, "ONEDAY-C": want, "ONEDAY-D": want,
 			"LARGE-B": ordinary, "LARGE-C": want, "LARGE-D": want,
 			"ROUND-B": ordinary, "ROUND-C": want, "ROUND-D": want,
+			"PART-B": ordinary, "PART-C": want, "PART-D": want,
 		} {
 			if totals[code] == nil || totals[code].FloatString(2) != expected {
 				t.Errorf("原号 %v，%s 合计 %v 应为 %s", tx["id"], code, totals[code], expected)
