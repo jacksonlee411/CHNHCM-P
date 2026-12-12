@@ -89,3 +89,42 @@ A 的 [首轮构建](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuec
 ### 5.5 定向独立复核结论
 
 独立评审者 `review_321` 在 `f7ce4a17` 逐项对照实现、测试断言、六项实库日志和包级结果。部分读时的数量更正、唯一覆盖与中间归属，异人删除的被删版和登记前版，以及 229 菜单均已销项。第二轮追加的 2 项重大、1 项普通关闭。定向复核不增加正式轮次，连续无重大仍为 0。A 与 F 的同版联合菜单仍须按后续实际受测构建复核。
+
+## 6 兼容读取撤回后继与旧库升级
+
+[分段顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7627799408)要求先验证 M10 消费，随后由 E 交撤回写入。前两轮隔离实撤仍按原固定版本记载。C 在 `8a21e450` 合入 [E 首段](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7642553545) `38af069a`，含 F `79893973`。冻结的 00128、旧库准备和 00129 文件对象分别为 `d8f3cffe`、`71c89a88` 和 `7e486768`。这些文件和正式准入均未改动。
+
+### 6.1 重确认与按号重演
+
+实施后第二轮定向复核 `7561f3af` 新增普通 1 项。旧工资重演缺少缺勤扣款行独立采用号的校验。`9fc62da2cce1aa37a4e6f89845bc8a4474c42f7e`（树 `ee3f7869ca0371dbc646dd2919a71903d5bc906a`）补齐后，[两组后继和旧工资实测](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7642917810)经独立复核销项，正式轮次不变。
+
+两组只[预置一次性库内的缺勤撤回后继](../../internal/bootstrap/worktime_withdrawal_fixture_integration_test.go)。原缺勤、出勤、重新确认和工资处理均经正常 HTTP。只读经办按当前及确切修订读到同一无数量后继，原确认仍回原天数。工作台待重核，试算 409，试算与假勤采用均零新增。重确认后沿用被拒的请求号，餐补均从 22 × 25.50 ＝ 561.00 元变为 23 × 25.50 ＝ 586.50 元。撤回修订自身没有数量采用。按新旧试算号分别重演，逐行对照假勤类型、实际数量、源修订和采用号。
+
+| 核对项 | 2027-06 显式零 | 2027-03 一天缺勤 |
+| --- | --- | --- |
+| 原缺勤确认 | `b5aa9d24-f25c-4751-aae7-94dd14517ef1` | `cef85016-10a1-4ba9-a79b-9475a9db50e9` |
+| 预置撤回后继 | `d71759a0-894d-477b-bcee-ad216dccb1d8` | `4c773bb4-0986-4062-a925-10d943435ee9` |
+| 原出勤及重确认 | `0f7f39d2-323c-4f21-95a5-47ec802f09b3` → `3b0086ab-4c48-4366-b1a5-fe9109b7a1e5` | `8fd95b2e-f86a-422e-b4dc-5ca1c9828255` → `fbea7c43-fa08-411d-a322-380f47313483` |
+| 餐补出勤采用 | `18bd41a6-f27b-4ead-81ee-c93f57ce6ef8` → `8cd937ae-179b-4a75-9e51-0b20f8f90441` | `b8f478f7-3e38-410d-a021-973fc4d49d16` → `fd684902-62ae-4520-b886-1f3d716c467a` |
+| 原工资扣减 | 确认为零，无扣款行 | 按 23 天扣 347.83 元。重演保留缺勤采用 `0023eb94-4fd3-4e94-a40f-36709b2cc287` |
+| 两版试算 | `1a51edf0-ba62-4757-9faa-59c2551ab492` → `2eaaefed-4832-4627-ba80-6a4f68dac935` | `ac843ad7-160b-47f3-8130-e959dfb162b4` → `b5dd4e85-580d-480a-8a0d-e62c143379fd` |
+| 毛薪 | 8,561.00 → 8,586.50 元 | 8,213.17 → 8,586.50 元 |
+
+### 6.2 升级、实际权限与生成
+
+10:54:19–11:01:41，[八项实库首跑](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7642988529)全部通过。用 `go test -p 1 -timeout 18m -count=1 -tags=integration -v` 精确选取 `./internal/bootstrap` 中以下八个测试，实际执行 402.447 秒。
+
+- `TestPayrollWorktimeObservation129`、`TestPayrollPositiveAbsenceObservation129` 见 §6.1。
+- `TestPayrollTrialUpgrade129` 从 00126 非空库升级至 00129 并重复升级。每次检查当前库准入，主岗 `c8c46a0a-dbb6-4c1b-acbe-22f41401ad2c`、兼岗 `6beb5499-4e65-469e-ba21-532c05bfb49a` 的工资原件 JSON 均保持原值，采用 `208d9c2b-6de9-4310-9656-929fc658387a`、`9d4ea0c9-8c9f-4f2d-8820-cff62b92c251`。
+- `TestPayrollInputAccess520`、`TestPayrollInputAccess520RehireOriginals`、`TestPayrollInputAccess520Upgrade` 核原件授撤、规则入口、同组跨付款主体及同人再聘。旧角色、授予和管理回执 `88abf27a-9476-43e2-99c6-b74fa794f1ce` 保留。
+- `TestWorktime00128PreservesNonempty00127`、`TestWorktime00128RecoversCoverageFromRecordedM04` 核重复升级保留旧出勤 `9f6095f0-501c-4b51-90df-2cc70e2d9728`。另用 M04 原修订恢复覆盖，22 天原号 `d6a612e1-3b29-42ff-8849-ea8c9e188f13` 和 23 天后继 `c6735a15-495f-4d62-a5c1-b319d86d8e3b` 各回其值。
+
+`make ci-preview` 对冻结基线 `3dc06da8` 选全量范围。11:01:41 首次 `make ci-ready` 在生成阶段因 sqlc 静态目录未处理四处函数改名而重名失败。`8e3f0709` 按既有目录方法在读完 00128 后移除静态目录中的四个旧签名。11:02:23 再跑时生成成功，比对发现三份模型遗漏。两次均未进入升级或浏览器前置。执行 `make generate` 补齐 access、organization 和 staffing 的模型。修后提交 `59bbc5331765130ca26fa536629603fd94f9a970`，树 `342b16ac3c83c4b74c9f6c8f6223203cf62598d7`。相对八项实测只变生成配置、静态目录和生成模型。
+
+[第三次预检和交机](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7643237407)于 11:02:55–11:16:49 执行。生成一致，Country200 和 T07 两项旧库正向升级及准入通过。临时环境 `smoke-0e4c4fb272ab`，Web 45283、API 46625、数据库 48537，固定 Web、Chromium 单 worker 前置 10/10 通过。生成修订经独立定向复核，重大 0 项、普通 0 项。11:16:56 核清临时资源并交机，原 23 套环境及容器、网络和卷清单保持。远程选测范围为 DB/API 10 片和 Chromium 16 片，未计为实际执行。与 `d34fefec` 试合文件树相同，正式候选仍按届时主线核对。
+
+### 6.3 整批联验边界
+
+- A 用 C `f7ce4a17` 和前端 `c8824bfd` 验[个人费用原件和撤读](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7642646058)。两档均为个人 0 无扣费行，120 更为 140，毛薪 8,000 不变，工资扣费行差 −20。旧试算仍定位 120。领域命令生成的费用未覆盖参与和确认菜单。
+- [A 六月出勤隔离实撤](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7642806640)的首次 200% 未在 5 秒内显示零行，原号库内为 0 天、0.00 元，未确定首败原因。复验在两档分别对同一试算核提交、GET 和可见金额，0、22、20 天对应毛薪 8,000、8,561、8,510 元，后两版差 −51 元。保留未授权撤回 403 以及获权实撤、待重核和旧原件。该版含隔离写入口，正式撤回写随 E 后段再验。
+- [B 的批录条件](https://github.com/jacksonlee411/CHNHCM-P/issues/162#issuecomment-7642746580)已交接。实际规模、A 的后续修订与同版联合菜单、正式独评和 4380 原址仍分别跟踪。
