@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/url"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -347,7 +350,20 @@ func TestPayrollRuleSourceDirectory321(t *testing.T) {
 	t.Log("四月、五月、六月实际覆盖原号，稳定原项目、重号组成项", early["revision"], late["revision"], kept["revision"], originalID, b0["id"])
 }
 
-func TestPayrollRuleLaterAmbiguity321(t *testing.T) {
+// Use the pre-directory catalog only to seed a historical rule whose
+// component already had two owners. All subsequent reads use today's feed.
+type priorRuleCatalog321 struct{ comp.DeliveryFeed }
+
+func (feed priorRuleCatalog321) RuleSources(ctx context.Context, enterprise string, _ foundation.Period) ([]comp.PayComponent, error) {
+	return feed.PayComponents(ctx, enterprise, "")
+}
+
+func TestPayrollRuleLaterAmbiguity321(t *testing.T) { checkRuleOwners321(t, "A", "B") }
+func TestPayrollRuleReverseOwners321(t *testing.T)  { checkRuleOwners321(t, "B", "A") }
+func TestPayrollRuleLegacyOwners321(t *testing.T)   { checkRuleOwners321(t, "AB", "") }
+
+func checkRuleOwners321(t *testing.T, registered, added string) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 原额来源跨制度重号")
 	const apr, may = "2027-04-01", "2027-05-01"
 	x.award("FIRST", apr, "8000", nil)
@@ -364,22 +380,59 @@ func TestPayrollRuleLaterAmbiguity321(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
 	source := fixed210("A-321", "甲原额", "120", "MONTH")
 	source["entitlement"] = "ASSIGNMENT"
-	p := x.b.call("POST", plans210, newPlan210("A-321", planBody{"mode": "ENTERPRISE"}, source), foundation.NewID(), 200)
+	other := fixed210("B-321", "乙原额", "300", "MONTH")
+	other["id"], other["entitlement"] = source["id"], "ASSIGNMENT"
+	planB := newPlan210("B-321", planBody{"mode": "ENTERPRISE"}, other)
+	planB["effectiveDate"] = may
+	var p, q planBody
+	register := func(which string) {
+		switch which {
+		case "A":
+			p = x.b.call("POST", plans210, newPlan210("A-321", planBody{"mode": "ENTERPRISE"}, source), foundation.NewID(), 200)
+		case "B":
+			q = x.b.call("POST", plans210, planB, foundation.NewID(), 200)
+		}
+	}
+	for _, owner := range registered {
+		register(string(owner))
+	}
 	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": source["id"], "purpose": "RECURRING_ALLOWANCE", "item": "MEAL", "from": "1900-01-01", "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 	element := foundation.NewID()
 	item := planBody{"id": element, "code": "ADOPT", "name": "原额", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": source["id"]}
 	ratio := planBody{"id": foundation.NewID(), "code": "PCT", "name": "原额百分之十", "method": "PERCENTAGE", "percent": "10", "proration": "CALENDAR", "bases": []planBody{{"elementId": element, "scope": "COVERED"}}}
-	version := x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": apr, "elements": []planBody{item, ratio}}, foundation.NewID(), 200)
+	command := planBody{"definitionId": group["definitionId"], "action": "create", "from": apr, "elements": []planBody{item, ratio}}
+	save := func(status int) planBody { return x.b.call("POST", ruleAPI, command, foundation.NewID(), status) }
+	var version planBody
+	if added == "" {
+		original := ruleCounts(x)
+		save(422)
+		if ruleCounts(x) != original {
+			t.Fatal("重号后误建规则")
+		}
+		func() {
+			store := x.f.runtime.Payroll.(*payrollpg.Store)
+			current := store.Feed
+			defer func() { store.Feed = current }()
+			store.Feed = priorRuleCatalog321{current}
+			version = save(200)
+		}()
+	} else {
+		version = save(200)
+	}
 	trial := x.run(ca["periodId"].(string), foundation.NewID())
 	if trial["gross"] != "8000.00" {
 		t.Fatal("没有该原额时的独立工资", trial["gross"])
 	}
-	other := fixed210("B-321", "乙原额", "300", "MONTH")
-	other["id"], other["entitlement"] = source["id"], "ASSIGNMENT"
-	cmd := newPlan210("B-321", planBody{"mode": "ENTERPRISE"}, other)
-	cmd["effectiveDate"] = may
-	q := x.b.call("POST", plans210, cmd, foundation.NewID(), 200)
-	allowance := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{"planId": q["objectId"], "componentId": other["id"], "planRevision": q["revision"], "payAssignment": x.id, "from": may, "mode": "FIXED", "amount": "300"}, foundation.NewID(), 200)
+	register(added)
+	original := x.b.call("GET", ruleAPI+"/"+version["id"].(string)+"/revisions/"+version["revision"].(string), nil, "", 200)
+	if original["elements"].([]any)[0].(planBody)["sourceComponentId"] != source["id"] {
+		t.Fatal("重号后原引用丢失")
+	}
+	request := planBody{"planId": q["objectId"], "componentId": other["id"], "planRevision": q["revision"], "payAssignment": x.id, "from": may, "mode": "FIXED", "amount": "300"}
+	if registered == "B" {
+		request["validThrough"] = may
+	}
+	allowance := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", request, foundation.NewID(), 200)
 	month := cb["periodId"].(string)
 	options := x.b.call("POST", payrollAPI+"/inputs/target-query", planBody{"periodId": month, "businessAt": may, "directive": "OVERRIDE"}, "", 200)["items"].([]any)
 	for _, raw := range options {
@@ -414,7 +467,7 @@ func TestPayrollRuleLaterAmbiguity321(t *testing.T) {
 	if old["gross"] != "8000.00" {
 		t.Fatal("原件意外变化", old["gross"])
 	}
-	t.Log("规则、原制度、后设制度、同号、原试算", version["revision"], p["objectId"], q["objectId"], source["id"], trial["id"])
+	t.Log("保存前后登记", registered, added, "规则、甲、乙、同号、原试算", version["revision"], p["objectId"], q["objectId"], source["id"], trial["id"])
 }
 
 func TestPayrollRuleOverrideScope321(t *testing.T) { checkRuleOverrideScope321(t, false) }
