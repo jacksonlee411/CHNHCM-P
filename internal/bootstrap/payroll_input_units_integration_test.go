@@ -1611,3 +1611,53 @@ func TestPayrollStopRuleGroupGap321(t *testing.T) {
 	t.Log("全期停止原件、转出与转回、移除空档、撤行、移除前段", original["revision"], away["revision"], back["revision"], changed["revision"], removed["revision"], early["revision"])
 	t.Log("停止、转组、中段移除、撤回的试算", all["id"], moved["id"], after["id"], resumed["id"])
 }
+
+func TestPayrollStopRuleTerm321(t *testing.T) {
+	main := newPayrollNamed(t, "MONTH", "321 兼岗先有整月停止再缩短任期")
+	side := main.secondPost(start321)
+	u, _ := unitPayrollCase321(side, start321, start321)
+	x, y := fixed321("KEEP-321", "0"), fixed321("ENDED-321", "300")
+	first := u.rule(nil, start321, 200, x, y)
+	last := u.rule(first, middle321, 200, x, y)
+	stop := u.entry(y, "2027-04-10", "STOP", nil)
+	delete(stop, "value")
+	original := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	full := u.trial("8000.00")
+
+	m := u.clerk
+	owner := m.create("rule-term-321", m.owner, m.password)
+	grantCalculationRole(m, owner, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g)
+	grantCalculationRole(m, owner, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, u.g)
+	rules := u.f.login("rule-term-321", m.password)
+	change := planBody{"id": first["id"], "definitionId": u.g["definitionId"], "action": "correct", "from": middle321, "sourceRevision": last["revision"], "expectedRevision": last["revision"], "elements": []planBody{x}}
+	n, inputs := ruleCounts(side), u.counts()
+	rules.call("POST", ruleAPI, change, foundation.NewID(), 409)
+	root := "/api/v1/assignments/" + u.id
+	prior := u.b.call("GET", root+"?businessAt=2027-04-15", nil, "", 200)
+	u.b.call("POST", root+"/end", planBody{"date": middle321, "meaning": "first-inactive", "expectedSourceVersion": prior["sourceVersion"], "notice": "兼岗合成样本到期"}, foundation.NewID(), 200)
+	half := u.trial("4000.00")
+	if u.f.scalar("SELECT count(*) FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND period @> '2027-04-16'::date", u.f.instance, u.id) != 1 || ruleCounts(side) != n || u.counts() != inputs {
+		t.Fatal("任职结束后仍有归组记录，原拒绝不应留写")
+	}
+	key := foundation.NewID()
+	status, later, err := rules.response("POST", ruleAPI, change, key)
+	must(t, err)
+	t.Log("停止修订、整月与到期后试算、移除下半月的请求与状态", original["revision"], full["id"], half["id"], key, status)
+	if status != 200 {
+		t.Fatal("有效任期已结束，后段不应再有停止引用", later)
+	}
+	change["from"], change["sourceRevision"], change["expectedRevision"] = start321, first["revision"], later["revision"]
+	rules.call("POST", ruleAPI, change, foundation.NewID(), 409)
+	if ruleCounts(side) != [3]int{1, 3, 3} || u.counts() != inputs {
+		t.Fatal("在任的前段不得移除，拒绝不留写")
+	}
+	after := u.trial("4000.00")
+	for _, trial := range []planBody{full, half, after} {
+		u.replay(trial)
+	}
+	got := u.b.call("GET", inputOriginal321(original), nil, "", 200)
+	if got["revision"] != original["revision"] || got["directive"] != "STOP" {
+		t.Fatal("缩短任期不得改写原停止")
+	}
+	t.Log("后段更正、再算和计数", later["revision"], after["id"], ruleCounts(side))
+}
