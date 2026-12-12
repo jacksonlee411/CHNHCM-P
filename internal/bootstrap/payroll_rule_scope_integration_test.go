@@ -140,7 +140,7 @@ func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
 	del := planBody{"action": "delete", "id": id, "definitionId": def, "expectedRevision": v3["revision"], "sourceRevision": v2["revision"], "from": split}
 	delKey := foundation.NewID()
 	log := m.clerk.call("POST", ruleAPI, del, delKey, 200)
-	if log["deleted"] != true || log["previousRevision"] != v3["revision"] {
+	if log["deleted"] != true || log["previousRevision"] != v3["revision"] || log["sourceRevision"] != v2["revision"] || log["operator"] != m.account {
 		t.Fatal("登记前版应是 V3", log)
 	}
 	m.revoke(cRead)
@@ -159,6 +159,14 @@ func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
 			receipt := m.clerk.call("GET", ruleAPI+"/receipts/"+item.key, nil, "", status)
 			if status == 200 {
 				for _, v := range []planBody{row, got, receipt["result"].(planBody)} {
+					if v["deleted"] == true {
+						if v["operator"] != m.account || v["sourceRevision"] != v2["revision"] {
+							t.Fatal("删除日志未携带办理人和确切前像", v)
+						}
+						if source := m.clerk.call("GET", ruleAPI+"/"+id+"/revisions/"+v["sourceRevision"].(string), nil, "", 200); source["revision"] != v2["revision"] || source["from"] != split {
+							t.Fatal("按删除日志无法查回所删行", source)
+						}
+					}
 					if v["revision"] != item.value["revision"] || v["previousRevision"] == v3["revision"] {
 						t.Fatal("原件不可泄露未获权的远期登记头", v)
 					}

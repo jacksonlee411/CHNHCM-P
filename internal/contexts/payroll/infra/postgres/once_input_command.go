@@ -215,7 +215,8 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if err != nil {
 		return empty, err
 	}
-	if _, err = authorize(ctx, "read", nil, prior, nil); err != nil {
+	visible, err := authorize(ctx, "read", nil, prior, nil)
+	if err != nil {
 		if hidden(err) {
 			err = forbidden()
 		}
@@ -231,7 +232,11 @@ func (s *Store) reviseOnceInputRecord(ctx context.Context, u *unit, request stri
 	if in.Operation == "withdraw" {
 		record.Withdrawn = true
 	} else {
-		record, err = s.resolveOnceInput(ctx, u, in.Data, false)
+		data, e := (inputCorrectionSource{original: prior, visible: visible}).correctionData(in.Data)
+		if e != nil {
+			return empty, e
+		}
+		record, err = s.resolveOnceInput(ctx, u, data, false)
 		if err != nil {
 			return empty, err
 		}

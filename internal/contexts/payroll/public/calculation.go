@@ -54,11 +54,13 @@ type CalculationProgramData struct {
 }
 
 type CalculationProgram struct {
-	ID          string `json:"id"`
-	Revision    string `json:"revision"`
-	Predecessor string `json:"previousRevision,omitempty"`
-	Deleted     bool   `json:"deleted,omitempty"`
-	RecordedAt  string `json:"recordedAt"`
+	SourceRevision string `json:"sourceRevision,omitempty"`
+	Operator       string `json:"operator,omitempty"`
+	ID             string `json:"id"`
+	Revision       string `json:"revision"`
+	Predecessor    string `json:"previousRevision,omitempty"`
+	Deleted        bool   `json:"deleted,omitempty"`
+	RecordedAt     string `json:"recordedAt"`
 	CalculationProgramData
 }
 

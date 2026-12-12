@@ -35,7 +35,7 @@ WHERE instance_id=$1 AND program_id=$2 AND revision=$3)`, s.Instance, id, revisi
 	if current {
 		return program, s.allowCalculationProgram(ctx, u, "read", program, nil, nil)
 	}
-	scopes, err := s.historicalRuleScopes(ctx, u, program)
+	scopes, err := s.historicalRuleScopes(ctx, u, &program)
 	if err != nil {
 		return program, err
 	}
@@ -46,14 +46,14 @@ WHERE instance_id=$1 AND program_id=$2 AND revision=$3)`, s.Instance, id, revisi
 // Reconstruct the effective timeline just before the first same-start
 // supersession. A tombstone uses its own registration as the boundary and
 // the covered row at that start, never the last registered predecessor.
-func (s *Store) historicalRuleScopes(ctx context.Context, u *unit, program p.CalculationProgram) ([]InputPolicyScope, error) {
+func (s *Store) historicalRuleScopes(ctx context.Context, u *unit, program *p.CalculationProgram) ([]InputPolicyScope, error) {
 	var at time.Time
 	var from, until string
 	err := u.tx.QueryRow(ctx, `WITH revisions AS (
- SELECT revision,ordinal,recorded_at,lower(effective) AS start_day,deleted
+ SELECT revision,ordinal,recorded_at,operator_id,lower(effective) AS start_day,deleted
  FROM payroll.calculation_program_revision WHERE instance_id=$1 AND program_id=$2
 ), boundary AS (
- SELECT b.ordinal,b.recorded_at FROM revisions a JOIN revisions b ON b.start_day=a.start_day
+ SELECT b.ordinal,b.recorded_at,b.operator_id FROM revisions a JOIN revisions b ON b.start_day=a.start_day
  WHERE a.revision=$3 AND (a.deleted AND b.ordinal=a.ordinal OR NOT a.deleted AND b.ordinal>a.ordinal)
  ORDER BY b.ordinal LIMIT 1
 ), latest AS (
@@ -63,11 +63,12 @@ func (s *Store) historicalRuleScopes(ctx context.Context, u *unit, program p.Cal
  SELECT revision,start_day,lag(start_day) OVER dates AS previous_day,lead(start_day) OVER dates AS next_day
  FROM latest WHERE NOT deleted WINDOW dates AS (ORDER BY start_day)
 )
-SELECT b.recorded_at,
+SELECT b.recorded_at, CASE WHEN $5 THEN a.revision::text ELSE '' END,
+ CASE WHEN $5 THEN b.operator_id::text ELSE '' END,
  (CASE WHEN $5 THEN coalesce(a.previous_day,a.start_day) ELSE a.start_day END)::text,
  coalesce(a.next_day::text,'')
 FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`,
-		s.Instance, program.ID, program.Revision, program.From, program.Deleted).Scan(&at, &from, &until)
+		s.Instance, program.ID, program.Revision, program.From, program.Deleted).Scan(&at, &program.SourceRevision, &program.Operator, &from, &until)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, missing()
 	}

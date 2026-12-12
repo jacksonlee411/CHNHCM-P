@@ -9103,6 +9103,16 @@ export interface components {
             id: string;
             /** Format: uuid */
             revision: string;
+            /**
+             * Format: uuid
+             * @description 删除记录对应的被删原修订
+             */
+            sourceRevision?: string;
+            /**
+             * Format: uuid
+             * @description 实际登记删除的办理人
+             */
+            operator?: string;
             /** Format: uuid */
             previousRevision?: string;
             /** Format: uuid */

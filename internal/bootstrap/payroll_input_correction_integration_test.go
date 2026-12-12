@@ -25,7 +25,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	m := newQueryManager(x.f, x.sample.bu)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
-	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputRate", "quantity", "inputUnit"}, nil, g)
+	fullRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputRate", "quantity", "inputUnit"}, nil, g)
 	submit := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputRate", "quantity", "inputUnit"}, g)
 	id := foundation.NewID()
 	x.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": g["definitionId"], "from": start,
@@ -91,6 +91,37 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	if last["gross"] != "8229.50" {
 		t.Fatal("只改数量为 9 应为 8229.50", last["gross"])
 	}
+	// A quantity clerk sees neither unit nor rate. Both remain on the
+	// actual input when the visible quantity alone is corrected.
+	m.revoke(fullRead)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "quantity"}, nil, g)
+	q["expectedRevision"], body["expectedRevision"] = updated["revision"], updated["revision"]
+	delete(q, "draft")
+	if got := option(q); got["units"] != nil || got["changedFields"] != nil || !slices.Equal(got["availableForms"].([]any), []any{"RATE_UNITS"}) {
+		t.Fatal("部分读权的候选应隐藏单位", got)
+	}
+	q["draft"] = planBody{"value": planBody{"units": "10"}}
+	if got := option(q); got["units"] != nil || !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
+		t.Fatal("缺单价读权仍可单改数量", got)
+	}
+	body["value"] = planBody{"units": "10", "rate": "25.5"}
+	m.clerk.call("POST", path, body, foundation.NewID(), 403)
+	body["value"] = planBody{"units": "10"}
+	partial := m.clerk.call("POST", path, body, foundation.NewID(), 200)
+	if got := partial["value"].(planBody); len(got) != 1 || got["units"] != "10" {
+		t.Fatal("更正回包只应返回数量", got)
+	}
+	if total := x.run(period, foundation.NewID())["gross"]; total != "8255.00" {
+		t.Fatal("保留原单价并采用新数量", total)
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputRate", "inputUnit"}, nil, g)
+	fresh := m.clerk.call("GET", path+"/"+partial["revision"].(string), nil, "", 200)["value"].(planBody)
+	if fresh["rate"] != "25.5" || fresh["unit"] != "DAY" || fresh["units"] != "10" {
+		t.Fatal("复读时核原单价和单位", fresh)
+	}
+	t.Logf("只读数量，保留隐藏单价及单位，10 天原修订 %v", partial["revision"])
+	body["value"] = planBody{"rate": "25.5", "units": "9", "unit": "DAY"}
+	q["draft"] = planBody{"value": body["value"]}
 	// Changing form clears the old amount. Separate per-field grants cannot
 	// jointly authorize one correction on the same group.
 	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount"}, nil, g)

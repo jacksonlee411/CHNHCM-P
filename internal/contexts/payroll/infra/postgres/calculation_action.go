@@ -145,6 +145,7 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 		}
 	}
 	if out.Deleted {
+		out.SourceRevision, out.Operator = target.current.Revision, u.subject
 		out.Elements, out.Rounding = nil, nil
 	} else {
 		if _, err = compileCalculationProgram(out.CalculationProgramData); err != nil {

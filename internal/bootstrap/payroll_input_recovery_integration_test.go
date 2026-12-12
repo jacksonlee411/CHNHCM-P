@@ -185,10 +185,12 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 		t.Fatal("缺新组授权的改派产生了新修订")
 	}
 	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, groupB)
+	m.revoke(readB)
+	narrowB := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, groupB)
 	previewMove(true)
 	moved := m.clerk.call("POST", inputs+"/"+id+"/revisions", changed, correctKey, 200)
-	if moved["previousRevision"] != one["revision"] || moved["operator"] != m.account {
-		t.Fatal("完整读权可看到前版原号及本次经办人", moved)
+	if moved["previousRevision"] != one["revision"] || moved["operator"] != m.account || moved["value"] != nil {
+		t.Fatal("新组仅可读目标和动作时，保留前版原号及经办人，隐藏金额", moved)
 	}
 	if got := current(moved["revision"]); got["target"].(planBody)["assignmentId"] != side.id || got["previousRevision"] != one["revision"] {
 		t.Fatal("旧原号定位到新任职", got)
@@ -196,6 +198,8 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	if got := m.clerk.call("GET", currentPath+"&assignmentId="+x.id, nil, "", 200); got["total"] != float64(0) {
 		t.Fatal("原筛选与新目标不相符", got)
 	}
+	m.revoke(narrowB)
+	readB = grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupB)
 	m.revoke(readA)
 	if got := current(moved["revision"]); got["previousRevision"] != nil {
 		t.Fatal("已撤销的前版不可见", got)

@@ -17636,6 +17636,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}
+        sourceRevision: {type: string, format: uuid, description: 删除记录对应的被删原修订}
+        operator: {type: string, format: uuid, description: 实际登记删除的办理人}
         previousRevision: {type: string, format: uuid}
         definitionId: {type: string, format: uuid}
         from: {type: string, format: date}

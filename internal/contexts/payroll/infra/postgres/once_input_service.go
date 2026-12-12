@@ -370,7 +370,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		if !allowed {
 			return forbidden()
 		}
-		var original *onceInputRecord
+		var original *inputCorrectionSource
 		if query.Input != "" {
 			original, e = s.inputCorrectionOriginal(ctx, u, query.Input, query.Expected)
 			if e != nil {
@@ -413,7 +413,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 	return
 }
 
-func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment string, query p.OnceInputTargetQuery, original *onceInputRecord) ([]p.OnceInputTargetOption, error) {
+func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment string, query p.OnceInputTargetQuery, original *inputCorrectionSource) ([]p.OnceInputTargetOption, error) {
 	if s.InputPolicy.Candidate == nil {
 		return nil, nil
 	}
