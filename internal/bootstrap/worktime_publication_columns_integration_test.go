@@ -142,4 +142,29 @@ func TestWorktimePublicationColumnsUpgrade(t *testing.T) {
 	if count != beforeCount || dates != 4 || transactionTimes != beforeCount {
 		t.Fatalf("publications=%d dates=%d original transaction times=%d", count, dates, transactionTimes)
 	}
+
+	// Hold the M04 identifier, dates, quantity and absence original constant.
+	// Only the effective coverage differs from the reconstructed old span.
+	post.Active = []f.Period{{From: "2028-02-10", Until: "2028-03-01"}}
+	input := work.Confirmation{Expected: corrected.Revision, Days: &corrected.Days, Dates: corrected.Dates}
+	updated, err := store.Confirm(src, post, corrected.Month, corrected.Kind, subject, "合成经办", f.NewID(), input)
+	must(t, err)
+	current, err := store.CurrentRevision(src, post.ID, corrected.Month, corrected.Kind)
+	must(t, err)
+	if current.Revision != updated.Revision || current.Previous != corrected.Revision ||
+		current.AssignmentSource != corrected.AssignmentSource || current.AbsenceCoverage != corrected.AbsenceCoverage ||
+		!slices.Equal(current.Coverage, post.Active) || current.Days == nil || *current.Days != corrected.Days ||
+		!slices.Equal(current.Dates, corrected.Dates) {
+		t.Fatalf("only the covered interval should change: %+v", current)
+	}
+	input.Expected = updated.Revision
+	_, err = store.Confirm(src, post, corrected.Month, corrected.Kind, subject, "合成经办", f.NewID(), input)
+	if fault, ok := err.(*f.Fault); !ok || fault.Code != "TIME_UNCHANGED" {
+		t.Fatalf("unchanged current coverage must take precedence over legacy coverage: %v", err)
+	}
+	must(t, tx.QueryRow(ctx, "SELECT count(*) FROM worktime.publication").Scan(&count))
+	if count != beforeCount+1 {
+		t.Fatalf("coverage correction created %d publications", count-beforeCount)
+	}
+	t.Logf("仅覆盖从 2028-02-01 起缩至 02-10 起，出勤 %s → %s，新号再送相同覆盖未新增", corrected.Revision, updated.Revision)
 }
