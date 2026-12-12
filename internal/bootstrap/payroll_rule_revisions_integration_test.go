@@ -273,6 +273,12 @@ func testPayrollAdoptedWageAtRuleCut129(t *testing.T, adjusted, wantGross string
 
 func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, string, string) {
 	t.Helper()
+	x, component, base, decision := mixedDecisions321(t)
+	return x, component, "award/" + base["awardId"].(string), "award/" + decision["allowanceId"].(string)
+}
+
+func mixedDecisions321(t *testing.T) (*payrollCase, planBody, planBody, planBody) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 同一组成项两种真实采用")
 	const start, cut = start321, middle321
 	base := x.award("FIRST", start, "8000", nil)
@@ -293,7 +299,7 @@ func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, string, string) {
 	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE",
 		"item": "MEAL", "from": start, "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 	x.permitPayroll()
-	return x, component, "award/" + base["awardId"].(string), "award/" + decision["allowanceId"].(string)
+	return x, component, base, decision
 }
 
 func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
@@ -1354,6 +1360,31 @@ func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
 		t.Fatal("应改随标准，保留原号及100元并新增生效修订", follow)
 	}
 	t.Log("同待遇改随标准，登记号、原修订、新修订", idGrant, prior, follow["revision"])
+	// Obtain the new allowance delivery using an explicit zero before
+	// checking a positive dated amount against the very same originals.
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, group)
+	x.b.call("POST", inputs321+"/"+add["id"].(string)+"/withdrawals", planBody{"expectedRevision": add["revision"]}, foundation.NewID(), 200)
+	submit := func(amount string) planBody {
+		return x.b.call("POST", inputs321, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": amount}}, foundation.NewID(), 200)
+	}
+	zero := submit("0")
+	confirmed := x.run(period, foundation.NewID())
+	revisions := map[string]string{}
+	for _, raw := range confirmed["lines"].([]any) {
+		line := raw.(planBody)
+		if line["awardId"] == idGrant {
+			revisions[line["from"].(string)] = line["revision"].(string)
+			if line["displayAmount"] != "50.00" {
+				t.Fatal("待遇两版各覆盖半月", line)
+			}
+		}
+	}
+	if !maps.Equal(revisions, map[string]string{start: prior, cut: follow["revision"].(string)}) {
+		t.Fatal("须实际采用同号两版待遇", revisions)
+	}
+	checkBasisDesk321(t, x, period, true)
+	positive := submit("30")
+	t.Log("两版待遇先明确零、工资、两段修订、再加30", zero["revision"], confirmed["id"], revisions, positive["revision"])
 	previous := trialRows321(x)
 	checkBasisDesk321(t, x, period, false)
 	denied := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
@@ -1362,10 +1393,99 @@ func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
 	}
 	t.Log("两版待遇待核及拒算前后", denied, previous, trialRows321(x))
 	rows := trialRows321(x)
-	for _, tx := range []planBody{before, after} {
+	for _, tx := range []planBody{before, after, confirmed} {
 		replayed := x.b.call("GET", payrollAPI+"/trials/"+tx["id"].(string)+"/replay", nil, "", 200)
 		if rows != trialRows321(x) || tx["gross"] != replayed["gross"] || !reflect.DeepEqual(tx["lines"], replayed["lines"]) {
 			t.Fatal("双原件的原号重演变化", tx["id"])
+		}
+	}
+}
+
+func TestPayrollRetainedAllowanceOverride321(t *testing.T) {
+	x, component, _, grant := mixedDecisions321(t)
+	const start, day, cut, end = "2027-06-01", "2027-06-10", "2027-06-16", "2027-07-01"
+	id := grant["allowanceId"].(string)
+	group := x.payGroup("OVERRIDE-DATE", "CALENDAR", 10)
+	x.membership(group, start321, "基本工资与待遇", "")
+	cal := x.memberCalendar(group, "2027-06", "", "", "")
+	period := cal["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, group)
+	element := foundation.NewID()
+	x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": start,
+		"elements": []planBody{{"id": element, "code": "TWO-AMOUNTS", "name": "基本和个人待遇", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component["id"]}}}, foundation.NewID(), 200)
+	target := planBody{"assignmentId": x.id, "calendarId": cal["id"], "periodId": period, "elementId": element, "businessAt": day}
+	put := func() planBody {
+		return x.b.call("POST", inputs321, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "OVERRIDE", "overrideTarget": "award/" + id, "value": planBody{"amount": "300"}}, foundation.NewID(), 200)
+	}
+	change := func(previous planBody, from, amount string) planBody {
+		return x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
+			"allowanceId": id, "expectedVersion": previous["revision"], "payAssignment": x.id, "planId": x.plan, "componentId": component["id"],
+			"planRevision": grant["quote"].(planBody)["planRevision"], "from": from, "mode": "FIXED", "amount": amount,
+		}, foundation.NewID(), 200)
+	}
+	check := func(input, later planBody) planBody {
+		t.Helper()
+		trial := x.run(period, foundation.NewID())
+		checkBasisDesk321(t, x, period, true)
+		replacements, kept := 0, 0
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			trace, _ := line["calculation"].(planBody)
+			if trace["inputRevision"] == input["revision"] {
+				replacements++
+				if line["displayAmount"] != "300.00" || line["from"] != day {
+					t.Fatal("替代只按10日计入一次", line)
+				}
+			}
+			if line["awardId"] == id {
+				kept++
+				if later == nil || line["revision"] != later["revision"] || line["adoptionId"] == "" || line["from"] != cut || line["until"] != end || line["displayAmount"] != "100.00" {
+					t.Error("保留调额后半月待遇", line)
+				}
+				t.Log("后半月待遇修订、采用及金额", line["revision"], line["adoptionId"], line["displayAmount"])
+			}
+		}
+		want, until, ordinary := "8300.00", end, 0
+		if later != nil {
+			want, until, ordinary = "8400.00", cut, 1
+		}
+		decisions := trial["calculationDecisions"].([]any)
+		t.Log("覆盖输入、修订、工资原号、合计及覆盖依据", input["id"], input["revision"], trial["id"], trial["gross"], decisions)
+		if trial["gross"] != want || kept != ordinary || replacements != 1 || len(decisions) != 1 {
+			t.Error("10日覆盖只能替代当日命中的待遇段", want, ordinary, kept, replacements)
+		}
+		for _, raw := range decisions {
+			d := raw.(planBody)
+			if d["outcome"] != "OVERRIDDEN" || d["inputRevision"] != input["revision"] || d["from"] != start || d["until"] != until {
+				t.Error("覆盖范围应截止当版结束", d, until)
+			}
+		}
+		return trial
+	}
+	old := put()
+	path := inputOriginal321(old)
+	accepted := x.b.call("GET", path, nil, "", 200)
+	first := check(old, nil)
+	next := change(grant, end, "250")
+	second := check(old, nil)
+	later := change(next, cut, "200")
+	t.Log("同号原版、仅下月调整、补本月16日", id, grant["revision"], next["revision"], later["revision"])
+	third := check(old, later)
+	if !reflect.DeepEqual(accepted, x.b.call("GET", path, nil, "", 200)) {
+		t.Fatal("重算不应修改受理原件", old)
+	}
+	x.b.call("POST", inputs321+"/"+old["id"].(string)+"/withdrawals", planBody{"expectedRevision": old["revision"]}, foundation.NewID(), 200)
+	fourth := check(put(), later)
+	rows := trialRows321(x)
+	for _, tx := range []planBody{first, second, third, fourth} {
+		replay := x.b.call("GET", payrollAPI+"/trials/"+tx["id"].(string)+"/replay", nil, "", 200)
+		if replay["gross"] != tx["gross"] || !reflect.DeepEqual(replay["lines"], tx["lines"]) || !reflect.DeepEqual(replay["calculationDecisions"], tx["calculationDecisions"]) || trialRows321(x) != rows {
+			t.Fatal("四版应各按原号重演且零写入", tx["id"])
 		}
 	}
 }
