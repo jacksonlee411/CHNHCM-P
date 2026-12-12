@@ -1015,6 +1015,35 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	writeFirst := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, first)
 	check(amount, both)
 	send(long, manual321("DAY"), 403)
+	// The April row still has an amount read grant on each side and a
+	// complete submit grant for amounts. Only the first target read lapses.
+	stale := u.entry(unit, day321, "OVERRIDE", value)
+	stale["overrideTarget"] = long
+	amountRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount"}, nil, first)
+	m.revoke(readFirst)
+	single = preview()["items"].([]any)[0].(planBody)
+	if !reflect.DeepEqual(single["overrideTargets"], []any{short}) || single["overrideOptions"] != nil ||
+		!reflect.DeepEqual(single["valueForms"], both) {
+		t.Fatal("整月号缺定位读权，不能据金额可读保留", single)
+	}
+	send("", value, 422)
+	before := u.counts()
+	status, _, err := m.clerk.response("POST", inputs321, stale, foundation.NewID())
+	must(t, err)
+	if status != 403 || u.counts() != before {
+		t.Fatalf("只收窄甲的定位读字段，整月旧稿应拒绝且三表零增，实际 %d %v → %v，整月 %s，后半月 %s", status, before, u.counts(), long, short)
+	}
+	entry := maps.Clone(stale)
+	entry["requestId"], entry["entryKey"] = foundation.NewID(), foundation.NewID()
+	batch := m.clerk.call("POST", inputs321+"/batches", planBody{"entries": []planBody{entry}}, foundation.NewID(), 200)
+	child := batch["items"].([]any)[0].(planBody)
+	if child["state"] != "FAILED" || child["code"] != "M10_FORBIDDEN" || child["input"] != nil || before != u.counts() {
+		t.Fatal("批录应只保留失败结果", child, before, u.counts())
+	}
+	t.Log("甲仅留金额读，整月单笔 403，批录拒绝，前后三表", before, u.counts())
+	m.revoke(amountRead)
+	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
+	check(amount, both)
 	longInput := send(long, value, 200)
 	m.revoke(readFirst)
 	send(long, value, 403)
@@ -1025,9 +1054,12 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 		!reflect.DeepEqual(single["directives"], []any{}) || single["valueForms"] != nil || single["units"] != nil {
 		t.Fatal("撤甲读后只列乙的只读原号", single)
 	}
-	m.revoke(writeFirst)
 	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
 	check([]any{}, []any{})
+	write = grantSecond(m.account, a.PayrollInputSubmit, nil, fields[1:])
+	check(amount, both)
+	m.revoke(writeFirst)
+	m.revoke(write)
 	m.revoke(readFirst)
 	grantSecond(m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"})
 	single = preview()["items"].([]any)[0].(planBody)
