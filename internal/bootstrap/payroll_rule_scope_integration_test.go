@@ -256,3 +256,53 @@ func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
 	}
 	t.Logf("原 P %s，追溯 Q %s，组 %v，V1 %v，V2 %v，V3 %v，删除 %v，旧键 %s / %s", x.sample.entity, q, bGroup["id"], v1["revision"], v2["revision"], v3["revision"], log["revision"], key, delKey)
 }
+
+func TestPayrollPayerHistoryFollowsOriginalScope129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 主体开关历史组范围")
+	x.permitPayroll()
+	const day = "2027-04-01"
+	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
+	q := h.create("PAYER-Q129", "CN", "legal_person")["id"].(string)
+	x.declare226(q, "payroll")
+	groupA := x.payGroup("OPTION-A", "CALENDAR", 10)
+	groupB := x.payGroup("OPTION-B", "CALENDAR", 10)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, groupA, groupB)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, groupA, groupB)
+	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, groupA)
+	base := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	rev := func(v planBody) string { return base + "/revisions/" + v["revision"].(string) }
+	save := func(previous planBody, value bool) planBody {
+		form := planBody{"from": day, "eligibilityOverride": value}
+		if previous != nil {
+			form["expectedRevision"] = previous["revision"]
+		}
+		return x.b.call("POST", base, form, foundation.NewID(), 200)
+	}
+	first := save(nil, true)
+	second := save(first, false)
+	removed := x.b.call("POST", base, planBody{"from": day, "delete": true, "expectedRevision": second["revision"]}, foundation.NewID(), 200)
+	active := save(removed, true)
+	move := func(payer string) {
+		groupB = x.b.call("POST", payrollAPI+"/groups", planBody{"id": groupB["id"], "expectedVersion": groupB["revision"], "from": day, "code": "OPTION-B", "name": "追溯变更的组", "definitionId": groupB["definitionId"], "employerId": payer, "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	}
+	move(q)
+	for _, v := range []planBody{first, second, removed} {
+		m.clerk.call("GET", rev(v), nil, "", 404)
+		x.b.call("GET", rev(v), nil, "", 200)
+	}
+	for _, path := range []string{base + "?businessAt=" + day, rev(active)} {
+		got := m.clerk.call("GET", path, nil, "", 200)
+		if got["revision"] != active["revision"] || got["previousRevision"] != nil {
+			t.Fatal("当前可读不得带出无权历史修订", got)
+		}
+	}
+	changed := save(active, false)
+	move(x.sample.entity)
+	m.clerk.call("GET", rev(changed), nil, "", 404)
+	original := m.clerk.call("GET", rev(active), nil, "", 200)
+	if original["eligibilityOverride"] != true || original["previousRevision"] != nil {
+		t.Fatal("更正时仅甲组有权，后续追溯不应改写", original)
+	}
+	t.Logf("甲乙原号 %v / %v，删除 %v，甲组原号 %v，当前 %v", first["revision"], second["revision"], removed["revision"], active["revision"], changed["revision"])
+}
