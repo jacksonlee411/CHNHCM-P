@@ -809,7 +809,21 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			return nil
 		}
 	}
-	if separate && len(parts) == 0 {
+	if separate {
+		for _, day := range bonusDays(*v) {
+			if v.AssignmentSource == "" || !f.ValidDate(day) {
+				v.Status = "STALE"
+				return nil
+			}
+			changed, e := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, id, v.AssignmentSource, u.today, dayPeriod(day))
+			if e != nil {
+				return e
+			}
+			if changed {
+				v.Status = "STALE"
+				break
+			}
+		}
 		return nil
 	}
 	if v.AssignmentSource != "" {
@@ -821,9 +835,6 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			v.Status = "STALE"
 			return nil
 		}
-	}
-	if separate {
-		return nil
 	}
 	head, e := s.Feed.DeliveryHead(ctx, id)
 	if e != nil {

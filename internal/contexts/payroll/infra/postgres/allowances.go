@@ -50,6 +50,13 @@ func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Set
 		if i >= len(current.Trials) || before.Assignment != current.Trials[i].Assignment {
 			return false, nil
 		}
+		if original.BonusOnly && current.BonusOnly && before.AssignmentSource != current.Trials[i].AssignmentSource {
+			ok, err := s.sameBonusCoverage(ctx, before, current.Trials[i])
+			if err != nil || !ok {
+				return false, err
+			}
+			current.Trials[i].AssignmentSource = before.AssignmentSource
+		}
 		original.Trials[i].Eligibility = settlementElementDecisions(before.Eligibility)
 		current.Trials[i].Eligibility = settlementElementDecisions(current.Trials[i].Eligibility)
 		if err := s.compareAllowanceReceipts(ctx, original.Trials[i], &current.Trials[i]); err != nil {
