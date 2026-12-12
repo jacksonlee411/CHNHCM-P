@@ -990,6 +990,7 @@ func TestPayrollPaidDatedRelay321(t *testing.T) {
 	}
 	// The first two relays now carry a yuan on the 20th. It cannot
 	// establish a full-period amount for a capped half-month calculation.
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount"}, u.g)
 	changed := u.b.call("POST", inputs321+"/"+add["id"].(string)+"/revisions", planBody{
 		"target": entry["target"], "expectedRevision": add["revision"], "directive": "ADD", "value": planBody{"amount": "1.10"}}, foundation.NewID(), 200)
 	u.pendingStatus321(409)
