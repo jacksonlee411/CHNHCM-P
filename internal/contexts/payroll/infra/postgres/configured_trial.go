@@ -311,9 +311,6 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if !found {
 			continue
 		}
-		if input.Directive == string(d.OverrideInput) && item.Method != string(d.AdoptedAmount) && window.instance != "" && input.OverrideTarget != window.instance {
-			return nil, d.InputApplication{}, conflict("一次覆盖所指的普通计算实例已变化，请核对原输入")
-		}
 		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt, input.OverrideTarget)
 		if err != nil {
 			return nil, d.InputApplication{}, err
@@ -321,23 +318,35 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if !valid {
 			continue
 		}
-		if input.Directive == string(d.OverrideInput) && item.Method == string(d.AdoptedAmount) {
-			sources, err := c.calculationSources(item.SourceComponent)
-			if err != nil {
-				return nil, d.InputApplication{}, err
-			}
-			if !slices.ContainsFunc(sources, func(source comp.PeriodDelivery) bool {
-				return source.Period.Includes(input.Target.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
-			}) {
-				return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
-			}
-		}
 		records[input.ID] = input
 		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
 			Directive: d.InputDirective(input.Directive), Window: input.window, OverrideTarget: input.OverrideTarget})
 	}
 	application, err := d.ApplyInputDirectives(occurrences)
-	return records, application, err
+	if err != nil {
+		return nil, d.InputApplication{}, err
+	}
+	for _, input := range application.Applied {
+		if input.Directive != d.OverrideInput {
+			continue
+		}
+		if item.Method != string(d.AdoptedAmount) {
+			if window.instance != "" && input.OverrideTarget != window.instance {
+				return nil, d.InputApplication{}, conflict("一次覆盖所指的普通计算实例已变化，请核对原输入")
+			}
+			continue
+		}
+		sources, err := c.calculationSources(item.SourceComponent)
+		if err != nil {
+			return nil, d.InputApplication{}, err
+		}
+		if !slices.ContainsFunc(sources, func(source comp.PeriodDelivery) bool {
+			return source.Period.Includes(input.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
+		}) {
+			return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
+		}
+	}
+	return records, application, nil
 }
 
 func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.CalculationElement, input onceInputRecord) ([]d.InputOccurrence, error) {

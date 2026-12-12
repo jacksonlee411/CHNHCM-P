@@ -39,7 +39,7 @@ func TestConfiguredEligibilityUsesExactPublishedBasicAward(t *testing.T) {
 }
 
 func TestReplayGrossKeepsAdoptedWageTogetherAcrossRuleEntry(t *testing.T) {
-	before := p.Line{Adoption: f.NewID(), Mapping: p.Mapping{Item: "BASIC", Factor: 1},
+	before := p.Line{Adoption: f.NewID(), Component: f.NewID(), Mapping: p.Mapping{Item: "BASIC", Factor: 1},
 		Amount: "8000.01", Covered: 15, Exact: "800001/200"}
 	after := before
 	after.ResultItem = "BASIC"
@@ -48,6 +48,20 @@ func TestReplayGrossKeepsAdoptedWageTogetherAcrossRuleEntry(t *testing.T) {
 	gross, _, err := replayGross(trial)
 	if err != nil || gross != "8000.01" {
 		t.Fatalf("same wage adoption must be rounded together: %s, err %v", gross, err)
+	}
+}
+
+func TestReplayGrossKeepsAdjustedWagesTogetherAcrossRuleEntry(t *testing.T) {
+	before := p.Line{Adoption: f.NewID(), Component: f.NewID(), Mapping: p.Mapping{Item: "BASIC", Factor: 1},
+		Amount: "8000.01", Covered: 15, Exact: "800001/200"}
+	after := before
+	after.Adoption, after.Amount, after.Exact = f.NewID(), "8100.01", "810001/200"
+	after.ResultItem = "BASIC"
+	after.Calculation = &p.CalculationOriginal{Element: f.NewID()}
+	trial := p.Trial{Calendar: p.Calendar{Denominator: 30}, Lines: []p.Line{before, after}}
+	gross, _, err := replayGross(trial)
+	if err != nil || gross != "8050.01" {
+		t.Fatalf("adjusted wage for the same mapped item must be rounded together: %s, err %v", gross, err)
 	}
 }
 

@@ -131,9 +131,21 @@ func TestPayrollRuleLabelsAndSourceEligibility129(t *testing.T) {
 }
 
 func TestPayrollAdoptedWageAtRuleCut129(t *testing.T) {
+	testPayrollAdoptedWageAtRuleCut129(t, "", "8000.01", 1)
+}
+
+func TestPayrollAdjustedWagesAtRuleCut129(t *testing.T) {
+	testPayrollAdoptedWageAtRuleCut129(t, "8100.01", "8050.01", 2)
+}
+
+func testPayrollAdoptedWageAtRuleCut129(t *testing.T, adjusted, wantGross string, oldLineCount int) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 月中接入原额规则")
 	const start, cut, month = "2027-04-01", "2027-04-16", "2027-04"
 	x.award("FIRST", start, "8000.01", nil)
+	if adjusted != "" {
+		x.award("ADJUST", cut, adjusted, nil)
+	}
 	x.mapping(1, "")
 	period := x.period(month, "CALENDAR")
 	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+start, nil, "", 200)
@@ -147,27 +159,30 @@ func TestPayrollAdoptedWageAtRuleCut129(t *testing.T) {
 			"method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component}},
 	}, foundation.NewID(), 200)
 	after := x.run(period, foundation.NewID())
-	if before["gross"] != "8000.01" || after["gross"] != "8000.01" {
-		t.Fatal("同一原额的两段各 4,000.005 元应合计后到分", before["gross"], after["gross"])
+	if before["gross"] != wantGross || after["gross"] != wantGross {
+		t.Fatal("同一映射下的实际两段应合计后到分", before["gross"], after["gross"], wantGross)
 	}
 	oldLines, lines := before["lines"].([]any), after["lines"].([]any)
-	if len(oldLines) != 1 || len(lines) != 2 {
+	if len(oldLines) != oldLineCount || len(lines) != 2 {
 		t.Fatal("同一原采用应保留月中接入前后的实际分段", oldLines, lines)
 	}
-	adoption := oldLines[0].(planBody)["adoptionId"]
+	adoptions := make(map[any]bool)
+	for _, raw := range oldLines {
+		adoptions[raw.(planBody)["adoptionId"]] = true
+	}
 	for _, raw := range lines {
 		line := raw.(planBody)
-		if line["adoptionId"] != adoption || line["displayAmount"] != "4000.01" {
+		if !adoptions[line["adoptionId"]] {
 			t.Fatal("两段仍须为同一原采用及各自明细", line)
 		}
 	}
 	for _, original := range []planBody{before, after} {
 		replay := x.b.call("GET", payrollAPI+"/trials/"+original["id"].(string)+"/replay", nil, "", 200)
-		if replay["gross"] != "8000.01" {
+		if replay["gross"] != wantGross {
 			t.Fatal("原号重演须保留期末到分金额", replay["gross"])
 		}
 	}
-	t.Logf("月中采用原额规则 %v，原采用 %v，接入前后工资 %v / %v", rule["revision"], adoption, before["id"], after["id"])
+	t.Logf("月中采用原额规则 %v，原采用 %v，接入前后工资 %v / %v，合计 %s", rule["revision"], adoptions, before["id"], after["id"], wantGross)
 }
 
 func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
@@ -189,7 +204,7 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 		"payAssignment": x.id, "from": cut, "mode": "FIXED", "amount": "100",
 	}, foundation.NewID(), 200)
 	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE",
-		"item": "MEAL", "from": start, "frequency": "MONTH", "factor": 1}, foundation.NewID(), 200)
+		"item": "MEAL", "from": start, "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 	x.permitPayroll()
 	group := x.payGroup("MIXED-USE", "CALENDAR", 10)
 	x.b.call("POST", x.term+"/membership", planBody{"from": start, "basis": "仅基本工资有效",
@@ -252,4 +267,55 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 	}
 	t.Logf("被排除和获权的覆盖原件 %v / %v，停止原件 %v，工资原号 %v / %v / %v",
 		restricted["revision"], allowed["revision"], stop["revision"], original["id"], current["id"], stopped["id"])
+}
+
+func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 撤回调薪及停止原覆盖")
+	const start, cut, month = "2027-04-01", "2027-04-16", "2027-04"
+	x.award("FIRST", start, "8000", nil)
+	adjusted := x.award("ADJUST", cut, "8100", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	group := x.payGroup("WITHDRAW-OVERRIDE", "CALENDAR", 10)
+	x.membership(group, start, "常规基本工资", "")
+	cal := x.memberCalendar(group, month, "", "", "")
+	period := cal["periodId"].(string)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+start, nil, "", 200)
+	component := component210(plan["record"].(planBody), "BASIC")["id"]
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	element := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"definitionId": group["definitionId"], "from": start,
+		"elements": []planBody{{"id": element, "code": "WITHDRAW-WAGE", "name": "按原核定计薪",
+			"method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component}},
+	}, foundation.NewID(), 200)
+	const inputs = payrollAPI + "/inputs"
+	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": element, "businessAt": "2027-04-20"}
+	override := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target,
+		"directive": "OVERRIDE", "overrideTarget": "award/" + adjusted["awardId"].(string), "value": planBody{"amount": "300"},
+	}, foundation.NewID(), 200)
+	old := x.run(period, foundation.NewID())
+	if old["gross"] != "4300.00" {
+		t.Fatal("旧覆盖只替换被选中的后继核定范围", old["gross"])
+	}
+	x.award("WITHDRAW", cut, "", adjusted)
+	beforeBlocked := x.f.scalar("SELECT count(*) FROM payroll.trial")
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	if x.f.scalar("SELECT count(*) FROM payroll.trial") != beforeBlocked {
+		t.Fatal("覆盖原件已变化时应待核且零新增")
+	}
+	stop := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target,
+		"directive": "STOP", "stopUntil": "2027-04-21"}, foundation.NewID(), 200)
+	current := x.run(period, foundation.NewID())
+	if current["gross"] != "7733.33" {
+		t.Fatal("停止优先压住原覆盖，恢复的原额仍有 29 天可计", current["gross"])
+	}
+	replay := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
+	if replay["gross"] != "4300.00" {
+		t.Fatal("撤回和停止均保留原覆盖试算", replay["gross"])
+	}
+	t.Logf("被撤后继 %v，覆盖 %v，停止 %v，原号 %v / %v", adjusted["revision"], override["revision"], stop["revision"], old["id"], current["id"])
 }
