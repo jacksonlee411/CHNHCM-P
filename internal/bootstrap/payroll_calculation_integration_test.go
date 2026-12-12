@@ -495,16 +495,21 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 	period := calendar["periodId"].(string)
 	before := x.run(period, foundation.NewID())
 	check(before, []string{"1.00"}, "1.00", "25.50")
+	checkBasisDesk321(t, x, period, true)
 	undated := x.b.call("POST", attendance, planBody{"days": 1, "dates": []string{}, "expectedRevision": confirmed["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, false)
+	adoptions := costRows321(x)
 	count := x.f.scalar("SELECT count(*) FROM payroll.trial")
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
-	if x.f.scalar("SELECT count(*) FROM payroll.trial") != count {
-		t.Fatal("非零整月确认缺日期时，后半月待核不得保存试算")
+	if x.f.scalar("SELECT count(*) FROM payroll.trial") != count || costRows321(x) != adoptions {
+		t.Fatal("非零整月确认缺日期时，后半月待核不得保存试算或新增采用")
 	}
 	zeroSource := x.b.call("POST", attendance, planBody{"days": 0, "expectedRevision": undated["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
 	zeroBefore := x.run(period, foundation.NewID())
 	check(zeroBefore, []string{"0.00"}, "0.00", "0.00")
 	confirmed = x.b.call("POST", attendance, planBody{"days": 1, "dates": []string{"2027-04-20"}, "expectedRevision": zeroSource["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, x, period, true)
 	program["action"], program["id"], program["expectedRevision"], program["from"] = "insert", initial["id"], initial["revision"], middle
 	elements[len(elements)-1]["amount"] = "2"
 	x.b.call("POST", payrollAPI+"/rules", program, foundation.NewID(), 200)

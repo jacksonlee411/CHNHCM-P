@@ -688,7 +688,7 @@ func TestPayrollJoinedOverrideIncompleteMonth321(t *testing.T) {
 }
 
 func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
-	u := newUnitPayroll321(t, "321 同号不得原位扩段")
+	u, member := newUnitPayrollFrom321(t, "321 同号不得原位扩段", start321)
 	item := fixed321("FIRST-321", "100")
 	v1 := u.rule(nil, start321, 200, item)
 	item["amount"], item["unit"] = "120", "HOUR"
@@ -715,6 +715,23 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 	if n != u.counts() {
 		t.Fatal("同号扩段不得写入")
 	}
+	other := u.payGroup("BRIEF-321", "CALENDAR", 12)
+	u.memberCalendar(other, "2027-04", "", "", "")
+	correct := func(date string, group, previous planBody) planBody {
+		return u.b.call("POST", u.term+"/membership", planBody{"from": date, "correct": true, "expectedVersion": previous["revision"], "shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	switched := correct("2027-04-03", other, member)
+	back := correct("2027-04-08", u.g, switched)
+	q["businessAt"], body["target"] = day, old["target"]
+	if got := u.b.call("POST", inputs321+"/target-query", q, "", 200); got["total"] != float64(0) {
+		t.Errorf("原日期未变、归属已变，不能以同号扩大期间 %v", got)
+	}
+	u.b.call("POST", path+"/revisions", body, foundation.NewID(), 409)
+	delete(body, "overrideTarget")
+	u.b.call("POST", path+"/revisions", body, foundation.NewID(), 409)
+	if n != u.counts() {
+		t.Fatal("同号扩段和改归属不得原位写入")
+	}
 	removed := u.b.call("POST", path+"/withdrawals", planBody{"expectedRevision": old["revision"]}, foundation.NewID(), 200)
 	opened := u.b.call("POST", inputs321, moved, foundation.NewID(), 200)
 	if old["overrideTarget"] != opened["overrideTarget"] || old["id"] == opened["id"] || u.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-01','2027-05-01','[)')", opened["revision"]) != 1 {
@@ -726,5 +743,5 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 			t.Fatal("旧件未留60", original)
 		}
 	}
-	t.Log("同号拟日移出原段，规则、原60、撤旧、另办70", joined["revision"], old["revision"], removed["revision"], opened["revision"])
+	t.Log("同号拟日移出原段及原日归属已变，规则、改归属、改回、原60、撤旧、另办70", joined["revision"], switched["revision"], back["revision"], old["revision"], removed["revision"], opened["revision"])
 }
