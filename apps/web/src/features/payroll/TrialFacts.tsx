@@ -4,8 +4,7 @@ import { bonusRosterPath } from '../compensation/BonusCycles';
 import { settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
 import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
-import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { message } from '../../shared/useRead';
+import type { Models } from '@chnhcm/api-client';
 import { rememberDetailOpener } from '../../shared/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
@@ -66,8 +65,9 @@ type DetailProps = {
   backFromMembership: (opener?: string) => void;
   canCancel: boolean;
   cancel: () => void;
+  replay?: { run: () => void; notice?: string };
 };
-export function TrialFacts({ value, history, backFromMembership, canCancel, cancel }: DetailProps) {
+export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, replay }: DetailProps) {
   const { key: visit, state } = useLocation(),
     navigation = useNavigationType(),
     [params] = useSearchParams();
@@ -93,7 +93,6 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     (link ?? heading.current)?.focus();
   }, [visit, value.id, navigation, prefix, state]);
-  const [replayed, setReplay] = useState<{ id: string; text: string }>();
   const membershipPath = (revision: string, index: number) => {
     const source = new URLSearchParams(params);
     source.set('assignment', value.assignmentId);
@@ -157,23 +156,10 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       <ObjectDetailField label="状态">{trialStatus[value.status]}</ObjectDetailField>
       {history && <ElementDecisions rows={value.eligibility} person={value.personId}
         assignment={value.assignmentId} original={value.id} title="查看试算采用的项目资格" />}
-      {history && (
+      {history && replay && (
         <>
-          <Button
-            onClick={async () => {
-              try {
-                const v = unwrap(
-                  await api.GET('/api/v1/payroll/trials/{id}/replay', { params: { path: { id: value.id } } }),
-                );
-                setReplay({ id: value.id, text: '原快照重演毛薪 ' + money(v.gross) + ' 元' });
-              } catch (e) {
-                setReplay({ id: value.id, text: message(e) });
-              }
-            }}
-          >
-            按原快照重演
-          </Button>
-          {replayed?.id === value.id && <Typography role="status">{replayed.text}</Typography>}
+          <Button onClick={replay.run}>按原快照重演</Button>
+          {replay.notice && <Typography role="status">{replay.notice}</Typography>}
         </>
       )}
       {value.lines.map((line, index) => {

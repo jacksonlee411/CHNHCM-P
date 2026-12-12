@@ -163,6 +163,27 @@ export function Workbench({ session }: { session: Session }) {
   );
   const availableResult = result.data?.id === trial && result.data?.assignmentId === term &&
     result.data?.periodId === resultPeriod ? result.data : undefined;
+  const [replayed, setReplayed] = useState<{ visit: number; id: string; text: string }>();
+  const replayRequest = useRef(0);
+  useLayoutEffect(() => () => { replayRequest.current++; }, [visit, trial, !!availableResult, person?.history]);
+  async function replayTrial() {
+    const same = sessionGuard(), issued = ++replayRequest.current;
+    let text: string;
+    try {
+      const value = unwrap(await api.GET('/api/v1/payroll/trials/{id}/replay', { params: { path: { id: trial } } }));
+      text = value.id === trial ? '原快照重演毛薪 ' + money(value.gross) + ' 元' : '无法核对重演结果。';
+    } catch (e) {
+      text = message(e);
+    }
+    if (!same() || issued !== replayRequest.current) return;
+    // A successful replay can already omit a formerly readable source.
+    // Discard earlier polling responses and show the notice only with a
+    // freshly authorized copy of this trial and its actions.
+    result.invalidate();
+    past.invalidate();
+    desk.invalidate();
+    setReplayed({ visit, id: trial, text });
+  }
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -553,6 +574,10 @@ export function Workbench({ session }: { session: Session }) {
     <TrialFacts
       value={availableResult}
       history={!!person?.history}
+      replay={{
+        run: replayTrial,
+        notice: replayed?.visit === visit && replayed.id === trial ? replayed.text : undefined,
+      }}
       backFromMembership={backFromMembership}
       canCancel={!!person && !!availableResult.canCancel && !blocked}
       cancel={() =>

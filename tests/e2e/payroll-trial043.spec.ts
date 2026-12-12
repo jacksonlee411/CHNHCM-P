@@ -280,7 +280,7 @@ async function timeAccess(page: Page, admin: Page) {
   const x = await sample(admin);
   x.allowAssignment();
   x.allowSalaryHistory();
-  await x.grant('payroll.read', ['amount'], []);
+  const removeSalary = await x.grant('payroll.read', ['amount'], []);
   await x.grant('payroll.rule.read', ['payrollRule'], []);
   const program = await x.register({ definitionId: x.definition.id, action: 'create', from: day, elements: [
     { id: randomUUID(), code: 'SHIFT', name: '出勤津贴', method: 'PER_UNIT', proration: 'NONE',
@@ -298,9 +298,10 @@ async function timeAccess(page: Page, admin: Page) {
   });
   const { target: grant } = await x.command('grant.issue', { subject: x.subject, role, configId: role, source: 'duty' });
   const shift = page.locator('[data-result-item="SHIFT"]');
-  async function read(open: () => Promise<unknown>) {
+  async function read(open: () => Promise<unknown>, ready = () => true) {
     const [response] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/trials/' + trial.id)),
+      page.waitForResponse(r => ready() && new URL(r.url()).pathname.endsWith('/trials/' + trial.id)
+        && new URL(r.url()).searchParams.get('passive') !== 'true'),
       open(),
     ]);
     expect(response.status()).toBe(200);
@@ -312,22 +313,58 @@ async function timeAccess(page: Page, admin: Page) {
     await expect(shift.getByText('0.00 元', { exact: true }).first()).toBeVisible();
     return rows[0];
   }
+  const replay = button(page, '按原快照重演');
+  const replayPath = '/trials/' + trial.id + '/replay';
+  async function replayAndRead(withTime: boolean) {
+    let received = false;
+    const row = await read(async () => {
+      const [response] = await Promise.all([
+        page.waitForResponse(r => {
+          if (!new URL(r.url()).pathname.endsWith(replayPath)) return false;
+          received = true;
+          return true;
+        }),
+        replay.press('Enter'),
+      ]);
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ id: trial.id, gross: '8000.00' });
+      expect(JSON.stringify(body).includes(time.revision)).toBe(withTime);
+    }, () => received);
+    await expect(page.getByText('原快照重演毛薪 8,000.00 元', { exact: true })).toBeVisible();
+    console.info('043 原行重演', trial.id, withTime, time.revision);
+    return row;
+  }
   try {
     await signIn(page, x.login);
     await deskRow(page, x.name, x.term.assignment, month);
     const row = await read(() => page.locator('.payroll-trials a[href*="trial=' + trial.id + '"]').press('Enter'));
     expect(row).toMatchObject({ covered: 30, time: { revision: time.revision, days: 0 },
       calculation: { programRevision: program.revision, quantity: '0' } });
+    expect((await replayAndRead(true)).time.revision).toBe(time.revision);
     await expect(shift.getByText('0 天', { exact: true })).toBeVisible();
   } finally {
     await x.command('grant.revoke', { subject: x.subject, id: grant, revision: 1 });
   }
-  const hidden = await read(() => page.reload());
+  const hidden = await replayAndRead(false);
   for (const field of ['time', 'calculation', 'covered', 'mapping']) expect(hidden).not.toHaveProperty(field);
   await expect(shift.getByText(/已采用出勤天数|覆盖量|覆盖比例|原报价折算期数|查看数量原件/)).toHaveCount(0);
   await expect(shift.getByText('0 天', { exact: true })).toHaveCount(0);
   const rule = await request(page, 'GET', '/api/v1/payroll/rules/' + program.id + '/revisions/' + program.revision);
   expect(rule.status).toBe(200);
   expect(rule.body.revision).toBe(program.revision);
+  const refreshed = await read(() => page.reload());
+  expect(refreshed).not.toHaveProperty('time');
+  await removeSalary();
+  const [denied] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname.endsWith(replayPath)),
+    replay.press('Enter'),
+  ]);
+  expect([403, 404]).toContain(denied.status());
+  await expect(page.getByRole('alert').or(page.getByText('本期未找到该任职的可读工资资料')).first()).toBeVisible();
+  await expect(shift).toHaveCount(0);
+  await expect(replay).toHaveCount(0);
+  await expect(page.getByText(/8,000\.00|8000\.00/)).toHaveCount(0);
+  console.info('043 撤工资后重演', trial.id, denied.status());
   console.info('043 单撤出勤', trial.id, time.revision, program.revision, '工资仍为 8000.00，原行为 0.00');
 }
