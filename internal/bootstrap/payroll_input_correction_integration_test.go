@@ -489,6 +489,11 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 		wantLast := first["id"].(string)
 		if !targetRead {
 			wantLast = max(wantLast, second["id"].(string))
+			front := read("pageSize=1&page=1")["items"].([]any)[0].(planBody)
+			if front["id"] != min(first["id"].(string), second["id"].(string)) || front["target"] != nil {
+				t.Error("只读金额第一页仅按原号")
+			}
+			t.Log("仅金额读页长一", front["id"], list["items"].([]any)[0].(planBody)["id"])
 		}
 		if list["items"].([]any)[0].(planBody)["id"] != wantLast {
 			t.Error("按已获权业务日倒序，同日或日期不可见按原号排序", targetRead, wantLast)
@@ -523,7 +528,7 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	assert(true)
 	m.revoke(target)
 	assert(false)
-	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount", "inputTarget"}, nil, other)
+	otherRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount", "inputTarget"}, nil, other)
 	var sideIDs []string
 	for _, day := range []string{"2027-04-05", "2027-04-10", "2027-04-25"} {
 		sideTarget := planBody{"elementId": id, "periodId": cal["periodId"], "assignmentId": side.id, "businessAt": day, "calendarId": otherCal["id"]}
@@ -610,6 +615,9 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 			t.Fatal("更正前后只可按号见金额")
 		}
 	}
+	m.revoke(otherRead)
+	assert(false)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount", "inputTarget"}, nil, other)
 	m.revoke(amountRead)
 	if read(byID)["total"] != float64(0) || read("pageSize=2")["total"] != float64(3) {
 		t.Fatal("撤主岗金额后只见兼岗")
