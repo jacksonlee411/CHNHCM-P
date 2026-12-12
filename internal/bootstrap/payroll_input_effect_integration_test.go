@@ -170,7 +170,7 @@ func TestPayrollWithdrawEligibility321(t *testing.T) {
 		t.Fatal("已办旧键不能按后来的开关扩大")
 	}
 	calendar := func(pre planBody, items []string) planBody {
-		return e.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": e.g["id"], "month": "2027-04", "expectedVersion": pre["revision"], "excludedElements": items}, foundation.NewID(), 200)
+		return e.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": e.g["id"], "month": "2027-04", "payDate": "", "expectedVersion": pre["revision"], "excludedElements": items}, foundation.NewID(), 200)
 	}
 	omit := calendar(e.cal, []string{extra["id"].(string)})
 	denied := e.trial("8000.00")
