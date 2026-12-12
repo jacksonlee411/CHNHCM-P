@@ -18,6 +18,7 @@ type periodCandidate struct {
 	deliveries []c.PeriodDelivery
 	active     []f.Period
 	configured bool
+	blocked    bool
 	hasProgram bool
 	benefit    bool
 	current    bool
@@ -92,7 +93,10 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		}
 		if _, post.hasProgram = configured[id]; post.hasProgram {
 			post.configured, err = s.hasConfiguredInput(ctx, u, id, calendar, post.active)
-			if err != nil {
+			if inputTargetUnavailable(err) {
+				// Keep the contributor in both the person scope and settlement.
+				post.configured, post.blocked = true, true
+			} else if err != nil {
 				return nil, err
 			}
 		}
@@ -211,24 +215,36 @@ func (s *Store) hasConfiguredInput(ctx context.Context, u *unit, assignment stri
 	if err != nil {
 		return false, err
 	}
-	for _, window := range windows {
-		for _, item := range window.program.Elements {
-			_, actions, err := work.applicableInputs(window, item)
-			if err != nil || len(actions.Stops)+len(actions.Applied) > 0 {
-				return err == nil, err
+	instances, err := calculationInstances(windows)
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for _, instance := range instances {
+		window, item := instance.window, instance.element
+		_, actions, err := work.applicableInputs(window, item)
+		if err != nil {
+			return false, err
+		}
+		if len(actions.Stops)+len(actions.Applied) > 0 {
+			found = true
+		}
+		// Later instances may still contain an invalid override.
+		if found || item.Method == string(d.AdoptedAmount) || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
+			continue
+		}
+		for _, member := range window.parts {
+			allowed, err := work.elementPermits(member, item, false, member.span.From, "")
+			if err != nil {
+				return false, err
 			}
-			if item.Method == string(d.AdoptedAmount) || len(item.Months) > 0 && !slices.Contains(item.Months, int(month.Month())) {
-				continue
-			}
-			for _, member := range window.parts {
-				allowed, err := work.elementPermits(member, item, false, member.span.From, "")
-				if err != nil || allowed {
-					return allowed, err
-				}
+			if allowed {
+				found = true
+				break
 			}
 		}
 	}
-	return false, nil
+	return found, nil
 }
 
 func contributingAssignments(posts map[string]periodCandidate) []string {

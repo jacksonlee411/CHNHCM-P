@@ -257,6 +257,11 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	candidate.configured = post.configured || post.benefit
 	candidate.hasProgram = post.hasProgram
 	candidate.current = post.current
+	if post.blocked {
+		candidate.term.Issue = "本岗计薪依据已变化，请核对后重新试算"
+		candidate.term.RunAllowed = false
+		return candidate, true, nil
+	}
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
 		return candidate, false, e
@@ -304,7 +309,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 		}
 	}
-	if len(candidate.inputs) == 0 && !candidate.configured {
+	if row.Issue != "" || len(candidate.inputs) == 0 && !candidate.configured {
 		return nil
 	}
 	hasEligibleInput := candidate.configured

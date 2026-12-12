@@ -20,6 +20,7 @@ type onceInputAttribution struct {
 type onceInputRecord struct {
 	p.OnceInput
 	window          f.Period
+	payerRule       string
 	scope           []onceInputAttribution
 	overrideOptions []string
 }

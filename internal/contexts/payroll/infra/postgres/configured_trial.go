@@ -161,32 +161,26 @@ func (c *configuredTrial) calculationDigest(windows []trialProgramWindow) (strin
 		for _, member := range window.parts {
 			facts.Rules = append(facts.Rules, ruleUse{window.program.Revision, member.basis.Calendar.Revision, member.basis.Membership, member.span.From, member.span.Until})
 		}
-		for _, input := range c.inputs {
-			index := slices.IndexFunc(window.program.Elements, func(e p.CalculationElement) bool { return e.ID == input.Target.Element })
-			if index < 0 || window.parts[0].basis.Calendar.ID != input.Target.Calendar {
-				continue
+		// Preserve the ordering of the original entries, but only bind entries
+		// that survive the same STOP precedence used to compute the wage.
+		used := map[string][]inputUse{}
+		for _, item := range window.program.Elements {
+			if len(c.inputs) == 0 {
+				break
 			}
-			if input.Directive == string(d.StopInput) {
-				stops, err := c.stopOccurrences(window.parts, window.program.Elements[index], input)
-				if err != nil {
-					return "", err
-				}
-				for _, stop := range stops {
-					facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, "", stop.Window})
-				}
-				continue
-			}
-			actual, found := configuredMemberAt(window.parts, input.Target.BusinessAt)
-			if !found {
-				continue
-			}
-			allowed, payerRule, err := c.elementPermission(actual, window.program.Elements[index], true, input.Target.BusinessAt, input.OverrideTarget)
+			records, app, err := c.applicableInputs(window, item)
 			if err != nil {
 				return "", err
 			}
-			if allowed {
-				facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, payerRule, input.window})
+			for _, stop := range app.Stops {
+				used[stop.ID] = append(used[stop.ID], inputUse{stop.Revision, window.program.Revision, "", stop.Window})
 			}
+			for _, entry := range app.Applied {
+				used[entry.ID] = []inputUse{{entry.Revision, window.program.Revision, records[entry.ID].payerRule, entry.Window}}
+			}
+		}
+		for _, input := range c.inputs {
+			facts.Inputs = append(facts.Inputs, used[input.ID]...)
 		}
 	}
 	value, err := json.Marshal(facts)
@@ -234,6 +228,9 @@ WHERE p.instance_id=$1 AND r.period && daterange($2::date,$3::date,'[)'))`, s.In
 	}
 	work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: trial.Assignment, period: monthPeriod(trial.Month), inputs: inputs}
 	current, err := work.calculationDigest(windows)
+	if inputTargetUnavailable(err) {
+		return true, nil
+	}
 	return current != trial.CalculationDigest, err
 }
 
@@ -313,13 +310,14 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		if !found {
 			continue
 		}
-		valid, err := c.elementPermits(part, item, true, input.Target.BusinessAt, input.OverrideTarget)
+		valid, payerRule, err := c.elementPermission(part, item, true, input.Target.BusinessAt, input.OverrideTarget)
 		if err != nil {
 			return nil, d.InputApplication{}, err
 		}
 		if !valid {
 			continue
 		}
+		input.payerRule = payerRule
 		records[input.ID] = input
 		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
 			Directive: d.InputDirective(input.Directive), Window: input.window, OverrideTarget: input.OverrideTarget})

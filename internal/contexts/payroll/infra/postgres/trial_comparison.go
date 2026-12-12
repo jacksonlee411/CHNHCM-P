@@ -120,6 +120,21 @@ func compareIdentity(trial p.Trial, line p.Line) payrollLineIdentity {
 		payer: line.Member.Group.Employer, group: line.Member.Group.ID, from: line.From, until: line.Until}
 }
 
+// A rule boundary can split one award into several lines without adding
+// or withdrawing it. Preserve the original lines when pairing is ambiguous.
+func overlapsComparisonLine(key payrollLineIdentity, other map[payrollLineIdentity][]int) bool {
+	for match := range other {
+		if match.from >= key.until || key.from >= match.until {
+			continue
+		}
+		match.from, match.until = key.from, key.until
+		if match == key {
+			return true
+		}
+	}
+	return false
+}
+
 func compareOriginalTrials(previous, current p.Trial) p.PayrollTrialComparison {
 	comp := p.PayrollTrialComparison{Previous: previous.ID, Current: current.ID, Rows: []p.PayrollLineDifference{}}
 	previousByIdentity, currentByIdentity := indexComparisonLines(previous), indexComparisonLines(current)
@@ -130,6 +145,9 @@ func compareOriginalTrials(previous, current p.Trial) p.PayrollTrialComparison {
 		if key.instance != "" && len(previousByIdentity[key]) == 1 {
 			switch matches := currentByIdentity[key]; len(matches) {
 			case 0:
+				if overlapsComparisonLine(key, currentByIdentity) {
+					break
+				}
 				diff.Change = "REMOVED"
 				diff.Difference = payrollDifference("0", line.DisplayAmount)
 			case 1:
@@ -147,7 +165,7 @@ func compareOriginalTrials(previous, current p.Trial) p.PayrollTrialComparison {
 		}
 		key := compareIdentity(current, line)
 		diff := p.PayrollLineDifference{Change: "UNMATCHED", Current: comparisonLine(current, line)}
-		if key.instance != "" && len(currentByIdentity[key]) == 1 && len(previousByIdentity[key]) == 0 {
+		if key.instance != "" && len(currentByIdentity[key]) == 1 && len(previousByIdentity[key]) == 0 && !overlapsComparisonLine(key, previousByIdentity) {
 			diff.Change, diff.Difference = "ADDED", payrollDifference(line.DisplayAmount, "0")
 		}
 		comp.Rows = append(comp.Rows, diff)
