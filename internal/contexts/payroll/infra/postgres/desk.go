@@ -50,31 +50,25 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		calendar := out.Calendars[ix]
 		out.Period = calendar.ID
 		span := monthPeriod(calendar.Month)
-		posts, e := s.periodCandidates(ctx, u, calendar, "", false)
-		if e != nil {
-			return e
-		}
-		// A historical result remains reachable after its original input is withdrawn.
-		rows, e = u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.trial WHERE instance_id=$1 AND period_id=$2
- AND ($3='' OR assignment_id=nullif($3,'')::uuid)`, s.Instance, calendar.ID, q.Assignment)
-		if e != nil {
-			return e
-		}
-		ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
-		if e != nil {
-			return e
-		}
-		hasTrial := map[string]bool{}
-		for _, id := range ids {
-			hasTrial[id] = true
-			if _, ok := posts[id]; !ok {
-				posts[id] = periodCandidate{}
+		var person string
+		if q.Assignment != "" {
+			term, _, err := s.assignmentRights(ctx, u, q.Assignment, false)
+			if hidden(err) {
+				return missing()
 			}
+			if err != nil {
+				return err
+			}
+			person = term.Person
+		}
+		posts, e := s.periodCandidates(ctx, u, calendar, person, false)
+		if e != nil {
+			return e
 		}
 		var persons []string
 		candidates := map[string]deskCandidate{}
 		for _, id := range slices.Sorted(maps.Keys(posts)) {
-			candidate, visible, e := s.candidate(ctx, u, id, calendar, span, posts[id], hasTrial[id])
+			candidate, visible, e := s.candidate(ctx, u, id, calendar, span, posts[id], posts[id].history)
 			row := candidate.term
 			if e != nil {
 				return e

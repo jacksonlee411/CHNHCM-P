@@ -23,24 +23,25 @@ import (
 )
 
 type Store struct {
-	Tax               tax.Service
-	Contributions     contrib.Service
-	Times             work.SourceRevisions
-	Pool              *pgxpool.Pool
-	Instance          string
-	Guard             func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes          org.LegalPurposes
-	Payers            a.PayrollPayerDirectory
-	Enterprise        org.EnterpriseFloor
-	PayAccess         a.BasePayAuthorizer
-	Assignments       st.PayAssignments
-	Feed              c.DeliveryFeed
-	InputPolicy       InputPolicy
-	RuleEntry         func(context.Context, a.Guard, string) (bool, error)
-	CalculationPolicy CalculationPolicy
-	TimeSourcePolicy  TimeSourcePolicy
-	Benefits          b.PersonalCosts
-	People            func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	Tax                tax.Service
+	Contributions      contrib.Service
+	Times              work.SourceRevisions
+	Pool               *pgxpool.Pool
+	Instance           string
+	Guard              func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes           org.LegalPurposes
+	Payers             a.PayrollPayerDirectory
+	Enterprise         org.EnterpriseFloor
+	PayAccess          a.BasePayAuthorizer
+	Assignments        st.PayAssignments
+	Feed               c.DeliveryFeed
+	InputPolicy        InputPolicy
+	RuleEntry          func(context.Context, a.Guard, string) (bool, error)
+	CalculationPolicy  CalculationPolicy
+	TimeSourcePolicy   TimeSourcePolicy
+	Benefits           b.PersonalCosts
+	BenefitAssignments b.PersonalCostAssignments
+	People             func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
@@ -50,6 +51,7 @@ type unit struct {
 	operator                   string
 	tx                         pgx.Tx
 	worktime                   map[worktimeKey]WorktimeObservation
+	selection                  *candidateSelection
 	benefits                   map[benefitKey][]p.BenefitDeduction
 	access                     p.Access
 	subject, enterprise, today string

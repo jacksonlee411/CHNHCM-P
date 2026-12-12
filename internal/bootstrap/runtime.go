@@ -171,7 +171,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	contributions := &contribdb.Store{Instance: instance}
 	times := &workdb.Store{Instance: instance}
 	personalCosts := &benefitdb.Store{Instance: instance}
-	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
+	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
 	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {

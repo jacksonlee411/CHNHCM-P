@@ -257,7 +257,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if out.GrossCents != tax.GrossCents {
 		return out, conflict("工资总额与适用税务评估不符，请重新评估")
 	}
-	return out, nil
+	return out, s.recheckCostAssignments(ctx, u)
 }
 func sameSettlementInputs(a, b p.Settlement) bool {
 	// Receipt IDs are allocated per trial. Compare the frozen business inputs
@@ -369,6 +369,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			}
 			if e != nil {
 				return v, e
+			}
+			if action == "confirm" && !v.BonusOnly {
+				if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, term.Person, true); e != nil {
+					return v, e
+				}
 			}
 			if e = s.authorizeSettlementCommand(ctx, u, v, action); e != nil {
 				return v, e

@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -14,19 +15,86 @@ import (
 )
 
 type periodCandidate struct {
-	person     string
-	deliveries []c.PeriodDelivery
-	active     []f.Period
-	configured bool
-	blocked    bool
-	hasProgram bool
-	benefit    bool
-	current    bool
+	person      string
+	deliveries  []c.PeriodDelivery
+	active      []f.Period
+	configured  bool
+	blocked     bool
+	hasProgram  bool
+	benefit     bool
+	current     bool
+	history     bool
+	historyOnly bool
+}
+
+// One transaction processes one regular wage scope. Do not discover more
+// people or take more employment locks after reading protected costs.
+type candidateSelection struct {
+	period, month, person string
+	posts                 map[string]periodCandidate
+	positive              map[string]string
+}
+
+func (s *Store) recheckCostAssignments(ctx context.Context, u *unit) error {
+	sel := u.selection
+	if sel == nil {
+		return nil
+	}
+	return s.checkCostAssignments(ctx, sel)
+}
+
+func (s *Store) checkCostAssignments(ctx context.Context, sel *candidateSelection) error {
+	locked, err := s.benefitAssignments(ctx, sel.person, sel.month, true)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(locked, sel.positive) {
+		return conflict("本期办理范围已变化，请重新读取")
+	}
+	return nil
+}
+
+func addCandidateOwner(posts map[string]periodCandidate, id, person string) error {
+	post := posts[id]
+	if !f.ValidID(person) || !f.ValidID(id) || post.person != "" && post.person != person {
+		return conflict("工资任职归属不一致，请重新核对")
+	}
+	post.person = person
+	posts[id] = post
+	return nil
+}
+
+func (s *Store) includeTrialOwners(ctx context.Context, u *unit, period, person string, posts map[string]periodCandidate) error {
+	rows, err := u.tx.Query(ctx, `SELECT DISTINCT t.assignment_id::text,o.person_id::text
+	FROM payroll.trial t JOIN payroll.trial_original o ON (o.instance_id,o.trial_id)=(t.instance_id,t.id)
+	WHERE t.instance_id=$1 AND t.period_id=$2 AND ($3='' OR o.person_id=nullif($3,'')::uuid)`, s.Instance, period, person)
+	if err != nil {
+		return err
+	}
+	var id, owner string
+	_, err = pgx.ForEachRow(rows, []any{&id, &owner}, func() error {
+		_, exists := posts[id]
+		if err := addCandidateOwner(posts, id, owner); err != nil {
+			return err
+		}
+		post := posts[id]
+		post.history = true
+		post.historyOnly = !exists
+		posts[id] = post
+		return nil
+	})
+	return err
 }
 
 // The workbench and wage commands use this set before projecting any results.
 // An unreadable contributing post still prevents showing a partial person total.
 func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, person string, lockTerms bool) (map[string]periodCandidate, error) {
+	if sel := u.selection; sel != nil {
+		if sel.period != calendar.ID || sel.person != person || sel.month != calendar.Month {
+			return nil, conflict("本期办理范围已变化，请重新读取")
+		}
+		return sel.posts, nil
+	}
 	period := monthPeriod(calendar.Month)
 	deliveries, err := s.Feed.PeriodDeliveries(ctx, period, "")
 	if err != nil {
@@ -47,8 +115,10 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 			}
 		}
 		id := input.Delivery.Assignment
+		if err := addCandidateOwner(posts, id, input.Delivery.Person); err != nil {
+			return nil, err
+		}
 		post := posts[id]
-		post.person = input.Delivery.Person
 		post.deliveries = append(post.deliveries, input)
 		posts[id] = post
 	}
@@ -57,18 +127,21 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		return nil, err
 	}
 	for id, person := range configured {
-		post := posts[id]
-		post.person = person
-		posts[id] = post
+		if err := addCandidateOwner(posts, id, person); err != nil {
+			return nil, err
+		}
 	}
-	possibleBenefits, err := s.benefitAssignments(ctx, u, person, period)
+	possibleBenefits, err := s.benefitAssignments(ctx, person, calendar.Month, false)
 	if err != nil {
 		return nil, err
 	}
 	for id, person := range possibleBenefits {
-		post := posts[id]
-		post.person = person
-		posts[id] = post
+		if err := addCandidateOwner(posts, id, person); err != nil {
+			return nil, err
+		}
+	}
+	if err = s.includeTrialOwners(ctx, u, calendar.ID, person, posts); err != nil {
+		return nil, err
 	}
 	assignments := slices.Sorted(maps.Keys(posts))
 	if lockTerms {
@@ -76,19 +149,27 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 			return nil, err
 		}
 	}
-	for _, id := range assignments {
+	// M04 position exchanges lock by person. Payroll, time and cost locks
+	// have their own assignment ordering, independent of this traversal.
+	byPerson := slices.Clone(assignments)
+	slices.SortStableFunc(byPerson, func(a, b string) int { return cmp.Compare(posts[a].person, posts[b].person) })
+	for _, id := range byPerson {
 		post := posts[id]
 		post.active, err = s.activeWindows(ctx, u, id, period)
 		if hidden(err) {
-			post.current = true
+			post.current = !post.historyOnly
 			posts[id] = post
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		if len(post.active) == 0 {
-			delete(posts, id)
+		if len(post.active) == 0 || post.historyOnly {
+			if post.history {
+				posts[id] = post
+			} else {
+				delete(posts, id)
+			}
 			continue
 		}
 		if _, post.hasProgram = configured[id]; post.hasProgram {
@@ -110,35 +191,52 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		}
 		posts[id] = post
 	}
-	if len(possibleBenefits) > 0 {
-		if err := s.loadBenefitCandidates(ctx, u, calendar, posts, assignments, possibleBenefits); err != nil {
-			return nil, err
-		}
-	}
-	return posts, nil
-}
-
-func (s *Store) benefitAssignments(ctx context.Context, u *unit, person string, period f.Period) (map[string]string, error) {
-	if s.Benefits == nil {
-		return nil, nil
-	}
-	rows, err := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text,person_id::text FROM payroll.membership_period
-WHERE instance_id=$1 AND purpose='REGULAR' AND period && daterange($2::date,$3::date,'[)')
-AND ($4='' OR person_id=nullif($4,'')::uuid)`, s.Instance, period.From, period.Until, person)
-	if err != nil {
-		return nil, err
-	}
-	return periodAssignments(rows)
-}
-
-func (s *Store) loadBenefitCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, posts map[string]periodCandidate, assignments []string, possible map[string]string) error {
+	sel := &candidateSelection{period: calendar.ID, month: calendar.Month, person: person, posts: posts, positive: possibleBenefits}
+	// Absence and attendance share the same M07/M08 assignment-month slot.
 	for _, id := range assignments {
-		if len(posts[id].active) != 0 {
+		post := posts[id]
+		if len(post.active) > 0 || post.history {
 			if _, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence"); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
+	if err = s.checkCostAssignments(ctx, sel); err != nil {
+		return nil, err
+	}
+	if err = s.loadBenefitCandidates(ctx, u, calendar, posts, assignments, possibleBenefits); err != nil {
+		return nil, err
+	}
+	u.selection = sel
+	return posts, nil
+}
+
+func (s *Store) benefitAssignments(ctx context.Context, person, month string, locked bool) (map[string]string, error) {
+	if s.BenefitAssignments == nil {
+		if s.Benefits == nil {
+			return nil, nil
+		}
+		return nil, conflict("个人扣费归属暂不可用")
+	}
+	read := s.BenefitAssignments.DiscoverPersonalCostAssignments
+	if locked {
+		read = s.BenefitAssignments.PositivePersonalCostAssignments
+	}
+	rows, err := read(ctx, month, person)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if !f.ValidID(row.Person) || !f.ValidID(row.Assignment) || person != "" && row.Person != person || out[row.Assignment] != "" && out[row.Assignment] != row.Person {
+			return nil, conflict("工资任职归属不一致，请重新核对")
+		}
+		out[row.Assignment] = row.Person
+	}
+	return out, nil
+}
+
+func (s *Store) loadBenefitCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, posts map[string]periodCandidate, assignments []string, possible map[string]string) error {
 	for _, id := range assignments {
 		post := posts[id]
 		if _, ok := possible[id]; !ok || len(post.active) == 0 {
@@ -147,6 +245,9 @@ func (s *Store) loadBenefitCandidates(ctx context.Context, u *unit, calendar p.P
 		costs, err := s.benefitCosts(ctx, u, id, calendar.Month)
 		if err != nil {
 			return err
+		}
+		if len(costs) == 0 || slices.ContainsFunc(costs, func(cost p.BenefitDeduction) bool { return cost.Person != post.person }) {
+			return conflict("本期办理范围已变化，请重新读取")
 		}
 		post.benefit = slices.ContainsFunc(costs, func(cost p.BenefitDeduction) bool {
 			return slices.ContainsFunc(post.active, func(span f.Period) bool { return span.Includes(cost.BusinessAt) })

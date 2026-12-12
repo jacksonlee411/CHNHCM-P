@@ -55,35 +55,30 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 }
 func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string, persist bool) (out p.Trial, issue, err error) {
 	err = func() error {
-		term, rights, e := s.assignmentRights(ctx, u, id, true)
-		if e != nil {
-			return e
-		}
-		e = u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
+		e := u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
 		if e == nil {
+			_, rights, err := s.assignmentRights(ctx, u, out.Assignment, true)
+			if err != nil {
+				return err
+			}
 			if err := s.requireOriginal(ctx, u, out, true); err != nil {
 				return err
 			}
-			if out.Assignment != id {
-				_, r, e := s.assignmentRights(ctx, u, out.Assignment, true)
-				if e != nil {
-					return e
-				}
-				if e = s.authorizeResult(ctx, u, r.CanRead("history"), out); e != nil {
-					return e
-				}
+			if err := s.authorizeResult(ctx, u, rights.CanRead("history"), out); err != nil {
+				return err
 			}
 			if out.Assignment != id || out.PeriodID != periodID {
 				return conflict("同一试算申请号已用于其他人员或工资期")
-			}
-			if err := s.authorizeResult(ctx, u, rights.CanRead("history"), out); err != nil {
-				return err
 			}
 			e = s.currentStatus(ctx, u, out.Assignment, &out)
 			projectEligibility(&out, rights.CanRead("history"))
 			return e
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		term, rights, e := s.assignmentRights(ctx, u, id, true)
+		if e != nil {
 			return e
 		}
 		var month string
@@ -473,9 +468,19 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if e != nil {
 			return e
 		}
+		var savedPeriod string
+		var savedIDs, trials []string
+		e = u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
+		checking := ids
+		replay := e == nil
+		if replay {
+			checking = savedIDs
+		} else if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
 		var person string
 		rights := map[string]bool{}
-		for _, id := range ids {
+		for _, id := range checking {
 			term, r, e := s.assignmentRights(ctx, u, id, true)
 			if hidden(e) {
 				return forbidden()
@@ -489,10 +494,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 			person = term.Person
 			rights[id] = r.CanRead("history")
 		}
-		var savedPeriod string
-		var savedIDs, trials []string
-		e = u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
-		if e == nil {
+		if replay {
 			out, e = s.readBatchTrials(ctx, u, savedIDs, trials, rights)
 			if hidden(e) {
 				return forbidden()
@@ -504,9 +506,6 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 				return conflict("同一申请号的内容已变化")
 			}
 			return nil
-		}
-		if !errors.Is(e, pgx.ErrNoRows) {
-			return e
 		}
 		var used bool
 		if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); e != nil {
@@ -540,6 +539,9 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 			}
 			out = append(out, v)
 			trials = append(trials, v.ID)
+		}
+		if e = s.recheckCostAssignments(ctx, u); e != nil {
+			return e
 		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO payroll.trial_batch(instance_id,subject_id,request_id,period_id,assignments,trials) VALUES($1,$2,$3,$4,$5,$6)", s.Instance, u.subject, key, in.Period, ids, trials)
 		return e
@@ -928,17 +930,16 @@ func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.
 }
 
 func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []string, rights map[string]bool) (out []p.Trial, err error) {
+	if len(ids) != len(trials) {
+		return nil, missing()
+	}
 	for i, trial := range trials {
 		var v p.Trial
 		if e := u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial).Scan(&v, &v.Status, &v.PeriodID); e != nil {
 			return nil, e
 		}
-		if _, seen := rights[ids[i]]; !seen {
-			_, r, e := s.assignmentRights(ctx, u, ids[i], true)
-			if e != nil {
-				return nil, e
-			}
-			rights[ids[i]] = r.CanRead("history")
+		if _, seen := rights[ids[i]]; !seen || v.Assignment != ids[i] {
+			return nil, missing()
 		}
 		if e := s.requireOriginal(ctx, u, v, u.action == "run"); e != nil {
 			return nil, e

@@ -124,6 +124,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
+		if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: period, Month: out.Month}, term.Person, false); e != nil {
+			return e
+		}
 		if !visible {
 			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, false, false)
 			if e != nil {

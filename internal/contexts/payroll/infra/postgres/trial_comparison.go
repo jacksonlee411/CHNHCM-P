@@ -1,9 +1,10 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"math/big"
+	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -15,20 +16,11 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 		return out, nil, missing()
 	}
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
-		current, err := s.comparisonOriginal(ctx, u, id)
+		sides, err := s.comparisonOriginals(ctx, u, id, previous)
 		if err != nil {
-			if !hidden(err) {
-				return err
-			}
-			current = p.Trial{}
+			return err
 		}
-		before, err := s.comparisonOriginal(ctx, u, previous)
-		if err != nil {
-			if !hidden(err) {
-				return err
-			}
-			before = p.Trial{}
-		}
+		current, before := sides[id], sides[previous]
 		switch {
 		case current.ID != "" && before.ID != "":
 			out = compareOriginalTrials(before, current)
@@ -60,31 +52,77 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 	return
 }
 
-func (s *Store) comparisonOriginal(ctx context.Context, u *unit, id string) (out p.Trial, err error) {
-	e := u.tx.QueryRow(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text
-FROM payroll.trial WHERE instance_id=$1 AND id=$2`, s.Instance, id).Scan(&out, &out.Status, &out.PeriodID)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return p.Trial{}, missing()
+// The URL establishes presentation order only. Acquire M04 locks in
+// person order, and protect both months before reading any current cost.
+func (s *Store) comparisonOriginals(ctx context.Context, u *unit, id, previous string) (map[string]p.Trial, error) {
+	rows, err := u.tx.Query(ctx, `SELECT payroll.trial_original_result(t.instance_id,t.id),t.status,t.period_id::text
+FROM payroll.trial t JOIN payroll.trial_original o ON (t.instance_id,t.id)=(o.instance_id,o.trial_id)
+WHERE t.instance_id=$1 AND t.id IN ($2,$3) ORDER BY o.person_id,t.assignment_id,t.id`, s.Instance, id, previous)
+	if err != nil {
+		return nil, err
 	}
-	if e != nil {
-		return p.Trial{}, e
+	trials, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v p.Trial, err error) {
+		err = row.Scan(&v, &v.Status, &v.PeriodID)
+		return
+	})
+	if err != nil {
+		return nil, err
 	}
-	_, rights, e := s.assignmentRights(ctx, u, out.Assignment, false)
-	if e != nil {
-		return p.Trial{}, e
+	history := map[string]bool{}
+	var permitted []p.Trial
+	var months []string
+	for _, v := range trials {
+		_, rights, e := s.assignmentRights(ctx, u, v.Assignment, false)
+		if e == nil {
+			e = s.requireOriginal(ctx, u, v, false)
+		}
+		if hidden(e) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		history[v.ID] = rights.CanRead("history")
+		permitted = append(permitted, v)
+		months = append(months, v.Month)
 	}
-	if e = s.requireOriginal(ctx, u, out, false); e != nil {
-		return p.Trial{}, e
+	slices.SortFunc(permitted, func(a, b p.Trial) int {
+		return cmp.Or(cmp.Compare(a.Assignment, b.Assignment), cmp.Compare(a.Month, b.Month))
+	})
+	for _, v := range permitted {
+		if _, err := s.worktimeHead(ctx, u, v.Assignment, v.Month, "absence"); err != nil {
+			return nil, err
+		}
 	}
-	if e = s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
-		return p.Trial{}, e
+	slices.Sort(months)
+	if len(months) > 1 && months[0] != months[1] {
+		for _, month := range months {
+			for _, v := range permitted {
+				if v.Month == month {
+					if _, err := s.benefitAssignments(ctx, v.Person, month, true); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 	}
-	if e = s.currentStatus(ctx, u, out.Assignment, &out); e != nil {
-		return p.Trial{}, e
+	out := make(map[string]p.Trial, len(permitted))
+	for _, v := range permitted {
+		e := s.authorizeResult(ctx, u, history[v.ID], v)
+		if e == nil {
+			e = s.currentStatus(ctx, u, v.Assignment, &v)
+		}
+		if hidden(e) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		projectEligibility(&v, history[v.ID])
+		describeTrialLines(&v)
+		out[v.ID] = v
 	}
-	projectEligibility(&out, rights.CanRead("history"))
-	describeTrialLines(&out)
-	return
+	return out, nil
 }
 
 type payrollLineIdentity struct {
