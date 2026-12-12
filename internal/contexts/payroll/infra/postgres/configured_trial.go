@@ -312,6 +312,7 @@ func (c *configuredTrial) instanceEarnings(instance calculationInstance, applies
 func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.CalculationElement) (map[string]onceInputRecord, d.InputApplication, error) {
 	records := map[string]onceInputRecord{}
 	var occurrences []d.InputOccurrence
+	unavailable := make(map[string]bool)
 	for _, input := range c.inputs {
 		if input.Target.Element != item.ID || input.Target.Calendar != window.parts[0].basis.Calendar.ID {
 			continue
@@ -337,8 +338,21 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 		}
 		input.payerRule = payerRule
 		records[input.ID] = input
+		actual := input.window
+		if item.Method == string(d.AdoptedAmount) && input.Directive == string(d.OverrideInput) {
+			sources, err := c.calculationSources(item.SourceComponent)
+			if err != nil {
+				return nil, d.InputApplication{}, err
+			}
+			var ok bool
+			actual, ok = currentAdoptedOverride(sources, input.OverrideTarget, input.Target.BusinessAt, input.window)
+			if !ok {
+				// A STOP can suppress the input before it needs an amount.
+				unavailable[input.ID] = true
+			}
+		}
 		occurrences = append(occurrences, d.InputOccurrence{ID: input.ID, Revision: input.Revision, BusinessAt: input.Target.BusinessAt,
-			Directive: d.InputDirective(input.Directive), Window: input.window, OverrideTarget: input.OverrideTarget})
+			Directive: d.InputDirective(input.Directive), Window: actual, OverrideTarget: input.OverrideTarget})
 	}
 	application, err := d.ApplyInputDirectives(occurrences)
 	if err != nil {
@@ -364,24 +378,8 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 			}
 			continue
 		}
-		sources, err := c.calculationSources(item.SourceComponent)
-		if err != nil {
-			return nil, d.InputApplication{}, err
-		}
-		index := slices.IndexFunc(sources, func(source comp.PeriodDelivery) bool {
-			return hasAdoptedAmount(source, input.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
-		})
-		if index < 0 {
+		if unavailable[input.ID] {
 			return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
-		}
-		// One allowance ID can now have several dated revisions. Replace
-		// only the one at the input date, never beyond the accepted scope.
-		// The original input and its authorization periods stay immutable.
-		source := sources[index].Period
-		applied := &application.Applied[i].Window
-		applied.From = max(input.Window.From, source.From)
-		if source.Until != "" {
-			applied.Until = min(input.Window.Until, source.Until)
 		}
 	}
 	if item.Method == string(d.AdoptedAmount) {

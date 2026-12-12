@@ -610,3 +610,26 @@ func TestFullAdoptedPeriods321(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrentAdoptedOverride321(t *testing.T) {
+	id := f.NewID()
+	month := f.Period{From: "2027-06-01", Until: "2027-07-01"}
+	front, back := f.Period{From: month.From, Until: "2027-06-16"}, f.Period{From: "2027-06-16", Until: month.Until}
+	row := func(key string, span f.Period) c.PeriodDelivery {
+		return c.PeriodDelivery{Period: span, Delivery: c.Delivery{Purpose: c.AllowancePurpose,
+			Effective: &c.Quote{AwardRevisionRef: c.AwardRevisionRef{ID: key, Revision: f.NewID()}, Amount: "100.00"}}}
+	}
+	other := row(f.NewID(), month)
+	parts := []c.PeriodDelivery{other, row(id, back), row(id, front)}
+	for _, p := range []f.Period{front, back} {
+		if got, ok := currentAdoptedOverride(parts, adoptedInstance(id), p.From, month); !ok || got != p {
+			t.Fatal("同号两版应各自命中", p, got)
+		}
+		if got, ok := currentAdoptedOverride([]c.PeriodDelivery{row(id, f.Period{From: month.From})}, adoptedInstance(id), p.From, p); !ok || got != p {
+			t.Fatal("来源延长不能扩大原范围", p, got)
+		}
+	}
+	if _, ok := currentAdoptedOverride(parts[:2], adoptedInstance(id), front.From, month); ok {
+		t.Fatal("另一号或另一天的金额不能代替原件")
+	}
+}

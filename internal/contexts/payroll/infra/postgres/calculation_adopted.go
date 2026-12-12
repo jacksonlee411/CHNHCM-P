@@ -318,3 +318,20 @@ func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment,
 	}
 	return targets, nil
 }
+
+// The same allowance ID can have multiple effective periods. Preserve
+// the accepted scope and use only the part still covered by the quote
+// effective on this input's business date.
+func currentAdoptedOverride(sources []comp.PeriodDelivery, target, day string, accepted f.Period) (f.Period, bool) {
+	for _, source := range sources {
+		if !hasAdoptedAmount(source, day) || adoptedInstance(source.Delivery.Effective.ID) != target {
+			continue
+		}
+		accepted.From = max(accepted.From, source.Period.From)
+		if source.Period.Until != "" {
+			accepted.Until = min(accepted.Until, source.Period.Until)
+		}
+		return accepted, true
+	}
+	return accepted, false
+}

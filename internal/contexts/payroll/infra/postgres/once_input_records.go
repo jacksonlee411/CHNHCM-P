@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -126,20 +127,42 @@ func (s *Store) onceInputOverrideConflict(ctx context.Context, u *unit, record o
 	if record.Directive != string(d.OverrideInput) || record.Withdrawn {
 		return nil
 	}
-	var exists bool
 	target := record.Target
-	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payroll.once_input_current
+	// Registered windows are an upper bound. A later revision can split
+	// one recurring allowance without changing the allowance ID.
+	rows, err := u.tx.Query(ctx, `SELECT business_at::text,lower(applies)::text,upper(applies)::text FROM payroll.once_input_current
 WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND calendar_id=$4 AND element_id=$5
 AND input_id<>$6 AND NOT withdrawn AND directive='OVERRIDE'
 AND (override_target=$7 OR (split_part($7,'/',1)<>'award' AND split_part(override_target,'/',1)=split_part($7,'/',1)))
-AND applies && daterange($8::date,$9::date,'[)'))`,
+AND applies && daterange($8::date,$9::date,'[)')`,
 		s.Instance, target.Assignment, target.Period, target.Calendar, target.Element, record.ID, record.OverrideTarget,
-		record.window.From, record.window.Until).Scan(&exists)
+		record.window.From, record.window.Until)
 	if err != nil {
 		return err
 	}
-	if exists {
+	type priorOverride struct {
+		day  string
+		span f.Period
+	}
+	overlapping, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v priorOverride, err error) {
+		err = row.Scan(&v.day, &v.span.From, &v.span.Until)
+		return
+	})
+	if err != nil || len(overlapping) == 0 {
+		return err
+	}
+	if !strings.HasPrefix(record.OverrideTarget, "award/") {
 		return conflict("同一普通计薪目标已有重叠覆盖")
+	}
+	sources, err := s.Feed.PeriodDeliveries(ctx, monthPeriod(target.BusinessAt[:7]), target.Assignment)
+	if err != nil {
+		return err
+	}
+	for _, old := range overlapping {
+		window, found := currentAdoptedOverride(sources, record.OverrideTarget, old.day, old.span)
+		if !found || record.window.Overlaps(window) {
+			return conflict("同一普通计薪目标已有重叠覆盖")
+		}
 	}
 	return nil
 }
