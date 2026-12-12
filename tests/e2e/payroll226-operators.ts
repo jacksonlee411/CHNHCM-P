@@ -3,11 +3,12 @@ import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 
-export type Duty = 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
+export type Duty = 'personnel' | 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
 type Post = { id: string; name: string; assignment: string; side?: string };
 type Binding = { role: string; scope: string; fields: string };
 type Keep = <T>(key: string, work: () => Promise<T>) => Promise<T>;
 const labels: Record<Duty, string> = {
+  personnel: '任职查询员',
   time: '工时经办人',
   tax: '税费经办人',
   payroll: '核算及工资单发布人',
@@ -100,8 +101,8 @@ export async function settlementOperators(
       await give(await role(['legalpurpose.check'], ['rule']));
       await give(await role(['legalentity.read'], ['name']));
     }
-    // The group duties are issued separately from the security-management menu.
-    if (duty === 'sealer' || duty === 'publisher') continue;
+    // Issue assignment-specific source reads and group duties separately.
+    if (duty === 'personnel' || duty === 'sealer' || duty === 'publisher') continue;
     const actions = {
       time: ['worktime.attendance', 'worktime.absence'],
       tax: ['tax.assess'],

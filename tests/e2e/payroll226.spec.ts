@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
 import { expect, test, type Page } from './fixtures';
-import { signIn } from './hire-fixture';
+import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { declarePayer, twoPosts, deskRow, readySingleCalendar, seedAward } from './payroll225-support';
 import { entry, preparePay, postAwardFixture } from './compensation214-support';
@@ -481,6 +481,131 @@ for (const zoomed of [false, true]) {
 
 import { settlementOperators, type Duty } from './payroll226-operators';
 import { openPersonnel } from './app-navigation';
+
+for (const zoomed of [false, true]) {
+  test('321 追溯离岗后从任职查原出勤及撤读 ' + (zoomed ? '原生 200%' : '1440×900'),
+    async ({ page: admin }, info) => {
+      test.setTimeout(180_000);
+      await signIn(admin);
+      const tag = randomUUID().slice(0, 8);
+      const person = await seed(admin, true, entry, { name: '追溯出勤' + tag, arrival: entry });
+      const { assignment } = await postAwardFixture(admin, 'hires', {
+        person: person.id, employer: person.employerId, department: person.departmentId,
+        job: person.jobId, arrival: entry, notice: '合成任职决定',
+      });
+      const path = 'worktime/assignments/' + assignment;
+      const attendance = path + '/attendance?month=2027-06';
+      const absence = await postAwardFixture(admin, path + '/absence?month=2027-06', { days: 0 });
+      const first = await postAwardFixture(admin, attendance, { days: 22 });
+      const latest = await postAwardFixture(admin, attendance, { days: 23, expectedRevision: first.revision });
+      expect(latest).toMatchObject({ previous: first.revision, absenceCoverage: absence.revision });
+      const users = await settlementOperators(admin, { ...person, assignment }, tag, ['personnel'], (_, work) => work());
+      const day = '2027-05-31';
+      const term = 'assignments/' + assignment;
+      const before = await request(admin, 'GET', '/api/v1/' + term + '?businessAt=' + day);
+      expect(before.status).toBe(200);
+      const leave = await postAwardFixture(admin, term + '/leave', {
+        expectedSourceVersion: before.body.sourceVersion, date: day, meaning: 'last-active', notice: '合成追溯离岗',
+      });
+
+      const width = zoomed ? 1280 : 1440;
+      const session = await nativeZoomBrowser(true, width);
+      try {
+        const page = session.page;
+        page.setDefaultTimeout(15_000);
+        await signIn(page, users.personnel!);
+        await calibrateDesktopWindow(page, width);
+        await session.setZoom(zoomed ? 2 : 1);
+        const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+        expect(viewport).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
+        const { instanceId, subjectId: subject } = (await request(page, 'GET', '/api/v1/session')).body;
+        const command = (operation: string, fields: object) => postAwardFixture(admin, 'access/commands', {
+          instanceId, requestId: randomUUID(), operation, ...fields,
+        });
+        const name = '本岗出勤量' + tag;
+        const { target: role } = await command('role.add', {
+          version: { kind: 'role', name, effectiveOn: '1900-01-01', actions: ['worktime.attendance.read'] },
+          newScope: { kind: 'scope', name: name + '范围', targetKind: 'payroll_source_assignment', targetId: assignment },
+          newFields: { kind: 'fields', name: name + '字段', readFields: ['quantity'] },
+        });
+        const { target: grant } = await command('grant.issue', { subject, role, configId: role, source: 'duty' });
+        await openPersonnel(page);
+        const search = page.getByRole('textbox', { name: '姓名或人员编号' });
+        await search.fill(person.name);
+        await search.press('Enter');
+        await page.locator('a[data-object-link][href*="/assignments/' + assignment + '"]').filter({ hasText: person.name }).press('Enter');
+        const job = page.getByRole('tab', { name: '职务信息', exact: true });
+        if (await job.getAttribute('aria-selected') !== 'true') await job.press('Enter');
+        const link = page.getByRole('link', { name: '出勤月结', exact: true });
+        const month = page.getByLabel('办理所属月');
+        async function choose(value: string, available: boolean) {
+          const [response] = await Promise.all([
+            page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + path + '/access' &&
+              new URL(r.url()).searchParams.get('month') === value),
+            month.fill(value),
+          ]);
+          expect(response.status()).toBe(200);
+          expect(await response.json()).toMatchObject({ attendanceRead: available, attendance: false, absenceRead: false });
+          if (available) await expect(link).toHaveAttribute('href', new RegExp('month=' + value));
+          else await expect(page.getByText('本月无可用事项。', { exact: true })).toBeVisible();
+          await expect(link).toHaveCount(available ? 1 : 0);
+        }
+        await choose('2027-07', false);
+        await choose('2027-06', true);
+        await openLink(page, '出勤月结');
+        await expect(page.getByText(latest.revision, { exact: true })).toBeVisible();
+        await expect(page.getByText('23 天', { exact: true })).toBeVisible();
+        await expect(nameOf(page, '更正确认')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: '查看覆盖的缺勤原件' })).toHaveCount(0);
+        const prior = page.getByRole('link', { name: '查看前一修订', exact: true });
+        await openLink(page, '查看前一修订');
+        const original = page.getByText(first.revision, { exact: true });
+        await expect(original).toBeVisible();
+        await expect(page.getByText('22 天', { exact: true })).toBeVisible();
+        await expect(nameOf(page, '更正确认')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await nameOf(page, '返回本次确认').press('Enter');
+        await expect(prior).toBeFocused();
+        await nameOf(page, '返回任职资料').press('Enter');
+        await expect(link).toBeFocused();
+        await expect(month).toHaveValue('2027-06');
+        await choose('2027-07', false);
+        await choose('2027-06', true);
+        await openLink(page, '出勤月结');
+        await openLink(page, '查看前一修订');
+        await expect(original).toBeVisible();
+        const otherTab = await session.context.newPage();
+        await otherTab.bringToFront();
+        await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden');
+        await command('grant.revoke', { subject, id: grant, revision: 1 });
+        const [denied] = await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + path + '/attendance' &&
+            new URL(r.url()).searchParams.get('revision') === first.revision && r.status() === 403),
+          page.bringToFront(),
+        ]);
+        expect(await denied.text()).not.toContain(first.revision);
+        await expect(page.getByRole('alert').filter({ hasText: '当前权限不能查看此项原件' })).toBeVisible();
+        await expect(original).toHaveCount(0);
+        await expect(page.getByText('22 天', { exact: true })).toHaveCount(0);
+        await nameOf(page, '返回本次确认').press('Enter');
+        await expect(page.getByRole('alert').filter({ hasText: '当前权限不能查看此项原件' })).toBeVisible();
+        await expect(page.getByText(latest.revision, { exact: true })).toHaveCount(0);
+        await nameOf(page, '返回任职资料').press('Enter');
+        await expect(month).toHaveValue('2027-06');
+        await expect(page.getByText('本月无可用事项。', { exact: true })).toBeVisible();
+        await expect(link).toHaveCount(0);
+        expect((await request(page, 'GET', '/api/v1/' + attendance)).status).toBe(403);
+        await info.attach('追溯离岗后出勤原件', {
+          body: JSON.stringify({ viewport, assignment, day, leave: leave.revision, first: first.revision,
+            latest: latest.revision, revoked: grant, denied: denied.status() }),
+          contentType: 'application/json',
+        });
+      } finally {
+        await session.close();
+      }
+    });
+}
+
 for (const zoomed of [false, true])
   test(
     '226 对应角色从任职及工资菜单办理并拒绝越权 ' + (zoomed ? '原生 200%' : '1440×900'),
