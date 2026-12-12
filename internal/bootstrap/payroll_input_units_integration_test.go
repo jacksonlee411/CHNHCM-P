@@ -1028,30 +1028,47 @@ func TestPayrollPaidDatedRelay321(t *testing.T) {
 }
 
 func TestPayrollFullBasisRetainsDay321(t *testing.T) {
-	u := newUnitPayroll321(t, "321 全期比例中间项保留一次收入的日期")
+	u, member := newUnitPayrollFrom321(t, "321 全期比例中间项保留一次收入的日期", start321)
 	base := fixed321("ONEDAY-A", "100")
 	ratio := func(code, proration, scope string, source planBody) planBody {
 		return planBody{"id": foundation.NewID(), "code": code, "name": code, "method": "PERCENTAGE", "percent": "10",
 			"proration": proration, "bases": []planBody{{"elementId": source["id"], "scope": scope}}}
 	}
-	b := ratio("ONEDAY-B", "NONE", "FULL_PERIOD", base)
-	c := ratio("ONEDAY-C", "CALENDAR", "COVERED", b)
-	d := ratio("ONEDAY-D", "CALENDAR", "FULL_PERIOD", b)
 	unrelated := fixed321("ONEDAY-X", "10")
-	items := []planBody{base, b, c, d, unrelated}
-	rule := u.rule(nil, start321, 200, items...)
-	for _, element := range []planBody{c, d} {
+	items := []planBody{base, unrelated}
+	var stopFirst []planBody
+	rounding := foundation.NewID()
+	for _, prefix := range []string{"ONEDAY", "LARGE", "ROUND"} {
+		b := ratio(prefix+"-B", "NONE", "FULL_PERIOD", base)
+		switch prefix {
+		case "LARGE":
+			b["maximum"] = "1000"
+		case "ROUND":
+			b["roundingId"] = rounding
+		}
+		c := ratio(prefix+"-C", "CALENDAR", "COVERED", b)
+		d := ratio(prefix+"-D", "CALENDAR", "FULL_PERIOD", b)
+		items = append(items, b, c, d)
+		stopFirst = append(stopFirst, c, d)
+	}
+	req := planBody{"action": "create", "from": start321, "definitionId": u.g["definitionId"], "elements": items,
+		"roundingRules": []planBody{{"id": rounding, "name": "完整期取整到分", "stage": "FULL_VALUE", "direction": "HALF_UP", "places": 2}}}
+	rule := u.b.call("POST", ruleAPI, req, foundation.NewID(), 200)
+	for _, element := range stopFirst {
 		stop := u.entry(element, start321, "STOP", nil)
 		delete(stop, "value")
 		stop["stopUntil"] = middle321
 		u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
 	}
-	check := func(want string) planBody {
+	check := func(basePay, ordinary, want string) planBody {
 		t.Helper()
 		tx := u.run(u.periodID, foundation.NewID())
 		totals := map[string]*big.Rat{}
 		for _, raw := range tx["lines"].([]any) {
 			line := raw.(planBody)
+			if line["member"].(planBody)["calendar"].(planBody)["id"] != u.cal["id"] {
+				continue
+			}
 			code := line["resultItem"].(string)
 			if totals[code] == nil {
 				totals[code] = new(big.Rat)
@@ -1062,7 +1079,11 @@ func TestPayrollFullBasisRetainsDay321(t *testing.T) {
 			}
 			totals[code].Add(totals[code], amount)
 		}
-		for code, expected := range map[string]string{"ONEDAY-A": "130.00", "ONEDAY-B": "13.00", "ONEDAY-C": want, "ONEDAY-D": want} {
+		for code, expected := range map[string]string{
+			"ONEDAY-A": basePay, "ONEDAY-B": ordinary, "ONEDAY-C": want, "ONEDAY-D": want,
+			"LARGE-B": ordinary, "LARGE-C": want, "LARGE-D": want,
+			"ROUND-B": ordinary, "ROUND-C": want, "ROUND-D": want,
+		} {
 			if totals[code] == nil || totals[code].FloatString(2) != expected {
 				t.Errorf("原号 %v，%s 合计 %v 应为 %s", tx["id"], code, totals[code], expected)
 			}
@@ -1073,18 +1094,32 @@ func TestPayrollFullBasisRetainsDay321(t *testing.T) {
 		return u.b.call("POST", inputs321, u.entry(base, day, "ADD", planBody{"amount": "30"}), foundation.NewID(), 200)
 	}
 	late := add(day321)
-	first := check("0.80")
+	first := check("130.00", "13.00", "0.80")
 	u.b.call("POST", inputs321+"/"+late["id"].(string)+"/withdrawals", planBody{"expectedRevision": late["revision"]}, foundation.NewID(), 200)
 	early := add("2027-04-10")
-	second := check("0.50")
+	second := check("130.00", "13.00", "0.50")
 	unrelated["amount"] = "20"
-	u.rule(rule, middle321, 200, items...)
-	split := check("0.50")
+	req["action"], req["from"], req["id"], req["expectedRevision"] = "insert", middle321, rule["id"], rule["revision"]
+	u.b.call("POST", ruleAPI, req, foundation.NewID(), 200)
+	split := check("130.00", "13.00", "0.50")
 	u.b.call("POST", inputs321+"/"+early["id"].(string)+"/withdrawals", planBody{"expectedRevision": early["revision"]}, foundation.NewID(), 200)
 	last := add(day321)
-	after := check("0.80")
+	after := check("130.00", "13.00", "0.80")
+	// The once-only input is already paid in full in the selected
+	// calendar. Its 30 at 60% contributes 50 before that share.
+	other := u.payGroup("PAIR-DAY", "CALENDAR", 15)
+	u.memberCalendar(other, "2027-04", "", "", "")
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, other)
+	shares := u.b.call("POST", u.term+"/membership", planBody{"from": start321, "expectedVersion": member["revision"],
+		"shares": []planBody{{"groupId": u.g["id"], "percent": "60"}, {"groupId": other["id"], "percent": "40"}}}, foundation.NewID(), 200)
+	pair := check("90.00", "9.00", "0.60")
+	u.replay(pair)
+	t.Log("六四归组及实付三十元的工资原号", shares["revision"], pair["id"])
 	u.replay(first)
 	u.replay(second)
+	u.replay(split)
+	u.replay(after)
 	t.Log("20、10、20 日附加修订和切分前后四个工资原号", late["revision"], early["revision"], last["revision"], first["id"], second["id"], split["id"], after["id"])
 }
 
