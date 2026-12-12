@@ -156,8 +156,9 @@ func TestPayrollRuleFuturePayerReadRevoked129(t *testing.T) {
 	preview(day, true)
 	created := m.clerk.call("POST", ruleAPI, form, key, 200)
 	replay := m.clerk.call("GET", receipt, nil, "", 200)
-	if created["from"] != day || created["revision"] == nil || replay["revision"] != created["revision"] ||
-		replay["id"] != created["id"] || ruleCounts(x) != [3]int{1, 1, 1} {
+	result, _ := replay["result"].(planBody)
+	if replay["requestId"] != key || created["from"] != day || created["revision"] == nil ||
+		result["revision"] != created["revision"] || result["id"] != created["id"] || ruleCounts(x) != [3]int{1, 1, 1} {
 		t.Fatal("只恢复 Q 读后，同表单原请求应产生唯一规则、修订和成功回执", created, replay, ruleCounts(x))
 	}
 	t.Logf("同组 %v 从 %s 起 P/Q/P 为 %s / %s / %s，Q 维护 %s 保留，仅读授予 %s 撤回，403 后三项为零。恢复读 %s，原请求 %s，规则 %v 修订 %v，实写 %v",
