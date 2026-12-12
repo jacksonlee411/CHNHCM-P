@@ -176,3 +176,39 @@ func TestStopUntilIsARecordedTarget321(t *testing.T) {
 		}
 	}
 }
+
+func TestOrdinaryEffectRequiresRetainedTarget321(t *testing.T) {
+	var prior onceInputRecord
+	prior.Directive = "OVERRIDE"
+	prior.Target.Element, prior.Target.BusinessAt = f.NewID(), "2027-04-20"
+	prior.window = f.Period{From: "2027-04-16", Until: "2027-05-01"}
+	var part memberWindow
+	part.span = f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	g := &part.basis.Group
+	g.Employer, g.Definition, g.ID = f.NewID(), f.NewID(), f.NewID()
+	prior.scope = []onceInputAttribution{{Period: prior.window, PayrollAttribution: a.PayrollAttribution{Payer: g.Employer, Definition: g.Definition, Group: g.ID}}}
+	var instance calculationInstance
+	instance.element.ID, instance.element.Method = prior.Target.Element, "FIXED"
+	instance.window.program.ID = f.NewID()
+	instance.window.parts = []memberWindow{part}
+	prior.OverrideTarget = instance.window.program.ID + "/" + prior.Target.Element + "/" + prior.window.From
+	check := func(want []onceInputAttribution) {
+		t.Helper()
+		got, err := new(configuredTrial).affectedInputScope(instance, prior)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("原普通覆盖获权范围 %v，预期 %v，错误 %v", got, want, err)
+		}
+	}
+	check(prior.scope)
+	instance.element.Method = "ADOPTED_AMOUNT"
+	check(nil)
+	instance.element.Method = "FIXED"
+	instance.window.parts[0].basis.Group.Employer = f.NewID()
+	check(nil)
+	instance.window.parts[0] = part
+	instance.window.parts[0].span.From = "2027-04-19"
+	check(nil)
+	instance.window.parts[0] = part
+	instance.window.program.ID = f.NewID()
+	check(nil)
+}
