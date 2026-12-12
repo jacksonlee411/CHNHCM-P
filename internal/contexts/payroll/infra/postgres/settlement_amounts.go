@@ -1,11 +1,12 @@
 package postgres
 
 import (
-	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	"fmt"
 	"math/big"
 	"slices"
 	"strings"
+
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 )
 
 func itemKey(v p.ItemBalance) string { return v.Assignment + "/" + v.Payer + "/" + v.Item }
@@ -29,53 +30,69 @@ func sortedBalances(current, prior []p.ItemBalance) []p.ItemBalance {
 	return list
 }
 
-// Round once per earning and assignment. If an earning has several payers,
-// distribute its cents by differences of rounded cumulative exact amounts.
+// Allocate a stable earning's rounded cents by cumulative differences,
+// first across payers, then across display codes within the payer.
+// Distinct earnings may reuse a code. Combine them only after rounding.
 func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
-	amounts := map[string]map[string]*big.Rat{}
+	type portion struct{ payer, item string }
+	ids := trialEarningMappings(t)
+	amounts := map[earningIdentity]map[portion]*big.Rat{}
 	for _, line := range t.Lines {
 		if !includedInGross(line) {
 			continue
 		}
-		item := line.ResultItem
-		if item == "" {
-			item = line.Mapping.Item
-		}
 		if line.Member == nil {
 			return nil, conflict("封存需要成员日历和真实付款主体")
 		}
-		payer := line.Member.Group.Employer
 		amount, ok := new(big.Rat).SetString(line.Exact)
 		if !ok {
 			return nil, fmt.Errorf("工资行金额无法读取")
 		}
-		if amounts[item] == nil {
-			amounts[item] = map[string]*big.Rat{}
+		key, item := ids.identify(line)
+		where := portion{line.Member.Group.Employer, item}
+		if amounts[key] == nil {
+			amounts[key] = map[portion]*big.Rat{}
 		}
-		if amounts[item][payer] == nil {
-			amounts[item][payer] = new(big.Rat)
+		shares := amounts[key]
+		if shares[where] == nil {
+			shares[where] = new(big.Rat)
 		}
-		amounts[item][payer].Add(amounts[item][payer], amount)
+		shares[where].Add(shares[where], amount)
 	}
-	var out []p.ItemBalance
-	for item, shares := range amounts {
-		payers := make([]string, 0, len(shares))
-		for payer := range shares {
-			payers = append(payers, payer)
+	byLabel := map[portion]*big.Int{}
+	for _, shares := range amounts {
+		order := make([]portion, 0, len(shares))
+		for part := range shares {
+			order = append(order, part)
 		}
-		slices.Sort(payers)
+		slices.SortFunc(order, func(a, b portion) int {
+			if a.payer != b.payer {
+				return strings.Compare(a.payer, b.payer)
+			}
+			return strings.Compare(a.item, b.item)
+		})
 		sum := new(big.Rat)
-		var prior int64
-		for _, payer := range payers {
-			sum.Add(sum, shares[payer])
+		prior := new(big.Int)
+		for _, part := range order {
+			sum.Add(sum, shares[part])
 			scaled := new(big.Rat).Mul(sum, big.NewRat(100, 1))
 			next, ok := new(big.Int).SetString(scaled.FloatString(0), 10)
 			if !ok || !next.IsInt64() {
 				return nil, invalid("工资金额超出支持范围")
 			}
-			out = append(out, p.ItemBalance{Assignment: t.Assignment, Payer: payer, Item: item, Cents: next.Int64() - prior})
-			prior = next.Int64()
+			if byLabel[part] == nil {
+				byLabel[part] = new(big.Int)
+			}
+			byLabel[part].Add(byLabel[part], new(big.Int).Sub(next, prior))
+			prior = next
 		}
+	}
+	out := make([]p.ItemBalance, 0, len(byLabel))
+	for part, value := range byLabel {
+		if !value.IsInt64() {
+			return nil, invalid("工资金额超出支持范围")
+		}
+		out = append(out, p.ItemBalance{Assignment: t.Assignment, Payer: part.payer, Item: part.item, Cents: value.Int64()})
 	}
 	return out, nil
 }

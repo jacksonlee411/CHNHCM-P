@@ -27,12 +27,17 @@ func isAbsenceDeduction(line p.Line) bool {
 	return line.Calculation == nil && line.ResultItem == "ABSENCE"
 }
 
-// Replay recalculates each line from its original price, quantity, denominator
-// and share. Older trials used the top-level calendar and a single 100% share.
-func replayGross(t p.Trial) (string, string, error) {
-	amounts := map[[2]string]*big.Rat{}
-	labels := map[string]bool{}
-	configuredMappings := map[[2]string]string{}
+// Use the same rounding identity for a trial, its replay and settlement.
+// A revised display code does not start a new earning. A legacy mapping
+// joins a configured element only when its identity is unambiguous.
+type earningMappings map[[2]string]string
+type earningIdentity struct {
+	configured bool
+	id         string
+}
+
+func trialEarningMappings(t p.Trial) earningMappings {
+	configuredMappings := earningMappings{}
 	for _, line := range t.Lines {
 		if line.Calculation == nil || line.Calculation.Element == "" || line.Adoption == "" || line.Component == "" || line.Mapping.Item == "" {
 			continue
@@ -44,6 +49,32 @@ func replayGross(t p.Trial) (string, string, error) {
 			configuredMappings[key] = ""
 		}
 	}
+	return configuredMappings
+}
+func (configuredMappings earningMappings) identify(line p.Line) (earningIdentity, string) {
+	item := line.ResultItem
+	if item == "" {
+		item = line.Mapping.Item
+	}
+
+	key := earningIdentity{id: item}
+	if line.Calculation != nil && line.Calculation.Element != "" {
+		key = earningIdentity{configured: true, id: line.Calculation.Element}
+	} else if line.Adoption != "" && !isAbsenceDeduction(line) {
+		if element := configuredMappings[[2]string{line.Component, line.Mapping.Item}]; element != "" {
+			key = earningIdentity{configured: true, id: element}
+		}
+	}
+
+	return key, item
+}
+
+// Replay recalculates each line from its original price, quantity, denominator
+// and share. Older trials used the top-level calendar and a single 100% share.
+func replayGross(t p.Trial) (string, string, error) {
+	amounts := map[earningIdentity]*big.Rat{}
+	labels := map[string]bool{}
+	configuredMappings := trialEarningMappings(t)
 	for _, line := range t.Lines {
 		denominator, percent := t.Calendar.Denominator, "100"
 		if line.Member != nil {
@@ -90,19 +121,8 @@ func replayGross(t p.Trial) (string, string, error) {
 		if !includedInGross(line) {
 			continue
 		}
-		item := line.ResultItem
-		if item == "" {
-			item = line.Mapping.Item
-		}
+		key, item := configuredMappings.identify(line)
 		labels[item] = true
-		key := [2]string{"legacy", item}
-		if line.Calculation != nil && line.Calculation.Element != "" {
-			key = [2]string{"configured", line.Calculation.Element}
-		} else if line.Adoption != "" && !isAbsenceDeduction(line) {
-			if element := configuredMappings[[2]string{line.Component, line.Mapping.Item}]; element != "" {
-				key = [2]string{"configured", element}
-			}
-		}
 		if amounts[key] == nil {
 			amounts[key] = new(big.Rat)
 		}
