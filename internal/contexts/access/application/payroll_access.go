@@ -9,7 +9,8 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
-var inputFields = []string{"inputOperation", "inputAmount", "quantity", "inputUnit", "inputRate", access.PayrollInputTargetKey}
+var inputCandidateFields = []string{"inputOperation", "inputAmount", "quantity", "inputUnit", "inputRate"}
+var inputFields = append(slices.Clone(inputCandidateFields), access.PayrollInputTargetKey)
 var worktimeSourceFields = []string{"quantity", "workDates", "sourceAudit"}
 var deductionSourceFields = []string{"deductionAmount", "sourceAudit"}
 
@@ -79,7 +80,8 @@ func payrollIntentShape(in access.Intent) bool {
 		in.ReportScope == nil && in.UnregisteredService == nil && in.ReportDay == "" && in.PayrollAssignment == "" &&
 		in.PayrollGroup == "" && in.PositionID == "" && in.DepartmentTarget == nil && in.AffectedScope == nil &&
 		len(in.Requirements) == 0 && in.ItemID == "" && in.BUID == "" &&
-		(!in.PermissionOnly || in.Kind == "payroll-input-entry" || in.Kind == "payroll-origin-entry")
+		(!in.PermissionOnly || in.Kind == "payroll-input-entry" || in.Kind == "payroll-origin-entry" ||
+			in.Kind == "payroll-payer-eligibility-default")
 }
 
 func payrollWriteRequest(action string, fields []string) bool {
@@ -93,6 +95,18 @@ func payrollWriteRequest(action string, fields []string) bool {
 	default:
 		return len(fields) == 0
 	}
+}
+
+func validInputCandidateSubmitFields(fields []string) bool {
+	if len(fields) > len(inputCandidateFields) || !slices.Contains(fields, "inputOperation") {
+		return false
+	}
+	for i, field := range fields {
+		if !slices.Contains(inputCandidateFields, field) || slices.Contains(fields[:i], field) {
+			return false
+		}
+	}
+	return true
 }
 
 func payrollScopeMatches(grant access.Grant, instance string, attribution access.PayrollAttribution) bool {
@@ -188,7 +202,8 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 		return access.Decision{}
 	}
 	var factCount int
-	for _, present := range []bool{in.PayrollRule != nil, in.PayrollInput != nil, in.PayrollOrigin != nil, in.PayrollOriginTarget != nil} {
+	for _, present := range []bool{in.PayrollRule != nil, in.PayrollPayerEligibilityDefault != nil,
+		in.PayrollInput != nil, in.PayrollOrigin != nil, in.PayrollOriginTarget != nil} {
 		if present {
 			factCount++
 		}
@@ -219,10 +234,21 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 			}
 			return payrollScopedDecision(grants, instance, in, groups)
 		}
+	case "payroll-payer-eligibility-default":
+		if t := in.PayrollPayerEligibilityDefault; t != nil && in.Action == access.PayrollRuleRead &&
+			in.PermissionOnly && t.Valid(instance, enterprise) {
+			groups := make([]access.PayrollAttribution, 0, len(t.Spans))
+			for _, span := range t.Spans {
+				groups = append(groups, span.Group)
+			}
+			return access.Decision{Allowed: payrollScopedDecision(grants, instance, in, groups).Allowed}
+		}
 	case "payroll-input-access", "payroll-input-candidate":
 		if f := in.PayrollInput; f != nil &&
 			(in.Kind == "payroll-input-access" && f.Valid(instance, enterprise, in.Action, in.Fields) ||
-				in.Kind == "payroll-input-candidate" && in.Action == access.PayrollInputRead && f.ValidCandidate(instance, enterprise)) {
+				in.Kind == "payroll-input-candidate" &&
+					(in.Action == access.PayrollInputRead && f.ValidCandidate(instance, enterprise) ||
+						in.Action == access.PayrollInputSubmit && f.ValidSubmitCandidate(instance, enterprise) && validInputCandidateSubmitFields(in.Fields))) {
 			groups := make([]access.PayrollAttribution, 0, len(f.Target.Spans))
 			for _, s := range f.Target.Spans {
 				groups = append(groups, s.Group)
