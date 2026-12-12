@@ -152,3 +152,27 @@ func TestOverrideOptionsBySpan321(t *testing.T) {
 		}
 	}
 }
+
+func TestStopUntilIsARecordedTarget321(t *testing.T) {
+	var prior onceInputRecord
+	prior.Directive = "STOP"
+	prior.window = f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	prior.Target.BusinessAt = prior.window.From
+	if got := changedOnceInputFields(nil, prior); !slices.Equal(got, []string{"inputOperation"}) {
+		t.Fatal("首次停止按指令送交", got)
+	}
+	for _, before := range []string{"", prior.window.Until, "2027-05-02"} {
+		prior.StopUntil = before
+		for _, after := range []string{"", prior.window.Until, "2027-05-02"} {
+			next := prior
+			next.StopUntil = after
+			var want []string
+			if before != after {
+				want = []string{"inputTarget"}
+			}
+			if got := changedOnceInputFields(&prior, next); !slices.Equal(got, want) {
+				t.Fatalf("%q 到 %q 的真实变化 %v，应为 %v", before, after, got, want)
+			}
+		}
+	}
+}

@@ -59,7 +59,9 @@ func changedOnceInputFields(prior *onceInputRecord, value onceInputRecord) []str
 	}
 	current := canonicalOnceInput(value.OnceInputData)
 	var changed []string
-	if prior != nil && (previous.OverrideTarget != current.OverrideTarget || !prior.sameLocation(value)) {
+	// A specified exclusive end is part of the accepted target even
+	// when clipping to the payroll period leaves the same effective span.
+	if prior != nil && (previous.OverrideTarget != current.OverrideTarget || previous.StopUntil != current.StopUntil || !prior.sameLocation(value)) {
 		changed = append(changed, "inputTarget")
 	}
 	if previous.Directive != current.Directive {
