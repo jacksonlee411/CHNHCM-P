@@ -165,6 +165,8 @@ func TestPayrollInputPayerDependency129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount"}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, x.group)
 	element := f.NewID()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day,
 		"elements": []planBody{{"id": element, "code": "EXTRA-129", "name": "个人附加", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}},
@@ -202,10 +204,20 @@ func TestPayrollInputPayerDependency129(t *testing.T) {
 	check(denied, "8000.00", "READY")
 	set(true)
 	check(denied, "8000.00", "STALE")
-	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": month, "payDate": "",
+	excludedCal := x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": month, "payDate": "",
 		"expectedVersion": calendar["revision"], "excludedElements": []string{element}}, f.NewID(), 200)
 	excluded := x.run(period, f.NewID())
 	set(false)
 	check(excluded, "8000.00", "READY")
+	set(true)
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": month, "payDate": "", "expectedVersion": excludedCal["revision"], "excludedElements": []string{}}, f.NewID(), 200)
+	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2027-04-20"}
+	stop := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": f.NewID(), "directive": "STOP", "target": target, "stopUntil": "2027-04-21"}, f.NewID(), 200)
+	held := x.run(period, f.NewID())
+	x.b.call("POST", payrollAPI+"/inputs/"+input["id"].(string)+"/revisions", planBody{"expectedRevision": input["revision"], "target": target, "directive": "ADD", "value": planBody{"amount": "130"}}, f.NewID(), 200)
+	check(held, "8000.00", "READY")
+	x.b.call("POST", payrollAPI+"/inputs/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, f.NewID(), 200)
+	check(held, "8000.00", "STALE")
+	check(x.run(period, f.NewID()), "8130.00", "READY")
 	t.Logf("输入 %v/%v，普通资格 %v、实际覆盖 %v、无覆盖 %v、日历排除 %v", input["id"], input["revision"], ordinary["id"], dependent["id"], denied["id"], excluded["id"])
 }

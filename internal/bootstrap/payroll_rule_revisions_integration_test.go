@@ -303,6 +303,36 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 		t.Fatal("旧覆盖只替换被选中的后继核定范围", old["gross"])
 	}
 	x.award("WITHDRAW", cut, "", adjusted)
+	other := func(original *payrollCase) *payrollCase {
+		x := *original
+		x.sample.person = x.b.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "321 正常任职", "primaryDocument": planBody{"kind": "passport", "number": foundation.NewID()}}, "", 200)["id"].(string)
+		x.sample.hire = x.b.call("POST", "/api/v1/hires", planBody{"person": x.sample.person, "employer": x.sample.entity, "department": x.sample.dep, "job": x.sample.job, "grade": x.grade, "arrival": start, "location": x.sample.locations[0], "notice": "321 合成任用"}, foundation.NewID(), 200)
+		x.id = x.sample.hire["assignment"].(string)
+		x.term = payrollAPI + "/assignments/" + x.id
+		x.pay = "/api/v1/compensation/assignments/" + x.id + "/base-pay"
+		x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", x.f.instance, x.b.subject, x.id)
+		return &x
+	}(x)
+	other.membership(group, start, "另人正常归组", "")
+	other.award("FIRST", start, "6000", nil)
+	otherTrial := other.run(period, foundation.NewID())
+	desk := payrollAPI + "/workbench?period=" + period
+	for _, query := range []string{"", "&assignment=" + x.id, "&assignment=" + other.id} {
+		list := x.b.call("GET", desk+query, nil, "", 200)["terms"].([]any)
+		if query == "" && len(list) != 2 || query != "" && len(list) != 1 {
+			t.Fatal("覆盖冲突不应影响其他行", len(list))
+		}
+		for _, raw := range list {
+			row := raw.(planBody)
+			if row["assignmentId"] == x.id {
+				if row["issue"] == nil || row["canRun"] != false || row["runAllowed"] != false || row["combinedGross"] != nil || row["runMembers"] != nil {
+					t.Fatal("失效覆盖须留行待核", row)
+				}
+			} else if row["assignmentId"] != other.id || row["canRun"] != true || row["combinedGross"] != "6000.00" || row["latest"].(planBody)["id"] != otherTrial["id"] {
+				t.Fatal("无关人员仍可核算", row)
+			}
+		}
+	}
 	beforeBlocked := x.f.scalar("SELECT count(*) FROM payroll.trial")
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
 	if x.f.scalar("SELECT count(*) FROM payroll.trial") != beforeBlocked {

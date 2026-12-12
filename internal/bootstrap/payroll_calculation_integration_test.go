@@ -224,6 +224,24 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	t.Logf("采用原额前后工资 %v / %v，基本工资与津贴各自差额 0.00", plain["id"], first["id"])
 	second := change(initial, middle, newElements("2", false), 200)
 	stable := x.run(period, foundation.NewID())
+	split := x.b.call("GET", payrollAPI+"/trials/"+stable["id"].(string)+"/comparison?previousTrialId="+first["id"].(string), nil, "", 200)
+	var unmatched int
+	for _, raw := range split["rows"].([]any) {
+		row := raw.(planBody)
+		for _, side := range []string{"before", "current"} {
+			line, _ := row[side].(planBody)
+			if line["adoptionId"] == nil {
+				continue
+			}
+			if row["change"] != "UNMATCHED" || row["difference"] != nil {
+				t.Fatal("原采用未变，仅切分期间不应报增撤或猜配", row)
+			}
+			unmatched++
+		}
+	}
+	if unmatched != 6 {
+		t.Fatal("按原号保留两行原采用和切分后的四行", unmatched)
+	}
 	if got := lines(stable, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.23"}) {
 		t.Fatal("无关改版切段仍只对同一实例取整一次", got)
 	}
