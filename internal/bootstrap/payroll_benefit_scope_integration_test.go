@@ -343,12 +343,18 @@ func costRows321(x *payrollCase) [5]int {
 
 type payDiscover321 struct {
 	b.PersonalCostAssignments
-	called chan string
+	called, locked chan string
 }
 
 func (d *payDiscover321) DiscoverPersonalCostAssignments(ctx context.Context, month, person string) ([]b.PersonalCostAssignment, error) {
 	v, e := d.PersonalCostAssignments.DiscoverPersonalCostAssignments(ctx, month, person)
 	d.called <- person
+	return v, e
+}
+
+func (d *payDiscover321) PositivePersonalCostAssignments(ctx context.Context, month, person string) ([]b.PersonalCostAssignment, error) {
+	v, e := d.PersonalCostAssignments.PositivePersonalCostAssignments(ctx, month, person)
+	d.locked <- person
 	return v, e
 }
 
@@ -496,7 +502,7 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 	// requests. Only the allowed detail should reach the discovery port.
 	before = costRows321(x)
 	store := x.f.runtime.Payroll.(*payrollpg.Store)
-	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10)}
+	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10), make(chan string, 10)}
 	store.BenefitAssignments = probe
 	writer, err := x.f.runtime.Pool.Begin(t.Context())
 	must(t, err)
@@ -507,7 +513,7 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 		ch := payCall321(r, "GET", desk+"&assignment="+id, nil)
 		select {
 		case got := <-ch:
-			if got.err != nil || got.status != 404 || len(probe.called) != 0 {
+			if got.err != nil || got.status != 404 || len(probe.called)+len(probe.locked) != 0 {
 				t.Fatal("未授权详情", id, got.status, got.err, len(probe.called))
 			}
 		case who := <-probe.called:
@@ -522,12 +528,15 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 	payBlocked321(x, writer.Conn().PgConn().PID())
 	must(t, writer.Commit(t.Context()))
 	payResponse321(t, ch, 409)
+	if len(probe.called) != 1 || len(probe.locked) != 1 {
+		t.Fatal("集合变化前后两次观察", len(probe.called), len(probe.locked))
+	}
 	filtered := r.call("GET", desk+"&assignment="+x.id, nil, "", 200)["terms"].([]any)
-	if len(filtered) != 1 || filtered[0].(planBody)["assignmentId"] != x.id || filtered[0].(planBody)["combinedGross"] != nil || filtered[0].(planBody)["runMembers"] != nil || len(probe.called) != 2 || <-probe.called != x.sample.person || <-probe.called != x.sample.person || costRows321(x) != before {
+	if len(filtered) != 1 || filtered[0].(planBody)["assignmentId"] != x.id || filtered[0].(planBody)["combinedGross"] != nil || filtered[0].(planBody)["runMembers"] != nil || len(probe.called) != 2 || len(probe.locked) != 2 || <-probe.locked != x.sample.person || <-probe.locked != x.sample.person || <-probe.called != x.sample.person || <-probe.called != x.sample.person || costRows321(x) != before {
 		t.Fatal("获权指定岗或调用数、写入不符", filtered, len(probe.called), before, costRows321(x))
 	}
 	store.BenefitAssignments = probe.PersonalCostAssignments
-	t.Log("正额岗变化", change.Revision, "未知、限权 404 发现各 0；主岗 409 重读 200 发现各 1，无合计或联算，写前后", before, costRows321(x))
+	t.Log("正额岗变化", change.Revision, "未知、限权 404 初筛与重读各 0/0，主岗 409 重读 200 各 1/1，无合计或联算，写前后", before, costRows321(x))
 	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action IN ('payroll.read','payroll.run')", x.b.subject, x.id)
 	prior := costRows321(x)
 	for _, k := range []string{key, f.NewID()} {
@@ -714,7 +723,7 @@ func TestPayrollCostHistoryOnly321(t *testing.T) {
 	path := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
 	m.clerk.call("GET", payrollAPI+"/trials/"+newer["id"].(string), nil, "", 404)
 	store := x.f.runtime.Payroll.(*payrollpg.Store)
-	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10)}
+	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10), make(chan string, 10)}
 	store.BenefitAssignments = probe
 	cost := newPayCost321(x, x.sample.person, side.id, "2027-04-20")
 	before := costRows321(x)
@@ -739,7 +748,7 @@ func TestPayrollCostHistoryOnly321(t *testing.T) {
 	open()
 	desk := payResponse321(t, ch, 200)
 	rows := desk["terms"].([]any)
-	if len(rows) != 1 || len(probe.called) != 0 {
+	if len(rows) != 1 || len(probe.called)+len(probe.locked) != 0 {
 		t.Fatal("只有甲原件读权，不能发现全人费用", len(rows), len(probe.called))
 	}
 	row := rows[0].(planBody)

@@ -50,18 +50,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		calendar := out.Calendars[ix]
 		out.Period = calendar.ID
 		span := monthPeriod(calendar.Month)
-		var person string
-		if q.Assignment != "" {
-			term, _, err := s.assignmentRights(ctx, u, q.Assignment, false)
-			if hidden(err) {
-				return missing()
-			}
-			if err != nil {
-				return err
-			}
-			person = term.Person
-		}
-		posts, e := s.periodCandidates(ctx, u, calendar, person, false)
+		posts, e := s.deskPosts(ctx, u, calendar, q.Assignment)
 		if e != nil {
 			return e
 		}
@@ -181,6 +170,33 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		return nil
 	})
 	return
+}
+
+// Limit a historical bookmark to its own originals. A change in the
+// person's current cost assignments cannot affect access to those originals.
+func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id string) (map[string]periodCandidate, error) {
+	if id == "" {
+		return s.periodCandidates(ctx, u, calendar, "", false)
+	}
+	term, rights, err := s.assignmentRights(ctx, u, id, false)
+	if hidden(err) {
+		return nil, missing()
+	}
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := s.periodPermit(ctx, u, "read", id, monthPeriod(calendar.Month))
+	if err != nil {
+		return nil, err
+	}
+	if allowed {
+		return s.periodCandidates(ctx, u, calendar, term.Person, false)
+	}
+	if !rights.CanRead("history") {
+		return nil, missing()
+	}
+	// candidate checks the actual original groups before any status read.
+	return map[string]periodCandidate{id: {person: term.Person, history: true, historyOnly: true}}, nil
 }
 
 type deskCandidate struct {

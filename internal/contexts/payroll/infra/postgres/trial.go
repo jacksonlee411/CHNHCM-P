@@ -460,23 +460,30 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if e := s.trialRequestLock(ctx, u, key); e != nil {
 			return e
 		}
-		var month string
-		e := u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, in.Period).Scan(&month)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return missing()
-		}
-		if e != nil {
-			return e
-		}
 		var savedPeriod string
 		var savedIDs, trials []string
-		e = u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
+		e := u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
 		checking := ids
 		replay := e == nil
 		if replay {
 			checking = savedIDs
 		} else if !errors.Is(e, pgx.ErrNoRows) {
 			return e
+		}
+		var month string
+		if !replay {
+			var used bool
+			if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); e != nil {
+				return e
+			}
+			if used {
+				return conflict("同一申请号已用于单岗试算")
+			}
+
+			month, e = s.periodMonth(ctx, u, in.Period)
+			if e != nil {
+				return e
+			}
 		}
 		var person string
 		rights := map[string]bool{}
@@ -507,21 +514,14 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 			}
 			return nil
 		}
-		var used bool
-		if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); e != nil {
-			return e
-		}
-		if used {
-			return conflict("同一申请号已用于单岗试算")
-		}
-		posts, e := s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, person, false)
-		if e != nil {
-			return e
-		}
 		for _, id := range ids {
 			if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
 				return e
 			}
+		}
+		posts, e := s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, person, false)
+		if e != nil {
+			return e
 		}
 		if !slices.Equal(ids, contributingAssignments(posts)) {
 			return conflict("本次所需任职已变化，请重读办理范围")
@@ -955,17 +955,28 @@ func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []stri
 		if e := s.requireOriginal(ctx, u, v, u.action == "run"); e != nil {
 			return nil, e
 		}
-		if e := s.authorizeResult(ctx, u, rights[ids[i]], v); e != nil {
-			return nil, e
-		}
-		if e := s.currentStatus(ctx, u, v.Assignment, &v); e != nil {
-			return nil, e
-		}
-		projectEligibility(&v, rights[ids[i]])
-		if e := s.projectPayrollTrial(ctx, u, &v); e != nil {
-			return nil, e
-		}
 		out = append(out, v)
+	}
+	// A later post may have lost its original read or run grant. Visit
+	// current sources only after the whole receipt has passed those checks.
+	// Batch order is the sorted assignment order saved by RunBatch.
+	for _, v := range out {
+		if _, err := s.worktimeHead(ctx, u, v.Assignment, v.Month, "absence"); err != nil {
+			return nil, err
+		}
+	}
+	for i := range out {
+		v := &out[i]
+		if err := s.authorizeResult(ctx, u, rights[v.Assignment], *v); err != nil {
+			return nil, err
+		}
+		if err := s.currentStatus(ctx, u, v.Assignment, v); err != nil {
+			return nil, err
+		}
+		projectEligibility(v, rights[v.Assignment])
+		if err := s.projectPayrollTrial(ctx, u, v); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
