@@ -197,3 +197,39 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 	}
 	t.Logf("纯奖金旧件 grant=%v trial=%s candidate=%s sealed=%s slip=%v", grant["grantId"], old.Trials[0].ID, old.ID, sealed, slip["id"])
 }
+
+func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "单发奖金保留另一岗", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	side := x.secondPost("2027-08-01")
+	side.award("FIRST", "2027-08-01", "", nil)
+	x.mapping(12, "")
+	period := x.period("2027-08", "CALENDAR")
+	side.membership(x.group, "2027-08-01", "兼岗八月聘用", "")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-08", "30000", "0")
+	prefix := x.term + "/settlement/"
+	regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+	x.settlementBonus223()
+	x.assess226("2027-08", "50000", "0")
+	ordinary := side.run(period, f.NewID())
+	single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	if single["grossCents"] != 5000000.0 || len(single["trials"].([]any)) != 2 {
+		t.Fatal("单发应携带双岗已封的工资", single["grossCents"])
+	}
+	x.b.call("POST", "/api/v1/worktime/assignments/"+side.id+"/absence?month=2027-08", planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
+	for _, raw := range single["trials"].([]any) {
+		row := raw.(planBody)
+		current := x.b.call("GET", payrollAPI+"/trials/"+row["id"].(string), nil, "", 200)
+		if current["status"] != "READY" || current["gross"] != row["gross"] {
+			t.Fatal("单发中两岗均保留常规原件", row["id"], current["status"])
+		}
+		t.Logf("单发候选 %v 任职 %v 原号 %v 工资 %v", single["id"], current["assignmentId"], row["id"], current["gross"])
+	}
+	if current := x.b.call("GET", payrollAPI+"/trials/"+ordinary["id"].(string), nil, "", 200); current["status"] != "STALE" {
+		t.Fatal("兼岗普通试算应待重算", current["status"])
+	}
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": single["id"]}, f.NewID(), 200)
+}
