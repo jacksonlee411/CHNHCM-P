@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"maps"
+	"math/big"
 	"reflect"
 	"slices"
 	"testing"
@@ -1024,4 +1025,131 @@ func TestPayrollPaidDatedRelay321(t *testing.T) {
 	}
 	u.replay(zero)
 	t.Log("取整后实付零与实付一元，规则、确认、附加0.10、8000.10、改1.10", rule["revision"], undated["revision"], add["revision"], zero["id"], changed["revision"])
+}
+
+func TestPayrollFullBasisRetainsDay321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 全期比例中间项保留一次收入的日期")
+	base := fixed321("ONEDAY-A", "100")
+	ratio := func(code, proration, scope string, source planBody) planBody {
+		return planBody{"id": foundation.NewID(), "code": code, "name": code, "method": "PERCENTAGE", "percent": "10",
+			"proration": proration, "bases": []planBody{{"elementId": source["id"], "scope": scope}}}
+	}
+	b := ratio("ONEDAY-B", "NONE", "FULL_PERIOD", base)
+	c := ratio("ONEDAY-C", "CALENDAR", "COVERED", b)
+	d := ratio("ONEDAY-D", "CALENDAR", "FULL_PERIOD", b)
+	unrelated := fixed321("ONEDAY-X", "10")
+	items := []planBody{base, b, c, d, unrelated}
+	rule := u.rule(nil, start321, 200, items...)
+	for _, element := range []planBody{c, d} {
+		stop := u.entry(element, start321, "STOP", nil)
+		delete(stop, "value")
+		stop["stopUntil"] = middle321
+		u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	}
+	check := func(want string) planBody {
+		t.Helper()
+		tx := u.run(u.periodID, foundation.NewID())
+		totals := map[string]*big.Rat{}
+		for _, raw := range tx["lines"].([]any) {
+			line := raw.(planBody)
+			code := line["resultItem"].(string)
+			if totals[code] == nil {
+				totals[code] = new(big.Rat)
+			}
+			amount, ok := new(big.Rat).SetString(line["displayAmount"].(string))
+			if !ok {
+				t.Fatal(line)
+			}
+			totals[code].Add(totals[code], amount)
+		}
+		for code, expected := range map[string]string{"ONEDAY-A": "130.00", "ONEDAY-B": "13.00", "ONEDAY-C": want, "ONEDAY-D": want} {
+			if totals[code] == nil || totals[code].FloatString(2) != expected {
+				t.Errorf("原号 %v，%s 合计 %v 应为 %s", tx["id"], code, totals[code], expected)
+			}
+		}
+		return tx
+	}
+	add := func(day string) planBody {
+		return u.b.call("POST", inputs321, u.entry(base, day, "ADD", planBody{"amount": "30"}), foundation.NewID(), 200)
+	}
+	late := add(day321)
+	first := check("0.80")
+	u.b.call("POST", inputs321+"/"+late["id"].(string)+"/withdrawals", planBody{"expectedRevision": late["revision"]}, foundation.NewID(), 200)
+	early := add("2027-04-10")
+	second := check("0.50")
+	unrelated["amount"] = "20"
+	u.rule(rule, middle321, 200, items...)
+	split := check("0.50")
+	u.b.call("POST", inputs321+"/"+early["id"].(string)+"/withdrawals", planBody{"expectedRevision": early["revision"]}, foundation.NewID(), 200)
+	last := add(day321)
+	after := check("0.80")
+	u.replay(first)
+	u.replay(second)
+	t.Log("20、10、20 日附加修订和切分前后四个工资原号", late["revision"], early["revision"], last["revision"], first["id"], second["id"], split["id"], after["id"])
+}
+
+func TestPayrollCorrectionTargetForms321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 更正候选按拟目标读字段")
+	side := u.secondPost(start321)
+	other := u.payGroup("SIDE-OFFER", "CALENDAR", 15)
+	side.membership(other, start321, "兼岗计薪", "")
+	cal := u.memberCalendar(other, "2027-04", "", "", "")
+	m := u.clerk
+	m.grant(m.role("employment", "enterprise", m.enterprise), side.id, "duty", nil)
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, other)
+	item := fixed321("SAME-U", "100")
+	otherUnit := fixed321("DIFF-U", "200")
+	otherUnit["unit"] = "HOUR"
+	u.rule(nil, start321, 200, item, otherUnit)
+	fields := []string{"inputTarget", "inputOperation", "inputAmount", "inputRate", "quantity", "inputUnit"}
+	grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, u.g)
+	read := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, other)
+	measured := u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 200)
+	amount := u.b.call("POST", inputs321, u.entry(item, day321, "ADD", planBody{"amount": "30"}), foundation.NewID(), 200)
+	check := func(input planBody, allowed bool) {
+		t.Helper()
+		query := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "ADD", "inputId": input["id"], "expectedRevision": input["revision"]}
+		before := u.counts()
+		for _, withDraft := range []bool{false, true} {
+			if withDraft {
+				query["draft"] = planBody{"value": input["value"]}
+			}
+			result := m.clerk.call("POST", inputs321+"/target-query", query, "", 200)
+			seen := map[any]bool{}
+			for _, raw := range result["items"].([]any) {
+				option := raw.(planBody)
+				if option["calendarId"] != cal["id"] {
+					continue
+				}
+				id := option["elementId"]
+				seen[id] = true
+				if option["changedFields"] != nil || option["valueForms"] != nil || !reflect.DeepEqual(option["directives"], []any{}) {
+					t.Fatal("未授权更正不应给办理许可", option)
+				}
+				var forms, units any
+				if allowed {
+					forms, units = []any{"AMOUNT", "RATE_UNITS"}, []any{"DAY"}
+					if id == otherUnit["id"] {
+						units = []any{"HOUR"}
+					}
+				}
+				if !reflect.DeepEqual(option["availableForms"], forms) || !reflect.DeepEqual(option["units"], units) {
+					t.Errorf("兼岗拟目标应独立核读，带稿 %t，项目 %v，实际 %v %v，预期 %v %v", withDraft, id, option["availableForms"], option["units"], forms, units)
+				}
+			}
+			if !seen[item["id"]] || !seen[otherUnit["id"]] || before != u.counts() {
+				t.Fatal("两个拟目标可定位，预览不落单", seen, before, u.counts())
+			}
+		}
+	}
+	check(measured, false)
+	check(amount, false)
+	full := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, other)
+	check(measured, true)
+	check(amount, true)
+	m.revoke(full)
+	check(measured, false)
+	check(amount, false)
+	t.Log("兼岗定位读、原输入两修订、兼岗日历及三表", read, measured["revision"], amount["revision"], cal["id"], u.counts())
 }
