@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施第五轮两重大、一普通均经独立复核销项。月中普通覆盖、映射切段及原号按字段授撤三项复验通过，连续无重大仍为 0。",
+        "conclusion": "实施第六轮两重大、两普通均经独立复核销项，连续无重大为 0。工作台前序基数补验六项和相邻六项通过。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6181,6 +6181,21 @@
           {
             "check": "425579c9 原正量与单一基数零价 2/2。多基数和时间采用表计数另核。",
             "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "R6 普通 2 首败，双基数、月中起任、取整、份额和实付零在修前五例的两处工作台共十处不符。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "62bedb39 工作台补验 6/6、相邻回归 6/6，核八表、工时采用、实际裁期及原号重演。原评审者复核后第六轮全销。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "附加检查 go vet -tags=integration ./internal/bootstrap 的 16 条复制锁告警与 543d7c82 逐条相同。",
+            "result": "failed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
