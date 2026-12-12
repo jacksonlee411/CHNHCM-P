@@ -516,6 +516,36 @@ func needsOriginalBasis(ref p.CalculationReference, useUnrounded bool) bool {
 	return ref.Scope == string(d.FullPeriodBasis) || useUnrounded
 }
 
+// Multiple awards may remain payable together for the whole period.
+// Each original and mapping must cover it exactly, without a gap or
+// overlap. A replacement in the middle of the period cannot do that.
+func fullAdoptedPeriods(entries []configuredEarning, period f.Period) bool {
+	type original struct{ award, revision, adoption, mapping string }
+	spans := make(map[original][]f.Period)
+	for i := range entries {
+		line := &entries[i].line
+		if line.Award == "" && line.Adoption == "" {
+			continue
+		}
+		key := original{line.Award, line.Revision, line.Adoption, line.Mapping.Revision}
+		spans[key] = append(spans[key], line.Period)
+	}
+	for _, parts := range spans {
+		slices.SortFunc(parts, func(a, b f.Period) int { return cmp.Compare(a.From, b.From) })
+		cursor := period.From
+		for _, part := range parts {
+			if part.From != cursor || part.Until <= part.From {
+				return false
+			}
+			cursor = part.Until
+		}
+		if cursor != period.Until {
+			return false
+		}
+	}
+	return true
+}
+
 // A revision of an unrelated element can split a single full-month
 // instance into several rows. Prove the common basis once, without
 // joining an actual change of payer, membership, source or application.
@@ -542,19 +572,14 @@ func (c *configuredTrial) completeDatedBasis(window trialProgramWindow, item p.C
 	}
 	dated := false
 	for _, ref := range item.Bases {
-		// An adopted wage or mapping may itself have a real boundary.
-		// Do not infer a common original from identical displayed values.
-		var original *p.Line
-		for i := range earlier[ref.Element] {
-			entry := &earlier[ref.Element][i]
+		entries := earlier[ref.Element]
+		if !fullAdoptedPeriods(entries, c.period) {
+			return nil, nil
+		}
+		for i := range entries {
+			entry := &entries[i]
 			if entry.line.Calculation.InputRevision != "" || len(entry.assigned) > 0 {
 				dated = true
-			}
-			if entry.line.Award != "" || entry.line.Adoption != "" {
-				if original != nil && (original.Award != entry.line.Award || original.Mapping.Revision != entry.line.Mapping.Revision) {
-					return nil, nil
-				}
-				original = &entry.line
 			}
 		}
 	}

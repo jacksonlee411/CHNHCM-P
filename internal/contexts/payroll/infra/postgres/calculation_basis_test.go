@@ -578,3 +578,35 @@ func TestCompleteCalendarBasis321(t *testing.T) {
 		}
 	}
 }
+
+func TestFullAdoptedPeriods321(t *testing.T) {
+	month := f.Period{From: "2027-06-01", Until: "2027-07-01"}
+	left, right := f.Period{From: month.From, Until: "2027-06-16"}, f.Period{From: "2027-06-16", Until: month.Until}
+	row := func(id string, span f.Period) configuredEarning {
+		return configuredEarning{line: p.Line{Period: span, Award: id, Revision: id + "-r", Adoption: id + "-adopt", Mapping: p.Mapping{Revision: id + "-map"}}}
+	}
+	first, second, other := row("basic", left), row("basic", right), row("allowance", month)
+	if !fullAdoptedPeriods([]configuredEarning{second, other, first}, month) {
+		t.Fatal("两份并行原件各自连续完整，不依赖入列次序")
+	}
+	for _, field := range []string{"award", "revision", "adoption", "mapping", "gap", "overlap"} {
+		changed := second
+		switch field {
+		case "award":
+			changed.line.Award = "new"
+		case "revision":
+			changed.line.Revision = "new"
+		case "adoption":
+			changed.line.Adoption = "new"
+		case "mapping":
+			changed.line.Mapping.Revision = "new"
+		case "gap":
+			changed.line.From = "2027-06-17"
+		case "overlap":
+			changed.line.From = "2027-06-15"
+		}
+		if fullAdoptedPeriods([]configuredEarning{first, changed, other}, month) {
+			t.Error("不可还原整月", field)
+		}
+	}
+}
