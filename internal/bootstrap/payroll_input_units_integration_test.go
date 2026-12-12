@@ -1232,7 +1232,29 @@ func TestPayrollStopBoundaryCorrection321(t *testing.T) {
 	item := fixed321("BOUNDARY", "100")
 	u.rule(nil, start321, 200, item)
 	m := u.clerk
-	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, u.g)
+	read := func() string {
+		return grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, u.g)
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, u.g)
+	access := func(visible bool) {
+		t.Helper()
+		want := []any{}
+		if visible {
+			want = append(want, planBody{"id": u.periodID, "month": "2027-04"})
+		}
+		got := m.clerk.call("GET", inputs321+"/access", nil, "", 200)
+		t.Log("尚无输入时，入口读、送交及工资期", got)
+		if got["read"] != visible || got["submit"] != visible || !reflect.DeepEqual(got["periods"], want) || u.counts() != [3]int{} {
+			t.Errorf("输入入口应只给获读期，无读时返回空数组，实际 %v，期望 %v", got, want)
+		}
+	}
+	firstRead := read()
+	access(true)
+	m.revoke(firstRead)
+	access(false)
+	m.clerk.call("POST", inputs321+"/target-query", planBody{"periodId": u.periodID, "businessAt": start321, "directive": "STOP", "stopUntil": ""}, "", 403)
+	read()
+	access(true)
 	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputOperation"}, u.g)
 	issue := func() string {
 		return grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, u.g)
