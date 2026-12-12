@@ -74,11 +74,66 @@ WHERE g.instance_id=$1 AND g.employer_id=$2 AND g.period && s.span ORDER BY g.gr
 	return fact, err
 }
 
+// Restored rows have a current period again. Superseded rows and
+// tombstones must use the group timeline at the instant they left it.
+func (s *Store) storedPayerScope(ctx context.Context, u *unit, value p.PayerCalculationOption) (CalculationPolicyFact, error) {
+	fact := CalculationPolicyFact{PayerOption: &value}
+	var live bool
+	if err := u.tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM payroll.calculation_payer_period
+WHERE instance_id=$1 AND payer_id=$2 AND revision=$3)`, s.Instance, value.Payer, value.Revision).Scan(&live); err != nil {
+		return fact, err
+	}
+	if live {
+		return s.payerOptionScope(ctx, u, value)
+	}
+	var at time.Time
+	var until string
+	err := u.tx.QueryRow(ctx, `WITH revisions AS (
+ SELECT ordinal,revision,lower(effective) AS start_day,deleted,recorded_at
+ FROM payroll.calculation_payer_option WHERE instance_id=$1 AND payer_id=$2
+), boundary AS (
+ SELECT b.ordinal,b.recorded_at FROM revisions a JOIN revisions b ON b.start_day=a.start_day
+ WHERE a.revision=$3 AND (a.deleted AND b.ordinal=a.ordinal OR NOT a.deleted AND b.ordinal>a.ordinal)
+ ORDER BY b.ordinal LIMIT 1
+), latest AS (
+ SELECT DISTINCT ON (r.start_day) r.* FROM revisions r,boundary b
+ WHERE r.ordinal<b.ordinal ORDER BY r.start_day,r.ordinal DESC
+), actual AS (
+ SELECT revision,start_day,lead(start_day) OVER (ORDER BY start_day) AS next_day
+ FROM latest WHERE NOT deleted
+)
+SELECT b.recorded_at,coalesce(a.next_day::text,'')
+FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`, s.Instance, value.Payer, value.Revision, value.From, value.Deleted).Scan(&at, &until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fact, missing()
+	}
+	if err != nil {
+		return fact, err
+	}
+	fact.Scope, err = s.historicalGroupScopes(ctx, u, "", value.Payer, value.From, until, at)
+	return fact, err
+}
+
+func (s *Store) filterPayerPredecessor(ctx context.Context, u *unit, value *p.PayerCalculationOption) error {
+	if value.Predecessor == "" {
+		return nil
+	}
+	prior, err := s.payerOptionOriginal(ctx, u, value.Payer, value.Predecessor)
+	if err == nil {
+		err = s.readPayerOption(ctx, u, prior)
+	}
+	if hidden(err) {
+		value.Predecessor = ""
+		return nil
+	}
+	return err
+}
+
 func (s *Store) readPayerOption(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
 	if value.Revision == "" {
 		return s.readDefaultPayerOption(ctx, u, value)
 	}
-	fact, err := s.payerOptionScope(ctx, u, value)
+	fact, err := s.storedPayerScope(ctx, u, value)
 	if err != nil {
 		return err
 	}
@@ -214,7 +269,10 @@ func (s *Store) PayerCalculationOption(ctx context.Context, cred f.Credentials, 
 		if hidden(err) {
 			return missing()
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return s.filterPayerPredecessor(ctx, u, &out)
 	})
 	return
 }
@@ -233,7 +291,10 @@ func (s *Store) PayerCalculationRevision(ctx context.Context, cred f.Credentials
 		if hidden(err) {
 			return missing()
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return s.filterPayerPredecessor(ctx, u, &out)
 	})
 	return
 }
@@ -263,7 +324,10 @@ WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject
 			if err != nil {
 				return err
 			}
-			return s.readPayerOption(ctx, u, out)
+			if err = s.readPayerOption(ctx, u, out); err != nil {
+				return err
+			}
+			return s.filterPayerPredecessor(ctx, u, &out)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -283,7 +347,10 @@ VALUES ($1,$2,$3,nullif($4,'')::uuid,daterange($5::date,NULL,'[)'),$6,$7,$8) RET
 		out.RecordedAt = at.UTC().Format(time.RFC3339Nano)
 		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.calculation_payer_receipt
 (instance_id,subject_id,request_id,digest,payer_id,revision) VALUES ($1,$2,$3,$4,$5,$6)`, s.Instance, u.subject, key, digest[:], payer, out.Revision)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.filterPayerPredecessor(ctx, u, &out)
 	})
 	return
 }

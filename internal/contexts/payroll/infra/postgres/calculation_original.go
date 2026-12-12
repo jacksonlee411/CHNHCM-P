@@ -78,6 +78,12 @@ FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`,
 	// A deletion may restore an earlier row. That wider permission check
 	// must not change the start of the deleted row shown to the reader.
 	program.Until = until
+	return s.historicalGroupScopes(ctx, u, program.Definition, "", from, until, at)
+}
+
+// Exactly one selector is supplied. Rebuild every date of the selected
+// groups, including later changes of payer or definition before the cut.
+func (s *Store) historicalGroupScopes(ctx context.Context, u *unit, definition, payer, from, until string, at time.Time) ([]InputPolicyScope, error) {
 
 	// Group ordinals are independent of program ordinals. Only immutable
 	// group receipts can place those revisions relative to the boundary.
@@ -88,7 +94,7 @@ FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`,
  LEFT JOIN payroll.setup_receipt s ON s.instance_id=r.instance_id AND s.operation='group' AND s.group_result=r.revision
  WHERE r.instance_id=$1 AND r.group_id IN (
    SELECT gr.group_id FROM payroll.group_revision gr JOIN payroll.group_original go USING(instance_id,revision)
-   WHERE gr.instance_id=$1 AND go.definition_id=$2)
+   WHERE gr.instance_id=$1 AND (go.definition_id=nullif($2,'')::uuid OR gr.employer_id=nullif($6,'')::uuid))
  GROUP BY r.group_id,r.effective_date,r.ordinal,r.employer_id,r.deleted,g.definition_id
 ), latest AS (
  SELECT DISTINCT ON (group_id,effective_date) * FROM versions WHERE registered<$5
@@ -98,12 +104,17 @@ FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`,
  daterange(effective_date,lead(effective_date) OVER (PARTITION BY group_id ORDER BY effective_date),'[)') AS period
  FROM latest WHERE NOT deleted
 ), covered AS (
- SELECT *,period * daterange($3::date,nullif($4,'')::date,'[)') AS span FROM periods WHERE definition_id=$2
-)
+ SELECT *,period * daterange($3::date,nullif($4,'')::date,'[)') AS span FROM periods
+ WHERE definition_id=nullif($2,'')::uuid OR employer_id=nullif($6,'')::uuid
+), scopes AS (
 SELECT employer_id::text,definition_id::text,group_id::text,lower(span)::text,coalesce(upper(span)::text,'')
 FROM covered WHERE NOT isempty(span)
-AND NOT EXISTS (SELECT FROM versions WHERE receipts<>1 OR registered=$5)
-ORDER BY group_id,lower(span)`, s.Instance, program.Definition, from, until, at)
+UNION ALL
+SELECT $6::text,'','',$3::date::text,$4::text
+WHERE $6<>'' AND NOT EXISTS (SELECT FROM covered WHERE NOT isempty(span))
+)
+SELECT * FROM scopes WHERE NOT EXISTS (SELECT FROM versions WHERE receipts<>1 OR registered=$5)
+ORDER BY 3,4`, s.Instance, definition, from, until, at, payer)
 	if err != nil {
 		return nil, err
 	}
