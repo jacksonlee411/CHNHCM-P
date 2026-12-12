@@ -881,11 +881,12 @@ func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
 func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	// Separate fixtures keep each command observable even when its peer
 	// erroneously accepts a draft and creates a conflicting override.
-	t.Run("single", func(t *testing.T) { mixedOverridePermissions321(t, false) })
-	t.Run("batch", func(t *testing.T) { mixedOverridePermissions321(t, true) })
+	for _, mode := range []string{"single", "batch", "correction"} {
+		t.Run(mode, func(t *testing.T) { mixedOverridePermissions321(t, mode) })
+	}
 }
 
-func mixedOverridePermissions321(t *testing.T, batch bool) {
+func mixedOverridePermissions321(t *testing.T, mode string) {
 	t.Helper()
 	x, component, long, short := newMixedAmounts321(t)
 	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
@@ -996,6 +997,102 @@ func mixedOverridePermissions321(t *testing.T, batch bool) {
 		}
 		return input
 	}
+	if mode == "correction" {
+		// Fresh quotes, so a refusal cannot be due to an existing override.
+		m.revoke(readFirst)
+		grantCalculationRole(m, m.account, a.PayrollInputRead, fields[:3], nil, first)
+		grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, fields[1:3], first)
+		grantSecond(m.account, a.PayrollInputCorrect, nil, []string{"quantity"})
+		money, measured := planBody{"amount": "300"}, manual321("DAY")
+		input := send(long, money, 200)
+		path := inputs321 + "/" + input["id"].(string) + "/revisions"
+		query["inputId"] = input["id"]
+		inspect := func(id string, val planBody, forms []any, changed []any) {
+			t.Helper()
+			query["expectedRevision"] = input["revision"]
+			delete(query, "draft")
+			if id != "" {
+				query["draft"] = planBody{"overrideTarget": id, "value": val}
+			}
+			row := preview()["items"].([]any)[0].(planBody)
+			var units, writable, changes, available any
+			if len(forms) > 0 {
+				available = forms
+			}
+			directives := []any{}
+			if len(forms) == 2 {
+				units = []any{"DAY"}
+			}
+			if len(changed) > 0 {
+				changes, directives = changed, []any{"OVERRIDE"}
+				writable = amount
+				if val["units"] != nil {
+					writable = []any{"RATE_UNITS"}
+				}
+			}
+			if !reflect.DeepEqual(row["availableForms"], available) || !reflect.DeepEqual(row["units"], units) ||
+				!reflect.DeepEqual(row["changedFields"], changes) || !reflect.DeepEqual(row["valueForms"], writable) ||
+				!reflect.DeepEqual(row["directives"], directives) {
+				t.Fatalf("原号 %v，选 %s，预期 %v %v %v %v %v，实际 %v", input["overrideTarget"], id, forms, units, changes, writable, directives, row)
+			}
+		}
+		save := func(id string, val planBody, status int) {
+			t.Helper()
+			before := u.counts()
+			cmd := planBody{"target": input["target"], "expectedRevision": input["revision"], "directive": "OVERRIDE", "overrideTarget": id, "value": val}
+			next := m.clerk.call("POST", path, cmd, foundation.NewID(), status)
+			want := before
+			if status == 200 {
+				if next["overrideTarget"] != id || next["id"] != input["id"] || next["previousRevision"] != input["revision"] {
+					t.Fatal("换号或数量更正须沿用输入，连接原修订", next)
+				}
+				want[1]++
+				want[2]++
+				input = next
+			}
+			if u.counts() != want {
+				t.Fatal("更正后的输入、修订、回执", u.counts(), want)
+			}
+			t.Log("选中原额、状态、当前修订、三表", id, status, input["revision"], u.counts())
+		}
+		inspect("", nil, amount, nil)
+		inspect(long, money, amount, nil)
+		inspect(short, measured, both, nil)
+		save(short, measured, 403)
+		grantBoth := func() (string, string) {
+			return grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, fields, first), grantSecond(m.account, a.PayrollInputCorrect, nil, fields)
+		}
+		left, right := grantBoth()
+		changes := []any{"inputTarget", "inputAmount", "inputRate", "quantity", "inputUnit"}
+		inspect(short, measured, both, changes)
+		save(short, measured, 200)
+		m.revoke(left)
+		m.revoke(right)
+		inspect("", nil, both, nil)
+		measured["units"] = "9"
+		inspect(short, measured, both, []any{"quantity"})
+		inspect(long, measured, amount, nil)
+		inspect(long, money, amount, nil)
+		save(long, measured, 403)
+		save(long, money, 403)
+		save(short, measured, 200)
+		m.revoke(readSecond)
+		grantSecond(m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "quantity"}, nil)
+		unitsOnly := planBody{"units": "10"}
+		inspect("", nil, []any{"RATE_UNITS"}, nil)
+		inspect(short, unitsOnly, []any{"RATE_UNITS"}, []any{"quantity"})
+		inspect(long, unitsOnly, nil, nil)
+		save(long, unitsOnly, 403)
+		save(short, unitsOnly, 200)
+		grantSecond(m.account, a.PayrollInputRead, fields, nil)
+		grantBoth()
+		inspect(long, money, amount, changes)
+		save(long, money, 200)
+		inspect("", nil, amount, nil)
+		t.Log("双向更正输入、整月、后半月", input["id"], long, short)
+		return
+	}
+	batch := mode == "batch"
 	check([]any{}, both)
 	value := planBody{"amount": "300"}
 	send(long, value, 403)
