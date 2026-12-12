@@ -1289,7 +1289,16 @@ func TestPayrollStopBoundaryCorrection321(t *testing.T) {
 	change := func(prior planBody, cut string, status int) planBody {
 		t.Helper()
 		before := u.counts()
-		q := planBody{"inputId": original["id"], "expectedRevision": prior["revision"], "periodId": u.periodID, "businessAt": start321, "directive": "STOP", "stopUntil": cut, "draft": planBody{}}
+		q := planBody{"inputId": original["id"], "expectedRevision": prior["revision"], "periodId": u.periodID, "businessAt": start321, "directive": "STOP"}
+		for _, neutral := range []planBody{{"stopUntil": cut}, {"draft": planBody{}}} {
+			query := maps.Clone(q)
+			maps.Copy(query, neutral)
+			pending := m.clerk.call("POST", inputs321+"/target-query", query, "", 200)["items"].([]any)[0].(planBody)
+			if pending["changedFields"] != nil || !reflect.DeepEqual(pending["directives"], []any{}) || pending["valueForms"] != nil {
+				t.Fatal("无稿或未选择截止不得视为主动清空", pending)
+			}
+		}
+		q["stopUntil"], q["draft"] = cut, planBody{}
 		result := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)
 		option := result["items"].([]any)[0].(planBody)
 		var fields any
@@ -1333,6 +1342,7 @@ func TestPayrollStopBoundaryCorrection321(t *testing.T) {
 	}
 	before := u.trial("8000.00")
 	explicit := change(original, until, 200)
+	withDate := u.trial("8000.00")
 	change(explicit, until, 409)
 	m.revoke(right)
 	change(explicit, "", 403)
@@ -1346,6 +1356,7 @@ func TestPayrollStopBoundaryCorrection321(t *testing.T) {
 		}
 	}
 	u.replay(before)
+	u.replay(withDate)
 	u.replay(after)
-	t.Log("整期停止输入、首版及两后继、工资两原号", original["id"], original["revision"], explicit["revision"], cleared["revision"], before["id"], after["id"])
+	t.Log("整期停止输入、首版及两后继、工资三原号", original["id"], original["revision"], explicit["revision"], cleared["revision"], before["id"], withDate["id"], after["id"])
 }
