@@ -330,11 +330,11 @@ func (s *Store) OnceInputAccess(ctx context.Context, cred f.Credentials) (out p.
 		if err != nil {
 			return err
 		}
+		out.Periods = []p.PayPeriod{}
 		out.Submit, err = s.inputEntry(ctx, u, "submit")
 		if err != nil || !out.Read && !out.Submit {
 			return err
 		}
-		out.Periods = []p.PayPeriod{}
 		rows, err := u.tx.Query(ctx, `SELECT DISTINCT p.id::text,to_char(p.month,'YYYY-MM'),m.assignment_id::text,
 greatest(p.month,lower(m.period),lower(g.period),lower(r.period))::text
 FROM payroll.pay_period p JOIN payroll.member_calendar c ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
