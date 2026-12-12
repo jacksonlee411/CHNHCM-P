@@ -51,29 +51,39 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 	u := &unitPayroll321{x, m, g, cal, cal["periodId"].(string)}
 	extra := fixed321("ORDER-321", "30")
 	u.rule(nil, start321, 200, extra)
-	submit := func(id string) planBody {
-		v := u.entry(extra, day321, "ADD", planBody{"amount": "12"})
+	submit := func(id, day string) planBody {
+		v := u.entry(extra, day, "ADD", planBody{"amount": "12"})
 		v["target"].(planBody)["assignmentId"] = id
 		return x.b.call("POST", inputs321, v, f.NewID(), 200)
 	}
-	var ids []string
-	var moves []planBody
-	// High must precede low in the original input order as well.
-	var maxLow string
-	for i := 0; i < 10; i++ {
-		h, l := submit(high.id), submit(low.id)
-		ids = append(ids, h["id"].(string), l["id"].(string))
-		maxLow = max(maxLow, l["id"].(string))
-		moves = append(moves, h)
-		if len(moves) > 1 && slices.ContainsFunc(moves, func(v planBody) bool { return v["id"].(string) < maxLow }) {
-			break
+	// The first two actionable rows must be in the opposite order to
+	// person locks, independently of the UUIDs generated on submission.
+	const lowDay = "2027-04-19"
+	first := submit(high.id, day321)
+	second := submit(low.id, lowDay)
+	moves := []planBody{first, submit(high.id, "2027-04-18")}
+	const total = 3
+	const listPath = inputs321 + "?page=1&pageSize=2"
+	checkList := func(result planBody) {
+		t.Helper()
+		rows := result["items"].([]any)
+		if result["total"] != float64(total) || len(rows) != 2 {
+			t.Fatal("首页须有两份可办理原件", result["total"], len(rows))
+		}
+		for i, original := range []planBody{first, second} {
+			row := rows[i].(planBody)
+			target := row["target"].(planBody)
+			person, day := high, day321
+			if i == 1 {
+				person, day = low, lowDay
+			}
+			if row["id"] != original["id"] || row["revision"] != original["revision"] || target["assignmentId"] != person.id || target["businessAt"] != day || !slices.Contains(row["actions"].([]any), "withdraw") {
+				t.Fatal("首页应先列大号再列小号，两行均可办", i, row)
+			}
+			t.Log("展示位、原件、任职、人员、业务日", i+1, row["id"], person.id, person.person, day)
 		}
 	}
-	slices.Sort(ids)
-	if !slices.ContainsFunc(moves, func(v planBody) bool { return v["id"].(string) < maxLow }) {
-		t.Fatal("未构造逆序原单")
-	}
-	t.Log("原输入号序", ids)
+	checkList(m.clerk.call("GET", listPath, nil, "", 200))
 	peer := x.f.login("admin", x.f.password)
 	path := func(v payPosition321) string { return "/api/v1/assignments/" + v.id }
 	source := func(v payPosition321, day string) any {
@@ -116,6 +126,7 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 		if got.person != low.person {
 			t.Fatal("未先锁人员小号", got.person)
 		}
+		t.Log("计薪先取人员锁", step, got.person)
 		changed := swap()
 		payBlocked321(x, got.pid)
 		open()
@@ -135,18 +146,7 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 		}
 	}
 	for _, reverse := range []bool{false, true} {
-		result := cross(reverse, func() <-chan jointReply { return payCall321(m.clerk, "GET", inputs321, nil) })
-		var got []string
-		for _, raw := range result["items"].([]any) {
-			row := raw.(planBody)
-			if !slices.Contains(row["actions"].([]any), "withdraw") {
-				t.Fatal("缺少当期撤行")
-			}
-			got = append(got, row["id"].(string))
-		}
-		if !slices.Equal(got, ids) {
-			t.Fatal("原单顺序不得随锁序改变", got)
-		}
+		checkList(cross(reverse, func() <-chan jointReply { return payCall321(m.clerk, "GET", listPath, nil) }))
 		months(cross(reverse, access), "2027-06", "2027-04")
 		sourceInput := moves[0]
 		choices := cross(reverse, func() <-chan jointReply {
@@ -156,6 +156,11 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 			t.Fatal("候选应保留任职、页序", choices)
 		}
 	}
+	if got := u.counts(); got != [3]int{total, total, total} {
+		t.Fatal("列表、选期和候选均不得改写原件", got)
+	}
+	u.assertEffectCount321(total)
+	t.Log("双向读取后输入、修订、回执、归属", u.counts(), total)
 	for i, reverse := range []bool{false, true} {
 		prior := moves[i]
 		target := maps.Clone(prior["target"].(planBody))
@@ -172,7 +177,7 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 			return ch
 		})
 		repeat := m.clerk.call("POST", route, cmd, key, 200)
-		if next["target"].(planBody)["assignmentId"] != low.id || next["revision"] != repeat["revision"] || next["previousRevision"] != prior["revision"] || u.counts() != [3]int{len(ids), len(ids) + i + 1, len(ids) + i + 1} {
+		if next["target"].(planBody)["assignmentId"] != low.id || next["revision"] != repeat["revision"] || next["previousRevision"] != prior["revision"] || u.counts() != [3]int{total, total + i + 1, total + i + 1} {
 			t.Fatal("移至小号只留一份后继", next, u.counts())
 		}
 		m.clerk.call("GET", inputOriginal321(prior), nil, "", 200)
@@ -182,5 +187,5 @@ func TestPayrollInputExchangeOrder321(t *testing.T) {
 	months(payResponse321(t, access(), 200), "2027-04")
 	m.revoke(aprGrant)
 	months(payResponse321(t, access(), 200))
-	u.assertEffectCount321(len(ids) + 4)
+	u.assertEffectCount321(total + 4)
 }
