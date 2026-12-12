@@ -1034,17 +1034,24 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 	member = x.b.call("POST", x.term+"/membership", planBody{"from": "2027-04-16", "expectedVersion": member["revision"], "correct": true,
 		"shares": []planBody{{"groupId": groupA["id"], "percent": "40"}, {"groupId": groupB["id"], "percent": "60"}}}, foundation.NewID(), 200)
 	swapped := x.run(calendar["periodId"].(string), foundation.NewID())
-	amounts := map[string][]string{}
+	type part struct{ from, until, amount string }
+	amounts := map[string][]part{}
 	for _, raw := range swapped["lines"].([]any) {
 		line := raw.(planBody)
 		if line["resultItem"] == "SHARE-RATIO-129" {
 			group := line["member"].(planBody)["group"].(planBody)["id"].(string)
-			amounts[group] = append(amounts[group], line["displayAmount"].(string))
+			amounts[group] = append(amounts[group], part{line["from"].(string), line["until"].(string), line["displayAmount"].(string)})
 		}
 	}
-	if !slices.Equal(amounts[groupA["id"].(string)], []string{"4.80", "3.20"}) || !slices.Equal(amounts[groupB["id"].(string)], []string{"2.00", "3.00"}) {
-		t.Fatal("归组从 60/40 换到 40/60 时，A 已付基数 80、B 已付 50，应各得到 8 和 5", amounts)
+	// Only A on April 10 receives the 30 addition. The ordinary shares are
+	// A 30 + 20 and B 20 + 30. Never redistribute the addition across dates.
+	want := func(early, late string) []part {
+		return []part{{day, "2027-04-16", early}, {"2027-04-16", "2027-05-01", late}}
 	}
+	if len(amounts) != 2 || !slices.Equal(amounts[groupA["id"].(string)], want("6.00", "2.00")) || !slices.Equal(amounts[groupB["id"].(string)], want("2.00", "3.00")) || swapped["gross"] != "8143.00" {
+		t.Fatal("10 日附加 30 只进入甲组前段，甲 6+2、乙 2+3", amounts, swapped["gross"])
+	}
+	t.Log("归组交换、两段比例行、毛薪", swapped["id"], amounts, swapped["gross"])
 	shares("2027-05-01", member["revision"].(string), "BASE_ONLY")
 	middle := x.memberCalendar(groupA, "2027-05", "", "", "")
 	x.memberCalendar(groupB, "2027-05", "", "", "")
