@@ -9,6 +9,7 @@ import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	w "chnhcm.local/chnhcm/internal/contexts/worktime/public"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -123,6 +124,10 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 		if !allowed {
 			line.HideSource()
 			trial.Calendar.Denominator = 0
+		} else if trace := line.Calculation; trace != nil && trace.InputRevision != "" && line.Adoption == "" {
+			// Only the authorized result copy gets this reference. During storage
+			// and replay Adoption on a calculated line identifies an M09 award.
+			line.Adoption = onceInputAdoption(s.Instance, trace.Instance, trace.InputRevision)
 		}
 	}
 	if s.TimeSourcePolicy.Read == nil {
@@ -134,6 +139,13 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 	}
 	trial.AbsenceRevision, err = permittedTimeRevision(trial.AbsenceRevision, "absence", canRead)
 	return err
+}
+
+// trial_calculation fixes the input and revision actually used. The same
+// regular-pay adoption can appear on several trials, at different positions.
+func onceInputAdoption(instance, input, revision string) string {
+	name := "urn:chnhcm:payroll:regular:once-input:" + instance + ":" + input + ":" + revision
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(name)).String()
 }
 
 func (s *Store) readBenefitOriginal(ctx context.Context, u *unit, cost p.BenefitDeduction) (bool, error) {
