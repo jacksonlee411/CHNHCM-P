@@ -66,10 +66,27 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 			if err != nil {
 				return "", err
 			}
+			byPurpose := make(map[string][]p.Mapping)
 			for _, source := range sources {
-				if quotedAmountAvailable(source) {
-					for _, span := range ordinaryAdoptionPeriods(source, window, item, applied) {
-						current.addPart(span)
+				if !quotedAmountAvailable(source) {
+					continue
+				}
+				spans := ordinaryAdoptionPeriods(source, window, item, applied)
+				if len(spans) == 0 {
+					continue
+				}
+				purpose := source.Delivery.Purpose
+				mappings, ok := byPurpose[purpose]
+				if !ok {
+					mappings, err = s.mappingRecords(ctx, u, item.SourceComponent, purpose, false)
+					if err != nil {
+						return "", err
+					}
+					byPurpose[purpose] = mappings
+				}
+				for _, span := range spans {
+					for _, part := range mappingPeriods(span, mappings) {
+						current.addPart(part)
 					}
 				}
 			}

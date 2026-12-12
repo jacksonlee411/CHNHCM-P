@@ -295,11 +295,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if e != nil {
 				return e
 			}
-			var cuts []string
-			for _, m := range ms {
-				cuts = append(cuts, m.From)
-			}
-			for _, part := range (f.Period{From: v.from, Until: v.until}).Split(cuts) {
+			for _, part := range mappingPeriods(f.Period{From: v.from, Until: v.until}, ms) {
 				for _, member := range members {
 					if benefit != nil && !member.allows(q.Component) {
 						continue

@@ -199,19 +199,20 @@ func instancePeriod(parts []memberWindow) f.Period {
 
 func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputData, member memberWindow, item p.CalculationElement, working f.Period) (map[string]overrideLocation, error) {
 	t := in.Target
+	// Bound each target by the processing-list instance of this definition,
+	// including any unrelated edits the instance survives. This copy
+	// cannot establish membership or authorize any input.
+	member.span = working
+	rule, err := s.overrideInstance(ctx, u, t, []memberWindow{member})
+	if err != nil {
+		return nil, err
+	}
+	working = instancePeriod(rule.window.parts)
 	candidates := map[string]f.Period{"": working}
 	if item.Method == string(d.AdoptedAmount) {
 		if slices.Contains(member.basis.Calendar.ExcludedElements, t.Element) {
 			return nil, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
 		}
-		// Bound the search by this definition's rule history. This copy
-		// cannot establish membership or authorize any input.
-		member.span = working
-		rule, err := s.overrideInstance(ctx, u, t, []memberWindow{member})
-		if err != nil {
-			return nil, err
-		}
-		working = instancePeriod(rule.window.parts)
 		candidates, err = s.adoptedOverrideTargets(ctx, u, t.Assignment, item.SourceComponent, t.BusinessAt)
 		if err != nil {
 			return nil, err
