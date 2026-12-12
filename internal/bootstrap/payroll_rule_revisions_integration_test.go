@@ -1289,8 +1289,7 @@ func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
 				}
 			}
 			if line["resultItem"] == "RATIO" {
-				refs, _ := trace["basisOriginalLines"].([]any)
-				if trace["fullBasis"] != "8130" || len(refs) != 2*len(want)+1 {
+				if trace["fullBasis"] != "8130" || trace["basisOriginalLines"] != nil {
 					t.Fatal("应完整引用两份原额及当日附加", trace)
 				}
 				from := line["from"].(string)
@@ -1317,7 +1316,13 @@ func TestPayrollConcurrentAdoptedBasis321(t *testing.T) {
 				}
 			}
 		}
-		t.Log("两份整月采用的工资及逐段比例", trial["id"], values, awards, originals, count)
+		// Positions are internal to the trial. Its public projection omits
+		// them after checking read access to every referenced source line.
+		refs := x.f.scalar("SELECT count(*) FROM payroll.trial_calculation_basis_line WHERE trial_id=$1", trial["id"])
+		t.Log("两份整月采用的工资及逐段比例", trial["id"], values, awards, originals, count, refs)
+		if refs != len(want)*(2*len(want)+1) {
+			t.Fatal("整期比例应引用全部原行", refs)
+		}
 		if count != 1 || !maps.Equal(values, want) || !maps.Equal(awards, map[string]int{basic: len(want), allowance: len(want)}) {
 			t.Fatal("同一组成项的两份整月原号应分别保留，附加按原日进入比例", values, awards, want)
 		}
