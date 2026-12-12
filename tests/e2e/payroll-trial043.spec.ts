@@ -10,6 +10,11 @@ import { button, day, month, sample, write } from './payroll043-support';
 
 test.describe.configure({ timeout: 300_000 });
 
+async function checkGross(page: Page, displayed: string) {
+  const field = page.locator('.object-detail-field').filter({ has: page.getByText('试算毛薪', { exact: true }) });
+  await expect(field.getByText(displayed + ' 元', { exact: true })).toBeVisible();
+}
+
 async function dailyAllowance(page: Page, id: string, from: string) {
   const item = 'MEAL',
     frequency = 'DAY',
@@ -92,12 +97,14 @@ async function dailyProof(page: Page, admin: Page) {
           expect(items[0]).toMatchObject({displayAmount:'25.50', revision:daily.decision.revision, covered:1,
             calculation:{programRevision:rule.revision}, time:{revision:source.revision,days:source.days}});
           expect(items[0].calculation).not.toHaveProperty('quantity');
+          if (source.days === 2) expect(items[0].from).toBe('2027-04-16');
         }
-        if (source.days === 2) {
-          expect(value.lines.find((l: { frequency?: string }) => l.frequency === 'DAY').from).toBe('2027-04-16');
-        }
+        await checkGross(page, '8,025.50');
         const code = value.lines.find((l: { frequency?: string }) => l.frequency === 'DAY').resultItem;
         const row = page.locator('[data-result-item="' + code + '"]');
+        if (source.days === 2) await expect(row.getByRole('heading')).toContainText('2027-04-16 起');
+        await expect(row.locator('.object-detail-field').filter({ hasText: '原约定' })
+          .getByText('25.50 元/天', { exact: true })).toBeVisible();
         await expect(row.getByText('已采用出勤天数')).toBeVisible();
         await expect(row.getByText('1 天', {exact:true})).toBeVisible();
         await expect(row.getByText('25.50 元', {exact:true})).toBeVisible();
@@ -154,7 +161,7 @@ async function configuredProof(page: Page, admin: Page) {
       }));
     }
     expect(original.gross).toBe(posted.result.gross);
-    return original;
+    return [posted.result, original] as const;
   }
   function restricted(trial: { gross: string; lines: { resultItem: string }[] }) {
     expect(trial.gross).toBe('8000.00');
@@ -162,8 +169,10 @@ async function configuredProof(page: Page, admin: Page) {
     expect(rows).toEqual([expect.objectContaining({ displayAmount: '0.00' })]);
     for (const field of ['time', 'calculation', 'covered', 'mapping']) expect(rows[0]).not.toHaveProperty(field);
   }
-  const original = await run();
+  const [first, original] = await run();
+  restricted(first);
   restricted(original);
+  await checkGross(page, '8,000.00');
   await expect(zero).toBeVisible();
   await expect(shift.getByText(/已采用出勤天数|覆盖量|覆盖比例|原报价折算期数|查看数量原件/)).toHaveCount(0);
   async function reread() {
@@ -174,6 +183,8 @@ async function configuredProof(page: Page, admin: Page) {
     expect(response.status()).toBe(200);
     const trial = await response.json();
     expect(trial.id).toBe(original.id);
+    expect(trial.gross).toBe('8000.00');
+    await checkGross(page, '8,000.00');
     await expect(zero).toBeVisible();
     return trial;
   }
@@ -182,7 +193,7 @@ async function configuredProof(page: Page, admin: Page) {
     const manager = await ctx.newPage();
     await signIn(manager, loginName);
     const readRule = () => x.grant('payroll.rule.read', ['payrollRule'], [], x.subjectId, x.group, manager);
-    async function check(trial: Awaited<ReturnType<typeof run>>, revision: string, days: number, amount: string) {
+    async function check(trial: Awaited<ReturnType<typeof run>>[number], revision: string, days: number, amount: string) {
       const rows = trial.lines.filter((line: { resultItem: string }) => line.resultItem === 'SHIFT');
       expect(rows).toEqual([expect.objectContaining({ displayAmount: amount, covered: 30,
         time: expect.objectContaining({ revision, days }),
@@ -231,16 +242,19 @@ async function configuredProof(page: Page, admin: Page) {
         await deskRow(page, x.name, x.term.assignment, month);
         const time = await postAwardFixture(admin, url, { days, dates: [], expectedRevision });
         expectedRevision = time.revision;
-        const trial = await run();
-        expect(trial.gross).toBe(gross);
-        await check(trial, time.revision, days, amount);
-        const once = trial.lines.find((line: { resultItem: string }) => line.resultItem === 'SAME');
-        expect(once).toMatchObject({ displayAmount: '120.00', calculation: { programRevision: program.revision, inputRevision: input.revision } });
-        expect(once.mapping?.revision).toBeFalsy();
+        const results = await run();
+        for (const trial of results) {
+          expect(trial.gross).toBe(gross);
+          await check(trial, time.revision, days, amount);
+          const once = trial.lines.find((line: { resultItem: string }) => line.resultItem === 'SAME');
+          expect(once).toMatchObject({ displayAmount: '120.00', calculation: { programRevision: program.revision, inputRevision: input.revision } });
+          expect(once.mapping?.revision).toBeFalsy();
+        }
+        await checkGross(page, days === 22 ? '8,681.00' : '8,630.00');
         const row = page.locator('[data-result-item="SAME"]');
         await expect(row.getByText('120.00 元', { exact: true }).first()).toBeVisible();
         await expect(row.getByText(/原报价折算期数|覆盖量|覆盖比例|完整期分母/)).toHaveCount(0);
-        console.info('043 无映射一次输入', input.id, input.revision, trial.id);
+        console.info('043 无映射一次输入', input.id, input.revision, results[1].id);
       }
     } finally {
       try { await inputs?.(); } finally { await restored(); }
@@ -292,6 +306,7 @@ async function timeAccess(page: Page, admin: Page) {
     expect(response.status()).toBe(200);
     const body = await response.json();
     expect(body).toMatchObject({ id: trial.id, gross: '8000.00' });
+    await checkGross(page, '8,000.00');
     const rows = body.lines.filter((r: { resultItem: string }) => r.resultItem === 'SHIFT');
     expect(rows).toEqual([expect.objectContaining({ displayAmount: '0.00' })]);
     await expect(shift.getByText('0.00 元', { exact: true }).first()).toBeVisible();
