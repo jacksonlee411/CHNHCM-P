@@ -47,12 +47,16 @@ export function useTimeWithdrawal(
   const source = [assignmentId, month, kind];
   const bind = (id: string, revision: string) => digest(['withdraw', ...owner, id, ...source, revision]);
 
-  function complete(ref: Reference, outcome: 'accepted' | 'not_applied' | 'rejected', revision?: string) {
+  async function complete(current: () => boolean, ref: Reference, outcome: 'accepted' | 'not_applied' | 'rejected', revision?: string) {
+    const key = slot.current;
     try {
-      if (read(slot.current)?.requestId === ref.requestId) localStorage.removeItem(slot.current);
+      await navigator.locks.request(key, () => {
+        if (current() && read(key)?.requestId === ref.requestId) localStorage.removeItem(key);
+      });
     } catch {
       // The retained identity can be checked again on re-entry.
     }
+    if (!current()) return;
     clearRetry();
     setPending(undefined);
     if (outcome === 'rejected') return;
@@ -70,8 +74,8 @@ export function useTimeWithdrawal(
         },
       }).then(unwrap);
       if (!current() || status.submissionId !== ref.requestId) return;
-      if (status.outcome === 'accepted' && status.revision) complete(ref, 'accepted', status.revision);
-      else if (status.outcome === 'not_applied') complete(ref, 'not_applied');
+      if (status.outcome === 'accepted' && status.revision) await complete(current, ref, 'accepted', status.revision);
+      else if (status.outcome === 'not_applied') await complete(current, ref, 'not_applied');
       else if (status.outcome === 'pending' && status.retryRevision &&
           await bind(ref.requestId, status.retryRevision) === ref.target && current()) {
         // Only the sole original field can be recovered after a refresh.
@@ -150,23 +154,32 @@ export function useTimeWithdrawal(
   function submit(expectedRevision: string) {
     if (!ready || !expectedRevision) return;
     return perform(async current => {
-      const existing = read(slot.current);
-      if (existing && (!pending || existing.requestId !== pending.requestId || retry !== expectedRevision)) {
-        setPending(existing);
-        await resolve(existing, current);
-        return;
-      }
-      if (pending && !existing) {
-        await resolve(pending, current);
-        return;
-      }
-      const requestId = existing?.requestId ?? crypto.randomUUID();
+      const key = slot.current;
+      const requestId = pending?.requestId ?? crypto.randomUUID();
       const target = await bind(requestId, expectedRevision);
-      if (!current() || (existing && existing.target !== target)) return;
+      if (!current()) return;
       const ref = { requestId, target };
-      if (!existing) {
-        localStorage.setItem(slot.current, JSON.stringify(ref));
+      // Two tabs may have started with an empty slot. Re-read and claim it
+      // under the same origin lock used to remove a completed request.
+      // Never hold the lock over a network operation.
+      const action = await navigator.locks.request(key, () => {
+        if (!current()) return;
+        const saved = read(key);
+        if (saved) {
+          if (pending?.requestId === saved.requestId && saved.target === target && retry === expectedRevision) return 'post';
+          clearRetry();
+          setPending(saved);
+          return;
+        }
+        if (pending) return 'lookup';
+        localStorage.setItem(key, JSON.stringify(ref));
         attempt.current = { id: requestId, body: { expectedRevision } };
+        return 'post';
+      });
+      if (!current()) return;
+      if (action !== 'post') {
+        if (action === 'lookup' && pending) await resolve(pending, current);
+        return;
       }
       const prior = attempt.current;
       if (!prior || prior.id !== requestId || prior.body.expectedRevision !== expectedRevision) return;
@@ -181,18 +194,19 @@ export function useTimeWithdrawal(
           body: prior.body,
         }).then(unwrap);
         if (saved.status !== 'withdrawn' || !saved.revision) throw new Error('撤回结果不完整');
-        if (current()) complete(ref, 'accepted', saved.revision);
+        if (current()) await complete(current, ref, 'accepted', saved.revision);
       } catch (e) {
         if (!current()) return;
-        if (!existing && e instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(e.status)) {
-          complete(ref, 'rejected');
+        if (!pending && e instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(e.status)) {
+          await complete(current, ref, 'rejected');
+          if (!current()) return;
           setError(e.message);
           finish();
           return;
         }
         // The first unknown POST triggers one read. A failed explicit retry
         // remains unresolved until the operator asks to see the result.
-        if (!existing) await resolve(ref, current);
+        if (!pending) await resolve(ref, current);
         else if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           clearRetry();
           finish();

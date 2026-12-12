@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, unwrap } from '@chnhcm/api-client';
 import {
   ObjectForm,
@@ -24,11 +24,25 @@ const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
 
 export function TimeRecord({ session }: { session: Operator }) {
   const selection = useSettlementLocation();
-  const key = JSON.stringify([session.instanceId, session.subjectId, selection.assignmentId, selection.month, selection.task, selection.revision, selection.invalidOriginal]);
-  return <TimeRecordContent key={key} session={session} selection={selection} />;
+  const route = useLocation();
+  const [anchor, setAnchor] = useState<{ entry: string; revision: string }>();
+  // The calling history entry owns a locator, never a copy of the record.
+  // A fresh read of that exact revision must authorize the link on return.
+  return <TimeRecordContent
+    key={route.key}
+    session={session}
+    selection={selection}
+    receipt={!selection.revision && route.key === anchor?.entry ? anchor.revision : undefined}
+    setReceipt={revision => setAnchor(revision ? { entry: route.key, revision } : undefined)}
+  />;
 }
 
-function TimeRecordContent({ session, selection }: { session: Operator; selection: ReturnType<typeof useSettlementLocation> }) {
+function TimeRecordContent({ session, selection, receipt, setReceipt }: {
+  session: Operator;
+  selection: ReturnType<typeof useSettlementLocation>;
+  receipt?: string;
+  setReceipt: (revision?: string) => void;
+}) {
   const { assignmentId, month, revision, task, invalidOriginal } = selection;
   const [params] = useSearchParams();
   const path = task === 'absence' ? absence : attendance,
@@ -42,8 +56,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     record = view.data?.record;
   const [draft, setDraft] = useState<{ days: string; dates: string; expected: string } | null>(null),
     [dirty, setDirty] = useState(false),
-    [withdrawalRevision, setWithdrawalRevision] = useState<string>(),
-    [receipt, setReceipt] = useState<string>();
+    [withdrawalRevision, setWithdrawalRevision] = useState<string>();
   const superseded = !!receipt && !!record && record.revision !== receipt;
   const original = useRead(
     superseded ? JSON.stringify([session.instanceId, session.subjectId, path, assignmentId, month, receipt]) : undefined,
@@ -54,7 +67,10 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
   const withdrawalState = useRef<HTMLParagraphElement>(null);
   const receiptLink = useRef<HTMLAnchorElement>(null);
   const focusWithdrawalState = useRef(false);
-  useDetailOpener(!!view.data, 'prior-time');
+  useDetailOpener(
+    !!view.error || (!!view.data && (!superseded || !!original.data || !!original.error)),
+    view.error ? 'settlement-read-error' : 'time-record-heading',
+  );
   const canConfirm = view.data?.canConfirm === true;
   const canWithdraw = view.data?.canWithdraw === true && record?.status === 'confirmed';
   const withdrawal = useTimeWithdrawal(
@@ -188,7 +204,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
             撤回已办妥，暂时无法读取结果。
           </Alert>
         )}
-        <ObjectDetailSection title={revision ? '确认原件' : '本期确认'}>
+        <ObjectDetailSection headingId="time-record-heading" title={revision ? '确认原件' : '本期确认'}>
           <ObjectDetailField label="任职原号">{assignmentId}</ObjectDetailField>
           <ObjectDetailField label="所属月">{month}</ObjectDetailField>
           {activeDraft ? (

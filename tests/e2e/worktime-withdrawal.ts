@@ -8,6 +8,31 @@ import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { settlementOperators } from './payroll226-operators';
 
+// Hold the same real origin lock until both tabs have computed their bindings
+// for the same empty slot. Neither the storage API nor the digest is mocked.
+async function raceTabs(page: Page, other: Page, scope: string[], send: () => Promise<void>) {
+  const key = await page.evaluate(async parts => {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('/'))));
+    return 'chnhcm:withdrawal:' + Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+  }, scope);
+  const gate = await page.evaluateHandle(name => new Promise<() => void>(ready => {
+    void navigator.locks.request(name, () => new Promise<void>(release => ready(release)));
+  }), key);
+  try {
+    const count = () => page.evaluate(async name =>
+      (await navigator.locks.query()).pending?.filter(lock => lock.name === name).length, key);
+    await send();
+    await expect.poll(count).toBe(1);
+    await other.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
+    await expect.poll(count).toBe(2);
+    expect(await page.evaluate(name => localStorage.getItem(name), key)).toBeNull();
+  } finally {
+    await gate.evaluate(release => release());
+    await gate.dispose();
+  }
+  return key;
+}
+
 export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'absence', zoomed: boolean, info: TestInfo) {
   const absence = kind === 'absence';
   const label = absence ? '无薪缺勤' : '出勤月结';
@@ -27,7 +52,13 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
   const path = '/api/v1/' + root + '/withdraw';
   const current = '/api/v1/' + root + '?month=' + month;
   const first = await postAwardFixture(admin, root + '?month=' + month, confirmation);
-  const users = await settlementOperators(admin, { ...person, assignment }, tag, ['time'], (_, work) => work());
+  const workRoles = new Set<string>(), readGrants: string[] = [];
+  const users = await settlementOperators(admin, { ...person, assignment }, tag, ['time'], async (key, work) => {
+    const value = await work();
+    if (key.startsWith('binding-worktime.')) workRoles.add((value as { role: string }).role);
+    if (key.startsWith('grant-') && [...workRoles].some(id => key.endsWith('-' + id))) readGrants.push(String(value));
+    return value;
+  });
   const width = zoomed ? 1280 : 1440;
   const session = await nativeZoomBrowser(true, width);
   try {
@@ -228,7 +259,8 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await expect(page.getByText('此修订为撤回记录。', { exact: true })).toBeVisible();
     await expect(open).toHaveCount(0);
     await button('返回本次确认').press('Enter');
-    await expect(prior).toBeFocused();
+    await expect(exact).toBeFocused();
+    await expect(exact).toHaveAttribute('href', new RegExp('revision=' + receipt.revision));
     await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
     // A real withdrawal W has committed and another operator has already
     // confirmed B. Drop the POST response, not the write itself.
@@ -261,8 +293,31 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         }
       }, { times: 1 });
     }
+    const other = absence ? await session.context.newPage() : undefined;
+    const otherPosts: string[] = [];
+    if (other) {
+      other.on('request', req => {
+        if (new URL(req.url()).pathname === path && req.method() === 'POST') otherPosts.push(req.headers()['idempotency-key']);
+      });
+      await other.goto(page.url());
+      await other.getByRole('button', { name: '撤回确认', exact: true }).press('Enter');
+      await page.bringToFront();
+      await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
+    }
     await open.press('Enter');
-    await send();
+    let competing = '';
+    if (other) {
+      const slot = await raceTabs(page, other, [instanceId, subject, assignment, month, kind], send);
+      await expect(other.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
+      await expect(check).toBeEnabled();
+      expect(otherPosts).toEqual([]);
+      // An independent late command cannot replace the winning request.
+      competing = randomUUID();
+      expect((await request(other, 'POST', path + '?month=' + month, { expectedRevision: concurrent }, competing)).status).toBe(409);
+      expect(otherPosts).toEqual([competing]);
+      expect(await other.evaluate(k => JSON.parse(localStorage.getItem(k)!).requestId, slot)).toBe(writes[priorWrites]);
+      await other.close();
+    } else await send();
     if (absence) {
       await expect(check).toBeEnabled();
       await expect(retry).toHaveCount(0);
@@ -284,18 +339,44 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await exact.press('Enter');
     await expect(page.getByText(lost, { exact: true })).toBeVisible();
     await expect(open).toHaveCount(0);
-    await button('返回本次确认').press('Enter');
-    await expect(page.getByText(nextHead, { exact: true })).toBeVisible();
-    if (absence) await expect(open).toHaveCount(0);
     expect((await request(page, 'GET', current)).body.record).toMatchObject({
       revision: nextHead, previous: lost, status: 'confirmed', days: quantity,
     });
+    // C replaces B while W is open. Returning to the generic previous
+    // revision of C would focus B, not the W that opened this history entry.
+    const correction = await postAwardFixture(admin, root + '?month=' + month, {
+      expectedRevision: nextHead, days: quantity + 1, ...(absence ? { dates: [date, '2027-06-15'] } : {}),
+    });
+    expect(correction).toMatchObject({ previous: nextHead, status: 'confirmed', days: quantity + 1 });
+    if (zoomed) await page.goBack();
+    else await button('返回本次确认').press('Enter');
+    await expect(page.getByText(correction.revision, { exact: true })).toBeVisible();
+    await expect(prior).toHaveAttribute('href', new RegExp('revision=' + nextHead));
+    await expect(exact).toHaveAttribute('href', new RegExp('revision=' + lost));
+    await expect(exact).toBeFocused();
+    if (absence) await expect(open).toHaveCount(0);
     expect(writes).toHaveLength(priorWrites + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await exact.press('Enter');
+    await expect(page.getByText(lost, { exact: true })).toBeVisible();
+    if (absence) {
+      expect(readGrants.length).toBeGreaterThan(0);
+      for (const id of readGrants) await command('grant.revoke', { subject, id, revision: 1 });
+      expect((await request(page, 'GET', current + '&revision=' + lost)).status).toBe(403);
+    } else {
+      // Simulate narrower history rights with the current record still readable.
+      await page.route(url => url.pathname === '/api/v1/' + root && url.searchParams.get('revision') === lost, route =>
+        route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成原件不可读' } }), { times: 1 });
+    }
+    await button('返回本次确认').press('Enter');
+    await expect(page.locator(absence ? '#settlement-read-error' : '#time-record-heading')).toBeFocused();
+    await expect(exact).toHaveCount(0);
+    await expect(page.getByText(lost, { exact: true })).toHaveCount(0);
+    expect(writes).toHaveLength(priorWrites + 1);
     await info.attach(label + '撤回与重确认', {
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
-        originalRequest: writes[0], lostRequest, lost, nextHead, writes, queries }),
+        originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, competing, writes, queries }),
       contentType: 'application/json',
     });
   } finally {

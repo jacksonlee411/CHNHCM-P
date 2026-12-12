@@ -25,7 +25,11 @@ export function WageOperations({ session }: { session: Operator }) {
     return <Alert severity="error">无法定位假勤记录，请从原页面重新选择任职、月份和事项。</Alert>;
   }
   const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
-  if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
+  if (task === 'attendance' || task === 'absence') {
+    // Keep only the return locator across revisions of this same source.
+    const source = [session.instanceId, session.subjectId, task, assignmentId, periodId, month, resultId, invalidOriginal];
+    return <TimeRecord key={JSON.stringify(source)} session={session} />;
+  }
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
   return <Settlements key={key} session={session} />;

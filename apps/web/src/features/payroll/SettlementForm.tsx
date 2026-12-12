@@ -152,7 +152,7 @@ export function SettlementPageFrame({
       notices={
         <>
           {(readError || feedback.error) && (
-            <Alert severity="error" ref={errorRef} tabIndex={-1}>
+            <Alert id="settlement-read-error" severity="error" ref={errorRef} tabIndex={-1}>
               {feedback.error || readError}
               {readError && params.has('revision') && (
                 <Button onClick={() => {
