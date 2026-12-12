@@ -688,7 +688,7 @@ func TestPayrollJoinedOverrideIncompleteMonth321(t *testing.T) {
 }
 
 func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
-	u, member := newUnitPayrollFrom321(t, "321 同号不得原位扩段", start321)
+	u := newUnitPayroll321(t, "321 同号不得原位扩段")
 	item := fixed321("FIRST-321", "100")
 	v1 := u.rule(nil, start321, 200, item)
 	item["amount"], item["unit"] = "120", "HOUR"
@@ -698,20 +698,17 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 	old := u.b.call("POST", inputs321, u.entry(item, day, "OVERRIDE", planBody{"amount": "60"}), key, 200)
 	item["amount"] = "100"
 	joined := u.rule(v2, middle321, 200, item)
-	other := u.payGroup("BRIEF-321", "CALENDAR", 12)
-	u.memberCalendar(other, "2027-04", "", "", "")
-	switchOut := u.membership(other, "2027-04-03", "中间三天改组", member["revision"].(string))
-	back := u.membership(u.g, "2027-04-06", "回原组", switchOut["revision"].(string))
-	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputCorrect, nil, []string{"inputTarget", "inputAmount"}, u.g, other)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputCorrect, nil, []string{"inputTarget", "inputAmount"}, u.g)
 	path := inputs321 + "/" + old["id"].(string)
 	n := u.counts()
 	draft := planBody{"amount": "70"}
-	q := planBody{"periodId": u.periodID, "businessAt": day, "directive": "OVERRIDE", "inputId": old["id"], "expectedRevision": old["revision"], "draft": planBody{"value": draft}}
+	q := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "OVERRIDE", "inputId": old["id"], "expectedRevision": old["revision"], "draft": planBody{"value": draft}}
 	result := u.b.call("POST", inputs321+"/target-query", q, "", 200)
 	if result["total"] != float64(0) {
-		t.Errorf("同号原段已无法证明，不能列为可改候选 %v", result)
+		t.Errorf("同号拟日超出原段，不能列为可改候选 %v", result)
 	}
-	body := planBody{"target": old["target"], "directive": "OVERRIDE", "expectedRevision": old["revision"], "value": draft}
+	moved := u.entry(item, day321, "OVERRIDE", draft)
+	body := planBody{"target": moved["target"], "directive": "OVERRIDE", "expectedRevision": old["revision"], "value": draft}
 	u.b.call("POST", path+"/revisions", body, foundation.NewID(), 409)
 	body["overrideTarget"] = old["overrideTarget"]
 	u.b.call("POST", path+"/revisions", body, foundation.NewID(), 409)
@@ -719,7 +716,7 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 		t.Fatal("同号扩段不得写入")
 	}
 	removed := u.b.call("POST", path+"/withdrawals", planBody{"expectedRevision": old["revision"]}, foundation.NewID(), 200)
-	opened := u.b.call("POST", inputs321, u.entry(item, day, "OVERRIDE", draft), foundation.NewID(), 200)
+	opened := u.b.call("POST", inputs321, moved, foundation.NewID(), 200)
 	if old["overrideTarget"] != opened["overrideTarget"] || old["id"] == opened["id"] || u.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-01','2027-05-01','[)')", opened["revision"]) != 1 {
 		t.Fatal("同一目标应撤旧后按新作用段另办", opened)
 	}
@@ -729,5 +726,5 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 			t.Fatal("旧件未留60", original)
 		}
 	}
-	t.Log("同号但原归属变化，规则、改组、回原组、原60、撤旧、另办70", joined["revision"], switchOut["revision"], back["revision"], old["revision"], removed["revision"], opened["revision"])
+	t.Log("同号拟日移出原段，规则、原60、撤旧、另办70", joined["revision"], old["revision"], removed["revision"], opened["revision"])
 }
