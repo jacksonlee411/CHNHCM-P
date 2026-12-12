@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "第 12 轮普通 1 与相邻份额旧预期已定向关闭，重大 1 的归组段已验，提前离岗仍有误拒。连续无重大 0 轮。",
+        "conclusion": "第 12 轮重大 1、普通 1 均经独立复核关闭，连续无重大 0 轮。在任日增补实施后第 1 轮重大 0、普通 1，待补证。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6311,6 +6311,31 @@
           {
             "check": "44c2860f 整月归组，16 日离岗后移除下半月项目仍误拒 409。待 M04 在任日增补。",
             "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "c0daeafd 提前离岗、两种真实提交顺序、同键重送、故障分流和原号重演通过。第 12 轮重大 1 经独立复核关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "c0daeafd 多岗夹具同日重复起任，第二次归组返回 409，未到达项目移除。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "c4744e7a 分日建样核三岗独立，逐岗拒写与撤后岗再办 1/1，另 7/7 通过，详 §18.5 至 §18.7。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "7cb64564 量价菜单前置 5/5、三组双档 6/6。仅覆盖 A 本次前置排错。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "e581a755 已编译明示截止的三段移除用例。增补实施后第 1 轮普通 1 的实测及复核另记。",
+            "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
