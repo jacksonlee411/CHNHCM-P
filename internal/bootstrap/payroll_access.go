@@ -84,7 +84,26 @@ func wirePayrollInputAccess(store *paydb.Store) {
 			return a.PayrollInputAccess(ctx, guard, payrollInputAction(operation), fact, changed)
 		},
 	}
+	store.RuleEntry = a.PayrollRuleEntry
 	store.CalculationPolicy = func(ctx context.Context, guard a.Guard, instance, enterprise, operation string, next paydb.CalculationPolicyFact, previous *paydb.CalculationPolicyFact, _ []string) (a.Decision, error) {
+		if target := next.Definition; target != nil {
+			switch operation {
+			case "read-definition":
+				allowed, err := a.PayrollRuleDefinitionReadAccess(ctx, guard, a.PayrollRuleDefinitionTarget{
+					InstanceID: instance, EnterpriseID: enterprise, DefinitionID: target.ID,
+					BusinessAt: target.BusinessAt, Spans: payrollRuleSpans(next.Scope),
+				})
+				return a.Decision{Allowed: allowed}, err
+			case "maintain-definition":
+				allowed, err := a.PayrollRuleCreatePreviewAccess(ctx, guard, a.PayrollRuleCreateTarget{
+					InstanceID: instance, EnterpriseID: enterprise, DefinitionID: target.ID,
+					Effective: f.Period{From: target.BusinessAt, Until: target.Until}, Spans: payrollRuleSpans(next.Scope),
+				})
+				return a.Decision{Allowed: allowed}, err
+			default:
+				return a.Decision{}, nil
+			}
+		}
 		if operation == "read-default" {
 			option := next.PayerOption
 			if option == nil || option.Revision != "" {
