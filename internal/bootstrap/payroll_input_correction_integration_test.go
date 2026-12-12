@@ -152,8 +152,13 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	// middle still changes the actual target, unlike a split inside A.
 	other := x.payGroup("RATE-UNITS-B-129", "CALENDAR", 10)
 	x.memberCalendar(other, month, "", "", "")
-	transfer := x.membership(other, "2027-04-12", "中间十天归另一组", initial["revision"].(string))
-	back := x.membership(g, "2027-04-22", "回原组", transfer["revision"].(string))
+	correctGroup := func(from string, group, previous planBody) planBody {
+		t.Helper()
+		return x.b.call("POST", x.term+"/membership", planBody{"from": from, "correct": true, "expectedVersion": previous["revision"],
+			"shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	transfer := correctGroup("2027-04-12", other, initial)
+	back := correctGroup("2027-04-22", g, transfer)
 	overQ["expectedRevision"], overChange["expectedRevision"] = overNext["revision"], overNext["revision"]
 	overChange["value"] = planBody{"units": "10"}
 	overQ["draft"] = planBody{"value": overChange["value"]}
@@ -161,7 +166,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("首尾相同而实际作用段减少时不得沿用隐藏值", got)
 	}
 	m.clerk.call("POST", overPath, overChange, foundation.NewID(), 403)
-	x.membership(g, "2027-04-12", "更正后全月仍归原组", back["revision"].(string))
+	correctGroup("2027-04-12", g, back)
 	if got := option(overQ); !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
 		t.Fatal("同一归属只多切段仍应可单改数量", got)
 	}
