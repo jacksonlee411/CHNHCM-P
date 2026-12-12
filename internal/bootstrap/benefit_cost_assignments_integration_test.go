@@ -229,8 +229,35 @@ func TestBenefitPositiveCostAssignments(t *testing.T) {
 	amount(reader, first, 12000)
 	must(t, reader.Commit(ctx))
 
-	t.Log("current cost first, then enumerate while correction waits")
+	t.Log("B holds the month, exact A returns, current A must wait without holding its slot")
 	correction := correct(main, first, 14000)
+	writer = begin()
+	confirm(writer, second)
+	reader = begin()
+	instant, stop := context.WithTimeout(in(reader), 3*time.Second)
+	saved, err := store.OriginalPersonalCost(instant, a.Assignment, month, first.ID, first.Revision)
+	stop()
+	must(t, err)
+	if saved.Revision != first.Revision || saved.PersonalCents == nil || *saved.PersonalCents != 12000 {
+		t.Fatal("exact cost lost while another assignment was being confirmed")
+	}
+	var live []public.PersonalCost
+	waitCostLock(t, pool, writer, reader, func(tx context.Context) error {
+		var err error
+		live, err = store.CurrentPersonalCosts(tx, a.Assignment, month)
+		return err
+	}, func() {
+		// Taking A here would deadlock if the current reader had locked A first.
+		confirm(writer, correction)
+		must(t, writer.Rollback(ctx))
+	})
+	if len(live) != 1 || live[0].Revision != first.Revision || live[0].PersonalCents == nil || *live[0].PersonalCents != 12000 {
+		t.Fatal("current cost read observed a rolled-back correction")
+	}
+	scope(reader, store, month, "", a)
+	must(t, reader.Commit(ctx))
+
+	t.Log("current cost first, then enumerate while correction waits")
 	reader = begin()
 	amount(reader, first, 12000)
 	writeBehind(reader, correction, func() {
