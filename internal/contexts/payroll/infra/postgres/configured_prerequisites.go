@@ -31,38 +31,31 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 	// Track the presence of actual preceding instances without calculating
 	// wages or writing adoptions from a workbench read. Applied inputs,
 	// including explicit zeros, count even outside the ordinary months.
-	required := make([][]int, len(instances))
-	needed := make([]bool, len(instances))
-	for i, instance := range instances {
-		for _, ref := range instance.element.Bases {
-			if needsOriginalBasis(ref, needsUnroundedBasis(instance.rule)) {
-				index := instance.bases[ref.Element]
-				required[i] = append(required[i], index)
-				needed[index] = true
-			}
+	facts := make([]precedingAvailability, len(instances))
+	referenced := make([]bool, len(instances))
+	for _, instance := range instances {
+		for _, index := range instance.bases {
+			referenced[index] = true
 		}
 	}
-	present := make([]bool, len(instances))
-	assignedDays := make([][]string, len(instances))
 	for i, instance := range instances {
 		window, item := instance.window, instance.element
-		if !needed[i] && len(required[i]) == 0 && item.QuantityKind == "" {
+		if len(item.Bases) == 0 && item.QuantityKind == "" && !referenced[i] {
 			continue
 		}
+		current := &facts[i]
 		records, applied, err := work.applicableInputs(window, item)
 		if err != nil {
 			return "", err
 		}
-		present[i] = len(applied.Applied) > 0
-		if needed[i] {
-			for _, input := range applied.Applied {
-				value, err := onceInputValue(records[input.ID].OnceInputData, item.Unit)
-				if err != nil {
-					return "", err
-				}
-				if value.Sign() > 0 {
-					assignedDays[i] = append(assignedDays[i], input.BusinessAt)
-				}
+		current.present = len(applied.Applied) > 0
+		for _, input := range applied.Applied {
+			value, err := onceInputValue(records[input.ID].OnceInputData, item.Unit)
+			if err != nil {
+				return "", err
+			}
+			if value.Sign() > 0 {
+				current.days = append(current.days, input.BusinessAt)
 			}
 		}
 		if !instance.rule.AppliesIn(int(month.Month())) {
@@ -74,12 +67,19 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				return "", err
 			}
 			for _, source := range sources {
-				if quotedAmountAvailable(source) && ordinaryAdoption(source, window, item, applied) {
-					present[i] = true
-					break
+				if quotedAmountAvailable(source) {
+					for _, span := range ordinaryAdoptionPeriods(source, window, item, applied) {
+						current.addPart(span)
+					}
 				}
 			}
 			continue
+		}
+		var cuts []string
+		if item.Proration == "CALENDAR" {
+			for _, index := range instance.bases {
+				cuts = append(cuts, facts[index].cuts...)
+			}
 		}
 		for _, member := range window.parts {
 			allowed, err := work.elementPermits(member, item, false, member.span.From, "")
@@ -89,21 +89,16 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 			if !allowed {
 				continue
 			}
-			for _, span := range applied.OrdinaryWindows(window.instance, member.span) {
-				for _, index := range required[i] {
-					// A positive dated input contributes exactly on its own day.
-					// It cannot stand for an unprorated full-period value.
-					if !present[index] || item.Proration == "CALENDAR" && needsUnroundedBasis(instance.rule) &&
-						slices.ContainsFunc(assignedDays[index], span.Includes) &&
-						coveredDays(member.basis.Calendar.Days, span) != member.basis.Calendar.Denominator {
+			for _, ordinary := range applied.OrdinaryWindows(window.instance, member.span) {
+				for _, span := range ordinary.Split(cuts) {
+					if !current.include(instance, span, member.basis.Calendar, facts) {
 						return payrollSourcesPending, nil
 					}
 				}
-				present[i] = true
 				if item.QuantityKind == "" {
 					continue
 				}
-				issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, span, coverage)
+				issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, ordinary, coverage)
 				if issue != "" || err != nil {
 					return issue, err
 				}
@@ -111,4 +106,47 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 		}
 	}
 	return "", nil
+}
+
+// Keep the same distinction as calculationBasisCuts and processedBasis:
+// ordinary sources cut the next rule, dated inputs stay on their own day.
+type precedingAvailability struct {
+	present bool
+	cuts    []string
+	days    []string
+}
+
+func (fct *precedingAvailability) addPart(part f.Period) {
+	fct.present = true
+	fct.cuts = append(fct.cuts, part.From, part.Until)
+}
+
+func (fct *precedingAvailability) include(instance calculationInstance, span f.Period, calendar p.MemberCalendar, earlier []precedingAvailability) bool {
+	item, rule := instance.element, instance.rule
+	full := needsUnroundedBasis(rule)
+	for _, ref := range item.Bases {
+		prior := earlier[instance.bases[ref.Element]]
+		if !prior.present && needsOriginalBasis(ref, full) {
+			return false
+		}
+		if item.Proration != "CALENDAR" && ref.Scope != string(d.CoveredBasis) {
+			continue
+		}
+		for _, day := range prior.days {
+			if !span.Includes(day) {
+				continue
+			}
+			if full {
+				if item.Proration == "CALENDAR" && coveredDays(calendar.Days, span) != calendar.Denominator {
+					return false
+				}
+			} else if rule.Percent.Sign() > 0 {
+				if !slices.Contains(fct.days, day) {
+					fct.days = append(fct.days, day)
+				}
+			}
+		}
+	}
+	fct.addPart(span)
+	return true
 }

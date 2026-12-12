@@ -231,7 +231,8 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 
 // A source contributes only on the parts left after calendar, eligibility,
 // stop and override. Both plan checks and the workbench use this scope.
-func ordinaryAdoption(row comp.PeriodDelivery, window trialProgramWindow, item p.CalculationElement, application d.InputApplication) bool {
+func ordinaryAdoptionPeriods(row comp.PeriodDelivery, window trialProgramWindow, item p.CalculationElement, application d.InputApplication) []f.Period {
+	var spans []f.Period
 	for _, m := range window.parts {
 		if slices.Contains(m.basis.Calendar.ExcludedElements, item.ID) || row.Delivery.Purpose == comp.AllowancePurpose && !m.allows(item.SourceComponent) {
 			continue
@@ -240,11 +241,11 @@ func ordinaryAdoption(row comp.PeriodDelivery, window trialProgramWindow, item p
 		if row.Period.Until != "" {
 			span.Until = min(span.Until, row.Period.Until)
 		}
-		if span.Valid() && len(application.OrdinaryWindows(adoptedInstance(row.Delivery.Effective.ID), span)) > 0 {
-			return true
+		if span.Valid() {
+			spans = append(spans, application.OrdinaryWindows(adoptedInstance(row.Delivery.Effective.ID), span)...)
 		}
 	}
-	return false
+	return spans
 }
 
 // A later plan may introduce the same component ID. Check only quotes
@@ -268,7 +269,7 @@ func (c *configuredTrial) checkAdoptedSources(window trialProgramWindow, item p.
 			return input.Directive == d.OverrideInput && input.OverrideTarget == target && row.Period.Includes(input.BusinessAt)
 		})
 		if !needed && regular {
-			needed = ordinaryAdoption(row, window, item, application)
+			needed = len(ordinaryAdoptionPeriods(row, window, item, application)) > 0
 		}
 		if !needed {
 			continue
