@@ -179,6 +179,13 @@ func TestWorktimeWithdrawalRetainsOriginalsAndIdempotentResult(t *testing.T) {
 	}
 	_, err = withdraw(month, "absence", foundation.NewID(), absence.Revision)
 	assertFault(err, "TIME_VERSION")
+	err = within(func(tx context.Context) error {
+		zero := 0
+		_, err := store.Confirm(tx, post, month, "absence", subject, operator, withdrawalRequest,
+			work.Confirmation{Expected: withdrawn.Revision, Days: &zero})
+		return err
+	})
+	assertFault(err, "TIME_REQUEST")
 	var zeroConfirmation work.Publication
 	must(t, within(func(tx context.Context) error {
 		current, err := store.CurrentRevision(tx, post.ID, month, "absence")
@@ -243,5 +250,28 @@ func TestWorktimeWithdrawalRetainsOriginalsAndIdempotentResult(t *testing.T) {
 	must(t, pool.QueryRow(ctx, "SELECT count(*) FROM worktime.publication WHERE instance_id=$1", store.Instance).Scan(&count))
 	if count != 5 {
 		t.Fatal("重试、变版冲突和两次实际撤回应仅留下五份业务修订", count)
+	}
+	// The two workers replay the same attendance request. Both see the
+	// same success even though only one may append a successor.
+	key := foundation.NewID()
+	receipts := make(chan work.SourceRevision, 2)
+	for range 2 {
+		go func() {
+			result, err := withdraw(month, "attendance", key, attendance.Revision)
+			receipts <- result
+			results <- err
+		}()
+	}
+	for range 2 {
+		must(t, <-results)
+	}
+	a, b := <-receipts, <-receipts
+	if a.Status != work.SourceWithdrawn || a.Revision == "" || a.Revision != b.Revision || a.Previous != attendance.Revision ||
+		a.RecordedAt != b.RecordedAt || a.AbsenceCoverage != "" || a.Days != nil {
+		t.Fatal("出勤同号并发须查回同一撤回后继", a, b)
+	}
+	must(t, pool.QueryRow(ctx, "SELECT count(*) FROM worktime.publication WHERE instance_id=$1", store.Instance).Scan(&count))
+	if count != 6 {
+		t.Fatal("同号并发只能新增一个后继", count)
 	}
 }

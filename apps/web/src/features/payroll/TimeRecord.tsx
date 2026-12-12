@@ -41,11 +41,19 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     record = view.data?.record;
   const [draft, setDraft] = useState<{ days: string; dates: string; expected: string } | null>(null),
     [dirty, setDirty] = useState(false),
-    [withdrawalRevision, setWithdrawalRevision] = useState<string>();
+    [withdrawalRevision, setWithdrawalRevision] = useState<string>(),
+    [receipt, setReceipt] = useState<string>();
+  const superseded = !!receipt && !!record && record.revision !== receipt;
+  const original = useRead(
+    superseded ? JSON.stringify([session.subjectId, path, assignmentId, month, receipt]) : undefined,
+    () => api.GET(path, { params: { path: { assignmentId }, query: { month, revision: receipt } } }).then(unwrap),
+    'fresh',
+  );
   const opener = useRef<HTMLButtonElement>(null);
   const withdrawalState = useRef<HTMLParagraphElement>(null);
+  const receiptLink = useRef<HTMLAnchorElement>(null);
   const focusWithdrawalState = useRef(false);
-  useDetailOpener(!!view.data);
+  useDetailOpener(!!view.data, 'prior-time');
   const canConfirm = view.data?.canConfirm === true;
   const canWithdraw = view.data?.canWithdraw === true && record?.status === 'confirmed';
   const withdrawalOpen = !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
@@ -62,11 +70,18 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     }
   }, [view.data, view.status, canWithdraw, record?.revision, withdrawalRevision]);
   useEffect(() => {
-    if (focusWithdrawalState.current && record?.status === 'withdrawn') {
+    if (view.error || original.error) {
       focusWithdrawalState.current = false;
-      withdrawalState.current?.focus();
+      setReceipt(undefined);
+      return;
     }
-  }, [record?.status]);
+    if (!focusWithdrawalState.current || !record || !receipt) return;
+    const target = superseded ? receiptLink.current : withdrawalState.current;
+    if (target) {
+      focusWithdrawalState.current = false;
+      target.focus();
+    }
+  }, [receipt, record, superseded, original.data, original.error, view.error]);
   function cancel() {
     setDraft(null);
     setDirty(false);
@@ -88,17 +103,21 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     if (!withdrawalOpen || !withdrawalRevision) return;
     const kind = task === 'absence' ? 'absence' : 'attendance';
     const body = { expectedRevision: withdrawalRevision };
+    let saved: string | undefined;
     if (
       await cmd.run(
         JSON.stringify([withdrawalPath, assignmentId, kind, month, body]),
-        (header) =>
-          api
+        async (header) => {
+          const result = await api
             .POST(withdrawalPath, { params: { path: { assignmentId, kind }, query: { month }, header }, body })
-            .then(unwrap),
-        '已撤回本期确认',
+            .then(unwrap);
+          saved = result.revision;
+        },
+        '撤回办理已完成',
       )
     ) {
       focusWithdrawalState.current = true;
+      setReceipt(saved);
       setWithdrawalRevision(undefined);
     }
   }
@@ -121,13 +140,15 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
                 ref={opener}
                 variant="contained"
                 disabled={cmd.busy}
-                onClick={() =>
+                onClick={() => {
+                  setReceipt(undefined);
+                  cmd.clearFeedback();
                   setDraft({
                     days: record?.days === undefined ? '' : String(record.days),
                     dates: (record?.dates || []).join('\n'),
                     expected: record?.revision || '',
-                  })
-                }
+                  });
+                }}
               >
                 {record?.status === 'withdrawn' ? '重新确认' : record ? '更正确认' : '登记并确认'}
               </Button>
@@ -137,6 +158,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
                 color="error"
                 disabled={cmd.busy}
                 onClick={() => {
+                  setReceipt(undefined);
                   cmd.clearFeedback();
                   setWithdrawalRevision(record?.revision);
                 }}
@@ -205,8 +227,22 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
             </form>
           ) : record ? (
             <>
+              {superseded && original.data?.record?.revision === receipt && receipt && (
+                <Typography>
+                  本次撤回后已有新修订，以下为当前记录。{' '}
+                  <Link
+                    ref={receiptLink}
+                    id="withdrawal-receipt"
+                    onClick={rememberDetailOpener}
+                    to={setOriginal(receipt, task)}
+                    state={{ fromPayroll: true, returnLabel: '返回本次确认' }}
+                  >
+                    查看本次撤回原件
+                  </Link>
+                </Typography>
+              )}
               {record.status === 'withdrawn' && (
-                <Typography ref={withdrawalState} tabIndex={-1}>本期确认已撤回。</Typography>
+                <Typography ref={withdrawalState} tabIndex={-1}>{revision ? '此修订为撤回记录。' : '本期确认已撤回。'}</Typography>
               )}
               {record.days !== undefined && (
                 <ObjectDetailField label={task === 'absence' ? '无薪缺勤天数' : '实际出勤天数'}>
