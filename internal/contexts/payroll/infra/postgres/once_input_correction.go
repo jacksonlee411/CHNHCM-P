@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"slices"
+	"strings"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 )
@@ -125,7 +126,8 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 	}
 	record.ID = prior.ID
 	if record.Directive == "OVERRIDE" {
-		if draft.OverrideTarget == "" && len(record.overrideOptions) != 1 {
+		retaining := record.OverrideTarget == prior.OverrideTarget && record.Target == prior.Target && !strings.HasPrefix(prior.OverrideTarget, "award/")
+		if draft.OverrideTarget == "" && len(record.overrideOptions) != 1 && !retaining {
 			return nil
 		}
 		if draft.OverrideTarget != "" {

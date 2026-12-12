@@ -63,19 +63,24 @@ func (s *Store) onceInputRecord(ctx context.Context, u *unit, id, revision strin
 	if err != nil {
 		return input, err
 	}
+	input.scope, err = s.inputAttributions(ctx, u, input.Revision)
+	return input, err
+}
+
+func (s *Store) inputAttributions(ctx context.Context, u *unit, revision string) ([]onceInputAttribution, error) {
 	rows, err := u.tx.Query(ctx, `SELECT lower(period)::text,upper(period)::text,payer_id::text,definition_id::text,group_id::text
-FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 ORDER BY position`, s.Instance, input.Revision)
+FROM payroll.once_input_attribution WHERE instance_id=$1 AND input_revision=$2 ORDER BY position`, s.Instance, revision)
 	if err != nil {
-		return input, err
+		return nil, err
 	}
-	input.scope, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (fact onceInputAttribution, err error) {
+	scope, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (fact onceInputAttribution, err error) {
 		err = row.Scan(&fact.From, &fact.Until, &fact.Payer, &fact.Definition, &fact.Group)
 		return
 	})
-	if err == nil && len(input.scope) == 0 {
+	if err == nil && len(scope) == 0 {
 		err = conflict("一次计薪输入缺少原计薪归属")
 	}
-	return input, err
+	return scope, err
 }
 
 func (s *Store) currentOnceInputs(ctx context.Context, u *unit, assignment, period string) ([]onceInputRecord, error) {
@@ -125,7 +130,9 @@ func (s *Store) onceInputOverrideConflict(ctx context.Context, u *unit, record o
 	target := record.Target
 	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payroll.once_input_current
 WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND calendar_id=$4 AND element_id=$5
-AND input_id<>$6 AND NOT withdrawn AND directive='OVERRIDE' AND override_target=$7 AND applies && daterange($8::date,$9::date,'[)'))`,
+AND input_id<>$6 AND NOT withdrawn AND directive='OVERRIDE'
+AND (override_target=$7 OR (split_part($7,'/',1)<>'award' AND split_part(override_target,'/',1)=split_part($7,'/',1)))
+AND applies && daterange($8::date,$9::date,'[)'))`,
 		s.Instance, target.Assignment, target.Period, target.Calendar, target.Element, record.ID, record.OverrideTarget,
 		record.window.From, record.window.Until).Scan(&exists)
 	if err != nil {

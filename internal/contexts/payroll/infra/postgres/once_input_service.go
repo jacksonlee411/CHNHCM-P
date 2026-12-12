@@ -478,7 +478,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			} else if query.StopUntil != nil {
 				data.StopUntil = *query.StopUntil
 			}
-			record, err := s.resolveOnceInput(ctx, u, data, true, nil)
+			record, err := s.resolveOnceInput(ctx, u, data, true, original)
 			if inputTargetUnavailable(err) {
 				continue
 			}

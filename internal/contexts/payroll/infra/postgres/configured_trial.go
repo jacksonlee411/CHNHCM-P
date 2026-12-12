@@ -328,13 +328,23 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 	if err != nil {
 		return nil, d.InputApplication{}, err
 	}
-	for _, input := range application.Applied {
+	for i, input := range application.Applied {
 		if input.Directive != d.OverrideInput {
 			continue
 		}
 		if item.Method != string(d.AdoptedAmount) {
-			if window.instance != "" && input.OverrideTarget != window.instance {
-				return nil, d.InputApplication{}, conflict("一次覆盖所指的普通计算实例已变化，请核对原输入")
+			if window.instance != "" {
+				original := records[input.ID]
+				original.scope, err = c.store.inputAttributions(c.ctx, c.unit, original.Revision)
+				if err != nil {
+					return nil, d.InputApplication{}, err
+				}
+				if _, ok := window.retainedOverride(original); !ok {
+					return nil, d.InputApplication{}, conflict("一次覆盖所指的普通计算实例已变化，请核对原输入")
+				}
+				// Only the calculation uses the joined ID. Keep the accepted
+				// window for suppression, decisions and the input original.
+				application.Applied[i].OverrideTarget = window.instance
 			}
 			continue
 		}

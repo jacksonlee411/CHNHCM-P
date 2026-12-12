@@ -77,12 +77,17 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.window = f.Period{From: t.BusinessAt, Until: min(in.StopUntil, period.Until)}
 		}
 	case d.OverrideInput:
-		record.overrideLocations, err = s.overrideLocations(ctx, u, in, member, program.Elements[item], working)
+		record.overrideLocations, err = s.overrideLocations(ctx, u, in, member, program.Elements[item], working, correction)
 		if err != nil {
 			return record, err
 		}
 		targets := slices.Sorted(maps.Keys(record.overrideLocations))
 		chosen := in.OverrideTarget
+		if chosen == "" && correction != nil && correction.original.Target == t && program.Elements[item].Method != string(d.AdoptedAmount) {
+			if _, ok := record.overrideLocations[correction.original.OverrideTarget]; ok {
+				chosen = correction.original.OverrideTarget
+			}
+		}
 		if chosen == "" && (len(targets) == 1 || listing && len(targets) > 0) {
 			chosen = targets[0]
 		}
@@ -118,7 +123,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 	}
 	// Resolve the instance and its full coverage before retaining any value
 	// from a partial projection, just as the draft preview does.
-	if correction != nil {
+	if correction != nil && !listing {
 		record.OnceInputData, err = correction.correctionData(record)
 		if err != nil {
 			return record, err
@@ -210,7 +215,7 @@ func instancePeriod(parts []memberWindow) f.Period {
 	return f.Period{From: parts[0].span.From, Until: parts[len(parts)-1].span.Until}
 }
 
-func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputData, member memberWindow, item p.CalculationElement, working f.Period) (map[string]overrideLocation, error) {
+func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputData, member memberWindow, item p.CalculationElement, working f.Period, correction *inputCorrectionSource) (map[string]overrideLocation, error) {
 	t := in.Target
 	// Bound each target by the processing-list instance of this definition,
 	// including any unrelated edits the instance survives. This copy
@@ -253,13 +258,18 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		if err != nil {
 			return nil, err
 		}
+		loc := overrideCoverage(instance.window.parts, instancePeriod(instance.window.parts))
 		if id == "" {
 			id = instance.window.instance
-		}
-		loc := overrideLocation{window: instancePeriod(instance.window.parts)}
-		for _, part := range instance.window.parts {
-			group := part.basis.Group
-			loc.scope = append(loc.scope, onceInputAttribution{Period: part.span, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+			if correction != nil && correction.original.Target == t {
+				old := correction.original
+				if kept, ok := instance.window.retainedOverride(old); ok {
+					locations[old.OverrideTarget] = kept
+					if id == old.OverrideTarget {
+						continue
+					}
+				}
+			}
 		}
 		locations[id] = loc
 	}
@@ -267,4 +277,32 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		return nil, unavailable
 	}
 	return locations, nil
+}
+
+func overrideCoverage(parts []memberWindow, span f.Period) overrideLocation {
+	loc := overrideLocation{window: span}
+	for _, part := range parts {
+		if !part.span.Overlaps(span) {
+			continue
+		}
+		group := part.basis.Group
+		loc.scope = append(loc.scope, onceInputAttribution{
+			Period:             f.Period{From: max(part.span.From, span.From), Until: min(part.span.Until, span.Until)},
+			PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID},
+		})
+	}
+	return loc
+}
+
+// An ordinary price correction may join two former instances. A replacement
+// still covers exactly the dates and assignments accepted on its own revision.
+func (w trialProgramWindow) retainedOverride(old onceInputRecord) (overrideLocation, bool) {
+	span := instancePeriod(w.parts)
+	if old.Directive != string(d.OverrideInput) || !old.window.Includes(old.Target.BusinessAt) ||
+		old.OverrideTarget != w.program.ID+"/"+old.Target.Element+"/"+old.window.From ||
+		old.window.From < span.From || old.window.Until > span.Until {
+		return overrideLocation{}, false
+	}
+	kept := overrideCoverage(w.parts, old.window)
+	return kept, len(kept.scope) > 0 && slices.Equal(inputCoverage(kept.scope), inputCoverage(old.scope))
 }
