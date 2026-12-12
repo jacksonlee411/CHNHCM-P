@@ -6039,13 +6039,13 @@
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-12",
-        "base_commit": "59bbc5331765130ca26fa536629603fd94f9a970",
+        "base_commit": "aac82a28182569b2d697abf8051745c2cd606ec9",
         "working_tree": "clean",
         "change_description": "核工资规则、一次输入、原件现权及 E/F/A 联验。前期各项按实际固定提交分别记录。",
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "前两轮归 C 的发现及追加普通项经独立定向复核。八项实库、修正后的生成、两项旧库升级和十项浏览器前置通过。预置撤回后继与此前隔离实撤按受测版本分列。",
+        "conclusion": "C 首段实施后第二轮已报问题经独立定向复核。未来付款主体单撤读、手工采用号、有效段及首段工资原行两档通过。预检、后继撤回与 A 完整菜单按各自版本分列。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6074,13 +6074,33 @@
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
+            "check": "仅撤未来 Q 读的恢复测试首次误取回执层级。A 合用页首轮 23/33。联合复核查出手工采用号和首段数量误示，另发现撤权对象和断言缺口。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "未来付款主体复验 3/3。首段定向单测 2/2，实库 6/6，另验规则日界。两份工资原行、重演及比较核更正换号、未更正留号及来源裁剪。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "首段浏览器首跑企业前置及桌面通过，3 项原生 200% 因缺 Xvfb 未进入业务断言。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "临时显示就绪后同一固定产品和脚本、同库前置，覆盖量、日额及单撤出勤读两档 6/6。第二轮已报首段问题经独立复核销项。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
             "check": "本批 4380 原址复验。",
             "result": "not_run",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           }
         ],
         "limitations": [
-          "非整批交付结论。联合菜单、规模验证、正式独评及最终合用树的原址复验分开登记。"
+          "非整批交付结论。A 完整办理页、E 后续实际撤回、规模验证、后续独评及主线候选和原址复验分开登记。"
         ]
       },
       {
