@@ -96,15 +96,22 @@ func compareIdentity(trial p.Trial, line p.Line) payrollLineIdentity {
 		return payrollLineIdentity{}
 	}
 	var instance string
+	// ADOPTED_AMOUNT adds a calculation trace to an existing award line.
+	// Keep its original business key even when the calculation label changes.
 	switch {
-	case line.Calculation != nil:
-		instance = line.Calculation.Instance
 	case line.Benefit != nil:
 		instance = "benefit/" + line.Benefit.Cost
 	case line.Bonus != nil && line.Bonus.ID != "":
 		instance = "bonus/" + line.Bonus.ID
 	case line.Allowance != nil && line.Allowance.Source != "" && line.Allowance.Entitlement != "":
 		instance = "allowance/" + line.Allowance.Source + "/" + line.Allowance.Entitlement
+	case line.Award != "":
+		instance = adoptedInstance(line.Award)
+		if isAbsenceDeduction(line) {
+			instance = "absence/" + instance
+		}
+	case line.Calculation != nil:
+		instance = line.Calculation.Instance
 	}
 	if instance == "" {
 		return payrollLineIdentity{}
