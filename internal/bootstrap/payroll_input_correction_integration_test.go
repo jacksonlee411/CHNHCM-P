@@ -166,7 +166,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("首尾相同而实际作用段减少时不得沿用隐藏值", got)
 	}
 	m.clerk.call("POST", overPath, overChange, foundation.NewID(), 403)
-	correctGroup("2027-04-12", g, back)
+	joined := correctGroup("2027-04-12", g, back)
 	if got := option(overQ); !slices.Equal(got["changedFields"].([]any), []any{"quantity"}) {
 		t.Fatal("同一归属只多切段仍应可单改数量", got)
 	}
@@ -176,6 +176,25 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("复读时核原单价和单位", fresh)
 	}
 	t.Logf("只读数量，保留隐藏单价及单位，10 天原修订 %v", partial["revision"])
+	correctGroup("2027-04-12", other, joined)
+	overChange["value"] = planBody{"rate": "25.50", "units": "10", "unit": "DAY"}
+	overQ["draft"] = planBody{"value": overChange["value"]}
+	if got := option(overQ); got["changedFields"] != nil {
+		t.Fatal("全读且仅有数量更正权不得更改中间实际覆盖", got)
+	}
+	m.clerk.call("POST", overPath, overChange, foundation.NewID(), 403)
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 5 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 5 {
+		t.Fatal("作用段不一致的两次拒绝及原键重送应均无新增")
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget", "quantity"}, g)
+	if got := option(overQ); !slices.Equal(got["changedFields"].([]any), []any{"inputTarget", "quantity"}) {
+		t.Fatal("作用段与数量同时改变须核两字段", got)
+	}
+	reassigned := m.clerk.call("POST", overPath, overChange, foundation.NewID(), 200)
+	if reassigned["previousRevision"] != overNext["revision"] || reassigned["overrideTarget"] != overNext["overrideTarget"] || reassigned["value"].(planBody)["units"] != "10" {
+		t.Fatal("同一覆盖实例的实际作用日变化及数量更正", reassigned)
+	}
+	t.Logf("中间十天转出，原覆盖实例不变，补齐目标及数量授权后更正 %v", reassigned["revision"])
 	body["value"] = planBody{"rate": "25.5", "units": "9", "unit": "DAY"}
 	q["draft"] = planBody{"value": body["value"]}
 	// Changing form clears the old amount. Separate per-field grants cannot
@@ -192,7 +211,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 		t.Fatal("换型不应拼合两份字段授权", got)
 	}
 	m.clerk.call("POST", path, body, foundation.NewID(), 403)
-	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 6 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 6 {
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != 7 || x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt") != 7 {
 		t.Fatal("拆分授予拒绝及同键重送均无新增")
 	}
 	full := []string{"inputAmount", "inputRate", "quantity", "inputUnit"}
