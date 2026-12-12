@@ -879,6 +879,14 @@ func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
 }
 
 func TestPayrollMixedOverridePermissions321(t *testing.T) {
+	// Separate fixtures keep each command observable even when its peer
+	// erroneously accepts a draft and creates a conflicting override.
+	t.Run("single", func(t *testing.T) { mixedOverridePermissions321(t, false) })
+	t.Run("batch", func(t *testing.T) { mixedOverridePermissions321(t, true) })
+}
+
+func mixedOverridePermissions321(t *testing.T, batch bool) {
+	t.Helper()
 	x, component, long, short := newMixedAmounts321(t)
 	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
 	other := h.create("PAYER-MIX321", "CN", "legal_person")["id"].(string)
@@ -1011,19 +1019,27 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 		}
 		send("", value, 422)
 		before := u.counts()
-		status, _, err := m.clerk.response("POST", inputs321, stale, foundation.NewID())
-		must(t, err)
-		if status != 403 || u.counts() != before {
-			t.Fatalf("收窄甲的读字段后，整月旧稿应拒绝且三表零增，实际 %d %v → %v，整月 %s，后半月 %s", status, before, u.counts(), long, short)
+		if before != [3]int{} {
+			t.Fatal("撤权旧稿必须用尚无覆盖的独立样本", before)
 		}
-		entry := maps.Clone(stale)
-		entry["requestId"], entry["entryKey"] = foundation.NewID(), foundation.NewID()
-		batch := m.clerk.call("POST", inputs321+"/batches", planBody{"entries": []planBody{entry}}, foundation.NewID(), 200)
-		child := batch["items"].([]any)[0].(planBody)
-		if child["state"] != "FAILED" || child["code"] != "M10_FORBIDDEN" || child["input"] != nil || before != u.counts() {
-			t.Fatal("批录应只保留失败结果", child, before, u.counts())
+		request := foundation.NewID()
+		if batch {
+			stale["requestId"] = request
+			batchID := foundation.NewID()
+			res := m.clerk.call("POST", inputs321+"/batches", planBody{"entries": []planBody{stale}}, batchID, 200)
+			child := res["items"].([]any)[0].(planBody)
+			if child["state"] != "FAILED" || child["code"] != "M10_FORBIDDEN" || child["input"] != nil || before != u.counts() {
+				t.Fatalf("批录应只保留失败结果，批号 %s，行 %v，三表 %v → %v，整月 %s，后半月 %s", batchID, child, before, u.counts(), long, short)
+			}
+			t.Log("批录单行 FAILED/M10_FORBIDDEN，批号、行号、甲保留读字段及前后三表", batchID, request, keep, before, u.counts())
+		} else {
+			status, input, err := m.clerk.response("POST", inputs321, stale, request)
+			must(t, err)
+			if status != 403 || u.counts() != before {
+				t.Fatalf("整月旧稿应拒绝且三表零增，实际 %d，输入 %v / %v，三表 %v → %v，整月 %s，后半月 %s", status, input["id"], input["revision"], before, u.counts(), long, short)
+			}
+			t.Log("单笔 403，申请号、甲保留读字段及前后三表", request, keep, before, u.counts())
 		}
-		t.Log("整月单笔 403，批录拒绝，甲保留读字段及前后三表", keep, before, u.counts())
 		m.revoke(limited)
 		readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
 		check(amount, both)
@@ -1037,7 +1053,30 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 	send("", value, 422)
 	shortInput := send(short, manual321("DAY"), 200)
 	readFirst = grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
-	longInput := send(long, value, 200)
+	accepted := u.entry(unit, day321, "OVERRIDE", value)
+	accepted["overrideTarget"] = long
+	request := foundation.NewID()
+	longInput := m.clerk.call("POST", inputs321, accepted, request, 200)
+	before := u.counts()
+	if before != [3]int{2, 2, 2} || longInput["overrideTarget"] != long {
+		t.Fatal("恢复后整月原号首次办理", longInput, before)
+	}
+	checkOriginal := func(input planBody) {
+		t.Helper()
+		if input["id"] != longInput["id"] || input["revision"] != longInput["revision"] || input["overrideTarget"] != long {
+			t.Fatal("原单重送或回执未守原件", input, longInput)
+		}
+	}
+	checkOriginal(m.clerk.call("GET", inputs321+"/receipts/submit/"+request, nil, "", 200))
+	checkOriginal(m.clerk.call("POST", inputs321, accepted, request, 200))
+	if before != u.counts() {
+		t.Fatal("同一请求不应新增回执")
+	}
+	checkOriginal(m.clerk.call("POST", inputs321, accepted, foundation.NewID(), 200))
+	if u.counts() != [3]int{2, 2, 3} {
+		t.Fatal("同原单换请求仅登记成功回执", u.counts())
+	}
+	t.Log("恢复后重选、同请求恢复、同原单换请求，输入、修订、三表", longInput["id"], longInput["revision"], before, u.counts())
 	m.revoke(readFirst)
 	send(long, value, 403)
 	m.revoke(write)
