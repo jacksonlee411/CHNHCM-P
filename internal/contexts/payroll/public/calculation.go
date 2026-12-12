@@ -232,9 +232,18 @@ type OnceInputCorrectionDraft struct {
 	OverrideTarget string          `json:"overrideTarget,omitempty"`
 }
 
+type OnceInputOverrideOption struct {
+	OverrideTarget string `json:"overrideTarget"`
+	Purpose        string `json:"purpose"`
+	foundation.Period
+	ValueForms []string `json:"valueForms,omitzero"`
+	Units      []string `json:"units,omitempty"`
+}
+
 type OnceInputTargetOption struct {
-	AvailableForms []string `json:"availableForms,omitempty"`
-	ChangedFields  []string `json:"changedFields,omitempty"`
+	OverrideOptions []OnceInputOverrideOption `json:"overrideOptions,omitempty"`
+	AvailableForms  []string                  `json:"availableForms,omitempty"`
+	ChangedFields   []string                  `json:"changedFields,omitempty"`
 	OnceInputTarget
 	CalendarRevision string   `json:"calendarRevision"`
 	AssignmentName   string   `json:"assignmentName"`

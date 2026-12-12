@@ -494,12 +494,19 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
-			if !neutralStop && original != nil {
-				if err := s.previewOnceInputCorrection(ctx, u, *original, record, availableInputUnit(element.Unit), query.Draft, read, &option); err != nil {
+			unitName := availableInputUnit(element.Unit)
+			multiple := len(record.overrideOptions) > 1
+			if multiple {
+				if err := s.previewOverrides(ctx, u, record, unitName, original == nil, &option); err != nil {
 					return nil, err
 				}
-			} else if !neutralStop {
-				if err := s.previewOnceInputSubmit(ctx, u, record, availableInputUnit(element.Unit), &option); err != nil {
+			}
+			if !neutralStop && original != nil {
+				if err := s.previewOnceInputCorrection(ctx, u, *original, record, unitName, query.Draft, read, &option); err != nil {
+					return nil, err
+				}
+			} else if !neutralStop && !multiple {
+				if err := s.previewOnceInputSubmit(ctx, u, record, unitName, &option); err != nil {
 					return nil, err
 				}
 			}
@@ -534,6 +541,36 @@ func (s *Store) inputAssignmentName(ctx context.Context, u *unit, assignment, da
 	}
 	name := strings.TrimSpace(people[0].Name + " " + people[0].Number)
 	return name + " · " + role, nil
+}
+
+// A single item can refer to several quotes with different live spans.
+// Only target-readable locations reach this point. Never infer submission
+// permission for one quote from the first (or any other) visible quote.
+func (s *Store) previewOverrides(ctx context.Context, u *unit, record onceInputRecord, unitName string, submit bool, option *p.OnceInputTargetOption) error {
+	for i, id := range record.overrideOptions {
+		loc := record.overrideLocations[id]
+		choice := p.OnceInputOverrideOption{OverrideTarget: id, Purpose: loc.purpose, Period: loc.window}
+		if submit {
+			preview := p.OnceInputTargetOption{ValueForms: []string{}}
+			if err := s.previewOnceInputSubmit(ctx, u, record.forOverride(id), unitName, &preview); err != nil {
+				return err
+			}
+			choice.ValueForms, choice.Units = preview.ValueForms, preview.Units
+			if len(preview.Directives) > 0 {
+				option.Directives = preview.Directives
+			}
+			// Keep the item-level fields safe before an original is chosen.
+			if i == 0 {
+				option.ValueForms = slices.Clone(choice.ValueForms)
+				option.Units = slices.Clone(choice.Units)
+			} else {
+				option.ValueForms = slices.DeleteFunc(option.ValueForms, func(form string) bool { return !slices.Contains(choice.ValueForms, form) })
+				option.Units = slices.DeleteFunc(option.Units, func(unit string) bool { return !slices.Contains(choice.Units, unit) })
+			}
+		}
+		option.OverrideOptions = append(option.OverrideOptions, choice)
+	}
+	return nil
 }
 
 func (s *Store) previewOnceInputSubmit(ctx context.Context, u *unit, record onceInputRecord, unitName string, option *p.OnceInputTargetOption) error {
@@ -592,6 +629,19 @@ func inputPage[T any](items []T, page, size int) ([]T, int) {
 	return items[start:min(start+size, len(items))], page
 }
 
+// An input read grant for another field does not make a target selectable.
+// Use the exact same scope for discovery and for a fresh override submission.
+func (s *Store) inputTargetRead(ctx context.Context, u *unit, record onceInputRecord) ([]string, error) {
+	if s.InputPolicy.Candidate == nil {
+		return nil, nil
+	}
+	decision, err := s.InputPolicy.Candidate(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(record))
+	if err != nil || !decision.Allowed || !slices.Contains(decision.ReadFields, "inputTarget") {
+		return nil, err
+	}
+	return decision.ReadFields, nil
+}
+
 // Resolve access on each offered span, and use the exact selected span
 // for a correction even when another quote sorts first.
 func (s *Store) visibleInputChoice(ctx context.Context, u *unit, record onceInputRecord, query p.OnceInputTargetQuery, original *inputCorrectionSource) (onceInputRecord, []string, error) {
@@ -610,18 +660,18 @@ func (s *Store) visibleInputChoice(ctx context.Context, u *unit, record onceInpu
 	var read, visible []string
 	for _, id := range choices {
 		candidate := record.forOverride(id)
-		decision, err := s.InputPolicy.Candidate(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(candidate))
+		fields, err := s.inputTargetRead(ctx, u, candidate)
 		if err != nil {
 			return selected, nil, err
 		}
-		if !decision.Allowed || !slices.Contains(decision.ReadFields, "inputTarget") {
+		if len(fields) == 0 {
 			continue
 		}
 		if id != "" {
 			visible = append(visible, id)
 		}
 		if read == nil || id == preferred {
-			selected, read = candidate, decision.ReadFields
+			selected, read = candidate, fields
 		}
 	}
 	selected.overrideOptions = visible

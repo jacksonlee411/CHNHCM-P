@@ -17827,6 +17827,20 @@ components:
         search: {type: string}
         page: {type: integer}
         pageSize: {type: integer}
+    OnceInputOverrideOption:
+      type: object
+      additionalProperties: false
+      required: [overrideTarget, purpose, from, until]
+      properties:
+        overrideTarget: {type: string}
+        purpose: {type: string, enum: [BASE_PAY, RECURRING_ALLOWANCE, ORDINARY]}
+        from: {type: string, format: date}
+        until: {type: string, format: date, description: 覆盖作用段的截止日，不含当日}
+        valueForms:
+          type: array
+          description: 首次送交按此原号的实际作用段核定。空数组表示只读。更正省略并按带稿预览判定。
+          items: {type: string, enum: [AMOUNT, RATE_UNITS]}
+        units: {type: array, items: {type: string}}
     OnceInputTargetOption:
       allOf:
       - {$ref: '#/components/schemas/OnceInputTarget'}
@@ -17843,6 +17857,10 @@ components:
           valueForms: {type: array, items: {type: string, enum: [AMOUNT, RATE_UNITS]}}
           units: {type: array, items: {type: string}}
           overrideTargets: {type: array, items: {type: string}}
+          overrideOptions:
+            type: array
+            description: 仅多份可读覆盖目标返回，与 overrideTargets 一一对应。首次送交按所选号取值形和单位，行级仅列共有项。
+            items: {$ref: '#/components/schemas/OnceInputOverrideOption'}
     OnceInputTargets:
       type: object
       additionalProperties: false

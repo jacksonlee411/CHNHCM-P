@@ -179,9 +179,15 @@ func dayPeriod(day string) f.Period {
 	return f.Period{From: day, Until: at.AddDate(0, 0, 1).Format(time.DateOnly)}
 }
 
+type overrideSource struct {
+	f.Period
+	purpose string
+}
+
 type overrideLocation struct {
-	window f.Period
-	scope  []onceInputAttribution
+	purpose string
+	window  f.Period
+	scope   []onceInputAttribution
 }
 
 func (record onceInputRecord) forOverride(id string) onceInputRecord {
@@ -226,7 +232,7 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		return nil, err
 	}
 	working = instancePeriod(rule.window.parts)
-	candidates := map[string]f.Period{"": working}
+	candidates := map[string]overrideSource{"": {Period: working, purpose: "ORDINARY"}}
 	if item.Method == string(d.AdoptedAmount) {
 		if slices.Contains(member.basis.Calendar.ExcludedElements, t.Element) {
 			return nil, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
@@ -262,6 +268,7 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 			return nil, err
 		}
 		loc := overrideCoverage(instance.window.parts, instancePeriod(instance.window.parts))
+		loc.purpose = source.purpose
 		if id == "" {
 			id = instance.window.instance
 			if correction != nil {
@@ -314,7 +321,7 @@ func (s *Store) originalOverrideLocation(ctx context.Context, u *unit, in p.Once
 }
 
 func overrideCoverage(parts []memberWindow, span f.Period) overrideLocation {
-	loc := overrideLocation{window: span}
+	loc := overrideLocation{window: span, purpose: "ORDINARY"}
 	for _, part := range parts {
 		if !part.span.Overlaps(span) {
 			continue

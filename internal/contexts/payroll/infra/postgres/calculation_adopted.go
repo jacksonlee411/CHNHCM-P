@@ -300,12 +300,12 @@ func quotedAmountAvailable(row comp.PeriodDelivery) bool {
 		q != nil && f.ValidID(q.ID) && q.Amount != ""
 }
 
-func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment, component, day string) (map[string]f.Period, error) {
+func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment, component, day string) (map[string]overrideSource, error) {
 	rows, err := s.Feed.PeriodDeliveries(ctx, dayPeriod(day), assignment)
 	if err != nil {
 		return nil, err
 	}
-	targets := make(map[string]f.Period)
+	targets := make(map[string]overrideSource)
 	plan, err := s.Feed.ComponentPlan(ctx, u.enterprise, component)
 	if err != nil || plan == "" {
 		return nil, err
@@ -313,7 +313,7 @@ func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment,
 	for _, row := range rows {
 		quote := row.Delivery.Effective
 		if hasAdoptedAmount(row, day) && quote.Component == component && quote.Plan == plan {
-			targets[adoptedInstance(quote.ID)] = row.Period
+			targets[adoptedInstance(quote.ID)] = overrideSource{Period: row.Period, purpose: row.Delivery.Purpose}
 		}
 	}
 	return targets, nil

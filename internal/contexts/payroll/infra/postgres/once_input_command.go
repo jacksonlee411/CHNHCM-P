@@ -192,6 +192,17 @@ WHERE h.instance_id=$1 AND h.entry_key=$2`, s.Instance, in.EntryKey).Scan(&id, &
 	if err != nil {
 		return empty, err
 	}
+	// This point is shared by single and batch submissions, after recovery
+	// of any accepted entry and before checking for conflicting overrides.
+	if record.Directive == string(d.OverrideInput) {
+		fields, err := s.inputTargetRead(ctx, u, record)
+		if err != nil {
+			return empty, err
+		}
+		if len(fields) == 0 {
+			return empty, forbidden()
+		}
+	}
 	record.ID, record.Revision = f.NewID(), f.NewID()
 	if _, err = authorize(ctx, "submit", nil, record, changedOnceInputFields(nil, record)); err != nil {
 		return empty, err

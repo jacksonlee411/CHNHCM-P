@@ -9308,6 +9308,21 @@ export interface components {
             page?: number;
             pageSize?: number;
         };
+        OnceInputOverrideOption: {
+            overrideTarget: string;
+            /** @enum {string} */
+            purpose: "BASE_PAY" | "RECURRING_ALLOWANCE" | "ORDINARY";
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description 覆盖作用段的截止日，不含当日
+             */
+            until: string;
+            /** @description 首次送交按此原号的实际作用段核定。空数组表示只读。更正省略并按带稿预览判定。 */
+            valueForms?: ("AMOUNT" | "RATE_UNITS")[];
+            units?: string[];
+        };
         OnceInputTargetOption: components["schemas"]["OnceInputTarget"] & {
             /** Format: uuid */
             calendarRevision: string;
@@ -9322,6 +9337,8 @@ export interface components {
             valueForms?: ("AMOUNT" | "RATE_UNITS")[];
             units?: string[];
             overrideTargets?: string[];
+            /** @description 仅多份可读覆盖目标返回，与 overrideTargets 一一对应。首次送交按所选号取值形和单位，行级仅列共有项。 */
+            overrideOptions?: components["schemas"]["OnceInputOverrideOption"][];
         };
         OnceInputTargets: {
             items: components["schemas"]["OnceInputTargetOption"][];

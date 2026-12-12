@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -79,4 +80,75 @@ func TestPartialInputCorrectionChecksInteriorCoverage129(t *testing.T) {
 	check(full, moved, false)
 	check(full, split, true)
 	check(split, full, true)
+}
+
+func TestOverrideOptionsBySpan321(t *testing.T) {
+	const long, short = "award/whole", "award/second"
+	early := f.Period{From: "2027-04-01", Until: "2027-04-16"}
+	late := f.Period{From: early.Until, Until: "2027-05-01"}
+	full := f.Period{From: early.From, Until: late.Until}
+	first := onceInputAttribution{Period: early, PayrollAttribution: a.PayrollAttribution{Payer: f.NewID(), Definition: f.NewID(), Group: f.NewID()}}
+	second := first
+	second.Payer, second.Period = f.NewID(), late
+	var row onceInputRecord
+	row.Directive, row.Value = "OVERRIDE", &p.OnceInputValue{Amount: "0"}
+	row.overrideLocations = map[string]overrideLocation{
+		long:  {window: full, purpose: "BASE_PAY", scope: []onceInputAttribution{first, second}},
+		short: {window: late, purpose: "RECURRING_ALLOWANCE", scope: []onceInputAttribution{second}},
+	}
+	for _, ids := range [][]string{{long, short}, {short, long}} {
+		for _, grant := range []string{"none", "amount", "both"} {
+			t.Run(ids[0]+"/"+grant, func(t *testing.T) {
+				var store Store
+				store.InputPolicy.Candidate = func(context.Context, a.Guard, string, string, InputPolicyFact) (a.Decision, error) {
+					return a.Decision{Allowed: true, ReadFields: []string{"inputTarget"}}, nil
+				}
+				calls := 0
+				store.InputPolicy.PreviewSubmit = func(_ context.Context, _ a.Guard, _, _ string, fact InputPolicyFact, fields []string) (a.Decision, error) {
+					calls++
+					measured := slices.Equal(fields, []string{"inputOperation", "inputRate", "quantity", "inputUnit"})
+					if !measured && !slices.Equal(fields, []string{"inputOperation", "inputAmount"}) {
+						t.Fatalf("形状不完整 %v", fields)
+					}
+					if fact.Input.OverrideTarget == short {
+						if fact.Span != late || len(fact.Scope) != 1 || fact.Scope[0].Payer != second.Payer {
+							t.Fatal("短号应仅核后段", fact)
+						}
+						return a.Decision{Allowed: true}, nil
+					}
+					if fact.Span != full || len(fact.Scope) != 2 || fact.Scope[0].Payer != first.Payer || fact.Scope[1].Payer != second.Payer {
+						t.Fatal("整月应核前后两段", fact)
+					}
+					return a.Decision{Allowed: grant == "both" || grant == "amount" && !measured}, nil
+				}
+				input := row.forOverride(ids[0])
+				input.overrideOptions = ids
+				u := &unit{}
+				visible, _, err := store.visibleInputChoice(t.Context(), u, input, p.OnceInputTargetQuery{}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var option p.OnceInputTargetOption
+				if err := store.previewOverrides(t.Context(), u, visible, "DAY", true, &option); err != nil {
+					t.Fatal(err)
+				}
+				both := []string{"AMOUNT", "RATE_UNITS"}
+				common := map[string][]string{"none": {}, "amount": {"AMOUNT"}, "both": both}[grant]
+				if calls != 4 || len(option.OverrideOptions) != 2 || !slices.Equal(option.Directives, []string{"OVERRIDE"}) ||
+					!slices.Equal(option.ValueForms, common) || slices.Contains(option.Units, "DAY") != (grant == "both") {
+					t.Fatal("行只列共有值形和单位", calls, option)
+				}
+				for i, choice := range option.OverrideOptions {
+					forms := common
+					if ids[i] == short {
+						forms = both
+					}
+					if choice.OverrideTarget != ids[i] || choice.ValueForms == nil || !slices.Equal(choice.ValueForms, forms) ||
+						slices.Contains(choice.Units, "DAY") != (len(forms) == 2) {
+						t.Fatal("顺序不得改变每号可办形状", choice)
+					}
+				}
+			})
+		}
+	}
 }

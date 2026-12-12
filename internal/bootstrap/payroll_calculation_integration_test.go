@@ -45,6 +45,10 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 		return a.Decision{Allowed: guard.Principal().ID == x.b.subject && definition == x.group["definitionId"]}, nil
 	}
 	store.InputPolicy = payrollpg.InputPolicy{
+		Candidate: func(_ context.Context, guard a.Guard, _, _ string, fact payrollpg.InputPolicyFact) (a.Decision, error) {
+			allowed := guard.Principal().ID == x.b.subject && fact.Input.Target.Assignment == x.id && len(fact.Scope) > 0
+			return a.Decision{Allowed: allowed, ReadFields: []string{"inputTarget"}}, nil
+		},
 		Entry: func(_ context.Context, guard a.Guard, _, _, _ string) (a.Decision, error) {
 			return a.Decision{Allowed: guard.Principal().ID == x.b.subject}, nil
 		},
