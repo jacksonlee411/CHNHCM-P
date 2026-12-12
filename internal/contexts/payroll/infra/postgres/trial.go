@@ -484,6 +484,18 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 			if e != nil {
 				return e
 			}
+			// Reject a mixed set before taking any payroll term or M04
+			// person lock. A replay is scoped exclusively by its saved set.
+			if s.PayPeople == nil {
+				return errors.New("payroll requires the staffing person matcher")
+			}
+			same, err := s.PayPeople.SamePayPerson(ctx, ids)
+			if err != nil {
+				return err
+			}
+			if !same {
+				return forbidden()
+			}
 		}
 		var person string
 		rights := map[string]bool{}
@@ -496,7 +508,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 				return e
 			}
 			if person != "" && person != term.Person {
-				return invalid("须选择同一人员的任职")
+				return forbidden()
 			}
 			person = term.Person
 			rights[id] = r.CanRead("history")

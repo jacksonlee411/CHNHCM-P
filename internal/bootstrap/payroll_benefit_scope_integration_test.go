@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,6 +117,7 @@ func payBlocked321(x *payrollCase, holder uint32) uint32 {
 }
 
 type firstRead321 struct {
+	reads atomic.Int32
 	st.PayAssignments
 	once    sync.Once
 	held    chan heldPost321
@@ -127,6 +129,7 @@ type heldPost321 struct {
 }
 
 func (a *firstRead321) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, writing bool) (st.PayAssignment, error) {
+	a.reads.Add(1)
 	post, err := a.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, writing)
 	if err == nil {
 		tx, e := dbtx.Require(ctx)
@@ -183,6 +186,32 @@ func reversedPositions321(x *payrollCase) (payPosition321, payPosition321) {
 	return payPosition321{}, payPosition321{}
 }
 
+// Pause a rejected first request inside the bound transaction, after
+// the real M04 identity query but before returning to the caller.
+type holdMismatch321 struct {
+	st.PayPersonMatcher
+	observed chan uint32
+	proceed  chan struct{}
+}
+
+func (m *holdMismatch321) SamePayPerson(ctx context.Context, ids []string) (bool, error) {
+	same, err := m.PayPersonMatcher.SamePayPerson(ctx, ids)
+	if err != nil || same {
+		return same, err
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	m.observed <- tx.Conn().PgConn().PID()
+	select {
+	case <-m.proceed:
+		return false, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
+}
+
 func TestPayrollCostExchangeOrder321(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "321 互换时发现个人扣费")
 	x.permitPayroll()
@@ -234,6 +263,31 @@ func TestPayrollCostExchangeOrder321(t *testing.T) {
 	defer release()
 	store.Assignments = gate
 	first := exchange("2027-05-01")
+	probe := &holdMismatch321{store.PayPeople, make(chan uint32, 1), make(chan struct{})}
+	store.PayPeople = probe
+	releaseMismatch := sync.OnceFunc(func() { close(probe.proceed) })
+	defer releaseMismatch()
+	wrongActor := x.f.login("admin", x.f.password)
+	mixed := func() <-chan jointReply {
+		return payCall321(wrongActor, "POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{low.id, high.id}, "periodId": period})
+	}
+	counts := func() [7]int {
+		rows := costRows321(x)
+		return [7]int{rows[0], rows[1], rows[2], rows[3], rows[4], x.f.scalar("SELECT count(*) FROM payroll.adoption"), x.f.scalar("SELECT count(*) FROM payroll.inbox")}
+	}
+	before := counts()
+	bad := mixed()
+	var pid uint32
+	select {
+	case pid = <-probe.observed:
+	case r := <-bad:
+		t.Fatal("未进入同人判定", r)
+	case <-time.After(5 * time.Second):
+		t.Fatal("同人判定未返回")
+	}
+	if gate.reads.Load() != 0 {
+		t.Fatal("混人在判定前读取人员")
+	}
 	wages := work()
 	var held heldPost321
 	select {
@@ -251,6 +305,15 @@ func TestPayrollCostExchangeOrder321(t *testing.T) {
 	release()
 	check(wages)
 	payResponse321(t, change, 200)
+	// Both people were exchanged while the wrong wage transaction
+	// was still open. Neither person lock could belong to it.
+	reads := gate.reads.Load()
+	releaseMismatch()
+	payResponse321(t, bad, 403)
+	if gate.reads.Load() != reads || counts() != before {
+		t.Fatal("错集追加人员锁或写入")
+	}
+	t.Log("混人先到", pid, "互换结束后释放错单，403，人员读口 0，写入前后", before, counts())
 	places("2027-04-30", low.position, high.position)
 	places("2027-05-01", high.position, low.position)
 	// Hold the second person's shared M04 read while a real exchange
@@ -273,6 +336,21 @@ func TestPayrollCostExchangeOrder321(t *testing.T) {
 	}
 	change = swap(second)
 	exchangePID := payBlocked321(x, held.pid)
+	reads = secondRead.reads.Load()
+	termBlock, err := x.f.runtime.Pool.Begin(t.Context())
+	must(t, err)
+	defer termBlock.Rollback(t.Context())
+	must(t, dbtx.Lock(dbtx.With(t.Context(), termBlock), "base-pay/term/"+x.f.instance+"/"+low.id))
+	payResponse321(t, mixed(), 403)
+	if secondRead.reads.Load() != reads || counts() != before {
+		t.Fatal("互换先到，混人追加任期或写入")
+	}
+	if len(probe.observed) != 1 {
+		t.Fatal("错单未调用同人判定")
+	}
+	must(t, termBlock.Commit(t.Context()))
+	t.Log("互换先持低号人员锁", exchangePID, "错单先结束 403，判定连接", <-probe.observed, "人员读口 0，写入", counts())
+	store.PayPeople = probe.PayPersonMatcher
 	wages = work()
 	payBlocked321(x, exchangePID)
 	unhold()

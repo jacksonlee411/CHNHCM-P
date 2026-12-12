@@ -34,6 +34,7 @@ type Store struct {
 	Enterprise         org.EnterpriseFloor
 	PayAccess          a.BasePayAuthorizer
 	Assignments        st.PayAssignments
+	PayPeople          st.PayPersonMatcher
 	Feed               c.DeliveryFeed
 	InputPolicy        InputPolicy
 	RuleEntry          func(context.Context, a.Guard, string) (bool, error)
