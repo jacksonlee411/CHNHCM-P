@@ -7401,6 +7401,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worktime/assignments/{assignmentId}/{kind}/withdrawals/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTimeWithdrawalReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/worktime/assignments/{assignmentId}/{kind}/withdraw": {
         parameters: {
             query?: never;
@@ -35321,6 +35337,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTimeWithdrawalReceipt: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: {
+                "X-Withdrawal-Target"?: string;
+            };
+            path: {
+                assignmentId: string;
+                kind: "attendance" | "absence";
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人撤回结果或经核实可重试的原确认修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        submissionId: string;
+                        /** @enum {string} */
+                        outcome: "accepted" | "pending" | "not_applied";
+                        /** Format: uuid */
+                        revision?: string;
+                        /** Format: uuid */
+                        retryRevision?: string;
+                    };
                 };
             };
             /** @description Unavailable */

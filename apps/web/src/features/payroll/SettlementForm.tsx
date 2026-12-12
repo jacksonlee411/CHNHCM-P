@@ -95,6 +95,7 @@ export function SettlementPageFrame({
   readError,
   ready,
   dirty = false,
+  pending = false,
   discard,
   actions,
 }: {
@@ -104,6 +105,7 @@ export function SettlementPageFrame({
   readError?: string;
   ready: boolean;
   dirty?: boolean;
+  pending?: boolean;
   discard?: () => void;
   actions?: ReactNode;
 }) {
@@ -113,7 +115,7 @@ export function SettlementPageFrame({
     [params, setParams] = useSearchParams();
   usePageTitle(title);
   const exit = useDraftExit(
-    dirty,
+    dirty || pending,
     () => false,
     () => discard?.(),
   );
@@ -166,7 +168,7 @@ export function SettlementPageFrame({
       }
     >
       <Stack spacing={2} sx={{ p: 2, mx: 'auto', maxWidth: 1260, overflowWrap: 'anywhere' }}>{children}</Stack>
-      <UnsavedChangesDialog {...exit.dialog} />
+      <UnsavedChangesDialog {...exit.dialog} pending={pending} />
     </RecordPage>
   );
 }

@@ -254,6 +254,13 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 			})
 			respond(w, 200, v, e)
 		})
+		mux.HandleFunc("GET "+path+"/withdrawals/{requestId}", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			v, err := api.withAssignmentSource(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
+				return api.lookupWithdrawal(ctx, u, kind, r.PathValue("requestId"), r.Header.Values("X-Withdrawal-Target"))
+			})
+			respond(w, http.StatusOK, v, err)
+		})
 		mux.HandleFunc("POST "+path+"/withdraw", func(w http.ResponseWriter, r *http.Request) {
 			var cmd work.Withdrawal
 			if _, err := decode(r, &cmd); err != nil {

@@ -9,6 +9,7 @@ import {
   ObjectDetailSection,
   recordedTime,
 } from '@chnhcm/ui';
+import { useTimeWithdrawal } from './useTimeWithdrawal';
 import { useRead } from '../../shared/useRead';
 import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
 import {
@@ -20,10 +21,10 @@ import {
 
 const attendance = '/api/v1/worktime/assignments/{assignmentId}/attendance';
 const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
-const withdrawalPath = '/api/v1/worktime/assignments/{assignmentId}/{kind}/withdraw';
+
 export function TimeRecord({ session }: { session: Operator }) {
   const selection = useSettlementLocation();
-  const key = JSON.stringify([session.subjectId, selection.assignmentId, selection.month, selection.task, selection.revision, selection.invalidOriginal]);
+  const key = JSON.stringify([session.instanceId, session.subjectId, selection.assignmentId, selection.month, selection.task, selection.revision, selection.invalidOriginal]);
   return <TimeRecordContent key={key} session={session} selection={selection} />;
 }
 
@@ -45,7 +46,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     [receipt, setReceipt] = useState<string>();
   const superseded = !!receipt && !!record && record.revision !== receipt;
   const original = useRead(
-    superseded ? JSON.stringify([session.subjectId, path, assignmentId, month, receipt]) : undefined,
+    superseded ? JSON.stringify([session.instanceId, session.subjectId, path, assignmentId, month, receipt]) : undefined,
     () => api.GET(path, { params: { path: { assignmentId }, query: { month, revision: receipt } } }).then(unwrap),
     'fresh',
   );
@@ -56,8 +57,23 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
   useDetailOpener(!!view.data, 'prior-time');
   const canConfirm = view.data?.canConfirm === true;
   const canWithdraw = view.data?.canWithdraw === true && record?.status === 'confirmed';
-  const withdrawalOpen = !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
-  const activeDraft = canConfirm ? draft : null;
+  const withdrawal = useTimeWithdrawal(
+    { session, assignmentId, month, kind: task === 'absence' ? 'absence' : 'attendance' },
+    !revision && !invalidOriginal,
+    (result) => {
+      focusWithdrawalState.current = !!result;
+      setReceipt(result);
+      setWithdrawalRevision(undefined);
+      view.invalidate();
+    },
+  );
+  const blocked = !withdrawal.ready || withdrawal.pending || withdrawal.busy;
+  const withdrawalOpen = !withdrawal.pending && !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
+  const activeDraft = canConfirm && !blocked ? draft : null;
+  useEffect(() => {
+    if (withdrawal.pending) setWithdrawalRevision(undefined);
+    if ([401, 403, 404].includes(view.status ?? 0) || (view.data && !canWithdraw)) withdrawal.clearRetry();
+  }, [withdrawal.pending, view.status, view.data, canWithdraw, withdrawal.retry]);
   useEffect(() => {
     if ((view.data && !view.data.canConfirm) || [401, 403, 404].includes(view.status ?? 0)) {
       setDraft(null);
@@ -99,41 +115,21 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     next.set('task', kind);
     return '?' + next;
   };
-  async function withdraw() {
-    if (!withdrawalOpen || !withdrawalRevision) return;
-    const kind = task === 'absence' ? 'absence' : 'attendance';
-    const body = { expectedRevision: withdrawalRevision };
-    let saved: string | undefined;
-    if (
-      await cmd.run(
-        JSON.stringify([withdrawalPath, assignmentId, kind, month, body]),
-        async (header) => {
-          const result = await api
-            .POST(withdrawalPath, { params: { path: { assignmentId, kind }, query: { month }, header }, body })
-            .then(unwrap);
-          saved = result.revision;
-        },
-        '撤回办理已完成',
-      )
-    ) {
-      focusWithdrawalState.current = true;
-      setReceipt(saved);
-      setWithdrawalRevision(undefined);
-    }
-  }
   return (
     <SettlementPageFrame
       title={title + (revision ? '原件' : '')}
       ready={!!view.data}
       readError={invalidOriginal ? '无法定位所选原件，请核对修订' : view.error}
-      feedback={withdrawalOpen ? { ...cmd, error: '' } : cmd}
+      feedback={{ ...cmd, busy: cmd.busy || withdrawal.busy,
+        error: withdrawal.error || cmd.error, notice: withdrawal.notice || cmd.notice }}
+      pending={withdrawal.pending}
       dirty={dirty}
       discard={() => {
         setDraft(null);
         setDirty(false);
       }}
       actions={
-        !revision && !draft && (
+        !revision && !blocked && !draft && (
           <>
             {canConfirm && (
               <Button
@@ -142,6 +138,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
                 disabled={cmd.busy}
                 onClick={() => {
                   setReceipt(undefined);
+                  withdrawal.clear();
                   cmd.clearFeedback();
                   setDraft({
                     days: record?.days === undefined ? '' : String(record.days),
@@ -159,6 +156,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
                 disabled={cmd.busy}
                 onClick={() => {
                   setReceipt(undefined);
+                  withdrawal.clear();
                   cmd.clearFeedback();
                   setWithdrawalRevision(record?.revision);
                 }}
@@ -171,6 +169,18 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
       }
     >
       <ObjectForm>
+        {withdrawal.pending && (
+          <Alert severity="warning" action={
+            <Stack direction="row">
+              <Button disabled={withdrawal.busy} onClick={withdrawal.check}>查看保存结果</Button>
+              {canWithdraw && withdrawal.retry && withdrawal.retry === record?.revision && (
+                <Button disabled={withdrawal.busy} onClick={() => withdrawal.submit(withdrawal.retry!)}>重试保存</Button>
+              )}
+            </Stack>
+          }>
+            {withdrawal.busy ? '正在确认撤回结果…' : '暂时无法确认保存结果。'}
+          </Alert>
+        )}
         {receipt && (view.error || original.error) && (
           <Alert severity="warning" action={
             <Button onClick={() => (view.error ? view : original).invalidate()}>重读撤回结果</Button>
@@ -291,26 +301,18 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
       <Dialog
         open={withdrawalOpen}
         onClose={() => {
-          if (!cmd.busy) setWithdrawalRevision(undefined);
+          if (!withdrawal.busy) setWithdrawalRevision(undefined);
         }}
         aria-labelledby="withdraw-time-title"
       >
         <DialogTitle id="withdraw-time-title">撤回 {month} {task === 'absence' ? '无薪缺勤' : '出勤月结'}确认</DialogTitle>
         <DialogContent>
           <Typography>本期将显示已撤回，后续计薪按当前来源重新核对。</Typography>
-          {cmd.error && <Alert severity="error">{cmd.error}</Alert>}
+
         </DialogContent>
         <DialogActions>
-          {cmd.error && (
-            <Button disabled={cmd.busy} onClick={() => {
-              setWithdrawalRevision(undefined);
-              view.invalidate();
-            }}>
-              重读原件
-            </Button>
-          )}
-          <Button autoFocus disabled={cmd.busy} onClick={() => setWithdrawalRevision(undefined)}>取消</Button>
-          <Button color="error" disabled={cmd.busy} onClick={withdraw}>确认撤回</Button>
+          <Button autoFocus disabled={withdrawal.busy} onClick={() => setWithdrawalRevision(undefined)}>取消</Button>
+          <Button color="error" disabled={withdrawal.busy} onClick={() => withdrawalRevision && withdrawal.submit(withdrawalRevision)}>确认撤回</Button>
         </DialogActions>
       </Dialog>
     </SettlementPageFrame>

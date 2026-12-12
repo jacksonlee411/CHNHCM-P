@@ -3,6 +3,10 @@ package postgres
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 	"time"
 
 	work "chnhcm.local/chnhcm/internal/contexts/worktime/public"
@@ -53,4 +57,71 @@ func (s *Store) Withdraw(ctx context.Context, post work.Assignment, month, kind,
 		return work.SourceRevision{}, err
 	}
 	return result, nil
+}
+
+// LookupWithdrawal never publishes or closes a request. A missing receipt
+// alone says nothing about a write that has not yet reached the service.
+func (s *Store) LookupWithdrawal(ctx context.Context, assignment, month, kind, subject, key, target string) (work.WithdrawalLookup, error) {
+	var empty work.WithdrawalLookup
+	if !validPublicationRequest(assignment, month, kind, key) || !foundation.ValidID(subject) {
+		return empty, foundation.Fail(422, "TIME_INPUT", "请核对撤回申请")
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return empty, err
+	}
+	// Same order as Withdraw. Re-read after waiting for an in-flight write.
+	head, err := s.head(ctx, assignment, month, kind, false)
+	if err != nil {
+		return empty, err
+	}
+	if err = dbtx.Lock(ctx, "worktime/request/"+s.Instance+"/"+subject+"/"+key); err != nil {
+		return empty, err
+	}
+	prefix := "withdraw/" + s.Instance + "/" + subject + "/" + key + "/" + assignment + "/" + month + "/" + kind + "/"
+	matches := func(revision string) bool {
+		sum := sha256.Sum256([]byte(prefix + revision))
+		return target == hex.EncodeToString(sum[:])
+	}
+	saved, _, err := scanPublication(tx.QueryRow(ctx, "SELECT "+publicationColumns+" FROM worktime.publication p WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key))
+	if err == nil {
+		if saved.Status != work.SourceWithdrawn || saved.Assignment != assignment || saved.Kind != kind || saved.Month != month ||
+			(target != "" && !matches(saved.Previous)) {
+			return empty, nil
+		}
+		return work.WithdrawalLookup{Record: saved}, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return empty, err
+	}
+	if target == "" || head.Status == work.SourceMissing {
+		return empty, nil
+	}
+	if head.Status == work.SourceConfirmed && matches(head.Revision) {
+		return work.WithdrawalLookup{Record: head}, nil
+	}
+
+	// Only a proven immutable successor rules out *any* later CAS on
+	// this exact original. Never infer non-application from a different head.
+	rows, err := tx.Query(ctx, `SELECT p.revision FROM worktime.publication p
+		WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.month=$3 AND p.kind=$4 AND p.status='confirmed'
+		AND EXISTS (SELECT FROM worktime.publication n WHERE n.instance_id=p.instance_id
+			AND n.assignment_id=p.assignment_id AND n.month=p.month AND n.kind=p.kind AND n.previous_revision=p.revision)`,
+		s.Instance, assignment, month+"-01", kind)
+	if err != nil {
+		return empty, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var revision string
+		if err := rows.Scan(&revision); err != nil {
+			return empty, err
+		}
+		if matches(revision) {
+			rows.Close()
+			prior, err := s.OriginalRevision(ctx, assignment, month, kind, revision)
+			return work.WithdrawalLookup{Record: prior, Superseded: true}, err
+		}
+	}
+	return empty, rows.Err()
 }

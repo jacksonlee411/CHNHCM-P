@@ -4,9 +4,13 @@ package bootstrap_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -31,7 +35,7 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 	attendance := operator.call("POST", attendancePath, planBody{"days": 22}, foundation.NewID(), 200)["revision"].(string)
 	m := newQueryManager(f, x.bu)
 	m.grant(m.role("employment", "enterprise", m.enterprise), assignment, "duty", nil)
-	grant := func(action, title string, read []string) string {
+	grantFor := func(assignment, action, title string, read []string) string {
 		t.Helper()
 		role := m.cmd(m.root, access.ManagementCommand{
 			Operation: "role.add",
@@ -43,6 +47,7 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 			Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty",
 		}, 200)["target"].(string)
 	}
+	grant := func(action, title string, read []string) string { return grantFor(assignment, action, title, read) }
 	previous := current + "&revision=" + absence
 	request := foundation.NewID()
 	body := planBody{"expectedRevision": absence}
@@ -78,7 +83,56 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 		t.Fatal("无权、撤权、歧义目标或跨期跨类型不得写入")
 	}
 	withdrawGrant = grant(access.AbsenceWithdraw, "恢复本岗缺勤撤回", nil)
+	check := func(b *browser, root, period, key string, binding map[string]string, status int, want, revision, retry string) {
+		t.Helper()
+		got := b.call("GET", root+"/withdrawals/"+key+"?month="+period, nil, "", status, binding)
+		if status != 200 {
+			if got["revision"] != nil || got["retryRevision"] != nil {
+				t.Fatal("unauthorized receipt", got)
+			}
+			return
+		}
+		expected := planBody{"submissionId": key, "outcome": want}
+		if revision != "" {
+			expected["revision"] = revision
+		}
+		if retry != "" {
+			expected["retryRevision"] = retry
+		}
+		if !maps.Equal(got, expected) {
+			t.Fatalf("receipt %+v, want %+v", got, expected)
+		}
+	}
+	bind := func(key, rev string) map[string]string {
+		raw := "withdraw/" + f.instance + "/" + m.account + "/" + key + "/" + assignment + "/" + month + "/absence/" + rev
+		return map[string]string{"X-Withdrawal-Target": fmt.Sprintf("%x", sha256.Sum256([]byte(raw)))}
+	}
+	proof := bind(request, absence)
+	never := foundation.NewID()
+	absentProof := bind(never, absence)
+	check(m.clerk, path, month, never, nil, 200, "pending", "", "")
+	check(m.clerk, path, month, never, bind(never, attendance), 200, "pending", "", "")
+	check(m.clerk, path, month, never, absentProof, 200, "pending", "", absence)
+	m.revoke(withdrawGrant)
+	check(m.clerk, path, month, never, absentProof, 200, "pending", "", "")
+	withdrawGrant = grant(access.AbsenceWithdraw, "恢复本岗撤回重试", nil)
+	check(m.clerk, path, month, request, proof, 200, "pending", "", absence)
 	success := withdraw(200)
+	w := success["revision"].(string)
+	check(m.clerk, path, month, request, nil, 200, "accepted", w, "")
+	check(m.clerk, path, month, request, proof, 200, "accepted", w, "")
+	check(m.clerk, path, month, request, bind(request, w), 200, "pending", "", "")
+	check(m.clerk, path, "2027-05", request, nil, 200, "pending", "", "")
+	check(m.clerk, base+"/attendance", month, request, nil, 200, "pending", "", "")
+	check(operator, path, month, request, nil, 200, "pending", "", "")
+	check(m.clerk, path, month, never, absentProof, 200, "not_applied", "", "")
+	m.clerk.call("POST", url, body, never, 409)
+	otherPerson := operator.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "合成错岗回执", "primaryDocument": planBody{"kind": "passport", "number": "G159-SCOPE"}}, "", 200)["id"]
+	other := operator.call("POST", "/api/v1/hires", planBody{"person": otherPerson, "employer": x.entity, "department": x.dep, "job": x.job, "arrival": start, "location": x.locations[0], "notice": "合成另岗"}, foundation.NewID(), 200)["assignment"].(string)
+	m.grant(m.role("employment", "enterprise", m.enterprise), other, "duty", nil)
+	grantFor(other, access.AbsenceRead, "另岗缺勤原件", []string{"quantity"})
+	check(m.clerk, "/api/v1/worktime/assignments/"+other+"/absence", month, request, nil, 200, "pending", "", "")
+	t.Logf("withdrawal request %s original %s receipt %s; superseded target %s", request, absence, w, never)
 	if success["status"] != "withdrawn" || success["previous"] != absence || success["days"] != nil || success["dates"] != nil {
 		t.Fatal("撤回回执应给后继和原版，有效量保持空缺", success)
 	}
@@ -113,12 +167,17 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 	m.clerk.call("POST", base+"/attendance/withdraw?month="+month, planBody{"expectedRevision": rechecked["revision"]}, foundation.NewID(), 422)
 	m.revoke(withdrawGrant)
 	withdraw(403)
+	check(m.clerk, path, month, request, proof, 200, "accepted", w, "")
 	if view := m.clerk.call("GET", previous, nil, "", 200); view["record"].(planBody)["days"] != 1.0 {
 		t.Fatal("单撤办理权时原缺勤仍获权可查", view)
 	}
 	grant(access.AbsenceWithdraw, "仅授本岗撤回", nil)
 	m.revoke(readGrant)
 	withdraw(403)
+	check(m.clerk, path, month, request, proof, 403, "", "", "")
+	restoredRead := grant(access.AbsenceRead, "恢复撤回原件读取", []string{"quantity"})
+	check(m.clerk, path, month, request, proof, 200, "accepted", w, "")
+	m.revoke(restoredRead)
 	m.clerk.call("GET", previous, nil, "", 403)
 	if f.scalar("SELECT count(*) FROM worktime.publication WHERE instance_id=$1", f.instance) != 4 {
 		t.Fatal("失败及同号重试不得新增修订")
@@ -170,8 +229,44 @@ func TestWorktimeWithdrawalRetainsOriginalsAndIdempotentResult(t *testing.T) {
 	assertFault(err, "TIME_VERSION")
 	_, err = withdraw(month, "absence", absenceRequest, absence.Revision)
 	assertFault(err, "TIME_REQUEST")
-	withdrawn, err := withdraw(month, "absence", withdrawalRequest, absence.Revision)
+	writer, err := pool.Begin(ctx)
 	must(t, err)
+	defer writer.Rollback(ctx)
+	withdrawn, err := store.Withdraw(dbtx.With(ctx, writer), post, month, "absence", subject, operator, withdrawalRequest, work.Withdrawal{Expected: absence.Revision})
+	must(t, err)
+	reader, err := pool.Begin(ctx)
+	must(t, err)
+	defer reader.Rollback(ctx)
+	holding, waiting := writer.Conn().PgConn().PID(), reader.Conn().PgConn().PID()
+	probe, stop := context.WithTimeout(ctx, 10*time.Second)
+	done := make(chan struct{})
+	var lookup work.WithdrawalLookup
+	var lookupErr error
+	go func() {
+		defer close(done)
+		lookup, lookupErr = store.LookupWithdrawal(dbtx.With(probe, reader), post.ID, month, "absence", subject, withdrawalRequest, "")
+	}()
+	defer func() { stop(); <-done }()
+	for {
+		var blocked bool
+		must(t, pool.QueryRow(probe, "SELECT $1::int=ANY(pg_blocking_pids($2::int))", holding, waiting).Scan(&blocked))
+		if blocked {
+			break
+		}
+		select {
+		case <-done:
+			t.Fatal("lookup did not wait for in-flight withdrawal", lookup, lookupErr)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	must(t, writer.Commit(ctx))
+	<-done
+	must(t, lookupErr)
+	if lookup.Record.Revision != withdrawn.Revision || lookup.Superseded {
+		t.Fatal("lost committed receipt", lookup)
+	}
+	t.Logf("withdrawal %s pending backend %d waited for %d, read %s", withdrawalRequest, waiting, holding, withdrawn.Revision)
+	must(t, reader.Commit(ctx))
 	if withdrawn.Status != work.SourceWithdrawn || withdrawn.Previous != absence.Revision || withdrawn.Revision == absence.Revision ||
 		withdrawn.Version != absence.Version+1 || withdrawn.AssignmentSource != post.Source || withdrawn.Person != post.Person ||
 		withdrawn.Days != nil || len(withdrawn.Dates) != 0 || len(withdrawn.Coverage) != 0 || withdrawn.AbsenceCoverage != "" {
@@ -213,6 +308,19 @@ func TestWorktimeWithdrawalRetainsOriginalsAndIdempotentResult(t *testing.T) {
 	if zeroConfirmation.Days != 0 || zeroConfirmation.Previous != withdrawn.Revision {
 		t.Fatal("重新确认零应保留撤回为前版", zeroConfirmation)
 	}
+	must(t, within(func(tx context.Context) error {
+		bad := fmt.Sprintf("%x", sha256.Sum256([]byte("withdraw/"+store.Instance+"/"+subject+"/"+withdrawalRequest+"/"+post.ID+"/"+month+"/absence/"+zeroConfirmation.Revision)))
+		for _, q := range []struct{ key, proof string }{{withdrawalRequest, bad}, {absenceRequest, ""}} {
+			res, err := store.LookupWithdrawal(tx, post.ID, month, "absence", subject, q.key, q.proof)
+			if err != nil {
+				return err
+			}
+			if res.Record.Revision != "" || res.Superseded {
+				t.Fatal("wrong original or operation revealed a receipt", res)
+			}
+		}
+		return nil
+	}))
 	replay, err := withdraw(month, "absence", withdrawalRequest, absence.Revision)
 	must(t, err)
 	if replay.Revision != withdrawn.Revision || replay.RecordedAt != withdrawn.RecordedAt || replay.Status != work.SourceWithdrawn {
