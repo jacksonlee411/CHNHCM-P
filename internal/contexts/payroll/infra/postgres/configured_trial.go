@@ -131,7 +131,7 @@ func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.
 		if err != nil {
 			return false, err
 		}
-		if trial.CalculationDigest, err = s.calculationDigest(ctx, u, windows, work.inputs); err != nil {
+		if trial.CalculationDigest, err = work.calculationDigest(windows); err != nil {
 			return false, err
 		}
 	}
@@ -141,7 +141,7 @@ func (s *Store) appendConfiguredEarnings(ctx context.Context, u *unit, trial *p.
 	return work.stopped || slices.ContainsFunc(trial.Lines, func(line p.Line) bool { return line.Calculation != nil }), nil
 }
 
-func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialProgramWindow, inputs []onceInputRecord) (string, error) {
+func (c *configuredTrial) calculationDigest(windows []trialProgramWindow) (string, error) {
 	if len(windows) == 0 {
 		return "", nil
 	}
@@ -161,14 +161,13 @@ func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialP
 		for _, member := range window.parts {
 			facts.Rules = append(facts.Rules, ruleUse{window.program.Revision, member.basis.Calendar.Revision, member.basis.Membership, member.span.From, member.span.Until})
 		}
-		for _, input := range inputs {
+		for _, input := range c.inputs {
 			index := slices.IndexFunc(window.program.Elements, func(e p.CalculationElement) bool { return e.ID == input.Target.Element })
 			if index < 0 || window.parts[0].basis.Calendar.ID != input.Target.Calendar {
 				continue
 			}
 			if input.Directive == string(d.StopInput) {
-				work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: input.Target.Assignment, period: input.window}
-				stops, err := work.stopOccurrences(window.parts, window.program.Elements[index], input)
+				stops, err := c.stopOccurrences(window.parts, window.program.Elements[index], input)
 				if err != nil {
 					return "", err
 				}
@@ -181,11 +180,13 @@ func (s *Store) calculationDigest(ctx context.Context, u *unit, windows []trialP
 			if !found {
 				continue
 			}
-			option, err := s.payerOptionAt(ctx, u, actual.basis.Group.Employer, input.Target.BusinessAt)
+			allowed, payerRule, err := c.elementPermission(actual, window.program.Elements[index], true, input.Target.BusinessAt, input.OverrideTarget)
 			if err != nil {
 				return "", err
 			}
-			facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, option.Revision, input.window})
+			if allowed {
+				facts.Inputs = append(facts.Inputs, inputUse{input.Revision, window.program.Revision, payerRule, input.window})
+			}
 		}
 	}
 	value, err := json.Marshal(facts)
@@ -231,7 +232,8 @@ WHERE p.instance_id=$1 AND r.period && daterange($2::date,$3::date,'[)'))`, s.In
 	if err != nil {
 		return false, err
 	}
-	current, err := s.calculationDigest(ctx, u, windows, inputs)
+	work := configuredTrial{ctx: ctx, store: s, unit: u, assignment: trial.Assignment, period: monthPeriod(trial.Month), inputs: inputs}
+	current, err := work.calculationDigest(windows)
 	return current != trial.CalculationDigest, err
 }
 
@@ -396,24 +398,28 @@ func configuredMemberAt(parts []memberWindow, day string) (memberWindow, bool) {
 }
 
 func (c *configuredTrial) elementPermits(part memberWindow, item p.CalculationElement, once bool, day, overrideTarget string) (bool, error) {
-	var excluded bool
-	err := c.unit.tx.QueryRow(c.ctx, `SELECT EXISTS(SELECT 1 FROM payroll.calculation_calendar_exclusion
-WHERE instance_id=$1 AND calendar_revision=$2 AND element_id=$3)`, c.store.Instance, part.basis.Calendar.Revision, item.ID).Scan(&excluded)
-	if err != nil || excluded {
-		return false, err
+	allowed, _, err := c.elementPermission(part, item, once, day, overrideTarget)
+	return allowed, err
+}
+
+// Only an otherwise ineligible once input can use a payer override. Keep
+// that dependency identical for calculation and subsequent status checks.
+func (c *configuredTrial) elementPermission(part memberWindow, item p.CalculationElement, once bool, day, overrideTarget string) (bool, string, error) {
+	if slices.Contains(part.basis.Calendar.ExcludedElements, item.ID) {
+		return false, "", nil
 	}
 	eligible, err := c.calculationEligibility(part, item, overrideTarget)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if includesCalculationDay(eligible, day) {
-		return true, nil
+		return true, "", nil
 	}
 	if !once {
-		return false, nil
+		return false, "", nil
 	}
 	option, err := c.store.payerOptionAt(c.ctx, c.unit, part.basis.Group.Employer, day)
-	return option.EligibilityOverride, err
+	return option.EligibilityOverride, option.Revision, err
 }
 
 func (c *configuredTrial) calculationEligibility(part memberWindow, item p.CalculationElement, overrideTarget string) ([]f.Period, error) {
