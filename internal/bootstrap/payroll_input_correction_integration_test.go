@@ -463,12 +463,19 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	id := foundation.NewID()
 	item := planBody{"id": id, "code": "EXTRA", "name": "独立附加", "method": "FIXED", "proration": "NONE", "amount": "100"}
 	x.b.call("POST", ruleAPI, planBody{"definitionId": group["definitionId"], "action": "create", "from": start, "elements": []planBody{item}}, foundation.NewID(), 200)
-	create := func(day, amount string) planBody {
+	submit := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
+	entryRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
+	create := func(day, amount, key string) planBody {
 		target := planBody{"assignmentId": x.id, "periodId": cal["periodId"], "calendarId": cal["id"], "elementId": id, "businessAt": day}
-		return x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": amount}}, foundation.NewID(), 200)
+		return m.clerk.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "ADD", "value": planBody{"amount": amount}}, key, 200)
 	}
-	first, second := create(start, "120"), create("2027-04-20", "150")
-	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount"}, nil, group)
+	request := foundation.NewID()
+	first, second := create(start, "120", request), create("2027-04-20", "150", foundation.NewID())
+	m.revoke(submit)
+	m.revoke(entryRead)
+	m.clerk.call("GET", inputs+"?pageSize=2", nil, "", 403)
+	receipt := inputs + "/receipts/submit/" + request
+	amountRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputAmount"}, nil, group)
 	byID := "inputId=" + first["id"].(string)
 	byRevision := inputs + "/" + first["id"].(string) + "/revisions/" + first["revision"].(string)
 	filters := []string{"assignmentId=" + x.id, "periodId=" + cal["periodId"].(string), "calendarId=" + cal["id"].(string), "elementId=" + id}
@@ -490,7 +497,7 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 		if byKey["total"] != float64(1) {
 			t.Fatal("原号仍可定位")
 		}
-		for _, v := range []planBody{byKey["items"].([]any)[0].(planBody), m.clerk.call("GET", byRevision, nil, "", 200)} {
+		for _, v := range []planBody{byKey["items"].([]any)[0].(planBody), m.clerk.call("GET", byRevision, nil, "", 200), m.clerk.call("GET", receipt, nil, "", 200)} {
 			if v["id"] != first["id"] || v["value"].(planBody)["amount"] != "120" || (v["target"] != nil) != targetRead || v["directive"] != nil {
 				t.Fatal("原号按实际字段回读", v["id"], targetRead)
 			}
@@ -586,7 +593,41 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 	mixed(true)
 	m.revoke(restored)
 	mixed(false)
-	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
+	target = grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
 	mixed(true)
+	m.revoke(target)
+	mixed(false)
+	// Change only a hidden date, from before all visible dates to after them.
+	grantCalculationRole(m, x.b.subject, a.PayrollInputCorrect, nil, []string{"inputTarget"}, group)
+	move := maps.Clone(first["target"].(planBody))
+	move["businessAt"] = "2027-04-28"
+	corrected := x.b.call("POST", inputs+"/"+first["id"].(string)+"/revisions", planBody{
+		"expectedRevision": first["revision"], "target": move, "directive": "ADD", "value": planBody{"amount": "120"},
+	}, foundation.NewID(), 200)
+	mixed(false)
+	for _, raw := range []planBody{read(byID)["items"].([]any)[0].(planBody), m.clerk.call("GET", byRevision, nil, "", 200), m.clerk.call("GET", receipt, nil, "", 200)} {
+		if raw["value"].(planBody)["amount"] != "120" || raw["target"] != nil {
+			t.Fatal("更正前后只可按号见金额")
+		}
+	}
+	m.revoke(amountRead)
+	if read(byID)["total"] != float64(0) || read("pageSize=2")["total"] != float64(3) {
+		t.Fatal("撤主岗金额后只见兼岗")
+	}
+	for _, path := range []string{byRevision, receipt} {
+		m.clerk.call("GET", path, nil, "", 404)
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, group)
+	current := read(common + "&" + byID)["items"].([]any)[0].(planBody)
+	if current["target"].(planBody)["businessAt"] != move["businessAt"] || current["value"] != nil || current["revision"] != corrected["revision"] {
+		t.Fatal("仅恢复目标后可筛选新日期，不应露出金额")
+	}
+	for _, path := range []string{byRevision, receipt} {
+		v := m.clerk.call("GET", path, nil, "", 200)
+		if v["target"].(planBody)["businessAt"] != start || v["value"] != nil || v["revision"] != first["revision"] {
+			t.Fatal("恢复目标后原修订及请求仍为原日期且隐藏金额")
+		}
+	}
+	t.Log("仅改隐藏日 04-01 到 04-28 后翻页、再撤金额、只恢复目标", request, corrected["revision"])
 	t.Log("两件输入按金额、加读目标、撤回目标分阶段核列表及原号", first["id"], first["revision"], second["id"], second["revision"])
 }
