@@ -110,13 +110,8 @@ func (s *Store) verifyConfiguredOriginal(ctx context.Context, u *unit, trial p.T
 		// PartBasis. Verify the original full value still permits that
 		// allocation. Older traces without a part use the original coverage.
 		replay := rule.CalculationRule
-		if rule.item.Proration == "NONE" && basis.PartAmount != nil && needsUnroundedBasis(replay) {
-			for _, ref := range rule.Bases {
-				if ref.Scope == d.FullPeriodBasis {
-					replay, _ = replay.UnchangedPercentage(basis.FullAmount)
-					break
-				}
-			}
+		if len(trace.BasisOriginalLines) > 0 && basis.PartAmount != nil && needsUnroundedBasis(replay) {
+			replay, _ = replay.UnchangedPercentage(basis.FullAmount)
 		}
 		value, err := replay.Evaluate(basis)
 		if err != nil || !matchesOriginalAmount(value, trace.Unrounded) {

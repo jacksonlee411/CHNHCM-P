@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
+	"reflect"
 	"slices"
 	"time"
 
@@ -515,6 +516,83 @@ func needsOriginalBasis(ref p.CalculationReference, useUnrounded bool) bool {
 	return ref.Scope == string(d.FullPeriodBasis) || useUnrounded
 }
 
+// A revision of an unrelated element can split a single full-month
+// instance into several rows. Prove the common basis once, without
+// joining an actual change of payer, membership, source or application.
+func (c *configuredTrial) completeDatedBasis(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning, periodShare *big.Rat) (*configuredBasis, error) {
+	if rule.Method != d.PercentageOfBasis || !needsUnroundedBasis(rule) || len(window.parts) < 2 || instancePeriod(window.parts) != c.period {
+		return nil, nil
+	}
+	first := window.parts[0]
+	cursor := c.period.From
+	for _, part := range window.parts {
+		if part.span.From != cursor || !reflect.DeepEqual(part.basis, first.basis) || part.override != first.override || !part.allows(item.ID) {
+			return nil, nil
+		}
+		cursor = part.span.Until
+	}
+	if spans := application.OrdinaryWindows(window.instance, c.period); len(spans) != 1 || spans[0] != c.period {
+		return nil, nil
+	}
+	if item.Proration == "CALENDAR" {
+		cal := first.basis.Calendar
+		if cal.Denominator <= 0 || coveredDays(cal.Days, c.period) != cal.Denominator {
+			return nil, nil
+		}
+	}
+	dated := false
+	for _, ref := range item.Bases {
+		// An adopted wage or mapping may itself have a real boundary.
+		// Do not infer a common original from identical displayed values.
+		var original *p.Line
+		for i := range earlier[ref.Element] {
+			entry := &earlier[ref.Element][i]
+			if entry.line.Calculation.InputRevision != "" || len(entry.assigned) > 0 {
+				dated = true
+			}
+			if entry.line.Award != "" || entry.line.Adoption != "" {
+				if original != nil && (original.Award != entry.line.Award || original.Mapping.Revision != entry.line.Mapping.Revision) {
+					return nil, nil
+				}
+				original = &entry.line
+			}
+		}
+	}
+	if !dated {
+		return nil, nil
+	}
+	whole := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 1)}}
+	if err := c.processedBasis(item, c.period, earlier, &whole, periodShare, true); err != nil {
+		return nil, err
+	}
+	if whole.fullInputs.Sign() == 0 {
+		return nil, nil
+	}
+	if _, err := rule.Evaluate(whole.CalculationBasis); err != nil {
+		return nil, err
+	}
+	return &whole, nil
+}
+
+// Keep the actual dates in this slice. An already covered ordinary
+// amount must still agree with the proven full amount and denominator.
+func (basis *configuredBasis) useCompleteBasis(whole *configuredBasis) error {
+	if basis.PartAmount != nil {
+		expected := new(big.Rat).Sub(whole.FullAmount, &whole.fullInputs)
+		expected.Mul(expected, basis.Coverage)
+		for _, input := range basis.assigned {
+			expected.Add(expected, input.amount)
+		}
+		if expected.Cmp(basis.PartAmount) != 0 {
+			return conflict("待核可用于完整期计算的基准及覆盖")
+		}
+	}
+	basis.FullAmount = whole.FullAmount
+	basis.fullInputs.Set(&whole.fullInputs)
+	basis.PartAmount = nil
+	return nil
+}
+
 func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.CalculationElement, rule d.CalculationRule, application d.InputApplication, earlier map[string][]configuredEarning) ([]configuredEarning, error) {
 	instance := window.instance
 	var exact []*big.Rat
@@ -533,6 +611,10 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 		}
 	}
 	useUnrounded := needsUnroundedBasis(rule)
+	whole, err := c.completeDatedBasis(window, item, rule, application, earlier, periodShare)
+	if err != nil {
+		return nil, err
+	}
 	for _, member := range window.parts {
 		valid, err := c.elementPermits(member, item, false, member.span.From, "")
 		if err != nil {
@@ -560,6 +642,13 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			if err != nil {
 				return nil, err
 			}
+			basisSpan := span
+			if whole != nil {
+				if err := basis.useCompleteBasis(whole); err != nil {
+					return nil, err
+				}
+				basisSpan = c.period
+			}
 			val, full, err := basis.evaluate(rule)
 			if err != nil {
 				return nil, err
@@ -567,7 +656,7 @@ func (c *configuredTrial) ordinaryEarnings(window trialProgramWindow, item p.Cal
 			exact = append(exact, val)
 			trace := calculationTrace(window.program, item, instance, basis.CalculationBasis, val)
 			trace.ProgramRevision = member.calculationRevision
-			trace.BasisOriginalLines = calculationBasisLines(item, span, earlier)
+			trace.BasisOriginalLines = calculationBasisLines(item, basisSpan, earlier)
 			label := window.elementLabel(member, item)
 			line := p.Line{ResultItem: label.Code, ResultName: label.Name, Component: item.ID, Currency: "CNY", Unit: label.Unit,
 				Covered: covered, Period: span, Member: &member.basis, Time: timeBasis, Calculation: &trace, Applied: []string{}}

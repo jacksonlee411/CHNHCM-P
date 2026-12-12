@@ -533,3 +533,48 @@ func TestWeightedFullBasisRetainsDay321(t *testing.T) {
 		}
 	}
 }
+
+func TestCompleteCalendarBasis321(t *testing.T) {
+	month := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	left := f.Period{From: month.From, Until: "2027-04-16"}
+	right := f.Period{From: left.Until, Until: month.Until}
+	work := configuredTrial{period: month}
+	member := p.MemberBasis{Percent: "100"}
+	member.Calendar.Days = []string{"2027-04-10", "2027-04-20"}
+	member.Calendar.Denominator = 2
+	window := trialProgramWindow{instance: "B", parts: []memberWindow{
+		{span: left, basis: member, calculationRevision: "v1"},
+		{span: right, basis: member, calculationRevision: "v2"},
+	}}
+	var previous []configuredEarning
+	for i, span := range []f.Period{left, right} {
+		trace := &p.CalculationOriginal{Instance: "A", Unrounded: "50"}
+		previous = append(previous, configuredEarning{position: i + 1, line: p.Line{Period: span, Exact: "50", Member: &member, Calculation: trace},
+			amount: big.NewRat(50, 1), fullAmount: big.NewRat(100, 1), proration: "CALENDAR"})
+	}
+	prior := map[string][]configuredEarning{"A": append(previous, configuredEarning{position: 3, line: p.Line{Period: dayPeriod("2027-04-20"), Exact: "30", Member: &member, Calculation: &p.CalculationOriginal{InputRevision: "added"}}, amount: big.NewRat(30, 1)})}
+	for _, scope := range []d.BasisScope{d.FullPeriodBasis, d.CoveredBasis} {
+		item := p.CalculationElement{ID: "B", Proration: "CALENDAR", Bases: []p.CalculationReference{{Element: "A", Scope: string(scope)}}}
+		rule := d.CalculationRule{Element: "B", Method: d.PercentageOfBasis, Percent: big.NewRat(10, 1), Maximum: big.NewRat(1000, 1), Bases: []d.BasisReference{{Element: "A", Scope: scope}}}
+		rows, err := work.ordinaryEarnings(window, item, rule, d.InputApplication{}, prior)
+		if err != nil || len(rows) != 2 {
+			t.Fatal(scope, rows, err)
+		}
+		for i, row := range rows {
+			trace := row.line.Calculation
+			if row.line.Exact != []string{"5", "8"}[i] || trace.FullBasis != "130" || trace.PartBasis != []string{"50", "80"}[i] ||
+				!slices.Equal(trace.BasisOriginalLines, []int{1, 2, 3}) || trace.ProgramRevision != window.parts[i].calculationRevision {
+				t.Fatal("无关切段须保留整期原件和本段归属", scope, row.line, trace)
+			}
+		}
+		partial := d.InputApplication{Stops: []d.InputOccurrence{{Directive: d.StopInput, Window: left}}}
+		if _, err := work.ordinaryEarnings(window, item, rule, partial, prior); err == nil {
+			t.Fatal("真实只付后半月不能按整月还原", scope)
+		}
+		rule.Maximum = big.NewRat(11, 1)
+		rows, err = work.ordinaryEarnings(window, item, rule, d.InputApplication{}, prior)
+		if err != nil || len(rows) != 2 || rows[0].line.Exact != "11/2" || rows[1].line.Exact != "11/2" {
+			t.Fatal("实际触限后按原日历覆盖分摊整期额度", rows, err)
+		}
+	}
+}
