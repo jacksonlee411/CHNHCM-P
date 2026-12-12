@@ -66,6 +66,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		return record, field("directive", "请仅填写该计薪指令适用的目标和日期")
 	}
 	record.CalendarRevision = calendar.Revision
+	record.availableUnit = availableInputUnit(program.Elements[item].Unit)
 	record.window = dayPeriod(t.BusinessAt)
 	switch directive {
 	case d.StopInput:

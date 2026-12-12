@@ -278,9 +278,6 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	if !src.partialValue() {
 		fieldSets = [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
 	}
-	if record.Directive == "ZERO" || record.Directive == "STOP" && record.window == dayPeriod(record.Target.BusinessAt) {
-		fieldSets = append(fieldSets, []string{"inputOperation"})
-	}
 	if v := visible.Value; v != nil {
 		if v.Amount != "" {
 			fieldSets = append(fieldSets, []string{"inputAmount"})
@@ -305,6 +302,18 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 			break
 		}
 	}
+	// Switching between STOP and ZERO always changes the recorded end
+	// or the scope (an unbounded STOP covers the month). Only ZERO can
+	// become an ADD at the same location, with a newly supplied value.
+	if len(actions) == 0 && record.Directive == "ZERO" {
+		allowed, err := s.canAddInsteadOfZero(ctx, u, src)
+		if err != nil {
+			return nil, err
+		}
+		if allowed {
+			actions = append(actions, "correct")
+		}
+	}
 	withdraw, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "withdraw", fact, &fact, nil)
 	if err != nil {
 		return nil, err
@@ -313,6 +322,38 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 		actions = append(actions, "withdraw")
 	}
 	return actions, nil
+}
+
+func (s *Store) canAddInsteadOfZero(ctx context.Context, u *unit, src inputCorrectionSource) (bool, error) {
+	prior := src.original
+	next, err := s.resolveOnceInput(ctx, u, p.OnceInputData{Target: prior.Target, Directive: "ADD"}, true, &src)
+	if inputTargetUnavailable(err) {
+		return false, nil
+	}
+	if err != nil || !prior.sameLocation(next) {
+		return false, err
+	}
+	next.ID = prior.ID
+	read, err := s.inputTargetRead(ctx, u, next)
+	if err != nil || len(read) == 0 {
+		return false, err
+	}
+	var option p.OnceInputTargetOption
+	if err := s.previewOnceInputCorrection(ctx, u, src, next, next.availableUnit, nil, read, &option); err != nil {
+		return false, err
+	}
+	old := inputPolicyFact(prior)
+	for _, form := range option.AvailableForms {
+		fields := []string{"inputOperation", "inputAmount"}
+		if form == "RATE_UNITS" {
+			fields = []string{"inputOperation", "inputRate", "quantity", "inputUnit"}
+		}
+		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", inputPolicyFact(next), &old, fields)
+		if err != nil || decision.Allowed {
+			return decision.Allowed, err
+		}
+	}
+	return false, nil
 }
 
 type datedInputAssignment struct {
@@ -494,7 +535,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
-			unitName := availableInputUnit(element.Unit)
+			unitName := record.availableUnit
 			multiple := len(record.overrideOptions) > 1
 			if multiple {
 				if err := s.previewOverrides(ctx, u, record, unitName, original == nil, &option); err != nil {

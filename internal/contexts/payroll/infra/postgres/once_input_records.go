@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -23,6 +22,7 @@ type onceInputRecord struct {
 	window              f.Period
 	payerRule           string
 	unitProgramRevision string
+	availableUnit       string
 	scope               []onceInputAttribution
 	overrideOptions     []string
 	overrideLocations   map[string]overrideLocation
@@ -127,42 +127,25 @@ func (s *Store) onceInputOverrideConflict(ctx context.Context, u *unit, record o
 	if record.Directive != string(d.OverrideInput) || record.Withdrawn {
 		return nil
 	}
+	// For an award the new target covers the entire current intersection
+	// of rule instance, membership and quote. A prior input for the same
+	// award belongs to this intersection only if its business day is in it.
+	// A retained ordinary override, by contrast, may cover only a subrange.
+	var exists bool
 	target := record.Target
-	// Registered windows are an upper bound. A later revision can split
-	// one recurring allowance without changing the allowance ID.
-	rows, err := u.tx.Query(ctx, `SELECT business_at::text,lower(applies)::text,upper(applies)::text FROM payroll.once_input_current
+	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payroll.once_input_current
 WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND calendar_id=$4 AND element_id=$5
 AND input_id<>$6 AND NOT withdrawn AND directive='OVERRIDE'
 AND (override_target=$7 OR (split_part($7,'/',1)<>'award' AND split_part(override_target,'/',1)=split_part($7,'/',1)))
-AND applies && daterange($8::date,$9::date,'[)')`,
+AND (split_part($7,'/',1)<>'award' OR business_at <@ daterange($8::date,$9::date,'[)'))
+AND applies && daterange($8::date,$9::date,'[)'))`,
 		s.Instance, target.Assignment, target.Period, target.Calendar, target.Element, record.ID, record.OverrideTarget,
-		record.window.From, record.window.Until)
+		record.window.From, record.window.Until).Scan(&exists)
 	if err != nil {
 		return err
 	}
-	type priorOverride struct {
-		day  string
-		span f.Period
-	}
-	overlapping, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v priorOverride, err error) {
-		err = row.Scan(&v.day, &v.span.From, &v.span.Until)
-		return
-	})
-	if err != nil || len(overlapping) == 0 {
-		return err
-	}
-	if !strings.HasPrefix(record.OverrideTarget, "award/") {
+	if exists {
 		return conflict("同一普通计薪目标已有重叠覆盖")
-	}
-	sources, err := s.Feed.PeriodDeliveries(ctx, monthPeriod(target.BusinessAt[:7]), target.Assignment)
-	if err != nil {
-		return err
-	}
-	for _, old := range overlapping {
-		window, found := currentAdoptedOverride(sources, record.OverrideTarget, old.day, old.span)
-		if !found || record.window.Overlaps(window) {
-			return conflict("同一普通计薪目标已有重叠覆盖")
-		}
 	}
 	return nil
 }
