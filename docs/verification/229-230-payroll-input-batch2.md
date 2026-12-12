@@ -212,3 +212,47 @@ A 的 `30b83ead`、`b394d302` 两次仅补测试，分别接为 `e975886b`、`6d
 | 重大 6，个人扣费选员 | 未归组但存在个人正额费用的兼岗可能未进入选员，造成漏扣。 | [E 的来源读口与 C 组合接入](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7645283333) 另补两份规格、独评和实库交错。 |
 | 普通 1，零缺勤 | 追溯缩短任期后，普通月薪仍提示可试算，提交才被阻断。 | `a5f56965`、`39734513` 在工作台与试算共用覆盖核对，`ed11793a` 使同人另一岗的联算动作也核全部前置。 |
 | 普通 2，奖金单发 | 已封常规工资被新缺勤追溯影响，单发原号和实际候选状态不一致。 | `39734513` 处理获授岗。未获奖的兼岗也有单发携带的原号，`17d36346`、`cfba9687` 依实际候选判用途，继续核奖金授予及映射。 |
+
+### 8.1 原额、开关和待核范围实测
+
+2026-12-12，固定树 `wt-dev-c`。仅在自动回收的临时 PostgreSQL 使用合成人员。Go 命令均加 `-count=1 -p 1 -parallel 1`，单元在 `./internal/contexts/payroll/infra/postgres ./internal/contexts/payroll/domain`，实库在 `-tags=integration ./internal/bootstrap`。首版 `289c1057` 单元 29/29，集成编译因测试局部变量 split 重名失败，实库 0 项。仅更名后 `2f81b22af58c23f061da400cc6659a56b1dce7c3`，树 `51de778a74a25814008789c7ac923169f4890e0f`，13:40:13 至 13:49:39，单元 29/29，实库 8/8，543.093 秒。[首次与前两项](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7645648243) · [后六项及原号](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7645754698)
+
+| 实库用例 | 核对结果 |
+|---|---|
+| TestPayrollInputPayerDependency129 | 同一输入 `b2fc93b1-1a6b-41b2-aa3f-e8dfbe3800bd`，普通已获资格 8,120.00 和日历排除 8,000.00 不受无关开关影响。依赖开关时待核。停止挡住 120→130，月中关闭再删除恢复原就绪状态，撤停后 8,130.00。 |
+| TestPayrollAdoptedAndStableRules129 | 原件 `c7315adf-bcb6-481c-b2f1-3f83026937be` 和接管版 `2d5ae129-04e4-4429-9d61-b282cb1bc3cc`，基本工资 8,000.00 和津贴 1,000.00 各差 0.00。技术切段两行变四行时各保留原号。 |
+| TestPayrollRuleSourceFrequencyPeriods129 | 四月更正 `78425b4b-6288-43b3-b9ba-bf4950cd2a2e`，五月 `77f31884-0c63-468b-aec3-c3331a541303`。误用后期频率、存量日额、同号两用途、删除恢复导致分母不兼容时均拒绝，日额截止后可办。 |
+| TestPayrollStopsStaleOverrideOnWithdrawnWage129 | 已撤后继仍被覆盖，问题岗待核，同人 2,200 岗可单算，另一人 6,000 可办，整人无部分合计或联算。停止后 4,300.00→7,733.33。 |
+| TestPayrollPayerHistoryFollowsOriginalScope129 | 仅甲读者读到甲独有期原件，无越权前驱。原甲乙范围和失效前真实范围分别判定。下节另测一次。 |
+| TestPayrollZeroAbsenceCoverage129 | 实际任期从整月缩至半月后，原零缺勤证据不足，先阻止联算，再确认后应计从 8,000.00 变为 4,000.00。 |
+| TestAnnualBonusToPayable、TestPayrollSeparateBonusRetainsOtherPost129 | 新零缺勤后普通工资待算，单发已带入的原件仍就绪。单发候选 `9c6292dc-a6a2-4ee7-a0af-d64df114cf11` 主岗 35,000.00、未获奖兼岗 15,000.00，两份仍能确认。 |
+
+### 8.2 个人费用的选员、等待与权限
+
+[E 的七个文件](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7645903336)自 `3a96714b` 原样合到 `93ecc631`。M10 `2c1ba9f3` 接线并收齐任期、工时和费用范围。14:14:48 起，`bcb7a2b6b50c92658c16c9a334062ccacefa38d4` 树 `dba8218a4ca2327ceba29ba787d43aed9cb31c44` 工资单元 29/29，[实库 7/8](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7646214564)。工资先行的互换通过。为反向预持第二人读取时，测试直接调 M04 未绑定现权，返回 ACCESS_DENIED。仅改测试，以第三个已登录会话通过指定人工作台持锁，增加单岗限权及同号重送反例。`6ff3a076411c5435bb33e164e7cebd96cc77aa41` 树 `5c543217bd6157b41f11a9819ab1c2202d38828f`，14:23:37 至 14:27:01，[实库 3/3](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7646344294)。此版经普通快进交 F 在 P53 复核，未作为正式合入依据。
+
+- `TestPayrollCostExchangeOrder321` 实际录用、编制和双人互换。人员 `35366e51`、`6e7a22f4` 对应反序任职 `f0f69438`、`431cdab4`。06-12 各扣 120 元，费用号 `39c27706-6e45-49ab-a080-100f4c56689e`、`f31060b2-4a57-46e5-a4b0-00e85729f029`。第三连接以 `pg_blocking_pids` 核对 77 等 73，以及 73 等 76、76 等 77。分别结束后核 05-01、05-20 前后职位，未归组两岗均待核，试算零新增。补组后反向比较与 05-29 互换同时办理，77 等 73。撤去高号读后只回低号。
+- `TestPayrollUnassignedCost321` 仅 04-16 起归组仍不能承接 04-20 费用。补齐前半月后兼岗应计 0.00，后段扣 120.00。整人应计 8,000.00。承扣岗无应计，准备失败时试算、联算、费用接收、采用、候选保持 4/1/1/1/0。更正 140.00，另扣 21.00，再逐笔改为单位承担，原 120.00 仍可重演。[两岗原号及仅工资读、撤兼岗后 403/404](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7646347321)。
+- `TestPayrollCostEmptyLock321` 工资先查空集时费用首写 76 等 73，工资返回 8,000.00。相反顺序 77 等 76，受保护集合变化返回 409，重读无部分合计。先查主岗后另一笔写等候 76 等 77，同事务枚举兼岗成功。仅查询保持计数 2/0/0/0/0。
+- `TestPayrollCostComparison321` 四月 `41ddb417-610e-4a6b-881e-0bec9e1d9b68` 与五月 `79da5437-30f9-46db-ad26-feec4ea1a6c6` 先双向比较，更正四月 120→140 后无历史权者只见五月，全权仍可比较。
+- `TestPayrollBenefitDeductionAdoption129` 同岗有足额应计，开放候选 `35994f50-483e-4fc0-8f51-08b5d4f9c7b9` 与 `be0eeb66-01a3-4b40-96f8-f7ad78b9e3fb` 净额 7,880.00、7,860.00。正式确认拒绝。费用撤回只模拟来源后继，未用它证明 M13 的真实撤回命令。
+- 另过 `TestPayrollWageReadProjection129`、`TestPayrollTwoCalendarTrial225`、`TestPayrollBatchReceiptsAndInputOriginalAccess129`。仅工资读保留扣减行、裁源，双岗撤权无部分写入。开关复跑见 [F 的同版取源记录](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7646347321)。
+
+### 8.3 正常菜单及首段原行的浏览器实测
+
+2026-12-12 北京时间，合成样本。首筛误用旧行号，未命中目标，计 0 项。按标题重选。14:00:11 至 14:13:49，`827efe0f` 的 `smoke-c158-827efe0f` 使用 Web 45955、API 46879、DB 47051，Chromium 单 worker。企业前置 5 项、223 跨页排序与原行返回及撤权夹页还焦 1 项、043 首版 R37 桌面和原生 200% 各 1 项，8/8。R37 首版仅作对照。桌面试算 `bdf43e58-3aae-463e-8dbc-de23086221ad`，出勤 `57568fef-0428-4965-91de-4bed0b0436d2`。原生 200% 试算 `416da6da-8676-4542-ab5e-4881db190fd4`，出勤 `7677e05d-981e-4a05-bb15-c05b46ea8719`。单撤出勤读后工资仍 8,000.00，出勤原行 0.00，撤工资后重演 403。
+
+14:27:04 至 14:37:10，`6ff3a076` 带 A 后继至 `4926291d`，Web 48511、API 46963、DB 45243，企业前置 5 项及 R37 双档，共 7/7。[后继实测和清场](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7646504397)。固定树 `5c543217bd6157b41f11a9819ab1c2202d38828f`，`smoke-c158-6ff3a076` 临时 PostgreSQL、真实 Go、固定 Web，筛 `payroll-trial043.spec.ts --grep '043 原行单撤出勤' --project=chromium --workers=1`。与[首版及 223](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7646134361)分别计。
+
+| 浏览器 | 原 1 天 8,025.50 | 改 0 天 8,000.00 | 出勤修订 | 规则修订 |
+|---|---|---|---|---|
+| 桌面 | `4f43d290-0367-482e-b882-d076db54be36` | `87e6f811-8d25-4fd2-96b4-1529c75b2d9f` | `436650bb-4217-4340-95cb-c5c8e6bde741` | `a949b2dc-33d2-4d4c-beb8-0917b980081f` |
+| 原生 200% | `ee1be16f-cfce-464d-baba-1f1a344e7316` | `0a7c5564-34cd-48bb-a0a7-bf402853021d` | `0a1eed89-6942-4d9f-b350-bc7bb187fcde` | `c6631745-100e-4539-8b4b-9544122254be` |
+
+两档换号后均实收旧重演 200，当前原件仍 8,000.00。发出重演及回包后重读原行的两次挂起均隐藏旧结果。撤出勤读前后重演与重读均 200，前见 0 天，后保留原行 0.00 并去掉数量和来源，规则原版 200。再撤工资读后重演均 403，金额、原行和重演入口清除，试算数未增。
+
+两窗均由脚本回收临时容器、网络、卷和配置，已清理自用临时显示环境。23 套环境登记及容器、网络和卷清单摘要与接窗前相同。
+
+### 8.4 实施第三轮定向复核
+
+`review_321` 在 `6ff3a076` 定向核销重大 1 至 5 及普通 1，未计新轮。重大 6 仍须实测指定岗先核工资读权、仅原归属的历史详情和首次混人联算。普通 2 仍须核奖金授予日之后缩期、缩去授予日和候选确认。另按[增补方案](229-230-payroll-input-batch2-plan-review.md)核规则判等、来源目录及真实采用。连续无重大仍为 0 轮。
