@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施第六轮两重大、两普通均经独立复核销项，连续无重大为 0。工作台前序基数补验六项和相邻六项通过。",
+        "conclusion": "实施第六轮两重大、两普通经独立复核销项，工作台前序基数补验和相邻回归各六项通过。第七轮首见一重大、一普通均已独立关闭，连续无重大 0 轮。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6196,6 +6196,36 @@
           {
             "check": "附加检查 go vet -tags=integration ./internal/bootstrap 的 16 条复制锁告警与 543d7c82 逐条相同。",
             "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "第七轮普通项首见整月和后半月首号能力误用，另由实际两库旧稿误受理确认重大项。第一次建样起授日错误另记。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "覆盖原额逐号读写、单笔与批录缺权、重送与旧稿收窄，独立复核重大项关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "更正预览把可见一号误作实际一号。实际保存拒绝且零增。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "ab415a06 三条实库路径核多号省略与明示更正、普通原段及撤权恢复，原评审者复核普通项关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "全期前序无原件时旧用例仍按零计算，实收 409。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "原额实际期间核 16 至 25 日。337cd319 保留全期原件缺失待核与按覆盖段核零两个预期，五表及原号回归通过。",
+            "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
