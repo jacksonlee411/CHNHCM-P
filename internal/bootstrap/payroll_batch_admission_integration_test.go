@@ -63,8 +63,12 @@ func TestPayrollBatchAdmission321(t *testing.T) {
 	root := "/api/v1/assignments/" + side.id
 	prior := x.b.call("GET", root+"?businessAt="+day, nil, "", 200)
 	x.b.call("POST", root+"/end", planBody{"date": "2026-12-01", "meaning": "first-inactive", "expectedSourceVersion": prior["sourceVersion"], "notice": "合成十一月底届满"}, f.NewID(), 200)
-	if x.f.scalar("SELECT count(*) FROM staffing.assignment WHERE instance_id=$1 AND id=$2 AND period=daterange('2026-11-01','2026-12-01','[)') AND NOT (period @> DATE '2026-12-12')", x.f.instance, side.id) != 1 {
-		t.Fatal("兼岗十一月在岗，十二月已届满")
+	// Use the published exit and dated state. The immutable hire
+	// range alone does not include a later end-of-assignment action.
+	end := x.b.call("GET", root+"?businessAt=2026-12-12", nil, "", 200)
+	last := x.b.call("GET", root+"?businessAt=2026-11-30", nil, "", 200)
+	if end["lastActive"] != "2026-11-30" || end["state"] != nil || last["state"] == nil {
+		t.Fatal("兼岗十一月在岗，十二月已届满", end["lastActive"])
 	}
 	const path = payrollAPI + "/trial-batches"
 	ctx := t.Context()
