@@ -200,7 +200,7 @@ WHERE instance_id=$1 AND subject_id=$2 AND operation=$3 AND request_id=$4`, s.In
 }
 
 func (s *Store) OnceInputs(ctx context.Context, cred f.Credentials, query p.OnceInputQuery) (out p.OnceInputs, err error) {
-	for _, id := range []string{query.Period, query.Assignment, query.Calendar, query.Element} {
+	for _, id := range []string{query.Input, query.Period, query.Assignment, query.Calendar, query.Element} {
 		if id != "" && !f.ValidID(id) {
 			return out, invalid("请选择实际筛选项目")
 		}
@@ -216,7 +216,8 @@ func (s *Store) OnceInputs(ctx context.Context, cred f.Credentials, query p.Once
 		rows, e := u.tx.Query(ctx, `SELECT input_id::text,revision::text FROM payroll.once_input_current
 WHERE instance_id=$1 AND ($2='' OR period_id=nullif($2,'')::uuid) AND ($3='' OR assignment_id=nullif($3,'')::uuid)
   AND ($4='' OR calendar_id=nullif($4,'')::uuid) AND ($5='' OR element_id=nullif($5,'')::uuid)
-ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, query.Element)
+  AND ($6='' OR input_id=nullif($6,'')::uuid)
+ORDER BY business_at DESC,input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, query.Element, query.Input)
 		if e != nil {
 			return e
 		}
@@ -337,7 +338,7 @@ ORDER BY 2 DESC,3,4`, s.Instance)
 				continue
 			}
 			query := p.OnceInputTargetQuery{Period: candidate.period, BusinessAt: candidate.day, Directive: "ADD"}
-			items, err := s.inputTargetsForAssignment(ctx, u, candidate.assignment, query)
+			items, err := s.inputTargetsForAssignment(ctx, u, candidate.assignment, query, nil)
 			if err != nil {
 				return err
 			}
@@ -355,6 +356,9 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 	if !f.ValidID(query.Period) || !f.ValidDate(query.BusinessAt) || !slices.Contains([]string{"ADD", "OVERRIDE", "ZERO", "STOP"}, query.Directive) {
 		return out, invalid("请选择所属期、业务日和一次计薪指令")
 	}
+	if (query.Input != "" || query.Expected != "" || query.Draft != nil) && (!f.ValidID(query.Input) || !f.ValidID(query.Expected)) {
+		return out, invalid("更正候选须同时提供输入号和当前修订")
+	}
 	if query.StopUntil != nil && (query.Directive != "STOP" || *query.StopUntil != "" && (!f.ValidDate(*query.StopUntil) || *query.StopUntil <= query.BusinessAt)) {
 		return out, field("stopUntil", "停止的截止日须晚于业务日")
 	}
@@ -365,6 +369,13 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		}
 		if !allowed {
 			return forbidden()
+		}
+		var original *onceInputRecord
+		if query.Input != "" {
+			original, e = s.inputCorrectionOriginal(ctx, u, query.Input, query.Expected)
+			if e != nil {
+				return e
+			}
 		}
 		rows, e := u.tx.Query(ctx, inputAssignmentsAt, s.Instance, query.Period, query.BusinessAt)
 		if e != nil {
@@ -377,7 +388,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		search := strings.ToLower(strings.TrimSpace(query.Search))
 		items := make([]p.OnceInputTargetOption, 0)
 		for _, assignment := range assignments {
-			options, e := s.inputTargetsForAssignment(ctx, u, assignment, query)
+			options, e := s.inputTargetsForAssignment(ctx, u, assignment, query, original)
 			if e != nil {
 				return e
 			}
@@ -402,7 +413,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 	return
 }
 
-func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment string, query p.OnceInputTargetQuery) ([]p.OnceInputTargetOption, error) {
+func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment string, query p.OnceInputTargetQuery, original *onceInputRecord) ([]p.OnceInputTargetOption, error) {
 	if s.InputPolicy.Candidate == nil {
 		return nil, nil
 	}
@@ -435,7 +446,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 		for _, element := range program.Elements {
 			target := p.OnceInputTarget{Assignment: assignment, Period: period, Calendar: part.basis.Calendar.ID, Element: element.ID, BusinessAt: day}
 			data := p.OnceInputData{Target: target, Directive: directive}
-			if directive == "ADD" || directive == "OVERRIDE" {
+			if original == nil && (directive == "ADD" || directive == "OVERRIDE") {
 				data.Value = &p.OnceInputValue{Amount: "0"}
 			}
 			if neutralStop {
@@ -459,7 +470,11 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
-			if !neutralStop {
+			if !neutralStop && original != nil {
+				if err := s.previewOnceInputCorrection(ctx, u, *original, record, element.Unit, query.Draft, decision.ReadFields, &option); err != nil {
+					return nil, err
+				}
+			} else if !neutralStop {
 				if err := s.previewOnceInputSubmit(ctx, u, record, element.Unit, &option); err != nil {
 					return nil, err
 				}
@@ -529,7 +544,7 @@ func (s *Store) previewOnceInputSubmit(ctx context.Context, u *unit, record once
 			return err
 		}
 		if measured {
-			option.ValueForms = append(option.ValueForms, "RATE_QUANTITY")
+			option.ValueForms = append(option.ValueForms, "RATE_UNITS")
 			option.Units = []string{unitName}
 		}
 	}

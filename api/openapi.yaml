@@ -15997,6 +15997,7 @@ paths:
       operationId: listPayrollOnceInputs
       security: [{session: []}]
       parameters:
+      - {in: query, name: inputId, description: 只按稳定输入号查获权当前修订时省略旧目标筛选, schema: {type: string, format: uuid}}
       - {in: query, name: periodId, schema: {type: string, format: uuid}}
       - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
       - {in: query, name: calendarId, schema: {type: string, format: uuid}}
@@ -17815,6 +17816,15 @@ components:
       additionalProperties: false
       required: [periodId, businessAt, directive]
       properties:
+        inputId: {type: string, format: uuid, description: 与 expectedRevision 同传时按可读当前原件预览更正，省略两者为首送}
+        draft:
+          type: object
+          additionalProperties: false
+          description: 更正拟值。省略仅查可读目标，零额与停止可显式传空对象
+          properties:
+            value: {$ref: '#/components/schemas/OnceInputValue'}
+            overrideTarget: {type: string}
+        expectedRevision: {type: string, format: uuid}
         periodId: {type: string, format: uuid}
         businessAt: {type: string, format: date}
         directive: {$ref: '#/components/schemas/OnceInputDirective'}
@@ -17835,6 +17845,8 @@ components:
           calendarName: {type: string}
           elementName: {type: string}
           directives: {type: array, items: {$ref: '#/components/schemas/OnceInputDirective'}}
+          availableForms: {type: array, description: 更正表单可读的值形，填写后另按实际差异判定可办, items: {type: string, enum: [AMOUNT, RATE_UNITS]}}
+          changedFields: {type: array, description: 本次可办更正的完整变化集, items: {type: string, enum: [inputTarget, inputOperation, inputAmount, inputRate, quantity, inputUnit]}}
           valueForms: {type: array, items: {type: string, enum: [AMOUNT, RATE_UNITS]}}
           units: {type: array, items: {type: string}}
           overrideTargets: {type: array, items: {type: string}}

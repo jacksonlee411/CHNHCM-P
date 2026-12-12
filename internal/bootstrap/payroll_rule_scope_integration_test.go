@@ -103,3 +103,84 @@ func TestPayrollRuleProspectivePayer129(t *testing.T) {
 	}
 	t.Logf("同组 %v 的 P/Q/P 为 %s / %s / %s，规则 %v，实写 %v", group["id"], x.sample.entity, q, x.sample.entity, created["revision"], ruleCounts(x))
 }
+
+func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 删除规则的历史付款主体")
+	x.permitPayroll()
+	const start, split, end = "2026-11-01", "2026-11-16", "2026-12-01"
+	aGroup := x.payGroup("RULE-HISTORY-A", "CALENDAR", 10)
+	def := aGroup["definitionId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantRead := func(group planBody) string {
+		return grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	}
+	grantWrite := func(group planBody) {
+		grantCalculationRole(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	}
+	grantRead(aGroup)
+	grantWrite(aGroup)
+	element := planBody{"id": foundation.NewID(), "code": "HISTORY", "name": "按期固定额", "method": "FIXED", "proration": "NONE", "amount": "120"}
+	create := planBody{"action": "create", "definitionId": def, "from": start, "elements": []planBody{element}}
+	v1 := m.clerk.call("POST", ruleAPI, create, foundation.NewID(), 200)
+	id := v1["id"].(string)
+	insert := planBody{"action": "insert", "id": id, "definitionId": def, "expectedRevision": v1["revision"], "from": split, "elements": []planBody{element}}
+	key := foundation.NewID()
+	v2 := m.clerk.call("POST", ruleAPI, insert, key, 200)
+	newGroup := func(code, from string) planBody {
+		t.Helper()
+		return x.b.call("POST", payrollAPI+"/groups", planBody{"code": code, "name": code + "无人组", "from": from, "definitionId": def, "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	}
+	bGroup := newGroup("RULE-HISTORY-B", split)
+	bRead := grantRead(bGroup)
+	grantWrite(bGroup)
+	v3 := m.clerk.call("POST", ruleAPI, planBody{"action": "insert", "id": id, "definitionId": def, "expectedRevision": v2["revision"], "from": end, "elements": []planBody{element}}, foundation.NewID(), 200)
+	cGroup := newGroup("RULE-HISTORY-C", end)
+	cRead := grantRead(cGroup)
+	grantWrite(cGroup)
+	del := planBody{"action": "delete", "id": id, "definitionId": def, "expectedRevision": v3["revision"], "sourceRevision": v2["revision"], "from": split}
+	delKey := foundation.NewID()
+	log := m.clerk.call("POST", ruleAPI, del, delKey, 200)
+	if log["deleted"] != true || log["previousRevision"] != v3["revision"] {
+		t.Fatal("登记前版应是 V3", log)
+	}
+	m.revoke(cRead)
+	original := func(value planBody, status int) planBody {
+		t.Helper()
+		return m.clerk.call("GET", ruleAPI+"/"+id+"/revisions/"+value["revision"].(string), nil, "", status)
+	}
+	check := func(status int) {
+		t.Helper()
+		for _, item := range []struct {
+			value, command planBody
+			key            string
+		}{{v2, insert, key}, {log, del, delKey}} {
+			row := original(item.value, status)
+			got := m.clerk.call("POST", ruleAPI, item.command, item.key, status)
+			receipt := m.clerk.call("GET", ruleAPI+"/receipts/"+item.key, nil, "", status)
+			if status == 200 {
+				for _, v := range []planBody{row, got, receipt["result"].(planBody)} {
+					if v["revision"] != item.value["revision"] || v["previousRevision"] == v3["revision"] {
+						t.Fatal("原件不可泄露未获权的远期登记头", v)
+					}
+				}
+			}
+		}
+	}
+	original(v3, 404)
+	check(200)
+	original(v1, 200)
+	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
+	q := h.create("HISTORY-Q-129", "CN", "legal_person")["id"].(string)
+	x.declare226(q, "payroll")
+	newB := x.b.call("POST", payrollAPI+"/groups", planBody{"id": bGroup["id"], "expectedVersion": bGroup["revision"], "code": "RULE-HISTORY-B", "name": "追溯改归 Q 的无人组", "from": split, "definitionId": def, "employerId": q, "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	check(200)
+	original(v1, 404)
+	m.revoke(bRead)
+	grantRead(newB)
+	check(404)
+	original(v1, 200)
+	if counts := ruleCounts(x); counts != [3]int{1, 4, 4} {
+		t.Fatal("历史与同键查回不能写入", counts)
+	}
+	t.Logf("原 P %s，追溯 Q %s，组 %v，V1 %v，V2 %v，V3 %v，删除 %v，旧键 %s / %s", x.sample.entity, q, bGroup["id"], v1["revision"], v2["revision"], v3["revision"], log["revision"], key, delKey)
+}

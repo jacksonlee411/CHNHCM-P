@@ -9267,6 +9267,18 @@ export interface components {
             }[];
         };
         OnceInputTargetQuery: {
+            /**
+             * Format: uuid
+             * @description 与 expectedRevision 同传时按可读当前原件预览更正，省略两者为首送
+             */
+            inputId?: string;
+            /** @description 更正拟值。省略仅查可读目标，零额与停止可显式传空对象 */
+            draft?: {
+                value?: components["schemas"]["OnceInputValue"];
+                overrideTarget?: string;
+            };
+            /** Format: uuid */
+            expectedRevision?: string;
             /** Format: uuid */
             periodId: string;
             /** Format: date */
@@ -9285,6 +9297,10 @@ export interface components {
             calendarName: string;
             elementName: string;
             directives: components["schemas"]["OnceInputDirective"][];
+            /** @description 更正表单可读的值形，填写后另按实际差异判定可办 */
+            availableForms?: ("AMOUNT" | "RATE_UNITS")[];
+            /** @description 本次可办更正的完整变化集 */
+            changedFields?: ("inputTarget" | "inputOperation" | "inputAmount" | "inputRate" | "quantity" | "inputUnit")[];
             valueForms?: ("AMOUNT" | "RATE_UNITS")[];
             units?: string[];
             overrideTargets?: string[];
@@ -36602,6 +36618,8 @@ export interface operations {
     listPayrollOnceInputs: {
         parameters: {
             query?: {
+                /** @description 只按稳定输入号查获权当前修订时省略旧目标筛选 */
+                inputId?: string;
                 periodId?: string;
                 assignmentId?: string;
                 calendarId?: string;

@@ -184,8 +184,8 @@ type OnceInput struct {
 }
 
 type OnceInputQuery struct {
-	Period, Assignment, Calendar, Element string
-	Page, Size                            int
+	Input, Period, Assignment, Calendar, Element string
+	Page, Size                                   int
 }
 
 type OnceInputs struct {
@@ -201,16 +201,26 @@ type OnceInputAccess struct {
 }
 
 type OnceInputTargetQuery struct {
-	Period     string  `json:"periodId"`
-	BusinessAt string  `json:"businessAt"`
-	Directive  string  `json:"directive"`
-	StopUntil  *string `json:"stopUntil,omitempty"`
-	Search     string  `json:"search,omitempty"`
-	Page       int     `json:"page,omitempty"`
-	Size       int     `json:"pageSize,omitempty"`
+	Draft      *OnceInputCorrectionDraft `json:"draft,omitempty"`
+	Input      string                    `json:"inputId,omitempty"`
+	Expected   string                    `json:"expectedRevision,omitempty"`
+	Period     string                    `json:"periodId"`
+	BusinessAt string                    `json:"businessAt"`
+	Directive  string                    `json:"directive"`
+	StopUntil  *string                   `json:"stopUntil,omitempty"`
+	Search     string                    `json:"search,omitempty"`
+	Page       int                       `json:"page,omitempty"`
+	Size       int                       `json:"pageSize,omitempty"`
+}
+
+type OnceInputCorrectionDraft struct {
+	Value          *OnceInputValue `json:"value,omitempty"`
+	OverrideTarget string          `json:"overrideTarget,omitempty"`
 }
 
 type OnceInputTargetOption struct {
+	AvailableForms []string `json:"availableForms,omitempty"`
+	ChangedFields  []string `json:"changedFields,omitempty"`
 	OnceInputTarget
 	CalendarRevision string   `json:"calendarRevision"`
 	AssignmentName   string   `json:"assignmentName"`

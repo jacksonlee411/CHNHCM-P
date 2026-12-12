@@ -60,8 +60,11 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		return record, field("elementId", "所选工资项目不在当日的实际处理列表中")
 	}
 	directive := d.InputDirective(in.Directive)
-	if _, err = onceInputValue(in, program.Elements[item].Unit); err != nil {
-		return record, err
+	// A read-only search for a correction target may precede the draft.
+	if !listing || in.Value != nil || (directive != d.AddInput && directive != d.OverrideInput) {
+		if _, err = onceInputValue(in, program.Elements[item].Unit); err != nil {
+			return record, err
+		}
 	}
 	if directive != d.StopInput && in.StopUntil != "" || directive != d.OverrideInput && in.OverrideTarget != "" {
 		return record, field("directive", "请仅填写该计薪指令适用的目标和日期")

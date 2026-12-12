@@ -19,7 +19,7 @@ func (a *API) payrollInputRoutes(mux *http.ServeMux) {
 		size, _ := strconv.Atoi(q.Get("pageSize"))
 		value, err := a.Runtime.Payroll.OnceInputs(r.Context(), credentials(r), p.OnceInputQuery{
 			Period: q.Get("periodId"), Assignment: q.Get("assignmentId"), Calendar: q.Get("calendarId"),
-			Element: q.Get("elementId"), Page: page, Size: size,
+			Input: q.Get("inputId"), Element: q.Get("elementId"), Page: page, Size: size,
 		})
 		respond(w, http.StatusOK, value, err)
 	})

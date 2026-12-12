@@ -37,10 +37,10 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, groupA, groupB)
 	readFields, submitFields := []string{"inputTarget", "inputOperation", "inputAmount"}, []string{"inputOperation", "inputAmount"}
 	readA := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupA)
-	grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupB)
+	readB := grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupB)
 	submitA := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, submitFields, groupA)
 	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, submitFields, groupB)
-	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, groupA, groupB)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, groupA)
 	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, groupB)
 
 	element := foundation.NewID()
@@ -142,11 +142,64 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	delete(changed, "entryKey")
 	changed["target"], changed["expectedRevision"] = outsideBatch["target"], one["revision"]
 	correctKey := foundation.NewID()
+	currentPath := inputs + "?inputId=" + id
+	current := func(revision any) planBody {
+		t.Helper()
+		got := m.clerk.call("GET", currentPath, nil, "", 200)
+		if got["total"] != float64(1) || len(got["items"].([]any)) != 1 {
+			t.Fatal("应按稳定号取当前一条", got)
+		}
+		item := got["items"].([]any)[0].(planBody)
+		if item["id"] != id || item["revision"] != revision {
+			t.Fatal("按号读取的当前版本不符", item)
+		}
+		return item
+	}
+	current(one["revision"])
+	previewMove := func(want bool) {
+		t.Helper()
+		q := planBody{"periodId": period, "businessAt": "2027-04-20", "directive": "ADD", "inputId": id, "expectedRevision": one["revision"], "draft": planBody{"value": planBody{"amount": "120.00"}}}
+		res := m.clerk.call("POST", inputs+"/target-query", q, "", 200)
+		for _, raw := range res["items"].([]any) {
+			opt := raw.(planBody)
+			if opt["assignmentId"] != side.id {
+				continue
+			}
+			if !want {
+				if opt["changedFields"] != nil || opt["valueForms"] != nil {
+					t.Fatal("缺目标组更正权时不能借用首送许可", opt)
+				}
+			} else {
+				if !reflect.DeepEqual(opt["changedFields"], []any{"inputTarget"}) {
+					t.Fatal("保留金额仅改目标", opt)
+				}
+			}
+			return
+		}
+		t.Fatal("未找到可查看的目标任职")
+	}
+	previewMove(false)
+	baseline := x.f.scalar("SELECT count(*) FROM payroll.once_input_revision")
+	m.clerk.call("POST", inputs+"/"+id+"/revisions", changed, foundation.NewID(), 403)
+	if x.f.scalar("SELECT count(*) FROM payroll.once_input_revision") != baseline {
+		t.Fatal("缺新组授权的改派产生了新修订")
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, groupB)
+	previewMove(true)
 	moved := m.clerk.call("POST", inputs+"/"+id+"/revisions", changed, correctKey, 200)
 	if moved["previousRevision"] != one["revision"] || moved["operator"] != m.account {
 		t.Fatal("完整读权可看到前版原号及本次经办人", moved)
 	}
+	if got := current(moved["revision"]); got["target"].(planBody)["assignmentId"] != side.id || got["previousRevision"] != one["revision"] {
+		t.Fatal("旧原号定位到新任职", got)
+	}
+	if got := m.clerk.call("GET", currentPath+"&assignmentId="+x.id, nil, "", 200); got["total"] != float64(0) {
+		t.Fatal("原筛选与新目标不相符", got)
+	}
 	m.revoke(readA)
+	if got := current(moved["revision"]); got["previousRevision"] != nil {
+		t.Fatal("已撤销的前版不可见", got)
+	}
 	oldPath := inputs + "/" + id + "/revisions/" + one["revision"].(string)
 	m.clerk.call("GET", oldPath, nil, "", 404)
 	for _, path := range []string{inputs + "/" + id + "/revisions/" + moved["revision"].(string), inputs + "/receipts/correct/" + correctKey} {
@@ -163,6 +216,14 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupA)
 	if view := m.clerk.call("GET", inputs+"/receipts/correct/"+correctKey, nil, "", 200); view["previousRevision"] != one["revision"] {
 		t.Fatal("重新获权后仍从原回执读回确切前版", view)
+	}
+	current(withdrawn["revision"])
+	m.revoke(readB)
+	m.clerk.call("GET", oldPath, nil, "", 200)
+	for _, path := range []string{currentPath, inputs + "?inputId=" + foundation.NewID()} {
+		if got := m.clerk.call("GET", path, nil, "", 200); got["total"] != float64(0) || len(got["items"].([]any)) != 0 {
+			t.Fatal("新组撤读后按号查当前版应与未知号同为空页", got)
+		}
 	}
 	t.Logf("批次 %s，同额输入 %v / %v，独立续接 %v，改派及撤行原件 %v / %v，240 元原试算 %v",
 		batchKey, one["id"], two["id"], completed["revision"], moved["revision"], withdrawn["revision"], before["id"])
