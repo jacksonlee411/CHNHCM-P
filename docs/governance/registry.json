@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "在任日消费增补实施后三轮通过，原整版第 13 轮重大 1、普通 1，连续无重大 0 轮。",
+        "conclusion": "原整版第 13 轮重大 1、普通 1 已独立复核关闭，连续无重大 0 轮。旧作用段增补实施独评另计。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6351,6 +6351,26 @@
           {
             "check": "df1d006b 月津贴 2.47 在毛薪后只变显示编号，原行和双版均多显示 0.01 元。",
             "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "f09f53b4 第 13 轮撤行、缩期、2.47 分币、非空升级及日历删除重建 5/5。原独评关闭重大 1、普通 1。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "f09f53b4 次组四项首跑 3/4，资格样本设日历排除漏 payDate，400。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "f09f53b4 仅改标签与同号新报价分验，跨月选期、列表、目标及跨人更正与真实互换两种次序，相邻原件 5/5。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "f73bf079 仅补资格测试必填字段，1/1，明确零、整期停止开关边界及日历排除按号通过，窗口合计 14 项通过。",
+            "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
