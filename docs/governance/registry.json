@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施第四轮原三项重大与追加一项普通均已定向独立复核销项。修后工作台、试算、原件和封存准备通过，连续无重大仍为 0。",
+        "conclusion": "实施第五轮两重大、一普通均经独立复核销项。月中普通覆盖、映射切段及原号按字段授撤三项复验通过，连续无重大仍为 0。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6140,6 +6140,16 @@
           },
           {
             "check": "7f6af48a 实测工作台及实际计薪 3/3，另复验原额两组与封存分币 3/3。三重大及一普通均已复核销项。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "普通项目误拦、工作台漏判、输入列表隐藏日排序和筛选首败。字段用例初次因缺任职读 404，修正前置后复现。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "三项修后实库通过，相邻回归 8/8，两重大一普通定向复核关闭。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },

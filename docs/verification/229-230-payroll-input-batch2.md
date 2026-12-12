@@ -398,3 +398,33 @@ X1 于北京时间 2026-12-12 15:10:34 [核空接机](https://github.com/jackson
 16:50:29 至 16:53:29，`7f6af48a` 再跑覆盖两项及计薪准备 3/3，无跳过和重试。核定 `8da615eb-a615-4466-ae0d-8d8aa59d3883`，输入 `47089ee5-2408-445c-9001-d5d24c08284d` → `c49abb0f-515f-4c93-9870-19c65f732472`，工资 `cba783f2-2827-4834-92f9-33a79f62c177` 为 4,704.00，`a7e165bd-947e-4da1-af7d-fe9a3cc823be` 为 4,729.50。段内换组及改目标拒写，无新增，两版可回。月中首次归组 `0e29c05d-74bd-4919-8fbd-a31ed7aca116`，覆盖 `4dd3021f-492f-4225-a2ed-a5d307210ef5` → `1c2b37de-f11e-4568-a1d9-54f01c82ca72`，整月待核。原试算 `724cdb18-af35-4c33-b196-a9d7e7b6266a`、`f41b9668-22b2-4558-aa2e-f5ccae41e76a`，同项目换编号的准备 `6793020b-aad2-4baa-a828-0cc1a6d8f59b` 为 8,102.47，前后 124、123 分。换项目重用编号 `052ae778-f04d-45f1-b583-06015ada1358`、试算 `ebabc2e6-d450-4e92-a25d-834e9e38bdb1`、准备 `88dca460-1450-4dab-bab5-038448b325b5` 为 8,102.48。
 
 [定向复核结论](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7648669470)对应 `7f6af48a54db313ff6100261fc46d4a9f5a88470`，树 `9f709b7bb9ce3e6d82826469d94a69bf7d1f4d5c`。首评三项重大、零项普通，另有一项普通。原三项和追加项全部销项，实施第四轮结束，连续无重大仍为 0。16:53:31 [交 A 修后页面复验](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7648689338)。23 套环境登记、容器、网络、卷摘要均与接机时相同。三个临时测试程序逐一核对摘要后回收。
+
+## 10 实施第 5 轮
+
+### 10.1 受测版及首次实测
+
+独立评审首见两项重大、一项普通，受评 `7f6af48a` / `9f709b7b`。见 [D 的核对和排期](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7648819865)。本窗 [17:23:14 接机](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7649085922)。X1 Carbon，Go integration、独立 PostgreSQL、合成数据，逐项经 HTTP、Go 及真实表核对。原覆盖和映射修前 `721c1484` / `5e87a05f`，程序 SHA-256 `7927e8df396732c5cb1fbcd7cccfcaf1bb3795e3f189eab2ce8993cc253e44e9`。修后 `f70cc7f5`、`a8941332` 在 `7e1277f1` / `7d0b013f` 一起复验。运行时检出 `6b5905f7` 只多 229、230 方案文档。
+
+1. `TestPayrollOverrideOrdinaryWindow321` 修前 16 日首次生效的普通固定额，20 日候选为空，实际覆盖报 409，误要求 1 日起已有归组。修后在规则实例边界内取实际归组。月中版、26 日其他项目改版 `7a4538d1-ce2b-48cc-8a95-02af5c029007`、`d3bc8bd0-774a-454a-b43d-aa3e2be548e3`。覆盖目标 `4f2c0d2b-aa8f-45be-8d9f-dcee5e7abaef/d013ec20-b868-49b6-86c1-d7b7e7c31e64/2027-04-16`，修订 `5ced434e-ce62-4f86-880b-d15e5c6671e2`，实际作用期为 04-16 至 05-01 前。段内缺归组的另一项目仍 409 且输入、回执零增。月初缺归组时整期试算 409 零增，补齐后 8,000.00＋300.00＝8,300.00，试算 `f4c7f65b-111e-4998-95b6-de37ea275a6a` 原号重演一致。输入另核目标和金额可读、撤读 404、仅恢复目标不见金额。
+2. `TestPayrollDatedBasisMappingCuts321` 原核定整月 8,000 元，16 日仅换映射。两项全期基数、10% 且下限 600 元，20 日附加为零时可算。改为 30 元后，修前实际试算 422，列表和详情仍可办。修后工作台与采用共用映射切段，列表、详情均待核，试算仍 422 且零增，旧号逐行及金额重演不变。两段映射 `edf9ef40-5a16-4127-8951-8ed90ddc53ae`、`199b265c-8dba-485d-aa4e-381206ce3189`，规则、明确零、工资、附加修订依次为 `2802c975-b78a-4ce3-87e8-2752764a3b3e`、`2bdc8c3e-750f-410c-97b5-d3d2e98d1aed`、`c02f50ae-732d-4520-b3ab-639aa0126a8c`、`e1b5dfe3-65cb-436e-907a-437688ec541b`。
+
+### 10.2 输入可见字段与分页
+
+`TestPayrollInputListFieldScope321` 首次由经办人提交主岗输入，修前和修后因夹具缺 M04 任职读均为 404。补该岗读取前置至 `0f3ae1ac` / `30df610b`，其余差异仅方案。变更用例文件 SHA-256 `0513310537b198b7b3b22a29bd2578838e4227adfc7491f526fee3e69299fdd6`。通过 Go overlay 仅将列表服务换回 `3dbf4b69` 版本，程序 SHA-256 `bcfb7d936dea907dc7c28ebee8d2f267d38c55ba235851ead31581780ad2575c`。修后执行检出 `ee29fc5d` 与 `0f3ae1ac` 仅四件文档差异。修前复现、修后通过，见 [HTTP 实收](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7649269169)和 [F 核对交接](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7649273489)。
+
+- 修前只读金额且用主岗筛选，可知该岗有 2 笔。改变隐藏日期 04-01 → 04-28 时，输入 `29b362c7` 由第 3 页移到第 1 页，纯金额的两页也对调。
+- 修后先按输入号排序，投影后按获权业务日倒序稳定排序，再计数和切页。主岗 120、150 的输入号及首版依次为 `838b7db0-ddcf-44eb-8acd-6b884e9ffe2c`、`ff89fdc3-19c4-4d4a-aea9-89c029cd4f81`、`2b763239-032c-4f6c-8d18-f993aaf268f6`、`5835fe7a-ee5c-442c-a8e0-0673dc6d57b0`，第一笔提交请求、改日修订 `903ce023-ca55-4e35-8a0d-92c149bfcdef`、`9bcc0bfd-a27b-4dfd-a200-c44c61c9abf9`。无入口时 403。仅金额读，按号、原修订和本人原请求可见 120，不显示指令或目标。任职、期、日历和项目逐一查及各加原号结果均为空，页码回 1。增授目标读可查 2 笔，撤回后四项筛选结果又为空。单撤后另发只传输入号的查询、原修订与原请求各 200，均有 120，无目标和指令。
+- 兼岗三笔同时读目标和金额。按共同期及项目筛选，主岗目标读从无到有、单撤、恢复，依次返回 3、5、3、5。页长 2，三件时请求第三页回第二页剩一件。再限主岗及日历时，受限与未知均空。无条件时只改主岗隐藏日期，五件三页改前、改后均为 `f9cf2e16 3134a00c / 2de25ee7 2b763239 / 838b7db0`，纯金额页长 1 均为 `2b763239 / 838b7db0`。再撤主岗金额，单传主岗输入号 200 且总数为 0，无条件只余兼岗三笔，主岗旧原件与请求各 404。仅恢复目标，按期、项目和原号见 28 日，原修订及请求见 1 日，均无金额。
+
+### 10.3 回归与复核
+
+`ee29fc5d` / `111c473d` 串行执行 `go test -p 1 -parallel 1 -count=1 -timeout=25m -v -tags=integration ./internal/bootstrap`，按下表分组用 `-run` 全名匹配。第一组测试期实际执行 5 项，第二组另列。初次普通及映射、输入读权三项分别保留首败及修后记录，夹具问题单列。
+
+| 对照 | 测试名 | 结果 |
+| --- | --- | --- |
+| 共享映射、原额有效段和实际归组、批录改派原号、核定切段 | `TestPayrollSharedMapping225`、`TestPayrollOverrideActualSourceWindow321`、`TestPayrollOverridePartialMembership321`、`TestPayrollBatchReceiptsAndInputOriginalAccess129`、`TestPayrollDatedBasisOriginalCuts321` | 5/5 |
+| 单改数量、多用途原额、封存原映射 | `TestPayrollInputRateUnitsCorrection129`、`TestPayrollMixedPublishedPurposesChooseExactOverride129`、`TestPayrollSealedMappingSourceRevision` | 3/3 |
+
+未参与编写或整改的独立评审者 `review_321` 对照修复前后固定源码与上述三项实库原件，逐一确认 [原两项重大和一项普通均已关闭](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7649308210)。首次等级保留，定向复核不另计轮次，第五轮结束，连续无重大仍为 0。对比 `7f6af48a` 的产品变化限 M10 采用、配置前置检查、一次输入目标与列表、试算。无迁移、接口或生成类型变动。R42 增补方案与后续产品、A 正常菜单、E 撤回和正式预检分版登记。
+
+北京时间 17:49:42 [清场交 A](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7649434478)，23 套登记和容器、网络、卷清单摘要与接机一致。A 的 [R5 和 R42 菜单](https://github.com/jacksonlee411/CHNHCM-P/issues/161#issuecomment-7649432958)按实测树接续。[D 核准单位增补](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7649396560)后的改动另记。
