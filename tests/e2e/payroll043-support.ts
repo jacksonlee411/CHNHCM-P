@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
-import { entry, postAwardFixture, preparePay } from './compensation214-support';
+import { entry, grantPay, postAwardFixture, preparePay } from './compensation214-support';
 import { declarePayer, seedAward } from './payroll225-support';
 import { database } from './community-list-support.mjs';
 
@@ -88,5 +88,13 @@ export async function sample(admin: Page) {
       VALUES('${instanceId}','${actor}','read','${term.id}',ARRAY['arrangement','basis'])`);
   }
   console.info('043 样本', tag, definition.id, calendar.id);
-  return { name, term, subjectId, definition, group, calendar, tag, grant, register, allowAssignment, login };
+  function allowSalaryHistory() {
+    grantPay(instanceId, subject, term.assignment, ['read', 'history']);
+    // The directory name and employer are required to search from the normal workbench.
+    db(`INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
+      VALUES('${instanceId}','${subject}',gen_random_uuid(),'read','directory',ARRAY['${term.id}'::uuid],ARRAY['name','number']);
+      INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
+      FROM access.subject_grant WHERE principal_id='${subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
+  }
+  return { name, term, subjectId, definition, group, calendar, tag, grant, register, allowAssignment, allowSalaryHistory, command, subject, login };
 }

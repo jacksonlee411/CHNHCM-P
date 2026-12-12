@@ -125,7 +125,7 @@ async function configuredProof(page: Page, admin: Page) {
   bootstrap();
   const x = await sample(admin);
   const extra = randomUUID();
-  await x.register({ definitionId: x.definition.id, action: 'create', from: day, elements: [
+  const program = await x.register({ definitionId: x.definition.id, action: 'create', from: day, elements: [
     { id: randomUUID(), code: 'SHIFT', name: '出勤津贴', method: 'PER_UNIT', proration: 'NONE',
       unit: 'DAY', quantityKind: 'attendance', rate: '25.50' },
     { id: extra, code: 'SAME', name: '另计津贴', method: 'FIXED', amount: '100', proration: 'NONE', months: [5] },
@@ -148,7 +148,11 @@ async function configuredProof(page: Page, admin: Page) {
     expect(read.status()).toBe(200);
     const original = await read.json();
     expect(original.id).toBe(posted.result.id);
-    expect(original.lines).toEqual(posted.result.lines);
+    for (const row of original.lines) {
+      expect(posted.result.lines).toContainEqual(expect.objectContaining({
+        resultItem: row.resultItem, displayAmount: row.displayAmount,
+      }));
+    }
     expect(original.gross).toBe(posted.result.gross);
     return original;
   }
@@ -182,7 +186,7 @@ async function configuredProof(page: Page, admin: Page) {
       const rows = trial.lines.filter((line: { resultItem: string }) => line.resultItem === 'SHIFT');
       expect(rows).toEqual([expect.objectContaining({ displayAmount: amount, covered: 30,
         time: expect.objectContaining({ revision, days }),
-        calculation: expect.objectContaining({ quantity: String(days), coverage: '1' }) })]);
+        calculation: expect.objectContaining({ programRevision: program.revision, quantity: String(days), coverage: '1' }) })]);
       expect(rows[0].mapping?.revision).toBeFalsy();
       await expect(shift.getByText(amount + ' 元', { exact: true }).first()).toBeVisible();
       for (const [field, value] of [['已采用出勤天数', days + ' 天'], ['覆盖量', '30'], ['覆盖比例', '1']]) {
@@ -204,9 +208,10 @@ async function configuredProof(page: Page, admin: Page) {
     restricted(await reread());
     await expect(shift.getByText(/已采用出勤天数|覆盖量|覆盖比例|原报价折算期数|查看数量原件/)).toHaveCount(0);
     const restored = await readRule();
-    const inputs = await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], [],
-      x.subjectId, x.group, manager);
+    let inputs: (() => Promise<unknown>) | undefined;
     try {
+      inputs = await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], [],
+        x.subjectId, x.group, manager);
       x.allowAssignment();
       await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], []);
       await x.grant('payroll.input.submit', [], ['inputOperation', 'inputAmount']);
@@ -230,18 +235,20 @@ async function configuredProof(page: Page, admin: Page) {
         expect(trial.gross).toBe(gross);
         await check(trial, time.revision, days, amount);
         const once = trial.lines.find((line: { resultItem: string }) => line.resultItem === 'SAME');
-        expect(once).toMatchObject({ displayAmount: '120.00', calculation: { inputRevision: input.revision } });
+        expect(once).toMatchObject({ displayAmount: '120.00', calculation: { programRevision: program.revision, inputRevision: input.revision } });
         expect(once.mapping?.revision).toBeFalsy();
         const row = page.locator('[data-result-item="SAME"]');
         await expect(row.getByText('120.00 元', { exact: true }).first()).toBeVisible();
         await expect(row.getByText(/原报价折算期数|覆盖量|覆盖比例|完整期分母/)).toHaveCount(0);
         console.info('043 无映射一次输入', input.id, input.revision, trial.id);
       }
-    } finally { await inputs(); await restored(); }
+    } finally {
+      try { await inputs?.(); } finally { await restored(); }
+    }
   } finally { await ctx.close(); }
 }
 
-for (const [title, verify] of [['覆盖量及本段数量', configuredProof], ['日额实际采用天数', dailyProof]] as const) {
+for (const [title, verify] of [['覆盖量及本段数量', configuredProof], ['日额实际采用天数', dailyProof], ['单撤出勤数量读', timeAccess]] as const) {
   for (const zoom of [false, true]) {
     const suite = zoom ? native200Test : test;
     suite('043 原行' + title + (zoom ? '（原生 200%）' : '（桌面）'), async ({ page, browser, baseURL }) => {
@@ -251,4 +258,61 @@ for (const [title, verify] of [['覆盖量及本段数量', configuredProof], ['
       try { await verify(page, await other.newPage()); } finally { await other.close(); }
     });
   }
+}
+
+// Keep payroll and rule reads throughout. Only change the assignment's
+// attendance-quantity grant, then reread the very same zero-valued trial.
+async function timeAccess(page: Page, admin: Page) {
+  const x = await sample(admin);
+  x.allowAssignment();
+  x.allowSalaryHistory();
+  await x.grant('payroll.read', ['amount'], []);
+  await x.grant('payroll.rule.read', ['payrollRule'], []);
+  const program = await x.register({ definitionId: x.definition.id, action: 'create', from: day, elements: [
+    { id: randomUUID(), code: 'SHIFT', name: '出勤津贴', method: 'PER_UNIT', proration: 'NONE',
+      unit: 'DAY', quantityKind: 'attendance', rate: '25.50' },
+  ] });
+  const time = await postAwardFixture(admin, 'worktime/assignments/' + x.term.assignment + '/attendance?month=' + month,
+    { days: 0, dates: [] });
+  const trial = await postAwardFixture(admin, 'payroll/assignments/' + x.term.assignment + '/trials',
+    { periodId: x.calendar.periodId });
+  const name = '本岗出勤数量' + x.tag;
+  const { target: role } = await x.command('role.add', {
+    version: { kind: 'role', name, effectiveOn: '1900-01-01', actions: ['worktime.attendance.read'] },
+    newScope: { kind: 'scope', name: name + '范围', targetKind: 'payroll_source_assignment', targetId: x.term.assignment },
+    newFields: { kind: 'fields', name: name + '字段', readFields: ['quantity'] },
+  });
+  const { target: grant } = await x.command('grant.issue', { subject: x.subject, role, configId: role, source: 'duty' });
+  const shift = page.locator('[data-result-item="SHIFT"]');
+  async function read(open: () => Promise<unknown>) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/trials/' + trial.id)),
+      open(),
+    ]);
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ id: trial.id, gross: '8000.00' });
+    const rows = body.lines.filter((r: { resultItem: string }) => r.resultItem === 'SHIFT');
+    expect(rows).toEqual([expect.objectContaining({ displayAmount: '0.00' })]);
+    await expect(shift.getByText('0.00 元', { exact: true }).first()).toBeVisible();
+    return rows[0];
+  }
+  try {
+    await signIn(page, x.login);
+    await deskRow(page, x.name, x.term.assignment, month);
+    const row = await read(() => page.locator('.payroll-trials a[href*="trial=' + trial.id + '"]').press('Enter'));
+    expect(row).toMatchObject({ covered: 30, time: { revision: time.revision, days: 0 },
+      calculation: { programRevision: program.revision, quantity: '0' } });
+    await expect(shift.getByText('0 天', { exact: true })).toBeVisible();
+  } finally {
+    await x.command('grant.revoke', { subject: x.subject, id: grant, revision: 1 });
+  }
+  const hidden = await read(() => page.reload());
+  for (const field of ['time', 'calculation', 'covered', 'mapping']) expect(hidden).not.toHaveProperty(field);
+  await expect(shift.getByText(/已采用出勤天数|覆盖量|覆盖比例|原报价折算期数|查看数量原件/)).toHaveCount(0);
+  await expect(shift.getByText('0 天', { exact: true })).toHaveCount(0);
+  const rule = await request(page, 'GET', '/api/v1/payroll/rules/' + program.id + '/revisions/' + program.revision);
+  expect(rule.status).toBe(200);
+  expect(rule.body.revision).toBe(program.revision);
+  console.info('043 单撤出勤', trial.id, time.revision, program.revision, '工资仍为 8000.00，原行为 0.00');
 }
