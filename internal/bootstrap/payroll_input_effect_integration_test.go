@@ -200,3 +200,90 @@ func TestPayrollWithdrawEligibility321(t *testing.T) {
 	}
 	t.Log("附加、明确零、整期停止、主体开关和四次工资", extraPay["id"], zero["id"], stop["id"], enabled["revision"], disabled["id"], on["id"], denied["id"], without["id"])
 }
+
+func TestPayrollOrdinaryToAdopted321(t *testing.T)    { checkReplacedInstance321(t, false, true) }
+func TestPayrollAdoptedToOrdinary321(t *testing.T)    { checkReplacedInstance321(t, true, false) }
+func TestPayrollOrdinaryChangedPayer321(t *testing.T) { checkReplacedInstance321(t, false, false) }
+
+// The element ID alone does not establish that a particular accepted
+// replacement can still suppress a regular amount.
+func checkReplacedInstance321(t *testing.T, beforeAdopted, afterAdopted bool) {
+	x := newPayrollNamed(t, "MONTH", "321 同项目下原目标已不匹配")
+	award := x.award("FIRST", start321, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	e := newEffectCase321(x, "2027-04")
+	fixed, adopted := fixed321("FIXED-321", "100"), e.wage()
+	adopted["id"] = fixed["id"]
+	original, next := fixed, fixed
+	initialGross, restoredGross := "8300.00", "8100.00"
+	if beforeAdopted {
+		original = adopted
+		initialGross = "300.00"
+	}
+	if afterAdopted {
+		next = adopted
+		restoredGross = "8000.00"
+	}
+	program := e.rule(nil, start321, 200, original)
+	data := e.entry(original, "2027-04-10", "OVERRIDE", planBody{"amount": "300"})
+	request := foundation.NewID()
+	saved := x.b.call("POST", inputs321, data, request, 200)
+	target := program["id"].(string) + "/" + fixed["id"].(string) + "/" + start321
+	if beforeAdopted {
+		target = "award/" + award["awardId"].(string)
+	}
+	if saved["overrideTarget"] != target {
+		t.Fatal("旧覆盖原号", saved["overrideTarget"], target)
+	}
+	before := e.trial(initialGross)
+	current := program
+	if beforeAdopted != afterAdopted {
+		current = e.rule(program, start321, 200, next)
+	}
+	group, rev := e.change(e.g, middle321, e.earlier["employerId"].(string), "")
+	t.Log("首次目标、原件、修订、首次请求、规则前后及试算", target, saved["id"], saved["revision"], request, program["revision"], current["revision"], before["id"], before["gross"])
+	rows := trialRows321(x)
+	result := x.b.call("POST", x.term+"/trials", planBody{"periodId": e.periodID}, foundation.NewID(), 409)
+	if trialRows321(x) != rows {
+		t.Fatal("无法继续原覆盖时试算应待核，零新增")
+	}
+	t.Log("付款主体及归属修订、试算待核", group["revision"], rev["revision"], result["code"])
+	m := e.clerk
+	item := m.clerk.call("GET", inputs321+"?inputId="+saved["id"].(string), nil, "", 200)["items"].([]any)[0].(planBody)
+	actions, _ := item["actions"].([]any)
+	if !slices.Contains(actions, "withdraw") {
+		t.Error("已无匹配旧覆盖，甲仍应能从原件撤行", actions)
+	}
+	key := foundation.NewID()
+	code, withdrawn, err := m.clerk.response("POST", inputs321+"/"+saved["id"].(string)+"/withdrawals", planBody{"expectedRevision": saved["revision"]}, key)
+	must(t, err)
+	t.Log("仅甲撤行键、状态和计数", key, code, e.counts(), x.f.scalar("SELECT count(*) FROM payroll.once_input_attribution"))
+	if code != 200 {
+		t.Error("旧覆盖已不再适用，不应向新目标索取权限", code)
+		if code != 403 {
+			return
+		}
+		read, _ := e.withB()
+		withdrawn = e.withdraw(saved, key, 200)
+		m.revoke(read)
+	}
+	extra := x.f.scalar("SELECT count(*) FROM payroll.once_input_attribution WHERE input_revision=$1 AND prior_effect_calendar_revision IS NOT NULL", withdrawn["revision"])
+	t.Log("撤行修订及额外旧作用行数", withdrawn["revision"], extra)
+	if extra != 0 {
+		t.Error("不能把无法匹配的目标记作旧作用", extra)
+	}
+	after := e.trial(restoredGross)
+	e.replay(before)
+	e.replay(after)
+	t.Log("撤行后重算", after["id"], after["gross"])
+	for _, v := range []planBody{m.clerk.call("GET", inputOriginal321(saved), nil, "", 200), x.b.call("POST", inputs321, data, request, 200)} {
+		if v["overrideTarget"] != target || v["revision"] != saved["revision"] {
+			t.Fatal("不得重绑旧目标")
+		}
+	}
+	if again := e.withdraw(saved, key, 200); again["revision"] != withdrawn["revision"] || e.counts() != [3]int{1, 2, 2} {
+		t.Fatal("重送不得扩大范围")
+	}
+	e.assertEffectCount321(2)
+}
