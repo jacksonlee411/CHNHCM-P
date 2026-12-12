@@ -28,12 +28,18 @@ type unitPayroll321 struct {
 
 func newUnitPayroll321(t *testing.T, label string) *unitPayroll321 {
 	t.Helper()
+	u, _ := newUnitPayrollFrom321(t, label, start321)
+	return u
+}
+
+func newUnitPayrollFrom321(t *testing.T, label, first string) (*unitPayroll321, planBody) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", label)
 	x.award("FIRST", start321, "8000", nil)
 	x.mapping(1, "")
 	x.permitPayroll()
 	g := x.payGroup("MEASURE-321", "CALENDAR", 10)
-	x.membership(g, start321, "主岗计薪", "")
+	member := x.membership(g, first, "主岗计薪", "")
 	cal := x.memberCalendar(g, "2027-04", "", "", "")
 	m := newQueryManager(x.f, x.sample.bu)
 	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
@@ -43,7 +49,7 @@ func newUnitPayroll321(t *testing.T, label string) *unitPayroll321 {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, append(fields, "inputTarget"), nil, g)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, fields, g)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, g)
-	return &unitPayroll321{payrollCase: x, clerk: m, g: g, cal: cal, periodID: cal["periodId"].(string)}
+	return &unitPayroll321{payrollCase: x, clerk: m, g: g, cal: cal, periodID: cal["periodId"].(string)}, member
 }
 
 func (u *unitPayroll321) rule(previous planBody, from string, expected int, elements ...planBody) planBody {
@@ -617,4 +623,66 @@ func TestPayrollManualUnitBatch321(t *testing.T) {
 	requireUnitProgram321(t, m.clerk.call("GET", inputs321+"/receipts/withdraw/"+withdrawKey, nil, "", 200), v3)
 	requireUnitProgram321(t, row(m.clerk.call("GET", batchPath, nil, "", 200), 0), v1)
 	t.Log("未试算，V1、V2、V3、批号、首笔请求、两件、改数量、撤行", v1["revision"], v2["revision"], v3["revision"], batchKey, request, one["revision"], second["revision"], changed["revision"], withdrawn["revision"])
+}
+
+func TestPayrollJoinedOverrideIncompleteMonth321(t *testing.T) {
+	u, member := newUnitPayrollFrom321(t, "321 只核覆盖的原半月", middle321)
+	item := fixed321("HALF-321", "100")
+	v1 := u.rule(nil, start321, 200, item)
+	item["amount"], item["unit"] = "120", "HOUR"
+	v2 := u.rule(v1, middle321, 200, item)
+	entry := u.entry(item, day321, "OVERRIDE", planBody{"amount": "80"})
+	key := foundation.NewID()
+	old := u.b.call("POST", inputs321, entry, key, 200)
+	item["amount"] = "100"
+	joined := u.rule(v2, middle321, 200, item)
+	base := v1["id"].(string) + "/" + item["id"].(string) + "/"
+	month, half := base+start321, base+middle321
+	if old["overrideTarget"] != half {
+		t.Fatal("原单应为后半月", old)
+	}
+
+	m := u.clerk
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, u.g)
+	path := inputs321 + "/" + old["id"].(string) + "/revisions"
+	draft := planBody{"amount": "70"}
+	body := planBody{"target": old["target"], "directive": "OVERRIDE", "expectedRevision": old["revision"], "value": draft, "overrideTarget": month}
+	counts, rows := u.counts(), costRows321(u.payrollCase)
+	u.b.call("POST", inputs321, u.entry(item, day321, "OVERRIDE", draft), foundation.NewID(), 409)
+	m.clerk.call("POST", path, body, foundation.NewID(), 409)
+	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 409)
+	if u.counts() != counts || costRows321(u.payrollCase) != rows {
+		t.Fatal("月初缺归组，整期覆盖、扩段及整期试算应拒绝且不写")
+	}
+	q := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "OVERRIDE", "inputId": old["id"], "expectedRevision": old["revision"]}
+	for _, trial := range []planBody{nil, {"value": draft}, {"value": draft, "overrideTarget": half}} {
+		if trial != nil {
+			q["draft"] = trial
+		}
+		result := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)
+		if result["total"] != float64(1) {
+			t.Errorf("月初缺归组，仍应能原位更正后半月，候选 %v", result)
+			continue
+		}
+		option := result["items"].([]any)[0].(planBody)
+		if !reflect.DeepEqual(option["overrideTargets"], []any{half}) || trial != nil && !reflect.DeepEqual(option["changedFields"], []any{"inputAmount"}) {
+			t.Error("只列原段，只能改额", option)
+		}
+	}
+	delete(body, "overrideTarget")
+	corrected := m.clerk.call("POST", path, body, foundation.NewID(), 200)
+	if corrected["overrideTarget"] != half || corrected["previousRevision"] != old["revision"] || u.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-16','2027-05-01','[)')", corrected["revision"]) != 1 {
+		t.Fatal("不能改变覆盖原段", corrected)
+	}
+	for _, uri := range []string{inputOriginal321(old), inputs321 + "/receipts/submit/" + key} {
+		original := u.b.call("GET", uri, nil, "", 200)
+		if original["revision"] != old["revision"] || original["overrideTarget"] != half || original["value"].(planBody)["amount"] != "80" {
+			t.Fatal("原件及原请求须留后半月80", original)
+		}
+	}
+	u.membership(u.g, start321, "补齐月初归组", member["revision"].(string))
+	current := u.trial("8120.00")
+	u.replay(current)
+	t.Log("月初缺归组，原段80改70，补归组后8120，规则、原件、原请求、后继和工资", joined["revision"], old["revision"], key, corrected["revision"], current["id"])
 }
