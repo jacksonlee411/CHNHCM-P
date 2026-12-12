@@ -269,9 +269,10 @@ func testPayrollAdoptedWageAtRuleCut129(t *testing.T, adjusted, wantGross string
 	t.Logf("月中采用原额规则 %v，原采用 %v，接入前后工资 %v / %v，合计 %s", rule["revision"], adoptions, before["id"], after["id"], wantGross)
 }
 
-func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
+func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, planBody) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 同一组成项两种真实采用")
-	const start, cut, month = "2027-04-01", "2027-04-16", "2027-04"
+	const start, cut = start321, middle321
 	base := x.award("FIRST", start, "8000", nil)
 	x.mapping(1, "")
 	planPath := plans210 + "/" + x.plan
@@ -290,6 +291,12 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE",
 		"item": "MEAL", "from": start, "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 	x.permitPayroll()
+	return x, base, component
+}
+
+func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
+	x, base, component := newMixedAmounts321(t)
+	const start, month = start321, "2027-04"
 	group := x.payGroup("MIXED-USE", "CALENDAR", 10)
 	x.b.call("POST", x.term+"/membership", planBody{"from": start, "basis": "仅基本工资有效",
 		"shares": []planBody{{"groupId": group["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, foundation.NewID(), 200)
@@ -874,4 +881,136 @@ func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
 		t.Fatal("拒绝后旧原行与金额不变，重演零写")
 	}
 	t.Log("原行切段、明确零、旧工资、20日附加30后待核", rule["revision"], zero["revision"], before["id"], add["revision"])
+}
+
+func TestPayrollMixedOverridePermissions321(t *testing.T) {
+	x, base, component := newMixedAmounts321(t)
+	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
+	other := h.create("PAYER-MIX321", "CN", "legal_person")["id"].(string)
+	x.declare226(other, "payroll")
+	first := x.payGroup("MIXED-321", "CALENDAR", 10)
+	member := x.membership(first, start321, "月初发薪安排", "")
+	second := x.b.call("POST", payrollAPI+"/groups", planBody{"id": first["id"], "expectedVersion": first["revision"],
+		"from": middle321, "code": first["code"], "name": first["name"], "employerId": other,
+		"definitionId": first["definitionId"], "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+	revised := x.b.call("POST", x.term+"/membership", planBody{"from": middle321, "expectedVersion": member["revision"],
+		"correct": true, "shares": []planBody{{"groupId": second["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	cal := x.memberCalendar(first, "2027-04", "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	for _, group := range []planBody{first, second} {
+		grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+		grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	}
+	unit := planBody{"id": foundation.NewID(), "name": "当日原额", "code": "MIXED", "method": "ADOPTED_AMOUNT",
+		"proration": "CALENDAR", "sourceComponentId": component["id"], "unit": "DAY"}
+	u := &unitPayroll321{x, m, first, cal, cal["periodId"].(string)}
+	u.rule(nil, start321, 200, unit)
+	fields := []string{"inputTarget", "inputOperation", "inputAmount", "quantity", "inputRate", "inputUnit"}
+	readFirst := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, first)
+	readSecond := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, second)
+	write := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, fields[1:], second)
+	amount, both := []any{"AMOUNT"}, []any{"AMOUNT", "RATE_UNITS"}
+	query := planBody{"periodId": cal["periodId"], "businessAt": day321, "directive": "OVERRIDE"}
+	preview := func() planBody {
+		t.Helper()
+		before := u.counts()
+		result := m.clerk.call("POST", inputs321+"/target-query", query, "", 200)
+		if before != u.counts() {
+			t.Fatal("候选不得受理或登记回执")
+		}
+		return result
+	}
+	long := "award/" + base["awardId"].(string)
+	short := ""
+	check := func(firstForms, secondForms []any) {
+		t.Helper()
+		result := preview()
+		items := result["items"].([]any)
+		if len(items) != 1 || result["total"] != float64(1) {
+			t.Fatal("两份原额须在同一项目下", result)
+		}
+		row := items[0].(planBody)
+		ids := row["overrideTargets"].([]any)
+		if len(ids) != 2 || ids[0] == ids[1] || ids[0] != long && ids[1] != long {
+			t.Fatal("两份原号均应可读", ids)
+		}
+		for _, id := range ids {
+			if id != long {
+				short = id.(string)
+			}
+		}
+		want := []any{}
+		if len(secondForms) > 0 {
+			want = []any{"OVERRIDE"}
+		}
+		var common any
+		if len(firstForms) > 0 {
+			common = firstForms
+		}
+		if !reflect.DeepEqual(row["directives"], want) || !reflect.DeepEqual(row["valueForms"], common) || row["units"] != nil {
+			t.Error("行级只列共有值形，指令按任一可办", row["directives"], row["valueForms"], row["units"])
+		}
+		opts, _ := row["overrideOptions"].([]any)
+		if len(opts) != 2 {
+			t.Error("多份可读原额须分别返回办理形状和作用段", ids, row["valueForms"])
+			return
+		}
+		for i, id := range ids {
+			expected := planBody{"overrideTarget": id, "purpose": "BASE_PAY", "from": start321, "until": "2027-05-01", "valueForms": firstForms}
+			if id == short {
+				expected["purpose"], expected["from"], expected["valueForms"] = "RECURRING_ALLOWANCE", middle321, secondForms
+				if len(secondForms) == 2 {
+					expected["units"] = []any{"DAY"}
+				}
+			}
+			if !reflect.DeepEqual(opts[i], expected) {
+				t.Error("每份原额分别核用途、日期、整形和单位", opts[i], expected)
+			}
+		}
+	}
+	send := func(id string, value planBody, status int) planBody {
+		t.Helper()
+		body := u.entry(unit, day321, "OVERRIDE", value)
+		body["overrideTarget"] = id
+		before := u.counts()
+		input := m.clerk.call("POST", inputs321, body, foundation.NewID(), status)
+		if status == 403 && u.counts() != before {
+			t.Fatal("拒送不得新增输入、修订及回执")
+		}
+		return input
+	}
+	check([]any{}, both)
+	value := planBody{"amount": "300"}
+	send(long, value, 403)
+	shortInput := send(short, manual321("DAY"), 200)
+	writeFirst := grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, first)
+	check(amount, both)
+	send(long, manual321("DAY"), 403)
+	longInput := send(long, value, 200)
+	m.revoke(writeFirst)
+	m.revoke(write)
+	check([]any{}, []any{})
+	send(short, value, 403)
+	m.revoke(readFirst)
+	single := preview()["items"].([]any)[0].(planBody)
+	if single["overrideOptions"] != nil || !reflect.DeepEqual(single["overrideTargets"], []any{short}) ||
+		!reflect.DeepEqual(single["directives"], []any{}) || single["valueForms"] != nil || single["units"] != nil {
+		t.Fatal("撤甲读后只列乙的只读原号", single)
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, second)
+	single = preview()["items"].([]any)[0].(planBody)
+	if single["overrideOptions"] != nil || !reflect.DeepEqual(single["overrideTargets"], []any{short}) ||
+		!reflect.DeepEqual(single["valueForms"], amount) || single["units"] != nil {
+		t.Fatal("单份可读按实际期间给行级办理形状", single)
+	}
+	send(long, value, 403)
+	m.revoke(readSecond)
+	// Keep entry access to an unrelated group, but no longer to these targets.
+	unrelated := x.payGroup("OTHER-MIX", "CALENDAR", 10)
+	grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, unrelated)
+	if result := preview(); result["total"] != float64(0) || len(result["items"].([]any)) != 0 {
+		t.Fatal("两个目标均不可读时不计入总数", result)
+	}
+	t.Log("两段主体、两段归属、整月与后半月原额、金额和量价输入修订", first["employerId"], second["employerId"], member["revision"], revised["revision"], long, short, longInput["revision"], shortInput["revision"])
 }
