@@ -505,4 +505,32 @@ func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
 		t.Fatal("真改月份与处理先后应分别成功", counts())
 	}
 	t.Log("首次、改额、真改月、换序", original["revision"], v["revision"], actual["revision"], ordered["revision"], "对象、修订、项目、回执", initial, updated, counts())
+
+	// Reopen a persisted pair of references and two named rounding rules.
+	// Neither list has processing semantics. The basis scope does.
+	a := planBody{"elementId": m["id"], "scope": "FULL_PERIOD"}
+	b := planBody{"elementId": n["id"], "scope": "COVERED"}
+	cents := planBody{"id": foundation.NewID(), "name": "已覆盖到分", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 2}
+	integer := planBody{"id": foundation.NewID(), "name": "已覆盖到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}
+	left, right := maps.Clone(n), maps.Clone(real)
+	left["roundingId"], right["roundingId"] = cents["id"], integer["id"]
+	ratio := planBody{"id": foundation.NewID(), "code": "RATIO", "name": "双基数", "method": "PERCENTAGE", "proration": "NONE", "percent": "5"}
+	command := func(previous planBody, bases, rounding []planBody) planBody {
+		r := maps.Clone(ratio)
+		r["bases"] = bases
+		in := form(previous, left, right, r)
+		in["roundingRules"] = rounding
+		return in
+	}
+	first := x.b.call("POST", ruleAPI, command(ordered, []planBody{a, b}, []planBody{cents, integer}), foundation.NewID(), 200)
+	opened := x.b.call("GET", ruleAPI+"/"+first["id"].(string)+"/revisions/"+first["revision"].(string), nil, "", 200)
+	reverse := []planBody{integer, cents}
+	reject(foundation.NewID(), command(opened, []planBody{b, a}, reverse), 409, true)
+	scope := maps.Clone(a)
+	scope["scope"] = "COVERED"
+	changed := x.b.call("POST", ruleAPI, command(opened, []planBody{b, scope}, reverse), foundation.NewID(), 200)
+	if counts() != [4]int{1, 6, 14, 6} || changed["revision"] == first["revision"] {
+		t.Fatal("基数范围真改只应追加一次", counts())
+	}
+	t.Log("两基数和两条取整互换不增，整期转覆盖范围新增一版", first["revision"], changed["revision"], counts())
 }
