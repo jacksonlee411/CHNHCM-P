@@ -189,12 +189,39 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 		}
 		return out
 	}
+	plain := x.run(period, foundation.NewID())
 	initial := change(nil, day, newElements("1", false), 200)
 	first := x.run(period, foundation.NewID())
 	if first["gross"] != "9903.47" || !slices.Equal(lines(first, "BASIC"), []string{"8000.00"}) ||
 		!slices.Equal(lines(first, "ACTUAL-129"), []string{"1000.00"}) || !slices.Equal(lines(first, "RATIO-ACTUAL-129"), []string{"900.00"}) {
 		t.Fatal("8,000 和实际津贴 1,000 都须各采用一次，才可产生 900 元", first)
 	}
+	compare := x.b.call("GET", payrollAPI+"/trials/"+first["id"].(string)+"/comparison?previousTrialId="+plain["id"].(string), nil, "", 200)
+	adoptions := map[string]bool{}
+	for _, raw := range plain["lines"].([]any) {
+		adoptions[raw.(planBody)["adoptionId"].(string)] = true
+	}
+	if len(adoptions) != 2 || adoptions[""] {
+		t.Fatal("应有两份独立工资原采用", adoptions)
+	}
+	for _, raw := range compare["rows"].([]any) {
+		row := raw.(planBody)
+		left, ok := row["before"].(planBody)
+		if !ok {
+			continue
+		}
+		right, _ := row["current"].(planBody)
+		id, _ := left["adoptionId"].(string)
+		if !adoptions[id] || row["change"] != "PAIRED" || right["adoptionId"] != id || row["difference"] != "0.00" ||
+			left["trialId"] != plain["id"] || right["trialId"] != first["id"] || left["displayAmount"] != right["displayAmount"] {
+			t.Fatal("原额接管应按同一核定或津贴原件对应，不得误报增撤", row)
+		}
+		delete(adoptions, id)
+	}
+	if len(adoptions) != 0 {
+		t.Fatal("未核到原采用", adoptions)
+	}
+	t.Logf("采用原额前后工资 %v / %v，基本工资与津贴各自差额 0.00", plain["id"], first["id"])
 	second := change(initial, middle, newElements("2", false), 200)
 	stable := x.run(period, foundation.NewID())
 	if got := lines(stable, "ROUND-129"); !slices.Equal(got, []string{"1.24", "1.23"}) {
