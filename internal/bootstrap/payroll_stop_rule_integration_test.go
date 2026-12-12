@@ -360,3 +360,38 @@ func TestPayrollStopRuleLatest321(t *testing.T) {
 	t.Log("缺口和三种错误 503、包装冲突 409、恢复后引用 409、原键、停止与算零", key, original["revision"], reset["revision"])
 	t.Log("断开仍可恢复、重插、前段移除、后段拒写后计数", deleted["revision"], again["revision"], changed["revision"], n, inputs)
 }
+
+func TestPayrollStopRuleCut321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 只保护明示截止前的停止段")
+	const cut = "2027-04-10"
+	x, y := fixed321("KEEP-321", "0"), fixed321("LIMIT-321", "300")
+	first := u.rule(nil, start321, 200, x, y)
+	mid := u.rule(first, cut, 200, x, y)
+	last := u.rule(mid, middle321, 200, x, y)
+	stop := u.entry(y, cut, "STOP", nil)
+	delete(stop, "value")
+	stop["stopUntil"] = middle321
+	original := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	rules := u.rulesOnly321()
+	change := planBody{"id": first["id"], "definitionId": u.g["definitionId"], "action": "correct", "expectedRevision": last["revision"], "elements": []planBody{x}}
+	remove := func(src planBody, want int) planBody {
+		change["from"], change["sourceRevision"] = src["from"], src["revision"]
+		result := rules.call("POST", ruleAPI, change, foundation.NewID(), want)
+		if want == 200 {
+			change["expectedRevision"] = result["revision"]
+		}
+		return result
+	}
+	n, inputs := ruleCounts(u.payrollCase), u.counts()
+	ruleConflict321(t, remove(mid, 409), stillUsed321)
+	if ruleCounts(u.payrollCase) != n || u.counts() != inputs {
+		t.Fatal("中段拒绝不留写")
+	}
+	early := remove(first, 200)
+	late := remove(last, 200)
+	old := u.b.call("GET", inputOriginal321(original), nil, "", 200)
+	if old["stopUntil"] != middle321 || old["directive"] != "STOP" || u.counts() != inputs || ruleCounts(u.payrollCase) != [3]int{1, 5, 5} {
+		t.Fatal("明示截止和原件须保留")
+	}
+	t.Log("停止10日至16日前、中段拒绝计数、前后移除", original["revision"], n, inputs, early["revision"], late["revision"])
+}
