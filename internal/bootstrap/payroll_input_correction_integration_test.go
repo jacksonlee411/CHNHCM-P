@@ -479,6 +479,13 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 		if list["total"] != float64(2) || list["page"] != float64(2) || len(list["items"].([]any)) != 1 {
 			t.Fatal("获权金额列表分页", list["total"], list["page"])
 		}
+		wantLast := first["id"].(string)
+		if !targetRead {
+			wantLast = max(wantLast, second["id"].(string))
+		}
+		if list["items"].([]any)[0].(planBody)["id"] != wantLast {
+			t.Error("按已获权业务日倒序，同日或日期不可见按原号排序", targetRead, wantLast)
+		}
 		byKey := read(byID)
 		if byKey["total"] != float64(1) {
 			t.Fatal("原号仍可定位")
@@ -556,6 +563,22 @@ func TestPayrollInputListFieldScope321(t *testing.T) {
 		if read(byID)["total"] != float64(1) || read("pageSize=1")["total"] != float64(5) {
 			t.Fatal("金额原号和不按目标筛选的五项仍可读")
 		}
+		allExpected := expected
+		if !full {
+			aID, bID := first["id"].(string), second["id"].(string)
+			allExpected = append(slices.Clone(expected), min(aID, bID), max(aID, bID))
+		}
+		var all []string
+		for _, page := range []string{"1", "2", "3"} {
+			v := read("pageSize=2&page=" + page)
+			for _, row := range v["items"].([]any) {
+				all = append(all, row.(planBody)["id"].(string))
+			}
+		}
+		if !slices.Equal(all, allExpected) {
+			t.Error("无筛选时可读业务日在前、其余只按原号", all, allExpected)
+		}
+		t.Log("无条件翻页", full, all)
 		t.Log("混合授权、页内原号与组合筛选", full, ids, named["total"])
 	}
 	mixed(false)
