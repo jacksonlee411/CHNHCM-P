@@ -287,3 +287,84 @@ func checkReplacedInstance321(t *testing.T, beforeAdopted, afterAdopted bool) {
 	}
 	e.assertEffectCount321(2)
 }
+
+func TestPayrollPendingAllocation321(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 归属待核期间的一次输入")
+	x.award("FIRST", start321, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	e := newEffectCase321(x, "2027-04")
+	item := fixed321("REVIEW-321", "300")
+	e.rule(nil, start321, 200, e.wage(), item)
+	const day, back = "2027-04-10", "2027-04-23"
+	data := e.entry(item, day, "STOP", nil)
+	delete(data, "value")
+	stop := x.b.call("POST", inputs321, data, foundation.NewID(), 200)
+	before := e.trial("8000.00")
+	first, second := e.g["employerId"].(string), e.earlier["employerId"].(string)
+	group, member := e.change(e.g, middle321, second, "")
+	// A group change and the corresponding payroll assignment are two
+	// distinct decisions. During the interval only the original is certain.
+	restored := e.move(group, back, first)
+	m := e.clerk
+	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, e.g)
+	c := m.clerk
+	path := inputs321 + "/" + stop["id"].(string)
+	key, edit := foundation.NewID(), foundation.NewID()
+	t.Log("原件、修订、停止工资、组和归属、待核组、撤行与更正键", stop["id"], stop["revision"], before["id"], group["revision"], member["revision"], restored["revision"], key, edit)
+	original := func() {
+		t.Helper()
+		if v := c.call("GET", inputOriginal321(stop), nil, "", 200); v["revision"] != stop["revision"] || v["directive"] != "STOP" {
+			t.Fatal("保留受理原件", v)
+		}
+	}
+	original()
+	row := c.call("GET", inputs321+"?inputId="+stop["id"].(string), nil, "", 200)["items"].([]any)[0].(planBody)
+	if actions, _ := row["actions"].([]any); row["revision"] != stop["revision"] || len(actions) != 0 {
+		t.Fatal("归属待核时只读原件", actions)
+	}
+	pending := func(label string, reply planBody) {
+		t.Helper()
+		t.Log(label, reply["code"], reply["message"])
+		if len(reply) != 2 || reply["code"] != "M10_CONFLICT" || reply["message"] != "计薪归属待核，请核对后重试" {
+			t.Error("归属尚未确定，只提示待核", label, reply)
+		}
+	}
+	q := planBody{"periodId": e.periodID, "businessAt": day, "directive": "STOP", "inputId": stop["id"], "expectedRevision": stop["revision"]}
+	pending("无稿预览", c.call("POST", inputs321+"/target-query", q, "", 409))
+	q["draft"], q["stopUntil"] = planBody{}, middle321
+	pending("缩段预览", c.call("POST", inputs321+"/target-query", q, "", 409))
+	body := planBody{"expectedRevision": stop["revision"], "target": stop["target"], "directive": "STOP", "stopUntil": middle321}
+	pending("缩段保存", c.call("POST", path+"/revisions", body, edit, 409))
+	pending("撤行", e.withdraw(stop, key, 409))
+	fresh := maps.Clone(data)
+	fresh["entryKey"] = foundation.NewID()
+	pending("另办整期停止", c.call("POST", inputs321, fresh, foundation.NewID(), 409))
+	unchanged := func() {
+		t.Helper()
+		if got := e.counts(); got != [3]int{1, 1, 1} {
+			t.Fatal("待核或缺权不得落单", got)
+		}
+		e.assertEffectCount321(1)
+		original()
+	}
+	unchanged()
+	fixed := x.membership(restored, back, "补齐同组付款主体归属", member["revision"].(string))
+	e.canWithdraw(stop, false)
+	e.withdraw(stop, key, 403)
+	c.call("POST", path+"/revisions", body, edit, 403)
+	unchanged()
+	e.withB()
+	e.canWithdraw(stop, true)
+	saved := e.withdraw(stop, key, 200)
+	e.checkSegments(saved, e.cal, [3]string{first, start321, middle321}, [3]string{second, middle321, back}, [3]string{first, back, "2027-05-01"})
+	if again := e.withdraw(stop, key, 200); again["revision"] != saved["revision"] || e.counts() != [3]int{1, 2, 2} {
+		t.Fatal("获权后首次成功，重送仍为原版")
+	}
+	e.assertEffectCount321(5)
+	after := e.trial("8300.00")
+	e.replay(before)
+	e.replay(after)
+	original()
+	t.Log("补齐归属、撤行修订、重算和计数", fixed["revision"], saved["revision"], after["id"], e.counts())
+}
