@@ -162,8 +162,20 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if grant["grantId"] != first["grantId"] || grant["lineId"] != l["id"] || grant["cycleId"] != id || grant["amountCents"] != 2000000.0 {
 		t.Fatal("工作台应打开本人的本次奖金原件", grant)
 	}
-	regular := prepare(false)
 	single := m.clerk.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	singleTrial := single["trials"].([]any)[0].(planBody)
+	x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month=2027-08", planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
+	for _, pair := range []struct {
+		v    planBody
+		want string
+	}{{singleTrial, "READY"}, {trial, "STALE"}} {
+		read := x.b.call("GET", payrollAPI+"/trials/"+pair.v["id"].(string), nil, "", 200)
+		if read["status"] != pair.want || read["gross"] != "35000.00" {
+			t.Fatal("单发奖金沿用已封存常规工资，普通试算须重核缺勤", pair.want, read["status"], read["gross"])
+		}
+	}
+	t.Logf("新增零缺勤后，单发 %v 仍可用，普通工资 %v 待重算", singleTrial["id"], trial["id"])
+	regular := prepare(false)
 	groups := map[any]bool{}
 	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
 		groups[seg.(planBody)["groupId"]] = true

@@ -1700,3 +1700,33 @@ func TestPayrollTrialUpgrade129(t *testing.T) {
 	}
 	t.Logf("00126 旧主岗 %s、兼岗 %s，既有采用 %s / %s，原工资 JSON 升级前后相同", legacy[0].ID, legacy[1].ID, legacy[0].Lines[0].Adoption, legacy[1].Lines[0].Adoption)
 }
+
+func TestPayrollZeroAbsenceCoverage129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 常规月薪缺勤待核")
+	x.award("FIRST", "2027-04-01", "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	absence := "/api/v1/worktime/assignments/" + x.id + "/absence?month=2027-04"
+	zero := x.b.call("POST", absence, planBody{"days": 0, "dates": []string{}}, foundation.NewID(), 200)
+	full := x.run(period, foundation.NewID())
+	root := "/api/v1/assignments/" + x.id
+	x.b.call("POST", root+"/leave", planBody{"date": "2027-04-15", "meaning": "last-active", "notice": "合成聘期届满", "expectedSourceVersion": x.b.call("GET", root+"?businessAt=2027-04-15", nil, "", 200)["sourceVersion"]}, foundation.NewID(), 200)
+	check := func(ready bool) {
+		t.Helper()
+		for _, query := range []string{"", "&assignment=" + x.id} {
+			row := x.b.call("GET", payrollAPI+"/workbench?period="+period+query, nil, "", 200)["terms"].([]any)[0].(planBody)
+			if row["canRun"] != ready || (row["issue"] == nil) != ready {
+				t.Fatal("零缺勤也须按实际任期核对", row)
+			}
+		}
+	}
+	check(false)
+	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+	current := x.b.call("POST", absence, planBody{"expectedRevision": zero["revision"], "days": 0, "dates": []string{}}, foundation.NewID(), 200)
+	check(true)
+	half := x.run(period, foundation.NewID())
+	if full["gross"] != "8000.00" || half["gross"] != "4000.00" || half["absenceRevision"] != current["revision"] || full["absenceRevision"] != zero["revision"] {
+		t.Fatal("缩短任期后须采用新缺勤原件", half)
+	}
+	t.Logf("零缺勤 %v→%v，月薪 %v→%v", zero["revision"], current["revision"], full["id"], half["id"])
+}
