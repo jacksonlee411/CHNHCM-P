@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（133）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（149）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
+[业务验收（134）](#evidence-acceptance) · [问题复验（89）](#evidence-retest) · [方案评审（149）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（53）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（28）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -166,6 +166,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 229、230、321、322、323 | [CHNHCM-229／230 工资规则、一次计薪输入与原件联验](../../verification/229-230-payroll-input-batch2.md) | 2026-12-12 草稿 | 首轮 13 项及第二轮首评归 C 的 7 项均已定向复核。旧规则回执按原号恢复。本轮六项实库首跑通过，联合入口按实际受测版本登记。 | 本仓报告 |
 | 321、506、403、221、003 | [CHNHCM-321 第 1 批 M04 任期来源实测](../../verification/321-m04-assignment-source.md) | 2026-12-11 定稿 | 现行 M04 通过任期、原件及现权实测，同一主岗原试算复读不变。实施后三轮无重大、四项普通均独立闭环，无产品改动。 | 本仓报告，部分原件需权限 |
 | 228、215、216、221、225、321 | [CHNHCM-228 核定、逐人项目资格与日历试算实测](../../verification/228-payroll-element-eligibility.md) | 2026-12-11 定稿 | 方案三轮。实施修订后连续两轮无重大、发现全部销项。双岗折算、逐人资格、跨用途映射、原组授权、正常菜单及 4380 原试算均有原号与实测证据。 | 本仓报告，部分原件需权限 |
 | 319、144、506、512 | [CHNHCM-319 工作关系、具体任期与原合同实测](../../verification/319-staffing-service.md) | 2026-12-09 草稿 | M04 定向及 F 实际授撤权联验通过。A 的真实目录双向并发、跨域同号和实施后独评待办。 | 本仓报告 |
