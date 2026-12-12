@@ -340,6 +340,18 @@ func payrollCostReader321(x *payrollCase, id string) {
 func costRows321(x *payrollCase) [5]int {
 	return [5]int{x.f.scalar("SELECT count(*) FROM payroll.trial"), x.f.scalar("SELECT count(*) FROM payroll.trial_batch"), x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_receipt"), x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_adoption"), x.f.scalar("SELECT count(*) FROM payroll.settlement_candidate")}
 }
+
+type payDiscover321 struct {
+	b.PersonalCostAssignments
+	called chan string
+}
+
+func (d *payDiscover321) DiscoverPersonalCostAssignments(ctx context.Context, month, person string) ([]b.PersonalCostAssignment, error) {
+	v, e := d.PersonalCostAssignments.DiscoverPersonalCostAssignments(ctx, month, person)
+	d.called <- person
+	return v, e
+}
+
 func TestPayrollUnassignedCost321(t *testing.T) {
 	const day, month = "2027-04-01", "2027-04"
 	x := newPayrollNamed(t, "MONTH", "321 仅有福利扣费的兼岗")
@@ -480,6 +492,42 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, f.NewID(), 422)
 	oldRead := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
 	check(oldRead, map[string]string{first.Revision: "-120.00"})
+	// A real new positive post remains uncommitted during both denied
+	// requests. Only the allowed detail should reach the discovery port.
+	before = costRows321(x)
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10)}
+	store.BenefitAssignments = probe
+	writer, err := x.f.runtime.Pool.Begin(t.Context())
+	must(t, err)
+	defer writer.Rollback(t.Context())
+	change, err := cost.write(dbtx.With(t.Context(), writer), 12000)
+	must(t, err)
+	for _, id := range []string{f.NewID(), side.id} {
+		ch := payCall321(r, "GET", desk+"&assignment="+id, nil)
+		select {
+		case got := <-ch:
+			if got.err != nil || got.status != 404 || len(probe.called) != 0 {
+				t.Fatal("未授权详情", id, got.status, got.err, len(probe.called))
+			}
+		case who := <-probe.called:
+			must(t, writer.Commit(t.Context()))
+			got := <-ch
+			t.Fatal("未授权详情进入按人费用发现", id, who, got.status, got.err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("未授权的详情不应等待费用")
+		}
+	}
+	ch := payCall321(r, "GET", desk+"&assignment="+x.id, nil)
+	payBlocked321(x, writer.Conn().PgConn().PID())
+	must(t, writer.Commit(t.Context()))
+	payResponse321(t, ch, 409)
+	filtered := r.call("GET", desk+"&assignment="+x.id, nil, "", 200)["terms"].([]any)
+	if len(filtered) != 1 || filtered[0].(planBody)["assignmentId"] != x.id || filtered[0].(planBody)["combinedGross"] != nil || filtered[0].(planBody)["runMembers"] != nil || len(probe.called) != 2 || <-probe.called != x.sample.person || <-probe.called != x.sample.person || costRows321(x) != before {
+		t.Fatal("获权指定岗或调用数、写入不符", filtered, len(probe.called), before, costRows321(x))
+	}
+	store.BenefitAssignments = probe.PersonalCostAssignments
+	t.Log("正额岗变化", change.Revision, "未知、限权 404 发现各 0；主岗 409 重读 200 发现各 1，无合计或联算，写前后", before, costRows321(x))
 	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action IN ('payroll.read','payroll.run')", x.b.subject, x.id)
 	prior := costRows321(x)
 	for _, k := range []string{key, f.NewID()} {
@@ -646,4 +694,62 @@ func TestPayrollCostComparison321(t *testing.T) {
 	r.call("GET", payrollAPI+"/trials/"+first, nil, "", 404)
 	both(x.b)
 	t.Log("仅四月费用更正后五月仍可读", first, second)
+}
+
+func TestPayrollCostHistoryOnly321(t *testing.T) {
+	const apr = "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "321 仅甲组历史可读")
+	side := x.secondPost(apr)
+	x.award("FIRST", apr, "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	old := x.run(period, f.NewID())
+	prior := old["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
+	next := x.payGroup("HISTORY-B", "CALENDAR", 10)
+	x.memberCalendar(next, "2027-04", "", "", "")
+	x.membership(next, apr, "原日转入乙组", prior)
+	newer := x.run(period, f.NewID())
+	m := x.newPeriodClerk()
+	m.groupDuty(m.payrollRole("只读甲组原件", "payroll.read"), nil, x.group)
+	path := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
+	m.clerk.call("GET", payrollAPI+"/trials/"+newer["id"].(string), nil, "", 404)
+	store := x.f.runtime.Payroll.(*payrollpg.Store)
+	probe := &payDiscover321{store.BenefitAssignments, make(chan string, 10)}
+	store.BenefitAssignments = probe
+	cost := newPayCost321(x, x.sample.person, side.id, "2027-04-20")
+	before := costRows321(x)
+	tx, err := x.f.runtime.Pool.Begin(t.Context())
+	must(t, err)
+	defer tx.Rollback(t.Context())
+	changed, err := cost.write(dbtx.With(t.Context(), tx), 12000)
+	must(t, err)
+	// Commit the other post's first cost while M04 is resolving this
+	// assignment. The old original can already be stale after reassignment.
+	gate := &firstRead321{PayAssignments: store.Assignments, held: make(chan heldPost321, 1), release: make(chan struct{})}
+	open := sync.OnceFunc(func() { close(gate.release) })
+	defer open()
+	store.Assignments = gate
+	ch := payCall321(m.clerk, "GET", path, nil)
+	select {
+	case <-gate.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("未读取原岗")
+	}
+	must(t, tx.Commit(t.Context()))
+	open()
+	desk := payResponse321(t, ch, 200)
+	rows := desk["terms"].([]any)
+	if len(rows) != 1 || len(probe.called) != 0 {
+		t.Fatal("只有甲原件读权，不能发现全人费用", len(rows), len(probe.called))
+	}
+	row := rows[0].(planBody)
+	history := row["trials"].([]any)
+	if row["latest"].(planBody)["id"] != old["id"] || len(history) != 1 || history[0].(planBody)["id"] != old["id"] || row["canRun"] != false || row["runAllowed"] != false || row["combinedGross"] != nil || row["runMembers"] != nil || row["sources"] != nil {
+		t.Fatal("旧甲原号及可办范围", row)
+	}
+	read := m.clerk.call("GET", payrollAPI+"/trials/"+old["id"].(string), nil, "", 200)
+	if read["gross"] != "8000.00" || costRows321(x) != before {
+		t.Fatal("获权旧原行和写入不符")
+	}
+	t.Log("旧甲原号、不可读新乙、另一岗正额、按人发现 0、计数", old["id"], newer["id"], changed.Revision, before)
 }
