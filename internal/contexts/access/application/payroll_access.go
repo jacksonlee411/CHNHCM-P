@@ -81,7 +81,8 @@ func payrollIntentShape(in access.Intent) bool {
 		in.PayrollGroup == "" && in.PositionID == "" && in.DepartmentTarget == nil && in.AffectedScope == nil &&
 		len(in.Requirements) == 0 && in.ItemID == "" && in.BUID == "" &&
 		(!in.PermissionOnly || in.Kind == "payroll-input-entry" || in.Kind == "payroll-origin-entry" ||
-			in.Kind == "payroll-payer-eligibility-default")
+			in.Kind == "payroll-payer-eligibility-default" || in.Kind == "payroll-rule-entry" ||
+			in.Kind == "payroll-rule-definition-read" || in.Kind == "payroll-rule-create-preview")
 }
 
 func payrollWriteRequest(action string, fields []string) bool {
@@ -194,6 +195,14 @@ func payrollScopedDecision(grants []access.Grant, instance string, in access.Int
 	return result
 }
 
+func payrollRuleGroups(spans []access.PayrollRuleSpan) []access.PayrollAttribution {
+	groups := make([]access.PayrollAttribution, 0, len(spans))
+	for _, span := range spans {
+		groups = append(groups, span.Group)
+	}
+	return groups
+}
+
 // DecidePayrollAccess evaluates every actual group under the same live grant
 // snapshot. One grant must cover all changed fields in each group.
 func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in access.Intent) access.Decision {
@@ -202,14 +211,18 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 		return access.Decision{}
 	}
 	var factCount int
-	for _, present := range []bool{in.PayrollRule != nil, in.PayrollPayerEligibilityDefault != nil,
+	for _, present := range []bool{in.PayrollRule != nil, in.PayrollRuleDefinition != nil, in.PayrollRuleCreate != nil, in.PayrollPayerEligibilityDefault != nil,
 		in.PayrollInput != nil, in.PayrollOrigin != nil, in.PayrollOriginTarget != nil} {
 		if present {
 			factCount++
 		}
 	}
-	if in.Kind == "payroll-input-entry" {
-		if factCount != 0 || in.Action != access.PayrollInputRead || !in.PermissionOnly {
+	if in.Kind == "payroll-input-entry" || in.Kind == "payroll-rule-entry" {
+		action := access.PayrollInputRead
+		if in.Kind == "payroll-rule-entry" {
+			action = access.PayrollRuleRead
+		}
+		if factCount != 0 || in.Action != action || !in.PermissionOnly {
 			return access.Decision{}
 		}
 		for _, g := range grants {
@@ -237,11 +250,17 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 	case "payroll-payer-eligibility-default":
 		if t := in.PayrollPayerEligibilityDefault; t != nil && in.Action == access.PayrollRuleRead &&
 			in.PermissionOnly && t.Valid(instance, enterprise) {
-			groups := make([]access.PayrollAttribution, 0, len(t.Spans))
-			for _, span := range t.Spans {
-				groups = append(groups, span.Group)
-			}
-			return access.Decision{Allowed: payrollScopedDecision(grants, instance, in, groups).Allowed}
+			return access.Decision{Allowed: payrollScopedDecision(grants, instance, in, payrollRuleGroups(t.Spans)).Allowed}
+		}
+	case "payroll-rule-definition-read":
+		if t := in.PayrollRuleDefinition; t != nil && in.Action == access.PayrollRuleRead && in.PermissionOnly && t.Valid(instance, enterprise) {
+			return access.Decision{Allowed: payrollScopedDecision(grants, instance, in, payrollRuleGroups(t.Spans)).Allowed}
+		}
+	case "payroll-rule-create-preview":
+		if t := in.PayrollRuleCreate; t != nil && in.Action == access.PayrollRuleMaintain && in.PermissionOnly && t.Valid(instance, enterprise) {
+			groups := payrollRuleGroups(t.Spans)
+			read := payrollScopedDecision(grants, instance, access.Intent{Action: access.PayrollRuleRead}, groups)
+			return access.Decision{Allowed: read.Allowed && payrollScopedDecision(grants, instance, in, groups).Allowed}
 		}
 	case "payroll-input-access", "payroll-input-candidate":
 		if f := in.PayrollInput; f != nil &&
