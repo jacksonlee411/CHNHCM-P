@@ -141,6 +141,12 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 			t.Fatal("新增后当日查询与原件应按当前段返回首版截止日", v)
 		}
 	}
+	for _, at := range []struct{ day, revision string }{{"2027-04-30", v1}, {later, v2}} {
+		rows := ruleRows(t, m.clerk, definition, at.day)
+		if len(rows) != 1 || rows[0]["revision"] != at.revision {
+			t.Fatalf("截止日前一日及当天应各命中唯一适用修订，%s 得 %v", at.day, rows)
+		}
+	}
 	if v := preview(day, "correct", v1, 200); v["allowed"] != true || v["programId"] != id || v["expectedRevision"] != v2 {
 		t.Fatal("更正 V1 时并发头应为 V2", v)
 	}
