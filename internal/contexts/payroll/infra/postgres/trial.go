@@ -452,6 +452,11 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	if !f.ValidID(in.Period) || !f.ValidID(key) || len(in.Assignments) < 2 || len(in.Assignments) > 100 {
 		return nil, invalid("请选择同一人员本期的任职")
 	}
+	for _, id := range in.Assignments {
+		if !f.ValidID(id) {
+			return nil, invalid("请选择有效的任职")
+		}
+	}
 	ids := slices.Sorted(slices.Values(in.Assignments))
 	if len(slices.Compact(slices.Clone(ids))) != len(ids) {
 		return nil, invalid("每份任职只能提交一次")

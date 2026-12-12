@@ -86,7 +86,9 @@ func TestPayrollBatchAdmission321(t *testing.T) {
 		}
 	}
 	initial := counts()
+	malformed := planBody{"periodId": period, "assignments": []string{ids[0], "invalid"}}
 	store.PayPeople = nil
+	x.b.call("POST", path, malformed, key, 422)
 	x.b.call("POST", path, batch, key, 503)
 	store.PayPeople = unavailableMatcher321{}
 	x.b.call("POST", path, batch, key, 503)
@@ -140,6 +142,7 @@ func TestPayrollBatchAdmission321(t *testing.T) {
 		}
 	}
 	store.PayPeople = unavailableMatcher321{}
+	x.b.call("POST", path, malformed, key, 422)
 	same(x.b.call("GET", path+"/"+key, nil, "", 200))
 	same(x.b.call("POST", path, batch, key, 200))
 	x.b.call("POST", path, wrong, key, 409)
