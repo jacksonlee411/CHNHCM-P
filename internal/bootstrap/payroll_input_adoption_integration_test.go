@@ -149,3 +149,63 @@ func TestPayrollOnceInputAdoption129(t *testing.T) {
 	}
 	t.Logf("工资 %s → %s，输入/修订/采用 120=%v，130=%v，180=%v", oldID, newID, old, next, same)
 }
+
+func TestPayrollInputPayerDependency129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 仅采用实际生效的资格覆盖")
+	const day, month = "2027-04-01", "2027-04"
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	x.group = x.payGroup("129-ELIG", "CALENDAR", 10)
+	member := x.membership(x.group, "2026-11-01", "实际月度工资组", "")
+	calendar := x.memberCalendar(x.group, month, "", "", "")
+	period := calendar["periodId"].(string)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	element := f.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day,
+		"elements": []planBody{{"id": element, "code": "EXTRA-129", "name": "个人附加", "method": "FIXED", "proration": "NONE", "amount": "100", "months": []int{5}}},
+	}, f.NewID(), 200)
+	input := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": f.NewID(), "directive": "ADD", "value": planBody{"amount": "120"},
+		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2027-04-20"},
+	}, f.NewID(), 200)
+	option := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	var head string
+	set := func(enabled bool) {
+		t.Helper()
+		head = x.b.call("POST", option, planBody{"from": day, "expectedRevision": head, "eligibilityOverride": enabled}, f.NewID(), 200)["revision"].(string)
+	}
+	check := func(trial planBody, gross, status string) {
+		t.Helper()
+		id := trial["id"].(string)
+		for _, suffix := range []string{"", "/replay"} {
+			result := x.b.call("GET", payrollAPI+"/trials/"+id+suffix, nil, "", 200)
+			if result["status"] != status || result["gross"] != gross || result["id"] != id {
+				t.Fatalf("原号 %s%s 应为 %s %s，得到 %v %v", id, suffix, gross, status, result["gross"], result["status"])
+			}
+		}
+	}
+	ordinary := x.run(period, f.NewID())
+	set(true)
+	check(ordinary, "8120.00", "READY")
+	// Only the override now permits the original manual earning.
+	x.b.call("POST", x.term+"/membership", planBody{"from": day, "expectedVersion": member["revision"], "basis": "仅基本工资",
+		"shares": []planBody{{"groupId": x.group["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, f.NewID(), 200)
+	dependent := x.run(period, f.NewID())
+	check(dependent, "8120.00", "READY")
+	set(false)
+	check(dependent, "8120.00", "STALE")
+	denied := x.run(period, f.NewID())
+	check(denied, "8000.00", "READY")
+	set(true)
+	check(denied, "8000.00", "STALE")
+	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": month, "payDate": "",
+		"expectedVersion": calendar["revision"], "excludedElements": []string{element}}, f.NewID(), 200)
+	excluded := x.run(period, f.NewID())
+	set(false)
+	check(excluded, "8000.00", "READY")
+	t.Logf("输入 %v/%v，普通资格 %v、实际覆盖 %v、无覆盖 %v、日历排除 %v", input["id"], input["revision"], ordinary["id"], dependent["id"], denied["id"], excluded["id"])
+}
