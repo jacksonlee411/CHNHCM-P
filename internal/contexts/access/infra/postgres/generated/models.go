@@ -3610,28 +3610,29 @@ type PayrollOnceInputBatchOutcome struct {
 }
 
 type PayrollOnceInputCurrent struct {
-	InstanceID       string
-	InputID          string
-	Revision         string
-	Predecessor      *string
-	Ordinal          *int64
-	Withdrawn        bool
-	AssignmentID     string
-	PeriodID         string
-	CalendarID       string
-	CalendarRevision string
-	ElementID        string
-	BusinessAt       pgtype.Date
-	Applies          pgtype.Range[pgtype.Date]
-	StopUntil        pgtype.Date
-	Directive        string
-	OverrideTarget   *string
-	Amount           pgtype.Numeric
-	Rate             pgtype.Numeric
-	Units            pgtype.Numeric
-	Unit             *string
-	OperatorID       string
-	RecordedAt       pgtype.Timestamptz
+	InstanceID          string
+	InputID             string
+	Revision            string
+	Predecessor         *string
+	Ordinal             *int64
+	Withdrawn           bool
+	AssignmentID        string
+	PeriodID            string
+	CalendarID          string
+	CalendarRevision    string
+	ElementID           string
+	BusinessAt          pgtype.Date
+	Applies             pgtype.Range[pgtype.Date]
+	StopUntil           pgtype.Date
+	Directive           string
+	OverrideTarget      *string
+	Amount              pgtype.Numeric
+	Rate                pgtype.Numeric
+	Units               pgtype.Numeric
+	Unit                *string
+	UnitProgramRevision *string
+	OperatorID          string
+	RecordedAt          pgtype.Timestamptz
 }
 
 type PayrollOnceInputReceipt struct {
@@ -3645,28 +3646,29 @@ type PayrollOnceInputReceipt struct {
 }
 
 type PayrollOnceInputRevision struct {
-	InstanceID       string
-	InputID          string
-	Revision         string
-	Predecessor      *string
-	Ordinal          *int64
-	Withdrawn        bool
-	AssignmentID     string
-	PeriodID         string
-	CalendarID       string
-	CalendarRevision string
-	ElementID        string
-	BusinessAt       pgtype.Date
-	Applies          pgtype.Range[pgtype.Date]
-	StopUntil        pgtype.Date
-	Directive        string
-	OverrideTarget   *string
-	Amount           pgtype.Numeric
-	Rate             pgtype.Numeric
-	Units            pgtype.Numeric
-	Unit             *string
-	OperatorID       string
-	RecordedAt       pgtype.Timestamptz
+	InstanceID          string
+	InputID             string
+	Revision            string
+	Predecessor         *string
+	Ordinal             *int64
+	Withdrawn           bool
+	AssignmentID        string
+	PeriodID            string
+	CalendarID          string
+	CalendarRevision    string
+	ElementID           string
+	BusinessAt          pgtype.Date
+	Applies             pgtype.Range[pgtype.Date]
+	StopUntil           pgtype.Date
+	Directive           string
+	OverrideTarget      *string
+	Amount              pgtype.Numeric
+	Rate                pgtype.Numeric
+	Units               pgtype.Numeric
+	Unit                *string
+	UnitProgramRevision *string
+	OperatorID          string
+	RecordedAt          pgtype.Timestamptz
 }
 
 type PayrollPayDefinition struct {

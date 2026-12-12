@@ -80,6 +80,9 @@ func (s *Store) authorizeInput(ctx context.Context, u *unit, operation string, o
 		}
 	}
 	visible := projectOnceInput(record.OnceInput, read.ReadFields)
+	if err := s.projectUnitProgram(ctx, u, record, &visible); err != nil {
+		return p.OnceInput{}, err
+	}
 	if visible.Predecessor == "" {
 		return visible, nil
 	}
@@ -620,4 +623,27 @@ func (s *Store) visibleInputChoice(ctx context.Context, u *unit, record onceInpu
 	}
 	selected.overrideOptions = visible
 	return selected, read, nil
+}
+
+// The accepted rule is independent of the current rule and of any wage
+// adoption. Never re-resolve by date, including for receipts and withdrawals.
+func (s *Store) projectUnitProgram(ctx context.Context, u *unit, record onceInputRecord, visible *p.OnceInput) error {
+	if record.unitProgramRevision == "" || visible.Target.Element == "" || visible.Value == nil || visible.Value.Unit == "" {
+		return nil
+	}
+	var programID string
+	err := u.tx.QueryRow(ctx, `SELECT program_id::text FROM payroll.calculation_program_revision
+WHERE instance_id=$1 AND revision=$2`, s.Instance, record.unitProgramRevision).Scan(&programID)
+	if err != nil {
+		return err
+	}
+	original, err := s.readRuleOriginal(ctx, u, programID, record.unitProgramRevision)
+	if hidden(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	visible.UnitProgramID, visible.UnitProgramRevision = original.ID, original.Revision
+	return nil
 }

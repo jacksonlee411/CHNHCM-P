@@ -3610,28 +3610,29 @@ type PayrollOnceInputBatchOutcome struct {
 }
 
 type PayrollOnceInputCurrent struct {
-	InstanceID       string
-	InputID          string
-	Revision         string
-	Predecessor      pgtype.UUID
-	Ordinal          pgtype.Int8
-	Withdrawn        bool
-	AssignmentID     string
-	PeriodID         string
-	CalendarID       string
-	CalendarRevision string
-	ElementID        string
-	BusinessAt       pgtype.Date
-	Applies          pgtype.Range[pgtype.Date]
-	StopUntil        pgtype.Date
-	Directive        string
-	OverrideTarget   pgtype.Text
-	Amount           pgtype.Numeric
-	Rate             pgtype.Numeric
-	Units            pgtype.Numeric
-	Unit             pgtype.Text
-	OperatorID       string
-	RecordedAt       pgtype.Timestamptz
+	InstanceID          string
+	InputID             string
+	Revision            string
+	Predecessor         pgtype.UUID
+	Ordinal             pgtype.Int8
+	Withdrawn           bool
+	AssignmentID        string
+	PeriodID            string
+	CalendarID          string
+	CalendarRevision    string
+	ElementID           string
+	BusinessAt          pgtype.Date
+	Applies             pgtype.Range[pgtype.Date]
+	StopUntil           pgtype.Date
+	Directive           string
+	OverrideTarget      pgtype.Text
+	Amount              pgtype.Numeric
+	Rate                pgtype.Numeric
+	Units               pgtype.Numeric
+	Unit                pgtype.Text
+	UnitProgramRevision pgtype.UUID
+	OperatorID          string
+	RecordedAt          pgtype.Timestamptz
 }
 
 type PayrollOnceInputReceipt struct {
@@ -3645,28 +3646,29 @@ type PayrollOnceInputReceipt struct {
 }
 
 type PayrollOnceInputRevision struct {
-	InstanceID       string
-	InputID          string
-	Revision         string
-	Predecessor      pgtype.UUID
-	Ordinal          pgtype.Int8
-	Withdrawn        bool
-	AssignmentID     string
-	PeriodID         string
-	CalendarID       string
-	CalendarRevision string
-	ElementID        string
-	BusinessAt       pgtype.Date
-	Applies          pgtype.Range[pgtype.Date]
-	StopUntil        pgtype.Date
-	Directive        string
-	OverrideTarget   pgtype.Text
-	Amount           pgtype.Numeric
-	Rate             pgtype.Numeric
-	Units            pgtype.Numeric
-	Unit             pgtype.Text
-	OperatorID       string
-	RecordedAt       pgtype.Timestamptz
+	InstanceID          string
+	InputID             string
+	Revision            string
+	Predecessor         pgtype.UUID
+	Ordinal             pgtype.Int8
+	Withdrawn           bool
+	AssignmentID        string
+	PeriodID            string
+	CalendarID          string
+	CalendarRevision    string
+	ElementID           string
+	BusinessAt          pgtype.Date
+	Applies             pgtype.Range[pgtype.Date]
+	StopUntil           pgtype.Date
+	Directive           string
+	OverrideTarget      pgtype.Text
+	Amount              pgtype.Numeric
+	Rate                pgtype.Numeric
+	Units               pgtype.Numeric
+	Unit                pgtype.Text
+	UnitProgramRevision pgtype.UUID
+	OperatorID          string
+	RecordedAt          pgtype.Timestamptz
 }
 
 type PayrollPayDefinition struct {

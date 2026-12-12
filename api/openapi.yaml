@@ -17770,6 +17770,8 @@ components:
         revision: {type: string, format: uuid}
         previousRevision: {type: string, format: uuid}
         calendarRevision: {type: string, format: uuid}
+        unitProgramId: {type: string, format: uuid, readOnly: true, description: 获权的量价受理规则号，与受理修订同时返回}
+        unitProgramRevision: {type: string, format: uuid, readOnly: true, description: 本版量价输入受理时的项目规则修订}
         withdrawn: {type: boolean}
         operator: {type: string, format: uuid}
         recordedAt: {type: string, format: date-time}

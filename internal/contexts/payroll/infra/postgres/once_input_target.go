@@ -129,6 +129,9 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			return record, err
 		}
 	}
+	if record.Value != nil && record.Value.Unit != "" {
+		record.unitProgramRevision = program.Revision
+	}
 	return record, nil
 }
 

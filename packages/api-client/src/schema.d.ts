@@ -9247,6 +9247,16 @@ export interface components {
             previousRevision?: string;
             /** Format: uuid */
             calendarRevision?: string;
+            /**
+             * Format: uuid
+             * @description 获权的量价受理规则号，与受理修订同时返回
+             */
+            readonly unitProgramId?: string;
+            /**
+             * Format: uuid
+             * @description 本版量价输入受理时的项目规则修订
+             */
+            readonly unitProgramRevision?: string;
             withdrawn: boolean;
             /** Format: uuid */
             operator?: string;

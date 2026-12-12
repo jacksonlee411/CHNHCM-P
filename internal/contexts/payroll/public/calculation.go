@@ -184,14 +184,16 @@ type OnceInputCorrection struct {
 }
 
 type OnceInput struct {
-	ID               string   `json:"id"`
-	Revision         string   `json:"revision"`
-	Predecessor      string   `json:"previousRevision,omitempty"`
-	CalendarRevision string   `json:"calendarRevision,omitempty"`
-	Withdrawn        bool     `json:"withdrawn"`
-	Operator         string   `json:"operator,omitempty"`
-	RecordedAt       string   `json:"recordedAt,omitempty"`
-	Actions          []string `json:"actions,omitempty"`
+	ID                  string   `json:"id"`
+	Revision            string   `json:"revision"`
+	Predecessor         string   `json:"previousRevision,omitempty"`
+	CalendarRevision    string   `json:"calendarRevision,omitempty"`
+	UnitProgramID       string   `json:"unitProgramId,omitempty"`
+	UnitProgramRevision string   `json:"unitProgramRevision,omitempty"`
+	Withdrawn           bool     `json:"withdrawn"`
+	Operator            string   `json:"operator,omitempty"`
+	RecordedAt          string   `json:"recordedAt,omitempty"`
+	Actions             []string `json:"actions,omitempty"`
 	OnceInputData
 }
 

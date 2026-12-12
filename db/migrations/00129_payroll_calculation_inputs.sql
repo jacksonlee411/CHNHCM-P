@@ -198,6 +198,7 @@ CREATE TABLE payroll.once_input_revision (
     rate numeric(20,8) CHECK (rate >= 0),
     units numeric(20,8) CHECK (units >= 0),
     unit text CHECK (unit <> ''),
+    unit_program_revision uuid,
     operator_id uuid NOT NULL,
     recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (instance_id, input_id, revision),
@@ -207,6 +208,9 @@ CREATE TABLE payroll.once_input_revision (
     FOREIGN KEY (instance_id, period_id) REFERENCES payroll.pay_period,
     FOREIGN KEY (instance_id, calendar_id) REFERENCES payroll.member_calendar,
     FOREIGN KEY (instance_id, calendar_revision) REFERENCES payroll.calendar_revision (instance_id, revision),
+    FOREIGN KEY (instance_id, unit_program_revision, element_id)
+        REFERENCES payroll.calculation_rule (instance_id, program_revision, element_id),
+    CHECK (unit_program_revision IS NULL OR unit IS NOT NULL),
     CHECK ((directive = 'OVERRIDE') = (override_target IS NOT NULL)),
     CHECK (stop_until IS NULL OR directive = 'STOP'),
     CHECK (CASE WHEN directive IN ('ADD', 'OVERRIDE') THEN
