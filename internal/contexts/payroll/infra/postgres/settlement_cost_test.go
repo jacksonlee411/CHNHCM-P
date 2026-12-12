@@ -63,3 +63,26 @@ func TestOverrideContributionPayer321(t *testing.T) {
 		t.Fatal("换回先算津贴应计入")
 	}
 }
+
+func TestAfterGrossDisplayCents321(t *testing.T) {
+	late := &p.MemberBasis{Group: p.Group{GroupInput: p.GroupInput{Employer: "A"}}, Processing: &p.Definition{Rule: d.GrossBeforeAllowance}}
+	early := &p.MemberBasis{Group: p.Group{GroupInput: p.GroupInput{Employer: "A"}}, Processing: &p.Definition{Rule: d.Rule}}
+	line := func(day, code string, member *p.MemberBasis) p.Line {
+		return p.Line{Period: dayPeriod(day), ResultItem: code, Exact: "247/200", Member: member, Allowance: &p.AllowanceBasis{}, Calculation: &p.CalculationOriginal{Element: "stable"}}
+	}
+	// One stable element, two processing orders. Neither side may absorb
+	// a rounding difference from the other, even with reversed storage.
+	trial := p.Trial{Lines: []p.Line{line("2027-04-16", "X", late), line("2027-04-10", "Y", late), line("2027-04-01", "Z", early)}}
+	if err := assignConfiguredDisplayAmounts(&trial); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"1.23", "1.24", "1.24"} {
+		if trial.Lines[i].DisplayAmount != want || trial.Lines[i].Exact != "247/200" {
+			t.Fatal(i, trial.Lines[i].DisplayAmount, trial.Lines[i].Exact)
+		}
+	}
+	got, err := earningBalances(trial)
+	if err != nil || len(got) != 1 || got[0].Item != "Z" || got[0].Cents != 124 {
+		t.Fatal(got, err)
+	}
+}

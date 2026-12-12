@@ -43,7 +43,7 @@ type earningCentShare struct {
 // first across payers, then by date within the payer. A change of code
 // must not change which half of a month receives a residual cent.
 // Distinct earnings may reuse a code. Combine them only after rounding.
-func allocateEarningCents(t p.Trial) ([]earningCentShare, error) {
+func allocateEarningCents(t p.Trial, includeAfterGross bool) ([]earningCentShare, error) {
 	type share struct {
 		earningPortion
 		line   int
@@ -51,9 +51,17 @@ func allocateEarningCents(t p.Trial) ([]earningCentShare, error) {
 		amount *big.Rat
 	}
 	ids := trialEarningMappings(t)
-	amounts := map[earningIdentity][]share{}
+	// Post-gross allowance lines still need a conserved display total.
+	// They neither enter settlement nor borrow cents from gross earnings.
+	type bucket struct {
+		earningIdentity
+		afterGross bool
+	}
+	amounts := map[bucket][]share{}
 	for i, line := range t.Lines {
-		if !includedInGross(line) {
+		identity, item := ids.identify(line)
+		key := bucket{identity, !includedInGross(line)}
+		if key.afterGross && (!includeAfterGross || line.Benefit != nil || !identity.configured) {
 			continue
 		}
 		if line.Member == nil {
@@ -63,7 +71,6 @@ func allocateEarningCents(t p.Trial) ([]earningCentShare, error) {
 		if !ok {
 			return nil, fmt.Errorf("工资行金额无法读取")
 		}
-		key, item := ids.identify(line)
 		where := earningPortion{line.Member.Group.Employer, item}
 		amounts[key] = append(amounts[key], share{where, i, line.From, amount})
 	}
@@ -94,7 +101,7 @@ func allocateEarningCents(t p.Trial) ([]earningCentShare, error) {
 // Persist allocated display amounts only on a new calculation. The exact
 // fractions, rule traces and already recorded trials remain unchanged.
 func assignConfiguredDisplayAmounts(t *p.Trial) error {
-	allocated, err := allocateEarningCents(*t)
+	allocated, err := allocateEarningCents(*t, true)
 	if err != nil {
 		return err
 	}
@@ -107,7 +114,7 @@ func assignConfiguredDisplayAmounts(t *p.Trial) error {
 }
 
 func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
-	allocated, err := allocateEarningCents(t)
+	allocated, err := allocateEarningCents(t, false)
 	if err != nil {
 		return nil, err
 	}
