@@ -462,6 +462,8 @@ export function Workbench({ session }: { session: Session }) {
   useLayoutEffect(() => {
     if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
   }, [fetchError, route.key]);
+  const checkingReplay = replaying || (replayed?.visit === visit && replayed.id === trial &&
+    (person || originalOnly) && !availableResult && !resultError);
   const blocked = busy || submission.busy || batch.busy;
   const run = (id: string) => {
     submission.start();
@@ -470,7 +472,7 @@ export function Workbench({ session }: { session: Session }) {
   const feedback = (
     <>
       {' '}
-      {replaying && <Typography role="status">正在按原快照重演…</Typography>}
+      {checkingReplay && <Typography role="status">正在按原快照重演…</Typography>}
       {(error || fetchError) && (
         <Alert
           severity="error"
@@ -669,7 +671,7 @@ export function Workbench({ session }: { session: Session }) {
               </Button>
             </>
           ) : (
-            person && (
+            !checkingReplay && person && (
               <>
                 <Typography>
                   {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
@@ -738,7 +740,7 @@ export function Workbench({ session }: { session: Session }) {
           ) : membershipOpen || originalOnly ? (
             trialFacts && <ObjectForm>{trialFacts}</ObjectForm>
           ) : (
-            person &&
+            !checkingReplay && person &&
             access && (
               <ObjectForm>
                 <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
