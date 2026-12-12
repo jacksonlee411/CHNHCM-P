@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -270,7 +271,7 @@ func testPayrollAdoptedWageAtRuleCut129(t *testing.T, adjusted, wantGross string
 	t.Logf("月中采用原额规则 %v，原采用 %v，接入前后工资 %v / %v，合计 %s", rule["revision"], adoptions, before["id"], after["id"], wantGross)
 }
 
-func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, planBody) {
+func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, string, string) {
 	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 同一组成项两种真实采用")
 	const start, cut = start321, middle321
@@ -285,18 +286,18 @@ func newMixedAmounts321(t *testing.T) (*payrollCase, planBody, planBody) {
 	allowance["id"], allowance["entitlement"] = component["id"], "ASSIGNMENT"
 	next := x.b.call("POST", planPath, command210("ADD", prior, cut,
 		planBody{"components": []planBody{allowance}}), foundation.NewID(), 200)
-	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
+	decision := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{
 		"planId": x.plan, "componentId": component["id"], "planRevision": next["revision"],
 		"payAssignment": x.id, "from": cut, "mode": "FIXED", "amount": "100",
 	}, foundation.NewID(), 200)
 	x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": component["id"], "purpose": "RECURRING_ALLOWANCE",
 		"item": "MEAL", "from": start, "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 	x.permitPayroll()
-	return x, base, component
+	return x, component, "award/" + base["awardId"].(string), "award/" + decision["allowanceId"].(string)
 }
 
 func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
-	x, base, component := newMixedAmounts321(t)
+	x, component, basicTarget, allowanceTarget := newMixedAmounts321(t)
 	const start, month = start321, "2027-04"
 	group := x.payGroup("MIXED-USE", "CALENDAR", 10)
 	x.b.call("POST", x.term+"/membership", planBody{"from": start, "basis": "仅基本工资有效",
@@ -334,14 +335,7 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 		t.Fatal("预期一个实际任职、日历及项目", choices)
 	}
 	overrides := choices[0].(planBody)["overrideTargets"].([]any)
-	basicTarget := "award/" + base["awardId"].(string)
-	var allowanceTarget string
-	for _, target := range overrides {
-		if target != basicTarget {
-			allowanceTarget = target.(string)
-		}
-	}
-	if len(overrides) != 2 || allowanceTarget == "" {
+	if len(overrides) != 2 || !slices.Contains(overrides, any(basicTarget)) || !slices.Contains(overrides, any(allowanceTarget)) {
 		t.Fatal("同一组成项须有各自的基本与个人待遇原号", overrides)
 	}
 	put := func(chosen string) planBody {
@@ -885,7 +879,7 @@ func checkDatedBasisCuts321(t *testing.T, mappingOnly bool) {
 }
 
 func TestPayrollMixedOverridePermissions321(t *testing.T) {
-	x, base, component := newMixedAmounts321(t)
+	x, component, long, short := newMixedAmounts321(t)
 	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
 	other := h.create("PAYER-MIX321", "CN", "legal_person")["id"].(string)
 	x.declare226(other, "payroll")
@@ -937,8 +931,6 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 		}
 		return result
 	}
-	long := "award/" + base["awardId"].(string)
-	short := ""
 	check := func(firstForms, secondForms []any) {
 		t.Helper()
 		result := preview()
@@ -948,13 +940,8 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 		}
 		row := items[0].(planBody)
 		ids := row["overrideTargets"].([]any)
-		if len(ids) != 2 || ids[0] == ids[1] || ids[0] != long && ids[1] != long {
-			t.Fatal("两份原号均应可读", ids)
-		}
-		for _, id := range ids {
-			if id != long {
-				short = id.(string)
-			}
+		if len(ids) != 2 || !slices.Contains(ids, any(long)) || !slices.Contains(ids, any(short)) {
+			t.Fatal("两份原号均应与 M09 各自的办理回件一致", ids, long, short)
 		}
 		want := []any{}
 		if len(secondForms) > 0 {
@@ -993,6 +980,9 @@ func TestPayrollMixedOverridePermissions321(t *testing.T) {
 		}
 		before := u.counts()
 		input := m.clerk.call("POST", inputs321, body, foundation.NewID(), status)
+		if status == 200 && input["overrideTarget"] != id {
+			t.Fatal("覆盖受理须保留确切原号", input["overrideTarget"], id)
+		}
 		if status != 200 && u.counts() != before {
 			t.Fatal("拒送不得新增输入、修订及回执")
 		}
