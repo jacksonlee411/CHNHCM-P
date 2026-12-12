@@ -208,6 +208,8 @@ func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior,
 	if err != nil {
 		return err
 	}
+	// A stop can cover the whole month even if the employee only belongs
+	// to this calendar for part of it. Keep each current share separate.
 	var referenced bool
 	err = u.tx.QueryRow(ctx, `SELECT EXISTS (
 SELECT FROM payroll.group_period g JOIN payroll.member_calendar c ON (c.instance_id,c.group_id)=(g.instance_id,g.group_id)
@@ -218,7 +220,13 @@ CROSS JOIN (SELECT daterange($3::date,nullif($4,'')::date,'[)') span) effective
 WHERE g.instance_id=$1 AND g.definition_id=$2 AND NOT isempty(g.period * effective.span * daterange(p.month,(p.month+interval '1 month')::date,'[)'))
 AND (EXISTS (SELECT FROM payroll.calculation_calendar_exclusion e WHERE (e.instance_id,e.calendar_revision)=(c.instance_id,head.revision)
        AND e.element_id::text=ANY($5)) OR EXISTS (SELECT FROM payroll.once_input_current i WHERE (i.instance_id,i.calendar_id)=(c.instance_id,c.id)
-       AND NOT i.withdrawn AND i.element_id::text=ANY($5) AND NOT isempty(i.applies * g.period * effective.span))))`, s.Instance, next.Definition, next.From, until, removed).Scan(&referenced)
+       AND NOT i.withdrawn AND i.element_id::text=ANY($5) AND NOT isempty(i.applies * g.period * effective.span)
+       AND (i.directive<>'STOP' OR EXISTS (
+         SELECT FROM payroll.membership_period m JOIN payroll.membership_share s
+          ON (s.instance_id,s.revision,s.group_id)=(m.instance_id,m.revision,g.group_id)
+         WHERE (m.instance_id,m.assignment_id)=(i.instance_id,i.assignment_id) AND m.purpose='REGULAR'
+           AND NOT isempty(m.period * i.applies * g.period * effective.span)
+       )))))`, s.Instance, next.Definition, next.From, until, removed).Scan(&referenced)
 	if err != nil {
 		return err
 	}

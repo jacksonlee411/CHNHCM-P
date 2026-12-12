@@ -1565,6 +1565,10 @@ func TestPayrollStopRuleGroupGap321(t *testing.T) {
 	m := u.clerk
 	grantCalculationRole(m, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g, b)
 	grantCalculationRole(m, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, u.g, b)
+	owner := m.create("rule-only-321", m.owner, m.password)
+	grantCalculationRole(m, owner, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g, b)
+	grantCalculationRole(m, owner, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, u.g, b)
+	rules := u.f.login("rule-only-321", m.password)
 	x, y := fixed321("KEEP-321", "0"), fixed321("SWITCH-321", "300")
 	first := u.rule(nil, start321, 200, x, y)
 	second := u.rule(first, cut, 200, x, y)
@@ -1578,7 +1582,7 @@ func TestPayrollStopRuleGroupGap321(t *testing.T) {
 		t.Helper()
 		change["from"], change["sourceRevision"] = source["from"], source["revision"]
 		counts := ruleCounts(u.payrollCase)
-		got := u.b.call("POST", ruleAPI, change, foundation.NewID(), want)
+		got := rules.call("POST", ruleAPI, change, foundation.NewID(), want)
 		if want == 409 && ruleCounts(u.payrollCase) != counts {
 			t.Fatal("拒绝移除不得留下修订和回执")
 		}
