@@ -69,7 +69,7 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 	m.clerk.call("POST", url+"&revision="+absence, body, request, 422)
 	m.clerk.call("POST", url+"&month="+month, body, request, 400)
 	m.clerk.call("POST", url, planBody{"expectedRevision": absence, "days": 0}, request, 400)
-	m.clerk.call("POST", url, planBody{}, request, 422)
+	m.clerk.call("POST", url, planBody{}, request, 400)
 	m.clerk.call("POST", url, planBody{"expectedRevision": attendance}, request, 404)
 	m.clerk.call("POST", path+"/withdraw?month=2027-05", body, request, 404)
 	m.revoke(withdrawGrant)
