@@ -224,9 +224,9 @@ func TestPayrollAdoptedAndStableRules129(t *testing.T) {
 	t.Logf("采用原额前后工资 %v / %v，基本工资与津贴各自差额 0.00", plain["id"], first["id"])
 	second := change(initial, middle, newElements("2", false), 200)
 	stable := x.run(period, foundation.NewID())
-	split := x.b.call("GET", payrollAPI+"/trials/"+stable["id"].(string)+"/comparison?previousTrialId="+first["id"].(string), nil, "", 200)
+	splitComparison := x.b.call("GET", payrollAPI+"/trials/"+stable["id"].(string)+"/comparison?previousTrialId="+first["id"].(string), nil, "", 200)
 	var unmatched int
-	for _, raw := range split["rows"].([]any) {
+	for _, raw := range splitComparison["rows"].([]any) {
 		row := raw.(planBody)
 		for _, side := range []string{"before", "current"} {
 			line, _ := row[side].(planBody)
