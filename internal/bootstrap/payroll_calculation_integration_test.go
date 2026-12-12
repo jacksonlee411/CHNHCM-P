@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -473,6 +474,11 @@ func TestPayrollConfiguredQuantityBasisKeepsConfirmedDay129(t *testing.T) {
 
 func grantCalculationRole(m *queryManager, subject, action string, read, write []string, groups ...planBody) string {
 	m.t.Helper()
+	return grantCalculationRoleFrom(m, subject, action, read, write, nil, groups...)
+}
+
+func grantCalculationRoleFrom(m *queryManager, subject, action string, read, write []string, from *time.Time, groups ...planBody) string {
+	m.t.Helper()
 	name := action + " " + foundation.NewID()
 	role := m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
 		Version:   &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: []string{action}},
@@ -482,7 +488,7 @@ func grantCalculationRole(m *queryManager, subject, action string, read, write [
 	for _, group := range groups {
 		scope.Groups = append(scope.Groups, a.ScopeValue{ID: group["id"].(string)})
 	}
-	return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)["target"].(string)
+	return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", From: from, Attribution: scope}, 200)["target"].(string)
 }
 
 func TestPayrollDerivedBasisKeepsSourcePermission129(t *testing.T) {

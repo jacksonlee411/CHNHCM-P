@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"net/url"
 	"testing"
+	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -50,25 +51,33 @@ func TestPayrollRuleDefinitionSearch129(t *testing.T) {
 	t.Logf("可见同名定义 %v，隐藏与未知各零条", defs)
 }
 
-func TestPayrollRuleProspectivePayer129(t *testing.T) {
+func rulePayerTimeline129(t *testing.T) (*payrollCase, *queryManager, string, func(string, string) planBody) {
+	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "321 规则跨责任主体")
 	x.permitPayroll()
 	h := &legal206{t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
 	q := h.create("PAY-Q-129", "CN", "legal_person")["id"].(string)
 	x.declare226(q, "payroll")
 	const code = "RULE-SPAN"
-	const day, change, back = "2027-04-01", "2027-05-16", "2027-06-01"
 	group := x.payGroup(code, "CALENDAR", 10)
 	def := group["definitionId"].(string)
 	m := newQueryManager(x.f, x.sample.bu)
 	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
 	grantCalculationRole(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
-	move := func(from, payer string) {
+	move := func(from, payer string) planBody {
 		t.Helper()
 		group = x.b.call("POST", payrollAPI+"/groups", planBody{"id": group["id"], "expectedVersion": group["revision"], "from": from, "code": code, "name": "无人组", "definitionId": def, "employerId": payer, "basis": "CALENDAR", "payDay": 10}, foundation.NewID(), 200)
+		return group
 	}
+	return x, m, q, move
+}
+
+func TestPayrollRuleProspectivePayer129(t *testing.T) {
+	x, m, q, move := rulePayerTimeline129(t)
+	const day, change, back = "2027-04-01", "2027-05-16", "2027-06-01"
 	move(change, q)
-	move(back, x.sample.entity)
+	group := move(back, x.sample.entity)
+	def := group["definitionId"].(string)
 	preview := func(from string, want bool) {
 		t.Helper()
 		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); got["allowed"] != want || len(got) != 1 {
@@ -86,11 +95,11 @@ func TestPayrollRuleProspectivePayer129(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Issue Q on a real current attribution, then restore the P/Q/P timeline.
-	move("2026-11-01", q)
+	group = move("2026-11-01", q)
 	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
 	move("2026-11-01", x.sample.entity)
 	preview(change, false)
-	move("2026-11-01", q)
+	group = move("2026-11-01", q)
 	grantCalculationRole(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
 	move("2026-11-01", x.sample.entity)
 	preview(change, true)
@@ -102,6 +111,57 @@ func TestPayrollRuleProspectivePayer129(t *testing.T) {
 		t.Fatal("已有未来头必须沿原号新增", v)
 	}
 	t.Logf("同组 %v 的 P/Q/P 为 %s / %s / %s，规则 %v，实写 %v", group["id"], x.sample.entity, q, x.sample.entity, created["revision"], ruleCounts(x))
+}
+
+func TestPayrollRuleFuturePayerReadRevoked129(t *testing.T) {
+	x, m, q, move := rulePayerTimeline129(t)
+	const day, change, back = "2027-04-01", "2027-05-16", "2027-06-01"
+	// Q's earlier attribution lets the manager restore read access without
+	// changing any group revision between preview and either save.
+	const prior = "2026-11-02"
+	qGroup := move(prior, q)
+	move("2026-11-03", x.sample.entity)
+	move(change, q)
+	group := move(back, x.sample.entity)
+	def := group["definitionId"].(string)
+	start, err := time.ParseInLocation(time.DateOnly, prior, foundation.Shanghai)
+	must(t, err)
+	grantRead := func() string {
+		t.Helper()
+		return grantCalculationRoleFrom(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, &start, qGroup)
+	}
+	write := grantCalculationRoleFrom(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, &start, qGroup)
+	read := grantRead()
+	form := planBody{"action": "create", "definitionId": def, "from": day, "elements": []planBody{
+		{"id": foundation.NewID(), "code": "FUTURE-Q", "name": "跨主体定额", "method": "FIXED", "proration": "NONE", "amount": "100"},
+	}}
+	preview := func(from string, allowed bool) {
+		t.Helper()
+		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); got["allowed"] != allowed || len(got) != 1 {
+			t.Fatal("首次规则应核实际生效日起的全部付款主体", from, got)
+		}
+	}
+	preview(day, true)
+	m.revoke(read)
+	key := foundation.NewID()
+	m.clerk.call("POST", ruleAPI, form, key, 403)
+	if counts := ruleCounts(x); counts != [3]int{} {
+		t.Fatal("仅撤未来 Q 的规则读后不得新增规则头、修订或成功回执", counts)
+	}
+	receipt := ruleAPI + "/receipts/" + key
+	m.clerk.call("GET", receipt, nil, "", 404)
+	preview(day, false)
+	preview(back, true)
+	restored := grantRead()
+	preview(day, true)
+	created := m.clerk.call("POST", ruleAPI, form, key, 200)
+	replay := m.clerk.call("GET", receipt, nil, "", 200)
+	if created["from"] != day || created["revision"] == nil || replay["revision"] != created["revision"] ||
+		replay["id"] != created["id"] || ruleCounts(x) != [3]int{1, 1, 1} {
+		t.Fatal("只恢复 Q 读后，同表单原请求应产生唯一规则、修订和成功回执", created, replay, ruleCounts(x))
+	}
+	t.Logf("同组 %v 从 %s 起 P/Q/P 为 %s / %s / %s，Q 维护 %s 保留，仅读授予 %s 撤回，403 后三项为零。恢复读 %s，原请求 %s，规则 %v 修订 %v，实写 %v",
+		group["id"], day, x.sample.entity, q, x.sample.entity, write, read, restored, key, created["id"], created["revision"], ruleCounts(x))
 }
 
 func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
