@@ -112,6 +112,10 @@ func (s *Store) CalculationPrograms(ctx context.Context, cred f.Credentials, def
 			return err
 		}
 		if program.Revision != "" {
+			program.Until, err = s.calculationRuleEnd(ctx, u, program)
+			if err != nil {
+				return err
+			}
 			if err := s.filterRulePredecessor(ctx, u, &program); err != nil {
 				return err
 			}

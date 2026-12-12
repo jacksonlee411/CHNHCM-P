@@ -201,7 +201,7 @@ func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
 	del := planBody{"action": "delete", "id": id, "definitionId": def, "expectedRevision": v3["revision"], "sourceRevision": v2["revision"], "from": split}
 	delKey := foundation.NewID()
 	log := m.clerk.call("POST", ruleAPI, del, delKey, 200)
-	if log["deleted"] != true || log["previousRevision"] != v3["revision"] || log["sourceRevision"] != v2["revision"] || log["operator"] != m.account {
+	if log["deleted"] != true || log["previousRevision"] != v3["revision"] || log["sourceRevision"] != v2["revision"] || log["operator"] != m.account || log["from"] != split || log["until"] != end {
 		t.Fatal("登记前版应是 V3", log)
 	}
 	m.revoke(cRead)
@@ -220,6 +220,9 @@ func TestPayrollRuleDeletionOriginalPayer129(t *testing.T) {
 			receipt := m.clerk.call("GET", ruleAPI+"/receipts/"+item.key, nil, "", status)
 			if status == 200 {
 				for _, v := range []planBody{row, got, receipt["result"].(planBody)} {
+					if v["from"] != split || v["until"] != end {
+						t.Fatal("原件、重送与回执应还原被删段，不能扩大为恢复影响范围", v)
+					}
 					if v["deleted"] == true {
 						if v["operator"] != m.account || v["sourceRevision"] != v2["revision"] {
 							t.Fatal("删除日志未携带办理人和确切前像", v)

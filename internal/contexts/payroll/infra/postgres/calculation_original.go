@@ -26,14 +26,13 @@ func (s *Store) readRuleOriginal(ctx context.Context, u *unit, id, revision stri
 	if err != nil {
 		return program, err
 	}
-	var current bool
-	err = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.calculation_program_period
-WHERE instance_id=$1 AND program_id=$2 AND revision=$3)`, s.Instance, id, revision).Scan(&current)
-	if err != nil {
-		return program, err
-	}
-	if current {
+	err = u.tx.QueryRow(ctx, `SELECT coalesce(upper(period)::text,'') FROM payroll.calculation_program_period
+WHERE instance_id=$1 AND program_id=$2 AND revision=$3`, s.Instance, id, revision).Scan(&program.Until)
+	if err == nil {
 		return program, s.allowCalculationProgram(ctx, u, "read", program, nil, nil)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return program, err
 	}
 	scopes, err := s.historicalRuleScopes(ctx, u, &program)
 	if err != nil {
@@ -75,6 +74,10 @@ FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`,
 	if err != nil {
 		return nil, err
 	}
+
+	// A deletion may restore an earlier row. That wider permission check
+	// must not change the start of the deleted row shown to the reader.
+	program.Until = until
 
 	// Group ordinals are independent of program ordinals. Only immutable
 	// group receipts can place those revisions relative to the boundary.

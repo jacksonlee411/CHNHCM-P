@@ -9102,6 +9102,11 @@ export interface components {
             definitionId: string;
             /** Format: date */
             from: string;
+            /**
+             * Format: date
+             * @description 有效段不含的截止日，缺省为无截止日。删除日志为所删原件当时的截止日。
+             */
+            until?: string;
             /** Format: date-time */
             recordedAt: string;
             deleted?: boolean;

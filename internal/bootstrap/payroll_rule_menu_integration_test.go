@@ -133,6 +133,14 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 	insert["id"], insert["expectedRevision"], insert["action"], insert["from"] = id, v1, "insert", later
 	second := x.b.call("POST", ruleAPI, insert, foundation.NewID(), 200)
 	v2 := second["revision"].(string)
+	if first["until"] != nil || second["until"] != nil {
+		t.Fatal("新建时两次均无后续有效段", first, second)
+	}
+	for _, v := range []planBody{ruleRows(t, m.clerk, definition, day)[0], m.clerk.call("GET", original, nil, "", 200)} {
+		if v["revision"] != v1 || v["from"] != day || v["until"] != later {
+			t.Fatal("新增后当日查询与原件应按当前段返回首版截止日", v)
+		}
+	}
 	if v := preview(day, "correct", v1, 200); v["allowed"] != true || v["programId"] != id || v["expectedRevision"] != v2 {
 		t.Fatal("更正 V1 时并发头应为 V2", v)
 	}
@@ -182,6 +190,9 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 	newElement["amount"] = "130"
 	change["elements"] = []planBody{newElement}
 	corrected := m.clerk.call("POST", ruleAPI, change, foundation.NewID(), 200)
+	if corrected["from"] != day || corrected["until"] != later {
+		t.Fatal("更正不得跨过下一段起日", corrected)
+	}
 	change["expectedRevision"] = corrected["revision"]
 	m.clerk.call("POST", ruleAPI, change, foundation.NewID(), 409)
 	change["action"], change["sourceRevision"], change["from"] = "delete", v2, later
@@ -196,8 +207,11 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 		}
 	}
 	x.b.call("GET", ruleAPI+"/receipts/"+deleteKey, nil, "", 404)
-	if got := m.clerk.call("GET", receipt, nil, "", 200)["result"].(planBody); got["revision"] != v1 || got["elements"].([]any)[0].(planBody)["amount"] != "100" {
+	if got := m.clerk.call("GET", receipt, nil, "", 200)["result"].(planBody); got["revision"] != v1 || got["elements"].([]any)[0].(planBody)["amount"] != "100" || got["until"] != later {
 		t.Fatal("更正、删除后应查回真实首版", got)
+	}
+	if v := ruleRows(t, m.clerk, definition, later)[0]; v["revision"] != corrected["revision"] || v["until"] != nil {
+		t.Fatal("删除后续段后更正版恢复无截止日，不能改写已被替换的首版", v)
 	}
 	if got := ruleCounts(x); got != [3]int{1, 4, 4} {
 		t.Fatal("有效动作数量", got)

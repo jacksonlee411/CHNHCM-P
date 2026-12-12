@@ -17616,6 +17616,7 @@ components:
         previousRevision: {type: string, format: uuid}
         definitionId: {type: string, format: uuid}
         from: {type: string, format: date}
+        until: {type: string, format: date, description: 有效段不含的截止日，缺省为无截止日。删除日志为所删原件当时的截止日。}
         recordedAt: {type: string, format: date-time}
         deleted: {type: boolean}
         elements: {type: array, items: {$ref: '#/components/schemas/PayrollCalculationElement'}}
