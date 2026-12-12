@@ -349,7 +349,10 @@ func TestPayrollPendingAllocation321(t *testing.T) {
 		original()
 	}
 	unchanged()
-	fixed := x.membership(restored, back, "补齐同组付款主体归属", member["revision"].(string))
+	fixed := x.b.call("POST", x.term+"/membership", planBody{
+		"from": back, "expectedVersion": member["revision"], "correct": true,
+		"shares": []planBody{{"groupId": restored["id"], "percent": "100"}},
+	}, foundation.NewID(), 200)
 	e.canWithdraw(stop, false)
 	e.withdraw(stop, key, 403)
 	c.call("POST", path+"/revisions", body, edit, 403)
