@@ -320,3 +320,63 @@ func TestPayrollStopsStaleOverrideOnWithdrawnWage129(t *testing.T) {
 	}
 	t.Logf("被撤后继 %v，覆盖 %v，停止 %v，原号 %v / %v", adjusted["revision"], override["revision"], stop["revision"], old["id"], current["id"])
 }
+
+func TestPayrollRuleSourceFrequencyPeriods129(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 规则按原额实际覆盖期核分母")
+	const april, may = "2027-04-01", "2027-05-01"
+	monthly, daily := fixed210("APR-M", "四月月额", "120", "MONTH"), fixed210("APR-D", "四月日额", "30", "DAY")
+	plan := x.b.call("POST", plans210, newPlan210("PAY-FREQ-129", planBody{"mode": "ENTERPRISE"}, monthly, daily), foundation.NewID(), 200)
+	nextDaily, nextMonthly := fixed210("APR-M", "四月月额", "120", "DAY"), fixed210("APR-D", "四月日额", "30", "MONTH")
+	nextDaily["id"], nextMonthly["id"] = monthly["id"], daily["id"]
+	x.b.call("POST", resultPath210(plans210, plan), command210("ADD", plan, may, planBody{"components": []planBody{nextDaily, nextMonthly}}), foundation.NewID(), 200)
+	x.permitPayroll()
+	group := x.payGroup("PG-FREQ-129", "CALENDAR", 10)
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	base, ratio := foundation.NewID(), foundation.NewID()
+	elements := func(component any) []planBody {
+		return []planBody{
+			{"id": base, "code": "ORIGINAL", "name": "实际原额", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component},
+			{"id": ratio, "code": "CAPPED", "name": "全期上限", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "maximum": "10",
+				"bases": []planBody{{"elementId": base, "scope": "COVERED"}}},
+		}
+	}
+	reject := func(form planBody) {
+		t.Helper()
+		before, key := ruleCounts(x), foundation.NewID()
+		x.b.call("POST", ruleAPI, form, key, 422)
+		x.b.call("GET", ruleAPI+"/receipts/"+key, nil, "", 404)
+		if after := ruleCounts(x); after != before {
+			t.Fatal("分母未获证明时不应增加修订或成功回执", before, after)
+		}
+	}
+	form := planBody{"action": "create", "definitionId": group["definitionId"], "from": april, "elements": elements(monthly["id"])}
+	reject(form) // The open interval also contains May's daily amount.
+	form["from"], form["elements"] = may, elements(daily["id"])
+	later := x.b.call("POST", ruleAPI, form, foundation.NewID(), 200)
+	form["id"], form["expectedRevision"], form["action"], form["from"] = later["id"], later["revision"], "insert", april
+	reject(form) // April is daily even though the latest registration is monthly.
+	form["elements"] = elements(monthly["id"])
+	prior := x.b.call("POST", ruleAPI, form, foundation.NewID(), 200)
+	if prior["until"] != may {
+		t.Fatal("四月原额不含五月", prior)
+	}
+	form["expectedRevision"], form["action"], form["sourceRevision"] = prior["revision"], "correct", prior["revision"]
+	form["elements"].([]planBody)[1]["maximum"] = "9"
+	corrected := x.b.call("POST", ruleAPI, form, foundation.NewID(), 200)
+	// One component can be used for basic pay and for a recurring allowance
+	// on different dates within the same effective rule period.
+	path := plans210 + "/" + x.plan
+	original := x.b.call("GET", path+"/on-date?businessAt="+april, nil, "", 200)
+	record := maps.Clone(original["record"].(planBody))
+	record["sourceVersion"] = original["sourceVersion"]
+	mixed := fixed210("MIXED-DAY", "后半月日额", "25", "DAY")
+	mixed["id"] = component210(record, "BASIC")["id"]
+	x.b.call("POST", path, command210("ADD", record, "2027-04-16", planBody{"components": []planBody{mixed}}), foundation.NewID(), 200)
+	form["expectedRevision"], form["sourceRevision"], form["elements"] = corrected["revision"], corrected["revision"], elements(mixed["id"])
+	reject(form)
+	reject(planBody{"action": "delete", "id": later["id"], "definitionId": group["definitionId"], "from": may,
+		"expectedRevision": corrected["revision"], "sourceRevision": later["revision"]})
+	t.Logf("同一组成项按四月及五月实际频率核验，四月 %v→%v，五月 %v，规则写入 %v", prior["revision"], corrected["revision"], later["revision"], ruleCounts(x))
+}
