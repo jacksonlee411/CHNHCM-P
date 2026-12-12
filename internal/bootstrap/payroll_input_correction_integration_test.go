@@ -23,6 +23,7 @@ func TestPayrollInputRateUnitsCorrection129(t *testing.T) {
 	cal := x.memberCalendar(g, month, "", "", "")
 	period := cal["periodId"].(string)
 	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
 	fullRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputRate", "quantity", "inputUnit"}, nil, g)
