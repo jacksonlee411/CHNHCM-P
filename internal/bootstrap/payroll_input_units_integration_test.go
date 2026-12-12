@@ -34,8 +34,12 @@ func newUnitPayroll321(t *testing.T, label string) *unitPayroll321 {
 
 func newUnitPayrollFrom321(t *testing.T, label, first string) (*unitPayroll321, planBody) {
 	t.Helper()
-	x := newPayrollNamed(t, "MONTH", label)
-	x.award("FIRST", start321, "8000", nil)
+	return unitPayrollCase321(newPayrollNamed(t, "MONTH", label), start321, first)
+}
+
+func unitPayrollCase321(x *payrollCase, award, first string) (*unitPayroll321, planBody) {
+	x.t.Helper()
+	x.award("FIRST", award, "8000", nil)
 	x.mapping(1, "")
 	x.permitPayroll()
 	g := x.payGroup("MEASURE-321", "CALENDAR", 10)
@@ -96,9 +100,14 @@ func (u *unitPayroll321) replay(v planBody) {
 
 func (u *unitPayroll321) pending() {
 	u.t.Helper()
+	u.pendingStatus321(422)
+}
+
+func (u *unitPayroll321) pendingStatus321(status int) {
+	u.t.Helper()
 	checkBasisDesk321(u.t, u.payrollCase, u.periodID, false)
 	rows := trialRows321(u.payrollCase)
-	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 422)
+	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), status)
 	if trialRows321(u.payrollCase) != rows {
 		u.t.Fatal("待核试算留下记录")
 	}
@@ -746,33 +755,34 @@ func TestPayrollJoinedOverrideChangedScope321(t *testing.T) {
 	t.Log("同号拟日移出原段及原日归属已变，规则、改归属、改回、原60、撤旧、另办70", joined["revision"], switched["revision"], back["revision"], old["revision"], removed["revision"], opened["revision"])
 }
 
-func TestPayrollZeroUndatedRelay321(t *testing.T) {
-	u := newUnitPayroll321(t, "321 正数量无日期经零额前序取覆盖量")
-	unit := planBody{"id": foundation.NewID(), "code": "UNIT-321", "name": "零单价", "method": "PER_UNIT", "proration": "NONE", "unit": "DAY", "rate": "0", "quantityKind": "attendance"}
+func undatedElements321(rate string) (planBody, planBody, planBody) {
+	unit := planBody{"id": foundation.NewID(), "code": "UNIT-321", "name": "每出勤日", "method": "PER_UNIT", "proration": "NONE", "unit": "DAY", "rate": rate, "quantityKind": "attendance"}
 	relay := func(code string, prior planBody) planBody {
 		return planBody{"id": foundation.NewID(), "code": code, "name": code, "method": "PERCENTAGE", "percent": "100", "proration": "CALENDAR", "bases": []planBody{{"elementId": prior["id"], "scope": "COVERED"}}}
 	}
 	all := relay("RELAY-321", unit)
 	last := relay("END-321", all)
-	v1 := u.rule(nil, start321, 200, unit, all, last)
-	stop := u.entry(last, start321, "STOP", nil)
+	return unit, all, last
+}
+
+func (u *unitPayroll321) stopFirst321(last planBody, first string) {
+	u.t.Helper()
+	stop := u.entry(last, first, "STOP", nil)
 	delete(stop, "value")
 	stop["stopUntil"] = middle321
 	u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
-	path := "/api/v1/worktime/assignments/" + u.id + "/attendance?month=2027-04"
+}
+
+func TestPayrollZeroUndatedRelay321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 正数量无日期经零额前序取覆盖量")
+	unit, all, last := undatedElements321("0")
+	v1 := u.rule(nil, start321, 200, unit, all, last)
+	u.stopFirst321(last, start321)
+	path := u.attendance321()
 	confirmed := u.b.call("POST", path, planBody{"days": 1, "dates": []string{}}, foundation.NewID(), 200)
 	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
 	zero := u.trial("8000.00")
-	saw := false
-	for _, v := range zero["lines"].([]any) {
-		row := v.(planBody)
-		if row["componentId"] == last["id"] && row["displayAmount"] == "0.00" {
-			saw = true
-		}
-	}
-	if !saw {
-		t.Fatal("后序应能明确计零")
-	}
+	confirmRelay321(t, zero, last, "0.00")
 	unit["rate"] = "1"
 	v2 := u.rule(v1, start321, 200, unit, all, last)
 	checkBasisDesk321(t, u.payrollCase, u.periodID, false)
@@ -833,4 +843,83 @@ func TestPayrollZeroUndatedRelay321(t *testing.T) {
 	u.replay(twoZero)
 	u.replay(active)
 	t.Log("双基数无日期、正价、零价、零额工资、恢复正价、补20日和8003", undated["revision"], v3["revision"], v4["revision"], twoZero["id"], v5["revision"], dated["revision"], active["id"])
+}
+
+func TestPayrollUndatedTenure321(t *testing.T) {
+	const hired = "2027-04-10"
+	side := newPayrollNamed(t, "MONTH", "321 月中起任的出勤原量").secondPost(hired)
+	u, _ := unitPayrollCase321(side, hired, hired)
+	unit, all, last := undatedElements321("0")
+	other := fixed321("PAIR-321", "0")
+	all["bases"] = append(all["bases"].([]planBody), planBody{"elementId": other["id"], "scope": "COVERED"})
+	version := u.rule(nil, start321, 200, unit, other, all, last)
+	u.stopFirst321(last, hired)
+	confirmation := u.b.call("POST", u.attendance321(), planBody{"days": 1, "dates": []string{}}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.timeCount321(confirmation, 0)
+	zero := u.trial("5600.00") // 8,000 × 21/30, two zero bases and two zero results.
+	u.timeCount321(confirmation, 1)
+	confirmRelay321(t, zero, last, "0.00")
+	unit["rate"] = "1"
+	next := u.rule(version, start321, 200, unit, other, all, last)
+	u.pendingStatus321(409)
+	u.replay(zero)
+	t.Log("4月10日起任，整任期无日期，零额、改正价待核。任职、确认、规则、5600、正价版", u.id, confirmation["revision"], version["revision"], zero["id"], next["revision"])
+}
+
+func TestPayrollUndatedFullRounded321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 无日期、附加取整转全期基数")
+	unit, all, last := undatedElements321("0.50")
+	last["bases"] = []planBody{{"elementId": all["id"], "scope": "FULL_PERIOD"}}
+	rounding := foundation.NewID()
+	all["roundingId"] = rounding
+	rule := u.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": u.g["definitionId"], "from": start321,
+		"elements": []planBody{unit, all, last}, "roundingRules": []planBody{{"id": rounding, "name": "覆盖后四舍五入到元", "stage": "COVERED_VALUE", "direction": "HALF_UP", "places": 0}}}, foundation.NewID(), 200)
+	u.stopFirst321(last, start321)
+	add := u.b.call("POST", inputs321, u.entry(unit, day321, "ADD", planBody{"amount": "0.40"}), foundation.NewID(), 200)
+	undated := u.b.call("POST", u.attendance321(), planBody{"days": 1, "dates": []string{}}, foundation.NewID(), 200)
+	u.pendingStatus321(409)
+	u.timeCount321(undated, 0)
+	dated := u.b.call("POST", u.attendance321(), planBody{"days": 1, "dates": []string{day321}, "expectedRevision": undated["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.timeCount321(dated, 0)
+	// On the 20th the ordinary 0.50 already rounds up to 1. The 0.40
+	// addition contributes no further yuan, so the last item takes 1 × 15/30.
+	rounded := u.trial("8002.40")
+	u.timeCount321(dated, 1)
+	confirmRelay321(t, rounded, all, "1.00")
+	confirmRelay321(t, rounded, last, "0.50")
+	delete(all, "roundingId")
+	next := u.rule(rule, start321, 200, unit, all, last)
+	restored := u.b.call("POST", u.attendance321(), planBody{"days": 1, "dates": []string{}, "expectedRevision": dated["revision"]}, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.timeCount321(restored, 0)
+	plain := u.trial("8002.45") // 0.50 + 0.40 + 0.90 + (0.50 × 15/30 + 0.40)
+	u.timeCount321(restored, 1)
+	confirmRelay321(t, plain, last, "0.65")
+	u.replay(rounded)
+	u.replay(plain)
+	t.Log("后半月全期基数。取整版、附加、缺日、补20日、8002.40、不取整、缺日、8002.45", rule["revision"], add["revision"], undated["revision"], dated["revision"], rounded["id"], next["revision"], restored["revision"], plain["id"])
+}
+
+func (u *unitPayroll321) attendance321() string {
+	return "/api/v1/worktime/assignments/" + u.id + "/attendance?month=2027-04"
+}
+
+func (u *unitPayroll321) timeCount321(head planBody, expected int) {
+	u.t.Helper()
+	if n := u.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", head["revision"]); n != expected {
+		u.t.Fatal("时间确认采用数", head["revision"], n, expected)
+	}
+}
+
+func confirmRelay321(t *testing.T, trial, item planBody, amount string) {
+	t.Helper()
+	for _, v := range trial["lines"].([]any) {
+		row := v.(planBody)
+		if row["componentId"] == item["id"] && row["displayAmount"] == amount {
+			return
+		}
+	}
+	t.Fatal("未见派生实付行", trial["id"], item["code"], amount)
 }
