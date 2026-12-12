@@ -1744,32 +1744,23 @@ AND e.outcome='INCLUDED' AND l.adoption_id IS NULL AND NOT l.allowance_present`,
 	u.assess226(month, "10125", "1000")
 	final := u.b.call("POST", prefix+"prepare", period, foundation.NewID(), 200)
 	confirm := planBody{"periodId": u.periodID, "candidateId": final["id"]}
+	// Batch 2 checks the open candidate only. No formal deductions or
+	// downstream payment may be produced for these new manual earnings.
+	if final["grossCents"] != 1012500.0 || final["netCents"] != 912500.0 {
+		t.Fatal("候选毛薪、个人负担与净薪", final["grossCents"], final["netCents"])
+	}
 	key := foundation.NewID()
-	result := u.b.call("POST", prefix+"confirm", confirm, key, 200)
-	if result["grossCents"] != 1012500.0 || result["netCents"] != 912500.0 || u.financialCounts() != [4]int{1, 1, 1, 1} {
-		t.Fatal("毛薪、实扣、净薪和单次封存", result["grossCents"], result["netCents"], u.financialCounts())
-	}
-	u.restart()
-	if again := u.b.call("POST", prefix+"confirm", confirm, key, 200); again["id"] != result["id"] || u.financialCounts() != [4]int{1, 1, 1, 1} {
-		t.Fatal("重启原键应只回原封存")
-	}
-	path := "/api/v1/cost/results/" + result["id"].(string)
-	u.b.call("POST", path, planBody{"action": "open", "postingMonth": month}, foundation.NewID(), 200)
-	journal := u.b.call("POST", path, planBody{"action": "prepare", "postingMonth": month}, foundation.NewID(), 200)
-	count := 0
-	for _, raw := range journal["entries"].([]any) {
-		row := raw.(planBody)
-		if row["item"] == "EMPLOYER_CONTRIBUTION" {
-			count++
-			if row["payerId"] != u.sample.entity || row["assignmentId"] != u.id || row["deltaCents"] != 20000.0 {
-				t.Fatal("参缴成本须跟随计入毛薪的付款主体", row)
-			}
+	before = trialRows321(u.payrollCase)
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			u.restart()
+		}
+		rejected := u.b.call("POST", prefix+"confirm", confirm, key, 409)
+		if rejected["code"] != "M10_CONFLICT" || !strings.Contains(rejected["message"].(string), "仅作开放核对") || u.financialCounts() != [4]int{} || trialRows321(u.payrollCase) != before {
+			t.Fatal("开放候选不得产生封存或实扣", rejected, u.financialCounts())
 		}
 	}
-	if count != 1 {
-		t.Fatal("单位缴费应仅一次", count)
-	}
-	t.Log("M09 原号和修订、最终候选、封存、原键、毛薪和净薪分值", grant["allowanceId"], grant["revision"], final["id"], result["id"], key, result["grossCents"], result["netCents"])
+	t.Log("M09 原号和修订、最终候选、拒绝确认原键、毛薪和净薪分值", grant["allowanceId"], grant["revision"], final["id"], key, final["grossCents"], final["netCents"])
 	for _, v := range []planBody{regular, ordinary, equal, updated, reordered, replaced, added} {
 		u.replay(v)
 	}
