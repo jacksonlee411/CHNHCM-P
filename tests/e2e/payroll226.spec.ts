@@ -553,6 +553,28 @@ for (const zoomed of [false, true]) {
         }
         await choose('2027-07', false);
         await choose('2027-06', true);
+        const bookmark = new URL((await link.getAttribute('href'))!, page.url());
+        const check = await session.context.newPage();
+        try {
+          const lookups: string[] = [];
+          check.on('request', r => {
+            if (new URL(r.url()).pathname.startsWith('/api/v1/worktime/assignments/')) lookups.push(r.url());
+          });
+          for (const suffix of ['&month=2027-07', '&assignment=' + randomUUID(), '&task=absence']) {
+            await check.goto(bookmark.href + suffix);
+            await expect(check.getByRole('alert').filter({ hasText: '无法定位假勤记录' })).toBeVisible();
+            await expect(check.getByText(latest.revision, { exact: true })).toHaveCount(0);
+          }
+          const duplicate = new URL(page.url());
+          duplicate.searchParams.append('settlementMonth', '2027-07');
+          await check.goto(duplicate.href);
+          await expect(check.getByRole('alert').filter({ hasText: '请选择一个办理所属月' })).toBeVisible();
+          await expect(check.getByRole('link', { name: '出勤月结', exact: true })).toHaveCount(0);
+          expect(lookups).toEqual([]);
+        } finally {
+          await check.close();
+          await page.bringToFront();
+        }
         await openLink(page, '出勤月结');
         await expect(page.getByText(latest.revision, { exact: true })).toBeVisible();
         await expect(page.getByText('23 天', { exact: true })).toBeVisible();

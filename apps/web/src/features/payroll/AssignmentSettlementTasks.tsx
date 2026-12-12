@@ -12,7 +12,8 @@ const taskNames = Object.keys(titles) as Array<keyof typeof titles>;
 export function AssignmentSettlementTasks({ assignmentId, day }: { assignmentId: string; day: string }) {
   const route = useLocation();
   const [params, setParams] = useSearchParams();
-  const month = params.get('settlementMonth') ?? day.slice(0, 7);
+  const months = params.getAll('settlementMonth');
+  const month = months.length > 1 ? '' : (months[0] ?? day.slice(0, 7));
   function setMonth(value: string) {
     const next = new URLSearchParams(params);
     next.set('settlementMonth', value);
@@ -37,6 +38,7 @@ export function AssignmentSettlementTasks({ assignmentId, day }: { assignmentId:
         value={month}
         onChange={(e) => setMonth(e.target.value)}
       />
+      {months.length > 1 && <Typography role="alert">请选择一个办理所属月。</Typography>}
       {source.error && <Typography role="alert">{source.error}</Typography>}
       {source.data && !tasks.length && <Typography>本月无可用事项。</Typography>}
       <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">

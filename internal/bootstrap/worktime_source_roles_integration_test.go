@@ -30,10 +30,27 @@ func TestWorktimeSourceMenuAndConflictsRespectCurrentRights(t *testing.T) {
 	}
 	first := planBody{"days": 1, "dates": []string{"2027-06-14"}}
 	request := foundation.NewID()
+	for _, suffix := range []string{"&month=2027-07", "&month=" + month, "&month=", "&assignmentId=" + foundation.NewID()} {
+		clerk.call("GET", menu+suffix, nil, "", 400)
+		if got := clerk.call("GET", attendance+suffix, nil, "", 400); got["record"] != nil || got["canConfirm"] != nil {
+			t.Fatal("目标不唯一不得返回原件或确认能力", got)
+		}
+		clerk.call("POST", attendance+suffix, first, request, 400)
+	}
+	clerk.call("GET", base+"/attendance?month=", nil, "", 422)
+	clerk.call("POST", base+"/attendance?month=", first, request, 422)
+	if f.scalar("SELECT count(*) FROM worktime.publication WHERE instance_id=$1 AND kind='attendance'", f.instance) != 0 {
+		t.Fatal("目标不唯一或缺月不得产生出勤确认或占用原请求")
+	}
 	old := clerk.call("POST", attendance, first, request, 200)
 	if old["days"] != 1.0 || old["absenceCoverage"] != nil {
 		t.Fatal("旧经办应正常确认本类事实，且无权关联不回显", old)
 	}
+	ref := "&revision=" + old["revision"].(string)
+	clerk.call("GET", menu+ref, nil, "", 422)
+	clerk.call("GET", attendance+ref+"&month=2027-07", nil, "", 400)
+	clerk.call("GET", attendance+ref+ref, nil, "", 422)
+	clerk.call("GET", attendance+ref, nil, "", 200)
 	conflict := planBody{"expectedRevision": old["revision"], "days": 1, "dates": []string{"2027-06-12"}}
 	checkConflict := func(want string) {
 		t.Helper()

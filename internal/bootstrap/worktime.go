@@ -42,20 +42,26 @@ type assignmentSession struct {
 }
 
 // The source and its authorization share the same physical transaction.
-func (api *API) withAssignmentRequest(r *http.Request, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+func (api *API) withAssignmentRequest(r *http.Request, allowQueryRevision bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	var out any
 	id := r.PathValue("assignmentId")
-	month := r.URL.Query().Get("month")
-	if refs, present := r.URL.Query()["revision"]; present && (r.Method != http.MethodGet || len(refs) != 1 || !f.ValidID(refs[0])) {
+	// Only a source GET that selects its revision in the query accepts it here.
+	// A personal cost original already has its revision in the path.
+	if refs, present := r.URL.Query()["revision"]; present && (!allowQueryRevision || len(refs) != 1 || !f.ValidID(refs[0])) {
 		return nil, f.Fail(422, "SOURCE_REVISION", "无法定位所选原件，请核对修订")
 	}
+	query, err := queryValues(r, "month", "revision")
+	if err != nil {
+		return nil, err
+	}
+	month := query.Get("month")
 	if !f.ValidID(id) || !f.ValidDate(month+"-01") {
 		return nil, f.Fail(422, "SETTLEMENT_PERIOD", "请选择实际任职与所属月")
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	s := api.Runtime.settlement
-	err := pgx.BeginFunc(ctx, api.Runtime.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, api.Runtime.Pool, func(tx pgx.Tx) error {
 		g, e := s.guard(ctx, tx, credentials(r))
 		if e != nil {
 			return e
@@ -113,7 +119,7 @@ func (s settlementServices) assignmentMonth(ctx context.Context, u assignmentSes
 // Statutory assessments retain their existing original authorization.
 func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	s := api.Runtime.settlement
-	return api.withAssignmentRequest(r, func(ctx context.Context, u assignmentSession) (any, error) {
+	return api.withAssignmentRequest(r, r.Method == http.MethodGet, func(ctx context.Context, u assignmentSession) (any, error) {
 		write, err := u.mayUse(ctx, action, field)
 		if err != nil {
 			return nil, err
@@ -161,9 +167,9 @@ func endOfWorkMonth(month string) string {
 	return start.AddDate(0, 1, -1).Format(time.DateOnly)
 }
 
-func (api *API) withAssignmentSource(r *http.Request, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+func (api *API) withAssignmentSource(r *http.Request, allowQueryRevision bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	s := api.Runtime.settlement
-	return api.withAssignmentRequest(r, func(ctx context.Context, u assignmentSession) (any, error) {
+	return api.withAssignmentRequest(r, allowQueryRevision, func(ctx context.Context, u assignmentSession) (any, error) {
 		post, err := s.assignmentAt(ctx, u, u.month+"-01", false)
 		if err != nil {
 			return nil, err
@@ -180,7 +186,7 @@ type worktimeRecordView struct {
 
 func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/worktime/assignments/{assignmentId}/access", func(w http.ResponseWriter, r *http.Request) {
-		v, e := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+		v, e := api.withAssignmentSource(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
 			available := map[string]bool{}
 			s := api.Runtime.settlement
 			active, e := s.activeAssignmentMonth(ctx, u)
@@ -230,7 +236,7 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	for _, kind := range []string{"attendance", "absence"} {
 		path := "/api/v1/worktime/assignments/{assignmentId}/" + kind
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			v, e := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+			v, e := api.withAssignmentSource(r, true, func(ctx context.Context, u assignmentSession) (any, error) {
 				return api.readWorktime(ctx, u, kind, r.URL.Query().Get("revision"))
 			})
 			respond(w, 200, v, e)
@@ -241,7 +247,7 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 				writeError(w, e)
 				return
 			}
-			v, e := api.withAssignmentRequest(r, func(ctx context.Context, u assignmentSession) (any, error) {
+			v, e := api.withAssignmentRequest(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
 				return api.confirmWorktime(ctx, u, kind, r.Header.Get("Idempotency-Key"), cmd)
 			})
 			respond(w, 200, v, e)

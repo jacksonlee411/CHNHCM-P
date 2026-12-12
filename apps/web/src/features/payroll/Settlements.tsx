@@ -1,7 +1,7 @@
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { type MouseEvent, useLayoutEffect, useRef } from 'react';
-import { Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
@@ -20,7 +20,10 @@ import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
 
 export function WageOperations({ session }: { session: Operator }) {
-  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal } = useSettlementLocation();
+  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidWorktimeTarget } = useSettlementLocation();
+  if (invalidWorktimeTarget) {
+    return <Alert severity="error">无法定位假勤记录，请从原页面重新选择任职、月份和事项。</Alert>;
+  }
   const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
   if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;

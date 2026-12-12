@@ -205,6 +205,14 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	first := confirm(command)
 	command.Expected, command.Shares.PersonalCents = first.Revision, 14000
 	corrected := confirm(command)
+	for _, url := range []string{current, originalPath(first, month)} {
+		manager.clerk.call("GET", url+"&month=2027-07", nil, "", 400)
+		got := manager.clerk.call("GET", url+"&revision="+corrected.Revision, nil, "", 422)
+		if got["code"] != "SOURCE_REVISION" || got["revision"] != nil || got["records"] != nil || got["personalCents"] != nil {
+			t.Fatal("查询修订不得覆盖路径修订或泄露费用", got)
+		}
+	}
+	manager.clerk.call("GET", originalPath(first, ""), nil, "", 422)
 	list := manager.clerk.call("GET", current, nil, "", 200)["records"].([]any)
 	if len(list) != 1 {
 		t.Fatal("按同一费用键应只见已确认末版", list)

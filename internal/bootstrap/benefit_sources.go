@@ -31,14 +31,14 @@ type personalCostSourceList struct {
 func (api *API) benefitSourceRoutes(mux *http.ServeMux) {
 	const path = "/api/v1/benefits/assignments/{assignmentId}/personal-costs"
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-		v, err := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+		v, err := api.withAssignmentSource(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
 			records, err := api.readPersonalCosts(ctx, u)
 			return personalCostSourceList{Records: records}, err
 		})
 		respond(w, http.StatusOK, v, err)
 	})
 	mux.HandleFunc("GET "+path+"/{costId}/revisions/{revision}", func(w http.ResponseWriter, r *http.Request) {
-		v, err := api.withAssignmentSource(r, func(ctx context.Context, u assignmentSession) (any, error) {
+		v, err := api.withAssignmentSource(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
 			return api.readPersonalCostOriginal(ctx, u, r.PathValue("costId"), r.PathValue("revision"))
 		})
 		respond(w, http.StatusOK, v, err)
