@@ -106,7 +106,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			if !span.Valid() {
 				continue
 			}
-			owned, err := s.allocationWindows(ctx, u, t.Assignment, span)
+			owned, err := s.inputAllocationWindows(ctx, u, t.Assignment, span)
 			if err != nil {
 				return record, err
 			}
@@ -142,8 +142,20 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 	return record, nil
 }
 
-func (s *Store) inputCalendarMembers(ctx context.Context, u *unit, assignment, period, group string, span f.Period) ([]memberWindow, error) {
+// Input resolution happens before the complete set of payers and dates
+// can be authorized. Keep the conflict and withhold the underlying group's
+// effective date, including when resolving a proposed replacement.
+func (s *Store) inputAllocationWindows(ctx context.Context, u *unit, assignment string, span f.Period) ([]memberWindow, error) {
 	parts, err := s.allocationWindows(ctx, u, assignment, span)
+	var fault *f.Fault
+	if errors.As(err, &fault) && fault.Status == 409 {
+		return nil, conflict("计薪归属待核，请核对后重试")
+	}
+	return parts, err
+}
+
+func (s *Store) inputCalendarMembers(ctx context.Context, u *unit, assignment, period, group string, span f.Period) ([]memberWindow, error) {
+	parts, err := s.inputAllocationWindows(ctx, u, assignment, span)
 	if err != nil {
 		return nil, err
 	}

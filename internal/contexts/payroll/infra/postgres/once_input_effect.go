@@ -67,7 +67,7 @@ func (s *Store) currentInputEffect(ctx context.Context, u *unit, prior onceInput
 			if !slices.ContainsFunc(m.m.Shares, func(share p.AssignedShare) bool { return share.Group == cal.Group }) {
 				continue
 			}
-			parts, err := s.allocationWindows(ctx, u, prior.Target.Assignment, m.span)
+			parts, err := s.inputAllocationWindows(ctx, u, prior.Target.Assignment, m.span)
 			if err != nil {
 				return out, err
 			}

@@ -506,7 +506,7 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 	}
 	period, day, directive := query.Period, query.BusinessAt, query.Directive
 	neutralStop := directive == "STOP" && query.StopUntil == nil
-	parts, err := s.allocationWindows(ctx, u, assignment, dayPeriod(day))
+	parts, err := s.inputAllocationWindows(ctx, u, assignment, dayPeriod(day))
 	if inputTargetUnavailable(err) {
 		return nil, nil
 	}
