@@ -265,11 +265,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "E（wt-dev-e，实施后独立评审）",
-        "scope": "第 4.2 节未上线阶段原库升级、可复用备份、按需恢复演练及原址复验。首轮首尾适用范围已修复并独立复核。",
+        "date": "2026-12-13",
+        "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
+        "scope": "第 4.4 节 321 第二批的整版计数与复核、第三批起的范围划分、计数和最终确认。本次方案评审，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/003-local-acceptance-upgrades.md"
+        "evidence": "docs/verification/003-payroll-review-scope.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -313,11 +313,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
-        "scope": "第 2.1 节 A、B 主机分配及容量计时条件，第 6 节同一固定分支的换机收单交接。",
+        "date": "2026-12-13",
+        "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
+        "scope": "第 5 节 321 薪酬交件、同类排查、第五轮后专项分析与 D 核收。本次方案评审，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/005-a-x1-host-handoff.md"
+        "evidence": "docs/verification/003-payroll-review-scope.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5891,11 +5891,11 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
-        "scope": "第 4 节 B 的容量排期及 X1 Carbon、Vivobook 和 P53 的用机。批次及命名评审见原记录。",
+        "date": "2026-12-13",
+        "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
+        "scope": "第 2.1 节两批评审方式的衔接及跨域影响核查。本次方案评审，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/005-a-x1-host-handoff.md"
+        "evidence": "docs/verification/003-payroll-review-scope.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -5979,6 +5979,45 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/003-payroll-review-scope.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-13",
+        "base_commit": "543d7c821e23e633f1e70d0976ef9d20187579d4",
+        "working_tree": "dirty",
+        "change_description": "D 固定树相对主线修订 003、005、321、计划及验证模板、评审技能和关联登记。",
+        "environment": "D 固定工作树，独立项目评审者只读核查，GitHub 原单留证。",
+        "scope": "321 第二批整版评审的执行改进和第三批起新阶段按业务范围评审的适用边界、计数与交接。",
+        "purpose": "governance",
+        "conclusion": "方案首轮两项普通已修正并独立复核，三轮通过。实施后评审另计。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案首轮跨轮差异基线和重大影响范围示例",
+            "result": "failed",
+            "evidence": "docs/verification/003-payroll-review-scope.md"
+          },
+          {
+            "check": "V2 两项独立复核和方案第二、三轮独立判断",
+            "result": "passed",
+            "evidence": "docs/verification/003-payroll-review-scope.md"
+          },
+          {
+            "check": "实施后独立评审",
+            "result": "not_run",
+            "evidence": "docs/verification/003-payroll-review-scope.md"
+          }
+        ],
+        "limitations": [
+          "本次只验证评审制度和使用入口。产品实施、原址验收和远程检查按对应候选另记。"
+        ]
+      },
       {
         "path": "docs/verification/321-batch2-coordination-review.md",
         "related_documents": [

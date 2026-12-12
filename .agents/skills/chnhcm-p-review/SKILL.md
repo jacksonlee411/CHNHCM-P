@@ -9,6 +9,8 @@ description: 评审 CHNHCM-P 的方案、页面原型、实现、PR 或整改结
 
 方案采纳前与实施完成后分别按 [003 独立评审](../../../docs/adr/003-implementation-stages.md#independent-review-rounds)组织评审。注明与所评内容的分工，逐轮记录首次发现、修复和独立复核，并核对本阶段的退出条件。
 
+评 321 薪酬交付时，先按[批次与阶段](../../../docs/adr/003-implementation-stages.md#payroll-review-evidence)确定计数方式。第 2 批保留整版计数。[按业务范围评审](../../../docs/adr/003-implementation-stages.md#payroll-review-scope)时，从各范围上次独立受评版追到当前候选，核对中间的共享变动、同因反例和复用依据，区分本轮独立判断、定向复核与仅沿用证据。退出前核对整版及[应由 D 组织的专项分析](../../../docs/governance/005-branches-and-documents.md#payroll-review-coordination)。
+
 评方案或原型时，按角色推演办理过程，对照对象合同判断动作和结果，在相应条款或图页定位差异。涉及产品实测或业务方签收的结论，以各自已有记录为准。
 
 评实现时，从受影响的正常入口核对行为。业务办理按相应角色走查，涉及领域事实时核对哪个 Go 模块持有、如何保存、由谁使用。更正、撤销或迁移后，核对原修订、原采用和回执是否保留。对合同开放的历史内容，按当前读权从现行入口凭原标识查回当时结果。[历史保留合同](../../../docs/adr/025-greenfield-implementation-policy.md)
