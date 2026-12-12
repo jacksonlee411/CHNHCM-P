@@ -51,6 +51,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
   const root = 'worktime/assignments/' + assignment + '/' + kind;
   const path = '/api/v1/' + root + '/withdraw';
   const current = '/api/v1/' + root + '?month=' + month;
+  const coverage = absence ? undefined : (await postAwardFixture(admin, 'worktime/assignments/' + assignment + '/absence?month=' + month, { days: 0 })).revision;
   const first = await postAwardFixture(admin, root + '?month=' + month, confirmation);
   const workRoles = new Set<string>(), readGrants: string[] = [];
   const users = await settlementOperators(admin, { ...person, assignment }, tag, ['time'], async (key, work) => {
@@ -351,6 +352,18 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     expect((await request(page, 'GET', current)).body.record).toMatchObject({
       revision: nextHead, previous: lost, status: 'confirmed', days: quantity,
     });
+    if (!absence) {
+      await prior.press('Enter');
+      await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
+      const covered = page.getByRole('link', { name: '查看覆盖的缺勤原件', exact: true });
+      await covered.press('Enter');
+      await expect(page.getByText(coverage, { exact: true })).toBeVisible();
+      await button('返回出勤月结').press('Enter');
+      await expect(covered).toBeFocused();
+      await button('返回本次确认').press('Enter');
+      await expect(prior).toBeFocused();
+      await expect(page.getByText(lost, { exact: true })).toBeVisible();
+    }
     // C replaces B while W is open. Returning to the generic previous
     // revision of C would focus B, not the W that opened this history entry.
     const correction = await postAwardFixture(admin, root + '?month=' + month, {
@@ -386,7 +399,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await info.attach(label + '撤回与重确认', {
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
-        originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, competing, writes, queries }),
+        originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing, writes, queries }),
       contentType: 'application/json',
     });
   } finally {

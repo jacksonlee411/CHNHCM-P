@@ -25,15 +25,15 @@ const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
 export function TimeRecord({ session }: { session: Operator }) {
   const selection = useSettlementLocation();
   const route = useLocation();
-  const [anchor, setAnchor] = useState<{ entry: string; revision: string }>();
+  const [anchor, setAnchor] = useState<{ entry: string; task: string; revision: string }>();
   // The calling history entry owns a locator, never a copy of the record.
   // A fresh read of that exact revision must authorize the link on return.
   return <TimeRecordContent
     key={route.key}
     session={session}
     selection={selection}
-    receipt={!selection.revision && route.key === anchor?.entry ? anchor.revision : undefined}
-    setReceipt={revision => setAnchor(revision ? { entry: route.key, revision } : undefined)}
+    receipt={!selection.revision && route.key === anchor?.entry && selection.task === anchor.task ? anchor.revision : undefined}
+    setReceipt={revision => setAnchor(revision ? { entry: route.key, task: selection.task, revision } : undefined)}
   />;
 }
 

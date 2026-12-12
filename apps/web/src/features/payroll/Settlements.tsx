@@ -26,8 +26,8 @@ export function WageOperations({ session }: { session: Operator }) {
   }
   const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
   if (task === 'attendance' || task === 'absence') {
-    // Keep only the return locator across revisions of this same source.
-    const source = [session.instanceId, session.subjectId, task, assignmentId, periodId, month, resultId, invalidOriginal];
+    // Keep only the return locator across a month’s linked attendance and absence originals.
+    const source = [session.instanceId, session.subjectId, assignmentId, periodId, month, resultId, invalidOriginal];
     return <TimeRecord key={JSON.stringify(source)} session={session} />;
   }
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
