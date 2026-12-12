@@ -6038,14 +6038,14 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-12",
+        "date": "2026-12-13",
         "base_commit": "aac82a28182569b2d697abf8051745c2cd606ec9",
         "working_tree": "clean",
         "change_description": "核工资规则、一次输入、原件现权及 E/F/A 联验。前期各项按实际固定提交分别记录。",
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "第 11 轮两项重大和一项普通已逐项独立复核关闭。连续无重大 0 轮。后续整轮、联验和原址分阶段登记。",
+        "conclusion": "第 12 轮普通 1 与相邻份额旧预期已定向关闭，重大 1 的归组段已验，提前离岗仍有误拒。连续无重大 0 轮。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6286,6 +6286,31 @@
           {
             "check": "实施第 11 轮对 8156effe 复核 111 件。定向复核补归属空档，原独立评审者分别核 0291d2b4、c541314d、cd2a02fe，重大 2、普通 1 均关闭。连续无重大 0 轮。",
             "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "4f190d74 仅能更正单位且已对齐、隐藏单位失配等四处误示更正。501ee976 兼岗到岗前移除项目误报 409。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "22abc715 复验量价列表 1/1、相邻 4/4。e35412ab 到岗和逐段转组、撤行、明示截止与日历排除通过，原号及计数如 §18。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "e35412ab 互换份额首跑的甲组 6.00、2.00 与旧预期 4.80、3.20 不同。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "b81fc381 仅修旧测试，核甲乙两组四行各自起止、金额及毛薪 8,143.00，复验成功，独立复核确认。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "44c2860f 整月归组，16 日离岗后移除下半月项目仍误拒 409。待 M04 在任日增补。",
+            "result": "failed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
           {
