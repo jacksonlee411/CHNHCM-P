@@ -100,7 +100,7 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 		instance := instances[index]
 		targets := []string{instance.window.instance}
 		if instance.rule.Method == d.AdoptedAmount {
-			targets, err = s.adoptedOverrideTargets(ctx, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
+			targets, err = s.adoptedOverrideTargets(ctx, u, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
 			if err != nil {
 				return record, err
 			}

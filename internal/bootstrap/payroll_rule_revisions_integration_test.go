@@ -219,6 +219,17 @@ func TestPayrollMixedPublishedPurposesChooseExactOverride129(t *testing.T) {
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, group)
 
+	preview := rulePreview(x.b, group["definitionId"].(string), start, start, "create", "", 200)
+	choicesByPurpose := preview["sourceComponents"].([]any)
+	if len(choicesByPurpose) != 2 {
+		t.Fatal("同号两种用途都需列出", preview)
+	}
+	for i, purpose := range []string{"RECURRING_ALLOWANCE", "BASE_PAY"} {
+		row := choicesByPurpose[i].(planBody)
+		if len(row) != 5 || row["id"] != component["id"] || row["purpose"] != purpose || row["planCode"] != "BASIC-223" {
+			t.Fatal("同制度沿用原号", row)
+		}
+	}
 	element := foundation.NewID()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": group["definitionId"], "from": start,
 		"elements": []planBody{{"id": element, "code": "ACTUAL-USE", "name": "实际原额",

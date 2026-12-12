@@ -96,11 +96,20 @@ type CalculationRuleActionQuery struct {
 	Definition, BusinessAt, From, Action, SourceRevision string
 }
 
+type RuleSourceComponent struct {
+	ID       string `json:"id"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	PlanCode string `json:"planCode"`
+	Purpose  string `json:"purpose"`
+}
+
 type CalculationRuleActionPreview struct {
-	Allowed          bool   `json:"allowed"`
-	DefaultDate      string `json:"defaultEffectiveDate,omitempty"`
-	ProgramID        string `json:"programId,omitempty"`
-	ExpectedRevision string `json:"expectedRevision,omitempty"`
+	SourceComponents *[]RuleSourceComponent `json:"sourceComponents,omitempty"`
+	Allowed          bool                   `json:"allowed"`
+	DefaultDate      string                 `json:"defaultEffectiveDate,omitempty"`
+	ProgramID        string                 `json:"programId,omitempty"`
+	ExpectedRevision string                 `json:"expectedRevision,omitempty"`
 }
 
 type CalculationRuleReceipt struct {

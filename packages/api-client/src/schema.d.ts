@@ -9075,6 +9075,16 @@ export interface components {
             programId?: string;
             /** Format: uuid */
             expectedRevision?: string;
+            /** @description 获准新建、插入或更正时按生效范围返回，空数组表示没有可新选的组成项。 */
+            sourceComponents?: {
+                /** Format: uuid */
+                id: string;
+                code: string;
+                name: string;
+                planCode: string;
+                /** @enum {string} */
+                purpose: "BASE_PAY" | "RECURRING_ALLOWANCE";
+            }[];
         };
         PayrollCalculationRuleReceipt: {
             /** Format: uuid */

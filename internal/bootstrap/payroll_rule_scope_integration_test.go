@@ -72,6 +72,15 @@ func rulePayerTimeline129(t *testing.T) (*payrollCase, *queryManager, string, fu
 	return x, m, q, move
 }
 
+func checkRuleCreatePreview321(t *testing.T, got planBody, want bool) bool {
+	t.Helper()
+	if !want {
+		return got["allowed"] == false && len(got) == 1
+	}
+	rows, ok := got["sourceComponents"].([]any)
+	return got["allowed"] == true && len(got) == 2 && ok && len(rows) == 1 && rows[0].(planBody)["purpose"] == "BASE_PAY"
+}
+
 func TestPayrollRuleProspectivePayer129(t *testing.T) {
 	x, m, q, move := rulePayerTimeline129(t)
 	const day, change, back = "2027-04-01", "2027-05-16", "2027-06-01"
@@ -80,7 +89,7 @@ func TestPayrollRuleProspectivePayer129(t *testing.T) {
 	def := group["definitionId"].(string)
 	preview := func(from string, want bool) {
 		t.Helper()
-		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); got["allowed"] != want || len(got) != 1 {
+		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); !checkRuleCreatePreview321(t, got, want) {
 			t.Fatal("应按拟日实际全期裁定可办", from, got)
 		}
 	}
@@ -137,7 +146,7 @@ func TestPayrollRuleFuturePayerReadRevoked129(t *testing.T) {
 	}}
 	preview := func(from string, allowed bool) {
 		t.Helper()
-		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); got["allowed"] != allowed || len(got) != 1 {
+		if got := rulePreview(m.clerk, def, day, from, "create", "", 200); !checkRuleCreatePreview321(t, got, allowed) {
 			t.Fatal("首次规则应核实际生效日起的全部付款主体", from, got)
 		}
 	}
@@ -305,4 +314,50 @@ func TestPayrollPayerHistoryFollowsOriginalScope129(t *testing.T) {
 		t.Fatal("更正时仅甲组有权，后续追溯不应改写", original)
 	}
 	t.Logf("甲乙原号 %v / %v，删除 %v，甲组原号 %v，当前 %v", first["revision"], second["revision"], removed["revision"], active["revision"], changed["revision"])
+}
+
+func TestPayrollRuleInsertLosesRead321(t *testing.T) {
+	x, m, q, move := rulePayerTimeline129(t)
+	const prior, apr, may, jun = "2026-11-02", "2027-04-01", "2027-05-01", "2027-06-01"
+	qGroup := move(prior, q)
+	move("2026-11-03", x.sample.entity)
+	group := move(may, q)
+	def := group["definitionId"].(string)
+	start, err := time.ParseInLocation(time.DateOnly, prior, foundation.Shanghai)
+	must(t, err)
+	read := grantCalculationRoleFrom(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, &start, qGroup)
+	grantCalculationRoleFrom(m, m.account, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, &start, qGroup)
+	item := planBody{"id": foundation.NewID(), "code": "PS", "name": "制度甲", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR"}
+	basic := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+apr, nil, "", 200)
+	id := component210(basic["record"].(planBody), "BASIC")["id"]
+	item["sourceComponentId"] = id
+	cmd := planBody{"definitionId": def, "from": apr, "action": "create", "elements": []planBody{item}}
+	first := m.clerk.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	alt := fixed210("DIFF", "次月乙", "300", "MONTH")
+	x.b.call("POST", plans210, newPlan210("OTHER", planBody{"mode": "ENTERPRISE"}, alt), foundation.NewID(), 200)
+	cmd["id"], cmd["from"], cmd["action"], cmd["expectedRevision"] = first["id"], may, "insert", first["revision"]
+	item["sourceComponentId"] = alt["id"]
+	next := m.clerk.call("POST", ruleAPI, cmd, foundation.NewID(), 200)
+	cmd["from"], cmd["expectedRevision"] = jun, next["revision"]
+	preview := func() planBody { return rulePreview(m.clerk, def, apr, jun, "insert", "", 200) }
+	before := preview()
+	if before["allowed"] != true || len(before["sourceComponents"].([]any)) != 2 || ruleRows(t, m.clerk, def, jun)[0]["revision"] != next["revision"] {
+		t.Fatal("拟日原版和获权候选不符", before)
+	}
+	m.revoke(read)
+	if got := ruleRows(t, m.clerk, def, apr); len(got) != 1 || got[0]["revision"] != first["revision"] || got[0]["elements"].([]any)[0].(planBody)["sourceComponentId"] != id {
+		t.Fatal("本期甲应可读", got)
+	}
+	if got := preview(); got["allowed"] != false || len(got) != 1 {
+		t.Fatal("已失拟日权限仍披露候选或头", got)
+	}
+	m.clerk.call("GET", ruleAPI+"?definitionId="+def+"&businessAt="+jun, nil, "", 404)
+	key := foundation.NewID()
+	counts := ruleCounts(x)
+	m.clerk.call("POST", ruleAPI, cmd, key, 403)
+	m.clerk.call("GET", ruleAPI+"/receipts/"+key, nil, "", 404)
+	if counts != ruleCounts(x) {
+		t.Fatal("撤权后旧表单新增成功写入")
+	}
+	t.Log("仅撤后段读，四五月修订及零新增对照", first["revision"], next["revision"], counts)
 }

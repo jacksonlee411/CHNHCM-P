@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
-	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -160,27 +159,35 @@ WHERE p.instance_id=$1 AND p.id=$2 AND r.revision=$3`, s.Instance, id, revision)
 	return out, err
 }
 
-func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.CalculationProgramData, until string) error {
+func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.CalculationProgramData, until string, prior *p.CalculationProgram) error {
+	var selectable map[string]bool
 	unproven := make(map[string]bool)
 	for _, item := range data.Elements {
 		if item.SourceComponent == "" {
 			continue
 		}
 		span := f.Period{From: data.From, Until: until}
+		retained := prior != nil && slices.ContainsFunc(prior.Elements, func(old p.CalculationElement) bool {
+			return item.ID == old.ID && item.SourceComponent == old.SourceComponent
+		})
+		if !retained {
+			if selectable == nil {
+				rows, err := s.Feed.RuleSources(ctx, u.enterprise, span)
+				if err != nil {
+					return err
+				}
+				selectable = make(map[string]bool, len(rows))
+				for _, row := range rows {
+					selectable[row.ID] = true
+				}
+			}
+			if !selectable[item.SourceComponent] {
+				return field("sourceComponentId", "请选择本次生效期间可用的工资或个人待遇组成项")
+			}
+		}
 		frequencies, err := s.Feed.RecurringPayFrequencies(ctx, u.enterprise, item.SourceComponent, span)
 		if err != nil {
 			return err
-		}
-		if len(frequencies) == 0 {
-			components, err := s.Feed.PayComponents(ctx, u.enterprise, item.SourceComponent)
-			if err != nil {
-				return err
-			}
-			if !slices.ContainsFunc(components, func(component c.PayComponent) bool {
-				return component.ID == item.SourceComponent && (component.Purpose == c.BasePayPurpose || component.Purpose == c.AllowancePurpose)
-			}) {
-				return field("sourceComponentId", "请选择实际已登记的工资或个人待遇组成项")
-			}
 		}
 		unproven[item.ID] = len(frequencies) == 0 || slices.Contains(frequencies, "DAY")
 	}

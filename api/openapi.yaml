@@ -17597,6 +17597,19 @@ components:
         defaultEffectiveDate: {type: string, format: date}
         programId: {type: string, format: uuid}
         expectedRevision: {type: string, format: uuid}
+        sourceComponents:
+          type: array
+          description: 获准新建、插入或更正时按生效范围返回，空数组表示没有可新选的组成项。
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, code, name, planCode, purpose]
+            properties:
+              id: {type: string, format: uuid}
+              code: {type: string}
+              name: {type: string}
+              planCode: {type: string}
+              purpose: {type: string, enum: [BASE_PAY, RECURRING_ALLOWANCE]}
     PayrollCalculationRuleReceipt:
       type: object
       additionalProperties: false

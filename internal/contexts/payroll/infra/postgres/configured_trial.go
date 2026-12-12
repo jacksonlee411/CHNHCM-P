@@ -346,6 +346,11 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 			return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
 		}
 	}
+	if item.Method == string(d.AdoptedAmount) {
+		if err := c.checkAdoptedSources(window, item, application); err != nil {
+			return nil, d.InputApplication{}, err
+		}
+	}
 	return records, application, nil
 }
 

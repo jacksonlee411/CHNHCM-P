@@ -64,6 +64,17 @@ func (s *Store) ruleActionTarget(ctx context.Context, u *unit, in p.CalculationP
 	if proposed.Deleted {
 		proposed.Elements, proposed.Rounding = nil, nil
 	}
+	if !proposed.Deleted {
+		// The create preview guard checks both read and maintenance over
+		// every affected span. Program maintenance alone only checks writes.
+		until, err := s.calculationRuleEnd(ctx, u, proposed)
+		if err != nil {
+			return t, err
+		}
+		if err = s.allowCalculationDefinition(ctx, u, "maintain-definition", in.Definition, in.From, until); err != nil {
+			return t, err
+		}
+	}
 	if !active {
 		// There is already a stable program (future row or deletion head).
 		// With no row covering this gap, verify each actual group on its
@@ -156,11 +167,14 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 	if err != nil {
 		return out, err
 	}
+	prior := target.current
 	effective := out.CalculationProgramData
 	if target.restored != nil {
+		prior = target.restored
 		effective = target.restored.CalculationProgramData
+		effective.From = out.From
 	}
-	if err = s.validateCalculationSources(ctx, u, effective, out.Until); err != nil {
+	if err = s.validateCalculationSources(ctx, u, effective, out.Until, prior); err != nil {
 		return out, err
 	}
 	if in.Action == "correct" && len(calculationChanges(target.current, out)) == 0 {

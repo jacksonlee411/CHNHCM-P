@@ -146,6 +146,21 @@ func (s *Store) PreviewCalculationRuleAction(ctx context.Context, cred f.Credent
 		if _, err = s.resolveDefinition(ctx, u, in.Definition, in.From); err != nil {
 			return err
 		}
+		if in.Action != "delete" {
+			until, err := s.calculationRuleEnd(ctx, u, p.CalculationProgram{ID: target.id, CalculationProgramData: cmd.CalculationProgramData})
+			if err != nil {
+				return err
+			}
+			rows, err := s.Feed.RuleSources(ctx, u.enterprise, f.Period{From: in.From, Until: until})
+			if err != nil {
+				return err
+			}
+			choices := make([]p.RuleSourceComponent, 0, len(rows))
+			for _, row := range rows {
+				choices = append(choices, p.RuleSourceComponent{ID: row.ID, Code: row.Code, Name: row.Name, PlanCode: row.PlanCode, Purpose: row.Purpose})
+			}
+			out.SourceComponents = &choices
+		}
 		out.Allowed = true
 		out.ProgramID, out.ExpectedRevision = target.id, target.head
 		return nil

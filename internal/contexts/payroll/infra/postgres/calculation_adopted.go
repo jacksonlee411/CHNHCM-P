@@ -229,15 +229,70 @@ func (c *configuredTrial) adoptionSlice(line p.Line, span f.Period) (p.Line, err
 	return line, nil
 }
 
-func (s *Store) adoptedOverrideTargets(ctx context.Context, assignment, component, day string) ([]string, error) {
+// A later plan may introduce the same component ID. Check only quotes
+// needed by a real ordinary or override window. Unrelated or wholly
+// excluded pay must not be blocked by a catalog ambiguity.
+func (c *configuredTrial) checkAdoptedSources(window trialProgramWindow, item p.CalculationElement, application d.InputApplication) error {
+	month, err := time.Parse(time.DateOnly, c.period.From)
+	if err != nil {
+		return err
+	}
+	regular := len(item.Months) == 0 || slices.Contains(item.Months, int(month.Month()))
+	sources, err := c.calculationSources(item.SourceComponent)
+	if err != nil {
+		return err
+	}
+	var plan string
+	for _, row := range sources {
+		q := row.Delivery.Effective
+		target := adoptedInstance(q.ID)
+		needed := slices.ContainsFunc(application.Applied, func(input d.InputOccurrence) bool {
+			return input.Directive == d.OverrideInput && input.OverrideTarget == target && row.Period.Includes(input.BusinessAt)
+		})
+		if !needed && regular {
+			for _, m := range window.parts {
+				if slices.Contains(m.basis.Calendar.ExcludedElements, item.ID) || row.Delivery.Purpose == comp.AllowancePurpose && !m.allows(item.SourceComponent) {
+					continue
+				}
+				span := f.Period{From: max(m.span.From, row.Period.From), Until: m.span.Until}
+				if row.Period.Until != "" {
+					span.Until = min(span.Until, row.Period.Until)
+				}
+				if span.Valid() && len(application.OrdinaryWindows(target, span)) > 0 {
+					needed = true
+					break
+				}
+			}
+		}
+		if !needed {
+			continue
+		}
+		if plan == "" {
+			plan, err = c.store.Feed.ComponentPlan(c.ctx, c.unit.enterprise, item.SourceComponent)
+			if err != nil {
+				return err
+			}
+		}
+		if plan == "" || q.Plan != plan {
+			return conflict("工资项目的原额所属制度不明确，请核对来源组成项")
+		}
+	}
+	return nil
+}
+
+func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment, component, day string) ([]string, error) {
 	rows, err := s.Feed.PeriodDeliveries(ctx, dayPeriod(day), assignment)
 	if err != nil {
 		return nil, err
 	}
 	var targets []string
+	plan, err := s.Feed.ComponentPlan(ctx, u.enterprise, component)
+	if err != nil || plan == "" {
+		return nil, err
+	}
 	for _, row := range rows {
 		quote := row.Delivery.Effective
-		if row.Bonus == nil && quote != nil && quote.Component == component && f.ValidID(quote.ID) {
+		if row.Bonus == nil && quote != nil && quote.Component == component && quote.Plan == plan && f.ValidID(quote.ID) {
 			targets = append(targets, adoptedInstance(quote.ID))
 		}
 	}
