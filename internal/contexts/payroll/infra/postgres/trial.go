@@ -427,6 +427,11 @@ func (s *Store) finishTrial(ctx context.Context, u *unit, out *p.Trial, persist 
 	if len(out.Lines) > 0 {
 		useFirstTrialMember(out, out.Lines[0].Member)
 	}
+	if out.CalculationDigest != "" {
+		if err := assignConfiguredDisplayAmounts(out); err != nil {
+			return err
+		}
+	}
 	out.Gross, out.Item, e = replayGross(*out)
 	if e != nil {
 		return e

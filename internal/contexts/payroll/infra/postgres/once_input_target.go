@@ -248,6 +248,9 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		}
 		parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, member.basis.Group.ID, span)
 		if err != nil {
+			if id == "" && correction != nil && inputTargetUnavailable(err) {
+				return s.originalOverrideLocation(ctx, u, in, member.basis.Group.ID, span, correction.original, err)
+			}
 			if id != "" && id != in.OverrideTarget && inputTargetUnavailable(err) {
 				unavailable = err
 				continue
@@ -261,13 +264,19 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		loc := overrideCoverage(instance.window.parts, instancePeriod(instance.window.parts))
 		if id == "" {
 			id = instance.window.instance
-			if correction != nil && correction.original.Target == t {
+			if correction != nil {
 				old := correction.original
-				if kept, ok := instance.window.retainedOverride(old); ok {
-					locations[old.OverrideTarget] = kept
-					if id == old.OverrideTarget {
-						continue
+				// A start-based ID can survive a change of coverage.
+				// Never offer the joined dates under the accepted ID.
+				kept, ok := instance.window.retainedOverride(old)
+				if id == old.OverrideTarget && old.Target.Assignment == t.Assignment &&
+					old.Target.Calendar == t.Calendar && old.Target.Period == t.Period && old.window != loc.window {
+					if !ok || !old.window.Includes(t.BusinessAt) {
+						return nil, conflict("原覆盖期间或归属已变化，请撤行后重新办理")
 					}
+					loc = kept
+				} else if old.Target == t && ok {
+					locations[old.OverrideTarget] = kept
 				}
 			}
 		}
@@ -277,6 +286,31 @@ func (s *Store) overrideLocations(ctx context.Context, u *unit, in p.OnceInputDa
 		return nil, unavailable
 	}
 	return locations, nil
+}
+
+// Joining ordinary prices can extend an instance into days with no
+// membership. Recheck only the unchanged original target in that case.
+// This cannot establish eligibility for an extension or a new input.
+func (s *Store) originalOverrideLocation(ctx context.Context, u *unit, in p.OnceInputData, group string, span f.Period, old onceInputRecord, unavailable error) (map[string]overrideLocation, error) {
+	if old.Directive != string(d.OverrideInput) || old.Target != in.Target ||
+		in.OverrideTarget != "" && in.OverrideTarget != old.OverrideTarget ||
+		old.window == span || old.window.From < span.From || old.window.Until > span.Until {
+		return nil, unavailable
+	}
+	t := in.Target
+	parts, err := s.inputCalendarMembers(ctx, u, t.Assignment, t.Period, group, old.window)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := s.overrideInstance(ctx, u, t, parts)
+	if err != nil {
+		return nil, err
+	}
+	kept, ok := actual.window.retainedOverride(old)
+	if !ok {
+		return nil, unavailable
+	}
+	return map[string]overrideLocation{old.OverrideTarget: kept}, nil
 }
 
 func overrideCoverage(parts []memberWindow, span f.Period) overrideLocation {

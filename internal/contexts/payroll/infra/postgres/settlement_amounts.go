@@ -30,20 +30,29 @@ func sortedBalances(current, prior []p.ItemBalance) []p.ItemBalance {
 	return list
 }
 
+type earningPortion struct{ payer, item string }
+
+type earningCentShare struct {
+	earningPortion
+	line       int
+	configured bool
+	cents      *big.Int
+}
+
 // Allocate a stable earning's rounded cents by cumulative differences,
 // first across payers, then by date within the payer. A change of code
 // must not change which half of a month receives a residual cent.
 // Distinct earnings may reuse a code. Combine them only after rounding.
-func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
-	type portion struct{ payer, item string }
+func allocateEarningCents(t p.Trial) ([]earningCentShare, error) {
 	type share struct {
-		portion
+		earningPortion
+		line   int
 		from   string
 		amount *big.Rat
 	}
 	ids := trialEarningMappings(t)
 	amounts := map[earningIdentity][]share{}
-	for _, line := range t.Lines {
+	for i, line := range t.Lines {
 		if !includedInGross(line) {
 			continue
 		}
@@ -55,11 +64,11 @@ func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
 			return nil, fmt.Errorf("工资行金额无法读取")
 		}
 		key, item := ids.identify(line)
-		where := portion{line.Member.Group.Employer, item}
-		amounts[key] = append(amounts[key], share{where, line.From, amount})
+		where := earningPortion{line.Member.Group.Employer, item}
+		amounts[key] = append(amounts[key], share{where, i, line.From, amount})
 	}
-	byLabel := map[portion]*big.Int{}
-	for _, shares := range amounts {
+	allocated := make([]earningCentShare, 0, len(t.Lines))
+	for key, shares := range amounts {
 		slices.SortStableFunc(shares, func(a, b share) int {
 			if a.payer != b.payer {
 				return strings.Compare(a.payer, b.payer)
@@ -69,19 +78,46 @@ func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
 		sum := new(big.Rat)
 		prior := new(big.Int)
 		for _, row := range shares {
-			part := row.portion
 			sum.Add(sum, row.amount)
 			scaled := new(big.Rat).Mul(sum, big.NewRat(100, 1))
 			next, ok := new(big.Int).SetString(scaled.FloatString(0), 10)
 			if !ok || !next.IsInt64() {
 				return nil, invalid("工资金额超出支持范围")
 			}
-			if byLabel[part] == nil {
-				byLabel[part] = new(big.Int)
-			}
-			byLabel[part].Add(byLabel[part], new(big.Int).Sub(next, prior))
+			allocated = append(allocated, earningCentShare{row.earningPortion, row.line, key.configured, new(big.Int).Sub(next, prior)})
 			prior = next
 		}
+	}
+	return allocated, nil
+}
+
+// Persist allocated display amounts only on a new calculation. The exact
+// fractions, rule traces and already recorded trials remain unchanged.
+func assignConfiguredDisplayAmounts(t *p.Trial) error {
+	allocated, err := allocateEarningCents(*t)
+	if err != nil {
+		return err
+	}
+	for _, share := range allocated {
+		if share.configured {
+			t.Lines[share.line].DisplayAmount = new(big.Rat).SetFrac(share.cents, big.NewInt(100)).FloatString(2)
+		}
+	}
+	return nil
+}
+
+func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
+	allocated, err := allocateEarningCents(t)
+	if err != nil {
+		return nil, err
+	}
+	byLabel := map[earningPortion]*big.Int{}
+	for _, share := range allocated {
+		part := share.earningPortion
+		if byLabel[part] == nil {
+			byLabel[part] = new(big.Int)
+		}
+		byLabel[part].Add(byLabel[part], share.cents)
 	}
 	out := make([]p.ItemBalance, 0, len(byLabel))
 	for part, value := range byLabel {

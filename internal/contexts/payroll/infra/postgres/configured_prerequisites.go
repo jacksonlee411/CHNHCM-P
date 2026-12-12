@@ -97,6 +97,15 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				for _, span := range spans {
 					for _, part := range mappingPeriods(span, mappings) {
 						current.addPart(part)
+						if source.Delivery.Effective.Frequency == "DAY" {
+							undated, issue, err := s.timePortionStatus(ctx, u, assignment, calendar.Month, "attendance", part, coverage)
+							if issue != "" || err != nil {
+								return issue, err
+							}
+							if undated {
+								current.undated = append(current.undated, part)
+							}
+						}
 					}
 				}
 			}
@@ -125,7 +134,10 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 				if item.QuantityKind == "" {
 					continue
 				}
-				issue, err := s.timePortionIssue(ctx, u, assignment, calendar.Month, item.QuantityKind, ordinary, coverage)
+				undated, issue, err := s.timePortionStatus(ctx, u, assignment, calendar.Month, item.QuantityKind, ordinary, coverage)
+				if undated {
+					current.undated = append(current.undated, ordinary)
+				}
 				if issue != "" || err != nil {
 					return issue, err
 				}
@@ -138,6 +150,7 @@ func (s *Store) configuredPrerequisiteIssue(ctx context.Context, u *unit, assign
 // Keep the same distinction as calculationBasisCuts and processedBasis:
 // ordinary sources cut the next rule, dated inputs stay on their own day.
 type precedingAvailability struct {
+	undated []f.Period
 	present bool
 	cuts    []string
 	days    []string
@@ -155,6 +168,21 @@ func (fct *precedingAvailability) include(instance calculationInstance, span f.P
 		prior := earlier[instance.bases[ref.Element]]
 		if !prior.present && needsOriginalBasis(ref, full) {
 			return false
+		}
+		// The full confirmed count proves the original interval, but
+		// cannot determine which days fall in a smaller covered basis.
+		if ref.Scope == string(d.CoveredBasis) {
+			for _, original := range prior.undated {
+				if !original.Overlaps(span) {
+					continue
+				}
+				if original.From < span.From || original.Until > span.Until {
+					return false
+				}
+				if rule.Percent.Sign() > 0 && !slices.Contains(fct.undated, span) {
+					fct.undated = append(fct.undated, span)
+				}
+			}
 		}
 		if item.Proration != "CALENDAR" && ref.Scope != string(d.CoveredBasis) {
 			continue

@@ -360,6 +360,13 @@ func TestSettlementRoundingIdentity321(t *testing.T) {
 		if err != nil || total != want {
 			t.Fatal(total, err)
 		}
+		last := "1.23"
+		if want == "2.48" {
+			last = "1.24"
+		}
+		if err := assignConfiguredDisplayAmounts(&trial); err != nil || trial.Lines[1].DisplayAmount != "1.24" || trial.Lines[0].DisplayAmount != last || trial.Lines[0].Exact != "247/200" {
+			t.Fatal("应按付款主体及日期累计分配原行，保留实际分数", trial.Lines, err)
+		}
 		balances, err := earningBalances(trial)
 		if err != nil || len(balances) != len(items) {
 			t.Fatal(balances, err)
