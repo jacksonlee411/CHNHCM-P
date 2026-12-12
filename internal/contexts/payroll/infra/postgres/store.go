@@ -35,6 +35,7 @@ type Store struct {
 	PayAccess          a.BasePayAuthorizer
 	Assignments        st.PayAssignments
 	PayPeople          st.PayPersonMatcher
+	PayPeriods         st.PayPeriodMatcher
 	Feed               c.DeliveryFeed
 	InputPolicy        InputPolicy
 	RuleEntry          func(context.Context, a.Guard, string) (bool, error)

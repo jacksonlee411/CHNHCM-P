@@ -208,32 +208,73 @@ func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior,
 	if err != nil {
 		return err
 	}
-	// A stop can cover the whole month even if the employee only belongs
-	// to this calendar for part of it. Keep each current share separate.
-	var referenced bool
-	err = u.tx.QueryRow(ctx, `SELECT EXISTS (
-SELECT FROM payroll.group_period g JOIN payroll.member_calendar c ON (c.instance_id,c.group_id)=(g.instance_id,g.group_id)
-JOIN payroll.pay_period p ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
-JOIN LATERAL (SELECT revision,deleted FROM payroll.calendar_revision r WHERE (r.instance_id,r.calendar_id)=(c.instance_id,c.id)
+	// A calendar exclusion and a non-STOP input protect their own ranges.
+	// STOP applies to every matching instance, which may precede the day
+	// of entry. Resolve each current share separately, including gaps.
+	rows, err := u.tx.Query(ctx, `WITH calendars AS (
+ SELECT c.instance_id,c.id,c.group_id,head.revision,
+        g.period * daterange(p.month,(p.month+interval '1 month')::date,'[)') * daterange($3::date,nullif($4,'')::date,'[)') AS span
+ FROM payroll.group_period g JOIN payroll.member_calendar c ON (c.instance_id,c.group_id)=(g.instance_id,g.group_id)
+ JOIN payroll.pay_period p ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
+ JOIN LATERAL (SELECT revision,deleted FROM payroll.calendar_revision r WHERE (r.instance_id,r.calendar_id)=(c.instance_id,c.id)
   ORDER BY r.ordinal DESC LIMIT 1) head ON NOT head.deleted
-CROSS JOIN (SELECT daterange($3::date,nullif($4,'')::date,'[)') span) effective
-WHERE g.instance_id=$1 AND g.definition_id=$2 AND NOT isempty(g.period * effective.span * daterange(p.month,(p.month+interval '1 month')::date,'[)'))
-AND (EXISTS (SELECT FROM payroll.calculation_calendar_exclusion e WHERE (e.instance_id,e.calendar_revision)=(c.instance_id,head.revision)
-       AND e.element_id::text=ANY($5)) OR EXISTS (SELECT FROM payroll.once_input_current i WHERE (i.instance_id,i.calendar_id)=(c.instance_id,c.id)
-       AND NOT i.withdrawn AND i.element_id::text=ANY($5) AND NOT isempty(i.applies * g.period * effective.span)
-       AND (i.directive<>'STOP' OR EXISTS (
-         SELECT FROM payroll.membership_period m JOIN payroll.membership_share s
-          ON (s.instance_id,s.revision,s.group_id)=(m.instance_id,m.revision,g.group_id)
-         WHERE (m.instance_id,m.assignment_id)=(i.instance_id,i.assignment_id) AND m.purpose='REGULAR'
-           AND NOT isempty(m.period * i.applies * g.period * effective.span)
-       )))))`, s.Instance, next.Definition, next.From, until, removed).Scan(&referenced)
+ WHERE g.instance_id=$1 AND g.definition_id=$2
+), inputs AS (
+ SELECT c.instance_id,c.group_id,i.assignment_id,i.directive,i.applies * c.span AS span
+ FROM calendars c JOIN payroll.once_input_current i ON (i.instance_id,i.calendar_id)=(c.instance_id,c.id)
+ WHERE NOT i.withdrawn AND i.element_id::text=ANY($5) AND i.applies && c.span
+)
+SELECT true AS direct, '' AS assignment, '' AS start_day, '' AS end_day WHERE EXISTS (
+ SELECT FROM calendars c JOIN payroll.calculation_calendar_exclusion e ON (e.instance_id,e.calendar_revision)=(c.instance_id,c.revision)
+ WHERE NOT isempty(c.span) AND e.element_id::text=ANY($5)
+) OR EXISTS (SELECT FROM inputs WHERE directive<>'STOP')
+UNION ALL
+SELECT DISTINCT false,i.assignment_id::text COLLATE "C",lower(m.period * i.span)::text,upper(m.period * i.span)::text
+FROM inputs i JOIN payroll.membership_period m ON (m.instance_id,m.assignment_id)=(i.instance_id,i.assignment_id)
+JOIN payroll.membership_share s ON (s.instance_id,s.revision,s.group_id)=(m.instance_id,m.revision,i.group_id)
+WHERE i.directive='STOP' AND m.purpose='REGULAR' AND m.period && i.span
+ORDER BY direct DESC,assignment,start_day,end_day`, s.Instance, next.Definition, next.From, until, removed)
 	if err != nil {
 		return err
 	}
-	if referenced {
+	type reference struct {
+		direct     bool
+		assignment string
+		span       f.Period
+	}
+	refs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v reference, err error) {
+		err = r.Scan(&v.direct, &v.assignment, &v.span.From, &v.span.Until)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	// CollectRows has closed the result. The source uses this transaction
+	// and retains the current publication lock even for a negative answer.
+	for _, ref := range refs {
+		if !ref.direct {
+			if s.PayPeriods == nil {
+				return unavailableRuleSource()
+			}
+			active, err := s.PayPeriods.HasActivePayDay(ctx, ref.assignment, ref.span)
+			if err != nil {
+				var fault *f.Fault
+				if errors.As(err, &fault) && fault.Status == 409 && fault.Code == "ASSIGNMENT_CHANGED" {
+					return conflict("规则引用正在变化，请重新核对后再试")
+				}
+				return unavailableRuleSource()
+			}
+			if !active {
+				continue
+			}
+		}
 		return conflict("待移除项目仍有当前日历排除或一次输入引用")
 	}
 	return nil
+}
+
+func unavailableRuleSource() error {
+	return f.Fail(503, "M10_DEPENDENCY_UNAVAILABLE", "暂时无法核对规则引用，请稍后重试")
 }
 
 func calculationChanges(previous *p.CalculationProgram, current p.CalculationProgram) []string {
