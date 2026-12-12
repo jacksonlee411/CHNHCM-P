@@ -280,6 +280,15 @@ func (c *configuredTrial) checkAdoptedSources(window trialProgramWindow, item p.
 	return nil
 }
 
+// A missing FOLLOW standard retains the old quote ID for audit. Only
+// an actual quoted amount (including an explicit zero) can be replaced.
+func hasAdoptedAmount(row comp.PeriodDelivery, day string) bool {
+	q := row.Delivery.Effective
+	return row.Bonus == nil && row.Issue == "" && row.Period.Includes(day) &&
+		(row.Delivery.Purpose == comp.BasePayPurpose || row.Delivery.Purpose == comp.AllowancePurpose) &&
+		q != nil && f.ValidID(q.ID) && q.Amount != ""
+}
+
 func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment, component, day string) ([]string, error) {
 	rows, err := s.Feed.PeriodDeliveries(ctx, dayPeriod(day), assignment)
 	if err != nil {
@@ -292,7 +301,7 @@ func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment,
 	}
 	for _, row := range rows {
 		quote := row.Delivery.Effective
-		if row.Bonus == nil && quote != nil && quote.Component == component && quote.Plan == plan && f.ValidID(quote.ID) {
+		if hasAdoptedAmount(row, day) && quote.Component == component && quote.Plan == plan {
 			targets = append(targets, adoptedInstance(quote.ID))
 		}
 	}

@@ -165,8 +165,10 @@ func (c *configuredTrial) calculationDigest(windows []trialProgramWindow) (strin
 		// that survive the same STOP precedence used to compute the wage.
 		used := map[string][]inputUse{}
 		for _, item := range window.program.Elements {
-			if len(c.inputs) == 0 {
-				break
+			// A new owner of an adopted component can invalidate a trial
+			// even if no manual entries were made. Keep its digest format.
+			if len(c.inputs) == 0 && item.Method != string(d.AdoptedAmount) {
+				continue
 			}
 			records, app, err := c.applicableInputs(window, item)
 			if err != nil {
@@ -341,7 +343,7 @@ func (c *configuredTrial) applicableInputs(window trialProgramWindow, item p.Cal
 			return nil, d.InputApplication{}, err
 		}
 		if !slices.ContainsFunc(sources, func(source comp.PeriodDelivery) bool {
-			return source.Period.Includes(input.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
+			return hasAdoptedAmount(source, input.BusinessAt) && adoptedInstance(source.Delivery.Effective.ID) == input.OverrideTarget
 		}) {
 			return nil, d.InputApplication{}, conflict("一次覆盖所指的工资采用原件已变化，请核对原输入")
 		}
