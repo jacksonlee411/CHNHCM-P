@@ -151,9 +151,17 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 		if _, err = compileCalculationProgram(out.CalculationProgramData); err != nil {
 			return out, err
 		}
-		if err = s.validateCalculationSources(ctx, u, out.CalculationProgramData); err != nil {
-			return out, err
-		}
+	}
+	out.Until, err = s.calculationRuleEnd(ctx, u, out)
+	if err != nil {
+		return out, err
+	}
+	effective := out.CalculationProgramData
+	if target.restored != nil {
+		effective = target.restored.CalculationProgramData
+	}
+	if err = s.validateCalculationSources(ctx, u, effective, out.Until); err != nil {
+		return out, err
 	}
 	if target.current != nil {
 		replacement := out

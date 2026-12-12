@@ -41,6 +41,27 @@ func (s *Store) PayComponents(ctx context.Context, enterprise, id string) ([]c.P
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[c.PayComponent])
 }
 
+// RecurringPayFrequencies covers all eligible uses in the actual rule period.
+// The display catalog keeps one registered version per purpose and is not a
+// substitute for the effective plan timeline.
+func (s *Store) RecurringPayFrequencies(ctx context.Context, enterprise, component string, span foundation.Period) ([]string, error) {
+	tx, err := feedTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT part.frequency
+		FROM compensation.plan p JOIN compensation.plan_period v ON (v.instance_id,v.plan_id)=(p.instance_id,p.id)
+		JOIN compensation.plan_component part ON (part.instance_id,part.plan_id,part.record_id,part.revision)=(v.instance_id,v.plan_id,v.record_id,v.revision)
+		WHERE p.instance_id=$1 AND p.enterprise_id=$2 AND v.active AND part.component_id=$3
+		AND part.nature IN ('BASIC','ALLOWANCE')
+		AND v.valid_period && daterange($4::date,nullif($5,'')::date,'[)')
+		ORDER BY part.frequency`, s.Instance, enterprise, component, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 func (s *Store) AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]c.AllowanceComponentPeriod, error) {
 	tx, err := feedTx(ctx)
 	if err != nil {

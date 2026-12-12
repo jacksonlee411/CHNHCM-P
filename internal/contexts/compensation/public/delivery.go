@@ -84,6 +84,7 @@ type DeliveryFeed interface {
 	AllowanceHead(context.Context, string) (int64, error)
 	AllowanceEvent(context.Context, string, int64) (Delivery, error)
 	PayComponents(context.Context, string, string) ([]PayComponent, error)
+	RecurringPayFrequencies(ctx context.Context, enterprise, component string, span foundation.Period) ([]string, error)
 	AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]AllowanceComponentPeriod, error)
 	DeliveryHead(context.Context, string) (int64, error)
 	DeliveryAt(context.Context, string, int64) (Delivery, error)

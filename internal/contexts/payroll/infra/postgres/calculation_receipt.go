@@ -110,10 +110,6 @@ func (s *Store) SaveCalculationProgram(ctx context.Context, cred f.Credentials, 
 		if err = s.storeCalculationProgram(ctx, u, &out); err != nil {
 			return err
 		}
-		out.Until, err = s.calculationRuleEnd(ctx, u, out)
-		if err != nil {
-			return err
-		}
 		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.calculation_program_receipt
 (instance_id,subject_id,request_id,digest,program_id,revision) VALUES ($1,$2,$3,$4,$5,$6)`, s.Instance, u.subject, key, digest, out.ID, out.Revision)
 		if err != nil {

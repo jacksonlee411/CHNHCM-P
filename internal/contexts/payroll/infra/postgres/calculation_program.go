@@ -52,7 +52,7 @@ func compileCalculationProgram(in p.CalculationProgramData) ([]d.CalculationRule
 	return compiled, validateCalculationCoverage(in, nil)
 }
 
-func validateCalculationCoverage(in p.CalculationProgramData, dailySources map[string]bool) error {
+func validateCalculationCoverage(in p.CalculationProgramData, unprovenSources map[string]bool) error {
 	fullRounding := make(map[string]bool)
 	for _, rule := range in.Rounding {
 		fullRounding[rule.ID] = rule.Stage == string(d.RoundFullValue)
@@ -65,7 +65,7 @@ func validateCalculationCoverage(in p.CalculationProgramData, dailySources map[s
 		if !same && (item.Minimum != "" || item.Maximum != "" || fullRounding[item.Rounding]) {
 			return field("bases", "完整期上下限或取整须引用可证明具有同一分母的已折算基准")
 		}
-		if same && item.QuantityKind == "" && !dailySources[item.ID] {
+		if same && item.QuantityKind == "" && !unprovenSources[item.ID] {
 			proven[item.ID] = item.Proration
 		}
 	}

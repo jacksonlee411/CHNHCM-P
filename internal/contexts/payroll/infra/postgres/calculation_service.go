@@ -158,25 +158,31 @@ WHERE p.instance_id=$1 AND p.id=$2 AND r.revision=$3`, s.Instance, id, revision)
 	return out, err
 }
 
-func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.CalculationProgramData) error {
-	daily := make(map[string]bool)
+func (s *Store) validateCalculationSources(ctx context.Context, u *unit, data p.CalculationProgramData, until string) error {
+	unproven := make(map[string]bool)
 	for _, item := range data.Elements {
 		if item.SourceComponent == "" {
 			continue
 		}
-		components, err := s.Feed.PayComponents(ctx, u.enterprise, item.SourceComponent)
+		span := f.Period{From: data.From, Until: until}
+		frequencies, err := s.Feed.RecurringPayFrequencies(ctx, u.enterprise, item.SourceComponent, span)
 		if err != nil {
 			return err
 		}
-		index := slices.IndexFunc(components, func(component c.PayComponent) bool {
-			return component.ID == item.SourceComponent && (component.Purpose == c.BasePayPurpose || component.Purpose == "RECURRING_ALLOWANCE")
-		})
-		if index < 0 {
-			return field("sourceComponentId", "请选择实际已登记的工资或个人待遇组成项")
+		if len(frequencies) == 0 {
+			components, err := s.Feed.PayComponents(ctx, u.enterprise, item.SourceComponent)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(components, func(component c.PayComponent) bool {
+				return component.ID == item.SourceComponent && (component.Purpose == c.BasePayPurpose || component.Purpose == c.AllowancePurpose)
+			}) {
+				return field("sourceComponentId", "请选择实际已登记的工资或个人待遇组成项")
+			}
 		}
-		daily[item.ID] = components[index].Frequency == "DAY"
+		unproven[item.ID] = len(frequencies) == 0 || slices.Contains(frequencies, "DAY")
 	}
-	return validateCalculationCoverage(data, daily)
+	return validateCalculationCoverage(data, unproven)
 }
 
 func (s *Store) checkRetainedRuleReferences(ctx context.Context, u *unit, prior, next p.CalculationProgram) error {
