@@ -48,14 +48,25 @@ func worktimeReadAction(kind string) string {
 	return a.AttendanceRead
 }
 
+func worktimeWithdrawalAction(kind string) string {
+	if kind == "absence" {
+		return a.AbsenceWithdraw
+	}
+	return a.AttendanceWithdraw
+}
+
 func worktimeOriginalDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision) (a.Decision, error) {
+	return worktimeRevisionDecision(ctx, guard, target, source, worktimeReadAction(target.Kind))
+}
+
+func worktimeRevisionDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision, action string) (a.Decision, error) {
 	if source.Assignment != target.AssignmentID || source.Person != target.PersonID ||
 		source.Month != target.Month || source.Kind != target.Kind {
 		return a.Decision{}, foundation.Fail(404, "TIME_ORIGINAL", "所选工时原件不可用")
 	}
 	target.AssignmentRevision = source.AssignmentSource
 	fact := a.PayrollOriginFact{Target: target, Revision: source.Revision}
-	return a.PayrollOriginAccess(ctx, guard, worktimeReadAction(target.Kind), fact, nil)
+	return a.PayrollOriginAccess(ctx, guard, action, fact, nil)
 }
 
 func (s settlementServices) worktimeConfirmationError(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cause error) error {

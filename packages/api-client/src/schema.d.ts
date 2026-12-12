@@ -7401,6 +7401,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/worktime/assignments/{assignmentId}/{kind}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawTimeConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/benefits/assignments/{assignmentId}/personal-costs": {
         parameters: {
             query?: never;
@@ -8404,6 +8420,10 @@ export interface components {
             days: number;
             dates?: string[];
         };
+        TimeWithdrawal: {
+            /** Format: uuid */
+            expectedRevision: string;
+        };
         TimePublication: {
             /** @enum {string} */
             status: "confirmed" | "withdrawn";
@@ -8427,6 +8447,7 @@ export interface components {
         TimeRecordView: {
             record: components["schemas"]["TimePublication"] | null;
             canConfirm: boolean;
+            canWithdraw: boolean;
         };
         AssignmentSettlementTasks: {
             /** @description 有出勤月结确认职责 */
@@ -35294,6 +35315,47 @@ export interface operations {
         };
         responses: {
             /** @description Authorized result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawTimeConfirmation: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
+            };
+            path: {
+                assignmentId: string;
+                kind: "attendance" | "absence";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeWithdrawal"];
+            };
+        };
+        responses: {
+            /** @description 获权的撤回修订 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -136,7 +136,7 @@ func sourceKind(kind string) bool {
 	return kind == "attendance" || kind == "absence"
 }
 
-func validConfirmationTarget(assignment, month, kind, request string) bool {
+func validPublicationRequest(assignment, month, kind, request string) bool {
 	return f.ValidID(assignment) && f.ValidDate(month+"-01") && sourceKind(kind) && f.ValidID(request)
 }
 
@@ -153,7 +153,7 @@ func normalizeConfirmation(assignment, month, kind string, in p.Confirmation) (p
 // ConfirmationReceipt finds the original produced by this exact request. A
 // caller must check that original's current read permission before disclosure.
 func (s *Store) ConfirmationReceipt(ctx context.Context, assignment, month, kind, subject, key string, in p.Confirmation) (p.SourceRevision, error) {
-	if !validConfirmationTarget(assignment, month, kind, key) {
+	if !validPublicationRequest(assignment, month, kind, key) {
 		return p.SourceRevision{}, f.Fail(422, "TIME_INPUT", "请选择任职、所属月和确认事项")
 	}
 	_, digest, err := normalizeConfirmation(assignment, month, kind, in)
@@ -167,10 +167,10 @@ func (s *Store) ConfirmationReceipt(ctx context.Context, assignment, month, kind
 	if err := s.lockSlot(ctx, tx, assignment, month, true); err != nil {
 		return p.SourceRevision{}, err
 	}
-	return s.confirmationReceipt(ctx, tx, subject, key, digest)
+	return s.publicationReceipt(ctx, tx, subject, key, digest)
 }
 
-func (s *Store) confirmationReceipt(ctx context.Context, tx pgx.Tx, subject, key string, digest [sha256.Size]byte) (p.SourceRevision, error) {
+func (s *Store) publicationReceipt(ctx context.Context, tx pgx.Tx, subject, key string, digest [sha256.Size]byte) (p.SourceRevision, error) {
 	if err := dbtx.Lock(ctx, "worktime/request/"+s.Instance+"/"+subject+"/"+key); err != nil {
 		return p.SourceRevision{}, err
 	}
@@ -200,7 +200,7 @@ func confirmed(v p.SourceRevision) (p.Publication, error) {
 }
 
 func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, subject, operator, key string, in p.Confirmation) (v p.Publication, err error) {
-	if !validConfirmationTarget(post.ID, month, kind, key) {
+	if !validPublicationRequest(post.ID, month, kind, key) {
 		return v, f.Fail(422, "TIME_INPUT", "请选择任职、所属月和确认事项")
 	}
 	tx, e := dbtx.Require(ctx)
@@ -215,7 +215,7 @@ func (s *Store) Confirm(ctx context.Context, post p.Assignment, month, kind, sub
 	if e != nil {
 		return v, e
 	}
-	receipt, e := s.confirmationReceipt(ctx, tx, subject, key, digest)
+	receipt, e := s.publicationReceipt(ctx, tx, subject, key, digest)
 	if e != nil {
 		return v, e
 	}
