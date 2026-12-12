@@ -226,7 +226,7 @@ WHERE instance_id=$1 AND receipt_id=$2 AND period_id=$3 AND membership_revision=
 }
 
 func (s *Store) benefitSourcesChanged(ctx context.Context, u *unit, trial p.Trial) (bool, error) {
-	if s.Benefits == nil || hasSeparateBonus(trial) {
+	if s.Benefits == nil {
 		return false, nil
 	}
 	costs, err := s.benefitCosts(ctx, u, trial.Assignment, trial.Month)
@@ -264,8 +264,4 @@ func (s *Store) benefitSourcesChanged(ctx context.Context, u *unit, trial p.Tria
 		delete(old, cost.Cost)
 	}
 	return len(old) > 0, nil
-}
-
-func hasSeparateBonus(trial p.Trial) bool {
-	return slices.ContainsFunc(trial.Attributions, func(part p.AttributionSegment) bool { return part.BonusGrant != "" })
 }

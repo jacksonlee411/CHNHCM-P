@@ -660,19 +660,27 @@ func monthPeriod(month string) f.Period {
 	return f.Period{From: start.Format(time.DateOnly), Until: start.AddDate(0, 1, 0).Format(time.DateOnly)}
 }
 func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Trial) error {
-	if v.Status == "READY" {
-		return s.checkTrialSources(ctx, u, id, v)
-	}
-	if v.Status != "STALE" {
+	if v.Status != "READY" && v.Status != "STALE" {
 		return nil
 	}
-	ok, err := s.recheckMappingMarker(ctx, u, v)
+	// A bonus-only settlement also carries a new original for a post
+	// receiving no grant. Its regular wage still belongs to the sealed run.
+	var separate bool
+	if err := u.tx.QueryRow(ctx, `SELECT coalesce(bool_and(o.bonus_only),false)
+FROM payroll.candidate_trial ct JOIN payroll.candidate_original o USING(instance_id,candidate_id)
+WHERE ct.instance_id=$1 AND ct.trial_id=$2`, s.Instance, v.ID).Scan(&separate); err != nil {
+		return err
+	}
+	if v.Status == "READY" {
+		return s.checkTrialSources(ctx, u, id, v, separate)
+	}
+	ok, err := s.recheckMappingMarker(ctx, u, v, separate)
 	if err != nil || !ok {
 		return err
 	}
 	checked := *v
 	checked.Status = "READY"
-	if err := s.checkTrialSources(ctx, u, id, &checked); err != nil {
+	if err := s.checkTrialSources(ctx, u, id, &checked, separate); err != nil {
 		if hidden(err) {
 			return nil
 		}
@@ -682,21 +690,23 @@ func (s *Store) currentStatus(ctx context.Context, u *unit, id string, v *p.Tria
 	return nil
 }
 
-func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial) error {
-	configuredChanged, err := s.calculationChanged(ctx, u, *v)
-	if err != nil || configuredChanged {
-		if configuredChanged {
-			v.Status = "STALE"
+func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial, separate bool) error {
+	if !separate {
+		configuredChanged, err := s.calculationChanged(ctx, u, *v)
+		if err != nil || configuredChanged {
+			if configuredChanged {
+				v.Status = "STALE"
+			}
+			return err
 		}
-		return err
-	}
-	changed, err := s.unassignedEligibilityChanged(ctx, u, v)
-	if err != nil {
-		return err
-	}
-	if changed {
-		v.Status = "STALE"
-		return nil
+		changed, err := s.unassignedEligibilityChanged(ctx, u, v)
+		if err != nil {
+			return err
+		}
+		if changed {
+			v.Status = "STALE"
+			return nil
+		}
 	}
 	grants, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))
 	if err != nil {
@@ -722,7 +732,7 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 		v.Status = "STALE"
 		return nil
 	}
-	if !hasSeparateBonus(*v) {
+	if !separate {
 		absence, err := s.worktimeHead(ctx, u, id, v.Month, "absence")
 		if err != nil {
 			return err
@@ -741,18 +751,18 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 				return nil
 			}
 		}
-	}
-	benefitsChanged, err := s.benefitSourcesChanged(ctx, u, *v)
-	if err != nil || benefitsChanged {
-		if benefitsChanged {
-			v.Status = "STALE"
+		benefitsChanged, err := s.benefitSourcesChanged(ctx, u, *v)
+		if err != nil || benefitsChanged {
+			if benefitsChanged {
+				v.Status = "STALE"
+			}
+			return err
 		}
-		return err
 	}
 	// Regular trials use every active segment, including days without earnings.
 	// A separate bonus deliberately carries the sealed regular wage unchanged.
 	parts := v.Attributions
-	if hasSeparateBonus(*v) {
+	if separate {
 		parts = slices.DeleteFunc(slices.Clone(parts), func(part p.AttributionSegment) bool { return part.BonusGrant == "" })
 	}
 	if len(parts) > 0 {
@@ -777,6 +787,9 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 	}
 	checked := map[string]bool{}
 	for _, line := range v.Lines {
+		if separate && line.Bonus == nil {
+			continue
+		}
 		if line.Member == nil || line.Member.Processing == nil {
 			continue
 		}
@@ -794,6 +807,9 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			return nil
 		}
 	}
+	if separate && len(parts) == 0 {
+		return nil
+	}
 	if v.AssignmentSource != "" {
 		changed, e := s.Assignments.PayCoverageChanged(ctx, u.enterprise, u.subject, id, v.AssignmentSource, u.today, monthPeriod(v.Month))
 		if e != nil {
@@ -803,6 +819,9 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			v.Status = "STALE"
 			return nil
 		}
+	}
+	if separate {
+		return nil
 	}
 	head, e := s.Feed.DeliveryHead(ctx, id)
 	if e != nil {

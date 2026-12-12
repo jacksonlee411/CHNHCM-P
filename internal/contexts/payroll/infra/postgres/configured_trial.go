@@ -192,7 +192,7 @@ func (c *configuredTrial) calculationDigest(windows []trialProgramWindow) (strin
 }
 
 func (s *Store) calculationChanged(ctx context.Context, u *unit, trial p.Trial) (bool, error) {
-	if len(trial.Attributions) == 0 || slices.ContainsFunc(trial.Attributions, func(part p.AttributionSegment) bool { return part.BonusGrant != "" }) {
+	if len(trial.Attributions) == 0 {
 		return false, nil
 	}
 	var applicable bool
