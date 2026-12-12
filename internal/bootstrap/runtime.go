@@ -951,6 +951,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (129=ANY(versions))=(to_regclass('payroll.calculation_program_period') IS NOT NULL)
           AND (129=ANY(versions))=(to_regclass('payroll.calculation_payer_period') IS NOT NULL)
           AND (129=ANY(versions))=(to_regclass('payroll.once_input_current') IS NOT NULL)
+          AND (129=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.once_input_attribution')
+            AND attname='prior_effect_calendar_revision' AND atttypid='uuid'::regtype AND NOT attnotnull AND NOT attisdropped)
           AND (129=ANY(versions))=(to_regprocedure('payroll.trial_base_original_result(uuid,uuid)') IS NOT NULL)
           AND (129=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.calculation_rule')
             AND attname='source_component_id' AND atttypid='uuid'::regtype AND NOT attisdropped)

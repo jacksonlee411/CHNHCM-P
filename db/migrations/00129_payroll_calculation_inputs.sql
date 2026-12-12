@@ -233,7 +233,9 @@ CREATE TABLE payroll.once_input_attribution (
     payer_id uuid NOT NULL,
     definition_id uuid NOT NULL,
     group_id uuid NOT NULL,
+    prior_effect_calendar_revision uuid,
     PRIMARY KEY (instance_id, input_revision, position),
+    FOREIGN KEY (instance_id, prior_effect_calendar_revision) REFERENCES payroll.calendar_revision (instance_id, revision),
     FOREIGN KEY (instance_id, input_revision) REFERENCES payroll.once_input_revision (instance_id, revision)
 );
 

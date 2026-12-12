@@ -3574,13 +3574,14 @@ type PayrollOnceInput struct {
 }
 
 type PayrollOnceInputAttribution struct {
-	InstanceID    string
-	InputRevision string
-	Position      int32
-	Period        pgtype.Range[pgtype.Date]
-	PayerID       string
-	DefinitionID  string
-	GroupID       string
+	InstanceID                  string
+	InputRevision               string
+	Position                    int32
+	Period                      pgtype.Range[pgtype.Date]
+	PayerID                     string
+	DefinitionID                string
+	GroupID                     string
+	PriorEffectCalendarRevision pgtype.UUID
 }
 
 type PayrollOnceInputBatch struct {
