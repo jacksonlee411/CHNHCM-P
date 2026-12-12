@@ -37,7 +37,7 @@ func newPayCost321(x *payrollCase, person, id, day string) *payCost321 {
 	t.Helper()
 	post := x.b.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day, nil, "", 200)
 	option := f.NewID()
-	x.f.exec("INSERT INTO benefits.plan_option(instance_id,id,name,period) VALUES($1,$2,$3,daterange('2027-04-01',NULL,'[)'))", x.f.instance, option, "合成福利"+option[:8])
+	x.f.exec("INSERT INTO benefits.plan_option(instance_id,id,name,period) VALUES($1,$2,$3,daterange($4::date,NULL,'[)'))", x.f.instance, option, "合成福利"+option[:8], min(day[:7]+"-01", "2027-04-01"))
 	from := day[:7] + "-01"
 	start, err := time.Parse(time.DateOnly, from)
 	must(t, err)

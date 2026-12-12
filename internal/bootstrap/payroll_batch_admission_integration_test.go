@@ -52,17 +52,20 @@ func (r *batchReads321) counts() [4]int32 {
 }
 
 func TestPayrollBatchAdmission321(t *testing.T) {
-	const day = "2027-04-01"
+	const day = "2026-11-01"
 	x := newPayrollNamed(t, "MONTH", "321 同人联算首送及重送")
 	side := x.secondPost(day)
 	x.award("FIRST", day, "8000", nil)
 	side.award("FIRST", day, "2200", nil)
 	x.mapping(1, "")
-	period := x.period("2027-04", "CALENDAR")
-	side.membership(x.group, day, "四月兼岗", "")
+	period := x.period("2026-11", "CALENDAR")
+	side.membership(x.group, day, "十一月兼岗", "")
 	root := "/api/v1/assignments/" + side.id
 	prior := x.b.call("GET", root+"?businessAt="+day, nil, "", 200)
-	x.b.call("POST", root+"/end", planBody{"date": "2027-05-01", "meaning": "first-inactive", "expectedSourceVersion": prior["sourceVersion"], "notice": "合成四月底届满"}, f.NewID(), 200)
+	x.b.call("POST", root+"/end", planBody{"date": "2026-12-01", "meaning": "first-inactive", "expectedSourceVersion": prior["sourceVersion"], "notice": "合成十一月底届满"}, f.NewID(), 200)
+	if x.f.scalar("SELECT count(*) FROM staffing.assignment WHERE instance_id=$1 AND id=$2 AND period=daterange('2026-11-01','2026-12-01','[)') AND NOT (period @> DATE '2026-12-12')", x.f.instance, side.id) != 1 {
+		t.Fatal("兼岗十一月在岗，十二月已届满")
+	}
 	const path = payrollAPI + "/trial-batches"
 	ctx := t.Context()
 	store := x.f.runtime.Payroll.(*payrollpg.Store)
@@ -121,10 +124,10 @@ func TestPayrollBatchAdmission321(t *testing.T) {
 	for _, raw := range trials {
 		tr := raw.(planBody)
 		if tr["gross"] != expected[tr["assignmentId"].(string)] {
-			t.Fatal("四月份原额", tr["gross"])
+			t.Fatal("十一月份原额", tr["gross"])
 		}
 	}
-	t.Log("非今日的四月双岗，同键恢复", key, trials[0].(planBody)["id"], trials[1].(planBody)["id"], "首送前后", initial, counts())
+	t.Log("十二月已结束兼岗，重开十一月双岗，同键恢复", key, trials[0].(planBody)["id"], trials[1].(planBody)["id"], "首送前后", initial, counts())
 	after := counts()
 	if after[0] != initial[0]+2 || after[1] != initial[1]+1 {
 		t.Fatal("应只形成一批两份原件")
@@ -160,7 +163,7 @@ func TestPayrollBatchAdmission321(t *testing.T) {
 	x.b.call("POST", path, batch, key, 403)
 	x.b.call("POST", path, wrong, key, 403)
 	noReads(before)
-	cost := newPayCost321(x, x.sample.person, side.id, "2027-04-20")
+	cost := newPayCost321(x, x.sample.person, side.id, "2026-11-20")
 	writer, err := x.f.runtime.Pool.Begin(ctx)
 	must(t, err)
 	defer writer.Rollback(ctx)
