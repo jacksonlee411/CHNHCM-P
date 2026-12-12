@@ -755,13 +755,6 @@ func (c *configuredTrial) processedBasis(item p.CalculationElement, span f.Perio
 					basis.distributed = append(basis.distributed, value.distributed...)
 				}
 			}
-			if periodShare != nil && !useUnrounded {
-				assigned, err := c.weightedPaidInputBasis(entries, periodShare)
-				if err != nil {
-					return err
-				}
-				basis.FullAmount.Sub(basis.FullAmount, assigned)
-			}
 		} else if !amount.proven {
 			return conflict("待核实际工资基准")
 		}
@@ -824,6 +817,25 @@ func (c *configuredTrial) fullPrecedingBasis(entries []configuredEarning, span f
 					return out, conflict("实际计薪归组比例不可用")
 				}
 				amount.Mul(raw, share).Quo(amount, big.NewRat(100, 1))
+			} else if entry.line.Calculation.InputRevision != "" || len(entry.assigned) != 0 {
+				// Only ordinary pay is spread over the weighted period.
+				// A paid input keeps its date and that day's member share,
+				// including when it arrived through a rounded percentage.
+				paid, err := c.coveredBasis(entry, entry.line.Period, false)
+				if err != nil {
+					return out, err
+				}
+				share, ok := new(big.Rat).SetString(entry.line.Member.Percent)
+				if !ok || share.Sign() <= 0 {
+					return out, conflict("实际计薪归组比例不可用")
+				}
+				share.Quo(share, big.NewRat(100, 1))
+				for _, dated := range paid.assigned {
+					amount.Sub(amount, new(big.Rat).Mul(dated.amount, share))
+					if span.Includes(dated.businessAt) {
+						out.assigned = append(out.assigned, dated)
+					}
+				}
 			}
 			out.ordinary.Add(out.ordinary, amount)
 		}
@@ -914,28 +926,6 @@ func (c *configuredTrial) paidOrdinaryFullBasis(entries []configuredEarning, sel
 		return selected.fullAmount, nil
 	}
 	return paid.Quo(paid, coverage), nil
-}
-
-func (c *configuredTrial) weightedPaidInputBasis(entries []configuredEarning, periodShare *big.Rat) (*big.Rat, error) {
-	total := new(big.Rat)
-	for _, entry := range entries {
-		if entry.line.Calculation.InputRevision == "" && len(entry.assigned) == 0 {
-			continue
-		}
-		covered, err := c.coveredBasis(entry, entry.line.Period, false)
-		if err != nil {
-			return nil, err
-		}
-		share, ok := new(big.Rat).SetString(entry.line.Member.Percent)
-		if !ok || share.Sign() <= 0 {
-			return nil, conflict("实际计薪归组比例不可用")
-		}
-		share.Quo(share, big.NewRat(100, 1))
-		for _, assignment := range covered.assigned {
-			total.Add(total, new(big.Rat).Mul(assignment.amount, share))
-		}
-	}
-	return total.Quo(total, periodShare), nil
 }
 
 type coveredBasisAmount struct {

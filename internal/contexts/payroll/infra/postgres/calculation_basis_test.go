@@ -476,3 +476,48 @@ func TestAwardBasisBeforeAdoption321(t *testing.T) {
 		}
 	}
 }
+
+func TestWeightedFullBasisRetainsDay321(t *testing.T) {
+	first := f.Period{From: "2027-04-01", Until: "2027-04-16"}
+	last := f.Period{From: first.Until, Until: "2027-05-01"}
+	work := configuredTrial{}
+	item := p.CalculationElement{Proration: "NONE", Bases: []p.CalculationReference{{Element: "A", Scope: "FULL_PERIOD"}}}
+	for _, test := range []struct {
+		day, percent, paid string
+		want               [2]string
+	}{
+		{"2027-04-20", "100", "30", [2]string{"3.00", "8.00"}},
+		{"2027-04-10", "60", "18", [2]string{"4.80", "5.00"}},
+	} {
+		// Half of 100 at 60%, half at 100%. The extra 30 is paid
+		// at the share on the actual day, never the monthly mean.
+		earlier := map[string][]configuredEarning{"A": {
+			{line: p.Line{Period: first, Exact: "30", Member: &p.MemberBasis{Percent: "60"}, Calculation: &p.CalculationOriginal{Instance: "A"}}, amount: big.NewRat(50, 1)},
+			{line: p.Line{Period: last, Exact: "50", Member: &p.MemberBasis{Percent: "100"}, Calculation: &p.CalculationOriginal{Instance: "A"}}, amount: big.NewRat(50, 1)},
+			{line: p.Line{Period: dayPeriod(test.day), Exact: test.paid, Member: &p.MemberBasis{Percent: test.percent}, Calculation: &p.CalculationOriginal{InputRevision: "added"}}, amount: big.NewRat(30, 1)},
+		}}
+		for i, span := range []f.Period{first, last} {
+			basis := configuredBasis{CalculationBasis: d.CalculationBasis{Coverage: big.NewRat(1, 2)}}
+			if err := work.processedBasis(item, span, earlier, &basis, big.NewRat(4, 5), false); err != nil {
+				t.Fatal(err)
+			}
+			if basis.FullAmount.Cmp(big.NewRat(100, 1)) != 0 {
+				t.Fatal("整月常规额应始终为 100", basis.FullAmount)
+			}
+			part := new(big.Rat).Mul(basis.FullAmount, basis.Coverage)
+			if span.Includes(test.day) {
+				if len(basis.assigned) != 1 || basis.assigned[0].businessAt != test.day || basis.PartAmount == nil {
+					t.Fatal("应保留一次收入的原日", span, basis.assigned)
+				}
+				part.Set(basis.PartAmount)
+			} else if len(basis.assigned) != 0 || basis.PartAmount != nil {
+				t.Fatal("一次收入不应移到另一段", span, basis.assigned)
+			}
+			percent := []int64{60, 100}[i]
+			got := part.Mul(part, big.NewRat(percent, 1000))
+			if got.FloatString(2) != test.want[i] {
+				t.Fatal(test.day, span, got, test.want[i])
+			}
+		}
+	}
+}

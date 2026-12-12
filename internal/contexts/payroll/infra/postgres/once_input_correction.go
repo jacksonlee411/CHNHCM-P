@@ -113,10 +113,12 @@ func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inp
 			}
 		}
 	} else if record.Directive == "ADD" || record.Directive == "OVERRIDE" {
-		if slices.Contains(read, "inputAmount") || prior.Value != nil && prior.Value.Amount != "" {
+		// These choices describe the proposed target, which can have
+		// different field grants even when its unit matches the original.
+		if slices.Contains(read, "inputAmount") {
 			option.AvailableForms = append(option.AvailableForms, "AMOUNT")
 		}
-		if unitName != "" && (slices.Contains(read, "inputUnit") && slices.Contains(read, "inputRate") && slices.Contains(read, "quantity") || prior.Value != nil && prior.Value.Unit == unitName) {
+		if unitName != "" && slices.Contains(read, "inputUnit") && slices.Contains(read, "inputRate") && slices.Contains(read, "quantity") {
 			option.AvailableForms = append(option.AvailableForms, "RATE_UNITS")
 			option.Units = []string{unitName}
 		}
