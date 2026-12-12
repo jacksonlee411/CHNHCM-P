@@ -212,9 +212,14 @@ func TestPayrollInputPayerDependency129(t *testing.T) {
 	set(true)
 	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": month, "payDate": "", "expectedVersion": excludedCal["revision"], "excludedElements": []string{}}, f.NewID(), 200)
 	target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2027-04-20"}
-	stop := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": f.NewID(), "directive": "STOP", "target": target, "stopUntil": "2027-04-21"}, f.NewID(), 200)
+	stopTarget := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": day}
+	stop := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": f.NewID(), "directive": "STOP", "target": stopTarget, "stopUntil": "2027-05-01"}, f.NewID(), 200)
 	held := x.run(period, f.NewID())
 	x.b.call("POST", payrollAPI+"/inputs/"+input["id"].(string)+"/revisions", planBody{"expectedRevision": input["revision"], "target": target, "directive": "ADD", "value": planBody{"amount": "130"}}, f.NewID(), 200)
+	check(held, "8000.00", "READY")
+	shortened := x.b.call("POST", option, planBody{"from": "2027-04-16", "expectedRevision": head, "eligibilityOverride": false}, f.NewID(), 200)
+	check(held, "8000.00", "STALE")
+	x.b.call("POST", option, planBody{"from": "2027-04-16", "expectedRevision": shortened["revision"], "delete": true}, f.NewID(), 200)
 	check(held, "8000.00", "READY")
 	x.b.call("POST", payrollAPI+"/inputs/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, f.NewID(), 200)
 	check(held, "8000.00", "STALE")

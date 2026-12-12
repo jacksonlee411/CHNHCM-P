@@ -362,8 +362,8 @@ func (c *configuredTrial) stopOccurrences(parts []memberWindow, item p.Calculati
 		}
 		cuts := eligibilityCuts(eligible)
 		if len(eligible) != 1 || eligible[0] != part.span {
-			rows, err := c.unit.tx.Query(c.ctx, `SELECT DISTINCT lower(effective)::text FROM payroll.calculation_payer_option
-WHERE instance_id=$1 AND payer_id=$2 AND lower(effective)>$3::date AND lower(effective)<$4::date`,
+			rows, err := c.unit.tx.Query(c.ctx, `SELECT lower(period)::text FROM payroll.calculation_payer_period
+WHERE instance_id=$1 AND payer_id=$2 AND lower(period)>$3::date AND lower(period)<$4::date`,
 				c.store.Instance, part.basis.Group.Employer, span.From, span.Until)
 			if err != nil {
 				return nil, err
