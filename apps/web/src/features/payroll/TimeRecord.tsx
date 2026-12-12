@@ -70,7 +70,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
     }
   }, [view.data, view.status, canWithdraw, record?.revision, withdrawalRevision]);
   useEffect(() => {
-    if (view.error || original.error) {
+    if ([401, 403, 404].includes(view.status ?? 0) || [401, 403, 404].includes(original.status ?? 0)) {
       focusWithdrawalState.current = false;
       setReceipt(undefined);
       return;
@@ -81,7 +81,7 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
       focusWithdrawalState.current = false;
       target.focus();
     }
-  }, [receipt, record, superseded, original.data, original.error, view.error]);
+  }, [receipt, record, superseded, original.data, original.status, view.status]);
   function cancel() {
     setDraft(null);
     setDirty(false);
@@ -171,6 +171,13 @@ function TimeRecordContent({ session, selection }: { session: Operator; selectio
       }
     >
       <ObjectForm>
+        {receipt && (view.error || original.error) && (
+          <Alert severity="warning" action={
+            <Button onClick={() => (view.error ? view : original).invalidate()}>重读撤回结果</Button>
+          }>
+            撤回已办妥，暂时无法读取结果。
+          </Alert>
+        )}
         <ObjectDetailSection title={revision ? '确认原件' : '本期确认'}>
           <ObjectDetailField label="任职原号">{assignmentId}</ObjectDetailField>
           <ObjectDetailField label="所属月">{month}</ObjectDetailField>

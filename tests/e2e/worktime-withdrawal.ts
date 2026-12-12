@@ -125,6 +125,10 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     ]);
     expect(saved.status(), await saved.text()).toBe(200);
     const latest = await saved.json();
+    if (absence) {
+      expect(saved.request().postDataJSON().dates).toEqual([date]);
+      expect(latest.dates).toEqual([date]);
+    }
     expect(latest).toMatchObject({ status: 'confirmed', previous: withdrawn.revision, days: quantity });
     await expect(page.getByText(latest.revision, { exact: true })).toBeVisible();
     const key = await posted.request().headerValue('Idempotency-Key');
@@ -151,6 +155,10 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     // Let the other operator confirm again between the committed withdrawal
     // and the first operator receiving the successful HTTP response.
     let concurrent: string | undefined;
+    if (absence) {
+      await page.route(url => url.pathname === '/api/v1/' + root && url.searchParams.has('revision'), route =>
+        route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '合成原件读取中断' } }), { times: 1 });
+    }
     await page.route(url => url.pathname === path, async route => {
       const result = await route.fetch();
       if (result.status() === 200) {
@@ -172,6 +180,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     expect(receipt).toMatchObject({ previous: latest.revision, status: 'withdrawn' });
     expect(concurrent).toBeTruthy();
     await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
+    if (absence) await button('重读撤回结果').press('Enter');
     const exact = page.getByRole('link', { name: '查看本次撤回原件', exact: true });
     await expect(exact).toBeFocused();
     await exact.press('Enter');
