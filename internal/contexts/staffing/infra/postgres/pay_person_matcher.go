@@ -30,5 +30,8 @@ func (s *Store) SamePayPerson(ctx context.Context, assignments []string) (bool, 
 	err = tx.QueryRow(ctx, `SELECT count(*) = cardinality($2::uuid[]) AND count(DISTINCT person_id) = 1
 		FROM staffing.assignment WHERE instance_id = $1 AND id = ANY($2::uuid[])`,
 		s.Instance, assignments).Scan(&same)
-	return same, err
+	if err != nil {
+		return false, err
+	}
+	return same, nil
 }
