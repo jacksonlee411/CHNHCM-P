@@ -422,6 +422,7 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	values := read("inputRate", "quantity")
 	rules := grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g)
 	unitWrite := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputUnit"}, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, u.g)
 	create := func() planBody {
 		return u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 200)
 	}
@@ -431,6 +432,9 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 		row := page["items"].([]any)[0].(planBody)
 		actions, _ := row["actions"].([]any)
 		t.Log("量价输入号、修订、期望可改与实际动作", input["id"], input["revision"], can, actions)
+		if !slices.Contains(actions, "withdraw") {
+			t.Fatal("更正和撤行应分开判定", actions)
+		}
 		if slices.Contains(actions, "correct") != can {
 			t.Error("列表更正动作不符", actions, can)
 		}
@@ -523,8 +527,12 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	qRead := read("quantity")
 	qWrite := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"quantity"}, u.g)
 	qOnly := planBody{"units": "9"}
-	current(two, false)
-	current(updated, true)
+	for _, input := range []planBody{two, updated} {
+		got := current(input, input["id"] == updated["id"])
+		if v := got["value"].(planBody); len(v) != 1 || v["units"] != "8" || got["unitProgramId"] != nil {
+			t.Fatal("只读数量不应披露单位或受理规则", got)
+		}
+	}
 	if got := preview(updated, qOnly); !reflect.DeepEqual(got["changedFields"], []any{"quantity"}) || got["units"] != nil {
 		t.Fatal("原位数量可改而单位不披露", got)
 	}
@@ -539,6 +547,12 @@ func TestPayrollManualUnitAccess321(t *testing.T) {
 	if u.counts() != counts {
 		t.Fatal("失权或猜填不得新增修订")
 	}
+	more := change(updated, qOnly, foundation.NewID(), 200)
+	restored := change(more, planBody{"units": "8"}, foundation.NewID(), 200)
+	if !reflect.DeepEqual(more["value"], qOnly) || !reflect.DeepEqual(restored["value"], planBody{"units": "8"}) {
+		t.Fatal("只回可见数量", more, restored)
+	}
+	t.Log("仅数量读改、恢复", more["revision"], restored["revision"])
 	m.revoke(qWrite)
 	m.revoke(qRead)
 	read("inputUnit")

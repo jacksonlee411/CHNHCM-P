@@ -98,6 +98,57 @@ func (src inputCorrectionSource) correctionData(resolved onceInputRecord) (p.Onc
 	return in, nil
 }
 
+// Enumerate minimal changes, using only forms the preview can offer.
+// A mismatched unit has to be corrected before any retained measured
+// value can be used. An already matching unit cannot be changed alone.
+func (src inputCorrectionSource) inPlaceChanges(unit string, forms []string) (sets [][]string) {
+	amount := slices.Contains(forms, "AMOUNT")
+	measured := slices.Contains(forms, "RATE_UNITS")
+	if src.original.Directive == "ZERO" {
+		if amount {
+			sets = append(sets, []string{"inputOperation", "inputAmount"})
+		}
+		if measured {
+			sets = append(sets, []string{"inputOperation", "inputRate", "quantity", "inputUnit"})
+		}
+		return
+	}
+	shown := src.visible.Value
+	if shown == nil {
+		return nil
+	}
+	if shown.Amount != "" {
+		if amount {
+			return [][]string{{"inputAmount"}}
+		}
+		return nil
+	}
+	if measured {
+		if src.original.Value.Unit != unit {
+			if shown.Unit != "" {
+				sets = append(sets, []string{"inputUnit"})
+			}
+		} else {
+			if shown.Rate != "" {
+				sets = append(sets, []string{"inputRate"})
+			}
+			if shown.Units != "" {
+				sets = append(sets, []string{"quantity"})
+			}
+		}
+	}
+	if !src.partialValue() && !measured {
+		// Clearing an obsolete measured value also changes all its fields.
+		if amount {
+			sets = append(sets, []string{"inputAmount", "inputRate", "quantity", "inputUnit"})
+		}
+		if src.original.Directive == "ADD" {
+			sets = append(sets, []string{"inputOperation", "inputRate", "quantity", "inputUnit"})
+		}
+	}
+	return
+}
+
 // A target can be listed before the operator supplies a draft. Writable
 // directives are specific to the real proposed values at this target.
 func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inputCorrectionSource, record onceInputRecord, unitName string, draft *p.OnceInputCorrectionDraft, read []string, option *p.OnceInputTargetOption) error {

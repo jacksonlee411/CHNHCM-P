@@ -273,40 +273,18 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	}
 	fact := inputPolicyFact(record)
 	var actions []string
-	var fieldSets [][]string
 	src := inputCorrectionSource{original: record, visible: visible}
 	if !src.partialValue() {
-		fieldSets = [][]string{{"inputTarget"}, {"inputTarget", "inputOperation"}}
-	}
-	if v := visible.Value; v != nil {
-		if v.Amount != "" {
-			fieldSets = append(fieldSets, []string{"inputAmount"})
-		}
-		if v.Rate != "" {
-			fieldSets = append(fieldSets, []string{"inputRate"})
-		}
-		if v.Units != "" {
-			fieldSets = append(fieldSets, []string{"quantity"})
-		}
-		if v.Unit != "" {
-			fieldSets = append(fieldSets, []string{"inputUnit"})
-		}
-	}
-	for _, fields := range fieldSets {
-		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, fields)
+		move, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", fact, &fact, []string{"inputTarget"})
 		if err != nil {
 			return nil, err
 		}
-		if decision.Allowed {
+		if move.Allowed {
 			actions = append(actions, "correct")
-			break
 		}
 	}
-	// Switching between STOP and ZERO always changes the recorded end
-	// or the scope (an unbounded STOP covers the month). Only ZERO can
-	// become an ADD at the same location, with a newly supplied value.
-	if len(actions) == 0 && record.Directive == "ZERO" {
-		allowed, err := s.canAddInsteadOfZero(ctx, u, src)
+	if len(actions) == 0 && (record.Directive == "ZERO" || visible.Value != nil) {
+		allowed, err := s.canCorrectInputInPlace(ctx, u, src)
 		if err != nil {
 			return nil, err
 		}
@@ -324,13 +302,21 @@ func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputR
 	return actions, nil
 }
 
-func (s *Store) canAddInsteadOfZero(ctx context.Context, u *unit, src inputCorrectionSource) (bool, error) {
+// With no target change available, resolve the same real position as a
+// draft. A STOP change needs a new span or end date, and ZERO can become
+// an ADD here only if the operator can supply its entire new value.
+func (s *Store) canCorrectInputInPlace(ctx context.Context, u *unit, src inputCorrectionSource) (bool, error) {
 	prior := src.original
-	next, err := s.resolveOnceInput(ctx, u, p.OnceInputData{Target: prior.Target, Directive: "ADD"}, true, &src)
+	data := prior.OnceInputData
+	data.Value = nil
+	if data.Directive == "ZERO" {
+		data.Directive = "ADD"
+	}
+	next, err := s.resolveOnceInput(ctx, u, data, true, &src)
 	if inputTargetUnavailable(err) {
 		return false, nil
 	}
-	if err != nil || !prior.sameLocation(next) {
+	if err != nil || !prior.sameLocation(next) || prior.OverrideTarget != next.OverrideTarget {
 		return false, err
 	}
 	next.ID = prior.ID
@@ -343,11 +329,7 @@ func (s *Store) canAddInsteadOfZero(ctx context.Context, u *unit, src inputCorre
 		return false, err
 	}
 	old := inputPolicyFact(prior)
-	for _, form := range option.AvailableForms {
-		fields := []string{"inputOperation", "inputAmount"}
-		if form == "RATE_UNITS" {
-			fields = []string{"inputOperation", "inputRate", "quantity", "inputUnit"}
-		}
+	for _, fields := range src.inPlaceChanges(next.availableUnit, option.AvailableForms) {
 		decision, err := s.InputPolicy.Decide(ctx, u.guard, s.Instance, u.enterprise, "correct", inputPolicyFact(next), &old, fields)
 		if err != nil || decision.Allowed {
 			return decision.Allowed, err
