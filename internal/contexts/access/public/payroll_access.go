@@ -130,12 +130,14 @@ func PayrollOriginAccess(ctx context.Context, guard Guard, action string, fact P
 
 // PayrollAccessIntent closes the generic intent and batched-read fallbacks.
 func PayrollAccessIntent(in Intent) bool {
-	if in.PayrollRule != nil || in.PayrollPayerEligibilityDefault != nil || in.PayrollInput != nil ||
+	if in.PayrollRule != nil || in.PayrollRuleDefinition != nil || in.PayrollRuleCreate != nil ||
+		in.PayrollPayerEligibilityDefault != nil || in.PayrollInput != nil ||
 		in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || IsPayrollAccessAction(in.Action) {
 		return true
 	}
 	switch in.Kind {
-	case "payroll-rule-access", "payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
+	case "payroll-rule-access", "payroll-rule-entry", "payroll-rule-definition-read", "payroll-rule-create-preview",
+		"payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
 		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry":
 		return true
 	}
@@ -211,19 +213,8 @@ func (f PayrollRuleFact) Valid(instance, enterprise, action string) bool {
 }
 
 func (t PayrollPayerEligibilityDefaultTarget) Valid(instance, enterprise string) bool {
-	if t.InstanceID != instance || t.EnterpriseID != enterprise || !payrollIDs(instance, enterprise, t.PayerID) ||
-		!foundation.ValidDate(t.BusinessAt) || len(t.Spans) == 0 {
-		return false
-	}
-	seen := make(map[string]bool, len(t.Spans))
-	for _, span := range t.Spans {
-		if seen[span.Group.Group] || span.Group.Payer != t.PayerID || !attributionValid(span.Group) ||
-			!span.Period.Valid() || !span.Period.Includes(t.BusinessAt) {
-			return false
-		}
-		seen[span.Group.Group] = true
-	}
-	return true
+	return t.InstanceID == instance && t.EnterpriseID == enterprise && payrollIDs(instance, enterprise, t.PayerID) &&
+		ruleDaySpansValid(t.Spans, t.BusinessAt, func(group PayrollAttribution) bool { return group.Payer == t.PayerID })
 }
 
 func (t PayrollInputTarget) valid() bool {
@@ -333,6 +324,16 @@ func SnapshotPayrollIntent(in Intent) Intent {
 		v := *t
 		v.Spans = slices.Clone(t.Spans)
 		in.PayrollPayerEligibilityDefault = &v
+	}
+	if t := in.PayrollRuleDefinition; t != nil {
+		v := *t
+		v.Spans = slices.Clone(t.Spans)
+		in.PayrollRuleDefinition = &v
+	}
+	if t := in.PayrollRuleCreate; t != nil {
+		v := *t
+		v.Spans = slices.Clone(t.Spans)
+		in.PayrollRuleCreate = &v
 	}
 	if f := in.PayrollInput; f != nil {
 		v := *f

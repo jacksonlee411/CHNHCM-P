@@ -335,6 +335,120 @@ func TestPayrollInputAccess520(t *testing.T) {
 		t.Logf("付款主体 %s 同一会话核 11-15 单组、11-16 两实际定义 %s/%s 及空成员组 %s 的规则读权",
 			attribution.Payer, attribution.Definition, atOther.Definition, atOther.Group)
 	})
+	t.Run("rule definition entry", func(t *testing.T) {
+		priorAccount, priorClerk := m.account, m.clerk
+		m.account = m.create("rule-entry-reader", m.owner, m.password)
+		m.clerk = fx.login("rule-entry-reader", m.password)
+		defer func() { m.account, m.clerk = priorAccount, priorClerk }()
+		payrollBrowser := browserFor(t, main.b)
+		other := payrollBrowser.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-16", "code": "520-EMPTY-DEFINITION-GROUP",
+			"name": "520 同定义无成员组", "employerId": attribution.Payer, "definitionId": attribution.Definition,
+			"basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+		atOther := a.PayrollAttribution{Payer: attribution.Payer, Definition: other["definitionId"].(string), Group: other["id"].(string)}
+		if atOther.Definition != attribution.Definition || fx.scalar("SELECT count(*) FROM payroll.membership_share WHERE instance_id=$1 AND group_id=$2", fx.instance, atOther.Group) != 0 {
+			t.Fatal("expected another actual group on the same definition with no members")
+		}
+		first := a.PayrollRuleSpan{Group: attribution, Period: f.Period{From: "2026-11-01"}}
+		second := a.PayrollRuleSpan{Group: atOther, Period: f.Period{From: "2026-11-16"}}
+		before := a.PayrollRuleDefinitionTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise,
+			DefinitionID: attribution.Definition, BusinessAt: "2026-11-15", Spans: []a.PayrollRuleSpan{first}}
+		current := before
+		current.BusinessAt, current.Spans = "2026-11-16", []a.PayrollRuleSpan{first, second}
+		create := a.PayrollRuleCreateTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise, DefinitionID: attribution.Definition,
+			Effective: f.Period{From: "2026-11-01"}, Spans: current.Spans}
+		check := func(entry, beforeDay, currentDay, preview bool) {
+			t.Helper()
+			withGuard(t, func(ctx context.Context, g a.Guard) {
+				nav, err := a.PayrollRuleEntry(ctx, g, m.enterprise)
+				must(t, err)
+				prior, err := a.PayrollRuleDefinitionReadAccess(ctx, g, before)
+				must(t, err)
+				after, err := a.PayrollRuleDefinitionReadAccess(ctx, g, current)
+				must(t, err)
+				canCreate, err := a.PayrollRuleCreatePreviewAccess(ctx, g, create)
+				must(t, err)
+				if nav != entry || prior != beforeDay || after != currentDay || canCreate != preview {
+					t.Fatalf("rule entry/earlier day/later day/create: got %v/%v/%v/%v, want %v/%v/%v/%v", nav, prior, after, canCreate, entry, beforeDay, currentDay, preview)
+				}
+			})
+		}
+		fields := []string{a.PayrollRuleField}
+		payrollGrant(t, attribution, "520 首组规则维护", a.PayrollRuleMaintain, nil, fields)
+		check(false, false, false, false)
+		readFirst := payrollGrant(t, attribution, "520 首组规则导航读", a.PayrollRuleRead, fields, nil)
+		check(true, true, false, false)
+		readSecond := payrollGrant(t, atOther, "520 后组规则导航读", a.PayrollRuleRead, fields, nil)
+		check(true, true, true, false)
+		writeSecond := payrollGrant(t, atOther, "520 后组规则维护预览", a.PayrollRuleMaintain, nil, fields)
+		check(true, true, true, true)
+		revoke(t, writeSecond)
+		check(true, true, true, false)
+		payrollGrant(t, atOther, "520 后组规则维护重发", a.PayrollRuleMaintain, nil, fields)
+		check(true, true, true, true)
+		revoke(t, readFirst)
+		check(true, false, false, false)
+		revoke(t, readSecond)
+		check(false, false, false, false)
+		t.Logf("规则定义 %s 的实际组 %s、后生效空成员组 %s，使用独立规则读和维护授撤", attribution.Definition, attribution.Group, atOther.Group)
+	})
+	t.Run("one rule group changes payer", func(t *testing.T) {
+		priorAccount, priorClerk := m.account, m.clerk
+		m.account = m.create("rule-payer-change-reader", m.owner, m.password)
+		m.clerk = fx.login("rule-payer-change-reader", m.password)
+		defer func() { m.account, m.clerk = priorAccount, priorClerk }()
+		payrollBrowser := browserFor(t, main.b)
+		legal := &legal206{t, payrollBrowser.f, payrollBrowser, map[string]string{"CN": geoCountry203(t, payrollBrowser.f, "CN")}}
+		newPayer := legal.create("CN-RULE-PAYER-520", "CN", "legal_person")["id"].(string)
+		main.declare226(newPayer, "payroll")
+		definition := payrollBrowser.call("POST", payrollAPI+"/definitions", planBody{"code": "520-SAME-GROUP-TWO-PAYERS",
+			"name": "520 工资规则同组两个主体", "from": "1900-01-01", "frequency": "MONTH", "currency": "CNY", "runType": "REGULAR"}, f.NewID(), 200)
+		initial := payrollBrowser.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-01", "code": "520-GROUP-PAYER-CHANGE",
+			"name": "520 工资规则换主体的空成员组", "employerId": attribution.Payer, "definitionId": definition["id"],
+			"basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+		first := a.PayrollAttribution{Payer: attribution.Payer, Definition: definition["id"].(string), Group: initial["id"].(string)}
+		fields := []string{a.PayrollRuleField}
+		payrollGrant(t, first, "520 原付款主体规则读", a.PayrollRuleRead, fields, nil)
+		payrollGrant(t, first, "520 原付款主体规则维护", a.PayrollRuleMaintain, nil, fields)
+		updated := payrollBrowser.call("POST", payrollAPI+"/groups", planBody{"id": first.Group, "expectedVersion": initial["revision"],
+			"from": "2026-11-16", "code": initial["code"], "name": initial["name"], "employerId": newPayer, "definitionId": first.Definition,
+			"basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+		if updated["id"] != first.Group || updated["employerId"] != newPayer || updated["definitionId"] != first.Definition {
+			t.Fatalf("expected a new fact for the same group and definition with the later payer: %v", updated)
+		}
+		second := first
+		second.Payer = newPayer
+		const matchingSpans = `SELECT count(*) FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND definition_id=$3
+AND (employer_id=$4 AND period=daterange('2026-11-01','2026-11-16','[)') OR employer_id=$5 AND period=daterange('2026-11-16',NULL,'[)'))`
+		if fx.scalar(matchingSpans, fx.instance, first.Group, first.Definition, first.Payer, second.Payer) != 2 {
+			t.Fatal("the stored group timeline must contain the real before and after payer spans")
+		}
+		before := a.PayrollRuleDefinitionTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise, DefinitionID: first.Definition,
+			BusinessAt: "2026-11-15", Spans: []a.PayrollRuleSpan{{Group: first, Period: f.Period{From: "2026-11-01", Until: "2026-11-16"}}}}
+		after := before
+		after.BusinessAt, after.Spans = "2026-11-16", []a.PayrollRuleSpan{{Group: second, Period: f.Period{From: "2026-11-16"}}}
+		target := a.PayrollRuleCreateTarget{InstanceID: fx.instance, EnterpriseID: m.enterprise, DefinitionID: first.Definition,
+			Effective: f.Period{From: "2026-11-01"}, Spans: []a.PayrollRuleSpan{before.Spans[0], after.Spans[0]}}
+		check := func(readAfter, preview bool) {
+			t.Helper()
+			withGuard(t, func(ctx context.Context, g a.Guard) {
+				old, err := a.PayrollRuleDefinitionReadAccess(ctx, g, before)
+				must(t, err)
+				current, err := a.PayrollRuleDefinitionReadAccess(ctx, g, after)
+				must(t, err)
+				canCreate, err := a.PayrollRuleCreatePreviewAccess(ctx, g, target)
+				must(t, err)
+				if !old || current != readAfter || canCreate != preview {
+					t.Fatalf("before/after/preview: got %v/%v/%v, want true/%v/%v", old, current, canCreate, readAfter, preview)
+				}
+			})
+		}
+		check(false, false)
+		payrollGrant(t, second, "520 新付款主体规则读", a.PayrollRuleRead, fields, nil)
+		check(true, false)
+		payrollGrant(t, second, "520 新付款主体规则维护", a.PayrollRuleMaintain, nil, fields)
+		check(true, true)
+		t.Logf("工资定义 %s、实际同组 %s，从付款主体 %s 切至 %s", first.Definition, first.Group, first.Payer, second.Payer)
+	})
 
 	for _, p := range []struct {
 		kind, id, action string
