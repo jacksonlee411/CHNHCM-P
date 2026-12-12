@@ -20,6 +20,20 @@ func restoreGrantPredecessor(f *fixture) {
 	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('access.bound_permission')") == 0 {
 		return
 	}
+	if f.scalar("SELECT count(*) FROM pg_namespace WHERE nspname='benefits'") != 0 {
+		if f.scalar(`SELECT (SELECT count(*) FROM benefits.plan_option)
+			+ (SELECT count(*) FROM benefits.enrollment)
+			+ (SELECT count(*) FROM benefits.enrollment_revision)
+			+ (SELECT count(*) FROM benefits.cost)
+			+ (SELECT count(*) FROM benefits.cost_revision)
+			+ (SELECT count(*) FROM benefits.command_receipt)`) != 0 {
+			f.t.Fatal("predecessor fixture would remove benefit originals")
+		}
+		f.exec(`DROP TABLE benefits.command_receipt, benefits.cost_revision, benefits.cost,
+			benefits.enrollment_revision, benefits.enrollment, benefits.plan_option;
+			DROP FUNCTION benefits.immutable_source();
+			DROP SCHEMA benefits;`)
+	}
 	if f.scalar("SELECT count(*) FROM pg_namespace WHERE nspname='analytics'") != 0 {
 		if f.scalar(`SELECT (SELECT count(*) FROM analytics.hr_report)
 			+ (SELECT count(*) FROM analytics.hr_report_member)

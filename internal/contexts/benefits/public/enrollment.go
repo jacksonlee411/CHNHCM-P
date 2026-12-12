@@ -18,14 +18,7 @@ type Enrollment struct {
 	RecordedAt                 time.Time
 }
 
-type EnrollmentOption struct {
-	ID, Name string
-}
-
 type Enrollments interface {
 	CurrentEnrollments(ctx context.Context, person string) ([]Enrollment, error)
 	OriginalEnrollment(ctx context.Context, person, enrollment, revision string) (Enrollment, error)
-	// EnrollmentOptions requires current read and creation permissions for the person.
-	// The enrollment command validates the complete interval under the write lock.
-	EnrollmentOptions(ctx context.Context, person, startOn string) ([]EnrollmentOption, error)
 }

@@ -48,25 +48,41 @@ func worktimeReadAction(kind string) string {
 	return a.AttendanceRead
 }
 
-func worktimeWithdrawalAction(kind string) string {
-	if kind == "absence" {
-		return a.AbsenceWithdraw
-	}
-	return a.AttendanceWithdraw
-}
-
-func worktimeRevisionDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision, action string) (a.Decision, error) {
+func worktimeOriginalDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision) (a.Decision, error) {
 	if source.Assignment != target.AssignmentID || source.Person != target.PersonID ||
 		source.Month != target.Month || source.Kind != target.Kind {
 		return a.Decision{}, foundation.Fail(404, "TIME_ORIGINAL", "所选工时原件不可用")
 	}
 	target.AssignmentRevision = source.AssignmentSource
 	fact := a.PayrollOriginFact{Target: target, Revision: source.Revision}
-	return a.PayrollOriginAccess(ctx, guard, action, fact, nil)
+	return a.PayrollOriginAccess(ctx, guard, worktimeReadAction(target.Kind), fact, nil)
+}
+
+func (s settlementServices) worktimeConfirmationError(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cause error) error {
+	var fault *foundation.Fault
+	if target.Kind != "attendance" || !errors.As(cause, &fault) || fault.Code != "TIME_OVERLAP" {
+		return cause
+	}
+	// Confirm has locked this assignment month, so the absence head is the one evaluated by the failed command.
+	source, err := s.times.CurrentRevision(ctx, target.AssignmentID, target.Month, "absence")
+	if err != nil {
+		return err
+	}
+	if source.Status == work.SourceConfirmed {
+		target.Kind = "absence"
+		decision, err := worktimeOriginalDecision(ctx, guard, target, source)
+		if err != nil {
+			return err
+		}
+		if decision.Allowed && slices.Contains(decision.ReadFields, "workDates") {
+			return cause
+		}
+	}
+	return foundation.Fail(422, "TIME_RECHECK", "请复核本期出勤记录后再确认")
 }
 
 func (s settlementServices) worktimeSourceRecord(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, source work.SourceRevision) (*worktimeSourceRecord, error) {
-	decision, err := worktimeRevisionDecision(ctx, guard, target, source, worktimeReadAction(target.Kind))
+	decision, err := worktimeOriginalDecision(ctx, guard, target, source)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +120,7 @@ func (s settlementServices) worktimeLink(ctx context.Context, guard a.Guard, tar
 		}
 		return "", err
 	}
-	decision, err := worktimeRevisionDecision(ctx, guard, target, related, worktimeReadAction(target.Kind))
+	decision, err := worktimeOriginalDecision(ctx, guard, target, related)
 	if err != nil || !decision.Allowed {
 		return "", err
 	}

@@ -146,7 +146,7 @@ func TestPayrollAttribution036(t *testing.T) {
 	sourceOnly.grant(ep, side.id, "duty", nil)
 	grantSourceRead(sourceOnly.account)
 	access := sourceOnly.clerk.call("GET", "/api/v1/worktime/assignments/"+side.id+"/access?month=2027-04", nil, "", 200)
-	if access["absence"] != true || access["attendance"] != false {
+	if access["absenceRead"] != true || access["attendanceRead"] != false || access["absence"] != false || access["attendance"] != false {
 		t.Fatal("只读角色可从任职菜单进入获权缺勤", access)
 	}
 	for _, check := range []struct {
@@ -154,7 +154,7 @@ func TestPayrollAttribution036(t *testing.T) {
 		want  bool
 	}{{"2027-03", false}, {"2027-05", true}} {
 		v := sourceOnly.clerk.call("GET", "/api/v1/worktime/assignments/"+side.id+"/access?month="+check.month, nil, "", 200)
-		if v["absence"] != check.want {
+		if v["absenceRead"] != check.want || v["absence"] != false {
 			t.Fatalf("所选月份 %s 的来源入口不符 %v", check.month, v)
 		}
 	}

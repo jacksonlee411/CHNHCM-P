@@ -15,7 +15,14 @@ export type Operator = Models['Principal'];
 export function useSettlementLocation() {
   const [params] = useSearchParams();
   const revisions = params.getAll('revision');
+  const tasks = params.getAll('task');
+  const worktime = tasks.some(task => task === 'attendance' || task === 'absence');
+  const invalidWorktimeTarget = worktime && (
+    tasks.length !== 1 || params.getAll('period').length > 1 ||
+    ['assignment', 'month'].some(name => params.getAll(name).length !== 1 || !params.get(name))
+  );
   return {
+    invalidWorktimeTarget,
     invalidOriginal: revisions.length > 1 || revisions[0] === '',
     assignmentId: params.get('assignment') || '',
     periodId: params.get('period') || '',
@@ -43,10 +50,6 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       alive.current = false;
     };
   }, []);
-  function clearFeedback() {
-    setError('');
-    setNotice('');
-  }
   async function run(
     signature: string,
     submit: (header: { 'X-CSRF-Token': string; 'Idempotency-Key': string }) => Promise<unknown>,
@@ -55,7 +58,8 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
-    clearFeedback();
+    setError('');
+    setNotice('');
     if (pending.current.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
     const same = sessionGuard();
     try {
@@ -78,7 +82,7 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       }
     }
   }
-  return { busy, error, notice, run, clearFeedback };
+  return { busy, error, notice, run };
 }
 
 export function SettlementPageFrame({
