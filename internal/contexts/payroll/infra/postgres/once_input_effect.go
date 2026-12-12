@@ -133,8 +133,18 @@ func (c *configuredTrial) affectedInputScope(instance calculationInstance, prior
 		return nil, err
 	}
 	span := prior.window
-	if prior.Directive == string(d.OverrideInput) && strings.HasPrefix(prior.OverrideTarget, "award/") {
+	if prior.Directive == string(d.OverrideInput) {
+		// Match the trial's retained ordinary instance, including its
+		// original attribution. A replacement that now needs review
+		// cannot suppress an unrelated current target.
 		if item.Method != string(d.AdoptedAmount) {
+			location, ok := instance.window.retainedOverride(prior)
+			if !ok {
+				return nil, nil
+			}
+			return location.scope, nil
+		}
+		if !strings.HasPrefix(prior.OverrideTarget, "award/") {
 			return nil, nil
 		}
 		sources, err := c.calculationSources(item.SourceComponent)
