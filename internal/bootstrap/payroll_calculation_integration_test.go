@@ -1691,6 +1691,10 @@ func TestPayrollTrialUpgrade129(t *testing.T) {
 		return out
 	}
 	before := read()
+	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00128" })))
+	if !slices.Equal(read(), before) {
+		t.Fatal("到已交付 00128 后旧工资原件变化")
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))

@@ -1,0 +1,615 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"maps"
+	"reflect"
+	"slices"
+	"testing"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+)
+
+const (
+	inputs321 = payrollAPI + "/inputs"
+	start321  = "2027-04-01"
+	middle321 = "2027-04-16"
+	day321    = "2027-04-20"
+)
+
+type unitPayroll321 struct {
+	*payrollCase
+	clerk    *queryManager
+	g, cal   planBody
+	periodID string
+}
+
+func newUnitPayroll321(t *testing.T, label string) *unitPayroll321 {
+	t.Helper()
+	x := newPayrollNamed(t, "MONTH", label)
+	x.award("FIRST", start321, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	g := x.payGroup("MEASURE-321", "CALENDAR", 10)
+	x.membership(g, start321, "主岗计薪", "")
+	cal := x.memberCalendar(g, "2027-04", "", "", "")
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	fields := []string{"inputOperation", "inputAmount", "inputRate", "quantity", "inputUnit"}
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, append(fields, "inputTarget"), nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, fields, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputWithdraw, nil, nil, g)
+	return &unitPayroll321{payrollCase: x, clerk: m, g: g, cal: cal, periodID: cal["periodId"].(string)}
+}
+
+func (u *unitPayroll321) rule(previous planBody, from string, expected int, elements ...planBody) planBody {
+	u.t.Helper()
+	req := planBody{"action": "create", "definitionId": u.g["definitionId"], "from": from, "elements": elements}
+	if previous != nil {
+		req["id"], req["expectedRevision"] = previous["id"], previous["revision"]
+		req["action"] = "insert"
+		if previous["from"] == from {
+			req["action"], req["sourceRevision"] = "correct", previous["revision"]
+		}
+	}
+	return u.b.call("POST", ruleAPI, req, foundation.NewID(), expected)
+}
+
+func (u *unitPayroll321) wage() planBody {
+	plan := u.b.call("GET", plans210+"/"+u.plan+"/on-date?businessAt="+day321, nil, "", 200)
+	component := component210(plan["record"].(planBody), "BASIC")
+	return planBody{"id": foundation.NewID(), "code": "BASIC-321", "name": "核定原额", "method": "ADOPTED_AMOUNT", "sourceComponentId": component["id"], "proration": "CALENDAR", "unit": "DAY"}
+}
+
+func (u *unitPayroll321) entry(item planBody, day, directive string, value planBody) planBody {
+	target := planBody{"calendarId": u.cal["id"], "periodId": u.periodID, "assignmentId": u.id, "elementId": item["id"], "businessAt": day}
+	return planBody{"entryKey": foundation.NewID(), "target": target, "directive": directive, "value": value}
+}
+
+func (u *unitPayroll321) trial(gross string) planBody {
+	u.t.Helper()
+	v := u.run(u.periodID, foundation.NewID())
+	if v["gross"] != gross {
+		u.t.Fatalf("试算 %v，应为 %s，原号 %v", v["gross"], gross, v["id"])
+	}
+	return v
+}
+
+func (u *unitPayroll321) replay(v planBody) {
+	u.t.Helper()
+	rows := costRows321(u.payrollCase)
+	got := u.b.call("GET", payrollAPI+"/trials/"+v["id"].(string)+"/replay", nil, "", 200)
+	if got["gross"] != v["gross"] || !reflect.DeepEqual(got["lines"], v["lines"]) || costRows321(u.payrollCase) != rows {
+		u.t.Fatal("原号重演须保持旧行和金额且不新增", v["id"])
+	}
+}
+
+func (u *unitPayroll321) pending() {
+	u.t.Helper()
+	checkBasisDesk321(u.t, u.payrollCase, u.periodID, false)
+	rows := costRows321(u.payrollCase)
+	u.b.call("POST", u.term+"/trials", planBody{"periodId": u.periodID}, foundation.NewID(), 422)
+	if costRows321(u.payrollCase) != rows {
+		u.t.Fatal("待核试算留下记录")
+	}
+}
+
+func (u *unitPayroll321) counts() [3]int {
+	return [3]int{u.f.scalar("SELECT count(*) FROM payroll.once_input"), u.f.scalar("SELECT count(*) FROM payroll.once_input_revision"), u.f.scalar("SELECT count(*) FROM payroll.once_input_receipt")}
+}
+
+func requireUnitProgram321(t *testing.T, input, rule planBody) {
+	t.Helper()
+	if input["unitProgramId"] != rule["id"] || input["unitProgramRevision"] != rule["revision"] {
+		t.Fatalf("输入 %v 受理规则为 %v/%v，预期 %v/%v", input["id"], input["unitProgramId"], input["unitProgramRevision"], rule["id"], rule["revision"])
+	}
+}
+
+func inputOriginal321(v planBody) string {
+	return inputs321 + "/" + v["id"].(string) + "/revisions/" + v["revision"].(string)
+}
+
+func manual321(unit string) planBody { return planBody{"rate": "25.50", "units": "8", "unit": unit} }
+
+func TestPayrollManualUnitTrial321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 量价受理版、计薪版与原采用")
+	item := u.wage()
+	v1 := u.rule(nil, start321, 200, item)
+	license := func() planBody {
+		return rulePreview(u.b, u.g["definitionId"].(string), start321, start321, "correct", v1["revision"].(string), 200)
+	}
+	initial := license()
+	if initial["allowed"] != true || initial["expectedRevision"] != v1["revision"] {
+		t.Fatal("原规则许可", initial)
+	}
+	invalid := maps.Clone(item)
+	invalid["unit"] = " \t "
+	counts, details := ruleCounts(u.payrollCase), u.f.scalar("SELECT count(*) FROM payroll.calculation_rule")
+	u.rule(v1, start321, 422, invalid)
+	if after := license(); after["allowed"] != true || after["expectedRevision"] != initial["expectedRevision"] {
+		t.Fatal("草稿内容不影响维护许可和原并发头", after)
+	}
+	u.rule(v1, start321, 409, item)
+	if ruleCounts(u.payrollCase) != counts || details != u.f.scalar("SELECT count(*) FROM payroll.calculation_rule") {
+		t.Fatal("空白单位和原样还原不能写新规则")
+	}
+	request := foundation.NewID()
+	data := u.entry(item, day321, "OVERRIDE", manual321("DAY"))
+	saved := u.b.call("POST", inputs321, data, request, 200)
+	requireUnitProgram321(t, saved, v1)
+	item["unit"] = "HOUR"
+	v2 := u.rule(v1, start321, 200, item)
+	u.pending()
+	item["unit"] = "DAY"
+	v3 := u.rule(v2, start321, 200, item)
+	for _, got := range []planBody{
+		u.b.call("GET", inputOriginal321(saved), nil, "", 200),
+		u.b.call("GET", inputs321+"/receipts/submit/"+request, nil, "", 200),
+		u.b.call("POST", inputs321, data, request, 200),
+	} {
+		requireUnitProgram321(t, got, v1)
+		if got["revision"] != saved["revision"] || got["value"].(planBody)["unit"] != "DAY" {
+			t.Fatal("未试算的输入仍须按受理版查回")
+		}
+	}
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	before := u.trial("204.00")
+	if !slices.ContainsFunc(before["lines"].([]any), func(raw any) bool {
+		trace, _ := raw.(planBody)["calculation"].(planBody)
+		return trace["programRevision"] == v3["revision"] && trace["inputRevision"] == saved["revision"]
+	}) {
+		t.Fatal("首次试算应采用 V3 和首版输入")
+	}
+	withdraw := func(input planBody) planBody {
+		return u.b.call("POST", inputs321+"/"+input["id"].(string)+"/withdrawals", planBody{"expectedRevision": input["revision"]}, foundation.NewID(), 200)
+	}
+	withdrawn := withdraw(saved)
+	requireUnitProgram321(t, withdrawn, v1)
+	u.replay(before)
+	u.trial("8000.00")
+	second := u.b.call("POST", inputs321, u.entry(item, day321, "OVERRIDE", manual321("DAY")), foundation.NewID(), 200)
+	requireUnitProgram321(t, second, v3)
+	old := u.trial("204.00")
+	delete(item, "unit")
+	clear := u.rule(v3, start321, 200, item)
+	u.pending()
+	u.replay(old)
+	available := u.b.call("POST", inputs321+"/target-query", planBody{"directive": "ADD", "businessAt": day321, "periodId": u.periodID}, "", 200)
+	if available["total"] != float64(1) {
+		t.Fatal("清空后仍可按金额办理", available)
+	}
+	option := available["items"].([]any)[0].(planBody)
+	if option["units"] != nil || !reflect.DeepEqual(option["valueForms"], []any{"AMOUNT"}) {
+		t.Fatal("清空后不得列量价", option)
+	}
+	// An excluded input cannot make an otherwise available trial pending.
+	exclude := func(elements []any, previous planBody) planBody {
+		return u.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": "", "expectedVersion": previous["revision"], "excludedElements": elements}, foundation.NewID(), 200)
+	}
+	excluded := exclude([]any{item["id"]}, u.cal)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	exclude([]any{}, excluded)
+	u.pending()
+	rows := u.counts()
+	u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 422)
+	if u.counts() != rows {
+		t.Fatal("清空后旧量价不得通过")
+	}
+	requireUnitProgram321(t, withdraw(second), v3)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	after := u.trial("8000.00")
+	u.replay(before)
+	t.Log("受理 V1、V2、首算 V3、原输入、原请求、试算204、撤行沿V1、清空、旧算、恢复8000", v1["revision"], v2["revision"], v3["revision"], saved["revision"], request, before["id"], withdrawn["revision"], clear["revision"], old["id"], after["id"])
+}
+
+func fixed321(code, amount string) planBody {
+	return planBody{"id": foundation.NewID(), "code": code, "name": "普通固定额" + code, "method": "FIXED", "proration": "CALENDAR", "amount": amount, "unit": "DAY"}
+}
+
+func TestPayrollOrdinaryUnitWindows321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 普通实例与手工单位的不同日期")
+	base := u.wage()
+	large, small := fixed321("MONTH-321", "100"), fixed321("CENTS-321", "2.47")
+	large["proration"] = "NONE"
+	percent := planBody{"id": foundation.NewID(), "code": "BASIS-321", "name": "基本工资一成", "method": "PERCENTAGE", "proration": "CALENDAR", "percent": "10", "unit": "DAY", "bases": []planBody{{"elementId": base["id"], "scope": "FULL_PERIOD"}}}
+	items := []planBody{base, large, small, percent}
+	v1 := u.rule(nil, start321, 200, items...)
+	before := u.trial("8902.47")
+	original := u.b.call("POST", inputs321, u.entry(large, day321, "OVERRIDE", planBody{"amount": "80"}), foundation.NewID(), 200)
+	requireUnitProgram321(t, original, nil)
+	covered := u.trial("8882.47")
+	for _, e := range items {
+		e["unit"] = "HOUR"
+	}
+	v2 := u.rule(v1, middle321, 200, items...)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	still := u.trial("8882.47")
+	u.b.call("POST", inputs321+"/"+original["id"].(string)+"/withdrawals", planBody{"expectedRevision": original["revision"]}, foundation.NewID(), 200)
+	continuous := u.trial("8902.47")
+	labels := map[any]string{v1["revision"]: "DAY", v2["revision"]: "HOUR"}
+	for _, raw := range continuous["lines"].([]any) {
+		row := raw.(planBody)
+		if row["componentId"] == large["id"] {
+			revision := row["calculation"].(planBody)["programRevision"]
+			if labels[revision] == "" || row["displayAmount"] != "50.00" {
+				t.Fatal("两版各自的普通金额", row)
+			}
+			delete(labels, revision)
+		}
+	}
+	if len(labels) != 0 {
+		t.Fatal("普通实例丢失日期来源")
+	}
+	refs := map[any]any{}
+	for _, part := range []struct {
+		day, unit, bad string
+		version        planBody
+	}{
+		{"2027-04-10", "DAY", "HOUR", v1}, {day321, "HOUR", "DAY", v2},
+	} {
+		prev := u.counts()
+		u.b.call("POST", inputs321, u.entry(large, part.day, "ADD", manual321(part.bad)), foundation.NewID(), 422)
+		if u.counts() != prev {
+			t.Fatal("前后错用单位不应记账")
+		}
+		input := u.b.call("POST", inputs321, u.entry(large, part.day, "ADD", manual321(part.unit)), foundation.NewID(), 200)
+		requireUnitProgram321(t, input, part.version)
+		refs[input["revision"]] = part.version["revision"]
+	}
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	measured := u.trial("9310.47")
+	for _, raw := range measured["lines"].([]any) {
+		trace, _ := raw.(planBody)["calculation"].(planBody)
+		if revision := trace["inputRevision"]; revision != nil {
+			if refs[revision] != trace["programRevision"] {
+				t.Fatal("手工行没有取业务日版本", trace)
+			}
+			delete(refs, revision)
+		}
+	}
+	if len(refs) > 0 {
+		t.Fatal("缺手工行", refs)
+	}
+	for _, v := range []planBody{before, covered, still, continuous, measured} {
+		u.replay(v)
+	}
+	t.Log("16日仅单位变化，前后版、整月覆盖、8902.47、8882.47、换版后覆盖、撤行、附加两笔", v1["revision"], v2["revision"], original["revision"], before["id"], covered["id"], still["id"], continuous["id"], measured["id"])
+}
+
+func TestPayrollHalfPeriodOverride321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 实际普通覆盖在规则合并后守原段")
+	item := fixed321("PART-321", "100")
+	v1 := u.rule(nil, start321, 200, item)
+	item["amount"], item["unit"] = "120", "HOUR"
+	v2 := u.rule(v1, middle321, 200, item)
+	override := func(day, amount string, status int) planBody {
+		return u.b.call("POST", inputs321, u.entry(item, day, "OVERRIDE", planBody{"amount": amount}), foundation.NewID(), status)
+	}
+	first := override("2027-04-10", "60", 200)
+	second := override(day321, "80", 200)
+	if first["overrideTarget"] == second["overrideTarget"] {
+		t.Fatal("真实价格变化需要两个不同的普通实例")
+	}
+	prior := u.trial("8140.00")
+	item["amount"] = "100"
+	joined := u.rule(v2, middle321, 200, item)
+	current := u.trial("8140.00")
+	remove := func(input planBody) {
+		u.b.call("POST", inputs321+"/"+input["id"].(string)+"/withdrawals", planBody{"expectedRevision": input["revision"]}, foundation.NewID(), 200)
+	}
+	remove(first)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	one := u.trial("8130.00")
+	counts := u.counts()
+	override("2027-04-10", "90", 409)
+	if counts != u.counts() {
+		t.Fatal("全月与原后半月重叠不得新增")
+	}
+	m := u.clerk
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, u.g)
+	path := inputs321 + "/" + second["id"].(string) + "/revisions"
+	draft := planBody{"amount": "70"}
+	q := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "OVERRIDE", "inputId": second["id"], "expectedRevision": second["revision"]}
+	proposal := planBody{"value": draft}
+	q["draft"] = proposal
+	query := func() planBody {
+		t.Helper()
+		result := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)
+		if result["total"] != float64(1) {
+			t.Fatal("更正实际候选", result)
+		}
+		return result["items"].([]any)[0].(planBody)
+	}
+	for _, explicit := range []bool{false, true} {
+		if explicit {
+			proposal["overrideTarget"] = second["overrideTarget"]
+		}
+		option := query()
+		if !reflect.DeepEqual(option["changedFields"], []any{"inputAmount"}) || !slices.Contains(option["overrideTargets"].([]any), second["overrideTarget"]) {
+			t.Fatal("只能变金额，不能默改目标", option)
+		}
+	}
+	body := planBody{"target": second["target"], "directive": "OVERRIDE", "expectedRevision": second["revision"], "value": draft, "overrideTarget": second["overrideTarget"]}
+	corrected := m.clerk.call("POST", path, body, foundation.NewID(), 200)
+	if corrected["id"] != second["id"] || corrected["overrideTarget"] != second["overrideTarget"] || u.f.scalar("SELECT count(*) FROM payroll.once_input_revision WHERE revision=$1 AND applies=daterange('2027-04-16','2027-05-01','[)')", corrected["revision"]) != 1 {
+		t.Fatal("原位更正丢失原段", corrected)
+	}
+	same := u.trial("8120.00")
+	body["expectedRevision"], q["expectedRevision"] = corrected["revision"], corrected["revision"]
+	body["overrideTarget"], proposal["overrideTarget"] = first["overrideTarget"], first["overrideTarget"]
+	if got := query(); got["changedFields"] != nil {
+		t.Fatal("单改金额不能扩至整月", got)
+	}
+	counts = u.counts()
+	m.clerk.call("POST", path, body, foundation.NewID(), 403)
+	if counts != u.counts() {
+		t.Fatal("无目标权扩段不得写")
+	}
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, u.g)
+	if got := query(); !reflect.DeepEqual(got["changedFields"], []any{"inputTarget"}) {
+		t.Fatal("全段重核", got)
+	}
+	expanded := m.clerk.call("POST", path, body, foundation.NewID(), 200)
+	entire := u.trial("8070.00")
+	remove(expanded)
+	newOne := override("2027-04-10", "90", 200)
+	last := u.trial("8090.00")
+	for _, v := range []planBody{prior, current, one, same, entire, last} {
+		u.replay(v)
+	}
+	t.Log("两段改为连续，原后半月、更正、整月、更办，8140、8130、8120、8070、8090", joined["revision"], second["revision"], corrected["revision"], expanded["revision"], newOne["revision"], current["id"], one["id"], same["id"], entire["id"], last["id"])
+}
+
+func TestPayrollManualUnitAccess321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 只获单位更正和撤读")
+	m := u.clerk
+	item := fixed321("ACCESS-321", "100")
+	v1 := u.rule(nil, start321, 200, item)
+	read := func(fields ...string) string {
+		return grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, u.g)
+	}
+	read("inputOperation", "inputTarget")
+	unitRead := read("inputUnit")
+	values := read("inputRate", "quantity")
+	rules := grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g)
+	unitWrite := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputUnit"}, u.g)
+	create := func() planBody {
+		return u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 200)
+	}
+	one, two := create(), create()
+	item["unit"] = "HOUR"
+	v2 := u.rule(v1, start321, 200, item)
+	u.pending()
+	stop := u.entry(item, day321, "STOP", nil)
+	delete(stop, "value")
+	suppressed := u.b.call("POST", inputs321, stop, foundation.NewID(), 200)
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	u.trial("8000.00")
+	u.b.call("POST", inputs321+"/"+suppressed["id"].(string)+"/withdrawals", planBody{"expectedRevision": suppressed["revision"]}, foundation.NewID(), 200)
+	u.pending()
+	current := func(input planBody, can bool) planBody {
+		t.Helper()
+		page := m.clerk.call("GET", inputs321+"?inputId="+input["id"].(string), nil, "", 200)
+		row := page["items"].([]any)[0].(planBody)
+		actions, _ := row["actions"].([]any)
+		if slices.Contains(actions, "correct") != can {
+			t.Fatal("列表更正动作不符", actions, can)
+		}
+		return row
+	}
+	preview := func(input, value planBody) planBody {
+		t.Helper()
+		q := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "ADD", "inputId": input["id"], "expectedRevision": input["revision"]}
+		if value != nil {
+			q["draft"] = planBody{"value": value}
+		}
+		result := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)
+		if result["total"] != float64(1) {
+			t.Fatal("实际任职和项目候选", result)
+		}
+		return result["items"].([]any)[0].(planBody)
+	}
+	change := func(input, value planBody, key string, status int) planBody {
+		t.Helper()
+		body := planBody{"expectedRevision": input["revision"], "directive": "ADD", "target": input["target"], "value": value}
+		return m.clerk.call("POST", inputs321+"/"+input["id"].(string)+"/revisions", body, key, status)
+	}
+	requireUnitProgram321(t, current(one, true), v1)
+	checkOffer := func(input, value planBody) {
+		t.Helper()
+		for _, draft := range []planBody{nil, value} {
+			v := preview(input, draft)
+			if !reflect.DeepEqual(v["units"], []any{"HOUR"}) || !reflect.DeepEqual(v["availableForms"], []any{"RATE_UNITS"}) {
+				t.Fatal("更正只列本次单位", v)
+			}
+			if draft != nil && (!reflect.DeepEqual(v["changedFields"], []any{"inputUnit"}) || !reflect.DeepEqual(v["directives"], []any{"ADD"})) {
+				t.Fatal("拟改字段只应有单位", v)
+			}
+		}
+	}
+	request := foundation.NewID()
+	newValue := manual321("HOUR")
+	checkOffer(one, newValue)
+	updated := change(one, newValue, request, 200)
+	requireUnitProgram321(t, updated, v2)
+	if updated["id"] != one["id"] || updated["previousRevision"] != one["revision"] || updated["value"].(planBody)["unit"] != "HOUR" {
+		t.Fatal("单位更正补后继", updated)
+	}
+	receipt := inputs321 + "/receipts/correct/" + request
+	requireUnitProgram321(t, m.clerk.call("GET", receipt, nil, "", 200), v2)
+	old := m.clerk.call("GET", inputOriginal321(one), nil, "", 200)
+	if old["value"].(planBody)["unit"] != "DAY" {
+		t.Fatal("旧单位不变")
+	}
+	requireUnitProgram321(t, old, v1)
+	m.revoke(unitWrite)
+	current(two, false)
+	counts := u.counts()
+	if got := preview(two, newValue); got["changedFields"] != nil || len(got["directives"].([]any)) != 0 {
+		t.Fatal("单撤单位更正后不可办", got)
+	}
+	change(two, newValue, foundation.NewID(), 403)
+	m.revoke(values)
+	m.revoke(unitRead)
+	qRead := read("quantity")
+	qWrite := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"quantity"}, u.g)
+	qOnly := planBody{"units": "9"}
+	for _, draft := range []planBody{nil, qOnly, {"units": "9", "unit": "HOUR"}} {
+		option := preview(two, draft)
+		if option["units"] != nil || option["availableForms"] != nil || option["changedFields"] != nil || len(option["directives"].([]any)) != 0 {
+			t.Fatal("隐藏单位已失配，不应可办", option)
+		}
+	}
+	change(two, qOnly, foundation.NewID(), 422)
+	change(two, planBody{"units": "9", "unit": "HOUR"}, foundation.NewID(), 403)
+	if u.counts() != counts {
+		t.Fatal("失权或猜填不得新增修订")
+	}
+	m.revoke(qWrite)
+	m.revoke(qRead)
+	read("inputUnit")
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputUnit"}, u.g)
+	partial := planBody{"unit": "HOUR"}
+	checkOffer(two, partial)
+	if v := current(two, true)["value"].(planBody); len(v) != 1 || v["unit"] != "DAY" {
+		t.Fatal("旧原件只显示单位", v)
+	}
+	next := change(two, partial, foundation.NewID(), 200)
+	if !reflect.DeepEqual(next["value"], partial) {
+		t.Fatal("更正后仍仅返回单位", next)
+	}
+	requireUnitProgram321(t, next, v2)
+	m.revoke(rules)
+	hidden := m.clerk.call("GET", receipt, nil, "", 200)
+	requireUnitProgram321(t, hidden, nil)
+	if hidden["value"].(planBody)["unit"] != "HOUR" {
+		t.Fatal("撤规则读应保留输入单位")
+	}
+	checkBasisDesk321(t, u.payrollCase, u.periodID, true)
+	result := u.trial("8508.00")
+	t.Log("只更正单位、原输入、全读后继、部分读后继、请求和工资8508", one["revision"], updated["revision"], next["revision"], request, result["id"])
+}
+
+func TestPayrollManualUnitBatch321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 批录的原规则号对随三项现权")
+	side := u.secondPost(start321)
+	other := u.payGroup("SIDE-UNIT", "CALENDAR", 15)
+	side.membership(other, start321, "兼岗计薪", "")
+	otherCal := u.memberCalendar(other, "2027-04", "", "", "")
+	m := u.clerk
+	m.grant(m.role("employment", "enterprise", m.enterprise), side.id, "duty", nil)
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	grantCalculationRole(m, u.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, other)
+	item := fixed321("PARALLEL-321", "100")
+	v1 := u.rule(nil, start321, 200, item)
+	read := func(fields ...string) string {
+		return grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, u.g)
+	}
+	read("inputOperation", "inputRate", "quantity")
+	targetRead, unitRead := read("inputTarget"), read("inputUnit")
+	sideRead := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputOperation", "inputTarget", "inputRate", "quantity", "inputUnit"}, nil, other)
+	grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, u.g)
+	otherRule := func() string {
+		return grantCalculationRole(m, m.account, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	}
+	ruleRead := otherRule()
+	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputRate", "quantity", "inputUnit"}, u.g, other)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"quantity"}, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, u.g)
+	entry := u.entry(item, day321, "ADD", manual321("DAY"))
+	request, batchKey := foundation.NewID(), foundation.NewID()
+	entry["requestId"] = request
+	sibling := u.entry(item, day321, "ADD", manual321("DAY"))
+	sibling["requestId"] = foundation.NewID()
+	st := sibling["target"].(planBody)
+	st["assignmentId"], st["calendarId"] = side.id, otherCal["id"]
+	entries := planBody{"entries": []planBody{entry, sibling}}
+	batch := m.clerk.call("POST", inputs321+"/batches", entries, batchKey, 200)
+	row := func(batch planBody, n int) planBody {
+		t.Helper()
+		child := batch["items"].([]any)[n].(planBody)
+		if child["state"] != "ACCEPTED" {
+			t.Fatal("批录未受理", n, child)
+		}
+		return child["input"].(planBody)
+	}
+	one, second := row(batch, 0), row(batch, 1)
+	requireUnitProgram321(t, one, v1)
+	requireUnitProgram321(t, second, v1)
+	batchPath := inputs321 + "/batch-receipts/" + batchKey
+	rulePath := ruleAPI + "/" + v1["id"].(string) + "/revisions/" + v1["revision"].(string)
+	item["unit"] = "HOUR"
+	v2 := u.rule(v1, start321, 200, item)
+	item["unit"] = "DAY"
+	v3 := u.rule(v2, start321, 200, item)
+	assert := func(target, unit, rule bool) {
+		t.Helper()
+		var want planBody
+		if target && unit && rule {
+			want = v1
+		}
+		if rule {
+			if original := m.clerk.call("GET", rulePath, nil, "", 200); original["revision"] != v1["revision"] {
+				t.Fatal("原规则读到当前版")
+			}
+		} else {
+			m.clerk.call("GET", rulePath, nil, "", 404)
+		}
+		got := m.clerk.call("GET", batchPath, nil, "", 200)
+		var sideWant planBody
+		if rule {
+			sideWant = v1
+		}
+		requireUnitProgram321(t, row(got, 1), sideWant)
+		list := m.clerk.call("GET", inputs321+"?inputId="+one["id"].(string), nil, "", 200)
+		for _, x := range []planBody{
+			row(got, 0),
+			list["items"].([]any)[0].(planBody),
+			m.clerk.call("GET", inputOriginal321(one), nil, "", 200),
+			m.clerk.call("GET", inputs321+"/receipts/submit/"+request, nil, "", 200),
+		} {
+			requireUnitProgram321(t, x, want)
+			val := x["value"].(planBody)
+			if x["revision"] != one["revision"] || (x["target"] != nil) != target || (val["unit"] != nil) != unit || val["units"] != "8" || val["rate"] != "25.5" {
+				t.Fatal("单撤某一字段后仍保留可读值", target, unit, rule, x)
+			}
+		}
+	}
+	assert(true, true, true)
+	m.revoke(ruleRead)
+	assert(true, true, false)
+	otherRule()
+	assert(true, true, true)
+	m.revoke(targetRead)
+	assert(false, true, true)
+	read("inputTarget")
+	assert(true, true, true)
+	m.revoke(unitRead)
+	assert(true, false, true)
+	read("inputUnit")
+	assert(true, true, true)
+	m.revoke(sideRead)
+	clipped := m.clerk.call("GET", batchPath, nil, "", 200)
+	if len(clipped["items"].([]any)) != 1 {
+		t.Fatal("兼岗输入撤读后只保留主岗")
+	}
+	requireUnitProgram321(t, row(clipped, 0), v1)
+	next := manual321("DAY")
+	next["units"] = "9"
+	path := inputs321 + "/" + one["id"].(string)
+	key := foundation.NewID()
+	changed := m.clerk.call("POST", path+"/revisions", planBody{"expectedRevision": one["revision"], "target": one["target"], "directive": "ADD", "value": next}, key, 200)
+	requireUnitProgram321(t, changed, v3)
+	requireUnitProgram321(t, m.clerk.call("GET", inputs321+"/receipts/correct/"+key, nil, "", 200), v3)
+	withdrawKey := foundation.NewID()
+	withdrawn := m.clerk.call("POST", path+"/withdrawals", planBody{"expectedRevision": changed["revision"]}, withdrawKey, 200)
+	requireUnitProgram321(t, withdrawn, v3)
+	requireUnitProgram321(t, m.clerk.call("GET", inputs321+"/receipts/withdraw/"+withdrawKey, nil, "", 200), v3)
+	requireUnitProgram321(t, row(m.clerk.call("GET", batchPath, nil, "", 200), 0), v1)
+	t.Log("未试算，V1、V2、V3、批号、首笔请求、两件、改数量、撤行", v1["revision"], v2["revision"], v3["revision"], batchKey, request, one["revision"], second["revision"], changed["revision"], withdrawn["revision"])
+}
