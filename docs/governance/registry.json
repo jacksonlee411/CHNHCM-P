@@ -6379,7 +6379,7 @@
         "environment": "X1 Carbon，固定 wt-dev-c，文档和源码只读评审。",
         "scope": "321 第 2 批 C 的两份规格及 E/F/A/B 交接。",
         "purpose": "review",
-        "conclusion": "原六轮重大 17 项、普通 15 项。个人费用归属增补四轮重大 4 项、普通 2 项。月份判等和来源增补五轮重大 7 项、普通 2 项。联算同人判定和详情增补四轮重大 2 项、普通 3 项。一次输入计量单位及普通实例增补五轮重大 3 项、普通 7 项。多份原额覆盖增补三轮重大 1 项、普通 4 项。在任判定消费增补四轮重大 3 项、普通 4 项。各自均已独立复核，末两轮均无重大。",
+        "conclusion": "原六轮重大 17 项、普通 15 项。个人费用归属增补四轮重大 4 项、普通 2 项。月份判等和来源增补五轮重大 7 项、普通 2 项。联算同人判定和详情增补四轮重大 2 项、普通 3 项。一次输入计量单位及普通实例增补五轮重大 3 项、普通 7 项。多份原额覆盖增补三轮重大 1 项、普通 4 项。在任判定消费增补四轮重大 3 项、普通 4 项。旧作用段增补四轮重大 4 项、普通 4 项。各自均已独立复核，末两轮均无重大。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6454,6 +6454,41 @@
           },
           {
             "check": "229 §4、230 §3 及 §6 在 d8770fa6 另做第 3、4 轮全范围独评。各无重大和普通问题，连续无重大 2 轮。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "4cfdc5a5 旧侧授权增补首轮重大 2、普通 2。漏报价和实例、人员锁序、后继新办及原归属明细对照。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "5f8a0e40 逐项独立复核关闭首轮四项。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "5f8a0e40 第 2 轮重大 2、普通 1。一次输入适用性、跨月人员锁序、单撤任职读。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "8914aaf2 独立复核关闭第 2 轮三项。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "8914aaf2 第 3 轮普通 1。已删除的成员日历和失任职读并存时办理顺序不清。",
+            "result": "failed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "b7aa2ced 独立复核删除与重建的两个原件，关闭普通项，连续无重大 1。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
+          },
+          {
+            "check": "b7aa2ced 第 4 轮全评无发现。连续无重大 2，达到旧作用段方案采纳条件。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2-plan-review.md"
           }
