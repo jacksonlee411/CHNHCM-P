@@ -111,6 +111,10 @@ export async function settlementOperators(
       cost: ['cost.post'],
     };
     await give(await role(actions[duty], duty === 'time' ? ['quantity'] : ['amount']));
+    if (duty === 'time') {
+      // The operator on the confirmation receipt requires a separate audit read for this post.
+      await give(await role(['worktime.attendance.read'], ['quantity', 'sourceAudit'], 'payroll_source_assignment', post.assignment));
+    }
     if (duty === 'tax') await give(await role(['contribution.assess'], ['amount']));
   }
   return accounts;
