@@ -1107,7 +1107,7 @@ func TestPayrollCorrectionTargetForms321(t *testing.T) {
 	read := grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget"}, nil, other)
 	measured := u.b.call("POST", inputs321, u.entry(item, day321, "ADD", manual321("DAY")), foundation.NewID(), 200)
 	amount := u.b.call("POST", inputs321, u.entry(item, day321, "ADD", planBody{"amount": "30"}), foundation.NewID(), 200)
-	check := func(input planBody, allowed bool) {
+	check := func(input planBody, forms any, showUnit bool) {
 		t.Helper()
 		query := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "ADD", "inputId": input["id"], "expectedRevision": input["revision"]}
 		before := u.counts()
@@ -1127,9 +1127,9 @@ func TestPayrollCorrectionTargetForms321(t *testing.T) {
 				if option["changedFields"] != nil || option["valueForms"] != nil || !reflect.DeepEqual(option["directives"], []any{}) {
 					t.Fatal("未授权更正不应给办理许可", option)
 				}
-				var forms, units any
-				if allowed {
-					forms, units = []any{"AMOUNT", "RATE_UNITS"}, []any{"DAY"}
+				var units any
+				if showUnit {
+					units = []any{"DAY"}
 					if id == otherUnit["id"] {
 						units = []any{"HOUR"}
 					}
@@ -1143,13 +1143,51 @@ func TestPayrollCorrectionTargetForms321(t *testing.T) {
 			}
 		}
 	}
-	check(measured, false)
-	check(amount, false)
-	full := grantCalculationRole(m, m.account, a.PayrollInputRead, fields, nil, other)
-	check(measured, true)
-	check(amount, true)
-	m.revoke(full)
-	check(measured, false)
-	check(amount, false)
+	reject := func(input planBody) {
+		t.Helper()
+		target := planBody{"calendarId": cal["id"], "periodId": u.periodID, "assignmentId": side.id, "elementId": item["id"], "businessAt": day321}
+		cmd := planBody{"target": target, "expectedRevision": input["revision"], "directive": "ADD", "value": input["value"]}
+		before := u.counts()
+		m.clerk.call("POST", inputs321+"/"+input["id"].(string)+"/revisions", cmd, foundation.NewID(), 403)
+		if u.counts() != before {
+			t.Fatal("跨任职更正拒写不应新增", before, u.counts())
+		}
+	}
+	for _, tc := range []struct {
+		extra []string
+		forms any
+		unit  bool
+	}{
+		{nil, nil, false},
+		{[]string{"inputAmount"}, []any{"AMOUNT"}, false},
+		{fields[3:], []any{"RATE_UNITS"}, true},
+		{fields, []any{"AMOUNT", "RATE_UNITS"}, true},
+		{[]string{"inputAmount", "quantity", "inputUnit"}, []any{"AMOUNT"}, false},
+		{[]string{"inputRate", "inputUnit"}, nil, false},
+		{[]string{"inputRate", "quantity"}, nil, false},
+		{nil, nil, false},
+	} {
+		extra := ""
+		if tc.extra != nil {
+			extra = grantCalculationRole(m, m.account, a.PayrollInputRead, tc.extra, nil, other)
+		}
+		for _, input := range []planBody{measured, amount} {
+			check(input, tc.forms, tc.unit)
+			if tc.extra == nil || len(tc.extra) == len(fields) {
+				reject(input)
+			}
+		}
+		if extra != "" {
+			m.revoke(extra)
+		}
+	}
+	m.revoke(read)
+	query := planBody{"periodId": u.periodID, "businessAt": day321, "directive": "ADD", "inputId": amount["id"], "expectedRevision": amount["revision"]}
+	result := m.clerk.call("POST", inputs321+"/target-query", query, "", 200)
+	for _, raw := range result["items"].([]any) {
+		if raw.(planBody)["calendarId"] == cal["id"] {
+			t.Fatal("撤定位不应再列兼岗", raw)
+		}
+	}
 	t.Log("兼岗定位读、原输入两修订、兼岗日历及三表", read, measured["revision"], amount["revision"], cal["id"], u.counts())
 }
