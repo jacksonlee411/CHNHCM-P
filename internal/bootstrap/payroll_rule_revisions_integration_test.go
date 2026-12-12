@@ -590,3 +590,43 @@ func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
 	}
 	t.Log("两基数和两条取整互换不增，整期转覆盖范围新增一版", first["revision"], changed["revision"], counts())
 }
+
+func TestPayrollMissingRequiredFullBasis321(t *testing.T) {
+	const day = "2027-04-01"
+	x := newPayrollNamed(t, "MONTH", "321 全期原额缺项")
+	x.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	period := x.period("2027-04", "CALENDAR")
+	g := x.group
+	m := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	source := fixed210("BASIS-X", "津贴基数", "5300", "MONTH")
+	source["entitlement"] = "ASSIGNMENT"
+	plan := x.b.call("POST", plans210, newPlan210("BASIS-321", planBody{"mode": "ENTERPRISE"}, source), foundation.NewID(), 200)
+	recurringMapping228(x, source, day)
+	initial := x.run(period, foundation.NewID())
+	if initial["gross"] != "8000.00" {
+		t.Fatal("无依赖的原工资", initial["gross"])
+	}
+	id := foundation.NewID()
+	item := planBody{"id": id, "code": "X", "name": "津贴原额", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": source["id"]}
+	percent := planBody{"id": foundation.NewID(), "code": "PCT", "name": "全期比例", "method": "PERCENTAGE", "percent": "10", "proration": "NONE", "minimum": "600", "bases": []planBody{{"elementId": id, "scope": "FULL_PERIOD"}}}
+	rule := x.b.call("POST", ruleAPI, planBody{"definitionId": g["definitionId"], "action": "create", "from": day, "elements": []planBody{item, percent}}, foundation.NewID(), 200)
+	rows := costRows321(x)
+	status, v, err := x.b.response("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID())
+	must(t, err)
+	if status != 409 || costRows321(x) != rows {
+		t.Error("无前序原额不得发放保底", status, v["gross"], rows, costRows321(x))
+	}
+	grant := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": source["id"], "planRevision": plan["revision"], "payAssignment": x.id, "from": day, "mode": "FIXED", "amount": "5300"}, foundation.NewID(), 200)
+	updated := x.run(period, foundation.NewID())
+	if updated["gross"] != "13900.00" {
+		t.Fatal("8000 + 5300 + 600", updated["gross"])
+	}
+	prior := x.b.call("GET", payrollAPI+"/trials/"+initial["id"].(string)+"/replay", nil, "", 200)
+	if prior["gross"] != "8000.00" {
+		t.Fatal("原试算应可回放", prior["gross"])
+	}
+	t.Log("缺原额返回", status, "原工资、规则、津贴、试算13900.00", initial["id"], rule["revision"], grant["revision"], updated["id"])
+}
