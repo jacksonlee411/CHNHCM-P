@@ -311,6 +311,14 @@ func TestPayrollHalfPeriodOverride321(t *testing.T) {
 	}
 	first := override("2027-04-10", "60", 200)
 	second := override(day321, "80", 200)
+	only := u.b.call("POST", inputs321+"/target-query", planBody{
+		"periodId": u.periodID, "businessAt": day321, "directive": "OVERRIDE",
+	}, "", 200)["items"].([]any)[0].(planBody)
+	if !reflect.DeepEqual(only["overrideTargets"], []any{second["overrideTarget"]}) || only["overrideOptions"] != nil ||
+		!reflect.DeepEqual(only["directives"], []any{"OVERRIDE"}) || !reflect.DeepEqual(only["valueForms"], []any{"AMOUNT", "RATE_UNITS"}) ||
+		!reflect.DeepEqual(only["units"], []any{"HOUR"}) {
+		t.Fatal("真实单号沿用原行能力", only)
+	}
 	if first["overrideTarget"] == second["overrideTarget"] {
 		t.Fatal("真实价格变化需要两个不同的普通实例")
 	}
@@ -352,6 +360,21 @@ func TestPayrollHalfPeriodOverride321(t *testing.T) {
 		option := query()
 		if !reflect.DeepEqual(option["changedFields"], []any{"inputAmount"}) || !slices.Contains(option["overrideTargets"].([]any), second["overrideTarget"]) {
 			t.Fatal("只能变金额，不能默改目标", option)
+		}
+		ids := option["overrideTargets"].([]any)
+		opts, _ := option["overrideOptions"].([]any)
+		if len(ids) != 2 || len(opts) != 2 || !slices.Contains(ids, first["overrideTarget"]) {
+			t.Fatal("整月和原后半月均须按号可辨认", option)
+		}
+		for i, id := range ids {
+			from := start321
+			if id == second["overrideTarget"] {
+				from = middle321
+			}
+			want := planBody{"overrideTarget": id, "purpose": "ORDINARY", "from": from, "until": "2027-05-01"}
+			if !reflect.DeepEqual(opts[i], want) {
+				t.Fatal("更正按原段区分，不附首送能力", opts[i], want)
+			}
 		}
 	}
 	body := planBody{"target": second["target"], "directive": "OVERRIDE", "expectedRevision": second["revision"], "value": draft, "overrideTarget": second["overrideTarget"]}
