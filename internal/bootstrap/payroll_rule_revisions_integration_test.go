@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"maps"
+	"strings"
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -413,4 +414,84 @@ func TestPayrollRuleSourceFrequencyPeriods129(t *testing.T) {
 	reject(planBody{"action": "delete", "id": later["id"], "definitionId": group["definitionId"], "from": may,
 		"expectedRevision": corrected["revision"], "sourceRevision": later["revision"]})
 	t.Logf("同一组成项按四月及五月实际频率核验，四月 %v→%v，五月 %v，规则写入 %v", prior["revision"], corrected["revision"], later["revision"], ruleCounts(x))
+}
+
+func TestPayrollRuleMeaningfulCorrection321(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 更正需有实际变化")
+	x.permitPayroll()
+	group := x.payGroup("321-MONTHS", "CALENDAR", 12)
+	const day = "2027-04-01"
+	manager := newQueryManager(x.f, x.sample.bu)
+	grantCalculationRole(manager, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
+	grantCalculationRole(manager, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
+	fixed := func(code string) planBody {
+		return planBody{"id": foundation.NewID(), "code": code, "name": "月额" + code, "method": "FIXED", "proration": "NONE", "amount": "100"}
+	}
+	m, n := fixed("M"), fixed("N")
+	m["months"] = []int{1, 2}
+	create := planBody{"action": "create", "definitionId": group["definitionId"], "from": day, "elements": []planBody{m, n}}
+	original := x.b.call("POST", ruleAPI, create, foundation.NewID(), 200)
+	counts := func() [4]int {
+		c := ruleCounts(x)
+		return [4]int{c[0], c[1], x.f.scalar("SELECT count(*) FROM payroll.calculation_rule WHERE instance_id=$1", x.f.instance), c[2]}
+	}
+	form := func(v planBody, items ...planBody) planBody {
+		return planBody{"action": "correct", "id": v["id"], "definitionId": group["definitionId"], "from": day, "sourceRevision": v["revision"], "expectedRevision": v["revision"], "elements": items}
+	}
+	reject := func(key string, in planBody, status int, unchanged bool) {
+		t.Helper()
+		before := counts()
+		result := x.b.call("POST", ruleAPI, in, key, status)
+		if got := counts(); got != before {
+			t.Fatal("拒绝后多写", before, got)
+		}
+		if unchanged {
+			msg, _ := result["message"].(string)
+			if !strings.Contains(msg, "没有变化") {
+				t.Fatal("空更正错误原因不符", result)
+			}
+		}
+	}
+	initial := counts()
+	change := maps.Clone(m)
+	change["amount"], change["months"] = "120", []int{2, 1}
+	k := foundation.NewID()
+	sent := form(original, change, n)
+	v := x.b.call("POST", ruleAPI, sent, k, 200)
+	updated := counts()
+	if replay := x.b.call("POST", ruleAPI, sent, k, 200); replay["revision"] != v["revision"] || counts() != updated {
+		t.Fatal("同键原序重送", replay)
+	}
+	sorted := maps.Clone(change)
+	sorted["months"] = []int{1, 2}
+	reject(k, form(original, sorted, n), 409, false)
+	fresh := x.b.call("GET", ruleAPI+"/"+v["id"].(string)+"/revisions/"+v["revision"].(string), nil, "", 200)
+	if fresh["revision"] != v["revision"] {
+		t.Fatal("重开原件未命中", fresh)
+	}
+	blank := maps.Clone(n)
+	blank["months"] = []int{}
+	for _, left := range []planBody{sorted, change} {
+		for _, right := range []planBody{n, blank} {
+			exact := maps.Clone(left)
+			exact["amount"] = "120.00"
+			reject(foundation.NewID(), form(fresh, exact, right), 409, true)
+		}
+	}
+	for _, months := range [][]int{{0}, {13}, {2, 2}} {
+		invalid := maps.Clone(change)
+		invalid["months"] = months
+		reject(foundation.NewID(), form(fresh, invalid, n), 422, false)
+	}
+	if counts() != updated {
+		t.Fatal("空更正、非法月份、重送计数发生变化", counts(), updated)
+	}
+	real := maps.Clone(change)
+	real["months"] = []int{1, 3}
+	actual := x.b.call("POST", ruleAPI, form(fresh, real, n), foundation.NewID(), 200)
+	ordered := x.b.call("POST", ruleAPI, form(actual, n, real), foundation.NewID(), 200)
+	if counts() != [4]int{1, 4, 8, 4} || actual["revision"] == ordered["revision"] {
+		t.Fatal("真改月份与处理先后应分别成功", counts())
+	}
+	t.Log("首次、改额、真改月、换序", original["revision"], v["revision"], actual["revision"], ordered["revision"], "对象、修订、项目、回执", initial, updated, counts())
 }

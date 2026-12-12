@@ -163,6 +163,9 @@ func (s *Store) prepareCalculationProgram(ctx context.Context, u *unit, in p.Cal
 	if err = s.validateCalculationSources(ctx, u, effective, out.Until); err != nil {
 		return out, err
 	}
+	if in.Action == "correct" && len(calculationChanges(target.current, out)) == 0 {
+		return out, conflict("工资处理列表没有变化，请修改后再保存")
+	}
 	if target.current != nil {
 		replacement := out
 		if target.restored != nil {

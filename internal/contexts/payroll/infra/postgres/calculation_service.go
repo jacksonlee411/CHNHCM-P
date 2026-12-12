@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
@@ -227,11 +229,47 @@ func calculationChanges(previous *p.CalculationProgram, current p.CalculationPro
 	if previous.From != current.From || current.Deleted {
 		fields = append(fields, "ruleEffectiveDate")
 	}
-	if !reflect.DeepEqual(previous.Elements, current.Elements) {
+	old, next := comparableRule(previous.CalculationProgramData), comparableRule(current.CalculationProgramData)
+	if !reflect.DeepEqual(old.Elements, next.Elements) {
 		fields = append(fields, "ruleOrder", "ruleCalculation")
 	}
-	if !reflect.DeepEqual(previous.Rounding, current.Rounding) {
+	if !slices.Equal(old.Rounding, next.Rounding) {
 		fields = append(fields, "ruleRounding")
 	}
 	return fields
+}
+
+// The database retains processing and band order, but not the order in
+// which months, basis references or named rounding rules were selected.
+// Work on copies. The original command still supplies the receipt digest.
+func comparableRule(in p.CalculationProgramData) p.CalculationProgramData {
+	in.Rounding = slices.Clone(in.Rounding)
+	slices.SortFunc(in.Rounding, func(a, b p.CalculationRounding) int { return cmp.Compare(a.ID, b.ID) })
+	in.Elements = append([]p.CalculationElement(nil), in.Elements...)
+	for i := range in.Elements {
+		e := &in.Elements[i]
+		e.Months = append([]int(nil), e.Months...)
+		slices.Sort(e.Months)
+		e.Bases = append([]p.CalculationReference(nil), e.Bases...)
+		slices.SortFunc(e.Bases, func(a, b p.CalculationReference) int {
+			return cmp.Or(cmp.Compare(a.Element, b.Element), cmp.Compare(a.Scope, b.Scope))
+		})
+		e.Bands = append([]p.CalculationBand(nil), e.Bands...)
+		for j := range e.Bands {
+			b := &e.Bands[j]
+			compareDecimals(&b.From, &b.Until, &b.Rate)
+		}
+		compareDecimals(&e.Amount, &e.Rate, &e.Percent, &e.Minimum, &e.Maximum)
+	}
+	return in
+}
+
+func compareDecimals(fields ...*string) {
+	for _, field := range fields {
+		if *field != "" {
+			if n, err := d.ParseCalculationDecimal(*field); err == nil {
+				*field = n.RatString()
+			}
+		}
+	}
 }
