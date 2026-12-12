@@ -1774,3 +1774,58 @@ AND e.outcome='INCLUDED' AND l.adoption_id IS NULL AND NOT l.allowance_present`,
 		u.replay(v)
 	}
 }
+
+func TestPayrollAllowanceGroupGap321(t *testing.T) {
+	u, member := newUnitPayrollFrom321(t, "321 甲乙甲期间的同号覆盖", start321)
+	grant, cmd := newAllowance226(u.payrollCase, "SPLIT", "岗位津贴", "300", "MONTH", "ASSIGNMENT", "ALLOWANCE", start321)
+	item := planBody{"id": foundation.NewID(), "code": "THREE", "name": "岗位津贴", "method": "ADOPTED_AMOUNT", "sourceComponentId": cmd["componentId"], "proration": "CALENDAR"}
+	u.rule(nil, start321, 200, item)
+	entry := func(at, amount string) planBody {
+		data := u.entry(item, at, "OVERRIDE", planBody{"amount": amount})
+		data["overrideTarget"] = "award/" + grant["allowanceId"].(string)
+		return data
+	}
+	original := u.b.call("POST", inputs321, entry("2027-04-15", "500"), foundation.NewID(), 200)
+	saved := u.trial("8500.00")
+	other := u.payGroup("TRANSFER", "CALENDAR", 12)
+	u.memberCalendar(other, "2027-04", "", "", "")
+	correct := func(at string, group, prev planBody) planBody {
+		return u.b.call("POST", u.term+"/membership", planBody{"from": at, "correct": true, "expectedVersion": prev["revision"], "shares": []planBody{{"groupId": group["id"], "percent": "100"}}}, foundation.NewID(), 200)
+	}
+	switched := correct("2027-04-10", other, member)
+	back := correct(day321, u.g, switched)
+	middle := u.trial("8300.00")
+	key := foundation.NewID()
+	status, late, err := u.b.response("POST", inputs321, entry("2027-04-25", "400"), key)
+	must(t, err)
+	t.Log("待遇、15日原件、归乙、归甲、原工资、改归属工资、25日请求、状态与三表", grant["allowanceId"], original["revision"], switched["revision"], back["revision"], saved["id"], middle["id"], key, status, u.counts())
+	if status != 200 {
+		t.Fatal("15日已归乙，不应阻挡25日甲另办", late)
+	}
+	for _, day := range []string{"2027-04-05", "2027-04-23"} {
+		u.b.call("POST", inputs321, entry(day, "70"), foundation.NewID(), 409)
+	}
+	if old := u.b.call("GET", inputOriginal321(original), nil, "", 200); old["revision"] != original["revision"] || u.counts() != [3]int{2, 2, 2} {
+		t.Fatal("拒绝零增并保留原件", old)
+	}
+	// Ten days in the other group keep 300 * 10/30. Only the two
+	// actual spans of the first calendar share the new replacement.
+	current := u.trial("8500.00")
+	spans := map[string]string{}
+	for _, raw := range current["calculationDecisions"].([]any) {
+		v := raw.(planBody)
+		if v["outcome"] == "OVERRIDDEN" {
+			if v["inputRevision"] != late["revision"] {
+				t.Fatal("旧单不可跨组沿用", v)
+			}
+			spans[v["from"].(string)] = v["until"].(string)
+		}
+	}
+	if !maps.Equal(spans, map[string]string{start321: "2027-04-10", day321: "2027-05-01"}) {
+		t.Fatal("甲的作用段不得含乙", spans)
+	}
+	for _, tx := range []planBody{saved, middle, current} {
+		u.replay(tx)
+	}
+	t.Log("25日原件、400元覆盖、乙100元保留、工资及甲段", late["id"], late["revision"], current["id"], spans)
+}
