@@ -1099,7 +1099,9 @@ func (c *configuredTrial) coveredBasis(entry configuredEarning, target f.Period,
 
 func unroundedBasisAmount(entry configuredEarning) (*big.Rat, error) {
 	trace := entry.line.Calculation
-	if entry.line.Adoption != "" || trace.InputRevision != "" {
+	// The award identifies the quoted source even in a read-only check
+	// that has not adopted it. Its trace already includes the member share.
+	if entry.line.Award != "" || entry.line.Adoption != "" || trace.InputRevision != "" {
 		return entry.amount, nil
 	}
 	amount, ok := new(big.Rat).SetString(trace.Unrounded)

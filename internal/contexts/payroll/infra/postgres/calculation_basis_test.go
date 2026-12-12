@@ -476,3 +476,21 @@ func TestUndatedCoveredBasisAvailability321(t *testing.T) {
 		})
 	}
 }
+
+func TestAwardBasisBeforeAdoption321(t *testing.T) {
+	span := f.Period{From: "2027-04-01", Until: "2027-05-01"}
+	last := f.Period{From: "2027-04-16", Until: "2027-05-01"}
+	// Each half contains one of two payable days.
+	entry := configuredEarning{line: p.Line{Period: span, Award: f.NewID(), Member: &p.MemberBasis{},
+		Calculation: &p.CalculationOriginal{Unrounded: "4800"}}, proration: "CALENDAR", amount: big.NewRat(8000, 1)}
+	entry.line.Member.Percent = "60"
+	entry.line.Member.Calendar.Days = []string{span.From, last.From}
+	calc := configuredTrial{}
+	for _, adoption := range []string{"", f.NewID()} {
+		entry.line.Adoption = adoption
+		part, err := calc.coveredBasis(entry, last, true)
+		if err != nil || part.amount.Cmp(big.NewRat(4000, 1)) != 0 {
+			t.Fatal("前序原额须先裁期，后分摊", adoption, part.amount, err)
+		}
+	}
+}
