@@ -18,6 +18,45 @@ type Store struct{ Instance string }
 
 var _ public.PersonalCosts = (*Store)(nil)
 
+var _ public.PersonalCostAssignments = (*Store)(nil)
+
+func (s *Store) DiscoverPersonalCostAssignments(ctx context.Context, month, person string) ([]public.PersonalCostAssignment, error) {
+	return s.personalCostAssignments(ctx, month, person, false)
+}
+
+func (s *Store) PositivePersonalCostAssignments(ctx context.Context, month, person string) ([]public.PersonalCostAssignment, error) {
+	return s.personalCostAssignments(ctx, month, person, true)
+}
+
+func (s *Store) personalCostAssignments(ctx context.Context, month, person string, protect bool) ([]public.PersonalCostAssignment, error) {
+	day := month + "-01"
+	if !foundation.ValidID(s.Instance) || !foundation.ValidDate(day) || (person != "" && !foundation.ValidID(person)) {
+		return nil, foundation.Fail(422, "BENEFIT_COST_SCOPE", "请核对费用所属月和人员")
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	queries := generated.New(tx)
+	// A separate statement gives READ COMMITTED a fresh snapshot after waiting.
+	if protect {
+		if err := queries.LockCostMonthForRead(ctx, s.costScopeLockKey(month)); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := queries.PositivePersonalCostAssignments(ctx, generated.PositivePersonalCostAssignmentsParams{
+		InstanceID: s.Instance, Month: dbBusinessDate(day), PersonID: optionalID(person), Purpose: domain.PersonalDeductionPurpose,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]public.PersonalCostAssignment, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, public.PersonalCostAssignment{Person: row.PersonID, Assignment: row.AssignmentID})
+	}
+	return out, nil
+}
+
 func (s *Store) CurrentPersonalCosts(ctx context.Context, assignment, month string) ([]public.PersonalCost, error) {
 	start, err := costMonth(assignment, month)
 	if err != nil {
@@ -28,7 +67,10 @@ func (s *Store) CurrentPersonalCosts(ctx context.Context, assignment, month stri
 		return nil, err
 	}
 	queries := generated.New(tx)
-	// The shared transaction lock protects the observed slot even when no cost exists.
+	// Always take the month before the slot, even for a first, empty read.
+	if err := queries.LockCostMonthForRead(ctx, s.costScopeLockKey(month)); err != nil {
+		return nil, err
+	}
 	if err := queries.LockCostMonthForRead(ctx, s.costMonthLockKey(assignment, month)); err != nil {
 		return nil, err
 	}
@@ -65,6 +107,10 @@ func (s *Store) OriginalPersonalCost(ctx context.Context, assignment, month, cos
 		return public.PersonalCost{}, err
 	}
 	return personalCost(row.BenefitsCost, row.BenefitsCostRevision, row.PersonID, row.OptionID), nil
+}
+
+func (s *Store) costScopeLockKey(month string) string {
+	return "benefits/month/" + s.Instance + "/" + month
 }
 
 func (s *Store) costMonthLockKey(assignment, month string) string {
