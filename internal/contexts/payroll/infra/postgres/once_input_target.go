@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"maps"
 	"math/big"
 	"slices"
 	"time"
@@ -105,10 +106,12 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			if slices.Contains(calendar.ExcludedElements, t.Element) {
 				return record, field("overrideTarget", "该日历已排除所选工资项目，无法覆盖原额")
 			}
-			targets, err = s.adoptedOverrideTargets(ctx, u, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
+			periods, err := s.adoptedOverrideTargets(ctx, u, t.Assignment, instance.element.SourceComponent, t.BusinessAt)
 			if err != nil {
 				return record, err
 			}
+			record.overridePeriods = periods
+			targets = slices.Sorted(maps.Keys(periods))
 		}
 		chosen := in.OverrideTarget
 		if chosen == "" && (len(targets) == 1 || listing && len(targets) > 0) {
@@ -122,6 +125,9 @@ ORDER BY r.ordinal DESC LIMIT 1`, s.Instance, t.Calendar, t.Period))
 			record.overrideOptions = targets
 		}
 		record.window = f.Period{From: instance.window.parts[0].span.From, Until: instance.window.parts[len(instance.window.parts)-1].span.Until}
+	}
+	if !listing {
+		record = record.forOverride(record.OverrideTarget)
 	}
 	for _, segment := range active {
 		span := f.Period{From: max(segment.From, record.window.From), Until: min(segment.Until, record.window.Until)}
@@ -187,4 +193,30 @@ func activePeriodAt(periods []f.Period, day string) (f.Period, bool) {
 func dayPeriod(day string) f.Period {
 	at, _ := time.Parse(time.DateOnly, day)
 	return f.Period{From: day, Until: at.AddDate(0, 0, 1).Format(time.DateOnly)}
+}
+
+// Use the effective M09 quote segment containing the input day. A
+// preview can have several choices, each with its own actual dates.
+func (record onceInputRecord) forOverride(id string) onceInputRecord {
+	span, ok := record.overridePeriods[id]
+	if !ok {
+		return record
+	}
+	record.OverrideTarget = id
+	record.window.From = max(record.window.From, span.From)
+	if span.Until != "" {
+		record.window.Until = min(record.window.Until, span.Until)
+	}
+	// A write constructs attributions after the intersection.
+	// For a listing, clip the already resolved group spans per choice.
+	owned := record.scope
+	record.scope = nil
+	for _, a := range owned {
+		a.From = max(a.From, record.window.From)
+		a.Until = min(a.Until, record.window.Until)
+		if a.Period.Valid() {
+			record.scope = append(record.scope, a)
+		}
+	}
+	return record
 }

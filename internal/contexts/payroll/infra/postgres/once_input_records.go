@@ -23,6 +23,7 @@ type onceInputRecord struct {
 	payerRule       string
 	scope           []onceInputAttribution
 	overrideOptions []string
+	overridePeriods map[string]f.Period
 }
 
 const onceInputColumns = `input_id::text,revision::text,coalesce(predecessor::text,''),withdrawn,assignment_id::text,

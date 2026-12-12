@@ -102,7 +102,7 @@ func (src inputCorrectionSource) correctionData(resolved onceInputRecord) (p.Onc
 func (s *Store) previewOnceInputCorrection(ctx context.Context, u *unit, src inputCorrectionSource, record onceInputRecord, unitName string, draft *p.OnceInputCorrectionDraft, read []string, option *p.OnceInputTargetOption) error {
 	prior := src.original
 	if src.partialValue() {
-		matches := src.canRetainValueAt(record) && (record.Directive != "OVERRIDE" || slices.Contains(record.overrideOptions, prior.OverrideTarget))
+		matches := src.canRetainValueAt(record) && (record.Directive != "OVERRIDE" || record.OverrideTarget == prior.OverrideTarget)
 		if v := src.visible.Value; matches && v != nil && (v.Rate != "" || v.Units != "") {
 			option.AvailableForms = []string{"RATE_UNITS"}
 			if v.Unit != "" && slices.Contains(read, "inputUnit") {

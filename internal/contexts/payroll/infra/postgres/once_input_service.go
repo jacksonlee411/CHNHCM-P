@@ -469,17 +469,17 @@ func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignme
 			if err != nil {
 				return nil, err
 			}
-			decision, err := s.InputPolicy.Candidate(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(record))
+			record, read, err := s.visibleInputChoice(ctx, u, record, query, original)
 			if err != nil {
 				return nil, err
 			}
-			if !decision.Allowed || !slices.Contains(decision.ReadFields, "inputTarget") {
+			if len(read) == 0 {
 				continue
 			}
 			option := p.OnceInputTargetOption{OnceInputTarget: target, CalendarRevision: record.CalendarRevision,
 				ElementName: element.Name, CalendarName: part.basis.Group.Name, Directives: []string{}, OverrideTargets: record.overrideOptions}
 			if !neutralStop && original != nil {
-				if err := s.previewOnceInputCorrection(ctx, u, *original, record, element.Unit, query.Draft, decision.ReadFields, &option); err != nil {
+				if err := s.previewOnceInputCorrection(ctx, u, *original, record, element.Unit, query.Draft, read, &option); err != nil {
 					return nil, err
 				}
 			} else if !neutralStop {
@@ -574,4 +574,40 @@ func inputPage[T any](items []T, page, size int) ([]T, int) {
 	page = min(max(page, 1), max((len(items)+size-1)/size, 1))
 	start := (page - 1) * size
 	return items[start:min(start+size, len(items))], page
+}
+
+// Resolve access on each offered span, and use the exact selected span
+// for a correction even when another quote sorts first.
+func (s *Store) visibleInputChoice(ctx context.Context, u *unit, record onceInputRecord, query p.OnceInputTargetQuery, original *inputCorrectionSource) (onceInputRecord, []string, error) {
+	preferred := ""
+	if original != nil {
+		preferred = original.original.OverrideTarget
+	}
+	if query.Draft != nil && query.Draft.OverrideTarget != "" {
+		preferred = query.Draft.OverrideTarget
+	}
+	choices := record.overrideOptions
+	if len(choices) == 0 {
+		choices = []string{""}
+	}
+	var selected onceInputRecord
+	var read, visible []string
+	for _, id := range choices {
+		candidate := record.forOverride(id)
+		decision, err := s.InputPolicy.Candidate(ctx, u.guard, s.Instance, u.enterprise, inputPolicyFact(candidate))
+		if err != nil {
+			return selected, nil, err
+		}
+		if !decision.Allowed || !slices.Contains(decision.ReadFields, "inputTarget") {
+			continue
+		}
+		if id != "" {
+			visible = append(visible, id)
+		}
+		if read == nil || id == preferred {
+			selected, read = candidate, decision.ReadFields
+		}
+	}
+	selected.overrideOptions = visible
+	return selected, read, nil
 }
