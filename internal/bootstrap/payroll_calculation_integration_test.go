@@ -58,7 +58,7 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 		},
 	}
 	base, dependent := foundation.NewID(), foundation.NewID()
-	program := x.b.call("POST", payrollAPI+"/rules", planBody{
+	rule := planBody{
 		"action": "create", "definitionId": x.group["definitionId"], "from": "2027-04-01",
 		"elements": []planBody{
 			{"id": base, "code": "FIXED-129", "name": "具名固定收入", "method": "FIXED", "proration": "NONE", "amount": "100"},
@@ -66,7 +66,8 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 				"bases": []planBody{{"elementId": base, "scope": "FULL_PERIOD"}}},
 		},
 		"roundingRules": []planBody{},
-	}, foundation.NewID(), 200)
+	}
+	program := x.b.call("POST", payrollAPI+"/rules", rule, foundation.NewID(), 200)
 	x.b.call("GET", payrollAPI+"/rules/"+program["id"].(string)+"/revisions/"+program["revision"].(string), nil, "", 200)
 	assertTrial := func(wantGross, wantRule string) planBody {
 		t.Helper()
@@ -117,6 +118,25 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 		t.Fatal("显式算零应保留独立原行", zero)
 	}
 	stop := x.b.call("POST", inputs, planBody{"entryKey": foundation.NewID(), "target": target, "directive": "STOP"}, foundation.NewID(), 200)
+	// A stopped item has no original. A full-period dependency needs
+	// that original, while a covered basis can total the empty segment.
+	missingBasis := func() {
+		t.Helper()
+		before := costRows321(x)
+		v := x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 409)
+		if v["message"] != "待核实际工资基准，缺少前序项目原件" || before != costRows321(x) {
+			t.Fatal("缺全期原件须明确待核且不新增", v, before, costRows321(x))
+		}
+	}
+	changeBasis := func(scope string) {
+		t.Helper()
+		rule["action"], rule["id"] = "correct", program["id"]
+		rule["expectedRevision"], rule["sourceRevision"] = program["revision"], program["revision"]
+		rule["elements"].([]planBody)[1]["bases"] = []planBody{{"elementId": base, "scope": scope}}
+		program = x.b.call("POST", payrollAPI+"/rules", rule, foundation.NewID(), 200)
+	}
+	missingBasis()
+	changeBasis("COVERED")
 	stopped := assertTrial("8000.00", "0.00")
 	if slices.ContainsFunc(stopped["lines"].([]any), func(raw any) bool { return raw.(planBody)["resultItem"] == "FIXED-129" }) {
 		t.Fatal("停止处理后项目应无行", stopped)
@@ -131,6 +151,9 @@ func TestPayrollCalculationPrograms129(t *testing.T) {
 	x.b.call("POST", inputs+"/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, foundation.NewID(), 200)
 	assertTrial("8220.00", "20.00")
 	x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": x.group["id"], "month": "2027-04", "payDate": "", "expectedVersion": cal["revision"], "excludedElements": []string{base}}, foundation.NewID(), 200)
+	changeBasis("FULL_PERIOD")
+	missingBasis()
+	changeBasis("COVERED")
 	excluded := assertTrial("8000.00", "0.00")
 	if !slices.ContainsFunc(excluded["calculationDecisions"].([]any), func(raw any) bool {
 		reason := raw.(planBody)
