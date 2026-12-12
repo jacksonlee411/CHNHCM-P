@@ -36,6 +36,11 @@ export function useTimeWithdrawal(
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const slot = useRef('');
+  const attempt = useRef<{ id: string; body: { expectedRevision: string } } | undefined>(undefined);
+  function clearRetry() {
+    attempt.current = undefined;
+    setRetry(undefined);
+  }
   const running = useRef(false);
   const generation = useRef(0);
   const owner = [session.instanceId, session.subjectId];
@@ -48,7 +53,7 @@ export function useTimeWithdrawal(
     } catch {
       // The retained identity can be checked again on re-entry.
     }
-    setRetry(undefined);
+    clearRetry();
     setPending(undefined);
     if (outcome === 'rejected') return;
     setNotice(outcome === 'accepted' ? '撤回办理已完成' : '原确认已有后继，本次撤回未执行。');
@@ -69,10 +74,16 @@ export function useTimeWithdrawal(
       else if (status.outcome === 'not_applied') complete(ref, 'not_applied');
       else if (status.outcome === 'pending' && status.retryRevision &&
           await bind(ref.requestId, status.retryRevision) === ref.target && current()) {
+        // Only the sole original field can be recovered after a refresh.
+        // In this tab retain the actual original request until the result is known.
+        const prior = attempt.current;
+        if (prior && (prior.id !== ref.requestId || prior.body.expectedRevision !== status.retryRevision)) return;
+        attempt.current = prior ?? { id: ref.requestId, body: { expectedRevision: status.retryRevision } };
         setRetry(status.retryRevision);
       }
     } catch (e) {
       if (current() && e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+        clearRetry();
         setError('当前权限不能查看本次撤回结果。');
         finish();
       }
@@ -92,7 +103,8 @@ export function useTimeWithdrawal(
     } catch {
       if (current()) setError('暂时无法保留撤回进度，请重新加载。');
     } finally {
-      if (current()) {
+      if (generation.current === version) {
+        if (!same()) clearRetry();
         running.current = false;
         setBusy(false);
       }
@@ -117,11 +129,20 @@ export function useTimeWithdrawal(
       if (generation.current === version) void restore();
     });
     function storage(e: StorageEvent) {
-      if (e.key === slot.current) void restore();
+      if (e.key !== slot.current || running.current) return;
+      clearRetry();
+      try {
+        setPending(read(slot.current));
+        finish();
+      } catch {
+        setReady(false);
+        setError('暂时无法读取撤回进度，请重新加载。');
+      }
     }
     window.addEventListener('storage', storage);
     return () => {
       generation.current++;
+      attempt.current = undefined;
       window.removeEventListener('storage', storage);
     };
   }, [enabled, assignmentId, month, kind, session.instanceId, session.subjectId]);
@@ -143,7 +164,12 @@ export function useTimeWithdrawal(
       const target = await bind(requestId, expectedRevision);
       if (!current() || (existing && existing.target !== target)) return;
       const ref = { requestId, target };
-      if (!existing) localStorage.setItem(slot.current, JSON.stringify(ref));
+      if (!existing) {
+        localStorage.setItem(slot.current, JSON.stringify(ref));
+        attempt.current = { id: requestId, body: { expectedRevision } };
+      }
+      const prior = attempt.current;
+      if (!prior || prior.id !== requestId || prior.body.expectedRevision !== expectedRevision) return;
       setPending(ref);
       setRetry(undefined);
       try {
@@ -152,7 +178,7 @@ export function useTimeWithdrawal(
             path: { assignmentId, kind }, query: { month },
             header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId },
           },
-          body: { expectedRevision },
+          body: prior.body,
         }).then(unwrap);
         if (saved.status !== 'withdrawn' || !saved.revision) throw new Error('撤回结果不完整');
         if (current()) complete(ref, 'accepted', saved.revision);
@@ -164,7 +190,13 @@ export function useTimeWithdrawal(
           finish();
           return;
         }
-        await resolve(ref, current);
+        // The first unknown POST triggers one read. A failed explicit retry
+        // remains unresolved until the operator asks to see the result.
+        if (!existing) await resolve(ref, current);
+        else if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+          clearRetry();
+          finish();
+        }
       }
     });
   }
@@ -173,6 +205,6 @@ export function useTimeWithdrawal(
     ready, pending: !!pending, busy, error, notice, submit,
     clear: () => { setError(''); setNotice(''); },
     check: () => pending && perform(current => resolve(pending, current)),
-    retry, clearRetry: () => setRetry(undefined),
+    retry, clearRetry,
   };
 }

@@ -128,13 +128,22 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       await expect(retry).toBeEnabled();
       expect(queries).toEqual([writes[0], writes[0]]);
       expect(writes).toHaveLength(1);
+    } else {
+      await page.route(url => url.pathname === path, route => route.abort('failed'), { times: 1 });
+      await retry.press('Enter');
+      await expect(retry).toHaveCount(0);
+      await expect(check).toBeEnabled();
+      expect(queries).toEqual([writes[0]]);
+      await check.press('Enter');
+      await expect(retry).toBeEnabled();
+      expect(queries).toEqual([writes[0], writes[0]]);
     }
     const [posted] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST'),
       retry.press('Enter'),
     ]);
     expect(posted.request().postDataJSON()).toEqual(body);
-    expect(writes).toEqual([writes[0], writes[0]]);
+    expect(writes).toEqual(Array(absence ? 2 : 3).fill(writes[0]));
     expect(posted.status(), await posted.text()).toBe(200);
     const withdrawn = await posted.json();
     expect(withdrawn).toMatchObject({ previous: first.revision, status: 'withdrawn' });
