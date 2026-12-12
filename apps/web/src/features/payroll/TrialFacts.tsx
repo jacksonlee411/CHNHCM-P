@@ -143,7 +143,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       <Typography component="h2" className="object-section-title" tabIndex={-1} ref={heading}>
         试算结果
       </Typography>
-      <ObjectDetailField label={value.lines.some((l) => l.allowance || l.bonus) ? '试算毛薪' : '基本工资试算毛薪'}>
+      <ObjectDetailField label={value.lines.some((l) => l.allowance || l.bonus || l.benefit || l.calculation || l.resultItem && l.resultItem !== 'BASIC') ? '试算毛薪' : '基本工资试算毛薪'}>
         {money(value.gross)} 元
       </ObjectDetailField>
       <ObjectDetailField label="工资期">
@@ -178,7 +178,12 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       )}
       {value.lines.map((line, index) => {
         const number = originalNumber(line, index);
-        const denominator = line.member ? line.member.calendar.denominator : value.calendar.denominator;
+        // A daily award carries actual days in covered. For a configured
+        // earning, covered measures the span, not the quantity used for pay.
+        const configured = line.calculation && !line.frequency;
+        const days = configured ? line.calculation?.quantity : line.covered;
+        const denominator = configured ? undefined
+          : line.member ? line.member.calendar.denominator : value.calendar.denominator;
         const source = line.bonus ? bonusRosterPath(line.bonus)
           : line.awardId && line.revision ? (line.allowance
             ? '/personnel/employees/' + value.personId + '/assignments/' + value.assignmentId + '?' +
@@ -213,10 +218,10 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             </ObjectDetailField>}
             {line.time && (
               <>
-                {line.covered != null && <ObjectDetailField
+                {days != null && days !== '' && <ObjectDetailField
                   label={line.time.kind === 'attendance' ? '已采用出勤天数' : '已采用缺勤天数'}
                 >
-                  {line.covered} 天
+                  {days} 天
                 </ObjectDetailField>}
                 {history && (
                   <Link
@@ -238,9 +243,13 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
                 )}
               </>
             )}
-            {!line.bonus && line.frequency !== 'DAY' && (
+            {configured && line.calculation?.coverage != null && <>
+              {line.covered != null && <ObjectDetailField label="覆盖量">{line.covered}</ObjectDetailField>}
+              <ObjectDetailField label="覆盖比例">{line.calculation.coverage}</ObjectDetailField>
+            </>}
+            {!line.bonus && !line.benefit && line.frequency !== 'DAY' && (
               <>
-                {line.mapping?.factor != null && <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>}
+                {!!line.mapping?.revision && line.mapping.factor != null && <ObjectDetailField label="原报价折算期数">{line.mapping.factor}</ObjectDetailField>}
                 {line.covered != null && denominator != null && denominator > 0 && <ObjectDetailField label="覆盖量 / 完整期分母">
                   {line.covered} / {denominator}
                 </ObjectDetailField>}
