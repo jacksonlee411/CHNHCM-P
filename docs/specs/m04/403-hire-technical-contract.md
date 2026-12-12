@@ -193,3 +193,14 @@ E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日�
 先用 `dbtx.Require` 取得调用方事务，未绑定返回错误。按 `foundation.ValidID` 和原始长度检查非空、合法、互异，不修剪、补号或去重后放行。合法集合只发一条只读聚合，在 Store 的实例内限定全部指定任职，同时要求命中行数等于输入长度且不同人员数为一。两项同时成立才为真。任何查询、扫描错误向上传递。仅返回布尔结果，不加人员锁、任职行锁，不调用指定日的 `PayPersonPosts`，不自行开事务。首次请求由 M10 保留原格式和重复校验，在取任何人员锁前判齐，重送先查原申请。M04 不接管工资回执。
 
 按 [M04-AC-022](506-job-information-records.md#m04-ac-022) 用隔离 PostgreSQL 逐组核对，另验未提交任职在本事务可见、无绑定及不可用事务报错、判定前后人员咨询锁无新增。由 C 在 M10 验首次错误联算与合法互换反序交错、拒绝与零新增、历史工资月、撤权及错集重送。两域分列实测结果。
+
+<a id="active-pay-day"></a>
+## 11 工资停止引用的在任日判定
+
+按 [M04-BR-017](506-job-information-records.md#m04-br-017)，独立的 `staffing/public.PayPeriodMatcher` 仅声明 `HasActivePayDay(ctx context.Context, assignment string, span foundation.Period) (bool, error)`，由 M04 PostgreSQL Store 实现。C 在组合根接给 M10，仅供已核规则权限的办理事务使用。任职号和交段仅取自本实例内部原件，禁止接收外部任职号探查。只返回结论和错误，对外不得泄露人员、任职号、日期、修订等明细。保留个人读及按现权读取原版的路径，不扩 `PayAssignments`、M09、X03、HTTP、生成件或数据库结构。
+
+M10 先收齐并关闭查询结果，按任职号、起日、止日稳定排序逐段交验。M04 用 `dbtx.Require` 取调用事务，校验 `foundation.ValidID` 和有限、非空、合法的左闭右开请求段。在 Store 实例内先按任职号对 `staffing.assignment_head` 执行 `FOR SHARE NOWAIT` 取版本，随后按该版读取，真、否均持锁至事务结束。不另开事务，不再取人员锁。与[发布时更新同一行](../../../internal/contexts/staffing/infra/postgres/assignment_source.go)互斥，冲突时整笔回滚，重送重新判定。
+
+核齐任职、当前发布及该版起任成员和修订。沿用[任期读法](../../../internal/contexts/staffing/infra/postgres/hire_history.go)，从任职起日到该版所含离岗首日，未离岗沿用任职止界，允许任期无止界。按该版成员判取消，已取消允许无在岗段并返回否。未取消须有在岗段依据。逐段取同版实际在岗段与有效任期、请求段的交集，有非空交集才为真，不能只看首尾或把空档补齐。越实例、任职或必要发布依据缺失、无效参数、无绑定或不可用事务、加锁、查询或扫描失败均返回错误，M10 遇错中止并回滚，不得以否继续。
+
+按 [M04-AC-023](506-job-information-records.md#m04-ac-023) 在隔离 PostgreSQL 核边界、空档、取消及追溯，对照缺件、越实例、坏参数和事务失败。发布先持锁时验证判定冲突、整笔回滚及提交后重读。判定先行时验证发布不能抢先改版，事务结束后可发布并按新版重判。M04 验证来源与锁，M10 另验实际权限、拒写、重送与原号。
