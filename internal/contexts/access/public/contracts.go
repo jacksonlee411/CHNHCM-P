@@ -28,6 +28,8 @@ type Grant struct {
 type Intent struct {
 	PaySource                      *PaySourceFact
 	PayrollRule                    *PayrollRuleFact
+	PayrollRuleDefinition          *PayrollRuleDefinitionTarget
+	PayrollRuleCreate              *PayrollRuleCreateTarget
 	PayrollPayerEligibilityDefault *PayrollPayerEligibilityDefaultTarget
 	PayrollInput                   *PayrollInputFact
 	PayrollOrigin                  *PayrollOriginFact
