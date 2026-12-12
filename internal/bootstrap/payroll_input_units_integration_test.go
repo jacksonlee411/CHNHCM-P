@@ -1360,3 +1360,91 @@ func TestPayrollStopBoundaryCorrection321(t *testing.T) {
 	u.replay(after)
 	t.Log("整期停止输入、首版及两后继、工资三原号", original["id"], original["revision"], explicit["revision"], cleared["revision"], before["id"], withDate["id"], after["id"])
 }
+
+func TestPayrollInputDirectiveActions321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 算零与停止的行操作")
+	item := fixed321("CORRECTION", "100")
+	u.rule(nil, start321, 200, item)
+	m := u.clerk
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, u.g)
+	right := func(fields ...string) string {
+		return grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, fields, u.g)
+	}
+	operation := right("inputOperation")
+	entry := func(day, how, until string) planBody {
+		row := u.entry(item, day, how, nil)
+		delete(row, "value")
+		if until != "" {
+			row["stopUntil"] = until
+		}
+		return u.b.call("POST", inputs321, row, foundation.NewID(), 200)
+	}
+	const next = "2027-04-21"
+	zero := entry(start321, "ZERO", "")
+	stop := entry(day321, "STOP", next)
+	actions := func(input planBody, want bool) {
+		t.Helper()
+		page := m.clerk.call("GET", inputs321+"?inputId="+input["id"].(string), nil, "", 200)
+		row := page["items"].([]any)[0].(planBody)
+		got, _ := row["actions"].([]any)
+		t.Log("原号、指令、应可更正、实际动作", input["id"], row["directive"], want, got)
+		if row["revision"] != input["revision"] || !slices.Contains(got, "withdraw") || slices.Contains(got, "correct") != want {
+			t.Error("列表动作不符")
+		}
+	}
+	save := func(input planBody, how, until string, code int) planBody {
+		t.Helper()
+		data := planBody{"target": input["target"], "directive": how, "expectedRevision": input["revision"]}
+		if until != "" {
+			data["stopUntil"] = until
+		}
+		if how == "ADD" {
+			data["value"] = planBody{"amount": "50"}
+		}
+		draft := planBody{}
+		if data["value"] != nil {
+			draft["value"] = data["value"]
+		}
+		q := planBody{"periodId": u.periodID, "businessAt": input["target"].(planBody)["businessAt"], "directive": how, "inputId": input["id"], "expectedRevision": input["revision"], "draft": draft}
+		if how == "STOP" {
+			q["stopUntil"] = until
+		}
+		option := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)["items"].([]any)[0].(planBody)
+		want := []any{}
+		var fields any
+		if code == 200 {
+			want = []any{how}
+			fields = []any{"inputTarget", "inputOperation"}
+			if how == "ADD" {
+				fields = []any{"inputOperation", "inputAmount"}
+			}
+		}
+		if !reflect.DeepEqual(option["directives"], want) || !reflect.DeepEqual(option["changedFields"], fields) {
+			t.Error("带稿预览须与实送同权", how, option)
+		}
+		return m.clerk.call("POST", inputs321+"/"+input["id"].(string)+"/revisions", data, foundation.NewID(), code)
+	}
+	actions(zero, false)
+	actions(stop, false)
+	save(zero, "STOP", "", 403)
+	save(zero, "STOP", "2027-04-02", 403)
+	save(stop, "ZERO", "", 403)
+	save(zero, "ADD", "", 403)
+	m.revoke(operation)
+	amount := right("inputOperation", "inputAmount")
+	actions(zero, true)
+	actions(stop, false)
+	if u.counts() != [3]int{2, 2, 2} {
+		t.Fatal("拒绝和列表不可增加原件", u.counts())
+	}
+	added := save(zero, "ADD", "", 200)
+	m.revoke(amount)
+	right("inputOperation", "inputTarget")
+	actions(stop, true)
+	reset := save(stop, "ZERO", "", 200)
+	if added["value"].(planBody)["amount"] != "50" || reset["stopUntil"] != nil || u.counts() != [3]int{2, 4, 4} {
+		t.Fatal("按同一授予更正和清除截止", added, reset)
+	}
+	t.Log("算零改附加和停止改算零", added["revision"], reset["revision"], u.counts())
+}

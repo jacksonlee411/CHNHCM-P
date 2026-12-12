@@ -1570,3 +1570,157 @@ func TestPayrollRetainedAllowanceOverride321(t *testing.T) {
 		}
 	}
 }
+
+func TestPayrollOverrideRuleWindow321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 同一待遇修订下的规则实例")
+	const start, day, cut, end = "2027-06-01", "2027-06-10", "2027-06-16", "2027-07-01"
+	u.cal = u.memberCalendar(u.g, "2027-06", "", "", "")
+	u.periodID = u.cal["periodId"].(string)
+	grant, cmd := newAllowance226(u.payrollCase, "JUNE", "岗位津贴", "100", "MONTH", "ASSIGNMENT", "ALLOWANCE", start)
+	item := planBody{"id": foundation.NewID(), "code": "PAY-JUNE", "name": "岗位津贴", "method": "ADOPTED_AMOUNT", "sourceComponentId": cmd["componentId"], "proration": "CALENDAR"}
+	first := u.rule(nil, start, 200, item)
+	entry := func(at, amount string) planBody {
+		data := u.entry(item, at, "OVERRIDE", planBody{"amount": amount})
+		data["overrideTarget"] = "award/" + grant["allowanceId"].(string)
+		return data
+	}
+	a := u.b.call("POST", inputs321, entry(day, "300"), foundation.NewID(), 200)
+	original := u.trial("8300.00")
+	item["name"] = "岗位津贴改名"
+	renamed := u.rule(first, cut, 200, item)
+	const later = "2027-06-20"
+	duplicate := func(at string) {
+		t.Helper()
+		before := u.counts()
+		u.b.call("POST", inputs321, entry(at, "90"), foundation.NewID(), 409)
+		if u.counts() != before {
+			t.Fatal("同段覆盖冲突须零增", at)
+		}
+	}
+	duplicate(later)
+	item["months"] = []int{7}
+	changed := u.rule(renamed, cut, 200, item)
+	back, key := entry(later, "400"), foundation.NewID()
+	status, b, err := u.b.response("POST", inputs321, back, key)
+	must(t, err)
+	t.Log("同一待遇、三次规则、两笔输入和后笔状态", grant["allowanceId"], grant["revision"], first["revision"], renamed["revision"], changed["revision"], a["id"], a["revision"], b["id"], b["revision"], key, status, u.counts())
+	if status != 200 {
+		t.Fatal("生成月份不同，应准后半月单独覆盖", b)
+	}
+	if again := u.b.call("POST", inputs321, back, key, 200); again["revision"] != b["revision"] || u.counts() != [3]int{2, 2, 2} {
+		t.Fatal("重送多写", again)
+	}
+	duplicate(day)
+	duplicate(later)
+	both := u.trial("8700.00")
+	spans := map[string]string{}
+	for _, raw := range both["calculationDecisions"].([]any) {
+		row := raw.(planBody)
+		if row["outcome"] == "OVERRIDDEN" {
+			spans[row["inputRevision"].(string)] = row["from"].(string) + "/" + row["until"].(string)
+		}
+	}
+	if !maps.Equal(spans, map[string]string{a["revision"].(string): start + "/" + cut, b["revision"].(string): cut + "/" + end}) {
+		t.Fatal("覆盖须按规则分段", both["calculationDecisions"])
+	}
+	removed := u.b.call("POST", inputs321+"/"+b["id"].(string)+"/withdrawals", planBody{"expectedRevision": b["revision"]}, foundation.NewID(), 200)
+	after := u.trial("8300.00")
+	for _, input := range []planBody{a, b} {
+		if got := u.b.call("GET", inputOriginal321(input), nil, "", 200); got["revision"] != input["revision"] || got["overrideTarget"] != input["overrideTarget"] {
+			t.Fatal("原目标改变", got)
+		}
+	}
+	for _, v := range []planBody{original, both, after} {
+		u.replay(v)
+	}
+	t.Log("原算、按段另办、撤后段和再算", original["id"], both["id"], spans, removed["revision"], after["id"])
+}
+
+func TestPayrollAllowanceOverrideProcessing321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 覆盖原额沿用毛薪处理次序")
+	const start, month, day = "2027-05-01", "2027-05", "2027-05-10"
+	base := u.award("ADJUST", start, "10000", nil)
+	u.cal = u.memberCalendar(u.g, month, "", "", "")
+	u.periodID = u.cal["periodId"].(string)
+	grant, cmd := newAllowance226(u.payrollCase, "SKILL", "技能津贴", "200", "MONTH", "ASSIGNMENT", "ALLOWANCE", start)
+	item := planBody{"id": foundation.NewID(), "code": "SKILL-321", "name": "技能津贴", "method": "ADOPTED_AMOUNT", "sourceComponentId": cmd["componentId"], "proration": "CALENDAR"}
+	basic := u.wage()
+	u.rule(nil, start, 200, basic, item)
+	regular := u.trial("10200.00")
+	def := maps.Clone(regular["lines"].([]any)[0].(planBody)["member"].(planBody)["processing"].(planBody))
+	originalRule := def["rule"].(string)
+	order := func(rule string) {
+		t.Helper()
+		def["from"], def["expectedVersion"], def["rule"] = start, def["revision"], rule
+		def = u.b.call("POST", payrollAPI+"/definitions", def, foundation.NewID(), 200)
+	}
+	order("BASIC-GROSS-ALLOWANCE/v1")
+	ordinary := u.trial("10000.00")
+	submit := func(element planBody, target, amount string) planBody {
+		t.Helper()
+		data := u.entry(element, day, "ADD", planBody{"amount": amount})
+		if target != "" {
+			data["directive"], data["overrideTarget"] = "OVERRIDE", "award/"+target
+		}
+		return u.b.call("POST", inputs321, data, foundation.NewID(), 200)
+	}
+	u.declare226(u.sample.entity, "withholding")
+	u.declare226(u.sample.entity, "contribution")
+	check := func(input planBody, display, gross string, cents float64) planBody {
+		t.Helper()
+		tx := u.run(u.periodID, foundation.NewID())
+		seen := 0
+		for _, raw := range tx["lines"].([]any) {
+			line := raw.(planBody)
+			trace, _ := line["calculation"].(planBody)
+			if trace["inputRevision"] != input["revision"] {
+				continue
+			}
+			seen++
+			if line["displayAmount"] != display || line["allowance"] != nil || line["adoptionId"] != "" || line["awardId"] != "" || trace["overrideTarget"] != nil || trace["overriddenAllowance"] != nil {
+				t.Fatal("手工行与原津贴分开", line)
+			}
+		}
+		if seen != 1 || tx["gross"] != gross {
+			t.Error("覆盖的汇总位置错误", seen, tx["gross"], gross)
+		}
+		u.assess226(month, gross, "0")
+		before := trialRows321(u.payrollCase)
+		code, candidate, err := u.b.response("POST", u.term+"/settlement/prepare", planBody{"periodId": u.periodID}, foundation.NewID())
+		must(t, err)
+		t.Log("处理顺序、输入、修订、试算、毛薪、候选状态、原号及分值", tx["rule"], input["id"], input["revision"], tx["id"], tx["gross"], code, candidate["id"], candidate["grossCents"])
+		if code != 200 {
+			if code != 409 || trialRows321(u.payrollCase) != before {
+				t.Fatal("准备失败须原子回滚", candidate)
+			}
+			t.Error("税务按独立预期金额，开放准备被拒", candidate)
+			return tx
+		}
+		var sum float64
+		for _, raw := range candidate["earnings"].([]any) {
+			sum += raw.(planBody)["cents"].(float64)
+		}
+		if sum != cents || candidate["grossCents"] != cents || candidate["netCents"] != cents {
+			t.Fatal("明细、毛薪及净额应一致", sum, candidate["grossCents"], candidate["netCents"])
+		}
+		return tx
+	}
+	same := submit(item, grant["allowanceId"].(string), "200")
+	equal := check(same, "200.00", "10000.00", 1000000)
+	grantCalculationRole(u.clerk, u.b.subject, a.PayrollInputCorrect, nil, []string{"inputAmount"}, u.g)
+	correct := planBody{"expectedRevision": same["revision"], "target": same["target"], "overrideTarget": same["overrideTarget"], "directive": "OVERRIDE", "value": planBody{"amount": "250"}}
+	raised := u.b.call("POST", inputs321+"/"+same["id"].(string)+"/revisions", correct, foundation.NewID(), 200)
+	updated := check(raised, "250.00", "10000.00", 1000000)
+	order(originalRule)
+	reordered := check(raised, "250.00", "10250.00", 1025000)
+	order("BASIC-GROSS-ALLOWANCE/v1")
+	wage := submit(basic, base["awardId"].(string), "10100")
+	replaced := u.trial("10100.00")
+	extra := submit(item, "", "25")
+	added := u.trial("10125.00")
+	t.Log("普通、提前汇总、基本工资覆盖和独立附加", regular["id"], ordinary["id"], wage["revision"], replaced["id"], extra["revision"], added["id"])
+	u.restart()
+	for _, v := range []planBody{regular, ordinary, equal, updated, reordered, replaced, added} {
+		u.replay(v)
+	}
+}
