@@ -1226,3 +1226,83 @@ func TestPayrollCorrectionTargetForms321(t *testing.T) {
 	}
 	t.Log("兼岗定位读、原输入两修订、兼岗日历及三表", read, measured["revision"], amount["revision"], cal["id"], u.counts())
 }
+
+func TestPayrollStopBoundaryCorrection321(t *testing.T) {
+	u := newUnitPayroll321(t, "321 同一实际停止段的截止更正")
+	item := fixed321("BOUNDARY", "100")
+	u.rule(nil, start321, 200, item)
+	m := u.clerk
+	grantCalculationRole(m, m.account, a.PayrollInputRead, []string{"inputTarget", "inputOperation"}, nil, u.g)
+	grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputOperation"}, u.g)
+	issue := func() string {
+		return grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputTarget"}, u.g)
+	}
+	right := issue()
+	row := u.entry(item, start321, "STOP", nil)
+	delete(row, "value")
+	original := u.b.call("POST", inputs321, row, foundation.NewID(), 200)
+	path := inputs321 + "/" + original["id"].(string) + "/revisions"
+	const until = "2027-05-01"
+	change := func(prior planBody, cut string, status int) planBody {
+		t.Helper()
+		before := u.counts()
+		q := planBody{"inputId": original["id"], "expectedRevision": prior["revision"], "periodId": u.periodID, "businessAt": start321, "directive": "STOP", "stopUntil": cut, "draft": planBody{}}
+		result := m.clerk.call("POST", inputs321+"/target-query", q, "", 200)
+		option := result["items"].([]any)[0].(planBody)
+		var fields any
+		actions := []any{}
+		if status == 200 {
+			fields = []any{"inputTarget"}
+			actions = []any{"STOP"}
+		}
+		if !reflect.DeepEqual(option["directives"], actions) || !reflect.DeepEqual(option["changedFields"], fields) || option["valueForms"] != nil || u.counts() != before {
+			t.Errorf("截止 %q 仅按目标字段预览，期望 %v %v，结果 %v", cut, actions, fields, option)
+		}
+		command := planBody{"expectedRevision": prior["revision"], "directive": "STOP", "target": row["target"]}
+		if cut != "" {
+			command["stopUntil"] = cut
+		}
+		request := foundation.NewID()
+		actual, next, err := m.clerk.response("POST", path, command, request)
+		must(t, err)
+		t.Log("截止、原修订、请求、实际状态、后继、三表", cut, prior["revision"], request, actual, next["revision"], before, u.counts())
+		if actual != status {
+			t.Fatalf("截止 %q 实送应为 %d，实际 %d %v", cut, status, actual, next)
+		}
+		want := before
+		if status == 200 {
+			want[1]++
+			want[2]++
+			var savedUntil any
+			if cut != "" {
+				savedUntil = cut
+			}
+			for _, got := range []planBody{next, m.clerk.call("POST", path, command, request, 200), m.clerk.call("GET", inputs321+"/receipts/correct/"+request, nil, "", 200)} {
+				if got["id"] != original["id"] || got["previousRevision"] != prior["revision"] || got["revision"] != next["revision"] || got["stopUntil"] != savedUntil {
+					t.Fatal("更正、原键重送和回执须按原截止", got)
+				}
+			}
+		}
+		if u.counts() != want {
+			t.Fatal("截止更正计数", want, u.counts())
+		}
+		return next
+	}
+	before := u.trial("8000.00")
+	explicit := change(original, until, 200)
+	change(explicit, until, 409)
+	m.revoke(right)
+	change(explicit, "", 403)
+	issue()
+	cleared := change(explicit, "", 200)
+	after := u.trial("8000.00")
+	for _, input := range []planBody{original, explicit, cleared} {
+		got := m.clerk.call("GET", inputOriginal321(input), nil, "", 200)
+		if got["revision"] != input["revision"] || got["stopUntil"] != input["stopUntil"] {
+			t.Fatal("截止日期须守各自原件", got)
+		}
+	}
+	u.replay(before)
+	u.replay(after)
+	t.Log("整期停止输入、首版及两后继、工资两原号", original["id"], original["revision"], explicit["revision"], cleared["revision"], before["id"], after["id"])
+}
