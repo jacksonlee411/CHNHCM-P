@@ -122,8 +122,8 @@ type firstRead321 struct {
 	release chan struct{}
 }
 type heldPost321 struct {
-	person, enterprise string
-	pid                uint32
+	person string
+	pid    uint32
 }
 
 func (a *firstRead321) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, writing bool) (st.PayAssignment, error) {
@@ -134,7 +134,7 @@ func (a *firstRead321) PayAssignment(ctx context.Context, enterprise, subject, i
 			return post, e
 		}
 		a.once.Do(func() {
-			a.held <- heldPost321{post.Person, enterprise, tx.Conn().PgConn().PID()}
+			a.held <- heldPost321{post.Person, tx.Conn().PgConn().PID()}
 			select {
 			case <-a.release:
 			case <-ctx.Done():
@@ -256,17 +256,30 @@ func TestPayrollCostExchangeOrder321(t *testing.T) {
 	// Hold the second person's shared M04 read while a real exchange
 	// acquires the first. Confirm both edges before releasing this read.
 	second := exchange("2027-05-20")
-	ctx := t.Context()
-	tx, err := x.f.runtime.Pool.Begin(ctx)
-	must(t, err)
-	defer tx.Rollback(ctx)
-	_, err = gate.PayAssignments.PayAssignment(dbtx.With(ctx, tx), held.enterprise, x.b.subject, high.id, "2027-06-01", "2027-06-01", false)
-	must(t, err)
+	secondRead := &firstRead321{PayAssignments: gate.PayAssignments, held: make(chan heldPost321, 1), release: make(chan struct{})}
+	unhold := sync.OnceFunc(func() { close(secondRead.release) })
+	defer unhold()
+	store.Assignments = secondRead
+	detail := payCall321(x.f.login("admin", x.f.password), "GET", payrollAPI+"/workbench?period="+period+"&assignment="+high.id, nil)
+	select {
+	case held = <-secondRead.held:
+	case r := <-detail:
+		t.Fatal("高号任职未取得真实读取", r)
+	case <-time.After(5 * time.Second):
+		t.Fatal("未进入高号人员读取")
+	}
+	if held.person != high.person {
+		t.Fatal("指定人查询不应先读其他人员", held)
+	}
 	change = swap(second)
-	exchangePID := payBlocked321(x, tx.Conn().PgConn().PID())
+	exchangePID := payBlocked321(x, held.pid)
 	wages = work()
 	payBlocked321(x, exchangePID)
-	must(t, tx.Commit(ctx))
+	unhold()
+	rows := payResponse321(t, detail, 200)["terms"].([]any)
+	if len(rows) != 1 || rows[0].(planBody)["assignmentId"] != high.id {
+		t.Fatal("限人读取串岗", rows)
+	}
 	payResponse321(t, change, 200)
 	check(wages)
 	places("2027-05-19", high.position, low.position)
@@ -310,13 +323,12 @@ func TestPayrollCostExchangeOrder321(t *testing.T) {
 	}
 	payResponse321(t, change, 200)
 	places("2027-05-29", high.position, low.position)
-	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2", x.b.subject, high.id)
+	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action='payroll.read'", x.b.subject, low.id)
 	one := x.b.call("GET", url, nil, "", 200)
 	if one["id"] != lowTrial || one["rows"] != nil || one["currentTrialId"] != nil {
 		t.Fatal("单侧应只剩仍可读原号", one)
 	}
 	t.Log("反向比较与单侧撤权", highTrial, lowTrial)
-
 }
 
 func payrollCostReader321(x *payrollCase, id string) {
@@ -433,6 +445,29 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 			t.Fatal("扣费不得冲减应计", row)
 		}
 	}
+	r := x.f.login("reader", x.f.readPassword)
+	x.f.exec("INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields) VALUES($1,$2,'read',$3,ARRAY['arrangement','basis'])", x.f.instance, r.subject, x.sample.person)
+	for _, id := range []string{x.id, side.id} {
+		x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history'])", x.f.instance, r.subject, id)
+	}
+	sidePath := payrollAPI + "/trials/" + old["id"].(string)
+	masked := r.call("GET", sidePath, nil, "", 200)
+	lines := masked["lines"].([]any)
+	if len(lines) != 1 || lines[0].(planBody)["benefit"] != nil || lines[0].(planBody)["displayAmount"] != "-120.00" || lines[0].(planBody)["adoptionId"] != nil {
+		t.Fatal("仅工资读不应给出费用来源", masked)
+	}
+	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action='payroll.read'", r.subject, x.id)
+	for _, suffix := range []string{"", "&assignment=" + x.id} {
+		filtered := r.call("GET", desk+suffix, nil, "", 200)["terms"].([]any)
+		if len(filtered) != 1 || filtered[0].(planBody)["assignmentId"] != x.id || filtered[0].(planBody)["combinedGross"] != nil || filtered[0].(planBody)["runMembers"] != nil {
+			t.Fatal("限主岗不能披露整人合计或另一岗", filtered)
+		}
+	}
+	r.call("GET", sidePath, nil, "", 404)
+	r.call("GET", desk+"&assignment="+side.id, nil, "", 404)
+	r.call("GET", desk+"&assignment="+f.NewID(), nil, "", 404)
+	t.Log("工资只读保留扣减行 -120.00 并隐藏费用源，限主岗后无合计及联算，兼岗原号和详情、未知岗均 404", x.id, side.id)
+
 	prepare()
 	next := cost.confirm(14000)
 	check(side.run(period, f.NewID()), map[string]string{next.Revision: "-140.00"})
@@ -445,6 +480,15 @@ func TestPayrollUnassignedCost321(t *testing.T) {
 	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, f.NewID(), 422)
 	oldRead := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)
 	check(oldRead, map[string]string{first.Revision: "-120.00"})
+	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action IN ('payroll.read','payroll.run')", x.b.subject, x.id)
+	prior := costRows321(x)
+	for _, k := range []string{key, f.NewID()} {
+		x.b.call("POST", payrollAPI+"/trial-batches", batch, k, 403)
+	}
+	if costRows321(x) != prior {
+		t.Fatal("撤权后重送新增", prior, costRows321(x))
+	}
+
 	t.Log("兼岗补齐归组前后 主岗原号、兼岗原号、联算键、计数", single["id"], old["id"], key, costRows321(x))
 }
 
