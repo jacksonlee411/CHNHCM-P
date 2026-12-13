@@ -219,3 +219,14 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 22:41:37 至 22:43:23 `make check` 通过。22:43:50 至 22:50:14 临时 `f160-ac010-c7de7b08` 使用 45795、46785、44965，固定构建单进程零重试 13 项通过。8.4 的 11 项外增加待生效授权，桌面及原生 200% 原授予 `b02d8911 / bfb18161` 均核列表、详情、撤销确认、取消回焦及撤销后原号。评审者定向核闭 I5、I6 和 I3 补验，保留本轮首见等级，连续无重大 1 轮。
 
 22:50:14 至 22:50:22 首次 `make ci-ready` 在生成步骤失败。sqlc v1.31.1 解析 00131 报 `relation "valid_permission" already exists`。当时升级前置和浏览器前置均未启动。沿 00127、00130 的写法，在尚未交付的 00131 把重命名后的创建语句改为 `CREATE OR REPLACE FUNCTION`。函数体、签名和上游迁移不变。sqlc 单独编译通过。修订版证据和后续独评续记 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)。
+
+### 8.8 首次确认和撤后再确认的空表分权
+
+原整版[实施第 3 轮](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7674653531)及[合入工时版复核](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7675601921)保留。[E 首轮发现](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7677306408)显示，只撤确认写与只撤单位读均不能再确认，个人读入口也都允许，无法区分手填的单位稿能否保留。按 [D 分工](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7677405951)从 `c9bb2ba8` 隔离补判，沿用现有费用读授予。M13 从人员菜单进入福利参与、办理费用，界面与真实办理由 E 验证。
+
+2026-12-14 北京时间 02:11，仅接公开调用、尚未接应用判定时，确认写撤销但双读仍在的用例得到假，预期为真。撤单位读且个人仍可读的对照为假。补齐[空表判断](../specs/x03/520-payroll-input-access-contract.md#63-首次确认与撤回后再确认的空表)后，`f52baaf2` 运行 `go test -p 1 -count=1 ./internal/contexts/access/{public,application,infra/postgres}`，三包 39 个测试根通过，无跳过。新增两根共 33 个子项，使用合成授权和事务守卫，未启动数据库。
+
+- 两种确认各验同岗双读双写、单撤确认写、单撤单位读、失去个人读、经办审计、单位单授、同人另岗及企业范围。仅撤确认写仍能读单位，撤单位读仅保留个人入口，均不能提交。恢复双读不恢复写权，无修订不能作原件。
+- `PermissionOnly` 只回布尔。个人读持续、临时双读到期以及双读全部到期，先前的真值均在 `ValidateUse` 被拒，返回 403。仅审计或确认写到期不影响独立双读。另核取消、目标快照、错用途、错岗、无效月、缺人员或来源、混入原件及字段。实际有效月份和对象的对应关系由 M13 解析。既有个人来源、工资、原件、重送与单改、撤回的到期用例同跑。
+
+按 [003 §4.4.1](../adr/003-implementation-stages.md#payroll-review-evidence)，原独评者 `review_ac010` 未参与编写、实施或整改。对 `c9bb2ba8..f52baaf2` 定向复核首见重大 0、普通 1。原说明将首次空表写成整个业务键无费用，实际 [M13 查询](https://github.com/jacksonlee411/CHNHCM-P/blob/5144db40be5c35db631e057037ede3b6f8753930/internal/bootstrap/benefit_costs.go#L146-L177)仅限当前岗月。修订 6.3 区分当前岗月的可见空态和提交锁内的业务键核验。复核结果续记 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，不另计轮次。E 的真实授权、换岗换月、草稿清理、拒办零新增与双档菜单见 [#159](https://github.com/jacksonlee411/CHNHCM-P/issues/159)，本次供给侧单测不计入这些结果。
