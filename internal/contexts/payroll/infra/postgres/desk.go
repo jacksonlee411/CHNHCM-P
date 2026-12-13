@@ -378,9 +378,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = source.Issue
 			}
 			if detail {
-				// A current salary does not grant access to an earlier decision
-				// or to the out-of-period change that republished it.
-				if !row.History && input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision {
+				if input.Delivery.Purpose == c.AllowancePurpose && !canShowAllowanceDecision(row.History, input.Delivery.Effective.Revision, input.Delivery.Original.Revision) {
 					continue
 				}
 				if source.Frequency == "DAY" {
