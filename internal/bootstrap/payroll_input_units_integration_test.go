@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"cmp"
 	"maps"
 	"math/big"
 	"reflect"
@@ -1652,29 +1653,53 @@ func aprilAttendance321(t *testing.T, label string) (*unitPayroll321, []string) 
 	return &unitPayroll321{payrollCase: x, clerk: m, g: group, cal: cal, periodID: cal["periodId"].(string)}, days
 }
 
+// Compare each element's basis references without regard to order (230).
+// Keep both originals intact and preserve the order of elements and bands.
+func comparableRuleElements321(t *testing.T, elements []any) []any {
+	t.Helper()
+	copyRow := func(raw any) planBody {
+		row := maps.Clone(raw.(planBody))
+		if rate, ok := row["rate"].(string); ok {
+			// Numeric columns may omit trailing zeros.
+			value, valid := new(big.Rat).SetString(rate)
+			if !valid {
+				t.Fatal("无效单价", rate)
+			}
+			row["rate"] = value.RatString()
+		}
+		return row
+	}
+	out := slices.Clone(elements)
+	for i, raw := range out {
+		element := copyRow(raw)
+		if bands, ok := element["bands"].([]any); ok {
+			rows := slices.Clone(bands)
+			for j, band := range rows {
+				rows[j] = copyRow(band)
+			}
+			element["bands"] = rows
+		}
+		if bases, ok := element["bases"].([]any); ok {
+			refs := slices.Clone(bases)
+			slices.SortFunc(refs, func(left, right any) int {
+				l, r := left.(planBody), right.(planBody)
+				return cmp.Or(cmp.Compare(l["elementId"].(string), r["elementId"].(string)),
+					cmp.Compare(l["scope"].(string), r["scope"].(string)))
+			})
+			element["bases"] = refs
+		}
+		out[i] = element
+	}
+	return out
+}
+
 func (u *unitPayroll321) checkRuleVersions321(versions ...planBody) {
 	u.t.Helper()
 	for _, v := range versions {
 		got := u.b.call("GET", ruleAPI+"/"+v["id"].(string)+"/revisions/"+v["revision"].(string), nil, "", 200)
-		// A read from numeric columns may omit trailing zeros. Compare
-		// the exact rate while retaining band order and all other fields.
-		for _, version := range []planBody{got, v} {
-			for _, raw := range version["elements"].([]any) {
-				element := raw.(planBody)
-				bands, _ := element["bands"].([]any)
-				for _, entry := range append(slices.Clone(bands), element) {
-					row := entry.(planBody)
-					if rate, ok := row["rate"].(string); ok {
-						value, valid := new(big.Rat).SetString(rate)
-						if !valid {
-							u.t.Fatal("无效单价", rate)
-						}
-						row["rate"] = value.RatString()
-					}
-				}
-			}
-		}
-		if got["revision"] != v["revision"] || len(got["elements"].([]any)) == 0 || !reflect.DeepEqual(got["elements"], v["elements"]) {
+		actual := comparableRuleElements321(u.t, got["elements"].([]any))
+		want := comparableRuleElements321(u.t, v["elements"].([]any))
+		if got["revision"] != v["revision"] || len(actual) == 0 || !reflect.DeepEqual(actual, want) {
 			u.t.Fatal("按原修订回读完整计薪规则", got)
 		}
 	}
@@ -1799,6 +1824,9 @@ func TestPayrollAprilBands321(t *testing.T) {
 func TestPayrollAprilCappedBasis321(t *testing.T) {
 	u := newUnitPayroll321(t, "四月计薪次序和原比例")
 	base, extra := u.wage(), fixed321("EXTRA-321", "1000")
+	// Submit BASIC first but make its ID sort after EXTRA on every database read.
+	base["id"] = "c2000000-0000-4000-8000-000000000001"
+	extra["id"] = "79000000-0000-4000-8000-000000000002"
 	ref := func(item planBody) planBody { return planBody{"elementId": item["id"], "scope": "FULL_PERIOD"} }
 	ratio := planBody{"id": foundation.NewID(), "code": "PCT-321", "name": "基薪比例", "method": "PERCENTAGE",
 		"proration": "CALENDAR", "percent": "10", "bases": []planBody{ref(base)}}
