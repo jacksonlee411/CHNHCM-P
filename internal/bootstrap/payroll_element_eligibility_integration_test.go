@@ -415,6 +415,52 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	if old := x.b.call("GET", ref+"/replay", nil, "", 200); old["gross"] != amount || !reflect.DeepEqual(old["eligibility"], first["eligibility"]) || trialRows321(x) != before {
 		t.Fatal("四月原号及原采用应可重演且不新增", old["id"])
 	}
+	m.groupDuty(m.payrollRole("恢复四月金额读", "payroll.read"), nil, x.group)
+	if restored := m.clerk.call("GET", ref, nil, "", 200); restored["gross"] != amount || restored["eligibility"] != nil {
+		t.Fatal("恢复原组金额后只应回获权工资", restored["id"])
+	}
+	// The principal has assignment-wide payroll access, including the
+	// unfiltered term endpoint. Only the M09 history grant changes here.
+	withHistory := x.b.call("GET", x.term, nil, "", 200)
+	var protected []string
+	for _, raw := range withHistory["sources"].([]any) {
+		source := raw.(planBody)
+		if source["sourceId"] == grant["allowanceId"] && source["revision"] == grant["revision"] {
+			for _, field := range []string{"sourceId", "revision", "adoptionId", "deliveryId", "awardId"} {
+				if value, ok := source[field].(string); ok && value != "" {
+					protected = append(protected, value)
+				}
+			}
+		}
+	}
+	if len(protected) == 0 {
+		t.Fatal("有历史权应能查四月原待遇", grant["revision"])
+	}
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	for _, suffix := range []string{"?period=" + period, ""} {
+		state := x.b.call("GET", x.term+suffix, nil, "", 200)
+		if state["history"] != false || len(state["trials"].([]any)) != 0 {
+			t.Fatal("撤历史权后仍披露试算历史", suffix, state)
+		}
+		data, err := json.Marshal(state)
+		must(t, err)
+		if slices.ContainsFunc(protected, func(value string) bool { return strings.Contains(string(data), value) }) {
+			t.Errorf("撤历史权后任职来源 %q 仍带四月津贴修订、下发或采用标识，原分配 %v", suffix, grant["revision"])
+		}
+		for _, raw := range state["sources"].([]any) {
+			source := raw.(planBody)
+			if source["purpose"] == "RECURRING_ALLOWANCE" {
+				t.Errorf("任职来源 %q 仍有旧决定 %v 金额 %v 采用 %v", suffix, source["revision"], source["amount"], source["adoptionId"])
+			}
+		}
+	}
+	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
+	if restored := x.b.call("GET", x.term, nil, "", 200); !reflect.DeepEqual(restored["sources"], withHistory["sources"]) {
+		t.Fatal("恢复历史后须仍能从任职打开原来源")
+	}
+	if again := x.b.call("GET", ref, nil, "", 200); !reflect.DeepEqual(again["eligibility"], first["eligibility"]) || trialRows321(x) != before {
+		t.Fatal("恢复历史应可回原分配，查询不得新增")
+	}
 	id := candidate["id"].(string)
 	t.Log("四月任职、资格结果、原分配、工资原号、金额和封存候选", x.id, outcome, grant["revision"], first["id"], amount, id)
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
@@ -769,12 +815,16 @@ func TestOnlyExcludedPost228(t *testing.T) {
 	if len(candidate["trials"].([]any)) != 2 {
 		t.Fatal("同人候选应仅含两份可计工资", candidate["trials"])
 	}
+	seen := map[string]bool{}
 	for _, raw := range candidate["trials"].([]any) {
-		if !slices.Contains(members, raw.(planBody)["assignmentId"]) {
-			t.Fatal("封存应只取实际计薪岗", raw)
+		trial := raw.(planBody)
+		id := trial["assignmentId"].(string)
+		if seen[id] || !slices.Contains(members, any(id)) {
+			t.Fatal("封存应只取实际计薪岗各一次", id)
 		}
+		seen[id] = true
+		t.Log("两岗合计 10000.00，封存候选、任职、原试算及毛薪", candidate["id"], id, trial["id"], trial["gross"])
 	}
-	t.Log("两岗合计 10000.00，封存候选和原试算", candidate["id"], candidate["trials"])
 	// A later first allowance cannot hide missing attribution on earlier active days.
 	gap := x.additionalGradedPost("2027-03-15", x.grade)
 	if gap.id == paid.id || gap.id == excluded.id || paid.id == excluded.id {

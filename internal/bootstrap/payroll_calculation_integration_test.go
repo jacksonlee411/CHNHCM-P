@@ -1245,6 +1245,34 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		}
 	}
 	readCurrentOnly("8030.00")
+	// A column enabled by one row must not supply a sibling's history.
+	primaryHistory := m.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
+	writes := trialRows321(x)
+	checkDesk := func(url string, count int) {
+		t.Helper()
+		desk := m.clerk.call("GET", url, nil, "", 200)
+		rows := desk["terms"].([]any)
+		if len(rows) != count || (count == 2 && desk["showHistory"] != true) {
+			t.Fatal("双岗历史列未按已授权范围显示", desk)
+		}
+		for _, item := range rows {
+			row := item.(planBody)
+			primary := row["assignmentId"] == x.id
+			if !primary && row["assignmentId"] != side.id {
+				t.Fatal("混合页出现其他任职", row["assignmentId"])
+			}
+			if row["combinedGross"] != "8030.00" || row["history"] != primary || (row["latest"] != nil) != primary || (row["trials"] != nil) != (primary && count == 1) {
+				t.Fatal("同页历史权必须逐岗判断", row)
+			}
+		}
+	}
+	checkDesk(payrollAPI+"/workbench?period="+period, 2)
+	checkDesk(mainDesk, 1)
+	checkDesk(payrollAPI+"/workbench?period="+period+"&assignment="+side.id, 1)
+	m.revoke(primaryHistory)
+	if trialRows321(x) != writes {
+		t.Fatal("混合历史权工作台读取不得写入")
+	}
 	old := side.run(period, foundation.NewID())
 	if old["gross"] != "30.00" {
 		t.Fatal("兼岗只计合法输入", old)
@@ -1434,7 +1462,24 @@ func TestPayrollPaidAllowanceReadsRequireFullPeriod129(t *testing.T) {
 			t.Fatal("有历史权仍可读取和重演四月整月原号", view["gross"])
 		}
 	}
+	checkActive := func(period string, expected planBody) {
+		t.Helper()
+		before := trialRows321(x)
+		for _, suffix := range []string{"", "&assignment=" + x.id} {
+			desk := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)
+			row := desk["terms"].([]any)[0].(planBody)
+			if row["history"] != false || row["trials"] != nil || row["latest"] != nil || row["combinedGross"] != expected["gross"] {
+				t.Fatal("只用仍覆盖原应计段的实际当期工资合计", row, expected["gross"])
+			}
+		}
+		if trialRows321(x) != before {
+			t.Fatal("受限读取不得写入")
+		}
+	}
+	checkActive(march, marchTrial)
+	checkActive(april, nil)
 	current := x.run(april, foundation.NewID())
+	checkActive(april, current)
 	if current["gross"] != "8150.00" {
 		t.Fatal("撤发后四月新试算只能计半月津贴 150 元", current["gross"])
 	}
