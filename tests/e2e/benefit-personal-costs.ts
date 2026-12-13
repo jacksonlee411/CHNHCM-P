@@ -64,7 +64,7 @@ export async function checkPersonalCosts(admin: Page, zoomed: boolean) {
     await calibrateDesktopWindow(page, width);
     await session.setZoom(zoomed ? 2 : 1);
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(zoomed ? [640,450,2] : [1440,900,1]);
-    const subject = (await request(page, 'GET', '/api/v1/session')).body.subjectId;
+    const subject = (await (await page.request.get('/api/v1/session')).json()).subjectId;
     const cmd = (operation: string, fields: object) => postAwardFixture(admin, 'access/commands', {
       operation, instanceId, requestId: randomUUID(), ...fields,
     });
@@ -168,7 +168,7 @@ export async function checkPersonalCosts(admin: Page, zoomed: boolean) {
       await expect(page.getByRole('region', { name: '任职详情' })).toHaveAttribute('data-page-scroll-ready', 'false');
     } finally {
       release();
-      await page.unroute(match);
+      await page.unrouteAll({ behavior: 'wait' });
     }
     await expect(link).toBeFocused();
     await expect(link).toBeInViewport({ ratio: 0.95 });

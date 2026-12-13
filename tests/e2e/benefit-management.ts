@@ -38,7 +38,9 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     const page = session.page;
     page.setDefaultTimeout(15_000);
     await signIn(page, users.personnel!);
-    const subject = (await request(page, 'GET', '/api/v1/session')).body.subjectId;
+    await calibrateDesktopWindow(page, width);
+    await session.setZoom(zoomed ? 2 : 1);
+    const subject = (await (await page.request.get('/api/v1/session')).json()).subjectId;
     const command = (operation: string, fields: object) =>
       postAwardFixture(admin, 'access/commands', {
         operation,
@@ -64,16 +66,13 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     }
     const participation = ['enrollmentOption', 'enrollmentPeriod'],
       amounts = ['deductionAmount', 'employerAmount'];
-    await allow('enrollment.read', participation);
+    const enrollmentRead = await allow('enrollment.read', participation);
     await allow('enrollment.create', [], participation);
     await allow('deduction.read', ['deductionAmount']);
     const dual = await allow('deduction.read', amounts);
     await allow('deduction.confirm', [], amounts);
     await allow('deduction.correct', [], ['deductionAmount']);
     await allow('deduction.correct', [], amounts);
-    await page.reload();
-    await calibrateDesktopWindow(page, width);
-    await session.setZoom(zoomed ? 2 : 1);
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
       zoomed ? [640, 450, 2] : [1440, 900, 1],
     );
@@ -185,7 +184,43 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await expect(employer).toHaveValue('');
     await personal.fill('140');
     await employer.fill('0');
-    const next = await submit('confirm_cost');
+    // Hold a real dual-amount success response across a permission refresh.
+    // The assignment receipt remains independently readable. Its old form
+    // must never return as a retryable request.
+    type Captured = { data: any; body: any; drop: () => void };
+    let notify!: (value: Captured) => void;
+    const confirmed = new Promise<Captured>((resolve) => {
+      notify = resolve;
+    });
+    await page.route(
+      /\/cost\/actions\/confirm_cost\?/,
+      async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        await new Promise<void>((drop) => notify({ data, body: route.request().postDataJSON(), drop }));
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await click('保存');
+    const next = await confirmed;
+    try {
+      await command('grant.revoke', { subject, id: enrollmentRead, revision: 1 });
+      const [denied] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/enrollments') && r.status() === 403),
+        refresh(),
+      ]);
+      await denied.finished();
+      await expect(employer).toHaveCount(0);
+    } finally {
+      next.drop();
+    }
+    await expect(button('查回结果')).toBeVisible();
+    await expect(button('原申请重试')).toHaveCount(0);
+    await click('查回结果');
+    await page.getByRole('link', { name: '查看本次原件' }).press('Enter');
+    await expect(page.getByText(next.data.revision, { exact: true })).toBeVisible();
+    await expect(page.getByText('0.00', { exact: true })).toBeVisible();
     expect(next.body).toMatchObject({ costId: first.data.id, expected: withdrawn.data.revision });
     expect(next.data.id).toBe(first.data.id);
     await expect(page.getByText('140.00', { exact: true })).toBeVisible();

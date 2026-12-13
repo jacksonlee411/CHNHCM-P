@@ -225,7 +225,9 @@ function Participation({ personId }: { personId: string }) {
     remove(undefined);
     menu(undefined);
   };
-  const cmd = useBenefitCommand(changed, discard, list.invalidate, current);
+  const cmd = useBenefitCommand(changed, discard, list.invalidate, current, (result) =>
+    historyLink(personId, result.id, result.revision),
+  );
   useEffect(() => {
     if (
       list.error ||

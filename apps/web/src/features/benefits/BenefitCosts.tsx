@@ -153,7 +153,16 @@ export function BenefitCosts({ personId, enrollmentId }: Selection) {
     list.invalidate();
     posts.invalidate();
   };
-  const cmd = useBenefitCommand(changed, clear, reload, state);
+  const cmd = useBenefitCommand(changed, clear, reload, state, (result) =>
+    benefitLink({
+      view: 'cost',
+      assignmentId,
+      enrollmentId,
+      month,
+      costId: result.id,
+      revision: result.revision,
+    }),
+  );
   useEffect(() => {
     if (
       error ||
