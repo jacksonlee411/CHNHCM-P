@@ -92,3 +92,18 @@
 | [X03-BR-015](032-cross-module-responsibility-scope-matrix.md#x03-br-015) | 先使有效输入命令同号首送与重送 200 且只一件，记录原号和原版本。以两次独立授予复用：只撤动作，同号写拒而原件读保持；只撤读权，同号及旧原号、书签、回执不回显。以合法新请求从旧表单提交，区分 CSRF、版本冲突或不存在。批录只重试已知失败行时重判每行现权，结果未知先查原号，成功不重建。由未失权者原号及计数查修订、回执、来源采用、工资及正式应付均不增，业务写不含安全审计。保留 #147 两组 8,000.00／800.00 及撤权回归。 |
 
 C #158 持有规则、输入、结果、M10 API 和整批资料，按独立菜单验证零已有输入也能选合法目标。A #161 持有工资侧入口、焦点及已审中文词，消费 C/E 的获权结果。差异双侧获权才返回配对和两侧原号，仅一侧获权可查该侧普通原件，不提供差额。E #159 持有来源原号、来源页及源 API，含同人另一岗、跨月命中与拒绝、原税费入口的对照；共用 OpenAPI 及生成物先纳 E 的 Worktime 改动，C 同步后按两边实际口重新生成 M10 交付。B #162 在实际并发与去重验证沿同一授权矩阵造合法与应拒的组，不用输入维护人读取工资。[D 交 Worktime 文件与生成顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7628237681) · [D 核双版差异](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7628236931) · [C 零已有输入的再核](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7628400941) · [#157 联验顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/157)
+
+<a id="benefit-enrollment-access"></a>
+
+## 5 按人福利参与授权
+
+`benefit_enrollment_person` 只引用同一实例的实际 M01 稳定人号。发布时在原事务核已选人员及保留边界。发放及委派使用当期角色配置和该稳定角色定义。已发授予的有效窗口须一直对应原作用域类型及实际人员。管理上限也按同一角色定义、人员、动作和字段约束。[已采纳方案](https://github.com/jacksonlee411/CHNHCM-P/issues/160#issuecomment-7632782832)
+
+| 入口 | X03 判定与投影 |
+| --- | --- |
+| 参与人员目录 | `BenefitEnrollmentPeople` 在同一实例及企业的守卫内取当前具名参与读授权，按人核完整读字段，再由 M01 按获权名单查姓名、编号及计数。无名单时直接回空页。结果只含 `id/name/number`。参与人可有零份任职及参与。 |
+| 当前及确切原件 | `BenefitEnrollmentEntry` 核实际人员的参与读。`BenefitEnrollmentAccess` 以实际人、选项、原号、修订及有效段核同一事实。完整读须同时有 `enrollmentOption`、`enrollmentPeriod`，独立授权的 `enrollmentAudit` 允许看办理人和实际时刻。删除原件依确切版本重查。 |
+| 可选及首次建立 | `BenefitEnrollmentCreateOptionsAccess` 核所选实人、拟起日和完整读、建权限。E 依真实选项及已有参与段裁候选。`BenefitEnrollmentCreateAccess` 另核所选真实选项、完整有效期及同一份 `benefits.enrollment.create` 的两项写字段。 |
+| 更正、删除和回执 | 新命令经实际当前参与和现权判定。更正写 `enrollmentPeriod`，人和选项保持。删除用独立动作和空写字段。命令前置核同人完整读及对应动作。E 在实际范围和锁内先查原主体的成功回执并校摘要，再办新写。仅撤某动作后仍可按现读读取普通原件。 |
+
+M13 持有选项、不可变参与及实际费用事实，组合根交 X03 真实人员和对象修订。M10 继续按实际给薪归属采用个人扣费。验收所需的无任职参与人、另一实际人员、旧修订、收回任一份授予及非空库迁移均使用真实隔离合成库。迁移 `00130` 依赖 `00127` 的权限约束和 `00128` 的参与事实。正常入口与实际回执在 E/F 同构建中验证。[E 来源合同](https://github.com/jacksonlee411/CHNHCM-P/blob/0831367f007d56741d092484877caf6339fbd0ea/docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md) · [迁移登记](https://github.com/jacksonlee411/CHNHCM-P/commit/7d2afcae23e1f7fa8ee2f59fe3b3c55160352750)

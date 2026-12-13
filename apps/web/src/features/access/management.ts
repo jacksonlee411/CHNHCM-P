@@ -81,6 +81,7 @@ export const captions: Record<string, string> = {
   payroll: '工资核算', rule: '按日用途规则', legalentity: '法律实体', legalpurpose: '主体用途',
   assignment_population:'按部门匹配任职',payroll_attribution:'按计薪归属',payroll_member:'指定计薪任职',payroll_group:'薪资组',
   payroll_source_assignment: '指定来源任职',
+  benefit_enrollment_person: '指定福利参与人员',
   payrollRule: '计薪规则',
   inputOperation: '计薪输入处理指令',
   inputTarget: '计薪输入目标',
@@ -90,6 +91,9 @@ export const captions: Record<string, string> = {
   workDates: '实际日期',
   sourceAudit: '来源经办记录',
   deductionAmount: '福利个人扣费金额',
+  enrollmentOption: '福利参与选项',
+  enrollmentPeriod: '福利参与期间',
+  enrollmentAudit: '福利参与经办记录',
   reason: '原因',
   audit: '办理来源',
   usageState: '占用状态',
@@ -127,7 +131,9 @@ export const pages = (rights: string[] = []) =>
     })[area].some((r) => rights.includes(r)),
   );
 export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
-export const isFixedSourceScope = (kind?: string) => kind === 'payroll_source_assignment' || isPaySourceScope(kind);
+export const benefitEnrollmentScope = 'benefit_enrollment_person';
+export const isFixedSourceScope = (kind?: string) =>
+  kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind);
 export const isSelectionScope = (kind?: string) =>
   kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>

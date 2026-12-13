@@ -69,6 +69,7 @@ import {
   areaNames,
   availableGrantBinding,
   isFixedSourceScope,
+  benefitEnrollmentScope,
   accessPath,
   type Area,
   type Session,
@@ -841,7 +842,7 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && !['person', 'payroll_source_assignment'].includes(p.targetKind ?? '') &&
+        (p.targetId && !['person', 'payroll_source_assignment', benefitEnrollmentScope].includes(p.targetKind ?? '') &&
           !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),

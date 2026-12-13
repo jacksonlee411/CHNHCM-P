@@ -30,6 +30,14 @@ func (a *API) accessRoutes(mux *http.ServeMux) {
 			page, _ = strconv.Atoi(q.Get("page"))
 		}
 		out, e := a.Runtime.Management.QueryTargets(r.Context(), credentials(r), q.Get("subject"), q.Get("role"), q.Get("scope"), q.Get("fields"), q.Get("q"), page)
+		if e == nil && q.Get("role") == access.BenefitEnrollmentScopeQuery {
+			rows := make([]access.BenefitEnrollmentPersonOption, 0, len(out.Rows))
+			for _, row := range out.Rows {
+				rows = append(rows, access.BenefitEnrollmentPersonOption{ID: row.ID, Name: row.Name, Number: row.Number})
+			}
+			respond(w, 200, access.BenefitEnrollmentPeoplePage{Rows: rows, Page: out.Page, Total: out.Total}, nil)
+			return
+		}
 		respond(w, 200, out, e)
 	})
 	mux.HandleFunc("GET /api/v1/access/{area}", func(w http.ResponseWriter, r *http.Request) {

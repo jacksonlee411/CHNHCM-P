@@ -23645,13 +23645,27 @@ components:
         number: {type: string}
       required: [id, record, name, number]
       description: 指定来源任职的候选仅返回任职号、姓名、人员编号与主兼岗标识。其他定向查询保持其人员与当前原修订字段。
+    AccessBenefitEnrollmentCandidate:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string}
+        name: {type: string}
+        number: {type: string}
+      required: [id, name, number]
+      description: 福利参与管理范围的真实人员候选。
     AccessQueryCandidates:
       type: object
       additionalProperties: false
       properties:
         page: {type: integer}
         total: {type: integer}
-        rows: {type: array, items: {$ref: '#/components/schemas/AccessQueryCandidate'}}
+        rows:
+          type: array
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/AccessQueryCandidate'
+            - $ref: '#/components/schemas/AccessBenefitEnrollmentCandidate'
       required: [page, total, rows]
     AccessTarget:
       type: object

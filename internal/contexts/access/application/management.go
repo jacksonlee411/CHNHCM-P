@@ -23,7 +23,8 @@ func DelegableReadFields() []string {
 			}
 		}
 	}
-	return payrollAccessFields(appendServiceFields(fields, false), false)
+	return append(payrollAccessFields(appendServiceFields(fields, false), false), access.BenefitEnrollmentOptionField,
+		access.BenefitEnrollmentPeriodField, access.BenefitEnrollmentAuditField)
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
@@ -31,7 +32,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
 	fields = append(fields, "scope", "components", "rates")
-	return payrollAccessFields(appendServiceFields(fields, true), true)
+	return append(payrollAccessFields(appendServiceFields(fields, true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField)
 }
 
 func PayDuty(actions []string) bool {
@@ -106,6 +107,11 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.PayrollInputSubmit, "送交一次计薪输入", inputMenu, "PayrollInputAccess")
 	add(access.PayrollInputCorrect, "更正一次计薪输入", inputMenu, "PayrollInputAccess")
 	add(access.PayrollInputWithdraw, "撤去一次计薪输入", inputMenu, "PayrollInputAccess")
+	const enrollmentMenu = "人员 → 福利参与"
+	add(access.BenefitEnrollmentRead, "查看福利参与", enrollmentMenu, "BenefitEnrollmentAccess")
+	add(access.BenefitEnrollmentCreate, "新建福利参与", enrollmentMenu, "BenefitEnrollmentCreateAccess")
+	add(access.BenefitEnrollmentCorrect, "更正福利参与期间", enrollmentMenu, "BenefitEnrollmentAccess")
+	add(access.BenefitEnrollmentDelete, "删除福利参与记录", enrollmentMenu, "BenefitEnrollmentAccess")
 	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
 	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
 	add("payroll.group", "维护薪资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
@@ -257,6 +263,11 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if scope.TargetKind == access.BenefitEnrollmentScope || slices.ContainsFunc(role.Actions, access.IsBenefitEnrollmentAction) {
+		return !slices.ContainsFunc(role.Actions, func(action string) bool {
+			return !benefitEnrollmentBinding(scope.TargetKind, action, fields.Read, fields.Write)
+		})
 	}
 	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) {
 		return payrollAccessPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)

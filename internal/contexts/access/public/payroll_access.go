@@ -147,7 +147,7 @@ func PayrollAccessIntent(in Intent) bool {
 // IsFixedSourceScope describes issued object scopes that cannot follow a role
 // schedule onto a different object or to an enterprise-wide selection.
 func IsFixedSourceScope(kind string) bool {
-	return kind == PayrollSourceScope || IsPaySourceKind(kind)
+	return kind == PayrollSourceScope || kind == BenefitEnrollmentScope || IsPaySourceKind(kind)
 }
 
 func IsPayrollAccessAction(action string) bool {

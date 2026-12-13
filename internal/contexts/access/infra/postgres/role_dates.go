@@ -266,12 +266,16 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			return "", err
 		}
 	}
-	if scope := m.versions[definitionKey{"scope", d.Scope}]; scope.TargetKind == access.PayrollSourceScope &&
+	if scope := m.versions[definitionKey{"scope", d.Scope}]; (scope.TargetKind == access.PayrollSourceScope || scope.TargetKind == access.BenefitEnrollmentScope) &&
 		op != "role.delete" && !d.Inactive {
 		if !m.definitionVisible(scope, "role") {
 			return "", managementDenied()
 		}
-		ok, err := m.actualSourceAssignment(scope.TargetID)
+		actual := m.actualSourceAssignment
+		if scope.TargetKind == access.BenefitEnrollmentScope {
+			actual = m.actualBenefitEnrollmentPerson
+		}
+		ok, err := actual(scope.TargetID)
 		if err != nil {
 			return "", err
 		}

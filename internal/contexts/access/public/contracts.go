@@ -26,6 +26,7 @@ type Grant struct {
 	WriteFields []string
 }
 type Intent struct {
+	BenefitEnrollment              *BenefitEnrollmentUse
 	PaySource                      *PaySourceFact
 	PayrollRule                    *PayrollRuleFact
 	PayrollRuleDefinition          *PayrollRuleDefinitionTarget

@@ -61,7 +61,18 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
 			}
 		}
-		if d.TargetKind == access.PayrollSourceScope {
+		if d.TargetKind == access.BenefitEnrollmentScope {
+			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
+				return "", managementDenied()
+			}
+			ok, err := m.actualBenefitEnrollmentPerson(d.TargetID)
+			if err != nil {
+				return "", err
+			}
+			if !ok {
+				return "", managementDenied()
+			}
+		} else if d.TargetKind == access.PayrollSourceScope {
 			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
 				return "", managementDenied()
 			}
