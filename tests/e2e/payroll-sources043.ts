@@ -1349,7 +1349,10 @@ export async function overrideOptions(page: Page, admin: Page) {
       page.waitForRequest(r => rejected && new URL(r.url()).pathname === corrections + '/' + saved.result.revision),
       current(),
     ]);
-    expect(failed.command).toMatchObject({ overrideTarget: key, value: { amount: '125' }, expectedRevision: saved.result.revision });
+    expect(failed.command).toMatchObject({ target: saved.command.target, directive: 'OVERRIDE',
+      overrideTarget: key, value: { amount: '125' }, expectedRevision: saved.result.revision });
+    const invalidAward = { code: 'M10_INPUT', field: 'overrideTarget' };
+    expect(failed.result).toMatchObject(invalidAward);
     const exactRead = await reread.response();
     expect(exactRead?.status()).toBe(200);
     expect(await exactRead!.json()).toMatchObject({ revision: saved.result.revision, overrideTarget: key, value: { amount: '120' } });
@@ -1370,8 +1373,11 @@ export async function overrideOptions(page: Page, admin: Page) {
     expect(readable.body.items).not.toContainEqual(expect.objectContaining({ elementId: adopted.id }));
     await x.grant('payroll.input.correct', [], ['inputTarget', 'inputAmount']);
     // Moving is now permitted. The old ambiguous award is still unavailable.
-    const again = await request(page, 'POST', corrections, failed.command, randomUUID());
+    const retryKey = randomUUID();
+    expect(retryKey).not.toBe(failed.key);
+    const again = await request(page, 'POST', corrections, failed.command, retryKey);
     expect(again.status).toBe(422);
+    expect(again.body).toMatchObject(invalidAward);
     expect(x.counts('once_input')).toEqual(after);
     await expect(button(page, '重新读取')).toBeEnabled();
     const [allowed, targets] = await Promise.all([
