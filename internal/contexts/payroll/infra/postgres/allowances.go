@@ -57,6 +57,17 @@ func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Set
 			}
 			current.Trials[i].AssignmentSource = before.AssignmentSource
 		}
+		// Older writers also recorded an observed absence revision when
+		// no earning used it. Normalize only the two comparison copies.
+		if before.AbsenceRevision != current.Trials[i].AbsenceRevision {
+			for _, trial := range []*p.Trial{&original.Trials[i], &current.Trials[i]} {
+				used, err := s.trialUsesAbsence(ctx, trial)
+				if err != nil || used {
+					return false, err
+				}
+				trial.AbsenceRevision = ""
+			}
+		}
 		original.Trials[i].Eligibility = settlementElementDecisions(before.Eligibility)
 		current.Trials[i].Eligibility = settlementElementDecisions(current.Trials[i].Eligibility)
 		if err := s.compareAllowanceReceipts(ctx, original.Trials[i], &current.Trials[i]); err != nil {

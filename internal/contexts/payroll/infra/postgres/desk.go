@@ -332,7 +332,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	hasEligibleInput := candidate.configured
 	needsAbsence := false
 	for _, input := range candidate.inputs {
-		needsAbsence = needsAbsence || monthlyBasePay(input.Delivery)
+		needsAbsence = needsAbsence || baseWithAbsence(input.Delivery)
 		spans := []f.Period{input.Period}
 		if input.Delivery.Purpose == c.AllowancePurpose || candidate.hasProgram && input.Delivery.Purpose == c.BasePayPurpose {
 			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)

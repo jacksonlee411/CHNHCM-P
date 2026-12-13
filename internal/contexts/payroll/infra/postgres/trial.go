@@ -260,7 +260,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			out.AllowanceVersions[stream] = adopted
 		}
-		// Observe the shared month slot in lock order. Only monthly base pay
+		// Observe the shared month slot in lock order. Only non-daily base pay
 		// and earnings using confirmed time depend on the absence head.
 		absenceHead, e := s.worktimeHead(ctx, u, id, month, "absence")
 		if e != nil {
@@ -268,7 +268,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		absence := absenceHead.Publication
 		var deductions []int
-		monthlyBase := false
+		deductibleBase := false
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
@@ -342,10 +342,11 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
 					line.Covered, line.Exact, line.DisplayAmount = count, exact.RatString(), exact.FloatString(2)
 					out.Lines = append(out.Lines, line)
-					if benefit == nil {
-						monthlyBase = true
+					if benefit != nil || !deductsAbsence(q.Frequency) {
+						continue
 					}
-					if benefit == nil && absence != nil {
+					deductibleBase = true
+					if absence != nil {
 						count := 0
 						for _, day := range absence.Dates {
 							if part.Includes(day) && slices.Contains(cal.Days, day) {
@@ -372,7 +373,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		}
 		// An earlier business issue may commit M09 receipts for recovery.
 		// Wait until all such exits have passed before adopting any time.
-		if monthlyBase {
+		if deductibleBase {
 			_, pending, err := s.confirmedAbsence(ctx, u, id, month)
 			if err != nil {
 				return err
@@ -405,7 +406,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		if !monthlyBase && usesConfirmedTime(&out) {
+		if !deductibleBase && usesConfirmedTime(&out) {
 			_, pending, err := s.confirmedAbsence(ctx, u, id, month)
 			if err != nil {
 				return err
@@ -754,15 +755,21 @@ func usesConfirmedTime(v *p.Trial) bool {
 	return v.AttendanceRevision != "" || slices.ContainsFunc(v.Lines, func(line p.Line) bool { return line.Time != nil })
 }
 
-func monthlyBasePay(event c.Delivery) bool {
-	return event.Purpose == c.BasePayPurpose && event.Effective != nil && event.Effective.Frequency == "MONTH"
+// Annual quotes are paid in monthly instalments. Daily quotes use
+// reconciled attendance instead of a separate absence deduction.
+func deductsAbsence(frequency string) bool {
+	return frequency == "MONTH" || frequency == "YEAR"
+}
+
+func baseWithAbsence(event c.Delivery) bool {
+	return event.Purpose == c.BasePayPurpose && event.Effective != nil && deductsAbsence(event.Effective.Frequency)
 }
 
 // A first absence can change a monthly deduction even when the original
 // trial had no time line. Earlier trials also recorded unrelated heads.
 func (s *Store) trialUsesAbsence(ctx context.Context, v *p.Trial) (bool, error) {
 	if usesConfirmedTime(v) || slices.ContainsFunc(v.Lines, func(line p.Line) bool {
-		return line.Delivery != "" && line.Allowance == nil && line.Bonus == nil && line.Frequency == "MONTH"
+		return line.Delivery != "" && line.Allowance == nil && line.Bonus == nil && deductsAbsence(line.Frequency)
 	}) {
 		return true, nil
 	}
@@ -776,7 +783,7 @@ func (s *Store) trialUsesAbsence(ctx context.Context, v *p.Trial) (bool, error) 
 		return false, err
 	}
 	return slices.ContainsFunc(sources, func(source c.PeriodDelivery) bool {
-		return monthlyBasePay(source.Delivery) && slices.ContainsFunc(v.Attributions, func(part p.AttributionSegment) bool {
+		return baseWithAbsence(source.Delivery) && slices.ContainsFunc(v.Attributions, func(part p.AttributionSegment) bool {
 			return part.BonusGrant == "" && part.Period.Overlaps(source.Period)
 		})
 	}), nil
