@@ -84,7 +84,8 @@ func payrollIntentShape(in access.Intent) bool {
 		in.ReportScope == nil && in.UnregisteredService == nil && in.ReportDay == "" && in.PayrollAssignment == "" &&
 		in.PayrollGroup == "" && in.PositionID == "" && in.DepartmentTarget == nil && in.AffectedScope == nil &&
 		len(in.Requirements) == 0 && in.ItemID == "" && in.BUID == "" &&
-		(!in.PermissionOnly || in.Kind == "benefit-cost-command-entry" || in.Kind == "payroll-input-entry" || in.Kind == "payroll-origin-entry" ||
+		(!in.PermissionOnly || in.Kind == "benefit-cost-command-entry" || in.Kind == "benefit-cost-form-employer-read" ||
+			in.Kind == "payroll-input-entry" || in.Kind == "payroll-origin-entry" ||
 			in.Kind == "payroll-payer-eligibility-default" || in.Kind == "payroll-rule-entry" ||
 			in.Kind == "payroll-rule-definition-read" || in.Kind == "payroll-rule-create-preview")
 }
@@ -142,15 +143,17 @@ func sourceReadAction(action string) bool {
 	return action == access.AttendanceRead || action == access.AbsenceRead || action == access.DeductionRead
 }
 
+// Check only the fields used on this assignment. A personal correction or
+// withdrawal must remain independent of the employer field.
+func canReadCostFields(grants []access.Grant, target access.PayrollOriginTarget, fields []string) bool {
+	read := access.Intent{Action: access.DeductionRead, Kind: "benefit-cost-read"}
+	d := projectOriginGrants(grants, read, target, false)
+	return d.Allowed && domain.ContainsAll(d.ReadFields, fields)
+}
+
 func payrollOriginDecision(grants []access.Grant, in access.Intent, target access.PayrollOriginTarget, entry bool) access.Decision {
-	if target.Kind == "deduction" && in.Action != access.DeductionRead {
-		// Check the read and the write against the very same pay assignment.
-		// A personal-only correction does not consume the employer projection.
-		read := access.Intent{Action: access.DeductionRead, Kind: "benefit-cost-read"}
-		d := projectOriginGrants(grants, read, target, false)
-		if !d.Allowed || !domain.ContainsAll(d.ReadFields, in.Fields) {
-			return access.Decision{}
-		}
+	if target.Kind == "deduction" && in.Action != access.DeductionRead && !canReadCostFields(grants, target, in.Fields) {
+		return access.Decision{}
 	}
 	return projectOriginGrants(grants, in, target, entry)
 }
@@ -244,7 +247,7 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 	}
 	var factCount int
 	for _, present := range []bool{in.PayrollRule != nil, in.PayrollRuleDefinition != nil, in.PayrollRuleCreate != nil, in.PayrollPayerEligibilityDefault != nil,
-		in.PayrollInput != nil, in.PayrollOrigin != nil, in.PayrollOriginTarget != nil} {
+		in.PayrollInput != nil, in.PayrollOrigin != nil, in.PayrollOriginTarget != nil, in.BenefitCostForm != nil} {
 		if present {
 			factCount++
 		}
@@ -318,6 +321,13 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 				}
 			}
 			return payrollScopedDecision(grants, instance, in, groups)
+		}
+	case "benefit-cost-form-employer-read":
+		if form := in.BenefitCostForm; form != nil && in.PermissionOnly && in.Action == access.DeductionRead &&
+			form.Purpose == access.PersonalDeduction && form.Target.Valid(instance, enterprise, in.Action) {
+			// The guard rechecks the boolean itself on expiry. No amount or
+			// audit fields are projected by an empty form.
+			return access.Decision{Allowed: canReadCostFields(grants, form.Target, costAmounts)}
 		}
 	case "benefit-cost-command-entry":
 		if t := in.PayrollOriginTarget; t != nil && in.PermissionOnly && t.Kind == "deduction" &&
