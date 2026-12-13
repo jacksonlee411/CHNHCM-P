@@ -139,8 +139,13 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await expect(page.getByText('80.00', { exact: true })).toHaveCount(0);
     await click('撤回确认');
     await expect(button('取消')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(button('确定撤回确认')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(button('取消')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(button('撤回确认')).toBeFocused();
     await click('撤回确认');
     // Drop only the response to a real committed withdrawal. After a focus
     // refresh the revoked action must not preclude an independent lookup.

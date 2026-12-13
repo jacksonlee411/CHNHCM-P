@@ -72,12 +72,21 @@ export function ConfirmAction({
   cancel: () => void;
   confirm: () => void;
 }) {
+  const cancelButton = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog open onClose={cancel} aria-labelledby="benefit-dialog-title">
+    <Dialog open onClose={cancel} aria-labelledby="benefit-dialog-title"
+      slotProps={{
+        transition: {
+          onEntering: container => {
+            if (container.ownerDocument.activeElement === container) cancelButton.current?.focus();
+          },
+        },
+      }}
+    >
       <DialogTitle id="benefit-dialog-title">{title}</DialogTitle>
       <DialogContent>{text}</DialogContent>
       <DialogActions>
-        <Button autoFocus onClick={cancel}>
+        <Button ref={cancelButton} autoFocus onClick={cancel}>
           取消
         </Button>
         <Button color="error" onClick={confirm}>
