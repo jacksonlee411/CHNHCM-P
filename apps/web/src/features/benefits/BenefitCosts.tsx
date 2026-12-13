@@ -75,7 +75,7 @@ export function CostOriginal({ costId, revision, ...target }: Original) {
 }
 
 type Draft = { key: string; personal: string; employer: string };
-export function BenefitCosts({ personId, enrollmentId }: Selection) {
+export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf:string}) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const [date, setDate] = useState(params.get('day') ?? '');
@@ -198,7 +198,10 @@ export function BenefitCosts({ personId, enrollmentId }: Selection) {
         unwrap(
           await api.POST(
             '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}',
-            { params: { path: { ...path, operation }, query: { month } }, body: { requestId, ...body } },
+            {
+              params: { path: { ...path, operation }, query: { month }, header: { 'X-CSRF-Token': csrf } },
+              body: { requestId, ...body },
+            },
           ),
         ),
       async (requestId) =>

@@ -17,7 +17,7 @@ export const personLink = (personId: string) => benefitLink({ view: 'person', pe
 const historyLink = (personId: string, enrollmentId: string, revision: string) =>
   benefitLink({ view: 'enrollment', personId, enrollmentId, revision });
 
-export function Benefits() {
+export function Benefits({ csrf }: { csrf: string }) {
   const [params] = useSearchParams();
   const view = params.get('view'),
     personId = params.get('personId')!,
@@ -27,7 +27,7 @@ export function Benefits() {
     params.size === keys.length + 1 && keys.every((k) => params.has(k) && !invalidIdentifier(params, k));
   if (!view && [...params.keys()].every((k) => ['q', 'page'].includes(k) && params.getAll(k).length === 1))
     return <People />;
-  if (view === 'person' && exact('personId')) return <Participation personId={personId} />;
+  if (view === 'person' && exact('personId')) return <Participation personId={personId} csrf={csrf} />;
   if (view === 'enrollment' && exact('personId', 'enrollmentId', 'revision'))
     return <EnrollmentHistory {...{ personId, enrollmentId, revision }} />;
   if (
@@ -40,7 +40,7 @@ export function Benefits() {
       (params.size === 4 ||
         (params.size === 5 && params.has('assignmentId') && !invalidIdentifier(params, 'assignmentId'))))
   )
-    return <BenefitCosts {...{ personId, enrollmentId }} />;
+    return <BenefitCosts {...{ personId, enrollmentId, csrf }} />;
   const month = params.get('month')!;
   if (
     view === 'cost' &&
@@ -196,7 +196,7 @@ function EnrollmentHistory({
 }
 
 type Draft = { row?: Enrollment; from: string; until: string; optionId: string };
-function Participation({ personId }: { personId: string }) {
+function Participation({ personId, csrf }: { personId: string; csrf: string }) {
   const path = { personId };
   const list = useRead(personId, async () => unwrap(await api.GET(enrollments, { params: { path } })), 'fresh');
   const [draft, setDraft] = useState<Draft>();
@@ -261,7 +261,7 @@ function Participation({ personId }: { personId: string }) {
       async (requestId) =>
         unwrap(
           await api.POST('/api/v1/benefits/people/{personId}/enrollments/actions/{operation}', {
-            params: { path: { personId, operation } },
+            params: { path: { personId, operation }, header: { 'X-CSRF-Token': csrf } },
             body: { requestId, ...body },
           }),
         ),

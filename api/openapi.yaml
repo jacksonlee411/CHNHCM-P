@@ -15867,6 +15867,7 @@ paths:
       operationId: changeBenefitEnrollment
       security: [{session: []}]
       parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
       - {in: path, name: operation, required: true, schema: {type: string, enum: [enroll, correct_enrollment, delete_enrollment]}}
       requestBody:
@@ -15933,6 +15934,7 @@ paths:
       operationId: changeBenefitCost
       security: [{session: []}]
       parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
       - {in: path, name: operation, required: true, schema: {type: string, enum: [confirm_cost, correct_cost, withdraw_cost]}}

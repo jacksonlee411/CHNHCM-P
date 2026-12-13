@@ -36703,7 +36703,9 @@ export interface operations {
     changeBenefitEnrollment: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path: {
                 personId: string;
                 operation: "enroll" | "correct_enrollment" | "delete_enrollment";
@@ -36847,7 +36849,9 @@ export interface operations {
             query: {
                 month: string;
             };
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path: {
                 assignmentId: string;
                 enrollmentId: string;
