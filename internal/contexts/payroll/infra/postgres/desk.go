@@ -166,6 +166,11 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 			if err := s.fillDeskRow(ctx, u, &out.Terms[i], candidates[out.Terms[i].Assignment], calendar, q.Assignment != ""); err != nil {
 				return err
 			}
+			// A readable current amount can contribute to the aggregate above
+			// without exposing the trial bookmark or its recording time.
+			if !out.Terms[i].History {
+				out.Terms[i].Latest = nil
+			}
 		}
 		return nil
 	})
@@ -285,7 +290,9 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			}
 			segment := input
 			segment.Period = part
-			if !rights.CanRead("history") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
+			// Allowances come from the effective parts of the latest publication.
+			// A later withdrawal can leave this entire part in force.
+			if !rights.CanRead("history") && input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head {
 				if post.hasProgram {
 					excluded, err := s.onlyExcludedSources(ctx, u, id, calendar, []c.PeriodDelivery{segment}, []f.Period{part}, true)
 					if err != nil {
@@ -371,6 +378,11 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = source.Issue
 			}
 			if detail {
+				// A current salary does not grant access to an earlier decision
+				// or to the out-of-period change that republished it.
+				if !row.History && input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision {
+					continue
+				}
 				if source.Frequency == "DAY" {
 					head, err := s.worktimeHead(ctx, u, row.Assignment, calendar.Month, "attendance")
 					if err != nil {

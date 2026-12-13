@@ -366,7 +366,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	m := newQueryManager(x.f, x.sample.bu)
 	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
 	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
-	m.groupDuty(m.payrollRole("四月当期工资", "payroll.read", "payroll.run"), nil, x.group)
+	access := m.groupDuty(m.payrollRole("四月当期工资", "payroll.read", "payroll.run"), nil, x.group)
 	current := func(when string) {
 		t.Helper()
 		before := trialRows321(x)
@@ -376,10 +376,9 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		}
 		for _, suffix := range []string{"", "&assignment=" + x.id} {
 			row := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)["terms"].([]any)[0].(planBody)
-			latest, _ := row["latest"].(planBody)
 			if row["assignmentId"] != x.id || row["history"] != false || row["canRun"] != true || row["combinedGross"] != amount ||
-				latest["id"] != first["id"] || latest["gross"] != amount || row["trials"] != nil || row["eligibility"] != nil {
-				t.Errorf("%s %s 当期工资号 %v 金额 %s 与工作台不符，能否算 %v，合计 %v，最近工资 %v", when, outcome, first["id"], amount, row["canRun"], row["combinedGross"], latest)
+				row["latest"] != nil || row["trials"] != nil || row["eligibility"] != nil {
+				t.Errorf("%s %s 当期工资号 %v 金额 %s 与工作台不符，能否算 %v，合计 %v，最近工资 %v", when, outcome, first["id"], amount, row["canRun"], row["combinedGross"], row["latest"])
 			}
 			if excluded {
 				body, err := json.Marshal(row)
@@ -398,6 +397,24 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	delete(command, "amount")
 	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
 	current("五月撤发后")
+	ref := payrollAPI + "/trials/" + first["id"].(string)
+	desk := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
+	other := x.payGroup("OTHER-228", "CALENDAR", 11)
+	m.groupDuty(m.payrollRole("仅另一组", "payroll.read"), nil, other)
+	m.revoke(access)
+	before := trialRows321(x)
+	m.clerk.call("GET", desk, nil, "", 404)
+	m.clerk.call("GET", ref, nil, "", 404)
+	allowed := x.b.call("GET", desk, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if allowed["history"] != true || allowed["latest"].(planBody)["id"] != first["id"] || !slices.ContainsFunc(allowed["eligibility"].([]any), func(raw any) bool {
+		line := raw.(planBody)
+		return line["outcome"] == outcome && line["revision"] == grant["revision"]
+	}) {
+		t.Fatal("历史获权者应仍能核四月分配依据", allowed)
+	}
+	if old := x.b.call("GET", ref+"/replay", nil, "", 200); old["gross"] != amount || !reflect.DeepEqual(old["eligibility"], first["eligibility"]) || trialRows321(x) != before {
+		t.Fatal("四月原号及原采用应可重演且不新增", old["id"])
+	}
 	id := candidate["id"].(string)
 	t.Log("四月任职、资格结果、原分配、工资原号、金额和封存候选", x.id, outcome, grant["revision"], first["id"], amount, id)
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
