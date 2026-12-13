@@ -7976,6 +7976,49 @@
         ]
       },
       {
+        "path": "docs/verification/042-043-input-workbench-seven-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "ce4d47a029afedd574f308ffc16715da18e3940a",
+        "working_tree": "clean",
+        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。",
+        "purpose": "acceptance",
+        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "中断重试、撤读、跨期列表和主动移焦。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "原件、差异、历史读与返回控制可见性。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "取整与比例基准失效后的重选及目录旧称。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          }
+        ],
+        "limitations": [
+          "传输中断和延迟由浏览器控制。仅计实际执行的断言。",
+          "第 7 轮补验只覆盖列明的 14 组双档和企业前置。"
+        ]
+      },
+      {
         "path": "docs/verification/042-043-input-workbench-review.md",
         "related_documents": [
           "CHNHCM-042",
