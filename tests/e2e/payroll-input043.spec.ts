@@ -463,6 +463,21 @@ function inputReturn(cancel: boolean) {
       else await expect(page.locator('#payroll-result')).toHaveText(result.revision);
     };
     const back = () => button(page, cancel ? '取消' : '返回').press('Enter');
+    if (!cancel) {
+      await page.getByText('凭输入单号查当前修订', { exact: true }).press('Enter');
+      await page.getByLabel('输入单号').fill(result.id);
+      await button(page, '查询').press('Enter');
+      await button(page, '新建').press('Enter');
+      await expect(page.locator('#input-title')).toBeFocused();
+      await expect(page.getByLabel('业务日')).toBeVisible();
+      await button(page, '取消').press('Enter');
+      await expect(button(page, '新建')).toBeFocused();
+      await expect(link).toBeVisible();
+      await expect(otherLink).toHaveCount(0);
+      await button(page, '返回输入列表').press('Enter');
+      await expect(otherLink).toBeVisible();
+      expect(x.counts('once_input')).toEqual(counts);
+    }
     await apply();
     const applied = page.url();
     const fail = async () => {

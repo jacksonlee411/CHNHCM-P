@@ -769,7 +769,7 @@ export function OnceInputs({ session }: { session: Session }) {
           <Alert severity="info">请从列表选择确切记录。</Alert>}
       </> : rights?.read && !editor && <>
         <ObjectDetailSection title="输入记录">
-          {inputId ? <Button onClick={() => location.state?.inputBack ? navigate(-1) : setParams({})}>返回输入列表</Button>
+          {inputId ? <Button onClick={() => location.state?.inputBack ? navigate(-1) : setParams({}, { flushSync: true })}>返回输入列表</Button>
             : <Field select label="所属期" value={period} onChange={e => changeList('periodId', e.target.value)}>
             <MenuItem value="">全部</MenuItem>{periods}
           </Field>}
@@ -791,7 +791,7 @@ export function OnceInputs({ session }: { session: Session }) {
           <form onSubmit={e => {
             e.preventDefault();
             const inputId = String(new FormData(e.currentTarget).get('inputId')).trim();
-            setParams({ inputId }, { state: { inputBack: true } });
+            setParams({ inputId }, { state: { inputBack: true }, flushSync: true });
           }}>
             <Field name="inputId" label="输入单号" required />
             <Button type="submit">查询</Button>
