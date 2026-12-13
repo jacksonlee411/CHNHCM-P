@@ -53,6 +53,9 @@ async function ruleConflict(page: Page, admin: Page) {
   expect(x.counts('calculation_program')).toEqual([before[0], before[1] + 1, before[2] + 1]);
   await button(page, '取消编辑').press('Enter');
   await button(page, '放弃修改').press('Enter');
+  await expect(page.locator('#rules-title')).toBeFocused();
+  await expect(button(page, '更正记录')).toBeEnabled();
+  await expect(page.locator('#rules-title')).toBeFocused();
   await button(page, '更正记录').press('Enter');
   await expect(amount).toHaveValue('125');
   await amount.fill('127');
@@ -72,8 +75,10 @@ async function ruleConflict(page: Page, admin: Page) {
   await expect(button(page, '保存')).toHaveCount(0);
   await button(page, '取消编辑').press('Enter');
   await button(page, '放弃修改').press('Enter');
+  await expect(page.locator('#rules-title')).toBeFocused();
   await expect(button(page, '更正记录')).toBeVisible();
   await page.waitForLoadState('networkidle');
+  await expect(page.locator('#rules-title')).toBeFocused();
 
   // Fetch the candidate list with the old rights. Deny the selected definition
   // before the list reaches the browser, then require a new authorized list.

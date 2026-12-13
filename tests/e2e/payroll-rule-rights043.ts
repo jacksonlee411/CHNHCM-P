@@ -162,6 +162,8 @@ export async function deniedCorrection(page: Page, x: Sample, revision: string,
       await button(page, '取消编辑').press('Enter');
       await button(page, '放弃修改').press('Enter');
       await expect(button(page, '更正记录')).toBeEnabled();
+      await expect(page.locator('#rule-correct')).toBeFocused();
+      await expect(page.locator('#rule-correct')).toBeInViewport();
       console.info('043 被拒更正原稿重核', revision, denied.command.id, draft, read!.status(), allowed!.status());
     } else {
       await page.getByRole('combobox', { name: '选择工资定义' }).click();
