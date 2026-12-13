@@ -1241,7 +1241,7 @@ func checkOnlyAbsencePost321(t *testing.T) {
 	x.permitPayroll()
 	mainGroup, sideGroup := x.payGroup("129-MAIN", "WEEKDAYS", 10), x.payGroup("129-SIDE", "WEEKDAYS", 15)
 	x.membership(mainGroup, "2026-11-01", "主岗独立定额", "")
-	side.membership(sideGroup, day, "兼岗基本工资", "")
+	sideMembership := side.membership(sideGroup, day, "兼岗基本工资", "")
 	mainCal, sideCal := x.memberCalendar(mainGroup, month, "", "", ""), x.memberCalendar(sideGroup, month, "", "", "")
 	period := mainCal["periodId"].(string)
 	m := x.newPeriodClerk()
@@ -1261,7 +1261,7 @@ func checkOnlyAbsencePost321(t *testing.T) {
 	exclude := func(group, cal planBody, ids ...string) planBody {
 		return x.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": group["id"], "month": month, "payDate": "", "expectedVersion": cal["revision"], "excludedElements": ids}, foundation.NewID(), 200)
 	}
-	exclude(mainGroup, mainCal, base, sideFixed)
+	mainCal = exclude(mainGroup, mainCal, base, sideFixed)
 	sideCal = exclude(sideGroup, sideCal, base, mainFixed, sideFixed)
 	if side.recover()["adopted"] != float64(1) {
 		t.Fatal("须先采用六月工资")
@@ -1508,7 +1508,7 @@ func checkOnlyAbsencePost321(t *testing.T) {
 		t.Fatal("有缺勤读、无核定历史，明确零仍可核定额", fixed["gross"], fixed["absenceRevision"])
 	}
 	actual = confirm("2027-06-15")
-	x.mapping(1, "")
+	mapping = x.mapping(1, "")
 	for _, canRead := range []bool{true, false} {
 		httpStatus := 200
 		if !canRead {
@@ -1553,6 +1553,29 @@ func checkOnlyAbsencePost321(t *testing.T) {
 		t.Fatal("旧扣减可重演且不产生正式结果")
 	}
 	t.Log("六月零缺勤、定额原号、实际缺勤、全权试算、准备、历史读试算、旧号重演", noDay, fixed["id"], actual, full["id"], prepared["id"], clipped["id"], old["gross"])
+
+	// June 15 still needs a deduction. From June 16 the other calendar
+	// includes ordinary pay as well, using the same historical salary.
+	exclude(mainGroup, mainCal, sideFixed)
+	split := side.membership(mainGroup, "2027-06-16", "后段计普通工资", sideMembership["revision"].(string))
+	removeMapping()
+	sourceGrant = m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: sourceRole, ConfigID: sourceRole, Source: "duty"}, 200)["target"].(string)
+	m.clerk.call("GET", absence+"&revision="+actual, nil, "", 200)
+	t.Log("六月兼岗分段、缺勤读、六月及七月核定", split["revision"], sourceGrant, june["revision"], july["revision"])
+	limited()
+	verifyMapping := func(user *browser, message string) {
+		t.Helper()
+		reject(user, side.term+"/trials", cmd, foundation.NewID(), 422, message)
+		reject(user, batches, both, foundation.NewID(), 422, message)
+	}
+	verifyMapping(m.clerk, pending)
+	const dated = "2027-06-16 · " + missing
+	verifyMapping(x.b, dated)
+	history = m.grant(m.role("basepay.history", "enterprise", m.enterprise), side.id, "duty", nil)
+	verifyMapping(m.clerk, dated)
+	m.revoke(history)
+	m.revoke(sourceGrant)
+	verifyMapping(m.clerk, pending)
 }
 
 func TestPayrollSharesAndStopPeriods129(t *testing.T) {
