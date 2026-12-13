@@ -1029,7 +1029,10 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group
 	key, batchKey := foundation.NewID(), foundation.NewID()
 	first := x.run(period, key)
 	original, repeated := read(first), x.run(period, key)
+	m.grant(m.role("employment", "enterprise", m.enterprise), side.id, "duty", nil)
+	m.grant(m.role("basepay.history", "enterprise", m.enterprise), side.id, "duty", nil)
 	m.groupDuty(m.payrollRole("本组工资核算无缺勤读", "payroll.read", "payroll.run"), nil, group)
+	m.groupDuty(m.payrollRole("本组工资准备无缺勤读", "payroll.seal"), nil, group)
 	m.clerk.call("GET", absence+"&revision="+zero["revision"].(string), nil, "", 403)
 	limited := m.clerk.call("GET", payrollAPI+"/trials/"+first["id"].(string), nil, "", 200)
 	if limited["absenceRevision"] != nil || limited["status"] != "READY" || limited["gross"] != "30.00" {
@@ -1079,9 +1082,19 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group
 		return settlementRow(x.b, x.term+"/settlement?periodId="+period, "candidates", candidate["id"].(string))
 	}
 	state := view()
-	t.Log("明确零准备、候选、合计分及待重算", prepareKey, candidate["id"], state["grossCents"], state["needsRecalculation"])
-	if state["grossCents"] != float64(6000) || state["needsRecalculation"] == true || state["canConfirm"] != true || adoptions(zero) != 0 || x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)["id"] != candidate["id"] {
-		t.Error("无变更时原候选应可确认，同键不重建")
+	// A current candidate containing configured earnings can be inspected.
+	// Confirming it as a sealed result is outside this batch.
+	snapshot := trialRows321(x)
+	again := x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)
+	t.Log("明确零准备、候选、合计分、待重算、可正式确认、重送", prepareKey, candidate["id"], state["grossCents"], state["needsRecalculation"] == true, state["canConfirm"] == true, again["id"])
+	if state["grossCents"] != float64(6000) || state["needsRecalculation"] == true || adoptions(zero) != 0 {
+		t.Error("无变更时原候选应保持 60 元且无需重算")
+	}
+	if state["canConfirm"] == true || state["state"] != "PENDING" {
+		t.Error("本批新增计薪规则的候选仅供开放核对", state["state"], state["canConfirm"])
+	}
+	if again["id"] != candidate["id"] || snapshot != trialRows321(x) {
+		t.Error("准备同键重送不得重建候选")
 	}
 	one := x.b.call("POST", absence, planBody{"expectedRevision": zero["revision"], "days": 1, "dates": []string{"2027-06-15"}}, foundation.NewID(), 200)
 	if changed := read(first); changed["status"] != "STALE" || changed["gross"] != "30.00" || desk()["combinedGross"] != nil {
@@ -1124,7 +1137,7 @@ func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, pe
 			t.Fatal(err)
 		}
 		t.Log("缺勤所在段无映射", path, one["revision"], key, status, result["message"], result["gross"], baseline, trialRows321(x))
-		if status != 422 || result["message"] != desk()["issue"] || baseline != trialRows321(x) || count() != 0 {
+		if status != 422 || result["code"] != "M10_INPUT" || result["message"] != "缺少生效日适用的工资项目映射" || result["message"] != desk()["issue"] || baseline != trialRows321(x) || count() != 0 {
 			t.Errorf("缺映射不应静默跳过扣减或写入工资、采用，状态 %d", status)
 		}
 		return key
@@ -1136,20 +1149,35 @@ func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, pe
 	singleKey := reject(x.term+"/trials", cmd)
 	batchKey := reject(batches, both)
 	prepareKey := reject(x.term+"/settlement/prepare", cmd)
-	if t.Failed() {
-		return
-	}
 	x.b.call("GET", payrollAPI+"/trial-receipts/"+singleKey, nil, "", 404)
 	x.b.call("GET", batches+"/"+batchKey, nil, "", 404)
 	if x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", prepareKey) != 0 {
 		t.Fatal("拒绝的准备不能留下成功回执")
 	}
 	before := trialRows321(x)
-	hidden := m.clerk.call("POST", x.term+"/trials", cmd, foundation.NewID(), 422)
-	if hidden["message"] != "计薪依据待核" || before != trialRows321(x) {
-		t.Fatal("无缺勤原件读权不可带出扣减依据", hidden["message"])
+	const pending = "计薪依据待核"
+	for _, filter := range []string{"", "&assignment=" + x.id} {
+		rows := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+filter, nil, "", 200)["terms"].([]any)
+		i := slices.IndexFunc(rows, func(v any) bool { return v.(planBody)["assignmentId"] == x.id })
+		if i < 0 {
+			t.Fatal("应能查看主岗工作台")
+		}
+		r := rows[i].(planBody)
+		if r["canRun"] != false || r["issue"] != pending || r["blocker"] != nil || r["sources"] != nil || r["combinedGross"] != nil {
+			t.Fatal("缺勤无读权时列表和详情只能提示待核", r["issue"], r["canRun"], r["blocker"] != nil, r["sources"] != nil)
+		}
 	}
-	t.Log("工资可见，缺勤拒读后的扣减待核", hidden["message"])
+	for _, op := range []struct {
+		path string
+		body planBody
+	}{{x.term + "/trials", cmd}, {batches, both}, {x.term + "/settlement/prepare", cmd}} {
+		key := foundation.NewID()
+		hidden := m.clerk.call("POST", op.path, op.body, key, 422)
+		if len(hidden) != 2 || hidden["code"] != "M10_INPUT" || hidden["message"] != pending || before != trialRows321(x) || count() != 0 {
+			t.Fatal("无缺勤原件读权不可带出扣减依据", op.path, hidden["code"], hidden["message"])
+		}
+		t.Log("工资可见，缺勤拒读后的扣减待核", op.path, key, hidden["code"], hidden["message"])
+	}
 	// June 15 is a paid day. A mapping starting on June 16 cannot cover it.
 	x.mapOn("2027-06-16", "BASIC", factor, "")
 	reject(x.term+"/trials", cmd)
