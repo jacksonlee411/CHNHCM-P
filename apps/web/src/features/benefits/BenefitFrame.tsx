@@ -168,7 +168,8 @@ export function useBenefitCommand(
         ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
     (invalid || feedback.current).focus();
   }, [busy, error, field, receipt?.result]);
-  const unknown = stage === 'saving' || stage === 'confirming' || (!!pending && !pending.settled);
+  const unknown =
+    stage === 'saving' || stage === 'confirming' || (stage !== 'finishing' && !!pending && !pending.settled);
   const exit = useDraftExit(
     dirty || unknown,
     () => false,
@@ -275,6 +276,21 @@ export function useBenefitCommand(
       if (changed) channel.current?.postMessage(null);
       return changed;
     };
+    const release = async () => {
+      try {
+        await change(false, current);
+        // A focus read may have seen the old ID while we waited for the
+        // lock. Read after commit even on success and preserve any newer ID.
+        if (current()) await restore();
+      } catch {
+        // A local cleanup failure cannot undo the confirmed outcome.
+        if (current()) {
+          reads.current++;
+          setPending({ ref, settled: true });
+          setReady(true);
+        }
+      }
+    };
     running.current = true;
     reads.current++;
     setStage(send ? 'preparing' : mode === 'read' ? 'reading' : 'confirming');
@@ -329,14 +345,7 @@ export function useBenefitCommand(
               e.status === 409 && e.code === 'BENEFIT_CHANGE' ? '资料已变化，请重新核对。' : message(e),
             );
           }
-          try {
-            const released = await change(false, current);
-            if (!current()) return;
-            if (released) setPending(undefined);
-            else await restore();
-          } catch {
-            if (current()) setPending({ ref, settled: true });
-          }
+          await release();
           return;
         }
         // Only one automatic read, strictly after the original transport
@@ -374,7 +383,7 @@ export function useBenefitCommand(
       // The original must be available on screen before retiring the only
       // durable way to look it up. A pending exit prompt is now out of date.
       flushSync(() => {
-        if (dialog.current.open) dialog.current.onContinue();
+        if (mode !== 'read' && dialog.current.open) dialog.current.onContinue();
         setStage('finishing');
         if (mode !== 'read') setPending(undefined);
         if ('notApplied' in result) {
@@ -387,14 +396,7 @@ export function useBenefitCommand(
       });
       if (!current()) return;
       refresh();
-      if (mode !== 'read') {
-        try {
-          if (!(await change(false, current)) && current()) await restore();
-        } catch {
-          // A local cleanup failure cannot undo the confirmed outcome.
-          if (current()) setPending({ ref, settled: true });
-        }
-      }
+      if (mode !== 'read') await release();
     } catch {
       if (current()) {
         await restore();

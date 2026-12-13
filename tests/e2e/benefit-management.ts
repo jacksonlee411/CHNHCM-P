@@ -61,6 +61,16 @@ async function abortSlotChange(page: Page, key: string, action: 'add' | 'delete'
   );
 }
 
+function holdBenefit(page: Page, key: string) {
+  return page.evaluateHandle(
+    (name) =>
+      new Promise<() => void>((ready) => {
+        void navigator.locks.request(name, () => new Promise<void>((release) => ready(release)));
+      }),
+    key,
+  );
+}
+
 async function quietTab(primary: Page, key: string) {
   const rival = await primary.context().newPage();
   await rival.addInitScript((key) => {
@@ -104,13 +114,7 @@ async function raceBenefit(
       await other('撤回确认').click();
       await expect(other('确定撤回确认')).toBeVisible();
     }
-    const gate = await primary.evaluateHandle(
-      (name) =>
-        new Promise<() => void>((ready) => {
-          void navigator.locks.request(name, () => new Promise<void>((release) => ready(release)));
-        }),
-      key,
-    );
+    const gate = await holdBenefit(primary, key);
     try {
       const queued = () =>
         primary.evaluate(
@@ -321,8 +325,18 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await expect(button('新建参与')).toBeDisabled();
       expect(await pendingBenefit(page, key)).toEqual(legacy);
       expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
-      await click('查回结果');
-      await expect(page.getByText(/原申请未提交/)).toBeVisible();
+      const finishing = await holdBenefit(page, key);
+      try {
+        await click('查回结果');
+        await expect(page.getByText(/原申请未提交/)).toBeVisible();
+        await refresh();
+        expect(await pendingBenefit(page, key)).toEqual(legacy);
+      } finally {
+        await finishing.evaluate((release) => release());
+        await finishing.dispose();
+      }
+      await expect(button('新建参与')).toBeEnabled();
+      await expect(button('查回结果')).toHaveCount(0);
       expect(await pendingBenefit(page, key)).toBeUndefined();
       console.log('321 旧引用', legacy.requestId);
       await click('新建参与');
@@ -354,14 +368,22 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
         { times: 1 },
       );
       const creating = submit('enroll');
+      let publishing: Awaited<ReturnType<typeof holdBenefit>> | undefined;
       try {
         await expect(page.getByRole('status').filter({ hasText: '正在保存…' })).toBeVisible();
+        publishing = await holdBenefit(page, key);
         await click('返回');
         await expect(page.getByRole('dialog', { name: '保存结果尚未确认' })).toBeVisible();
       } finally {
         resumeCommit();
       }
       const created = await creating;
+      try {
+        expect((await pendingBenefit(page, key))?.requestId).toBe(created.body.requestId);
+      } finally {
+        await publishing.evaluate((release) => release());
+        await publishing.dispose();
+      }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByRole('alert').filter({ hasText: created.data.revision })).toBeFocused();
       await expect(page.getByText(/本地引用清理失败/)).toBeVisible();
@@ -487,6 +509,31 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
         await click('查回结果');
         await expect(page.getByRole('alert').filter({ hasText: '原申请不可读' })).toBeVisible();
         await expect(start).toBeEnabled();
+        await expect(start).toHaveValue('2027-09-03');
+        let finishRead!: () => void;
+        const holdRead = new Promise<void>((resolve) => {
+          finishRead = resolve;
+        });
+        await page.route(
+          '**/receipts/correct_enrollment/*',
+          async (route) => {
+            const response = await route.fetch();
+            await holdRead;
+            await route.fulfill({ response });
+          },
+          { times: 1 },
+        );
+        try {
+          await click('查回结果');
+          await expect(page.getByRole('status').filter({ hasText: '正在查询办理结果' })).toBeVisible();
+          await click('返回');
+          await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+        } finally {
+          finishRead();
+        }
+        await expect(page.locator('#benefit-receipt')).toHaveCount(1);
+        await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+        await button('继续编辑').click();
         await expect(start).toHaveValue('2027-09-03');
         expect(enrollmentCount()).toBe('3/3');
         await click('取消');
