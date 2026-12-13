@@ -46,36 +46,69 @@ func (m memberWindow) allows(component string) bool {
 	return ok && f.ValidID(excluded) && excluded != component
 }
 
-// Drop a post from a joint calculation only when every input is an allowance
-// explicitly excluded throughout its period. Missing allocations remain pending.
-func (s *Store) onlyExcludedAllowances(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery) (bool, error) {
+// Ordinary earnings can be excluded while an absence deduction is still due.
+// Keep the member calendars for that check after locking the time slots.
+func (s *Store) ordinarySourcesExcluded(ctx context.Context, u *unit, id string, period p.PayPeriod, inputs []c.PeriodDelivery, active []f.Period, hasProgram bool) (bool, []memberWindow, error) {
 	if len(inputs) == 0 || slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
-		return in.Delivery.Purpose != c.AllowancePurpose || in.Delivery.Effective == nil
+		return in.Delivery.Effective == nil || in.Delivery.Purpose != c.AllowancePurpose && (!hasProgram || in.Delivery.Purpose != c.BasePayPurpose)
 	}) {
-		return false, nil
+		return false, nil, nil
 	}
-	active, err := s.activeWindows(ctx, u, id, monthPeriod(period.Month))
-	if err != nil {
-		return false, err
-	}
+	var members []memberWindow
 	for _, window := range active {
-		members, err := s.memberWindows(ctx, u, id, period.ID, window)
+		actual, err := s.memberWindows(ctx, u, id, period.ID, window)
 		if err != nil {
 			var fault *f.Fault
 			if errors.As(err, &fault) && fault.Status < 500 {
-				return false, nil
+				return false, nil, nil
 			}
-			return false, err
+			return false, nil, err
 		}
-		for _, m := range members {
-			if slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
-				return m.span.Overlaps(in.Period) && m.allows(in.Delivery.Effective.Component)
-			}) {
-				return false, nil
+		members = append(members, actual...)
+	}
+	var rules map[adoptedSourceScope][]adoptedSourceRule
+	if hasProgram {
+		var err error
+		rules, err = s.adoptedSourceRules(ctx, u, id, period, members)
+		if err != nil {
+			return false, nil, err
+		}
+	}
+	excluded := !slices.ContainsFunc(inputs, func(in c.PeriodDelivery) bool {
+		return len(ordinarySourcePeriods(in, members, rules)) > 0
+	})
+	if !excluded {
+		return false, nil, nil
+	}
+	return true, members, nil
+}
+
+// An unverified confirmation stays in scope for rechecking. A verified
+// zero or an absence outside this salary's payable days adds no member.
+func (s *Store) needsSalaryDeduction(ctx context.Context, u *unit, head WorktimeObservation, active []f.Period, inputs []c.PeriodDelivery, members []memberWindow) (bool, error) {
+	if head.Publication == nil || len(members) == 0 {
+		return false, nil
+	}
+	covered := false
+	for _, in := range inputs {
+		if !baseWithAbsence(in.Delivery) {
+			continue
+		}
+		for _, member := range members {
+			if !member.span.Overlaps(in.Period) {
+				continue
+			}
+			covered = true
+			if absenceDays(head, member, in.Period) > 0 {
+				return true, nil
 			}
 		}
 	}
-	return true, nil
+	if !covered {
+		return false, nil
+	}
+	valid, err := s.timeCoverageMatches(ctx, u, head, active)
+	return !valid, err
 }
 
 func (s *Store) elementDecisions(ctx context.Context, u *unit, period f.Period, members []memberWindow, inputs []c.PeriodDelivery) ([]p.ElementDecision, error) {

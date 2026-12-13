@@ -106,7 +106,12 @@ func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (ou
 	if e != nil {
 		return out, e
 	}
-	out.Sources = append(out.Sources, other...)
+	// A paid month is needed to authorize the rate and its confirmed time source.
+	for _, source := range other {
+		if source.Frequency != "DAY" {
+			out.Sources = append(out.Sources, source)
+		}
+	}
 	bonuses, e := s.Feed.AssignmentBonusDeliveries(ctx, id, history)
 	if e != nil {
 		return out, e
@@ -299,11 +304,7 @@ func (s *Store) adoptionMappings(ctx context.Context, u *unit, event c.Delivery)
 			if e != nil {
 				return nil, "", e
 			}
-			var cuts []string
-			for _, mapping := range ms {
-				cuts = append(cuts, mapping.From)
-			}
-			for _, span := range part.Period.Split(cuts) {
+			for _, span := range mappingPeriods(part.Period, ms) {
 				mapping := mappingAt(ms, span.From)
 				if issue := mappingIssue(&part.Quote, mapping); issue != "" {
 					// Only waive a mapping when all dated shares explicitly exclude
@@ -334,6 +335,17 @@ func (s *Store) adoptionMappings(ctx context.Context, u *unit, event c.Delivery)
 	maps, issue := applicableMappings(event, ms)
 	return maps, issue, nil
 }
+
+// Preserve effective mapping boundaries even when the factor is unchanged.
+// Workbench prerequisites, source adoption and trial lines use the same cuts.
+func mappingPeriods(span f.Period, mappings []p.Mapping) []f.Period {
+	cuts := make([]string, len(mappings))
+	for i, mapping := range mappings {
+		cuts[i] = mapping.From
+	}
+	return span.Split(cuts)
+}
+
 func applicableMappings(event c.Delivery, ms []p.Mapping) ([]p.Mapping, string) {
 	used := []p.Mapping{}
 	q := event.Effective
@@ -347,11 +359,7 @@ func applicableMappings(event c.Delivery, ms []p.Mapping) ([]p.Mapping, string) 
 		}
 		return append(used, *mapping), ""
 	}
-	var boundaries []string
-	for _, m := range ms {
-		boundaries = append(boundaries, m.From)
-	}
-	for _, part := range event.Period.Split(boundaries) {
+	for _, part := range mappingPeriods(event.Period, ms) {
 		m := mappingAt(ms, part.From)
 		if issue := mappingIssue(q, m); issue != "" {
 			return nil, part.From + " · " + issue

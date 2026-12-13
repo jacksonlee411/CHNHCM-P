@@ -44,6 +44,9 @@ func (s *Store) ConfirmCost(ctx context.Context, actor CommandActor, in CostConf
 	if err != nil {
 		return empty, err
 	}
+	if err := dbtx.Lock(ctx, s.costScopeLockKey(in.Month)); err != nil {
+		return empty, err
+	}
 	if err := dbtx.Lock(ctx, s.costMonthLockKey(in.Assignment, in.Month)); err != nil {
 		return empty, err
 	}

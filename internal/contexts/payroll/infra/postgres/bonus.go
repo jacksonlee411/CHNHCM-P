@@ -237,7 +237,7 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 			continue
 		}
 		out.Lines = append(out.Lines, lines...)
-		if e = s.authorizeResult(ctx, rights.CanRead("history"), out); e != nil {
+		if e = s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
 			return out, false, e
 		}
 		out.AssignmentSource = term.Source
@@ -316,4 +316,39 @@ func includeBonusAttributions(trial *p.Trial) error {
 		trial.Attributions = append(trial.Attributions, part)
 	}
 	return nil
+}
+
+// The earning lines also exist on older originals without a bonus segment.
+// A split grant needs one coverage check, regardless of the number of shares.
+func bonusDays(t p.Trial) []string {
+	var days []string
+	for _, line := range t.Lines {
+		if line.Bonus != nil {
+			days = append(days, line.From)
+		}
+	}
+	slices.Sort(days)
+	return slices.Compact(days)
+}
+
+// A term revision can change after the effective day. Only treat two source
+// references as equivalent when both pinned revisions cover each grant day.
+// The caller still compares amounts, all lines and the actual adopted shares.
+func (s *Store) sameBonusCoverage(ctx context.Context, before, after p.Trial) (bool, error) {
+	days := bonusDays(before)
+	if len(days) == 0 || !slices.Equal(days, bonusDays(after)) || before.AssignmentSource == "" || after.AssignmentSource == "" {
+		return false, nil
+	}
+	for _, trial := range []p.Trial{before, after} {
+		active, err := s.Assignments.OriginalPayPeriods(ctx, trial.Assignment, trial.AssignmentSource, monthPeriod(trial.Month))
+		if err != nil {
+			return false, err
+		}
+		for _, day := range days {
+			if _, ok := activePeriodAt(active, day); !ok {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }

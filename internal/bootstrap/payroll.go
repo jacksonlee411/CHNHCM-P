@@ -11,6 +11,8 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 	a.worktimeRoutes(mux)
 	a.settlementRoutes(mux)
 	a.fulfillmentRoutes(mux)
+	a.payrollInputRoutes(mux)
+	a.payrollRuleRoutes(mux)
 	const prefix = "/api/v1/payroll"
 	const term = prefix + "/assignments/{assignmentId}"
 	mux.HandleFunc("GET /api/v1/compensation/delivery-receipts/{submissionId}", func(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +168,14 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+prefix+"/trials/{id}/replay", func(w http.ResponseWriter, r *http.Request) {
 		v, e := a.Runtime.Payroll.ReplayTrial(r.Context(), credentials(r), r.PathValue("id"))
 		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("GET "+prefix+"/trials/{id}/comparison", func(w http.ResponseWriter, r *http.Request) {
+		v, original, err := a.Runtime.Payroll.CompareTrials(r.Context(), credentials(r), r.PathValue("id"), r.URL.Query().Get("previousTrialId"))
+		if original != nil {
+			respond(w, http.StatusOK, original, err)
+			return
+		}
+		respond(w, http.StatusOK, v, err)
 	})
 	mux.HandleFunc("POST "+prefix+"/trials/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{}

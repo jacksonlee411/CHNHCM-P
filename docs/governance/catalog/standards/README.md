@@ -47,6 +47,8 @@
 | [134 并行开发共同基线与独立环境](../../../guides/134-parallel-development-baseline.md) | — | — |
 | [137 GitHub Actions使用与验证规范](../../137-actions-and-validation.md) | — | — |
 | [146 部门业务管理单元的继承与独立指定](../../../adr/146-department-management-unit-inheritance.md) | [146 部门管理单元](../../../adr/146-department-management-unit-inheritance.md#department-bu-inheritance) | — |
+| [147 大批计薪输入和并发去重业务规则](../../../specs/m10/147-payroll-bulk-input-verification-rules.md) | — | — |
+| [148 大批计薪输入容量和去重验证技术规格](../../../specs/m10/148-payroll-bulk-input-verification-design.md) | — | — |
 | [201 国家/地区目录、行政区划目录与企业地点维护技术合同](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md) | [行政区划逐条更正与误停删除](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) | — |
 | [202 配置与主数据默认生效日期](../../../adr/202-master-data-default-effective-date.md) | — | — |
 | [207 法律实体基础维护合同](../../../specs/m02/207-legal-entity-design.md) | [法律实体基础验收](../../../specs/m02/207-legal-entity-design.md#legal-entity-l1-acceptance) · [主体用途与真实采用](../../../specs/m02/207-legal-entity-design.md#legal-entity-purpose-handoff) | — |
@@ -59,6 +61,8 @@
 | [221 个人薪酬核定下发与工资采用合同](../../../specs/m10/221-award-delivery-adoption.md) | — | — |
 | [222 薪酬周期名单、分配预算与个人授予合同](../../../specs/m09/222-compensation-cycle-allocation.md) | — | — |
 | [228 薪资组、逐人项目资格与日历试算业务规则](../../../specs/m10/228-payroll-element-eligibility.md) | — | — |
+| [229 工资规则与一次计薪输入业务规则](../../../specs/m10/229-payroll-rules-and-once-input.md) | — | — |
+| [230 工资规则与一次计薪输入技术规格](../../../specs/m10/230-payroll-rules-and-once-input-contract.md) | — | — |
 | [308 职类、职务系列与职务基础合同](../../../specs/m03/308-job-foundation-contract.md) | [职务逐页对照](../../../specs/m03/308-job-foundation-contract.md#m03-page-inheritance) · [308 容量分组](../../../specs/m03/308-job-foundation-contract.md#job-capacity-matrix) · [字段与办理差异](../../../specs/m03/308-job-foundation-contract.md#m03-page-differences) · [308 职类与双维分类](../../../specs/m03/308-job-foundation-contract.md#m03-job-function) · [职类菜单、查找与导出](../../../specs/m03/308-job-foundation-contract.md#m03-br-032) | — |
 | [310 职级与职级阶梯对象接入合同](../../../specs/m03/310-grade-ladder-contract.md) | [逐页继承](../../../specs/m03/310-grade-ladder-contract.md#m03-br-023) · [成员顺序与集合维护差异](../../../specs/m03/310-grade-ladder-contract.md#82-有依据的业务差异) | — |
 | [312 岗位定义与岗位层级对象接入合同](../../../specs/m03/312-position-contract.md) | [页面接入与岗位差异](../../../specs/m03/312-position-contract.md#4-页面接入) · [岗位工作区与管理汇报入口](../../../specs/m03/312-position-contract.md#6-岗位工作区接续) | — |

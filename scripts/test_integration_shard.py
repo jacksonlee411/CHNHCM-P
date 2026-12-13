@@ -59,17 +59,18 @@ class IntegrationShardingTests(unittest.TestCase):
     def test_scope_not_count_controls_preflight_for_real_coverage_entry_points(self):
         import ci_policy
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
-        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(9)}})
+        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(17)}})
         found = '\n'.join(json.dumps({'Action': 'output', 'Package': pkg, 'Output': name}) for pkg, name in roots)
         def plan(scope, count, event='pull_request', pattern='^Test'):
             return dict(scope=scope, event=event, integration_shards=count, integration_filter=pattern)
         cases = [
-            (plan('full', 10), [], 11, 12, True),
-            (plan('selected', 9), [], 9, 12, False),
-            (plan('selected', 5, pattern='^TestAPI'), [], 5, 9, False),
-            (plan('full', 9, event='workflow_dispatch'), [], 10, 12, True),
-            (None, [], 9, 12, False),
-            (None, ['--after-preflight'], 11, 12, True),
+            (plan('full', 18), [], 19, 20, True),
+            (plan('selected', 9), [], 9, 20, False),
+            (plan('selected', 5, pattern='^TestAPI'), [], 5, 17, False),
+            (plan('full', 9, event='workflow_dispatch'), [], 10, 20, True),
+            (None, [], 9, 20, False),
+            (None, ['--after-preflight'], 19, 20, True),
+            (None, ['--after-preflight', '--total', '10'], 11, 20, True),
         ]
         for model, args, partitions, count, split in cases:
             out = io.StringIO()
@@ -84,8 +85,8 @@ class IntegrationShardingTests(unittest.TestCase):
                 self.assertEqual((len(counts), sum(counts)), (partitions, count))
                 if split:
                     self.assertEqual(counts[0], 2)
-                    if partitions == 11:
-                        self.assertEqual(counts[1:], [1]*10)
+                    if partitions == 19:
+                        self.assertEqual(counts[1:], [1] * 18)
 
     def test_full_preflight_moves_exact_roots_and_rejects_a_renamed_root(self):
         early = sorted(sharding.PREFLIGHT_ROOTS)
