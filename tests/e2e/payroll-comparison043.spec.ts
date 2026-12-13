@@ -648,6 +648,9 @@ async function inputDeskReturn(page: Page, admin: Page) {
   ]);
   expect(choices.status()).toBe(200);
   expect(choices.request().postDataJSON()).toMatchObject({ periodId: x.calendar.periodId, search: '' });
+  await expect(page).toHaveURL(url => url.searchParams.get('periodId') === x.calendar.periodId &&
+    !url.searchParams.has('assignmentId') && !url.searchParams.has('calendarId'));
+  await expect(page.getByLabel('查找任职、日历或项目')).toHaveValue('');
   expect((await choices.json()).items).toContainEqual(expect.objectContaining({
     assignmentId: x.term.assignment, periodId: x.calendar.periodId, calendarId: x.calendar.id, elementId,
   }));

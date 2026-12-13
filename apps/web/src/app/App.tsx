@@ -346,8 +346,8 @@ export function App() {
             <Route path={bonusPath+'/:id'} element={<BonusSheet key={session.instanceId+session.subjectId+location.pathname} session={session}/>}/>
             {/* Comparison and its original lines share a path. Each visit restores its own opener. */}
             <Route path={comparisonPath} element={<TrialComparison key={session.instanceId+session.subjectId+location.key} />} />
-            <Route path={ruleMenu.path} element={<CalculationRules key={session.instanceId+session.subjectId} session={session} />} />
-            <Route path={inputMenu.path} element={<OnceInputs key={session.instanceId+session.subjectId} session={session} />} />
+            <Route path={ruleMenu.path} element={<CalculationRules key={session.instanceId+session.subjectId} session={session} navigateQuery={url => void navigate(url, { flushSync: true })} />} />
+            <Route path={inputMenu.path} element={<OnceInputs key={session.instanceId+session.subjectId} session={session} navigateQuery={(search, options) => void navigate({ pathname: inputMenu.path, search }, { ...options, flushSync: true })} />} />
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={recommendationItem.path} element={<PlanRecommendations session={session}/>}/>
             <Route path={planPath} element={<PlanList session={session}/>}/>

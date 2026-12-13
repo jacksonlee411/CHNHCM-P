@@ -94,7 +94,7 @@ function dropSelections(editor: Editing, keep?: (source: string) => boolean): Ed
   return changed ? { ...editor, draft: { ...editor.draft, elements } } : editor;
 }
 
-export function CalculationRules({ session }: { session: Session }) {
+export function CalculationRules({ session, navigateQuery: queryRules }: { session: Session; navigateQuery: (url: string) => void }) {
   usePageTitle(ruleMenu.label);
   const [params] = useSearchParams();
   const location = useLocation(), navigate = useNavigate();
@@ -303,8 +303,6 @@ export function CalculationRules({ session }: { session: Session }) {
     } finally { setBusy(false); }
   }
   const searchLink = (changes: Record<string, string>) => link(params, { definition: '', page: '', businessAt, ...changes });
-  // Do not let a quick selection use candidates from the previous day.
-  const queryRules = (url: string) => navigate(url, { flushSync: true });
   const displayed = prior.data ?? row;
   const issue = error || (!interrupted.length && (exact.error || current.error || definitions.error)) || context.error || suggested.error;
   return <RecordPage key={history ? location.key : 'rules'} bodyLabel="计薪规则正文" ready={ready} busy={busy}

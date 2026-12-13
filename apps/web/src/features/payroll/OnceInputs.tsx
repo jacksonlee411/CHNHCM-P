@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams, type NavigateOptions } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectDetailSection, ObjectForm, ObjectTextField as Field, RecordPage, UnsavedChangesDialog,
@@ -120,9 +120,18 @@ function useInputRecord(key: string | undefined, id: string, revision: string, b
   return { ...read, data: read.data?.record, error: read.error ?? read.data?.error, kept: read.data?.kept };
 }
 
-export function OnceInputs({ session }: { session: Session }) {
+type ListNavigation = Pick<NavigateOptions, 'replace' | 'state'>;
+export function OnceInputs({ session, navigateQuery }: {
+  session: Session; navigateQuery: (search: string, options?: ListNavigation) => void;
+}) {
   usePageTitle(inputMenu.label);
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  // App owns the data router. The nested Routes navigator does not
+  // forward flushSync when publishing the next list or filter.
+  function showList(values: URLSearchParams | Record<string, string>, options?: ListNavigation) {
+    const search = new URLSearchParams(values).toString();
+    navigateQuery(search, options);
+  }
   const location = useLocation(), navigate = useNavigate();
   const period = params.get('periodId') ?? '', page = Number(params.get('page')) || 1;
   const id = params.get('id') ?? '', revision = params.get('revision') ?? '';
@@ -589,7 +598,7 @@ export function OnceInputs({ session }: { session: Session }) {
     if (value) list.set(name, value); else list.delete(name);
     // Commit the new period before the next keystroke can open a draft
     // against the previous list and lose it to the pending route reset.
-    setParams(list, { replace: true, state: location.state, flushSync: true });
+    showList(list, { replace: true, state: location.state });
   };
   const interrupted = [access, rows, exact].find(interruptedRead);
   const returnTo = useRef<{ key: string; opener: string; id?: string; retry?: boolean } | undefined>(undefined);
@@ -771,11 +780,11 @@ export function OnceInputs({ session }: { session: Session }) {
           <Alert severity="info">请从列表选择确切记录。</Alert>}
       </> : rights?.read && !editor && <>
         <ObjectDetailSection title="输入记录">
-          {inputId ? <Button onClick={() => location.state?.inputBack ? navigate(-1) : setParams({}, { flushSync: true })}>返回输入列表</Button>
+          {inputId ? <Button onClick={() => location.state?.inputBack ? navigate(-1) : showList({})}>返回输入列表</Button>
             : <Field select label="所属期" value={period} onChange={e => changeList('periodId', e.target.value)}>
             <MenuItem value="">全部</MenuItem>{periods}
           </Field>}
-          {(query.assignmentId || query.calendarId) && <Button onClick={() => setParams(period ? { periodId: period } : {}, { replace: true, state: location.state, flushSync: true })}>清除任职和日历筛选</Button>}
+          {(query.assignmentId || query.calendarId) && <Button onClick={() => showList(period ? { periodId: period } : {}, { replace: true, state: location.state })}>清除任职和日历筛选</Button>}
           {rows.data?.items.map(item => <Stack key={item.id} direction="row" flexWrap="wrap" alignItems="center">
             <Button component={Link} id={'original-' + item.id} to={detail(item, list)} state={{ inputBack: true }}
               onClick={rememberDetailOpener} sx={{ textTransform: 'none', overflowWrap: 'anywhere', textAlign: 'left', whiteSpace: 'pre-wrap' }}>
@@ -793,7 +802,7 @@ export function OnceInputs({ session }: { session: Session }) {
           <form onSubmit={e => {
             e.preventDefault();
             const inputId = String(new FormData(e.currentTarget).get('inputId')).trim();
-            setParams({ inputId }, { state: { inputBack: true }, flushSync: true });
+            showList({ inputId }, { state: { inputBack: true } });
           }}>
             <Field name="inputId" label="输入单号" required />
             <Button type="submit">查询</Button>
