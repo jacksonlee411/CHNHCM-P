@@ -244,10 +244,9 @@ export function useBenefitCommand(
         if (!current()) return;
         if (mode === 'read') {
           setReceipt({ ref });
-          if (denied(e)) {
-            discard();
-            refresh();
-          }
+          // A receipt may belong to a different assignment. Recheck this
+          // editor's own rights before deciding which input must be cleared.
+          if (denied(e)) refresh();
           setError(message(e));
           return;
         }

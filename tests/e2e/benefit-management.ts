@@ -261,6 +261,17 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
         await click('查回结果');
         await expect(start).toBeEnabled();
         await expect(start).toHaveValue('2027-09-03');
+        // Deny just the foreign receipt. The editor's recheck still reaches Go.
+        await refresh();
+        await page.route(
+          '**/receipts/correct_enrollment/*',
+          (r) => r.fulfill({ status: 403, json: { code: 'DENIED', message: '原申请不可读' } }),
+          { times: 1 },
+        );
+        await click('查回结果');
+        await expect(page.getByRole('alert').filter({ hasText: '原申请不可读' })).toBeVisible();
+        await expect(start).toBeEnabled();
+        await expect(start).toHaveValue('2027-09-03');
         expect(enrollmentCount()).toBe('3/3');
         await click('取消');
         await button('放弃修改').click();
@@ -773,6 +784,8 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     // Retroactively remove the complete charged month through the real M04 API.
     // Navigate from the normal personnel menu with a freshly authorized role.
     await allow('enrollment.read', participation);
+    await click('返回');
+    await expect(page.getByRole('link', { name: '费用原件' })).toBeFocused();
     const assignmentPath = 'assignments/' + assignment;
     const prior = await request(admin, 'GET', '/api/v1/' + assignmentPath + '?businessAt=2027-05-31');
     expect(prior.status).toBe(200);
