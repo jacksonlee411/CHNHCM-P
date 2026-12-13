@@ -297,11 +297,12 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
                 required
                 value={activeDraft.days}
                 onChange={(e) => update('days', e.target.value)}
-                slotProps={{ htmlInput: { min: 0, max: 31, step: 1 } }}
+                slotProps={{ input: { readOnly: cmd.busy }, htmlInput: { min: 0, max: 31, step: 1 } }}
               />
               <ObjectTextField
                 label="实际日期"
                 multiline
+                slotProps={{ input: { readOnly: cmd.busy } }}
                 value={activeDraft.dates}
                 helperText={
                   task === 'absence'

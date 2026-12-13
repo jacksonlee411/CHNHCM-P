@@ -152,6 +152,8 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await page.evaluate(interruptInitialRead, slot);
     await link.press('Enter');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const days = page.getByLabel(absence ? '无薪缺勤天数' : '实际出勤天数');
+    const dates = page.getByLabel('实际日期');
     const open = button('撤回确认');
     const original = page.getByText(first.revision, { exact: true });
     await expect(page.locator('html')).toHaveAttribute('data-interrupted-read', 'empty');
@@ -165,8 +167,8 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     };
     page.on('request', watchDraft);
     await button('更正确认').press('Enter');
-    await page.getByLabel(absence ? '无薪缺勤天数' : '实际出勤天数').fill(String(quantity + 1));
-    if (absence) await page.getByLabel('实际日期').fill(date + '\n2027-06-15');
+    await days.fill(String(quantity + 1));
+    if (absence) await dates.fill(date + '\n2027-06-15');
     const gate = await holdSlot(page, slot);
     try {
       await button('确认保存').press('Enter');
@@ -181,6 +183,23 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await page.evaluate(name => navigator.locks.request(name, () => {}), slot);
     await expect(original).toBeVisible();
     expect(draftPosts).toBe(0);
+    // Editing while queued invalidates this save without discarding the draft.
+    await button('更正确认').press('Enter');
+    const editGate = await holdSlot(page, slot);
+    try {
+      await button('确认保存').press('Enter');
+      await expect.poll(() => queued(page, slot)).toBe(1);
+      await days.fill('2');
+      await dates.fill(date + '\n2027-06-15');
+    } finally {
+      await editGate.evaluate(release => release());
+      await editGate.dispose();
+    }
+    await expect(button('确认保存')).toBeEnabled();
+    await expect(days).toHaveValue('2');
+    await expect(dates).toHaveValue(date + '\n2027-06-15');
+    expect(draftPosts).toBe(0);
+    await button('取消编辑').press('Enter');
     // An aborted read on an already open form cannot authorize a save.
     await button('更正确认').press('Enter');
     await page.evaluate(key => {
@@ -393,18 +412,26 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await expect(page.getByText('本期确认已撤回。', { exact: true })).toBeFocused();
     await expect(open).toHaveCount(0);
     await button('重新确认').press('Enter');
-    const days = page.getByLabel(absence ? '无薪缺勤天数' : '实际出勤天数');
     await expect(days).toHaveValue('');
-    await days.fill(String(quantity));
-    if (absence) {
-      const dates = page.getByLabel('实际日期');
-      await expect(dates).toHaveValue('');
-      await dates.fill(date);
-    }
+    await expect(dates).toHaveValue('');
     const sendConfirmation = () => Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + root && r.request().method() === 'POST'),
       button('确认保存').press('Enter'),
     ]);
+    // A real rejection must unlock both controls and preserve both inputs.
+    await days.fill('2');
+    await dates.fill(date);
+    const [invalid] = await sendConfirmation();
+    expect(invalid.status()).toBe(422);
+    const invalidId = invalid.request().headers()['idempotency-key'];
+    expect(invalidId).toBeTruthy();
+    await expect(days).toBeEditable();
+    await expect(dates).toBeEditable();
+    await expect(days).toHaveValue('2');
+    await expect(dates).toHaveValue(date);
+    await days.fill(String(quantity));
+    if (!absence) await dates.fill('');
+    const currentEndpoint = (u: URL) => u.pathname === '/api/v1/' + root && !u.searchParams.has('revision');
     const confirmIds: string[] = [];
     const watchConfirmation = (req: Request) => {
       if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/' + root) {
@@ -416,7 +443,6 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     if (!zoomed) {
       // Fail logout after the real confirmation commits. Its outdated response
       // must not close the draft, report success or leave the controls locked.
-      const currentEndpoint = (u: URL) => u.pathname === '/api/v1/' + root && !u.searchParams.has('revision');
       let invalidated = false;
       const invalidateConfirmation = async (route: Route) => {
         if (route.request().method() !== 'POST') return route.continue();
@@ -434,13 +460,47 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       interrupted = { id: confirmIds[0], body: stale.request().postDataJSON(), revision: (await stale.json()).revision };
       await expect(button('确认保存')).toBeEnabled();
       await expect(button('取消编辑')).toBeEnabled();
+      await expect(days).toBeEditable();
+      await expect(dates).toBeEditable();
       await expect(page.getByText('已保存确认修订', { exact: true })).toHaveCount(0);
       await expect(days).toHaveValue(String(quantity));
+      await expect(dates).toHaveValue(absence ? date : '');
       expect(confirmIds).toEqual([interrupted.id]);
     }
-    const [saved] = await sendConfirmation();
+    // Keep the same session and hold the real receipt after commit. Neither
+    // editor can accept input that a successful response would silently clear.
+    const held = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const holdConfirmation = async (route: Route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      const response = await route.fetch();
+      held.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    };
+    await page.route(currentEndpoint, holdConfirmation);
+    const submitted = sendConfirmation();
+    try {
+      await Promise.race([held.promise, submitted.then(() => { throw new Error('未截留确认回包'); })]);
+      await expect(button('确认保存')).toBeDisabled();
+      await expect(button('取消编辑')).toBeDisabled();
+      for (const field of [days, dates]) {
+        await expect(field).toHaveJSProperty('readOnly', true);
+        await field.press('Control+a');
+        await field.press('3');
+      }
+      await expect(days).toHaveValue(String(quantity));
+      await expect(dates).toHaveValue(absence ? date : '');
+    } finally {
+      release.resolve();
+    }
+    const [saved] = await submitted;
+    await page.unroute(currentEndpoint, holdConfirmation);
     page.off('request', watchConfirmation);
     expect(saved.status(), await saved.text()).toBe(200);
+    expect(saved.request().postDataJSON()).toEqual({
+      days: quantity, dates: absence ? [date] : [], expectedRevision: withdrawn.revision,
+    });
+    expect(confirmIds).not.toContain(invalidId);
     const latest = await saved.json();
     expect(confirmIds[0]).toBeTruthy();
     expect(confirmIds).toEqual(interrupted ? [interrupted.id, interrupted.id] : [confirmIds[0]]);
@@ -454,6 +514,11 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     }
     expect(latest).toMatchObject({ status: 'confirmed', previous: withdrawn.revision, days: quantity });
     await expect(page.getByText(latest.revision, { exact: true })).toBeVisible();
+    await expect(days).toHaveCount(0);
+    await expect(dates).toHaveCount(0);
+    const currentRecord = (await request(page, 'GET', current)).body.record;
+    expect(currentRecord).toMatchObject({ revision: latest.revision, days: quantity });
+    expect(currentRecord.dates ?? []).toEqual(absence ? [date] : []);
     const key = await posted.request().headerValue('Idempotency-Key');
     expect(key).toBeTruthy();
     const replay = await withdraw(key!);
@@ -769,7 +834,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
         originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing,
-        unauthorizedId, refusedId, pair, writes, queries, otherPosts, draftPosts, confirmIds }),
+        unauthorizedId, refusedId, invalidId, pair, writes, queries, otherPosts, draftPosts, confirmIds }),
       contentType: 'application/json',
     });
   } finally {
