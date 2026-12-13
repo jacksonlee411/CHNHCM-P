@@ -147,9 +147,9 @@ export function App() {
   settingsSections.push(...compensationSection);
   if (secureItems.length) settingsSections.push({label:'安全管理', items:secureItems});
   const catalogPage = location.pathname === catalogPath || location.pathname.startsWith(catalogPath + "/");
-  // A user can immediately operate the directory after choosing it in the menu.
+  // A user can operate the directory or start an input immediately after menu selection.
   // Commit its route before a control from the previous page can consume that input.
-  const openMenu = (path: string) => navigate(path, { flushSync: path === catalogPath || catalogPage });
+  const openMenu = (path: string) => navigate(path, { flushSync: path === catalogPath || catalogPage || path === inputMenu.path });
   if (security.data?.canReadObjectCatalog) settingsSections.push({label:catalogTitle, direct:true, items:[{label:catalogTitle,path:catalogPath}]});
   const settingsApp: NavigationApp = {...baseSettingsApp, sections: settingsSections};
   const payrollConfig=[...setupItems,mappingItem,ruleMenu].some(v=>v.path===location.pathname) || location.pathname==='/payroll/config/groups/definitions';

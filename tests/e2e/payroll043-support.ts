@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
@@ -10,26 +10,30 @@ import { database } from './community-list-support.mjs';
 export const month = '2027-04', day = month + '-01';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-// Interrupt one real GET. Keep its URL so the retry must use the same
-// applied filters and original identifiers, including the compared side.
+// A development remount can issue the same GET twice. Keep the outage
+// in effect for this return, then recover using the exact original URL.
 export async function interruptReturn(page: Page, match: (url: URL) => boolean,
   back: () => Promise<unknown>, label = '重新读取') {
-  let interrupted = '';
-  await page.route(match, async route => {
+  const reads: string[] = [];
+  const interrupt = async (route: Route) => {
     expect(route.request().method()).toBe('GET');
-    interrupted = route.request().url();
+    reads.push(route.request().url());
     await route.abort('internetdisconnected');
-  }, { times: 1 });
+  };
+  await page.route(match, interrupt);
   await back();
-  await expect.poll(() => !!interrupted).toBe(true);
+  await expect.poll(() => reads.length).toBeGreaterThan(0);
   const retry = button(page, label);
   const alert = page.getByRole('alert').filter({ has: retry });
   await expect(alert).toBeFocused();
   await expect(alert).toBeInViewport();
-  console.info('043 回程读取中断', new URL(interrupted).pathname, label);
+  const interrupted = reads[0];
+  console.info('043 回程读取中断', new URL(interrupted).pathname, label, reads.length);
   return {
     retry, url: interrupted,
     recover: async () => {
+      await page.unroute(match, interrupt);
+      expect([...new Set(reads)]).toEqual([interrupted]);
       const [reply] = await Promise.all([
         page.waitForResponse(r => r.request().method() === 'GET' && r.url() === interrupted),
         retry.press('Enter'),

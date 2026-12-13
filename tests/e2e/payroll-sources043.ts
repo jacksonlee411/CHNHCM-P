@@ -1339,24 +1339,60 @@ export async function overrideOptions(page: Page, admin: Page) {
   };
   page.on('response', watch);
   try {
-    const [failed, reread, targets] = await Promise.all([
+    const current = () => page.waitForResponse(r => {
+      const u = new URL(r.url());
+      return rejected && r.request().method() === 'GET' && u.pathname === '/api/v1/payroll/inputs' &&
+        u.searchParams.get('inputId') === saved.result.id;
+    });
+    const [failed, reread, head] = await Promise.all([
       write(page, '送交更正', 'revisions', 422),
       page.waitForRequest(r => rejected && new URL(r.url()).pathname === corrections + '/' + saved.result.revision),
+      current(),
+    ]);
+    expect(failed.command).toMatchObject({ overrideTarget: key, value: { amount: '125' }, expectedRevision: saved.result.revision });
+    const exactRead = await reread.response();
+    expect(exactRead?.status()).toBe(200);
+    expect(await exactRead!.json()).toMatchObject({ revision: saved.result.revision, overrideTarget: key, value: { amount: '120' } });
+    expect(head.status()).toBe(200);
+    expect(await head.json()).toMatchObject({ items: [{ id: saved.result.id, revision: saved.result.revision, actions: ['withdraw'] }] });
+    await expect(page.getByText(/未送交的更正.*125 元/)).toBeVisible();
+    await expect(page.getByText(saved.result.revision, { exact: true })).toBeVisible();
+    await expect(button(page, '送交更正')).toHaveCount(0);
+    await expect(target).toHaveCount(0);
+    expect(x.counts('once_input')).toEqual(after);
+
+    // Reading the remaining targets does not grant permission to move the input.
+    const query = { inputId: saved.result.id, expectedRevision: saved.result.revision, periodId: x.calendar.periodId,
+      businessAt: day, directive: 'OVERRIDE', search: x.term.assignment, page: 1, pageSize: 20 };
+    const readable = await request(page, 'POST', '/api/v1/payroll/inputs/target-query', query);
+    expect(readable.status).toBe(200);
+    expect(readable.body.total).toBe(others.length);
+    expect(readable.body.items).not.toContainEqual(expect.objectContaining({ elementId: adopted.id }));
+    await x.grant('payroll.input.correct', [], ['inputTarget', 'inputAmount']);
+    // Moving is now permitted. The old ambiguous award is still unavailable.
+    const again = await request(page, 'POST', corrections, failed.command, randomUUID());
+    expect(again.status).toBe(422);
+    expect(x.counts('once_input')).toEqual(after);
+    await expect(button(page, '重新读取')).toBeEnabled();
+    const [allowed, targets] = await Promise.all([
+      current(),
       page.waitForRequest(r => {
-        if (!rejected || !new URL(r.url()).pathname.endsWith('/inputs/target-query')) return false;
+        if (!new URL(r.url()).pathname.endsWith('/inputs/target-query')) return false;
         const query = r.postDataJSON();
         return !query.draft && query.inputId === saved.result.id && query.expectedRevision === saved.result.revision
           && query.businessAt === day && query.directive === 'OVERRIDE';
       }),
+      button(page, '重新读取').press('Enter'),
     ]);
-    expect(failed.command.overrideTarget).toBe(key);
-    const exactRead = await reread.response(), updated = await targets.response();
-    expect(exactRead?.status()).toBe(200);
-    expect(await exactRead!.json()).toMatchObject({ revision: saved.result.revision, overrideTarget: key });
+    expect(allowed.status()).toBe(200);
+    expect(await allowed.json()).toMatchObject({ items: [{ revision: saved.result.revision,
+      actions: expect.arrayContaining(['correct', 'withdraw']) }] });
+    const updated = await targets.response();
     expect(updated?.status()).toBe(200);
     const menu = await updated!.json();
     expect(menu.total).toBe(others.length);
     expect(menu.items).not.toContainEqual(expect.objectContaining({ elementId: adopted.id }));
+    console.info('043 覆盖原号退回与改目标', saved.result.id, saved.result.revision, key, '仅撤行', readable.body.total, again.status, '可更正', menu.total);
     await expect(page.getByText(saved.result.revision, { exact: true })).toBeVisible();
     await expect(page.getByRole('combobox', { name: '任职、工资日历与项目' })).toBeVisible();
     await expect(target).toHaveCount(0);

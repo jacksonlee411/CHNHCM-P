@@ -768,6 +768,13 @@ export async function unitDates(page: Page, admin: Page) {
       await expect(page.getByLabel('单价')).toHaveValue('25.5');
       await page.getByLabel('数量').fill('9');
       await expect(button(page, '送交更正')).toBeEnabled();
+      const previews: Request[] = [];
+      const record = (r: Request) => {
+        if (new URL(r.url()).pathname !== queryPath || r.method() !== 'POST') return;
+        const query = r.postDataJSON();
+        if (query.businessAt === last && query.draft) previews.push(r);
+      };
+      page.on('request', record);
       const [offer] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname === queryPath && r.request().postDataJSON().businessAt === last),
         page.getByLabel('业务日').fill(last),
@@ -780,10 +787,19 @@ export async function unitDates(page: Page, admin: Page) {
       await expect(page.getByText(/未送交的输入.*25\.5.*9/)).toBeVisible();
       await expect(page.getByLabel('金额（元）')).toHaveCount(0);
       await expect(button(page, '送交更正')).toBeDisabled();
+      expect(previews).toHaveLength(0);
       await select(page, '录入方式', '金额');
       await expect(page.getByLabel('金额（元）')).toHaveValue('');
+      await expect(page.getByText(/未送交的输入.*25\.5.*9/)).toHaveCount(0);
       await page.getByLabel('金额（元）').fill('120');
       const fixed = await write(page, '送交更正', 'revisions');
+      page.off('request', record);
+      expect(previews.length).toBeGreaterThan(0);
+      for (const preview of previews) {
+        const value = preview.postDataJSON().draft.value;
+        expect(Object.keys(value).filter(key => key !== 'amount')).toEqual([]);
+      }
+      expect(previews.at(-1)!.postDataJSON().draft.value).toEqual({ amount: '120' });
       expect(fixed.command).toMatchObject({ expectedRevision: saved.result.revision, target: { businessAt: last } });
       expect(fixed.command.value).toEqual({ amount: '120' });
       expect(JSON.stringify(fixed.command)).not.toContain('unitProgram');

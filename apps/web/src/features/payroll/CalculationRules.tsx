@@ -186,6 +186,14 @@ export function CalculationRules({ session }: { session: Session }) {
   const selectionsReady = sourcesReady && (!editor || action === 'delete' || !hasRemovedChoice(editor.draft));
   const dirty = !!editor && (editor.from !== editor.initialDate || draftKey(editor.draft) !== draftKey(editor.start));
   const exit = useDraftExit(dirty || busy, () => committed.current, () => setEditor(undefined));
+  const focusAfterEdit = useRef('');
+  const editing = !!editor;
+  useLayoutEffect(() => {
+    const id = focusAfterEdit.current;
+    if (!id) return;
+    focusAfterEdit.current = '';
+    (document.getElementById(id) ?? document.getElementById('rules-title'))?.focus();
+  }, [editing]);
   const interrupted = [exact, current, definitions].filter(interruptedRead);
   const ready = history ? !!original || !!exact.error || !!receipt.error :
     (!!definitions.data || !!definitions.error) && (!definitionId || !!current.data || !!current.error);
@@ -221,7 +229,7 @@ export function CalculationRules({ session }: { session: Session }) {
     setEditor({ action: next, start, draft: start, program: row?.id ?? permission.programId, revision: row?.revision, initialDate, from: initialDate,
       expectedRevision: permission.expectedRevision });
     setError('');
-    requestAnimationFrame(() => document.getElementById('rules-title')?.focus());
+    focusAfterEdit.current = 'rules-title';
   }
   function invalidate() {
     current.invalidate();
@@ -300,7 +308,7 @@ export function CalculationRules({ session }: { session: Session }) {
         setEditor(undefined);
         setDenied('');
         setError('');
-        requestAnimationFrame(() => (document.getElementById('rule-' + action) ?? document.getElementById('rules-title'))?.focus());
+        focusAfterEdit.current = 'rule-' + action;
       })}>取消编辑</Button>
     </> : current.data && <>
       {adding.data?.allowed && <Button id={'rule-' + action} onClick={() => begin(action, adding.data)}>{actionNames[action]}</Button>}

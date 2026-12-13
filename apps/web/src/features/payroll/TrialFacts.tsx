@@ -126,7 +126,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     member?.assignmentSource === first?.assignmentSource && member?.percent === first?.percent,
   ) ? first : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
-  const focused = useRef<{ visit: string; trial: string } | null>(null);
+  const focused = useRef<{ visit: string; trial: string; target?: HTMLElement } | null>(null);
   const prefix = 'payroll-line-' + value.id + '-';
   useLayoutEffect(() => {
     if (deferFocus || focused.current?.visit === visit && focused.current.trial === value.id) return;
@@ -137,7 +137,28 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     if (navigation === 'POP' && typeof saved === 'string' && !saved.startsWith(prefix)) return;
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     const row = state?.original === value.id && document.getElementById(prefix + state.originalLine);
-    (link || row || heading.current)?.focus();
+    const target = link || row || heading.current;
+    if (target) {
+      focused.current.target = target;
+      target.focus();
+    }
+  }, [visit, value.id, navigation, prefix, state, deferFocus]);
+  // The page restores its saved offset when the trial becomes ready. Keep
+  // the same focused line visible there, without moving focus a second time.
+  useLayoutEffect(() => {
+    const target = focused.current?.target;
+    if (deferFocus || !target || document.activeElement !== target) return;
+    const pending = new AbortController();
+    const cancel = () => pending.abort();
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      window.addEventListener(event, cancel, { capture: true, passive: true, signal: pending.signal });
+    }
+    const frame = requestAnimationFrame(() => {
+      if (pending.signal.aborted) return;
+      cancel();
+      if (document.activeElement === target) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    return () => { cancel(); cancelAnimationFrame(frame); };
   }, [visit, value.id, navigation, prefix, state, deferFocus]);
   const membershipPath = (revision: string, index: number) => {
     const source = new URLSearchParams(params);

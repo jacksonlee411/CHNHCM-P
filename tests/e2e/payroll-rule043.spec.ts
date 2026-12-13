@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Request } from '@playwright/test';
+import type { Request, Route } from '@playwright/test';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { postAwardFixture } from './compensation214-support';
@@ -91,27 +91,45 @@ async function ruleConflict(page: Page, admin: Page) {
       expect((await response.json()).items).toContainEqual(expect.objectContaining({ definitionId: x.definition.id }));
     }
   }
-  let ready = false;
+  // Keep every read from this reload behind the same boundary, including
+  // reads from a development remount. Later rechecks go straight to Go.
+  const heldReads: Request[] = [];
+  let fetching = 0;
   await page.route('**/payroll/rules**', route => route.continue());
-  await page.route('**/rules/definitions?**', async route => {
+  const holdList = async (route: Route) => {
+    fetching++;
     const original = await route.fetch();
+    expect(original.status()).toBe(200);
     expect((await original.json()).items).toContainEqual(expect.objectContaining({ definitionId: x.definition.id }));
     heldLists.push(route.request());
-    ready = true;
+    fetching--;
     await late;
     await route.fulfill({ response: original });
-  }, { times: 1 });
-  await page.route('**/payroll/rules?**', async route => { await submitRead; await route.continue(); }, { times: 1 });
+  };
+  const holdRead = async (route: Route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('definitionId')).toBe(x.definition.id);
+    expect(query.get('businessAt')).toBe(day);
+    heldReads.push(route.request());
+    await submitRead;
+    await route.continue();
+  };
+  await page.route('**/rules/definitions?**', holdList);
+  await page.route('**/payroll/rules?**', holdRead);
   try {
     await page.reload();
-    await expect.poll(() => ready, { timeout: 12000 }).toBe(true);
+    await expect.poll(() => heldReads.length > 0 && heldLists.length > 0 && !fetching, { timeout: 12000 }).toBe(true);
     await revoke();
-    const denied = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/payroll/rules'));
+    await page.unroute('**/rules/definitions?**', holdList);
+    await page.unroute('**/payroll/rules?**', holdRead);
+    const denied = heldReads.map(request => page.waitForResponse(r => r.request() === request));
     const fresh = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rules/definitions'));
     open();
-    expect((await denied).status()).toBe(404);
-    const candidates = (await (await fresh).json()).items;
-    console.info('043 当前拒读', x.definition.id, 404, '重取获权定义后放旧包');
+    for (const response of await Promise.all(denied)) expect(response.status()).toBe(404);
+    const refreshed = await fresh;
+    expect(refreshed.status()).toBe(200);
+    const candidates = (await refreshed.json()).items;
+    console.info('043 当前拒读', x.definition.id, 404, heldReads.length, '重取获权定义后放旧包', heldLists.length);
     expect(candidates).not.toContainEqual(expect.objectContaining({ definitionId: x.definition.id }));
     expect(candidates).toContainEqual(expect.objectContaining({ definitionId: other.definition.id }));
     await releaseList(unhold);

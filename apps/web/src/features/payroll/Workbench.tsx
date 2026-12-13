@@ -467,7 +467,11 @@ export function Workbench({ session }: { session: Session }) {
   const inputError = restoringInput && person && interruptedRead(inputRights) ? inputRights.error : undefined;
   const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
     originalOnly ? resultError : desk.error || past.error || resultError || inputError;
-  usePayrollReturn(!!desk.error || !!access && (!trial || !!result.data || !!result.error) &&
+  // A denied desk can still lead to a separately authorized original.
+  // Wait for that read before restoring the opener or the error notice.
+  const trialReady = !trial || !!result.data || !!result.error;
+  const deskFailed = !!desk.error && !originalOnly;
+  usePayrollReturn(deskFailed || (originalOnly || !!access) && trialReady &&
     (!readHistory || !!past.data) &&
     (!restoringInput || !person || !!inputRights.data || !!inputRights.error), 'payroll-back', !!fetchError);
   const checkingReplay = replaying || (replayed?.visit === visit && replayed.id === trial &&
@@ -726,7 +730,7 @@ export function Workbench({ session }: { session: Session }) {
           )
         }
       />
-      <Box className="page-scroll" data-page-scroll data-page-scroll-ready={!trial || !!availableResult || !!resultError || !!desk.error} tabIndex={0} role="region" aria-label="工资工作台正文">
+      <Box className="page-scroll" data-page-scroll data-page-scroll-ready={trialReady || deskFailed} tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
           {term && access && !person && !bindingPeriod && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}

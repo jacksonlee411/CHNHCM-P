@@ -24,6 +24,9 @@ type Draft = {
   // A value typed before choosing the only visible award belongs to that award.
   // This locator never counts as the user's explicit selection.
   valueOwner?: string;
+  // An edit of the readable original can outlive its form on a different
+  // day. Never use this copy to preview or submit the new target.
+  originalDayValue?: Models['OnceInputValue'];
   target?: Input['target']; value: Models['OnceInputValue']; form?: Form | '';
 };
 function initial(period: string, row?: Input): Draft {
@@ -35,7 +38,7 @@ function initial(period: string, row?: Input): Draft {
   };
 }
 function clearOverride(previous: Draft): Draft {
-  return { ...previous, override: '', valueOwner: undefined, form: undefined, value: {} };
+  return { ...previous, override: '', valueOwner: undefined, originalDayValue: undefined, form: undefined, value: {} };
 }
 // A reselected target and retyped values need not have the API's property order.
 // Only compare what was entered here. The server decides which changes are allowed.
@@ -308,7 +311,8 @@ export function OnceInputs({ session }: { session: Session }) {
   const lostForm = !!(!checkingChoice && option && draft.form && !form);
   const lostUnit = !!(!checkingChoice && option && draft.value.unit && !entry?.units?.includes(draft.value.unit));
   const needsUnit = !checkingChoice && form === 'RATE_UNITS' && (firstOverride || !!entry?.units?.length) && !draft.value.unit;
-  const needsSelection = lostForm || lostUnit || needsUnit || (firstOverride && !form);
+  const dayMismatch = !!option && !!draft.originalDayValue && draft.form === '';
+  const needsSelection = dayMismatch || lostForm || lostUnit || needsUnit || (firstOverride && !form);
   const proposed = {
     ...(form && { value: form === 'AMOUNT' ? { amount: draft.value.amount } :
       { units: draft.value.units, unit: draft.value.unit, rate: draft.value.rate } }),
@@ -502,7 +506,11 @@ export function OnceInputs({ session }: { session: Session }) {
   }, [editor?.entryKey]);
   function changeScope(change: Partial<Draft>) {
     setTargetPage(1);
+    const originalDayValue = change.day !== undefined && draft.directive === 'ADD' && draft.form
+      ? ownOriginal ? draft.value : !draft.target ? draft.originalDayValue : undefined
+      : undefined;
     setDraft({ ...draft, ...change, override: '', valueOwner: undefined, target: undefined,
+      originalDayValue,
       ...((change.directive || !base || !retainValue) && { value: {}, form: undefined }) });
   }
   function show(row: Input) {
@@ -659,7 +667,7 @@ export function OnceInputs({ session }: { session: Session }) {
       {editor && !allowed && source && !lostFields && !restoredFields && <ObjectDetailSection title="已打开的输入">
         <OriginalInput row={source} />
         {editor.operation === 'correct' && readableDraft && <Typography sx={{ whiteSpace: 'pre-wrap' }}>未送交的更正 · {inputSummary({
-          ...source, directive: draft.directive, target: draft.target, value: draft.value,
+          ...source, directive: draft.directive, target: draft.target, value: draft.originalDayValue ?? draft.value,
         })}</Typography>}
         {editor.operation === 'correct' && readableDraft && overriding && draft.override &&
           <Typography>拟覆盖对象 · {draft.override}</Typography>}
@@ -702,10 +710,15 @@ export function OnceInputs({ session }: { session: Session }) {
                   // A preview of another row may have withdrawn one or all
                   // awards here. Never open this picker from the older list.
                   if (source && overriding) options.invalidate();
+                  const original = source?.target;
+                  const keepSummary = draft.originalDayValue && original && original.businessAt !== businessAt &&
+                    sameTarget(original, { assignmentId, periodId, calendarId, elementId, businessAt: original.businessAt }) &&
+                    (draft.form === '' || draft.form && !available?.includes(draft.form));
                   const nextForm = (same || source) && draft.form ? draft.form : available?.find(f => f === draft.form) ?? available?.[0];
                   setDraft({ ...draft, target: { assignmentId, periodId, calendarId, businessAt, elementId },
-                    form: firstOverride ? undefined : nextForm,
-                    value: retainValue && nextForm === draft.form && (source || same) ? draft.value : {},
+                    originalDayValue: keepSummary ? draft.originalDayValue : undefined,
+                    form: keepSummary ? '' : firstOverride ? undefined : nextForm,
+                    value: !keepSummary && retainValue && nextForm === draft.form && (source || same) ? draft.value : {},
                     override: '', valueOwner: undefined });
                 }}>
                 {targets.map((o, index) => <MenuItem key={index} value={index}>
@@ -729,15 +742,15 @@ export function OnceInputs({ session }: { session: Session }) {
             </Field>}
             {firstOverride && selectedOverride && !forms?.length &&
               <Alert severity="info">该覆盖对象暂不可送交，请选择其他对象。</Alert>}
-            {lostForm && !firstOverride && <Alert severity="warning">
+            {(lostForm || dayMismatch) && !firstOverride && <Alert severity="warning">
               原录入方式已不可用。{forms?.length ? '请重新选择录入方式。' : '请核对所选目标。'}
-              {valueSummary(draft.value) && <Typography sx={{ whiteSpace: 'pre-wrap' }}>未送交的输入 · {valueSummary(draft.value)}</Typography>}
+              {valueSummary(draft.originalDayValue ?? draft.value) && <Typography sx={{ whiteSpace: 'pre-wrap' }}>未送交的输入 · {valueSummary(draft.originalDayValue ?? draft.value)}</Typography>}
             </Alert>}
             {option && showValues && <InputValues disabled={busy} original={source?.value}
               option={{ ...option, valueForms: forms, units: entry?.units }} value={draft.value} form={form}
               update={(form, value) => {
                 setError('');
-                setDraft({ ...draft, form, value, valueOwner: firstOverride ? chosen || sole : undefined });
+                setDraft({ ...draft, form, value, originalDayValue: undefined, valueOwner: firstOverride ? chosen || sole : undefined });
               }} />}
             {targetChanged && <Typography role="status">计薪目标已变化，可送交更正。</Typography>}
             {preview.data && !canSave && <Typography role="status">{dirty ? '本次更正暂不可办，请核对目标及输入值。' : '没有修改内容'}</Typography>}
