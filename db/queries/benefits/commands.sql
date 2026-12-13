@@ -52,6 +52,26 @@ VALUES (sqlc.arg(instance_id), sqlc.arg(revision), sqlc.arg(cost_id), sqlc.narg(
     sqlc.arg(enrollment_id), sqlc.arg(enrollment_revision), sqlc.arg(assignment_source), sqlc.arg(business_at), 'confirmed',
     sqlc.arg(personal_cents), sqlc.arg(employer_cents), sqlc.arg(subject_id), sqlc.arg(operator_name));
 
+-- name: CostWithdrawalTarget :one
+SELECT sqlc.embed(c), sqlc.embed(r), e.person_id, e.option_id
+FROM benefits.cost c
+JOIN benefits.enrollment e ON (e.instance_id, e.id) = (c.instance_id, c.enrollment_id)
+JOIN benefits.cost_revision r ON (r.instance_id, r.cost_id) = (c.instance_id, c.id)
+WHERE c.instance_id = sqlc.arg(instance_id) AND c.id = sqlc.arg(cost_id)
+    AND c.purpose = sqlc.arg(purpose)
+    AND (r.revision = sqlc.narg(saved_revision)::uuid
+        OR (sqlc.narg(saved_revision)::uuid IS NULL AND NOT EXISTS (
+            SELECT FROM benefits.cost_revision successor
+            WHERE (successor.instance_id, successor.cost_id, successor.previous_revision) = (r.instance_id, r.cost_id, r.revision)
+        )));
+
+-- name: InsertWithdrawnCostRevision :exec
+INSERT INTO benefits.cost_revision (instance_id, revision, cost_id, previous_revision, enrollment_id,
+    enrollment_revision, assignment_source, business_at, status, subject_id, operator_name)
+VALUES (sqlc.arg(instance_id), sqlc.arg(revision), sqlc.arg(cost_id), sqlc.arg(previous_revision),
+    sqlc.arg(enrollment_id), sqlc.arg(enrollment_revision), sqlc.arg(assignment_source), sqlc.arg(business_at),
+    'withdrawn', sqlc.arg(subject_id), sqlc.arg(operator_name));
+
 -- name: FindCommandReceipt :one
 SELECT receipt.digest, receipt.enrollment_revision, receipt.cost_revision,
     e.enrollment_id, c.cost_id

@@ -88,6 +88,70 @@ func (q *Queries) CostByBusinessKey(ctx context.Context, arg CostByBusinessKeyPa
 	return i, err
 }
 
+const costWithdrawalTarget = `-- name: CostWithdrawalTarget :one
+SELECT c.instance_id, c.id, c.enrollment_id, c.month, c.purpose, c.assignment_id, c.currency, r.instance_id, r.revision, r.cost_id, r.previous_revision, r.enrollment_id, r.enrollment_revision, r.assignment_source, r.business_at, r.status, r.personal_cents, r.employer_cents, r.subject_id, r.operator_name, r.recorded_at, e.person_id, e.option_id
+FROM benefits.cost c
+JOIN benefits.enrollment e ON (e.instance_id, e.id) = (c.instance_id, c.enrollment_id)
+JOIN benefits.cost_revision r ON (r.instance_id, r.cost_id) = (c.instance_id, c.id)
+WHERE c.instance_id = $1 AND c.id = $2
+    AND c.purpose = $3
+    AND (r.revision = $4::uuid
+        OR ($4::uuid IS NULL AND NOT EXISTS (
+            SELECT FROM benefits.cost_revision successor
+            WHERE (successor.instance_id, successor.cost_id, successor.previous_revision) = (r.instance_id, r.cost_id, r.revision)
+        )))
+`
+
+type CostWithdrawalTargetParams struct {
+	InstanceID    string
+	CostID        string
+	Purpose       string
+	SavedRevision *string
+}
+
+type CostWithdrawalTargetRow struct {
+	BenefitsCost         BenefitsCost
+	BenefitsCostRevision BenefitsCostRevision
+	PersonID             string
+	OptionID             string
+}
+
+func (q *Queries) CostWithdrawalTarget(ctx context.Context, arg CostWithdrawalTargetParams) (CostWithdrawalTargetRow, error) {
+	row := q.db.QueryRow(ctx, costWithdrawalTarget,
+		arg.InstanceID,
+		arg.CostID,
+		arg.Purpose,
+		arg.SavedRevision,
+	)
+	var i CostWithdrawalTargetRow
+	err := row.Scan(
+		&i.BenefitsCost.InstanceID,
+		&i.BenefitsCost.ID,
+		&i.BenefitsCost.EnrollmentID,
+		&i.BenefitsCost.Month,
+		&i.BenefitsCost.Purpose,
+		&i.BenefitsCost.AssignmentID,
+		&i.BenefitsCost.Currency,
+		&i.BenefitsCostRevision.InstanceID,
+		&i.BenefitsCostRevision.Revision,
+		&i.BenefitsCostRevision.CostID,
+		&i.BenefitsCostRevision.PreviousRevision,
+		&i.BenefitsCostRevision.EnrollmentID,
+		&i.BenefitsCostRevision.EnrollmentRevision,
+		&i.BenefitsCostRevision.AssignmentSource,
+		&i.BenefitsCostRevision.BusinessAt,
+		&i.BenefitsCostRevision.Status,
+		&i.BenefitsCostRevision.PersonalCents,
+		&i.BenefitsCostRevision.EmployerCents,
+		&i.BenefitsCostRevision.SubjectID,
+		&i.BenefitsCostRevision.OperatorName,
+		&i.BenefitsCostRevision.RecordedAt,
+		&i.PersonID,
+		&i.OptionID,
+	)
+	return i, err
+}
+
 const currentEnrollmentCostDates = `-- name: CurrentEnrollmentCostDates :many
 SELECT r.business_at FROM benefits.cost c
 JOIN benefits.cost_revision r ON (r.instance_id, r.cost_id) = (c.instance_id, c.id)
@@ -334,6 +398,43 @@ func (q *Queries) InsertEnrollmentRevision(ctx context.Context, arg InsertEnroll
 		arg.FromOn,
 		arg.UntilOn,
 		arg.Deleted,
+		arg.SubjectID,
+		arg.OperatorName,
+	)
+	return err
+}
+
+const insertWithdrawnCostRevision = `-- name: InsertWithdrawnCostRevision :exec
+INSERT INTO benefits.cost_revision (instance_id, revision, cost_id, previous_revision, enrollment_id,
+    enrollment_revision, assignment_source, business_at, status, subject_id, operator_name)
+VALUES ($1, $2, $3, $4,
+    $5, $6, $7, $8,
+    'withdrawn', $9, $10)
+`
+
+type InsertWithdrawnCostRevisionParams struct {
+	InstanceID         string
+	Revision           string
+	CostID             string
+	PreviousRevision   *string
+	EnrollmentID       string
+	EnrollmentRevision string
+	AssignmentSource   string
+	BusinessAt         pgtype.Date
+	SubjectID          string
+	OperatorName       string
+}
+
+func (q *Queries) InsertWithdrawnCostRevision(ctx context.Context, arg InsertWithdrawnCostRevisionParams) error {
+	_, err := q.db.Exec(ctx, insertWithdrawnCostRevision,
+		arg.InstanceID,
+		arg.Revision,
+		arg.CostID,
+		arg.PreviousRevision,
+		arg.EnrollmentID,
+		arg.EnrollmentRevision,
+		arg.AssignmentSource,
+		arg.BusinessAt,
 		arg.SubjectID,
 		arg.OperatorName,
 	)

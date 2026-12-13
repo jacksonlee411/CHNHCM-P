@@ -40,24 +40,11 @@ func (s *Store) ConfirmCost(ctx context.Context, actor CommandActor, in CostConf
 	} else if in.Expected != "" {
 		return empty, unavailableCost()
 	}
-	tx, err := dbtx.Require(ctx)
+	query, err := s.lockCostCommand(ctx, in.Assignment, in.Month, in.Enrollment)
 	if err != nil {
 		return empty, err
 	}
-	if err := dbtx.Lock(ctx, s.costScopeLockKey(in.Month)); err != nil {
-		return empty, err
-	}
-	if err := dbtx.Lock(ctx, s.costMonthLockKey(in.Assignment, in.Month)); err != nil {
-		return empty, err
-	}
-	if err := s.lockEnrollment(ctx, in.Enrollment); err != nil {
-		return empty, err
-	}
 	purpose := domain.PersonalDeductionPurpose
-	if err := dbtx.Lock(ctx, "benefits/cost/"+s.Instance+"/"+in.Enrollment+"/"+in.Month+"/"+purpose); err != nil {
-		return empty, err
-	}
-	query := generated.New(tx)
 	receipt, err := s.loadCommand(ctx, query, actor, operation, in)
 	if err != nil {
 		return empty, err
@@ -129,6 +116,27 @@ func (s *Store) ConfirmCost(ctx context.Context, actor CommandActor, in CostConf
 		return empty, err
 	}
 	return s.OriginalPersonalCost(ctx, in.Assignment, in.Month, next.ID, next.Revision)
+}
+
+// Writers take the same guards in order, then lock the request in lookupCommand.
+func (s *Store) lockCostCommand(ctx context.Context, assignment, month, enrollment string) (*generated.Queries, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := dbtx.Lock(ctx, s.costScopeLockKey(month)); err != nil {
+		return nil, err
+	}
+	if err := dbtx.Lock(ctx, s.costMonthLockKey(assignment, month)); err != nil {
+		return nil, err
+	}
+	if err := s.lockEnrollment(ctx, enrollment); err != nil {
+		return nil, err
+	}
+	if err := dbtx.Lock(ctx, "benefits/cost/"+s.Instance+"/"+enrollment+"/"+month+"/"+domain.PersonalDeductionPurpose); err != nil {
+		return nil, err
+	}
+	return generated.New(tx), nil
 }
 
 func priorCost(record generated.BenefitsCost, version generated.BenefitsCostRevision) *domain.Cost {

@@ -328,20 +328,17 @@ func TestBenefitPositiveCostAssignments(t *testing.T) {
 	positive := confirm(writer, correct(main, zero, 12000))
 	must(t, writer.Commit(ctx))
 
-	// There is no withdrawal writer in 00128. Add only a synthetic successor
-	// in this disposable database, holding the two source guards in write order.
-	t.Log("synthetic withdrawal supersedes last positive, real confirmation restores it")
+	t.Log("withdrawal supersedes last positive, confirmation restores it")
 	writer = begin()
-	must(t, dbtx.Lock(in(writer), "benefits/month/"+store.Instance+"/"+month))
-	must(t, dbtx.Lock(in(writer), "benefits/"+store.Instance+"/"+a.Assignment+"/"+month))
-	withdrawal := foundation.NewID()
-	_, err = writer.Exec(ctx, `INSERT INTO benefits.cost_revision
-		(instance_id,revision,cost_id,previous_revision,enrollment_id,enrollment_revision,assignment_source,
-		 business_at,status,subject_id,operator_name)
-		SELECT instance_id,$3,cost_id,revision,enrollment_id,enrollment_revision,assignment_source,
-		 business_at,'withdrawn',subject_id,operator_name FROM benefits.cost_revision WHERE instance_id=$1 AND revision=$2`,
-		store.Instance, positive.Revision, withdrawal)
+	who := actor()
+	request := benefits.CostWithdrawal{
+		Person: a.Person, Enrollment: positive.Enrollment, Assignment: a.Assignment,
+		Month: month, Cost: positive.ID, Expected: positive.Revision,
+	}
+	access := syntheticWithdrawalAccess(positive)
+	withdrawalResult, err := store.WithdrawCost(in(writer), who, request, access)
 	must(t, err)
+	withdrawal := withdrawalResult.Revision
 	reader = readBehind(writer, a.Person, true, []pair{a, b}, []pair{b})
 	original(reader, positive, 12000)
 	withdrawn, err := store.OriginalPersonalCost(in(reader), a.Assignment, month, positive.ID, withdrawal)
@@ -357,6 +354,23 @@ func TestBenefitPositiveCostAssignments(t *testing.T) {
 	if restored.Previous != withdrawal || restored.ID != positive.ID {
 		t.Fatal("reconfirmation did not restore the original cost")
 	}
-	t.Logf("zero %s, positive %s, synthetic withdrawal %s, reconfirmation %s", zero.Revision, positive.Revision, withdrawal, restored.Revision)
+	must(t, reader.Commit(ctx))
+	writer = begin()
+	replay, err := store.WithdrawCost(in(writer), who, request, access)
+	must(t, err)
+	if replay != withdrawalResult || replay != withdrawn {
+		t.Fatal("late replay did not return the exact withdrawal")
+	}
+	must(t, writer.Commit(ctx))
+	reader = begin()
+	scope(reader, store, month, "", a, b, c)
+	after, err := store.CurrentPersonalCosts(in(reader), a.Assignment, month)
+	must(t, err)
+	if len(after) != 2 || !slices.ContainsFunc(after, func(v public.PersonalCost) bool {
+		return v.ID == restored.ID && v.Revision == restored.Revision && v.PersonalCents != nil && *v.PersonalCents == 12000
+	}) {
+		t.Fatal("late replay changed the current costs", after)
+	}
+	t.Logf("zero %s, positive %s, withdrawal %s, reconfirmation %s", zero.Revision, positive.Revision, withdrawal, restored.Revision)
 	must(t, reader.Commit(ctx))
 }

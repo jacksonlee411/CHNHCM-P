@@ -27,6 +27,14 @@ type commandReceipt struct {
 }
 
 func (s *Store) loadCommand(ctx context.Context, query *generated.Queries, actor CommandActor, operation string, input any) (commandReceipt, error) {
+	receipt, err := s.lookupCommand(ctx, query, actor, operation, input)
+	if err != nil {
+		return receipt, err
+	}
+	return receipt, receipt.checkDigest()
+}
+
+func (s *Store) lookupCommand(ctx context.Context, query *generated.Queries, actor CommandActor, operation string, input any) (commandReceipt, error) {
 	key := generated.FindCommandReceiptParams{
 		InstanceID: s.Instance, SubjectID: actor.Subject, RequestID: actor.Request, Operation: operation,
 	}
@@ -49,11 +57,15 @@ func (s *Store) loadCommand(ctx context.Context, query *generated.Queries, actor
 	if err != nil {
 		return receipt, err
 	}
-	if !bytes.Equal(row.Digest, receipt.digest[:]) {
-		return receipt, foundation.Fail(409, "BENEFIT_COMMAND_REUSE", "此申请号已用于其他办理内容")
-	}
 	receipt.prior = &row
 	return receipt, nil
+}
+
+func (r commandReceipt) checkDigest() error {
+	if r.prior != nil && !bytes.Equal(r.prior.Digest, r.digest[:]) {
+		return foundation.Fail(409, "BENEFIT_COMMAND_REUSE", "此申请号已用于其他办理内容")
+	}
+	return nil
 }
 
 func (r commandReceipt) save(ctx context.Context, enrollmentRevision, costRevision *string) error {
