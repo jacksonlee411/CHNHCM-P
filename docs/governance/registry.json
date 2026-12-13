@@ -78,6 +78,60 @@
   "bootstrap_exception": "main seeds documents in wt-dev-a range once; fixed branches start at bootstrap commit",
   "documents": [
     {
+      "id": "CHNHCM-147",
+      "title": "大批计薪输入和并发去重业务规则",
+      "path": "docs/specs/m10/147-payroll-bulk-input-verification-rules.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M10",
+        "X03"
+      ],
+      "scope": "321 第 2 批 G05 的大批计薪输入、来源防重、并发和补办业务判据。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 independent_review，未参与编写或整改",
+        "scope": "第 2 批大批计薪输入、同额多实例、请求防重、恢复、权限和容量验证方案。",
+        "result": "accepted",
+        "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-148",
+      "title": "大批计薪输入容量和去重验证技术规格",
+      "path": "docs/specs/m10/148-payroll-bulk-input-verification-design.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M10",
+        "X03"
+      ],
+      "scope": "同一计薪输入业务入口的独立预期、样本分母、运行恢复、容量及交接。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 independent_review，未参与编写或整改",
+        "scope": "第 2 批大批计薪输入、同额多实例、请求防重、恢复、权限和容量验证方案。",
+        "result": "accepted",
+        "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-322",
       "title": "工资规则、一次输入与假勤联验业务规则",
       "path": "docs/specs/m10/322-payroll-input-batch2-business-scenarios.md",
@@ -6027,6 +6081,101 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/147-148-payroll-bulk-input-verification.md",
+        "related_documents": [
+          "CHNHCM-147",
+          "CHNHCM-148",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "bbba3a108a9060d947616df9618226f5b648a171",
+        "working_tree": "clean",
+        "change_description": "按第 19 轮交件复测大批计薪输入和原批重送，补验分组撤权、批内恢复与并发时点。另列首窗基线及首败。",
+        "environment": "Vivobook，两个独立干净检出，仓外 Go 测试覆盖文件，本地 HTTP 与隔离 PostgreSQL 18.6，合成样本。",
+        "scope": "147、148 的大批计薪输入、并发去重、原号恢复、按现权查回、工资采用及容量观察。",
+        "purpose": "technical",
+        "conclusion": "两版分别完成六档两遍，各 6480 次计时请求。第 19 轮补验混批及并发，重送业务零增。保留首败，耗时限实测版本。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "首窗把人事详情可读当作计薪维护前置，首个人事详情返回 403。",
+            "result": "failed",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-verification.md"
+          },
+          {
+            "check": "首窗第 1 次计时遇墙钟回拨，停发并排除 250 次。",
+            "result": "interrupted",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-verification.md"
+          },
+          {
+            "check": "按实际指定岗核权，保留人事拒绝。两窗分别按单调时间复算六档，核批、行、采用和工资原件。",
+            "result": "passed",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-verification.md"
+          },
+          {
+            "check": "第 19 轮两组混批、五组并发及两窗分版证据独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-verification.md"
+          },
+          {
+            "check": "第 20 轮构建、后续合并树与更高并行。",
+            "result": "not_run",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-verification.md"
+          }
+        ],
+        "limitations": [
+          "未确定独立延迟或吞吐达标线。首次计时与首窗竞争缺失的时点均不补造。",
+          "验证仅对应各自实树、样本及现权，浏览器菜单和后续合并门禁另核。"
+        ]
+      },
+      {
+        "path": "docs/verification/147-148-payroll-bulk-input-plan-review.md",
+        "related_documents": [
+          "CHNHCM-147",
+          "CHNHCM-148",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "bb7b1c601dfb1d64fb179482fd9bbe5fdb2a6ff1",
+        "working_tree": "clean",
+        "change_description": "记录 #162 的大批输入、防重、重送及容量验证规格的四轮方案独评。",
+        "environment": "Vivobook B 的隔离工作树，参加方的公开原单、322/323 与合成预期。",
+        "scope": "147、148 方案的独立预期、原件、权限、分母和窗口检查。",
+        "purpose": "review",
+        "conclusion": "四轮独评关闭 9 项重大、5 项普通问题，末两轮无重大，#162 方案达到 003 退出条件。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第 1、2 轮首次缺同额原单、确定恢复、真实并发及现权等判据。",
+            "result": "failed",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+          },
+          {
+            "check": "全部问题完成独立复核，第四轮复走关键场景且连续两轮无重大。",
+            "result": "passed",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+          },
+          {
+            "check": "C/F 实际入口、实库与容量验证。",
+            "result": "not_run",
+            "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "C/F 可运行入口、实际样本及授权、正式计时和 PR 门禁在 #162 按获准时段办理。"
+        ]
+      },
       {
         "path": "docs/verification/229-230-payroll-input-batch2.md",
         "related_documents": [
