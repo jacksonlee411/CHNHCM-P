@@ -156,7 +156,6 @@ export function useBenefitCommand(
     const storage = (e: StorageEvent) => {
       if (e.key === slot(scope) || e.key === null) {
         suspend();
-        discard();
         refresh();
       }
     };

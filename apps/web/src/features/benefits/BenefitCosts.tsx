@@ -197,9 +197,13 @@ export function BenefitCosts({
       if (removing && (row?.revision !== removing || !state.canWithdraw)) remove('');
       // Drop a restricted field immediately. Never silently turn an old
       // two-field command into a new personal-only amendment.
-      if (draft && !canWriteBoth && row?.employerCents === undefined && draft.employer !== '') {
-        clear();
+      if (draft && !canWriteBoth && row?.employerCents === undefined && draft.initialEmployer !== '') {
+        edit({ ...draft, key: '', initialEmployer: '', employer: '' });
         cmd.reset();
+      } else if (draft && !canWrite && draft.key !== '') {
+        // A first confirmation or reconfirmation has no amount projection.
+        // Keep the user's own inputs locked for review after reauthorization.
+        edit({ ...draft, key: '' });
       }
     }
   }, [error, state, key]);
@@ -379,7 +383,11 @@ export function BenefitCosts({
                   edit({ ...draft, personal: e.target.value });
                 }}
               />
-              {state.canConfirm || state.canCorrectBoth ? (
+              {canWriteBoth ||
+              (!canWrite &&
+                row?.status !== 'confirmed' &&
+                draft.initialPersonal === '' &&
+                draft.initialEmployer === '') ? (
                 <ObjectTextField
                   label="单位金额（元）"
                   required

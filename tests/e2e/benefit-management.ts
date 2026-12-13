@@ -75,7 +75,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await allow('enrollment.create', [], participation);
     await allow('deduction.read', ['deductionAmount']);
     const dual = await allow('deduction.read', amounts);
-    await allow('deduction.confirm', [], amounts);
+    const confirmGrant = await allow('deduction.confirm', [], amounts);
     await allow('deduction.correct', [], ['deductionAmount']);
     const writeBoth = await allow('deduction.correct', [], amounts);
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
@@ -204,6 +204,14 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       expect(res.status(), body.message).toBe(status);
       return body;
     };
+    await command('grant.revoke', { subject, id: confirmGrant, revision: 1 });
+    await refresh();
+    await expect(personal).toBeDisabled();
+    await expect(personal).toHaveValue('0');
+    await expect(employer).toHaveValue('80');
+    await allow('deduction.confirm', [], amounts);
+    await refresh();
+    await click('核对后按当前记录办理');
     await employer.fill('80.111');
     expect((await refused('confirm_cost', 422)).field).toBe('employerAmount');
     await expect(employer).toHaveAttribute('aria-invalid', 'true');
@@ -253,10 +261,18 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await allow('deduction.correct', [], amounts);
     await refresh();
     await click('更正费用');
+    await personal.fill('121');
     await employer.fill('999.99');
     const grantWithdraw = await allow('deduction.withdraw');
     await command('grant.revoke', { subject, id: dual, revision: 1 });
     await refresh();
+    await expect(personal).toHaveValue('121');
+    await expect(employer).toHaveCount(0);
+    await expect(page.getByText(/999\.99/)).toHaveCount(0);
+    await click('核对后按当前记录办理');
+    await expect(personal).toHaveValue('121');
+    await personal.fill('120.00');
+    await click('取消');
     await expect(button('撤回确认')).toBeVisible();
     await expect(employer).toHaveCount(0);
     await expect(page.getByText('80.00', { exact: true })).toHaveCount(0);
