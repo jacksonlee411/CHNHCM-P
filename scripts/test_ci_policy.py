@@ -181,6 +181,33 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'push event'):
             ci.validate_plan(dict(plan, base=head), env, self.root)
 
+    def test_selected_all_pr_and_main_recompute_match_without_preflight(self):
+        path = 'internal/bootstrap/payroll_input_units_integration_test.go'
+        plan, env, pr = self.candidate(lambda: self.write(path, 'package bootstrap'))
+        ci.validate_plan(plan, env, self.root)
+        event = {'before': self.base}
+        payload = self.root / 'push.json'
+        payload.write_text(json.dumps(event))
+        push_env = dict(env, GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main',
+                        GITHUB_EVENT_PATH=str(payload))
+        main = ci.build_plan(event, push_env, API(), self.root)
+        ci.validate_plan(main, push_env, self.root)
+        self.assertEqual([main[k] for k in ci.SELECTION_KEYS], [plan[k] for k in ci.SELECTION_KEYS])
+        for current, source, expected in [(plan, env, {'pull_request': pr}), (main, push_env, event)]:
+            outputs = ci.schedule(current, expected, source, API())
+            self.assertEqual((current['scope'], current['integration_filter']), ('selected', '^Test'))
+            self.assertEqual([r['shard'] for r in outputs['integration_matrix']], list(range(1, 19)))
+            self.assertFalse(outputs['run_browser'] or outputs['run_preflight'])
+            self.assertNotIn('carried', outputs['plan'])
+            for tamper in [dict(integration_shards=9), dict(scope='full'), dict(event='workflow_dispatch'),
+                           dict(integration_filter='^TestFoo'), dict(carried={}), dict(contract='old')]:
+                with self.subTest(tamper=tamper), self.assertRaises(ValueError):
+                    ci.validate_plan(dict(current, **tamper), source, self.root)
+        for before in ['', '0' * 40, 'invalid']:
+            self.assertEqual(ci.build_plan({'before': before}, push_env, API(), self.root)['scope'], 'full')
+        with self.assertRaises(subprocess.CalledProcessError):
+            ci.build_plan({'before': 'e' * 40}, push_env, API(), self.root)
+
     def test_full_browser_requires_this_commit_and_manual_full_requires_an_explicit_suite(self):
         env = dict(GITHUB_SHA=self.base, GITHUB_EVENT_NAME='push', GITHUB_REPOSITORY='owner/repo',
                    GITHUB_RUN_ID='12', GITHUB_REF='refs/heads/main')
@@ -247,7 +274,7 @@ class CandidateTests(unittest.TestCase):
             self.write('tests/e2e/first-hire.spec.ts', 'changed scenario')
         plan, env, pr = self.candidate(change)
         outputs = ci.schedule(plan, {'pull_request': pr}, env, API())
-        self.assertEqual(len(outputs['integration_matrix']), 9)
+        self.assertEqual(len(outputs['integration_matrix']), 18)
         self.assertTrue(outputs['run_integration'])
         self.assertEqual(plan['browser_files'], ['first-hire.spec.ts'])
         self.assertFalse(outputs['run_browser'])

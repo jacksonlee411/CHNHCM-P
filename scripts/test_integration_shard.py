@@ -65,7 +65,9 @@ class IntegrationShardingTests(unittest.TestCase):
             return dict(scope=scope, event=event, integration_shards=count, integration_filter=pattern)
         cases = [
             (plan('full', 18), [], 19, 20, True),
-            (plan('selected', 9), [], 9, 20, False),
+            (plan('selected', 18), [], 18, 20, False),
+            (plan('selected', 18, event='push'), [], 18, 20, False),
+            (None, ['--selected-all'], 18, 20, False),
             (plan('selected', 5, pattern='^TestAPI'), [], 5, 17, False),
             (plan('full', 9, event='workflow_dispatch'), [], 10, 20, True),
             (None, [], 9, 20, False),
@@ -87,6 +89,68 @@ class IntegrationShardingTests(unittest.TestCase):
                     self.assertEqual(counts[0], 2)
                     if partitions == 19:
                         self.assertEqual(counts[1:], [1] * 18)
+
+    def test_selected_all_quality_and_actual_package_commands_match_explicit_replay(self):
+        import ci_policy
+        boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
+        roots = sorted(sharding.PREFLIGHT_ROOTS |
+                       {(pkg, f'TestShared{i:02d}') for pkg in (boot, api) for i in range(40)})
+        found = '\n'.join(json.dumps(dict(Action='output', Package=p, Output=n)) for p, n in roots)
+
+        def invoke(plan, args):
+            out = io.StringIO()
+            env = dict(CI_PLAN=json.dumps(plan)) if plan else {}
+            with patch('sys.argv', ['integration-shard.py', *args]), redirect_stdout(out), \
+                    patch.dict(sharding.os.environ, env, clear=True), patch.object(ci_policy, 'validate_plan'), \
+                    patch.object(sharding.subprocess, 'run',
+                                 return_value=subprocess.CompletedProcess([], 0, found)) as run:
+                self.assertEqual(sharding.main(), 0)
+                return json.loads(out.getvalue()), [call.args[0] for call in run.call_args_list[1:]]
+
+        formal = sharding.groups_for(roots, 18, full=True)
+        self.assertNotEqual(formal, sharding.groups_for(roots, 18, full=False))
+        self.assertEqual([sharding.SECONDS['integration_formal_full_overrides'][boot][t]
+                          for _, t in sorted(sharding.PREFLIGHT_ROOTS)], [31, 58])
+        for event in ['pull_request', 'push']:
+            plan = dict(scope='selected', integration_shards=18, integration_filter='^Test', event=event)
+            with patch.object(Path, 'write_text') as write:
+                quality, commands = invoke(plan, ['--check', '--coverage-output', 'unused.json'])
+                write.assert_not_called()
+                self.assertFalse(commands)
+            self.assertEqual(quality['shard_counts'], list(map(len, formal)))
+            self.assertEqual(quality, invoke(None, ['--selected-all', '--check'])[0])
+            executed = []
+            for i, group in enumerate(formal, 1):
+                args = ['--shard', str(i)]
+                report, commands = invoke(plan, args)
+                replay, listed = invoke(None, ['--selected-all', *args, '--list'])
+                self.assertEqual(report, replay)
+                self.assertEqual(report['selected'], [list(r) for r in group])
+                self.assertFalse(listed)
+                for cmd in commands:
+                    self.assertEqual(cmd[:7], ['go', 'test', '-tags=integration', '-timeout=20m',
+                                               '-count=1', '-v', '-run'])
+                    executed.extend((p, t) for p, t in roots if p == cmd[-1] and re.fullmatch(cmd[-2], t))
+            self.assertEqual(sorted(executed), roots)
+            with patch.object(sharding, 'discover', return_value=sorted(set(roots) - {min(sharding.PREFLIGHT_ROOTS)})), \
+                    self.assertRaisesRegex(ValueError, 'missing preflight'):
+                invoke(plan, ['--check'])
+        self.assertEqual(invoke(None, ['--check', '--total', '18'])[0]['shard_counts'],
+                         list(map(len, sharding.groups_for(roots, 18, full=False))))
+
+    def test_explicit_replay_rejects_incompatible_inputs_before_discovery(self):
+        from contextlib import redirect_stderr
+        for options in (['--preflight'], ['--after-preflight'], ['--coverage-output', 'x'],
+                        ['--results', 'x'], ['--filter', '^TestFoo'], ['--total', '9'],
+                        ['--list'], ['--shard', '3'], ['--total', '0'], ['--ci-plan']):
+            env = {'CI_PLAN': '{}'} if options == ['--ci-plan'] else {}
+            args = [] if env else options
+            with self.subTest(options=options), patch.dict(sharding.os.environ, env, clear=True), \
+                    patch('sys.argv', ['script', '--check', '--selected-all', *args]), \
+                    patch.object(sharding.subprocess, 'run') as run, redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                sharding.main()
+            run.assert_not_called()
 
     def test_full_preflight_moves_exact_roots_and_rejects_a_renamed_root(self):
         early = sorted(sharding.PREFLIGHT_ROOTS)
