@@ -618,8 +618,8 @@ export function OnceInputs({ session }: { session: Session }) {
       {allowed && <Button key="submit-input" form="input-command" type="submit" variant="contained" disabled={busy || !canSave}>
         {isWithdrawing ? '撤行' : source ? '送交更正' : '送交'}
       </Button>}
-      <Button disabled={busy} onClick={cancel}>取消</Button>
-    </> : !original && rights?.submit && <Button id="new-input" variant="contained" onClick={() => start('submit', 'new-input')}>新建</Button>}
+      <Button key="cancel-input" disabled={busy} onClick={cancel}>取消</Button>
+    </> : !original && rights?.submit && <Button key="new-input" id="new-input" variant="contained" onClick={() => start('submit', 'new-input')}>新建</Button>}
     navigation={!original && location.state?.fromPayroll ? <Button onClick={() => navigate(-1)}>返回工资工作台</Button> : original && <Button onClick={() => location.state?.inputBack ? navigate(-1) : navigate(inputMenu.path + '?' + list)}>
       {location.state?.fromComparison ? '返回工资差异' : location.state?.fromTrial ? '返回工资试算' : '返回'}
     </Button>}

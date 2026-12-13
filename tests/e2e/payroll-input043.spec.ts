@@ -472,6 +472,7 @@ function inputReturn(cancel: boolean) {
       await expect(filter).toContainText(month);
       await expect(link).toHaveCount(0);
       await expect(page.getByText('暂无输入记录')).toHaveCount(0);
+      await expect(button(page, '新建')).not.toBeFocused();
       return failed;
     };
     const first = await fail();
