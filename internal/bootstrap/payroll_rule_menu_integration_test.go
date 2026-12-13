@@ -625,6 +625,12 @@ func checkAbsenceAfterRejectedTrial321(t *testing.T, x *payrollCase, group planB
 	if adoptions() != 0 {
 		t.Fatal("新缺勤在试算前已有采用")
 	}
+	desk := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
+	row := x.b.call("GET", desk, nil, "", 200)["terms"].([]any)[0].(planBody)
+	t.Log("缺待遇标准工作台", row["canRun"], row["issue"], row["combinedGross"])
+	if row["canRun"] != false || row["issue"] != reason || row["combinedGross"] != nil {
+		t.Error("工作台应标待遇缺标准并收起合计", row["canRun"], row["issue"], row["combinedGross"])
+	}
 	cmd := planBody{"periodId": period}
 	reject := func(path string, body planBody) string {
 		t.Helper()
