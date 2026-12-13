@@ -1236,7 +1236,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	baseRead := m.role("basepay", "enterprise", m.enterprise)
 	m.grant(baseRead, x.id, "duty", nil)
 	m.grant(baseRead, side.id, "duty", nil)
-	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup, sideGroup)
+	wageRead := grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup, sideGroup)
 	readCurrentOnly := func(want string) {
 		t.Helper()
 		row := m.clerk.call("GET", mainDesk, nil, "", 200)["terms"].([]any)[0].(planBody)
@@ -1273,6 +1273,17 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("撤去最后有效输入后当期合计应为主岗 8000.00", got)
 	}
 	readCurrentOnly("8000.00")
+	sideDesk := payrollAPI + "/workbench?period=" + period + "&assignment=" + side.id
+	checkCurrentOnly := func() {
+		t.Helper()
+		row := m.clerk.call("GET", sideDesk, nil, "", 200)["terms"].([]any)[0].(planBody)
+		if row["assignmentId"] != side.id || row["issue"] != "工资期内没有有效工资输入" || row["history"] != false ||
+			row["canRun"] != false || row["runAllowed"] != false || row["runMembers"] != nil || row["combinedGross"] != nil ||
+			row["latest"] != nil || row["trials"] != nil || row["eligibility"] != nil || row["sources"] != nil {
+			t.Fatal("仅当期可读的兼岗应保留无输入提示，不得带旧原件、金额或同人办理", row)
+		}
+	}
+	checkCurrentOnly()
 	m.clerk.call("GET", payrollAPI+"/trials/"+old["id"].(string), nil, "", 404)
 	if gross := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)["gross"]; gross != "30.00" {
 		t.Fatal("兼岗原试算应仍可重演", gross)
@@ -1303,6 +1314,15 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("已分配但被日历排除的月津贴不应让兼岗继续进入当期或阻断 8,000 合计", row)
 	}
 	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	checkCurrentOnly()
+	m.revoke(wageRead)
+	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup)
+	m.clerk.call("GET", sideDesk, nil, "", 404)
+	m.clerk.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+foundation.NewID(), nil, "", 404)
+	visible := m.clerk.call("GET", payrollAPI+"/workbench?period="+period, nil, "", 200)
+	if rows := visible["terms"].([]any); visible["total"] != float64(1) || len(rows) != 1 || rows[0].(planBody)["assignmentId"] != x.id {
+		t.Fatal("仅可读主岗时，列表及总数不得暴露已排除兼岗", visible)
+	}
 	t.Logf("真实授予录入 %s/%s，更正版 %v，兼岗原试算 %v，主体开关 %v，撤行后主岗候选 %v", id, revision, updated["revision"], old["id"], conf["revision"], candidate["id"])
 }
 

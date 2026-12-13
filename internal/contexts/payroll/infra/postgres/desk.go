@@ -134,9 +134,9 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		for i, row := range out.Terms {
 			if posts[row.Assignment].current {
 				out.Terms[i].CombinedGross = sums[row.Person]
-			}
-			if q.Assignment != "" {
-				out.Terms[i].RunMembers = batchMembers[row.Person]
+				if q.Assignment != "" {
+					out.Terms[i].RunMembers = batchMembers[row.Person]
+				}
 			}
 			out.Terms[i].Name = names[row.Person].name
 			out.Terms[i].Number = names[row.Person].number
@@ -301,7 +301,9 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			candidate.inputs = append(candidate.inputs, segment)
 		}
 	}
-	return candidate, visible || candidate.current && (candidate.configured || len(candidate.inputs) > 0), nil
+	// A readable award explains an exclusion even when this post contributes
+	// nothing to the current payroll. Only contributors get person actions.
+	return candidate, visible || len(candidate.inputs) > 0 || candidate.current && candidate.configured, nil
 }
 
 func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.PayPeriod, detail bool) error {
