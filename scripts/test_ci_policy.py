@@ -79,10 +79,11 @@ class CandidateTests(unittest.TestCase):
             self.commit()
             self.write('docs/guide.md', 'last commit is only documentation')
         plan, env, _ = self.candidate(changes)
-        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 10))
+        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 18))
         ci.validate_plan(plan, env, self.root)
-        with self.assertRaisesRegex(ValueError, 'selection differs'):
-            ci.validate_plan(dict(plan, integration_shards=9), env, self.root)
+        for total in (9, 10):
+            with self.subTest(total=total), self.assertRaisesRegex(ValueError, 'selection differs'):
+                ci.validate_plan(dict(plan, integration_shards=total), env, self.root)
 
     def test_full_candidate_restores_inventory_only_for_verified_docs_followup(self):
         before = []
@@ -204,8 +205,9 @@ class CandidateTests(unittest.TestCase):
         plan = ci.build_plan(event, env, API(), self.root)
         self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 9))
         ci.validate_plan(plan, env, self.root)
-        with self.assertRaisesRegex(ValueError, 'invalid full plan'):
-            ci.validate_plan(dict(plan, integration_shards=10), env, self.root)
+        for total in (10, 18):
+            with self.subTest(total=total), self.assertRaisesRegex(ValueError, 'invalid full plan'):
+                ci.validate_plan(dict(plan, integration_shards=total), env, self.root)
         self.assertTrue(ci.schedule(plan, event, env, API())['run_preflight'])
         event = {'inputs': {'suite': 'geography-legal-entity'}}
         limited = ci.build_plan(event, env, API(), self.root)
@@ -348,15 +350,41 @@ class SelectionAndGateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ci.gate(missing, 'integration', {'quality': 'success', 'preflight': 'skipped', 'integration-shard': 'skipped'}, API(), {})
 
-    def test_ten_shard_gate_requires_the_last_formal_job(self):
-        plan = dict(scope='full', event='push', integration_shards=10)
+    def test_full_gate_requires_the_last_formal_job(self):
+        plan = dict(scope='full', event='push', integration_shards=18)
         results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
         names = ['preflight'] + ci.job_names(plan, 'integration')
-        self.assertEqual(names[-1], 'integration shard 10/10')
+        self.assertEqual(names[-1], 'integration shard 18/18')
         ci.gate(plan, 'integration', results, API(jobs=jobs(names)), {'GITHUB_RUN_ID': '1'})
-        for earlier in ([], ['integration shard 9/9'], ['diagnostic integration shard 10/10']):
+        for earlier in ([], ['integration shard 9/9'], ['integration shard 10/10'], ['diagnostic integration shard 18/18']):
             with self.subTest(earlier=earlier), self.assertRaises(ValueError):
                 ci.gate(plan, 'integration', results, API(jobs=jobs(names[:-1] + earlier)), {'GITHUB_RUN_ID': '1'})
+
+    def test_last_shard_and_its_rerun_on_second_jobs_page(self):
+        plan = dict(scope='full', event='push', integration_shards=18, browser_shards=16,
+                    remote_browser=True, coverage_attempt=3)
+        names = (['quality', 'preflight', 'integration', 'browser']
+                 + ci.job_names(plan, 'browser') + ci.job_names(plan, 'integration'))
+        self.assertEqual((len(names), names[-1]), (38, 'integration shard 18/18'))
+        rows = [job for attempt in (1, 2, 3) for job in jobs(names, attempt)]
+        results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
+        api = ci.GitHub('owner/repo')
+
+        def gate(records):
+            pages = [dict(jobs=records[:100], total_count=len(records)),
+                     dict(jobs=records[100:], total_count=len(records))]
+            with patch.object(api, 'json', side_effect=pages) as read:
+                result = ci.gate(plan, 'integration', results, api, {'GITHUB_RUN_ID': '5'})
+                self.assertEqual([c.args[0] for c in read.call_args_list],
+                                 [f'actions/runs/5/jobs?filter=all&per_page=100&page={i}' for i in (1, 2)])
+                return result
+
+        self.assertIn('all 18', gate(rows))
+        # Earlier successful attempts cannot complete a new quality inventory.
+        with self.assertRaisesRegex(ValueError, 'missing shard'):
+            gate(rows[:-1])
+        with self.assertRaisesRegex(ValueError, '18/18'):
+            gate(rows + jobs(names[-1:], 4, 'failure'))
 
     def test_manual_jobs_cannot_satisfy_formal_gate(self):
         plan = dict(scope='full', event='push', integration_shards=8)
@@ -412,8 +440,8 @@ class ReuseTests(unittest.TestCase):
         self.now = datetime.now(timezone.utc)
         self.plan = dict(remote_browser=True, repo='owner/repo', tree='tree', contract='contract')
         prior = dict(remote_browser=True, reason='test full', schema=2, scope='full', event='pull_request', repo='owner/repo', pr=1, head='head', base='base',
-                     tree='tree', contract='contract', run_id='123', ref='refs/pull/1/merge', integration_shards=8,
-                     browser_shards=11, integration_filter='^Test', browser_files=[])
+                     tree='tree', contract='contract', run_id='123', ref='refs/pull/1/merge', integration_shards=18,
+                     browser_shards=16, integration_filter='^Test', browser_files=[])
         self.evidence = dict(schema=2, plan=prior, attempt=1)
         self.info = dict(id=123, created_at=self.now.isoformat(), run_attempt=1, event='pull_request', path=ci.WORKFLOW,
                          head_sha='head', status='completed', conclusion='success', pull_requests=[{'number': 1}])
@@ -507,16 +535,23 @@ class ReuseTests(unittest.TestCase):
         data = io.BytesIO()
         with zipfile.ZipFile(data, 'w') as z:
             z.writestr('ci-evidence.json', json.dumps(self.evidence))
-        api = API()
+        api = ci.GitHub('owner/repo')
         api.raw = lambda path: data.getvalue()
-        for missing in [False, True]:
-            values = [[pr], [self.info], [{'name': 'ci-evidence-1', 'id': 9, 'expired': False}],
-                      source_jobs[:-1] if missing else source_jobs]
-            with patch.object(ci, 'git', return_value='base head'), patch.object(api, 'pages', side_effect=values), patch.object(ci, 'selection_for', return_value=self.evidence['plan']):
+        self.assertEqual(len(source_jobs), 38)
+        runs = dict(workflow_runs=[self.info], total_count=1)
+        artifacts = dict(artifacts=[dict(name='ci-evidence-1', id=9, expired=False)], total_count=1)
+        for missing in (None, 'preflight', 'integration shard 18/18', 'browser shard 16/16'):
+            actual = [job for job in source_jobs if job['name'] != missing]
+            values = [[pr], runs, artifacts, dict(jobs=actual, total_count=len(actual))]
+            with self.subTest(missing=missing), patch.object(ci, 'git', return_value='base head'), \
+                    patch.object(api, 'json', side_effect=values) as read, \
+                    patch.object(ci, 'selection_for', return_value=self.evidence['plan']):
                 if missing:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, f'missing or unsuccessful job: {missing}$'):
                         ci.find_reuse(plan, api)
                 else:
                     self.assertEqual(ci.find_reuse(plan, api), '123')
-        with patch.object(ci, 'git', return_value='base head'), patch.object(api, 'pages', side_effect=[[pr], [self.info], []]):
+                self.assertEqual(read.call_args.args[0], 'actions/runs/123/jobs?filter=all&per_page=100&page=1')
+        with patch.object(ci, 'git', return_value='base head'), \
+                patch.object(api, 'json', side_effect=[[pr], runs, dict(artifacts=[], total_count=0)]):
             self.assertEqual(ci.find_reuse(plan, api), '')
