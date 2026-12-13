@@ -101,7 +101,8 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	}
 	repeat := single(first)
 	repeat["value"] = planBody{"amount": "120.00"}
-	if same := m.clerk.call("POST", inputs, repeat, foundation.NewID(), 200); same["id"] != one["id"] || same["revision"] != one["revision"] {
+	singleKey := foundation.NewID()
+	if same := m.clerk.call("POST", inputs, repeat, singleKey, 200); same["id"] != one["id"] || same["revision"] != one["revision"] {
 		t.Fatal("新申请号重送同一原单仍返回已有输入及修订", same)
 	}
 	repeat["value"] = planBody{"amount": "121"}
@@ -127,7 +128,102 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	if trial := side.run(period, foundation.NewID()); trial["gross"] != "3090.00" {
 		t.Fatal("续接的 40、50 元各计一次", trial["gross"])
 	}
+	// A new batch reusing a prior receipt needs submission rights for its original group.
+	known, changedKey := maps.Clone(first), maps.Clone(first)
+	known["requestId"], changedKey["requestId"] = singleKey, foundation.NewID()
+	authorized := newEntry(side.id, calB, "2027-04-20", "60")
+	reuse := planBody{"entries": []planBody{known, changedKey, first, authorized}}
+	reuseKey := foundation.NewID()
+	reusePath := inputs + "/batch-receipts/" + reuseKey
+	postBatch := func(body planBody, key string) planBody {
+		t.Helper()
+		return m.clerk.call("POST", inputs+"/batches", body, key, 200)
+	}
+	counts := func() [4]int {
+		return [4]int{x.f.scalar("SELECT count(*) FROM payroll.once_input"), x.f.scalar("SELECT count(*) FROM payroll.once_input_revision"),
+			x.f.scalar("SELECT count(*) FROM payroll.once_input_attribution"), x.f.scalar("SELECT count(*) FROM payroll.once_input_receipt")}
+	}
+	batchCounts := func() [3]int {
+		return [3]int{x.f.scalar("SELECT count(*) FROM payroll.once_input_batch"), x.f.scalar("SELECT count(*) FROM payroll.once_input_batch_item"), x.f.scalar("SELECT count(*) FROM payroll.once_input_batch_outcome")}
+	}
+	initial, trials, manifests := counts(), trialRows321(x), batchCounts()
+	m.clerk.call("POST", inputs, single(known), singleKey, 403)
+	if saved := m.clerk.call("GET", inputs+"/receipts/submit/"+singleKey, nil, "", 200); saved["revision"] != one["revision"] || initial != counts() {
+		t.Fatal("仅撤送交仍能按原号读甲原件，不能单办")
+	}
+	// Stop at a B row before the dispatcher reaches the already completed
+	// A request. The batch receipt must already reflect the decision for A.
+	stopKey := foundation.NewID()
+	stop := planBody{"entries": []planBody{authorized, known}}
+	interrupt.Store(true)
+	m.clerk.call("POST", inputs+"/batches", stop, stopKey, 503)
+	interrupt.Store(false)
+	stopped := m.clerk.call("GET", inputs+"/batch-receipts/"+stopKey, nil, "", 200)["items"].([]any)
+	if len(stopped) != 2 {
+		t.Fatal("中断时两行均有状态", stopped)
+	}
+	t.Log("新批中断，乙待办、甲先前单笔成功，批号、行键、原修订和本批状态", stopKey, singleKey, one["revision"], stopped[0].(planBody)["state"], stopped[1].(planBody)["state"], counts())
+	if stopped[0].(planBody)["state"] != "UNKNOWN" || stopped[1].(planBody)["state"] != "FAILED" ||
+		stopped[1].(planBody)["code"] != "M10_FORBIDDEN" || stopped[1].(planBody)["input"] != nil || initial != counts() {
+		t.Error("登记时已办的原组失权行不应出现在新批成功项中")
+	}
+	// Start two manifests in opposite row order with the same B request.
+	otherKey := foundation.NewID()
+	other := make(chan jointReply, 1)
+	go func() {
+		code, data, err := m.clerk.response("POST", inputs+"/batches", stop, otherKey)
+		other <- jointReply{code, data, err}
+	}()
+	response := postBatch(reuse, reuseKey)
+	parallel := payResponse321(t, other, 200)["items"].([]any)
+	results := response["items"].([]any)
+	if len(results) != 4 || len(parallel) != 2 {
+		t.Fatal("不同新批保留各自行序", results, parallel)
+	}
+	if parallel[0].(planBody)["state"] != "ACCEPTED" || !reflect.DeepEqual(parallel[0], results[3]) || !reflect.DeepEqual(parallel[1], results[0]) {
+		t.Error("两个新批反序办理应有同一乙成功原件和同一甲拒绝结果")
+	}
+	recorded := batchCounts()
+	if recorded[0] != manifests[0]+3 || recorded[1] != manifests[1]+8 {
+		t.Fatal("中断一批、并发两批只登记三份清单八行", manifests, recorded)
+	}
+	t.Log("反序批、办理前后批头明细和结果", otherKey, manifests, recorded)
+	t.Log("新批，甲原请求、同原单异键、另一批先办和乙新行", reuseKey, results[0].(planBody)["state"], results[1].(planBody)["state"], results[2].(planBody)["state"], results[3].(planBody)["state"], initial, counts())
+	for i, entry := range []planBody{known, changedKey, first} {
+		res := results[i].(planBody)
+		if res["requestId"] != entry["requestId"] || res["state"] != "FAILED" || res["code"] != "M10_FORBIDDEN" || res["input"] != nil {
+			t.Errorf("甲第 %d 项应按原件送交权拒绝，实际 %v %v", i+1, res["state"], res["code"])
+		}
+	}
+	saved := counts()
+	for i, v := range saved {
+		if v != initial[i]+1 {
+			t.Fatal("仅乙组有一笔成功增量", initial, saved)
+		}
+	}
+	if results[3].(planBody)["state"] != "ACCEPTED" || trials != trialRows321(x) || !reflect.DeepEqual(response, m.clerk.call("GET", reusePath, nil, "", 200)) {
+		t.Fatal("获权的乙行应独立完成，回执重开应相同")
+	}
 	grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, submitFields, groupA)
+	checkReceipt(postBatch(stop, stopKey), "ACCEPTED", "FAILED")
+	if !reflect.DeepEqual(response, postBatch(reuse, reuseKey)) || saved != counts() {
+		t.Fatal("恢复送交后不得重写原批已确定的失败行")
+	}
+	retryKey := foundation.NewID()
+	retry := planBody{"entries": []planBody{known}}
+	done := checkReceipt(postBatch(retry, retryKey), "ACCEPTED")[0].(planBody)["input"].(planBody)
+	if done["revision"] != one["revision"] || saved != counts() || trials != trialRows321(x) {
+		t.Fatal("复权另批应复用甲原号且无业务增量")
+	}
+	t.Log("甲复权新批、原修订、乙独立新修订", retryKey, done["revision"], results[3].(planBody)["input"].(planBody)["revision"], saved)
+	diff := maps.Clone(known)
+	diff["value"] = planBody{"amount": "121"}
+	diffKey := foundation.NewID()
+	rejected := checkReceipt(postBatch(planBody{"entries": []planBody{diff}}, diffKey), "FAILED")[0].(planBody)
+	if rejected["code"] != "M10_CONFLICT" || rejected["input"] != nil || counts() != saved || trialRows321(x) != trials {
+		t.Fatal("同键异值不能挂接旧成功或新增业务记录", rejected)
+	}
+	t.Log("同键异值批", diffKey, rejected["code"])
 	fix := maps.Clone(bad)
 	fix["requestId"] = foundation.NewID()
 	fix["value"] = planBody{"amount": "30"}
@@ -201,6 +297,16 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	m.revoke(narrowB)
 	readB = grantCalculationRole(m, m.account, a.PayrollInputRead, readFields, nil, groupB)
 	m.revoke(readA)
+	// The current successor is B. The original submission was for A.
+	hiddenKey := foundation.NewID()
+	writes := counts()
+	refused := checkReceipt(postBatch(retry, hiddenKey), "FAILED")[0].(planBody)
+	m.clerk.call("GET", inputs+"/receipts/submit/"+singleKey, nil, "", 404)
+	checkReceipt(m.clerk.call("GET", inputs+"/batch-receipts/"+retryKey, nil, "", 200))
+	if refused["input"] != nil || counts() != writes {
+		t.Fatal("撤甲读不能按改派后的乙组送交或返回原甲原件")
+	}
+	t.Log("甲原件移乙后撤甲读，另批按甲拒绝", hiddenKey, refused["code"], writes)
 	if got := current(moved["revision"]); got["previousRevision"] != nil {
 		t.Fatal("已撤销的前版不可见", got)
 	}
