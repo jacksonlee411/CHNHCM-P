@@ -4,7 +4,7 @@ import { openPersonnel } from './app-navigation';
 import { database } from './community-list-support.mjs';
 import { entry, postAwardFixture } from './compensation214-support';
 import { request } from './dated-object-support';
-import { seed, signIn } from './hire-fixture';
+import { ensureEmployeePolicy, seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { settlementOperators } from './payroll226-operators';
 import { reach308 } from './staffing308-support';
@@ -22,6 +22,22 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     arrival: entry,
     notice: '合成福利经办任职',
   });
+  const sideStart = '2027-05-01';
+  await ensureEmployeePolicy(admin, 'secondary', sideStart);
+  const main = await request(admin, 'GET', '/api/v1/assignments/' + assignment + '?businessAt=' + sideStart);
+  expect(main.status).toBe(200);
+  const { assignment: side } = await postAwardFixture(
+    admin,
+    'assignments/' + assignment + '/additional-assignments',
+    {
+      expectedSourceVersion: main.body.sourceVersion,
+      from: sideStart,
+      parallel: false,
+      job: person.jobId,
+      department: person.departmentId,
+      notice: '合成福利兼岗',
+    },
+  );
   const { instanceId } = (await request(admin, 'GET', '/api/v1/session')).body;
   const option = '合成福利' + tag;
   // Direct SQL seeds the option. The concurrent editor uses the real action API.
@@ -29,8 +45,12 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
   const sql = database();
   sql(`INSERT INTO benefits.plan_option(instance_id,id,name,period)
     VALUES ('${instanceId}','${randomUUID()}','${option}',daterange('2027-04-01',NULL,'[)'))`);
-  const users = await settlementOperators(admin, { ...person, assignment }, tag, ['personnel'], (_, work) =>
-    work(),
+  const users = await settlementOperators(
+    admin,
+    { ...person, assignment, side },
+    tag,
+    ['personnel'],
+    (_, work) => work(),
   );
   const width = zoomed ? 1280 : 1440;
   const session = await nativeZoomBrowser(true, width);
@@ -53,7 +73,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       action: string,
       readFields: string[] = [],
       writeFields: string[] = [],
-      target = person.id,
+      target?: string,
     ) {
       const enroll = action.startsWith('enrollment.');
       const name = '费用办理' + tag + '-' + ++index;
@@ -63,7 +83,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
           kind: 'scope',
           name: name + '范围',
           targetKind: enroll ? 'benefit_enrollment_person' : 'payroll_source_assignment',
-          targetId: enroll ? target : assignment,
+          targetId: target ?? (enroll ? person.id : assignment),
         },
         newFields: { kind: 'fields', name: name + '字段', readFields, writeFields },
       });
@@ -73,11 +93,13 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       amounts = ['deductionAmount', 'employerAmount'];
     const enrollmentRead = await allow('enrollment.read', participation);
     await allow('enrollment.create', [], participation);
-    await allow('deduction.read', ['deductionAmount']);
-    const dual = await allow('deduction.read', amounts);
-    const confirmGrant = await allow('deduction.confirm', [], amounts);
+    let personalRead = await allow('deduction.read', ['deductionAmount']);
+    let dual = await allow('deduction.read', amounts);
+    let confirmGrant = await allow('deduction.confirm', [], amounts);
     await allow('deduction.correct', [], ['deductionAmount']);
     const writeBoth = await allow('deduction.correct', [], amounts);
+    await allow('deduction.read', amounts, [], side);
+    await allow('deduction.confirm', [], amounts, side);
     expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(
       zoomed ? [640, 450, 2] : [1440, 900, 1],
     );
@@ -185,7 +207,9 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await page.getByRole('link', { name: '办理费用' }).press('Enter');
     await page.getByRole('textbox', { name: /业务日期/ }).fill('2027-06-12');
     await page.getByRole('combobox', { name: /任职/ }).click();
-    await page.getByRole('option', { name: /任职记录/ }).click();
+    const selectPost = (n: number) =>
+      page.getByRole('option', { name: '任职记录 ' + n, exact: true }).click();
+    await selectPost(0);
     const personal = page.getByRole('textbox', { name: /个人金额/ }),
       employer = page.getByRole('textbox', { name: /单位金额/ });
     await click('首次确认');
@@ -204,14 +228,149 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       expect(res.status(), body.message).toBe(status);
       return body;
     };
-    await command('grant.revoke', { subject, id: confirmGrant, revision: 1 });
-    await refresh();
-    await expect(personal).toBeDisabled();
-    await expect(personal).toHaveValue('0');
-    await expect(employer).toHaveValue('80');
-    await allow('deduction.confirm', [], amounts);
-    await refresh();
-    await click('核对后按当前记录办理');
+    const costRoot =
+      '/api/v1/benefits/assignments/' + assignment + '/enrollments/' + enrolled.data.id + '/cost/actions/';
+    const snapshot = () =>
+      sql(
+        "SELECT count(*) || '/' || count(q.request_id) FROM benefits.cost_revision r LEFT JOIN benefits.command_receipt q ON (q.instance_id,q.cost_revision)=(r.instance_id,r.revision) WHERE r.enrollment_id='" +
+          enrolled.data.id +
+          "'",
+      );
+    const loseReadDuringOutage = async (confirmed: boolean) => {
+      await command('grant.revoke', { subject, id: dual, revision: 1 });
+      // Only the auxiliary lookup is simulated. Use the actual cost response.
+      await page.route(
+        /\/enrollments\/[^/]+\/posts\?day=2027-06-12$/,
+        (route) => route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '任职列表暂不可用' } }),
+        { times: 1 },
+      );
+      const [res] = await Promise.all([
+        page.waitForResponse(
+          (r) => r.request().method() === 'GET' && r.url().endsWith('/cost?month=2027-06'),
+        ),
+        refresh(),
+      ]);
+      expect(res.status()).toBe(200);
+      const body = await res.json();
+      if (confirmed) {
+        expect(body.record.status).toBe('confirmed');
+        expect(body.record).not.toHaveProperty('employerCents');
+      } else {
+        expect(body.canReadEmployer).toBe(false);
+      }
+      await expect(page.getByText('任职列表暂不可用')).toBeVisible();
+      await expect(employer).toHaveCount(0);
+      dual = await allow('deduction.read', amounts);
+      await refresh();
+      await expect(button('保存')).toBeDisabled();
+      await click('核对后按当前记录办理');
+      await expect(employer).toHaveValue(confirmed ? '0.00' : '');
+    };
+    const verifyBlank = async (
+      title: '首次确认' | '再确认',
+      personalInput: string,
+      unitInput: string,
+      prior?: { id: string; revision: string },
+    ) => {
+      const baseline = prior ? '4/4' : '0/0';
+      expect(snapshot()).toBe(baseline);
+      const posts = await request(
+        page,
+        'GET',
+        '/api/v1/benefits/people/' + person.id + '/enrollments/' + enrolled.data.id + '/posts?day=2027-06-12',
+      );
+      expect(posts.status).toBe(200);
+      const assignmentSource = posts.body.find(
+        (v: { assignmentId: string }) => v.assignmentId === assignment,
+      ).assignmentSource;
+      const rejected = async () => {
+        const result = await request(page, 'POST', costRoot + 'confirm_cost?month=2027-06', {
+          requestId: randomUUID(),
+          assignmentSource,
+          enrollmentRevision: enrolled.data.revision,
+          businessAt: '2027-06-12',
+          personalAmount: personalInput,
+          employerAmount: unitInput,
+          ...(prior && { costId: prior.id, expected: prior.revision }),
+        });
+        expect(result.status).toBe(403);
+        expect(snapshot()).toBe(baseline);
+      };
+      const load = async (status = 200) => {
+        const [r] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'GET' && r.url().endsWith('/cost?month=2027-06'),
+          ),
+          refresh(),
+        ]);
+        expect(r.status()).toBe(status);
+        return r.json();
+      };
+      await command('grant.revoke', { subject, id: confirmGrant, revision: 1 });
+      expect(await load()).toMatchObject({ canReadEmployer: true, canConfirm: false });
+      await expect(personal).toBeDisabled();
+      await expect(personal).toHaveValue(personalInput);
+      await expect(employer).toHaveValue(unitInput);
+      await expect(button('保存')).toBeDisabled();
+      await rejected();
+      confirmGrant = await allow('deduction.confirm', [], amounts);
+      expect(await load()).toMatchObject({ canReadEmployer: true, canConfirm: true });
+      await click('核对后按当前记录办理');
+      await expect(employer).toHaveValue(unitInput);
+      await loseReadDuringOutage(false);
+      await expect(personal).toHaveValue(personalInput);
+      await employer.fill(unitInput);
+      await command('grant.revoke', { subject, id: dual, revision: 1 });
+      expect(await load()).toMatchObject({ canReadEmployer: false, canConfirm: false });
+      await expect(personal).toHaveValue(personalInput);
+      await expect(employer).toHaveCount(0);
+      await expect(button('保存')).toBeDisabled();
+      await rejected();
+      dual = await allow('deduction.read', amounts);
+      await load();
+      await click('核对后按当前记录办理');
+      await expect(employer).toHaveValue('');
+      await expect(personal).toHaveValue(personalInput);
+      await employer.fill(unitInput);
+      await command('grant.revoke', { subject, id: dual, revision: 1 });
+      await command('grant.revoke', { subject, id: personalRead, revision: 1 });
+      await load(403);
+      await expect(personal).toHaveCount(0);
+      await expect(employer).toHaveCount(0);
+      await rejected();
+      personalRead = await allow('deduction.read', ['deductionAmount']);
+      dual = await allow('deduction.read', amounts);
+      await load();
+      await expect(button(title)).toBeVisible();
+      const choose = async (day: string) => {
+        await page.getByRole('textbox', { name: /业务日期/ }).fill(day);
+        await page.getByRole('combobox', { name: /任职/ }).click();
+        await selectPost(0);
+      };
+      await choose('2027-05-31');
+      await click('首次确认');
+      await expect(personal).toHaveValue('');
+      await expect(employer).toHaveValue('');
+      await expect(button('保存')).toBeDisabled();
+      await personal.fill('37');
+      await click('取消');
+      await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+      await button('继续编辑').click();
+      await expect(personal).toHaveValue('37');
+      await personal.fill('');
+      await click('取消');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(button('首次确认')).toBeVisible();
+      await choose('2027-06-12');
+      await click(title);
+      await expect(personal).toHaveValue('');
+      await expect(employer).toHaveValue('');
+      await personal.fill(personalInput);
+      await employer.fill(unitInput);
+      expect(snapshot()).toBe(baseline);
+      console.log('321 空表', title, enrolled.data.id, baseline);
+    };
+    await verifyBlank('首次确认', '0', '80');
     await employer.fill('80.111');
     expect((await refused('confirm_cost', 422)).field).toBe('employerAmount');
     await expect(employer).toHaveAttribute('aria-invalid', 'true');
@@ -221,14 +380,43 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await expect(page.getByText('0.00', { exact: true })).toBeVisible();
     await expect(button('撤回确认')).toHaveCount(0);
     await click('更正费用');
+    await employer.fill('987.65');
+    const postPicker = page.getByRole('combobox', { name: /任职/ });
+    await expect(postPicker).toHaveAttribute('aria-disabled', 'true');
+    await click('取消');
+    await button('放弃修改').click();
+    await postPicker.click();
+    const [other] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/assignments/' + side + '/') && r.url().endsWith('/cost?month=2027-06'),
+      ),
+      selectPost(1),
+    ]);
+    expect(other.status()).toBe(200);
+    const blank = await other.json();
+    expect(blank).toMatchObject({ record: null, canReadEmployer: true, canConfirm: true });
+    expect(JSON.stringify(blank)).not.toContain(first.data.id);
+    await click('首次确认');
+    await expect(personal).toHaveValue('');
+    await expect(employer).toHaveValue('');
+    await personal.fill('13');
+    await employer.fill('33');
+    expect((await refused('confirm_cost', 409)).code).toBe('BENEFIT_CHANGE');
+    await expect(personal).toHaveValue('13');
+    await expect(employer).toHaveValue('33');
+    expect(snapshot()).toBe('1/1');
+    console.log('321 兼岗空表拒办', assignment, side, first.data.id, snapshot());
+    await click('取消');
+    await button('放弃修改').click();
+    await postPicker.click();
+    await selectPost(0);
+    await click('更正费用');
     await expect(personal).toHaveValue('0.00');
     await expect(employer).toHaveValue('80.00');
     await personal.fill('120.777');
     expect((await refused('correct_cost', 422)).field).toBe('personalAmount');
     await expect(personal).toHaveAttribute('aria-invalid', 'true');
     await personal.fill('120');
-    const costRoot =
-      '/api/v1/benefits/assignments/' + assignment + '/enrollments/' + enrolled.data.id + '/cost/actions/';
     const intervening = await request(page, 'POST', costRoot + 'correct_cost?month=2027-06', {
       ...first.body,
       expected: first.data.revision,
@@ -262,6 +450,9 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await refresh();
     await click('更正费用');
     await personal.fill('121');
+    await employer.fill('999.99');
+    await loseReadDuringOutage(true);
+    await expect(personal).toHaveValue('121');
     await employer.fill('999.99');
     const grantWithdraw = await allow('deduction.withdraw');
     await command('grant.revoke', { subject, id: dual, revision: 1 });
@@ -346,13 +537,14 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await expect(page.getByText(withdrawn.data.revision, { exact: true })).toBeVisible();
     await click('返回');
     await expect(page.getByRole('link', { name: '费用原件' })).toBeFocused();
-    await allow('deduction.read', amounts);
+    dual = await allow('deduction.read', amounts);
     await refresh();
     await click('再确认');
     await expect(personal).toHaveValue('');
     await expect(employer).toHaveValue('');
     await personal.fill('140');
     await employer.fill('0');
+    await verifyBlank('再确认', '140', '0', withdrawn.data);
     // Hold a real dual-amount success response across a permission refresh.
     // The assignment receipt remains independently readable. Its old form
     // must never return as a retryable request.

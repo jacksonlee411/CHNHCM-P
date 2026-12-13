@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"maps"
+	"reflect"
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -110,11 +111,12 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	both := []string{a.DeductionAmountField, a.EmployerAmountField}
 	personal := both[:1]
-	read := issue(costRole("本岗个人读", post, a.DeductionRead, personal, nil))
+	personalRole := costRole("本岗个人读", post, a.DeductionRead, personal, nil)
+	read := issue(personalRole)
 	readRole := costRole("本岗双读", post, a.DeductionRead, both, nil)
 	units := issue(readRole)
 	firstRole := costRole("本岗确认", post, a.DeductionConfirm, nil, both)
-	issue(firstRole)
+	confirm := issue(firstRole)
 	issue(costRole("本岗个人改", post, a.DeductionCorrect, nil, personal))
 	amendRole := costRole("本岗双改", post, a.DeductionCorrect, nil, both)
 	amend := issue(amendRole)
@@ -144,6 +146,54 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		}
 	}
 	initial := planBody{"requestId": f.NewID(), "enrollmentRevision": row["revision"], "assignmentSource": basis, "businessAt": day, "personalAmount": "0.00", "employerAmount": "80"}
+	checkBlank := func(input planBody, count int) {
+		t.Helper()
+		check := func(see, write bool) {
+			t.Helper()
+			res := current()
+			if res["canReadEmployer"] != see || res["canConfirm"] != write {
+				t.Fatalf("空表单位读或确认权不符，预期 %t %t", see, write)
+			}
+			if expected, again := input["expected"]; again {
+				v, ok := res["record"].(planBody)
+				if !ok || v["id"] != input["costId"] || v["revision"] != expected || v["status"] != "withdrawn" {
+					t.Fatal("再确认没有返回同一费用的撤回版")
+				}
+				_, unit := v["employerCents"]
+				_, personal := v["personalCents"]
+				if unit || personal {
+					t.Fatal("撤回版仍投影金额")
+				}
+			} else if value, exists := res["record"]; !exists || value != nil {
+				t.Fatal("首次确认应明确返回空记录")
+			}
+		}
+		check(true, true)
+		m.revoke(confirm)
+		check(true, false)
+		submit(post, "confirm_cost", input, 403)
+		want(count)
+		confirm = issue(firstRole)
+		m.revoke(units)
+		check(false, false)
+		submit(post, "confirm_cost", input, 403)
+		want(count)
+		if call("GET", base(side.id)+"?month="+month, nil, "", 200)["canReadEmployer"] != true {
+			t.Fatal("本岗撤单位读影响兼岗")
+		}
+		check(false, false)
+		m.revoke(read)
+		call("GET", base(post)+"?month="+month, nil, "", 403)
+		submit(post, "confirm_cost", input, 403)
+		want(count)
+		read = issue(personalRole)
+		check(false, false)
+		units = issue(readRole)
+		check(true, true)
+		want(count)
+		t.Logf("空表单撤确认写、单位读、个人读、切兼岗及复权，费用修订和成功回执各保持 %d", count)
+	}
+	checkBlank(initial, 0)
 	if current()["canConfirm"] != true {
 		t.Fatal("本岗无法首次确认")
 	}
@@ -160,17 +210,34 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		hidden["requestId"], unmatched["requestId"] = f.NewID(), f.NewID()
 		return [2]any{submit(side.id, "confirm_cost", hidden, 409)["code"], submit(side.id, "correct_cost", unmatched, 409)["code"]}
 	}
+	otherState := func() planBody { return call("GET", base(side.id)+"?month="+month, nil, "", 200) }
+	blank := otherState()
+	if blank["canConfirm"] != true || blank["canReadEmployer"] != true || blank["record"] != nil {
+		t.Fatal("兼岗的首次空态错误")
+	}
 	beforeProbe := probe()
 	m.revoke(units)
 	submit(post, "confirm_cost", initial, 403)
 	want(0)
 	units = issue(readRole)
 	zero := submit(post, "confirm_cost", initial, 200)
+	if _, offered := current()["canReadEmployer"]; offered {
+		t.Fatal("已有确认版仍使用空表判定")
+	}
 	if zero["personalCents"] != float64(0) || zero["employerCents"] != float64(8000) {
 		t.Fatal("零与单位额不符")
 	}
 	m.revoke(units)
 	m.revoke(read)
+	if !reflect.DeepEqual(otherState(), blank) {
+		t.Fatal("主岗已有确认费用改变了兼岗的空态")
+	}
+	wrongPost := maps.Clone(initial)
+	wrongPost["requestId"], wrongPost["assignmentSource"] = f.NewID(), otherBasis
+	if submit(side.id, "confirm_cost", wrongPost, 409)["code"] != beforeProbe[0] {
+		t.Fatal("在另一真实任职按有效依据提交泄露原岗")
+	}
+	want(1)
 	crossKey := maps.Clone(hidden)
 	crossKey["requestId"] = initial["requestId"]
 	submit(side.id, "confirm_cost", crossKey, 403)
@@ -196,7 +263,7 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		}
 	}
 	enrollRole("参与复权", person, a.BenefitEnrollmentRead, fields, nil)
-	issue(costRole("本岗个人复权", post, a.DeductionRead, personal, nil))
+	read = issue(personalRole)
 	submit(post, "confirm_cost", initial, 403)
 	if current()["canWithdraw"] != false {
 		t.Fatal("个人读写附赠撤回权")
@@ -279,7 +346,14 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	reconfirm["requestId"], reconfirm["costId"], reconfirm["expected"] = f.NewID(), zero["id"], removedCost["revision"]
 	submit(post, "confirm_cost", reconfirm, 403)
 	want(5)
-	issue(readRole)
+	units = issue(readRole)
+	if !reflect.DeepEqual(otherState(), blank) {
+		t.Fatal("撤回主岗费用改变了兼岗的空态")
+	}
+	wrongPost["requestId"] = f.NewID()
+	submit(side.id, "confirm_cost", wrongPost, 409)
+	want(5)
+	checkBlank(reconfirm, 5)
 	again := submit(post, "confirm_cost", reconfirm, 200)
 	if again["id"] != zero["id"] || again["previous"] != removedCost["revision"] {
 		t.Fatal("撤回再确认换号")

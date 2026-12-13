@@ -150,6 +150,7 @@ export function BenefitCosts({
     state?.canCorrect,
     state?.canCorrectBoth,
     state?.canConfirm,
+    state?.canReadEmployer,
     row?.employerCents !== undefined,
   ]);
   const error =
@@ -167,14 +168,18 @@ export function BenefitCosts({
     !!post?.assignmentSource &&
     !post.originalOnly &&
     (state?.canConfirm || state?.canCorrectBoth || (state?.canCorrect && day === row?.businessAt));
-  const canWriteBoth = state?.canConfirm || state?.canCorrectBoth;
+  const canReadEmployer =
+    current.data?.record?.status === 'confirmed'
+      ? current.data.record.employerCents !== undefined
+      : current.data?.canReadEmployer === true;
+  const canWriteBoth = canReadEmployer && (state?.canConfirm || state?.canCorrectBoth);
   const changed =
     !!draft &&
     (!editing ||
-      !!state?.basisChanged ||
+      (row?.status === 'confirmed' && !!state?.basisChanged) ||
       draft.personal !== initialPersonal ||
       draft.employer !== initialEmployer ||
-      row?.businessAt !== day);
+      (row?.status === 'confirmed' && row.businessAt !== day));
   const reload = () => {
     current.invalidate();
     list.invalidate();
@@ -193,20 +198,23 @@ export function BenefitCosts({
     if (denied || (list.data && !enrollment) || (posts.data && assignmentId && !post)) {
       clear();
       cmd.reset();
-    } else if (state) {
-      if (removing && (row?.revision !== removing || !state.canWithdraw)) remove('');
-      // Drop a restricted field immediately. Never silently turn an old
-      // two-field command into a new personal-only amendment.
-      if (draft && !canWriteBoth && row?.employerCents === undefined && draft.initialEmployer !== '') {
-        edit({ ...draft, key: '', initialEmployer: '', employer: '' });
-        cmd.reset();
-      } else if (draft && !canWrite && draft.key !== '') {
-        // A first confirmation or reconfirmation has no amount projection.
-        // Keep the user's own inputs locked for review after reauthorization.
-        edit({ ...draft, key: '' });
-      }
+      return;
     }
-  }, [error, state, key]);
+    // The cost response is authoritative even when a parallel lookup failed.
+    // Do not retain a restricted amount or reuse a two-field command.
+    if (
+      current.data &&
+      !canReadEmployer &&
+      draft &&
+      (draft.employer !== '' || draft.initialEmployer !== '')
+    ) {
+      edit({ ...draft, key: '', initialEmployer: '', employer: '' });
+      cmd.reset();
+    } else if (state && draft && !canWrite && draft.key !== '') {
+      edit({ ...draft, key: '' });
+    }
+    if (state && removing && (row?.revision !== removing || !state.canWithdraw)) remove('');
+  }, [list.status, list.data, posts.status, posts.data, current.status, current.data, state, key]);
   function submit() {
     if (!state || !post || !enrollment || (!removing && (!canWrite || stale))) return;
     const operation = removing
@@ -383,11 +391,7 @@ export function BenefitCosts({
                   edit({ ...draft, personal: e.target.value });
                 }}
               />
-              {canWriteBoth ||
-              (!canWrite &&
-                row?.status !== 'confirmed' &&
-                draft.initialPersonal === '' &&
-                draft.initialEmployer === '') ? (
+              {canWriteBoth || (!canWrite && row?.status !== 'confirmed' && canReadEmployer) ? (
                 <ObjectTextField
                   label="单位金额（元）"
                   required

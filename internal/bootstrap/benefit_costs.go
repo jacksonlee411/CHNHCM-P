@@ -27,6 +27,7 @@ type managedCostView struct {
 	Operator string `json:"operator,omitempty"`
 }
 type costState struct {
+	ReadEmployer *bool            `json:"canReadEmployer,omitempty"`
 	BasisChanged bool             `json:"basisChanged"`
 	Record       *managedCostView `json:"record"`
 	Confirm      bool             `json:"canConfirm"`
@@ -230,6 +231,11 @@ func (api *API) currentBenefitCost(ctx context.Context, u assignmentSession, r *
 		return state, err
 	}
 	if state.Record == nil || state.Record.Status == b.CostWithdrawn {
+		canRead, err := a.BenefitCostFormEmployerRead(ctx, u.guard, target, a.PersonalDeduction)
+		if err != nil {
+			return nil, err
+		}
+		state.ReadEmployer = &canRead
 		state.Confirm, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionConfirm, target, bothAmounts)
 		return state, err
 	}

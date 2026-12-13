@@ -9115,6 +9115,8 @@ export interface components {
             canConfirm: boolean;
             canCorrect: boolean;
             canCorrectBoth: boolean;
+            /** @description 仅首次及撤回后再确认空表使用的本岗月单位字段读权 */
+            canReadEmployer?: boolean;
             canWithdraw: boolean;
         };
         BenefitCostInput: {

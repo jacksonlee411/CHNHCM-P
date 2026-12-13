@@ -17647,6 +17647,7 @@ components:
         canConfirm: {type: boolean}
         canCorrect: {type: boolean}
         canCorrectBoth: {type: boolean}
+        canReadEmployer: {type: boolean, description: 仅首次及撤回后再确认空表使用的本岗月单位字段读权}
         canWithdraw: {type: boolean}
     BenefitCostInput:
       type: object
