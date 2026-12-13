@@ -445,9 +445,16 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			windows = append(windows, parts...)
 		}
 		if row.Issue == "" && needsAbsence {
-			_, row.Issue, e = s.confirmedAbsence(ctx, u, row.Assignment, calendar.Month)
+			var head WorktimeObservation
+			head, row.Issue, e = s.confirmedAbsence(ctx, u, row.Assignment, calendar.Month)
 			if e != nil {
 				return e
+			}
+			if row.Issue == "" && candidate.hasProgram && head.Publication != nil && len(head.Publication.Dates) > 0 {
+				row.Issue, e = s.deskDeductionIssue(ctx, u, head, candidate.inputs, windows)
+				if e != nil {
+					return e
+				}
 			}
 		}
 		if candidate.configured && row.Issue == "" {
@@ -474,6 +481,30 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil
+}
+
+// Ordinary source filtering can hide a salary segment that still funds a
+// deduction. Check only the mappings covering dates payable by this calendar.
+func (s *Store) deskDeductionIssue(ctx context.Context, u *unit, head WorktimeObservation, inputs []c.PeriodDelivery, members []memberWindow) (string, error) {
+	for _, input := range inputs {
+		if !baseWithAbsence(input.Delivery) {
+			continue
+		}
+		q := input.Delivery.Effective
+		ms, err := s.mappings(ctx, u, q.Component)
+		if err != nil {
+			return "", err
+		}
+		for _, part := range mappingPeriods(input.Period, ms) {
+			problem := mappingIssue(q, mappingAt(ms, part.From))
+			if problem != "" && slices.ContainsFunc(members, func(m memberWindow) bool {
+				return absenceDays(head, m, part) > 0
+			}) {
+				return s.timeIssue(ctx, u, head.Publication.Assignment, head.Publication.Month, "absence", head.Revision, problem)
+			}
+		}
+	}
+	return "", nil
 }
 
 func allowancePayPeriods(span f.Period, members []memberWindow, component string) []f.Period {

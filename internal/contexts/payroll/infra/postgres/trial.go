@@ -269,6 +269,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		absence := absenceHead.Publication
 		var deductions []int
 		deductibleBase := false
+		var missingDeductionMapping string
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
@@ -309,12 +310,20 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
 						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency,
 						Amount: q.Amount, Applied: q.Applied}
+					// An excluded ordinary earning still has its own absence deduction.
+					// Observe the salary even at zero, but require a mapping only if
+					// the ordinary earning or a paid absence date needs that mapping.
+					deductible := benefit == nil && deductsAbsence(q.Frequency)
+					deductibleBase = deductibleBase || deductible
 					mappingProblem := mappingIssue(q, m)
 					if len(adoptedRules) > 0 && (sourceIssue != "" || mappingProblem != "") {
 						delivery := v.event
 						delivery.Effective = q
 						selected := ordinarySourcePeriods(c.PeriodDelivery{Period: part, Delivery: delivery}, []memberWindow{member}, adoptedRules)
 						if len(selected) == 0 {
+							if deductible && missingDeductionMapping == "" && absenceDays(absenceHead, member, part) > 0 {
+								missingDeductionMapping = mappingProblem
+							}
 							out.Lines = append(out.Lines, line)
 							continue
 						}
@@ -342,31 +351,21 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
 					line.Covered, line.Exact, line.DisplayAmount = count, exact.RatString(), exact.FloatString(2)
 					out.Lines = append(out.Lines, line)
-					if benefit != nil || !deductsAbsence(q.Frequency) {
+					if !deductible {
 						continue
 					}
-					deductibleBase = true
-					if absence != nil {
-						count := 0
-						for _, day := range absence.Dates {
-							if part.Includes(day) && slices.Contains(cal.Days, day) {
-								count++
-							}
+					if count := absenceDays(absenceHead, member, part); count > 0 {
+						deduction, err := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
+						if err != nil {
+							return err
 						}
-						if count > 0 {
-							deduction, err := d.Portion(q.Amount, m.Factor, count, cal.Denominator)
-							if err != nil {
-								return err
-							}
-							deduction.Mul(deduction, share).Quo(deduction, big.NewRat(-100, 1))
-							deductions = append(deductions, len(out.Lines))
-							line := out.Lines[len(out.Lines)-1]
-							line.ResultItem = "ABSENCE"
-							line.Exact = deduction.RatString()
-							line.DisplayAmount = deduction.FloatString(2)
-							line.Covered = count
-							out.Lines = append(out.Lines, line)
-						}
+						deduction.Mul(deduction, share).Quo(deduction, big.NewRat(-100, 1))
+						deductions = append(deductions, len(out.Lines))
+						line.ResultItem = "ABSENCE"
+						line.Exact = deduction.RatString()
+						line.DisplayAmount = deduction.FloatString(2)
+						line.Covered = count
+						out.Lines = append(out.Lines, line)
 					}
 				}
 			}
@@ -381,6 +380,13 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if pending != "" {
 				issue = conflict(pending)
 				return nil
+			}
+			if missingDeductionMapping != "" {
+				message, err := s.timeIssue(ctx, u, id, month, "absence", absenceHead.Revision, missingDeductionMapping)
+				if err != nil {
+					return err
+				}
+				return invalid(message)
 			}
 			out.AbsenceRevision = absenceHead.Revision
 		}
@@ -749,6 +755,19 @@ WHERE ct.instance_id=$1 AND ct.trial_id=$2`, s.Instance, v.ID).Scan(&separate); 
 	}
 	v.Status = checked.Status
 	return nil
+}
+
+func absenceDays(head WorktimeObservation, member memberWindow, span f.Period) int {
+	if head.Publication == nil {
+		return 0
+	}
+	count := 0
+	for _, day := range head.Publication.Dates {
+		if span.Includes(day) && member.span.Includes(day) && slices.Contains(member.basis.Calendar.Days, day) {
+			count++
+		}
+	}
+	return count
 }
 
 func usesConfirmedTime(v *p.Trial) bool {
