@@ -41,14 +41,23 @@ export function usePayrollReturn(ready: boolean, fallback: string, failed = fals
 
 // Each request owns one key. Two independent inputs at the same target must
 // not share a slot, and completing one must never rewrite a sibling's key.
-function legacyRequests(scope: string): string[] {
-  const stored: unknown = JSON.parse(localStorage.getItem(scope) ?? '[]');
-  return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : [];
+function legacyRequests(scope: string) {
+  const raw = localStorage.getItem(scope);
+  if (raw === null) return { ids: [], damaged: false };
+  try {
+    const stored: unknown = JSON.parse(raw);
+    if (Array.isArray(stored)) {
+      const ids = stored.filter((item): item is string => typeof item === 'string' && !!item);
+      return { ids, damaged: ids.length !== stored.length };
+    }
+  } catch { /* Other locators are independent of this old list. */ }
+  return { ids: [], damaged: true };
 }
 
 function readRequests(scope: string) {
   const prefix = scope + '/';
-  const requests = new Set(legacyRequests(scope));
+  const { ids, damaged } = legacyRequests(scope);
+  const requests = new Set(ids);
   for (let index = 0; index < localStorage.length; index++) {
     const key = localStorage.key(index);
     if (!key?.startsWith(prefix)) continue;
@@ -57,38 +66,31 @@ function readRequests(scope: string) {
     if (value === 'pending') requests.add(request);
     if (value === 'cleared') requests.delete(request);
   }
-  return [...requests].sort();
+  return { requests: [...requests].sort(), damaged };
 }
 
 function clearRequest(scope: string, request: string) {
   const key = scope + '/' + request;
-  const legacy = legacyRequests(scope);
-  if (!legacy.includes(request)) {
-    localStorage.removeItem(key);
-    return;
-  }
-  // Never migrate a snapshot by re-adding its old requests. Retire each old
-  // locator separately, then discard the old list before its last markers.
-  localStorage.setItem(key, 'cleared');
-  if (legacy.every(id => localStorage.getItem(scope + '/' + id) === 'cleared')) {
-    localStorage.removeItem(scope);
-    for (const id of legacy) localStorage.removeItem(scope + '/' + id);
-  }
+  // An older tab can still rewrite its entire list. Never replace or delete
+  // that list, and never undo the retirement of an old locator on a retry.
+  if (localStorage.getItem(key) === 'cleared') return;
+  if (legacyRequests(scope).ids.includes(request)) localStorage.setItem(key, 'cleared');
+  else localStorage.removeItem(key);
 }
 
 // Only locators are stored. Reading a receipt always requires current rights.
 export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule') {
   const scope = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
   const [requests, setRequests] = useState<string[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
+  const [readWarning, setReadWarning] = useState('');
   const [cleanup, setCleanup] = useState<string[]>([]);
   const refresh = useCallback(() => {
     try {
       const next = readRequests(scope);
-      setRequests(next);
-      setUnavailable(false);
+      setRequests(next.requests);
+      setReadWarning(next.damaged ? '部分旧待查记录无法读取。' : '');
     } catch {
-      setUnavailable(true);
+      setReadWarning('暂时无法读取本地待查记录。');
     }
   }, [scope]);
   useLayoutEffect(() => {
@@ -136,8 +138,7 @@ export function usePayrollRequests(session: Models['Principal'], kind: 'input' |
     for (const request of cleanup) clearLocator(request);
     refresh();
   }
-  const storageWarning = cleanup.length ? '本地待查记录未能清理。' :
-    unavailable ? '暂时无法读取本地待查记录。' : '';
+  const storageWarning = cleanup.length ? '本地待查记录未能清理。' : readWarning;
   return { pending: requests.filter(item => !cleanup.includes(item)), saveLocator, clearLocator, storageWarning, retryStorage };
 }
 
