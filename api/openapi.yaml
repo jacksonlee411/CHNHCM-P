@@ -17287,12 +17287,13 @@ components:
     AssignmentSettlementTasks:
       type: object
       additionalProperties: false
-      required: [attendance, absence, attendanceRead, absenceRead, tax, contribution]
+      required: [attendance, absence, attendanceRead, absenceRead, deductionRead, tax, contribution]
       properties:
         attendance: {type: boolean, description: 有出勤月结确认职责}
         absence: {type: boolean, description: 有无薪缺勤确认职责}
         attendanceRead: {type: boolean, description: 能查阅所选任职和月份的出勤来源}
         absenceRead: {type: boolean, description: 能查阅所选任职和月份的无薪缺勤来源}
+        deductionRead: {type: boolean, description: 能查阅所选任职和月份的福利个人费用}
         tax: {type: boolean}
         contribution: {type: boolean}
     BenefitPersonalCostSource:

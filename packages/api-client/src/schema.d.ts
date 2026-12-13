@@ -8771,6 +8771,8 @@ export interface components {
             attendanceRead: boolean;
             /** @description 能查阅所选任职和月份的无薪缺勤来源 */
             absenceRead: boolean;
+            /** @description 能查阅所选任职和月份的福利个人费用 */
+            deductionRead: boolean;
             tax: boolean;
             contribution: boolean;
         };

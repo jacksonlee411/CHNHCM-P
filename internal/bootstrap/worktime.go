@@ -223,6 +223,10 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 				}
 				available[kind+"Read"] = canRead
 			}
+			available["deductionRead"], e = api.canReadPersonalCosts(ctx, u, len(active) != 0)
+			if e != nil {
+				return nil, e
+			}
 			for _, kind := range []string{"tax", "contribution"} {
 				allowed, e := u.mayUse(ctx, kind+".assess", "amount")
 				if e != nil {

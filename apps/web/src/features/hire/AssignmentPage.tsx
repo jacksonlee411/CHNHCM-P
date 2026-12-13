@@ -127,6 +127,8 @@ function AssignmentDetail({
   // the actual payroll attribution, including for group-scoped readers.
   const payrollEntry = person.useRead(showPayrollShortcut ? route.key : undefined, payrollAccess, 'fresh');
   const returningFromPayroll = window.history.state?.detailOpener === payrollOpener;
+  const returningFromCosts = window.history.state?.detailOpener === 'assignment-personal-costs';
+  const [settlementReady, setSettlementReady] = useState<string>();
   const jobReturnReady = !!history.data && (!arrangement || !!(relationships.data || relationships.error));
   // Payroll returns to the current record or its link, not to the auxiliary
   // employment history, which can be slow or independently unavailable.
@@ -283,7 +285,9 @@ function AssignmentDetail({
         }
       />
       <div ref={setHistorySlot} style={{ display: 'contents' }} />
-      <Box className="page-scroll" data-page-scroll role="region" aria-label="任职详情" tabIndex={0}>
+      <Box className="page-scroll" data-page-scroll role="region" aria-label="任职详情"
+        data-page-scroll-ready={!returningFromCosts || !!view.error || (!!view.data && !data) || explicitUnavailable ||
+          (settlementReady === route.key && (!!history.data || !!history.error))} tabIndex={0}>
         {view.error && !arrangement && (!checkArrangement || history.data || history.error) && (
           <Alert severity="error" action={<Stack direction="row" gap={1}>
             {returnFromHistory}
@@ -406,7 +410,7 @@ function AssignmentDetail({
                     </Link>
                   </ObjectDetailSection>
                 )}
-                {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} />}
+                {browsing && data && <AssignmentSettlementTasks assignmentId={assignment} day={data.businessAt} onReady={setSettlementReady} />}
               </ObjectForm>}
             </Box>
             {hasPay && <ObjectTabPanel prefix="person" value="pay" selected={tab}>{pay && <BasePayPanel assignment={assignment} session={session} host={actionSlot} timelineHost={payTimelineSlot} onDenied={payRight.refresh}/>}</ObjectTabPanel>}

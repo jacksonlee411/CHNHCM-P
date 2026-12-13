@@ -11,6 +11,7 @@ import { Definitions } from '../features/payroll/Definitions';
 import { GroupSetup, setupItems } from '../features/payroll/GroupSetup';
 import { WageOperations } from "../features/payroll/Settlements";
 import { settlementPath } from "../features/payroll/SettlementForm";
+import { PersonalCosts, personalCostsPath } from '../features/benefits/PersonalCosts';
 import { SourceRoute } from '../shared/dated/SourceRoute';
 import { CatalogList, CatalogDetail, catalogPath, catalogTitle } from '../features/object-catalog/Catalog';
 import { Workbench, payrollAccess, payrollPath, payrollTitle } from '../features/payroll/Workbench';
@@ -322,6 +323,7 @@ export function App() {
             <Route path={mappingItem.path} element={<SharedMappings key={session.instanceId+session.subjectId} session={session}/>}/>
             {setupItems.map(item=><Route key={item.path} path={item.path} element={<GroupSetup key={item.path+session.instanceId+session.subjectId} session={session}/>} />)}
             <Route path={settlementPath} element={<WageOperations key={session.instanceId+session.subjectId} session={session}/>}/>
+            <Route path={personalCostsPath} element={<PersonalCosts key={session.instanceId+session.subjectId+location.key}/>}/>
             <Route path={catalogPath} element={<CatalogList session={session}/>}/>
             <Route path={catalogPath+'/:key'} element={<CatalogDetail session={session}/>}/>
             <Route path={raisePath+'/new'} element={<RaiseCreate key={session.instanceId+session.subjectId} session={session} allowed={!!compensation.data?.raiseManage}/>}/>

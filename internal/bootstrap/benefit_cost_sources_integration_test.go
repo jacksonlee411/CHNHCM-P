@@ -283,6 +283,14 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	}))
 	manager := newQueryManager(f, x.bu)
 	manager.grant(manager.role("employment", "enterprise", manager.enterprise), assignment, "duty", nil)
+	checkEntry := func(want bool) {
+		t.Helper()
+		access := manager.clerk.call("GET", "/api/v1/worktime/assignments/"+assignment+"/access?month="+month, nil, "", 200)
+		if access["deductionRead"] != want {
+			t.Fatal("个人费用入口应按实际任职及所属月独立核权", access)
+		}
+	}
+	checkEntry(false)
 	manager.clerk.call("GET", current, nil, "", 403)
 	role := manager.cmd(manager.root, access.ManagementCommand{
 		Operation: "role.add",
@@ -293,6 +301,7 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	grant := manager.cmd(manager.root, access.ManagementCommand{
 		Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty",
 	}, 200)["target"].(string)
+	checkEntry(true)
 	if empty := manager.clerk.call("GET", current, nil, "", 200); len(empty["records"].([]any)) != 0 {
 		t.Fatal("获权尚无费用的任职应为空态", empty)
 	}
@@ -375,7 +384,9 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	}
 	assertAmount(manager.clerk.call("GET", originalPath(first, month), nil, "", 200), first.Revision, 12000)
 	assertAmount(manager.clerk.call("GET", originalPath(corrected, month), nil, "", 200), corrected.Revision, 14000)
+	checkEntry(true)
 	manager.revoke(grant)
+	checkEntry(false)
 	manager.clerk.call("GET", current, nil, "", 403)
 	manager.clerk.call("GET", originalPath(first, month), nil, "", 403)
 	manager.clerk.call("GET", originalPath(withdrawn, month), nil, "", 403)

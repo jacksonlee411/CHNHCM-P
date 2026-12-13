@@ -45,6 +45,39 @@ func (api *API) benefitSourceRoutes(mux *http.ServeMux) {
 	})
 }
 
+// Active assignments allow an authorized empty view. After a retrospective
+// change to the assignment, the entry must still lead to a readable record.
+func (api *API) canReadPersonalCosts(ctx context.Context, u assignmentSession, active bool) (bool, error) {
+	target := u.originTarget(api.Runtime.Instance, "deduction")
+	entry, err := a.PayrollOriginEntry(ctx, u.guard, a.DeductionRead, target)
+	if err != nil || !entry.Allowed || active {
+		return entry.Allowed, err
+	}
+	costs, err := api.Runtime.settlement.personalCosts.CurrentPersonalCosts(ctx, u.assignment, u.month)
+	if err != nil {
+		return false, err
+	}
+	for _, cost := range costs {
+		fact, err := personalCostFact(target, cost)
+		if err != nil {
+			return false, err
+		}
+		// The link only consumes a permission on the actual assignment. Do
+		// not register audit fields of a record that was never displayed.
+		if !fact.Valid(api.Runtime.Instance, u.enterprise, a.DeductionRead) {
+			continue
+		}
+		access, err := a.PayrollOriginEntry(ctx, u.guard, a.DeductionRead, fact.Target)
+		if err != nil {
+			return false, err
+		}
+		if access.Allowed {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (api *API) readPersonalCosts(ctx context.Context, u assignmentSession) ([]personalCostSource, error) {
 	target := u.originTarget(api.Runtime.Instance, "deduction")
 	entry, err := a.PayrollOriginEntry(ctx, u.guard, a.DeductionRead, target)
@@ -107,15 +140,23 @@ func personalCostForbidden() error {
 	return foundation.Fail(http.StatusForbidden, "BENEFIT_SOURCE_FORBIDDEN", "当前权限不能查看此项福利费用")
 }
 
-func personalCostDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cost b.PersonalCost) (a.Decision, error) {
+func personalCostFact(target a.PayrollOriginTarget, cost b.PersonalCost) (a.PayrollOriginFact, error) {
 	if cost.Assignment != target.AssignmentID || cost.Person != target.PersonID || cost.Month != target.Month {
-		return a.Decision{}, foundation.Fail(http.StatusNotFound, "BENEFIT_COST_ORIGINAL", "所选福利费用原件不可用")
+		return a.PayrollOriginFact{}, foundation.Fail(http.StatusNotFound, "BENEFIT_COST_ORIGINAL", "所选福利费用原件不可用")
 	}
 	target.AssignmentRevision = cost.AssignmentSource
-	return a.PayrollOriginAccess(ctx, guard, a.DeductionRead, a.PayrollOriginFact{
+	return a.PayrollOriginFact{
 		Target: target, RecordID: cost.ID, Revision: cost.Revision, BusinessAt: cost.BusinessAt,
 		EnrollmentID: cost.Enrollment, EnrollmentRevision: cost.EnrollmentSource, Purpose: cost.Purpose,
-	}, nil)
+	}, nil
+}
+
+func personalCostDecision(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cost b.PersonalCost) (a.Decision, error) {
+	fact, err := personalCostFact(target, cost)
+	if err != nil {
+		return a.Decision{}, err
+	}
+	return a.PayrollOriginAccess(ctx, guard, a.DeductionRead, fact, nil)
 }
 
 func (s settlementServices) personalCostSource(ctx context.Context, guard a.Guard, target a.PayrollOriginTarget, cost b.PersonalCost) (*personalCostSource, error) {

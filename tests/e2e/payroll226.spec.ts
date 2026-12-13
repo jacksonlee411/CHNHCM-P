@@ -481,9 +481,15 @@ for (const zoomed of [false, true]) {
 
 import { settlementOperators, type Duty } from './payroll226-operators';
 import { openPersonnel } from './app-navigation';
+import { checkPersonalCosts } from './benefit-personal-costs';
 import { checkTimeWithdrawal } from './worktime-withdrawal';
 
 for (const zoomed of [false, true]) {
+  test('321 仅凭本岗福利个人费用读权查同额多件、前版及撤权 ' + (zoomed ? '原生 200%' : '1440×900'),
+    async ({ page }) => {
+      test.setTimeout(180_000);
+      await checkPersonalCosts(page, zoomed);
+    });
   for (const kind of ['attendance', 'absence'] as const) {
     const source = kind === 'attendance' ? '出勤' : '缺勤';
     test('321 ' + source + '确认与撤回分权、撤权拒办和同量重新确认 ' + (zoomed ? '原生 200%' : '1440×900'),
