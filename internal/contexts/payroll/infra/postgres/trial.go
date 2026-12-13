@@ -570,8 +570,13 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	return
 }
 
-// Without access to historical compensation, every line must still point to the
-// accessible latest award. Apply the same check to a new trial and its receipt.
+// A shared allowance stream can contain several decisions and posts.
+// Carry only the source restrictions to the response projection, not to the
+// original used for persistence, replay or comparison.
+type allowanceDecisionKey struct{ assignment, source, revision string }
+
+// Without access to historical compensation, each result must still be
+// covered by the current facts. Check new trials and receipts identically.
 func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, trial p.Trial) error {
 	if history {
 		return nil
@@ -649,6 +654,12 @@ func (s *Store) authorizeResult(ctx context.Context, u *unit, history bool, tria
 			}
 			if !matchesCurrentAllowance(line, allowancePeriods(current, trial.Assignment, line.Period)) {
 				return missing()
+			}
+			if !canShowAllowanceDecision(history, line.Revision, current.Original.Revision) {
+				if u.restrictedAllowances == nil {
+					u.restrictedAllowances = make(map[allowanceDecisionKey]bool)
+				}
+				u.restrictedAllowances[allowanceDecisionKey{trial.Assignment, line.Allowance.Source, line.Revision}] = true
 			}
 			continue
 		}

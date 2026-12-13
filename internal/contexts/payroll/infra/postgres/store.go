@@ -47,6 +47,7 @@ type Store struct {
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
+	restrictedAllowances       map[allowanceDecisionKey]bool
 	guard                      a.Guard
 	action                     string
 	cred                       f.Credentials

@@ -97,6 +97,9 @@ func (s *Store) projectPayrollTrial(ctx context.Context, u *unit, trial *p.Trial
 		if err != nil {
 			return err
 		}
+		if allowed && line.Allowance != nil {
+			allowed = !u.restrictedAllowances[allowanceDecisionKey{trial.Assignment, line.Allowance.Source, line.Revision}]
+		}
 		if allowed && line.Time != nil && s.TimeSourcePolicy.Read != nil {
 			allowed, err = canRead(line.Time.Kind, line.Time.Revision)
 			if err != nil {
