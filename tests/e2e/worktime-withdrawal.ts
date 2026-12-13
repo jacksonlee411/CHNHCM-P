@@ -238,13 +238,30 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       expect(response.request().postDataJSON()).toEqual(body);
       return response;
     };
+    let cancellationPosts = 0;
+    const countWithdrawals = (req: Request) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname === path) cancellationPosts++;
+    };
+    page.on('request', countWithdrawals);
     await open.press('Enter');
     const cancel = dialog.getByRole('button', { name: '取消', exact: true });
+    const confirm = dialog.getByRole('button', { name: '确认撤回', exact: true });
     await expect(cancel).toBeFocused();
-    await cancel.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(open).toBeFocused();
-    await open.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
+    expect(cancellationPosts).toBe(0);
+    page.off('request', countWithdrawals);
+    await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
+    await expect(cancel).toBeFocused();
     await command('grant.revoke', { subject, id: grant, revision: 1 });
     const lookupPrefix = '/api/v1/' + root + '/withdrawals/';
     // The refusal may reach the sender while a second tab is still
@@ -712,14 +729,18 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       await button('返回出勤月结').press('Enter');
       await expect(covered).toBeFocused();
       // Only the linked absence loses read access. W itself is still readable.
-      await page.route(url => url.pathname.endsWith('/absence') && url.searchParams.get('revision') === coverage,
-        route => route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成缺勤原件不可读' } }), { times: 1 });
+      // A remount may read this revision more than once. Deny the whole visit.
+      const coveredRead = (url: URL) => url.pathname === '/api/v1/worktime/assignments/' + assignment + '/absence'
+        && url.searchParams.get('revision') === coverage;
+      await page.route(coveredRead,
+        route => route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成缺勤原件不可读' } }));
       await covered.press('Enter');
       await expect(page.locator('#settlement-read-error')).toBeVisible();
       await expect(page.getByText(coverage, { exact: true })).toHaveCount(0);
       expect((await request(page, 'GET', current + '&revision=' + lost)).status).toBe(200);
       await button('返回出勤月结').press('Enter');
       await expect(covered).toBeFocused();
+      await page.unroute(coveredRead);
       await button('返回本次确认').press('Enter');
       await expect(prior).toBeFocused();
       await expect(page.getByText(lost, { exact: true })).toBeVisible();
@@ -749,7 +770,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     } else {
       // Simulate narrower history rights with the current record still readable.
       await page.route(url => url.pathname === '/api/v1/' + root && url.searchParams.get('revision') === lost, route =>
-        route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成原件不可读' } }), { times: 1 });
+        route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '合成原件不可读' } }));
     }
     await button('返回本次确认').press('Enter');
     await expect(page.locator(absence ? '#settlement-read-error' : '#time-record-heading')).toBeFocused();
@@ -813,18 +834,19 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         await expect(page.getByText(item.revision, { exact: true })).toBeVisible();
         const unrelated = item === one ? two : one;
         const held = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-        await page.route(u => u.pathname === '/api/v1/' + root && u.searchParams.get('revision') === unrelated.revision,
-          async route => {
-            held.resolve();
-            await release.promise;
-            await route.continue();
-          }, { times: 1 });
+        const unrelatedRead = (u: URL) => u.pathname === '/api/v1/' + root && u.searchParams.get('revision') === unrelated.revision;
+        await page.route(unrelatedRead, async route => {
+          held.resolve();
+          await release.promise;
+          await route.continue();
+        });
         try {
           await button('返回本次确认').press('Enter');
           await held.promise;
           await expect(trigger).toBeFocused();
         } finally {
           release.resolve();
+          await page.unroute(unrelatedRead);
         }
         await expect(trigger === second ? exact : second).toBeVisible();
         await expect(trigger).toBeFocused();

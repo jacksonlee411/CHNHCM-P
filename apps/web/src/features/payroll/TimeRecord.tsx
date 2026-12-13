@@ -90,6 +90,7 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
     'fresh',
   );
   const opener = useRef<HTMLButtonElement>(null);
+  const cancelWithdrawal = useRef<HTMLButtonElement>(null);
   const withdrawalState = useRef<HTMLParagraphElement>(null);
   const receiptLink = useRef<HTMLAnchorElement>(null);
   const focusWithdrawalState = useRef(false);
@@ -390,6 +391,14 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
           if (!withdrawal.busy) setWithdrawalRevision(undefined);
         }}
         aria-labelledby="withdraw-time-title"
+        slotProps={{
+          transition: {
+            // StrictMode can replay the focus trap after autoFocus. Keep any choice made inside.
+            onEntering: container => {
+              if (container.ownerDocument.activeElement === container) cancelWithdrawal.current?.focus();
+            },
+          },
+        }}
       >
         <DialogTitle id="withdraw-time-title">撤回 {month} {task === 'absence' ? '无薪缺勤' : '出勤月结'}确认</DialogTitle>
         <DialogContent>
@@ -397,7 +406,7 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
 
         </DialogContent>
         <DialogActions>
-          <Button autoFocus disabled={withdrawal.busy} onClick={() => setWithdrawalRevision(undefined)}>取消</Button>
+          <Button ref={cancelWithdrawal} autoFocus disabled={withdrawal.busy} onClick={() => setWithdrawalRevision(undefined)}>取消</Button>
           <Button color="error" disabled={withdrawal.busy} onClick={() => withdrawalRevision && withdrawal.submit(withdrawalRevision)}>确认撤回</Button>
         </DialogActions>
       </Dialog>
