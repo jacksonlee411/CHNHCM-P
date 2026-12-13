@@ -3,34 +3,72 @@ import { openPersonnel } from './app-navigation';
 import { entry, postAwardFixture } from './compensation214-support';
 import { request } from './dated-object-support';
 import { expect, type Page } from './fixtures';
-import type { TestInfo } from '@playwright/test';
+import type { Request, TestInfo } from '@playwright/test';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { settlementOperators } from './payroll226-operators';
 
-// Hold the same real origin lock until both tabs have computed their bindings
-// for the same empty slot. Neither the storage API nor the digest is mocked.
-async function raceTabs(page: Page, other: Page, scope: string[], send: () => Promise<void>) {
-  const key = await page.evaluate(async parts => {
+async function slotKey(page: Page, scope: string[]) {
+  return page.evaluate(async parts => {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('/'))));
     return 'chnhcm:withdrawal:' + Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
   }, scope);
-  const gate = await page.evaluateHandle(name => new Promise<() => void>(ready => {
+}
+
+// Inspect the committed value from a separate connection, not the component.
+function readSlot(page: Page, key: string) {
+  return page.evaluate(name => new Promise<{ requestId: string; target: string } | undefined>((resolve, reject) => {
+    const open = indexedDB.open('chnhcm-worktime-withdrawals');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('pending');
+      const get = tx.objectStore('pending').get(name);
+      tx.oncomplete = () => resolve(get.result);
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  }), key);
+}
+
+// Drop only the wake-up for this slot. Keep real locks, reads and writes.
+function missNotifications(page: Page, slot: string) {
+  return page.addInitScript(key => {
+    window.BroadcastChannel = class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        if (name === key) this.addEventListener('message', e => e.stopImmediatePropagation());
+      }
+    };
+  }, slot);
+}
+
+function holdSlot(page: Page, key: string) {
+  return page.evaluateHandle(name => new Promise<() => void>(ready => {
     void navigator.locks.request(name, () => new Promise<void>(release => ready(release)));
   }), key);
+}
+
+function queued(page: Page, key: string) {
+  return page.evaluate(async name =>
+    (await navigator.locks.query()).pending?.filter(lock => lock.name === name).length, key);
+}
+
+// Hold the same real origin lock until both tabs have computed their bindings
+// for the same empty slot. Neither the storage API nor the digest is mocked.
+async function raceTabs(page: Page, other: Page, key: string, send: () => Promise<void>) {
+  const gate = await holdSlot(page, key);
   try {
-    const count = () => page.evaluate(async name =>
-      (await navigator.locks.query()).pending?.filter(lock => lock.name === name).length, key);
+    const count = () => queued(page, key);
     await send();
     await expect.poll(count).toBe(1);
     await other.getByRole('button', { name: '确认撤回', exact: true }).press('Enter');
     await expect.poll(count).toBe(2);
-    expect(await page.evaluate(name => localStorage.getItem(name), key)).toBeNull();
+    expect(await readSlot(page, key)).toBeUndefined();
   } finally {
     await gate.evaluate(release => release());
     await gate.dispose();
   }
-  return key;
 }
 
 export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'absence', zoomed: boolean, info: TestInfo) {
@@ -71,6 +109,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     expect(viewport).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
     const { instanceId, subjectId: subject } = (await request(page, 'GET', '/api/v1/session')).body;
+    const slot = await slotKey(page, [instanceId, subject, assignment, month, kind]);
     const command = (operation: string, fields: object) => postAwardFixture(admin, 'access/commands', {
       instanceId, requestId: randomUUID(), operation, ...fields,
     });
@@ -100,9 +139,56 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await expect(original).toBeVisible();
     await expect(button('更正确认')).toBeVisible();
     await expect(open).toHaveCount(0);
+    // A cancelled draft must not be submitted when the empty slot is finally read.
+    let draftPosts = 0;
+    const watchDraft = (req: Request) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/' + root) draftPosts++;
+    };
+    page.on('request', watchDraft);
+    await button('更正确认').press('Enter');
+    await page.getByLabel(absence ? '无薪缺勤天数' : '实际出勤天数').fill(String(quantity + 1));
+    if (absence) await page.getByLabel('实际日期').fill(date + '\n2027-06-15');
+    const gate = await holdSlot(page, slot);
+    try {
+      await button('确认保存').press('Enter');
+      await expect.poll(() => queued(page, slot)).toBe(1);
+      await expect(button('确认保存')).toBeDisabled();
+      await button('取消编辑').press('Enter');
+      await expect(button('更正确认')).toBeFocused();
+    } finally {
+      await gate.evaluate(release => release());
+      await gate.dispose();
+    }
+    await page.evaluate(name => navigator.locks.request(name, () => {}), slot);
+    await expect(original).toBeVisible();
+    expect(draftPosts).toBe(0);
+    // An aborted read on an already open form cannot authorize a save.
+    await button('更正确认').press('Enter');
+    await page.evaluate(key => {
+      const getAll = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function(query, count) {
+        const read = getAll.call(this, query, count);
+        if (query === key && this.transaction.mode === 'readonly') {
+          read.addEventListener('success', () => {
+            this.transaction.abort();
+            document.documentElement.dataset.readAborted = 'yes';
+          });
+        }
+        return read;
+      };
+    }, slot);
+    await button('确认保存').press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-read-aborted', 'yes');
+    await expect(page.getByText('暂时无法读取撤回进度，请重新加载。', { exact: true })).toBeVisible();
+    await button('取消编辑').press('Enter');
+    await expect(original).toBeVisible();
+    expect((await request(page, 'GET', current)).body.record.revision).toBe(first.revision);
+    expect(draftPosts).toBe(0);
+    page.off('request', watchDraft);
     const body = { expectedRevision: first.revision };
     const withdraw = (key: string) => request(page, 'POST', path + '?month=' + month, body, key);
-    expect((await withdraw(randomUUID())).status).toBe(403);
+    const unauthorizedId = randomUUID();
+    expect((await withdraw(unauthorizedId)).status).toBe(403);
     const grant = await issue('撤回' + label + tag);
     await page.reload();
     const dialog = page.getByRole('dialog', { name: '撤回 ' + month + ' ' + label + '确认' });
@@ -138,12 +224,6 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     const submitting = submit();
     const refusedId = await refusal.promise;
     const waiting = await session.context.newPage();
-    await waiting.addInitScript(id => window.addEventListener('storage', event => {
-      if (event.key?.startsWith('chnhcm:withdrawal:') && !event.newValue &&
-          event.oldValue && JSON.parse(event.oldValue).requestId === id) {
-        document.documentElement.dataset.releaseSeen = id;
-      }
-    }), refusedId);
     await waiting.route(url => url.pathname.startsWith(lookupPrefix), async route => {
       const response = await route.fetch();
       const lookup = await response.json();
@@ -154,14 +234,21 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     }, { times: 1 });
     await waiting.goto(page.url());
     expect(await checked.promise).toBe(refusedId);
+    expect((await readSlot(waiting, slot))?.requestId).toBe(refusedId);
+    await waiting.evaluate(name => {
+      const watch = new BroadcastChannel(name);
+      watch.onmessage = () => {
+        document.documentElement.dataset.releaseSeen = 'yes';
+        watch.close();
+      };
+    }, slot);
     releaseRefusal.resolve();
     const denied = await submitting;
     expect(denied.status()).toBe(403);
     expect(await denied.text()).not.toContain(first.revision);
     await expect(dialog).toBeHidden();
-    await expect(waiting.locator('html')).toHaveAttribute('data-release-seen', refusedId);
-    await expect.poll(() => waiting.evaluate(() =>
-      Object.keys(localStorage).filter(key => key.startsWith('chnhcm:withdrawal:')))).toEqual([]);
+    await expect(waiting.locator('html')).toHaveAttribute('data-release-seen', 'yes');
+    expect(await readSlot(waiting, slot)).toBeUndefined();
     releaseCheck.resolve();
     await expect(waiting.getByRole('button', { name: '更正确认', exact: true })).toBeEnabled();
     await expect(waiting.getByRole('button', { name: /查看保存结果|重试保存/ })).toHaveCount(0);
@@ -190,6 +277,27 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await page.evaluate(() => { Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true }); });
     await send();
     await expect(page.getByText('暂时无法保留撤回进度，请重新加载。', { exact: true })).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(queries).toEqual([]);
+    await page.reload();
+    // An add can succeed inside a transaction which ultimately rolls back.
+    // Inject only this abort. The subsequent real two-tab race is unmodified.
+    await open.press('Enter');
+    await page.evaluate(key => {
+      const add = IDBObjectStore.prototype.add;
+      IDBObjectStore.prototype.add = function(value, id) {
+        const added = add.call(this, value, id);
+        if (id === key) added.addEventListener('success', () => {
+          this.transaction.abort();
+          document.documentElement.dataset.claimAborted = 'yes';
+        });
+        return added;
+      };
+    }, slot);
+    await send();
+    await expect(page.locator('html')).toHaveAttribute('data-claim-aborted', 'yes');
+    await expect(page.getByText('暂时无法保留撤回进度，请重新加载。', { exact: true })).toBeVisible();
+    expect(await readSlot(page, slot)).toBeUndefined();
     expect(writes).toEqual([]);
     expect(queries).toEqual([]);
     await page.reload();
@@ -330,8 +438,10 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     // A real withdrawal W has committed and another operator has already
     // confirmed B. Drop the POST response, not the write itself.
     let lost = '', nextHead = '';
+    const observedClaim = Promise.withResolvers<void>();
     const priorReads = queries.length, priorWrites = writes.length;
     await page.route(url => url.pathname === path, async route => {
+      expect(route.request().postDataJSON()).toEqual({ expectedRevision: concurrent });
       const result = await route.fetch();
       expect(result.status(), await result.text()).toBe(200);
       const saved = await result.json();
@@ -341,6 +451,9 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         ...confirmation, expectedRevision: lost,
       });
       nextHead = next.revision;
+      // Attendance immediately resolves the unknown result. Keep its response
+      // in flight until the losing tab has observed the committed owner.
+      if (!absence) await observedClaim.promise;
       await route.abort('failed');
     }, { times: 1 });
     // Test both automatic resolution and a temporarily unavailable lookup.
@@ -361,9 +474,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     const form = absence && !zoomed ? await session.context.newPage() : undefined;
     const confirmations: string[] = [];
     if (form) {
-      await form.addInitScript(() => window.addEventListener('storage', e => {
-        if (e.key?.startsWith('chnhcm:withdrawal:')) e.stopImmediatePropagation();
-      }, true));
+      await missNotifications(form, slot);
       await form.goto(page.url());
       await form.getByRole('button', { name: '更正确认', exact: true }).press('Enter');
       await form.getByLabel('实际日期').fill('2027-06-15');
@@ -371,35 +482,47 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/' + root) confirmations.push(req.url());
       });
     }
-    const other = absence ? await session.context.newPage() : undefined;
+    const other = await session.context.newPage();
     const otherPosts: string[] = [];
-    if (other) {
-      other.on('request', req => {
-        if (new URL(req.url()).pathname === path && req.method() === 'POST') otherPosts.push(req.headers()['idempotency-key']);
-      });
-      await other.goto(page.url());
-      await other.getByRole('button', { name: '撤回确认', exact: true }).press('Enter');
-      await page.bringToFront();
-      await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
-    }
+    if (!zoomed) await missNotifications(other, slot);
+    other.on('request', req => {
+      if (new URL(req.url()).pathname === path && req.method() === 'POST') otherPosts.push(req.headers()['idempotency-key']);
+    });
+    await other.goto(page.url());
+    await other.getByRole('button', { name: '撤回确认', exact: true }).press('Enter');
+    await page.bringToFront();
+    await expect(page.getByText(concurrent!, { exact: true })).toBeVisible();
     await open.press('Enter');
     let competing = '';
-    if (other) {
-      const slot = await raceTabs(page, other, [instanceId, subject, assignment, month, kind], send);
+    try {
+      await raceTabs(page, other, slot, send);
       await expect(other.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
+      await expect.poll(() => writes.length).toBe(priorWrites + 1);
+      expect(otherPosts).toEqual([]);
+      const target = await other.evaluate(async parts => {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('/')));
+        return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      }, ['withdraw', instanceId, subject, writes[priorWrites], assignment, month, kind, concurrent]);
+      const binding = { requestId: writes[priorWrites], target };
+      expect(await readSlot(page, slot)).toEqual(binding);
+      expect(await readSlot(other, slot)).toEqual(binding);
+    } finally {
+      observedClaim.resolve();
+    }
+    if (absence) {
       await expect(check).toBeEnabled();
       expect(otherPosts).toEqual([]);
       // An independent late command cannot replace the winning request.
       competing = randomUUID();
       expect((await request(other, 'POST', path + '?month=' + month, { expectedRevision: concurrent }, competing)).status).toBe(409);
       expect(otherPosts).toEqual([competing]);
-      expect(await other.evaluate(k => JSON.parse(localStorage.getItem(k)!).requestId, slot)).toBe(writes[priorWrites]);
+      expect((await readSlot(other, slot))?.requestId).toBe(writes[priorWrites]);
       await other.close();
       if (delayed) {
         releaseOld.resolve();
         await expect(delayed.getByRole('button', { name: '查看保存结果', exact: true })).toBeEnabled();
         await expect(delayed.getByRole('button', { name: '更正确认', exact: true })).toHaveCount(0);
-        expect(await delayed.evaluate(k => JSON.parse(localStorage.getItem(k)!).requestId, slot)).toBe(writes[priorWrites]);
+        expect((await readSlot(delayed, slot))?.requestId).toBe(writes[priorWrites]);
         await delayed.close();
       }
       if (form) {
@@ -408,8 +531,6 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         expect(confirmations).toEqual([]);
         await form.close();
       }
-    } else await send();
-    if (absence) {
       await expect(check).toBeEnabled();
       await expect(retry).toHaveCount(0);
       await expect(open).toHaveCount(0);
@@ -420,6 +541,11 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       else await check.press('Enter');
     }
     await expect(exact).toBeFocused();
+    if (!absence) {
+      expect(otherPosts).toEqual([]);
+      await other.close();
+    }
+    expect(await readSlot(page, slot)).toBeUndefined();
     expect(lost).toBeTruthy();
     expect(nextHead).toBeTruthy();
     const lostRequest = writes[priorWrites];
@@ -564,7 +690,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
         originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing,
-        refusedId, pair, writes, queries }),
+        unauthorizedId, refusedId, pair, writes, queries, otherPosts, draftPosts }),
       contentType: 'application/json',
     });
   } finally {

@@ -127,6 +127,12 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
   const blocked = !withdrawal.ready || withdrawal.pending || withdrawal.busy;
   const withdrawalOpen = !withdrawal.pending && !revision && !draft && canWithdraw && record?.revision === withdrawalRevision;
   const activeDraft = canConfirm && !blocked ? draft : null;
+  const [checkingDraft, setCheckingDraft] = useState(false);
+  const draftVersion = useRef(0);
+  useLayoutEffect(() => {
+    // Invalidate saves waiting for a lock or storage when editing ends or changes.
+    return () => { draftVersion.current++; };
+  }, [activeDraft]);
   useEffect(() => {
     if (withdrawal.pending || withdrawal.error) setWithdrawalRevision(undefined);
     if ([401, 403, 404].includes(view.status ?? 0) || (view.data && !canWithdraw)) withdrawal.clearRetry();
@@ -258,22 +264,30 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (checkingDraft || cmd.busy) return;
+                const version = draftVersion.current;
                 const body = {
                   days: Number(activeDraft.days),
                   dates: activeDraft.dates.trim() ? activeDraft.dates.trim().split(/[\s,，]+/) : [],
                   expectedRevision: activeDraft.expected,
                 };
-                if (
-                  await withdrawal.confirm(() => cmd.run(
-                    JSON.stringify([path, assignmentId, month, body]),
-                    (header) =>
-                      api
-                        .POST(path, { params: { path: { assignmentId }, query: { month }, header }, body })
-                        .then(unwrap),
-                    '已保存确认修订',
-                  ))
-                )
-                  cancel();
+                setCheckingDraft(true);
+                try {
+                  const saved = await withdrawal.confirm(async () => {
+                    if (version !== draftVersion.current) return false;
+                    return cmd.run(
+                      JSON.stringify([path, assignmentId, month, body]),
+                      (header) =>
+                        api
+                          .POST(path, { params: { path: { assignmentId }, query: { month }, header }, body })
+                          .then(unwrap),
+                      '已保存确认修订',
+                    );
+                  });
+                  if (saved) cancel();
+                } finally {
+                  setCheckingDraft(false);
+                }
               }}
             >
               <ObjectTextField
@@ -297,7 +311,7 @@ function TimeRecordContent({ session, selection, receipt, recovered, setReceipt 
                 onChange={(e) => update('dates', e.target.value)}
               />
               <Stack direction="row">
-                <Button type="submit" disabled={cmd.busy}>
+                <Button type="submit" disabled={cmd.busy || checkingDraft}>
                   确认保存
                 </Button>
                 <Button disabled={cmd.busy} onClick={cancel}>

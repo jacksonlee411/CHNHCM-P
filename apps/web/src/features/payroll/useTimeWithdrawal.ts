@@ -1,25 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, sessionGuard, unwrap } from '@chnhcm/api-client';
 import type { Operator } from './SettlementForm';
+import { withdrawalSlot, type Reference } from './timeWithdrawalSlot';
 
 const path = '/api/v1/worktime/assignments/{assignmentId}/{kind}/withdraw';
 const lookup = '/api/v1/worktime/assignments/{assignmentId}/{kind}/withdrawals/{requestId}';
-type Reference = { requestId: string; target: string };
 type Context = { session: Operator; assignmentId: string; month: string; kind: 'attendance' | 'absence' };
 
 async function digest(parts: string[]) {
   const bytes = new TextEncoder().encode(parts.join('/'));
   const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function read(key: string): Reference | undefined {
-  const raw = localStorage.getItem(key);
-  if (raw === null) return;
-  const value = JSON.parse(raw);
-  if (typeof value?.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(value.requestId) ||
-      typeof value.target !== 'string' || !/^[a-f0-9]{64}$/.test(value.target)) throw new Error('撤回进度无法识别');
-  return { requestId: value.requestId, target: value.target };
 }
 
 // The storage key isolates the subject and source. Neither the original
@@ -36,6 +27,8 @@ export function useTimeWithdrawal(
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const slot = useRef('');
+  const channel = useRef<BroadcastChannel | null>(null);
+  const changes = useRef(0);
   const attempt = useRef<{ id: string; body: { expectedRevision: string } } | undefined>(undefined);
   function clearRetry() {
     attempt.current = undefined;
@@ -50,8 +43,10 @@ export function useTimeWithdrawal(
   async function complete(current: () => boolean, ref: Reference, outcome: 'accepted' | 'not_applied' | 'rejected', revision?: string) {
     const key = slot.current;
     try {
-      await navigator.locks.request(key, () => {
-        if (current() && read(key)?.requestId === ref.requestId) localStorage.removeItem(key);
+      await navigator.locks.request(key, async () => {
+        if (!current()) return;
+        const { changed } = await withdrawalSlot(key, { action: 'release', ref, current });
+        if (changed && current()) channel.current?.postMessage(null);
       });
     } catch {
       // The retained identity can be checked again on re-entry.
@@ -97,6 +92,7 @@ export function useTimeWithdrawal(
   async function perform(work: (current: () => boolean) => Promise<void>) {
     if (running.current) return;
     running.current = true;
+    changes.current++;
     const same = sessionGuard(), version = generation.current;
     const current = () => same() && generation.current === version;
     setBusy(true);
@@ -107,22 +103,27 @@ export function useTimeWithdrawal(
     } catch {
       if (current()) setError('暂时无法保留撤回进度，请重新加载。');
     } finally {
-      if (generation.current === version) {
-        if (!same()) clearRetry();
-        // A storage change while busy can represent a later withdrawal.
-        // Never let completion of an older request hide that pending ID.
-        if (same() && slot.current) {
-          try {
-            const saved = read(slot.current);
-            // Another tab can also have received a definitive refusal
-            // and released the slot while this lookup was in flight.
+      // Do not lose a notification that arrived during the final read.
+      while (current() && slot.current) {
+        const before = changes.current;
+        try {
+          const { prior: saved } = await withdrawalSlot(slot.current);
+          if (before !== changes.current) continue;
+          if (current()) {
             if (!saved || attempt.current?.id !== saved.requestId) clearRetry();
             setPending(saved);
-          } catch {
+          }
+        } catch {
+          if (current()) {
+            clearRetry();
             setReady(false);
             setError('暂时无法读取撤回进度，请重新加载。');
           }
         }
+        break;
+      }
+      if (generation.current === version) {
+        if (!same()) clearRetry();
         running.current = false;
         setBusy(false);
       }
@@ -135,9 +136,12 @@ export function useTimeWithdrawal(
     const version = ++generation.current;
     const restore = () => perform(async current => {
       const key = 'chnhcm:withdrawal:' + await digest([...owner, ...source]);
-      if (generation.current !== version) return;
+      if (!current()) return;
       slot.current = key;
-      const ref = read(key);
+      channel.current = new BroadcastChannel(key);
+      channel.current.onmessage = refresh;
+      const { prior: ref } = await withdrawalSlot(key);
+      if (!current()) return;
       setPending(ref);
       setReady(true);
       if (ref && current()) await resolve(ref, current);
@@ -146,22 +150,29 @@ export function useTimeWithdrawal(
     void Promise.resolve().then(() => {
       if (generation.current === version) void restore();
     });
-    function storage(e: StorageEvent) {
-      if (e.key !== slot.current || running.current) return;
-      clearRetry();
+    async function refresh() {
+      const observed = ++changes.current;
+      if (running.current) return;
+      const same = sessionGuard();
+      const valid = () => generation.current === version && observed === changes.current && same();
       try {
-        setPending(read(slot.current));
+        const { prior } = await withdrawalSlot(slot.current);
+        if (!valid()) return;
+        clearRetry();
+        setPending(prior);
         finish();
       } catch {
+        if (!valid()) return;
+        clearRetry();
         setReady(false);
         setError('暂时无法读取撤回进度，请重新加载。');
       }
     }
-    window.addEventListener('storage', storage);
     return () => {
       generation.current++;
       attempt.current = undefined;
-      window.removeEventListener('storage', storage);
+      channel.current?.close();
+      channel.current = null;
     };
   }, [enabled, assignmentId, month, kind, session.instanceId, session.subjectId]);
 
@@ -170,10 +181,11 @@ export function useTimeWithdrawal(
     const key = slot.current, same = sessionGuard(), version = generation.current;
     let sent: Promise<boolean> | undefined;
     try {
-      // A form may still be visible before another tab's storage event.
-      await navigator.locks.request(key, () => {
+      // Check the committed slot even if a form missed every notification.
+      await navigator.locks.request(key, async () => {
         if (!same() || version !== generation.current || running.current) return;
-        const saved = read(key);
+        const { prior: saved } = await withdrawalSlot(key);
+        if (!same() || version !== generation.current || running.current) return;
         if (saved) {
           clearRetry();
           setPending(saved);
@@ -198,9 +210,12 @@ export function useTimeWithdrawal(
       // Two tabs may have started with an empty slot. Re-read and claim it
       // under the same origin lock used to remove a completed request.
       // Never hold the lock over a network operation.
-      const action = await navigator.locks.request(key, () => {
+      const action = await navigator.locks.request(key, async () => {
         if (!current()) return;
-        const saved = read(key);
+        const { prior: saved, changed } = await withdrawalSlot(key, pending ? undefined : {
+          action: 'claim', ref, current,
+        });
+        if (!current()) return;
         if (saved) {
           if (pending?.requestId === saved.requestId && saved.target === target && retry === expectedRevision) return 'post';
           clearRetry();
@@ -208,7 +223,8 @@ export function useTimeWithdrawal(
           return;
         }
         if (pending) return 'lookup';
-        localStorage.setItem(key, JSON.stringify(ref));
+        if (!changed) return;
+        channel.current?.postMessage(null);
         attempt.current = { id: requestId, body: { expectedRevision } };
         return 'post';
       });
