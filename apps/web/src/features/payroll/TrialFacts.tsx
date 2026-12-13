@@ -133,7 +133,8 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     focused.current = { visit, trial: value.id };
     const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : state?.membershipOpener;
     if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
-    if (navigation === 'POP' && typeof saved === 'string' && (saved.startsWith('compare-') || saved === 'workbench-inputs')) return;
+    // Let the workbench restore its own opener once its reads have settled.
+    if (navigation === 'POP' && typeof saved === 'string' && !saved.startsWith(prefix)) return;
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     const row = state?.original === value.id && document.getElementById(prefix + state.originalLine);
     (link || row || heading.current)?.focus();

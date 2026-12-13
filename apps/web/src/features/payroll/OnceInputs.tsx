@@ -627,7 +627,7 @@ export function OnceInputs({ session }: { session: Session }) {
     <PayrollReturnFocus ready={ready} fallback="input-title" failed={!!interrupted} />
     <ObjectForm>
       {interrupted && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
-        action={<Button onClick={interrupted.invalidate}>重新读取</Button>}>
+        action={<Button onClick={interrupted.invalidate}>{interrupted === access ? '重试' : '重新读取'}</Button>}>
         {interrupted === access ? '无法核对输入权限。' : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
       </Alert>}
       {access.error && !interrupted && <Alert severity="error" action={<Button onClick={access.invalidate}>重试</Button>}>
