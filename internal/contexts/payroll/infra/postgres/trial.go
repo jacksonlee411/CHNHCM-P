@@ -296,17 +296,19 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 				return e
 			}
 			hiddenSalary := benefit == nil && !rights.CanRead("history") && v.event.Version != head
-			for _, part := range mappingPeriods(f.Period{From: v.from, Until: v.until}, ms) {
+			for _, span := range mappingPeriods(f.Period{From: v.from, Until: v.until}, ms) {
+				m := mappingAt(ms, span.From)
+				mappingProblem := mappingIssue(q, m)
+				var firstGap string
 				for _, member := range members {
 					if benefit != nil && !member.allows(q.Component) {
 						continue
 					}
 					window := member.span
-					part := f.Period{From: max(part.From, window.From), Until: min(part.Until, window.Until)}
+					part := f.Period{From: max(span.From, window.From), Until: min(span.Until, window.Until)}
 					if !part.Valid() {
 						continue
 					}
-					m := mappingAt(ms, part.From)
 					line := p.Line{Allowance: benefit, Member: &member.basis, Period: part, Award: q.ID,
 						Revision: q.Revision, Delivery: v.event.ID, Version: v.event.Version, Adoption: v.adoption,
 						Component: q.Component, Currency: q.Currency, Unit: q.Unit, Frequency: q.Frequency,
@@ -316,7 +318,6 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					// the ordinary earning or a paid absence date needs that mapping.
 					deductible := benefit == nil && deductsAbsence(q.Frequency)
 					deductibleBase = deductibleBase || deductible
-					mappingProblem := mappingIssue(q, m)
 					issueFrom := part.From
 					if len(adoptedRules) > 0 && (sourceIssue != "" || mappingProblem != "") {
 						delivery := v.event
@@ -346,7 +347,12 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						if hiddenSalary {
 							return invalid(payrollSourcesPending)
 						}
-						return invalid(issueFrom + " · " + mappingProblem)
+						// Parallel calendars can resume in a different order
+						// from the recorded shares of the same salary.
+						if firstGap == "" || issueFrom < firstGap {
+							firstGap = issueFrom
+						}
+						continue
 					}
 					line.Mapping = *m
 					if q.Frequency == "DAY" {
@@ -380,6 +386,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						line.Covered = count
 						out.Lines = append(out.Lines, line)
 					}
+				}
+				if firstGap != "" {
+					return invalid(firstGap + " · " + mappingProblem)
 				}
 			}
 		}
