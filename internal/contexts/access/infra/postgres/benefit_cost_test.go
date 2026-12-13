@@ -128,3 +128,45 @@ func TestBenefitCostSameAssignmentAndCurrentFields(t *testing.T) {
 		})
 	}
 }
+
+func TestBenefitIssueDaySurvivesOnlyWithinCurrentConfiguration(t *testing.T) {
+	midnight := time.Date(2027, 5, 1, 0, 0, 0, 0, foundation.Shanghai).UTC()
+	before := midnight.Add(-time.Nanosecond)
+	for _, tc := range []struct{ kind, action string }{
+		{"enterprise", a.DeductionRead},
+		{a.PayrollSourceScope, a.DeductionRead},
+		{a.BenefitEnrollmentScope, a.BenefitEnrollmentRead},
+	} {
+		for _, right := range []string{"assign", "delegate"} {
+			t.Run(tc.kind+"/"+right, func(t *testing.T) {
+				current := a.Definition{ID: "today", DefinitionID: "role", EffectiveOn: "2027-04-01", Scope: "scope", Fields: "personal", Actions: []string{tc.action}}
+				next := current
+				next.EffectiveOn, next.ID, next.Fields = "2027-05-01", "tomorrow", "expanded"
+				m := manager{root: true, today: "2027-04-30", versions: map[definitionKey]a.Definition{
+					{"scope", "scope"}: {TargetKind: tc.kind, TargetID: foundation.NewID()},
+				}, schedules: map[string][]a.Definition{"role": {current, next}}}
+				role, err := m.issueRole(right, "owner", "role", "", "", current.ID)
+				if err != nil || role.ID != current.ID {
+					t.Fatalf("today's selection: %+v %v", role, err)
+				}
+				var from *time.Time
+				if right == "assign" {
+					from = &midnight
+				}
+				if err = m.checkPaySourceSchedule(role, from, nil); err != nil {
+					t.Fatal(err)
+				}
+				if !m.selectionCurrent(before) || m.selectionCurrent(midnight) {
+					t.Fatal("save crossed the selected configuration's day")
+				}
+				m.today = next.EffectiveOn
+				if _, err = m.issueRole(right, "owner", "role", "", "", current.ID); err == nil {
+					t.Fatal("stale configuration accepted")
+				}
+				if _, err = m.issueRole(right, "owner", "role", "", "", next.ID); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+}

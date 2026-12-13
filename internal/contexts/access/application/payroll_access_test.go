@@ -355,6 +355,13 @@ func TestPayrollDeductionUsesActualAssignmentAndPersonalPurpose(t *testing.T) {
 	if got := decide(); !got.Allowed || !slices.Equal(got.ReadFields, []string{"deductionAmount"}) {
 		t.Fatalf("personal contribution source projection: %+v", got)
 	}
+	// 00127 admitted repeated personal and audit fields. Their historical
+	// grants still yield the same set, with no employer projection.
+	grant.ReadFields = []string{"sourceAudit", "deductionAmount", "deductionAmount", "sourceAudit"}
+	if got := decide(); !got.Allowed || !slices.Equal(got.ReadFields, []string{"deductionAmount", "sourceAudit"}) {
+		t.Fatalf("legacy personal fields lost after upgrade: %+v", got)
+	}
+	grant.ReadFields = []string{"deductionAmount"}
 	fact.Purpose = "employer-cost"
 	if decide().Allowed {
 		t.Fatal("a non-personal amount got the personal deduction right")

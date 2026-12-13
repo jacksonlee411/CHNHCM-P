@@ -205,6 +205,10 @@ func (m *manager) permits(right, owner string, check func(app.ManagementCeiling)
 	return true
 }
 
+func (m *manager) selectionCurrent(now time.Time) bool {
+	return m.paySelectionDay == "" || now.In(foundation.Shanghai).Format(time.DateOnly) == m.paySelectionDay && (m.paySelectionUntil == nil || now.Before(*m.paySelectionUntil))
+}
+
 // finish checks the authority actually used by this request after its final lock wait.
 func (m *manager) finish(g access.Guard) error {
 	if err := g.RecordSessionActivity(m.ctx); err != nil {
@@ -215,7 +219,7 @@ func (m *manager) finish(g access.Guard) error {
 		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if m.paySelectionDay != "" && (now.In(foundation.Shanghai).Format(time.DateOnly) != m.paySelectionDay || m.paySelectionUntil != nil && !now.Before(*m.paySelectionUntil)) {
+		if !m.selectionCurrent(now) {
 			return changedManagement()
 		}
 		if !m.authorityUntil.IsZero() && (!now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil)) {

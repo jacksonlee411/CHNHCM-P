@@ -56,8 +56,10 @@ func payrollAccessBinding(scope, action string, read, write []string) bool {
 	case access.AttendanceRead, access.AbsenceRead:
 		return domain.ContainsAll(read, quantity) && domain.ContainsAll(worktimeSourceFields, read) && len(write) == 0
 	case access.DeductionRead:
+		// 00127 treated personal and audit reads as sets. The stricter
+		// cardinality constraint applies only to new employer projections.
 		return slices.Contains(read, access.DeductionAmountField) && domain.ContainsAll(deductionSourceFields, read) &&
-			len(read) == len(appendUnique(nil, read...)) && len(write) == 0
+			(!slices.Contains(read, access.EmployerAmountField) || len(read) == len(appendUnique(nil, read...))) && len(write) == 0
 	case access.AttendanceWithdraw, access.AbsenceWithdraw, access.DeductionWithdraw:
 		return len(read) == 0 && len(write) == 0
 	case access.DeductionConfirm, access.DeductionCorrect:

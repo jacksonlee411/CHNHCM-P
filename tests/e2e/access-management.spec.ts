@@ -219,7 +219,13 @@ for (const scale of [1, 2]) {
         await menu(page, '角色', 'roles');
         await click(page, '新建角色');
         await page.getByLabel('角色名称').fill(role);
-        await page.getByRole('checkbox', { name: i === 2 ? /更正福利个人扣费$/ : /查看福利个人扣费来源$/ }).check();
+        const action = i === 2 ? '更正福利费用' : '查看福利费用';
+        await page.getByRole('checkbox', { name: '人员 → 福利参与 · ' + action, exact: true }).check();
+        const apis = page.getByText('查看对应 API', { exact: true });
+        await apis.click();
+        const entry = i === 2 ? 'BenefitCostCommandEntry' : 'BenefitCostRead';
+        await expect(page.getByText(action + ' · ' + entry + '、PayrollOriginAccess', { exact: true })).toBeVisible();
+        await apis.click();
         await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
         await page.getByLabel('业务目标').selectOption({ label: '企业 · LOCAL · 本地学习企业' });
         await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });

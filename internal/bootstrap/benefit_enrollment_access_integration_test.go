@@ -11,6 +11,7 @@ import (
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	accessapp "chnhcm.local/chnhcm/internal/contexts/access/application"
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	benefitdb "chnhcm.local/chnhcm/internal/contexts/benefits/infra/postgres"
@@ -240,7 +241,42 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 	reuse := access.ManagementCommand{Operation: "role.add", Version: &access.Definition{Kind: "role", Name: "继续用真实参与人范围",
 		Scope: configured.Scope, Fields: configured.Fields, EffectiveOn: "1900-01-01", Actions: []string{access.BenefitEnrollmentRead}}}
 	m.cmd(m.root, reuse, 200)
-	f.exec("UPDATE personnel.person SET ordinary_until=clock_timestamp()-interval '1 second' WHERE instance_id=$1 AND person_id=$2", f.instance, person)
+	// Commit a retention change from a second connection after the manager
+	// has read its directory. Neither action may save against a stale person.
+	rootCred := access.Credentials{Token: m.root.client.Jar.Cookies(server)[0].Value, CSRF: m.root.csrf}
+	for _, tc := range []struct {
+		id  string
+		cmd access.ManagementCommand
+	}{
+		{person, issue(read)},
+		{other, access.ManagementCommand{Operation: "mandate.issue", Subject: delegateID, Limit: &access.ManagementLimit{
+			Role: otherRead, ConfigID: otherRead, Owner: m.owner, Rights: []string{"assign"},
+		}}},
+	} {
+		changed, protected := false, false
+		policies := *store
+		policies.GrantPeople = func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) ([]access.QueryCandidate, int, error) {
+			rows, n, e := store.GrantPeople(ctx, instance, ids, search, offset, limit, protect)
+			if e == nil && !protect && !changed && slices.ContainsFunc(rows, func(p access.QueryCandidate) bool { return p.ID == tc.id }) {
+				f.exec("UPDATE personnel.person SET ordinary_until=clock_timestamp()-interval '1 second' WHERE instance_id=$1 AND person_id=$2", f.instance, tc.id)
+				changed = true
+			}
+			if protect && changed && slices.Equal(ids, []string{tc.id}) {
+				protected = true
+			}
+			return rows, n, e
+		}
+		tc.cmd.Instance, tc.cmd.Request = f.instance, foundation.NewID()
+		grants := f.scalar("SELECT count(*) FROM access.grant_assignment WHERE instance_id=$1", f.instance)
+		mandates := f.scalar("SELECT count(*) FROM access.management_mandate WHERE instance_id=$1", f.instance)
+		_, err := policies.Manage(f.ctx, rootCred, tc.cmd)
+		assertBenefitFailure(t, err, "ACCESS_DENIED")
+		if !changed || !protected || grants != f.scalar("SELECT count(*) FROM access.grant_assignment WHERE instance_id=$1", f.instance) ||
+			mandates != f.scalar("SELECT count(*) FROM access.management_mandate WHERE instance_id=$1", f.instance) ||
+			f.scalar("SELECT count(*) FROM access.management_receipt WHERE instance_id=$1 AND request_id=$2", f.instance, tc.cmd.Request) != 0 {
+			t.Fatalf("%s did not revalidate the person and reject without writes", tc.cmd.Operation)
+		}
+	}
 	records := f.scalar("SELECT count(*) FROM access.role_record WHERE instance_id=$1", f.instance)
 	reuse.Request = foundation.NewID()
 	m.cmd(m.root, reuse, 403)
@@ -330,11 +366,14 @@ func TestBenefitEnrollmentAccessUpgrade(t *testing.T) {
 	id := foundation.NewID
 	binding := access.VersionBinding{Role: id(), Scope: id(), Fields: id()}
 	oldGrant := id()
+	// 00127 checked containment, so a repeated personal field is a legal
+	// stored policy. Preserve the raw array and its single effective field.
+	legacyRead := []string{access.DeductionAmountField, access.DeductionAmountField}
 	must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, version := range []access.PolicyVersion{
 			{Kind: "role", ID: binding.Role, DefinitionID: id(), Number: 1, Actions: []string{access.DeductionRead}},
 			{Kind: "scope", ID: binding.Scope, DefinitionID: id(), Number: 1, ScopeKind: "enterprise", ScopeID: enterprise},
-			{Kind: "fields", ID: binding.Fields, DefinitionID: id(), Number: 1, ReadFields: []string{access.DeductionAmountField}, WriteFields: []string{}},
+			{Kind: "fields", ID: binding.Fields, DefinitionID: id(), Number: 1, ReadFields: legacyRead, WriteFields: []string{}},
 		} {
 			if err := accessdb.PublishVersion(ctx, tx, instance, subject, id(), version); err != nil {
 				return err
@@ -344,13 +383,21 @@ func TestBenefitEnrollmentAccessUpgrade(t *testing.T) {
 		_, err := accessdb.ChangeAssignment(ctx, tx, instance, access.AssignmentChange{Actor: subject, Subject: subject, Operation: "issue", ID: oldGrant, RequestID: id(), Binding: binding, Source: "duty", Purpose: "benefits", ValidFrom: &from})
 		return err
 	}))
+	fact := access.PayrollOriginFact{Target: access.PayrollOriginTarget{InstanceID: instance, EnterpriseID: enterprise, AssignmentID: id(), AssignmentRevision: id(), PersonID: id(), Month: "2027-06", Kind: "deduction"}, RecordID: id(), Revision: id(), EnrollmentID: id(), EnrollmentRevision: id(), BusinessAt: "2027-06-08", Purpose: access.PersonalDeduction}
 	snapshot := func() (int, string) {
 		t.Helper()
 		var count int
-		var fields []string
-		must(t, pool.QueryRow(ctx, "SELECT read_fields FROM access.read_subject_grants($1,$2) WHERE grant_id=$3 AND action=$4", instance, subject, oldGrant, access.DeductionRead).Scan(&fields))
-		if !slices.Equal(fields, []string{access.DeductionAmountField}) {
-			t.Fatalf("legacy fee grant %s changed: %v", oldGrant, fields)
+		var grant access.Grant
+		must(t, pool.QueryRow(ctx, "SELECT scope_kind,scope_id,action,read_fields,write_fields FROM access.read_subject_grants($1,$2) WHERE grant_id=$3 AND action=$4", instance, subject, oldGrant, access.DeductionRead).Scan(&grant.ScopeKind, &grant.ScopeID, &grant.Action, &grant.ReadFields, &grant.WriteFields))
+		if !slices.Equal(grant.ReadFields, legacyRead) {
+			t.Fatalf("legacy fee grant %s changed: %v", oldGrant, grant.ReadFields)
+		}
+		for _, kind := range []string{"payroll-origin-access", "benefit-cost-read"} {
+			in := access.Intent{Kind: kind, EnterpriseID: enterprise, Action: access.DeductionRead, PayrollOrigin: &fact}
+			got := accessapp.DecidePayrollAccess([]access.Grant{grant}, instance, enterprise, in)
+			if !got.Allowed || !slices.Equal(got.ReadFields, []string{access.DeductionAmountField}) {
+				t.Fatalf("%s lost or expanded legacy read: %+v", kind, got)
+			}
 		}
 		var grants string
 		must(t, pool.QueryRow(ctx, `SELECT count(*),coalesce(jsonb_agg(to_jsonb(g) ORDER BY g.grant_id,g.action),'[]')::text
@@ -410,7 +457,8 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 		valid(kind, access.DeductionRead, both, none, true)
 		valid(kind, access.DeductionRead, []string{u, p, "sourceAudit"}, none, true)
 		valid(kind, access.DeductionRead, []string{u}, none, false)
-		valid(kind, access.DeductionRead, []string{p, p}, none, false)
+		valid(kind, access.DeductionRead, legacyRead, none, true)
+		valid(kind, access.DeductionRead, []string{p, u, u}, none, false)
 		valid(kind, access.DeductionCorrect, none, []string{p}, true)
 		valid(kind, access.DeductionCorrect, none, both, true)
 		valid(kind, access.DeductionCorrect, none, []string{u}, false)

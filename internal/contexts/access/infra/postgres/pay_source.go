@@ -67,6 +67,11 @@ func sameSourceDuty(a, b access.Definition, actions, otherActions []string) bool
 
 func (m *manager) checkPaySourceSchedule(role access.Definition, from, until *time.Time) error {
 	scope := m.versions[definitionKey{"scope", role.Scope}]
+	// A legitimate future change to this same role can change its fields.
+	// Recheck the issue day after the last wait for grants and mandates.
+	if scope.TargetKind == access.BenefitEnrollmentScope || slices.ContainsFunc(role.Actions, func(action string) bool { return access.PayrollOriginKind(action) == "deduction" }) {
+		m.paySelectionDay, m.paySelectionUntil = m.today, until
+	}
 	dates := m.schedules[role.DefinitionID]
 	for i, d := range dates {
 		end := ""

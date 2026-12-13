@@ -13,7 +13,9 @@ CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_i
    WHEN 'benefits.deduction.read' THEN
      cardinality(write_fields)=0 AND read_fields@>ARRAY['deductionAmount']
      AND read_fields<@ARRAY['deductionAmount','employerAmount','sourceAudit']
-     AND cardinality(read_fields)=1+('employerAmount'=ANY(read_fields))::int+('sourceAudit'=ANY(read_fields))::int
+     -- Keep 00127's set semantics on already admissible personal reads.
+     AND (NOT ('employerAmount'=ANY(read_fields)) OR
+          cardinality(read_fields)=2+('sourceAudit'=ANY(read_fields))::int)
    WHEN 'benefits.deduction.withdraw' THEN cardinality(read_fields)=0 AND cardinality(write_fields)=0
    ELSE cardinality(read_fields)=0 AND
      (write_fields=ARRAY['deductionAmount'] OR

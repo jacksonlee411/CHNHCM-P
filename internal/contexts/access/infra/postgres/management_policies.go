@@ -192,8 +192,14 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
 	}
-	if s.TargetKind == access.PayrollSourceScope {
-		ok, err := m.actualSourceAssignment(s.TargetID)
+	// The discovery directory is an unlocked snapshot. Re-read the
+	// selected identity under its lock for an issue or a mandate.
+	if s.TargetKind == access.PayrollSourceScope || s.TargetKind == access.BenefitEnrollmentScope {
+		actual := m.actualSourceAssignment
+		if s.TargetKind == access.BenefitEnrollmentScope {
+			actual = m.actualBenefitEnrollmentPerson
+		}
+		ok, err := actual(s.TargetID)
 		if err != nil {
 			return err
 		}
