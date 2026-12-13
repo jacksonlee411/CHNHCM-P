@@ -6,7 +6,7 @@ from pathlib import Path
 
 FULL_BROWSER = 16
 FULL_INTEGRATION = 18
-# Retain nine for all-roots selected plans, full diagnostics and ordinary local splitting.
+# Retain nine for the index shadow, full diagnostics and ordinary local splitting.
 COMPAT_INTEGRATION = 9
 MAX_FILTERED_INTEGRATION = 5
 TIMINGS = '.github/ci-shard-seconds.json'

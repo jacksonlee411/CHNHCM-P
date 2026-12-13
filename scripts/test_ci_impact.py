@@ -149,12 +149,22 @@ class ImpactTests(unittest.TestCase):
         self.assertRegex('TestEnterprise304References',staff['integration_filter'])
         self.assertEqual(self.select('apps/web/src/shared/dated/submission.ts')['browser_shards'],16)
 
+    def test_unfiltered_paths_preserve_consumer_scope(self):
+        for domains in (None, set(self.policy['integration_prefixes'])):
+            for files in (set(), {'staffing.spec.ts'}):
+                plan = impact.selected(domains, files, ['changed'], self.policy)
+                self.assertEqual((plan['scope'], plan['integration_filter'], plan['integration_shards']),
+                                 ('selected', '^Test', 18))
+                self.assertEqual(plan['browser_files'], sorted(files))
+                self.assertEqual(plan['browser_shards'], len(files))
+            self.assertEqual(impact.selected(domains, None, ['shared'], self.policy)['scope'], 'full')
+
     def test_tests_select_only_their_execution_layer(self):
         browser = self.select('tests/e2e/department-journeys.spec.ts')
         self.assertEqual((browser['integration_shards'], browser['browser_shards']), (0, 1))
         self.assertEqual(browser['browser_files'], ['department-journeys.spec.ts'])
         integration = self.select('tests/integration/department_contract_test.go')
-        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (9, 0))
+        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (18, 0))
         unit = self.select('internal/contexts/organization/domain/department/path_test.go')
         self.assertEqual((unit['scope'], unit['integration_shards'], unit['browser_shards']), ('selected', 0, 0))
 

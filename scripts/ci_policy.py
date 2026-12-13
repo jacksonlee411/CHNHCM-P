@@ -12,7 +12,7 @@ import zipfile
 
 import ci_coverage as coverage
 from ci_shards import FULL_BROWSER, TIMINGS, selected_browser_count, selected_integration_count
-from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, git, latest_jobs,
+from ci_coverage import (ROOT, WORKFLOW, POLICY, SHA, git, job_names, latest_jobs,
                          run, selection_for, unpack_evidence)
 from ci_impact import SELECTION_KEYS, full, select, validate_mapping
 
@@ -80,14 +80,6 @@ def remote_browser_requested(plan, env):
             or plan['event'] == 'workflow_dispatch'
             or env.get('CI_FULL_BROWSER_HEAD') == plan['head']
             or (plan['event'] == 'pull_request' and env.get('CI_FULL_PR_HEAD') == plan['head']))
-
-
-def job_names(plan, kind):
-    if kind == 'browser' and not plan['remote_browser']:
-        return []
-    prefix = 'diagnostic ' if plan['event'] == 'workflow_dispatch' else ''
-    count = plan[kind + '_shards']
-    return [f'{prefix}{kind} shard {i}/{count}' for i in range(1, count + 1)]
 
 
 def scheduled_jobs(plan, kind):
@@ -365,7 +357,10 @@ def gate(plan, kind, results, api, env, root=ROOT):
     if kind + '_shards' not in plan:
         raise ValueError('missing suite selection')
     expected = scheduled_jobs(plan, kind)
-    coverage.verify_carried(api, plan, ['preflight', *job_names(plan, kind)], root, verify_quality=kind == 'browser')
+    # Browser is the last gate before publishing the PR evidence. An intervening
+    # rerun can invalidate DB receipts even when this candidate ran preflight.
+    references = plan.get('carried', {}) if kind == 'browser' else ['preflight', *job_names(plan, kind)]
+    coverage.verify_carried(api, plan, references, root, verify_quality=kind == 'browser')
     reused = len(job_names(plan, kind)) - len(expected)
     if not expected:
         if shard_result != 'skipped' or (plan['scope'] == 'reuse' and not plan['reuse_run']):

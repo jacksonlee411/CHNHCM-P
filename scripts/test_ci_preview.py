@@ -91,6 +91,15 @@ class PreviewTests(unittest.TestCase):
         self.write(API_CLIENT, CLIENT.replace('Successful response', 'Other change'))
         self.assertEqual(self.report()['shadow']['scope'], 'full')
 
+    def test_current_all_roots_selected_matches_worktree_and_commit(self):
+        self.write('internal/bootstrap/payroll_input_units_integration_test.go', 'package bootstrap')
+        current = self.report()['current']
+        self.assertEqual((current['scope'], current['integration_filter'], current['integration_shards'],
+                          current['browser_shards']), ('selected', '^Test', 18, 0))
+        self.git('add', '.')
+        self.git('commit', '-qm', 'integration helper')
+        self.assertEqual(self.report('HEAD')['current'], current)
+
     def test_migration_requires_matching_down_and_only_limits_browser_layer(self):
         self.write(self.sql, INDEX)
         plan = self.report()['shadow']
