@@ -7,6 +7,7 @@ import {
   pendingFor,
   slot,
   type Action,
+  type Expected,
   type Reference,
   type Result,
   type Scope,
@@ -157,7 +158,7 @@ export function useBenefitCommand(
   const [ready, setReady] = useState(false);
   // A different tab can be waiting for a receipt in the same storage slot.
   // Only our own submission may consume this page's draft.
-  const submitted = useRef('');
+  const submitted = useRef<{ ref: Reference; expected: Expected } | undefined>(undefined);
   const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (busy || !feedback.current) return;
@@ -259,7 +260,12 @@ export function useBenefitCommand(
       if (live.current) setStage('idle');
     }
   }
-  async function run(ref: Reference, mode: 'new' | 'retry' | 'resolve' | 'read', send?: Send) {
+  async function run(
+    ref: Reference,
+    mode: 'new' | 'retry' | 'resolve' | 'read',
+    send?: Send,
+    target?: Expected,
+  ) {
     if (!ready || running.current) return;
     const session = sessionGuard(),
       issued = generation.current;
@@ -301,12 +307,14 @@ export function useBenefitCommand(
           if (current()) await restore();
           return;
         }
-        submitted.current = ref.requestId;
+        if (target) submitted.current = { ref, expected: target };
       }
       if ((mode !== 'read' && !(await stillPending())) || !fresh()) {
         if (current()) await restore();
         return;
       }
+      const local = matches(submitted.current?.ref, ref) ? submitted.current : undefined;
+      const ownsDraft = local && !('original' in local.expected);
       let result: Result | { notApplied: true };
       try {
         if (send) setStage('saving');
@@ -315,6 +323,7 @@ export function useBenefitCommand(
           ref,
           send ? await send(ref.requestId) : await lookup(scope, ref, mode === 'resolve'),
           mode === 'resolve',
+          local?.expected,
         );
       } catch (e) {
         if (!current()) return;
@@ -338,6 +347,7 @@ export function useBenefitCommand(
           }
           setStage('finishing');
           setPending(undefined);
+          if (local) submitted.current = undefined;
           if (dialog.current.open) dialog.current.onContinue();
           if (fresh()) {
             setField(e.field ?? '');
@@ -353,7 +363,7 @@ export function useBenefitCommand(
         try {
           if (mode !== 'new' || !(await stillPending())) throw e;
           setStage('confirming');
-          result = checked(scope, ref, await lookup(scope, ref, false));
+          result = checked(scope, ref, await lookup(scope, ref, false), false, local?.expected);
         } catch (check) {
           if (!current()) return;
           const restricted =
@@ -364,7 +374,7 @@ export function useBenefitCommand(
             if (current()) await restore();
             return;
           }
-          if (restricted && submitted.current === ref.requestId) discard();
+          if (restricted && ownsDraft) discard();
           setPending({
             ref,
             retry: !restricted && fresh() ? send : undefined,
@@ -387,12 +397,13 @@ export function useBenefitCommand(
         setStage('finishing');
         if (mode !== 'read') setPending(undefined);
         if ('notApplied' in result) {
+          if (local) submitted.current = undefined;
           setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
         } else {
           setReceipt({ ref, result: { id: result.id, revision: result.revision } });
-          if (submitted.current === ref.requestId) discard();
+          if (ownsDraft && mode !== 'read') discard();
+          submitted.current = { ref, expected: { original: result } };
         }
-        if (submitted.current === ref.requestId) submitted.current = '';
       });
       if (!current()) return;
       refresh();
@@ -407,8 +418,8 @@ export function useBenefitCommand(
       if (live.current) setStage('idle');
     }
   }
-  const execute = (action: Action, send: Send) =>
-    run({ ...action, requestId: crypto.randomUUID() }, 'new', send);
+  const execute = (action: Action, expected: Expected, send: Send) =>
+    run({ ...action, requestId: crypto.randomUUID() }, 'new', send, expected);
   const cancel = () =>
     exit.request(() => {
       clear();

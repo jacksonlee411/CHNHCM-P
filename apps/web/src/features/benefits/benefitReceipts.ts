@@ -6,6 +6,8 @@ type Action =
   | { operation: 'confirm_cost' | 'correct_cost' | 'withdraw_cost'; assignmentId: string; month: string };
 export type Reference = Action & { requestId: string };
 export type Result = { id: string; revision: string };
+// Kept only by the page sending the command. Never part of a stored reference.
+export type Expected = { id?: string; previous?: string; optionId?: string } | { original: Result };
 export type Send = (requestId: string) => Promise<Result>;
 
 export function slot({ owner, personId, enrollmentId }: Scope) {
@@ -152,12 +154,28 @@ export function original(scope: Scope, ref: Reference, result: Result): Record<s
   return { view: 'enrollment', personId: scope.personId, enrollmentId: id, revision };
 }
 
+function sameTarget(row: Record<string, unknown>, cost: boolean, expected?: Expected) {
+  if (row.previous !== undefined && (!id(row.previous) || row.previous === row.revision)) return false;
+  if (!expected) return true;
+  if ('original' in expected)
+    return row.id === expected.original.id && row.revision === expected.original.revision;
+  if (!cost && row.optionId !== expected.optionId) return false;
+  if (!expected.id) return row.previous === undefined;
+  // A cost original may omit the preceding version under current permissions.
+  return (
+    row.id === expected.id &&
+    row.revision !== expected.previous &&
+    (row.previous === expected.previous || (cost && row.previous === undefined))
+  );
+}
+
 // A malformed success cannot retire the pending reference.
 export function checked(
   scope: Scope,
   ref: Reference,
   value: unknown,
   resolving = false,
+  expected?: Expected,
 ): Result | { notApplied: true } {
   if (value && typeof value === 'object') {
     const row = value as Record<string, unknown>;
@@ -172,7 +190,8 @@ export function checked(
           : row.personId === scope.personId &&
             row.deleted === (ref.operation === 'delete_enrollment') &&
             id(row.optionId);
-      if (matches) return { id: row.id as string, revision: row.revision as string };
+      if (matches && sameTarget(row, 'assignmentId' in ref, expected))
+        return { id: row.id as string, revision: row.revision as string };
     }
   }
   throw new Error('申请结果不完整，请查回。');

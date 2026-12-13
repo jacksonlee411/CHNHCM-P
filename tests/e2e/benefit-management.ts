@@ -151,6 +151,95 @@ async function raceBenefit(
   }
 }
 
+// Go accepts exactly one real correction. Replace its reply and the two
+// lookups independently, then recover the untouched receipt by the same key.
+async function recoverCorrection(
+  page: Page,
+  key: string,
+  action: 'correct_enrollment' | 'correct_cost',
+  save: () => Promise<void>,
+) {
+  const cost = action === 'correct_cost';
+  const posting = (url: URL) => url.pathname.endsWith('/actions/' + action);
+  const receipts = '/receipts/' + action + '/';
+  let data!: { id: string; revision: string; previous: string };
+  let sends = 0,
+    reads = 0;
+  const observe = (req: import('@playwright/test').Request) => {
+    if (posting(new URL(req.url()))) sends++;
+    if (req.method() === 'GET' && req.url().includes(receipts)) reads++;
+  };
+  page.on('request', observe);
+  try {
+    await page.route(
+      posting,
+      async (route) => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        data = await response.json();
+        const mismatch = cost ? { revision: data.previous, previous: undefined } : { id: randomUUID() };
+        await route.fulfill({ response, json: { ...data, ...mismatch } });
+      },
+      { times: 1 },
+    );
+    await page.route(
+      (url) => url.pathname.includes(receipts) && !url.pathname.endsWith('/resolve'),
+      async (route) => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ id: data.id, revision: data.revision });
+        const mismatch = cost ? { id: randomUUID() } : { optionId: randomUUID() };
+        await route.fulfill({ response, json: { ...data, ...mismatch } });
+      },
+      { times: 1 },
+    );
+    const [request] = await Promise.all([page.waitForRequest((r) => posting(new URL(r.url()))), save()]);
+    const body = request.postDataJSON();
+    const resolve = page.getByRole('button', { name: '查回结果', exact: true });
+    const stillUnknown = async () => {
+      await expect(resolve).toBeEnabled();
+      await expect(page.locator('#benefit-receipt')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
+      expect(await pendingBenefit(page, key)).toEqual({
+        operation: action,
+        requestId: body.requestId,
+        ...(cost && {
+          assignmentId: new URL(request.url()).pathname.split('/assignments/')[1].split('/')[0],
+          month: '2027-06',
+        }),
+      });
+      expect([sends, reads]).toEqual([1, 1]);
+    };
+    await stillUnknown();
+    expect(data.previous).toBe(body.expected);
+    const path = receipts + body.requestId + '/resolve';
+    const match = (url: URL) => url.pathname.endsWith(path);
+    await page.route(
+      match,
+      (route) => route.fulfill({ status: 200, json: { ...data, previous: randomUUID() } }),
+      { times: 1 },
+    );
+    const check = () =>
+      Promise.all([page.waitForResponse((r) => match(new URL(r.url()))), resolve.press('Enter')]);
+    await check();
+    await stillUnknown();
+    const [original] = await check();
+    expect(original.status()).toBe(200);
+    expect(await original.json()).toMatchObject({
+      id: data.id,
+      revision: data.revision,
+      previous: body.expected,
+    });
+    await expect(page.getByRole('alert').filter({ hasText: data.revision })).toBeVisible();
+    await expect.poll(() => pendingBenefit(page, key)).toBeUndefined();
+    expect([sends, reads]).toEqual([1, 1]);
+    console.log('321 错件保号', action, body.requestId, body.expected, data.revision, '首发1 自动1 显式2');
+    return { data, body };
+  } finally {
+    page.off('request', observe);
+  }
+}
+
 export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
   await signIn(admin);
   await expect(admin.getByRole('heading', { name: '业务单元', exact: true })).toBeVisible();
@@ -451,12 +540,8 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
         await deleteItem.press('Enter');
         await expect(button('确定删除记录')).toBeVisible();
         const peerSave = peer.getByRole('button', { name: '保存', exact: true });
-        const [corrected] = await Promise.all([
-          peer.waitForResponse((r) => r.url().endsWith('/actions/correct_enrollment')),
-          peerSave.click(),
-        ]);
-        expect(corrected.status()).toBe(200);
-        secondRevision = (await corrected.json()).revision;
+        const corrected = await recoverCorrection(peer, key, 'correct_enrollment', () => peerSave.click());
+        secondRevision = corrected.data.revision;
         await expect(page.getByText('2027-04-02', { exact: true })).toBeVisible();
         await expect(page.getByRole('dialog')).toHaveCount(0);
         expect(enrollmentCount()).toBe('2/2');
@@ -932,7 +1017,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await click('放弃单位金额修改，按当前记录核对');
     await expect(personal).toHaveValue('120');
     await expect(employer).toHaveCount(0);
-    const corrected = await submit('correct_cost');
+    const corrected = await recoverCorrection(page, costKey, 'correct_cost', () => click('保存'));
     expect(corrected.body).not.toHaveProperty('employerAmount');
     expect(corrected.data.id).toBe(first.data.id);
     expect(corrected.body.expected).toBe(intervening.body.revision);

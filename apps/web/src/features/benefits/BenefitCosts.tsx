@@ -252,16 +252,19 @@ export function BenefitCosts({
         }),
     };
     remove('');
-    void cmd.execute({ operation, assignmentId, month }, async (requestId) =>
-      unwrap(
-        await api.POST(
-          '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}',
-          {
-            params: { path: { ...path, operation }, query: { month }, header: { 'X-CSRF-Token': csrf } },
-            body: { requestId, ...body },
-          },
+    void cmd.execute(
+      { operation, assignmentId, month },
+      { id: row?.id, previous: row?.revision },
+      async (requestId) =>
+        unwrap(
+          await api.POST(
+            '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}',
+            {
+              params: { path: { ...path, operation }, query: { month }, header: { 'X-CSRF-Token': csrf } },
+              body: { requestId, ...body },
+            },
+          ),
         ),
-      ),
     );
   }
   const title = state?.canConfirm ? (row ? '再确认' : '首次确认') : '更正费用';

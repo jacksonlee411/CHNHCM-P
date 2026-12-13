@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { Stack, Typography } from '@mui/material';
+import { Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, unwrap } from '@chnhcm/api-client';
 import { ObjectDetailSection, ObjectTextField } from '@chnhcm/ui';
@@ -52,7 +52,12 @@ export function AssignmentSettlementTasks({ assignmentId, day, onReady }: {
         onChange={(e) => setMonth(e.target.value)}
       />
       {months.length > 1 && <Typography role="alert">请选择一个办理所属月。</Typography>}
-      {source.error && <Typography role="alert">{source.error}</Typography>}
+      {source.error && (
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <Typography role="alert">{source.error}</Typography>
+          <Button onClick={source.invalidate}>重试查询办理权限</Button>
+        </Stack>
+      )}
       {source.data && !tasks.length && !showCosts && <Typography>本月无可用事项。</Typography>}
       <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
         {tasks.map((task) => (

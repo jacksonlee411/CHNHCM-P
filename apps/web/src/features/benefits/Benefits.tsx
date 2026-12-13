@@ -361,13 +361,16 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
       ...(!removing && { effective: { from: draft!.from, ...(draft!.until && { until: draft!.until }) } }),
     };
     remove(undefined);
-    void cmd.execute({ operation }, async (requestId) =>
-      unwrap(
-        await api.POST('/api/v1/benefits/people/{personId}/enrollments/actions/{operation}', {
-          params: { path: { personId, operation }, header: { 'X-CSRF-Token': csrf } },
-          body: { requestId, ...body },
-        }),
-      ),
+    void cmd.execute(
+      { operation },
+      { optionId: body.optionId, id: row?.id, previous: row?.revision },
+      async (requestId) =>
+        unwrap(
+          await api.POST('/api/v1/benefits/people/{personId}/enrollments/actions/{operation}', {
+            params: { path: { personId, operation }, header: { 'X-CSRF-Token': csrf } },
+            body: { requestId, ...body },
+          }),
+        ),
     );
   }
   return (
