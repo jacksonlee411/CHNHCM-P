@@ -179,6 +179,38 @@ class CoverageTests(unittest.TestCase):
         self.api.jobs[25] = [self.job(25, 'quality'), self.job(25, 'integration shard 17/18')]
         self.assertEqual(set(self.credits()), browser | {'integration shard 17/18'})
 
+    def test_quality_rejecting_draft_before_any_db_job_does_not_supersede_full(self):
+        self.selected_between()
+        rejected = self.job(20, 'quality')
+        rejected.update(conclusion='failure')
+        gate = self.job(20, 'integration')
+        gate.update(conclusion='failure')
+        self.api.jobs[20] = [rejected, gate, self.job(20, 'preflight')]
+        self.assertEqual(set(self.credits()), set(self.units))
+        # The absence of jobs is ambiguous if an earlier attempt could have executed them.
+        rejected['run_attempt'] = gate['run_attempt'] = 2
+        self.assertEqual(set(self.credits()), {f'browser shard {i}/16' for i in range(1, 17)})
+
+    def test_failed_full_gate_missing_scheduled_db_details_blocks_only_unproven_work(self):
+        self.add_source(20)
+        self.api.jobs[20].append(dict(self.job(20, 'quality'), name='integration', id=2099, conclusion='failure'))
+        for missing in ('integration shard 16/18', 'preflight'):
+            with self.subTest(missing=missing):
+                job = self.job(20, missing)
+                with patch.dict(job, conclusion='skipped', runner_id=None):
+                    self.assertEqual(self.units.keys() - self.credits().keys(), {missing})
+                with patch.dict(self.api.jobs, {20: [j for j in self.api.jobs[20] if j != job]}):
+                    self.assertEqual(self.units.keys() - self.credits().keys(), {missing})
+                    carried = {missing: dict(run=10, job=self.job(10, missing)['id'])}
+                    with patch.dict(self.api.records[20]['plan'], carried=carried):
+                        self.assertEqual(self.credits()[missing], carried[missing])
+        self.api.jobs[20].remove(self.job(20, 'integration shard 16/18'))
+        parts = self.api.records[20]['inventories']['integration']
+        parts[0], parts[16] = parts[16], parts[0]
+        self.api.jobs[20].remove(self.job(20, 'preflight'))
+        with patch.dict(self.api.records[20]['plan'], carried={'preflight': dict(run=10, job=1001)}):
+            self.assertEqual(self.units.keys() - self.credits().keys(), {'integration shard 16/18', 'preflight'})
+
     def test_selected_success_checks_readable_checkout_before_rebuilding_missing_ref(self):
         plan = self.selected_between()
         with tempfile.TemporaryDirectory() as tmp:
@@ -224,6 +256,27 @@ class CoverageTests(unittest.TestCase):
                 self.assertNotIn(db, self.credits())
             self.api.records.pop(10)
             self.assertEqual(self.credits(), {})
+
+    def test_skipped_preflight_expression_and_selected_browser_jobs(self):
+        plan = self.selected_between()
+        db = 'integration shard 16/18'
+        # Actual /jobs names for skipped jobs in #177, run 49143827807.
+        skipped = self.job(20, 'preflight')
+        skipped['name'] = "github.event_name == 'workflow_dispatch' && 'diagnostic preflight' || 'preflight'"
+        with patch.object(coverage, 'selection_for', return_value=plan), \
+                patch.object(coverage, 'selected_merge_matches', return_value=True):
+            self.assertEqual(self.credits()[db]['run'], 10)
+            with patch.dict(skipped, conclusion='success', runner_id=999):
+                self.assertNotIn(db, self.credits())
+            with patch.dict(skipped, name='other skipped job'):
+                self.assertNotIn(db, self.credits())
+            plan.update(browser_files=['case1.spec.ts'], browser_shards=1)
+            self.assertNotIn(db, self.credits())
+            browser = dict(self.job(20, 'quality'), name='browser shard 1/1', id=2080)
+            self.api.jobs[20].append(browser)
+            self.assertEqual(self.credits()[db]['run'], 10)
+            with patch.dict(browser, runner_id=None):
+                self.assertNotIn(db, self.credits())
 
     def test_new_attempt_after_integration_blocks_final_evidence_and_main_reuse(self):
         plan = self.selected_between()

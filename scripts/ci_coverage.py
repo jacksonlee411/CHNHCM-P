@@ -208,13 +208,18 @@ def successful_selection(api, info, jobs, plan, root):
         return False
     evidence = unpack_evidence(api.raw(f'actions/artifacts/{matches[0]["id"]}/zip'))
     prior = evidence['plan']
+    # GitHub may leave the workflow's exact job-name expression unevaluated
+    # when the job is skipped. Neither a missing job nor an execution qualifies.
+    expression = "github.event_name == 'workflow_dispatch' && 'diagnostic preflight' || 'preflight'"
+    preflight = jobs.get('preflight', jobs.get(expression, {}))
     if (evidence['schema'] != 2 or evidence['attempt'] != attempt or prior['schema'] != 2
             or prior['run_id'] != str(info['id']) or prior['head'] != info['head_sha']
             or any(prior[k] != plan[k] for k in ('repo', 'pr', 'ref', 'contract', 'event'))
             or prior['scope'] != 'selected' or prior['integration_filter'] != '^Test'
             or prior['integration_shards'] != FULL_INTEGRATION or type(prior['remote_browser']) is not bool
             or 'carried' in prior or 'quality_source' in prior or 'coverage_attempt' in prior
-            or jobs['preflight']['conclusion'] != 'skipped'
+            or preflight.get('conclusion') != 'skipped' or preflight.get('status') != 'completed'
+            or preflight.get('runner_id') or not 0 < preflight['run_attempt'] <= attempt
             or not all(SHA.fullmatch(prior[k]) for k in ('head', 'base', 'checkout', 'tree'))):
         return False
     if not selected_merge_matches(prior, root):
@@ -227,6 +232,20 @@ def successful_selection(api, info, jobs, plan, root):
     return (actual == required - {'quality', 'integration', 'browser'}
             and all(jobs[n]['status'] == 'completed' and jobs[n]['conclusion'] == 'success'
                     and jobs[n].get('runner_id') and 0 < jobs[n]['run_attempt'] <= attempt for n in required))
+
+
+def failed_db_gate(jobs, recent_db):
+    gate = jobs.get('integration', {})
+    if gate.get('conclusion') not in ('failure', 'timed_out', 'cancelled'):
+        return False
+    # The draft gate fails intentionally. On attempt one an unsuccessful
+    # quality job prevents preflight and every shard from even starting.
+    quality = jobs.get('quality', {})
+    blocked_at_quality = (quality.get('run_attempt') == gate.get('run_attempt') == 1
+                          and quality.get('status') == 'completed'
+                          and quality.get('conclusion') in ('failure', 'timed_out', 'cancelled')
+                          and jobs.get('preflight', {}).get('conclusion', 'skipped') == 'skipped')
+    return bool(recent_db) or not blocked_at_quality
 
 
 def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
@@ -260,7 +279,7 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
         recent_db = {n for n in db_shards & jobs.keys() if jobs[n].get('conclusion') != 'skipped'}
         # A failed gate remains evidence even if GitHub returned no numbered
         # jobs, or only skipped ones, for this run.
-        failed_gate = jobs.get('integration', {}).get('conclusion') in ('failure', 'timed_out', 'cancelled')
+        failed_gate = failed_db_gate(jobs, recent_db)
         if not (seen or recent_db or failed_layers or failed_gate):
             continue
         record = None
@@ -273,9 +292,18 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
             pass
         uncertain = {n for n in recent_db if jobs[n].get('conclusion') != 'success'
                      or jobs[n].get('status') != 'completed' or not jobs[n].get('runner_id')}
-        if failed_gate and not record:
-            failed_layers.add('integration')
-        if uncertain:
+        missing = set()
+        if failed_gate:
+            if record:
+                # An omitted carried job was never scheduled. Every other
+                # position must have a result for this quality attempt.
+                scheduled = (db_shards | {'preflight'}) - record['plan'].get('carried', {}).keys()
+                missing = {n for n in scheduled if n not in jobs or jobs[n].get('conclusion') == 'skipped'
+                           or jobs[n].get('run_attempt', 0) < record['attempt']}
+                pending -= missing
+            else:
+                failed_layers.add('integration')
+        if uncertain or missing:
             if not record or any(jobs[n].get('run_attempt', 0) < record['attempt']
                                  or n in record['plan'].get('carried', {}) for n in uncertain):
                 failed_layers.add('integration')
