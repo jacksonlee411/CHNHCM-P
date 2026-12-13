@@ -3,14 +3,19 @@
 package bootstrap_test
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"testing"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	benefitdb "chnhcm.local/chnhcm/internal/contexts/benefits/infra/postgres"
+	benefit "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -103,17 +108,125 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 	}
 	assertPeople(1)
 	assertOptions(true)
+	// Exercise the X03 ports with immutable facts from 00128. The E-owned
+	// browser command and transport remain a separate joint acceptance case.
+	source := benefitdb.Store{Instance: f.instance}
+	option := foundation.NewID()
+	f.exec("INSERT INTO benefits.plan_option(instance_id,id,name,period) VALUES($1,$2,$3,daterange('2027-04-01',NULL,'[)'))", f.instance, option, "按人授权合成选项")
+	check := func(run func(context.Context, access.Guard)) {
+		t.Helper()
+		must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+			g, err := store.Guard(f.ctx, tx, cred)
+			if err != nil {
+				return err
+			}
+			run(dbtx.With(g.Bind(f.ctx), tx), g)
+			return g.ValidateUse()
+		}))
+	}
+	first := benefitdb.EnrollmentCommand{Person: person, Option: option, Effective: foundation.Period{From: "2027-04-01"}}
+	actor := benefitdb.CommandActor{Subject: m.account, Name: "合成参与经办", Request: foundation.NewID()}
+	target := access.BenefitEnrollmentTarget{BenefitEnrollmentPerson: actual, OptionID: option, Effective: first.Effective}
+	fact := func(row benefit.Enrollment, original bool) access.BenefitEnrollmentFact {
+		p := actual
+		p.PersonID = row.Person
+		return access.BenefitEnrollmentFact{BenefitEnrollmentTarget: access.BenefitEnrollmentTarget{
+			BenefitEnrollmentPerson: p, OptionID: row.Option, Effective: row.Effective},
+			EnrollmentID: row.ID, Revision: row.Revision, BusinessAt: row.Effective.From, Original: original, Deleted: row.Deleted}
+	}
+	var saved, corrected benefit.Enrollment
+	check(func(ctx context.Context, g access.Guard) {
+		rows, err := source.CurrentEnrollments(ctx, person)
+		must(t, err)
+		decision, err := access.BenefitEnrollmentCreateAccess(ctx, g, target)
+		must(t, err)
+		if len(rows) != 0 || !decision.Allowed || !slices.Equal(decision.WriteFields, fields) {
+			t.Fatalf("first enrollment: rows=%d decision=%+v", len(rows), decision)
+		}
+		outside := actual
+		outside.PersonID = other
+		entry, err := access.BenefitEnrollmentEntry(ctx, g, outside)
+		must(t, err)
+		if entry {
+			t.Fatal("another person received a directory entry")
+		}
+		saved, err = source.ChangeEnrollment(ctx, actor, first)
+		must(t, err)
+	})
+	correction := role("仅更正参与期间", person, access.BenefitEnrollmentCorrect, nil, fields[1:])
+	m.cmd(m.root, issue(correction), 200)
+	check(func(ctx context.Context, g access.Guard) {
+		current := fact(saved, false)
+		next := target
+		next.Effective.Until = "2027-07-01"
+		current.Proposed = &next
+		d, err := access.BenefitEnrollmentAccess(ctx, g, access.BenefitEnrollmentCorrect, current, fields[1:])
+		must(t, err)
+		if !d.Allowed {
+			t.Fatal("current enrollment correction denied")
+		}
+		amend := actor
+		amend.Request = foundation.NewID()
+		corrected, err = source.ChangeEnrollment(ctx, amend, benefitdb.EnrollmentCommand{
+			Person: person, Option: option, Enrollment: saved.ID, Expected: saved.Revision, Effective: next.Effective})
+		must(t, err)
+		if corrected.Previous != saved.Revision || corrected.Revision == saved.Revision || corrected.ID != saved.ID {
+			t.Fatalf("correction did not retain the original chain: %+v", corrected)
+		}
+	})
+	assertOriginal := func(canRead, canRetry bool) {
+		t.Helper()
+		check(func(ctx context.Context, g access.Guard) {
+			entry, err := access.BenefitEnrollmentEntry(ctx, g, actual)
+			must(t, err)
+			retry, err := access.BenefitEnrollmentCommandEntry(ctx, g, access.BenefitEnrollmentCreate, actual)
+			must(t, err)
+			allowed, err := access.BenefitEnrollmentAccess(ctx, g, access.BenefitEnrollmentRead, fact(saved, true), nil)
+			must(t, err)
+			if entry != canRead || allowed.Allowed != canRead || retry != canRetry ||
+				!canRead && len(allowed.ReadFields) != 0 || canRead && !slices.Equal(allowed.ReadFields, fields) {
+				t.Fatalf("original entry=%t read=%+v retry=%t, expected %t/%t", entry, allowed, retry, canRead, canRetry)
+			}
+			if entry {
+				old, err := source.OriginalEnrollment(ctx, person, saved.ID, saved.Revision)
+				must(t, err)
+				if old.Revision != saved.Revision || old.Effective != first.Effective {
+					t.Fatal("old bookmark did not resolve to original version")
+				}
+			}
+			if retry {
+				replayed, err := source.ChangeEnrollment(ctx, actor, first)
+				must(t, err)
+				d, err := access.BenefitEnrollmentAccess(ctx, g, access.BenefitEnrollmentRead, fact(replayed, true), nil)
+				must(t, err)
+				if !d.Allowed || replayed.ID != saved.ID || replayed.Revision != saved.Revision || replayed.Effective != first.Effective {
+					t.Fatalf("old receipt did not return the actual first revision: %+v", replayed)
+				}
+			}
+		})
+		if f.scalar("SELECT count(*) FROM benefits.enrollment WHERE instance_id=$1 AND person_id=$2", f.instance, person) != 1 ||
+			f.scalar("SELECT count(*) FROM benefits.enrollment_revision WHERE instance_id=$1 AND enrollment_id=$2", f.instance, saved.ID) != 2 ||
+			f.scalar("SELECT count(*) FROM benefits.command_receipt WHERE instance_id=$1 AND subject_id=$2", f.instance, m.account) != 2 {
+			t.Fatal("unexpected enrollment, revision or receipt count after retry")
+		}
+	}
+	t.Logf("no assignment person=%s option=%s enrollment=%s first=%s corrected=%s request=%s", person, option, saved.ID, saved.Revision, corrected.Revision, actor.Request)
+	assertOriginal(true, true)
 	m.revoke(readGrant)
 	assertPeople(1)
 	assertOptions(true)
 	m.revoke(writeGrant)
 	assertPeople(1)
 	assertOptions(false)
+	assertOriginal(true, false)
+	m.cmd(m.root, issue(create), 200)
 	m.revoke(secondRead)
 	assertPeople(0)
 	assertOptions(false)
+	assertOriginal(false, false)
 	readBeforeExpiry := m.cmd(m.root, issue(parallel), 200)["target"].(string)
 	assertPeople(1)
+	assertOriginal(true, true)
 	var configured access.Definition
 	for _, d := range viewMgmt(t, m.root, "roles?object="+read).Versions {
 		if d.ID == read {
@@ -137,6 +250,58 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 	m.revoke(readBeforeExpiry)
 	assertPeople(0)
 	assertOptions(false)
+
+	// The same M01 person holds two actual posts and two independent read
+	// grants. Neither multiplicity can turn one participation into two.
+	main := x.hire["assignment"].(string)
+	route := "/api/v1/assignments/" + main
+	post := x.h.b.call("GET", route+"?businessAt=2027-04-01", nil, "", 200)
+	side := x.h.b.call("POST", route+"/additional-assignments", planBody{
+		"expectedSourceVersion": post["sourceVersion"], "from": "2027-04-01", "parallel": false,
+		"job": x.job, "department": x.dep, "notice": "同人福利第二岗",
+	}, foundation.NewID(), 200)["assignment"].(string)
+	for _, id := range []string{main, side} {
+		m.cmd(m.root, publish("任职不代人员", access.BenefitEnrollmentScope, id, access.BenefitEnrollmentRead, fields, nil), 403)
+	}
+	for _, label := range []string{"双岗参与读甲", "双岗参与读乙"} {
+		m.cmd(m.root, issue(role(label, x.person, access.BenefitEnrollmentRead, fields, nil)), 200)
+	}
+	m.cmd(m.root, issue(role("双岗参与建", x.person, access.BenefitEnrollmentCreate, nil, fields)), 200)
+	page, err := store.BenefitEnrollmentPeople(f.ctx, cred, "福利参与授权基准", 1)
+	must(t, err)
+	if page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].ID != x.person {
+		t.Fatalf("same person on two posts must occur once: %+v", page)
+	}
+	check(func(ctx context.Context, g access.Guard) {
+		dual := target
+		dual.PersonID = x.person
+		d, err := access.BenefitEnrollmentCreateAccess(ctx, g, dual)
+		must(t, err)
+		if !d.Allowed {
+			t.Fatal("dual-post person cannot enroll")
+		}
+		request := actor
+		request.Request = foundation.NewID()
+		cmd := first
+		cmd.Person = x.person
+		original, err := source.ChangeEnrollment(ctx, request, cmd)
+		must(t, err)
+		retry, err := source.ChangeEnrollment(ctx, request, cmd)
+		must(t, err)
+		rows, err := source.CurrentEnrollments(ctx, x.person)
+		must(t, err)
+		if len(rows) != 1 || original.ID != rows[0].ID || retry.ID != original.ID || retry.Revision != original.Revision {
+			t.Fatal("dual-post replay should retain the one original enrollment")
+		}
+		t.Logf("dual person=%s main=%s side=%s enrollment=%s revision=%s request=%s", x.person, main, side, original.ID, original.Revision, request.Request)
+	})
+	for _, id := range []string{main, side} {
+		m.clerk.call("GET", "/api/v1/benefits/assignments/"+id+"/personal-costs?month=2027-04", nil, "", 403)
+	}
+	if got := m.clerk.call("GET", payrollAPI+"/access", nil, "", 200); got["read"] == true || got["configure"] == true {
+		t.Fatalf("participation gave access to payroll: %v", got)
+	}
+	m.clerk.call("GET", payrollAPI+"/setup", nil, "", 403)
 }
 
 func TestBenefitEnrollmentAccessUpgrade(t *testing.T) {
@@ -161,6 +326,11 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 	if before == 0 {
 		t.Fatal("predecessor must contain active imported permissions")
 	}
+	var priorVersion int
+	must(t, pool.QueryRow(ctx, "SELECT max(version_id) FROM public.goose_db_version WHERE is_applied").Scan(&priorVersion))
+	if priorVersion != 129 {
+		t.Fatalf("expected the real 00129 baseline, got %d", priorVersion)
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
@@ -170,6 +340,7 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 	}
 	var applications int
 	must(t, pool.QueryRow(ctx, "SELECT count(*) FROM public.goose_db_version WHERE version_id=130 AND is_applied").Scan(&applications))
+	t.Logf("prior=%d original grant rows=%d unchanged after upgrade and reentry, applications=%d", priorVersion, before, applications)
 	if applications != 1 {
 		t.Fatalf("migration 00130 applied %d times", applications)
 	}

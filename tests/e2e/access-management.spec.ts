@@ -102,6 +102,93 @@ for (const scale of [1, 2]) {
   });
 }
 
+for (const scale of [1, 2]) {
+  test(`520 福利参与人员的独立读建授权与收回 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
+    test.setTimeout(150000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      const tag = randomUUID().slice(0, 8);
+      const user = 'enrollment-' + tag;
+      const person = '520 苏妍 ' + tag;
+      const created = await request(page, 'POST', '/api/v1/persons', { submissionId: randomUUID(), name: person });
+      expect(created.status).toBe(200);
+      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const account = await request(page, 'POST', '/api/v1/access/commands', {
+        operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId,
+        login: user, password: devPassword,
+      });
+      expect(account.status).toBe(200);
+      const roles = ['参与读 ' + tag, '参与建 ' + tag];
+      for (const [i, role] of roles.entries()) {
+        await menu(page, '角色', 'roles');
+        await click(page, '新建角色');
+        await page.getByLabel('角色名称').fill(role);
+        await page.getByRole('checkbox', { name: i ? /新建福利参与$/ : /查看福利参与$/ }).check();
+        await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
+        const target = page.getByLabel('业务目标');
+        await target.selectOption({ label: '指定福利参与人员' });
+        const select = page.getByRole('combobox', { name: /^福利参与人员/ });
+        const search = page.getByLabel('姓名或人员编号', { exact: true });
+        const response = page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === '/api/v1/access/query-targets' && url.searchParams.get('role') === 'benefit-enrollment-person-scope'
+            && url.searchParams.get('q') === person && r.status() === 200;
+        });
+        await search.fill(person);
+        await search.press('Tab');
+        await expect(select).toBeFocused();
+        const hits = await (await response).json();
+        expect(hits).toEqual({ page: 1, total: 1, rows: [{ id: created.body.id, name: person, number: expect.stringMatching(/.+/) }] });
+        await select.selectOption({ label: person + ' · ' + hits.rows[0].number });
+        await expect(select).toHaveValue(created.body.id);
+        await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });
+        const fields = page.getByRole('group', { name: i ? '可写字段' : '可读字段', exact: true });
+        for (const name of ['福利参与选项', '福利参与期间']) {
+          await fields.getByRole('checkbox', { name, exact: true }).check();
+        }
+        await save(page);
+        await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+      }
+      await menu(page, '授权', 'grants');
+      await page.getByLabel('搜索登录名或显示名').fill(user);
+      await click(page, '查询');
+      await page.getByRole('link', { name: user, exact: true }).click();
+      const row = (name: string) => page.getByRole('row').filter({ hasText: name }).filter({ hasText: '本职' });
+      for (const role of roles) {
+        await click(page, '授予权限');
+        await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
+        await save(page);
+        await expect(row(role)).toContainText('生效中');
+      }
+      const undo = row(roles[1]).getByRole('button', { name: '撤销此份授予' });
+      await undo.press('Enter');
+      await click(page, '取消');
+      await expect(undo).toBeFocused();
+      await undo.press('Enter');
+      await save(page);
+      await expect(row(roles[1])).toContainText('已撤销');
+      await expect(row(roles[0])).toContainText('生效中');
+      const stored = await request(page, 'GET', '/api/v1/access/grants?subject=' + account.body.target);
+      expect(stored.status).toBe(200);
+      const grants = stored.body.grants;
+      expect(grants).toHaveLength(2);
+      expect(grants.filter((g: { state: string }) => g.state === 'revoked')).toHaveLength(1);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      console.log('520 参与人员', created.body.id, '授予', grants.map((g: { id: string, state: string }) => [g.id, g.state]), pixels);
+    } finally {
+      await session.close();
+    }
+  });
+}
+
 async function rehireSources(page: Page, pixels: number[]) {
   const tag = randomUUID().slice(0, 8);
   const person = await hireSeed(page, true, '2027-04-01', { name: '520 再聘 ' + tag });

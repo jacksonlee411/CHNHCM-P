@@ -382,3 +382,7 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 ## 假勤及福利来源修订（00128，在途）
 
 `wt-dev-e` 为 #159 领取 00128，依赖 00089、00127。原假勤确认沿用现有修订号、数量及回执，状态为已确认。新增确认按其修订保存实际任期覆盖，撤回后继保留自己的原号和前版。福利分别保存按日参与修订、固定发薪任职的月度费用、个人和单位份额及对应请求回执。源库升级、旧原件和新写入的证据按实际候选回 #159。[技术规格](../../docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md) · [迁移](00128_worktime_benefit_source_revisions.sql)
+
+### 按人福利参与授权（00130）
+
+`wt-dev-f` 在登记簿领取 `00130 benefit_enrollment_access`，依赖 00127 和 00128。新增指定福利参与人员范围及参与读、建立、更正和删除的字段约束。原授权仍按原规则校验，保留已发授予、范围及字段快照，不给存量角色追加参与权。[授权合同](../../docs/specs/x03/520-payroll-input-access-contract.md#benefit-enrollment-access) · [迁移](00130_benefit_enrollment_access.sql)
