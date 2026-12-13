@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "首段整版实施第 14、15 轮连续无重大，历轮发现均已独立复核关闭。C 首段整版实施后独评通过，后续联验及原址另记。",
+        "conclusion": "实施后第 16 轮独立复核关闭两项重大，整版连续无重大 0 轮。调度合用版待续评。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6400,6 +6400,11 @@
           },
           {
             "check": "第 15 轮重大 0、普通 2。两项同轮独立复核关闭，连续无重大 2 轮。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "第 16 轮两项重大逐项复核。修前保留原业务失败，首窗 6＋2、第二窗 7 项修后实库通过。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
