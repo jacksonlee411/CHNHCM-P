@@ -50,6 +50,32 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	enroll := func(id, request string) planBody {
 		return call("POST", ep(id)+"/actions/enroll", planBody{"requestId": request, "optionId": option, "effective": planBody{"from": "2027-04-01"}}, "", 200)
 	}
+	const directory = "/api/v1/benefits/people"
+	call("GET", directory+"?q=old", nil, "", 400)
+	search := call("POST", directory+"/queries", planBody{"keyword": "无岗福利办理"}, "", 200)["ref"].(string)
+	if !f.ValidID(search) {
+		t.Fatal("查询引用不是不透明标识")
+	}
+	if page := call("GET", directory+"?ref="+search, nil, "", 200); page["total"] != float64(1) || page["keyword"] != "无岗福利办理" {
+		t.Fatal("按本人引用重新检索")
+	}
+	x.b.call("GET", directory+"?ref="+search, nil, "", 404)
+	x.f.exec("UPDATE benefits.people_query SET expires_at=clock_timestamp() WHERE instance_id=$1 AND ref=$2", x.f.instance, search)
+	call("GET", directory+"?ref="+search, nil, "", 404)
+	closed := f.NewID()
+	resolveEnroll := ep(other) + "/receipts/enroll/" + closed + "/resolve"
+	for range 2 {
+		if call("POST", resolveEnroll, nil, "", 200)["notApplied"] != true {
+			t.Fatal("未送达的原申请未封闭")
+		}
+	}
+	tooLate := planBody{"requestId": closed, "optionId": option, "effective": planBody{"from": "2027-04-01"}}
+	if call("POST", ep(other)+"/actions/enroll", tooLate, "", 409)["code"] != "BENEFIT_REQUEST_CLOSED" {
+		t.Fatal("迟到的参与申请仍有效")
+	}
+	if x.f.scalar("SELECT count(*) FROM benefits.enrollment WHERE instance_id=$1", x.f.instance) != 0 {
+		t.Fatal("封闭后新增参与")
+	}
 	noPost := enroll(other, f.NewID())
 	del := func(row planBody) planBody {
 		return planBody{"enrollmentId": row["id"], "optionId": option, "requestId": f.NewID(), "expected": row["revision"]}
@@ -64,6 +90,9 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	enrollKey := f.NewID()
 	row := enroll(person, enrollKey)
+	if call("POST", ep(person)+"/receipts/enroll/"+enrollKey+"/resolve", nil, "", 200)["revision"] != row["revision"] {
+		t.Fatal("查回参与失败")
+	}
 	correction := del(row)
 	correction["effective"] = planBody{"from": "2027-03-01"}
 	call("POST", ep(person)+"/actions/correct_enrollment", correction, "", 422)
@@ -162,6 +191,12 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	change := maps.Clone(initial)
 	delete(change, "employerAmount")
 	change["costId"], change["expected"], change["requestId"], change["personalAmount"] = zero["id"], zero["revision"], f.NewID(), "120"
+	badAmount := maps.Clone(change)
+	badAmount["personalAmount"] = "1.234"
+	if submit(post, "correct_cost", badAmount, 422)["field"] != "personalAmount" {
+		t.Fatal("单改未定位个人金额")
+	}
+	want(1)
 	first := submit(post, "correct_cost", change, 200)
 	if first["personalCents"] != float64(12000) || first["employerCents"] != nil {
 		t.Fatal("单改回包越权")
@@ -172,6 +207,12 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if receipt(post, "correct_cost", change["requestId"], 200)["employerCents"] != float64(8000) {
 		t.Fatal("未保留单位原值")
 	}
+	badAmount = maps.Clone(dual)
+	badAmount["employerAmount"] = "1.234"
+	if submit(post, "correct_cost", badAmount, 422)["field"] != "employerAmount" {
+		t.Fatal("整改未定位单位金额")
+	}
+	want(2)
 	same := submit(post, "correct_cost", dual, 200)
 	m.revoke(amend)
 	submit(post, "correct_cost", dual, 403)
@@ -198,6 +239,19 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if current()["canWithdraw"] != true {
 		t.Fatal("缺少独立撤回动作")
 	}
+	pending := maps.Clone(request)
+	pending["requestId"] = f.NewID()
+	resolveCost := func(key any, status int) planBody {
+		return call("POST", base(post)+"/receipts/withdraw_cost/"+key.(string)+"/resolve?month="+month, nil, "", status)
+	}
+	receipt(post, "withdraw_cost", pending["requestId"], 404)
+	if resolveCost(pending["requestId"], 200)["notApplied"] != true {
+		t.Fatal("未封闭撤回")
+	}
+	if submit(post, "withdraw_cost", pending, 409)["code"] != "BENEFIT_REQUEST_CLOSED" {
+		t.Fatal("迟到撤回未拒绝")
+	}
+	want(4)
 	removedCost := submit(post, "withdraw_cost", request, 200)
 	if removedCost["status"] != "withdrawn" || removedCost["previous"] != last["revision"] || removedCost["personalCents"] != nil || removedCost["employerCents"] != nil {
 		t.Fatal("撤回版金额或前版错误")
@@ -225,6 +279,13 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	if current()["record"].(planBody)["revision"] != again["revision"] {
 		t.Fatal("迟到旧件成当前")
+	}
+	want(6)
+	if resolveCost(request["requestId"], 200)["revision"] != removedCost["revision"] {
+		t.Fatal("撤权后未定位原撤回")
+	}
+	if n := x.f.scalar("SELECT count(*) FROM benefits.closed_request WHERE instance_id=$1", x.f.instance); n != 2 {
+		t.Fatalf("封闭数 %d", n)
 	}
 	want(6)
 	// A period-only amendment changes the basis even on the same day.

@@ -150,7 +150,11 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.EmploymentAllowed = a.EmploymentAllowed
 	st.EmploymentQuery = a.EmploymentQuery
 	o.EmploymentUses = st.EmploymentPurposeUses
+	personalCosts := &benefitdb.Store{Instance: instance}
 	a.AfterLogout = func(ctx context.Context, principal access.Principal) {
+		if err := personalCosts.ClearQueries(ctx, p, principal.SessionID); err != nil {
+			slog.Warn("revoked benefit query cleanup failed")
+		}
 		if err := recruitment.DropSession(ctx, principal.SessionID); err != nil {
 			slog.Warn("revoked offer query cleanup failed")
 		}
@@ -171,7 +175,6 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	taxes := &taxdb.Store{Instance: instance}
 	contributions := &contribdb.Store{Instance: instance}
 	times := &workdb.Store{Instance: instance}
-	personalCosts := &benefitdb.Store{Instance: instance}
 	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
 	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
@@ -249,6 +252,9 @@ func (r *Runtime) startDraftCleanup(store *orgdb.Store, staff *staffingdb.Store,
 				}
 				if err == nil {
 					err = offers.Sweep(bounded)
+				}
+				if err == nil {
+					err = r.benefits.store.ClearQueries(bounded, r.Pool, "")
 				}
 				done()
 				if err != nil && ctx.Err() == nil {

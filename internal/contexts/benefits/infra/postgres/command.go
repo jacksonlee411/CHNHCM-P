@@ -34,8 +34,15 @@ func (s *Store) lookupCommand(ctx context.Context, query *generated.Queries, act
 	if !foundation.ValidID(actor.Subject) || !foundation.ValidID(actor.Request) || actor.Name == "" {
 		return receipt, foundation.Fail(422, "BENEFIT_COMMAND_ID", "请使用有效的办理申请号")
 	}
-	if err := dbtx.Lock(ctx, "benefits/request/"+s.Instance+"/"+actor.Subject+"/"+operation+"/"+actor.Request); err != nil {
+	if err := s.lockCommand(ctx, actor, operation); err != nil {
 		return receipt, err
+	}
+	closed, err := query.CommandClosed(ctx, generated.CommandClosedParams(key))
+	if err != nil {
+		return receipt, err
+	}
+	if closed {
+		return receipt, foundation.Fail(409, "BENEFIT_REQUEST_CLOSED", "原申请已确认未提交，请重新核对后办理")
 	}
 	raw, err := json.Marshal(input)
 	if err != nil {

@@ -327,7 +327,7 @@ export function App() {
             <Route path={mappingItem.path} element={<SharedMappings key={session.instanceId+session.subjectId} session={session}/>}/>
             {setupItems.map(item=><Route key={item.path} path={item.path} element={<GroupSetup key={item.path+session.instanceId+session.subjectId} session={session}/>} />)}
             <Route path={settlementPath} element={<WageOperations key={session.instanceId+session.subjectId} session={session}/>}/>
-            <Route path={benefitsPath} element={<Benefits key={session.instanceId+session.subjectId+location.key} csrf={session.csrf}/>}/>
+            <Route path={benefitsPath} element={<Benefits key={session.instanceId+session.subjectId+(new URLSearchParams(location.search).has("view") ? location.key : "people")} session={session}/>}/>
             <Route path={personalCostsPath} element={<PersonalCosts key={session.instanceId+session.subjectId+location.key}/>}/>
             <Route path={catalogPath} element={<CatalogList session={session}/>}/>
             <Route path={catalogPath+'/:key'} element={<CatalogDetail session={session}/>}/>

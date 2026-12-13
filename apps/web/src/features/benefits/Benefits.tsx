@@ -1,11 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime } from '@chnhcm/ui';
+import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
+import {
+  ObjectDetailField,
+  ObjectDetailSection,
+  ObjectForm,
+  ObjectTextField,
+  recordedTime,
+} from '@chnhcm/ui';
 import { invalidIdentifier } from '../../shared/dated/SourceRoute';
 import { rememberDetailOpener } from '../../shared/navigation';
-import { useRead } from '../../shared/useRead';
+import { message, useRead } from '../../shared/useRead';
 import { benefitLink, benefitsPath, BenefitFrame, ConfirmAction, useBenefitCommand } from './BenefitFrame';
 import { BenefitCosts, CostOriginal } from './BenefitCosts';
 export { benefitsPath };
@@ -17,7 +23,10 @@ export const personLink = (personId: string) => benefitLink({ view: 'person', pe
 const historyLink = (personId: string, enrollmentId: string, revision: string) =>
   benefitLink({ view: 'enrollment', personId, enrollmentId, revision });
 
-export function Benefits({ csrf }: { csrf: string }) {
+type Session = { csrf: string; instanceId: string; subjectId: string };
+export function Benefits({ session }: { session: Session }) {
+  const { csrf, instanceId, subjectId } = session;
+  const owner = [instanceId, subjectId].join('/');
   const [params] = useSearchParams();
   const view = params.get('view'),
     personId = params.get('personId')!,
@@ -25,9 +34,14 @@ export function Benefits({ csrf }: { csrf: string }) {
     revision = params.get('revision')!;
   const exact = (...keys: string[]) =>
     params.size === keys.length + 1 && keys.every((k) => params.has(k) && !invalidIdentifier(params, k));
-  if (!view && [...params.keys()].every((k) => ['q', 'page'].includes(k) && params.getAll(k).length === 1))
-    return <People />;
-  if (view === 'person' && exact('personId')) return <Participation personId={personId} csrf={csrf} />;
+  if (
+    !view &&
+    [...params.keys()].every((k) => ['ref', 'page'].includes(k) && params.getAll(k).length === 1) &&
+    (!params.has('ref') || !invalidIdentifier(params, 'ref')) &&
+    (!params.has('page') || /^[1-9]\d{0,5}$/.test(params.get('page')!))
+  )
+    return <People csrf={csrf} />;
+  if (view === 'person' && exact('personId')) return <Participation {...{ personId, csrf, owner }} />;
   if (view === 'enrollment' && exact('personId', 'enrollmentId', 'revision'))
     return <EnrollmentHistory {...{ personId, enrollmentId, revision }} />;
   if (
@@ -40,7 +54,7 @@ export function Benefits({ csrf }: { csrf: string }) {
       (params.size === 4 ||
         (params.size === 5 && params.has('assignmentId') && !invalidIdentifier(params, 'assignmentId'))))
   )
-    return <BenefitCosts {...{ personId, enrollmentId, csrf }} />;
+    return <BenefitCosts {...{ personId, enrollmentId, csrf, owner }} />;
   const month = params.get('month')!;
   if (
     view === 'cost' &&
@@ -61,22 +75,83 @@ export function Benefits({ csrf }: { csrf: string }) {
   return <Alert severity="error">福利链接无效，请从福利参与重新选择。</Alert>;
 }
 
-function People() {
+function People({ csrf }: { csrf: string }) {
   const [params, set] = useSearchParams();
   const page = Number(params.get('page') || 1),
-    q = params.get('q') ?? '';
-  const [term, search] = useState(q);
+    ref = params.get('ref') ?? undefined;
+  const [term, search] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [failed, fail] = useState<{ word: string; error: string }>();
+  const alive = useRef(true);
+  const generation = useRef(0);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      generation.current++;
+    };
+  }, []);
   const list = useRead(
-    params.toString() || 'first',
-    async () => unwrap(await api.GET('/api/v1/benefits/people', { params: { query: { q, page } } })),
+    creating || failed ? undefined : params.toString() || 'first',
+    async () => unwrap(await api.GET('/api/v1/benefits/people', { params: { query: { ref, page } } })),
     'fresh',
   );
-  const move = (next: number) => set({ q, page: String(next) }, { replace: true });
+  const unavailable = list.status === 403 || list.status === 404;
+  useEffect(() => {
+    if (unavailable) search(undefined);
+    else if (list.data) {
+      const applied = list.data.keyword;
+      search((old) => old ?? applied);
+    }
+  }, [unavailable, list.data]);
+  const move = (next: number, selected = ref) => {
+    const values = new URLSearchParams({ page: String(next) });
+    if (selected) values.set('ref', selected);
+    set(values, { replace: true });
+  };
+  async function apply(word: string) {
+    const current = sessionGuard(),
+      issued = ++generation.current;
+    const valid = () => alive.current && current() && issued === generation.current;
+    setCreating(true);
+    fail(undefined);
+    list.invalidate();
+    try {
+      const selected = word.trim()
+        ? unwrap(
+            await api.POST('/api/v1/benefits/people/queries', {
+              params: { header: { 'X-CSRF-Token': csrf } },
+              body: { keyword: word.trim() },
+            }),
+          ).ref
+        : '';
+      if (valid()) move(1, selected);
+    } catch (e) {
+      if (!valid()) return;
+      const denied = e instanceof ApiError && [401, 403, 404].includes(e.status);
+      if (denied) search(undefined);
+      fail({ word: denied ? '' : word, error: message(e) });
+    } finally {
+      if (valid()) setCreating(false);
+    }
+  }
   return (
     <BenefitFrame
       title="福利参与"
-      ready={!!list.data || !!list.error}
-      error={list.error}
+      ready={!!list.data || !!list.error || !!failed}
+      busy={creating}
+      error={failed?.error || list.error}
+      notices={
+        failed || list.error ? (
+          <Button
+            onClick={() =>
+              failed ? void apply(failed.word) : unavailable ? void apply('') : list.invalidate()
+            }
+          >
+            {unavailable ? '重新查询' : '重试查询'}
+          </Button>
+        ) : undefined
+      }
       actions={
         list.data && (
           <>
@@ -100,17 +175,24 @@ function People() {
         alignItems="center"
         onSubmit={(e) => {
           e.preventDefault();
-          set({ q: term, page: '1' }, { replace: true });
+          if (!creating) void apply(term ?? '');
         }}
       >
         <ObjectTextField
           size="small"
           label="姓名或人员编号"
-          value={term}
+          value={term ?? list.data?.keyword ?? ''}
           onChange={(e) => search(e.target.value)}
         />
-        <Button type="submit">查询</Button>
+        <Button type="submit" disabled={creating}>
+          查询
+        </Button>
       </Stack>
+      {term !== undefined && (list.data || failed) && term !== (failed?.word ?? list.data?.keyword) && (
+        <Typography>
+          输入已修改，点击查询后生效。{list.data && '已应用条件为' + (list.data.keyword || '全部人员')}
+        </Typography>
+      )}
       <ObjectDetailSection title="人员">
         {list.data?.rows.map((row) => (
           <ObjectDetailField key={row.id} label={row.number}>
@@ -138,7 +220,9 @@ function EnrollmentFields({ row }: { row: Enrollment }) {
         <ObjectDetailField label="结束日期（不含）">{row.effective.until}</ObjectDetailField>
       )}
       {row.operator && <ObjectDetailField label="办理人">{row.operator}</ObjectDetailField>}
-      {row.recordedAt && <ObjectDetailField label="办理时间">{recordedTime(row.recordedAt)}</ObjectDetailField>}
+      {row.recordedAt && (
+        <ObjectDetailField label="办理时间">{recordedTime(row.recordedAt)}</ObjectDetailField>
+      )}
     </>
   );
 }
@@ -196,15 +280,21 @@ function EnrollmentHistory({
 }
 
 type Draft = { row?: Enrollment; from: string; until: string; optionId: string };
-function Participation({ personId, csrf }: { personId: string; csrf: string }) {
+function Participation({ personId, csrf, owner }: { personId: string; csrf: string; owner: string }) {
   const path = { personId };
-  const list = useRead(personId, async () => unwrap(await api.GET(enrollments, { params: { path } })), 'fresh');
+  const list = useRead(
+    personId,
+    async () => unwrap(await api.GET(enrollments, { params: { path } })),
+    'fresh',
+  );
   const [draft, setDraft] = useState<Draft>();
   const [more, menu] = useState<{ anchor: HTMLElement; row: Enrollment }>();
   const [removing, remove] = useState<Enrollment>();
   const current = list.data;
-  const selected = current?.records.find((row) => row.revision === draft?.row?.revision);
-  const editing = !!draft && (draft.row ? selected?.canCorrect : current?.canCreate);
+  const selected = current?.records.find((row) => row.id === draft?.row?.id);
+  const editing = !!draft && !!current && (!draft.row || !!selected);
+  const stale = !!draft?.row && selected?.revision !== draft.row.revision;
+  const canSave = draft?.row ? selected?.canCorrect : current?.canCreate;
   const options = useRead(
     editing && !draft?.row && /^\d{4}-\d{2}-\d{2}$/.test(draft!.from) ? draft!.from : undefined,
     async () =>
@@ -225,12 +315,17 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
     remove(undefined);
     menu(undefined);
   };
-  const cmd = useBenefitCommand(changed, discard, list.invalidate, current, (result) =>
-    historyLink(personId, result.id, result.revision),
+  const cmd = useBenefitCommand(
+    { owner, csrf, personId },
+    changed,
+    discard,
+    list.invalidate,
+    current,
+    (result) => current?.records.find((r) => r.id === result.id)?.revision,
   );
   useEffect(() => {
     if (
-      list.error ||
+      (list.error && [401, 403, 404].includes(list.status ?? 0)) ||
       (current &&
         ((draft && !editing) ||
           (removing && !current.records.some((r) => r.revision === removing.revision && r.canDelete))))
@@ -257,20 +352,13 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
       ...(!removing && { effective: { from: draft!.from, ...(draft!.until && { until: draft!.until }) } }),
     };
     remove(undefined);
-    void cmd.execute(
-      async (requestId) =>
-        unwrap(
-          await api.POST('/api/v1/benefits/people/{personId}/enrollments/actions/{operation}', {
-            params: { path: { personId, operation }, header: { 'X-CSRF-Token': csrf } },
-            body: { requestId, ...body },
-          }),
-        ),
-      async (requestId) =>
-        unwrap(
-          await api.GET('/api/v1/benefits/people/{personId}/enrollments/receipts/{operation}/{requestId}', {
-            params: { path: { personId, operation, requestId } },
-          }),
-        ),
+    void cmd.execute({ operation }, async (requestId) =>
+      unwrap(
+        await api.POST('/api/v1/benefits/people/{personId}/enrollments/actions/{operation}', {
+          params: { path: { personId, operation }, header: { 'X-CSRF-Token': csrf } },
+          body: { requestId, ...body },
+        }),
+      ),
     );
   }
   return (
@@ -289,7 +377,11 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
             </Button>
             <Button
               disabled={
-                cmd.locked || !changed || (!draft?.row && !options.data?.some((o) => o.id === draft?.optionId))
+                cmd.locked ||
+                stale ||
+                !canSave ||
+                !changed ||
+                (!draft?.row && !options.data?.some((o) => o.id === draft?.optionId))
               }
               variant="contained"
               onClick={submit}
@@ -313,6 +405,22 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
       )}
       {editing && draft ? (
         <ObjectForm>
+          {stale && selected && (
+            <ObjectDetailSection title="当前记录已变化，请核对本次输入">
+              <EnrollmentFields row={selected} />
+              {selected.canCorrect && (
+                <Button
+                  disabled={cmd.locked}
+                  onClick={() => {
+                    cmd.clear();
+                    setDraft({ ...draft, row: selected });
+                  }}
+                >
+                  核对后按当前记录更正
+                </Button>
+              )}
+            </ObjectDetailSection>
+          )}
           <ObjectDetailSection title={draft.row?.optionName ?? '新建参与'}>
             <ObjectTextField
               autoFocus
@@ -320,14 +428,16 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
               label="开始日期"
               required
               value={draft.from}
-              disabled={cmd.locked}
-              onChange={(e) => setDraft({ ...draft, from: e.target.value, optionId: draft.row?.optionId ?? '' })}
+              disabled={cmd.locked || !canSave || stale}
+              onChange={(e) =>
+                setDraft({ ...draft, from: e.target.value, optionId: draft.row?.optionId ?? '' })
+              }
             />
             <ObjectTextField
               type="date"
               label="结束日期（不含）"
               value={draft.until}
-              disabled={cmd.locked}
+              disabled={cmd.locked || !canSave || stale}
               onChange={(e) => setDraft({ ...draft, until: e.target.value })}
             />
             {!draft.row && (
@@ -336,7 +446,7 @@ function Participation({ personId, csrf }: { personId: string; csrf: string }) {
                 label="福利选项"
                 required
                 value={draft.optionId}
-                disabled={cmd.locked || !options.data?.length}
+                disabled={cmd.locked || !canSave || !options.data?.length}
                 helperText={options.error || (options.data?.length === 0 ? '此日无可选福利。' : '')}
                 onChange={(e) => setDraft({ ...draft, optionId: e.target.value })}
               >

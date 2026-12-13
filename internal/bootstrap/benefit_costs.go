@@ -15,9 +15,10 @@ import (
 )
 
 type benefitPost struct {
-	ID     string `json:"assignmentId"`
-	Source string `json:"assignmentSource"`
-	Number int    `json:"recordNumber"`
+	ID         string `json:"assignmentId"`
+	Source     string `json:"assignmentSource,omitempty"`
+	Historical bool   `json:"originalOnly,omitempty"`
+	Number     int    `json:"recordNumber"`
 }
 type managedCostView struct {
 	personalCostSource
@@ -86,6 +87,7 @@ func (api *API) benefitCostRoutes(mux *http.ServeMux) {
 	register("GET "+base, api.currentBenefitCost)
 	register("GET "+base+"/records/{costId}/revisions/{revision}", api.benefitCostOriginal)
 	register("GET "+base+"/receipts/{operation}/{requestId}", api.benefitCostOriginal)
+	register("POST "+base+"/receipts/{operation}/{requestId}/resolve", api.benefitCostOriginal)
 	register("POST "+base+"/actions/{operation}", api.submitBenefitCost)
 }
 
@@ -112,7 +114,51 @@ func (api *API) benefitPosts(ctx context.Context, u enrollmentSession, r *http.R
 			out = append(out, benefitPost{ID: post.Assignment, Source: post.Source, Number: post.RecordNumber})
 		}
 	}
-	return out, nil
+	// The originally charged post can have no active days after a retroactive
+	// change. Do not offer its current source as a new confirmation basis.
+	id, err := api.Runtime.benefits.store.OriginalPost(ctx, r.PathValue("enrollmentId"), day[:7])
+	if err != nil {
+		return nil, err
+	}
+	if id == "" || slices.ContainsFunc(out, func(p benefitPost) bool { return p.ID == id }) {
+		return out, nil
+	}
+	u.assignment, u.month = id, day[:7]
+	prior, err := api.originalBenefitPost(ctx, u, r.PathValue("enrollmentId"), day)
+	var unavailable *f.Fault
+	if errors.As(err, &unavailable) && (unavailable.Status == 403 || unavailable.Status == 404) {
+		return out, nil
+	}
+	if prior != nil {
+		out = append(out, *prior)
+	}
+	return out, err
+}
+
+func (api *API) originalBenefitPost(ctx context.Context, u enrollmentSession, enrollment, day string) (*benefitPost, error) {
+	post, err := api.Runtime.settlement.assignmentAt(ctx, u.assignmentSession, day, false)
+	if err != nil || post.Person != u.who.PersonID {
+		return nil, err
+	}
+	u.post = post
+	d, err := a.PayrollOriginEntry(ctx, u.guard, a.DeductionRead, u.originTarget(api.Runtime.Instance, "deduction"))
+	if err != nil || !d.Allowed {
+		return nil, err
+	}
+	costs, err := api.Runtime.benefits.store.CurrentPersonalCosts(ctx, u.assignment, u.month)
+	if err != nil {
+		return nil, err
+	}
+	for _, cost := range costs {
+		if cost.Enrollment != enrollment {
+			continue
+		}
+		if _, err = api.costView(ctx, u.assignmentSession, cost, true); err != nil {
+			return nil, err
+		}
+		return &benefitPost{ID: u.assignment, Number: post.RecordNumber, Historical: true}, nil
+	}
+	return nil, nil
 }
 
 func (api *API) currentParticipation(ctx context.Context, u assignmentSession, person, id string) (b.Enrollment, error) {
@@ -196,6 +242,18 @@ func (api *API) benefitCostOriginal(ctx context.Context, u assignmentSession, r 
 	if op := r.PathValue("operation"); op != "" {
 		if costActions[op] == "" {
 			return nil, benefitInvalid()
+		}
+		if r.Method == http.MethodPost {
+			if r.ContentLength != 0 {
+				return nil, benefitInvalid()
+			}
+			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op)
+			if e != nil {
+				return nil, e
+			}
+			if closed {
+				return map[string]bool{"notApplied": true}, nil
+			}
 		}
 		var err error
 		id, revision, err = store.ReceiptOriginal(ctx, u.benefitActor(r.PathValue("requestId")), op)
@@ -365,7 +423,7 @@ func (api *API) submitBenefitCost(ctx context.Context, u assignmentSession, r *h
 		} else {
 			cmd.Shares.PersonalCents, err = f.CNYCents(in.Personal)
 			if err != nil {
-				return nil, f.Fail(422, "BENEFIT_COST_AMOUNT", err.Error())
+				return nil, &f.Fault{Status: 422, Code: "BENEFIT_COST_AMOUNT", Field: "personalAmount", Message: err.Error()}
 			}
 		}
 		if err != nil {
@@ -377,7 +435,7 @@ func (api *API) submitBenefitCost(ctx context.Context, u assignmentSession, r *h
 		var fault *f.Fault
 		// Invalid predecessors, stale participation and a business key already
 		// assigned elsewhere must not distinguish another post's cost.
-		if errors.As(err, &fault) && fault.Code != "BENEFIT_COMMAND_REUSE" && (fault.Status == 409 ||
+		if errors.As(err, &fault) && fault.Code != "BENEFIT_REQUEST_CLOSED" && fault.Code != "BENEFIT_COMMAND_REUSE" && (fault.Status == 409 ||
 			fault.Status == 404 || fault.Code == "BENEFIT_COST_ENROLLMENT" || fault.Code == "BENEFIT_COST_ASSIGNMENT" ||
 			fault.Code == "BENEFIT_COST_ASSIGNMENT_FIXED") {
 			return nil, benefitConflict()

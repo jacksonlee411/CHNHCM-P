@@ -73,20 +73,8 @@ func (api *API) benefitManagementRoutes(mux *http.ServeMux) {
 		page, err := api.Runtime.benefits.directory(r.Context(), credentials(r), "", 1)
 		respond(w, 200, map[string]bool{"enrollmentRead": page.Total > 0}, err)
 	})
-	mux.HandleFunc("GET "+people, func(w http.ResponseWriter, r *http.Request) {
-		q, e := queryValues(r, "q", "page")
-		if e != nil {
-			writeError(w, e)
-			return
-		}
-		page, e := number(q.Get("page"), 1)
-		if e != nil {
-			writeError(w, e)
-			return
-		}
-		v, e := api.Runtime.benefits.directory(r.Context(), credentials(r), q.Get("q"), page)
-		respond(w, 200, v, e)
-	})
+	mux.HandleFunc("POST "+people+"/queries", api.benefitPeople)
+	mux.HandleFunc("GET "+people, api.benefitPeople)
 	type handler func(context.Context, enrollmentSession, *http.Request) (any, error)
 	register := func(pattern string, h handler, keys ...string) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +90,7 @@ func (api *API) benefitManagementRoutes(mux *http.ServeMux) {
 	register("GET "+base+"/options", api.enrollmentOptions, "from")
 	register("GET "+base+"/records/{enrollmentId}/revisions/{revision}", api.enrollmentOriginal)
 	register("GET "+base+"/receipts/{operation}/{requestId}", api.enrollmentOriginal)
+	register("POST "+base+"/receipts/{operation}/{requestId}/resolve", api.enrollmentOriginal)
 	register("GET "+base+"/{enrollmentId}/posts", api.benefitPosts, "day")
 	register("POST "+base+"/actions/{operation}", api.submitEnrollment)
 	api.benefitCostRoutes(mux)
@@ -244,6 +233,18 @@ func (api *API) enrollmentOriginal(ctx context.Context, u enrollmentSession, r *
 		if enrollmentActions[op] == "" {
 			return nil, benefitInvalid()
 		}
+		if r.Method == http.MethodPost {
+			if r.ContentLength != 0 {
+				return nil, benefitInvalid()
+			}
+			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op)
+			if e != nil {
+				return nil, e
+			}
+			if closed {
+				return map[string]bool{"notApplied": true}, nil
+			}
+		}
 		var err error
 		id, revision, err = store.ReceiptOriginal(ctx, u.benefitActor(r.PathValue("requestId")), op)
 		if err != nil {
@@ -310,7 +311,7 @@ func (api *API) submitEnrollment(ctx context.Context, u enrollmentSession, r *ht
 	})
 	if err != nil {
 		var fault *f.Fault
-		if errors.As(err, &fault) && fault.Status == 409 && fault.Code != "BENEFIT_COMMAND_REUSE" {
+		if errors.As(err, &fault) && fault.Status == 409 && fault.Code != "BENEFIT_REQUEST_CLOSED" && fault.Code != "BENEFIT_COMMAND_REUSE" {
 			return nil, benefitConflict()
 		}
 		return nil, err

@@ -446,12 +446,20 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 	none := []string{}
 	valid(access.PayrollSourceScope, access.DeductionRead, []string{p}, none, true)
 	valid(access.PayrollSourceScope, access.DeductionRead, both, none, false)
+	employer := hireMigrationSet(t, func(version string) bool { return version <= "00131" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, employer))
+		checkSnapshot(131)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00131 cannot resolve benefit requests")
+		}
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkSnapshot(131)
+		checkSnapshot(132)
 	}
-	t.Logf("prior=%d original grant rows=%d unchanged through 00130 and 00131 plus reentry, one application each", priorVersion, before)
+	t.Logf("prior=%d original grant rows=%d unchanged through 00130, 00131 and 00132 plus reentry, one application each", priorVersion, before)
 	for _, kind := range []string{"enterprise", access.PayrollSourceScope} {
 		valid(kind, access.DeductionRead, []string{p}, none, true)
 		valid(kind, access.DeductionRead, both, none, true)

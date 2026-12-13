@@ -1,3 +1,15 @@
+import {
+  changePending,
+  lookup,
+  original,
+  pendingFor,
+  slot,
+  type Action,
+  type Reference,
+  type Result,
+  type Scope,
+  type Send,
+} from './benefitReceipts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -8,7 +20,8 @@ import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../share
 import { message } from '../../shared/useRead';
 
 export const benefitsPath = '/personnel/benefits';
-export const benefitLink = (params: Record<string, string>) => benefitsPath + '?' + new URLSearchParams(params);
+export const benefitLink = (params: Record<string, string>) =>
+  benefitsPath + '?' + new URLSearchParams(params);
 
 export function BenefitFrame({
   title,
@@ -74,10 +87,13 @@ export function ConfirmAction({
 }) {
   const cancelButton = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog open onClose={cancel} aria-labelledby="benefit-dialog-title"
+    <Dialog
+      open
+      onClose={cancel}
+      aria-labelledby="benefit-dialog-title"
       slotProps={{
         transition: {
-          onEntering: container => {
+          onEntering: (container) => {
             if (container.ownerDocument.activeElement === container) cancelButton.current?.focus();
           },
         },
@@ -97,137 +113,227 @@ export function ConfirmAction({
   );
 }
 
-type Result = { id: string; revision: string };
-type Send = (id: string) => Promise<Result>;
+type Receipt = { ref: Reference; result?: Result };
+type Pending = { ref: Reference; retry?: Send };
 
-// Only retry the captured operation, target, body and request ID. A receipt
-// lookup is always an independent read. Never re-submit as a different duty.
 export function useBenefitCommand(
+  scope: Scope,
   dirty: boolean,
   discard: () => void,
   refresh: () => void,
   snapshot: unknown,
-  original: (result: Result) => string,
+  currentRevision: (result: Result, ref: Reference) => string | undefined,
 ) {
-  const running = useRef(false);
-  const live = useRef(true);
+  const running = useRef(false),
+    live = useRef(true),
+    generation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState<{ request: string; result?: Result; read: Send }>();
-  const generation = useRef(0);
-  const [pending, setPending] = useState<{ id: string; send?: Send; read: Send }>();
-  const exit = useDraftExit(
-    dirty || busy || !!pending,
-    () => false,
-    () => {
-      setPending(undefined);
-      discard();
-    },
-  );
+  const [field, setField] = useState('');
+  const [receipt, setReceipt] = useState<Receipt>();
+  const [pending, setPending] = useState<Pending>();
+  const [ready, setReady] = useState(false);
+  const exit = useDraftExit(dirty || busy || !!pending, () => false, discard);
+  function restore() {
+    try {
+      const ref = pendingFor(scope);
+      setPending(ref ? { ref } : undefined);
+      setReady(true);
+    } catch {
+      setReady(false);
+      setError('无法读取待确认申请，请检查浏览器存储后刷新。');
+    }
+  }
   useEffect(() => {
     live.current = true;
-    // The list and the selected original can have different read rights.
-    // Hide the previous result on focus, independently of the list request.
-    const suspend = () => setReceipt((old) => old && { request: old.request, read: old.read });
+    restore();
+    const suspend = () => {
+      generation.current++;
+      setReceipt((old) => old && { ref: old.ref });
+      restore();
+    };
+    const storage = (e: StorageEvent) => {
+      if (e.key === slot(scope) || e.key === null) {
+        suspend();
+        discard();
+        refresh();
+      }
+    };
     window.addEventListener('focus', suspend);
     window.addEventListener('pageshow', suspend);
+    window.addEventListener('storage', storage);
     document.addEventListener('visibilitychange', suspend);
     return () => {
       live.current = false;
       window.removeEventListener('focus', suspend);
       window.removeEventListener('pageshow', suspend);
+      window.removeEventListener('storage', storage);
       document.removeEventListener('visibilitychange', suspend);
     };
   }, []);
-  // A fresh snapshot invalidates an outstanding write's replay material.
-  // Only the actor-scoped receipt query survives a change of rights or head.
+  function reset() {
+    generation.current++;
+    setError('');
+    setField('');
+    setPending((p) => p && { ref: p.ref });
+  }
   useEffect(() => {
     if (running.current || pending) reset();
   }, [snapshot]);
-  async function execute(send: Send | undefined, read: Send, retry?: string, lookup = false) {
-    const operation = lookup ? read : send;
-    if (running.current || !operation) return;
-    const id = retry ?? crypto.randomUUID(),
+
+  function clear() {
+    setError('');
+    setField('');
+    setReceipt(undefined);
+  }
+  function denied(e: unknown) {
+    return e instanceof ApiError && [401, 403, 404].includes(e.status);
+  }
+  async function run(ref: Reference, mode: 'new' | 'retry' | 'resolve' | 'read', send?: Send) {
+    if (!ready || running.current) return;
+    const session = sessionGuard(),
       issued = generation.current;
-    const current = sessionGuard();
+    const current = () => live.current && session();
+    const fresh = () => current() && generation.current === issued;
     running.current = true;
     setBusy(true);
-    setError('');
-    setReceipt(undefined);
+    clear();
     try {
-      const result = await operation(id);
-      if (!live.current || !current()) return;
-      if (issued !== generation.current) {
-        setPending({ id, read });
+      if (mode === 'new' && !(await changePending(scope, ref, true, fresh))) {
+        if (current()) restore();
         return;
       }
-      setPending(undefined);
-      setReceipt({ request: id, read, result: { id: result.id, revision: result.revision } });
-      discard();
-      refresh();
-    } catch (e) {
-      if (!live.current || !current()) return;
-      if (issued !== generation.current) {
-        setPending({ id, read });
+      if (!fresh()) {
+        if (current()) restore();
         return;
       }
-      if (e instanceof ApiError && e.status < 500) {
-        if (lookup && e.status === 404) {
-          setPending({ id, send, read });
+      if (mode !== 'read' && pendingFor(scope)?.requestId !== ref.requestId) {
+        restore();
+        return;
+      }
+      let result: Result | { notApplied: true };
+      try {
+        result = send ? await send(ref.requestId) : await lookup(scope, ref, mode === 'resolve');
+      } catch (e) {
+        if (!current()) return;
+        if (mode === 'read') {
+          setReceipt({ ref });
+          if (denied(e)) {
+            discard();
+            refresh();
+          }
           setError(message(e));
           return;
         }
-        setPending(retry ? { id, read } : undefined);
-        if ([403, 404, 409].includes(e.status)) {
-          discard();
-          refresh();
+        if (send && e instanceof ApiError && e.status < 500 && e.status !== 408) {
+          // Rejection of a retry cannot decide the original in-flight attempt.
+          if (mode === 'retry' && e.code !== 'BENEFIT_REQUEST_CLOSED') {
+            setPending({ ref });
+            if (denied(e)) {
+              discard();
+              refresh();
+            }
+            setError('重试未获受理，请先查回原申请。');
+            return;
+          }
+          if (!(await changePending(scope, ref, false, current)) || !current()) {
+            if (current()) restore();
+            return;
+          }
+          setPending(undefined);
+          if (denied(e)) {
+            discard();
+            refresh();
+          }
+          if (e.status === 409) refresh();
+          if (fresh()) {
+            setField(e.field ?? '');
+            setError(
+              e.status === 409 && e.code === 'BENEFIT_CHANGE' ? '资料已变化，请重新核对。' : message(e),
+            );
+          }
+          return;
         }
-        setError(message(e));
+        // Only one automatic read, strictly after the original transport
+        // finished. Re-entry, focus and storage events never submit or resolve.
+        try {
+          if (!send || !current()) throw e;
+          result = await lookup(scope, ref, false);
+        } catch (check) {
+          if (!current()) return;
+          const restricted = denied(check) && (!(check instanceof ApiError) || check.status !== 404 || !send);
+          if (restricted) {
+            discard();
+            refresh();
+          }
+          setPending({ ref, retry: !restricted && fresh() ? send : undefined });
+          setError(restricted ? '当前无法读取申请结果，请在恢复权限后查回。' : '暂时无法确认保存结果。');
+          return;
+        }
+      }
+      if (!fresh()) {
+        if (current()) {
+          if (mode === 'read') setReceipt({ ref });
+          else restore();
+        }
+        return;
+      }
+      if (mode !== 'read' && !(await changePending(scope, ref, false, fresh))) {
+        if (current()) restore();
+        return;
+      }
+      if (!current()) return;
+      setPending(undefined);
+      if ('notApplied' in result) {
+        setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
       } else {
-        setPending({ id, send, read });
-        setError('办理结果尚未确认，请按原申请查回。');
+        setReceipt({ ref, result: fresh() ? { id: result.id, revision: result.revision } : undefined });
+        discard();
+      }
+      refresh();
+    } catch {
+      if (current()) {
+        restore();
+        setError('无法更新待确认申请，已暂停办理。请检查浏览器存储。');
       }
     } finally {
       running.current = false;
       if (live.current) setBusy(false);
     }
   }
-  const clear = () => {
-    setError('');
-    setReceipt(undefined);
-  };
+  const execute = (action: Action, send: Send) =>
+    run({ ...action, requestId: crypto.randomUUID() }, 'new', send);
   const cancel = () =>
     exit.request(() => {
       clear();
       discard();
     });
+  const latest = receipt?.result && currentRevision(receipt.result, receipt.ref);
   const notices = (
     <>
       {error && <Alert severity="error">{error}</Alert>}
       {pending && (
         <Alert severity="warning">
-          申请号 {pending.id}
-          <Button disabled={busy} onClick={() => void execute(pending.send, pending.read, pending.id, true)}>
+          申请号 {pending.ref.requestId} 待确认。查回时如未提交，将停止受理原申请号。
+          <Button disabled={busy} onClick={() => void run(pending.ref, 'resolve')}>
             查回结果
           </Button>
-          {pending.send && (
-            <Button disabled={busy} onClick={() => void execute(pending.send, pending.read, pending.id)}>
+          {pending.retry && (
+            <Button disabled={busy} onClick={() => void run(pending.ref, 'retry', pending.retry)}>
               原申请重试
             </Button>
           )}
-          <Button disabled={busy} onClick={cancel}>
-            放弃查回
-          </Button>
         </Alert>
       )}
       {receipt?.result ? (
         <Alert severity="success">
-          已办理，申请号 {receipt.request}，修订 {receipt.result.revision}{' '}
+          已办理，申请号 {receipt.ref.requestId}，修订 {receipt.result.revision}{' '}
+          {latest && latest !== receipt.result.revision && '当前记录已变化。'}
           <Link
             id="benefit-receipt"
             state={{ fromBenefits: true }}
             onClick={rememberDetailOpener}
-            to={original(receipt.result)}
+            to={benefitLink(original(scope, receipt.ref, receipt.result))}
           >
             查看本次原件
           </Link>
@@ -235,20 +341,24 @@ export function useBenefitCommand(
       ) : (
         receipt && (
           <Alert severity="info">
-            申请号 {receipt.request}
-            <Button disabled={busy} onClick={() => void execute(undefined, receipt.read, receipt.request, true)}>
+            申请号 {receipt.ref.requestId}
+            <Button disabled={busy} onClick={() => void run(receipt.ref, 'read')}>
               查回结果
             </Button>
           </Alert>
         )
       )}
-      <UnsavedChangesDialog {...exit.dialog} pending={busy} />
+      <UnsavedChangesDialog {...exit.dialog} pending={busy || !!pending} />
     </>
   );
-  function reset() {
-    generation.current++;
-    setError('');
-    setPending((p) => p && { id: p.id, read: p.read });
-  }
-  return { execute, clear, cancel, notices, busy, locked: busy || !!pending, receipt, reset };
+  return {
+    execute,
+    clear,
+    cancel,
+    notices,
+    busy,
+    locked: !ready || busy || !!pending,
+    reset,
+    issue: (name: string) => (field === name ? error : undefined),
+  };
 }

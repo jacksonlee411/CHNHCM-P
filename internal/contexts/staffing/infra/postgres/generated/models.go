@@ -692,6 +692,14 @@ type AnalyticsHrReportScope struct {
 	EmployerID      pgtype.UUID
 }
 
+type BenefitsClosedRequest struct {
+	InstanceID string
+	SubjectID  string
+	Operation  string
+	RequestID  string
+	ClosedAt   pgtype.Timestamptz
+}
+
 type BenefitsCommandReceipt struct {
 	InstanceID         string
 	SubjectID          string
@@ -746,6 +754,15 @@ type BenefitsEnrollmentRevision struct {
 	SubjectID        string
 	OperatorName     string
 	RecordedAt       pgtype.Timestamptz
+}
+
+type BenefitsPeopleQuery struct {
+	InstanceID string
+	SubjectID  string
+	SessionID  string
+	Ref        string
+	Keyword    string
+	ExpiresAt  pgtype.Timestamptz
 }
 
 type BenefitsPlanOption struct {

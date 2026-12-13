@@ -18,7 +18,7 @@ import (
 )
 
 // Isolated source tests grant only this synthetic cost. HTTP reads below use
-// the real guard. The production withdrawal route remains closed.
+// the real guard. TestBenefitManagementHTTP321 covers the signed-in withdrawal route.
 func syntheticWithdrawalAccess(cost public.PersonalCost) benefits.CostWithdrawalAccess {
 	return func(ctx context.Context, actual public.PersonalCost, replay bool) error {
 		if _, err := dbtx.Require(ctx); err != nil {

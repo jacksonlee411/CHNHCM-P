@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Button, MenuItem, Typography } from '@mui/material';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime } from '@chnhcm/ui';
+import {
+  ObjectDetailField,
+  ObjectDetailSection,
+  ObjectForm,
+  ObjectTextField,
+  recordedTime,
+} from '@chnhcm/ui';
 import { rememberDetailOpener } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
 import { cents } from '../payroll/SettlementForm';
@@ -28,7 +34,9 @@ function CostFields({ row, target, original = false }: { row: Cost; target: Targ
         <ObjectDetailField label="单位金额（元）">{cents(row.employerCents)}</ObjectDetailField>
       )}
       {row.operator && <ObjectDetailField label="办理人">{row.operator}</ObjectDetailField>}
-      {row.recordedAt && <ObjectDetailField label="办理时间">{recordedTime(row.recordedAt)}</ObjectDetailField>}
+      {row.recordedAt && (
+        <ObjectDetailField label="办理时间">{recordedTime(row.recordedAt)}</ObjectDetailField>
+      )}
       {original && (
         <>
           <ObjectDetailField label="费用号">{row.id}</ObjectDetailField>
@@ -75,7 +83,12 @@ export function CostOriginal({ costId, revision, ...target }: Original) {
 }
 
 type Draft = { key: string; personal: string; employer: string };
-export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf:string}) {
+export function BenefitCosts({
+  personId,
+  enrollmentId,
+  csrf,
+  owner,
+}: Selection & { csrf: string; owner: string }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const [date, setDate] = useState(params.get('day') ?? '');
@@ -92,7 +105,9 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
   const list = useRead(
     personId,
     async () =>
-      unwrap(await api.GET('/api/v1/benefits/people/{personId}/enrollments', { params: { path: { personId } } })),
+      unwrap(
+        await api.GET('/api/v1/benefits/people/{personId}/enrollments', { params: { path: { personId } } }),
+      ),
     'fresh',
   );
   const enrollment = list.data?.records.find((e) => e.id === enrollmentId && !e.deleted);
@@ -140,7 +155,13 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
       : posts.data && assignmentId && !post
         ? '该任职已不可办理。'
         : '');
-  const editing = !!state && draft?.key === key;
+  const editing = !!state && !!draft;
+  const stale = editing && draft?.key !== key;
+  const canWrite =
+    !!post?.assignmentSource &&
+    !post.originalOnly &&
+    (state?.canConfirm || state?.canCorrectBoth || (state?.canCorrect && day === row?.businessAt));
+  const canWriteBoth = state?.canConfirm || state?.canCorrectBoth;
   const changed =
     !!draft &&
     (!editing ||
@@ -153,28 +174,36 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
     list.invalidate();
     posts.invalidate();
   };
-  const cmd = useBenefitCommand(changed, clear, reload, state, (result) =>
-    benefitLink({
-      view: 'cost',
-      assignmentId,
-      enrollmentId,
-      month,
-      costId: result.id,
-      revision: result.revision,
-    }),
+  const cmd = useBenefitCommand(
+    { owner, csrf, personId, enrollmentId },
+    changed,
+    clear,
+    reload,
+    state,
+    (result) => (row?.id === result.id ? row.revision : undefined),
   );
   useEffect(() => {
-    if (
-      error ||
-      (state && ((draft && !editing) || (removing && (row?.revision !== removing || !state.canWithdraw))))
-    ) {
+    const denied = [list, posts, current].some((read) => [401, 403, 404].includes(read.status ?? 0));
+    if (denied || (list.data && !enrollment) || (posts.data && assignmentId && !post)) {
       clear();
       cmd.reset();
+    } else if (state) {
+      if (removing && (row?.revision !== removing || !state.canWithdraw)) remove('');
+      // Drop a restricted field immediately. Never silently turn an old
+      // two-field command into a new personal-only amendment.
+      if (draft && !canWriteBoth && row?.employerCents === undefined && draft.employer !== '') {
+        clear();
+        cmd.reset();
+      }
     }
   }, [error, state, key]);
   function submit() {
-    if (!state || !post || !enrollment) return;
-    const operation = removing ? 'withdraw_cost' : row?.status === 'confirmed' ? 'correct_cost' : 'confirm_cost';
+    if (!state || !post || !enrollment || (!removing && (!canWrite || stale))) return;
+    const operation = removing
+      ? 'withdraw_cost'
+      : row?.status === 'confirmed'
+        ? 'correct_cost'
+        : 'confirm_cost';
     const both =
       operation === 'confirm_cost' ||
       state.basisChanged ||
@@ -193,27 +222,18 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
         }),
     };
     remove('');
-    void cmd.execute(
-      async (requestId) =>
-        unwrap(
-          await api.POST(
-            '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}',
-            {
-              params: { path: { ...path, operation }, query: { month }, header: { 'X-CSRF-Token': csrf } },
-              body: { requestId, ...body },
-            },
-          ),
+    void cmd.execute({ operation, assignmentId, month }, async (requestId) =>
+      unwrap(
+        await api.POST(
+          '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}',
+          {
+            params: { path: { ...path, operation }, query: { month }, header: { 'X-CSRF-Token': csrf } },
+            body: { requestId, ...body },
+          },
         ),
-      async (requestId) =>
-        unwrap(
-          await api.GET(
-            '/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/receipts/{operation}/{requestId}',
-            { params: { path: { ...path, operation, requestId }, query: { month } } },
-          ),
-        ),
+      ),
     );
   }
-  const correct = state?.canCorrectBoth || (state?.canCorrect && day === row?.businessAt);
   const title = state?.canConfirm ? (row ? '再确认' : '首次确认') : '更正费用';
   const locked = cmd.locked || !!draft;
   return (
@@ -230,14 +250,18 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
             <Button disabled={cmd.locked} onClick={cmd.cancel}>
               取消
             </Button>
-            <Button variant="contained" disabled={cmd.locked || !changed} onClick={submit}>
+            <Button
+              variant="contained"
+              disabled={cmd.locked || !canWrite || stale || !changed}
+              onClick={submit}
+            >
               保存
             </Button>
           </>
         ) : (
           state && (
             <>
-              {(state.canConfirm || correct) && (
+              {canWrite && (
                 <Button
                   variant="contained"
                   disabled={locked}
@@ -285,28 +309,56 @@ export function BenefitCosts({ personId, enrollmentId, csrf }: Selection & {csrf
               {(posts.data ?? []).map((p) => (
                 <MenuItem key={p.assignmentId} value={p.assignmentId}>
                   任职记录 {p.recordNumber}
+                  {p.originalOnly && '（原任职，仅查阅或撤回）'}
                 </MenuItem>
               ))}
             </ObjectTextField>
           </ObjectDetailSection>
           {editing && draft ? (
             <ObjectDetailSection title={title}>
+              {stale && (
+                <>
+                  <Typography>当前记录已变化，请核对本次输入。</Typography>
+                  {row && <CostFields row={row} target={{ enrollmentId, assignmentId, month }} />}
+                  {canWrite && (
+                    <Button
+                      disabled={cmd.locked}
+                      onClick={() => {
+                        cmd.clear();
+                        edit({ ...draft, key });
+                      }}
+                    >
+                      核对后按当前记录办理
+                    </Button>
+                  )}
+                </>
+              )}
               {state.basisChanged && <Typography>参与或任职记录已变更，保存后将采用现有记录。</Typography>}
               <ObjectTextField
                 label="个人金额（元）"
                 autoFocus
                 required
-                disabled={cmd.locked}
+                disabled={cmd.locked || !canWrite || stale}
+                error={!!cmd.issue('personalAmount')}
+                helperText={cmd.issue('personalAmount')}
                 value={draft.personal}
-                onChange={(e) => edit({ ...draft, personal: e.target.value })}
+                onChange={(e) => {
+                  cmd.clear();
+                  edit({ ...draft, personal: e.target.value });
+                }}
               />
               {state.canConfirm || state.canCorrectBoth ? (
                 <ObjectTextField
                   label="单位金额（元）"
                   required
-                  disabled={cmd.locked}
+                  disabled={cmd.locked || !canWrite || stale}
+                  error={!!cmd.issue('employerAmount')}
+                  helperText={cmd.issue('employerAmount')}
                   value={draft.employer}
-                  onChange={(e) => edit({ ...draft, employer: e.target.value })}
+                  onChange={(e) => {
+                    cmd.clear();
+                    edit({ ...draft, employer: e.target.value });
+                  }}
                 />
               ) : (
                 row?.employerCents !== undefined && (
