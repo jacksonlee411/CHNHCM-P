@@ -1871,7 +1871,7 @@ async function inputRights(page: Page, admin: Page) {
 }
 
 payrollCases([
-  ['一次输入双页待查号', parallelReceipts('input')],
+  ['一次输入双页待查号', parallelReceipts('input'), 'focus-zoom-admin'],
   ['筛选输入从原件回程时读取中断和改筛选', inputReturn(false)],
   ['筛选输入取消更正回程时读取中断和改筛选', inputReturn(true)],
   ['更正改日重选和量价逆序还原', restoredCorrection],

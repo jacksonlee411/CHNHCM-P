@@ -19,18 +19,19 @@ const focusDesktop = test.extend({
   },
 });
 
-type Scenario = [title: string, run: (page: Page, admin: Page) => Promise<unknown>, mode?: 'focus' | 'zoom-admin'];
+type Scenario = [title: string, run: (page: Page, admin: Page) => Promise<unknown>, mode?: 'focus' | 'zoom-admin' | 'focus-zoom-admin'];
 
 // Each spec owns a group of scenarios. Keep both zoom levels on the same shard.
 export function payrollCases(cases: Scenario[]) {
   test.describe.configure({ timeout: 300_000 });
   for (const [title, run, mode] of cases) {
     for (const zoom of [false, true]) {
-      const suite = zoom ? native200Test : mode === 'focus' ? focusDesktop : test;
+      const needsFocus = mode === 'focus' || mode === 'focus-zoom-admin';
+      const suite = zoom ? native200Test : needsFocus ? focusDesktop : test;
       suite('043 ' + title + (zoom ? '（原生 200%）' : '（桌面）'), async ({ page, browser, baseURL }) => {
         page.setDefaultTimeout(12000);
-        if (!zoom && mode !== 'focus') await page.setViewportSize({ width: 1440, height: 900 });
-        if (zoom && mode === 'zoom-admin') {
+        if (!zoom && !needsFocus) await page.setViewportSize({ width: 1440, height: 900 });
+        if (zoom && (mode === 'zoom-admin' || mode === 'focus-zoom-admin')) {
           const admin = await nativeZoomBrowser(true);
           try {
             await admin.page.goto('/');

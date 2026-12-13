@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse, Request, Route } from '@playwright/test';
+import type { APIResponse, Request, Response, Route } from '@playwright/test';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 import { deskRow, payrollMenu } from './payroll225-support';
-import { button, day, month, sample, write } from './payroll043-support';
+import { button, day, focusTab, month, nativeTab, sample, write } from './payroll043-support';
 import { select } from './payroll043-cases';
 
 type Kind = 'input' | 'rule';
@@ -35,13 +35,14 @@ async function enter(page: Page, kind: Kind) {
 async function failStorage(page: Page, scope: string, operation: 'setItem' | 'removeItem') {
   await page.evaluate(({ prefix, operation }) => {
     const original = Storage.prototype[operation];
-    Storage.prototype[operation] = function (this: Storage, key: string, value: string) {
+    function failOnce(this: Storage, key: string, ...values: string[]) {
       if (this === localStorage && key.startsWith(prefix)) {
-        Storage.prototype[operation] = original;
+        Object.defineProperty(Storage.prototype, operation, { value: original });
         throw new DOMException('storage unavailable', 'QuotaExceededError');
       }
-      return original.call(this, key, value);
-    };
+      return Reflect.apply(original, this, [key, ...values]);
+    }
+    Object.defineProperty(Storage.prototype, operation, { value: failOnce });
   }, { prefix: scope + '/', operation });
 }
 
@@ -55,9 +56,12 @@ function gate() {
 // to Go. We can then delay a real read or drop a real successful write reply.
 async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () => Promise<unknown>) {
   const send = gate(), deliver = gate();
+  const intercepted: Request[] = [];
   let reply: APIResponse | undefined, failure: unknown;
   const handler = async (route: Route) => {
     if (route.request().method() !== method) return route.fallback();
+    intercepted.push(route.request());
+    if (intercepted.length > 1) return route.fallback();
     await send.wait;
     try {
       reply = await route.fetch();
@@ -74,8 +78,10 @@ async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () 
   return {
     r, send: send.release,
     async body() {
-      await expect.poll(() => !!reply || !!failure).toBe(true);
+      await expect.poll(() => !!reply || !!failure, { timeout: 12000 }).toBe(true);
       if (failure) throw failure;
+      expect(intercepted).toHaveLength(1);
+      expect(intercepted[0]).toBe(r);
       expect(reply!.status()).toBe(200);
       return reply!.json();
     },
@@ -85,6 +91,7 @@ async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () 
       deliver.release();
       await done;
       await page.unroute('**' + path, handler);
+      expect(intercepted).toHaveLength(1);
     },
     release() { send.release(); deliver.release(); },
   };
@@ -167,7 +174,7 @@ function assertReceipt(kind: Kind, data: Record<string, unknown>, submitted: Sub
   expect(data).toMatchObject(kind === 'rule' ? { requestId: key, result: { id, revision } } : { id, revision });
 }
 
-async function submitPair(pages: Page[], kind: Kind, x: Sample, counts: () => number[]) {
+async function submitPair(pages: Page[], kind: Kind, x: Sample, second: string, counts: () => number[]) {
   const scope = scopeKey(x, kind), path = endpoint(kind);
   const commit = (page: Page) => button(page, kind === 'rule' ? '保存' : '送交');
   const before = counts();
@@ -176,14 +183,33 @@ async function submitPair(pages: Page[], kind: Kind, x: Sample, counts: () => nu
     if (r.method() === 'POST' && new URL(r.url()).pathname === path) posts.push(r);
   };
   for (const p of pages) p.on('request', observe);
+  await expect(commit(pages[0])).toBeEnabled();
   await failStorage(pages[0], scope, 'setItem');
   await commit(pages[0]).press('Enter');
   await expect(pages[0].getByText(/无法在本机记录请求号，本次未提交/)).toBeVisible();
   await expect(pages[0].getByLabel(kind === 'rule' ? '固定金额' : '金额（元）')).toHaveValue('120');
   expect(posts).toHaveLength(0);
   expect(counts()).toEqual(before);
-  const pair = await Promise.all(pages.map(p => hold(p, 'POST', path, () => commit(p).press('Enter'))));
+  const [first, tab] = pages;
+  const pair = [await hold(first, 'POST', path, () => commit(first).press('Enter'))];
   try {
+    // The first command is still in flight. The other open page must pick up
+    // the locator without a reload and keep it when the receipt is not yet available.
+    const firstKey = keyOf(pair[0].r);
+    const firstLocator = kind === 'rule' ? firstKey : 'submit/' + firstKey;
+    await expect(lookup(tab, kind, firstKey)).toBeVisible();
+    const [early] = await Promise.all([
+      tab.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, firstLocator)),
+      lookup(tab, kind, firstKey).press('Enter'),
+    ]);
+    expect(early.status()).toBe(404);
+    await expect(tab.getByText(kind === 'rule' ? /该请求暂时无法查回/ : /暂时无法查回，请保留请求号/)).toBeVisible();
+    expect(await storedRequests(tab, scope)).toEqual([firstLocator]);
+    await enter(tab, kind);
+    await expect(lookup(tab, kind, firstKey)).toBeVisible();
+    await draft(tab, kind, second);
+    await expect(commit(tab)).toBeEnabled();
+    pair.push(await hold(tab, 'POST', path, () => commit(tab).press('Enter')));
     const keys = pair.map(item => keyOf(item.r));
     expect(new Set(keys).size).toBe(2);
     expect(posts).toHaveLength(2);
@@ -229,7 +255,9 @@ async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submis
     reads.forEach(item => item.send());
     for (const [index, item] of reads.entries()) assertReceipt(kind, await item.body(), saved[index]);
     expect(await storedRequests(pages[0], scope)).toEqual(saved.map(item => item.locator).sort());
-    await Promise.all(reads.map(item => item.finish()));
+    await reads[0].finish();
+    await expect.poll(() => storedRequests(pages[0], scope)).toEqual([saved[1].locator]);
+    await reads[1].finish();
     for (const [i, page] of pages.entries()) {
       await expect(page.getByText(saved[i].result.revision, { exact: true })).toBeVisible();
       await expect.poll(() => storedRequests(page, scope)).toEqual([]);
@@ -241,16 +269,24 @@ async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submis
 async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: Submission[], counts: () => number[]) {
   const scope = scopeKey(x, kind), [a, b] = saved, before = counts();
   // Seed only locators from real receipts, in the previous release's format.
-  await tab.evaluate(({ scope, a }) => localStorage.setItem(scope, JSON.stringify([a])), { scope, a: a.locator });
   await enter(page, kind);
   await enter(tab, kind);
+  await focusTab(tab, page);
+  // Same-document writes have no storage event. The locator is picked up
+  // when the user switches back to the first page.
+  await page.evaluate(({ scope, a }) => localStorage.setItem(scope, JSON.stringify([a])), { scope, a: a.locator });
+  await expect(lookup(page, kind, a.key)).toHaveCount(0);
+  await focusTab(page, tab);
   await expect(lookup(page, kind, a.key)).toBeVisible();
+  await expect(lookup(tab, kind, a.key)).toBeVisible();
   await successor(tab, kind, x.code, a.result);
   const read = await hold(page, 'GET', receipt(kind, a.locator), () => lookup(page, kind, a.key).press('Enter'));
   const path = endpoint(kind) + (kind === 'input' ? '/' + a.result.id + '/revisions' : '');
   read.send();
   assertReceipt(kind, await read.body(), a);
-  const update = await hold(tab, 'POST', path, () => button(tab, kind === 'rule' ? '保存' : '送交更正').press('Enter'));
+  const submit = button(tab, kind === 'rule' ? '保存' : '送交更正');
+  await expect(submit).toBeEnabled();
+  const update = await hold(tab, 'POST', path, () => submit.press('Enter'));
   const key = keyOf(update.r), locator = kind === 'input' ? 'correct/' + key : key;
   let result: RecordRef;
   try {
@@ -288,9 +324,12 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   }, scope);
   await tab.evaluate(({ scope, ids }) => localStorage.setItem(scope, JSON.stringify(ids)),
     { scope, ids: [a.locator, b.locator] });
+  await tab.reload();
+  await expect(lookup(tab, kind, b.key)).toBeVisible();
+  await expect(lookup(tab, kind, a.key)).toHaveCount(0);
   await expect(lookup(page, kind, b.key)).toHaveCount(0);
   await page.getByText('凭请求号查回', { exact: true }).press('Enter');
-  await page.getByRole('textbox', { name: kind === 'rule' ? '规则请求号' : '请求号', exact: true }).fill(b.key);
+  await page.getByRole('textbox', { name: kind === 'rule' ? '规则请求号' : '请求号' }).fill(b.key);
   const [manual] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, b.locator)),
     button(page, '查回').press('Enter'),
@@ -299,9 +338,11 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   assertReceipt(kind, await manual.json(), b);
   await expect(page.getByText(b.result.revision, { exact: true })).toBeVisible();
   await expect.poll(() => tab.evaluate(k => localStorage.getItem(k), scope + '/' + b.locator)).toBe('cleared');
-  await tab.reload();
-  for (const old of saved) await expect(lookup(tab, kind, old.key)).toHaveCount(0);
+  await expect(lookup(tab, kind, b.key)).toHaveCount(0);
   await expect(lookup(tab, kind, key)).toBeVisible();
+  await tab.reload();
+  await expect(lookup(tab, kind, key)).toBeVisible();
+  for (const old of saved) await expect(lookup(tab, kind, old.key)).toHaveCount(0);
   await failStorage(tab, scope, 'removeItem');
   await lookup(tab, kind, key).press('Enter');
   await expect(tab.getByText(result.revision, { exact: true })).toBeVisible();
@@ -332,12 +373,34 @@ async function refuseWithFailedCleanup(page: Page, kind: Kind, x: Sample, revoke
   await expect(button(page, submit)).toBeEnabled();
   await revoke();
   await failStorage(page, scope, 'removeItem');
-  const [denied, reread] = await Promise.all([
+  let rejected = '';
+  const watch = (r: Response) => {
+    if (r.status() === 403 && r.request().method() === 'POST' && new URL(r.url()).pathname === endpoint(kind)) {
+      rejected = keyOf(r.request());
+    }
+  };
+  page.on('response', watch);
+  const [denied, issued] = await Promise.all([
     write(page, submit, kind === 'rule' ? 'rules' : 'inputs', 403),
-    page.waitForResponse(r => r.request().method() === 'GET' &&
-      new URL(r.url()).pathname === endpoint(kind) + (kind === 'rule' ? '' : '/access')),
+    page.waitForRequest(r => {
+      if (!rejected || r.method() !== 'GET') return false;
+      const url = new URL(r.url());
+      return kind === 'rule' ? url.pathname === endpoint(kind) &&
+        url.searchParams.get('definitionId') === x.definition.id && url.searchParams.get('businessAt') === day
+        : url.pathname === endpoint(kind) + '/access';
+    }),
   ]);
+  page.off('response', watch);
+  expect(rejected).toBe(denied.key);
+  const reread = await issued.response();
+  if (!reread) throw new Error('拒写后未收到重读响应');
   expect(reread.status()).toBe(200);
+  const data = await reread.json();
+  if (kind === 'rule') expect(data[0].revision).toBe(denied.command.sourceRevision);
+  else {
+    expect(data.read).toBe(true);
+    expect(data.submit).toBeFalsy();
+  }
   await expect(page.getByText('本地待查记录未能清理。')).toBeVisible();
   await expect(button(page, submit)).toHaveCount(0);
   if (kind === 'rule') {
@@ -357,14 +420,13 @@ export const parallelReceipts = (kind: Kind) => async (page: Page, admin: Page) 
   const counts = () => x.counts(kind === 'rule' ? 'calculation_program' : 'once_input');
   await signIn(page, x.login);
   await payrollMenu(page, label(kind));
-  const tab = await page.context().newPage();
+  const tab = await nativeTab(page);
   try {
     await enter(tab, kind);
     expect(await tab.evaluate(() => devicePixelRatio)).toBe(await page.evaluate(() => devicePixelRatio));
     await draft(page, kind, x.code);
-    await draft(tab, kind, second);
     const pages = [page, tab];
-    const saved = await submitPair(pages, kind, x, counts);
+    const saved = await submitPair(pages, kind, x, second, counts);
     const after = counts();
     for (const item of saved) {
       const other = await request(admin, 'GET', receipt(kind, item.locator));
