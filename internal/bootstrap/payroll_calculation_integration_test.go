@@ -1557,7 +1557,9 @@ func checkOnlyAbsencePost321(t *testing.T) {
 	// June 15 still needs a deduction. From June 16 the other calendar
 	// includes ordinary pay as well, using the same historical salary.
 	exclude(mainGroup, mainCal, sideFixed)
-	split := side.membership(mainGroup, "2027-06-16", "后段计普通工资", sideMembership["revision"].(string))
+	// Correct an existing assignment period. A prospective transfer is
+	// only permitted at the start of a payroll month.
+	split := x.b.call("POST", side.term+"/membership", planBody{"from": "2027-06-16", "correct": true, "expectedVersion": sideMembership["revision"], "shares": []planBody{{"groupId": mainGroup["id"], "percent": "100"}}}, foundation.NewID(), 200)
 	removeMapping()
 	sourceGrant = m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: sourceRole, ConfigID: sourceRole, Source: "duty"}, 200)["target"].(string)
 	m.clerk.call("GET", absence+"&revision="+actual, nil, "", 200)
