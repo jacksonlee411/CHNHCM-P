@@ -75,6 +75,13 @@ type PayrollOriginTarget struct {
 	PersonID, Month, Kind                                      string // attendance, absence, deduction
 }
 
+// BenefitCostFormTarget describes an empty M13 confirmation form. It does
+// not identify a cost record or confer access to a previous revision.
+type BenefitCostFormTarget struct {
+	Target  PayrollOriginTarget
+	Purpose string
+}
+
 type PayrollOriginFact struct {
 	Target                           PayrollOriginTarget
 	RecordID, Revision, BusinessAt   string
@@ -143,6 +150,17 @@ func BenefitCostRead(ctx context.Context, guard Guard, fact PayrollOriginFact) (
 		EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact})
 }
 
+// BenefitCostFormEmployerRead reports whether M13 may retain an operator's
+// employer draft before first confirmation or after withdrawal. The caller
+// resolves the assignment and month and checks participation and personal
+// access first. Originals and submissions each require their own decision.
+func BenefitCostFormEmployerRead(ctx context.Context, guard Guard, target PayrollOriginTarget, purpose string) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "benefit-cost-form-employer-read", Action: DeductionRead,
+		EnterpriseID: target.EnterpriseID, PermissionOnly: true,
+		BenefitCostForm: &BenefitCostFormTarget{Target: target, Purpose: purpose}})
+	return d.Allowed, err
+}
+
 // BenefitCostCommandEntry checks the submitted duties before resolving a
 // receipt. New commands must still authorize the actual locked fact.
 func BenefitCostCommandEntry(ctx context.Context, guard Guard, action string, target PayrollOriginTarget, fields []string) (bool, error) {
@@ -159,13 +177,14 @@ func PayrollOriginAccess(ctx context.Context, guard Guard, action string, fact P
 func PayrollAccessIntent(in Intent) bool {
 	if in.PayrollRule != nil || in.PayrollRuleDefinition != nil || in.PayrollRuleCreate != nil ||
 		in.PayrollPayerEligibilityDefault != nil || in.PayrollInput != nil ||
-		in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || IsPayrollAccessAction(in.Action) {
+		in.PayrollOrigin != nil || in.PayrollOriginTarget != nil || in.BenefitCostForm != nil || IsPayrollAccessAction(in.Action) {
 		return true
 	}
 	switch in.Kind {
 	case "payroll-rule-access", "payroll-rule-entry", "payroll-rule-definition-read", "payroll-rule-create-preview",
 		"payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
-		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry", "payroll-deduction-read", "benefit-cost-read", "benefit-cost-command-entry":
+		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry", "payroll-deduction-read",
+		"benefit-cost-read", "benefit-cost-form-employer-read", "benefit-cost-command-entry":
 		return true
 	}
 	return false
@@ -379,6 +398,10 @@ func SnapshotPayrollIntent(in Intent) Intent {
 	if t := in.PayrollOriginTarget; t != nil {
 		v := *t
 		in.PayrollOriginTarget = &v
+	}
+	if form := in.BenefitCostForm; form != nil {
+		v := *form
+		in.BenefitCostForm = &v
 	}
 	return in
 }
