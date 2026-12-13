@@ -245,6 +245,7 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 				}
 			} else if tc.freq == "YEAR" {
 				checkAnnualAbsence321(t, x, period)
+				checkExcludedAnnualSalary321(t, x)
 			}
 			reader := x.f.login("reader", x.f.readPassword)
 			reader.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 403)
