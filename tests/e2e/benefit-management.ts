@@ -9,6 +9,138 @@ import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support
 import { settlementOperators } from './payroll226-operators';
 import { reach308 } from './staffing308-support';
 
+// Inspect only the committed, non-replayable reference from a separate connection.
+function pendingBenefit(page: Page, key: string) {
+  return page.evaluate(
+    (key) =>
+      new Promise<
+        { requestId: string; operation: string; assignmentId?: string; month?: string } | undefined
+      >((resolve, reject) => {
+        const request = indexedDB.open('chnhcm-benefits');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('pending');
+          const get = tx.objectStore('pending').get(key);
+          tx.oncomplete = () => resolve(get.result);
+          tx.onabort = () => reject(tx.error);
+          db.close();
+        };
+      }),
+    key,
+  );
+}
+
+// Let the IDB request succeed, then abort just that transaction before commit.
+async function abortSlotChange(page: Page, key: string, action: 'add' | 'delete') {
+  await page.evaluate(
+    ({ key, action }) => {
+      const proto = IDBObjectStore.prototype;
+      const intercept = (store: IDBObjectStore, request: IDBRequest, target: unknown) => {
+        if (store.transaction.db.name !== 'chnhcm-benefits' || target !== key) return;
+        request.addEventListener('success', () => store.transaction.abort());
+        proto.add = add;
+        proto.delete = remove;
+      };
+      const add = proto.add,
+        remove = proto.delete;
+      if (action === 'add')
+        proto.add = function (value, k) {
+          const result = add.call(this, value, k);
+          intercept(this, result, k);
+          return result;
+        };
+      else
+        proto.delete = function (k) {
+          const result = remove.call(this, k);
+          intercept(this, result, k);
+          return result;
+        };
+    },
+    { key, action },
+  );
+}
+
+async function quietTab(primary: Page, key: string) {
+  const rival = await primary.context().newPage();
+  await rival.addInitScript((key) => {
+    window.BroadcastChannel = class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        if (key === name) this.addEventListener('message', (e) => e.stopImmediatePropagation());
+      }
+    };
+  }, key);
+  await rival.goto(primary.url());
+  return rival;
+}
+
+// Queue two actual first submissions at the same origin lock. Suppress only
+// the contender's notification so it must consult the committed transaction.
+async function raceBenefit(
+  primary: Page,
+  key: string,
+  operation: 'correct_enrollment' | 'withdraw_cost',
+  expected: string,
+  send: () => Promise<void>,
+) {
+  const rival = await quietTab(primary, key);
+  const seen: { requestId: string; expected: string }[][] = [[], []];
+  const watch = (i: number) => (request: import('@playwright/test').Request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/actions/' + operation)) {
+      const { requestId, expected } = request.postDataJSON();
+      seen[i].push({ requestId, expected });
+    }
+  };
+  const first = watch(0);
+  primary.on('request', first);
+  rival.on('request', watch(1));
+  try {
+    const other = (name: string) => rival.getByRole('button', { name, exact: true });
+    if (operation === 'correct_enrollment') {
+      await other('更正期间').click();
+      await rival.getByRole('textbox', { name: /开始日期/ }).fill('2027-04-05');
+    } else {
+      await other('撤回确认').click();
+      await expect(other('确定撤回确认')).toBeVisible();
+    }
+    const gate = await primary.evaluateHandle(
+      (name) =>
+        new Promise<() => void>((ready) => {
+          void navigator.locks.request(name, () => new Promise<void>((release) => ready(release)));
+        }),
+      key,
+    );
+    try {
+      const queued = () =>
+        primary.evaluate(
+          async (name) => (await navigator.locks.query()).pending?.filter((l) => l.name === name).length,
+          key,
+        );
+      await send();
+      await expect.poll(queued).toBe(1);
+      await other(operation === 'correct_enrollment' ? '保存' : '确定撤回确认').press('Enter');
+      await expect.poll(queued).toBe(2);
+      expect(await pendingBenefit(primary, key)).toBeUndefined();
+      expect(seen).toEqual([[], []]);
+    } finally {
+      await gate.evaluate((release) => release());
+      await gate.dispose();
+    }
+    await expect(other('查回结果')).toBeEnabled();
+    await expect.poll(() => seen[0].length).toBe(1);
+    const ref = await pendingBenefit(rival, key);
+    expect(ref).toMatchObject({ requestId: seen[0][0].requestId, operation });
+    expect(await pendingBenefit(primary, key)).toEqual(ref);
+    await expect(rival.getByRole('alert').filter({ hasText: seen[0][0].requestId })).toBeVisible();
+    expect(seen).toEqual([[{ requestId: seen[0][0].requestId, expected }], []]);
+    console.log('321 双页首发', operation, expected, seen[0][0].requestId, '主1 副0');
+  } finally {
+    primary.off('request', first);
+    await rival.close();
+  }
+}
+
 export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
   await signIn(admin);
   await expect(admin.getByRole('heading', { name: '业务单元', exact: true })).toBeVisible();
@@ -61,6 +193,8 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await calibrateDesktopWindow(page, width);
     await session.setZoom(zoomed ? 2 : 1);
     const subject = (await (await page.request.get('/api/v1/session')).json()).subjectId;
+    const keyFor = (id: string, target = 'participation') =>
+      ['benefits', instanceId, subject, id, target].join('/');
     const command = (operation: string, fields: object) =>
       postAwardFixture(admin, 'access/commands', {
         operation,
@@ -169,7 +303,22 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await allow('enrollment.correct', [], ['enrollmentPeriod'], other.id);
       const deletionGrant = await allow('enrollment.delete', [], [], other.id);
       const otherLink = page.getByRole('link', { name: other.name, exact: true });
+      // A previous build left an interrupted request before reaching Go.
+      const key = keyFor(other.id);
+      const legacy = { requestId: randomUUID(), operation: 'correct_enrollment' };
+      await page.evaluate(({ key, legacy }) => localStorage.setItem(key, JSON.stringify(legacy)), {
+        key,
+        legacy,
+      });
       await otherLink.press('Enter');
+      await expect(button('查回结果')).toBeEnabled();
+      await expect(button('新建参与')).toBeDisabled();
+      expect(await pendingBenefit(page, key)).toEqual(legacy);
+      expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
+      await click('查回结果');
+      await expect(page.getByText(/原申请未提交/)).toBeVisible();
+      expect(await pendingBenefit(page, key)).toBeUndefined();
+      console.log('321 旧引用', legacy.requestId);
       await click('新建参与');
       const temporary = { status: 503, json: { code: 'TEMPORARY', message: '临时读取失败' } };
       await page.route('**/enrollments/options?from=2027-04-01', (r) => r.fulfill(temporary), { times: 1 });
@@ -177,8 +326,30 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await click('重试选项');
       await page.getByRole('combobox', { name: /福利选项/ }).click();
       await page.getByRole('option', { name: option, exact: true }).click();
+      const sent = () => urls.filter((url) => url.endsWith('/enrollments/actions/enroll')).length;
+      await abortSlotChange(page, key, 'add');
+      await click('保存');
+      await expect(page.getByText(/无法更新待确认申请/)).toBeVisible();
+      expect(sent()).toBe(0);
+      expect(await pendingBenefit(page, key)).toBeUndefined();
+      await expect(start).toHaveValue('2027-04-01');
+      await abortSlotChange(page, key, 'delete');
       const created = await submit('enroll');
       await expect(page.getByRole('alert').filter({ hasText: created.data.revision })).toBeFocused();
+      await expect(page.getByText(/本地引用清理失败/)).toBeVisible();
+      await expect(button('新建参与')).toBeDisabled();
+      await expect(button('原申请重试')).toHaveCount(0);
+      await expect(button('查回结果')).toHaveCount(0);
+      expect(await pendingBenefit(page, key)).toEqual({
+        requestId: created.body.requestId,
+        operation: 'enroll',
+      });
+      await click('重试清理');
+      await expect(button('新建参与')).toBeEnabled();
+      await expect(page.getByRole('alert').filter({ hasText: created.data.revision })).toBeVisible();
+      expect(sent()).toBe(1);
+      expect(await pendingBenefit(page, key)).toBeUndefined();
+      console.log('321 事务中止', created.body.requestId, '登记0 清理后仍1');
       const enrollmentCount = () =>
         sql(
           "SELECT count(*) || '/' || count(q.request_id) FROM benefits.enrollment_revision r " +
@@ -265,9 +436,10 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
           },
           { times: 1 },
         );
-        await peerSave.click();
+        await raceBenefit(peer, key, 'correct_enrollment', secondRevision, () => peerSave.press('Enter'));
         try {
           await automatic;
+          await expect(peer.getByRole('status').filter({ hasText: '正在确认保存结果' })).toBeVisible();
           await expect(start).toBeDisabled();
           await click('查回结果');
           await expect(start).toBeEnabled();
@@ -717,20 +889,27 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       (r) => r.fulfill({ status: 404, json: { code: 'ASSIGNMENT_UNAVAILABLE', message: '任职不可用' } }),
       { times: 1 },
     );
-    await click('确定撤回确认');
+    const costKey = keyFor(person.id, enrolled.data.id);
+    await raceBenefit(page, costKey, 'withdraw_cost', corrected.data.revision, async () => {
+      if (!(await button('确定撤回确认').isVisible())) await click('撤回确认');
+      await click('确定撤回确认');
+    });
     await expect(button('查回结果')).toBeVisible();
     await expect(page.getByText(/当前无法读取申请结果/)).toBeVisible();
     await expect(button('原申请重试')).toHaveCount(0);
     expect(autoReads).toBe(1);
-    const pending = await page.evaluate(() =>
-      Object.entries(localStorage)
-        .filter(([key]) => key.startsWith('benefits/'))
-        .map(([, v]) => Object.keys(JSON.parse(v)).sort()),
-    );
-    expect(pending).toEqual([['assignmentId', 'month', 'operation', 'requestId']]);
+    const pending = await pendingBenefit(page, costKey);
+    expect(pending).toEqual({
+      assignmentId: assignment,
+      month: '2027-06',
+      operation: 'withdraw_cost',
+      requestId: committed?.body.requestId,
+    });
+    expect(await pendingBenefit(page, keyFor(person.id))).toBeUndefined();
     page.once('dialog', (d) => d.accept());
     await page.reload();
     await expect(button('查回结果')).toBeVisible();
+    expect(await pendingBenefit(page, costKey)).toEqual(pending);
     expect(autoReads).toBe(1);
     await expect(button('原申请重试')).toHaveCount(0);
     if (!committed) throw new Error('未收到撤回响应');
@@ -739,6 +918,30 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await refresh();
     await expect(page.getByText('已撤回', { exact: true })).toBeVisible();
     await expect(button('原申请重试')).toHaveCount(0);
+    // Hold a successful explicit lookup across this tab's resolution and
+    // next confirmation. No notifications reach the tab with the old reply.
+    const lateTab = await quietTab(page, costKey);
+    let releaseLookup!: () => void;
+    const holdLookup = new Promise<void>((resolve) => {
+      releaseLookup = resolve;
+    });
+    let observed!: (revision: string) => void;
+    const priorRevision = new Promise<string>((resolve) => {
+      observed = resolve;
+    });
+    await lateTab.route(
+      /\/receipts\/withdraw_cost\/[^/]+\/resolve\?/,
+      async (route) => {
+        const response = await route.fetch();
+        observed((await response.json()).revision);
+        await holdLookup;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await lateTab.getByRole('button', { name: '查回结果' }).click();
+    expect(await priorRevision).toBe(withdrawn.data.revision);
+    await page.bringToFront();
     await click('查回结果');
     await expect(page.getByRole('alert').filter({ hasText: withdrawn.data.revision })).toBeVisible();
     expect(Object.keys(withdrawn.body).sort()).toEqual(['costId', 'expected', 'requestId']);
@@ -782,6 +985,17 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await click('保存');
     const next = await confirmed;
     try {
+      await expect(page.getByRole('status').filter({ hasText: '正在保存' })).toBeVisible();
+      releaseLookup();
+      await expect(lateTab.getByRole('alert').filter({ hasText: next.body.requestId })).toBeVisible();
+      expect(await pendingBenefit(lateTab, costKey)).toEqual({
+        operation: 'confirm_cost',
+        assignmentId: assignment,
+        month: '2027-06',
+        requestId: next.body.requestId,
+      });
+      console.log('321 旧查回保新号', withdrawn.body.requestId, next.body.requestId);
+      await lateTab.close();
       await command('grant.revoke', { subject, id: enrollmentRead, revision: 1 });
       const [denied] = await Promise.all([
         page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/enrollments') && r.status() === 403),
@@ -790,6 +1004,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await denied.finished();
       await expect(employer).toHaveCount(0);
     } finally {
+      releaseLookup();
       next.drop();
     }
     await expect(button('查回结果')).toBeVisible();

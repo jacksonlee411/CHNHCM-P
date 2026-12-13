@@ -2,6 +2,7 @@ import {
   changePending,
   checked,
   lookup,
+  matches,
   original,
   pendingFor,
   slot,
@@ -121,7 +122,7 @@ export function ConfirmAction({
 }
 
 type Receipt = { ref: Reference; result?: Result };
-type Pending = { ref: Reference; retry?: Send };
+type Pending = { ref: Reference; retry?: Send; warning?: string; settled?: boolean };
 
 export function useBenefitCommand(
   scope: Scope,
@@ -134,7 +135,10 @@ export function useBenefitCommand(
   const running = useRef(false),
     live = useRef(true),
     generation = useRef(0);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const busy = !!progress;
+  const channel = useRef<BroadcastChannel | null>(null);
+  const reads = useRef(0);
   const [error, setError] = useState('');
   const [field, setField] = useState('');
   const [receipt, setReceipt] = useState<Receipt>();
@@ -153,47 +157,57 @@ export function useBenefitCommand(
         ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
     (invalid || feedback.current).focus();
   }, [busy, error, field, receipt?.result]);
-  const exit = useDraftExit(dirty || busy || !!pending, () => false, discard);
-  function restore() {
+  const exit = useDraftExit(dirty || busy || (!!pending && !pending.settled), () => false, discard);
+  async function restore() {
+    const token = ++reads.current;
+    const session = sessionGuard();
+    setReady(false);
     try {
-      const ref = pendingFor(scope);
-      setPending(ref ? { ref } : undefined);
+      const ref = await pendingFor(scope);
+      if (!live.current || token !== reads.current || !session()) return;
+      setPending((old) => {
+        if (!ref) return;
+        if (old && matches(old.ref, ref)) return { ref, settled: old.settled, warning: old.warning };
+        return { ref };
+      });
       setReady(true);
     } catch {
-      setReady(false);
+      if (!live.current || token !== reads.current || !session()) return;
       setError('无法读取待确认申请，请检查浏览器存储后刷新。');
     }
   }
   useEffect(() => {
     live.current = true;
-    restore();
+    void restore();
     const suspend = () => {
       generation.current++;
       setReceipt((old) => old && { ref: old.ref });
-      restore();
+      void restore();
     };
-    const storage = (e: StorageEvent) => {
-      if (e.key === slot(scope) || e.key === null) {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel.current = new BroadcastChannel(slot(scope));
+      channel.current.onmessage = () => {
         suspend();
         refresh();
-      }
-    };
+      };
+    }
     window.addEventListener('focus', suspend);
     window.addEventListener('pageshow', suspend);
-    window.addEventListener('storage', storage);
     document.addEventListener('visibilitychange', suspend);
     return () => {
       live.current = false;
+      reads.current++;
+      channel.current?.close();
+      channel.current = null;
       window.removeEventListener('focus', suspend);
       window.removeEventListener('pageshow', suspend);
-      window.removeEventListener('storage', storage);
       document.removeEventListener('visibilitychange', suspend);
     };
   }, []);
   function reset() {
     generation.current++;
     setField('');
-    setPending((p) => p && { ref: p.ref });
+    setPending((p) => (p?.retry ? { ...p, retry: undefined } : p));
   }
   useEffect(() => {
     if (running.current || pending) reset();
@@ -207,6 +221,22 @@ export function useBenefitCommand(
   function denied(e: unknown) {
     return e instanceof ApiError && [401, 403, 404].includes(e.status);
   }
+  async function cleanup(ref: Reference) {
+    if (running.current || !ready) return;
+    const session = sessionGuard();
+    const current = () => live.current && session();
+    running.current = true;
+    setProgress('正在清理本地申请引用…');
+    try {
+      if (await changePending(scope, ref, false, current)) channel.current?.postMessage(null);
+      if (current()) await restore();
+    } catch {
+      if (current()) setPending({ ref, settled: true });
+    } finally {
+      running.current = false;
+      if (live.current) setProgress('');
+    }
+  }
   async function run(ref: Reference, mode: 'new' | 'retry' | 'resolve' | 'read', send?: Send) {
     if (!ready || running.current) return;
     const session = sessionGuard(),
@@ -215,31 +245,34 @@ export function useBenefitCommand(
     const fresh = () => current() && generation.current === issued;
     // A different tab may already have resolved this request, even before
     // its storage event arrives here. A late failure must never revive it.
-    const stillPending = () => {
-      const active = pendingFor(scope);
-      return active?.requestId === ref.requestId && active.operation === ref.operation;
+    const stillPending = async () => {
+      const active = await pendingFor(scope);
+      return current() && matches(active, ref);
+    };
+    const change = async (take: boolean, valid: () => boolean) => {
+      const changed = await changePending(scope, ref, take, valid);
+      if (changed) channel.current?.postMessage(null);
+      return changed;
     };
     running.current = true;
-    setBusy(true);
+    reads.current++;
+    setProgress(send ? '正在准备保存…' : '正在确认保存结果…');
     clear();
     try {
       if (mode === 'new') {
-        if (!(await changePending(scope, ref, true, fresh))) {
-          if (current()) restore();
+        if (!(await change(true, fresh))) {
+          if (current()) await restore();
           return;
         }
         submitted.current = ref.requestId;
       }
-      if (!fresh()) {
-        if (current()) restore();
-        return;
-      }
-      if (mode !== 'read' && !stillPending()) {
-        restore();
+      if ((mode !== 'read' && !(await stillPending())) || !fresh()) {
+        if (current()) await restore();
         return;
       }
       let result: Result | { notApplied: true };
       try {
+        if (send) setProgress('正在保存…');
         result = checked(
           scope,
           ref,
@@ -256,20 +289,19 @@ export function useBenefitCommand(
           setError(message(e));
           return;
         }
-        if (!stillPending()) {
-          restore();
+        if (!(await stillPending())) {
+          if (current()) await restore();
           return;
         }
         if (send && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
           // Rejection of a retry cannot decide the original in-flight attempt.
           if (mode === 'retry' && e.code !== 'BENEFIT_REQUEST_CLOSED') {
-            setPending({ ref });
+            setPending({ ref, warning: '重试未获受理，请先查回原申请。' });
             if (denied(e)) refresh();
-            setError('重试未获受理，请先查回原申请。');
             return;
           }
-          if (!(await changePending(scope, ref, false, current)) || !current()) {
-            if (current()) restore();
+          if (!(await change(false, current)) || !current()) {
+            if (current()) await restore();
             return;
           }
           setPending(undefined);
@@ -288,11 +320,12 @@ export function useBenefitCommand(
         // finished. Re-entry, focus and storage events never submit or resolve.
         try {
           if (mode !== 'new' || !current()) throw e;
+          setProgress('正在确认保存结果…');
           result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
-          if (!stillPending()) {
-            restore();
+          if (!(await stillPending())) {
+            if (current()) await restore();
             return;
           }
           const restricted =
@@ -302,24 +335,36 @@ export function useBenefitCommand(
             if (submitted.current === ref.requestId) discard();
             refresh();
           }
-          setPending({ ref, retry: !restricted && fresh() ? send : undefined });
-          setError(restricted ? '当前无法读取申请结果，请在恢复权限后查回。' : '暂时无法确认保存结果。');
+          setPending({
+            ref,
+            retry: !restricted && fresh() ? send : undefined,
+            warning: restricted ? '当前无法读取申请结果，请在恢复权限后查回。' : '暂时无法确认保存结果。',
+          });
           return;
         }
       }
       if (!fresh()) {
         if (current()) {
           if (mode === 'read') setReceipt({ ref });
-          else restore();
+          else await restore();
         }
         return;
       }
-      if (mode !== 'read' && !(await changePending(scope, ref, false, fresh))) {
-        if (current()) restore();
-        return;
+      if (mode !== 'read') {
+        try {
+          if (!(await change(false, fresh))) {
+            if (current()) await restore();
+            return;
+          }
+          if (!current()) return;
+          setPending(undefined);
+        } catch {
+          if (!current()) return;
+          // A local cleanup failure cannot undo the confirmed outcome.
+          setPending({ ref, settled: true });
+        }
       }
       if (!current()) return;
-      setPending(undefined);
       if ('notApplied' in result) {
         setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
       } else {
@@ -330,12 +375,12 @@ export function useBenefitCommand(
       refresh();
     } catch {
       if (current()) {
-        restore();
-        setError('无法更新待确认申请，已暂停办理。请检查浏览器存储。');
+        await restore();
+        if (current()) setError('无法更新待确认申请，请检查浏览器存储后重试。');
       }
     } finally {
       running.current = false;
-      if (live.current) setBusy(false);
+      if (live.current) setProgress('');
     }
   }
   const execute = (action: Action, send: Send) =>
@@ -353,14 +398,27 @@ export function useBenefitCommand(
           {error}
         </Alert>
       )}
-      {pending && (
+      {busy && (
+        <Alert severity="info" role="status">
+          {progress}
+        </Alert>
+      )}
+      {!busy && pending?.settled && (
         <Alert severity="warning">
-          申请号 {pending.ref.requestId} 待确认。查回时如未提交，将停止受理原申请号。
-          <Button disabled={busy} onClick={() => void run(pending.ref, 'resolve')}>
+          申请已确认，本地引用清理失败。
+          <Button disabled={!ready} onClick={() => void cleanup(pending.ref)}>
+            重试清理
+          </Button>
+        </Alert>
+      )}
+      {!busy && pending && !pending.settled && (
+        <Alert severity="warning">
+          {pending.warning} 申请号 {pending.ref.requestId} 待确认。查回时如未提交，将停止受理原申请号。
+          <Button disabled={!ready} onClick={() => void run(pending.ref, 'resolve')}>
             查回结果
           </Button>
           {pending.retry && (
-            <Button disabled={busy} onClick={() => void run(pending.ref, 'retry', pending.retry)}>
+            <Button disabled={!ready} onClick={() => void run(pending.ref, 'retry', pending.retry)}>
               原申请重试
             </Button>
           )}

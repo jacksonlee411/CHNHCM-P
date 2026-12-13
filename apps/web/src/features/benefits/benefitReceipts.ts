@@ -13,40 +13,127 @@ export function slot({ owner, personId, enrollmentId }: Scope) {
 }
 
 const id = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(s);
-export function pendingFor(scope: Scope): Reference | undefined {
-  const stored = localStorage.getItem(slot(scope));
-  if (stored === null) return;
-  const ref = JSON.parse(stored);
+function reference(cost: boolean, value: unknown): Reference {
+  const ref = value as Reference;
   if (id(ref?.requestId)) {
+    const { requestId, operation } = ref;
     if (
-      scope.enrollmentId &&
+      !cost &&
+      !('assignmentId' in ref) &&
+      (operation === 'enroll' || operation === 'correct_enrollment' || operation === 'delete_enrollment')
+    )
+      return { requestId, operation };
+    if (
+      cost &&
+      'assignmentId' in ref &&
       id(ref.assignmentId) &&
       /^\d{4}-(0[1-9]|1[0-2])$/.test(ref.month) &&
-      ['confirm_cost', 'correct_cost', 'withdraw_cost'].includes(ref.operation)
+      (operation === 'confirm_cost' || operation === 'correct_cost' || operation === 'withdraw_cost')
     )
-      return ref;
-    if (
-      !scope.enrollmentId &&
-      !('assignmentId' in ref) &&
-      ['enroll', 'correct_enrollment', 'delete_enrollment'].includes(ref.operation)
-    )
-      return ref;
+      return { requestId, operation, assignmentId: ref.assignmentId, month: ref.month };
   }
   throw new Error('申请引用异常，请先恢复原申请。');
 }
 
-// Only the key and the route to the receipt survive navigation. Never persist
-// a credential, amount, search term or other part of the replayable request.
-export async function changePending(scope: Scope, ref: Reference, take: boolean, current: () => boolean) {
+export function matches(active: Reference | undefined, ref: Reference) {
+  return (
+    active?.requestId === ref.requestId &&
+    active.operation === ref.operation &&
+    (!('assignmentId' in ref) ||
+      ('assignmentId' in active && active.assignmentId === ref.assignmentId && active.month === ref.month))
+  );
+}
+
+const store = 'pending';
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('chnhcm-benefits', 1);
+    let blocked = false;
+    const imported = new Map<string, string>();
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('待确认申请存储不可用'));
+    };
+    request.onerror = () => reject(request.error);
+    request.onupgradeneeded = () => {
+      // Import the old isolated build's references once. Never decide a new
+      // claim from a tab's localStorage cache, or copy a replayable payload.
+      const entries = request.result.createObjectStore(store);
+      for (const key of Object.keys(localStorage)) {
+        const parts = key.split('/');
+        if (parts.length !== 5 || parts[0] !== 'benefits') continue;
+        const raw = localStorage.getItem(key);
+        if (raw === null) continue;
+        let ref: Reference;
+        try {
+          ref = reference(parts[4] !== 'participation', JSON.parse(raw));
+        } catch {
+          // A corrupt legacy entry must not look like an empty slot.
+          entries.add(null, key);
+          continue;
+        }
+        entries.add(ref, key);
+        imported.set(key, raw);
+      }
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) return db.close();
+      for (const [key, raw] of imported) {
+        try {
+          if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+        } catch {
+          // Upgrade committed. Only the transactional store is read from now on.
+        }
+      }
+      resolve(db);
+    };
+  });
+}
+
+type Change = { ref: Reference; take: boolean; current: () => boolean };
+async function transaction(scope: Scope, change?: Change) {
   const key = slot(scope);
-  return navigator.locks.request(key, () => {
+  const db = await open();
+  try {
+    return await new Promise<{ prior?: Reference; changed: boolean }>((resolve, reject) => {
+      const tx = db.transaction(store, change ? 'readwrite' : 'readonly');
+      const entries = tx.objectStore(store);
+      const read = entries.getAll(key, 1);
+      let prior: Reference | undefined;
+      let changed = false;
+      tx.onabort = () => reject(tx.error ?? new Error('待确认申请存储失败'));
+      // A successful add request does not mean its transaction committed.
+      tx.oncomplete = () => resolve({ prior, changed });
+      read.onsuccess = () => {
+        try {
+          if (read.result.length) prior = reference(!!scope.enrollmentId, read.result[0]);
+          if (!change?.current()) return;
+          if (change.take && !prior) {
+            entries.add(reference(!!scope.enrollmentId, change.ref), key);
+            changed = true;
+          } else if (!change.take && matches(prior, change.ref)) {
+            entries.delete(key);
+            changed = true;
+          }
+        } catch {
+          tx.abort();
+        }
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function pendingFor(scope: Scope) {
+  return (await transaction(scope)).prior;
+}
+
+export function changePending(scope: Scope, ref: Reference, take: boolean, current: () => boolean) {
+  return navigator.locks.request(slot(scope), async () => {
     if (!current()) return false;
-    const old = pendingFor(scope);
-    if (take && !old) localStorage.setItem(key, JSON.stringify(ref));
-    else if (!take && old?.requestId === ref.requestId && old.operation === ref.operation)
-      localStorage.removeItem(key);
-    else return false;
-    return true;
+    return (await transaction(scope, { ref, take, current })).changed;
   });
 }
 
