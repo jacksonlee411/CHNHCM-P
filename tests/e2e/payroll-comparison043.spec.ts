@@ -615,6 +615,9 @@ async function inputDeskReturn(page: Page, admin: Page) {
   const x = await sample(admin);
   x.allowAssignment();
   x.allowSalaryHistory();
+  const elementId = randomUUID();
+  await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+    elements: [{ id: elementId, code: 'DESK', name: '工作台补贴', method: 'FIXED', amount: '80', proration: 'NONE' }] });
   await x.grant('payroll.read', ['amount'], []);
   const revoke = await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], []);
   await signIn(page, x.login);
@@ -645,6 +648,9 @@ async function inputDeskReturn(page: Page, admin: Page) {
   ]);
   expect(choices.status()).toBe(200);
   expect(choices.request().postDataJSON()).toMatchObject({ periodId: x.calendar.periodId, search: '' });
+  expect((await choices.json()).items).toContainEqual(expect.objectContaining({
+    assignmentId: x.term.assignment, periodId: x.calendar.periodId, calendarId: x.calendar.id, elementId,
+  }));
   await expect(date).toHaveValue(day);
   await expect(page.getByRole('combobox', { name: '所属期' })).toContainText(month);
   await button(page, '取消').press('Enter');
