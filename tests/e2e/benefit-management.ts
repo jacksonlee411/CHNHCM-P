@@ -254,12 +254,28 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
           },
           { times: 1 },
         );
-        await peer.route('**/receipts/correct_enrollment/*', (r) => r.fulfill(temporary), { times: 1 });
+        let resume!: () => void;
+        const held = new Promise<void>((resolve) => (resume = resolve));
+        const automatic = peer.waitForRequest((r) => r.url().includes('/receipts/correct_enrollment/'));
+        await peer.route(
+          '**/receipts/correct_enrollment/*',
+          async (r) => {
+            await held;
+            await r.fulfill(temporary);
+          },
+          { times: 1 },
+        );
         await peerSave.click();
-        await expect(peer.getByRole('button', { name: '查回结果' })).toBeVisible();
-        await expect(start).toBeDisabled();
-        await click('查回结果');
-        await expect(start).toBeEnabled();
+        try {
+          await automatic;
+          await expect(start).toBeDisabled();
+          await click('查回结果');
+          await expect(start).toBeEnabled();
+        } finally {
+          resume();
+        }
+        await expect(peer.getByRole('button', { name: '取消', exact: true })).toBeEnabled();
+        await expect(peer.getByRole('button', { name: '查回结果' })).toHaveCount(0);
         await expect(start).toHaveValue('2027-09-03');
         // Deny just the foreign receipt. The editor's recheck still reaches Go.
         await refresh();
@@ -325,7 +341,15 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await search.press('Enter');
     await expect(button('重试查询')).toBeVisible();
     await search.fill('未应用' + tag);
-    await page.route(/\/benefits\/people\?[^/]*ref=/, (r) => r.abort(), { times: 1 });
+    // Ignore a refresh of the previous page while the new query is applied.
+    await page.route(
+      (url) =>
+        url.pathname === '/api/v1/benefits/people' &&
+        !!url.searchParams.get('ref') &&
+        url.searchParams.get('ref') !== appliedRef,
+      (r) => r.abort(),
+      { times: 1 },
+    );
     await click('重试查询');
     await expect(page).toHaveURL(
       (url) => !!url.searchParams.get('ref') && url.searchParams.get('ref') !== appliedRef,

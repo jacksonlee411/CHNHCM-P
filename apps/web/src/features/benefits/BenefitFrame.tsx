@@ -213,6 +213,12 @@ export function useBenefitCommand(
       issued = generation.current;
     const current = () => live.current && session();
     const fresh = () => current() && generation.current === issued;
+    // A different tab may already have resolved this request, even before
+    // its storage event arrives here. A late failure must never revive it.
+    const stillPending = () => {
+      const active = pendingFor(scope);
+      return active?.requestId === ref.requestId && active.operation === ref.operation;
+    };
     running.current = true;
     setBusy(true);
     clear();
@@ -228,7 +234,7 @@ export function useBenefitCommand(
         if (current()) restore();
         return;
       }
-      if (mode !== 'read' && pendingFor(scope)?.requestId !== ref.requestId) {
+      if (mode !== 'read' && !stillPending()) {
         restore();
         return;
       }
@@ -248,6 +254,10 @@ export function useBenefitCommand(
           // editor's own rights before deciding which input must be cleared.
           if (denied(e)) refresh();
           setError(message(e));
+          return;
+        }
+        if (!stillPending()) {
+          restore();
           return;
         }
         if (send && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
@@ -281,6 +291,10 @@ export function useBenefitCommand(
           result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
+          if (!stillPending()) {
+            restore();
+            return;
+          }
           const restricted =
             denied(check) &&
             !(send && check instanceof ApiError && check.status === 404 && check.code === 'BENEFIT_ORIGINAL');
