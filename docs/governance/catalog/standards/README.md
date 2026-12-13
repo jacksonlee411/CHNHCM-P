@@ -47,6 +47,8 @@
 | [134 并行开发共同基线与独立环境](../../../guides/134-parallel-development-baseline.md) | — | — |
 | [137 GitHub Actions使用与验证规范](../../137-actions-and-validation.md) | — | — |
 | [146 部门业务管理单元的继承与独立指定](../../../adr/146-department-management-unit-inheritance.md) | [146 部门管理单元](../../../adr/146-department-management-unit-inheritance.md#department-bu-inheritance) | — |
+| [147 大批计薪输入和并发去重业务规则](../../../specs/m10/147-payroll-bulk-input-verification-rules.md) | — | — |
+| [148 大批计薪输入容量和去重验证技术规格](../../../specs/m10/148-payroll-bulk-input-verification-design.md) | — | — |
 | [201 国家/地区目录、行政区划目录与企业地点维护技术合同](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md) | [行政区划逐条更正与误停删除](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) | — |
 | [202 配置与主数据默认生效日期](../../../adr/202-master-data-default-effective-date.md) | — | — |
 | [207 法律实体基础维护合同](../../../specs/m02/207-legal-entity-design.md) | [法律实体基础验收](../../../specs/m02/207-legal-entity-design.md#legal-entity-l1-acceptance) · [主体用途与真实采用](../../../specs/m02/207-legal-entity-design.md#legal-entity-purpose-handoff) | — |

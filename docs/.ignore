@@ -86,6 +86,8 @@
 !/specs/m09/222-compensation-cycle-allocation.md
 !/specs/m10/040-pay-group-entry-rules.md
 !/specs/m10/041-pay-group-entry-contract.md
+!/specs/m10/147-payroll-bulk-input-verification-rules.md
+!/specs/m10/148-payroll-bulk-input-verification-design.md
 !/specs/m10/221-award-delivery-adoption.md
 !/specs/m10/228-payroll-element-eligibility.md
 !/specs/m10/322-payroll-input-batch2-business-scenarios.md
