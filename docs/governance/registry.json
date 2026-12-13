@@ -7102,11 +7102,11 @@
         "date": "2026-12-14",
         "base_commit": "2bea15794546832dbed1c85e703e5ce0228d01a2",
         "working_tree": "clean",
-        "change_description": "实施后独立评审第 1 至 7 轮的版本、触发条件、整改及各版实测。含首次正式送验后的同轮复核。",
+        "change_description": "实施后独立评审第 1 至 7 轮的版本、触发条件、整改及各版实测。含首次正式送验后的同轮复核。另核固定构建首败和诊断的取证范围。",
         "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
         "scope": "A 的计薪工作台、一次输入和规则、工资差异与原件、目录词表、权限变化、核验与测试。",
         "purpose": "review",
-        "conclusion": "实施后已完成第 1 至第 7 轮。第 6、7 轮连续无重大，发现均独立核回，当前范围满足实施后整版评审退出条件。",
+        "conclusion": "实施后已完成第 1 至第 7 轮。第 6、7 轮连续无重大，发现均独立核回，当前范围满足实施后整版评审退出条件。固定构建的两项首败仍保留。",
         "evidence_access": "repository",
         "results": [
           {
@@ -7148,11 +7148,17 @@
             "check": "第 7 轮追加 R58 至 R61 及实合工时验证范围。",
             "result": "passed",
             "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮定向核首笔读取、切回后候选与更正、两种撤权路径和构建摘要的取证范围。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
           }
         ],
         "limitations": [
           "定向核查、实测和证据独核均不另计整版轮次。",
-          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。首次远端首败和后续分段实测另列，正式门禁另核。"
+          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。首次远端首败和后续分段实测另列，正式门禁另核。",
+          "原轮复核只核实已有证据，未能归因两次固定构建首败。"
         ]
       },
       {
@@ -8000,11 +8006,11 @@
         "date": "2026-12-14",
         "base_commit": "2bea15794546832dbed1c85e703e5ce0228d01a2",
         "working_tree": "clean",
-        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。补首次送验失败、开发模式修订与工时撤回实测。",
+        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。补首次送验失败、开发模式修订与工时撤回实测。补福利费用双岗联验、固定构建两段回归和原条件诊断。",
         "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
-        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。按版本另列首次正式送验、开发服务补验和工时实撤后工资。",
+        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。按版本另列首次正式送验、开发服务补验和工时实撤后工资。含 C 主跑、A 对照原件的福利个人费用与工资原行。",
         "purpose": "acceptance",
-        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。首次远端浏览器 23 项失败。开发服务修后分段复核，补验 20/20 及 19/19。工时实撤固定版 11/11。",
+        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。首次远端浏览器 23 项失败。开发服务修后分段复核，补验 20/20 及 19/19。工时实撤固定版 11/11。福利合用版 7461cb7b 和 a2cb8a8d 分别首跑 7/7。固定构建分段去重后业务 65/67。另段原条件诊断含前置 9/9。三组双档补证另计 11/11。",
         "evidence_access": "repository",
         "results": [
           {
@@ -8031,11 +8037,37 @@
             "check": "工时三组撤回后的试算、原采用与原件键盘回程。",
             "result": "passed",
             "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "合用版 7461cb7b 和费用办理调整后的 a2cb8a8d 双岗个人费用来源、撤权与返回原行。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "固定构建第一段 37/38，工作台输入入口原生首次列表未取得响应。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "固定构建第二段 38/39，甲改乙桌面切回后原时限内未观察到更正按钮启用。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "另段双档工作台与甲改乙未先撤写组原条件诊断。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "传输、焦点和控件观察，含工作台及甲改乙两种撤权路径双档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
           }
         ],
         "limitations": [
           "传输中断和延迟由浏览器控制。仅计实际执行的断言。",
-          "第 4 节补验只覆盖列明的 14 组双档和企业前置。第 6 节按各窗记首败、中断和未启，不能替代正式远程汇总。"
+          "第 4 节补验只覆盖列明的 14 组双档和企业前置。第 6 节按各窗记首败、中断和未启，不能替代正式远程汇总。",
+          "固定版首跑无逐笔时序。诊断与首跑的 2,541 件源码及 5 件 Web 产物摘要一致，Go 程序摘要不同。诊断不替代两项首败。"
         ]
       },
       {
