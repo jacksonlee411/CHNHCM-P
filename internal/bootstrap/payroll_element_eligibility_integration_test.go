@@ -363,10 +363,43 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	if proof["outcome"] != outcome || proof["revision"] != grant["revision"] || first["gross"] != amount {
 		t.Fatal("四月候选应保留原资格和金额", proof, first["gross"])
 	}
+	m := newQueryManager(x.f, x.sample.bu)
+	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.groupDuty(m.payrollRole("四月当期工资", "payroll.read", "payroll.run"), nil, x.group)
+	current := func(when string) {
+		t.Helper()
+		before := trialRows321(x)
+		result := m.clerk.call("GET", payrollAPI+"/trials/"+first["id"].(string), nil, "", 200)
+		if result["gross"] != amount || result["eligibility"] != nil || result["allowanceVersions"] != nil {
+			t.Fatal("无历史权时只能取当期工资和获权行", when, result)
+		}
+		for _, suffix := range []string{"", "&assignment=" + x.id} {
+			row := m.clerk.call("GET", payrollAPI+"/workbench?period="+period+suffix, nil, "", 200)["terms"].([]any)[0].(planBody)
+			latest, _ := row["latest"].(planBody)
+			if row["assignmentId"] != x.id || row["history"] != false || row["canRun"] != true || row["combinedGross"] != amount ||
+				latest["id"] != first["id"] || latest["gross"] != amount || row["trials"] != nil || row["eligibility"] != nil {
+				t.Errorf("%s %s 当期工资号 %v 金额 %s 与工作台不符，能否算 %v，合计 %v，最近工资 %v", when, outcome, first["id"], amount, row["canRun"], row["combinedGross"], latest)
+			}
+			if excluded {
+				body, err := json.Marshal(row)
+				must(t, err)
+				if strings.Contains(string(body), grant["revision"].(string)) {
+					t.Fatal("无历史权不能返回被排除津贴的修订", when, row)
+				}
+			}
+		}
+		if trialRows321(x) != before {
+			t.Fatal("按号和工作台读取不得写入", when)
+		}
+	}
+	current("五月撤发前")
 	command["from"], command["allowanceId"], command["expectedVersion"], command["withdraw"] = "2027-05-01", grant["allowanceId"], grant["revision"], true
 	delete(command, "amount")
 	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
+	current("五月撤发后")
 	id := candidate["id"].(string)
+	t.Log("四月任职、资格结果、原分配、工资原号、金额和封存候选", x.id, outcome, grant["revision"], first["id"], amount, id)
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
 		t.Fatal("次月重新下发不应阻断本月工资依据", row)
 	}

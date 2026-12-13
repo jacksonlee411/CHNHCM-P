@@ -1153,7 +1153,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	period := mainCalendar["periodId"].(string)
 	x.membership(mainGroup, "2026-11-01", "主岗任用", "")
 	sideMember := side.b.call("POST", side.term+"/membership", planBody{"from": day, "basis": "兼岗任用", "shares": []planBody{{"groupId": sideGroup["id"], "percent": "100", "eligibility": "BASE_ONLY"}}}, foundation.NewID(), 200)
-	_, allowance := newAllowance226(side, "EXCLUDED-129", "仅常规资格采用的津贴", "180", "MONTH", "ASSIGNMENT", "MEAL", day)
+	grant, allowance := newAllowance226(side, "EXCLUDED-129", "仅常规资格采用的津贴", "180", "MONTH", "ASSIGNMENT", "MEAL", day)
 	m := newQueryManager(x.f, x.sample.bu)
 	jobRole := m.role("employment", "enterprise", m.enterprise)
 	m.grant(jobRole, x.id, "duty", nil)
@@ -1314,6 +1314,11 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("已分配但被日历排除的月津贴不应让兼岗继续进入当期或阻断 8,000 合计", row)
 	}
 	x.b.call("POST", side.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
+	checkCurrentOnly()
+	withdraw := maps.Clone(allowance)
+	withdraw["from"], withdraw["allowanceId"], withdraw["expectedVersion"], withdraw["withdraw"] = "2027-05-01", grant["allowanceId"], grant["revision"], true
+	delete(withdraw, "amount")
+	x.b.call("POST", "/api/v1/compensation/assignments/"+side.id+"/allowances", withdraw, foundation.NewID(), 200)
 	checkCurrentOnly()
 	m.revoke(wageRead)
 	grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup)
