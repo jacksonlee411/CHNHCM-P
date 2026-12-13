@@ -28,6 +28,14 @@ export function usePayrollReturn(ready: boolean, fallback: string, failed = fals
       interrupted.current = '';
       if (document.activeElement === document.body) document.getElementById(fallback)?.focus();
     } else if (interrupted.current !== key) interrupted.current = '';
+    // At native zoom the document can scroll as a whole. The shared
+    // body restoration only checks openers inside the scroll region.
+    const control = document.activeElement;
+    if (failed || !ready || control?.id !== fallback || control.closest('[data-page-scroll]')) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === control) control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [key, ready, failed, fallback]);
 }
 

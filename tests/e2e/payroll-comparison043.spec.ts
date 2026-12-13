@@ -640,6 +640,7 @@ async function inputDeskReturn(page: Page, admin: Page) {
   expect(await access.json()).toMatchObject({ read: false });
   await expect(opener).toHaveCount(0);
   await expect(page.locator('#payroll-back')).toBeFocused();
+  await expect(page.locator('#payroll-back')).toBeInViewport();
 }
 
 async function historyReturn(page: Page, admin: Page, selected = false) {
@@ -719,7 +720,16 @@ async function historyReturn(page: Page, admin: Page, selected = false) {
     await expect(fallback).toBeVisible();
     console.info('043 历史入口收回', assignment, revision, opener, interrupted, reads.length);
     await expect(fallback).toBeFocused();
+    const position = await fallback.evaluate(async button => {
+      await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+      const { top, bottom } = button.getBoundingClientRect();
+      return { top, bottom, height: innerHeight, scroll: document.scrollingElement!.scrollTop };
+    });
+    console.info('043 回退按钮位置', selected, position);
+    await expect(fallback).toBeFocused();
     await expect(fallback).toBeInViewport();
+    expect(position.top).toBeGreaterThanOrEqual(0);
+    expect(position.bottom).toBeLessThanOrEqual(position.height);
     expect(reads).toHaveLength(0);
     console.info('043 现期返回获焦', assignment, revision, reads.length);
   } finally {
