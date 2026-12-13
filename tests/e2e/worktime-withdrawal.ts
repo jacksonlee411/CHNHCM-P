@@ -43,6 +43,23 @@ function missNotifications(page: Page, slot: string) {
   }, slot);
 }
 
+// Simulate a failed logout elsewhere between a real initial read and commit.
+// The tab stays mounted. Only the request generation changes.
+function interruptInitialRead(key: string) {
+  const getAll = IDBObjectStore.prototype.getAll;
+  IDBObjectStore.prototype.getAll = function(query, count) {
+    const read = getAll.call(this, query, count);
+    if (query === key && this.transaction.mode === 'readonly') {
+      IDBObjectStore.prototype.getAll = getAll;
+      read.addEventListener('success', () => {
+        document.documentElement.dataset.interruptedRead = read.result[0]?.requestId ?? 'empty';
+        localStorage.setItem('chnhcm-session-generation', 'requests:' + crypto.randomUUID());
+      });
+    }
+    return read;
+  };
+}
+
 function holdSlot(page: Page, key: string) {
   return page.evaluateHandle(name => new Promise<() => void>(ready => {
     void navigator.locks.request(name, () => new Promise<void>(release => ready(release)));
@@ -132,10 +149,12 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     await page.getByLabel('办理所属月').fill(month);
     const link = page.getByRole('link', { name: label, exact: true });
     await expect(link).toHaveAttribute('href', /[?&]month=2027-06(?:&|$)/);
+    await page.evaluate(interruptInitialRead, slot);
     await link.press('Enter');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const open = button('撤回确认');
     const original = page.getByText(first.revision, { exact: true });
+    await expect(page.locator('html')).toHaveAttribute('data-interrupted-read', 'empty');
     await expect(original).toBeVisible();
     await expect(button('更正确认')).toBeVisible();
     await expect(open).toHaveCount(0);
@@ -312,6 +331,25 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     expect(queries).toEqual(writes);
     await expect(open).toHaveCount(0);
     await expect(button('更正确认')).toHaveCount(0);
+    if (absence) {
+      // Re-enter with the original identity still pending. Do this before
+      // opening the separate page whose delayed lookup must stay current.
+      const recovering = await session.context.newPage();
+      await recovering.addInitScript(interruptInitialRead, slot);
+      const recoveredQueries: string[] = [], recoveredPosts: string[] = [];
+      recovering.on('request', req => {
+        const pathname = new URL(req.url()).pathname;
+        if (pathname.startsWith(lookupPrefix)) recoveredQueries.push(pathname.slice(lookupPrefix.length));
+        if (pathname === path && req.method() === 'POST') recoveredPosts.push(req.headers()['idempotency-key']);
+      });
+      await recovering.goto(page.url());
+      await expect(recovering.locator('html')).toHaveAttribute('data-interrupted-read', writes[0]);
+      await expect(recovering.getByRole('button', { name: '重试保存', exact: true })).toBeEnabled();
+      expect(recoveredQueries).toEqual([writes[0]]);
+      expect(recoveredPosts).toEqual([]);
+      await recovering.close();
+      await page.bringToFront();
+    }
     const delayed = absence && zoomed ? await session.context.newPage() : undefined;
     const releaseOld = Promise.withResolvers<void>();
     if (delayed) {
@@ -363,12 +401,47 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       await expect(dates).toHaveValue('');
       await dates.fill(date);
     }
-    const [saved] = await Promise.all([
+    const sendConfirmation = () => Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + root && r.request().method() === 'POST'),
       button('确认保存').press('Enter'),
     ]);
+    const confirmIds: string[] = [];
+    const watchConfirmation = (req: Request) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/' + root) {
+        confirmIds.push(req.headers()['idempotency-key']);
+      }
+    };
+    page.on('request', watchConfirmation);
+    let interrupted: { id: string; body: unknown; revision: string } | undefined;
+    if (!zoomed) {
+      // Fail logout after the real confirmation commits. Its outdated response
+      // must not close the draft, report success or leave the controls locked.
+      await page.route(u => u.pathname === '/api/v1/' + root && !u.searchParams.has('revision'), async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await page.evaluate(() => localStorage.setItem('chnhcm-session-generation', 'requests:' + crypto.randomUUID()));
+        await route.fulfill({ response });
+      }, { times: 1 });
+      const [stale] = await sendConfirmation();
+      expect(stale.status()).toBe(200);
+      interrupted = { id: confirmIds[0], body: stale.request().postDataJSON(), revision: (await stale.json()).revision };
+      await expect(button('确认保存')).toBeEnabled();
+      await expect(button('取消编辑')).toBeEnabled();
+      await expect(page.getByText('已保存确认修订', { exact: true })).toHaveCount(0);
+      await expect(days).toHaveValue(String(quantity));
+      expect(confirmIds).toEqual([interrupted.id]);
+    }
+    const [saved] = await sendConfirmation();
+    page.off('request', watchConfirmation);
     expect(saved.status(), await saved.text()).toBe(200);
     const latest = await saved.json();
+    expect(confirmIds[0]).toBeTruthy();
+    expect(confirmIds).toEqual(interrupted ? [interrupted.id, interrupted.id] : [confirmIds[0]]);
+    if (interrupted) {
+      expect(saved.request().postDataJSON()).toEqual(interrupted.body);
+      expect(latest.revision).toBe(interrupted.revision);
+    }
     if (absence) {
       expect(saved.request().postDataJSON().dates).toEqual([date]);
       expect(latest.dates).toEqual([date]);
@@ -690,7 +763,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       body: JSON.stringify({ viewport, assignment, month, original: first.revision,
         withdrawal: withdrawn.revision, confirmed: latest.revision, raced: receipt.revision, concurrent, denied: denied.status(),
         originalRequest: writes[0], lostRequest, lost, nextHead, corrected: correction.revision, coverage, competing,
-        unauthorizedId, refusedId, pair, writes, queries, otherPosts, draftPosts }),
+        unauthorizedId, refusedId, pair, writes, queries, otherPosts, draftPosts, confirmIds }),
       contentType: 'application/json',
     });
   } finally {

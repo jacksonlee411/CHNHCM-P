@@ -134,18 +134,41 @@ export function useTimeWithdrawal(
   useEffect(() => {
     if (!enabled) return;
     const version = ++generation.current;
-    const restore = () => perform(async current => {
-      const key = 'chnhcm:withdrawal:' + await digest([...owner, ...source]);
-      if (!current()) return;
-      slot.current = key;
-      channel.current = new BroadcastChannel(key);
-      channel.current.onmessage = refresh;
-      const { prior: ref } = await withdrawalSlot(key);
-      if (!current()) return;
-      setPending(ref);
-      setReady(true);
-      if (ref && current()) await resolve(ref, current);
-    });
+    async function restore(recheck = false) {
+      const same = sessionGuard();
+      let initialized = false;
+      await perform(async current => {
+        if (recheck) {
+          const active = await api.GET('/api/v1/session').then(unwrap);
+          if (!current()) return;
+          if (active.instanceId !== session.instanceId || active.subjectId !== session.subjectId ||
+              active.csrf !== session.csrf) {
+            setError('登录状态已变化，请重新加载。');
+            return;
+          }
+          finish(); // The initial view request may have been invalidated too.
+        }
+        const key = 'chnhcm:withdrawal:' + await digest([...owner, ...source]);
+        if (!current()) return;
+        slot.current = key;
+        channel.current = new BroadcastChannel(key);
+        channel.current.onmessage = refresh;
+        const { prior: ref } = await withdrawalSlot(key);
+        if (!current()) return;
+        initialized = true;
+        setPending(ref);
+        setReady(true);
+        if (ref) await resolve(ref, current);
+      });
+      // A failed logout elsewhere invalidates reads without remounting this
+      // page. Restart only an interrupted initial read, never a submission.
+      if (!initialized && generation.current === version && !same()) {
+        channel.current?.close();
+        channel.current = null;
+        slot.current = '';
+        void restore(true);
+      }
+    }
     // Wait until the current mount owns the automatic read (also in StrictMode).
     void Promise.resolve().then(() => {
       if (generation.current === version) void restore();

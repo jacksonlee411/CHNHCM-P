@@ -79,7 +79,9 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       }
       return false;
     } finally {
-      if (same() && alive.current) {
+      // No second run can start while this one owns the gate. Invalidation
+      // discards the response, but a mounted form must remain usable.
+      if (alive.current) {
         running.current = false;
         setBusy(false);
       }
