@@ -136,6 +136,14 @@ func TestPayrollManualUnitTrial321(t *testing.T) {
 	u := newUnitPayroll321(t, "321 量价受理版、计薪版与原采用")
 	item := u.wage()
 	v1 := u.rule(nil, start321, 200, item)
+	exclude := func(elements []any, previous planBody) planBody {
+		return u.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": "", "expectedVersion": previous["revision"], "excludedElements": elements}, foundation.NewID(), 200)
+	}
+	// Before the first trial no historical result can keep this row visible.
+	closed := exclude([]any{item["id"]}, u.cal)
+	checkTrialDesk321(t, u.payrollCase, u.periodID, "工资期内没有有效工资输入")
+	u.cal = exclude([]any{}, closed)
+	t.Log("首算前日历全排除及恢复", u.id, u.periodID, closed["revision"], u.cal["revision"])
 	license := func() planBody {
 		return rulePreview(u.b, u.g["definitionId"].(string), start321, start321, "correct", v1["revision"].(string), 200)
 	}
@@ -204,9 +212,6 @@ func TestPayrollManualUnitTrial321(t *testing.T) {
 		t.Fatal("清空后不得列量价", option)
 	}
 	// An excluded input cannot make an otherwise available trial pending.
-	exclude := func(elements []any, previous planBody) planBody {
-		return u.b.call("POST", payrollAPI+"/member-calendars", planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": "", "expectedVersion": previous["revision"], "excludedElements": elements}, foundation.NewID(), 200)
-	}
 	excluded := exclude([]any{item["id"]}, u.cal)
 	checkTrialDesk321(t, u.payrollCase, u.periodID, "工资期内没有有效工资输入")
 	control := u.rule(clear, start321, 200, item, fixed321("ACTIVE-321", "100"))

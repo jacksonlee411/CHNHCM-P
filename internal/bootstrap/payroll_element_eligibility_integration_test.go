@@ -673,6 +673,7 @@ func TestOnlyExcludedPost228(t *testing.T) {
 		t.Helper()
 		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+id, nil, "", 200)["terms"].([]any)[0].(planBody)
 	}
+	before := trialRows321(x)
 	t.Log("工资期、主岗、可计兼岗、全排除兼岗、已分配日额项目", period, x.id, paid.id, excluded.id, assigned["componentId"])
 	if v := detail(excluded.id); v["canRun"] != false || v["issue"] != "工资期内没有有效工资输入" || !slices.ContainsFunc(v["eligibility"].([]any), func(raw any) bool {
 		return raw.(planBody)["componentId"] == assigned["componentId"] && raw.(planBody)["outcome"] == "EXCLUDED"
@@ -684,7 +685,11 @@ func TestOnlyExcludedPost228(t *testing.T) {
 	if len(members) != 2 || slices.Contains(members, any(excluded.id)) {
 		t.Fatal("同人可办岗", members)
 	}
+	if trialRows321(x) != before {
+		t.Fatal("查排除岗和拒算不得增加工资或采用")
+	}
 	x.b.call("POST", payrollAPI+"/trial-batches", planBody{"periodId": period, "assignments": members}, f.NewID(), 200)
+	after := trialRows321(x)
 	if detail(x.id)["combinedGross"] != "10000.00" {
 		t.Fatal("两份有工资输入的任职未合计")
 	}
@@ -704,6 +709,9 @@ func TestOnlyExcludedPost228(t *testing.T) {
 		t.Fatal("同人两岗有工资，第三岗应保留排除说明", list)
 	}
 	checkExcluded(rows[index].(planBody))
+	if trialRows321(x) != after {
+		t.Fatal("查两岗合计和排除岗不得增加工资或采用")
+	}
 	x.declare226(x.sample.entity, "withholding")
 	x.declare226(x.sample.entity, "contribution")
 	x.assess226("2027-04", "10000", "0")
