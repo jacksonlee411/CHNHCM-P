@@ -198,6 +198,8 @@ async function submitPair(pages: Page[], kind: Kind, x: Sample, second: string, 
     const firstKey = keyOf(pair[0].r);
     const firstLocator = kind === 'rule' ? firstKey : 'submit/' + firstKey;
     await expect(lookup(tab, kind, firstKey)).toBeVisible();
+    await focusTab(tab, first);
+    await expect(lookup(tab, kind, firstKey)).toBeEnabled();
     const [early] = await Promise.all([
       tab.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, firstLocator)),
       lookup(tab, kind, firstKey).press('Enter'),
@@ -269,9 +271,12 @@ async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submis
 async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: Submission[], counts: () => number[]) {
   const scope = scopeKey(x, kind), [a, b] = saved, before = counts();
   // Seed only locators from real receipts, in the previous release's format.
+  await focusTab(page, tab);
   await enter(page, kind);
-  await enter(tab, kind);
   await focusTab(tab, page);
+  await enter(tab, kind);
+  await expect(page.getByText('凭请求号查回', { exact: true })).toBeVisible();
+  await expect(tab.getByText('凭请求号查回', { exact: true })).toBeVisible();
   // Same-document writes have no storage event. The locator is picked up
   // when the user switches back to the first page.
   await page.evaluate(({ scope, a }) => localStorage.setItem(scope, JSON.stringify([a])), { scope, a: a.locator });
@@ -279,6 +284,7 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   await focusTab(page, tab);
   await expect(lookup(page, kind, a.key)).toBeVisible();
   await expect(lookup(tab, kind, a.key)).toBeVisible();
+  await focusTab(tab, page);
   await successor(tab, kind, x.code, a.result);
   const read = await hold(page, 'GET', receipt(kind, a.locator), () => lookup(page, kind, a.key).press('Enter'));
   const path = endpoint(kind) + (kind === 'input' ? '/' + a.result.id + '/revisions' : '');
@@ -309,6 +315,7 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   assertReceipt(kind, (await request(page, 'GET', receipt(kind, a.locator))).body, a);
   console.info('043 双页增清', kind, a.key, a.result.revision, key, result.revision, before.join('/'), expected.join('/'));
 
+  await focusTab(page, tab);
   await enter(page, kind);
   await expect(lookup(page, kind, key)).toBeVisible();
   // Emulate a still-open old page writing its snapshot after A was cleared.
@@ -340,6 +347,7 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   await expect.poll(() => tab.evaluate(k => localStorage.getItem(k), scope + '/' + b.locator)).toBe('cleared');
   await expect(lookup(tab, kind, b.key)).toHaveCount(0);
   await expect(lookup(tab, kind, key)).toBeVisible();
+  await focusTab(tab, page);
   await tab.reload();
   await expect(lookup(tab, kind, key)).toBeVisible();
   for (const old of saved) await expect(lookup(tab, kind, old.key)).toHaveCount(0);
@@ -423,7 +431,9 @@ export const parallelReceipts = (kind: Kind) => async (page: Page, admin: Page) 
   const tab = await nativeTab(page);
   try {
     await enter(tab, kind);
+    await expect(tab.getByText('凭请求号查回', { exact: true })).toBeVisible();
     expect(await tab.evaluate(() => devicePixelRatio)).toBe(await page.evaluate(() => devicePixelRatio));
+    await focusTab(page, tab);
     await draft(page, kind, x.code);
     const pages = [page, tab];
     const saved = await submitPair(pages, kind, x, second, counts);
