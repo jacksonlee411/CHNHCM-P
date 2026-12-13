@@ -26,14 +26,6 @@ type commandReceipt struct {
 	prior  *generated.FindCommandReceiptRow
 }
 
-func (s *Store) loadCommand(ctx context.Context, query *generated.Queries, actor CommandActor, operation string, input any) (commandReceipt, error) {
-	receipt, err := s.lookupCommand(ctx, query, actor, operation, input)
-	if err != nil {
-		return receipt, err
-	}
-	return receipt, receipt.checkDigest()
-}
-
 func (s *Store) lookupCommand(ctx context.Context, query *generated.Queries, actor CommandActor, operation string, input any) (commandReceipt, error) {
 	key := generated.FindCommandReceiptParams{
 		InstanceID: s.Instance, SubjectID: actor.Subject, RequestID: actor.Request, Operation: operation,

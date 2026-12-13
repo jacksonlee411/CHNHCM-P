@@ -21,6 +21,19 @@ type EnrollmentCommand struct {
 // ChangeEnrollment runs inside a caller-authorized transaction. The caller
 // applies current read permissions to the returned original, including replay.
 func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in EnrollmentCommand) (public.Enrollment, error) {
+	return s.changeEnrollment(ctx, actor, in, nil)
+}
+
+// SubmitEnrollment authorizes a new operation on the locked head. A replay
+// needs only the command entry and read check of the saved revision.
+func (s *Store) SubmitEnrollment(ctx context.Context, actor CommandActor, in EnrollmentCommand, authorize func(*public.Enrollment) error) (public.Enrollment, error) {
+	if authorize == nil {
+		return public.Enrollment{}, unavailableEnrollment()
+	}
+	return s.changeEnrollment(ctx, actor, in, authorize)
+}
+
+func (s *Store) changeEnrollment(ctx context.Context, actor CommandActor, in EnrollmentCommand, authorize func(*public.Enrollment) error) (public.Enrollment, error) {
 	var empty public.Enrollment
 	if !foundation.ValidID(in.Person) || !foundation.ValidID(in.Option) {
 		return empty, unavailableEnrollment()
@@ -51,7 +64,7 @@ func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in Enr
 		}
 	}
 	query := generated.New(tx)
-	receipt, err := s.loadCommand(ctx, query, actor, operation, in)
+	receipt, err := s.lookupCommand(ctx, query, actor, operation, in)
 	if err != nil {
 		return empty, err
 	}
@@ -59,7 +72,15 @@ func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in Enr
 		if receipt.prior.EnrollmentID == nil || receipt.prior.EnrollmentRevision == nil {
 			return empty, errors.New("benefit enrollment receipt has no enrollment original")
 		}
-		return s.OriginalEnrollment(ctx, in.Person, *receipt.prior.EnrollmentID, *receipt.prior.EnrollmentRevision)
+		// Never reveal a digest conflict from a different person's scope.
+		saved, err := s.OriginalEnrollment(ctx, in.Person, *receipt.prior.EnrollmentID, *receipt.prior.EnrollmentRevision)
+		if err != nil {
+			return empty, err
+		}
+		if err := receipt.checkDigest(); err != nil {
+			return empty, err
+		}
+		return saved, nil
 	}
 	rows, err := s.CurrentEnrollments(ctx, in.Person)
 	if err != nil {
@@ -67,10 +88,12 @@ func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in Enr
 	}
 	others := make([]domain.Enrollment, 0, len(rows))
 	var current *domain.Enrollment
+	var selected *public.Enrollment
 	for _, row := range rows {
 		fact := enrollmentFact(row)
 		if row.ID == in.Enrollment {
 			current = &fact
+			selected = &row
 		} else {
 			others = append(others, fact)
 		}
@@ -109,8 +132,13 @@ func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in Enr
 	if err := next.ValidateChange(current, others, costs); err != nil {
 		return empty, err
 	}
+	if authorize != nil {
+		if err := authorize(selected); err != nil {
+			return empty, err
+		}
+	}
 	from := dbBusinessDate(next.Effective.From)
-	if in.Enrollment == "" {
+	if !in.Delete {
 		available, err := query.CanSelectPlanOption(ctx, generated.CanSelectPlanOptionParams{
 			InstanceID: s.Instance, OptionID: next.Option, Day: from,
 		})
@@ -120,6 +148,8 @@ func (s *Store) ChangeEnrollment(ctx context.Context, actor CommandActor, in Enr
 		if !available {
 			return empty, foundation.Fail(422, "BENEFIT_ENROLLMENT_OPTION", "请选择生效日可用的福利选项")
 		}
+	}
+	if in.Enrollment == "" {
 		if err := query.InsertEnrollment(ctx, generated.InsertEnrollmentParams{
 			InstanceID: s.Instance, ID: next.ID, PersonID: next.Person, OptionID: next.Option,
 		}); err != nil {

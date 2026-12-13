@@ -1,0 +1,224 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"maps"
+	"testing"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+func TestBenefitManagementHTTP321(t *testing.T) {
+	const day, month = "2027-06-12", "2027-06"
+	x := newPayrollNamed(t, "MONTH", "福利双岗办理")
+	side := x.secondPost("2027-05-01")
+	person, post := x.sample.person, x.id
+	other := x.b.call("POST", "/api/v1/persons", planBody{"submissionId": f.NewID(), "name": "无岗福利办理"}, "", 200)["id"].(string)
+	source := func(id string) any {
+		return x.b.call("GET", "/api/v1/assignments/"+id+"?businessAt="+day, nil, "", 200)["sourceVersion"]
+	}
+	basis, otherBasis := source(post), source(side.id)
+	m := newQueryManager(x.f, x.sample.bu)
+	call := m.clerk.call
+	option := f.NewID()
+	x.f.exec("INSERT INTO benefits.plan_option(instance_id,id,name,period) VALUES($1,$2,'合成福利经办',daterange('2027-04-01',NULL,'[)'))", x.f.instance, option)
+	issue := func(role string) string {
+		t.Helper()
+		return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty"}, 200)["target"].(string)
+	}
+	role := func(name, kind, id, action string, read, write []string) string {
+		t.Helper()
+		return m.cmd(m.root, a.ManagementCommand{Operation: "role.add",
+			Version:   &a.Definition{Kind: "role", Name: name, EffectiveOn: "1900-01-01", Actions: []string{action}},
+			NewScope:  &a.Definition{Kind: "scope", Name: name + "范围", TargetKind: kind, TargetID: id},
+			NewFields: &a.Definition{Kind: "fields", Name: name + "字段", Read: read, Write: write}}, 200)["target"].(string)
+	}
+	fields := []string{a.BenefitEnrollmentOptionField, a.BenefitEnrollmentPeriodField}
+	enrollRole := func(name, id, action string, r, w []string) string {
+		return issue(role(name, a.BenefitEnrollmentScope, id, action, r, w))
+	}
+	enrollRole("无岗读", other, a.BenefitEnrollmentRead, fields, nil)
+	enrollRole("无岗建", other, a.BenefitEnrollmentCreate, nil, fields)
+	enrollRole("无岗删", other, a.BenefitEnrollmentDelete, nil, nil)
+	mainRead := enrollRole("参与读", person, a.BenefitEnrollmentRead, fields, nil)
+	enrollRole("参与建", person, a.BenefitEnrollmentCreate, nil, fields)
+	enrollRole("参与改", person, a.BenefitEnrollmentCorrect, nil, fields[1:])
+	enrollRole("参与删", person, a.BenefitEnrollmentDelete, nil, nil)
+	ep := func(id string) string { return "/api/v1/benefits/people/" + id + "/enrollments" }
+	enroll := func(id, request string) planBody {
+		return call("POST", ep(id)+"/actions/enroll", planBody{"requestId": request, "optionId": option, "effective": planBody{"from": "2027-04-01"}}, "", 200)
+	}
+	noPost := enroll(other, f.NewID())
+	del := func(row planBody) planBody {
+		return planBody{"enrollmentId": row["id"], "optionId": option, "requestId": f.NewID(), "expected": row["revision"]}
+	}
+	removed := call("POST", ep(other)+"/actions/delete_enrollment", del(noPost), "", 200)
+	if removed["deleted"] != true || removed["previous"] != noPost["revision"] {
+		t.Fatal("删除未留前版")
+	}
+	before := call("GET", ep(other)+"/records/"+noPost["id"].(string)+"/revisions/"+noPost["revision"].(string), nil, "", 200)
+	if before["deleted"] != false || before["operator"] != nil {
+		t.Fatal("原参与或审计字段错误")
+	}
+	enrollKey := f.NewID()
+	row := enroll(person, enrollKey)
+	correction := del(row)
+	correction["effective"] = planBody{"from": "2027-03-01"}
+	call("POST", ep(person)+"/actions/correct_enrollment", correction, "", 422)
+	if row["revision"] != enroll(person, enrollKey)["revision"] {
+		t.Fatal("参与重送未回原修订")
+	}
+	m.grant(m.role("employment", "enterprise", m.enterprise), post, "duty", nil)
+	costRole := func(name, id, action string, r, w []string) string {
+		return role(name, a.PayrollSourceScope, id, action, r, w)
+	}
+	both := []string{a.DeductionAmountField, a.EmployerAmountField}
+	personal := both[:1]
+	read := issue(costRole("本岗个人读", post, a.DeductionRead, personal, nil))
+	readRole := costRole("本岗双读", post, a.DeductionRead, both, nil)
+	units := issue(readRole)
+	firstRole := costRole("本岗确认", post, a.DeductionConfirm, nil, both)
+	issue(firstRole)
+	issue(costRole("本岗个人改", post, a.DeductionCorrect, nil, personal))
+	amendRole := costRole("本岗双改", post, a.DeductionCorrect, nil, both)
+	amend := issue(amendRole)
+	withdrawRole := costRole("本岗撤回", post, a.DeductionWithdraw, nil, nil)
+	issue(costRole("兼岗双读", side.id, a.DeductionRead, both, nil))
+	issue(costRole("兼岗确认", side.id, a.DeductionConfirm, nil, both))
+	issue(costRole("兼岗更正", side.id, a.DeductionCorrect, nil, both))
+	base := func(id string) string {
+		return "/api/v1/benefits/assignments/" + id + "/enrollments/" + row["id"].(string) + "/cost"
+	}
+	current := func() planBody { return call("GET", base(post)+"?month="+month, nil, "", 200) }
+	submit := func(id, op string, in planBody, status int) planBody {
+		t.Helper()
+		return call("POST", base(id)+"/actions/"+op+"?month="+month, in, "", status)
+	}
+	receipt := func(id, op string, key any, status int) planBody {
+		t.Helper()
+		return call("GET", base(id)+"/receipts/"+op+"/"+key.(string)+"?month="+month, nil, "", status)
+	}
+	want := func(count int) {
+		t.Helper()
+		if n := x.f.scalar("SELECT count(*) FROM benefits.cost_revision WHERE instance_id=$1", x.f.instance); n != count {
+			t.Fatalf("费用修订 %d 预期 %d", n, count)
+		}
+		if n := x.f.scalar("SELECT count(*) FROM benefits.command_receipt WHERE instance_id=$1 AND cost_revision IS NOT NULL", x.f.instance); n != count {
+			t.Fatalf("成功回执 %d 预期 %d", n, count)
+		}
+	}
+	initial := planBody{"requestId": f.NewID(), "enrollmentRevision": row["revision"], "assignmentSource": basis, "businessAt": day, "personalAmount": "0.00", "employerAmount": "80"}
+	if current()["canConfirm"] != true {
+		t.Fatal("本岗无法首次确认")
+	}
+	missing := maps.Clone(initial)
+	delete(missing, "employerAmount")
+	submit(post, "confirm_cost", missing, 400)
+	hidden := maps.Clone(initial)
+	hidden["assignmentSource"] = otherBasis
+	hidden["enrollmentRevision"] = f.NewID()
+	unmatched := maps.Clone(hidden)
+	unmatched["costId"], unmatched["expected"] = f.NewID(), f.NewID()
+	probe := func() [2]any {
+		return [2]any{submit(side.id, "confirm_cost", hidden, 409)["code"], submit(side.id, "correct_cost", unmatched, 409)["code"]}
+	}
+	beforeProbe := probe()
+	m.revoke(units)
+	submit(post, "confirm_cost", initial, 403)
+	want(0)
+	units = issue(readRole)
+	zero := submit(post, "confirm_cost", initial, 200)
+	if zero["personalCents"] != float64(0) || zero["employerCents"] != float64(8000) {
+		t.Fatal("零与单位额不符")
+	}
+	m.revoke(units)
+	m.revoke(read)
+	if beforeProbe != probe() {
+		t.Fatal("兼岗拒绝提示泄露主岗状态")
+	}
+	m.revoke(mainRead)
+	if receipt(side.id, "confirm_cost", initial["requestId"], 404)["code"] != receipt(side.id, "confirm_cost", f.NewID(), 404)["code"] {
+		t.Fatal("兼岗回执泄露")
+	}
+	cross := func(key string) any { return call("GET", ep(other)+"/receipts/enroll/"+key, nil, "", 404)["code"] }
+	if cross(enrollKey) != cross(f.NewID()) {
+		t.Fatal("跨人回执泄露")
+	}
+	enrollRole("参与复权", person, a.BenefitEnrollmentRead, fields, nil)
+	issue(costRole("本岗个人复权", post, a.DeductionRead, personal, nil))
+	submit(post, "confirm_cost", initial, 403)
+	if current()["canWithdraw"] != false {
+		t.Fatal("个人读写附赠撤回权")
+	}
+	change := maps.Clone(initial)
+	delete(change, "employerAmount")
+	change["costId"], change["expected"], change["requestId"], change["personalAmount"] = zero["id"], zero["revision"], f.NewID(), "120"
+	first := submit(post, "correct_cost", change, 200)
+	if first["personalCents"] != float64(12000) || first["employerCents"] != nil {
+		t.Fatal("单改回包越权")
+	}
+	units = issue(readRole)
+	dual := maps.Clone(change)
+	dual["employerAmount"], dual["expected"], dual["requestId"] = "0", first["revision"], f.NewID()
+	if receipt(post, "correct_cost", change["requestId"], 200)["employerCents"] != float64(8000) {
+		t.Fatal("未保留单位原值")
+	}
+	same := submit(post, "correct_cost", dual, 200)
+	m.revoke(amend)
+	submit(post, "correct_cost", dual, 403)
+	if receipt(post, "correct_cost", dual["requestId"], 200)["employerCents"] != float64(0) {
+		t.Fatal("只撤单位写影响原件")
+	}
+	change2 := maps.Clone(change)
+	change2["personalAmount"], change2["expected"], change2["requestId"] = "140", same["revision"], f.NewID()
+	last := submit(post, "correct_cost", change2, 200)
+	if last["employerCents"] != nil || receipt(post, "correct_cost", change2["requestId"], 200)["employerCents"] != float64(0) {
+		t.Fatal("单位零值或最小响应错误")
+	}
+	request := planBody{"requestId": f.NewID(), "costId": last["id"], "expected": last["revision"]}
+	submit(post, "withdraw_cost", request, 403)
+	withdrawal := issue(withdrawRole)
+	invalid := maps.Clone(request)
+	invalid["personalAmount"] = "0"
+	submit(post, "withdraw_cost", invalid, 400)
+	late := maps.Clone(request)
+	late["expected"] = same["revision"]
+	submit(post, "withdraw_cost", late, 409)
+	call("POST", ep(person)+"/actions/delete_enrollment", del(row), "", 409)
+	want(4)
+	if current()["canWithdraw"] != true {
+		t.Fatal("缺少独立撤回动作")
+	}
+	removedCost := submit(post, "withdraw_cost", request, 200)
+	if removedCost["status"] != "withdrawn" || removedCost["previous"] != last["revision"] || removedCost["personalCents"] != nil || removedCost["employerCents"] != nil {
+		t.Fatal("撤回版金额或前版错误")
+	}
+	m.revoke(units)
+	if receipt(post, "correct_cost", dual["requestId"], 200)["employerCents"] != nil {
+		t.Fatal("撤单位读仍返回单位额")
+	}
+	reconfirm := maps.Clone(initial)
+	reconfirm["requestId"], reconfirm["costId"], reconfirm["expected"] = f.NewID(), zero["id"], removedCost["revision"]
+	submit(post, "confirm_cost", reconfirm, 403)
+	want(5)
+	issue(readRole)
+	again := submit(post, "confirm_cost", reconfirm, 200)
+	if again["id"] != zero["id"] || again["previous"] != removedCost["revision"] {
+		t.Fatal("撤回再确认换号")
+	}
+	if submit(post, "withdraw_cost", request, 200)["revision"] != removedCost["revision"] || submit(post, "correct_cost", change, 200)["revision"] != first["revision"] {
+		t.Fatal("迟到重送改头")
+	}
+	m.revoke(withdrawal)
+	submit(post, "withdraw_cost", request, 403)
+	if receipt(post, "withdraw_cost", request["requestId"], 200)["revision"] != removedCost["revision"] {
+		t.Fatal("撤动作影响独立查回")
+	}
+	if current()["record"].(planBody)["revision"] != again["revision"] {
+		t.Fatal("迟到旧件成当前")
+	}
+	want(6)
+	t.Logf("人 %s 甲 %s 乙 %s 参与 %s 费用 %s 零 %s 120 %s 单位零 %s 140 %s 撤回 %s 申请 %s 再确认 %s", person, post, side.id, row["id"], zero["id"], zero["revision"], first["revision"], same["revision"], last["revision"], removedCost["revision"], request["requestId"], again["revision"])
+}
