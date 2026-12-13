@@ -1069,21 +1069,40 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group
 	if row["canRun"] != true || row["combinedGross"] != "60.00" || adoptions(zero) != 0 || saved != trialRows321(x) {
 		t.Error("零缺勤不生扣减，合计 60，同键无重复写入")
 	}
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "60", "0")
+	cmd := planBody{"periodId": period}
+	prepareKey := foundation.NewID()
+	candidate := x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)
+	view := func() planBody {
+		return settlementRow(x.b, x.term+"/settlement?periodId="+period, "candidates", candidate["id"].(string))
+	}
+	state := view()
+	t.Log("明确零准备、候选、合计分及待重算", prepareKey, candidate["id"], state["grossCents"], state["needsRecalculation"])
+	if state["grossCents"] != float64(6000) || state["needsRecalculation"] == true || state["canConfirm"] != true || adoptions(zero) != 0 || x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)["id"] != candidate["id"] {
+		t.Error("无变更时原候选应可确认，同键不重建")
+	}
 	one := x.b.call("POST", absence, planBody{"expectedRevision": zero["revision"], "days": 1, "dates": []string{"2027-06-15"}}, foundation.NewID(), 200)
 	if changed := read(first); changed["status"] != "STALE" || changed["gross"] != "30.00" || desk()["combinedGross"] != nil {
 		t.Error("改为实际缺勤后应待重算并保留旧的 30 元")
 	}
+	if next := view(); next["needsRecalculation"] != true || next["grossCents"] != float64(6000) {
+		t.Error("首次实际缺勤应重核零缺勤候选，保留旧额", next["needsRecalculation"])
+	}
 	elements[len(elements)-1]["amount"] = "1000"
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "correct", "sourceRevision": program["revision"], "id": program["id"], "expectedRevision": program["revision"], "definitionId": group["definitionId"], "from": day, "elements": elements}, foundation.NewID(), 200)
 	checkExcludedDeduction321(t, x, m, period, both, one, factor, gross, deduction, desk)
+	replay := x.b.call("GET", payrollAPI+"/trials/"+first["id"].(string)+"/replay", nil, "", 200)
+	if replay["gross"] != "30.00" || replay["absenceRevision"] != zero["revision"] || adoptions(zero) != 0 {
+		t.Error("重演应保留零缺勤和独立定额原额", replay["gross"], replay["absenceRevision"])
+	}
 }
 
 func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, period string, both, one planBody, factor int, gross, deduction string, desk func() planBody) {
 	t.Helper()
 	const batches = payrollAPI + "/trial-batches"
 	cmd := planBody{"periodId": period}
-	x.declare226(x.sample.entity, "withholding")
-	x.declare226(x.sample.entity, "contribution")
 	total := "1636.36"
 	if factor == 12 {
 		total = "1722.22"
@@ -1167,7 +1186,7 @@ func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, pe
 	if x.run(period, singleKey)["id"] != single["id"] || count() != 1 || desk()["combinedGross"] != total || saved != trialRows321(x) {
 		t.Fatal("重试、查回、准备应有唯一采用，工作台合计须一致", count(), desk()["combinedGross"])
 	}
-	t.Log("补映射后原号，单、批、准备、原缺勤、主岗、扣减、合计及采用", single["id"], batchKey, prepared["candidateId"], one["revision"], gross, deduction, total, count())
+	t.Log("补映射后原号，单、批、准备、原缺勤、主岗、扣减、合计及采用", single["id"], batchKey, prepared["id"], one["revision"], gross, deduction, total, count())
 }
 
 func TestPayrollSharesAndStopPeriods129(t *testing.T) {
