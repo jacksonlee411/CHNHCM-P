@@ -259,9 +259,9 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 	}, foundation.NewID(), 200)
 	main := x.hire["assignment"].(string)
 	route := "/api/v1/assignments/" + main
-	post := x.h.b.call("GET", route+"?businessAt=2027-04-01", nil, "", 200)
+	post := x.h.b.call("GET", route+"?businessAt=2026-11-15", nil, "", 200)
 	side := x.h.b.call("POST", route+"/additional-assignments", planBody{
-		"expectedSourceVersion": post["sourceVersion"], "from": "2027-04-01", "parallel": false,
+		"expectedSourceVersion": post["sourceVersion"], "from": "2026-11-15", "parallel": false,
 		"job": x.job, "department": x.dep, "notice": "同人福利第二岗",
 	}, foundation.NewID(), 200)["assignment"].(string)
 	for _, id := range []string{main, side} {
@@ -299,8 +299,12 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 		}
 		t.Logf("dual person=%s main=%s side=%s enrollment=%s revision=%s request=%s", x.person, main, side, original.ID, original.Revision, request.Request)
 	})
+	recognition := m.role("employment", "enterprise", m.enterprise)
 	for _, id := range []string{main, side} {
-		m.clerk.call("GET", "/api/v1/benefits/assignments/"+id+"/personal-costs?month=2027-04", nil, "", 403)
+		path := "/api/v1/benefits/assignments/" + id + "/personal-costs?month=2027-04"
+		m.clerk.call("GET", path, nil, "", 404)
+		m.grant(recognition, id, "duty", nil)
+		m.clerk.call("GET", path, nil, "", 403)
 	}
 	if got := m.clerk.call("GET", payrollAPI+"/access", nil, "", 200); got["read"] == true || got["configure"] == true {
 		t.Fatalf("participation gave access to payroll: %v", got)
