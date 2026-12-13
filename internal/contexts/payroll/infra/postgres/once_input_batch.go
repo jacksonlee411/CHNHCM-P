@@ -86,7 +86,46 @@ func (s *Store) storeOnceInputBatch(ctx context.Context, u *unit, key string, di
 		batch.Queue(`INSERT INTO payroll.once_input_batch_item (instance_id,subject_id,batch_id,position,request_id,digest) VALUES ($1,$2,$3,$4,$5,$6)`,
 			s.Instance, u.subject, key, i+1, entry.RequestID, itemDigest[:])
 	}
-	return u.tx.SendBatch(ctx, &batch).Close()
+	if err := u.tx.SendBatch(ctx, &batch).Close(); err != nil {
+		return err
+	}
+	return s.checkPriorBatchSubmissions(ctx, u, key)
+}
+
+func (s *Store) batchInputAuthorization(u *unit) onceInputAuthorization {
+	return func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
+		return s.authorizeInput(ctx, u, operation, old, record, fields)
+	}
+}
+
+// Only a new manifest submits previously completed requests again. Decide all
+// such rows before publishing the manifest, even if dispatch stops at row one.
+// Requests still pending at this snapshot can complete separately during recovery.
+func (s *Store) checkPriorBatchSubmissions(ctx context.Context, u *unit, key string) error {
+	rows, err := u.tx.Query(ctx, `SELECT i.request_id::text,r.input_id::text,r.revision::text `+onceInputBatchResults+` AND r.request_id IS NOT NULL ORDER BY i.position`, s.Instance, u.subject, key)
+	if err != nil {
+		return err
+	}
+	type prior struct{ request, id, revision string }
+	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v prior, err error) {
+		err = row.Scan(&v.request, &v.id, &v.revision)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	for _, m := range matches {
+		original, err := s.onceInputRecord(ctx, u, m.id, m.revision)
+		if err != nil {
+			return err
+		}
+		if _, err = s.authorizeOnceInputOriginal(ctx, u, "submit", original, s.batchInputAuthorization(u)); err != nil {
+			if err := s.recordBatchOutcome(ctx, u, key, m.request, p.OnceInput{}, err); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) processOnceBatchItem(ctx context.Context, cred f.Credentials, batch string, entry p.OnceInputBatchEntry) error {
@@ -116,26 +155,28 @@ func (s *Store) processOnceBatchItem(ctx context.Context, cred f.Credentials, ba
 			rowUnit.tx = tx
 			ctx := dbtx.With(ctx, tx)
 			var err error
-			result, err = s.saveOnceInputCommand(ctx, &rowUnit, entry.RequestID, submitOnceInputCommand(entry.OnceInputSubmission), func(ctx context.Context, operation string, old *onceInputRecord, record onceInputRecord, fields []string) (p.OnceInput, error) {
-				return s.authorizeInput(ctx, &rowUnit, operation, old, record, fields)
-			})
+			result, err = s.saveOnceInputCommand(ctx, &rowUnit, entry.RequestID, submitOnceInputCommand(entry.OnceInputSubmission), s.batchInputAuthorization(&rowUnit))
 			return err
 		})
-		code := ""
-		if err != nil {
-			var fault *f.Fault
-			if !errors.As(err, &fault) || fault.Status < 400 || fault.Status >= 500 {
-				return err
-			}
-			code = fault.Code
-			result = p.OnceInput{}
+		return s.recordBatchOutcome(ctx, u, batch, entry.RequestID, result, err)
+	})
+}
+
+func (s *Store) recordBatchOutcome(ctx context.Context, u *unit, batch, request string, result p.OnceInput, err error) error {
+	code := ""
+	if err != nil {
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status < 400 || fault.Status >= 500 {
+			return err
 		}
-		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.once_input_batch_outcome
+		code = fault.Code
+		result = p.OnceInput{}
+	}
+	_, err = u.tx.Exec(ctx, `INSERT INTO payroll.once_input_batch_outcome
 (instance_id,subject_id,batch_id,request_id,fault_code,input_id,revision)
 VALUES ($1,$2,$3,$4,nullif($5,''),nullif($6,'')::uuid,nullif($7,'')::uuid)`,
-			s.Instance, u.subject, batch, entry.RequestID, code, result.ID, result.Revision)
-		return err
-	})
+		s.Instance, u.subject, batch, request, code, result.ID, result.Revision)
+	return err
 }
 
 func (s *Store) OnceInputBatchReceipt(ctx context.Context, cred f.Credentials, key string) (out p.OnceInputBatchReceipt, err error) {
