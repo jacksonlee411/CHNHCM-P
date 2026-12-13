@@ -91,7 +91,7 @@ def journey_consumers(path, root):
 def selected(integration, browser, reasons, policy):
     """None means all, an empty set means not applicable, otherwise a union."""
     if integration is None:
-        pattern, count = '^Test', COMPAT_INTEGRATION
+        pattern, count = '^Test', FULL_INTEGRATION
     elif not integration:
         pattern, count = '', 0
     else:
@@ -99,7 +99,7 @@ def selected(integration, browser, reasons, policy):
         excluded = [prefix for domain, prefixes in policy['integration_prefixes'].items()
                     if domain not in integration for prefix in prefixes]
         pattern = '^Test' + ('(?!(?:' + '|'.join(sorted(excluded)) + '))' if excluded else '')
-        count = selected_integration_count(pattern) if excluded else COMPAT_INTEGRATION
+        count = selected_integration_count(pattern) if excluded else FULL_INTEGRATION
     if browser is None:
         files, shards = [], FULL_BROWSER
     else:
