@@ -27,13 +27,15 @@ export async function interruptReturn(page: Page, match: (url: URL) => boolean,
   const alert = page.getByRole('alert').filter({ has: retry });
   await expect(alert).toBeFocused();
   await expect(alert).toBeInViewport();
+  // Some callers install their own delayed response and use the retry
+  // button directly. The interruption ends before either retry path.
+  await page.unroute(match, interrupt);
   const interrupted = reads[0];
+  expect([...new Set(reads)]).toEqual([interrupted]);
   console.info('043 回程读取中断', new URL(interrupted).pathname, label, reads.length);
   return {
     retry, url: interrupted,
     recover: async () => {
-      await page.unroute(match, interrupt);
-      expect([...new Set(reads)]).toEqual([interrupted]);
       const [reply] = await Promise.all([
         page.waitForResponse(r => r.request().method() === 'GET' && r.url() === interrupted),
         retry.press('Enter'),
