@@ -637,8 +637,13 @@ func checkAbsenceAfterRejectedTrial321(t *testing.T, x *payrollCase, group planB
 		}
 		return key
 	}
-	reject(payrollAPI+"/trial-batches", planBody{"periodId": period, "assignments": []string{x.id, side.id}})
-	reject(x.term+"/settlement/prepare", cmd)
+	both := planBody{"periodId": period, "assignments": []string{x.id, side.id}}
+	batchKey := reject(payrollAPI+"/trial-batches", both)
+	x.b.call("GET", payrollAPI+"/trial-batches/"+batchKey, nil, "", 404)
+	prepareKey := reject(x.term+"/settlement/prepare", cmd)
+	if x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", prepareKey) != 0 {
+		t.Fatal("未准备成功却写入准备回执")
+	}
 	key := reject(x.term+"/trials", cmd)
 	receipt := payrollAPI + "/trial-receipts/" + key
 	x.b.call("GET", receipt, nil, "", 404)
@@ -665,4 +670,24 @@ func checkAbsenceAfterRejectedTrial321(t *testing.T, x *payrollCase, group planB
 		t.Fatal("原键重试、查回和重送须指向同一工资及唯一缺勤采用", trial["id"], adoption)
 	}
 	t.Log("补标准原键复算，标准、缺勤、采用、试算、金额", key, fixed["revision"], source["revision"], adoption, trial["id"], trial["gross"], after)
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-04", "9933.33", "0")
+	batch := x.b.call("POST", payrollAPI+"/trial-batches", both, batchKey, 200)
+	prepared := x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)
+	saved := trialRows321(x)
+	again := x.b.call("POST", payrollAPI+"/trial-batches", both, batchKey, 200)
+	copyOf := x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)
+	batchIDs := func(result planBody) map[string]any {
+		ids := map[string]any{}
+		for _, raw := range result["trials"].([]any) {
+			trial := raw.(planBody)
+			ids[trial["assignmentId"].(string)] = trial["id"]
+		}
+		return ids
+	}
+	if len(batchIDs(batch)) != 2 || !maps.Equal(batchIDs(batch), batchIDs(again)) || prepared["grossCents"] != float64(993333) || prepared["id"] != copyOf["id"] || trialRows321(x) != saved || adoptions() != 1 {
+		t.Fatal("原批及准备键应可补办且重送无新增", batchKey, prepareKey, prepared["id"], prepared["grossCents"], saved, trialRows321(x), adoptions())
+	}
+	t.Log("补标准批、准备原键与候选，采用一笔", batchKey, prepareKey, prepared["id"], prepared["grossCents"], saved)
 }

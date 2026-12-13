@@ -1229,7 +1229,9 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if got := readMain()["runMembers"].([]any); len(got) != 2 || !slices.Contains(got, any(side.id)) {
 		t.Fatal("合法附加应使仅有被排除津贴的兼岗进入当期范围", got)
 	}
-	batch := x.b.call("POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{x.id, side.id}, "periodId": period}, foundation.NewID(), 200)
+	batchKey := foundation.NewID()
+	both := planBody{"assignments": []string{x.id, side.id}, "periodId": period}
+	batch := x.b.call("POST", payrollAPI+"/trial-batches", both, batchKey, 200)
 	originals := map[string]string{}
 	for _, raw := range batch["trials"].([]any) {
 		trial := raw.(planBody)
@@ -1252,6 +1254,13 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	t.Log("仅固定附加，零缺勤、主兼原号、原号状态、兼岗、合计、采用数", zero["revision"], originals[x.id], fixed["id"], fixed["status"], fixed["gross"], combined, adoptions())
 	if fixed["status"] != "READY" || fixed["gross"] != "30.00" || combined != "8030.00" || adoptions() != 0 {
 		t.Fatal("未使用的缺勤不应让固定附加或整人合计失效")
+	}
+	receipt := x.b.call("GET", payrollAPI+"/trial-batches/"+batchKey, nil, "", 200)
+	for _, raw := range receipt["trials"].([]any) {
+		trial := raw.(planBody)
+		if trial["status"] != "READY" || trial["id"] != originals[trial["assignmentId"].(string)] {
+			t.Fatal("原双岗回执受无关缺勤影响", trial["id"], trial["status"])
+		}
 	}
 	baseRead := m.role("basepay", "enterprise", m.enterprise)
 	m.grant(baseRead, x.id, "duty", nil)
@@ -1318,6 +1327,30 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if trialRows321(x) != writes {
 		t.Fatal("混合历史权工作台读取不得写入")
 	}
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	checkBoth := func() {
+		t.Helper()
+		x.assess226(month, "8030", "0")
+		key := foundation.NewID()
+		current := x.b.call("POST", payrollAPI+"/trial-batches", both, key, 200)
+		prepared := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
+		for _, result := range []planBody{current, prepared} {
+			gross := map[string]any{}
+			for _, raw := range result["trials"].([]any) {
+				v := raw.(planBody)
+				gross[v["assignmentId"].(string)] = v["gross"]
+				if v["assignmentId"] == side.id && v["absenceRevision"] != nil {
+					t.Fatal("兼岗批算及候选不取未用缺勤", v["id"])
+				}
+			}
+			if len(gross) != 2 || gross[x.id] != "8000.00" || gross[side.id] != "30.00" || prepared["grossCents"] != float64(803000) || adoptions() != 0 {
+				t.Fatal("双岗批算及候选", gross, prepared["grossCents"], adoptions())
+			}
+		}
+		t.Log("固定附加原批、复算批、候选、合计分", batchKey, key, prepared["id"], prepared["grossCents"])
+	}
+	checkBoth()
 	old := side.run(period, foundation.NewID())
 	if old["gross"] != "30.00" || old["absenceRevision"] != nil || adoptions() != 0 {
 		t.Fatal("兼岗只计合法输入，不应带出无关缺勤", old)
@@ -1361,8 +1394,6 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if gross := x.b.call("GET", payrollAPI+"/trials/"+old["id"].(string)+"/replay", nil, "", 200)["gross"]; gross != "30.00" {
 		t.Fatal("兼岗原试算应仍可重演", gross)
 	}
-	x.declare226(x.sample.entity, "withholding")
-	x.declare226(x.sample.entity, "contribution")
 	x.assess226(month, "8000", "0")
 	candidate := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, foundation.NewID(), 200)
 	if trials := candidate["trials"].([]any); len(trials) != 1 || trials[0].(planBody)["assignmentId"] != x.id {
@@ -1419,6 +1450,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("缩短任期后在岗日的固定附加应可计且无缺勤采用", short["gross"], short["absenceRevision"], adoptions())
 	}
 	t.Log("缩短任期后固定附加、试算、合计、未用缺勤采用数", again["revision"], short["id"], readMain()["combinedGross"], adoptions())
+	checkBoth()
 }
 
 func TestPayrollWageReadProjection129(t *testing.T) {
