@@ -1,0 +1,60 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
+import type { Models } from '@chnhcm/api-client';
+import { useDetailOpener } from '../../shared/navigation';
+
+// Mount inside the keyed record page. Leaving a record ends its focus
+// restoration without throwing away the editor or its pending requests.
+export function PayrollReturnFocus({ ready, fallback }: { ready: boolean; fallback: string }) {
+  useDetailOpener(ready, fallback);
+  return null;
+}
+
+// Only keep a locator. Receipt contents must always be read with current rights.
+export function usePayrollRequests(session: Models['Principal'], kind: string) {
+  const key = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
+  const [pending, setPending] = useState<string[]>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(stored) ? stored.filter(item => typeof item === 'string') : [];
+    } catch { return []; }
+  });
+  function mark(request: string, waiting: boolean) {
+    let items = pending;
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (Array.isArray(stored)) items = stored.filter(item => typeof item === 'string');
+    } catch { /* keep the in-memory locators */ }
+    const next = items.filter(item => item !== request);
+    if (waiting) next.push(request);
+    setPending(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* also display the key */ }
+  }
+  return { pending, mark };
+}
+
+// Only a submitted command or explicit lookup requests focus. Background
+// revalidation and Back must not undo the user's current focus or scroll.
+export function usePayrollFeedback(hasResult: boolean) {
+  const location = useLocation(), navigation = useNavigationType();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const notice = useRef<HTMLDivElement>(null);
+  const focused = useRef('');
+  function report(reason: string) {
+    setError(reason);
+    setAttempt(n => n + 1);
+  }
+  useLayoutEffect(() => {
+    if (attempt) notice.current?.focus();
+  }, [attempt]);
+  useLayoutEffect(() => {
+    if (navigation !== 'PUSH' || !location.state?.focusResult || !hasResult || focused.current === location.key) return;
+    const record = document.getElementById('payroll-result');
+    if (record) {
+      record.focus();
+      focused.current = location.key;
+    }
+  }, [location.key, location.state, navigation, hasResult]);
+  return { error, setError, report, notice };
+}

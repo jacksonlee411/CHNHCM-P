@@ -83,9 +83,14 @@ func (rt *Runtime) catalogEntry(ctx context.Context, c foundation.Credentials, e
 	case "offer":
 		v, e := rt.Offers.Entry(ctx, c, "")
 		return v.CanRead, e
-	case "payroll", "payGroup", "payDefinition", "payCalendar", "payMembership", "payMapping":
+	case "payInput":
+		v, e := rt.Payroll.OnceInputAccess(ctx, c)
+		return v.Read || v.Submit, e
+	case "payroll", "payRule", "payGroup", "payDefinition", "payCalendar", "payMembership", "payMapping":
 		v, e := rt.Payroll.Menu(ctx, c, "")
 		switch entry {
+		case "payRule":
+			return v.RuleRead, e
 		case "payGroup":
 			return v.Group || v.Configure, e
 		case "payDefinition", "payMapping":

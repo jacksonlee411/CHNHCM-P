@@ -4,7 +4,7 @@
 
 本表是 China HCM 当前目标设计的统一术语入口，按20个业务模块和6项横向能力分组。中文名称为本项目首选用语；定义说明业务含义及相邻概念边界，详细规则、生命周期和事务约束以模块说明及[DDD契约](10-ddd-and-state-contracts.md)为准。
 
-当前共 **452 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **156 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
+当前共 **456 个独立词条**，逐项关联[概念映射](07-concept-mapping.md)的 **131 条参考条目**及[聚合目录](14-aggregate-catalog.md)的 **156 组对象**。组合对象分别链接各词条，同一来源概念被多模块使用时不按使用方重复定义。词条数不是聚合根数或功能完成率。
 
 范围包含当前参考概念、模块对象及理解设计所需的关键术语；不把每个命令名、字段名和状态码都当作业务概念，命令导航见[16](16-command-acceptance-index.md)。标记“参考概念”的条目用于解释对标来源，采纳、替代或不采纳以07的逐项处置为准，不能据词条存在推定目标实现。
 
@@ -23,7 +23,7 @@
 | [M07 考勤与实际工时](#domain-m07) | 18 |
 | [M08 休假、缺勤与权益账户](#domain-m08) | 22 |
 | [M09 薪酬体系、定薪与激励](#domain-m09) | 11 |
-| [M10 工资核算、累计与追溯](#domain-m10) | 42 |
+| [M10 工资核算、累计与追溯](#domain-m10) | 46 |
 | [M11 个人所得税扣缴与申报](#domain-m11) | 19 |
 | [M12 社会保险与住房公积金](#domain-m12) | 18 |
 | [M13 企业福利](#domain-m13) | 11 |
@@ -282,12 +282,16 @@
 | <a id="term-m10-runtype"></a>RunType<br>别名／原称：Run Type、工资运行类型 | 工资核算类型 | 普通或非周期等工资核算类别及其允许处理范围，是版本化配置而非某次执行状态。 |
 | <a id="term-m10-element"></a>Element | 工资项目 | 有稳定身份的工资计算组成项，定义输入输出语义及分类，例如基本工资或某项扣款。 |
 | <a id="term-m10-element-classification"></a>Element Classification | 工资项目分类 | 按处理性质对工资项目进行归组的定义；与税务所得性质分别映射。人工成本科目用于成本归类，二者可以映射而不合并身份。 依据：[cr2018](#source-cr2018)。 原文定位：华润PDF第245页（DS_CRH0_HR_030001）。 |
-| <a id="term-m10-payrollinput"></a>PayrollInput<br>别名／原称：工资输入 | 计薪输入 | 工资域按来源、用途和期间明确采用的计算输入，保存去重身份与来源版本。 |
+| <a id="term-m10-payrollinput"></a>PayrollInput<br>别名／原称：工资输入 | 计薪输入 | 工资域按来源、用途和期间明确采用的计算输入，保存去重身份与来源版本。 依据：[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
 | <a id="term-m10-elemententry"></a>ElementEntry<br>别名／原称：Element Entry、工资项目录入项 | 工资项目输入记录 | 某工资项目在人员或任职及期间上的具体输入实例，可来自人工录入或上游采用。 |
 | <a id="term-m10-assignment-payroll-input"></a>Assignment Payroll Input | 任职计薪输入 | 关联明确任职的薪酬、工时或其他工资输入，保留业务来源和采用版本。 |
-| <a id="term-m10-calculationrule"></a>CalculationRule | 工资计算规则 | 工资域执行的版本化计算表达式和规则，引用参数、查表数据及计薪标准；其中ConversionProrationPolicy固定频率换算、期间分摊及舍入规则。 依据：[ddd-contracts](#source-ddd-contracts)。 |
+| <a id="term-m10-calculationrule"></a>CalculationRule<br>别名／原称：计薪规则 | 工资计算规则 | 工资域执行的版本化计算表达式和规则，引用参数、查表数据及计薪标准；其中ConversionProrationPolicy固定频率换算、期间分摊及取整规则。 依据：[ddd-contracts](#source-ddd-contracts)、[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
 | <a id="term-m10-conversionprorationpolicy"></a>ConversionProrationPolicy<br>别名／原称：计薪换算与分摊政策 | 计薪换算与分摊规则 | 工资计算规则中的换算与分摊规则。每个版本确定金额频率、单位换算、完整期分母、入离职及调薪分段、金额精度与舍入顺序。 依据：[ddd-contracts](#source-ddd-contracts)。 |
-| <a id="term-m10-proration"></a>Proration | 期间分摊 | 将已换算到工资期的约定固定金额按有效覆盖期间分摊。按小时分摊时，覆盖小时与完整参考期分母均取同一任职日历。时薪依确认的计薪小时计算。 依据：[ddd-contracts](#source-ddd-contracts)。 |
+| <a id="term-m10-once-input"></a>One Time (Positive Input)<br>别名／原称：实际输入、一次性（实际输入）、实际输入 (按日历)、一次性输入 | 一次计薪输入 | 核算员按任职、成员日历和项目办理的一次计薪指令。每张单据有独立原号，更正和撤行沿原号保留修订。 依据：[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
+| <a id="term-m10-rounding-rule"></a>Rounding Rule<br>别名／原称：舍入规则 | 取整规则 | 指定金额在完整期或分摊后的取整方法与小数位数。 依据：[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
+| <a id="term-m10-generation-control"></a>Generation Control<br>别名／原称：生成条件 | 生成控制 | 约定常规工资项目的生成条件，例如适用月份。资格、停止处理及日历排除各自判定。 依据：[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
+| <a id="term-m10-process-list"></a>Process List<br>别名／原称：处理清单、运行清单 | 处理列表 | 按生效记录保存各工资项目及其处理次序。试算引用当时的规则修订。 依据：[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
+| <a id="term-m10-proration"></a>Proration<br>别名／原称：分段计算规则 | 期间分摊 | 将已换算到工资期的约定固定金额按有效覆盖期间分摊。按小时分摊时，覆盖小时与完整参考期分母均取同一任职日历。时薪依确认的计薪小时计算。 依据：[ddd-contracts](#source-ddd-contracts)、[chnhcm-042-once-input](#source-chnhcm-042-once-input)。 |
 | <a id="term-m10-calculation-value"></a>Calculation Value<br>别名／原称：计算值 | 计薪参数值 | 工资计算使用的金额、数量、系数等参数及其适用条件，与计算规则分别记录。 |
 | <a id="term-m10-fast-formula"></a>Fast Formula | 快速公式 | **参考概念。** Oracle 的规则表达语言及公式机制；本设计采用受控计算规则，不要求使用该语言。 依据：[reference-model](#source-reference-model)。 |
 | <a id="term-m10-payrollrun"></a>PayrollRun<br>别名／原称：工资核算运行 | 工资核算批次 | 一次以稳定runId组织固定输入范围与规则版本的工资准备、计算、核对和封存过程；技术重试不另立业务批次，结果及累计分别管理。 |
@@ -828,6 +832,10 @@
 <a id="source-chnhcm-320-pay-group"></a>
 
 - [CHNHCM-320 大陆薪酬对标和薪资组命名决定](../../adr/320-mainland-payroll-peoplesoft-benchmark.md#source-names)：中文原件见 GP_PYGRP 及 JOB_DATA 薪资页，术语沿原 M10 身份。 核对日期：2026-12-09。
+
+<a id="source-chnhcm-042-once-input"></a>
+
+- [CHNHCM-042 一次计薪输入、撤行与差异查回业务规则](../../specs/m10/042-single-input-and-correction-rules.md#m10-br-044)：两种实际输入组件、取整、期间分摊、生成与处理列表的中文原件及动作对照。 核对日期：2026-12-12。
 
 ## 中文命名建议的取舍
 

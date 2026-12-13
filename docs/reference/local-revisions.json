@@ -2019,6 +2019,26 @@
           "after_sha256": "aa3d0f24cd8dc5056ddfc88fbca3fff2eb7251629ed07261d50cbf4a65a6fa35"
         }
       ]
+    },
+    {
+      "id": "CHNHCM-042",
+      "revision": 1,
+      "decision": "docs/specs/m10/042-single-input-and-correction-rules.md",
+      "base_commit": "1b6e26a45dca8d7520969154ed8d4ff62b4ed598",
+      "scope": "一次计薪输入、取整规则、生成控制、处理列表与期间分摊的中文原件和检索别名。",
+      "verification": "docs/verification/042-043-input-workbench-review.md",
+      "files": [
+        {
+          "path": "docs/architecture/target/17-terminology-glossary.md",
+          "before_sha256": "7b27abba55140c6100669ed0bb83bc6541c18fa2a8966483b1f076d9a3d1dc77",
+          "after_sha256": "960cf85999b385320d182d1f204a6dec89b9e1abfa11fb7dfef8152b240560e9"
+        },
+        {
+          "path": "docs/architecture/target/data/terminology-glossary.json",
+          "before_sha256": "8c558e7b1d6c8884e2a1193d080183d8704248d88885a5bb75a6af5925107349",
+          "after_sha256": "4803ce43622759168c68b075850b32d823b688c665bae0ccd2600c8b05ee4176"
+        }
+      ]
     }
   ]
 }

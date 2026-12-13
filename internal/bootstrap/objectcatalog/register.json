@@ -27,6 +27,8 @@
     "role": "/settings/security/roles",
     "grant": "/settings/security/grants",
     "payroll": "/payroll/workbench",
+    "payInput": "/payroll/inputs",
+    "payRule": "/payroll/config/rules",
     "payGroup": "/payroll/config/groups",
     "payDefinition": "/payroll/config/groups/definitions",
     "payCalendar": "/payroll/config/calendars",
@@ -1943,6 +1945,236 @@
           "name": "TestPayrollTwoCalendarTrial225"
         }
       ]
+    },
+    {
+      "key": "oncePayInput",
+      "module": "M10",
+      "name": "一次计薪输入",
+      "aliases": [
+        "实际输入",
+        "一次性（实际输入）",
+        "一次性输入",
+        "One Time (Positive Input)",
+        "实际输入 (按日历)"
+      ],
+      "model": "业务对象／业务记录",
+      "entry": "payInput",
+      "menu": "工资 → 工资核算 → 一次计薪输入",
+      "unit": "一张手工输入单的一次提交、更正或撤行",
+      "identity": "每张输入单分别编号，按单号及修订查当时的办理内容",
+      "dates": "所属期、实际业务日和记录时刻分别保留",
+      "state": "delivered",
+      "contract": "docs/specs/m10/042-single-input-and-correction-rules.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "独立输入菜单录入、重送、更正、撤行，按原号及后继修订查回。只获数量时单独更正数量。",
+      "roles": "输入维护人按归属办理，工资核算人按采用查回。",
+      "entrySummary": "工资 → 工资核算 → 一次计薪输入。按实际任职、已发布的成员日历和项目选择输入。",
+      "lifecycle": "每次更正和撤行保留原单及后继。",
+      "selection": "按输入单号查当前修订，再看上一修订。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/OnceInputs.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/once_input_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_input_correction_integration_test.go",
+          "name": "TestPayrollInputRateUnitsCorrection129"
+        }
+      ]
+    },
+    {
+      "key": "payCalculation",
+      "module": "M10",
+      "name": "计薪规则",
+      "aliases": [
+        "工资计算规则",
+        "CalculationRule"
+      ],
+      "model": "规则配置",
+      "entry": "payRule",
+      "menu": "工资 → 工资配置 → 计薪规则",
+      "unit": "一份工资定义的生效记录",
+      "identity": "按工资定义、规则号与修订定位，生效日期确定适用期间",
+      "dates": "查询业务日和拟生效日分别选择",
+      "state": "delivered",
+      "contract": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "从当日可读的工资定义办理首建、新增、更正、删除。另核撤权、原请求查回及后继登记。",
+      "roles": "计薪规则维护人按获权定义和期间查阅或维护。",
+      "entrySummary": "工资 → 工资配置 → 计薪规则。按查询日和定义编号定位处理列表。",
+      "lifecycle": "规则整份保存，旧试算保留原采用的修订。",
+      "selection": "按编号区分同名定义，查所选日期的生效记录。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/CalculationRules.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/calculation_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_rule_menu_integration_test.go",
+          "name": "TestPayrollRuleDefinitionNormalAccess129"
+        }
+      ]
+    },
+    {
+      "key": "payProcessing",
+      "module": "M10",
+      "name": "处理列表",
+      "aliases": [
+        "Process List",
+        "处理清单",
+        "运行清单"
+      ],
+      "model": "规则配置",
+      "entry": "payRule",
+      "menu": "工资 → 工资配置 → 计薪规则",
+      "unit": "一份规则内的项目及处理次序",
+      "identity": "按规则修订和项目编号查当时的处理次序",
+      "dates": "查询业务日和拟生效日分别选择",
+      "state": "delivered",
+      "contract": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "按定义登记处理列表，按所选修订更正固定金额并查回试算结果。",
+      "roles": "计薪规则维护人按获权定义和期间查阅或维护。",
+      "entrySummary": "工资 → 工资配置 → 计薪规则。按查询日和定义编号定位处理列表。",
+      "lifecycle": "规则整份保存，旧试算保留原采用的修订。",
+      "selection": "按编号区分同名定义，查所选日期的生效记录。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/CalculationRules.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/calculation_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_rule_menu_integration_test.go",
+          "name": "TestPayrollRuleDefinitionNormalAccess129"
+        }
+      ],
+      "parent": "payCalculation"
+    },
+    {
+      "key": "payRounding",
+      "module": "M10",
+      "name": "取整规则",
+      "aliases": [
+        "Rounding Rule",
+        "舍入规则"
+      ],
+      "model": "规则配置",
+      "entry": "payRule",
+      "menu": "工资 → 工资配置 → 计薪规则",
+      "unit": "一份规则中的取整设置",
+      "identity": "按规则修订和取整规则号确定精度、方向及环节",
+      "dates": "查询业务日和拟生效日分别选择",
+      "state": "delivered",
+      "contract": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "规则中选择按分摊后金额向零取整到元，按试算毛薪核结果。",
+      "roles": "计薪规则维护人按获权定义和期间查阅或维护。",
+      "entrySummary": "工资 → 工资配置 → 计薪规则。按查询日和定义编号定位处理列表。",
+      "lifecycle": "规则整份保存，旧试算保留原采用的修订。",
+      "selection": "按编号区分同名定义，查所选日期的生效记录。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/CalculationRules.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/calculation_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_rule_menu_integration_test.go",
+          "name": "TestPayrollRuleDefinitionNormalAccess129"
+        }
+      ],
+      "parent": "payCalculation"
+    },
+    {
+      "key": "payGeneration",
+      "module": "M10",
+      "name": "生成控制",
+      "aliases": [
+        "Generation Control",
+        "生成条件"
+      ],
+      "model": "规则配置",
+      "entry": "payRule",
+      "menu": "工资 → 工资配置 → 计薪规则",
+      "unit": "一个项目的生成条件",
+      "identity": "按规则修订与项目确定常规计算的适用月份",
+      "dates": "查询业务日和拟生效日分别选择",
+      "state": "delivered",
+      "contract": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "按月份维护生成控制，查看条件不满足时的试算判断。",
+      "roles": "计薪规则维护人按获权定义和期间查阅或维护。",
+      "entrySummary": "工资 → 工资配置 → 计薪规则。按查询日和定义编号定位处理列表。",
+      "lifecycle": "规则整份保存，旧试算保留原采用的修订。",
+      "selection": "按编号区分同名定义，查所选日期的生效记录。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/CalculationRules.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/calculation_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_rule_menu_integration_test.go",
+          "name": "TestPayrollRuleDefinitionNormalAccess129"
+        }
+      ],
+      "parent": "payCalculation"
+    },
+    {
+      "key": "payProration",
+      "module": "M10",
+      "name": "期间分摊",
+      "aliases": [
+        "Proration",
+        "分段计算规则"
+      ],
+      "model": "规则配置",
+      "entry": "payRule",
+      "menu": "工资 → 工资配置 → 计薪规则",
+      "unit": "一个项目的期间分摊口径",
+      "identity": "按规则修订和项目确定工资日历分摊方式",
+      "dates": "查询业务日和拟生效日分别选择",
+      "state": "delivered",
+      "contract": "docs/specs/m10/230-payroll-rules-and-once-input-contract.md",
+      "evidence": [
+        "docs/verification/042-043-input-workbench-runtime.md"
+      ],
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "verifiedScope": "按工资日历分摊，核对登记内容和完整月试算。",
+      "roles": "计薪规则维护人按获权定义和期间查阅或维护。",
+      "entrySummary": "工资 → 工资配置 → 计薪规则。按查询日和定义编号定位处理列表。",
+      "lifecycle": "规则整份保存，旧试算保留原采用的修订。",
+      "selection": "按编号区分同名定义，查所选日期的生效记录。",
+      "reviewConditions": "撤权后复核原件、动作及历史入口。",
+      "pageSource": "apps/web/src/features/payroll/CalculationRules.tsx",
+      "serverSource": "internal/contexts/payroll/infra/postgres/calculation_service.go",
+      "testCases": [
+        {
+          "file": "internal/bootstrap/payroll_rule_menu_integration_test.go",
+          "name": "TestPayrollRuleDefinitionNormalAccess129"
+        }
+      ],
+      "parent": "payCalculation"
     },
     {
       "key": "payGroup",

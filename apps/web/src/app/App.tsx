@@ -13,6 +13,9 @@ import { WageOperations } from "../features/payroll/Settlements";
 import { settlementPath } from "../features/payroll/SettlementForm";
 import { SourceRoute } from '../shared/dated/SourceRoute';
 import { CatalogList, CatalogDetail, catalogPath, catalogTitle } from '../features/object-catalog/Catalog';
+import { TrialComparison, comparisonPath } from '../features/payroll/TrialComparison';
+import { CalculationRules, ruleMenu } from '../features/payroll/CalculationRules';
+import { OnceInputs, inputAccess, inputMenu } from '../features/payroll/OnceInputs';
 import { Workbench, payrollAccess, payrollPath, payrollTitle } from '../features/payroll/Workbench';
 import { RateList } from '../features/compensation/RateList';
 import { RateDetailPage } from '../features/compensation/RateDetail';
@@ -111,8 +114,13 @@ export function App() {
   const security = person.useRead(session ? session.instanceId + session.subjectId + securitySection : undefined, () => readAccess('context'), 'fresh');
   const secureItems = securityPages(security.data?.rights).map(area => ({label:areaNames[area], path:accessPath+'/'+area}));
   const payroll = person.useRead(session ? session.instanceId+session.subjectId : undefined,payrollAccess);
-  const payrollSetup = [...((payroll.data?.group || payroll.data?.configure) ? [setupItems[0]] : []), ...(payroll.data?.calendar ? [setupItems[1]] : []), ...(payroll.data?.assign ? [setupItems[2]] : []), ...(payroll.data?.configure ? [mappingItem] : [])];
-  const payrollApp:NavigationApp={id:"payroll",label:"工资",sections:[...(payroll.data?.read?[{label:"工资核算",items:[{label:payrollTitle,path:payrollPath}]}]:[]),...(payrollSetup.length?[{label:"工资配置",items:payrollSetup}]:[])]};
+  const inputRights = person.useRead(session ? session.instanceId+session.subjectId : undefined, inputAccess);
+  const payrollItems = [
+    ...(payroll.data?.read ? [{ label: payrollTitle, path: payrollPath }] : []),
+    ...(inputRights.data?.read || inputRights.data?.submit ? [inputMenu] : []),
+  ];
+  const payrollSetup = [...(payroll.data?.ruleRead ? [ruleMenu] : []), ...((payroll.data?.group || payroll.data?.configure) ? [setupItems[0]] : []), ...(payroll.data?.calendar ? [setupItems[1]] : []), ...(payroll.data?.assign ? [setupItems[2]] : []), ...(payroll.data?.configure ? [mappingItem] : [])];
+  const payrollApp:NavigationApp={id:"payroll",label:"工资",sections:[...(payrollItems.length?[{label:"工资核算",items:payrollItems}]:[]),...(payrollSetup.length?[{label:"工资配置",items:payrollSetup}]:[])]};
   const compensation = person.useRead(session ? session.instanceId + session.subjectId : undefined, compensationAccess);
   const compensationItems = [...(compensation.data?.plans ? [{label:planTitle, path:planPath}] : []),
     ...(compensation.data?.gradeRates ? [{label:rateTitle, path:ratePath}] : []), ...(compensation.data?.recommendations ? [recommendationItem] : [])];
@@ -144,8 +152,8 @@ export function App() {
   const openMenu = (path: string) => navigate(path, { flushSync: path === catalogPath || catalogPage });
   if (security.data?.canReadObjectCatalog) settingsSections.push({label:catalogTitle, direct:true, items:[{label:catalogTitle,path:catalogPath}]});
   const settingsApp: NavigationApp = {...baseSettingsApp, sections: settingsSections};
-  const payrollConfig=[...setupItems,mappingItem].some(v=>v.path===location.pathname) || location.pathname==='/payroll/config/groups/definitions';
-  const payrollPage = location.pathname===payrollPath || location.pathname===settlementPath || payrollConfig;
+  const payrollConfig=[...setupItems,mappingItem,ruleMenu].some(v=>v.path===location.pathname) || location.pathname==='/payroll/config/groups/definitions';
+  const payrollPage = location.pathname===comparisonPath || location.pathname===inputMenu.path || location.pathname===payrollPath || location.pathname===settlementPath || payrollConfig;
   const bonusPage = location.pathname === bonusPath || location.pathname.startsWith(bonusPath + '/');
   const bonusApp: NavigationApp = {id:'compensation',label:'薪酬管理',sections:[{label:bonusTitle,direct:true,items:[{label:bonusTitle,path:bonusPath}]}]};
   const activeApp = reportPage ? reportApp : bonusPage ? bonusApp : payrollPage ? payrollApp : personPage ? personnelApp : departmentPage ? departmentApp : settingsApp;
@@ -153,7 +161,7 @@ export function App() {
   const apps = canArchive || canRegister || recruiting.data?.canRead ? [departmentApp, personnelApp, settingsApp] : [departmentApp, settingsApp];
   if(reports.data&&[reports.data.daily,reports.data.bydate].some(rights=>Object.values(rights).some(Boolean)))apps.splice(apps.length-1,0,reportApp);
   if(compensation.data?.bonus || compensation.data?.raise) apps.splice(apps.length-1,0,bonusApp);
-  if(payroll.data?.read || payrollSetup.length)apps.splice(apps.length-1,0,payrollApp);
+  if(payrollItems.length || payrollSetup.length)apps.splice(apps.length-1,0,payrollApp);
   useEffect(() => {
     if (!session) document.title = "登录 · CHNHCM";
     else if (!reportPage && !hrCatalogItems.some(item => location.pathname === item.path || location.pathname.startsWith(item.path + '/')) && !catalogPage && !bonusPage && !payrollPage && !securityPage && !onAddressTypes && !personPage && !compensationPage && !location.pathname.startsWith("/settings/staffing/") && !location.pathname.startsWith(LEGAL_ENTITY_PATH) && !location.pathname.startsWith(LOCATION_PATH) && !location.pathname.startsWith(BU_PATH) && !location.pathname.startsWith(DEPARTMENT_PATH) && !location.pathname.startsWith(COUNTRY_PATH) && !location.pathname.startsWith(GEOAREA_PATH) && !location.pathname.startsWith(ENTERPRISE_PATH) && location.pathname !== "/") document.title = "页面不存在 · CHNHCM";
@@ -165,6 +173,7 @@ export function App() {
   const [error, setError] = useState("");
   const [sessionError, setSessionError] = useState("");
   const refreshEpoch = useRef(0);
+  const exiting = useRef<(() => boolean) | undefined>(undefined);
   const refresh = useCallback(async () => {
     const same = sessionGuard(), own = ++refreshEpoch.current;
     const current = () => own === refreshEpoch.current && same();
@@ -188,7 +197,10 @@ export function App() {
   useEffect(() => {
     void refresh();
     const lost = () => {
-      sessionChanged();
+      // A protected read may observe logout before DELETE returns. Its 401
+      // invalidates the pending response, so complete this tab's notification
+      // now. Ordinary expirations must not start a loop between tabs.
+      sessionChanged(exiting.current?.() === true);
       setSession(null);
       setSessionError("");
       setLoading(false);
@@ -234,6 +246,7 @@ export function App() {
     // The same invalidation boundary applies to other tabs sharing the cookie.
     sessionChangeStarted();
     const current = sessionGuard();
+    exiting.current = current;
     setError("");
     try {
       const result = await api.DELETE("/api/v1/session", {
@@ -246,6 +259,8 @@ export function App() {
       } else setError("退出未完成，请重试");
     } catch {
       if (current()) setError("退出结果尚未确认，请重试");
+    } finally {
+      if (exiting.current === current) exiting.current = undefined;
     }
   };
   const exit = () => {
@@ -269,7 +284,7 @@ export function App() {
   return (
     <SessionRecoveryContext.Provider value={Boolean(session && (loading || sessionError))}>
     <AppShell
-      navigation={session ? <AppNavigation sectionsPending={activeApp.id === settingsApp.id && security.key === undefined} onOpen={() => { personAccess.refresh(); security.refresh(); }} apps={apps} activeApp={activeApp} activeSection={activeSection} activePath={reportPage?reportPath:activeHRCatalog?activeHRCatalog.path:bonusPage?bonusPath:catalogPage?catalogPath:payrollPage?location.pathname:securityPage?accessPath+'/'+location.pathname.split('/')[3]:onAddressTypes?person.addressTypePath:compensationPage?(location.pathname===recommendationItem.path?recommendationItem.path:location.pathname.startsWith(planPath)?planPath:ratePath):onOffer?offerPath:onRegister?registerPath:personPage?person.path:location.pathname===policyPath?policyPath:location.pathname.startsWith(quotaPath)?quotaPath:location.pathname===hierarchyPath||location.pathname.startsWith(staffingPaths.position)?staffingPaths.position:location.pathname.startsWith(staffingPaths.gradeladder)?staffingPaths.gradeladder:location.pathname.startsWith(staffingPaths.grade)?staffingPaths.grade:location.pathname.startsWith(staffingPaths.jobfunction)?staffingPaths.jobfunction:location.pathname.startsWith(staffingPaths.jobfamily)?staffingPaths.jobfamily:location.pathname.startsWith(staffingPaths.job)?staffingPaths.job:location.pathname.startsWith(LEGAL_ENTITY_PATH)?LEGAL_ENTITY_PATH:location.pathname.startsWith(ENTERPRISE_PATH)?ENTERPRISE_PATH:location.pathname.startsWith(LOCATION_PATH)?LOCATION_PATH:location.pathname.startsWith(GEOAREA_PATH)?GEOAREA_PATH:location.pathname.startsWith(COUNTRY_PATH) ? COUNTRY_PATH : departmentPage ? DEPARTMENT_PATH : BU_PATH} desktop={desktop} go={openMenu} /> : undefined}
+      navigation={session ? <AppNavigation sectionsPending={activeApp.id === settingsApp.id && security.key === undefined} onOpen={() => { personAccess.refresh(); security.refresh(); payroll.refresh(); inputRights.refresh(); }} apps={apps} activeApp={activeApp} activeSection={activeSection} activePath={reportPage?reportPath:activeHRCatalog?activeHRCatalog.path:bonusPage?bonusPath:catalogPage?catalogPath:payrollPage?location.pathname:securityPage?accessPath+'/'+location.pathname.split('/')[3]:onAddressTypes?person.addressTypePath:compensationPage?(location.pathname===recommendationItem.path?recommendationItem.path:location.pathname.startsWith(planPath)?planPath:ratePath):onOffer?offerPath:onRegister?registerPath:personPage?person.path:location.pathname===policyPath?policyPath:location.pathname.startsWith(quotaPath)?quotaPath:location.pathname===hierarchyPath||location.pathname.startsWith(staffingPaths.position)?staffingPaths.position:location.pathname.startsWith(staffingPaths.gradeladder)?staffingPaths.gradeladder:location.pathname.startsWith(staffingPaths.grade)?staffingPaths.grade:location.pathname.startsWith(staffingPaths.jobfunction)?staffingPaths.jobfunction:location.pathname.startsWith(staffingPaths.jobfamily)?staffingPaths.jobfamily:location.pathname.startsWith(staffingPaths.job)?staffingPaths.job:location.pathname.startsWith(LEGAL_ENTITY_PATH)?LEGAL_ENTITY_PATH:location.pathname.startsWith(ENTERPRISE_PATH)?ENTERPRISE_PATH:location.pathname.startsWith(LOCATION_PATH)?LOCATION_PATH:location.pathname.startsWith(GEOAREA_PATH)?GEOAREA_PATH:location.pathname.startsWith(COUNTRY_PATH) ? COUNTRY_PATH : departmentPage ? DEPARTMENT_PATH : BU_PATH} desktop={desktop} go={openMenu} /> : undefined}
       account={session && <><Typography className="app-account-name">{session.login}</Typography><Button color="inherit" onClick={() => void exit()}>退出</Button></>}
       notices={session && <><HRManagementRecovery key={session.instanceId+session.subjectId} session={session}/>{loading && <Alert severity="info">正在恢复登录状态…</Alert>}{sessionError && <Alert severity="error" action={<Button disabled={loading} onClick={() => void refresh()}>重试</Button>}>{sessionError}</Alert>}{error && <Alert severity="error">{error}</Alert>}<CompensationRecovery key={"award"+session.instanceId+session.subjectId} session={session} kind="award"/><CompensationRecovery key={"rate"+session.instanceId+session.subjectId} session={session} kind="rate"/><CompensationRecovery key={"plan"+session.instanceId+session.subjectId} session={session} kind="plan"/><QuotaRecovery key={session.instanceId+session.subjectId} session={session}/><StaffingRecovery session={session}/><Recovery key={`recovery:${session.instanceId}:${session.subjectId}`} session={session} /><GeoAreaRecovery key={`geoarea-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><LegalEntityRecovery key={`legalentity-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><EnterpriseRecovery key={`enterprise-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><LocationRecovery key={`location-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><CountryRecovery key={`country-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><PersonRecovery key={`person-recovery:${session.instanceId}:${session.subjectId}`} session={session} /><DepartmentRecovery key={`department-recovery:${session.instanceId}:${session.subjectId}`} session={session} /></>}
     >
@@ -329,6 +344,10 @@ export function App() {
             <Route path={bonusPath} element={<BonusList canRead={!!compensation.data?.bonus} canRaise={!!compensation.data?.raise} canCreateRaise={!!compensation.data?.raiseManage} key={session.instanceId+session.subjectId+'list'} session={session} canManage={!!compensation.data?.bonusManage}/>}/>
             <Route path={bonusPath+'/new'} element={<BonusList key={session.instanceId+session.subjectId+'new'} creating session={session} canManage={!!compensation.data?.bonusManage}/>}/>
             <Route path={bonusPath+'/:id'} element={<BonusSheet key={session.instanceId+session.subjectId+location.pathname} session={session}/>}/>
+            {/* Comparison and its original lines share a path. Each visit restores its own opener. */}
+            <Route path={comparisonPath} element={<TrialComparison key={session.instanceId+session.subjectId+location.key} />} />
+            <Route path={ruleMenu.path} element={<CalculationRules key={session.instanceId+session.subjectId} session={session} />} />
+            <Route path={inputMenu.path} element={<OnceInputs key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={recommendationItem.path} element={<PlanRecommendations session={session}/>}/>
             <Route path={planPath} element={<PlanList session={session}/>}/>

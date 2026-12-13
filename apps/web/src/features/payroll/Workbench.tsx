@@ -21,6 +21,8 @@ import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
 import { DeskList, payrollListParams } from './DeskList';
+import { inputAccess, inputMenu } from './OnceInputs';
+import { comparisonPath } from './TrialComparison';
 import { ElementDecisions, TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
@@ -119,16 +121,18 @@ export function Workbench({ session }: { session: Session }) {
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(normalizedParams, { replace: true, state });
   }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
+  const inputRights = useRead(person ? session.instanceId + session.subjectId : undefined, inputAccess);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
   );
+  const readHistory = person?.history && historyFor === term;
   const past = useRead(
-    person?.history && historyFor === term ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
+    readHistory ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
-  useDetailOpener(!!access && (!term || !!person && (historyFor !== term || !!past.data)));
+
   // The current attribution may be outside the reader's groups while the
   // exact original trial is still allowed. A list/detail denial is not that
   // original's authorization, and cannot make a partial bookmark exact.
@@ -179,6 +183,7 @@ export function Workbench({ session }: { session: Session }) {
     passiveResult.current = false;
     result.invalidate();
     past.invalidate();
+    inputRights.invalidate();
     desk.invalidate();
     let text: string;
     try {
@@ -192,6 +197,10 @@ export function Workbench({ session }: { session: Session }) {
     if (!same()) return;
     setReplayed({ visit, id: trial, text });
   }
+  const restoringInput = window.history.state?.detailOpener === 'workbench-inputs';
+  useDetailOpener(!!desk.error || !!access && (!trial || !!result.data || !!result.error) &&
+    (!readHistory || !!past.data) &&
+    (!restoringInput || !!inputRights.data || !!inputRights.error), 'payroll-back');
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -527,8 +536,9 @@ export function Workbench({ session }: { session: Session }) {
     <Stack key={s.deliveryId + s.revision + s.from} spacing={0.5} alignItems="flex-start">
       <Typography>
         {s.name || awardLabels[s.action]}{s.bonus?.withdrawn && ' · 已撤回'} · {s.from}
-        {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
-        {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
+        {s.until && ' 至 ' + s.until + ' 前'}
+        {s.amount && <> · {money(s.amount)} 元/
+          {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}</>}
       </Typography>
       {!editable && person?.history && s.awardId && s.revision && (
         <Link
@@ -584,6 +594,7 @@ export function Workbench({ session }: { session: Session }) {
   const trialFacts = availableResult && (
     <TrialFacts
       value={availableResult}
+      onSourceDenied={result.invalidate}
       history={!!person?.history}
       replay={{
         run: replayTrial,
@@ -637,6 +648,7 @@ export function Workbench({ session }: { session: Session }) {
         navigation={
           !draft && (!membershipOpen || !availableResult) && (
             <Button
+              id="payroll-back"
               key={fromReceiptLink ? 'receipt-return-' + trial : 'workbench-return'}
               onClick={() => {
                 if (membershipOpen) {
@@ -712,7 +724,7 @@ export function Workbench({ session }: { session: Session }) {
           )
         }
       />
-      <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
+      <Box className="page-scroll" data-page-scroll data-page-scroll-ready={!trial || !!availableResult || !!resultError || !!desk.error} tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
           {term && access && !person && !bindingPeriod && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}
@@ -744,6 +756,9 @@ export function Workbench({ session }: { session: Session }) {
             access && (
               <ObjectForm>
                 <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                  {inputRights.data?.read && <Link id="workbench-inputs" onClick={rememberDetailOpener}
+                    state={{ fromPayroll: true }} to={inputMenu.path + '?' + new URLSearchParams({ periodId: period, assignmentId: term })}>
+                    {inputMenu.label}</Link>}
                   {['attendance','absence',...(person.history?['results']:[])].map((task)=><Link key={task}
                     id={'workbench-'+task} onClick={rememberDetailOpener} state={{fromPayroll:true}}
                     to={settlementLink({assignment:term,period,month:access.calendars.find(c=>c.id===period)?.month||''},task)}>
@@ -794,7 +809,11 @@ export function Workbench({ session }: { session: Session }) {
                                   </Link>
                                 </td>
                                 <td>{trialStatus[t.status]}</td>
-                                <td>{money(t.gross)}</td>
+                                <td>{money(t.gross)}
+                                  {availableResult && t.id !== availableResult.id && <Link
+                                    id={'compare-' + t.id} onClick={rememberDetailOpener} to={comparisonPath}
+                                    state={{ current: availableResult.id, before: t.id }}> 对比此版</Link>}
+                                </td>
                               </tr>
                             );
                           })}

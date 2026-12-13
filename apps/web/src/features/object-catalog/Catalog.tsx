@@ -127,7 +127,6 @@ export function CatalogList({ session }: Props) {
         value: params.get(field)!,
       })),
   };
-  const searchName = keyword.replaceAll('／', '/');
   const queryTerm = exactTerm(keyword);
   const payrollGroup = registered.find(row => row.key === payrollGroupType);
   const exactPayrollGroup = !!queryTerm && !!payrollGroup &&
@@ -136,7 +135,7 @@ export function CatalogList({ session }: Props) {
     (row) =>
       (exactPayrollGroup
         ? row.key === payrollGroupType
-        : [row.name, ...(row.aliases ?? [])].some(name => name.replaceAll('／', '/').includes(searchName))) &&
+        : [row.name, ...(row.aliases ?? [])].some(name => exactTerm(name).includes(queryTerm))) &&
       facets.every(({ field }) => !params.get(field) || params.get(field) === row[field]),
   );
   const requestedSize = Number(params.get('size'));
