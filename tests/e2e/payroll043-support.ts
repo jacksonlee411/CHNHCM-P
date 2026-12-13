@@ -9,6 +9,37 @@ import { database } from './community-list-support.mjs';
 
 export const month = '2027-04', day = month + '-01';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+// Interrupt one real GET. Keep its URL so the retry must use the same
+// applied filters and original identifiers, including the compared side.
+export async function interruptReturn(page: Page, match: (url: URL) => boolean,
+  back: () => Promise<unknown>, label = '重新读取') {
+  let interrupted = '';
+  await page.route(match, async route => {
+    expect(route.request().method()).toBe('GET');
+    interrupted = route.request().url();
+    await route.abort('internetdisconnected');
+  }, { times: 1 });
+  await back();
+  await expect.poll(() => !!interrupted).toBe(true);
+  const retry = button(page, label);
+  const alert = page.getByRole('alert').filter({ has: retry });
+  await expect(alert).toBeFocused();
+  await expect(alert).toBeInViewport();
+  console.info('043 回程读取中断', new URL(interrupted).pathname, label);
+  return {
+    retry, url: interrupted,
+    recover: async () => {
+      const [reply] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'GET' && r.url() === interrupted),
+        retry.press('Enter'),
+      ]);
+      expect(reply.status()).toBe(200);
+      await expect(alert).toHaveCount(0);
+      return reply;
+    },
+  };
+}
 // Hold the actual Go response, not a synthetic authorization outcome.
 export async function heldReplay(page: Page, trial: string, during?: () => Promise<void>) {
   let release!: () => void, held: import('@playwright/test').Request | undefined;

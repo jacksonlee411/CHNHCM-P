@@ -4,7 +4,7 @@ import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { postAwardFixture } from './compensation214-support';
 import { payrollMenu } from './payroll225-support';
-import { button, day, sample, write } from './payroll043-support';
+import { button, day, interruptReturn, sample, write } from './payroll043-support';
 import { payrollCases, select } from './payroll043-cases';
 
 async function rulesAndPreview(page: Page, admin: Page) {
@@ -193,6 +193,119 @@ async function rulesAndPreview(page: Page, admin: Page) {
     await cleared();
     expect(x.counts('calculation_program')).toEqual(before);
   } finally { await sibling.close(); }
+}
+
+async function removedChoices(page: Page, admin: Page) {
+  const x = await sample(admin);
+  const rounding = { id: randomUUID(), name: '到分取整', stage: 'COVERED_VALUE', direction: 'HALF_UP', places: 2 };
+  const meal = { id: randomUUID(), code: 'MEAL', name: '餐补', method: 'FIXED', amount: '200', proration: 'NONE' };
+  const rent = { ...meal, id: randomUUID(), code: 'RENT', name: '房补' };
+  const ratio = { id: randomUUID(), code: 'RATIO', name: '房补比例', method: 'PERCENTAGE',
+    percent: '10', proration: 'NONE', bases: [{ elementId: rent.id, scope: 'FULL_PERIOD' }] };
+  const initial = await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+    elements: [{ ...meal, roundingId: rounding.id }, rent, ratio], roundingRules: [rounding] });
+  await x.read();
+  await x.maintain();
+  await signIn(page, x.login);
+  await payrollMenu(page, '计薪规则');
+  await page.getByLabel('查询业务日').fill(day);
+  await select(page, '选择工资定义', new RegExp(x.code, 'i'));
+  const counts = x.counts('calculation_program');
+  await button(page, '更正记录').press('Enter');
+  const round = page.getByRole('combobox', { name: '取整规则', exact: true }).first();
+  const base = page.getByRole('combobox', { name: '基准项目' });
+  const save = button(page, '保存');
+  const writes: Request[] = [];
+  page.on('request', r => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/payroll/rules')) writes.push(r);
+  });
+  await expect(round).toContainText(rounding.name);
+  await expect(base).toHaveText('RENT · 房补');
+  await button(page, '移除取整规则').press('Enter');
+  await button(page, '移除项目').nth(1).press('Enter');
+  console.info('043 移除关联后', rounding.id, rent.id, await round.textContent(), await base.textContent(), await save.isEnabled());
+  await expect(page.getByText('取整规则已移除，请重新选择或选「不指定」。')).toBeVisible();
+  await expect(page.getByText('基准项目已移除，请重新选择或移除这项基准。')).toBeVisible();
+  await expect(round).toContainText(rounding.id);
+  await expect(base).toContainText(rent.id);
+  await expect(save).toBeDisabled();
+  await button(page, '添加取整规则').press('Enter');
+  await page.getByLabel('取整规则名称').fill(rounding.name);
+  await button(page, '添加项目').press('Enter');
+  await page.getByLabel('项目编号').last().fill(rent.code);
+  await page.getByLabel('项目名称').last().fill(rent.name);
+  await page.getByLabel('固定金额').last().fill('300');
+  await button(page, '上移').last().press('Enter');
+  await expect(round).toContainText(rounding.id);
+  await expect(base).toContainText(rent.id);
+  await page.locator('#rule-command').evaluate(form => (form as HTMLFormElement).requestSubmit());
+  await round.click();
+  await page.getByRole('option', { name: '不指定', exact: true }).press('Enter');
+  await expect(save).toBeDisabled();
+  await select(page, '基准项目', 'RENT · 房补');
+  await expect(save).toBeEnabled();
+  await button(page, '移除基准').press('Enter');
+  await button(page, '添加基准').press('Enter');
+  await select(page, '基准项目', 'RENT · 房补');
+  await round.click();
+  await page.getByRole('option', { name: /到分取整/ }).press('Enter');
+  await expect(page.getByText(/已移除/)).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  expect(x.counts('calculation_program')).toEqual(counts);
+  const saved = await write(page, '保存', 'rules');
+  expect(writes).toHaveLength(1);
+  const [first, second, third] = saved.result.elements;
+  expect(saved.command).toMatchObject({ sourceRevision: initial.revision, expectedRevision: initial.revision });
+  expect(second).toMatchObject({ code: 'RENT', name: rent.name, amount: '300' });
+  expect(second.id).not.toBe(rent.id);
+  expect(third.bases).toEqual([{ elementId: second.id, scope: 'FULL_PERIOD' }]);
+  expect(first.roundingId).toBe(saved.result.roundingRules[0].id);
+  expect(first.roundingId).not.toBe(rounding.id);
+  expect(JSON.stringify(saved.command)).not.toContain(rent.id);
+  expect(JSON.stringify(saved.command)).not.toContain(rounding.id);
+  console.info('043 同名重选', saved.result.revision, first.roundingId, second.id, counts.join('/'));
+}
+
+async function ruleReturn(page: Page, admin: Page) {
+  const x = await sample(admin);
+  const initial = await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+    elements: [{ id: randomUUID(), code: 'MEAL', name: '餐补', method: 'FIXED', amount: '200', proration: 'NONE' }] });
+  await x.read();
+  await x.maintain();
+  await signIn(page, x.login);
+  await payrollMenu(page, '计薪规则');
+  await page.getByLabel('查询业务日').fill(day);
+  await select(page, '选择工资定义', new RegExp(x.code, 'i'));
+  const applied = page.url();
+  await button(page, '更正记录').press('Enter');
+  await page.getByLabel('固定金额').fill('201');
+  const { result } = await write(page, '保存', 'rules');
+  const counts = x.counts('calculation_program');
+  const prior = page.locator('#prior-rule');
+  const back = () => button(page, '返回计薪规则').press('Enter');
+  const path = '/api/v1/payroll/rules';
+  await prior.press('Enter');
+  await expect(page.locator('#payroll-result')).toHaveText(initial.revision);
+  const exact = await interruptReturn(page, u => u.pathname === path + '/' + result.id + '/revisions/' + result.revision, back);
+  await expect(prior).toHaveCount(0);
+  expect(await (await exact.recover()).json()).toMatchObject({ id: result.id, revision: result.revision });
+  await expect(prior).toBeFocused();
+  for (const list of [true, false]) {
+    const failure = await interruptReturn(page,
+      u => u.pathname === (list ? path + '/definitions' : path) && u.searchParams.get('businessAt') === day, back);
+    await expect(page).toHaveURL(applied);
+    await expect(page.getByLabel('查询业务日')).toHaveValue(day);
+    await failure.recover();
+    await expect(page.getByRole('combobox', { name: '选择工资定义' })).toContainText(new RegExp(x.code, 'i'));
+    await expect(button(page, '更正记录')).toBeEnabled();
+    await expect(page.locator('#rules-title')).toBeFocused();
+    if (list) {
+      await page.goForward();
+      await expect(page.locator('#payroll-result')).toHaveText(result.revision);
+    }
+  }
+  expect(x.counts('calculation_program')).toEqual(counts);
+  console.info('043 规则回程重取', x.definition.id, initial.revision, result.revision, counts.join('/'));
 }
 
 async function basisOrder(page: Page, admin: Page) {
@@ -388,6 +501,8 @@ async function ruleForms(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['规则定义与确切修订回程中断重取', ruleReturn],
+  ['同稿移除取整和比例基准后同名重选', removedChoices],
   ['取整控制与迟到许可', rulesAndPreview],
   ['计价方式切换', ruleForms],
   ['月份与计价还原及真实次序更正', unchangedRule],

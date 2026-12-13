@@ -7,12 +7,12 @@ import { request } from './dated-object-support';
 import { grantPay, postAwardFixture } from './compensation214-support';
 import { addSecondaryPost, deskRow, payrollMenu, seedAward } from './payroll225-support';
 import { database } from './community-list-support.mjs';
-import { assertCheckingReplay, bodyScroll, focusForReturn, button, day, heldReplay, month, sample, trialCount, write } from './payroll043-support';
+import { assertCheckingReplay, bodyScroll, focusForReturn, button, day, heldReplay, interruptReturn, month, sample, trialCount, write } from './payroll043-support';
 import { adoptedComparison, centComparison, outsideGross } from './payroll-awards043';
 import { allowanceHistory } from './payroll-allowance-history043';
 import { payrollCases, select } from './payroll043-cases';
 
-async function inputOriginals(page: Page, admin: Page) {
+async function inputOriginals(page: Page, admin: Page, interrupted = false) {
   const x = await sample(admin);
   x.allowAssignment();
   x.allowSalaryHistory();
@@ -61,6 +61,42 @@ async function inputOriginals(page: Page, admin: Page) {
   }
   const pair = await compare(before, after);
   expect(pair.difference).toBe('10.00');
+  if (interrupted) {
+    const original = pair.rows.find((r: { before?: { inputId?: string } }) => r.before?.inputId === first.id);
+    const originalLink = page.getByRole('link', { name: '工资原行 ' + before + '/' + original.before.originalLine, exact: true });
+    await originalLink.press('Enter');
+    const prefix = 'payroll-line-' + before + '-';
+    const inputLink = page.locator('#' + prefix + original.before.originalLine + '-input');
+    await inputLink.press('Enter');
+    await expect(page.getByText(first.revision, { exact: true })).toBeVisible();
+    const trials = '/api/v1/payroll/trials/';
+    const fail = await interruptReturn(page, u => u.pathname === trials + before,
+      () => button(page, '返回工资试算').press('Enter'));
+    expect(await (await fail.recover()).json()).toMatchObject({ id: before });
+    await expect(inputLink).toBeFocused();
+    await expect(inputLink).toBeInViewport();
+    const award = page.locator('a[id^="' + prefix + '"][id$="-source"][href*="awardRevision="]');
+    await award.press('Enter');
+    await expect(page.getByRole('heading', { name: '首次定薪原件' })).toBeVisible();
+    const history = await interruptReturn(page, u => u.pathname === '/api/v1/payroll/workbench' &&
+      u.searchParams.get('assignment') === x.term.assignment && u.searchParams.get('period') === x.calendar.periodId,
+    () => page.goBack());
+    await expect(award).toHaveCount(0);
+    await history.recover();
+    await expect(award).toBeFocused();
+    await expect(award).toBeInViewport();
+    const back = () => button(page, '返回').press('Enter');
+    const difference = await interruptReturn(page, u => u.pathname === trials + after + '/comparison' &&
+      u.searchParams.get('previousTrialId') === before, back);
+    expect(await (await difference.recover()).json()).toMatchObject({ previousTrialId: before, currentTrialId: after });
+    await expect(originalLink).toBeFocused();
+    await expect(originalLink).toBeInViewport();
+    const workbench = await interruptReturn(page, u => u.pathname === trials + after, back);
+    expect(await (await workbench.recover()).json()).toMatchObject({ id: after });
+    await expect(page.locator('#compare-' + before)).toBeFocused();
+    await expect(page.locator('#compare-' + before)).toBeInViewport();
+    return;
+  }
   const line = (row: { id: string; revision: string }, displayAmount: string) =>
     expect.objectContaining({ inputId: row.id, inputRevision: row.revision, displayAmount });
   expect(pair.rows).toContainEqual(expect.objectContaining({ change: 'PAIRED', difference: '10.00',
@@ -575,16 +611,54 @@ async function mixedHistory(page: Page, admin: Page, x: Awaited<ReturnType<typeo
   console.info('043 同人两岗历史', main, current, side, second.id, '10200.00', counts().join('/'));
 }
 
-async function historyReturn(page: Page, admin: Page) {
+async function inputDeskReturn(page: Page, admin: Page) {
+  const x = await sample(admin);
+  x.allowAssignment();
+  x.allowSalaryHistory();
+  await x.grant('payroll.read', ['amount'], []);
+  const revoke = await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], []);
+  await signIn(page, x.login);
+  await deskRow(page, x.name, x.term.assignment, month);
+  const opener = page.locator('#workbench-inputs');
+  async function open() {
+    await opener.press('Enter');
+    await expect(page.getByText('暂无输入记录')).toBeVisible();
+  }
+  const back = () => button(page, '返回工资工作台').press('Enter');
+  for (const path of ['workbench', 'inputs/access']) {
+    await open();
+    const fail = await interruptReturn(page, u => u.pathname === '/api/v1/payroll/' + path, back);
+    await fail.recover();
+    await expect(opener).toBeFocused();
+    await expect(opener).toBeInViewport();
+  }
+  await open();
+  await revoke();
+  const [access] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/inputs/access'), back(),
+  ]);
+  expect(await access.json()).toMatchObject({ read: false });
+  await expect(opener).toHaveCount(0);
+  await expect(page.locator('#payroll-back')).toBeFocused();
+}
+
+async function historyReturn(page: Page, admin: Page, selected = false) {
   const x = await sample(admin);
   const assignment = x.term.assignment;
   x.allowAssignment();
   x.allowSalaryHistory();
   await x.grant('payroll.read', ['amount'], []);
+  const trial = selected && await postAwardFixture(admin, 'payroll/assignments/' + assignment + '/trials',
+    { periodId: x.calendar.periodId });
   await signIn(page, x.login);
   await deskRow(page, x.name, assignment, month);
+  if (trial) {
+    await page.locator('.payroll-trials a[href*="trial=' + trial.id + '"]').press('Enter');
+    await expect(page).toHaveURL(u => u.searchParams.get('trial') === trial.id);
+    await expect(page.locator('#payroll-line-' + trial.id + '-1')).toBeVisible();
+  }
   const location = new URL(page.url());
-  expect(location.searchParams.has('trial')).toBe(false);
+  expect(location.searchParams.has('trial')).toBe(selected);
   const heading = page.locator('summary').filter({ hasText: /查看历次工资核定|本期工资来源/ });
   await heading.press('Enter');
   const link = page.locator('details a[id^="pay-source-"][href*="awardRevision="]');
@@ -615,7 +689,8 @@ async function historyReturn(page: Page, admin: Page) {
   await expect(page.getByRole('alert').filter({ has: retry })).toBeFocused();
   expect(interrupted).toBe(1);
   await retry.press('Enter');
-  await expect(link).toBeVisible();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
   await open();
   for (const id of [x.instanceId, x.subject, assignment]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
   database()(`DELETE FROM access.fixture_base_pay_grant WHERE instance_id='${x.instanceId}' AND principal_id='${x.subject}'
@@ -638,7 +713,8 @@ async function historyReturn(page: Page, admin: Page) {
     await expect(page).toHaveURL(location.href);
     await expect(heading).toHaveCount(0);
     await expect(link).toHaveCount(0);
-    await expect(page.getByText(revision!, { exact: false })).toHaveCount(0);
+    if (!selected) await expect(page.getByText(revision!, { exact: false })).toHaveCount(0);
+    else await expect(page.locator('a[href*="awardRevision="]')).toHaveCount(0);
     const fallback = page.locator('#payroll-back');
     await expect(fallback).toBeVisible();
     console.info('043 历史入口收回', assignment, revision, opener, interrupted, reads.length);
@@ -653,6 +729,9 @@ async function historyReturn(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['工资差异与原行中断后回原号', (page, admin) => inputOriginals(page, admin, true)],
+  ['工作台输入入口回程中断与撤读', inputDeskReturn],
+  ['已选试算返回核定入口及迟到历史', (page, admin) => historyReturn(page, admin, true)],
   ['工资原件返回时仅撤历史读', historyReturn],
   ['半月分位差异按两侧工资原行返回', centComparison],
   ['差异追至两笔输入原件', inputOriginals],

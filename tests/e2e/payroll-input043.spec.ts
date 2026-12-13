@@ -8,7 +8,7 @@ import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { entry, postAwardFixture } from './compensation214-support';
 import { deskRow, payrollMenu } from './payroll225-support';
-import { bodyScroll, checkLockedMenus, checkRecordReturn, button, day, month, nativeTab, focusTab, sample, write } from './payroll043-support';
+import { bodyScroll, checkLockedMenus, checkRecordReturn, button, day, interruptReturn, month, nativeTab, focusTab, sample, write } from './payroll043-support';
 import { payrollCases, select } from './payroll043-cases';
 import { movedPayer } from './payroll-payers043';
 
@@ -410,6 +410,113 @@ async function restoredCorrection(page: Page, admin: Page, changeForm = false) {
     expect(x.counts('once_input')).toEqual(before);
     console.info('043 更正还原', measured ? '量价' : '金额', result.id, result.revision, before.join('/'));
   }
+}
+
+function inputReturn(cancel: boolean) {
+  return async (page: Page, admin: Page) => {
+    const x = await sample(admin);
+    x.allowAssignment();
+    await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+      elements: [{ id: randomUUID(), code: 'RET', name: '返回补贴', method: 'FIXED', amount: '80', proration: 'NONE' }] });
+    const fields = ['inputTarget', 'inputOperation', 'inputAmount'];
+    const revoke = await x.grant('payroll.input.read', fields, []);
+    await x.grant('payroll.input.submit', [], fields.slice(1));
+    await x.grant('payroll.input.correct', [], fields);
+    await signIn(page, x.login);
+    await payrollMenu(page, '一次计薪输入');
+    await button(page, '新建').press('Enter');
+    await select(page, '所属期', month);
+    await page.getByLabel('业务日').fill(day);
+    await select(page, '任职、工资日历与项目', '返回补贴');
+    const amount = page.getByLabel('金额（元）');
+    await amount.fill('137');
+    const { result } = await write(page, '送交', 'inputs');
+    await expect(page.locator('#payroll-result')).toHaveText(result.revision);
+    await button(page, '返回').press('Enter');
+    const counts = x.counts('once_input');
+    const path = '/api/v1/payroll/inputs';
+    const period = x.calendar.periodId;
+    const query = (url: URL) => url.pathname === path && url.searchParams.get('periodId') === period;
+    const filter = page.getByRole('combobox', { name: '所属期' });
+    const apply = async () => {
+      await select(page, '所属期', month);
+      await expect(page).toHaveURL(url => url.searchParams.get('periodId') === period);
+      await expect(opener).toBeVisible();
+    };
+    const link = page.locator('#original-' + result.id);
+    const opener = cancel ? page.locator('#correct-' + result.id) : link;
+    const open = async () => {
+      await opener.press('Enter');
+      if (cancel) await expect(amount).toHaveValue('137');
+      else await expect(page.locator('#payroll-result')).toHaveText(result.revision);
+    };
+    const back = () => button(page, cancel ? '取消' : '返回').press('Enter');
+    await apply();
+    const applied = page.url();
+    const fail = async () => {
+      await open();
+      const failed = await interruptReturn(page, query, back);
+      await expect(page).toHaveURL(applied);
+      await expect(filter).toContainText(month);
+      await expect(link).toHaveCount(0);
+      await expect(page.getByText('暂无输入记录')).toHaveCount(0);
+      return failed;
+    };
+    const first = await fail();
+    const restored = await first.recover();
+    expect((await restored.json()).items).toContainEqual(expect.objectContaining({ id: result.id, revision: result.revision }));
+    await expect(opener).toBeFocused();
+    await expect(opener).toBeInViewport();
+    if (!cancel) {
+      await open();
+      const blocked = await interruptReturn(page, u => u.pathname === path + '/access', () => page.goBack(), '重试');
+      await expect(link).toHaveCount(0);
+      await blocked.recover();
+      await expect(page).toHaveURL(applied);
+      await expect(link).toBeFocused();
+    }
+    for (const change of [false, true]) {
+      const failed = await fail();
+      let resume!: () => void;
+      const wait = new Promise<void>(resolve => { resume = resolve; });
+      let fetched = false;
+      await page.route(failed.url, async route => {
+        const reply = await route.fetch();
+        expect(reply.status()).toBe(200);
+        fetched = true;
+        await wait;
+        await route.fulfill({ response: reply });
+      }, { times: 1 });
+      const late = page.waitForResponse(r => r.url() === failed.url);
+      try {
+        await failed.retry.press('Enter');
+        await expect.poll(() => fetched).toBe(true);
+        if (change) {
+          await select(page, '所属期', '全部');
+          await expect(page).toHaveURL(url => !url.searchParams.has('periodId'));
+          await expect(link).toBeVisible();
+        }
+        await button(page, '新建').focus();
+      } finally { resume(); }
+      expect((await late).status()).toBe(200);
+      await expect(opener).toBeVisible();
+      await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await expect(button(page, '新建')).toBeFocused();
+      expect(new URL(page.url()).searchParams.get('periodId')).toBe(change ? null : period);
+      if (change) await apply();
+    }
+    const missing = await fail();
+    await x.grant('payroll.input.read', ['inputAmount'], []);
+    await revoke();
+    const empty = await missing.recover();
+    expect(await empty.json()).toMatchObject({ items: [], total: 0 });
+    await expect(page).toHaveURL(applied);
+    await expect(page.getByText('暂无输入记录')).toBeVisible();
+    await expect(link).toHaveCount(0);
+    await expect(page.locator('#input-title')).toBeFocused();
+    expect(x.counts('once_input')).toEqual(counts);
+    console.info('043 原筛选回程', cancel, period, result.id, result.revision, counts.join('/'));
+  };
 }
 
 async function inputModes(page: Page, admin: Page) {
@@ -1716,6 +1823,8 @@ async function inputRights(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['筛选输入从原件回程时读取中断和改筛选', inputReturn(false)],
+  ['筛选输入取消更正回程时读取中断和改筛选', inputReturn(true)],
   ['更正改日重选和量价逆序还原', restoredCorrection],
   ['原位切换金额与量价后单撤拟改字段', (page, admin) => restoredCorrection(page, admin, true), 'focus'],
   ['金额与量价切换及保存中离开', inputModes],
