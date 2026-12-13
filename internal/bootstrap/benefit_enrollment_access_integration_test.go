@@ -459,6 +459,19 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 		checkSnapshot(132)
 	}
+	for _, ddl := range [][2]string{
+		{"ALTER TABLE benefits.closed_request DISABLE TRIGGER immutable_closed_request", "ALTER TABLE benefits.closed_request ENABLE TRIGGER immutable_closed_request"},
+		{"ALTER TABLE benefits.people_query RENAME COLUMN session_id TO unavailable_session_id", "ALTER TABLE benefits.people_query RENAME COLUMN unavailable_session_id TO session_id"},
+	} {
+		_, err := pool.Exec(ctx, ddl[0])
+		must(t, err)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("incomplete recovery layout admitted")
+		}
+		_, err = pool.Exec(ctx, ddl[1])
+		must(t, err)
+		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
+	}
 	t.Logf("prior=%d original grant rows=%d unchanged through 00130, 00131 and 00132 plus reentry, one application each", priorVersion, before)
 	for _, kind := range []string{"enterprise", access.PayrollSourceScope} {
 		valid(kind, access.DeductionRead, []string{p}, none, true)
