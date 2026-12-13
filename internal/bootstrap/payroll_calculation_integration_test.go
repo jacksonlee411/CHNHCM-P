@@ -909,7 +909,7 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 	calendar := x.memberCalendar(group, month, "", "", "")
 	period := calendar["periodId"].(string)
 	_, allowance := newAllowance226(x, "129-DAY-SOURCE", "每日餐补", "25.50", "DAY", "ASSIGNMENT", "MEAL", day)
-	m := newQueryManager(x.f, x.sample.bu)
+	m := x.newPeriodClerk()
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, group)
@@ -976,7 +976,7 @@ func TestPayrollDailyAdoptionSkipsUnusedAttendance129(t *testing.T) {
 	active := updateCalendar(bothExcluded["revision"], []string{element})
 	x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 422)
 	updateCalendar(active["revision"], []string{element, baseElement})
-	checkExcludedSalary321(t, x, group, period, program, elements, 1, "636.36", "-363.64")
+	checkExcludedSalary321(t, x, m, group, period, program, elements, 1, "636.36", "-363.64")
 }
 
 func excludedSalaryElements321(element, component string) []planBody {
@@ -990,7 +990,7 @@ func checkExcludedAnnualSalary321(t *testing.T, x *payrollCase) {
 	t.Helper()
 	const day, month = "2027-06-01", "2027-06"
 	group := x.group
-	m := newQueryManager(x.f, x.sample.bu)
+	m := x.newPeriodClerk()
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, group)
 	calendar := x.memberCalendar(group, month, "", "", "")
@@ -1003,10 +1003,10 @@ func checkExcludedAnnualSalary321(t *testing.T, x *payrollCase) {
 	path := payrollAPI + "/mappings"
 	mapping := x.b.call("GET", path+"?componentId="+component+"&purpose=BASE_PAY", nil, "", 200)["records"].([]any)[0].(planBody)
 	x.b.call("POST", path, planBody{"componentId": component, "purpose": "BASE_PAY", "item": "BASIC", "from": mapping["from"], "frequency": "YEAR", "factor": 12, "expectedRevision": mapping["revision"], "delete": true}, foundation.NewID(), 200)
-	checkExcludedSalary321(t, x, group, calendar["periodId"].(string), program, elements, 12, "722.22", "-277.78")
+	checkExcludedSalary321(t, x, m, group, calendar["periodId"].(string), program, elements, 12, "722.22", "-277.78")
 }
 
-func checkExcludedSalary321(t *testing.T, x *payrollCase, group planBody, period string, program planBody, elements []planBody, factor int, gross, deduction string) {
+func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group planBody, period string, program planBody, elements []planBody, factor int, gross, deduction string) {
 	t.Helper()
 	const day, month = "2027-06-01", "2027-06"
 	side := x.secondPost(day)
@@ -1029,6 +1029,12 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, group planBody, period
 	key, batchKey := foundation.NewID(), foundation.NewID()
 	first := x.run(period, key)
 	original, repeated := read(first), x.run(period, key)
+	m.groupDuty(m.payrollRole("本组工资核算无缺勤读", "payroll.read", "payroll.run"), nil, group)
+	m.clerk.call("GET", absence+"&revision="+zero["revision"].(string), nil, "", 403)
+	limited := m.clerk.call("GET", payrollAPI+"/trials/"+first["id"].(string), nil, "", 200)
+	if limited["absenceRevision"] != nil || limited["status"] != "READY" || limited["gross"] != "30.00" {
+		t.Error("无缺勤读权只见获权工资结果", limited["status"], limited["gross"])
+	}
 	receipt := x.b.call("GET", payrollAPI+"/trial-receipts/"+key, nil, "", 200)
 	t.Log("排除基本工资且无映射，零缺勤、申请、原号、首算及查回、同键、回执", x.frequency, zero["revision"], key, first["id"], first["gross"], first["status"], original["status"], repeated["status"], receipt["status"])
 	for _, v := range []planBody{first, original, repeated, receipt} {
@@ -1069,10 +1075,10 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, group planBody, period
 	}
 	elements[len(elements)-1]["amount"] = "1000"
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "correct", "sourceRevision": program["revision"], "id": program["id"], "expectedRevision": program["revision"], "definitionId": group["definitionId"], "from": day, "elements": elements}, foundation.NewID(), 200)
-	checkExcludedDeduction321(t, x, period, both, one, factor, gross, deduction, desk)
+	checkExcludedDeduction321(t, x, m, period, both, one, factor, gross, deduction, desk)
 }
 
-func checkExcludedDeduction321(t *testing.T, x *payrollCase, period string, both, one planBody, factor int, gross, deduction string, desk func() planBody) {
+func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, period string, both, one planBody, factor int, gross, deduction string, desk func() planBody) {
 	t.Helper()
 	const batches = payrollAPI + "/trial-batches"
 	cmd := planBody{"periodId": period}
@@ -1114,6 +1120,12 @@ func checkExcludedDeduction321(t *testing.T, x *payrollCase, period string, both
 	if x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", prepareKey) != 0 {
 		t.Fatal("拒绝的准备不能留下成功回执")
 	}
+	before := trialRows321(x)
+	hidden := m.clerk.call("POST", x.term+"/trials", cmd, foundation.NewID(), 422)
+	if hidden["message"] != "计薪依据待核" || before != trialRows321(x) {
+		t.Fatal("无缺勤原件读权不可带出扣减依据", hidden["message"])
+	}
+	t.Log("工资可见，缺勤拒读后的扣减待核", hidden["message"])
 	// June 15 is a paid day. A mapping starting on June 16 cannot cover it.
 	x.mapOn("2027-06-16", "BASIC", factor, "")
 	reject(x.term+"/trials", cmd)
