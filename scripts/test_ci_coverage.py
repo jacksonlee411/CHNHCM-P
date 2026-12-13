@@ -211,6 +211,39 @@ class CoverageTests(unittest.TestCase):
         with patch.dict(self.api.records[20]['plan'], carried={'preflight': dict(run=10, job=1001)}):
             self.assertEqual(self.units.keys() - self.credits().keys(), {'integration shard 16/18', 'preflight'})
 
+    def test_first_preflight_failure_blocks_execution_not_independent_db_receipts(self):
+        self.add_source(20)
+        quality = self.job(20, 'quality')
+        early = self.job(20, 'preflight')
+        gate = dict(quality, name='integration', id=2099, conclusion='failure')
+        self.api.jobs[20] = [quality, early, gate]
+        self.api.info[20]['run_attempt'] = 1
+        for status in ('failure', 'cancelled', 'timed_out'):
+            with self.subTest(status=status), patch.dict(early, conclusion=status):
+                credits = self.credits()
+                self.assertEqual(self.units.keys() - credits.keys(), {'preflight'})
+                self.assertEqual({v['run'] for v in credits.values()}, {10})
+        db = set(policy.job_names(self.plan, 'integration'))
+        with patch.dict(early, conclusion='failure'):
+            with patch.dict(early, runner_id=None):
+                self.assertEqual(self.units.keys() - self.credits().keys(), db | {'preflight'})
+            with patch.dict(self.api.records, {10: self.api.records[10]}, clear=True):
+                self.assertEqual(self.units.keys() - self.credits().keys(), db | {'preflight'})
+            # No earlier proof for one position. The failed preflight cannot issue it.
+            missing = 'integration shard 17/18'
+            with patch.dict(self.job(10, missing), conclusion='cancelled'):
+                self.assertEqual(self.units.keys() - self.credits().keys(), {missing, 'preflight'})
+            # A real same-number failure always wins over the apparent dependency.
+            with patch.dict(self.api.jobs, {20: [quality, early, gate,
+                                                dict(quality, name=missing, id=2098, conclusion='failure')]}):
+                self.assertEqual(self.units.keys() - self.credits().keys(), db | {'preflight'})
+        # If preflight actually passed, missing planned jobs are still blocking.
+        self.assertEqual(self.units.keys() - self.credits().keys(), db)
+        # A later attempt cannot rule out earlier DB execution.
+        early.update(conclusion='failure', run_attempt=2)
+        gate['run_attempt'] = self.api.info[20]['run_attempt'] = 2
+        self.assertEqual(self.units.keys() - self.credits().keys(), db | {'preflight'})
+
     def test_selected_success_checks_readable_checkout_before_rebuilding_missing_ref(self):
         plan = self.selected_between()
         with tempfile.TemporaryDirectory() as tmp:

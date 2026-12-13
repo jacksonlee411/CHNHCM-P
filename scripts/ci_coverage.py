@@ -234,18 +234,29 @@ def successful_selection(api, info, jobs, plan, root):
                     and jobs[n].get('runner_id') and 0 < jobs[n]['run_attempt'] <= attempt for n in required))
 
 
-def failed_db_gate(jobs, recent_db):
+def failed_db_gate(info, jobs, recent_db):
     gate = jobs.get('integration', {})
     if gate.get('conclusion') not in ('failure', 'timed_out', 'cancelled'):
         return False
     # The draft gate fails intentionally. On attempt one an unsuccessful
     # quality job prevents preflight and every shard from even starting.
     quality = jobs.get('quality', {})
-    blocked_at_quality = (quality.get('run_attempt') == gate.get('run_attempt') == 1
+    blocked_at_quality = (info.get('run_attempt') == quality.get('run_attempt') == gate.get('run_attempt') == 1
                           and quality.get('status') == 'completed'
                           and quality.get('conclusion') in ('failure', 'timed_out', 'cancelled')
                           and jobs.get('preflight', {}).get('conclusion', 'skipped') == 'skipped')
     return bool(recent_db) or not blocked_at_quality
+
+
+def blocked_by_preflight(info, jobs, record, recent_db):
+    # On the first full attempt only, a failed prerequisite can prove no
+    # numbered DB job could start. Never mask a real shard or a later attempt.
+    job = jobs.get('preflight', {})
+    return (not recent_db and info.get('run_attempt') == record['attempt'] == 1
+            and jobs['integration'].get('run_attempt') == job.get('run_attempt') == 1
+            and 'preflight' not in record['plan'].get('carried', {})
+            and job.get('status') == 'completed' and job.get('runner_id')
+            and job.get('conclusion') in ('failure', 'timed_out', 'cancelled'))
 
 
 def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
@@ -279,7 +290,7 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
         recent_db = {n for n in db_shards & jobs.keys() if jobs[n].get('conclusion') != 'skipped'}
         # A failed gate remains evidence even if GitHub returned no numbered
         # jobs, or only skipped ones, for this run.
-        failed_gate = failed_db_gate(jobs, recent_db)
+        failed_gate = failed_db_gate(info, jobs, recent_db)
         if not (seen or recent_db or failed_layers or failed_gate):
             continue
         record = None
@@ -294,15 +305,15 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
                      or jobs[n].get('status') != 'completed' or not jobs[n].get('runner_id')}
         missing = set()
         if failed_gate:
-            if record:
+            if not record:
+                failed_layers.add('integration')
+            elif not blocked_by_preflight(info, jobs, record, recent_db):
                 # An omitted carried job was never scheduled. Every other
                 # position must have a result for this quality attempt.
                 scheduled = (db_shards | {'preflight'}) - record['plan'].get('carried', {}).keys()
                 missing = {n for n in scheduled if n not in jobs or jobs[n].get('conclusion') == 'skipped'
                            or jobs[n].get('run_attempt', 0) < record['attempt']}
                 pending -= missing
-            else:
-                failed_layers.add('integration')
         if uncertain or missing:
             if not record or any(jobs[n].get('run_attempt', 0) < record['attempt']
                                  or n in record['plan'].get('carried', {}) for n in uncertain):
