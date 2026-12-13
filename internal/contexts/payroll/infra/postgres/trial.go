@@ -260,16 +260,15 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			}
 			out.AllowanceVersions[stream] = adopted
 		}
-		absenceHead, pendingAbsence, e := s.confirmedAbsence(ctx, u, id, month)
+		// Observe the shared month slot in lock order. Only monthly base pay
+		// and earnings using confirmed time depend on the absence head.
+		absenceHead, e := s.worktimeHead(ctx, u, id, month, "absence")
 		if e != nil {
 			return e
 		}
-		if pendingAbsence != "" {
-			issue = conflict(pendingAbsence)
-			return nil
-		}
-		out.AbsenceRevision = absenceHead.Revision
 		absence := absenceHead.Publication
+		var deductions []int
+		monthlyBase := false
 		for _, v := range inputs {
 			q := v.event.Effective
 			var benefit *p.AllowanceBasis
@@ -343,6 +342,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					exact.Mul(exact, share).Quo(exact, big.NewRat(100, 1))
 					line.Covered, line.Exact, line.DisplayAmount = count, exact.RatString(), exact.FloatString(2)
 					out.Lines = append(out.Lines, line)
+					if benefit == nil {
+						monthlyBase = true
+					}
 					if benefit == nil && absence != nil {
 						count := 0
 						for _, day := range absence.Dates {
@@ -356,21 +358,38 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 								return err
 							}
 							deduction.Mul(deduction, share).Quo(deduction, big.NewRat(-100, 1))
-							basis, err := s.adoptTime(ctx, u, absence)
-							if err != nil {
-								return err
-							}
+							deductions = append(deductions, len(out.Lines))
 							line := out.Lines[len(out.Lines)-1]
-							line.Time = basis
 							line.ResultItem = "ABSENCE"
 							line.Exact = deduction.RatString()
 							line.DisplayAmount = deduction.FloatString(2)
 							line.Covered = count
 							out.Lines = append(out.Lines, line)
-
 						}
 					}
 				}
+			}
+		}
+		// An earlier business issue may commit M09 receipts for recovery.
+		// Wait until all such exits have passed before adopting any time.
+		if monthlyBase {
+			_, pending, err := s.confirmedAbsence(ctx, u, id, month)
+			if err != nil {
+				return err
+			}
+			if pending != "" {
+				issue = conflict(pending)
+				return nil
+			}
+			out.AbsenceRevision = absenceHead.Revision
+		}
+		if len(deductions) > 0 {
+			basis, err := s.adoptTime(ctx, u, absence)
+			if err != nil {
+				return err
+			}
+			for _, i := range deductions {
+				out.Lines[i].Time = basis
 			}
 		}
 		grants, e := s.Feed.BonusGrants(ctx, id, period)
@@ -385,6 +404,16 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		configured, e := s.appendConfiguredEarnings(ctx, u, &out, period, members, absenceHead)
 		if e != nil {
 			return e
+		}
+		if !monthlyBase && usesConfirmedTime(&out) {
+			_, pending, err := s.confirmedAbsence(ctx, u, id, month)
+			if err != nil {
+				return err
+			}
+			if pending != "" {
+				return conflict(pending)
+			}
+			out.AbsenceRevision = absenceHead.Revision
 		}
 		if e = s.appendBenefitDeductions(ctx, u, &out, members, persist); e != nil {
 			return e
@@ -721,6 +750,38 @@ WHERE ct.instance_id=$1 AND ct.trial_id=$2`, s.Instance, v.ID).Scan(&separate); 
 	return nil
 }
 
+func usesConfirmedTime(v *p.Trial) bool {
+	return v.AttendanceRevision != "" || slices.ContainsFunc(v.Lines, func(line p.Line) bool { return line.Time != nil })
+}
+
+func monthlyBasePay(event c.Delivery) bool {
+	return event.Purpose == c.BasePayPurpose && event.Effective != nil && event.Effective.Frequency == "MONTH"
+}
+
+// A first absence can change a monthly deduction even when the original
+// trial had no time line. Earlier trials also recorded unrelated heads.
+func (s *Store) trialUsesAbsence(ctx context.Context, v *p.Trial) (bool, error) {
+	if usesConfirmedTime(v) || slices.ContainsFunc(v.Lines, func(line p.Line) bool {
+		return line.Delivery != "" && line.Allowance == nil && line.Bonus == nil && line.Frequency == "MONTH"
+	}) {
+		return true, nil
+	}
+	if v.Watermark == 0 || v.CalculationDigest == "" {
+		return false, nil
+	}
+	// A configured replacement may have suppressed the base line itself.
+	// The independent absence deduction still uses the adopted salary.
+	sources, err := s.Feed.PeriodDeliveries(ctx, monthPeriod(v.Month), v.Assignment)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(sources, func(source c.PeriodDelivery) bool {
+		return monthlyBasePay(source.Delivery) && slices.ContainsFunc(v.Attributions, func(part p.AttributionSegment) bool {
+			return part.BonusGrant == "" && part.Period.Overlaps(source.Period)
+		})
+	}), nil
+}
+
 func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.Trial, separate bool) error {
 	if !separate {
 		configuredChanged, err := s.calculationChanged(ctx, u, *v)
@@ -769,8 +830,14 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			return err
 		}
 		if absence.Revision != v.AbsenceRevision {
-			v.Status = "STALE"
-			return nil
+			depends, err := s.trialUsesAbsence(ctx, v)
+			if err != nil {
+				return err
+			}
+			if depends {
+				v.Status = "STALE"
+				return nil
+			}
 		}
 		if v.AttendanceRevision != "" {
 			current, pending, err := s.currentAttendance(ctx, u, id, v.Month, absence)

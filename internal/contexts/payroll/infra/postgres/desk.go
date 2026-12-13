@@ -330,7 +330,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 		return nil
 	}
 	hasEligibleInput := candidate.configured
+	needsAbsence := false
 	for _, input := range candidate.inputs {
+		needsAbsence = needsAbsence || monthlyBasePay(input.Delivery)
 		spans := []f.Period{input.Period}
 		if input.Delivery.Purpose == c.AllowancePurpose || candidate.hasProgram && input.Delivery.Purpose == c.BasePayPurpose {
 			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
@@ -374,6 +376,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				}
 			}
 			hasEligibleInput = true
+			needsAbsence = needsAbsence || source.Frequency == "DAY"
 			if source.Issue != "" {
 				row.Issue = source.Issue
 			}
@@ -441,7 +444,7 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 			windows = append(windows, parts...)
 		}
-		if row.Issue == "" {
+		if row.Issue == "" && needsAbsence {
 			_, row.Issue, e = s.confirmedAbsence(ctx, u, row.Assignment, calendar.Month)
 			if e != nil {
 				return e

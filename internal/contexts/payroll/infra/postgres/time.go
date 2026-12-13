@@ -160,9 +160,9 @@ func (s *Store) timeIssue(ctx context.Context, u *unit, assignment, month, kind,
 }
 
 func (s *Store) timePortionIssue(ctx context.Context, u *unit, assignment, month, kind string, span, coverage f.Period) (string, error) {
-	absence, err := s.worktimeHead(ctx, u, assignment, month, "absence")
-	if err != nil {
-		return "", err
+	absence, pending, err := s.confirmedAbsence(ctx, u, assignment, month)
+	if err != nil || pending != "" {
+		return pending, err
 	}
 	record := absence.Publication
 	if kind == "attendance" {
