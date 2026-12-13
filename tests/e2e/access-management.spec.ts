@@ -121,6 +121,86 @@ async function openBenefitGrants(page: Page, user: string) {
 }
 
 for (const scale of [1, 2]) {
+  test('520 待生效参与授权按起授日展示并撤销 ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+    test.setTimeout(150000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      const tag = randomUUID().slice(0, 8);
+      const user = 'scheduled-' + tag;
+      const subject = await createBenefitAccount(page, user);
+      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const { today } = (await request(page, 'GET', '/api/v1/access/roles')).body;
+      const tomorrow = new Date(Date.parse(today + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+      const people = ['福利参与甲 ' + tag, '福利参与乙 ' + tag];
+      const ids: string[] = [];
+      for (const name of people) {
+        const created = await request(page, 'POST', '/api/v1/persons', { submissionId: randomUUID(), name });
+        expect(created.status).toBe(200);
+        ids.push(created.body.id);
+      }
+      const command = async (data: Record<string, unknown>): Promise<string> => {
+        const result = await request(page, 'POST', '/api/v1/access/commands', { instanceId, requestId: randomUUID(), ...data });
+        expect(result.status).toBe(200);
+        return result.body.target;
+      };
+      const publish = (name: string, targetId: string, effectiveOn: string, revision: number, definitionId?: string) =>
+        command({
+          operation: 'role.add', revision,
+          version: { kind: 'role', name, definitionId, effectiveOn, actions: ['benefits.enrollment.read'] },
+          newScope: { kind: 'scope', name: name + '范围', targetKind: 'benefit_enrollment_person', targetId },
+          newFields: { kind: 'fields', name: name + '字段', readFields: ['enrollmentOption', 'enrollmentPeriod'] },
+        });
+      const original = '原配置甲 ' + tag;
+      const future = '明日甲 ' + tag;
+      const role = await publish(original, ids[0], '1900-01-01', 0);
+      await publish(future, ids[0], tomorrow, 1, role);
+      const grant = await command({
+        operation: 'grant.issue', subject, role, configId: role, source: 'duty', from: tomorrow + 'T00:00:00+08:00',
+      });
+      await publish('仅今日乙 ' + tag, ids[1], today, 2, role);
+      const row = await openBenefitGrants(page, user);
+      await expect(row(future)).toContainText('待生效');
+      await expect(row(future)).toContainText(people[0]);
+      await expect(row(future)).not.toContainText(people[1]);
+      const link = row(future).locator('#detail-' + grant);
+      await link.press('Enter');
+      const facts = page.locator('.grant-facts').last();
+      await expect(facts).toContainText(grant);
+      await expect(facts).toContainText(future + '范围');
+      await expect(facts).toContainText(people[0]);
+      await expect(facts).not.toContainText(people[1]);
+      await page.getByRole('button', { name: '返回业务授予' }).press('Enter');
+      await expect(link).toBeFocused();
+      const undo = row(future).getByRole('button', { name: '撤销此份授予' });
+      await undo.press('Enter');
+      const form = page.locator('#security-command-form');
+      await expect(form).toContainText(grant);
+      await expect(form).toContainText(people[0]);
+      await expect(form).not.toContainText(people[1]);
+      await click(page, '取消');
+      await expect(undo).toBeFocused();
+      await undo.press('Enter');
+      await save(page);
+      await expect(row(original)).toContainText('已撤销');
+      await expect(row(original)).toContainText(people[0]);
+      await expect(row(original).locator('#detail-' + grant)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      console.log('520 待生效参与原授予', grant, tomorrow, pixels);
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+for (const scale of [1, 2]) {
   test(`520 福利参与人员的独立读建授权与收回 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
     test.setTimeout(150000);
     requireTemporaryProfile();
