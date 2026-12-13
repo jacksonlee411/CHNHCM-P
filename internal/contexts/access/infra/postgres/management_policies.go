@@ -61,7 +61,18 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
 			}
 		}
-		if d.TargetKind == access.PayrollSourceScope {
+		if d.TargetKind == access.BenefitEnrollmentScope {
+			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
+				return "", managementDenied()
+			}
+			ok, err := m.actualBenefitEnrollmentPerson(d.TargetID)
+			if err != nil {
+				return "", err
+			}
+			if !ok {
+				return "", managementDenied()
+			}
+		} else if d.TargetKind == access.PayrollSourceScope {
 			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
 				return "", managementDenied()
 			}
@@ -181,8 +192,14 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
 	}
-	if s.TargetKind == access.PayrollSourceScope {
-		ok, err := m.actualSourceAssignment(s.TargetID)
+	// The discovery directory is an unlocked snapshot. Re-read the
+	// selected identity under its lock for an issue or a mandate.
+	if s.TargetKind == access.PayrollSourceScope || s.TargetKind == access.BenefitEnrollmentScope {
+		actual := m.actualSourceAssignment
+		if s.TargetKind == access.BenefitEnrollmentScope {
+			actual = m.actualBenefitEnrollmentPerson
+		}
+		ok, err := actual(s.TargetID)
 		if err != nil {
 			return err
 		}

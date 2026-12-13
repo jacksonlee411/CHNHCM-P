@@ -13415,10 +13415,16 @@ export interface components {
             name: string;
             number: string;
         };
+        /** @description 福利参与管理范围的真实人员候选。 */
+        AccessBenefitEnrollmentCandidate: {
+            id: string;
+            name: string;
+            number: string;
+        };
         AccessQueryCandidates: {
             page: number;
             total: number;
-            rows: components["schemas"]["AccessQueryCandidate"][];
+            rows: (components["schemas"]["AccessQueryCandidate"] | components["schemas"]["AccessBenefitEnrollmentCandidate"])[];
         };
         AccessTarget: {
             options?: string[];

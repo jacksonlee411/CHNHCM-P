@@ -23,7 +23,8 @@ func DelegableReadFields() []string {
 			}
 		}
 	}
-	return payrollAccessFields(appendServiceFields(fields, false), false)
+	return append(payrollAccessFields(appendServiceFields(fields, false), false), access.BenefitEnrollmentOptionField,
+		access.BenefitEnrollmentPeriodField, access.BenefitEnrollmentAuditField)
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
@@ -31,7 +32,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
 	fields = append(fields, "scope", "components", "rates")
-	return payrollAccessFields(appendServiceFields(fields, true), true)
+	return append(payrollAccessFields(appendServiceFields(fields, true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField)
 }
 
 func PayDuty(actions []string) bool {
@@ -106,6 +107,11 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.PayrollInputSubmit, "送交一次计薪输入", inputMenu, "PayrollInputAccess")
 	add(access.PayrollInputCorrect, "更正一次计薪输入", inputMenu, "PayrollInputAccess")
 	add(access.PayrollInputWithdraw, "撤去一次计薪输入", inputMenu, "PayrollInputAccess")
+	const enrollmentMenu = "人员 → 福利参与"
+	add(access.BenefitEnrollmentRead, "查看福利参与", enrollmentMenu, "BenefitEnrollmentAccess")
+	add(access.BenefitEnrollmentCreate, "新建福利参与", enrollmentMenu, "BenefitEnrollmentCreateAccess")
+	add(access.BenefitEnrollmentCorrect, "更正福利参与期间", enrollmentMenu, "BenefitEnrollmentAccess")
+	add(access.BenefitEnrollmentDelete, "删除福利参与记录", enrollmentMenu, "BenefitEnrollmentAccess")
 	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
 	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
 	add("payroll.group", "维护薪资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
@@ -118,11 +124,10 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.AttendanceWithdraw, "撤回出勤月结确认", timeMenu, "PayrollOriginAccess")
 	add(access.AbsenceRead, "查看无薪缺勤来源", timeMenu, "PayrollOriginAccess")
 	add(access.AbsenceWithdraw, "撤回无薪缺勤确认", timeMenu, "PayrollOriginAccess")
-	const benefitsMenu = "人员 → 福利"
-	add(access.DeductionRead, "查看福利个人扣费来源", benefitsMenu, "PayrollOriginAccess")
-	add(access.DeductionConfirm, "确认福利个人扣费", benefitsMenu, "PayrollOriginAccess")
-	add(access.DeductionCorrect, "更正福利个人扣费", benefitsMenu, "PayrollOriginAccess")
-	add(access.DeductionWithdraw, "撤回福利个人扣费确认", benefitsMenu, "PayrollOriginAccess")
+	add(access.DeductionRead, "查看福利费用", enrollmentMenu, "BenefitCostRead、PayrollOriginAccess")
+	add(access.DeductionConfirm, "确认福利费用", enrollmentMenu, "BenefitCostCommandEntry、PayrollOriginAccess")
+	add(access.DeductionCorrect, "更正福利费用", enrollmentMenu, "BenefitCostCommandEntry、PayrollOriginAccess")
+	add(access.DeductionWithdraw, "撤回福利费用确认", enrollmentMenu, "BenefitCostCommandEntry、PayrollOriginAccess")
 	add("tax.assess", "确认适用税务评估", "工资 → 工资工作台", "confirmTaxAssessment")
 	add("contribution.assess", "确认参缴义务", "工资 → 工资工作台", "confirmContributionObligation")
 	add("payroll.seal", "正式封存及确认更正", "工资 → 工资工作台", "confirmSettlement")
@@ -220,8 +225,23 @@ func RoleBoundScope(kind string) bool {
 		access.IsFixedSourceScope(kind)
 }
 
+// Enterprise expense roles carry field rights independently of other
+// enterprise roles, even if both grant the same personal fields today.
+func EnterpriseBenefitCost(kind string, actions []string) bool {
+	return kind == "enterprise" && slices.ContainsFunc(actions, func(action string) bool {
+		return access.PayrollOriginKind(action) == "deduction"
+	})
+}
+
+func (c ManagementCeiling) CoversRole(definition string) bool {
+	if EnterpriseBenefitCost(c.TargetKind, c.Actions) {
+		return c.RoleDefinition != "" && c.RoleDefinition == definition
+	}
+	return !RoleBoundScope(c.TargetKind) || c.RoleDefinition == definition
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if RoleBoundScope(c.TargetKind) && c.RoleDefinition != p.RoleDefinition {
+	if !c.CoversRole(p.RoleDefinition) {
 		return false
 	}
 	if !CoversHRService(c.HRService, p.HRService) || !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
@@ -258,7 +278,13 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
 	}
-	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) {
+	if scope.TargetKind == access.BenefitEnrollmentScope || slices.ContainsFunc(role.Actions, access.IsBenefitEnrollmentAction) {
+		return !slices.ContainsFunc(role.Actions, func(action string) bool {
+			return !benefitEnrollmentBinding(scope.TargetKind, action, fields.Read, fields.Write)
+		})
+	}
+	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) ||
+		slices.Contains(fields.Read, access.EmployerAmountField) || slices.Contains(fields.Write, access.EmployerAmountField) {
 		return payrollAccessPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)
 	}
 	if access.IsPaySourceKind(scope.TargetKind) || paySourceActions(role.Actions) {
