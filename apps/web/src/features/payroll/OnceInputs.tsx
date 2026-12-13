@@ -587,7 +587,9 @@ export function OnceInputs({ session }: { session: Session }) {
   const changeList = (name: string, value: string) => {
     list.delete('page');
     if (value) list.set(name, value); else list.delete(name);
-    setParams(list, { replace: true, state: location.state });
+    // Commit the new period before the next keystroke can open a draft
+    // against the previous list and lose it to the pending route reset.
+    setParams(list, { replace: true, state: location.state, flushSync: true });
   };
   const interrupted = [access, rows, exact].find(interruptedRead);
   const returnTo = useRef<{ key: string; opener: string; id?: string; retry?: boolean } | undefined>(undefined);
@@ -771,7 +773,7 @@ export function OnceInputs({ session }: { session: Session }) {
             : <Field select label="所属期" value={period} onChange={e => changeList('periodId', e.target.value)}>
             <MenuItem value="">全部</MenuItem>{periods}
           </Field>}
-          {(query.assignmentId || query.calendarId) && <Button onClick={() => setParams(period ? { periodId: period } : {}, { replace: true, state: location.state })}>清除任职和日历筛选</Button>}
+          {(query.assignmentId || query.calendarId) && <Button onClick={() => setParams(period ? { periodId: period } : {}, { replace: true, state: location.state, flushSync: true })}>清除任职和日历筛选</Button>}
           {rows.data?.items.map(item => <Stack key={item.id} direction="row" flexWrap="wrap" alignItems="center">
             <Button component={Link} id={'original-' + item.id} to={detail(item, list)} state={{ inputBack: true }}
               onClick={rememberDetailOpener} sx={{ textTransform: 'none', overflowWrap: 'anywhere', textAlign: 'left', whiteSpace: 'pre-wrap' }}>
