@@ -10,7 +10,7 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import { Pager } from './OnceInputFields';
-import { RuleFields, newElement, type RuleContents } from './RuleFields';
+import { RuleFields, hasRemovedChoice, newElement, type RuleContents } from './RuleFields';
 import { sourceChoices } from './RuleSources';
 import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
@@ -183,6 +183,7 @@ export function CalculationRules({ session }: { session: Session }) {
   }, [action, editor, blocked, approval?.allowed, context.status, covering.status, components]);
   const sourcesReady = !needsSource || choices && editor.draft.elements.every(item =>
     item.method !== 'ADOPTED_AMOUNT' || !!choices.selected(item));
+  const selectionsReady = sourcesReady && (!editor || action === 'delete' || !hasRemovedChoice(editor.draft));
   const dirty = !!editor && (editor.from !== editor.initialDate || draftKey(editor.draft) !== draftKey(editor.start));
   const exit = useDraftExit(dirty || busy, () => committed.current, () => setEditor(undefined));
   const interrupted = [exact, current, definitions].filter(interruptedRead);
@@ -244,7 +245,7 @@ export function CalculationRules({ session }: { session: Session }) {
   }, [blocked, refused?.status, selectionKey]);
   const pastLink = (key: string) => link(params, { receipt: key, program: '', revision: '' });
   async function save() {
-    if (!editor || !editable || !sourcesReady || busy) return;
+    if (!editor || !editable || !selectionsReady || busy) return;
     if (action === 'correct' && !dirty) { report('没有修改内容'); return; }
     const body: Models['PayrollCalculationProgramCommand'] = {
       definitionId, action, from,
@@ -294,7 +295,7 @@ export function CalculationRules({ session }: { session: Session }) {
       {location.state?.fromInput ? '返回一次计薪输入' : '返回计薪规则'}
     </Button>}
     actions={editor ? <>
-      {editable && <Button key="submit-rule" type="submit" variant="contained" form="rule-command" disabled={busy || !sourcesReady}>{action === 'delete' ? '删除记录' : '保存'}</Button>}
+      {editable && <Button key="submit-rule" type="submit" variant="contained" form="rule-command" disabled={busy || !selectionsReady}>{action === 'delete' ? '删除记录' : '保存'}</Button>}
       <Button disabled={busy} onClick={() => exit.request(() => {
         setEditor(undefined);
         setDenied('');

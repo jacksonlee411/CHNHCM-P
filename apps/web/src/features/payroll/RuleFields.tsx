@@ -7,6 +7,12 @@ import { unitName } from './OnceInputFields';
 type Element = Models['PayrollCalculationElement'];
 type Rounding = Models['PayrollCalculationRounding'];
 export type RuleContents = { elements: Element[]; roundingRules: Rounding[] };
+const removed = (items: { id: string }[], id?: string) => !!id && !items.some(item => item.id === id);
+// A removed choice must still be visible until the author replaces it.
+// Leave order, cycles and processing constraints to the service.
+export const hasRemovedChoice = ({ elements, roundingRules }: RuleContents) =>
+  elements.some(row => removed(roundingRules, row.roundingId) ||
+    row.bases?.some(base => removed(elements, base.elementId)));
 export const newElement = (): Element => ({
   id: crypto.randomUUID(), name: '', code: '', method: 'FIXED', proration: 'NONE',
 });
@@ -137,8 +143,12 @@ export function RuleFields({ contents, update, choices, readable, manualUnits, d
           {amount('percent', '比例（%）')}
           {bases.map((base, n) => {
             const editBase = (change: Partial<typeof base>) => patch({ bases: replace(bases, n, { ...base, ...change }) });
+            const missing = removed(elements, base.elementId);
             return update ? <Stack key={n}>
-              <Field required select disabled={disabled} label="基准项目" value={base.elementId} onChange={e => editBase({ elementId: e.target.value })}>
+              <Field required select disabled={disabled} label="基准项目" value={base.elementId}
+                error={missing} helperText={missing && '基准项目已移除，请重新选择或移除这项基准。'}
+                onChange={e => editBase({ elementId: e.target.value })}>
+                {missing && <MenuItem disabled value={base.elementId}>已移除 · {base.elementId}</MenuItem>}
                 {elements.map(v => <MenuItem value={v.id} key={v.id}>{v.code} · {v.name}</MenuItem>)}
               </Field>
               <Field select disabled={disabled} label="基准范围" value={base.scope} onChange={e => editBase({ scope: e.target.value as typeof base.scope })}>{options(scopes)}</Field>
@@ -155,8 +165,12 @@ export function RuleFields({ contents, update, choices, readable, manualUnits, d
           {!measuresDays(method) && <Field select disabled={disabled} label="期间分摊" value={proration} onChange={e => patch({ proration: e.target.value as Element['proration'] })}>
             <MenuItem value="NONE">不分摊</MenuItem><MenuItem value="CALENDAR">按工资日历</MenuItem>
           </Field>}
-          {method !== 'ADOPTED_AMOUNT' && <Field select disabled={disabled} label="取整规则" value={roundingId ?? ''} onChange={e => patch({ roundingId: e.target.value || undefined })}>
+          {method !== 'ADOPTED_AMOUNT' && <Field select disabled={disabled} label="取整规则" value={roundingId ?? ''}
+            error={removed(roundingRules, roundingId)}
+            helperText={removed(roundingRules, roundingId) && '取整规则已移除，请重新选择或选「不指定」。'}
+            onChange={e => patch({ roundingId: e.target.value || undefined })}>
             <MenuItem value="">不指定</MenuItem>
+            {removed(roundingRules, roundingId) && <MenuItem disabled value={roundingId}>已移除 · {roundingId}</MenuItem>}
             {roundingRules.map(r => <MenuItem key={r.id} value={r.id}>{roundingLabels.get(r.id)}</MenuItem>)}
           </Field>}
           <Field select disabled={disabled} label="生成控制 · 适用月份" value={months ?? []}
