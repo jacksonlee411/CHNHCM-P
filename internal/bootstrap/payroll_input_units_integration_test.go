@@ -1705,6 +1705,52 @@ func (u *unitPayroll321) checkRuleVersions321(versions ...planBody) {
 	}
 }
 
+func TestPayrollRuleElementComparison321(t *testing.T) {
+	ref := func(id, scope string) planBody { return planBody{"elementId": id, "scope": scope} }
+	rule := func() []any {
+		return []any{
+			planBody{"id": "A", "rate": "25.50"},
+			planBody{"id": "B", "bands": []any{planBody{"from": "0", "rate": "1.20"}, planBody{"from": "10", "rate": "2"}}},
+			planBody{"id": "C", "bases": []any{ref("B", "FULL_PERIOD"), ref("A", "COVERED")}},
+		}
+	}
+	input := rule()
+	want := comparableRuleElements321(t, input)
+	if !reflect.DeepEqual(input, rule()) {
+		t.Fatal("比较改写了原规则")
+	}
+	check := func(name string, equal bool, edit func([]any)) {
+		t.Helper()
+		got, before := rule(), rule()
+		edit(got)
+		edit(before)
+		if reflect.DeepEqual(comparableRuleElements321(t, got), want) != equal {
+			t.Error(name)
+		}
+		if !reflect.DeepEqual(got, before) {
+			t.Fatal(name, "比较改写了回读结果")
+		}
+	}
+	check("引用换序", true, func(v []any) { slices.Reverse(v[2].(planBody)["bases"].([]any)) })
+	check("同序单价尾零", true, func(v []any) {
+		v[0].(planBody)["rate"] = "25.5"
+		v[1].(planBody)["bands"].([]any)[0].(planBody)["rate"] = "1.2"
+	})
+	for name, bases := range map[string][]any{
+		"缺项":   {ref("B", "FULL_PERIOD")},
+		"重复":   {ref("B", "FULL_PERIOD"), ref("B", "FULL_PERIOD")},
+		"多项":   {ref("B", "FULL_PERIOD"), ref("A", "COVERED"), ref("A", "COVERED")},
+		"换项目":  {ref("B", "FULL_PERIOD"), ref("D", "COVERED")},
+		"改范围":  {ref("B", "FULL_PERIOD"), ref("A", "FULL_PERIOD")},
+		"互换范围": {ref("B", "COVERED"), ref("A", "FULL_PERIOD")},
+	} {
+		check(name, false, func(v []any) { v[2].(planBody)["bases"] = slices.Clone(bases) })
+	}
+	check("项目换序", false, func(v []any) { v[0], v[1] = v[1], v[0] })
+	check("分档换序", false, func(v []any) { slices.Reverse(v[1].(planBody)["bands"].([]any)) })
+	check("单价变化", false, func(v []any) { v[0].(planBody)["rate"] = "25.51" })
+}
+
 type mealPart321 struct {
 	from, quantity, amount string
 	program                planBody
