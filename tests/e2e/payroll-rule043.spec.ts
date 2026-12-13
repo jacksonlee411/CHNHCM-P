@@ -8,6 +8,7 @@ import { database } from './community-list-support.mjs';
 import { checkRecordReturn, button, day, nativeTab, focusTab, sample, write } from './payroll043-support';
 import { deniedCorrection, earlyReceipt, sameName } from './payroll-rule-rights043';
 import { payrollCases, select } from './payroll043-cases';
+import { parallelReceipts } from './payroll-pending043';
 
 function savedFrom(revision: string) {
   expect(revision).toMatch(/^[a-f0-9-]{36}$/);
@@ -485,6 +486,7 @@ async function recoverRule(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['计薪规则双页待查号', parallelReceipts('rule')],
   ['规则并发与迟到定义', ruleConflict, 'focus'],
   ['规则定义、登记头和撤权', rules],
   ['规则止日及原处理次序', ruleIntervals],

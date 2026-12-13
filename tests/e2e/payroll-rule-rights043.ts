@@ -5,6 +5,7 @@ import { payrollMenu } from './payroll225-support';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
+import { storedRequests } from './payroll-pending043';
 
 type Sample = Awaited<ReturnType<typeof sample>>;
 const endpoint = '/api/v1/payroll/rules';
@@ -222,7 +223,7 @@ export async function earlyReceipt(page: Page, admin: Page) {
     const key = pending!.headers()['idempotency-key'];
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
     const cache = JSON.stringify(['payroll', x.instanceId, x.subject, 'rule']);
-    const stored = () => page.evaluate(name => JSON.parse(localStorage.getItem(name) ?? '[]'), cache);
+    const stored = () => storedRequests(page, cache);
     expect(await stored()).toEqual([key]);
     const lookup = endpoint + '/receipts/' + key;
     tab = await page.context().newPage();

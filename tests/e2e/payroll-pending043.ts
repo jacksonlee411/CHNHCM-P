@@ -1,0 +1,397 @@
+import { randomUUID } from 'node:crypto';
+import type { APIResponse, Request, Route } from '@playwright/test';
+import { expect, type Page } from './fixtures';
+import { signIn } from './hire-fixture';
+import { request } from './dated-object-support';
+import { database } from './community-list-support.mjs';
+import { deskRow, payrollMenu } from './payroll225-support';
+import { button, day, month, sample, write } from './payroll043-support';
+import { select } from './payroll043-cases';
+
+type Kind = 'input' | 'rule';
+type Sample = Awaited<ReturnType<typeof sample>>;
+type RecordRef = { id: string; revision: string };
+type Submission = { key: string; locator: string; result: RecordRef; command: Record<string, unknown> };
+const scopeKey = (x: Sample, kind: Kind) => JSON.stringify(['payroll', x.instanceId, x.subject, kind]);
+const endpoint = (kind: Kind) => '/api/v1/payroll/' + (kind === 'rule' ? 'rules' : 'inputs');
+const receipt = (kind: Kind, locator: string) => endpoint(kind) + '/receipts/' + locator;
+const keyOf = (r: Request) => r.headers()['idempotency-key'];
+const label = (kind: Kind) => kind === 'rule' ? '计薪规则' : '一次计薪输入';
+
+export function storedRequests(page: Page, scope: string) {
+  return page.evaluate(prefix => Object.keys(localStorage).filter(name =>
+    name.startsWith(prefix) && localStorage.getItem(name) === 'pending').map(name => name.slice(prefix.length)).sort(), scope + '/');
+}
+function lookup(page: Page, kind: Kind, id: string) {
+  return page.getByRole(kind === 'rule' ? 'link' : 'button', { name: '查回待确认请求 ' + id, exact: true });
+}
+async function enter(page: Page, kind: Kind) {
+  await page.goto('/');
+  await expect(button(page, '退出')).toBeVisible();
+  await payrollMenu(page, label(kind));
+}
+
+// Only the local locator operation fails. Session and permission checks stay live.
+async function failStorage(page: Page, scope: string, operation: 'setItem' | 'removeItem') {
+  await page.evaluate(({ prefix, operation }) => {
+    const original = Storage.prototype[operation];
+    Storage.prototype[operation] = function (this: Storage, key: string, value: string) {
+      if (this === localStorage && key.startsWith(prefix)) {
+        Storage.prototype[operation] = original;
+        throw new DOMException('storage unavailable', 'QuotaExceededError');
+      }
+      return original.call(this, key, value);
+    };
+  }, { prefix: scope + '/', operation });
+}
+
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  return { wait, release };
+}
+
+// Pause after the page issues the original request. Release it exactly once
+// to Go. We can then delay a real read or drop a real successful write reply.
+async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () => Promise<unknown>) {
+  const send = gate(), deliver = gate();
+  let reply: APIResponse | undefined, failure: unknown;
+  const handler = async (route: Route) => {
+    if (route.request().method() !== method) return route.fallback();
+    await send.wait;
+    try {
+      reply = await route.fetch();
+      await deliver.wait;
+      if (method === 'GET') await route.fulfill({ response: reply });
+      else await route.abort('failed');
+    } catch (e) { failure = e; }
+  };
+  await page.route('**' + path, handler);
+  const [r] = await Promise.all([
+    page.waitForRequest(q => q.method() === method && new URL(q.url()).pathname === path),
+    start(),
+  ]);
+  return {
+    r, send: send.release,
+    async body() {
+      await expect.poll(() => !!reply || !!failure).toBe(true);
+      if (failure) throw failure;
+      expect(reply!.status()).toBe(200);
+      return reply!.json();
+    },
+    async finish() {
+      const done = method === 'GET' ? page.waitForResponse(res => res.request() === r) :
+        page.waitForEvent('requestfailed', { predicate: req => req === r });
+      deliver.release();
+      await done;
+      await page.unroute('**' + path, handler);
+    },
+    release() { send.release(); deliver.release(); },
+  };
+}
+
+async function checkTrial(admin: Page, x: Sample, rows: Submission[]) {
+  await deskRow(admin, x.name, x.term.assignment, month);
+  const trial = (await write(admin, '执行试算', 'trials')).result;
+  const lines = trial.lines.filter((line: { resultItem: string }) => line.resultItem === 'PAIR');
+  expect(trial.gross).toBe('8240.00');
+  expect(lines.map((line: { displayAmount: string }) => line.displayAmount)).toEqual(['120.00', '120.00']);
+  for (const id of [x.instanceId, trial.id]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  const used = database()(`select t.position, i.input_id, t.input_revision from payroll.trial_calculation t
+    join payroll.once_input_revision i on i.instance_id=t.instance_id and i.revision=t.input_revision
+    where t.instance_id='${x.instanceId}' and t.trial_id='${trial.id}' order by t.position`)
+    .split('\n').map(row => row.split('|'));
+  expect(used.map(([n]) => Number(n))).toEqual(lines.map((line: { originalLine: number }) => line.originalLine));
+  expect(used.map(([, id, rev]) => id + '/' + rev).sort()).toEqual(
+    rows.map(({ result }) => result.id + '/' + result.revision).sort());
+  console.info('043 双页采用', trial.id, used.map(row => row.join('/')).join(' '), trial.gross);
+}
+
+async function chooseRule(page: Page, code: string) {
+  await page.getByLabel('查询业务日').fill(day);
+  await select(page, '选择工资定义', new RegExp(code, 'i'));
+}
+async function setup(admin: Page, kind: Kind) {
+  const x = await sample(admin);
+  if (kind === 'rule') {
+    const second = 'B' + x.tag;
+    const other = await x.define(second);
+    await x.read();
+    const revoke = await x.maintain();
+    await x.read(undefined, other.group);
+    await x.grant('payroll.rule.maintain', [], ['payrollRule'], x.subject, other.group);
+    return { x, revoke, second };
+  }
+  x.allowAssignment();
+  const fields = ['inputTarget', 'inputOperation', 'inputAmount'];
+  await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+    elements: [{ id: randomUUID(), code: 'PAIR', name: '双页补贴', method: 'FIXED', amount: '100', proration: 'NONE', months: [5] }] });
+  await x.grant('payroll.input.read', fields, []);
+  const revoke = await x.grant('payroll.input.submit', [], ['inputOperation', 'inputAmount']);
+  await x.grant('payroll.input.correct', [], fields);
+  await x.grant('payroll.input.withdraw', [], []);
+  return { x, revoke, second: '' };
+}
+
+async function draft(page: Page, kind: Kind, code: string) {
+  if (kind === 'rule') {
+    await chooseRule(page, code);
+    await button(page, '新建').press('Enter');
+    await page.getByLabel('项目编号').fill('PAIR');
+    await page.getByLabel('项目名称').fill('双页补贴');
+    await page.getByLabel('固定金额').fill('120');
+  } else {
+    await button(page, '新建').press('Enter');
+    await select(page, '所属期', month);
+    await page.getByLabel('业务日').fill(day);
+    await select(page, '任职、工资日历与项目', /双页补贴/);
+    await page.getByLabel('金额（元）').fill('120');
+  }
+}
+
+async function successor(page: Page, kind: Kind, code: string, prior: RecordRef) {
+  if (kind === 'rule') {
+    await chooseRule(page, code);
+    await page.getByLabel('拟生效日').fill('2027-05-01');
+    await button(page, '新增记录').press('Enter');
+    await page.getByLabel('固定金额').fill('130');
+  } else {
+    await page.locator('#correct-' + prior.id).press('Enter');
+    await expect(page.getByLabel('金额（元）')).toHaveValue('120');
+    await page.getByLabel('金额（元）').fill('130');
+  }
+}
+
+function assertReceipt(kind: Kind, data: Record<string, unknown>, submitted: Submission) {
+  const { key, result: { id, revision } } = submitted;
+  expect(data).toMatchObject(kind === 'rule' ? { requestId: key, result: { id, revision } } : { id, revision });
+}
+
+async function submitPair(pages: Page[], kind: Kind, x: Sample, counts: () => number[]) {
+  const scope = scopeKey(x, kind), path = endpoint(kind);
+  const commit = (page: Page) => button(page, kind === 'rule' ? '保存' : '送交');
+  const before = counts();
+  const posts: Request[] = [];
+  const observe = (r: Request) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === path) posts.push(r);
+  };
+  for (const p of pages) p.on('request', observe);
+  await failStorage(pages[0], scope, 'setItem');
+  await commit(pages[0]).press('Enter');
+  await expect(pages[0].getByText(/无法在本机记录请求号，本次未提交/)).toBeVisible();
+  await expect(pages[0].getByLabel(kind === 'rule' ? '固定金额' : '金额（元）')).toHaveValue('120');
+  expect(posts).toHaveLength(0);
+  expect(counts()).toEqual(before);
+  const pair = await Promise.all(pages.map(p => hold(p, 'POST', path, () => commit(p).press('Enter'))));
+  try {
+    const keys = pair.map(item => keyOf(item.r));
+    expect(new Set(keys).size).toBe(2);
+    expect(posts).toHaveLength(2);
+    for (const p of pages) p.off('request', observe);
+    const locators = keys.map(key => kind === 'rule' ? key : 'submit/' + key);
+    for (const [index, page] of pages.entries()) {
+      expect(keys[index]).toMatch(/^[0-9a-f-]{36}$/);
+      await expect.poll(() => storedRequests(page, scope)).toEqual([...locators].sort());
+      expect((await request(page, 'GET', receipt(kind, locators[index]))).status).toBe(404);
+      expect(await storedRequests(page, scope)).toEqual([...locators].sort());
+    }
+    expect(counts()).toEqual(before);
+    pair.forEach(item => item.send());
+    const saved: Submission[] = await Promise.all(pair.map(async (item, i) => ({
+      key: keys[i], locator: locators[i], command: item.r.postDataJSON(), result: await item.body(),
+    })));
+    expect(new Set(saved.map(item => item.result.id)).size).toBe(2);
+    expect(new Set(saved.map(item => item.result.revision)).size).toBe(2);
+    await Promise.all(pair.map(item => item.finish()));
+    for (const page of pages) {
+      await expect(page.getByText(/结果待确认，请/)).toBeVisible();
+      await page.reload();
+      for (const key of keys) await expect(lookup(page, kind, key)).toBeVisible();
+    }
+    expect(counts()).toEqual(before.map(n => n + 2));
+    console.info('043 双页首发', kind, '各1 提前404 提交200后断回包', keys.join('/'),
+      saved.map(s => s.result.id + '/' + s.result.revision).join(' '), before.join('/'), counts().join('/'));
+    return saved;
+  } finally { pair.forEach(item => item.release()); }
+}
+
+async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submission[]) {
+  // A damaged legacy list must not hide new locators or prevent exact removal.
+  await pages[0].evaluate(k => localStorage.setItem(k, '{'), scope);
+  await pages[0].reload();
+  await expect(pages[0].getByText('部分旧待查记录无法读取。')).toBeVisible();
+  for (const p of pages) {
+    for (const item of saved) await expect(lookup(p, kind, item.key)).toBeVisible();
+  }
+  const reads = await Promise.all(pages.map((p, i) => hold(p, 'GET', receipt(kind, saved[i].locator),
+    () => lookup(p, kind, saved[i].key).press('Enter'))));
+  try {
+    reads.forEach(item => item.send());
+    for (const [index, item] of reads.entries()) assertReceipt(kind, await item.body(), saved[index]);
+    expect(await storedRequests(pages[0], scope)).toEqual(saved.map(item => item.locator).sort());
+    await Promise.all(reads.map(item => item.finish()));
+    for (const [i, page] of pages.entries()) {
+      await expect(page.getByText(saved[i].result.revision, { exact: true })).toBeVisible();
+      await expect.poll(() => storedRequests(page, scope)).toEqual([]);
+      expect(await page.evaluate(k => localStorage.getItem(k), scope)).toBe('{');
+    }
+  } finally { reads.forEach(item => item.release()); }
+}
+
+async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: Submission[], counts: () => number[]) {
+  const scope = scopeKey(x, kind), [a, b] = saved, before = counts();
+  // Seed only locators from real receipts, in the previous release's format.
+  await tab.evaluate(({ scope, a }) => localStorage.setItem(scope, JSON.stringify([a])), { scope, a: a.locator });
+  await enter(page, kind);
+  await enter(tab, kind);
+  await expect(lookup(page, kind, a.key)).toBeVisible();
+  await successor(tab, kind, x.code, a.result);
+  const read = await hold(page, 'GET', receipt(kind, a.locator), () => lookup(page, kind, a.key).press('Enter'));
+  const path = endpoint(kind) + (kind === 'input' ? '/' + a.result.id + '/revisions' : '');
+  read.send();
+  assertReceipt(kind, await read.body(), a);
+  const update = await hold(tab, 'POST', path, () => button(tab, kind === 'rule' ? '保存' : '送交更正').press('Enter'));
+  const key = keyOf(update.r), locator = kind === 'input' ? 'correct/' + key : key;
+  let result: RecordRef;
+  try {
+    expect([a.key, b.key]).not.toContain(key);
+    expect(update.r.postDataJSON().expectedRevision).toBe(a.result.revision);
+    update.send();
+    result = await update.body();
+    expect(result.id).toBe(a.result.id);
+    expect(result.revision).not.toBe(a.result.revision);
+    await read.finish();
+    await expect(page.getByText(a.result.revision, { exact: true })).toBeVisible();
+    await expect.poll(() => tab.evaluate(k => localStorage.getItem(k), scope + '/' + a.locator)).toBe('cleared');
+    expect(await storedRequests(tab, scope)).toEqual([locator]);
+    await update.finish();
+    await expect(lookup(tab, kind, key)).toBeVisible();
+    await expect(lookup(tab, kind, a.key)).toHaveCount(0);
+  } finally { read.release(); update.release(); }
+  const expected = [before[0], before[1] + 1, before[2] + 1];
+  expect(counts()).toEqual(expected);
+  assertReceipt(kind, (await request(page, 'GET', receipt(kind, a.locator))).body, a);
+  console.info('043 双页增清', kind, a.key, a.result.revision, key, result.revision, before.join('/'), expected.join('/'));
+
+  await enter(page, kind);
+  await expect(lookup(page, kind, key)).toBeVisible();
+  // Emulate a still-open old page writing its snapshot after A was cleared.
+  // Delay only the locator notification in the earlier page, not the receipt.
+  await page.evaluate(k => {
+    const delayed = (e: StorageEvent) => {
+      if (e.key === k) {
+        e.stopImmediatePropagation();
+        window.removeEventListener('storage', delayed, true);
+      }
+    };
+    window.addEventListener('storage', delayed, true);
+  }, scope);
+  await tab.evaluate(({ scope, ids }) => localStorage.setItem(scope, JSON.stringify(ids)),
+    { scope, ids: [a.locator, b.locator] });
+  await expect(lookup(page, kind, b.key)).toHaveCount(0);
+  await page.getByText('凭请求号查回', { exact: true }).press('Enter');
+  await page.getByRole('textbox', { name: kind === 'rule' ? '规则请求号' : '请求号', exact: true }).fill(b.key);
+  const [manual] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, b.locator)),
+    button(page, '查回').press('Enter'),
+  ]);
+  expect(manual.status()).toBe(200);
+  assertReceipt(kind, await manual.json(), b);
+  await expect(page.getByText(b.result.revision, { exact: true })).toBeVisible();
+  await expect.poll(() => tab.evaluate(k => localStorage.getItem(k), scope + '/' + b.locator)).toBe('cleared');
+  await tab.reload();
+  for (const old of saved) await expect(lookup(tab, kind, old.key)).toHaveCount(0);
+  await expect(lookup(tab, kind, key)).toBeVisible();
+  await failStorage(tab, scope, 'removeItem');
+  await lookup(tab, kind, key).press('Enter');
+  await expect(tab.getByText(result.revision, { exact: true })).toBeVisible();
+  await expect(tab.getByText('本地待查记录未能清理。')).toBeVisible();
+  expect(await storedRequests(tab, scope)).toEqual([locator]);
+  await button(tab, '重试本地处理').press('Enter');
+  await expect.poll(() => storedRequests(tab, scope)).toEqual([]);
+  await expect(tab.getByText('本地待查记录未能清理。')).toHaveCount(0);
+  await enter(tab, kind);
+  await expect(tab.getByText('凭请求号查回', { exact: true })).toBeVisible();
+  await expect(tab.getByText(/^查回待确认请求/)).toHaveCount(0);
+  expect(counts()).toEqual(expected);
+  console.info('043 双页旧号与手录', kind, a.key, b.key, key, '200 旧号未复活 清理失败重试', counts().join('/'));
+}
+
+async function refuseWithFailedCleanup(page: Page, kind: Kind, x: Sample, revoke: () => Promise<unknown>,
+  counts: () => number[]) {
+  if (kind === 'rule') {
+    await chooseRule(page, x.code);
+    await button(page, '更正记录').press('Enter');
+    await page.getByLabel('固定金额').fill('153');
+  } else {
+    await draft(page, kind, '');
+    await page.getByLabel('金额（元）').fill('153');
+  }
+  const submit = kind === 'rule' ? '保存' : '送交';
+  const scope = scopeKey(x, kind), before = counts();
+  await expect(button(page, submit)).toBeEnabled();
+  await revoke();
+  await failStorage(page, scope, 'removeItem');
+  const [denied, reread] = await Promise.all([
+    write(page, submit, kind === 'rule' ? 'rules' : 'inputs', 403),
+    page.waitForResponse(r => r.request().method() === 'GET' &&
+      new URL(r.url()).pathname === endpoint(kind) + (kind === 'rule' ? '' : '/access')),
+  ]);
+  expect(reread.status()).toBe(200);
+  await expect(page.getByText('本地待查记录未能清理。')).toBeVisible();
+  await expect(button(page, submit)).toHaveCount(0);
+  if (kind === 'rule') {
+    await expect(page.getByLabel('固定金额')).toBeDisabled();
+    await expect(page.getByLabel('固定金额')).toHaveValue('153');
+  } else await expect(page.getByText('153 元', { exact: true })).toBeVisible();
+  expect(await storedRequests(page, scope)).toEqual([kind === 'rule' ? denied.key : 'submit/' + denied.key]);
+  await button(page, '重试本地处理').press('Enter');
+  await expect.poll(() => storedRequests(page, scope)).toEqual([]);
+  expect(counts()).toEqual(before);
+  console.info('043 双页拒写清理', kind, denied.key, '403 现权重读', reread.status(), before.join('/'), counts().join('/'));
+}
+
+export const parallelReceipts = (kind: Kind) => async (page: Page, admin: Page) => {
+  const { x, revoke, second } = await setup(admin, kind);
+  const scope = scopeKey(x, kind);
+  const counts = () => x.counts(kind === 'rule' ? 'calculation_program' : 'once_input');
+  await signIn(page, x.login);
+  await payrollMenu(page, label(kind));
+  const tab = await page.context().newPage();
+  try {
+    await enter(tab, kind);
+    expect(await tab.evaluate(() => devicePixelRatio)).toBe(await page.evaluate(() => devicePixelRatio));
+    await draft(page, kind, x.code);
+    await draft(tab, kind, second);
+    const pages = [page, tab];
+    const saved = await submitPair(pages, kind, x, counts);
+    const after = counts();
+    for (const item of saved) {
+      const other = await request(admin, 'GET', receipt(kind, item.locator));
+      expect([403, 404]).toContain(other.status);
+      expect(JSON.stringify(other.body)).not.toContain(item.result.revision);
+      const replay = await request(page, 'POST', endpoint(kind), item.command, item.key);
+      expect(replay.status).toBe(200);
+      expect(replay.body).toMatchObject({ id: item.result.id, revision: item.result.revision });
+      expect(counts()).toEqual(after);
+      console.info('043 双页重送', kind, item.key, item.command.entryKey ?? item.command.definitionId,
+        item.result.id, item.result.revision, '异人', other.status, '重送', replay.status, after.join('/'));
+    }
+    if (kind === 'input') {
+      for (const item of saved) {
+        expect(item.command.entryKey).toMatch(/^[0-9a-f-]{36}$/);
+        expect(item.command).toMatchObject({ value: { amount: '120' }, directive: 'ADD',
+          target: { assignmentId: x.term.assignment, businessAt: day } });
+      }
+      expect(saved[0].command.entryKey).not.toBe(saved[1].command.entryKey);
+      expect(saved[0].command.target).toEqual(saved[1].command.target);
+      await checkTrial(admin, x, saved);
+    }
+    await clearPair(pages, kind, scope, saved);
+    expect(counts()).toEqual(after);
+    await interleave(page, tab, kind, x, saved, counts);
+    await refuseWithFailedCleanup(tab, kind, x, revoke, counts);
+  } finally {
+    await tab.close();
+  }
+};
