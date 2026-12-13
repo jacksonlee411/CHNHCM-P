@@ -392,7 +392,7 @@ func TestBenefitEnrollmentAccessUpgrade(t *testing.T) {
 		if !slices.Equal(grant.ReadFields, legacyRead) {
 			t.Fatalf("legacy fee grant %s changed: %v", oldGrant, grant.ReadFields)
 		}
-		for _, kind := range []string{"payroll-origin-access", "benefit-cost-read"} {
+		for _, kind := range []string{"payroll-origin-access", "payroll-deduction-read", "benefit-cost-read"} {
 			in := access.Intent{Kind: kind, EnterpriseID: enterprise, Action: access.DeductionRead, PayrollOrigin: &fact}
 			got := accessapp.DecidePayrollAccess([]access.Grant{grant}, instance, enterprise, in)
 			if !got.Allowed || !slices.Equal(got.ReadFields, []string{access.DeductionAmountField}) {

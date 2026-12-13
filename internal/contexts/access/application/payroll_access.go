@@ -176,9 +176,15 @@ func projectOriginGrants(grants []access.Grant, in access.Intent, target access.
 			result.Allowed = true
 			if !entry {
 				for _, field := range g.ReadFields {
-					if field != access.EmployerAmountField || in.Kind == "benefit-cost-read" {
-						result.ReadFields = appendUnique(result.ReadFields, field)
+					// Retain only the fields the caller uses. The guard also
+					// records this projection for commit-time validation.
+					if in.Kind == "payroll-deduction-read" && field != access.DeductionAmountField {
+						continue
 					}
+					if field == access.EmployerAmountField && in.Kind != "benefit-cost-read" {
+						continue
+					}
+					result.ReadFields = appendUnique(result.ReadFields, field)
 				}
 			}
 		}
@@ -319,7 +325,7 @@ func DecidePayrollAccess(grants []access.Grant, instance, enterprise string, in 
 			d := payrollOriginDecision(grants, in, *t, true)
 			return access.Decision{Allowed: d.Allowed}
 		}
-	case "benefit-cost-read":
+	case "benefit-cost-read", "payroll-deduction-read":
 		if f := in.PayrollOrigin; f != nil && in.Action == access.DeductionRead && f.Valid(instance, enterprise, in.Action) {
 			return payrollOriginDecision(grants, in, f.Target, false)
 		}

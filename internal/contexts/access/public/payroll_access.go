@@ -129,8 +129,15 @@ func PayrollOriginEntry(ctx context.Context, guard Guard, action string, target 
 	return guard.Decide(ctx, Intent{Kind: "payroll-origin-entry", Action: action, EnterpriseID: target.EnterpriseID, PayrollOriginTarget: &target, PermissionOnly: true})
 }
 
-// BenefitCostRead is the M13 operator projection. Personal source readers
-// and payroll must retain only their own fields via PayrollOriginAccess.
+// PayrollDeductionAccess checks the exact cost consumed by M10. Payroll
+// uses the personal amount only, including on historical and warning rows.
+func PayrollDeductionAccess(ctx context.Context, guard Guard, fact PayrollOriginFact) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "payroll-deduction-read", Action: DeductionRead,
+		EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact})
+}
+
+// BenefitCostRead is the M13 operator projection. M13 personal source
+// readers use PayrollOriginAccess, including the audit field when granted.
 func BenefitCostRead(ctx context.Context, guard Guard, fact PayrollOriginFact) (Decision, error) {
 	return guard.Decide(ctx, Intent{Kind: "benefit-cost-read", Action: DeductionRead,
 		EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact})
@@ -158,7 +165,7 @@ func PayrollAccessIntent(in Intent) bool {
 	switch in.Kind {
 	case "payroll-rule-access", "payroll-rule-entry", "payroll-rule-definition-read", "payroll-rule-create-preview",
 		"payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
-		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry", "benefit-cost-read", "benefit-cost-command-entry":
+		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry", "payroll-deduction-read", "benefit-cost-read", "benefit-cost-command-entry":
 		return true
 	}
 	return false

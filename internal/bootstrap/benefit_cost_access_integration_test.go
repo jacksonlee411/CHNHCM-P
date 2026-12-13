@@ -207,9 +207,9 @@ func TestBenefitCostEnterpriseDelegation(t *testing.T) {
 	personal(second, 12000)
 	m.revoke(unitRead)
 	assertRights(second, p, false)
-	// Two independently authenticated decisions on the same real deadline.
-	// Only the observer that used both amounts must fail after expiry.
-	temporary := issue(unitReadRole)
+	// At the same deadline, M13 has used the audit field, M10 has not.
+	audited := []string{a.DeductionAmountField, a.EmployerAmountField, "sourceAudit"}
+	temporary := issue(role("给薪岗临时双额及经办读", a.DeductionRead, audited, nil))
 	end := time.Now().Add(4 * time.Second)
 	temporary.Until = &end
 	m.cmd(m.root, temporary, 200)
@@ -218,10 +218,17 @@ func TestBenefitCostEnterpriseDelegation(t *testing.T) {
 		must(t, err)
 		d, err := a.BenefitCostRead(observer.Bind(f.ctx), observer, fact(second))
 		must(t, err)
-		if !slices.Equal(d.ReadFields, both) {
+		if !slices.Equal(d.ReadFields, audited) {
 			t.Fatalf("temporary grant not active: %v", d)
 		}
-		d, err = a.PayrollOriginAccess(ctx, g, a.DeductionRead, fact(second), nil)
+		source, err := policies.Guard(f.ctx, tx, cred)
+		must(t, err)
+		d, err = a.PayrollOriginAccess(source.Bind(f.ctx), source, a.DeductionRead, fact(second), nil)
+		must(t, err)
+		if !slices.Equal(d.ReadFields, []string{a.DeductionAmountField, "sourceAudit"}) {
+			t.Fatalf("personal GET projected %v", d)
+		}
+		d, err = a.PayrollDeductionAccess(ctx, g, fact(second))
 		must(t, err)
 		if !slices.Equal(d.ReadFields, p) {
 			t.Fatalf("payroll projected %v", d)
@@ -232,6 +239,7 @@ func TestBenefitCostEnterpriseDelegation(t *testing.T) {
 		}
 		time.Sleep(time.Until(end))
 		assertBenefitFailure(t, observer.ValidateUse(), "ACCESS_DENIED")
+		assertBenefitFailure(t, source.ValidateUse(), "ACCESS_DENIED")
 	})
 	assertRights(third, p, false)
 	personal(first, 12000)

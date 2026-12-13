@@ -76,6 +76,43 @@ func TestBenefitCostSameAssignmentAndCurrentFields(t *testing.T) {
 		})
 	}
 
+	for _, tc := range []struct {
+		name                 string
+		read                 func(*guard) (a.Decision, error)
+		want                 []string
+		keepPersonal, reject bool
+	}{
+		{"payroll", func(g *guard) (a.Decision, error) { return a.PayrollDeductionAccess(ctx, g, current) }, p, true, false},
+		{"payroll loses personal", func(g *guard) (a.Decision, error) { return a.PayrollDeductionAccess(ctx, g, current) }, p, false, true},
+		{"personal GET with audit", func(g *guard) (a.Decision, error) {
+			return a.PayrollOriginAccess(ctx, g, a.DeductionRead, current, nil)
+		}, []string{"deductionAmount", "sourceAudit"}, true, true},
+		{"operator with audit", func(g *guard) (a.Decision, error) { return a.BenefitCostRead(ctx, g, current) }, []string{"deductionAmount", "employerAmount", "sourceAudit"}, true, true},
+	} {
+		t.Run("temporary audit expires during "+tc.name, func(t *testing.T) {
+			g := guardFor()
+			start := time.Now()
+			end := start.Add(time.Hour)
+			g.windows = []timedGrant{{permission: read([]string{"deductionAmount", "employerAmount", "sourceAudit"}), until: end}}
+			if tc.keepPersonal {
+				g.windows = append(g.windows, timedGrant{permission: read(p)})
+			}
+			g.selectAt(start)
+			d, err := tc.read(g)
+			if err != nil || !d.Allowed || !slices.Equal(d.ReadFields, tc.want) {
+				t.Fatalf("before expiry: %+v %v", d, err)
+			}
+			g.selectAt(end)
+			g.changedWindow = true
+			if err := g.ValidateUse(); (err != nil) != tc.reject {
+				t.Fatalf("expected commit rejection=%v, got %v", tc.reject, err)
+			}
+			d, err = tc.read(g)
+			if err != nil || d.Allowed != tc.keepPersonal || tc.keepPersonal && !slices.Equal(d.ReadFields, p) {
+				t.Fatalf("after expiry: %+v %v", d, err)
+			}
+		})
+	}
 	for _, kind := range []string{"operator", "personal source", "correct personal", "correct both", "replay both", "replay personal", "withdraw"} {
 		t.Run("unit read expires during "+kind, func(t *testing.T) {
 			g := guardFor()
