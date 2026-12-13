@@ -2,6 +2,8 @@
 
 六个开发分支共用公共仓的 `migration-registry`。已获授权的实施任务需要新增迁移时，责任工作树直接运行登记工具，向公共 `migration-registry` 推送本次领号记录，无需另行请求授权。登记内容包括负责分支、迁移名称、用途和依赖，取得远端接受的编号后创建 SQL。产品分支推送、合并和发布沿用[交付授权规则](../../docs/adr/003-implementation-stages.md)。并发领号由登记工具刷新重试。合入公共主线后登记为 `merged`。[领号与状态更新](https://github.com/jacksonlee411/CHNHCM-P/blob/migration-registry/docs/README.md)
 
+00129 增加 M10 工资计算、指令、确切回执和采用原件的具名存储，依赖 00126。迁移追加实际规则修订、输入原件、批次及试算计算过程。量价受理的项目规则原版由 `once_input_revision.unit_program_revision` 和实例、项目号共同定位。缺确证的原件不猜配。`once_input_attribution.prior_effect_calendar_revision` 为空表示本次受理归属，非空表示随成功后继留存的前驱当次实际作用段，以实例和修订指向办理时的成员日历。重送只核该次原件，工资读取仅用受理段。已有原件和成员日历沿原函数读取，新增规则与排除作为对应修订的关联明细。按 003 先在自有隔离 PostgreSQL 检验同模型前缀升级。 [229 工资业务规则](../../docs/specs/m10/229-payroll-rules-and-once-input.md) · [230 实施合同](../../docs/specs/m10/230-payroll-rules-and-once-input-contract.md) · [00129 公共登记](https://github.com/jacksonlee411/CHNHCM-P/commit/75b600b7f23551da922b1743d871b58ffd34e9db)
+
 设计迁移时，新字段用具名列或明细表。未获逐列明确授权的存量 JSONB 必须整改。升级原库、核对历史结果并退出旧列后，在对应行登记迁移和验证证据。引入或扩大使用 JSONB 须核对具体物理列的有效授权，复制已有表也适用。[004 字段选型与授权登记](../../docs/architecture/004-repository-layout.md#jsonb) · [517 已销项的 133 项](../../docs/archive/plans/517-jsonb-column-remediation.md#column-register)
 
 2026-11-14合并国家目录、G3和部门树：保留00009国家目录、00010国家字段精简、00011必要行政区划；部门树索引由分支内00010顺延为00012，SQL内容保持。当前未对外交付的开发迁移按025统一整理，旧报告编号及原环境证据保留，不自动升级固定环境。
@@ -372,3 +374,11 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 ### 逐人项目资格与试算原件（00126）
 
 `wt-dev-c` 在登记簿领取 `00126 payroll_element_eligibility`，依赖 00125。迁移为原归组份额保存实际资格，在 M10 的试算原件中按有效段、归组和组成项保存资格与当次分配。已有份额按原薪资组默认计算，已有试算仍按其原号读取。[业务规则](../../docs/specs/m10/228-payroll-element-eligibility.md) · [迁移](00126_payroll_element_eligibility.sql)
+
+### 计薪输入及来源任职授权（00127）
+
+`wt-dev-f` 在登记簿领取 `00127 payroll_input_access`，依赖 00120。新增独立的来源任职范围及计薪规则、一次输入、假勤量和福利个人扣费的闭合绑定规则。旧授权委托原校验，不改存量角色、范围、版本和回执。[技术合同](../../docs/specs/x03/520-payroll-input-access-contract.md) · [迁移](00127_payroll_input_access.sql)
+
+## 假勤及福利来源修订（00128，在途）
+
+`wt-dev-e` 为 #159 领取 00128，依赖 00089、00127。原假勤确认沿用现有修订号、数量及回执，状态为已确认。新增确认按其修订保存实际任期覆盖，撤回后继保留自己的原号和前版。福利分别保存按日参与修订、固定发薪任职的月度费用、个人和单位份额及对应请求回执。源库升级、旧原件和新写入的证据按实际候选回 #159。[技术规格](../../docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md) · [迁移](00128_worktime_benefit_source_revisions.sql)

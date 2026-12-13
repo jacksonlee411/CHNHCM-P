@@ -49,6 +49,8 @@
 | [134 并行开发共同基线与独立环境](../../../guides/134-parallel-development-baseline.md) | — | — |
 | [137 GitHub Actions使用与验证规范](../../137-actions-and-validation.md) | — | — |
 | [146 部门业务管理单元的继承与独立指定](../../../adr/146-department-management-unit-inheritance.md) | [146 部门管理单元](../../../adr/146-department-management-unit-inheritance.md#department-bu-inheritance) | — |
+| [147 大批计薪输入和并发去重业务规则](../../../specs/m10/147-payroll-bulk-input-verification-rules.md) | — | — |
+| [148 大批计薪输入容量和去重验证技术规格](../../../specs/m10/148-payroll-bulk-input-verification-design.md) | — | — |
 | [201 国家/地区目录、行政区划目录与企业地点维护技术合同](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md) | [行政区划逐条更正与误停删除](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) | — |
 | [202 配置与主数据默认生效日期](../../../adr/202-master-data-default-effective-date.md) | — | — |
 | [207 法律实体基础维护合同](../../../specs/m02/207-legal-entity-design.md) | [法律实体基础验收](../../../specs/m02/207-legal-entity-design.md#legal-entity-l1-acceptance) · [主体用途与真实采用](../../../specs/m02/207-legal-entity-design.md#legal-entity-purpose-handoff) | — |
@@ -61,15 +63,21 @@
 | [221 个人薪酬核定下发与工资采用合同](../../../specs/m10/221-award-delivery-adoption.md) | — | — |
 | [222 薪酬周期名单、分配预算与个人授予合同](../../../specs/m09/222-compensation-cycle-allocation.md) | — | — |
 | [228 薪资组、逐人项目资格与日历试算业务规则](../../../specs/m10/228-payroll-element-eligibility.md) | — | — |
+| [229 工资规则与一次计薪输入业务规则](../../../specs/m10/229-payroll-rules-and-once-input.md) | — | — |
+| [230 工资规则与一次计薪输入技术规格](../../../specs/m10/230-payroll-rules-and-once-input-contract.md) | — | — |
 | [308 职类、职务系列与职务基础合同](../../../specs/m03/308-job-foundation-contract.md) | [职务逐页对照](../../../specs/m03/308-job-foundation-contract.md#m03-page-inheritance) · [308 容量分组](../../../specs/m03/308-job-foundation-contract.md#job-capacity-matrix) · [字段与办理差异](../../../specs/m03/308-job-foundation-contract.md#m03-page-differences) · [308 职类与双维分类](../../../specs/m03/308-job-foundation-contract.md#m03-job-function) · [职类菜单、查找与导出](../../../specs/m03/308-job-foundation-contract.md#m03-br-032) | — |
 | [310 职级与职级阶梯对象接入合同](../../../specs/m03/310-grade-ladder-contract.md) | [逐页继承](../../../specs/m03/310-grade-ladder-contract.md#m03-br-023) · [成员顺序与集合维护差异](../../../specs/m03/310-grade-ladder-contract.md#82-有依据的业务差异) | — |
 | [312 岗位定义与岗位层级对象接入合同](../../../specs/m03/312-position-contract.md) | [页面接入与岗位差异](../../../specs/m03/312-position-contract.md#4-页面接入) · [岗位工作区与管理汇报入口](../../../specs/m03/312-position-contract.md#6-岗位工作区接续) | — |
 | [313 编制管理合同](../../../specs/m03/313-position-capacity-contract.md) | [满编时补录已履职与拟调入的验收对照](../../../specs/m03/313-position-capacity-contract.md#m03-ac-129) · [核编日期与历史](../../../specs/m03/313-position-capacity-contract.md#m03-br-026) · [部门分配与同日调剂](../../../specs/m03/313-position-capacity-contract.md#m03-br-040) · [岗位核编与部门统计入口](../../../specs/m03/313-position-capacity-contract.md#5-正常入口与应用合同) | — |
 | [316 业务对象与配置数据建模规范](../../../architecture/316-object-and-configuration-models.md) | [类型登记与变更评审](../../../architecture/316-object-and-configuration-models.md#business-object-register) · [业务对象与配置数据建模规范](../../../architecture/316-object-and-configuration-models.md#model-choice) · [轻量配置项最小合同](../../../architecture/316-object-and-configuration-models.md#item-contract) · [日期口径](../../../architecture/316-object-and-configuration-models.md#selection-date) · [接入样本与成本比较](../../../architecture/316-object-and-configuration-models.md#cost-and-acceptance) · [事实登记、辅助资料与业务决定](../../../architecture/316-object-and-configuration-models.md#fact-and-decision) · [规则适用日期和人群](../../../architecture/316-object-and-configuration-models.md#rule-date-basis) | — |
 | [320 中国大陆薪酬与 PeopleSoft 的功能对标](../../../adr/320-mainland-payroll-peoplesoft-benchmark.md) | — | — |
+| [322 工资规则、一次输入与假勤联验业务规则](../../../specs/m10/322-payroll-input-batch2-business-scenarios.md) | — | — |
+| [323 工资规则、一次输入与假勤联验技术规格](../../../specs/m10/323-payroll-input-batch2-integration-contract.md) | — | — |
 | [401 直接入职业务规则与验收](../../../specs/m04/401-direct-hire-requirements.md) | [入职权限与入口](../../../specs/m04/401-direct-hire-requirements.md#m04-br-001) · [任用依据、工作关系和首任职](../../../specs/m04/401-direct-hire-requirements.md#m04-br-002) · [未来首次入职撤销及后继限制](../../../specs/m04/401-direct-hire-requirements.md#m04-br-007) · [入职材料、任职政策与名额](../../../specs/m04/401-direct-hire-requirements.md#m04-br-005) · [直接与未来入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-001) · [录用转入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-005) | — |
 | [402 入职准备与办理页面合同](../../../specs/m04/402-hire-interactions.md) | — | — |
 | [403 入职来源采用与事务技术合同](../../../specs/m04/403-hire-technical-contract.md) | — | — |
+| [411 计薪采用的已确认假勤量与福利扣费业务规则](../../../specs/m07/411-confirmed-worktime-benefit-source-rules.md) | — | — |
+| [412 假勤确认量与福利扣费来源技术规格](../../../specs/m07/412-confirmed-worktime-benefit-source-contract.md) | — | — |
 | [501 人员登记与名录业务规格](../../../specs/m01/501-person-registration-requirements.md) | [人员登记及防重](../../../specs/m01/501-person-registration-requirements.md#m01-registration-examples) · [登记与编号](../../../specs/m01/501-person-registration-requirements.md#m01-scn-001) · [个人资料与权限](../../../specs/m01/501-person-registration-requirements.md#m01-scn-002) | — |
 | [502 人员登记与名录页面交互规格](../../../specs/m01/502-person-directory-interactions.md) | [人员名录、详情与对象差异](../../../specs/m01/502-person-directory-interactions.md#m01-page-map) · [从人员日志原件返回](../../../specs/m01/502-person-directory-interactions.md#m01-change-log) · [一人三份任职的范围、选择与返回](../../../specs/m01/502-person-directory-interactions.md#m01-directory-scope-acceptance) | — |
 | [503 人员登记与名录技术合同](../../../specs/m01/503-person-registration-design.md) | [人员范围、用途和字段权](../../../specs/m01/503-person-registration-design.md#m01-registration-access) · [人员名录容量样本与阈值](../../../specs/m01/503-person-registration-design.md#m01-capacity) | — |
@@ -79,3 +87,4 @@
 | [512 工作关系合同业务规格](../../../specs/m04/512-employment-contracts.md) | [从本人和工作关系定位首份或既有合同 → 512](../../../specs/m04/512-employment-contracts.md#hr-service-contract) · [合同续订](../../../specs/m04/512-employment-contracts.md#m04-scn-004) | — |
 | [514 业务对象目录与跨对象标准化长期跟踪台账](../../514-cross-object-standardization.md) | — | — |
 | [519 薪资组读取、试算与撤权技术合同](../../../specs/x03/519-payroll-group-access-contract.md) | — | — |
+| [520 计薪输入、来源与工资结果授权技术合同](../../../specs/x03/520-payroll-input-access-contract.md) | — | — |

@@ -26,7 +26,14 @@ type Grant struct {
 	WriteFields []string
 }
 type Intent struct {
-	PaySource *PaySourceFact
+	PaySource                      *PaySourceFact
+	PayrollRule                    *PayrollRuleFact
+	PayrollRuleDefinition          *PayrollRuleDefinitionTarget
+	PayrollRuleCreate              *PayrollRuleCreateTarget
+	PayrollPayerEligibilityDefault *PayrollPayerEligibilityDefaultTarget
+	PayrollInput                   *PayrollInputFact
+	PayrollOrigin                  *PayrollOriginFact
+	PayrollOriginTarget            *PayrollOriginTarget
 	// PermissionOnly asks for the allow/deny outcome and no field projection.
 	// A command can then survive expiry of rights it never used in its result.
 	Attribution                     *PayrollAttribution

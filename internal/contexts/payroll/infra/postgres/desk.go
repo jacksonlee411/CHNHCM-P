@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -49,45 +50,14 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		calendar := out.Calendars[ix]
 		out.Period = calendar.ID
 		span := monthPeriod(calendar.Month)
-		inputs, e := s.Feed.PeriodDeliveries(ctx, span, "")
+		posts, e := s.deskPosts(ctx, u, calendar, q.Assignment)
 		if e != nil {
 			return e
-		}
-		byTerm := map[string][]c.PeriodDelivery{}
-		for _, input := range inputs {
-			if input.Bonus != nil {
-				include, err := s.payableBonus(ctx, u, *input.Bonus)
-				if err != nil {
-					return err
-				}
-				if !include {
-					continue
-				}
-			}
-			id := input.Delivery.Assignment
-			byTerm[id] = append(byTerm[id], input)
-		}
-		// A historical result remains reachable after its original input is withdrawn.
-		rows, e = u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.trial WHERE instance_id=$1 AND period_id=$2
- AND ($3='' OR assignment_id=nullif($3,'')::uuid)`, s.Instance, calendar.ID, q.Assignment)
-		if e != nil {
-			return e
-		}
-		ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
-		if e != nil {
-			return e
-		}
-		hasTrial := map[string]bool{}
-		for _, id := range ids {
-			hasTrial[id] = true
-			if _, ok := byTerm[id]; !ok {
-				byTerm[id] = nil
-			}
 		}
 		var persons []string
 		candidates := map[string]deskCandidate{}
-		for id, inputs := range byTerm {
-			candidate, visible, e := s.candidate(ctx, u, id, calendar, span, inputs, hasTrial[id])
+		for _, id := range slices.Sorted(maps.Keys(posts)) {
+			candidate, visible, e := s.candidate(ctx, u, id, calendar, span, posts[id], posts[id].history)
 			row := candidate.term
 			if e != nil {
 				return e
@@ -102,42 +72,20 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		// visible and has a current candidate for this period. Compute it before
 		// projecting a single row, search, or pagination.
 		grouped := map[string][]string{}
-		for id, inputs := range byTerm {
-			if len(inputs) > 0 {
-				if candidate, ok := candidates[id]; ok && !candidate.masked {
-					excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, inputs)
-					if err != nil {
-						return err
-					}
-					if excluded {
-						continue
-					}
-				}
-				who := inputs[0].Delivery.Person
-				grouped[who] = append(grouped[who], id)
+		for id, post := range posts {
+			if post.current {
+				grouped[post.person] = append(grouped[post.person], id)
 			}
 		}
 		sums := map[string]string{}
 		batchMembers := map[string][]string{}
 		for who, ids := range grouped {
-			if len(ids) < 2 {
-				continue
-			}
-			allowed := true
-			for _, id := range ids {
-				c, ok := candidates[id]
-				if !ok || !c.term.RunAllowed || c.masked {
-					allowed = false
-					break
-				}
-			}
-			if allowed {
-				batchMembers[who] = slices.Sorted(slices.Values(ids))
-			}
+			allowed := len(ids) > 1
 			total := new(big.Rat)
 			for _, id := range ids {
 				item, ok := candidates[id]
-				if !ok || !item.term.History || item.masked {
+				if !ok || item.masked {
+					allowed = false
 					total = nil
 					break
 				}
@@ -145,15 +93,22 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 				if e := s.fillDeskRow(ctx, u, &facts, item, calendar, false); e != nil {
 					return e
 				}
-				if facts.Issue != "" || facts.Latest == nil || facts.Latest.Status != "READY" {
+				allowed = allowed && facts.CanRun
+				if total == nil || facts.Issue != "" || facts.Latest == nil || facts.Latest.Status != "READY" {
 					total = nil
-					break
+					if !allowed {
+						break
+					}
+					continue
 				}
 				amount, ok := new(big.Rat).SetString(facts.Latest.Gross)
 				if !ok {
 					return invalid("试算金额无法读取")
 				}
 				total.Add(total, amount)
+			}
+			if allowed {
+				batchMembers[who] = slices.Sorted(slices.Values(ids))
 			}
 			if total != nil {
 				sums[who] = total.FloatString(2)
@@ -177,9 +132,11 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 			names[v.ID] = identity{v.Name, v.Number}
 		}
 		for i, row := range out.Terms {
-			out.Terms[i].CombinedGross = sums[row.Person]
-			if q.Assignment != "" {
-				out.Terms[i].RunMembers = batchMembers[row.Person]
+			if posts[row.Assignment].current {
+				out.Terms[i].CombinedGross = sums[row.Person]
+				if q.Assignment != "" {
+					out.Terms[i].RunMembers = batchMembers[row.Person]
+				}
 			}
 			out.Terms[i].Name = names[row.Person].name
 			out.Terms[i].Number = names[row.Person].number
@@ -209,24 +166,59 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 			if err := s.fillDeskRow(ctx, u, &out.Terms[i], candidates[out.Terms[i].Assignment], calendar, q.Assignment != ""); err != nil {
 				return err
 			}
+			// A readable current amount can contribute to the aggregate above
+			// without exposing the trial bookmark or its recording time.
+			if !out.Terms[i].History {
+				out.Terms[i].Latest = nil
+			}
 		}
 		return nil
 	})
 	return
 }
 
+// Limit a historical bookmark to its own originals. A change in the
+// person's current cost assignments cannot affect access to those originals.
+func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id string) (map[string]periodCandidate, error) {
+	if id == "" {
+		return s.periodCandidates(ctx, u, calendar, "", false)
+	}
+	term, rights, err := s.assignmentRights(ctx, u, id, false)
+	if hidden(err) {
+		return nil, missing()
+	}
+	if err != nil {
+		return nil, err
+	}
+	allowed, err := s.periodPermit(ctx, u, "read", id, monthPeriod(calendar.Month))
+	if err != nil {
+		return nil, err
+	}
+	if allowed {
+		return s.periodCandidates(ctx, u, calendar, term.Person, false)
+	}
+	if !rights.CanRead("history") {
+		return nil, missing()
+	}
+	// candidate checks the actual original groups before any status read.
+	return map[string]periodCandidate{id: {person: term.Person, history: true, historyOnly: true}}, nil
+}
+
 type deskCandidate struct {
-	coverage f.Period
-	active   []f.Period
-	term     p.Term
-	inputs   []c.PeriodDelivery
-	head     int64
-	masked   bool
+	coverage   f.Period
+	active     []f.Period
+	term       p.Term
+	inputs     []c.PeriodDelivery
+	head       int64
+	masked     bool
+	configured bool
+	hasProgram bool
+	current    bool
 }
 
 // Determine row membership before counting or paginating. A visible historical
 // trial keeps its row even after cancellation of the employment or pay award.
-func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.PayPeriod, span f.Period, inputs []c.PeriodDelivery, hasTrial bool) (candidate deskCandidate, visible bool, err error) {
+func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.PayPeriod, span f.Period, post periodCandidate, hasTrial bool) (candidate deskCandidate, visible bool, err error) {
 	term, rights, e := s.assignmentRights(ctx, u, id, false)
 	if hidden(e) {
 		return candidate, false, nil
@@ -241,7 +233,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	}
 	candidate.term.PeriodOnly = !general
 	current := general
-	if !current && !term.Cancelled && len(inputs) > 0 {
+	if !current && !term.Cancelled && (post.current || len(post.deliveries) > 0) {
 		current, e = s.periodPermit(ctx, u, "read", id, span)
 		if e != nil {
 			return candidate, false, e
@@ -251,13 +243,15 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 		if !hasTrial || !rights.CanRead("history") {
 			return candidate, false, nil
 		}
-		trials, e := s.periodTrials(ctx, u, id, calendar, false)
+		trials, e := s.periodTrials(ctx, u, id, calendar, false, false)
 		candidate.masked = true
 		return candidate, len(trials) > 0, e
 	}
-	candidate.term.RunAllowed, e = s.periodPermit(ctx, u, "run", id, span)
-	if e != nil {
-		return candidate, false, e
+	if post.current {
+		candidate.term.RunAllowed, e = s.periodPermit(ctx, u, "run", id, span)
+		if e != nil {
+			return candidate, false, e
+		}
 	}
 	candidate.term.CanAssign, e = u.permits(ctx, "assign", id, "")
 	if e != nil {
@@ -268,26 +262,26 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	if term.Until != "" {
 		span.Until = min(span.Until, term.Until)
 	}
-	if term.Cancelled || !span.Valid() || len(inputs) == 0 {
+	if term.Cancelled || !span.Valid() || len(post.active) == 0 {
 		return candidate, visible, nil
 	}
 	candidate.coverage = span
-	windows, e := s.activeWindows(ctx, u, id, span)
-	if e != nil {
-		return candidate, false, e
+	candidate.active = post.active
+	candidate.configured = post.configured || post.benefit || post.deduction
+	candidate.hasProgram = post.hasProgram
+	candidate.current = post.current
+	if post.blocked {
+		candidate.term.Issue = "本岗计薪依据已变化，请核对后重新试算"
+		candidate.term.RunAllowed = false
+		return candidate, true, nil
 	}
-	candidate.active = windows
 	candidate.head, e = s.Feed.DeliveryHead(ctx, id)
 	if e != nil {
 		return candidate, false, e
 	}
-	for _, input := range inputs {
-		for _, w := range windows {
+	for _, input := range post.deliveries {
+		for _, w := range post.active {
 			if !input.Period.Overlaps(w) {
-				continue
-			}
-			if !rights.CanRead("history") && (input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head || input.Delivery.Purpose == c.AllowancePurpose && input.Delivery.Effective.Revision != input.Delivery.Original.Revision) {
-				candidate.masked = true
 				continue
 			}
 			part := f.Period{From: max(input.Period.From, w.From), Until: w.Until}
@@ -296,32 +290,64 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			}
 			segment := input
 			segment.Period = part
+			// Allowances come from the effective parts of the latest publication.
+			// A later withdrawal can leave this entire part in force.
+			if !rights.CanRead("history") && input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head {
+				if post.hasProgram {
+					excluded, members, err := s.ordinarySourcesExcluded(ctx, u, id, calendar, []c.PeriodDelivery{segment}, []f.Period{part}, true)
+					if err != nil {
+						return candidate, false, err
+					}
+					if excluded {
+						head, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence")
+						if err != nil {
+							return candidate, false, err
+						}
+						required, err := s.needsSalaryDeduction(ctx, u, head, post.active, []c.PeriodDelivery{segment}, members)
+						if err != nil {
+							return candidate, false, err
+						}
+						if !required {
+							continue
+						}
+					}
+					// An ordinary segment or an independent deduction still needs
+					// the unavailable salary. Never project that segment as a source.
+					candidate.term.Issue = payrollSourcesPending
+				}
+				candidate.masked = true
+				continue
+			}
 			candidate.inputs = append(candidate.inputs, segment)
 		}
 	}
-	return candidate, visible || len(candidate.inputs) > 0, nil
+	// A readable award explains an exclusion even when this post contributes
+	// nothing to the current payroll. Only contributors get person actions.
+	return candidate, visible || len(candidate.inputs) > 0 || candidate.current && candidate.configured, nil
 }
 
 func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.PayPeriod, detail bool) error {
-	if row.History {
-		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail)
+	if row.History || candidate.current && !candidate.masked {
+		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail && row.History, !row.History)
 		if e != nil {
 			return e
 		}
 		if len(trials) > 0 {
 			row.Latest = &trials[0]
-			if detail {
+			if detail && row.History {
 				row.Trials = trials
 			}
 		}
 	}
-	if len(candidate.inputs) == 0 {
+	if row.Issue != "" || len(candidate.inputs) == 0 && !candidate.configured {
 		return nil
 	}
-	hasEligibleInput := false
+	hasEligibleInput := candidate.configured
+	needsAbsence := false
 	for _, input := range candidate.inputs {
+		needsAbsence = needsAbsence || baseWithAbsence(input.Delivery)
 		spans := []f.Period{input.Period}
-		if input.Delivery.Purpose == c.AllowancePurpose {
+		if input.Delivery.Purpose == c.AllowancePurpose || candidate.hasProgram && input.Delivery.Purpose == c.BasePayPurpose {
 			members, err := s.memberWindows(ctx, u, row.Assignment, calendar.ID, input.Period)
 			if err != nil {
 				var fault *f.Fault
@@ -331,8 +357,22 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				row.Issue = fault.Message
 				continue
 			}
-			spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+			var rules map[adoptedSourceScope][]adoptedSourceRule
+			if candidate.hasProgram {
+				rules, err = s.adoptedSourceRules(ctx, u, row.Assignment, calendar, members)
+				if err != nil {
+					return err
+				}
+			}
+			if len(rules) > 0 && input.Delivery.Effective != nil {
+				spans = ordinarySourcePeriods(input, members, rules)
+			} else if input.Delivery.Purpose == c.AllowancePurpose {
+				spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
+			}
 		}
+		// The first pending ordinary window for this source is the
+		// date a clerk can act on, even if a later window is also blocked.
+		issueReported := false
 		for _, span := range spans {
 			segment := input
 			segment.Period = span
@@ -352,10 +392,28 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				}
 			}
 			hasEligibleInput = true
-			if source.Issue != "" {
+			needsAbsence = needsAbsence || source.Frequency == "DAY"
+			if !issueReported && source.Issue != "" {
+				issueReported = true
 				row.Issue = source.Issue
 			}
 			if detail {
+				if input.Delivery.Purpose == c.AllowancePurpose && !canShowAllowanceDecision(row.History, input.Delivery.Effective.Revision, input.Delivery.Original.Revision) {
+					continue
+				}
+				if source.Frequency == "DAY" {
+					head, err := s.worktimeHead(ctx, u, row.Assignment, calendar.Month, "attendance")
+					if err != nil {
+						return err
+					}
+					allowed, err := s.readTimeAmounts(ctx, u, row.Assignment, calendar.Month, "attendance", head.Revision)
+					if err != nil {
+						return err
+					}
+					if !allowed {
+						continue
+					}
+				}
 				row.Sources = append(row.Sources, source)
 			}
 		}
@@ -403,6 +461,31 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 			windows = append(windows, parts...)
 		}
+		if row.Issue == "" && needsAbsence {
+			var head WorktimeObservation
+			head, row.Issue, e = s.confirmedAbsence(ctx, u, row.Assignment, calendar.Month)
+			if e != nil {
+				return e
+			}
+			if row.Issue == "" && candidate.hasProgram && head.Publication != nil && len(head.Publication.Dates) > 0 {
+				row.Issue, e = s.deskDeductionIssue(ctx, u, head, candidate.inputs, windows)
+				if e != nil {
+					return e
+				}
+			}
+		}
+		if candidate.configured && row.Issue == "" {
+			row.Issue, e = s.configuredPrerequisiteIssue(ctx, u, row.Assignment, calendar, candidate.coverage, windows)
+			if e != nil {
+				return e
+			}
+		}
+		if row.Issue == "" {
+			row.Issue, e = s.benefitIssue(ctx, u, row.Assignment, calendar.Month, windows)
+			if e != nil {
+				return e
+			}
+		}
 		if detail && row.History && row.Issue == "" {
 			row.Eligibility, e = s.elementDecisions(ctx, u, monthPeriod(calendar.Month), windows, candidate.inputs)
 			if e != nil {
@@ -415,6 +498,30 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 	}
 	row.CanRun = row.RunAllowed && !candidate.masked && row.Issue == ""
 	return nil
+}
+
+// Ordinary source filtering can hide a salary segment that still funds a
+// deduction. Check only the mappings covering dates payable by this calendar.
+func (s *Store) deskDeductionIssue(ctx context.Context, u *unit, head WorktimeObservation, inputs []c.PeriodDelivery, members []memberWindow) (string, error) {
+	for _, input := range inputs {
+		if !baseWithAbsence(input.Delivery) {
+			continue
+		}
+		q := input.Delivery.Effective
+		ms, err := s.mappings(ctx, u, q.Component)
+		if err != nil {
+			return "", err
+		}
+		for _, part := range mappingPeriods(input.Period, ms) {
+			problem := mappingIssue(q, mappingAt(ms, part.From))
+			if problem != "" && slices.ContainsFunc(members, func(m memberWindow) bool {
+				return absenceDays(head, m, part) > 0
+			}) {
+				return s.timeIssue(ctx, u, head.Publication.Assignment, head.Publication.Month, "absence", head.Revision, problem)
+			}
+		}
+	}
+	return "", nil
 }
 
 func allowancePayPeriods(span f.Period, members []memberWindow, component string) []f.Period {
@@ -434,11 +541,11 @@ func allowancePayPeriods(span f.Period, members []memberWindow, component string
 }
 
 func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month string, input c.PeriodDelivery, coverage f.Period) (string, error) {
-	absence, err := s.Times.Current(ctx, id, month, "absence")
+	absence, err := s.worktimeHead(ctx, u, id, month, "absence")
 	if err != nil {
 		return "", err
 	}
-	fact, pending, err := s.currentAttendance(ctx, id, month, absence)
+	fact, pending, err := s.currentAttendance(ctx, u, id, month, absence)
 	if err != nil || fact == nil {
 		return pending, err
 	}
@@ -451,8 +558,8 @@ func (s *Store) deskAttendanceIssue(ctx context.Context, u *unit, id, month stri
 		cuts = append(cuts, m.From)
 	}
 	for _, part := range input.Period.Split(cuts) {
-		if _, err := attendanceDays(fact, part, coverage); err != nil {
-			return err.Error(), nil
+		if _, issue := attendanceDays(fact, part, coverage); issue != "" {
+			return s.timeIssue(ctx, u, id, month, "attendance", fact.Revision, issue)
 		}
 	}
 	return "", nil
@@ -486,7 +593,7 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 	return p.Source{OriginalFrom: originalFrom, Component: quote.Component, Purpose: event.Purpose, Period: span, Version: event.Version, ID: event.ID, Award: quote.ID, Revision: quote.Revision, Amount: quote.Amount, Frequency: quote.Frequency, Action: event.Action, Issue: issue, Mappings: ms, Mapping: current}, nil
 }
 
-func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all bool) ([]p.TrialSummary, error) {
+func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all, currentOnly bool) ([]p.TrialSummary, error) {
 	sql := `SELECT id::text,status,payroll.trial_original_result(instance_id,id),recorded_at FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`
 	general, e := u.permits(ctx, "read", id, "")
@@ -526,6 +633,16 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 		}
 		if e = s.currentStatus(ctx, u, id, &v.trial); e != nil {
 			return nil, e
+		}
+		if currentOnly {
+			if v.trial.Status != "READY" {
+				return out, nil
+			}
+			if err := s.authorizeResult(ctx, u, false, v.trial); hidden(err) {
+				return out, nil
+			} else if err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, p.TrialSummary{TrialRef: v.trial.TrialRef, Gross: v.trial.Gross, RecordedAt: v.recorded.UTC().Format(time.RFC3339Nano)})
 		if !all {

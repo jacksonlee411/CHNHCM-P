@@ -16,6 +16,8 @@
 
 321 第 1 批 F 的薪资组查询、试算、撤权和原工资行分别见 [032 业务规则](x03/032-cross-module-responsibility-scope-matrix.md#x03-payroll-group-batch1)及 [519 公共 Go 技术合同](x03/519-payroll-group-access-contract.md)。
 
+321 第 2 批 F 的规则配置、计薪输入、来源与工资读权见 [032 本批业务规则](x03/032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2)及 [520 本批技术规格草案](x03/520-payroll-input-access-contract.md)。
+
 ## M03职务基础
 
 | 办理对象 | 本模块合同 | 本模块引用的共享条款 |

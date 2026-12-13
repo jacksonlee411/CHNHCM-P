@@ -3,11 +3,12 @@ import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
 
-export type Duty = 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
+export type Duty = 'personnel' | 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
 type Post = { id: string; name: string; assignment: string; side?: string };
 type Binding = { role: string; scope: string; fields: string };
 type Keep = <T>(key: string, work: () => Promise<T>) => Promise<T>;
 const labels: Record<Duty, string> = {
+  personnel: '任职查询员',
   time: '工时经办人',
   tax: '税费经办人',
   payroll: '核算及工资单发布人',
@@ -54,7 +55,10 @@ export async function settlementOperators(
       const detail = await request(manager, 'GET', '/api/v1/access/roles?object=' + id);
       expect(detail.status, detail.body.message).toBe(200);
       const v = detail.body.versions.find((v: { id: string }) => v.id === id);
-      return { role: id, scope: v.scope as string, fields: v.fields as string };
+      return {
+        role: id, scope: v.scope as string, fields: v.fields as string,
+        ...(targetKind === 'payroll_source_assignment' ? { configId: v.configId } : {}),
+      };
     });
     bindings.set(key, binding);
     return binding;
@@ -100,8 +104,8 @@ export async function settlementOperators(
       await give(await role(['legalpurpose.check'], ['rule']));
       await give(await role(['legalentity.read'], ['name']));
     }
-    // The group duties are issued separately from the security-management menu.
-    if (duty === 'sealer' || duty === 'publisher') continue;
+    // Issue assignment-specific source reads and group duties separately.
+    if (duty === 'personnel' || duty === 'sealer' || duty === 'publisher') continue;
     const actions = {
       time: ['worktime.attendance', 'worktime.absence'],
       tax: ['tax.assess'],
@@ -110,6 +114,10 @@ export async function settlementOperators(
       cost: ['cost.post'],
     };
     await give(await role(actions[duty], duty === 'time' ? ['quantity'] : ['amount']));
+    if (duty === 'time') {
+      // The operator on the confirmation receipt requires a separate audit read for this post.
+      await give(await role(['worktime.attendance.read'], ['quantity', 'sourceAudit'], 'payroll_source_assignment', post.assignment));
+    }
     if (duty === 'tax') await give(await role(['contribution.assess'], ['amount']));
   }
   return accounts;

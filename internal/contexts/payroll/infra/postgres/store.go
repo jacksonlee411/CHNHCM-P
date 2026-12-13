@@ -9,6 +9,7 @@ import (
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -22,27 +23,39 @@ import (
 )
 
 type Store struct {
-	Tax           tax.Service
-	Contributions contrib.Service
-	Times         work.Publications
-	Pool          *pgxpool.Pool
-	Instance      string
-	Guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes      org.LegalPurposes
-	Payers        a.PayrollPayerDirectory
-	Enterprise    org.EnterpriseFloor
-	PayAccess     a.BasePayAuthorizer
-	Assignments   st.PayAssignments
-	Feed          c.DeliveryFeed
-	People        func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	Tax                tax.Service
+	Contributions      contrib.Service
+	Times              work.SourceRevisions
+	Pool               *pgxpool.Pool
+	Instance           string
+	Guard              func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes           org.LegalPurposes
+	Payers             a.PayrollPayerDirectory
+	Enterprise         org.EnterpriseFloor
+	PayAccess          a.BasePayAuthorizer
+	Assignments        st.PayAssignments
+	PayPeople          st.PayPersonMatcher
+	PayPeriods         st.PayPeriodMatcher
+	Feed               c.DeliveryFeed
+	InputPolicy        InputPolicy
+	RuleEntry          func(context.Context, a.Guard, string) (bool, error)
+	CalculationPolicy  CalculationPolicy
+	TimeSourcePolicy   TimeSourcePolicy
+	Benefits           b.PersonalCosts
+	BenefitAssignments b.PersonalCostAssignments
+	People             func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
+	restrictedAllowances       map[allowanceDecisionKey]bool
 	guard                      a.Guard
 	action                     string
 	cred                       f.Credentials
 	operator                   string
 	tx                         pgx.Tx
+	worktime                   map[worktimeKey]WorktimeObservation
+	selection                  *candidateSelection
+	benefits                   map[benefitKey][]p.BenefitDeduction
 	access                     p.Access
 	subject, enterprise, today string
 }
@@ -94,7 +107,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		u.access.Run = u.access.Read && u.access.Run
 		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
 			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
-			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure}
+			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure, "once-input": true, "calculation-rules": true, "calculation-rules-write": true}
 		if action == "settlement" {
 			permitted[action] = u.access.Read
 		}
@@ -103,7 +116,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		}
 		// All payroll commands take locks in configuration -> term order. Readers share the configuration lock.
 		lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
-		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership"}, action) {
+		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
 			lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
 		}
 		if _, e = tx.Exec(ctx, lock, "payroll/config/"+s.Instance); e != nil {
@@ -175,6 +188,13 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.Access, err error) {
 	err = s.within(ctx, cred, "", func(ctx context.Context, u *unit) error {
 		out = u.access
+		if s.RuleEntry != nil {
+			allowed, err := s.RuleEntry(ctx, u.guard, u.enterprise)
+			if err != nil {
+				return err
+			}
+			out.RuleRead = allowed
+		}
 		if id != "" && out.Read {
 			_, rights, e := s.term(ctx, u, id, false)
 			if hidden(e) {

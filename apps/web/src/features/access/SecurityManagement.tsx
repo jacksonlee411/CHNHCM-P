@@ -68,7 +68,7 @@ import {
   targetName,
   areaNames,
   availableGrantBinding,
-  isPaySourceScope,
+  isFixedSourceScope,
   accessPath,
   type Area,
   type Session,
@@ -727,7 +727,7 @@ function ManagementDetail({
       setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
       const bound = draft?.limit ?? draft;
       if (e instanceof ApiError && (e.status === 403 || e.status === 409) && draft && v && bound &&
-          ['grant.issue', 'mandate.issue'].includes(draft.operation) && isPaySourceScope(version(v,'scope',bound.scope)?.targetKind)) {
+          ['grant.issue', 'mandate.issue'].includes(draft.operation) && isFixedSourceScope(version(v,'scope',bound.scope)?.targetKind)) {
         const cleared = {role:'', scope:'', fields:'', configId:undefined};
         setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});
         setError('角色配置或授权已变化，请重新选择角色并核对业务动作');
@@ -816,7 +816,7 @@ function ManagementDetail({
     const binding = d.limit ?? d;
     const boundKind = version(current, 'scope', binding.scope)?.targetKind;
     const pinnedRoleMissing = binding.configId && !binding.payScope && !binding.attribution && !boundKind;
-    const serviceMandate = d.operation === 'mandate.issue' && (isPaySourceScope(boundKind) || pinnedRoleMissing || binding.hrService ||
+    const serviceMandate = d.operation === 'mandate.issue' && (isFixedSourceScope(boundKind) || pinnedRoleMissing || binding.hrService ||
       version(current, 'scope', binding.scope)?.targetKind === 'hr_service' ||
       version(current, 'scope', version(current, 'role', binding.role)?.scope)?.targetKind === 'hr_service');
     if (
@@ -841,7 +841,8 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && p.targetKind !== 'person' && !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
+        (p.targetId && !['person', 'payroll_source_assignment'].includes(p.targetKind ?? '') &&
+          !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),
         ) ||
@@ -872,8 +873,8 @@ function ManagementDetail({
     const currentKind = version(v, 'scope', role?.scope)?.targetKind;
     const boundKind = version(v, 'scope', bound.scope)?.targetKind;
     const pinnedRoleMissing = bound.configId && !bound.payScope && !bound.attribution && !bound.hrService && !boundKind && !currentKind;
-    if (bound.role && (isPaySourceScope(currentKind) || isPaySourceScope(boundKind) || pinnedRoleMissing)) {
-      if (!role || !isPaySourceScope(currentKind) || !availableGrantBinding(v, role, draft.limit ? 'delegate' : 'assign') ||
+    if (bound.role && (isFixedSourceScope(currentKind) || isFixedSourceScope(boundKind) || pinnedRoleMissing)) {
+      if (!role || !isFixedSourceScope(currentKind) || !availableGrantBinding(v, role, draft.limit ? 'delegate' : 'assign') ||
           role.configId !== bound.configId || role.scope !== bound.scope || role.fields !== bound.fields) {
         const cleared = {role:'', scope:'', fields:'', configId:undefined};
         setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});

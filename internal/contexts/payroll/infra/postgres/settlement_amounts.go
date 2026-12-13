@@ -1,11 +1,12 @@
 package postgres
 
 import (
-	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	"fmt"
 	"math/big"
 	"slices"
 	"strings"
+
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 )
 
 func itemKey(v p.ItemBalance) string { return v.Assignment + "/" + v.Payer + "/" + v.Item }
@@ -29,53 +30,108 @@ func sortedBalances(current, prior []p.ItemBalance) []p.ItemBalance {
 	return list
 }
 
-// Round once per earning and assignment. If an earning has several payers,
-// distribute its cents by differences of rounded cumulative exact amounts.
-func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
-	amounts := map[string]map[string]*big.Rat{}
-	for _, line := range t.Lines {
-		if !includedInGross(line) {
+type earningPortion struct{ payer, item string }
+
+type earningCentShare struct {
+	earningPortion
+	line       int
+	configured bool
+	cents      *big.Int
+}
+
+// Allocate a stable earning's rounded cents by cumulative differences,
+// first across payers, then by date within the payer. A change of code
+// must not change which half of a month receives a residual cent.
+// Distinct earnings may reuse a code. Combine them only after rounding.
+func allocateEarningCents(t p.Trial, includeAfterGross bool) ([]earningCentShare, error) {
+	type share struct {
+		earningPortion
+		line   int
+		from   string
+		amount *big.Rat
+	}
+	ids := trialEarningMappings(t)
+	// Post-gross allowance lines still need a conserved display total.
+	// They neither enter settlement nor borrow cents from gross earnings.
+	type bucket struct {
+		earningIdentity
+		afterGross bool
+	}
+	amounts := map[bucket][]share{}
+	for i, line := range t.Lines {
+		identity, item := ids.identify(line)
+		key := bucket{identity, !includedInGross(line)}
+		if key.afterGross && (!includeAfterGross || line.Benefit != nil || !identity.configured) {
 			continue
-		}
-		item := line.ResultItem
-		if item == "" {
-			item = line.Mapping.Item
 		}
 		if line.Member == nil {
 			return nil, conflict("封存需要成员日历和真实付款主体")
 		}
-		payer := line.Member.Group.Employer
 		amount, ok := new(big.Rat).SetString(line.Exact)
 		if !ok {
 			return nil, fmt.Errorf("工资行金额无法读取")
 		}
-		if amounts[item] == nil {
-			amounts[item] = map[string]*big.Rat{}
-		}
-		if amounts[item][payer] == nil {
-			amounts[item][payer] = new(big.Rat)
-		}
-		amounts[item][payer].Add(amounts[item][payer], amount)
+		where := earningPortion{line.Member.Group.Employer, item}
+		amounts[key] = append(amounts[key], share{where, i, line.From, amount})
 	}
-	var out []p.ItemBalance
-	for item, shares := range amounts {
-		payers := make([]string, 0, len(shares))
-		for payer := range shares {
-			payers = append(payers, payer)
-		}
-		slices.Sort(payers)
+	allocated := make([]earningCentShare, 0, len(t.Lines))
+	for key, shares := range amounts {
+		slices.SortStableFunc(shares, func(a, b share) int {
+			if a.payer != b.payer {
+				return strings.Compare(a.payer, b.payer)
+			}
+			return strings.Compare(a.from, b.from)
+		})
 		sum := new(big.Rat)
-		var prior int64
-		for _, payer := range payers {
-			sum.Add(sum, shares[payer])
+		prior := new(big.Int)
+		for _, row := range shares {
+			sum.Add(sum, row.amount)
 			scaled := new(big.Rat).Mul(sum, big.NewRat(100, 1))
 			next, ok := new(big.Int).SetString(scaled.FloatString(0), 10)
 			if !ok || !next.IsInt64() {
 				return nil, invalid("工资金额超出支持范围")
 			}
-			out = append(out, p.ItemBalance{Assignment: t.Assignment, Payer: payer, Item: item, Cents: next.Int64() - prior})
-			prior = next.Int64()
+			allocated = append(allocated, earningCentShare{row.earningPortion, row.line, key.configured, new(big.Int).Sub(next, prior)})
+			prior = next
 		}
+	}
+	return allocated, nil
+}
+
+// Persist allocated display amounts only on a new calculation. The exact
+// fractions, rule traces and already recorded trials remain unchanged.
+func assignConfiguredDisplayAmounts(t *p.Trial) error {
+	allocated, err := allocateEarningCents(*t, true)
+	if err != nil {
+		return err
+	}
+	for _, share := range allocated {
+		if share.configured {
+			t.Lines[share.line].DisplayAmount = new(big.Rat).SetFrac(share.cents, big.NewInt(100)).FloatString(2)
+		}
+	}
+	return nil
+}
+
+func earningBalances(t p.Trial) ([]p.ItemBalance, error) {
+	allocated, err := allocateEarningCents(t, false)
+	if err != nil {
+		return nil, err
+	}
+	byLabel := map[earningPortion]*big.Int{}
+	for _, share := range allocated {
+		part := share.earningPortion
+		if byLabel[part] == nil {
+			byLabel[part] = new(big.Int)
+		}
+		byLabel[part].Add(byLabel[part], share.cents)
+	}
+	out := make([]p.ItemBalance, 0, len(byLabel))
+	for part, value := range byLabel {
+		if !value.IsInt64() {
+			return nil, invalid("工资金额超出支持范围")
+		}
+		out = append(out, p.ItemBalance{Assignment: t.Assignment, Payer: part.payer, Item: part.item, Cents: value.Int64()})
 	}
 	return out, nil
 }
@@ -94,6 +150,23 @@ func completeBalances(v *p.Settlement, prior *p.Settlement) error {
 			k := itemKey(n)
 			n.Cents = net[k].Cents + item.Cents
 			net[k] = n
+		}
+	}
+	for _, trial := range v.Trials {
+		for _, line := range trial.Lines {
+			if line.Benefit == nil {
+				continue
+			}
+			if line.Member == nil || line.Benefit.Cents <= 0 {
+				return conflict("个人扣费原件缺少真实承接")
+			}
+			key := itemKey(p.ItemBalance{Assignment: trial.Assignment, Payer: line.Member.Group.Employer, Item: "NET"})
+			n, found := net[key]
+			if !found {
+				return conflict("个人扣费的付款主体缺少本期应计金额")
+			}
+			n.Cents -= line.Benefit.Cents
+			net[key] = n
 		}
 	}
 	for _, charge := range []p.StatutoryBasis{v.Tax, v.Contribution} {

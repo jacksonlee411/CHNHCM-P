@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	benefit "chnhcm.local/chnhcm/internal/contexts/benefits/public"
 	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	cost "chnhcm.local/chnhcm/internal/contexts/cost/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -15,46 +16,52 @@ import (
 	"github.com/jackc/pgx/v5"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 )
 
 type settlementServices struct {
-	payrollTimeRead func(context.Context, a.Guard, string, string, string, string, string) (bool, error)
-	payments        payment.Service
-	costs           cost.Service
-	tax             tax.Service
-	contribution    contrib.Service
-	guard           func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	enterprise      org.EnterpriseFloor
-	payAccess       a.BasePayAuthorizer
-	posts           st.PayAssignments
-	times           work.Publications
+	payments      payment.Service
+	costs         cost.Service
+	tax           tax.Service
+	contribution  contrib.Service
+	personalCosts benefit.PersonalCosts
+	guard         func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	enterprise    org.EnterpriseFloor
+	payAccess     a.BasePayAuthorizer
+	posts         st.PayAssignments
+	times         interface {
+		work.Publications
+		work.SourceRevisions
+	}
 }
 type assignmentSession struct {
-	post                                 st.PayAssignment
-	active                               []f.Period
-	subject, operator, month, enterprise string
-	write                                bool
-	guard                                a.Guard
+	post                                                    st.PayAssignment
+	active                                                  []f.Period
+	assignment, subject, operator, month, enterprise, today string
+	guard                                                   a.Guard
 }
 
-// The source-domain command and its authorization share the physical transaction.
-// Payroll may read exact originals with current assignment and payroll read rights.
-func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+// The source and its authorization share the same physical transaction.
+func (api *API) withAssignmentRequest(r *http.Request, allowQueryRevision bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	var out any
 	id := r.PathValue("assignmentId")
-	month := r.URL.Query().Get("month")
-	if refs, present := r.URL.Query()["revision"]; present && (r.Method != http.MethodGet || len(refs) != 1 || !f.ValidID(refs[0])) {
+	// Only a source GET that selects its revision in the query accepts it here.
+	// A personal cost original already has its revision in the path.
+	if refs, present := r.URL.Query()["revision"]; present && (!allowQueryRevision || len(refs) != 1 || !f.ValidID(refs[0])) {
 		return nil, f.Fail(422, "SOURCE_REVISION", "无法定位所选原件，请核对修订")
 	}
+	query, err := queryValues(r, "month", "revision")
+	if err != nil {
+		return nil, err
+	}
+	month := query.Get("month")
 	if !f.ValidID(id) || !f.ValidDate(month+"-01") {
 		return nil, f.Fail(422, "SETTLEMENT_PERIOD", "请选择实际任职与所属月")
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	s := api.Runtime.settlement
-	err := pgx.BeginFunc(ctx, api.Runtime.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, api.Runtime.Pool, func(tx pgx.Tx) error {
 		g, e := s.guard(ctx, tx, credentials(r))
 		if e != nil {
 			return e
@@ -64,68 +71,10 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 		if e != nil {
 			return e
 		}
-		decide := func(act string, field string) (bool, error) {
-			d, e := g.Decide(ctx, a.Intent{Action: act, Kind: "payroll-target", EnterpriseID: ent.ID, PayrollAssignment: id})
-			return d.Allowed && slices.Contains(d.ReadFields, field), e
-		}
-		write := false
-		if action != "" {
-			write, e = decide(action, field)
-			if e != nil {
-				return e
-			}
-			if !write {
-				if !allowPayrollRead || r.Method != "GET" {
-					return f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能办理此项业务")
-				}
-				allowed, e := decide("payroll.read", "amount")
-				if e != nil {
-					return e
-				}
-				if !allowed && (action == "worktime.attendance" || action == "worktime.absence") {
-					allowed, e = s.payrollTimeRead(ctx, g, ent.ID, id, month, strings.TrimPrefix(action, "worktime."), r.URL.Query().Get("revision"))
-					if e != nil {
-						return e
-					}
-				}
-				if !allowed {
-					return f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")
-				}
-			}
-		}
-		today := time.Now().In(f.Shanghai).Format(time.DateOnly)
-		post, e := s.posts.PayAssignment(ctx, ent.ID, g.Principal().ID, id, month+"-01", today, false)
-		if e != nil {
-			return e
-		}
-		if !write && action != "" {
-			rights, e := s.payAccess.BasePayRights(ctx, g.Principal().ID, a.QueryTerm{Assignment: id, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
-			if e != nil {
-				return e
-			}
-			if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
-				return f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
-			}
-		}
-		var active []f.Period
-		if r.Method != "GET" {
-			begin, _ := time.Parse("2006-01", month)
-			active, e = st.ActivePayPeriods(ctx, s.posts, ent.ID, g.Principal().ID, id, today, f.Period{From: month + "-01", Until: begin.AddDate(0, 1, 0).Format(time.DateOnly)})
-			if e != nil {
-				return e
-			}
-			if len(active) == 0 {
-				return f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
-			}
-			post, e = s.posts.PayAssignment(ctx, ent.ID, g.Principal().ID, id, active[0].From, today, true)
-			if e != nil {
-				return e
-			}
-			if !post.Active || post.Cancelled || post.From > endOfWorkMonth(month) {
-				return f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
-			}
-		}
-		out, e = fn(ctx, assignmentSession{guard: g, post: post, active: active, month: month, subject: g.Principal().ID, operator: g.Principal().Login, enterprise: ent.ID, write: write})
+		out, e = fn(ctx, assignmentSession{
+			assignment: id, month: month, enterprise: ent.ID, guard: g,
+			subject: g.Principal().ID, operator: g.Principal().Login, today: time.Now().In(f.Shanghai).Format(time.DateOnly),
+		})
 		if e != nil {
 			return e
 		}
@@ -133,20 +82,151 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 	})
 	return out, err
 }
+
+func (u assignmentSession) mayUse(ctx context.Context, action, field string) (bool, error) {
+	d, err := u.guard.Decide(ctx, a.Intent{Action: action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: u.assignment})
+	return d.Allowed && slices.Contains(d.ReadFields, field), err
+}
+
+func (s settlementServices) assignmentAt(ctx context.Context, u assignmentSession, day string, writing bool) (st.PayAssignment, error) {
+	return s.posts.PayAssignment(ctx, u.enterprise, u.subject, u.assignment, day, u.today, writing)
+}
+
+func assignmentMonthPeriod(month string) f.Period {
+	begin, _ := time.Parse("2006-01", month)
+	return f.Period{From: month + "-01", Until: begin.AddDate(0, 1, 0).Format(time.DateOnly)}
+}
+
+func (s settlementServices) activeAssignmentMonth(ctx context.Context, u assignmentSession) ([]f.Period, error) {
+	return st.ActivePayPeriods(ctx, s.posts, u.enterprise, u.subject, u.assignment, u.today, assignmentMonthPeriod(u.month))
+}
+
+func (s settlementServices) assignmentMonth(ctx context.Context, u assignmentSession) (assignmentSession, error) {
+	active, err := s.activeAssignmentMonth(ctx, u)
+	if err != nil || len(active) == 0 {
+		return u, err
+	}
+	post, err := s.assignmentAt(ctx, u, active[0].From, true)
+	if err != nil {
+		return u, err
+	}
+	if post.Active && !post.Cancelled && post.From <= endOfWorkMonth(u.month) {
+		u.post, u.active = post, active
+	}
+	return u, nil
+}
+
+// Statutory assessments retain their existing original authorization.
+func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+	s := api.Runtime.settlement
+	return api.withAssignmentRequest(r, r.Method == http.MethodGet, func(ctx context.Context, u assignmentSession) (any, error) {
+		write, err := u.mayUse(ctx, action, field)
+		if err != nil {
+			return nil, err
+		}
+		if !write {
+			if !allowPayrollRead || r.Method != http.MethodGet {
+				return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能办理此项业务")
+			}
+			read, err := u.mayUse(ctx, "payroll.read", "amount")
+			if err != nil {
+				return nil, err
+			}
+			if !read {
+				return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")
+			}
+		}
+		u.post, err = s.assignmentAt(ctx, u, u.month+"-01", false)
+		if err != nil {
+			return nil, err
+		}
+		if !write {
+			post := u.post
+			rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
+			if err != nil {
+				return nil, err
+			}
+			if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
+				return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
+			}
+		}
+		if r.Method != http.MethodGet {
+			u, err = s.assignmentMonth(ctx, u)
+			if err != nil {
+				return nil, err
+			}
+			if len(u.active) == 0 {
+				return nil, f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
+			}
+		}
+		return fn(ctx, u)
+	})
+}
 func endOfWorkMonth(month string) string {
 	start, _ := time.Parse("2006-01", month)
 	return start.AddDate(0, 1, -1).Format(time.DateOnly)
 }
+
+func (api *API) withAssignmentSource(r *http.Request, allowQueryRevision bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+	s := api.Runtime.settlement
+	return api.withAssignmentRequest(r, allowQueryRevision, func(ctx context.Context, u assignmentSession) (any, error) {
+		post, err := s.assignmentAt(ctx, u, u.month+"-01", false)
+		if err != nil {
+			return nil, err
+		}
+		u.post = post
+		return fn(ctx, u)
+	})
+}
+
+type worktimeRecordView struct {
+	Record     *worktimeSourceRecord `json:"record"`
+	CanConfirm bool                  `json:"canConfirm"`
+}
+
 func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/worktime/assignments/{assignmentId}/access", func(w http.ResponseWriter, r *http.Request) {
-		v, e := api.withPost(r, "", "", false, func(ctx context.Context, u assignmentSession) (any, error) {
+		v, e := api.withAssignmentSource(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
 			available := map[string]bool{}
-			for _, task := range []struct{ key, role, field string }{{"attendance", "worktime.attendance", "quantity"}, {"absence", "worktime.absence", "quantity"}, {"tax", "tax.assess", "amount"}, {"contribution", "contribution.assess", "amount"}} {
-				decision, e := u.guard.Decide(ctx, a.Intent{Action: task.role, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: u.post.Assignment})
+			s := api.Runtime.settlement
+			active, e := s.activeAssignmentMonth(ctx, u)
+			if e != nil {
+				return nil, e
+			}
+			for _, kind := range []string{"attendance", "absence"} {
+				canConfirm, e := u.mayUse(ctx, "worktime."+kind, "quantity")
 				if e != nil {
 					return nil, e
 				}
-				available[task.key] = decision.Allowed && slices.Contains(decision.ReadFields, task.field)
+				available[kind] = canConfirm
+				target := u.originTarget(api.Runtime.Instance, kind)
+				entry, e := a.PayrollOriginEntry(ctx, u.guard, worktimeReadAction(kind), target)
+				if e != nil {
+					return nil, e
+				}
+				canRead := entry.Allowed
+				if canRead && len(active) == 0 {
+					original, e := s.times.CurrentRevision(ctx, u.assignment, u.month, kind)
+					if e != nil {
+						return nil, e
+					}
+					canRead = false
+					if original.Status != work.SourceMissing {
+						decision, e := worktimeOriginalDecision(ctx, u.guard, target, original)
+						if e != nil {
+							return nil, e
+						}
+						canRead = decision.Allowed
+					}
+				}
+				available[kind+"Read"] = canRead
+			}
+			for _, kind := range []string{"tax", "contribution"} {
+				allowed, e := u.mayUse(ctx, kind+".assess", "amount")
+				if e != nil {
+					return nil, e
+				}
+				available[kind] = allowed
 			}
 			return available, nil
 		})
@@ -156,22 +236,8 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 	for _, kind := range []string{"attendance", "absence"} {
 		path := "/api/v1/worktime/assignments/{assignmentId}/" + kind
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-			v, e := api.withPost(r, "worktime."+kind, "quantity", true, func(ctx context.Context, u assignmentSession) (any, error) {
-				var fact *work.Publication
-				var e error
-				if ref := r.URL.Query().Get("revision"); ref != "" {
-					original, err := api.Runtime.settlement.times.Original(ctx, u.post.Assignment, ref)
-					if err != nil {
-						return nil, err
-					}
-					if original.Month != u.month || original.Kind != kind {
-						return nil, f.Fail(404, "TIME_ORIGINAL", "所选工时原件不可用")
-					}
-					fact = &original
-				} else {
-					fact, e = api.Runtime.settlement.times.Current(ctx, u.post.Assignment, u.month, kind)
-				}
-				return map[string]any{"record": fact, "canConfirm": u.write}, e
+			v, e := api.withAssignmentSource(r, true, func(ctx context.Context, u assignmentSession) (any, error) {
+				return api.readWorktime(ctx, u, kind, r.URL.Query().Get("revision"))
 			})
 			respond(w, 200, v, e)
 		})
@@ -181,11 +247,122 @@ func (api *API) worktimeRoutes(mux *http.ServeMux) {
 				writeError(w, e)
 				return
 			}
-			v, e := api.withPost(r, "worktime."+kind, "quantity", false, func(ctx context.Context, u assignmentSession) (any, error) {
-				post := work.Assignment{ID: u.post.Assignment, Person: u.post.Person, Source: u.post.Source, Active: u.active}
-				return api.Runtime.settlement.times.Confirm(ctx, post, u.month, kind, u.subject, u.operator, r.Header.Get("Idempotency-Key"), cmd)
+			v, e := api.withAssignmentRequest(r, false, func(ctx context.Context, u assignmentSession) (any, error) {
+				return api.confirmWorktime(ctx, u, kind, r.Header.Get("Idempotency-Key"), cmd)
 			})
 			respond(w, 200, v, e)
 		})
 	}
+}
+
+func (api *API) readWorktime(ctx context.Context, u assignmentSession, kind, revision string) (worktimeRecordView, error) {
+	s := api.Runtime.settlement
+	target := u.originTarget(api.Runtime.Instance, kind)
+	entry, err := a.PayrollOriginEntry(ctx, u.guard, worktimeReadAction(kind), target)
+	if err != nil {
+		return worktimeRecordView{}, err
+	}
+	if !entry.Allowed {
+		return worktimeRecordView{}, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
+	}
+	if revision != "" {
+		source, err := s.times.OriginalRevision(ctx, u.assignment, u.month, kind, revision)
+		if err != nil {
+			return worktimeRecordView{}, err
+		}
+		record, err := s.worktimeSourceRecord(ctx, u.guard, target, source)
+		return worktimeRecordView{Record: record}, err
+	}
+	active, err := s.activeAssignmentMonth(ctx, u)
+	if err != nil {
+		return worktimeRecordView{}, err
+	}
+	source, err := s.times.CurrentRevision(ctx, u.assignment, u.month, kind)
+	if err != nil {
+		return worktimeRecordView{}, err
+	}
+	var view worktimeRecordView
+	if source.Status == work.SourceMissing && len(active) == 0 {
+		return view, f.Fail(403, "TIME_ORIGINAL", "所选月份没有此任职的来源记录可查")
+	}
+	if source.Status != work.SourceMissing {
+		view.Record, err = s.worktimeSourceRecord(ctx, u.guard, target, source)
+		if err != nil {
+			return worktimeRecordView{}, err
+		}
+	}
+	if len(active) > 0 {
+		view.CanConfirm, err = u.mayUse(ctx, "worktime."+kind, "quantity")
+	}
+	return view, err
+}
+
+func (api *API) confirmWorktime(ctx context.Context, u assignmentSession, kind, request string, cmd work.Confirmation) (*worktimeSourceRecord, error) {
+	s := api.Runtime.settlement
+	canConfirm, err := u.mayUse(ctx, "worktime."+kind, "quantity")
+	if err != nil {
+		return nil, err
+	}
+	if !canConfirm {
+		return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能办理此项业务")
+	}
+	u.post, err = s.assignmentAt(ctx, u, u.month+"-01", false)
+	if err != nil {
+		return nil, err
+	}
+	// Resolve M04 before taking the source slot. A replay requires the old original's
+	// current read permission; only a new write requires the month to be in service.
+	u, err = s.assignmentMonth(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	receipt, err := s.times.ConfirmationReceipt(ctx, u.assignment, u.month, kind, u.subject, request, cmd)
+	if err != nil {
+		return nil, err
+	}
+	target := u.originTarget(api.Runtime.Instance, kind)
+	if receipt.Status != work.SourceMissing {
+		return s.worktimeSourceRecord(ctx, u.guard, target, receipt)
+	}
+	if len(u.active) == 0 {
+		return nil, f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
+	}
+	post := work.Assignment{ID: u.post.Assignment, Person: u.post.Person, Source: u.post.Source, Active: u.active}
+	if cmd.Expected != "" {
+		post.LegacyCoverage, err = s.originalWorktimeCoverage(ctx, u, kind, cmd.Expected)
+		if err != nil {
+			return nil, err
+		}
+	}
+	confirmed, err := s.times.Confirm(ctx, post, u.month, kind, u.subject, u.operator, request, cmd)
+	if err != nil {
+		return nil, s.worktimeConfirmationError(ctx, u.guard, target, err)
+	}
+	source, err := s.times.OriginalRevision(ctx, u.assignment, u.month, kind, confirmed.Revision)
+	if err != nil {
+		return nil, err
+	}
+	return s.worktimeSourceRecord(ctx, u.guard, target, source)
+}
+
+func (s settlementServices) originalWorktimeCoverage(ctx context.Context, u assignmentSession, kind, expected string) ([]f.Period, error) {
+	prior, err := s.times.CurrentRevision(ctx, u.assignment, u.month, kind)
+	if err != nil || prior.Status != work.SourceConfirmed || prior.Revision != expected ||
+		prior.AssignmentSource != u.post.Source || len(prior.Coverage) != 0 {
+		return nil, err
+	}
+	periods, err := s.posts.OriginalPayPeriods(ctx, u.assignment, prior.AssignmentSource, assignmentMonthPeriod(u.month))
+	if err != nil {
+		return nil, err
+	}
+	var covered []f.Period
+	for _, span := range periods {
+		last := len(covered) - 1
+		if last >= 0 && covered[last].Until == span.From {
+			covered[last].Until = span.Until
+		} else {
+			covered = append(covered, span)
+		}
+	}
+	return covered, nil
 }

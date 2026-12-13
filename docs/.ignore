@@ -10,6 +10,7 @@
 !/specs/m02/
 !/specs/m03/
 !/specs/m04/
+!/specs/m07/
 !/specs/m09/
 !/specs/m10/
 !/specs/x03/
@@ -76,6 +77,8 @@
 !/specs/m04/506-job-information-records.md
 !/specs/m04/507-job-information-tab.md
 !/specs/m04/512-employment-contracts.md
+!/specs/m07/411-confirmed-worktime-benefit-source-rules.md
+!/specs/m07/412-confirmed-worktime-benefit-source-contract.md
 !/specs/m09/211-compensation-configuration.md
 !/specs/m09/212-compensation-configuration-pages.md
 !/specs/m09/215-assignment-base-pay.md
@@ -85,7 +88,14 @@
 !/specs/m10/041-pay-group-entry-contract.md
 !/specs/m10/042-single-input-and-correction-rules.md
 !/specs/m10/043-single-input-workbench-contract.md
+!/specs/m10/147-payroll-bulk-input-verification-rules.md
+!/specs/m10/148-payroll-bulk-input-verification-design.md
 !/specs/m10/221-award-delivery-adoption.md
 !/specs/m10/228-payroll-element-eligibility.md
+!/specs/m10/229-payroll-rules-and-once-input.md
+!/specs/m10/230-payroll-rules-and-once-input-contract.md
+!/specs/m10/322-payroll-input-batch2-business-scenarios.md
+!/specs/m10/323-payroll-input-batch2-integration-contract.md
 !/specs/x03/519-payroll-group-access-contract.md
+!/specs/x03/520-payroll-input-access-contract.md
 !/specs/x06/039-hr-service-attribution-report.md

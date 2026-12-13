@@ -55,7 +55,7 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 }
 
 func samePaySourceScope(a, b access.Definition) bool {
-	if !access.IsPaySourceKind(a.TargetKind) && !access.IsPaySourceKind(b.TargetKind) {
+	if !access.IsFixedSourceScope(a.TargetKind) && !access.IsFixedSourceScope(b.TargetKind) {
 		return true
 	}
 	return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID
@@ -71,6 +71,9 @@ func (m *manager) checkPaySourceSchedule(role access.Definition, from, until *ti
 		}
 		if m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) &&
 			!samePaySourceScope(scope, m.versions[definitionKey{"scope", d.Scope}]) {
+			if scope.TargetKind == access.PayrollSourceScope || m.versions[definitionKey{"scope", d.Scope}].TargetKind == access.PayrollSourceScope {
+				return invalidManagement("所选期限内角色的指定来源任职有变化，请调整期限或选择其他角色")
+			}
 			return invalidManagement("所选期限内角色的制度原件有变化，请调整期限或选择其他角色")
 		}
 	}

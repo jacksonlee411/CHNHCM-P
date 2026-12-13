@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Stack, Typography } from '@mui/material';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, unwrap } from '@chnhcm/api-client';
@@ -21,8 +21,14 @@ import {
 const attendance = '/api/v1/worktime/assignments/{assignmentId}/attendance';
 const absence = '/api/v1/worktime/assignments/{assignmentId}/absence';
 export function TimeRecord({ session }: { session: Operator }) {
-  const { assignmentId, month, revision, task, invalidOriginal } = useSettlementLocation(),
-    [params] = useSearchParams();
+  const selection = useSettlementLocation();
+  const key = JSON.stringify([session.subjectId, selection.assignmentId, selection.month, selection.task, selection.revision, selection.invalidOriginal]);
+  return <TimeRecordContent key={key} session={session} selection={selection} />;
+}
+
+function TimeRecordContent({ session, selection }: { session: Operator; selection: ReturnType<typeof useSettlementLocation> }) {
+  const { assignmentId, month, revision, task, invalidOriginal } = selection;
+  const [params] = useSearchParams();
   const path = task === 'absence' ? absence : attendance,
     title = task === 'absence' ? '已确认无薪缺勤' : '出勤月结';
   const view = useRead(
@@ -36,6 +42,14 @@ export function TimeRecord({ session }: { session: Operator }) {
     [dirty, setDirty] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   useDetailOpener(!!view.data);
+  const canConfirm = view.data?.canConfirm === true;
+  const activeDraft = canConfirm ? draft : null;
+  useEffect(() => {
+    if ((view.data && !view.data.canConfirm) || [401, 403, 404].includes(view.status ?? 0)) {
+      setDraft(null);
+      setDirty(false);
+    }
+  }, [view.data, view.status]);
   function cancel() {
     setDraft(null);
     setDirty(false);
@@ -65,7 +79,7 @@ export function TimeRecord({ session }: { session: Operator }) {
         setDirty(false);
       }}
       actions={
-        view.data?.canConfirm &&
+        canConfirm &&
         !revision &&
         !draft && (
           <Button
@@ -73,33 +87,33 @@ export function TimeRecord({ session }: { session: Operator }) {
             variant="contained"
             onClick={() =>
               setDraft({
-                days: record ? String(record.days) : '',
+                days: record?.days === undefined ? '' : String(record.days),
                 dates: (record?.dates || []).join('\n'),
                 expected: record?.revision || '',
               })
             }
           >
-            {record ? '更正确认' : '登记并确认'}
+            {record?.status === 'withdrawn' ? '重新确认' : record ? '更正确认' : '登记并确认'}
           </Button>
         )
       }
     >
       <ObjectForm>
-        <ObjectDetailSection title="本期确认">
+        <ObjectDetailSection title={revision ? '确认原件' : '本期确认'}>
           <ObjectDetailField label="任职原号">{assignmentId}</ObjectDetailField>
           <ObjectDetailField label="所属月">{month}</ObjectDetailField>
-          {draft ? (
+          {activeDraft ? (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 const body = {
-                  days: Number(draft.days),
-                  dates: draft.dates.trim() ? draft.dates.trim().split(/[\s,，]+/) : [],
-                  expectedRevision: draft.expected,
+                  days: Number(activeDraft.days),
+                  dates: activeDraft.dates.trim() ? activeDraft.dates.trim().split(/[\s,，]+/) : [],
+                  expectedRevision: activeDraft.expected,
                 };
                 if (
                   await cmd.run(
-                    path + JSON.stringify(body),
+                    JSON.stringify([path, assignmentId, month, body]),
                     (header) =>
                       api
                         .POST(path, { params: { path: { assignmentId }, query: { month }, header }, body })
@@ -115,14 +129,14 @@ export function TimeRecord({ session }: { session: Operator }) {
                 type="number"
                 label={task === 'absence' ? '无薪缺勤天数' : '实际出勤天数'}
                 required
-                value={draft.days}
+                value={activeDraft.days}
                 onChange={(e) => update('days', e.target.value)}
                 slotProps={{ htmlInput: { min: 0, max: 31, step: 1 } }}
               />
               <ObjectTextField
                 label="实际日期"
                 multiline
-                value={draft.dates}
+                value={activeDraft.dates}
                 helperText={
                   task === 'absence'
                     ? '逐日填写 YYYY-MM-DD。'
@@ -141,15 +155,18 @@ export function TimeRecord({ session }: { session: Operator }) {
             </form>
           ) : record ? (
             <>
-              <ObjectDetailField label={task === 'absence' ? '无薪缺勤天数' : '实际出勤天数'}>
-                {record.days} 天
-              </ObjectDetailField>
+              {record.status === 'withdrawn' && <Typography>本期确认已撤回。</Typography>}
+              {record.days !== undefined && (
+                <ObjectDetailField label={task === 'absence' ? '无薪缺勤天数' : '实际出勤天数'}>
+                  {record.days} 天
+                </ObjectDetailField>
+              )}
               {!!record.dates?.length && (
                 <ObjectDetailField label="实际日期">{record.dates.join('、')}</ObjectDetailField>
               )}
-              <ObjectDetailField label="确认人">{record.operator}</ObjectDetailField>
-              <ObjectDetailField label="确认时间">{recordedTime(record.recordedAt)}</ObjectDetailField>
-              <ObjectDetailField label="确认修订">{record.revision}</ObjectDetailField>
+              {record.operator && <ObjectDetailField label="办理人">{record.operator}</ObjectDetailField>}
+              {record.recordedAt && <ObjectDetailField label="办理时间">{recordedTime(record.recordedAt)}</ObjectDetailField>}
+              <ObjectDetailField label="修订号">{record.revision}</ObjectDetailField>
               {record.previous && (
                 <Link
                   id="prior-time"

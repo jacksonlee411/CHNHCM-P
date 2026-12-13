@@ -1,7 +1,8 @@
+import { originalNumber, resultName } from './trialLine';
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { type MouseEvent, useLayoutEffect, useRef } from 'react';
-import { Button, Stack, Typography } from '@mui/material';
+import { Alert, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
@@ -20,7 +21,10 @@ import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
 
 export function WageOperations({ session }: { session: Operator }) {
-  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal } = useSettlementLocation();
+  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidWorktimeTarget } = useSettlementLocation();
+  if (invalidWorktimeTarget) {
+    return <Alert severity="error">无法定位假勤记录，请从原页面重新选择任职、月份和事项。</Alert>;
+  }
   const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
   if (task === 'attendance' || task === 'absence') return <TimeRecord key={key} session={session} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
@@ -71,28 +75,27 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
         <ObjectDetailField key={t.id} label={t.calendarName}>
           {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}
           {t.lines[0]?.member?.calendar.payDate}
-          {t.lines
-            .filter((line) => !line.bonus && !line.allowance)
-            .map((line) => (
-              <Typography key={[line.adoptionId, line.from, line.member?.group.id].join('/')}>
-                {line.from} 起 · 核定 {line.amount} {line.frequency === 'YEAR' ? '元/年' : '元/月'} ·{' '}
-                <Link
-                  id={[
-                    'wage-base',
-                    v.id,
-                    t.assignmentId,
-                    line.adoptionId,
-                    line.from,
-                    line.member?.group.id,
-                  ].join('-')}
-                  to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
-                  state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
-                  onClick={rememberSource}
-                >
-                  查看基本工资核定原件
-                </Link>
+          {t.lines.map((line, index) => {
+            if (line.bonus || line.allowance) return null;
+            const number = originalNumber(line, index);
+            return (
+              <Typography key={number}>
+                {resultName(line)} · {line.from} 起
+                {line.displayAmount && <> · 本行 {line.displayAmount} 元</>}
+                {line.amount && line.frequency && <> · 核定 {line.amount} 元/{line.frequency === 'DAY' ? '天' : line.frequency === 'YEAR' ? '年' : '月'}</>}
+                {line.awardId && line.revision && (
+                  <Link
+                    id={['wage-base', v.id, t.id, number].join('-')}
+                    to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
+                    state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
+                    onClick={rememberSource}
+                  >
+                    查看基本工资核定原件
+                  </Link>
+                )}
               </Typography>
-            ))}
+            );
+          })}
           {t.lines.filter((line) => line.bonus).map((line) => (
             <Typography key={line.adoptionId + '/' + line.member?.group.id}>
               {line.bonus!.name} · 本行 {line.displayAmount} 元 ·{' '}

@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	"context"
 	"testing"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -47,5 +49,40 @@ func TestSettlementComparisonAcrossAttributionVersions(t *testing.T) {
 	trial.Lines = []p.Line{{Amount: "8000", Revision: "new-award"}}
 	if sameSettlementInputs(old, p.Settlement{Trials: []p.Trial{trial}}) {
 		t.Fatal("等额的新来源修订仍是变化")
+	}
+}
+
+type bonusTerms321 struct{ st.PayAssignments }
+
+func (bonusTerms321) OriginalPayPeriods(_ context.Context, _, source string, span f.Period) ([]f.Period, error) {
+	span.Until = source
+	return []f.Period{span}, nil
+}
+
+func TestSeparateBonusCoverage321(t *testing.T) {
+	store := &Store{Assignments: bonusTerms321{}}
+	first := p.Line{Period: dayPeriod("2027-04-10"), Bonus: &p.BonusBasis{ID: "first"}}
+	last := p.Line{Period: dayPeriod("2027-04-25"), Bonus: &p.BonusBasis{ID: "last"}}
+	candidate := func(until string, bonus bool) p.Settlement {
+		trial := p.Trial{TrialRef: p.TrialRef{Month: "2027-04"}, Assignment: "side", AssignmentSource: until, Lines: []p.Line{last, first, first, {Period: monthPeriod("2027-04")}}}
+		return p.Settlement{BonusOnly: bonus, Trials: []p.Trial{trial}}
+	}
+	for _, test := range []struct {
+		until       string
+		bonus, want bool
+	}{
+		{"2027-04-26", true, true}, {"2027-04-25", true, false}, {"2027-04-26", false, false}, {"", true, false},
+	} {
+		left, right := candidate("2027-05-01", test.bonus), candidate(test.until, test.bonus)
+		if got, err := store.sameSettlementBasis(t.Context(), left, right); err != nil || got != test.want {
+			t.Fatal(test, got, err)
+		}
+		if left.Trials[0].AssignmentSource != "2027-05-01" || right.Trials[0].AssignmentSource != test.until {
+			t.Fatal("核对时改写任期原版")
+		}
+		right.Trials[0].Lines[1].Revision = "corrected"
+		if got, err := store.sameSettlementBasis(t.Context(), left, right); err != nil || got {
+			t.Fatal("不得忽略奖金修订", got, err)
+		}
 	}
 }

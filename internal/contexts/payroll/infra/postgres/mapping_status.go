@@ -12,11 +12,10 @@ import (
 // Older mapping writes could mark a trial for another purpose or a later
 // plan. Recheck only complete originals, using the same dated mappings
 // that payroll uses to calculate them. This read never updates the original.
-func (s *Store) recheckMappingMarker(ctx context.Context, u *unit, t *p.Trial) (bool, error) {
+func (s *Store) recheckMappingMarker(ctx context.Context, u *unit, t *p.Trial, separateBonus bool) (bool, error) {
 	if len(t.Attributions) == 0 {
 		return false, nil
 	}
-	separateBonus := slices.ContainsFunc(t.Attributions, func(a p.AttributionSegment) bool { return a.BonusGrant != "" })
 	var possible bool
 	err := u.tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT FROM payroll.trial t JOIN payroll.setup_receipt r ON r.instance_id=t.instance_id

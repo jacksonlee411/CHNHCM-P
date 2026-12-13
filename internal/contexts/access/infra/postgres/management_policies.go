@@ -61,7 +61,18 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
 			}
 		}
-		if !m.hasTarget(d.TargetKind, d.TargetID) || d.TargetKind == "instance" {
+		if d.TargetKind == access.PayrollSourceScope {
+			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
+				return "", managementDenied()
+			}
+			ok, err := m.actualSourceAssignment(d.TargetID)
+			if err != nil {
+				return "", err
+			}
+			if !ok {
+				return "", managementDenied()
+			}
+		} else if !m.hasTarget(d.TargetKind, d.TargetID) || d.TargetKind == "instance" {
 			return "", managementDenied()
 		}
 		v.ScopeKind, v.ScopeID = d.TargetKind, d.TargetID
@@ -161,13 +172,24 @@ func (m *manager) changeVersion(in access.ManagementCommand) (string, error) {
 
 func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error {
 	r, s, f := m.binding(g.Role, g.Scope, g.Fields)
-	if !m.definitionVisible(r, right) || !m.definitionVisible(s, right) || !m.definitionVisible(f, right) || r.Disabled || s.Disabled || f.Disabled || !m.hasTarget(s.TargetKind, s.TargetID) {
+	if !m.definitionVisible(r, right) || !m.definitionVisible(s, right) || !m.definitionVisible(f, right) || r.Disabled || s.Disabled || f.Disabled {
 		return managementDenied()
 	}
 	if !app.ValidPublication(r, s, f) {
 		return invalidManagement("所选版本不能组合授予")
 	}
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
+		return managementDenied()
+	}
+	if s.TargetKind == access.PayrollSourceScope {
+		ok, err := m.actualSourceAssignment(s.TargetID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return managementDenied()
+		}
+	} else if !m.hasTarget(s.TargetKind, s.TargetID) {
 		return managementDenied()
 	}
 	return nil
