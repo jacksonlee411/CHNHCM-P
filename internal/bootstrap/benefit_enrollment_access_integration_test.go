@@ -253,6 +253,10 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 
 	// The same M01 person holds two actual posts and two independent read
 	// grants. Neither multiplicity can turn one participation into two.
+	policy := x.h.b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	x.h.b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policy["version"],
+		"row": planBody{"id": foundation.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2026-11-01"},
+	}, foundation.NewID(), 200)
 	main := x.hire["assignment"].(string)
 	route := "/api/v1/assignments/" + main
 	post := x.h.b.call("GET", route+"?businessAt=2027-04-01", nil, "", 200)
