@@ -1521,7 +1521,11 @@ func TestPayrollPaidAllowanceReadsRequireFullPeriod129(t *testing.T) {
 	before := trialRows321(x)
 	checkAllowanceLine228(t, "半月新工资", current, m.clerk.call("GET", payrollAPI+"/trials/"+current["id"].(string), nil, "", 200), "150.00", true)
 	for _, url := range []string{marchRef + "/comparison?previousTrialId=" + aprilTrial["id"].(string), aprilRef + "/comparison?previousTrialId=" + marchTrial["id"].(string)} {
-		checkAllowanceLine228(t, "仅三月获权", marchTrial, m.clerk.call("GET", url, nil, "", 200), "300.00", true)
+		visible := m.clerk.call("GET", url, nil, "", 200)
+		if visible["rows"] != nil || visible["difference"] != nil || visible["previousTrialId"] != nil || visible["currentTrialId"] != nil {
+			t.Fatal("单侧工资不应包含双版信息", visible["id"])
+		}
+		checkAllowanceLine228(t, "仅三月获权", marchTrial, visible, "300.00", true)
 	}
 	if trialRows321(x) != before {
 		t.Fatal("部分获权的双版读取不应写入")
@@ -1605,10 +1609,26 @@ func checkAllowanceBatch129(t *testing.T, x *payrollCase, original planBody, day
 	x.setHistory228(true)
 	checkPair(false)
 	checkAllowanceLine228(t, "恢复历史后批回执", first, main(x.b.call("GET", path+"/"+key, nil, "", 200)), "300.00", false)
+	// Keep the primary wage readable but remove the other contributing post.
+	var kind string
+	var scope *string
+	must(t, x.f.admin.QueryRow(x.f.ctx, "SELECT scope_kind,scope_id::text FROM access.subject_grant WHERE principal_id=$1 AND action='payroll.read'", x.b.subject).Scan(&kind, &scope))
+	x.f.exec("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id=$2 WHERE principal_id=$1 AND action='payroll.read'", x.b.subject, x.id)
+	x.b.call("GET", base, nil, "", 200)
+	x.b.call("GET", path+"/"+key, nil, "", 404)
+	x.b.call("POST", path, command, key, 403)
+	x.f.exec("UPDATE access.subject_grant SET scope_kind=$2,scope_id=$3 WHERE principal_id=$1 AND action='payroll.read'", x.b.subject, kind, scope)
+	checkAllowanceLine228(t, "恢复两岗金额后批回执", first, main(x.b.call("GET", path+"/"+key, nil, "", 200)), "300.00", false)
 	if trialRows321(x) != before {
 		t.Fatal("读取与重送不应增加试算、回执和采用")
 	}
-	t.Log("两岗批请求、原单算、批内工资、两侧差额 0.00、读与重送零增", key, original["id"], first["id"])
+	t.Log("两岗批请求、原单算、批内工资、两侧差额 0.00、读与重送前后", key, original["id"], first["id"], before, trialRows321(x))
+	for _, raw := range first["lines"].([]any) {
+		line := raw.(planBody)
+		if line["allowance"] != nil {
+			t.Log("批内津贴原行、采用、实发", line["originalLine"], line["adoptionId"], line["displayAmount"])
+		}
+	}
 }
 
 func checkAllowanceBasis129(t *testing.T, x *payrollCase, m *queryManager, period, day string, component any) {
@@ -1681,7 +1701,11 @@ func checkAllowanceBasis129(t *testing.T, x *payrollCase, m *queryManager, perio
 	restored := x.b.call("GET", ref+"/replay", nil, "", 200)
 	check("恢复后重演", restored, false)
 	checkAllowanceLine228(t, "取消后重演", stored, restored, "300.00", false)
-	t.Log("规则原版、原工资、单撤历史后新工资与采用来源恢复", program["revision"], original["id"], current["id"], current["gross"])
+	t.Log("规则原版、原工资、单撤历史后新工资与采用来源恢复、两请求、读取前后", program["revision"], original["id"], current["id"], current["gross"], original["submissionId"], current["submissionId"], before, trialRows321(x))
+	for _, raw := range stored["lines"].([]any) {
+		line := raw.(planBody)
+		t.Log("原额及后序对照，原行、项目、实发、采用", line["originalLine"], line["resultItem"], line["displayAmount"], line["adoptionId"])
+	}
 }
 
 type benefitHeadFixture struct {

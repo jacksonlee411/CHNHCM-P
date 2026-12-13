@@ -428,7 +428,8 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	x.assess226("2027-04", gross, "0")
 	path := x.term + "/settlement"
 	prepare := planBody{"periodId": period}
-	candidate := x.b.call("POST", path+"/prepare", prepare, f.NewID(), 200)
+	prepareKey := f.NewID()
+	candidate := x.b.call("POST", path+"/prepare", prepare, prepareKey, 200)
 	first := candidate["trials"].([]any)[0].(planBody)
 	proof := first["eligibility"].([]any)[0].(planBody)
 	if proof["outcome"] != outcome || proof["revision"] != grant["revision"] || first["gross"] != amount {
@@ -491,6 +492,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	before := trialRows321(x)
 	m.clerk.call("GET", desk, nil, "", 404)
 	m.clerk.call("GET", ref, nil, "", 404)
+	m.clerk.call("GET", ref+"/comparison?previousTrialId="+f.NewID(), nil, "", 404)
 	allowed := x.b.call("GET", desk, nil, "", 200)["terms"].([]any)[0].(planBody)
 	if allowed["history"] != true || allowed["latest"].(planBody)["id"] != first["id"] || !slices.ContainsFunc(allowed["eligibility"].([]any), func(raw any) bool {
 		line := raw.(planBody)
@@ -524,10 +526,12 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	}
 	history(false)
 	receipt := payrollAPI + "/trial-receipts/" + first["submissionId"].(string)
+	m.clerk.call("GET", receipt, nil, "", 404)
 	for _, endpoint := range []string{ref, ref + "/replay", receipt, ref + "/comparison?previousTrialId=" + f.NewID()} {
 		checkAllowanceLine228(t, endpoint, first, x.b.call("GET", endpoint, nil, "", 200), paid, true)
 	}
 	x.b.call("GET", path+"?periodId="+period, nil, "", 403)
+	x.b.call("POST", path+"/prepare", prepare, prepareKey, 403)
 	for _, suffix := range []string{"?period=" + period, ""} {
 		state := x.b.call("GET", x.term+suffix, nil, "", 200)
 		if state["history"] != false || len(state["trials"].([]any)) != 0 {
@@ -555,7 +559,11 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	}
 	id := candidate["id"].(string)
 	t.Log("四月任职、资格结果、原分配、工资原号、金额和封存候选", x.id, outcome, grant["revision"], first["id"], amount, id)
-	t.Log("本人请求、下发、采用，受限时结算读 403", first["submissionId"], proof["deliveryId"], proof["adoptionId"])
+	t.Log("本人请求、下发、采用、准备请求，受限时结算读及准备重送 403，查读前后", first["submissionId"], proof["deliveryId"], proof["adoptionId"], prepareKey, before, trialRows321(x))
+	for _, raw := range first["lines"].([]any) {
+		line := raw.(planBody)
+		t.Log("原行、项目、显示金额、原采用", line["originalLine"], line["resultItem"], line["displayAmount"], line["adoptionId"])
+	}
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
 		t.Fatal("次月重新下发不应阻断本月工资依据", row)
 	}
@@ -565,6 +573,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		t.Fatal("确认应沿用原试算、应得行、资格与原采用", frozen)
 	}
 	x.b.call("POST", path+"/prepare", prepare, f.NewID(), 409)
+	t.Log("确认封存原号", sealed["id"])
 }
 
 // Start with a received allocation instead of seeding a payroll adoption.
