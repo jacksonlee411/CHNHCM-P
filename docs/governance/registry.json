@@ -6045,7 +6045,7 @@
         "environment": "X1 Carbon，wt-dev-c 固定提交的隔离检出，Go、HTTP 与 PostgreSQL 18.6。另列 A、E 和 F 的测试构建。",
         "scope": "321 第 2 批 C 实施后独评、实库和联合入口。",
         "purpose": "acceptance",
-        "conclusion": "实施后第 18 轮整版重大 2 项在本轮独立核销，连续无重大 0 轮。后续整版独评和复验另记。",
+        "conclusion": "实施后第 19 轮整版重大 1 项已独立核销，连续无重大 0 轮。后续评审及复验另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6415,6 +6415,11 @@
           },
           {
             "check": "第 18 轮单岗拒算不留缺勤采用、固定附加不取无关缺勤。核原键、批、准备候选、年薪及旧固定津贴候选，首修八根及末版四根通过。",
+            "result": "passed",
+            "evidence": "docs/verification/229-230-payroll-input-batch2.md"
+          },
+          {
+            "check": "第 19 轮批录新清单逐项核先前成功行的原组送交及读取，原批续办保留终态。修前实库复现，修后中断、并发、撤读及复权等五根通过。",
             "result": "passed",
             "evidence": "docs/verification/229-230-payroll-input-batch2.md"
           },
