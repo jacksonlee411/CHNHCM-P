@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -322,9 +323,35 @@ func TestBenefitEnrollmentAccessUpgrade(t *testing.T) {
 		Start: "2020-01-01", Login: "reader", Password: foundation.NewID(), ReadOnly: true, DevelopmentFixture: true}))
 	var subject string
 	must(t, pool.QueryRow(ctx, "SELECT principal_id::text FROM access.principal WHERE instance_id=$1 AND normalized_login='reader'", instance).Scan(&subject))
+	// Plant a real personal-only policy under 00129, before the employer
+	// field exists. Imported development grants alone cannot cover this.
+	var enterprise string
+	must(t, pool.QueryRow(ctx, "select enterprise_id from organization.enterprise where instance_id=$1", instance).Scan(&enterprise))
+	id := foundation.NewID
+	binding := access.VersionBinding{Role: id(), Scope: id(), Fields: id()}
+	oldGrant := id()
+	must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		for _, version := range []access.PolicyVersion{
+			{Kind: "role", ID: binding.Role, DefinitionID: id(), Number: 1, Actions: []string{access.DeductionRead}},
+			{Kind: "scope", ID: binding.Scope, DefinitionID: id(), Number: 1, ScopeKind: "enterprise", ScopeID: enterprise},
+			{Kind: "fields", ID: binding.Fields, DefinitionID: id(), Number: 1, ReadFields: []string{access.DeductionAmountField}, WriteFields: []string{}},
+		} {
+			if err := accessdb.PublishVersion(ctx, tx, instance, subject, id(), version); err != nil {
+				return err
+			}
+		}
+		from := time.Now().Add(-time.Minute)
+		_, err := accessdb.ChangeAssignment(ctx, tx, instance, access.AssignmentChange{Actor: subject, Subject: subject, Operation: "issue", ID: oldGrant, RequestID: id(), Binding: binding, Source: "duty", Purpose: "benefits", ValidFrom: &from})
+		return err
+	}))
 	snapshot := func() (int, string) {
 		t.Helper()
 		var count int
+		var fields []string
+		must(t, pool.QueryRow(ctx, "SELECT read_fields FROM access.read_subject_grants($1,$2) WHERE grant_id=$3 AND action=$4", instance, subject, oldGrant, access.DeductionRead).Scan(&fields))
+		if !slices.Equal(fields, []string{access.DeductionAmountField}) {
+			t.Fatalf("legacy fee grant %s changed: %v", oldGrant, fields)
+		}
 		var grants string
 		must(t, pool.QueryRow(ctx, `SELECT count(*),coalesce(jsonb_agg(to_jsonb(g) ORDER BY g.grant_id,g.action),'[]')::text
 FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &grants))
@@ -339,20 +366,62 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 	if priorVersion != 129 {
 		t.Fatalf("expected the real 00129 baseline, got %d", priorVersion)
 	}
+	checkSnapshot := func(version int) {
+		t.Helper()
+		if count, got := snapshot(); count != before || got != original {
+			t.Fatalf("previous scope or grants changed across upgrade %d: got %d, want %d", version, count, before)
+		}
+		var latest, applications int
+		must(t, pool.QueryRow(ctx, "SELECT max(version_id),count(*) FILTER (WHERE version_id=$1) FROM public.goose_db_version WHERE is_applied", version).Scan(&latest, &applications))
+		if latest != version || applications != 1 {
+			t.Fatalf("migration %d: latest=%d applications=%d", version, latest, applications)
+		}
+	}
+	intermediate := hireMigrationSet(t, func(version string) bool { return version <= "00130" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, intermediate))
+		checkSnapshot(130)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00130 cannot serve current requests")
+		}
+	}
+	person := foundation.NewID()
+	p, u := access.DeductionAmountField, access.EmployerAmountField
+	both := []string{p, u}
+	valid := func(kind, action string, read, write []string, want bool) {
+		t.Helper()
+		var allowed bool
+		must(t, pool.QueryRow(ctx, "SELECT access.valid_permission($1,$2,$3,$4,$5,$6)", instance, kind, person, action, read, write).Scan(&allowed))
+		if allowed != want {
+			t.Fatalf("%s/%s read=%v write=%v returned %v, want %v", kind, action, read, write, allowed, want)
+		}
+	}
+	none := []string{}
+	valid(access.PayrollSourceScope, access.DeductionRead, []string{p}, none, true)
+	valid(access.PayrollSourceScope, access.DeductionRead, both, none, false)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		if count, got := snapshot(); count != before || got != original {
-			t.Fatalf("previous scope or grants changed across the upgrade: got %d, want %d", count, before)
-		}
+		checkSnapshot(131)
 	}
-	var applications int
-	must(t, pool.QueryRow(ctx, "SELECT count(*) FROM public.goose_db_version WHERE version_id=130 AND is_applied").Scan(&applications))
-	t.Logf("prior=%d original grant rows=%d unchanged after upgrade and reentry, applications=%d", priorVersion, before, applications)
-	if applications != 1 {
-		t.Fatalf("migration 00130 applied %d times", applications)
+	t.Logf("prior=%d original grant rows=%d unchanged through 00130 and 00131 plus reentry, one application each", priorVersion, before)
+	for _, kind := range []string{"enterprise", access.PayrollSourceScope} {
+		valid(kind, access.DeductionRead, []string{p}, none, true)
+		valid(kind, access.DeductionRead, both, none, true)
+		valid(kind, access.DeductionRead, []string{u, p, "sourceAudit"}, none, true)
+		valid(kind, access.DeductionRead, []string{u}, none, false)
+		valid(kind, access.DeductionRead, []string{p, p}, none, false)
+		valid(kind, access.DeductionCorrect, none, []string{p}, true)
+		valid(kind, access.DeductionCorrect, none, both, true)
+		valid(kind, access.DeductionCorrect, none, []string{u}, false)
+		valid(kind, access.DeductionConfirm, none, both, true)
+		valid(kind, access.DeductionConfirm, both, both, false)
+		valid(kind, access.DeductionWithdraw, none, none, true)
+		valid(kind, access.DeductionWithdraw, none, both, false)
 	}
-	person := foundation.NewID()
+	valid("person", access.DeductionRead, both, none, false)
+	valid("enterprise", "benefits.deduction.other", both, none, false)
+	valid("enterprise", "payroll.read", both, none, false)
 	for _, test := range []struct {
 		kind, action string
 		read, write  []string
@@ -363,10 +432,6 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 		{"person", access.BenefitEnrollmentCreate, []string{}, []string{access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField}, false},
 		{access.BenefitEnrollmentScope, "payroll.read", []string{"amount"}, []string{}, false},
 	} {
-		var allowed bool
-		must(t, pool.QueryRow(ctx, "SELECT access.valid_permission($1,$2,$3,$4,$5,$6)", instance, test.kind, person, test.action, test.read, test.write).Scan(&allowed))
-		if allowed != test.allowed {
-			t.Fatalf("%s/%s returned %v, want %v", test.kind, test.action, allowed, test.allowed)
-		}
+		valid(test.kind, test.action, test.read, test.write, test.allowed)
 	}
 }

@@ -102,6 +102,24 @@ for (const scale of [1, 2]) {
   });
 }
 
+async function createBenefitAccount(page: Page, user: string): Promise<string> {
+  const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
+  const account = await request(page, 'POST', '/api/v1/access/commands', {
+    operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId,
+    login: user, password: devPassword,
+  });
+  expect(account.status).toBe(200);
+  return account.body.target;
+}
+
+async function openBenefitGrants(page: Page, user: string) {
+  await menu(page, '授权', 'grants');
+  await page.getByLabel('搜索登录名或显示名').fill(user);
+  await click(page, '查询');
+  await page.getByRole('link', { name: user, exact: true }).click();
+  return (name: string) => page.getByRole('row').filter({ hasText: name }).filter({ hasText: '本职' });
+}
+
 for (const scale of [1, 2]) {
   test(`520 福利参与人员的独立读建授权与收回 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
     test.setTimeout(150000);
@@ -120,12 +138,7 @@ for (const scale of [1, 2]) {
       const person = '520 苏妍 ' + tag;
       const created = await request(page, 'POST', '/api/v1/persons', { submissionId: randomUUID(), name: person });
       expect(created.status).toBe(200);
-      const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
-      const account = await request(page, 'POST', '/api/v1/access/commands', {
-        operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId,
-        login: user, password: devPassword,
-      });
-      expect(account.status).toBe(200);
+      const subject = await createBenefitAccount(page, user);
       const roles = ['参与读 ' + tag, '参与建 ' + tag];
       for (const [i, role] of roles.entries()) {
         await menu(page, '角色', 'roles');
@@ -157,11 +170,7 @@ for (const scale of [1, 2]) {
         await save(page);
         await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
       }
-      await menu(page, '授权', 'grants');
-      await page.getByLabel('搜索登录名或显示名').fill(user);
-      await click(page, '查询');
-      await page.getByRole('link', { name: user, exact: true }).click();
-      const row = (name: string) => page.getByRole('row').filter({ hasText: name }).filter({ hasText: '本职' });
+      const row = await openBenefitGrants(page, user);
       for (const role of roles) {
         await click(page, '授予权限');
         await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
@@ -176,13 +185,93 @@ for (const scale of [1, 2]) {
       await save(page);
       await expect(row(roles[1])).toContainText('已撤销');
       await expect(row(roles[0])).toContainText('生效中');
-      const stored = await request(page, 'GET', '/api/v1/access/grants?subject=' + account.body.target);
+      const stored = await request(page, 'GET', '/api/v1/access/grants?subject=' + subject);
       expect(stored.status).toBe(200);
       const grants = stored.body.grants;
       expect(grants).toHaveLength(2);
       expect(grants.filter((g: { state: string }) => g.state === 'revoked')).toHaveLength(1);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       console.log('520 参与人员', created.body.id, '授予', grants.map((g: { id: string, state: string }) => [g.id, g.state]), pixels);
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+for (const scale of [1, 2]) {
+  test(`520 福利单位金额的企业读写分别授予与撤回 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
+    test.setTimeout(150000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      const tag = randomUUID().slice(0, 8);
+      const user = 'amount-' + tag;
+      const subject = await createBenefitAccount(page, user);
+      const roles = ['费用个人读 ', '费用双额读 ', '费用双额更正 '].map(name => name + tag);
+      for (const [i, role] of roles.entries()) {
+        await menu(page, '角色', 'roles');
+        await click(page, '新建角色');
+        await page.getByLabel('角色名称').fill(role);
+        await page.getByRole('checkbox', { name: i === 2 ? /更正福利个人扣费$/ : /查看福利个人扣费来源$/ }).check();
+        await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
+        await page.getByLabel('业务目标').selectOption({ label: '企业 · LOCAL · 本地学习企业' });
+        await page.getByLabel('字段策略').first().selectOption({ label: '新建字段策略' });
+        const fields = page.getByRole('group', { name: i === 2 ? '可写字段' : '可读字段', exact: true });
+        await fields.getByRole('checkbox', { name: '福利个人扣费金额', exact: true }).check();
+        const employer = fields.getByRole('checkbox', { name: '福利单位承担金额', exact: true });
+        await expect(employer).not.toBeChecked();
+        if (i > 0) await employer.check();
+        await save(page);
+        await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
+      }
+      const row = await openBenefitGrants(page, user);
+      const issued: string[] = [];
+      for (const role of roles) {
+        await click(page, '授予权限');
+        const select = page.getByRole('combobox', { name: /^角色\s*\*?$/ });
+        await select.selectOption({ label: role });
+        const chosen = await select.inputValue();
+        const [posted] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/access/commands'),
+          save(page),
+        ]);
+        expect(posted.status()).toBe(200);
+        const command = posted.request().postDataJSON();
+        expect(command).toMatchObject({ operation: 'grant.issue', role: chosen, configId: chosen, subject });
+        const receipt = await posted.json();
+        expect(receipt).toMatchObject({ operation: 'grant.issue', requestId: command.requestId, target: expect.any(String) });
+        issued.push(receipt.target);
+        await expect(row(role)).toContainText('生效中');
+      }
+      for (const i of [1, 2]) {
+        const undo = row(roles[i]).getByRole('button', { name: '撤销此份授予' });
+        await undo.press('Enter');
+        await click(page, '取消');
+        await expect(undo).toBeFocused();
+        await undo.press('Enter');
+        await save(page);
+        await expect(row(roles[i])).toContainText('已撤销');
+        await expect(row(roles[0])).toContainText('生效中');
+        if (i === 1) await expect(row(roles[2])).toContainText('生效中');
+      }
+      const stored = await request(page, 'GET', '/api/v1/access/grants?subject=' + subject);
+      expect(stored.status).toBe(200);
+      expect(stored.body.grants).toHaveLength(3);
+      for (const [i, id] of issued.entries()) {
+        const record = stored.body.grants.find((g: { id: string }) => g.id === id);
+        expect(record).toMatchObject({ id, revision: i ? 2 : 1, source: 'duty' });
+        if (i) expect(record.state).toBe('revoked');
+        else expect(record.state).not.toBe('revoked');
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      console.log('520 福利单位金额', issued, pixels);
     } finally {
       await session.close();
     }
