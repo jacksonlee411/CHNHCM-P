@@ -50,6 +50,10 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       alive.current = false;
     };
   }, []);
+  function clearFeedback() {
+    setError('');
+    setNotice('');
+  }
   async function run(
     signature: string,
     submit: (header: { 'X-CSRF-Token': string; 'Idempotency-Key': string }) => Promise<unknown>,
@@ -58,8 +62,7 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
-    setError('');
-    setNotice('');
+    clearFeedback();
     if (pending.current.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
     const same = sessionGuard();
     try {
@@ -76,13 +79,15 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
       }
       return false;
     } finally {
-      if (same() && alive.current) {
+      // No second run can start while this one owns the gate. Invalidation
+      // discards the response, but a mounted form must remain usable.
+      if (alive.current) {
         running.current = false;
         setBusy(false);
       }
     }
   }
-  return { busy, error, notice, run };
+  return { busy, error, notice, run, clearFeedback };
 }
 
 export function SettlementPageFrame({
@@ -92,6 +97,7 @@ export function SettlementPageFrame({
   readError,
   ready,
   dirty = false,
+  pending = false,
   discard,
   actions,
 }: {
@@ -101,6 +107,7 @@ export function SettlementPageFrame({
   readError?: string;
   ready: boolean;
   dirty?: boolean;
+  pending?: boolean;
   discard?: () => void;
   actions?: ReactNode;
 }) {
@@ -110,7 +117,7 @@ export function SettlementPageFrame({
     [params, setParams] = useSearchParams();
   usePageTitle(title);
   const exit = useDraftExit(
-    dirty,
+    dirty || pending,
     () => false,
     () => discard?.(),
   );
@@ -147,7 +154,7 @@ export function SettlementPageFrame({
       notices={
         <>
           {(readError || feedback.error) && (
-            <Alert severity="error" ref={errorRef} tabIndex={-1}>
+            <Alert id="settlement-read-error" severity="error" ref={errorRef} tabIndex={-1}>
               {feedback.error || readError}
               {readError && params.has('revision') && (
                 <Button onClick={() => {
@@ -163,7 +170,7 @@ export function SettlementPageFrame({
       }
     >
       <Stack spacing={2} sx={{ p: 2, mx: 'auto', maxWidth: 1260, overflowWrap: 'anywhere' }}>{children}</Stack>
-      <UnsavedChangesDialog {...exit.dialog} />
+      <UnsavedChangesDialog {...exit.dialog} pending={pending} />
     </RecordPage>
   );
 }
