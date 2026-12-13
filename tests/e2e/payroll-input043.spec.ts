@@ -488,12 +488,11 @@ function inputReturn(cancel: boolean) {
       await expect(page).toHaveURL(applied);
       await expect(link).toBeFocused();
     }
-    for (const change of [false, true]) {
-      const failed = await fail();
+    async function delayed(url: string, trigger: () => Promise<void>, move: boolean, change = false) {
       let resume!: () => void;
       const wait = new Promise<void>(resolve => { resume = resolve; });
       let fetched = false;
-      await page.route(failed.url, async route => {
+      await page.route(url, async route => {
         const reply = await route.fetch();
         expect(reply.status()).toBe(200);
         expect(await reply.json()).toMatchObject({ total: 1, items: [{ id: result.id, revision: result.revision }] });
@@ -501,25 +500,42 @@ function inputReturn(cancel: boolean) {
         await wait;
         await route.fulfill({ response: reply });
       }, { times: 1 });
-      const late = page.waitForResponse(r => r.url() === failed.url);
+      const late = page.waitForResponse(r => r.url() === url);
       try {
-        await failed.retry.press('Enter');
+        await trigger();
         await expect.poll(() => fetched).toBe(true);
+        await expect(opener).toHaveCount(0);
+        await expect(button(page, '新建')).not.toBeFocused();
         if (change) {
           await select(page, '所属期', '全部');
           await expect(page).toHaveURL(url => !url.searchParams.has('periodId'));
           await expect(link).toBeVisible();
           await expect(otherLink).toBeVisible();
         }
-        await button(page, '新建').focus();
+        if (move) await button(page, '新建').focus();
       } finally { resume(); }
       expect((await late).status()).toBe(200);
       await expect(opener).toBeVisible();
       await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-      await expect(button(page, '新建')).toBeFocused();
+      await expect(move ? button(page, '新建') : opener).toBeFocused();
       expect(new URL(page.url()).searchParams.get('periodId')).toBe(change ? null : period);
       await expect(otherLink).toHaveCount(change ? 1 : 0);
       if (change) await apply();
+    }
+    if (cancel) {
+      await button(page, '新建').press('Enter');
+      await button(page, '取消').press('Enter');
+      await expect(opener).toBeVisible();
+      await expect(button(page, '新建')).toBeFocused();
+      for (const move of [false, true]) {
+        await open();
+        await delayed(first.url, back, move);
+        console.info('043 取消后首次读取迟到', result.id, move ? '主动移焦' : '回更正');
+      }
+    }
+    for (const change of [false, true]) {
+      const failed = await fail();
+      await delayed(failed.url, () => failed.retry.press('Enter'), true, change);
     }
     const missing = await fail();
     await x.grant('payroll.input.read', ['inputAmount'], []);

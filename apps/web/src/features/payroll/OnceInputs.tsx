@@ -496,8 +496,10 @@ export function OnceInputs({ session }: { session: Session }) {
     setDraft(start);
     setFilter(row?.target?.assignmentId ?? params.get('assignmentId') ?? '');
     setEditor({ operation, source: row, entryKey: crypto.randomUUID(), start, opener });
-    requestAnimationFrame(() => document.getElementById('input-title')?.focus());
   }
+  useLayoutEffect(() => {
+    if (editor?.entryKey) document.getElementById('input-title')?.focus();
+  }, [editor?.entryKey]);
   function changeScope(change: Partial<Draft>) {
     setTargetPage(1);
     setDraft({ ...draft, ...change, override: '', valueOwner: undefined, target: undefined,
@@ -593,9 +595,10 @@ export function OnceInputs({ session }: { session: Session }) {
       target.retry = true;
       return;
     }
-    if ((target.id || target.retry) && !ready) return;
+    const waitingForList = !!target.id || target.retry;
+    if (waitingForList && !ready) return;
     returnTo.current = undefined;
-    if (target.retry && document.activeElement !== document.body && document.activeElement?.id !== 'input-title') return;
+    if (waitingForList && document.activeElement !== document.body && document.activeElement?.id !== 'input-title') return;
     const opener = document.getElementById(target.opener);
     const fallback = target.id ? document.getElementById('original-' + target.id) : null;
     (opener ?? fallback ?? document.getElementById('input-title'))?.focus();
