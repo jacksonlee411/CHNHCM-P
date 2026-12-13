@@ -226,8 +226,23 @@ func RoleBoundScope(kind string) bool {
 		access.IsFixedSourceScope(kind)
 }
 
+// Enterprise expense roles carry field rights independently of other
+// enterprise roles, even if both grant the same personal fields today.
+func EnterpriseBenefitCost(kind string, actions []string) bool {
+	return kind == "enterprise" && slices.ContainsFunc(actions, func(action string) bool {
+		return access.PayrollOriginKind(action) == "deduction"
+	})
+}
+
+func (c ManagementCeiling) CoversRole(definition string) bool {
+	if EnterpriseBenefitCost(c.TargetKind, c.Actions) {
+		return c.RoleDefinition != "" && c.RoleDefinition == definition
+	}
+	return !RoleBoundScope(c.TargetKind) || c.RoleDefinition == definition
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
-	if RoleBoundScope(c.TargetKind) && c.RoleDefinition != p.RoleDefinition {
+	if !c.CoversRole(p.RoleDefinition) {
 		return false
 	}
 	if !CoversHRService(c.HRService, p.HRService) || !CoversPayrollScope(c.Attribution, p.Attribution) || !CoversPayScope(c.PayScope, p.PayScope, p.Departments, p.Partial) || c.Owner != p.Owner || c.TargetKind != p.TargetKind || c.TargetID != p.TargetID || !domain.ContainsAll(c.Actions, p.Actions) || !domain.ContainsAll(c.Read, p.Read) || !domain.ContainsAll(c.Write, p.Write) {
@@ -269,7 +284,8 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 			return !benefitEnrollmentBinding(scope.TargetKind, action, fields.Read, fields.Write)
 		})
 	}
-	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) {
+	if scope.TargetKind == access.PayrollSourceScope || slices.ContainsFunc(role.Actions, access.IsPayrollAccessAction) ||
+		slices.Contains(fields.Read, access.EmployerAmountField) || slices.Contains(fields.Write, access.EmployerAmountField) {
 		return payrollAccessPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)
 	}
 	if access.IsPaySourceKind(scope.TargetKind) || paySourceActions(role.Actions) {

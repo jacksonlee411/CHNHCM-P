@@ -560,11 +560,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,130)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,131)::bigint)
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ ARRAY(SELECT generate_series(115,130)::bigint)
+              AND versions[115:] <@ ARRAY(SELECT generate_series(115,131)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
               AND (NOT 121=ANY(versions) OR 118=ANY(versions))
@@ -576,7 +576,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (NOT 127=ANY(versions) OR 120=ANY(versions))
               AND (NOT 128=ANY(versions) OR (89=ANY(versions) AND 127=ANY(versions)))
               AND (NOT 129=ANY(versions) OR 126=ANY(versions))
-              AND (NOT 130=ANY(versions) OR (127=ANY(versions) AND 128=ANY(versions))))
+              AND (NOT 130=ANY(versions) OR (127=ANY(versions) AND 128=ANY(versions)))
+              AND (NOT 131=ANY(versions) OR 130=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -1009,6 +1010,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (127=ANY(versions))=(to_regprocedure('access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (130=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_enrollment_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (131=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_employer_amount_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (NOT (120=ANY(versions)) OR EXISTS (SELECT FROM pg_constraint
             WHERE conrelid=to_regclass('access.policy_version') AND conname='policy_version_scope_kind_check' AND contype='c' AND convalidated
               AND replace(pg_get_expr(conbin,conrelid),'::text','') =

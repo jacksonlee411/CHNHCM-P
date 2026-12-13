@@ -392,7 +392,7 @@ func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner st
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return (!app.RoleBoundScope(c.TargetKind) || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return c.CoversRole(v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":

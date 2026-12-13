@@ -386,3 +386,7 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 ### 按人福利参与授权（00130）
 
 `wt-dev-f` 在登记簿领取 `00130 benefit_enrollment_access`，依赖 00127 和 00128。新增指定福利参与人员范围及参与读、建立、更正和删除的字段约束。原授权仍按原规则校验，保留已发授予、范围及字段快照，不给存量角色追加参与权。[授权合同](../../docs/specs/x03/520-payroll-input-access-contract.md#benefit-enrollment-access) · [迁移](00130_benefit_enrollment_access.sql)
+
+### 福利单位承担金额授权（00131）
+
+`wt-dev-f` 在[登记簿](https://github.com/jacksonlee411/CHNHCM-P/commit/0fe5354a7e75ffba75b7ca1d1b0b017573127ba8)领取 `00131 benefit_employer_amount_access`，依赖 00127、00128、00130。沿用来源任职或同动作显授企业的费用权限，只为费用读、确认及更正增加可选的单位承担金额字段。保留仅有个人字段的原配置和全部原授权。撤回仍无金额写字段。[授权合同](../../docs/specs/x03/520-payroll-input-access-contract.md#benefit-employer-amount) · [迁移](00131_benefit_employer_amount_access.sql)

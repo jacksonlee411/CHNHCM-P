@@ -91,6 +91,7 @@ export const captions: Record<string, string> = {
   workDates: '实际日期',
   sourceAudit: '来源经办记录',
   deductionAmount: '福利个人扣费金额',
+  employerAmount: '福利单位承担金额',
   enrollmentOption: '福利参与选项',
   enrollmentPeriod: '福利参与期间',
   enrollmentAudit: '福利参与经办记录',
@@ -132,8 +133,9 @@ export const pages = (rights: string[] = []) =>
   );
 export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
 export const benefitEnrollmentScope = 'benefit_enrollment_person';
-export const isFixedSourceScope = (kind?: string) =>
-  kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind);
+export const isPinnedSource = (kind?: string, role?: Definition) =>
+  kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind) ||
+  (kind === 'enterprise' && role?.actions?.some(action => action.startsWith('benefits.deduction.')));
 export const isSelectionScope = (kind?: string) =>
   kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>

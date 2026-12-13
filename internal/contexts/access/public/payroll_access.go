@@ -24,6 +24,8 @@ const (
 	DeductionWithdraw     = "benefits.deduction.withdraw"
 	PayrollSourceScope    = "payroll_source_assignment"
 	PersonalDeduction     = "personal-deduction"
+	DeductionAmountField  = "deductionAmount"
+	EmployerAmountField   = "employerAmount"
 	PayrollRuleField      = "payrollRule"
 	PayrollInputTargetKey = "inputTarget"
 )
@@ -78,6 +80,9 @@ type PayrollOriginFact struct {
 	RecordID, Revision, BusinessAt   string
 	EnrollmentID, EnrollmentRevision string
 	Purpose                          string
+	// PreviouslyWithdrawn is established from the locked predecessor only
+	// when confirming a withdrawn cost again under the same cost identity.
+	PreviouslyWithdrawn bool
 }
 
 func PayrollRuleAccess(ctx context.Context, guard Guard, action string, fact PayrollRuleFact, changedFields []string) (Decision, error) {
@@ -124,6 +129,21 @@ func PayrollOriginEntry(ctx context.Context, guard Guard, action string, target 
 	return guard.Decide(ctx, Intent{Kind: "payroll-origin-entry", Action: action, EnterpriseID: target.EnterpriseID, PayrollOriginTarget: &target, PermissionOnly: true})
 }
 
+// BenefitCostRead is the M13 operator projection. Personal source readers
+// and payroll must retain only their own fields via PayrollOriginAccess.
+func BenefitCostRead(ctx context.Context, guard Guard, fact PayrollOriginFact) (Decision, error) {
+	return guard.Decide(ctx, Intent{Kind: "benefit-cost-read", Action: DeductionRead,
+		EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact})
+}
+
+// BenefitCostCommandEntry checks the submitted duties before resolving a
+// receipt. New commands must still authorize the actual locked fact.
+func BenefitCostCommandEntry(ctx context.Context, guard Guard, action string, target PayrollOriginTarget, fields []string) (bool, error) {
+	d, err := guard.Decide(ctx, Intent{Kind: "benefit-cost-command-entry", Action: action, EnterpriseID: target.EnterpriseID,
+		PayrollOriginTarget: &target, Fields: fields, PermissionOnly: true})
+	return d.Allowed, err
+}
+
 func PayrollOriginAccess(ctx context.Context, guard Guard, action string, fact PayrollOriginFact, changedFields []string) (Decision, error) {
 	return guard.Decide(ctx, Intent{Kind: "payroll-origin-access", Action: action, EnterpriseID: fact.Target.EnterpriseID, PayrollOrigin: &fact, Fields: changedFields})
 }
@@ -138,7 +158,7 @@ func PayrollAccessIntent(in Intent) bool {
 	switch in.Kind {
 	case "payroll-rule-access", "payroll-rule-entry", "payroll-rule-definition-read", "payroll-rule-create-preview",
 		"payroll-payer-eligibility-default", "payroll-input-access", "payroll-input-entry",
-		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry":
+		"payroll-input-candidate", "payroll-origin-access", "payroll-origin-entry", "benefit-cost-read", "benefit-cost-command-entry":
 		return true
 	}
 	return false
@@ -295,7 +315,7 @@ func (t PayrollOriginTarget) Valid(instance, enterprise, action string) bool {
 }
 
 func (f PayrollOriginFact) Valid(instance, enterprise, action string) bool {
-	if !f.Target.Valid(instance, enterprise, action) {
+	if !f.Target.Valid(instance, enterprise, action) || f.PreviouslyWithdrawn && action != DeductionConfirm {
 		return false
 	}
 	if f.Target.Kind != "deduction" {
@@ -306,7 +326,7 @@ func (f PayrollOriginFact) Valid(instance, enterprise, action string) bool {
 		f.BusinessAt[:7] != f.Target.Month || f.Purpose != PersonalDeduction {
 		return false
 	}
-	if action == DeductionConfirm {
+	if action == DeductionConfirm && !f.PreviouslyWithdrawn {
 		return f.Revision == ""
 	}
 	return foundation.ValidID(f.Revision)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
@@ -54,8 +55,11 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 	return access.Decision{Allowed: len(fields) > 0, ReadFields: slices.Compact(fields)}
 }
 
-func samePaySourceScope(a, b access.Definition) bool {
-	if !access.IsFixedSourceScope(a.TargetKind) && !access.IsFixedSourceScope(b.TargetKind) {
+func sameSourceDuty(a, b access.Definition, actions, otherActions []string) bool {
+	if app.EnterpriseBenefitCost(a.TargetKind, actions) != app.EnterpriseBenefitCost(b.TargetKind, otherActions) {
+		return false
+	}
+	if !access.IsFixedSourceScope(a.TargetKind) && !access.IsFixedSourceScope(b.TargetKind) && !app.EnterpriseBenefitCost(a.TargetKind, actions) {
 		return true
 	}
 	return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID
@@ -69,9 +73,15 @@ func (m *manager) checkPaySourceSchedule(role access.Definition, from, until *ti
 		if i+1 < len(dates) {
 			end = dates[i+1].EffectiveOn
 		}
-		if m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) &&
-			!samePaySourceScope(scope, m.versions[definitionKey{"scope", d.Scope}]) {
-			if scope.TargetKind == access.PayrollSourceScope || m.versions[definitionKey{"scope", d.Scope}].TargetKind == access.PayrollSourceScope {
+		other := m.versions[definitionKey{"scope", d.Scope}]
+		if m.rolePeriodOverlaps(d.EffectiveOn, end, from, until) && !sameSourceDuty(scope, other, role.Actions, d.Actions) {
+			if scope.TargetKind == access.BenefitEnrollmentScope || other.TargetKind == access.BenefitEnrollmentScope {
+				return invalidManagement("所选期限内角色的福利参与人员有变化，请调整期限或选择其他角色")
+			}
+			if app.EnterpriseBenefitCost(scope.TargetKind, role.Actions) || app.EnterpriseBenefitCost(other.TargetKind, d.Actions) {
+				return invalidManagement("所选期限内角色的企业福利费用范围有变化，请调整期限或选择其他角色")
+			}
+			if scope.TargetKind == access.PayrollSourceScope || other.TargetKind == access.PayrollSourceScope {
 				return invalidManagement("所选期限内角色的指定来源任职有变化，请调整期限或选择其他角色")
 			}
 			return invalidManagement("所选期限内角色的制度原件有变化，请调整期限或选择其他角色")

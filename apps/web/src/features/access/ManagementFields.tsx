@@ -19,7 +19,7 @@ import {
   version,
   availableGrantBinding,
   isSelectionScope,
-  isFixedSourceScope,
+  isPinnedSource,
   isPaySourceScope,
   benefitEnrollmentScope,
   type View,
@@ -121,7 +121,7 @@ export function versionOptions(
         d.id &&
         d.options?.includes(right) &&
         (d.kind !== 'role' || !['assign', 'delegate'].includes(right) ||
-          (version(v, 'scope', d.scope)?.targetKind !== 'hr_service' && !isFixedSourceScope(version(v, 'scope', d.scope)?.targetKind)) || availableGrantBinding(v, d, right)) &&
+          (version(v, 'scope', d.scope)?.targetKind !== 'hr_service' && !isPinnedSource(version(v, 'scope', d.scope)?.targetKind, d)) || availableGrantBinding(v, d, right)) &&
         (!definition || d.definitionId === definition),
     )
     .map((d) => ({ id: d.id!, name: versionName(d) }));
@@ -407,7 +407,7 @@ export function ManagementFields({
       const kind = version(v,'scope',role?.scope)?.targetKind;
       const attributed = kind === 'payroll_attribution';
       const population = kind === 'assignment_population';
-      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isFixedSourceScope(kind) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
+      const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isPinnedSource(kind, role) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
       else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
     };
