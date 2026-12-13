@@ -593,7 +593,8 @@ export function OnceInputs({ session }: { session: Session }) {
   };
   const interrupted = [access, rows, exact].find(interruptedRead);
   const returnTo = useRef<{ key: string; opener: string; id?: string; retry?: boolean } | undefined>(undefined);
-  useLayoutEffect(() => {
+  // Restore after the discard dialog has released its focus trap.
+  useEffect(() => {
     const target = returnTo.current;
     if (!target) return;
     if (location.key !== target.key || editor) {
@@ -608,7 +609,8 @@ export function OnceInputs({ session }: { session: Session }) {
     const waitingForList = !!target.id || target.retry;
     if (waitingForList && !ready) return;
     returnTo.current = undefined;
-    if (waitingForList && document.activeElement !== document.body && document.activeElement?.id !== 'input-title') return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.id !== 'input-title' && !active.closest('[role="dialog"]')) return;
     const opener = document.getElementById(target.opener);
     const fallback = target.id ? document.getElementById('original-' + target.id) : null;
     (opener ?? fallback ?? document.getElementById('input-title'))?.focus();

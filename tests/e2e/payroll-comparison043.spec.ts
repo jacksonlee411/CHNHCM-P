@@ -632,6 +632,30 @@ async function inputDeskReturn(page: Page, admin: Page) {
     await expect(opener).toBeFocused();
     await expect(opener).toBeInViewport();
   }
+  const before = x.counts('once_input');
+  const stopSubmit = await x.grant('payroll.input.submit', [], ['inputOperation', 'inputAmount']);
+  await open();
+  await button(page, '清除任职和日历筛选').press('Enter');
+  await button(page, '新建').press('Enter');
+  const date = page.getByLabel('业务日');
+  const [choices] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/inputs/target-query')
+      && r.request().postDataJSON().businessAt === day),
+    date.fill(day),
+  ]);
+  expect(choices.status()).toBe(200);
+  expect(choices.request().postDataJSON()).toMatchObject({ periodId: x.calendar.periodId, search: '' });
+  await expect(date).toHaveValue(day);
+  await expect(page.getByRole('combobox', { name: '所属期' })).toContainText(month);
+  await button(page, '取消').press('Enter');
+  await button(page, '放弃修改').press('Enter');
+  await expect(button(page, '新建')).toBeFocused();
+  await expect(button(page, '新建')).toBeInViewport();
+  await expect(button(page, '清除任职和日历筛选')).toHaveCount(0);
+  await back();
+  await expect(opener).toBeFocused();
+  await stopSubmit();
+  expect(x.counts('once_input')).toEqual(before);
   await open();
   await revoke();
   const [access] = await Promise.all([

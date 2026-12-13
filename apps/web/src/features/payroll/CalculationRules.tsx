@@ -189,9 +189,17 @@ export function CalculationRules({ session }: { session: Session }) {
   const focusAfterEdit = useRef('');
   const editing = !!editor;
   useLayoutEffect(() => {
-    const id = focusAfterEdit.current;
-    if (!id) return;
+    if (!editing || !focusAfterEdit.current) return;
     focusAfterEdit.current = '';
+    document.getElementById('rules-title')?.focus();
+  }, [editing]);
+  // Let the confirmation dialog release its focus trap before returning.
+  useEffect(() => {
+    const id = focusAfterEdit.current;
+    if (editing || !id) return;
+    focusAfterEdit.current = '';
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest('[role="dialog"]')) return;
     (document.getElementById(id) ?? document.getElementById('rules-title'))?.focus();
   }, [editing]);
   const interrupted = [exact, current, definitions].filter(interruptedRead);
@@ -295,6 +303,8 @@ export function CalculationRules({ session }: { session: Session }) {
     } finally { setBusy(false); }
   }
   const searchLink = (changes: Record<string, string>) => link(params, { definition: '', page: '', businessAt, ...changes });
+  // Do not let a quick selection use candidates from the previous day.
+  const queryRules = (url: string) => navigate(url, { flushSync: true });
   const displayed = prior.data ?? row;
   const issue = error || (!interrupted.length && (exact.error || current.error || definitions.error)) || context.error || suggested.error;
   return <RecordPage key={history ? location.key : 'rules'} bodyLabel="计薪规则正文" ready={ready} busy={busy}
@@ -326,18 +336,18 @@ export function CalculationRules({ session }: { session: Session }) {
         {original && <RuleOriginal row={original} params={params} />}
         {receipt.error && <Alert id="payroll-read-error" tabIndex={-1} severity="info">该请求暂时无法查回，结果仍待确认。<Button onClick={receipt.invalidate}>重新查回</Button></Alert>}
       </> : <>
-        {!editor && <form onSubmit={e => { e.preventDefault(); navigate(searchLink({ search })); }}>
+        {!editor && <form onSubmit={e => { e.preventDefault(); queryRules(searchLink({ search })); }}>
           <ObjectDetailSection title="工资定义">
             <Field type="date" required label="查询业务日" value={businessAt}
-              onChange={e => navigate(searchLink({ businessAt: e.target.value }))} />
+              onChange={e => queryRules(searchLink({ businessAt: e.target.value }))} />
             <Field label="定义编号或名称" value={search} onChange={e => setSearch(e.target.value)} />
             <Button type="submit">查询</Button>
             {definitions.data && <>
               {definitions.data.total ? <Field label="选择工资定义" select value={selected?.definitionId ?? ''}
-                onChange={e => navigate(link(params, { definition: e.target.value, businessAt }))}>
+                onChange={e => queryRules(link(params, { definition: e.target.value, businessAt }))}>
                 {definitions.data.items.map(d => <MenuItem key={d.definitionId} value={d.definitionId}>{d.code} · {d.name}</MenuItem>)}
               </Field> : <Typography>当日没有可选的工资定义，可更换查询业务日。</Typography>}
-              <Pager {...definitions.data} change={n => navigate(searchLink({ page: String(n) }))} />
+              <Pager {...definitions.data} change={n => queryRules(searchLink({ page: String(n) }))} />
             </>}
           </ObjectDetailSection>
         </form>}
