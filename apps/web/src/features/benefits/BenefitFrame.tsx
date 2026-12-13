@@ -14,6 +14,7 @@ import {
 } from './benefitReceipts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, sessionGuard } from '@chnhcm/api-client';
 import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
@@ -121,6 +122,15 @@ export function ConfirmAction({
   );
 }
 
+const stageText = {
+  idle: '',
+  preparing: '正在准备保存…',
+  saving: '正在保存…',
+  confirming: '正在确认保存结果…',
+  reading: '正在查询办理结果…',
+  cleaning: '正在清理本地申请引用…',
+  finishing: '',
+};
 type Receipt = { ref: Reference; result?: Result };
 type Pending = { ref: Reference; retry?: Send; warning?: string; settled?: boolean };
 
@@ -135,8 +145,9 @@ export function useBenefitCommand(
   const running = useRef(false),
     live = useRef(true),
     generation = useRef(0);
-  const [progress, setProgress] = useState('');
-  const busy = !!progress;
+  const [stage, setStage] = useState<keyof typeof stageText>('idle');
+  const busy = stage !== 'idle';
+  const progress = stageText[stage];
   const channel = useRef<BroadcastChannel | null>(null);
   const reads = useRef(0);
   const [error, setError] = useState('');
@@ -157,7 +168,17 @@ export function useBenefitCommand(
         ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
     (invalid || feedback.current).focus();
   }, [busy, error, field, receipt?.result]);
-  const exit = useDraftExit(dirty || busy || (!!pending && !pending.settled), () => false, discard);
+  const unknown = stage === 'saving' || stage === 'confirming' || (!!pending && !pending.settled);
+  const exit = useDraftExit(
+    dirty || unknown,
+    () => false,
+    () => {
+      generation.current++;
+      discard();
+    },
+  );
+  const dialog = useRef(exit.dialog);
+  dialog.current = exit.dialog;
   async function restore() {
     const token = ++reads.current;
     const session = sessionGuard();
@@ -226,7 +247,7 @@ export function useBenefitCommand(
     const session = sessionGuard();
     const current = () => live.current && session();
     running.current = true;
-    setProgress('正在清理本地申请引用…');
+    setStage('cleaning');
     try {
       if (await changePending(scope, ref, false, current)) channel.current?.postMessage(null);
       if (current()) await restore();
@@ -234,7 +255,7 @@ export function useBenefitCommand(
       if (current()) setPending({ ref, settled: true });
     } finally {
       running.current = false;
-      if (live.current) setProgress('');
+      if (live.current) setStage('idle');
     }
   }
   async function run(ref: Reference, mode: 'new' | 'retry' | 'resolve' | 'read', send?: Send) {
@@ -256,7 +277,7 @@ export function useBenefitCommand(
     };
     running.current = true;
     reads.current++;
-    setProgress(send ? '正在准备保存…' : '正在确认保存结果…');
+    setStage(send ? 'preparing' : mode === 'read' ? 'reading' : 'confirming');
     clear();
     try {
       if (mode === 'new') {
@@ -272,7 +293,7 @@ export function useBenefitCommand(
       }
       let result: Result | { notApplied: true };
       try {
-        if (send) setProgress('正在保存…');
+        if (send) setStage('saving');
         result = checked(
           scope,
           ref,
@@ -299,6 +320,9 @@ export function useBenefitCommand(
             else if (current()) await restore();
             return;
           }
+          setStage('finishing');
+          setPending(undefined);
+          if (dialog.current.open) dialog.current.onContinue();
           if (fresh()) {
             setField(e.field ?? '');
             setError(
@@ -319,7 +343,7 @@ export function useBenefitCommand(
         // finished. Re-entry, focus and storage events never submit or resolve.
         try {
           if (mode !== 'new' || !(await stillPending())) throw e;
-          setProgress('正在确认保存结果…');
+          setStage('confirming');
           result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
@@ -347,29 +371,30 @@ export function useBenefitCommand(
         }
         return;
       }
+      // The original must be available on screen before retiring the only
+      // durable way to look it up. A pending exit prompt is now out of date.
+      flushSync(() => {
+        if (dialog.current.open) dialog.current.onContinue();
+        setStage('finishing');
+        if (mode !== 'read') setPending(undefined);
+        if ('notApplied' in result) {
+          setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
+        } else {
+          setReceipt({ ref, result: { id: result.id, revision: result.revision } });
+          if (submitted.current === ref.requestId) discard();
+        }
+        if (submitted.current === ref.requestId) submitted.current = '';
+      });
+      if (!current()) return;
+      refresh();
       if (mode !== 'read') {
         try {
-          if (!(await change(false, fresh))) {
-            if (current()) await restore();
-            return;
-          }
-          if (!current()) return;
-          setPending(undefined);
+          if (!(await change(false, current)) && current()) await restore();
         } catch {
-          if (!current()) return;
           // A local cleanup failure cannot undo the confirmed outcome.
-          setPending({ ref, settled: true });
+          if (current()) setPending({ ref, settled: true });
         }
       }
-      if (!current()) return;
-      if ('notApplied' in result) {
-        setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
-      } else {
-        setReceipt({ ref, result: fresh() ? { id: result.id, revision: result.revision } : undefined });
-        if (submitted.current === ref.requestId) discard();
-      }
-      if (submitted.current === ref.requestId) submitted.current = '';
-      refresh();
     } catch {
       if (current()) {
         await restore();
@@ -377,7 +402,7 @@ export function useBenefitCommand(
       }
     } finally {
       running.current = false;
-      if (live.current) setProgress('');
+      if (live.current) setStage('idle');
     }
   }
   const execute = (action: Action, send: Send) =>
@@ -395,14 +420,14 @@ export function useBenefitCommand(
           {error}
         </Alert>
       )}
-      {busy && (
+      {progress && (
         <Alert severity="info" role="status">
           {progress}
         </Alert>
       )}
       {!busy && pending?.settled && (
         <Alert severity="warning">
-          申请已确认，本地引用清理失败。
+          本地引用清理失败。
           <Button disabled={!ready} onClick={() => void cleanup(pending.ref)}>
             重试清理
           </Button>
@@ -453,7 +478,7 @@ export function useBenefitCommand(
           </Alert>
         )
       )}
-      <UnsavedChangesDialog {...exit.dialog} pending={busy || !!pending} />
+      <UnsavedChangesDialog {...exit.dialog} pending={unknown} />
     </>
   );
   return {

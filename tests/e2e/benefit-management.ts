@@ -119,6 +119,12 @@ async function raceBenefit(
         );
       await send();
       await expect.poll(queued).toBe(1);
+      if (operation === 'correct_enrollment') {
+        await primary.getByRole('button', { name: '返回', exact: true }).press('Enter');
+        await expect(primary.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+        await primary.getByRole('button', { name: '继续编辑' }).click();
+        await expect(primary.getByRole('dialog')).toHaveCount(0);
+      }
       await other(operation === 'correct_enrollment' ? '保存' : '确定撤回确认').press('Enter');
       await expect.poll(queued).toBe(2);
       expect(await pendingBenefit(primary, key)).toBeUndefined();
@@ -334,7 +340,29 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       expect(await pendingBenefit(page, key)).toBeUndefined();
       await expect(start).toHaveValue('2027-04-01');
       await abortSlotChange(page, key, 'delete');
-      const created = await submit('enroll');
+      let resumeCommit!: () => void;
+      const heldCommit = new Promise<void>((resolve) => {
+        resumeCommit = resolve;
+      });
+      await page.route(
+        '**/enrollments/actions/enroll',
+        async (route) => {
+          const response = await route.fetch();
+          await heldCommit;
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+      const creating = submit('enroll');
+      try {
+        await expect(page.getByRole('status').filter({ hasText: '正在保存…' })).toBeVisible();
+        await click('返回');
+        await expect(page.getByRole('dialog', { name: '保存结果尚未确认' })).toBeVisible();
+      } finally {
+        resumeCommit();
+      }
+      const created = await creating;
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByRole('alert').filter({ hasText: created.data.revision })).toBeFocused();
       await expect(page.getByText(/本地引用清理失败/)).toBeVisible();
       await expect(button('新建参与')).toBeDisabled();
