@@ -310,10 +310,10 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 						if !required {
 							continue
 						}
-						// Do not expose the historical salary or let an unrelated fixed
-						// earning make this person appear ready.
-						candidate.term.Issue = payrollSourcesPending
 					}
+					// An ordinary segment or an independent deduction still needs
+					// the unavailable salary. Never project that segment as a source.
+					candidate.term.Issue = payrollSourcesPending
 				}
 				candidate.masked = true
 				continue

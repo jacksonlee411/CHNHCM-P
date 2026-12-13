@@ -295,6 +295,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			if e != nil {
 				return e
 			}
+			hiddenSalary := benefit == nil && !rights.CanRead("history") && v.event.Version != head
 			for _, part := range mappingPeriods(f.Period{From: v.from, Until: v.until}, ms) {
 				for _, member := range members {
 					if benefit != nil && !member.allows(q.Component) {
@@ -323,7 +324,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						if len(selected) == 0 {
 							if deductible && absenceDays(absenceHead, member, part) > 0 {
 								// A reader of the absence may still lack the salary history.
-								if !rights.CanRead("history") && v.event.Version != head {
+								if hiddenSalary {
 									missingDeductionMapping = payrollSourcesPending
 								} else if missingDeductionMapping == "" {
 									missingDeductionMapping = mappingProblem
@@ -338,6 +339,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						return nil
 					}
 					if mappingProblem != "" {
+						if hiddenSalary {
+							return invalid(payrollSourcesPending)
+						}
 						return invalid(part.From + " · " + mappingProblem)
 					}
 					line.Mapping = *m
