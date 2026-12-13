@@ -139,7 +139,13 @@ func (s *Store) appendBenefitDeductions(ctx context.Context, u *unit, trial *p.T
 		}
 		member, err := benefitMember(cost, members)
 		if err != nil {
-			return s.projectBenefitIssue(ctx, u, cost, err)
+			// A failed calculation rolls back without the usual commit check.
+			// Revalidate the fields used for the warning before returning it.
+			issue := s.projectBenefitIssue(ctx, u, cost, err)
+			if check := u.guard.ValidateUse(); check != nil {
+				return check
+			}
+			return issue
 		}
 		if member == nil {
 			continue
