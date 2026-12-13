@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from '@playwright/test';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
+import { request } from './dated-object-support';
 import { postAwardFixture } from './compensation214-support';
 import { payrollMenu } from './payroll225-support';
 import { button, day, interruptReturn, sample, write } from './payroll043-support';
@@ -222,6 +223,8 @@ async function removedChoices(page: Page, admin: Page) {
   await expect(round).toContainText(rounding.name);
   await expect(base).toHaveText('RENT · 房补');
   await button(page, '移除取整规则').press('Enter');
+  expect.soft(await save.isDisabled()).toBe(true);
+  expect.soft(await round.textContent()).toContain(rounding.id);
   await button(page, '移除项目').nth(1).press('Enter');
   console.info('043 移除关联后', rounding.id, rent.id, await round.textContent(), await base.textContent(), await save.isEnabled());
   await expect(page.getByText('取整规则已移除，请重新选择或选「不指定」。')).toBeVisible();
@@ -242,6 +245,7 @@ async function removedChoices(page: Page, admin: Page) {
   await round.click();
   await page.getByRole('option', { name: '不指定', exact: true }).press('Enter');
   await expect(save).toBeDisabled();
+  await page.locator('#rule-command').evaluate(form => (form as HTMLFormElement).requestSubmit());
   await select(page, '基准项目', 'RENT · 房补');
   await expect(save).toBeEnabled();
   await button(page, '移除基准').press('Enter');
@@ -263,6 +267,17 @@ async function removedChoices(page: Page, admin: Page) {
   expect(first.roundingId).not.toBe(rounding.id);
   expect(JSON.stringify(saved.command)).not.toContain(rent.id);
   expect(JSON.stringify(saved.command)).not.toContain(rounding.id);
+  await expect(page.locator('#payroll-result')).toHaveText(saved.result.revision);
+  const revisions = '/api/v1/payroll/rules/' + initial.id + '/revisions/';
+  for (const version of [initial, saved.result]) {
+    const read = await request(page, 'GET', revisions + version.revision);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ id: initial.id, revision: version.revision,
+      elements: version.elements, roundingRules: version.roundingRules });
+  }
+  await page.locator('#prior-rule').press('Enter');
+  await expect(page.locator('#payroll-result')).toHaveText(initial.revision);
+  expect(x.counts('calculation_program')).toEqual([counts[0], counts[1] + 1, counts[2] + 1]);
   console.info('043 同名重选', saved.result.revision, first.roundingId, second.id, counts.join('/'));
 }
 

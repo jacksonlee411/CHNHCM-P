@@ -418,12 +418,23 @@ function inputReturn(cancel: boolean) {
     x.allowAssignment();
     await x.register({ definitionId: x.definition.id, action: 'create', from: day,
       elements: [{ id: randomUUID(), code: 'RET', name: '返回补贴', method: 'FIXED', amount: '80', proration: 'NONE' }] });
+    const otherMonth = '2027-05';
+    await postAwardFixture(admin, 'payroll/member-calendars', { groupId: x.group.id, month: otherMonth, payDate: '' });
     const fields = ['inputTarget', 'inputOperation', 'inputAmount'];
     const revoke = await x.grant('payroll.input.read', fields, []);
     await x.grant('payroll.input.submit', [], fields.slice(1));
     await x.grant('payroll.input.correct', [], fields);
     await signIn(page, x.login);
     await payrollMenu(page, '一次计薪输入');
+    await button(page, '新建').press('Enter');
+    await select(page, '所属期', otherMonth);
+    await page.getByLabel('业务日').fill(otherMonth + '-01');
+    await select(page, '任职、工资日历与项目', '返回补贴');
+    await page.getByLabel('金额（元）').fill('238');
+    const other = await write(page, '送交', 'inputs');
+    const otherLink = page.locator('#original-' + other.result.id);
+    await button(page, '返回').press('Enter');
+    await expect(otherLink).toBeVisible();
     await button(page, '新建').press('Enter');
     await select(page, '所属期', month);
     await page.getByLabel('业务日').fill(day);
@@ -442,6 +453,7 @@ function inputReturn(cancel: boolean) {
       await select(page, '所属期', month);
       await expect(page).toHaveURL(url => url.searchParams.get('periodId') === period);
       await expect(opener).toBeVisible();
+      await expect(otherLink).toHaveCount(0);
     };
     const link = page.locator('#original-' + result.id);
     const opener = cancel ? page.locator('#correct-' + result.id) : link;
@@ -483,6 +495,7 @@ function inputReturn(cancel: boolean) {
       await page.route(failed.url, async route => {
         const reply = await route.fetch();
         expect(reply.status()).toBe(200);
+        expect(await reply.json()).toMatchObject({ total: 1, items: [{ id: result.id, revision: result.revision }] });
         fetched = true;
         await wait;
         await route.fulfill({ response: reply });
@@ -495,6 +508,7 @@ function inputReturn(cancel: boolean) {
           await select(page, '所属期', '全部');
           await expect(page).toHaveURL(url => !url.searchParams.has('periodId'));
           await expect(link).toBeVisible();
+          await expect(otherLink).toBeVisible();
         }
         await button(page, '新建').focus();
       } finally { resume(); }
@@ -503,6 +517,7 @@ function inputReturn(cancel: boolean) {
       await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       await expect(button(page, '新建')).toBeFocused();
       expect(new URL(page.url()).searchParams.get('periodId')).toBe(change ? null : period);
+      await expect(otherLink).toHaveCount(change ? 1 : 0);
       if (change) await apply();
     }
     const missing = await fail();
@@ -515,7 +530,7 @@ function inputReturn(cancel: boolean) {
     await expect(link).toHaveCount(0);
     await expect(page.locator('#input-title')).toBeFocused();
     expect(x.counts('once_input')).toEqual(counts);
-    console.info('043 原筛选回程', cancel, period, result.id, result.revision, counts.join('/'));
+    console.info('043 原筛选回程', cancel, period, result.id, result.revision, other.result.id, counts.join('/'));
   };
 }
 
