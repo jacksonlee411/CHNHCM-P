@@ -267,7 +267,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 	}
 	candidate.coverage = span
 	candidate.active = post.active
-	candidate.configured = post.configured || post.benefit
+	candidate.configured = post.configured || post.benefit || post.deduction
 	candidate.hasProgram = post.hasProgram
 	candidate.current = post.current
 	if post.blocked {
@@ -294,12 +294,25 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 			// A later withdrawal can leave this entire part in force.
 			if !rights.CanRead("history") && input.Delivery.Purpose == c.BasePayPurpose && input.Delivery.Version != candidate.head {
 				if post.hasProgram {
-					excluded, err := s.onlyExcludedSources(ctx, u, id, calendar, []c.PeriodDelivery{segment}, []f.Period{part}, true)
+					excluded, members, err := s.ordinarySourcesExcluded(ctx, u, id, calendar, []c.PeriodDelivery{segment}, []f.Period{part}, true)
 					if err != nil {
 						return candidate, false, err
 					}
 					if excluded {
-						continue
+						head, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence")
+						if err != nil {
+							return candidate, false, err
+						}
+						required, err := s.needsSalaryDeduction(ctx, u, head, post.active, []c.PeriodDelivery{segment}, members)
+						if err != nil {
+							return candidate, false, err
+						}
+						if !required {
+							continue
+						}
+						// Do not expose the historical salary or let an unrelated fixed
+						// earning make this person appear ready.
+						candidate.term.Issue = payrollSourcesPending
 					}
 				}
 				candidate.masked = true

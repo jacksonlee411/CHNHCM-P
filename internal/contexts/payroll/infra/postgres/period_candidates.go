@@ -22,6 +22,7 @@ type periodCandidate struct {
 	blocked     bool
 	hasProgram  bool
 	benefit     bool
+	deduction   bool
 	current     bool
 	history     bool
 	historyOnly bool
@@ -151,6 +152,7 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	}
 	// M04 position exchanges lock by person. Payroll, time and cost locks
 	// have their own assignment ordering, independent of this traversal.
+	excludedWindows := make(map[string][]memberWindow)
 	byPerson := slices.Clone(assignments)
 	slices.SortStableFunc(byPerson, func(a, b string) int { return cmp.Compare(posts[a].person, posts[b].person) })
 	for _, id := range byPerson {
@@ -183,11 +185,14 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		}
 		post.current = post.configured
 		if !post.current && len(post.deliveries) > 0 {
-			excluded, err := s.onlyExcludedSources(ctx, u, id, calendar, post.deliveries, post.active, post.hasProgram)
+			excluded, members, err := s.ordinarySourcesExcluded(ctx, u, id, calendar, post.deliveries, post.active, post.hasProgram)
 			if err != nil {
 				return nil, err
 			}
 			post.current = !excluded
+			if excluded && post.hasProgram {
+				excludedWindows[id] = members
+			}
 		}
 		posts[id] = post
 	}
@@ -196,8 +201,17 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	for _, id := range assignments {
 		post := posts[id]
 		if len(post.active) > 0 || post.history {
-			if _, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence"); err != nil {
+			head, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence")
+			if err != nil {
 				return nil, err
+			}
+			if members, ok := excludedWindows[id]; ok {
+				post.deduction, err = s.needsSalaryDeduction(ctx, u, head, post.active, post.deliveries, members)
+				if err != nil {
+					return nil, err
+				}
+				post.current = post.deduction
+				posts[id] = post
 			}
 		}
 	}

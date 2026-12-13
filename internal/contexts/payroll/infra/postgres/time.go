@@ -94,7 +94,7 @@ func (s *Store) currentAttendance(ctx context.Context, u *unit, assignment, mont
 		return nil, message, err
 	}
 	const pendingCoverage = "任职实际期间已变化或无法核实，请重新核对出勤月结"
-	valid, err := s.timeCoverageMatches(ctx, u, head)
+	valid, err := s.timeCoverageMatches(ctx, u, head, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -111,7 +111,7 @@ func (s *Store) confirmedAbsence(ctx context.Context, u *unit, id, month string)
 	if err != nil || head.Publication == nil {
 		return head, "", err
 	}
-	valid, err := s.timeCoverageMatches(ctx, u, head)
+	valid, err := s.timeCoverageMatches(ctx, u, head, nil)
 	if err != nil || valid {
 		return head, "", err
 	}
@@ -119,12 +119,18 @@ func (s *Store) confirmedAbsence(ctx context.Context, u *unit, id, month string)
 	return head, message, err
 }
 
-func (s *Store) timeCoverageMatches(ctx context.Context, u *unit, head WorktimeObservation) (bool, error) {
+func (s *Store) timeCoverageMatches(ctx context.Context, u *unit, head WorktimeObservation, active []f.Period) (bool, error) {
 	record := head.Publication
 	period := monthPeriod(record.Month)
 	if len(head.Coverage) > 0 {
-		active, err := s.activeWindows(ctx, u, record.Assignment, period)
-		return slices.Equal(head.Coverage, active) && datesCovered(record.Dates, head.Coverage), err
+		if active == nil {
+			var err error
+			active, err = s.activeWindows(ctx, u, record.Assignment, period)
+			if err != nil {
+				return false, err
+			}
+		}
+		return slices.Equal(head.Coverage, active) && datesCovered(record.Dates, head.Coverage), nil
 	}
 	if !f.ValidID(record.AssignmentSource) {
 		return false, nil

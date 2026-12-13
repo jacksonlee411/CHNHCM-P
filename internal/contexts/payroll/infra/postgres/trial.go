@@ -321,8 +321,13 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						delivery.Effective = q
 						selected := ordinarySourcePeriods(c.PeriodDelivery{Period: part, Delivery: delivery}, []memberWindow{member}, adoptedRules)
 						if len(selected) == 0 {
-							if deductible && missingDeductionMapping == "" && absenceDays(absenceHead, member, part) > 0 {
-								missingDeductionMapping = mappingProblem
+							if deductible && absenceDays(absenceHead, member, part) > 0 {
+								// A reader of the absence may still lack the salary history.
+								if !rights.CanRead("history") && v.event.Version != head {
+									missingDeductionMapping = payrollSourcesPending
+								} else if missingDeductionMapping == "" {
+									missingDeductionMapping = mappingProblem
+								}
 							}
 							out.Lines = append(out.Lines, line)
 							continue
