@@ -11,7 +11,7 @@ import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { directives, InputValues, inputSummary, measuredValue, OriginalInput, overrideForms, overrideLabel,
   Pager, sameTarget, valueSummary, type Directive, type Form } from './OnceInputFields';
 import { ruleMenu } from './CalculationRules';
-import { PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
 export const inputMenu = { path: '/payroll/inputs', label: '一次计薪输入' };
 export const inputAccess = () => api.GET('/api/v1/payroll/inputs/access').then(unwrap);
@@ -579,7 +579,8 @@ export function OnceInputs({ session }: { session: Session }) {
     if (value) list.set(name, value); else list.delete(name);
     setParams(list, { replace: true, state: location.state });
   };
-  const returnTo = useRef<{ key: string; opener: string; id?: string } | undefined>(undefined);
+  const interrupted = [access, rows, exact].find(interruptedRead);
+  const returnTo = useRef<{ key: string; opener: string; id?: string; retry?: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
     const target = returnTo.current;
     if (!target) return;
@@ -588,12 +589,17 @@ export function OnceInputs({ session }: { session: Session }) {
       return;
     }
     // The editor unmounts the list. Wait for the authorized row to return.
-    if (target.id && !ready && !access.error && rights?.read !== false) return;
+    if (interrupted) {
+      target.retry = true;
+      return;
+    }
+    if ((target.id || target.retry) && !ready) return;
     returnTo.current = undefined;
+    if (target.retry && document.activeElement !== document.body && document.activeElement?.id !== 'input-title') return;
     const opener = document.getElementById(target.opener);
     const fallback = target.id ? document.getElementById('original-' + target.id) : null;
     (opener ?? fallback ?? document.getElementById('input-title'))?.focus();
-  }, [location.key, editor, ready, rights?.read, access.error]);
+  }, [location.key, editor, ready, interrupted]);
   const cancel = () => exit.request(() => {
     if (editor) returnTo.current = { key: location.key, opener: editor.opener, id: editor.source?.id };
     reset();
@@ -601,7 +607,8 @@ export function OnceInputs({ session }: { session: Session }) {
   });
   const row = exact.data?.row;
   const retryTarget = absent && !!visibleDraft.error;
-  const failure = error || (!retryTarget && visibleDraft.error) || prior.error || exact.error || rows.error || options.error || preview.error;
+  const failure = error || (!retryTarget && visibleDraft.error) || prior.error ||
+    (!interrupted && (exact.error || rows.error)) || options.error || preview.error;
   return <RecordPage key={location.key}
     identity={<Typography id="input-title" tabIndex={-1} component="h1" className="record-control-name">
       {editor ? isWithdrawing ? '撤行' : base ? '更正一次计薪输入' : '新建一次计薪输入' : inputMenu.label}
@@ -617,9 +624,13 @@ export function OnceInputs({ session }: { session: Session }) {
       {location.state?.fromComparison ? '返回工资差异' : location.state?.fromTrial ? '返回工资试算' : '返回'}
     </Button>}
     notices={failure && <Alert ref={notice} tabIndex={-1} severity="error">{failure}</Alert>}>
-    <PayrollReturnFocus ready={ready} fallback="input-title" />
+    <PayrollReturnFocus ready={ready} fallback="input-title" failed={!!interrupted} />
     <ObjectForm>
-      {access.error && <Alert severity="error" action={<Button onClick={access.invalidate}>重试</Button>}>
+      {interrupted && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
+        action={<Button onClick={interrupted.invalidate}>重新读取</Button>}>
+        {interrupted === access ? '无法核对输入权限。' : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
+      </Alert>}
+      {access.error && !interrupted && <Alert severity="error" action={<Button onClick={access.invalidate}>重试</Button>}>
         无法核对输入权限。{access.error}
       </Alert>}
       {rights && !rights.read && (original || !rights.submit) && <Alert severity="info">当前无法查看一次计薪输入。</Alert>}
@@ -731,7 +742,7 @@ export function OnceInputs({ session }: { session: Session }) {
         </fieldset>
       </form> : original ? <>
         {row && <OriginalInput row={row} result rulePath={ruleMenu.path} />}
-        {exact.error && <Button onClick={exact.invalidate}>重新读取</Button>}
+        {exact.error && !interrupted && <Button onClick={exact.invalidate}>重新读取</Button>}
         {successor && <Button component={Link} id="current-input" onClick={rememberDetailOpener}
           state={{ inputBack: true }} to={detail(successor, list)}>查看当前修订</Button>}
         {row?.previousRevision && <Button component={Link} id="previous-input" onClick={rememberDetailOpener}

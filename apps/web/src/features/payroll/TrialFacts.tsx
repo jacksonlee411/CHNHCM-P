@@ -101,6 +101,7 @@ function BenefitOriginal({ cost, onDenied }: {
 type DetailProps = {
   value: Models['PayrollTrial'];
   history: boolean;
+  deferFocus?: boolean;
   backFromMembership: (opener?: string) => void;
   canCancel: boolean;
   cancel: () => void;
@@ -109,7 +110,7 @@ type DetailProps = {
   replay?: { run: () => void; notice?: string };
   onSourceDenied: () => void;
 };
-export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, showOriginal, salaryHistory = history, replay, onSourceDenied }: DetailProps) {
+export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, showOriginal, salaryHistory = history, replay, onSourceDenied, deferFocus }: DetailProps) {
   const { key: visit, state } = useLocation(),
     navigation = useNavigationType(),
     [params] = useSearchParams();
@@ -128,7 +129,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   const focused = useRef<{ visit: string; trial: string } | null>(null);
   const prefix = 'payroll-line-' + value.id + '-';
   useLayoutEffect(() => {
-    if (focused.current?.visit === visit && focused.current.trial === value.id) return;
+    if (deferFocus || focused.current?.visit === visit && focused.current.trial === value.id) return;
     focused.current = { visit, trial: value.id };
     const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : state?.membershipOpener;
     if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
@@ -136,7 +137,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
     const row = state?.original === value.id && document.getElementById(prefix + state.originalLine);
     (link || row || heading.current)?.focus();
-  }, [visit, value.id, navigation, prefix, state]);
+  }, [visit, value.id, navigation, prefix, state, deferFocus]);
   const membershipPath = (revision: string, index: number) => {
     const source = new URLSearchParams(params);
     source.set('assignment', value.assignmentId);

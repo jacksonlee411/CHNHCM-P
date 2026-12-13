@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, RecordPage } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
-import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
+import { interruptedRead, usePayrollReturn } from './usePayrollRequests';
 import { TrialFacts } from './TrialFacts';
 import { inputMenu } from './OnceInputs';
 
@@ -57,16 +58,20 @@ export function TrialComparison() {
   const error = comparison.error || read.error;
   usePageTitle(title);
   const ready = !!pair || !!trial && !waitingForSource || !!error;
-  useDetailOpener(ready, 'trial-original-title');
+  const interrupted = [comparison, read, ...(returningToSource ? [history] : [])].find(interruptedRead);
+  usePayrollReturn(ready, 'trial-original-title', !!interrupted);
   return <RecordPage key={key} bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" id="trial-original-title" tabIndex={-1} className="record-control-name">{title}</Typography>}
     navigation={original || id && previousTrialId
       ? <Button onClick={() => navigate(-1)}>返回</Button>
       : <Button component={Link} to="/payroll/workbench">返回工资工作台</Button>} actions={null}>
     <ObjectForm>
-      {(error || !original && !(id && previousTrialId)) && <Alert severity="warning">所选试算暂时不可用</Alert>}
+      {interrupted ? <Alert id="payroll-read-error" tabIndex={-1} severity="error"
+        action={<Button onClick={interrupted.invalidate}>重新读取</Button>}>
+        {interrupted === history ? '无法读取历次工资核定的查看权限。' : original ? '无法读取工资原行。' : '无法读取工资差异。'}{interrupted.error}
+      </Alert> : (error || !original && !(id && previousTrialId)) && <Alert severity="warning">所选试算暂时不可用</Alert>}
       {trial && !waitingForSource && <TrialFacts value={trial} onSourceDenied={original ? read.invalidate : comparison.invalidate}
-        showOriginal salaryHistory={salaryHistory} history={false} backFromMembership={() => navigate(-1)}
+        showOriginal deferFocus={!!interrupted} salaryHistory={salaryHistory} history={false} backFromMembership={() => navigate(-1)}
         canCancel={false} cancel={() => {}} />}
       {pair && <>
         <ObjectDetailSection title="试算原件">

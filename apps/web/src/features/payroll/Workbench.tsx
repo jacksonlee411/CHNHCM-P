@@ -12,7 +12,8 @@ import {
 } from '@chnhcm/ui';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { message, useRead } from '../../shared/useRead';
-import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
+import { interruptedRead, usePayrollReturn } from './usePayrollRequests';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
@@ -198,9 +199,6 @@ export function Workbench({ session }: { session: Session }) {
     setReplayed({ visit, id: trial, text });
   }
   const restoringInput = window.history.state?.detailOpener === 'workbench-inputs';
-  useDetailOpener(!!desk.error || !!access && (!trial || !!result.data || !!result.error) &&
-    (!readHistory || !!past.data) &&
-    (!restoringInput || !!inputRights.data || !!inputRights.error), 'payroll-back');
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -466,11 +464,12 @@ export function Workbench({ session }: { session: Session }) {
     }
   }, [draft, access]);
   const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const inputError = restoringInput && person && interruptedRead(inputRights) ? inputRights.error : undefined;
   const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
-    originalOnly ? resultError : desk.error || past.error || resultError;
-  useLayoutEffect(() => {
-    if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
-  }, [fetchError, route.key]);
+    originalOnly ? resultError : desk.error || past.error || resultError || inputError;
+  usePayrollReturn(!!desk.error || !!access && (!trial || !!result.data || !!result.error) &&
+    (!readHistory || !!past.data) &&
+    (!restoringInput || !person || !!inputRights.data || !!inputRights.error), 'payroll-back', !!fetchError);
   const checkingReplay = replaying || (replayed?.visit === visit && replayed.id === trial &&
     (person || originalOnly) && !availableResult && !resultError);
   const blocked = busy || submission.busy || batch.busy;
@@ -485,6 +484,7 @@ export function Workbench({ session }: { session: Session }) {
       {(error || fetchError) && (
         <Alert
           severity="error"
+          id="payroll-read-error"
           ref={errorBox}
           tabIndex={-1}
           action={
@@ -494,6 +494,7 @@ export function Workbench({ session }: { session: Session }) {
                   desk.invalidate();
                   past.invalidate();
                   result.invalidate();
+                  if (inputError) inputRights.invalidate();
                 }}
               >
                 重新读取
@@ -594,6 +595,7 @@ export function Workbench({ session }: { session: Session }) {
   const trialFacts = availableResult && (
     <TrialFacts
       value={availableResult}
+      deferFocus={!!fetchError}
       onSourceDenied={result.invalidate}
       history={!!person?.history}
       replay={{

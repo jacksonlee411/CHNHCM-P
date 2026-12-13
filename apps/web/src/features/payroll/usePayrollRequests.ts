@@ -5,9 +5,30 @@ import { useDetailOpener } from '../../shared/navigation';
 
 // Mount inside the keyed record page. Leaving a record ends its focus
 // restoration without throwing away the editor or its pending requests.
-export function PayrollReturnFocus({ ready, fallback }: { ready: boolean; fallback: string }) {
-  useDetailOpener(ready, fallback);
+export function PayrollReturnFocus({ ready, fallback, failed }: { ready: boolean; fallback: string; failed?: boolean }) {
+  usePayrollReturn(ready, fallback, failed);
   return null;
+}
+
+export function interruptedRead(read: { error?: string; status?: number }) {
+  return !!read.error && (!read.status || read.status === 408 || read.status === 429 || read.status >= 500);
+}
+
+// Only a completed read can prove that the opener has gone away. Keep
+// the return pending while a failed read can be retried at the same URL.
+export function usePayrollReturn(ready: boolean, fallback: string, failed = false) {
+  const { key } = useLocation();
+  const interrupted = useRef('');
+  useDetailOpener(ready && !failed, fallback);
+  useLayoutEffect(() => {
+    if (failed) {
+      interrupted.current = key;
+      if (document.activeElement === document.body) document.getElementById('payroll-read-error')?.focus();
+    } else if (ready && interrupted.current === key) {
+      interrupted.current = '';
+      if (document.activeElement === document.body) document.getElementById(fallback)?.focus();
+    } else if (interrupted.current !== key) interrupted.current = '';
+  }, [key, ready, failed, fallback]);
 }
 
 // Only keep a locator. Receipt contents must always be read with current rights.

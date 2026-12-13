@@ -12,7 +12,7 @@ import { message, useRead } from '../../shared/useRead';
 import { Pager } from './OnceInputFields';
 import { RuleFields, newElement, type RuleContents } from './RuleFields';
 import { sourceChoices } from './RuleSources';
-import { PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
 export const ruleMenu = { label: '计薪规则', path: '/payroll/config/rules' };
 const endpoint = '/api/v1/payroll/rules';
@@ -185,8 +185,9 @@ export function CalculationRules({ session }: { session: Session }) {
     item.method !== 'ADOPTED_AMOUNT' || !!choices.selected(item));
   const dirty = !!editor && (editor.from !== editor.initialDate || draftKey(editor.draft) !== draftKey(editor.start));
   const exit = useDraftExit(dirty || busy, () => committed.current, () => setEditor(undefined));
+  const interrupted = [exact, current, definitions].filter(interruptedRead);
   const ready = history ? !!original || !!exact.error || !!receipt.error :
-    definitionId ? !!current.data || !!current.error : !!definitions.data || !!definitions.error;
+    (!!definitions.data || !!definitions.error) && (!definitionId || !!current.data || !!current.error);
   useLayoutEffect(() => {
     visit.current++;
     committed.current = false;
@@ -286,7 +287,7 @@ export function CalculationRules({ session }: { session: Session }) {
   }
   const searchLink = (changes: Record<string, string>) => link(params, { definition: '', page: '', businessAt, ...changes });
   const displayed = prior.data ?? row;
-  const issue = error || exact.error || current.error || definitions.error || context.error || suggested.error;
+  const issue = error || (!interrupted.length && (exact.error || current.error || definitions.error)) || context.error || suggested.error;
   return <RecordPage key={history ? location.key : 'rules'} bodyLabel="计薪规则正文" ready={ready} busy={busy}
     identity={<Typography tabIndex={-1} id="rules-title" component="h1" className="record-control-name">{ruleMenu.label}</Typography>}
     navigation={history && <Button onClick={() => location.state?.ruleBack ? navigate(-1) : navigate(ruleMenu.path)}>
@@ -306,11 +307,15 @@ export function CalculationRules({ session }: { session: Session }) {
       {deleting.data?.allowed && <Button id="rule-delete" onClick={() => begin('delete', deleting.data)}>删除记录</Button>}
     </>}
     notices={issue && <Alert ref={notice} tabIndex={-1} severity="warning">{issue}</Alert>}>
-    <PayrollReturnFocus ready={ready} fallback="rules-title" />
+    <PayrollReturnFocus ready={ready} fallback="rules-title" failed={!!interrupted.length || !!receipt.error} />
     <ObjectForm>
+      {!!interrupted.length && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
+        action={<Button onClick={() => interrupted.forEach(read => read.invalidate())}>重新读取</Button>}>
+        {interrupted[0] === definitions ? '无法读取工资定义。' : '无法读取计薪规则。'}{interrupted[0].error}
+      </Alert>}
       {history ? <>
         {original && <RuleOriginal row={original} params={params} />}
-        {receipt.error && <Alert severity="info">该请求暂时无法查回，结果仍待确认。<Button onClick={receipt.invalidate}>重新查回</Button></Alert>}
+        {receipt.error && <Alert id="payroll-read-error" tabIndex={-1} severity="info">该请求暂时无法查回，结果仍待确认。<Button onClick={receipt.invalidate}>重新查回</Button></Alert>}
       </> : <>
         {!editor && <form onSubmit={e => { e.preventDefault(); navigate(searchLink({ search })); }}>
           <ObjectDetailSection title="工资定义">
