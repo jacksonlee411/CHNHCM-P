@@ -591,6 +591,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     expect(late.body.code).toBe('BENEFIT_REQUEST_CLOSED');
     await expect(start).toHaveValue('2027-04-01');
     const enrolled = await submit('enroll');
+    const costKey = keyFor(person.id, enrolled.data.id);
     await page.getByRole('link', { name: '办理费用' }).press('Enter');
     await page.getByRole('textbox', { name: /业务日期/ }).fill('2027-06-12');
     await page.getByRole('combobox', { name: /任职/ }).click();
@@ -693,8 +694,31 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
         expect(r.status()).toBe(status);
         return r.json();
       };
+      const rejectedWithAbort = async (reason: string) => {
+        await abortSlotChange(page, costKey, 'delete');
+        const [read] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'GET' && r.url().endsWith('/cost?month=2027-06'),
+          ),
+          refused('confirm_cost', 403),
+        ]);
+        expect(read.status()).toBe(200);
+        await expect(button('重试清理')).toBeVisible();
+        await expect(button('查回结果')).toHaveCount(0);
+        await expect(button('保存')).toBeDisabled();
+        await expect(personal).toHaveValue(personalInput);
+        const held = await pendingBenefit(page, costKey);
+        expect(held?.operation).toBe('confirm_cost');
+        expect(snapshot()).toBe(baseline);
+        await click('重试清理');
+        await expect(button('重试清理')).toHaveCount(0);
+        await expect(button('保存')).toBeDisabled();
+        await expect.poll(() => pendingBenefit(page, costKey)).toBeUndefined();
+        console.log('321 拒绝清理中止', title, reason, held?.requestId, baseline);
+        return read.json();
+      };
       await command('grant.revoke', { subject, id: confirmGrant, revision: 1 });
-      expect(await load()).toMatchObject({ canReadEmployer: true, canConfirm: false });
+      expect(await rejectedWithAbort('撤写')).toMatchObject({ canReadEmployer: true, canConfirm: false });
       await expect(personal).toBeDisabled();
       await expect(personal).toHaveValue(personalInput);
       await expect(employer).toHaveValue(unitInput);
@@ -708,7 +732,10 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await expect(personal).toHaveValue(personalInput);
       await employer.fill(unitInput);
       await command('grant.revoke', { subject, id: dual, revision: 1 });
-      expect(await load()).toMatchObject({ canReadEmployer: false, canConfirm: false });
+      expect(await rejectedWithAbort('撤单位读')).toMatchObject({
+        canReadEmployer: false,
+        canConfirm: false,
+      });
       await expect(personal).toHaveValue(personalInput);
       await expect(employer).toHaveCount(0);
       await expect(button('保存')).toBeDisabled();
@@ -889,7 +916,6 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       (r) => r.fulfill({ status: 404, json: { code: 'ASSIGNMENT_UNAVAILABLE', message: '任职不可用' } }),
       { times: 1 },
     );
-    const costKey = keyFor(person.id, enrolled.data.id);
     await raceBenefit(page, costKey, 'withdraw_cost', corrected.data.revision, async () => {
       if (!(await button('确定撤回确认').isVisible())) await click('撤回确认');
       await click('确定撤回确认');

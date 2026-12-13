@@ -289,52 +289,49 @@ export function useBenefitCommand(
           setError(message(e));
           return;
         }
-        if (!(await stillPending())) {
-          if (current()) await restore();
-          return;
-        }
         if (send && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+          // Invalidate restricted data before any local I/O can fail or block.
+          // A write denial alone still permits retaining readable input.
+          if (denied(e) || e.status === 409) refresh();
           // Rejection of a retry cannot decide the original in-flight attempt.
           if (mode === 'retry' && e.code !== 'BENEFIT_REQUEST_CLOSED') {
-            setPending({ ref, warning: '重试未获受理，请先查回原申请。' });
-            if (denied(e)) refresh();
+            if (await stillPending()) setPending({ ref, warning: '重试未获受理，请先查回原申请。' });
+            else if (current()) await restore();
             return;
           }
-          if (!(await change(false, current)) || !current()) {
-            if (current()) await restore();
-            return;
-          }
-          setPending(undefined);
-          // Re-read under current rights before showing the remaining input.
-          // Read denial clears it in the owner. A write denial alone need not.
-          if (denied(e) || e.status === 409) refresh();
           if (fresh()) {
             setField(e.field ?? '');
             setError(
               e.status === 409 && e.code === 'BENEFIT_CHANGE' ? '资料已变化，请重新核对。' : message(e),
             );
           }
+          try {
+            const released = await change(false, current);
+            if (!current()) return;
+            if (released) setPending(undefined);
+            else await restore();
+          } catch {
+            if (current()) setPending({ ref, settled: true });
+          }
           return;
         }
         // Only one automatic read, strictly after the original transport
         // finished. Re-entry, focus and storage events never submit or resolve.
         try {
-          if (mode !== 'new' || !current()) throw e;
+          if (mode !== 'new' || !(await stillPending())) throw e;
           setProgress('正在确认保存结果…');
           result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
+          const restricted =
+            denied(check) &&
+            !(send && check instanceof ApiError && check.status === 404 && check.code === 'BENEFIT_ORIGINAL');
+          if (restricted) refresh();
           if (!(await stillPending())) {
             if (current()) await restore();
             return;
           }
-          const restricted =
-            denied(check) &&
-            !(send && check instanceof ApiError && check.status === 404 && check.code === 'BENEFIT_ORIGINAL');
-          if (restricted) {
-            if (submitted.current === ref.requestId) discard();
-            refresh();
-          }
+          if (restricted && submitted.current === ref.requestId) discard();
           setPending({
             ref,
             retry: !restricted && fresh() ? send : undefined,
