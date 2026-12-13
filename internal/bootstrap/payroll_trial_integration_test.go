@@ -243,6 +243,8 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 				if segments["gross"] != tc.gross || len(lines) != 2 || lines[0].(planBody)["covered"] != float64(5) || lines[1].(planBody)["covered"] != float64(5) || lines[1].(planBody)["mapping"].(planBody)["revision"] != replacement["revision"] {
 					t.Fatal("按日映射未在期中边界分段", segments)
 				}
+			} else if tc.freq == "YEAR" {
+				checkAnnualAbsence321(t, x, period)
 			}
 			reader := x.f.login("reader", x.f.readPassword)
 			reader.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 403)
@@ -262,6 +264,32 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 		})
 	}
 }
+func checkAnnualAbsence321(t *testing.T, x *payrollCase, period string) {
+	t.Helper()
+	desk := func() planBody {
+		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	}
+	original := x.run(period, foundation.NewID())
+	if original["gross"] != "5555.56" || original["absenceRevision"] != nil || desk()["combinedGross"] != "5555.56" {
+		t.Fatal("年薪 100000 分 12 期，四月原计 20/30", original["gross"])
+	}
+	path := payrollAPI + "/trials/" + original["id"].(string)
+	absence := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month=2027-04", planBody{"days": 1, "dates": []string{"2027-04-20"}}, foundation.NewID(), 200)
+	changed := x.b.call("GET", path, nil, "", 200)
+	row := desk()
+	t.Log("初次确认缺勤影响年薪，原试算、原额、缺勤、原号状态、工作台合计", original["id"], changed["gross"], absence["revision"], changed["status"], row["combinedGross"])
+	if changed["status"] != "STALE" || row["latest"].(planBody)["status"] != "STALE" || row["combinedGross"] != nil || row["canRun"] != true {
+		t.Error("此前未确认的无薪缺勤影响年薪原件和当期合计")
+	}
+	newTrial := x.run(period, foundation.NewID())
+	replay := x.b.call("GET", path+"/replay", nil, "", 200)
+	if newTrial["gross"] != "5277.78" || newTrial["absenceRevision"] != absence["revision"] || desk()["combinedGross"] != "5277.78" ||
+		replay["gross"] != "5555.56" || replay["absenceRevision"] != nil || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", absence["revision"]) != 1 {
+		t.Fatal("缺勤后应计 19/30，重演按 20/30，确切缺勤只采用一次", newTrial["gross"], replay["gross"])
+	}
+	t.Log("年薪重算、重演", newTrial["id"], newTrial["gross"], replay["gross"])
+}
+
 func TestPayrollFullPeriodAwardOriginals319(t *testing.T) {
 	// Baseline before the service handoff. The plan has no service condition.
 	x := newPayrollCase(t, "MONTH")

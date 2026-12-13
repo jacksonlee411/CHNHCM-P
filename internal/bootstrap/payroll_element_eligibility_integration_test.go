@@ -326,6 +326,63 @@ func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
 	if result := x.run(period, f.NewID()); result["gross"] != "8150.00" {
 		t.Fatal("上半月 310×15/31 的新采用", result["gross"])
 	}
+	// A previously empty observation on a salary is material even if
+	// explicitly confirming zero leaves the amount unchanged.
+	x.assess226(month, "8150", "0")
+	salary := x.b.call("POST", root+"prepare", cmd, f.NewID(), 200)
+	zero := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
+	key := f.NewID()
+	ledger, rows := x.financialCounts(), trialRows321(x)
+	blocked := x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": salary["id"]}, key, 409)
+	if blocked["message"] != "工资、日历或来源已变化，请重新核算" || ledger != x.financialCounts() || rows != trialRows321(x) ||
+		x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", key) != 0 {
+		t.Fatal("月薪新确认零仍须重核", blocked["message"])
+	}
+	t.Log("月薪原候选、首次确认零、确认键、拒绝与账数", salary["id"], zero["revision"], key, blocked["message"], ledger)
+	checkUnusedLegacyAbsence228(t, x)
+}
+
+func checkUnusedLegacyAbsence228(t *testing.T, x *payrollCase) {
+	t.Helper()
+	// April precedes the salary award. The pre-129 writer stored the
+	// observed head even for a post paid only a fixed monthly allowance.
+	const month = "2027-04"
+	period := x.period(month, "CALENDAR")
+	newAllowance226(x, "OLD228", "月度通讯津贴", "300", "MONTH", "ASSIGNMENT", "MEAL", month+"-01")
+	zero := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
+	x.assess226(month, "300", "0")
+	root, cmd := x.term+"/settlement/", planBody{"periodId": period}
+	prepared := x.b.call("POST", root+"prepare", cmd, f.NewID(), 200)
+	legacy := x.importCandidate(prepared["id"].(string), func(trial *p.Trial) {
+		if trial.Gross != "300.00" || trial.AbsenceRevision != "" || len(trial.Lines) != 1 || trial.Lines[0].Allowance == nil || trial.Lines[0].Time != nil {
+			t.Fatal("只有固定津贴的候选不采用缺勤", trial.Gross, trial.AbsenceRevision)
+		}
+		trial.AbsenceRevision = zero["revision"].(string)
+	})
+	path := payrollAPI + "/trials/" + legacy.Trials[0].ID
+	original := x.b.call("GET", path, nil, "", 200)
+	if original["status"] != "READY" || original["absenceRevision"] != zero["revision"] {
+		t.Fatal("旧候选保留原观察号", original["status"], original["absenceRevision"])
+	}
+	request := f.NewID()
+	before := x.financialCounts()
+	code, seal, err := x.b.response("POST", root+"confirm", planBody{"periodId": period, "candidateId": legacy.ID}, request)
+	must(t, err)
+	t.Log("纯固定津贴旧形状，缺勤、旧试算、候选、确认键、响应、原记账及确认后", zero["revision"], legacy.Trials[0].ID, legacy.ID, request, code, seal["message"], before, x.financialCounts())
+	if code != 200 || seal["candidateId"] != legacy.ID || seal["grossCents"] != float64(30000) || seal["trials"].([]any)[0].(planBody)["absenceRevision"] != zero["revision"] {
+		t.Fatal("原候选应可按旧号确认且保留未用的观察号", code, seal["message"])
+	}
+	counts, writes := x.financialCounts(), trialRows321(x)
+	retry := f.NewID()
+	unchanged := x.b.call("POST", root+"prepare", cmd, retry, 409)
+	read := x.b.call("GET", path, nil, "", 200)
+	if unchanged["message"] != "来源、工资及税费均无变化" || counts != x.financialCounts() || writes != trialRows321(x) ||
+		x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", retry) != 0 ||
+		!reflect.DeepEqual(read["lines"], original["lines"]) || !reflect.DeepEqual(seal["trials"].([]any)[0].(planBody)["lines"], original["lines"]) ||
+		read["absenceRevision"] != zero["revision"] || read["gross"] != "300.00" || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", zero["revision"]) != 0 {
+		t.Fatal("无变化不得另办，也不得改写原件或补造采用", unchanged["message"], read["absenceRevision"])
+	}
+	t.Log("纯固定津贴旧候选已确认，无变更重办拒绝", seal["id"], retry, unchanged["message"], counts, writes, legacy.Trials[0].Lines[0].Adoption)
 }
 
 func TestExcludedAllowanceInLaterMonth228(t *testing.T) {
