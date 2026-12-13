@@ -18,6 +18,7 @@ export { benefitsPath };
 
 type Enrollment = Models['BenefitEnrollment'];
 const enrollments = '/api/v1/benefits/people/{personId}/enrollments';
+const peoplePageSize = 20;
 const state = { fromBenefits: true };
 export const personLink = (personId: string) => benefitLink({ view: 'person', personId });
 const historyLink = (personId: string, enrollmentId: string, revision: string) =>
@@ -97,6 +98,7 @@ function People({ csrf }: { csrf: string }) {
     'fresh',
   );
   const unavailable = list.status === 403 || list.status === 404;
+  const outOfRange = page > 1 && !!list.data && (page - 1) * peoplePageSize >= list.data.total;
   useEffect(() => {
     if (unavailable) search(undefined);
     else if (list.data) {
@@ -109,6 +111,9 @@ function People({ csrf }: { csrf: string }) {
     if (selected) values.set('ref', selected);
     set(values, { replace: true });
   };
+  useEffect(() => {
+    if (outOfRange) move(1);
+  }, [outOfRange, page, ref]);
   async function apply(word: string) {
     const current = sessionGuard(),
       issued = ++generation.current;
@@ -138,7 +143,7 @@ function People({ csrf }: { csrf: string }) {
   return (
     <BenefitFrame
       title="福利参与"
-      ready={!!list.data || !!list.error || !!failed}
+      ready={(!outOfRange && !!list.data) || !!list.error || !!failed}
       busy={creating}
       error={failed?.error || list.error}
       notices={
@@ -153,6 +158,7 @@ function People({ csrf }: { csrf: string }) {
         ) : undefined
       }
       actions={
+        !outOfRange &&
         list.data && (
           <>
             <Button disabled={page <= 1} onClick={() => move(page - 1)}>
@@ -161,7 +167,7 @@ function People({ csrf }: { csrf: string }) {
             <Typography>
               第 {page} 页，共 {list.data.total} 人
             </Typography>
-            <Button disabled={page * 20 >= list.data.total} onClick={() => move(page + 1)}>
+            <Button disabled={page * peoplePageSize >= list.data.total} onClick={() => move(page + 1)}>
               下一页
             </Button>
           </>
@@ -206,7 +212,7 @@ function People({ csrf }: { csrf: string }) {
             </Link>
           </ObjectDetailField>
         ))}
-        {list.data?.rows.length === 0 && <Typography>没有可选人员。</Typography>}
+        {!outOfRange && list.data?.rows.length === 0 && <Typography>没有可选人员。</Typography>}
       </ObjectDetailSection>
     </BenefitFrame>
   );
@@ -254,6 +260,7 @@ function EnrollmentHistory({
       parent={personLink(personId)}
       ready={!!row || !!original.error}
       error={original.error}
+      retry={original.invalidate}
     >
       {row && (
         <ObjectDetailSection title={row.optionName}>
@@ -289,7 +296,7 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
   );
   const [draft, setDraft] = useState<Draft>();
   const [more, menu] = useState<{ anchor: HTMLElement; row: Enrollment }>();
-  const [removing, remove] = useState<Enrollment>();
+  const [deletion, remove] = useState<string>();
   const current = list.data;
   const selected = current?.records.find((row) => row.id === draft?.row?.id);
   const editing = !!draft && !!current && (!draft.row || !!selected);
@@ -323,13 +330,14 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
     current,
     (result) => current?.records.find((r) => r.id === result.id)?.revision,
   );
+  const removing = current?.records.find((r) => r.revision === deletion && r.canDelete);
+  // Fresh reads replace the menu's DOM anchor even if the row is still present.
   useEffect(() => {
-    if (
-      (list.error && [401, 403, 404].includes(list.status ?? 0)) ||
-      (current &&
-        ((draft && !editing) ||
-          (removing && !current.records.some((r) => r.revision === removing.revision && r.canDelete))))
-    ) {
+    menu(undefined);
+    if (cmd.locked || (current && !removing)) remove(undefined);
+  }, [current, cmd.locked]);
+  useEffect(() => {
+    if ((list.error && [401, 403, 404].includes(list.status ?? 0)) || (current && draft && !editing)) {
       discard();
       cmd.reset();
     }
@@ -344,6 +352,7 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
     });
   }
   function submit() {
+    if (cmd.locked || (!removing && !draft)) return;
     const row = removing ?? draft?.row;
     const operation = removing ? 'delete_enrollment' : row ? 'correct_enrollment' : 'enroll';
     const body = {
@@ -367,6 +376,7 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
       ready={!!current || !!list.error}
       parent={benefitsPath}
       error={list.error}
+      retry={list.invalidate}
       notices={cmd.notices}
       busy={cmd.busy}
       actions={
@@ -473,6 +483,7 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
                 ))}
               </ObjectTextField>
             )}
+            {!draft.row && options.error && <Button onClick={options.invalidate}>重试选项</Button>}
           </ObjectDetailSection>
         </ObjectForm>
       ) : (
@@ -521,17 +532,22 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
                 </Stack>
               </ObjectDetailSection>
             ))}
-            <Menu open={!!more} anchorEl={more?.anchor} onClose={() => menu(undefined)}>
+            <Menu
+              open={!!more && !cmd.locked && current.records.includes(more.row)}
+              anchorEl={more?.anchor}
+              onClose={() => menu(undefined)}
+            >
               <MenuItem
                 onClick={() => {
-                  remove(more?.row);
+                  if (!cmd.locked && more?.row.canDelete && current.records.includes(more.row))
+                    remove(more.row.revision);
                   menu(undefined);
                 }}
               >
                 删除记录
               </MenuItem>
             </Menu>
-            {removing && (
+            {removing && !cmd.locked && (
               <ConfirmAction
                 title="删除记录"
                 text={'删除 ' + removing.optionName + ' 自 ' + removing.effective.from + ' 起的参与记录？'}

@@ -45,7 +45,7 @@ function CostFields({ row, target, original = false }: { row: Cost; target: Targ
       )}
       {revision && (
         <Link
-          id={'benefit-cost-' + revision}
+          id={'benefit-cost-' + (original ? revision : row.id)}
           state={{ fromBenefits: true }}
           onClick={rememberDetailOpener}
           to={benefitLink({ view: 'cost', ...target, costId: row.id, revision })}
@@ -76,6 +76,7 @@ export function CostOriginal({ costId, revision, ...target }: Original) {
       parent={benefitsPath}
       ready={!!source.data || !!source.error}
       error={source.error}
+      retry={source.invalidate}
     >
       {source.data && <CostFields row={source.data} target={target} original />}
     </BenefitFrame>
@@ -213,10 +214,20 @@ export function BenefitCosts({
     } else if (state && draft && !canWrite && draft.key !== '') {
       edit({ ...draft, key: '' });
     }
-    if (state && removing && (row?.revision !== removing || !state.canWithdraw)) remove('');
-  }, [list.status, list.data, posts.status, posts.data, current.status, current.data, state, key]);
+    if (cmd.locked || (state && removing && (row?.revision !== removing || !state.canWithdraw))) remove('');
+  }, [
+    list.status,
+    list.data,
+    posts.status,
+    posts.data,
+    current.status,
+    current.data,
+    state,
+    key,
+    cmd.locked,
+  ]);
   function submit() {
-    if (!state || !post || !enrollment || (!removing && (!canWrite || stale))) return;
+    if (cmd.locked || !state || !post || !enrollment || (!removing && (!canWrite || stale))) return;
     const operation = removing
       ? 'withdraw_cost'
       : row?.status === 'confirmed'
@@ -261,6 +272,7 @@ export function BenefitCosts({
       parent={benefitLink({ view: 'person', personId })}
       ready={!!error || (!!enrollment && (!day || !!posts.data) && (!assignmentId || !!state))}
       error={error}
+      retry={list.error || posts.error || current.error ? reload : undefined}
       notices={cmd.notices}
       busy={cmd.busy}
       actions={
@@ -415,7 +427,7 @@ export function BenefitCosts({
           ) : (
             state && <Typography>{month} 暂无费用记录。</Typography>
           )}
-          {state?.canWithdraw && removing && row?.revision === removing && (
+          {!cmd.locked && state?.canWithdraw && removing && row?.revision === removing && (
             <ConfirmAction
               title="撤回确认"
               text={

@@ -122,12 +122,15 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       return { data, body: response.request().postDataJSON() };
     };
     // Supply a real second authorized page without granting broad M01 access.
+    const others: { id: string; name: string; grant: string }[] = [];
     for (let k = 1; k <= 20; k++) {
+      const name = '翻页' + tag + '号' + k;
       const other = await postAwardFixture(admin, 'persons', {
         submissionId: randomUUID(),
-        name: '翻页' + tag + '号' + k,
+        name,
       });
-      await allow('enrollment.read', participation, [], other.id);
+      const grant = await allow('enrollment.read', participation, [], other.id);
+      others.push({ id: other.id, name, grant });
     }
     const urls: string[] = [];
     page.on('request', (r) => {
@@ -138,12 +141,174 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await button('福利参与').click();
     const search = page.getByRole('textbox', { name: '姓名或人员编号' });
     await expect(button('下一页')).toBeEnabled();
+    await search.fill(tag);
+    await search.press('Enter');
+    await expect(page).toHaveURL(/ref=/);
+    const appliedRef = new URL(page.url()).searchParams.get('ref');
+    await expect(page.getByText(/第 1 页，共 21 人/)).toBeVisible();
     await search.fill('草稿' + tag);
     await click('下一页');
     await expect(page.getByText(/第 2 页，共 21 人/)).toBeVisible();
     await expect(search).toHaveValue('草稿' + tag);
     await expect(page.getByText(/输入已修改/)).toBeVisible();
-    // Only these two transient failures are simulated. Both retries reach Go.
+    await command('grant.revoke', { subject, id: others[19].grant, revision: 1 });
+    await refresh();
+    await expect(page.getByText(/第 1 页，共 20 人/)).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('ref')).toBe(appliedRef);
+    await expect(search).toHaveValue('草稿' + tag);
+    await expect(button('下一页')).toBeDisabled();
+    await expect(page.getByRole('link', { name: others[19].name, exact: true })).toHaveCount(0);
+    console.log('321 授权末页', appliedRef, '21→20 2→1');
+
+    const start = page.getByRole('textbox', { name: /开始日期/ });
+    const until = page.getByRole('textbox', { name: /结束日期/ });
+    async function checkParticipationHistory() {
+      // No post or costs. A different tab can change this person's participation.
+      const other = others[0];
+      await allow('enrollment.create', [], participation, other.id);
+      await allow('enrollment.correct', [], ['enrollmentPeriod'], other.id);
+      const deletionGrant = await allow('enrollment.delete', [], [], other.id);
+      const otherLink = page.getByRole('link', { name: other.name, exact: true });
+      await otherLink.press('Enter');
+      await click('新建参与');
+      const temporary = { status: 503, json: { code: 'TEMPORARY', message: '临时读取失败' } };
+      await page.route('**/enrollments/options?from=2027-04-01', (r) => r.fulfill(temporary), { times: 1 });
+      await start.fill('2027-04-01');
+      await click('重试选项');
+      await page.getByRole('combobox', { name: /福利选项/ }).click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+      const created = await submit('enroll');
+      await expect(page.getByRole('alert').filter({ hasText: created.data.revision })).toBeFocused();
+      const enrollmentCount = () =>
+        sql(
+          "SELECT count(*) || '/' || count(q.request_id) FROM benefits.enrollment_revision r " +
+            'LEFT JOIN benefits.command_receipt q ON (q.instance_id,q.enrollment_revision)=(r.instance_id,r.revision) ' +
+            "WHERE r.enrollment_id='" +
+            created.data.id +
+            "'",
+        );
+      expect(enrollmentCount()).toBe('1/1');
+      const deleteItem = page.getByRole('menuitem', { name: '删除记录' });
+      await click('更多');
+      await expect(deleteItem).toBeVisible();
+      await command('grant.revoke', { subject, id: deletionGrant, revision: 1 });
+      const listing = '/api/v1/benefits/people/' + other.id + '/enrollments';
+      const [changedList] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === listing),
+        refresh(),
+      ]);
+      expect((await changedList.json()).records[0].canDelete).toBeFalsy();
+      await expect(button('更正期间')).toBeVisible();
+      await expect(deleteItem).toHaveCount(0);
+      await expect(button('更多')).toHaveCount(0);
+      const deniedDelete = await request(page, 'POST', listing + '/actions/delete_enrollment', {
+        requestId: randomUUID(),
+        expected: created.data.revision,
+        enrollmentId: created.data.id,
+        optionId: created.body.optionId,
+      });
+      expect(deniedDelete.status).toBe(403);
+      expect(enrollmentCount()).toBe('1/1');
+      await allow('enrollment.delete', [], [], other.id);
+      await refresh();
+      await click('更多');
+      await deleteItem.press('Enter');
+      await expect(button('取消')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(enrollmentCount()).toBe('1/1');
+
+      const peer = await page.context().newPage();
+      let secondRevision = '';
+      try {
+        await peer.goto(page.url());
+        const editPeriod = peer.getByRole('button', { name: '更正期间' });
+        await editPeriod.click();
+        await peer.getByRole('textbox', { name: /开始日期/ }).fill('2027-04-02');
+        await page.bringToFront();
+        await click('更多');
+        await deleteItem.press('Enter');
+        await expect(button('确定删除记录')).toBeVisible();
+        const peerSave = peer.getByRole('button', { name: '保存', exact: true });
+        const [corrected] = await Promise.all([
+          peer.waitForResponse((r) => r.url().endsWith('/actions/correct_enrollment')),
+          peerSave.click(),
+        ]);
+        expect(corrected.status()).toBe(200);
+        secondRevision = (await corrected.json()).revision;
+        await expect(page.getByText('2027-04-02', { exact: true })).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        expect(enrollmentCount()).toBe('2/2');
+
+        // The original correction succeeds. Only the response and one lookup are lost.
+        await click('新建参与');
+        await start.fill('2027-09-03');
+        await editPeriod.click();
+        await peer.getByRole('textbox', { name: /开始日期/ }).fill('2027-04-03');
+        await peer.route(
+          '**/actions/correct_enrollment',
+          async (route) => {
+            const response = await route.fetch();
+            expect(response.status()).toBe(200);
+            await route.abort();
+          },
+          { times: 1 },
+        );
+        await peer.route('**/receipts/correct_enrollment/*', (r) => r.fulfill(temporary), { times: 1 });
+        await peerSave.click();
+        await expect(peer.getByRole('button', { name: '查回结果' })).toBeVisible();
+        await expect(start).toBeDisabled();
+        await click('查回结果');
+        await expect(start).toBeEnabled();
+        await expect(start).toHaveValue('2027-09-03');
+        expect(enrollmentCount()).toBe('3/3');
+        await click('取消');
+        await button('放弃修改').click();
+      } finally {
+        await peer.close();
+      }
+      await page.bringToFront();
+      await expect(page.getByText('2027-04-03', { exact: true })).toBeVisible();
+      await click('更多');
+      await deleteItem.press('Enter');
+      const removed = await submit('delete_enrollment', '确定删除记录');
+      expect(removed.data).toMatchObject({ id: created.data.id, deleted: true });
+      expect(enrollmentCount()).toBe('4/4');
+      await page.route('**/enrollments/records/*/revisions/*', (r) => r.fulfill(temporary), { times: 1 });
+      await page.getByRole('link', { name: '查看本次原件' }).press('Enter');
+      await click('重试');
+      await expect(page.getByText(removed.data.revision, { exact: true })).toBeVisible();
+      await click('返回');
+      const log = page.getByRole('link', { name: '变更日志' });
+      await expect(log).toBeFocused();
+      await log.press('Enter');
+      for (const revision of [
+        removed.data.revision,
+        removed.data.previous,
+        secondRevision,
+        created.data.revision,
+      ]) {
+        if (revision !== removed.data.revision)
+          await page.getByRole('link', { name: '查看前一版' }).press('Enter');
+        await expect(page.getByText(revision, { exact: true })).toBeVisible();
+      }
+      await expect(page.getByRole('link', { name: '查看前一版' })).toHaveCount(0);
+      console.log(
+        '321 无岗参与',
+        created.data.id,
+        created.data.revision,
+        secondRevision,
+        removed.data.previous,
+        removed.data.revision,
+        enrollmentCount(),
+      );
+      for (let i = 0; i < 4; i++) await click('返回');
+      await expect(log).toBeFocused();
+      await click('返回');
+      await expect(otherLink).toBeFocused();
+    }
+    await checkParticipationHistory();
+    // Simulate two query failures. Both retries reach Go.
     await page.route('**/api/v1/benefits/people/queries', (r) => r.abort(), { times: 1 });
     await search.fill(person.name);
     await search.press('Enter');
@@ -151,7 +316,9 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await search.fill('未应用' + tag);
     await page.route(/\/benefits\/people\?[^/]*ref=/, (r) => r.abort(), { times: 1 });
     await click('重试查询');
-    await expect(page).toHaveURL(/ref=/);
+    await expect(page).toHaveURL(
+      (url) => !!url.searchParams.get('ref') && url.searchParams.get('ref') !== appliedRef,
+    );
     await click('重试查询');
     const found = page.getByRole('link', { name: person.name, exact: true });
     await expect(found).toBeVisible();
@@ -162,29 +329,40 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     expect([...urls, decodeURIComponent(page.url())].some((u) => u.includes(tag))).toBe(false);
     await found.press('Enter');
     await click('新建参与');
-    const start = page.getByRole('textbox', { name: /开始日期/ });
     await expect(start).toHaveValue('1900-01-01');
     await start.fill('2027-04-01');
     await page.getByRole('combobox', { name: /福利选项/ }).click();
     await page.getByRole('option', { name: option, exact: true }).click();
-    const until = page.getByRole('textbox', { name: /结束日期/ });
     await until.fill('2027-03-01');
     await click('保存');
     await expect(until).toHaveAttribute('aria-invalid', 'true');
+    await expect(until).toBeFocused();
     await until.fill('');
     // A transport interruption before arrival leaves no success. Confirm
     // non-application explicitly and exercise the rejected delayed request.
     let delayed: { body: any; path: string } | undefined;
+    const attempts: string[] = [];
+    let reads = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && r.url().includes('/enrollments/receipts/enroll/')) reads++;
+    });
     await page.route(
       '**/enrollments/actions/enroll',
       (r) => {
         delayed = { body: r.request().postDataJSON(), path: new URL(r.request().url()).pathname };
+        attempts.push(delayed.body.requestId);
         return r.abort();
       },
-      { times: 1 },
+      { times: 2 },
     );
     await click('保存');
     await expect(button('查回结果')).toBeVisible();
+    expect(reads).toBe(1);
+    await click('原申请重试');
+    await expect(button('查回结果')).toBeEnabled();
+    expect(attempts).toEqual([attempts[0], attempts[0]]);
+    expect(reads).toBe(1);
+    await expect(button('保存')).toBeDisabled();
     // A malformed resolve response cannot unlock the form or lose the reference.
     for (const invalid of [{ notApplied: false }, {}, null]) {
       await page.route(
@@ -198,6 +376,8 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     }
     await click('查回结果');
     await expect(page.getByText(/原申请未提交/)).toBeVisible();
+    expect(reads).toBe(1);
+    console.log('321 同号中断', attempts[0], attempts.length, reads);
     if (!delayed) throw new Error('参与申请未发出');
     const late = await request(page, 'POST', delayed.path, delayed.body);
     expect(late.status).toBe(409);
@@ -261,7 +441,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await expect(page.getByText('任职列表暂不可用')).toBeVisible();
       await expect(employer).toHaveCount(0);
       dual = await allow('deduction.read', amounts);
-      await refresh();
+      await click('重试');
       await expect(button('保存')).toBeDisabled();
       await click('核对后按当前记录办理');
       await expect(employer).toHaveValue(confirmed ? '0.00' : '');
@@ -416,6 +596,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await personal.fill('120.777');
     expect((await refused('correct_cost', 422)).field).toBe('personalAmount');
     await expect(personal).toHaveAttribute('aria-invalid', 'true');
+    await expect(personal).toBeFocused();
     await personal.fill('120');
     const intervening = await request(page, 'POST', costRoot + 'correct_cost?month=2027-06', {
       ...first.body,

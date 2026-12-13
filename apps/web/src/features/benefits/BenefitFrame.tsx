@@ -17,7 +17,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, sessionGuard } from '@chnhcm/api-client';
 import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
-import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
+import { useDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message } from '../../shared/useRead';
 
 export const benefitsPath = '/personnel/benefits';
@@ -29,6 +29,7 @@ export function BenefitFrame({
   parent,
   actions,
   error,
+  retry,
   notices,
   ready,
   busy,
@@ -38,6 +39,7 @@ export function BenefitFrame({
   parent?: string;
   actions?: ReactNode;
   error?: string;
+  retry?: () => void;
   notices?: ReactNode;
   ready: boolean;
   busy?: boolean;
@@ -65,7 +67,11 @@ export function BenefitFrame({
       }
       notices={
         <>
-          {error && <Alert severity="error">{error}</Alert>}
+          {error && (
+            <Alert severity="error" action={retry && <Button onClick={retry}>重试</Button>}>
+              {error}
+            </Alert>
+          )}
           {notices}
         </>
       }
@@ -134,6 +140,19 @@ export function useBenefitCommand(
   const [receipt, setReceipt] = useState<Receipt>();
   const [pending, setPending] = useState<Pending>();
   const [ready, setReady] = useState(false);
+  // A different tab can be waiting for a receipt in the same storage slot.
+  // Only our own submission may consume this page's draft.
+  const submitted = useRef('');
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (busy || !feedback.current) return;
+    const invalid =
+      field &&
+      feedback.current
+        .closest('.object-page')
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
+    (invalid || feedback.current).focus();
+  }, [busy, error, field, receipt?.result]);
   const exit = useDraftExit(dirty || busy || !!pending, () => false, discard);
   function restore() {
     try {
@@ -198,9 +217,12 @@ export function useBenefitCommand(
     setBusy(true);
     clear();
     try {
-      if (mode === 'new' && !(await changePending(scope, ref, true, fresh))) {
-        if (current()) restore();
-        return;
+      if (mode === 'new') {
+        if (!(await changePending(scope, ref, true, fresh))) {
+          if (current()) restore();
+          return;
+        }
+        submitted.current = ref.requestId;
       }
       if (!fresh()) {
         if (current()) restore();
@@ -256,7 +278,7 @@ export function useBenefitCommand(
         // Only one automatic read, strictly after the original transport
         // finished. Re-entry, focus and storage events never submit or resolve.
         try {
-          if (!send || !current()) throw e;
+          if (mode !== 'new' || !current()) throw e;
           result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
@@ -264,7 +286,7 @@ export function useBenefitCommand(
             denied(check) &&
             !(send && check instanceof ApiError && check.status === 404 && check.code === 'BENEFIT_ORIGINAL');
           if (restricted) {
-            discard();
+            if (submitted.current === ref.requestId) discard();
             refresh();
           }
           setPending({ ref, retry: !restricted && fresh() ? send : undefined });
@@ -289,8 +311,9 @@ export function useBenefitCommand(
         setError('原申请未提交，已停止受理该申请号。请重新核对后办理。');
       } else {
         setReceipt({ ref, result: fresh() ? { id: result.id, revision: result.revision } : undefined });
-        discard();
+        if (submitted.current === ref.requestId) discard();
       }
+      if (submitted.current === ref.requestId) submitted.current = '';
       refresh();
     } catch {
       if (current()) {
@@ -312,7 +335,11 @@ export function useBenefitCommand(
   const latest = receipt?.result && currentRevision(receipt.result, receipt.ref);
   const notices = (
     <>
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && (
+        <Alert ref={feedback} tabIndex={-1} severity="error">
+          {error}
+        </Alert>
+      )}
       {pending && (
         <Alert severity="warning">
           申请号 {pending.ref.requestId} 待确认。查回时如未提交，将停止受理原申请号。
@@ -327,19 +354,28 @@ export function useBenefitCommand(
         </Alert>
       )}
       {receipt?.result ? (
-        <Alert severity="success">
+        <Alert ref={feedback} tabIndex={-1} severity="success">
           已办理，申请号 {receipt.ref.requestId}，修订 {receipt.result.revision}{' '}
           {latest && latest !== receipt.result.revision && '当前记录已变化。'}
           <Link
             id="benefit-receipt"
             state={{ fromBenefits: true }}
-            onClick={rememberDetailOpener}
+            onClick={(event) => {
+              if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              // The transient receipt is gone on return. Restore its record instead.
+              const detailOpener =
+                'assignmentId' in receipt.ref
+                  ? 'benefit-cost-' + receipt.result!.id
+                  : 'log-' + receipt.result!.id;
+              window.history.replaceState({ ...window.history.state, detailOpener }, '');
+            }}
             to={benefitLink(original(scope, receipt.ref, receipt.result))}
           >
             查看本次原件
           </Link>
         </Alert>
       ) : (
+        !pending &&
         receipt && (
           <Alert severity="info">
             申请号 {receipt.ref.requestId}
