@@ -25,11 +25,12 @@ type managedCostView struct {
 	Operator string `json:"operator,omitempty"`
 }
 type costState struct {
-	Record   *managedCostView `json:"record"`
-	Confirm  bool             `json:"canConfirm"`
-	Correct  bool             `json:"canCorrect"`
-	Both     bool             `json:"canCorrectBoth"`
-	Withdraw bool             `json:"canWithdraw"`
+	BasisChanged bool             `json:"basisChanged"`
+	Record       *managedCostView `json:"record"`
+	Confirm      bool             `json:"canConfirm"`
+	Correct      bool             `json:"canCorrect"`
+	Both         bool             `json:"canCorrectBoth"`
+	Withdraw     bool             `json:"canWithdraw"`
 }
 type costInput struct {
 	Request  string `json:"requestId"`
@@ -144,7 +145,8 @@ func (api *API) currentParticipation(ctx context.Context, u assignmentSession, p
 
 func (api *API) currentBenefitCost(ctx context.Context, u assignmentSession, r *http.Request) (any, error) {
 	enrollment := r.PathValue("enrollmentId")
-	if _, err := api.currentParticipation(ctx, u, u.post.Person, enrollment); err != nil {
+	participation, err := api.currentParticipation(ctx, u, u.post.Person, enrollment)
+	if err != nil {
 		return nil, err
 	}
 	costs, err := api.Runtime.benefits.store.CurrentPersonalCosts(ctx, u.assignment, u.month)
@@ -161,15 +163,24 @@ func (api *API) currentBenefitCost(ctx context.Context, u assignmentSession, r *
 		if err != nil {
 			return nil, err
 		}
+		if row.Status == b.CostConfirmed {
+			post, err := api.Runtime.settlement.assignmentAt(ctx, u, row.BusinessAt, false)
+			if err != nil {
+				return nil, err
+			}
+			state.BasisChanged = row.EnrollmentSource != participation.Revision || row.AssignmentSource != post.Source
+		}
 		break
 	}
 	if state.Record == nil || state.Record.Status == b.CostWithdrawn {
 		state.Confirm, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionConfirm, target, bothAmounts)
 		return state, err
 	}
-	state.Correct, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionCorrect, target, bothAmounts[:1])
-	if err != nil {
-		return nil, err
+	if !state.BasisChanged {
+		state.Correct, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionCorrect, target, bothAmounts[:1])
+		if err != nil {
+			return nil, err
+		}
 	}
 	state.Both, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionCorrect, target, bothAmounts)
 	if err != nil {

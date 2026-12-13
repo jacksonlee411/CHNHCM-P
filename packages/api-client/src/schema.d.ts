@@ -9054,6 +9054,8 @@ export interface components {
             recordedAt?: string;
         };
         BenefitCostState: {
+            /** @description 原业务日的参与或任职依据已变化，更正须提交双额 */
+            basisChanged: boolean;
             record: components["schemas"]["BenefitManagedCost"] | null;
             canConfirm: boolean;
             canCorrect: boolean;

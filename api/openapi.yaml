@@ -17577,8 +17577,9 @@ components:
     BenefitCostState:
       type: object
       additionalProperties: false
-      required: [record, canConfirm, canCorrect, canCorrectBoth, canWithdraw]
+      required: [record, basisChanged, canConfirm, canCorrect, canCorrectBoth, canWithdraw]
       properties:
+        basisChanged: {type: boolean, description: 原业务日的参与或任职依据已变化，更正须提交双额}
         record: {oneOf: [{$ref: '#/components/schemas/BenefitManagedCost'}, {type: 'null'}]}
         canConfirm: {type: boolean}
         canCorrect: {type: boolean}

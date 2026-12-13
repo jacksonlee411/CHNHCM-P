@@ -70,7 +70,9 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if row["revision"] != enroll(person, enrollKey)["revision"] {
 		t.Fatal("参与重送未回原修订")
 	}
-	m.grant(m.role("employment", "enterprise", m.enterprise), post, "duty", nil)
+	employment := m.role("employment", "enterprise", m.enterprise)
+	m.grant(employment, post, "duty", nil)
+	m.grant(employment, side.id, "duty", nil)
 	costRole := func(name, id, action string, r, w []string) string {
 		return role(name, a.PayrollSourceScope, id, action, r, w)
 	}
@@ -122,6 +124,8 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	unmatched := maps.Clone(hidden)
 	unmatched["costId"], unmatched["expected"] = f.NewID(), f.NewID()
 	probe := func() [2]any {
+		t.Helper()
+		hidden["requestId"], unmatched["requestId"] = f.NewID(), f.NewID()
 		return [2]any{submit(side.id, "confirm_cost", hidden, 409)["code"], submit(side.id, "correct_cost", unmatched, 409)["code"]}
 	}
 	beforeProbe := probe()
@@ -135,6 +139,9 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	m.revoke(units)
 	m.revoke(read)
+	crossKey := maps.Clone(hidden)
+	crossKey["requestId"] = initial["requestId"]
+	submit(side.id, "confirm_cost", crossKey, 403)
 	if beforeProbe != probe() {
 		t.Fatal("兼岗拒绝提示泄露主岗状态")
 	}
@@ -220,5 +227,26 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		t.Fatal("迟到旧件成当前")
 	}
 	want(6)
+	// A period-only amendment changes the basis even on the same day.
+	update := del(row)
+	update["effective"] = planBody{"from": "2027-04-01", "until": "2028-01-01"}
+	later := call("POST", ep(person)+"/actions/correct_enrollment", update, "", 200)
+	issue(amendRole)
+	changed := current()
+	if changed["basisChanged"] != true || changed["canCorrect"] != false || changed["canCorrectBoth"] != true {
+		t.Fatal("未识别依据变更")
+	}
+	replace := maps.Clone(reconfirm)
+	replace["expected"], replace["enrollmentRevision"], replace["requestId"] = again["revision"], later["revision"], f.NewID()
+	personalOnly := maps.Clone(replace)
+	delete(personalOnly, "employerAmount")
+	submit(post, "correct_cost", personalOnly, 409)
+	want(6)
+	replace["requestId"] = f.NewID()
+	replaced := submit(post, "correct_cost", replace, 200)
+	if replaced["previous"] != again["revision"] || current()["basisChanged"] != false {
+		t.Fatal("整份更正未采用新依据")
+	}
+	want(7)
 	t.Logf("人 %s 甲 %s 乙 %s 参与 %s 费用 %s 零 %s 120 %s 单位零 %s 140 %s 撤回 %s 申请 %s 再确认 %s", person, post, side.id, row["id"], zero["id"], zero["revision"], first["revision"], same["revision"], last["revision"], removedCost["revision"], request["requestId"], again["revision"])
 }
