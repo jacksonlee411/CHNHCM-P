@@ -184,6 +184,19 @@ def matching_jobs(record, info, jobs, units, names, delta, remote_browser):
     return credits
 
 
+def selected_merge_matches(prior, root):
+    # Check the real merge when present. Superseded temporary refs can
+    # disappear, in which case only an identical reconstruction is usable.
+    base, head, checkout = prior['base'], prior['head'], prior['checkout']
+    try:
+        kind = git('cat-file', '-t', checkout, root=root)
+    except subprocess.CalledProcessError:
+        merged = git('merge-tree', '--write-tree', base, head, root=root)
+        return merged.partition('\n')[0] == prior['tree']
+    return (kind == 'commit' and git('show', '-s', '--format=%P %T', checkout, root=root).split()
+            == [base, head, prior['tree']])
+
+
 def successful_selection(api, info, jobs, plan, root):
     """A proven green selected run neither issues nor supersedes full DB receipts."""
     if info.get('status') != 'completed' or info.get('conclusion') != 'success':
@@ -204,11 +217,9 @@ def successful_selection(api, info, jobs, plan, root):
             or jobs['preflight']['conclusion'] != 'skipped'
             or not all(SHA.fullmatch(prior[k]) for k in ('head', 'base', 'checkout', 'tree'))):
         return False
-    # The temporary merge ref need not still exist. Rebuild it from its parents.
-    merged = git('merge-tree', '--write-tree', prior['base'], prior['head'], root=root).partition('\n')[0]
-    if merged != prior['tree']:
+    if not selected_merge_matches(prior, root):
         return False
-    expected = selection_for(prior['base'], merged, root)
+    expected = selection_for(prior['base'], prior['tree'], root)
     if any(prior[key] != expected[key] for key in SELECTION_KEYS):
         return False
     required = {'quality', 'integration', 'browser', *job_names(prior, 'integration'), *job_names(prior, 'browser')}
@@ -247,7 +258,10 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
         # An upgrade in a selected shard may have failed even if a more recent
         # full run already covered that shard number. Check *all* DB slots.
         recent_db = {n for n in db_shards & jobs.keys() if jobs[n].get('conclusion') != 'skipped'}
-        if not (seen or recent_db or failed_layers):
+        # A failed gate remains evidence even if GitHub returned no numbered
+        # jobs, or only skipped ones, for this run.
+        failed_gate = jobs.get('integration', {}).get('conclusion') in ('failure', 'timed_out', 'cancelled')
+        if not (seen or recent_db or failed_layers or failed_gate):
             continue
         record = None
         try:
@@ -259,7 +273,7 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
             pass
         uncertain = {n for n in recent_db if jobs[n].get('conclusion') != 'success'
                      or jobs[n].get('status') != 'completed' or not jobs[n].get('runner_id')}
-        if recent_db and jobs.get('integration', {}).get('conclusion') in ('failure', 'timed_out', 'cancelled') and not record:
+        if failed_gate and not record:
             failed_layers.add('integration')
         if uncertain:
             if not record or any(jobs[n].get('run_attempt', 0) < record['attempt']

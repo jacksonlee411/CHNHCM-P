@@ -166,11 +166,50 @@ class CoverageTests(unittest.TestCase):
         self.api.jobs[20].remove(self.job(20, 'integration shard 17/18'))
         self.assertEqual(set(self.credits()), {f'browser shard {i}/16' for i in range(1, 17)})
 
+        browser = {f'browser shard {i}/16' for i in range(1, 17)}
+        for job in self.api.jobs[20]:
+            if job['name'].startswith('integration shard'):
+                job.update(conclusion='skipped', runner_id=None)
+        for outcome in ('failure', 'cancelled', 'timed_out'):
+            with self.subTest(outcome=outcome), patch.dict(self.job(20, 'integration'), conclusion=outcome):
+                self.assertEqual(set(self.credits()), browser)
+        self.api.jobs[20] = [self.job(20, 'integration')]
+        self.assertEqual(set(self.credits()), browser)
+        self.add_source(25)
+        self.api.jobs[25] = [self.job(25, 'quality'), self.job(25, 'integration shard 17/18')]
+        self.assertEqual(set(self.credits()), browser | {'integration shard 17/18'})
+
+    def test_selected_success_checks_readable_checkout_before_rebuilding_missing_ref(self):
+        plan = self.selected_between()
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return coverage.git(*args, root=tmp)
+
+            git('init', '-q', '-b', 'main')
+            git('config', 'user.email', 'ci@example.invalid')
+            git('config', 'user.name', 'Fixture')
+            git('commit', '--allow-empty', '-qm', 'base')
+            base = git('rev-parse', 'HEAD')
+            Path(tmp, 'file').write_text('topic')
+            git('add', '.')
+            git('commit', '-qm', 'topic')
+            head, tree = git('rev-parse', 'HEAD'), git('rev-parse', 'HEAD^{tree}')
+            plan.update(head=head, base=base, tree=tree)
+            self.api.info[20]['head_sha'] = head
+            correct = git('commit-tree', tree, '-p', base, '-p', head, '-m', 'merge')
+            reversed_parents = git('commit-tree', tree, '-p', head, '-p', base, '-m', 'reversed')
+            wrong_tree = git('commit-tree', base + '^{tree}', '-p', base, '-p', head, '-m', 'different')
+            with patch.object(coverage, 'selection_for', return_value=plan):
+                for checkout in (correct, 'd' * 40, reversed_parents, wrong_tree, head, tree):
+                    with self.subTest(checkout=checkout), patch.dict(plan, checkout=checkout):
+                        credits = coverage.find_carried(self.api, self.plan, 'feature/fix', self.inventories, tmp)
+                        self.assertEqual('integration shard 18/18' in credits, checkout in (correct, 'd' * 40))
+
     def test_selected_success_looks_through_only_proven_evidence(self):
         plan = self.selected_between()
         db = 'integration shard 18/18'
         with patch.object(coverage, 'selection_for', return_value=plan.copy()), \
-                patch.object(coverage, 'git', return_value=plan['tree']):
+                patch.object(coverage, 'selected_merge_matches', side_effect=lambda p, _: p['tree'] == 'c' * 40):
             all_credits = self.credits()
             self.assertEqual(set(all_credits), set(self.units))
             self.assertEqual({ref['run'] for ref in all_credits.values()}, {10})
@@ -201,7 +240,7 @@ class CoverageTests(unittest.TestCase):
         self.api.final[30] = dict(schema=2, attempt=1, plan=candidate)
         results = {n: 'success' for n in ('quality', 'preflight', 'integration', 'browser-shard', 'integration-shard')}
         with patch.object(coverage, 'selection_for', return_value=plan), \
-                patch.object(coverage, 'git', return_value=plan['tree']):
+                patch.object(coverage, 'selected_merge_matches', side_effect=lambda p, _: p['tree'] == 'c' * 40):
             for kind in ('integration', 'browser'):
                 policy.gate(candidate, kind, results, self.api, {'GITHUB_RUN_ID': '30'})
             self.api.jobs[20].append(dict(self.job(20, 'integration shard 16/18'),
