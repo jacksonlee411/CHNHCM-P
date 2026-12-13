@@ -26,6 +26,7 @@ type enrollmentSession struct {
 	person a.BenefitEnrollmentPersonOption
 }
 type enrollmentView struct {
+	Person     string     `json:"personId"`
 	ID         string     `json:"id"`
 	Revision   string     `json:"revision"`
 	Previous   string     `json:"previous,omitempty"`
@@ -159,7 +160,7 @@ func (api *API) enrollmentView(ctx context.Context, u enrollmentSession, row b.E
 	if !d.Allowed {
 		return out, benefitDenied()
 	}
-	out = enrollmentView{ID: row.ID, Revision: row.Revision, Previous: row.Previous, Option: row.Option, Name: row.OptionName, Effective: row.Effective, Deleted: row.Deleted}
+	out = enrollmentView{Person: row.Person, ID: row.ID, Revision: row.Revision, Previous: row.Previous, Option: row.Option, Name: row.OptionName, Effective: row.Effective, Deleted: row.Deleted}
 	if slices.Contains(d.ReadFields, a.BenefitEnrollmentAuditField) {
 		out.Operator = row.Operator
 		out.RecordedAt = &row.RecordedAt
@@ -237,7 +238,7 @@ func (api *API) enrollmentOriginal(ctx context.Context, u enrollmentSession, r *
 			if r.ContentLength != 0 {
 				return nil, benefitInvalid()
 			}
-			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op)
+			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op, db.RequestTarget{ID: u.who.PersonID})
 			if e != nil {
 				return nil, e
 			}
@@ -272,7 +273,7 @@ func (api *API) submitEnrollment(ctx context.Context, u enrollmentSession, r *ht
 	action := enrollmentActions[op]
 	create, del := op == "enroll", op == "delete_enrollment"
 	if action == "" || !f.ValidID(in.Option) || !f.ValidID(in.Request) || !benefitShape(body, map[string]bool{"enrollmentId": !create, "expected": !create, "effective": !del}) ||
-		!create && (!f.ValidID(in.ID) || !f.ValidID(in.Expected)) || !del && (in.Effective == nil || !in.Effective.Valid()) {
+		!create && (!f.ValidID(in.ID) || !f.ValidID(in.Expected)) || !del && in.Effective == nil {
 		return nil, benefitInvalid()
 	}
 	allowed, err := a.BenefitEnrollmentCommandEntry(ctx, u.guard, action, u.who)
@@ -281,6 +282,12 @@ func (api *API) submitEnrollment(ctx context.Context, u enrollmentSession, r *ht
 	}
 	if !allowed {
 		return nil, benefitDenied()
+	}
+	if !del && !in.Effective.Valid() {
+		if !f.ValidDate(in.Effective.From) {
+			return nil, &f.Fault{Status: 422, Code: "BENEFIT_PERIOD", Field: "from", Message: "请输入有效的开始日期"}
+		}
+		return nil, &f.Fault{Status: 422, Code: "BENEFIT_PERIOD", Field: "until", Message: "结束日期须晚于开始日期"}
 	}
 	cmd := db.EnrollmentCommand{Person: u.who.PersonID, Option: in.Option, Enrollment: in.ID, Expected: in.Expected, Delete: del}
 	if !del {

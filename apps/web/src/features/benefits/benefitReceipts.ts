@@ -65,6 +65,32 @@ export function original(scope: Scope, ref: Reference, result: Result): Record<s
   return { view: 'enrollment', personId: scope.personId, enrollmentId: id, revision };
 }
 
+// A malformed success cannot retire the pending reference.
+export function checked(
+  scope: Scope,
+  ref: Reference,
+  value: unknown,
+  resolving = false,
+): Result | { notApplied: true } {
+  if (value && typeof value === 'object') {
+    const row = value as Record<string, unknown>;
+    if (resolving && row.notApplied === true && Object.keys(row).length === 1) return { notApplied: true };
+    if (!('notApplied' in row) && id(row.id) && id(row.revision)) {
+      const matches =
+        'assignmentId' in ref
+          ? row.assignmentId === ref.assignmentId &&
+            row.month === ref.month &&
+            row.enrollmentId === scope.enrollmentId &&
+            row.status === (ref.operation === 'withdraw_cost' ? 'withdrawn' : 'confirmed')
+          : row.personId === scope.personId &&
+            row.deleted === (ref.operation === 'delete_enrollment') &&
+            id(row.optionId);
+      if (matches) return { id: row.id as string, revision: row.revision as string };
+    }
+  }
+  throw new Error('申请结果不完整，请查回。');
+}
+
 export async function lookup(
   scope: Scope,
   ref: Reference,

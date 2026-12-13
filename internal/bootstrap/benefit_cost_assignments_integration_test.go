@@ -4,10 +4,13 @@ package bootstrap_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
+	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	"chnhcm.local/chnhcm/internal/contexts/benefits/domain"
 	benefits "chnhcm.local/chnhcm/internal/contexts/benefits/infra/postgres"
@@ -54,6 +57,8 @@ func TestBenefitPositiveCostAssignments(t *testing.T) {
 	defer cancel()
 	pool := newStaffingMigrationPool(t)
 	must(t, bootstrap.Migrate(ctx, pool, hireMigrationSet(t, func(v string) bool { return v <= "00128" })))
+	// Keep the 00128 baseline, then run current commands on the upgraded schema.
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 	t.Logf("PostgreSQL port %d", pool.Config().ConnConfig.Port)
 	type pair = public.PersonalCostAssignment
 	const month = "2027-06"
@@ -78,6 +83,45 @@ func TestBenefitPositiveCostAssignments(t *testing.T) {
 		return tx
 	}
 	in := func(tx pgx.Tx) context.Context { return dbtx.With(ctx, tx) }
+	// Exercise both real transaction orders, observing the blocked backend.
+	for _, resolveFirst := range []bool{true, false} {
+		owner, plan := foundation.NewID(), foundation.NewID()
+		_, err := pool.Exec(ctx, `INSERT INTO benefits.plan_option(instance_id,id,name,period)
+			VALUES($1,$2,'合成申请恢复',daterange('2027-01-01',NULL,'[)'))`, store.Instance, plan)
+		must(t, err)
+		who := actor()
+		apply := func(c context.Context) error {
+			_, err := store.ChangeEnrollment(c, who, benefits.EnrollmentCommand{Person: owner, Option: plan, Effective: foundation.Period{From: "2027-01-01"}})
+			return err
+		}
+		resolve := func(c context.Context) error {
+			closed, err := store.ResolveMissing(c, who, "enroll", benefits.RequestTarget{ID: owner})
+			if err == nil && closed != resolveFirst {
+				return fmt.Errorf("unexpected request resolution: %t", closed)
+			}
+			return err
+		}
+		holder, waiter := begin(), begin()
+		first, second := apply, resolve
+		if resolveFirst {
+			first, second = resolve, func(c context.Context) error {
+				var fault *foundation.Fault
+				if e := apply(c); !errors.As(e, &fault) || fault.Code != "BENEFIT_REQUEST_CLOSED" {
+					return fmt.Errorf("late write: %v", e)
+				}
+				return nil
+			}
+		}
+		must(t, first(in(holder)))
+		waitCostLock(t, pool, holder, waiter, second, func() { must(t, holder.Commit(ctx)) })
+		must(t, waiter.Commit(ctx))
+		var saved, closed int
+		must(t, pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM benefits.command_receipt WHERE instance_id=$1 AND request_id=$2),
+			(SELECT count(*) FROM benefits.closed_request WHERE instance_id=$1 AND request_id=$2)`, store.Instance, who.Request).Scan(&saved, &closed))
+		if saved+closed != 1 || (closed == 1) != resolveFirst {
+			t.Fatalf("successes %d, negative decisions %d", saved, closed)
+		}
+	}
 	// Use actual enrollment and cost commands with synthetic M04 inputs.
 	type sample struct {
 		*benefits.Store

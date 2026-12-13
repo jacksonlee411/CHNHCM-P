@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/contexts/benefits/domain"
@@ -75,6 +76,8 @@ func TestBenefitCostSourceRevisionAndEmptyReadLock(t *testing.T) {
 		return nil
 	}))
 	must(t, reader.Commit(ctx))
+	// Keep the 00128 baseline, then run current commands on the upgraded schema.
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 
 	var enrollment public.Enrollment
 	must(t, within(func(tx context.Context) error {

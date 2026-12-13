@@ -22,7 +22,7 @@ type CostWithdrawalAccess func(ctx context.Context, actual public.PersonalCost, 
 
 // WithdrawCost appends an unpriced successor in the caller's transaction.
 // The caller must authorize personal read and withdrawal on the actual target
-// and recheck its use before commit. No HTTP withdrawal is enabled here.
+// and recheck its use before commit. The HTTP adapter supplies this check.
 func (s *Store) WithdrawCost(ctx context.Context, actor CommandActor, in CostWithdrawal, authorize CostWithdrawalAccess) (public.PersonalCost, error) {
 	var empty public.PersonalCost
 	if authorize == nil {
@@ -44,7 +44,7 @@ func (s *Store) WithdrawCost(ctx context.Context, actor CommandActor, in CostWit
 		Operation, Purpose string
 		CostWithdrawal
 	}{operation, purpose, in}
-	receipt, err := s.lookupCommand(ctx, query, actor, operation, input)
+	receipt, err := s.lookupCommand(ctx, query, actor, operation, RequestTarget{ID: in.Assignment, Enrollment: in.Enrollment, Month: in.Month}, input)
 	if err != nil {
 		return empty, err
 	}

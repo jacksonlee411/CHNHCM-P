@@ -15,10 +15,25 @@ func (s *Store) lockCommand(ctx context.Context, actor CommandActor, operation s
 	return dbtx.Lock(ctx, "benefits/request/"+s.Instance+"/"+actor.Subject+"/"+operation+"/"+actor.Request)
 }
 
+// A negative result fences only this exact route. Neither a successful
+// request elsewhere nor a concurrent request elsewhere changes that result.
+type RequestTarget struct {
+	ID                string // enrollment person or cost assignment
+	Enrollment, Month string
+}
+
+func (target RequestTarget) key(key generated.FindCommandReceiptParams) generated.CommandClosedParams {
+	result := generated.CommandClosedParams{InstanceID: key.InstanceID, SubjectID: key.SubjectID, Operation: key.Operation, RequestID: key.RequestID, TargetID: target.ID, EnrollmentID: optionalID(target.Enrollment)}
+	if target.Month != "" {
+		result.Month = dbBusinessDate(target.Month + "-01")
+	}
+	return result
+}
+
 // ResolveMissing and lookupCommand serialize on the same actor and operation.
 // A GET never closes anything. When a receipt exists the caller still has to
 // authorize the actual original in the same transaction.
-func (s *Store) ResolveMissing(ctx context.Context, actor CommandActor, operation string) (bool, error) {
+func (s *Store) ResolveMissing(ctx context.Context, actor CommandActor, operation string, target RequestTarget) (bool, error) {
 	if !f.ValidID(actor.Subject) || !f.ValidID(actor.Request) {
 		return false, f.Fail(400, "BENEFIT_COMMAND_ID", "请使用有效的办理申请号")
 	}
@@ -31,11 +46,12 @@ func (s *Store) ResolveMissing(ctx context.Context, actor CommandActor, operatio
 	}
 	q := generated.New(tx)
 	key := generated.FindCommandReceiptParams{InstanceID: s.Instance, SubjectID: actor.Subject, Operation: operation, RequestID: actor.Request}
-	_, err = q.FindCommandReceipt(ctx, key)
-	if !errors.Is(err, pgx.ErrNoRows) {
+	scope := target.key(key)
+	found, err := q.ReceiptForTarget(ctx, generated.ReceiptForTargetParams(scope))
+	if err != nil || found {
 		return false, err
 	}
-	return true, q.CloseCommand(ctx, generated.CloseCommandParams(key))
+	return true, q.CloseCommand(ctx, generated.CloseCommandParams(scope))
 }
 
 // This is only a locator, including explicit zero. Never project the assignment

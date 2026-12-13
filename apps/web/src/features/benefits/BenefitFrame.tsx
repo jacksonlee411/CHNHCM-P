@@ -1,5 +1,6 @@
 import {
   changePending,
+  checked,
   lookup,
   original,
   pendingFor,
@@ -173,7 +174,6 @@ export function useBenefitCommand(
   }, []);
   function reset() {
     generation.current++;
-    setError('');
     setField('');
     setPending((p) => p && { ref: p.ref });
   }
@@ -213,7 +213,12 @@ export function useBenefitCommand(
       }
       let result: Result | { notApplied: true };
       try {
-        result = send ? await send(ref.requestId) : await lookup(scope, ref, mode === 'resolve');
+        result = checked(
+          scope,
+          ref,
+          send ? await send(ref.requestId) : await lookup(scope, ref, mode === 'resolve'),
+          mode === 'resolve',
+        );
       } catch (e) {
         if (!current()) return;
         if (mode === 'read') {
@@ -225,14 +230,11 @@ export function useBenefitCommand(
           setError(message(e));
           return;
         }
-        if (send && e instanceof ApiError && e.status < 500 && e.status !== 408) {
+        if (send && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
           // Rejection of a retry cannot decide the original in-flight attempt.
           if (mode === 'retry' && e.code !== 'BENEFIT_REQUEST_CLOSED') {
             setPending({ ref });
-            if (denied(e)) {
-              discard();
-              refresh();
-            }
+            if (denied(e)) refresh();
             setError('重试未获受理，请先查回原申请。');
             return;
           }
@@ -241,11 +243,9 @@ export function useBenefitCommand(
             return;
           }
           setPending(undefined);
-          if (denied(e)) {
-            discard();
-            refresh();
-          }
-          if (e.status === 409) refresh();
+          // Re-read under current rights before showing the remaining input.
+          // Read denial clears it in the owner. A write denial alone need not.
+          if (denied(e) || e.status === 409) refresh();
           if (fresh()) {
             setField(e.field ?? '');
             setError(
@@ -258,10 +258,12 @@ export function useBenefitCommand(
         // finished. Re-entry, focus and storage events never submit or resolve.
         try {
           if (!send || !current()) throw e;
-          result = await lookup(scope, ref, false);
+          result = checked(scope, ref, await lookup(scope, ref, false));
         } catch (check) {
           if (!current()) return;
-          const restricted = denied(check) && (!(check instanceof ApiError) || check.status !== 404 || !send);
+          const restricted =
+            denied(check) &&
+            !(send && check instanceof ApiError && check.status === 404 && check.code === 'BENEFIT_ORIGINAL');
           if (restricted) {
             discard();
             refresh();

@@ -21,6 +21,7 @@ type benefitPost struct {
 	Number     int    `json:"recordNumber"`
 }
 type managedCostView struct {
+	Enrollment string `json:"enrollmentId"`
 	personalCostSource
 	Employer *int64 `json:"employerCents,omitempty"`
 	Operator string `json:"operator,omitempty"`
@@ -218,6 +219,16 @@ func (api *API) currentBenefitCost(ctx context.Context, u assignmentSession, r *
 		}
 		break
 	}
+	active, err := api.Runtime.settlement.activeAssignmentMonth(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	if len(active) == 0 {
+		if state.Record != nil && state.Record.Status == b.CostConfirmed {
+			state.Withdraw, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionWithdraw, target, nil)
+		}
+		return state, err
+	}
 	if state.Record == nil || state.Record.Status == b.CostWithdrawn {
 		state.Confirm, err = a.BenefitCostCommandEntry(ctx, u.guard, a.DeductionConfirm, target, bothAmounts)
 		return state, err
@@ -247,7 +258,7 @@ func (api *API) benefitCostOriginal(ctx context.Context, u assignmentSession, r 
 			if r.ContentLength != 0 {
 				return nil, benefitInvalid()
 			}
-			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op)
+			closed, e := store.ResolveMissing(ctx, u.benefitActor(r.PathValue("requestId")), op, db.RequestTarget{ID: u.assignment, Enrollment: r.PathValue("enrollmentId"), Month: u.month})
 			if e != nil {
 				return nil, e
 			}
@@ -289,7 +300,7 @@ func (api *API) costView(ctx context.Context, u assignmentSession, row b.Persona
 		if v == nil {
 			return nil, benefitDenied()
 		}
-		return &managedCostView{personalCostSource: *v}, nil
+		return &managedCostView{Enrollment: row.Enrollment, personalCostSource: *v}, nil
 	}
 	d, err := a.BenefitCostRead(ctx, u.guard, fact)
 	if err != nil {
@@ -302,7 +313,7 @@ func (api *API) costView(ctx context.Context, u assignmentSession, row b.Persona
 	if err != nil {
 		return nil, err
 	}
-	view := &managedCostView{personalCostSource: personalCostSource{ID: row.ID, Revision: row.Revision, Assignment: row.Assignment, Month: row.Month, BusinessAt: row.BusinessAt, Status: row.Status}}
+	view := &managedCostView{Enrollment: row.Enrollment, personalCostSource: personalCostSource{ID: row.ID, Revision: row.Revision, Assignment: row.Assignment, Month: row.Month, BusinessAt: row.BusinessAt, Status: row.Status}}
 	if row.Status == b.CostConfirmed {
 		view.PersonalCents, view.Currency = row.PersonalCents, row.Currency
 		if slices.Contains(d.ReadFields, a.EmployerAmountField) {
@@ -338,7 +349,12 @@ func (api *API) submitBenefitCost(ctx context.Context, u assignmentSession, r *h
 	action := costActions[r.PathValue("operation")]
 	withdraw, correct := action == a.DeductionWithdraw, action == a.DeductionCorrect
 	prior := withdraw || correct || in.Cost != ""
-	both := !withdraw && (!correct || in.Employer != "")
+	var supplied map[string]json.RawMessage
+	if err := json.Unmarshal(body, &supplied); err != nil {
+		return nil, benefitInvalid()
+	}
+	_, hasEmployer := supplied["employerAmount"]
+	both := !withdraw && (!correct || hasEmployer)
 	if action == "" || !f.ValidID(in.Request) || prior && (!f.ValidID(in.Cost) || !f.ValidID(in.Expected)) ||
 		!benefitShape(body, map[string]bool{"costId": prior, "expected": prior, "businessAt": !withdraw, "personalAmount": !withdraw,
 			"assignmentSource": !withdraw, "enrollmentRevision": !withdraw, "employerAmount": both}) {

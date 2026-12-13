@@ -17587,8 +17587,9 @@ components:
     BenefitEnrollment:
       type: object
       additionalProperties: false
-      required: [id, revision, optionId, optionName, effective, deleted, canCorrect, canDelete]
+      required: [personId, id, revision, optionId, optionName, effective, deleted, canCorrect, canDelete]
       properties:
+        personId: {type: string, format: uuid}
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         optionId: {type: string, format: uuid}
@@ -17621,8 +17622,9 @@ components:
     BenefitManagedCost:
       type: object
       additionalProperties: false
-      required: [id, revision, assignmentId, month, businessAt, status]
+      required: [enrollmentId, id, revision, assignmentId, month, businessAt, status]
       properties:
+        enrollmentId: {type: string, format: uuid}
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}

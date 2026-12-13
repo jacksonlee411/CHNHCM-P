@@ -74,7 +74,7 @@ func (s *Store) confirmCost(ctx context.Context, actor CommandActor, in CostConf
 			CostConfirmation
 		}{operation, purpose, cmd.Source, cmd.PersonalOnly, in}
 	}
-	receipt, err := s.lookupCommand(ctx, query, actor, operation, input)
+	receipt, err := s.lookupCommand(ctx, query, actor, operation, RequestTarget{ID: in.Assignment, Enrollment: in.Enrollment, Month: in.Month}, input)
 	if err != nil {
 		return empty, err
 	}

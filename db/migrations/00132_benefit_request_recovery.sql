@@ -7,8 +7,14 @@ CREATE TABLE benefits.closed_request (
     operation text NOT NULL CHECK (operation IN
         ('enroll','correct_enrollment','delete_enrollment','confirm_cost','correct_cost','withdraw_cost')),
     request_id uuid NOT NULL,
+    target_id uuid NOT NULL, -- enrollment person or cost assignment
+    enrollment_id uuid,
+    month date,
     closed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    PRIMARY KEY (instance_id, subject_id, operation, request_id)
+    CHECK (CASE WHEN operation IN ('enroll','correct_enrollment','delete_enrollment')
+        THEN enrollment_id IS NULL AND month IS NULL
+        ELSE enrollment_id IS NOT NULL AND month IS NOT NULL AND extract(day FROM month) = 1 END),
+    UNIQUE NULLS NOT DISTINCT (instance_id, subject_id, operation, request_id, target_id, enrollment_id, month)
 );
 CREATE TRIGGER immutable_closed_request BEFORE UPDATE OR DELETE ON benefits.closed_request
     FOR EACH ROW EXECUTE FUNCTION benefits.immutable_source();

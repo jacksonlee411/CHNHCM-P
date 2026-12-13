@@ -88,7 +88,10 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if before["deleted"] != false || before["operator"] != nil {
 		t.Fatal("原参与或审计字段错误")
 	}
-	enrollKey := f.NewID()
+	enrollKey := closed // A negative decision on another person cannot stop this enrollment.
+	if bad := call("POST", ep(person)+"/actions/enroll", planBody{"requestId": f.NewID(), "optionId": option, "effective": planBody{"from": "2027-04-01", "until": "2027-03-01"}}, "", 422); bad["field"] != "until" {
+		t.Fatal("缺结束日期提示")
+	}
 	row := enroll(person, enrollKey)
 	if call("POST", ep(person)+"/receipts/enroll/"+enrollKey+"/resolve", nil, "", 200)["revision"] != row["revision"] {
 		t.Fatal("查回参与失败")
@@ -182,6 +185,16 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if cross(enrollKey) != cross(f.NewID()) {
 		t.Fatal("跨人回执泄露")
 	}
+	for _, key := range []string{initial["requestId"].(string), f.NewID()} {
+		if out := call("POST", base(side.id)+"/receipts/confirm_cost/"+key+"/resolve?month="+month, nil, "", 200); len(out) != 1 || out["notApplied"] != true {
+			t.Fatal("兼岗探测查回")
+		}
+	}
+	for _, key := range []string{enrollKey, f.NewID()} {
+		if out := call("POST", ep(other)+"/receipts/enroll/"+key+"/resolve", nil, "", 200); len(out) != 1 || out["notApplied"] != true {
+			t.Fatal("跨人探测查回")
+		}
+	}
 	enrollRole("参与复权", person, a.BenefitEnrollmentRead, fields, nil)
 	issue(costRole("本岗个人复权", post, a.DeductionRead, personal, nil))
 	submit(post, "confirm_cost", initial, 403)
@@ -208,9 +221,11 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		t.Fatal("未保留单位原值")
 	}
 	badAmount = maps.Clone(dual)
-	badAmount["employerAmount"] = "1.234"
-	if submit(post, "correct_cost", badAmount, 422)["field"] != "employerAmount" {
-		t.Fatal("整改未定位单位金额")
+	for _, raw := range []string{"1.234", ""} {
+		badAmount["employerAmount"] = raw
+		if submit(post, "correct_cost", badAmount, 422)["field"] != "employerAmount" {
+			t.Fatal("更正未定位单位金额")
+		}
 	}
 	want(2)
 	same := submit(post, "correct_cost", dual, 200)
@@ -284,7 +299,7 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	if resolveCost(request["requestId"], 200)["revision"] != removedCost["revision"] {
 		t.Fatal("撤权后未定位原撤回")
 	}
-	if n := x.f.scalar("SELECT count(*) FROM benefits.closed_request WHERE instance_id=$1", x.f.instance); n != 2 {
+	if n := x.f.scalar("SELECT count(*) FROM benefits.closed_request WHERE instance_id=$1", x.f.instance); n != 5 {
 		t.Fatalf("封闭数 %d", n)
 	}
 	want(6)

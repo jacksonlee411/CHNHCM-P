@@ -82,7 +82,13 @@ export function CostOriginal({ costId, revision, ...target }: Original) {
   );
 }
 
-type Draft = { key: string; personal: string; employer: string };
+type Draft = {
+  key: string;
+  personal: string;
+  employer: string;
+  initialPersonal: string;
+  initialEmployer: string;
+};
 export function BenefitCosts({
   personId,
   enrollmentId,
@@ -210,6 +216,7 @@ export function BenefitCosts({
       !state.canCorrect ||
       day !== row?.businessAt ||
       draft?.employer !== initialEmployer;
+    if (!removing && both && !canWriteBoth) return;
     const body = {
       ...(row && { costId: row.id, expected: row.revision }),
       ...(!removing &&
@@ -267,7 +274,13 @@ export function BenefitCosts({
                   disabled={locked}
                   onClick={() => {
                     cmd.clear();
-                    edit({ key, personal: initialPersonal, employer: initialEmployer });
+                    edit({
+                      key,
+                      personal: initialPersonal,
+                      employer: initialEmployer,
+                      initialPersonal,
+                      initialEmployer,
+                    });
                   }}
                 >
                   {title}
@@ -320,15 +333,34 @@ export function BenefitCosts({
                 <>
                   <Typography>当前记录已变化，请核对本次输入。</Typography>
                   {row && <CostFields row={row} target={{ enrollmentId, assignmentId, month }} />}
+                  {!canWriteBoth &&
+                    row?.employerCents !== undefined &&
+                    draft.employer !== draft.initialEmployer && (
+                      <Typography>
+                        现仅可查看单位金额，本次未保存的单位金额为 {draft.employer || '空'}。
+                      </Typography>
+                    )}
                   {canWrite && (
                     <Button
                       disabled={cmd.locked}
                       onClick={() => {
                         cmd.clear();
-                        edit({ ...draft, key });
+                        edit({
+                          key,
+                          initialPersonal,
+                          initialEmployer,
+                          personal:
+                            draft.personal === draft.initialPersonal ? initialPersonal : draft.personal,
+                          employer:
+                            !canWriteBoth || draft.employer === draft.initialEmployer
+                              ? initialEmployer
+                              : draft.employer,
+                        });
                       }}
                     >
-                      核对后按当前记录办理
+                      {!canWriteBoth && draft.employer !== draft.initialEmployer
+                        ? '放弃单位金额修改，按当前记录核对'
+                        : '核对后按当前记录办理'}
                     </Button>
                   )}
                 </>

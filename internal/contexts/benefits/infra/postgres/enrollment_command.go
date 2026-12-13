@@ -64,7 +64,7 @@ func (s *Store) changeEnrollment(ctx context.Context, actor CommandActor, in Enr
 		}
 	}
 	query := generated.New(tx)
-	receipt, err := s.lookupCommand(ctx, query, actor, operation, in)
+	receipt, err := s.lookupCommand(ctx, query, actor, operation, RequestTarget{ID: in.Person}, in)
 	if err != nil {
 		return empty, err
 	}

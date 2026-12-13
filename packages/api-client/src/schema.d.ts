@@ -9050,6 +9050,8 @@ export interface components {
         };
         BenefitEnrollment: {
             /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
             id: string;
             /** Format: uuid */
             revision: string;
@@ -9083,6 +9085,8 @@ export interface components {
             effective?: components["schemas"]["BenefitPeriod"];
         };
         BenefitManagedCost: {
+            /** Format: uuid */
+            enrollmentId: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */

@@ -7,18 +7,23 @@ package generated
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const closeCommand = `-- name: CloseCommand :exec
-INSERT INTO benefits.closed_request (instance_id, subject_id, operation, request_id)
-VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING
+INSERT INTO benefits.closed_request (instance_id, subject_id, operation, request_id, target_id, enrollment_id, month)
+VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING
 `
 
 type CloseCommandParams struct {
-	InstanceID string
-	SubjectID  string
-	Operation  string
-	RequestID  string
+	InstanceID   string
+	SubjectID    string
+	Operation    string
+	RequestID    string
+	TargetID     string
+	EnrollmentID *string
+	Month        pgtype.Date
 }
 
 func (q *Queries) CloseCommand(ctx context.Context, arg CloseCommandParams) error {
@@ -27,20 +32,28 @@ func (q *Queries) CloseCommand(ctx context.Context, arg CloseCommandParams) erro
 		arg.SubjectID,
 		arg.Operation,
 		arg.RequestID,
+		arg.TargetID,
+		arg.EnrollmentID,
+		arg.Month,
 	)
 	return err
 }
 
 const commandClosed = `-- name: CommandClosed :one
 SELECT EXISTS (SELECT FROM benefits.closed_request
- WHERE instance_id = $1 AND subject_id = $2 AND operation = $3 AND request_id = $4)
+ WHERE instance_id = $1 AND subject_id = $2 AND operation = $3 AND request_id = $4
+   AND target_id = $5 AND enrollment_id IS NOT DISTINCT FROM $6::uuid
+   AND month IS NOT DISTINCT FROM $7::date)
 `
 
 type CommandClosedParams struct {
-	InstanceID string
-	SubjectID  string
-	Operation  string
-	RequestID  string
+	InstanceID   string
+	SubjectID    string
+	Operation    string
+	RequestID    string
+	TargetID     string
+	EnrollmentID *string
+	Month        pgtype.Date
 }
 
 func (q *Queries) CommandClosed(ctx context.Context, arg CommandClosedParams) (bool, error) {
@@ -49,6 +62,9 @@ func (q *Queries) CommandClosed(ctx context.Context, arg CommandClosedParams) (b
 		arg.SubjectID,
 		arg.Operation,
 		arg.RequestID,
+		arg.TargetID,
+		arg.EnrollmentID,
+		arg.Month,
 	)
 	var exists bool
 	err := row.Scan(&exists)
@@ -115,6 +131,43 @@ func (q *Queries) PeopleKeyword(ctx context.Context, arg PeopleKeywordParams) (s
 	var keyword string
 	err := row.Scan(&keyword)
 	return keyword, err
+}
+
+const receiptForTarget = `-- name: ReceiptForTarget :one
+SELECT EXISTS (
+    SELECT FROM benefits.command_receipt r
+    LEFT JOIN benefits.enrollment_revision er ON (er.instance_id,er.revision) = (r.instance_id,r.enrollment_revision)
+    LEFT JOIN benefits.enrollment e ON (e.instance_id,e.id) = (er.instance_id,er.enrollment_id)
+    LEFT JOIN benefits.cost_revision cr ON (cr.instance_id,cr.revision) = (r.instance_id,r.cost_revision)
+    LEFT JOIN benefits.cost c ON (c.instance_id,c.id) = (cr.instance_id,cr.cost_id)
+    WHERE r.instance_id = $1 AND r.subject_id = $2 AND r.operation = $3 AND r.request_id = $4
+        AND (e.person_id = $5::uuid OR
+             (c.assignment_id = $5::uuid AND c.enrollment_id = $6::uuid AND c.month = $7::date)))
+`
+
+type ReceiptForTargetParams struct {
+	InstanceID   string
+	SubjectID    string
+	Operation    string
+	RequestID    string
+	TargetID     string
+	EnrollmentID *string
+	Month        pgtype.Date
+}
+
+func (q *Queries) ReceiptForTarget(ctx context.Context, arg ReceiptForTargetParams) (bool, error) {
+	row := q.db.QueryRow(ctx, receiptForTarget,
+		arg.InstanceID,
+		arg.SubjectID,
+		arg.Operation,
+		arg.RequestID,
+		arg.TargetID,
+		arg.EnrollmentID,
+		arg.Month,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const sweepPeopleQueries = `-- name: SweepPeopleQueries :exec

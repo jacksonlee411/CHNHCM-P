@@ -413,7 +413,15 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
                   disabled={cmd.locked}
                   onClick={() => {
                     cmd.clear();
-                    setDraft({ ...draft, row: selected });
+                    setDraft({
+                      ...draft,
+                      row: selected,
+                      from: draft.from === draft.row?.effective.from ? selected.effective.from : draft.from,
+                      until:
+                        draft.until === (draft.row?.effective.until ?? '')
+                          ? (selected.effective.until ?? '')
+                          : draft.until,
+                    });
                   }}
                 >
                   核对后按当前记录更正
@@ -427,18 +435,26 @@ function Participation({ personId, csrf, owner }: { personId: string; csrf: stri
               type="date"
               label="开始日期"
               required
+              error={!!cmd.issue('from')}
+              helperText={cmd.issue('from')}
               value={draft.from}
               disabled={cmd.locked || !canSave || stale}
-              onChange={(e) =>
-                setDraft({ ...draft, from: e.target.value, optionId: draft.row?.optionId ?? '' })
-              }
+              onChange={(e) => {
+                cmd.clear();
+                setDraft({ ...draft, from: e.target.value, optionId: draft.row?.optionId ?? '' });
+              }}
             />
             <ObjectTextField
               type="date"
               label="结束日期（不含）"
+              error={!!cmd.issue('until')}
+              helperText={cmd.issue('until')}
               value={draft.until}
               disabled={cmd.locked || !canSave || stale}
-              onChange={(e) => setDraft({ ...draft, until: e.target.value })}
+              onChange={(e) => {
+                cmd.clear();
+                setDraft({ ...draft, until: e.target.value });
+              }}
             />
             {!draft.row && (
               <ObjectTextField

@@ -693,11 +693,14 @@ type AnalyticsHrReportScope struct {
 }
 
 type BenefitsClosedRequest struct {
-	InstanceID string
-	SubjectID  string
-	Operation  string
-	RequestID  string
-	ClosedAt   pgtype.Timestamptz
+	InstanceID   string
+	SubjectID    string
+	Operation    string
+	RequestID    string
+	TargetID     string
+	EnrollmentID pgtype.UUID
+	Month        pgtype.Date
+	ClosedAt     pgtype.Timestamptz
 }
 
 type BenefitsCommandReceipt struct {
