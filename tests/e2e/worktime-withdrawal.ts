@@ -3,7 +3,7 @@ import { openPersonnel } from './app-navigation';
 import { entry, postAwardFixture } from './compensation214-support';
 import { request } from './dated-object-support';
 import { expect, type Page } from './fixtures';
-import type { Request, TestInfo } from '@playwright/test';
+import type { Request, Route, TestInfo } from '@playwright/test';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { settlementOperators } from './payroll226-operators';
@@ -416,14 +416,20 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     if (!zoomed) {
       // Fail logout after the real confirmation commits. Its outdated response
       // must not close the draft, report success or leave the controls locked.
-      await page.route(u => u.pathname === '/api/v1/' + root && !u.searchParams.has('revision'), async route => {
+      const currentEndpoint = (u: URL) => u.pathname === '/api/v1/' + root && !u.searchParams.has('revision');
+      let invalidated = false;
+      const invalidateConfirmation = async (route: Route) => {
         if (route.request().method() !== 'POST') return route.continue();
         const response = await route.fetch();
         expect(response.status()).toBe(200);
         await page.evaluate(() => localStorage.setItem('chnhcm-session-generation', 'requests:' + crypto.randomUUID()));
+        invalidated = true;
         await route.fulfill({ response });
-      }, { times: 1 });
+      };
+      await page.route(currentEndpoint, invalidateConfirmation);
       const [stale] = await sendConfirmation();
+      await page.unroute(currentEndpoint, invalidateConfirmation);
+      expect(invalidated).toBe(true);
       expect(stale.status()).toBe(200);
       interrupted = { id: confirmIds[0], body: stale.request().postDataJSON(), revision: (await stale.json()).revision };
       await expect(button('确认保存')).toBeEnabled();
