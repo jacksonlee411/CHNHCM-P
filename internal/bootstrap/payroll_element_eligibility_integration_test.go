@@ -531,7 +531,15 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		checkAllowanceLine228(t, endpoint, first, x.b.call("GET", endpoint, nil, "", 200), paid, true)
 	}
 	x.b.call("GET", path+"?periodId="+period, nil, "", 403)
+	deniedKey := f.NewID()
+	countReceipt := func(key string) int {
+		return x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", x.f.instance, x.b.subject, key)
+	}
+	if countReceipt(prepareKey) != 1 || countReceipt(deniedKey) != 0 {
+		t.Fatal("应仅有原准备请求")
+	}
 	x.b.call("POST", path+"/prepare", prepare, prepareKey, 403)
+	x.b.call("POST", path+"/prepare", prepare, deniedKey, 403)
 	for _, suffix := range []string{"?period=" + period, ""} {
 		state := x.b.call("GET", x.term+suffix, nil, "", 200)
 		if state["history"] != false || len(state["trials"].([]any)) != 0 {
@@ -551,6 +559,12 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	}
 	history(true)
 	checkAllowanceLine228(t, "恢复本人回执", first, x.b.call("GET", receipt, nil, "", 200), paid, false)
+	retried := x.b.call("POST", path+"/prepare", prepare, prepareKey, 200)
+	if retried["id"] != candidate["id"] || countReceipt(prepareKey) != 1 || countReceipt(deniedKey) != 0 {
+		t.Fatal("旧键应取回同一候选，新键无回执", retried["id"])
+	}
+	checkAllowanceLine228(t, "恢复准备回执", first, retried["trials"].([]any)[0].(planBody), paid, false)
+	t.Log("准备请求原键和新键分别拒绝，恢复原键回原件，两回执数", prepareKey, deniedKey, countReceipt(prepareKey), countReceipt(deniedKey))
 	if restored := x.b.call("GET", x.term, nil, "", 200); !reflect.DeepEqual(restored["sources"], withHistory["sources"]) {
 		t.Fatal("恢复历史后须仍能从任职打开原来源")
 	}
