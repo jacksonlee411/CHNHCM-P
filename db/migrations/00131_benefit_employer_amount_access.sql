@@ -4,7 +4,7 @@
 ALTER FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[])
  RENAME TO valid_pre_benefit_employer_amount_permission;
 -- +goose StatementBegin
-CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
+CREATE OR REPLACE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
  RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE
  WHEN action IN ('benefits.deduction.read','benefits.deduction.confirm','benefits.deduction.correct','benefits.deduction.withdraw')
