@@ -1093,7 +1093,12 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group
 	elements[len(elements)-1]["amount"] = "1000"
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "correct", "sourceRevision": program["revision"], "id": program["id"], "expectedRevision": program["revision"], "definitionId": group["definitionId"], "from": day, "elements": elements}, foundation.NewID(), 200)
 	checkExcludedDeduction321(t, x, m, period, both, one, factor, gross, deduction, desk)
-	replay := x.b.call("GET", payrollAPI+"/trials/"+first["id"].(string)+"/replay", nil, "", 200)
+	originalPath := payrollAPI + "/trials/" + first["id"].(string) + "/replay"
+	replay := x.b.call("GET", originalPath, nil, "", 200)
+	clipped := m.clerk.call("GET", originalPath, nil, "", 200)
+	if clipped["gross"] != "30.00" || clipped["absenceRevision"] != nil {
+		t.Error("旧定额可读，零缺勤修订应裁剪")
+	}
 	if replay["gross"] != "30.00" || replay["absenceRevision"] != zero["revision"] || adoptions(zero) != 0 {
 		t.Error("重演应保留零缺勤和独立定额原额", replay["gross"], replay["absenceRevision"])
 	}
@@ -1166,7 +1171,17 @@ func checkExcludedDeduction321(t *testing.T, x *payrollCase, m *queryManager, pe
 		}
 	}
 	check(single)
-	check(x.b.call("GET", payrollAPI+"/trials/"+single["id"].(string), nil, "", 200))
+	path := payrollAPI + "/trials/" + single["id"].(string)
+	check(x.b.call("GET", path, nil, "", 200))
+	for _, suffix := range []string{"", "/replay"} {
+		v := m.clerk.call("GET", path+suffix, nil, "", 200)
+		lines := v["lines"].([]any)
+		idx := slices.IndexFunc(lines, func(raw any) bool { return raw.(planBody)["resultItem"] == "ABSENCE" })
+		if idx < 0 || v["absenceRevision"] != nil || v["gross"] != gross || lines[idx].(planBody)["displayAmount"] != deduction || lines[idx].(planBody)["originalLine"] != float64(idx+1) {
+			t.Fatal("工资读保留扣减和原行，隐藏缺勤", idx, v["gross"])
+		}
+		checkHiddenDeductionBasis321(t, lines[idx].(planBody))
+	}
 	batch := x.b.call("POST", batches, both, batchKey, 200)
 	prepared := x.b.call("POST", x.term+"/settlement/prepare", cmd, prepareKey, 200)
 	saved := trialRows321(x)
@@ -1663,6 +1678,18 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	checkBoth()
 }
 
+func checkHiddenDeductionBasis321(t *testing.T, line planBody) {
+	t.Helper()
+	for _, name := range []string{"time", "amount", "covered", "exact", "mapping", "appliedSteps", "adoptionId", "deliveryId", "revision", "awardId"} {
+		if _, ok := line[name]; ok {
+			t.Fatalf("响应不应带受限源字段 %s", name)
+		}
+	}
+	if calendar := line["member"].(planBody)["calendar"].(planBody); calendar["denominator"] != nil || calendar["days"] != nil {
+		t.Fatal("源裁剪不应留下计量日信息", calendar)
+	}
+}
+
 func TestPayrollWageReadProjection129(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "321 工资读者的无薪缺勤")
 	const day, month = "2027-04-01", "2027-04"
@@ -1709,14 +1736,7 @@ func TestPayrollWageReadProjection129(t *testing.T) {
 		if line["resultItemName"] != "无薪缺勤" || line["displayAmount"] != "-100.00" || line["originalLine"] != float64(idx+1) {
 			t.Fatal("原行使用工资项目及带符号金额", line)
 		}
-		for _, name := range []string{"time", "amount", "covered", "exact", "mapping", "appliedSteps", "adoptionId", "deliveryId", "revision", "awardId"} {
-			if _, ok := line[name]; ok {
-				t.Fatalf("响应不应带受限源字段 %s", name)
-			}
-		}
-		if calendar := line["member"].(planBody)["calendar"].(planBody); calendar["denominator"] != nil || calendar["days"] != nil {
-			t.Fatal("源裁剪不应留下计量日信息", calendar)
-		}
+		checkHiddenDeductionBasis321(t, line)
 	}
 	verify(m.clerk.call("GET", trials+mainID, nil, "", 200))
 	verify(m.clerk.call("GET", trials+mainID+"/replay", nil, "", 200))
