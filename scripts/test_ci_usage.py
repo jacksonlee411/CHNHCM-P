@@ -62,7 +62,7 @@ class DeliveryUsageTests(unittest.TestCase):
         self.assertTrue(usage.matrix_starts(skipped[:-1] + slots[-1:])[0]['full_start'])
 
     def test_new_full_matrix_and_failed_only_retry_are_counted_separately(self):
-        for total in (5, 9, 10):
+        for total in (5, 9, 10, 18):
             with self.subTest(integration_shards=total):
                 slots = [dict(self.job, name=f'{suite} shard {i}/{size}')
                          for suite, size in [('integration', total), ('browser', 16)]
@@ -70,6 +70,11 @@ class DeliveryUsageTests(unittest.TestCase):
                 retry = dict(slots[-1], run_attempt=2)
                 self.assertEqual([r['full_start'] for r in usage.matrix_starts(slots + [retry])], [True, False])
                 self.assertFalse(usage.matrix_starts(slots[1:])[0]['full_start'])
+                other = 10 if total == 18 else 18
+                mixed = slots[1:] + [dict(self.job, name=f'integration shard 1/{other}')]
+                self.assertFalse(usage.matrix_starts(mixed)[0]['full_start'])
+                with self.assertRaisesRegex(ValueError, 'duplicated matrix slot'):
+                    usage.matrix_starts(slots + [slots[0]])
 
     def test_incomplete_membership_attempts_or_candidate_are_rejected(self):
         for delivery in [dict(self.delivery, run_ids=[1]), dict(self.delivery, run_ids=[1, 2, 2])]:
