@@ -7100,13 +7100,13 @@
         "format": "numbered",
         "status": "final",
         "date": "2026-12-13",
-        "base_commit": "7dbc7e7642455ac42749a03b51c57aebcaaf3cb3",
+        "base_commit": "23fb2652dabe1e9bba341084a62df93253412af9",
         "working_tree": "clean",
-        "change_description": "实施后独立评审第 1 至 6 轮的版本、触发条件、整改及各版实测。",
+        "change_description": "实施后独立评审第 1 至 7 轮的版本、触发条件、整改及各版实测。",
         "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
         "scope": "A 的计薪工作台、一次输入和规则、工资差异与原件、目录词表、权限变化、核验与测试。",
         "purpose": "review",
-        "conclusion": "实施后已完成第 1 至第 6 轮。第 6 轮重大 0，连续无重大 1 轮，尚未达到整版退出条件。",
+        "conclusion": "实施后已完成第 1 至第 7 轮。第 6、7 轮连续无重大，发现均独立核回，当前范围满足实施后整版评审退出条件。",
         "evidence_access": "repository",
         "results": [
           {
@@ -7138,11 +7138,16 @@
             "check": "第 6 轮同版读取、原件拒读、拟办字段、规则复权及历史回程整改与独立复核。",
             "result": "passed",
             "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮读取中断、返回焦点与可见性、规则失效关联和目录旧称的整改及独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
           }
         ],
         "limitations": [
           "定向核查、实测和证据独核均不另计整版轮次。",
-          "第 6 轮修后首段 124，按已完成分项和同版补测去重。正式主线交付及门禁另核。"
+          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。E 实撤回归按实际主线分段办理，正式预检与门禁另核。"
         ]
       },
       {
