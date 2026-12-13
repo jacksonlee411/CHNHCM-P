@@ -1241,6 +1241,18 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if got := readMain()["combinedGross"]; got != "8030.00" {
 		t.Fatal("主兼岗应合计 8030.00", got)
 	}
+	// A fixed addition with no salary, day rate or quantity rule never
+	// observes absence as a wage input, even if a clerk later confirms zero.
+	zero := side.b.call("POST", "/api/v1/worktime/assignments/"+side.id+"/absence?month="+month, planBody{"days": 0, "dates": []string{}}, foundation.NewID(), 200)
+	adoptions := func() int {
+		return x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", zero["revision"])
+	}
+	fixed := x.b.call("GET", payrollAPI+"/trials/"+originals[side.id], nil, "", 200)
+	combined := readMain()["combinedGross"]
+	t.Log("仅固定附加，零缺勤、主兼原号、原号状态、兼岗、合计、采用数", zero["revision"], originals[x.id], fixed["id"], fixed["status"], fixed["gross"], combined, adoptions())
+	if fixed["status"] != "READY" || fixed["gross"] != "30.00" || combined != "8030.00" || adoptions() != 0 {
+		t.Fatal("未使用的缺勤不应让固定附加或整人合计失效")
+	}
 	baseRead := m.role("basepay", "enterprise", m.enterprise)
 	m.grant(baseRead, x.id, "duty", nil)
 	m.grant(baseRead, side.id, "duty", nil)
@@ -1307,8 +1319,8 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("混合历史权工作台读取不得写入")
 	}
 	old := side.run(period, foundation.NewID())
-	if old["gross"] != "30.00" {
-		t.Fatal("兼岗只计合法输入", old)
+	if old["gross"] != "30.00" || old["absenceRevision"] != nil || adoptions() != 0 {
+		t.Fatal("兼岗只计合法输入，不应带出无关缺勤", old)
 	}
 	correctGrant := grantCalculationRole(m, m.account, a.PayrollInputCorrect, nil, []string{"inputAmount"}, sideGroup)
 	grantCalculationRole(m, m.account, a.PayrollInputWithdraw, nil, nil, sideGroup)
@@ -1390,6 +1402,23 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 		t.Fatal("仅可读主岗时，列表及总数不得暴露已排除兼岗", visible)
 	}
 	t.Logf("真实授予录入 %s/%s，更正版 %v，兼岗原试算 %v，主体开关 %v，撤行后主岗候选 %v", id, revision, updated["revision"], old["id"], conf["revision"], candidate["id"])
+
+	// The old zero now has a different coverage from the live assignment.
+	// The 20th is still payable, and the allowance remains calendar-excluded.
+	root := "/api/v1/assignments/" + side.id
+	version := x.b.call("GET", root+"?businessAt=2027-04-20", nil, "", 200)["sourceVersion"]
+	x.b.call("POST", root+"/end", planBody{"date": "2027-04-26", "meaning": "first-inactive", "notice": "合成聘期届满", "expectedSourceVersion": version}, foundation.NewID(), 200)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
+	again := x.b.call("POST", inputs, newEntry(target), foundation.NewID(), 200)
+	row := x.b.call("GET", sideDesk, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if row["canRun"] != true || row["issue"] != nil {
+		t.Fatal("无关缺勤的任期变化不得阻断兼岗固定附加", row["issue"])
+	}
+	short := side.run(period, foundation.NewID())
+	if short["gross"] != "30.00" || short["absenceRevision"] != nil || adoptions() != 0 || readMain()["combinedGross"] != "8030.00" {
+		t.Fatal("缩短任期后在岗日的固定附加应可计且无缺勤采用", short["gross"], short["absenceRevision"], adoptions())
+	}
+	t.Log("缩短任期后固定附加、试算、合计、未用缺勤采用数", again["revision"], short["id"], readMain()["combinedGross"], adoptions())
 }
 
 func TestPayrollWageReadProjection129(t *testing.T) {

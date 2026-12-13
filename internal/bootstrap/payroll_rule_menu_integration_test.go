@@ -494,11 +494,13 @@ func checkRuleOverrideScope321(t *testing.T, follow bool) {
 	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+day, nil, "", 200)
 	source := component210(plan["record"].(planBody), "BASIC")["id"]
 	asOf, amount, ref := day, "8300", "award/"+base["awardId"].(string)
+	var standard, missingStandard planBody
 	if follow {
 		// An explicitly quoted zero remains a valid override target.
 		fixed := fixed210("ZERO", "随计划的零元标准", "0", "MONTH")
 		fixed["entitlement"] = "ASSIGNMENT"
 		plan = x.b.call("POST", plans210, newPlan210("FOLLOW-321", planBody{"mode": "ENTERPRISE"}, fixed), foundation.NewID(), 200)
+		standard = fixed
 		source = fixed["id"]
 		x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": source, "purpose": "RECURRING_ALLOWANCE", "item": "MEAL", "from": "1900-01-01", "frequency": "MONTH", "factor": 1, "expectedRevision": ""}, foundation.NewID(), 200)
 		decision := x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": source, "planRevision": plan["revision"], "payAssignment": x.id, "from": day, "mode": "FOLLOW"}, foundation.NewID(), 200)
@@ -559,7 +561,7 @@ func checkRuleOverrideScope321(t *testing.T, follow bool) {
 	if follow {
 		other := fixed210("ELSE", "无关津贴", "100", "MONTH")
 		change := command210("ADD", plan, asOf, planBody{"components": []planBody{other}})
-		x.b.call("POST", resultPath210(plans210, plan), change, foundation.NewID(), 200)
+		missingStandard = x.b.call("POST", resultPath210(plans210, plan), change, foundation.NewID(), 200)
 		blocked()
 		asOf = "2027-04-15"
 		list(true)
@@ -601,4 +603,66 @@ func checkRuleOverrideScope321(t *testing.T, follow bool) {
 	}
 	withdrawn := x.b.call("POST", name+"/withdrawals", planBody{"expectedRevision": accepted["revision"]}, foundation.NewID(), 200)
 	t.Log("随计划", follow, "核定、输入、原试算、撤回、写入", ref, accepted["revision"], trial["id"], withdrawn["revision"], counts())
+	if follow {
+		checkAbsenceAfterRejectedTrial321(t, x, g, period, missingStandard, standard)
+	}
+}
+
+func checkAbsenceAfterRejectedTrial321(t *testing.T, x *payrollCase, group planBody, period string, missingStandard, standard planBody) {
+	t.Helper()
+	// No override remains. BASIC is payable before the 16th, when the
+	// second half of the allowance loses its applicable plan standard.
+	const day, reason = "2027-04-01", "缺少本段适用的待遇资格或计划标准"
+	side := x.secondPost(day)
+	side.award("FIRST", day, "2200", nil)
+	side.membership(group, day, "兼岗任用", "")
+	x.recover()
+	side.recover()
+	source := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month=2027-04", planBody{"days": 1, "dates": []string{"2027-04-09"}}, foundation.NewID(), 200)
+	adoptions := func() int {
+		return x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", source["revision"])
+	}
+	if adoptions() != 0 {
+		t.Fatal("新缺勤在试算前已有采用")
+	}
+	cmd := planBody{"periodId": period}
+	reject := func(path string, body planBody) string {
+		t.Helper()
+		before, key := trialRows321(x), foundation.NewID()
+		blocked := x.b.call("POST", path, body, key, 409)
+		after := trialRows321(x)
+		t.Log("后段待遇待核", path, key, source["revision"], blocked["message"], before, after, adoptions())
+		if blocked["message"] != reason || before != after || adoptions() != 0 {
+			t.Errorf("待遇拒算须保留原收件且无新工资和假勤采用，%v → %v，缺勤采用 %d", before, after, adoptions())
+		}
+		return key
+	}
+	reject(payrollAPI+"/trial-batches", planBody{"periodId": period, "assignments": []string{x.id, side.id}})
+	reject(x.term+"/settlement/prepare", cmd)
+	key := reject(x.term+"/trials", cmd)
+	receipt := payrollAPI + "/trial-receipts/" + key
+	x.b.call("GET", receipt, nil, "", 404)
+
+	correct := command210("CORRECT", missingStandard, "", planBody{"components": []planBody{standard}})
+	fixed := x.b.call("POST", resultPath210(plans210, missingStandard), correct, foundation.NewID(), 200)
+	trial := x.run(period, key)
+	if trial["gross"] != "7733.33" || trial["absenceRevision"] != source["revision"] {
+		t.Fatal("补回零元待遇后应扣 8000/30", trial["gross"], trial["absenceRevision"])
+	}
+	var adoption string
+	for _, raw := range trial["lines"].([]any) {
+		line := raw.(planBody)
+		if line["resultItem"] == "ABSENCE" && line["displayAmount"] == "-266.67" {
+			basis := line["time"].(planBody)
+			if basis["revision"] == source["revision"] {
+				adoption, _ = basis["adoptionId"].(string)
+			}
+		}
+	}
+	after := trialRows321(x)
+	if adoption == "" || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1 AND id=$2", source["revision"], adoption) != 1 ||
+		x.b.call("GET", receipt, nil, "", 200)["id"] != trial["id"] || x.run(period, key)["id"] != trial["id"] || adoptions() != 1 || trialRows321(x) != after {
+		t.Fatal("原键重试、查回和重送须指向同一工资及唯一缺勤采用", trial["id"], adoption)
+	}
+	t.Log("补标准原键复算，标准、缺勤、采用、试算、金额", key, fixed["revision"], source["revision"], adoption, trial["id"], trial["gross"], after)
 }
