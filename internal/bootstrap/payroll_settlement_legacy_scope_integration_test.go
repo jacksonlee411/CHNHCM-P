@@ -197,3 +197,96 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 	}
 	t.Logf("纯奖金旧件 grant=%v trial=%s candidate=%s sealed=%s slip=%v", grant["grantId"], old.Trials[0].ID, old.ID, sealed, slip["id"])
 }
+
+func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "单发奖金保留另一岗", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	side := x.secondPost("2027-08-01")
+	side.award("FIRST", "2027-08-01", "", nil)
+	x.mapping(12, "")
+	period := x.period("2027-08", "CALENDAR")
+	side.membership(x.group, "2027-08-01", "兼岗八月聘用", "")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226("2027-08", "30000", "0")
+	prefix := x.term + "/settlement/"
+	regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+	x.settlementBonus223()
+	x.assess226("2027-08", "50000", "0")
+	ordinary := side.run(period, f.NewID())
+	single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	if single["grossCents"] != 5000000.0 || len(single["trials"].([]any)) != 2 {
+		t.Fatal("单发应携带双岗已封的工资", single["grossCents"])
+	}
+	x.b.call("POST", "/api/v1/worktime/assignments/"+side.id+"/absence?month=2027-08", planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
+	for _, raw := range single["trials"].([]any) {
+		row := raw.(planBody)
+		current := x.b.call("GET", payrollAPI+"/trials/"+row["id"].(string), nil, "", 200)
+		if current["status"] != "READY" || current["gross"] != row["gross"] {
+			t.Fatal("单发中两岗均保留常规原件", row["id"], current["status"])
+		}
+		t.Logf("单发候选 %v 任职 %v 原号 %v 工资 %v", single["id"], current["assignmentId"], row["id"], current["gross"])
+	}
+	if current := x.b.call("GET", payrollAPI+"/trials/"+ordinary["id"].(string), nil, "", 200); current["status"] != "STALE" {
+		t.Fatal("兼岗普通试算应待重算", current["status"])
+	}
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": single["id"]}, f.NewID(), 200)
+}
+
+func TestPayrollBonusGrantDay321(t *testing.T) {
+	for _, end := range []string{"2027-08-26", "2027-08-01"} {
+		t.Run(end, func(t *testing.T) {
+			x := newPayrollPlan(t, "YEAR", "321 单发授予日", "180000", true)
+			x.award("FIRST", "2026-11-01", "", nil)
+			side := x.secondPost("2027-03-01")
+			side.award("FIRST", "2027-03-01", "", nil)
+			x.mapping(12, "")
+			period := x.period("2027-08", "CALENDAR")
+			side.membership(x.group, "2027-08-01", "兼岗按授予日发放", "")
+			x.declare226(x.sample.entity, "withholding")
+			x.declare226(x.sample.entity, "contribution")
+			x.assess226("2027-08", "30000", "0")
+			prefix := x.term + "/settlement/"
+			regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
+			x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+			grant := side.settlementBonus223()
+			x.assess226("2027-08", "50000", "0")
+			single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+			var row planBody
+			for _, raw := range single["trials"].([]any) {
+				if tr := raw.(planBody); tr["assignmentId"] == side.id {
+					row = tr
+				}
+			}
+			if row == nil || row["gross"] != "35000.00" || single["grossCents"] != 5000000.0 {
+				t.Fatal("奖金未归授予岗", grant["grantId"], single["id"])
+			}
+			root := "/api/v1/assignments/" + side.id
+			version := x.b.call("GET", root+"?businessAt=2027-07-31", nil, "", 200)["sourceVersion"]
+			x.b.call("POST", root+"/end", planBody{"date": end, "meaning": "first-inactive", "notice": "合成兼岗届满", "expectedSourceVersion": version}, f.NewID(), 200)
+			id := single["id"].(string)
+			tr := x.b.call("GET", payrollAPI+"/trials/"+row["id"].(string), nil, "", 200)
+			current := settlementRow(x.b, x.term+"/settlement?periodId="+period, "candidates", id)
+			t.Log("授予 08-01", grant["grantId"], "首个不在岗日", end, "候选", id, "试算", row["id"], tr["status"], "可确认", current["canConfirm"], "应重算", current["needsRecalculation"])
+			if tr["gross"] != row["gross"] || tr["assignmentSource"] != row["assignmentSource"] || current["grossCents"] != single["grossCents"] {
+				t.Fatal("原件被覆盖")
+			}
+			eligible := end > "2027-08-01"
+			want, code := "STALE", 409
+			if eligible {
+				want, code = "READY", 200
+			}
+			if tr["status"] != want || (current["canConfirm"] == true) != eligible || (current["needsRecalculation"] == true) == eligible {
+				t.Error("单发仅按奖金授予日复核任期")
+			}
+			confirmed := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), code)
+			if eligible {
+				if confirmed["grossCents"] != 5000000.0 {
+					t.Fatal("单发确认丢失原工资")
+				}
+				t.Log("确认", confirmed["id"])
+			}
+		})
+	}
+}

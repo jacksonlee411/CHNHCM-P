@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 FULL_BROWSER = 16
-FULL_INTEGRATION = 10
+FULL_INTEGRATION = 18
 # Retain nine for all-roots selected plans, full diagnostics and ordinary local splitting.
 COMPAT_INTEGRATION = 9
 MAX_FILTERED_INTEGRATION = 5

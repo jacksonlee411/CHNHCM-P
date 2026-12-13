@@ -32,47 +32,18 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	return nil
 }
 func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
-	inputs, e := s.Feed.PeriodDeliveries(ctx, monthPeriod(calendar.Month), "")
+	posts, e := s.periodCandidates(ctx, u, calendar, person, lock)
 	if e != nil {
 		return nil, e
 	}
-	period := monthPeriod(calendar.Month)
-	rows, e := u.tx.Query(ctx, `SELECT DISTINCT assignment_id::text FROM payroll.membership_period WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)')`, s.Instance, person, period.From, period.Until)
-	if e != nil {
-		return nil, e
-	}
-	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
-	if e != nil {
-		return nil, e
-	}
-	byTerm := map[string][]c.PeriodDelivery{}
-	for _, v := range inputs {
-		if v.Delivery.Person == person {
-			ids = append(ids, v.Delivery.Assignment)
-			byTerm[v.Delivery.Assignment] = append(byTerm[v.Delivery.Assignment], v)
-		}
-	}
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	var required []string
-	for _, id := range ids {
-		term, _, err := s.assignmentRights(ctx, u, id, lock)
-		if err != nil {
-			return nil, err
-		}
-		if !term.Cancelled && (f.Period{From: term.From, Until: term.Until}).Overlaps(period) {
-			excluded, err := s.onlyExcludedAllowances(ctx, u, id, calendar, byTerm[id])
-			if err != nil {
-				return nil, err
-			}
-			if excluded {
-				continue
-			}
-			required = append(required, id)
-		}
-	}
+	required := contributingAssignments(posts)
 	if len(required) == 0 {
 		return nil, conflict("工资期没有有效任职和已确认待遇")
+	}
+	for _, id := range required {
+		if _, _, err := s.assignmentRights(ctx, u, id, false); err != nil {
+			return nil, err
+		}
 	}
 	return required, nil
 }
@@ -216,7 +187,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		if e != nil {
 			return out, e
 		}
-		if len(trial.Lines) == 0 {
+		if bonusOnly && len(trial.Lines) == 0 {
 			continue
 		}
 		out.Trials = append(out.Trials, trial)
@@ -286,7 +257,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if out.GrossCents != tax.GrossCents {
 		return out, conflict("工资总额与适用税务评估不符，请重新评估")
 	}
-	return out, nil
+	return out, s.recheckCostAssignments(ctx, u)
 }
 func sameSettlementInputs(a, b p.Settlement) bool {
 	// Receipt IDs are allocated per trial. Compare the frozen business inputs
@@ -399,6 +370,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e != nil {
 				return v, e
 			}
+			if action == "confirm" && !v.BonusOnly {
+				if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, term.Person, true); e != nil {
+					return v, e
+				}
+			}
 			if e = s.authorizeSettlementCommand(ctx, u, v, action); e != nil {
 				return v, e
 			}
@@ -412,6 +388,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			}
 			if action != "confirm" {
 				return v, invalid("工资办理动作无效")
+			}
+			if openOnlyBatch2(v, head) {
+				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
 			}
 			if v.Previous != head.ID {
 				return v, conflict("上一确认结果已变化，请重新核算")
@@ -450,9 +429,26 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
 			return e
 		}
-		return s.statutoryTimes(ctx, &out)
+		if e = s.statutoryTimes(ctx, &out); e != nil {
+			return e
+		}
+		return s.projectSettlementTrials(ctx, u, out.Trials)
 	})
 	return
+}
+
+func openOnlyBatch2(candidate, prior p.Settlement) bool {
+	if candidate.BonusOnly {
+		return false
+	}
+	usesBatch2 := func(trial p.Trial) bool {
+		return slices.ContainsFunc(trial.CalculationDecisions, func(decision p.CalculationDecision) bool {
+			return decision.InputRevision != "" || decision.AdoptedAmountAffected
+		}) || slices.ContainsFunc(trial.Lines, func(line p.Line) bool {
+			return line.Benefit != nil || line.Calculation != nil
+		})
+	}
+	return slices.ContainsFunc(candidate.Trials, usesBatch2) || slices.ContainsFunc(prior.Trials, usesBatch2)
 }
 func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 	_, e := u.tx.Exec(ctx, insertSeal, s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v)

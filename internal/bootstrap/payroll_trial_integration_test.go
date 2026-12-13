@@ -243,6 +243,9 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 				if segments["gross"] != tc.gross || len(lines) != 2 || lines[0].(planBody)["covered"] != float64(5) || lines[1].(planBody)["covered"] != float64(5) || lines[1].(planBody)["mapping"].(planBody)["revision"] != replacement["revision"] {
 					t.Fatal("按日映射未在期中边界分段", segments)
 				}
+			} else if tc.freq == "YEAR" {
+				checkAnnualAbsence321(t, x, period)
+				checkExcludedAnnualSalary321(t, x)
 			}
 			reader := x.f.login("reader", x.f.readPassword)
 			reader.call("POST", x.term+"/trials", planBody{"periodId": period}, foundation.NewID(), 403)
@@ -262,6 +265,32 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 		})
 	}
 }
+func checkAnnualAbsence321(t *testing.T, x *payrollCase, period string) {
+	t.Helper()
+	desk := func() planBody {
+		return x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	}
+	original := x.run(period, foundation.NewID())
+	if original["gross"] != "5555.56" || original["absenceRevision"] != nil || desk()["combinedGross"] != "5555.56" {
+		t.Fatal("年薪 100000 分 12 期，四月原计 20/30", original["gross"])
+	}
+	path := payrollAPI + "/trials/" + original["id"].(string)
+	absence := x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month=2027-04", planBody{"days": 1, "dates": []string{"2027-04-20"}}, foundation.NewID(), 200)
+	changed := x.b.call("GET", path, nil, "", 200)
+	row := desk()
+	t.Log("初次确认缺勤影响年薪，原试算、原额、缺勤、原号状态、工作台合计", original["id"], changed["gross"], absence["revision"], changed["status"], row["combinedGross"])
+	if changed["status"] != "STALE" || row["latest"].(planBody)["status"] != "STALE" || row["combinedGross"] != nil || row["canRun"] != true {
+		t.Error("此前未确认的无薪缺勤影响年薪原件和当期合计")
+	}
+	newTrial := x.run(period, foundation.NewID())
+	replay := x.b.call("GET", path+"/replay", nil, "", 200)
+	if newTrial["gross"] != "5277.78" || newTrial["absenceRevision"] != absence["revision"] || desk()["combinedGross"] != "5277.78" ||
+		replay["gross"] != "5555.56" || replay["absenceRevision"] != nil || x.f.scalar("SELECT count(*) FROM payroll.time_adoption WHERE source_revision=$1", absence["revision"]) != 1 {
+		t.Fatal("缺勤后应计 19/30，重演按 20/30，确切缺勤只采用一次", newTrial["gross"], replay["gross"])
+	}
+	t.Log("年薪重算、重演", newTrial["id"], newTrial["gross"], replay["gross"])
+}
+
 func TestPayrollFullPeriodAwardOriginals319(t *testing.T) {
 	// Baseline before the service handoff. The plan has no service condition.
 	x := newPayrollCase(t, "MONTH")
@@ -468,7 +497,8 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if readRow(desk)["canRun"] != true {
 		t.Fatal("补齐映射后应可直接执行试算")
 	}
-	result := x.run(period, foundation.NewID())
+	request := foundation.NewID()
+	result := x.run(period, request)
 	if result["gross"] != "2500.00" || result["lines"].([]any)[0].(planBody)["revision"] != a["revision"] {
 		t.Fatal(result)
 	}
@@ -501,6 +531,21 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if row["history"] != false || row["trials"] != nil || row["latest"] != nil {
 		t.Fatal("撤去历史权后披露旧试算", row)
 	}
+	writes := trialRows321(x)
+	ref := payrollAPI + "/trials/" + result["id"].(string)
+	for _, active := range []planBody{readRow(desk), row} {
+		if active["history"] != false || active["trials"] != nil || active["latest"] != nil || active["combinedGross"] != "2500.00" || active["canRun"] != true {
+			t.Fatal("当期金额和试算权不依赖历史导航", active)
+		}
+	}
+	receipt := payrollAPI + "/trial-receipts/" + request
+	awardRef := "/api/v1/compensation/awards/" + a["awardId"].(string) + "/revisions/" + a["revision"].(string)
+	x.b.call("GET", awardRef, nil, "", 404)
+	for _, path := range []string{ref, ref + "/replay", receipt} {
+		if active := x.b.call("GET", path, nil, "", 200); active["gross"] != "2500.00" || active["id"] != result["id"] || active["eligibility"] != nil {
+			t.Fatal("仅撤历史后可按现权读当期工资", active)
+		}
+	}
 	rights = x.b.call("GET", access, nil, "", 200)
 	if rights["read"] != true || rights["history"] == true {
 		t.Fatal("撤去历史读取权后仍可查看历史", rights)
@@ -509,5 +554,45 @@ func TestPayrollFromSavedAward(t *testing.T) {
 	if x.b.call("GET", access, nil, "", 200)["read"] != false {
 		t.Fatal("失去本任职工资权限后仍可读")
 	}
-
+	x.b.call("GET", desk+"&assignment="+x.id, nil, "", 404)
+	x.b.call("GET", ref, nil, "", 404)
+	x.b.call("GET", receipt, nil, "", 404)
+	if hidden := x.b.call("GET", desk, nil, "", 200); hidden["total"] != float64(0) {
+		t.Fatal("失去任职读权后列表总数仍含原岗", hidden)
+	}
+	restore := func(action string) {
+		t.Helper()
+		x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,$4)", x.f.instance, x.b.subject, x.id, action)
+	}
+	restore("read")
+	x.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'amount') WHERE principal_id=$1 AND action='payroll.read'", x.b.subject)
+	for _, path := range []string{desk, desk + "&assignment=" + x.id, ref, receipt} {
+		x.b.call("GET", path, nil, "", 403)
+	}
+	x.f.exec("UPDATE access.subject_grant SET read_fields=array_append(read_fields,'amount') WHERE principal_id=$1 AND action='payroll.read'", x.b.subject)
+	if back := readRow(desk); back["combinedGross"] != "2500.00" || back["latest"] != nil {
+		t.Fatal("恢复金额权不同时恢复历史", back)
+	}
+	restore("history")
+	x.b.call("GET", awardRef, nil, "", 200)
+	if again := readRow(desk + "&assignment=" + x.id); again["latest"].(planBody)["id"] != result["id"] || len(again["trials"].([]any)) != 1 || trialRows321(x) != writes {
+		t.Fatal("重新获权后须返回原工资且读取零增", again)
+	}
+	corrected := x.award("CORRECT", "2027-02-15", "5200", a)
+	after := trialRows321(x)
+	for _, path := range []string{ref, receipt} {
+		if stale := x.b.call("GET", path, nil, "", 200); stale["gross"] != "2500.00" || stale["status"] != "STALE" {
+			t.Fatal("更正后历史应可核原额和状态", stale["id"])
+		}
+	}
+	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	for _, path := range []string{ref, receipt, awardRef} {
+		x.b.call("GET", path, nil, "", 404)
+	}
+	changed := readRow(desk + "&assignment=" + x.id)
+	sources := changed["sources"].([]any)
+	if changed["latest"] != nil || changed["trials"] != nil || changed["combinedGross"] != nil || len(sources) != 1 || sources[0].(planBody)["revision"] != corrected["revision"] || trialRows321(x) != after {
+		t.Fatal("只保留更正后的当前输入，不得汇总旧工资", changed)
+	}
+	t.Log("历史读、当期读分别撤回并恢复，任职、期、工资、金额、请求、两次核定、查询前后", x.id, period, result["id"], result["gross"], request, a["revision"], corrected["revision"], writes, after)
 }

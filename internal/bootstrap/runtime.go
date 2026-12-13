@@ -170,7 +170,9 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	taxes := &taxdb.Store{Instance: instance}
 	contributions := &contribdb.Store{Instance: instance}
 	times := &workdb.Store{Instance: instance}
-	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, Feed: compensation, People: people.RecognizedPeople}
+	personalCosts := &benefitdb.Store{Instance: instance}
+	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
+	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
 		items, err := compensation.ManagementTargets(ctx, enterprise, ids, day)
@@ -207,7 +209,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return out, err
 	}
 	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
-	runtime := &Runtime{HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, personalCosts: &benefitdb.Store{Instance: instance}, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -558,11 +560,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,128)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,129)::bigint)
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
-              AND versions[115:] <@ ARRAY(SELECT generate_series(115,128)::bigint)
+              AND versions[115:] <@ ARRAY(SELECT generate_series(115,129)::bigint)
               AND (NOT 119=ANY(versions) OR 116=ANY(versions))
               AND (NOT 120=ANY(versions) OR 117=ANY(versions))
               AND (NOT 121=ANY(versions) OR 118=ANY(versions))
@@ -572,7 +574,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (NOT 125=ANY(versions) OR 122=ANY(versions))
               AND (NOT 126=ANY(versions) OR 125=ANY(versions))
               AND (NOT 127=ANY(versions) OR 120=ANY(versions))
-              AND (NOT 128=ANY(versions) OR (89=ANY(versions) AND 127=ANY(versions))))
+              AND (NOT 128=ANY(versions) OR (89=ANY(versions) AND 127=ANY(versions)))
+              AND (NOT 129=ANY(versions) OR 126=ANY(versions)))
           OR ($1 AND versions IN (ARRAY(SELECT generate_series(1,111)::bigint), ARRAY(SELECT generate_series(1,112)::bigint), ARRAY(SELECT generate_series(1,113)::bigint)))
           OR ($1 AND (NOT (90=ANY(versions)) OR 85=ANY(versions))
             AND (other_versions=ARRAY(SELECT generate_series(1,89)::bigint) || ARRAY[91,92,93,94,95,98,99,100,101,104,105,106,107,108,109,110,111]::bigint[] OR
@@ -936,6 +939,25 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
           AND (126=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.membership_share')
               AND attname='eligibility' AND atttypid='text'::regtype AND NOT attisdropped)
+          AND NOT EXISTS (SELECT FROM unnest(ARRAY['calculation_program','calculation_program_revision','calculation_program_receipt',
+              'calculation_rounding','calculation_rule','calculation_basis_reference','calculation_band','calculation_month',
+              'calculation_calendar_exclusion','calculation_payer_option','calculation_payer_receipt','once_input','once_input_revision','once_input_attribution',
+              'once_input_receipt','once_input_batch','once_input_batch_item','once_input_batch_outcome','trial_calculation',
+              'trial_calculation_value','trial_calculation_basis_line','trial_configuration','trial_calculation_decision',
+              'benefit_deduction_receipt','benefit_deduction_adoption','trial_benefit_deduction']) rel
+              WHERE (129=ANY(versions))<>(to_regclass('payroll.'||rel) IS NOT NULL)
+                 OR (129=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('payroll.'||rel)
+                    AND tgname='immutable_fact' AND tgtype=27 AND tgenabled='O' AND tgfoid=to_regprocedure('payroll.immutable_fact()')))
+          AND (129=ANY(versions))=(to_regclass('payroll.calculation_program_period') IS NOT NULL)
+          AND (129=ANY(versions))=(to_regclass('payroll.calculation_payer_period') IS NOT NULL)
+          AND (129=ANY(versions))=(to_regclass('payroll.once_input_current') IS NOT NULL)
+          AND (129=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.once_input_attribution')
+            AND attname='prior_effect_calendar_revision' AND atttypid='uuid'::regtype AND NOT attnotnull AND NOT attisdropped)
+          AND (129=ANY(versions))=(to_regprocedure('payroll.trial_base_original_result(uuid,uuid)') IS NOT NULL)
+          AND (129=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.calculation_rule')
+            AND attname='source_component_id' AND atttypid='uuid'::regtype AND NOT attisdropped)
+          AND (129=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.trial_calculation_decision')
+            AND attname='adopted_amount_affected' AND atttypid='boolean'::regtype AND attnotnull AND NOT attisdropped)
           AND (125=ANY(versions))=(to_regclass('analytics.hr_report_request_outcome') IS NOT NULL)
           AND (125=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('analytics.hr_report_request_outcome')
               AND tgname='immutable_original' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector

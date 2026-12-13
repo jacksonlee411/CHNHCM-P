@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -91,12 +92,14 @@ func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, o
 }
 
 const calendarQuery = `SELECT c.id::text,to_char(p.month,'YYYY-MM'),r.basis,cardinality(r.days),p.id::text,
- r.revision::text,c.group_id::text,r.group_revision::text,r.pay_date::text,r.adjustment,r.days::text[],r.deleted
+ r.revision::text,c.group_id::text,r.group_revision::text,r.pay_date::text,r.adjustment,r.days::text[],r.deleted,
+ ARRAY(SELECT e.element_id::text FROM payroll.calculation_calendar_exclusion e
+ WHERE (e.instance_id,e.calendar_revision)=(r.instance_id,r.revision) ORDER BY e.element_id)
  FROM payroll.member_calendar c JOIN payroll.pay_period p ON (p.instance_id,p.id)=(c.instance_id,c.period_id)
  JOIN payroll.calendar_revision r ON (r.instance_id,r.calendar_id)=(c.instance_id,c.id)`
 
 func scanCalendar(row pgx.Row) (v p.MemberCalendar, err error) {
-	err = row.Scan(&v.ID, &v.Month, &v.Basis, &v.Denominator, &v.Period, &v.Revision, &v.Group, &v.GroupRevision, &v.PayDate, &v.Adjustment, &v.Days, &v.Deleted)
+	err = row.Scan(&v.ID, &v.Month, &v.Basis, &v.Denominator, &v.Period, &v.Revision, &v.Group, &v.GroupRevision, &v.PayDate, &v.Adjustment, &v.Days, &v.Deleted, &v.ExcludedElements)
 	return
 }
 
@@ -468,7 +471,18 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 			return v, "", field("adjustment", "请填写调整本期支付日的依据")
 		}
 		v = p.MemberCalendar{Calendar: p.Calendar{ID: prev.ID, Month: in.Month, Basis: basis, Denominator: len(days)}, Period: period.ID, Revision: revision, Group: in.Group, GroupRevision: group.Revision, PayDate: in.PayDate, Adjustment: in.Adjustment, Days: days}
-		if !in.Delete && prev.ID != "" && !prev.Deleted && prev.Basis == v.Basis && slices.Equal(prev.Days, v.Days) && prev.PayDate == v.PayDate && prev.Adjustment == v.Adjustment {
+		v.ExcludedElements = prev.ExcludedElements
+		if !in.Delete && in.ExcludedElements != nil {
+			excluded := slices.Sorted(slices.Values(*in.ExcludedElements))
+			if len(slices.Compact(slices.Clone(excluded))) != len(excluded) {
+				return v, "", field("excludedElements", "日历排除的工资项目不能重复")
+			}
+			if e = s.checkCalendarExclusions(ctx, u, windows, prev.ExcludedElements, excluded); e != nil {
+				return v, "", e
+			}
+			v.ExcludedElements = excluded
+		}
+		if !in.Delete && prev.ID != "" && !prev.Deleted && prev.Basis == v.Basis && slices.Equal(prev.Days, v.Days) && prev.PayDate == v.PayDate && prev.Adjustment == v.Adjustment && slices.Equal(v.ExcludedElements, prev.ExcludedElements) {
 			same, e := s.calendarPayDayMatches(ctx, u, prev, group)
 			if e != nil {
 				return v, "", e
@@ -492,6 +506,10 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 		}
 		_, e = u.tx.Exec(ctx, `INSERT INTO payroll.calendar_revision(instance_id,calendar_id,revision,group_revision,deleted,basis,days,pay_date,adjustment)
  VALUES($1,$2,$3,$4,$5,$6,$7::text[]::date[],$8,$9)`, s.Instance, v.ID, revision, v.GroupRevision, v.Deleted, v.Basis, v.Days, v.PayDate, v.Adjustment)
+		if e == nil && len(v.ExcludedElements) != 0 {
+			_, e = u.tx.Exec(ctx, `INSERT INTO payroll.calculation_calendar_exclusion (instance_id,calendar_revision,element_id)
+SELECT $1,$2,id::uuid FROM unnest($3::text[]) exclusions(id)`, s.Instance, revision, v.ExcludedElements)
+		}
 		if e == nil && prev.ID != "" {
 			_, e = u.tx.Exec(ctx, `UPDATE payroll.trial SET status='STALE' WHERE instance_id=$1 AND period_id=$2 AND status='READY'
  AND CASE WHEN EXISTS(SELECT FROM payroll.trial_attribution_segment a WHERE (a.instance_id,a.trial_id)=(payroll.trial.instance_id,payroll.trial.id)) THEN
@@ -502,6 +520,49 @@ func (s *Store) PublishCalendar(ctx context.Context, cred f.Credentials, key str
 		}
 		return v, v.ID, e
 	})
+}
+
+func (s *Store) checkCalendarExclusions(ctx context.Context, u *unit, windows []groupWindow, old, next []string) error {
+	if slices.Equal(old, next) {
+		return nil
+	}
+	members := make([]memberWindow, 0, len(windows))
+	for _, window := range windows {
+		members = append(members, memberWindow{span: window.span, basis: p.MemberBasis{Group: window.group}})
+	}
+	programs, err := s.trialProgramWindows(ctx, u, members)
+	if err != nil {
+		return err
+	}
+	available := map[string]bool{}
+	affected := false
+	for _, window := range programs {
+		relevant := false
+		for _, element := range window.program.Elements {
+			available[element.ID] = true
+			relevant = relevant || slices.Contains(old, element.ID) != slices.Contains(next, element.ID)
+		}
+		if relevant {
+			fact := CalculationPolicyFact{Program: window.program}
+			for _, part := range window.parts {
+				group := part.basis.Group
+				fact.Scope = append(fact.Scope, InputPolicyScope{Period: part.span, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
+			}
+			if err := s.requireCalculationPolicy(ctx, u, "maintain", fact, &fact, []string{"calendarExclusions"}); err != nil {
+				return err
+			}
+			affected = true
+		}
+	}
+	for _, element := range next {
+		if !available[element] && !slices.Contains(old, element) {
+			return field("excludedElements", "请选择本期处理列表的工资项目")
+		}
+	}
+	if !affected {
+		return forbidden()
+	}
+	return nil
 }
 
 var percentPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})(\.[0-9]{1,4})?$`)
@@ -564,13 +625,16 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 				return v, "", e
 			}
 		}
-		if in.Basis == "" && (sameDay || sameAllocation(prior.Shares, in.Shares)) {
+		if in.Correct && prior.Revision == "" {
+			return v, "", field("from", "请选择已有计薪归属覆盖的实际更正日期")
+		}
+		if in.Basis == "" && (in.Correct || sameDay || sameAllocation(prior.Shares, in.Shares)) {
 			in.Basis = prior.Basis
 		}
 		if !textField(in.Basis, 500) {
 			return v, "", field("basis", "请填写本次归组的聘用或调动依据")
 		}
-		if head != "" && !sameDay && in.From != term.From && !strings.HasSuffix(in.From, "-01") {
+		if head != "" && !in.Correct && !sameDay && in.From != term.From && !strings.HasSuffix(in.From, "-01") {
 			return v, "", field("from", "后续转组从工资期首生效")
 		}
 		if term.Until != "" && (until == "" || term.Until < until) {
@@ -672,11 +736,16 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 	if err != nil {
 		return nil, err
 	}
+	return s.membersWithCalendars(ctx, u, periodID, parts)
+}
+
+func (s *Store) membersWithCalendars(ctx context.Context, u *unit, periodID string, parts []memberWindow) ([]memberWindow, error) {
 	calendars := make(map[string]p.MemberCalendar)
 	for i := range parts {
 		group := parts[i].basis.Group.ID
 		cal, ok := calendars[group]
 		if !ok {
+			var err error
 			cal, err = scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, group, periodID))
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && cal.Deleted {
 				return nil, conflict(parts[i].span.From + " 起缺少所选薪资组的已发布日历")
@@ -703,9 +772,10 @@ func (s *Store) memberWindows(ctx context.Context, u *unit, id, periodID string,
 }
 
 type memberWindow struct {
-	override string
-	span     f.Period
-	basis    p.MemberBasis
+	override            string
+	span                f.Period
+	basis               p.MemberBasis
+	calculationRevision string
 }
 
 func coveredDays(days []string, part f.Period) int {

@@ -7577,6 +7577,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/inputs/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollOnceInputAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPayrollOnceInputs"];
+        put?: never;
+        post: operations["submitPayrollOnceInput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/target-query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["queryPayrollOnceInputTargets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["correctPayrollOnceInput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/{id}/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawPayrollOnceInput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollOnceInputRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/receipts/{operation}/{request}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollOnceInputReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitPayrollOnceInputBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/inputs/batch-receipts/{request}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollOnceInputBatchReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationPrograms"];
+        put?: never;
+        post: operations["savePayrollCalculationProgram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationDefinitionOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules/maintenance-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationRuleMaintenanceContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules/receipts/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationRuleReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/rules/{id}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollCalculationProgramRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/eligibility-override/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPayrollPayerCalculationChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollPayerCalculationOption"];
+        put?: never;
+        post: operations["savePayrollPayerCalculationOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollPayerCalculationRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/access": {
         parameters: {
             query?: never;
@@ -7745,6 +8017,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getPayrollTrial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/trials/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["comparePayrollTrials"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8123,21 +8411,27 @@ export interface components {
             adjustment?: string;
             expectedVersion?: string;
             delete?: boolean;
+            excludedElements?: string[];
         };
-        PayrollMemberCalendar: {
+        PayrollMemberCalendar: components["schemas"]["PayrollMemberCalendarProjection"] & {
+            denominator: number;
+            days: string[];
+        };
+        PayrollMemberCalendarProjection: {
             id: string;
             month: string;
             basis: string;
-            denominator: number;
+            denominator?: number;
             periodId: string;
             revision: string;
             groupId: string;
             groupRevision: string;
             payDate: string;
             adjustment?: string;
-            days: string[];
+            days?: string[];
             unchanged?: boolean;
             deleted?: boolean;
+            excludedElements?: string[];
         };
         PayrollShare: {
             groupId: string;
@@ -8148,6 +8442,8 @@ export interface components {
             expectedVersion?: string;
             from: string;
             basis?: string;
+            /** @description 按实际日期更正已存在的计薪归属 */
+            correct?: boolean;
             shares: components["schemas"]["PayrollShare"][];
         };
         PayrollAssignedShare: {
@@ -8205,7 +8501,7 @@ export interface components {
             selectionBasis: string;
             assignmentSource: string;
             group: components["schemas"]["PayrollGroup"];
-            calendar: components["schemas"]["PayrollMemberCalendar"];
+            calendar: components["schemas"]["PayrollMemberCalendarProjection"];
             percent: string;
             legal: components["schemas"]["LegalAdoption"][];
         };
@@ -8214,6 +8510,7 @@ export interface components {
             calendar?: boolean;
             assign?: boolean;
             read: boolean;
+            ruleRead: boolean;
             history?: boolean;
             run: boolean;
             configure: boolean;
@@ -8238,7 +8535,7 @@ export interface components {
             id: string;
             month: string;
             basis: string;
-            denominator: number;
+            denominator?: number;
         };
         PayrollPeriodRequest: {
             month: string;
@@ -8716,36 +9013,432 @@ export interface components {
         JournalHistory: {
             records: components["schemas"]["CostJournal"][];
         };
+        PayrollCalculationRounding: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            stage: "FULL_VALUE" | "COVERED_VALUE";
+            /** @enum {string} */
+            direction: "HALF_UP" | "TOWARD_ZERO" | "AWAY_FROM_ZERO";
+            places: number;
+        };
+        PayrollCalculationElement: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            method: "FIXED" | "PER_UNIT" | "PERCENTAGE" | "BANDED" | "ADOPTED_AMOUNT";
+            /** Format: uuid */
+            sourceComponentId?: string;
+            /** @enum {string} */
+            proration: "NONE" | "CALENDAR";
+            unit?: string;
+            /** @enum {string} */
+            quantityKind?: "attendance" | "absence";
+            amount?: string;
+            rate?: string;
+            percent?: string;
+            minimum?: string;
+            maximum?: string;
+            /** Format: uuid */
+            roundingId?: string;
+            months?: number[];
+            bands?: {
+                from: string;
+                until?: string;
+                rate: string;
+            }[];
+            bases?: {
+                /** Format: uuid */
+                elementId: string;
+                /** @enum {string} */
+                scope: "FULL_PERIOD" | "COVERED";
+            }[];
+        };
+        PayrollCalculationDefinitionOptions: {
+            page: number;
+            total: number;
+            items: {
+                /** Format: uuid */
+                definitionId: string;
+                code: string;
+                name: string;
+            }[];
+        };
+        PayrollCalculationRuleActionPreview: {
+            allowed: boolean;
+            /** Format: date */
+            defaultEffectiveDate?: string;
+            /** Format: uuid */
+            programId?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** @description 获准新建、插入或更正时按生效范围返回，空数组表示没有可新选的组成项。 */
+            sourceComponents?: {
+                /** Format: uuid */
+                id: string;
+                code: string;
+                name: string;
+                planCode: string;
+                /** @enum {string} */
+                purpose: "BASE_PAY" | "RECURRING_ALLOWANCE";
+            }[];
+        };
+        PayrollCalculationRuleReceipt: {
+            /** Format: uuid */
+            requestId: string;
+            result: components["schemas"]["PayrollCalculationProgram"];
+        };
+        PayrollCalculationProgram: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /**
+             * Format: uuid
+             * @description 删除记录对应的被删原修订
+             */
+            sourceRevision?: string;
+            /**
+             * Format: uuid
+             * @description 实际登记删除的办理人
+             */
+            operator?: string;
+            /** Format: uuid */
+            previousRevision?: string;
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description 有效段不含的截止日，缺省为无截止日。删除日志为所删原件当时的截止日。
+             */
+            until?: string;
+            /** Format: date-time */
+            recordedAt: string;
+            deleted?: boolean;
+            elements?: components["schemas"]["PayrollCalculationElement"][];
+            roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
+        };
+        PayrollCalculationProgramCommand: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: date */
+            from: string;
+            /** @enum {string} */
+            action: "create" | "insert" | "correct" | "delete";
+            /**
+             * Format: uuid
+             * @description 更正和删除所选的确切修订，与登记头分别校验
+             */
+            sourceRevision?: string;
+            elements?: components["schemas"]["PayrollCalculationElement"][];
+            roundingRules?: components["schemas"]["PayrollCalculationRounding"][];
+        };
+        PayrollPayerCalculationChoices: {
+            items: {
+                /** Format: uuid */
+                payerId: string;
+                name: string;
+            }[];
+            page: number;
+            total: number;
+        };
+        PayrollPayerCalculationOption: {
+            /** Format: uuid */
+            payerId: string;
+            /** Format: date */
+            from: string;
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            previousRevision?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            eligibilityOverride: boolean;
+            deleted?: boolean;
+        };
+        PayrollPayerCalculationCommand: {
+            /** Format: date */
+            from?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            eligibilityOverride?: boolean;
+            delete?: boolean;
+        };
+        ComparedPayrollLine: {
+            /** Format: uuid */
+            trialId: string;
+            originalLine: number;
+            resultItem: string;
+            resultItemName: string;
+            displayAmount: string;
+            /** Format: uuid */
+            adoptionId?: string;
+            /** Format: uuid */
+            inputId?: string;
+            /** Format: uuid */
+            inputRevision?: string;
+        };
+        PayrollTrialComparison: {
+            /** Format: uuid */
+            previousTrialId: string;
+            /** Format: uuid */
+            currentTrialId: string;
+            difference?: string;
+            rows: {
+                /** @enum {string} */
+                change: "PAIRED" | "ADDED" | "REMOVED" | "UNMATCHED";
+                before?: components["schemas"]["ComparedPayrollLine"];
+                current?: components["schemas"]["ComparedPayrollLine"];
+                difference?: string;
+            }[];
+        };
+        /** @enum {string} */
+        OnceInputDirective: "ADD" | "OVERRIDE" | "ZERO" | "STOP";
+        OnceInputTarget: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            calendarId: string;
+            /** Format: uuid */
+            elementId: string;
+            /** Format: date */
+            businessAt: string;
+        };
+        OnceInputValue: {
+            amount?: string;
+            rate?: string;
+            units?: string;
+            unit?: string;
+        };
+        OnceInputData: {
+            target: components["schemas"]["OnceInputTarget"];
+            directive: components["schemas"]["OnceInputDirective"];
+            value?: components["schemas"]["OnceInputValue"];
+            overrideTarget?: string;
+            /** Format: date */
+            stopUntil?: string;
+        };
+        OnceInputSubmission: components["schemas"]["OnceInputData"] & {
+            /** Format: uuid */
+            entryKey: string;
+        };
+        OnceInputCorrection: components["schemas"]["OnceInputData"] & components["schemas"]["OnceInputWithdrawal"];
+        OnceInputWithdrawal: {
+            /** Format: uuid */
+            expectedRevision: string;
+        };
+        OnceInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previousRevision?: string;
+            /** Format: uuid */
+            calendarRevision?: string;
+            /**
+             * Format: uuid
+             * @description 获权的量价受理规则号，与受理修订同时返回
+             */
+            readonly unitProgramId?: string;
+            /**
+             * Format: uuid
+             * @description 本版量价输入受理时的项目规则修订
+             */
+            readonly unitProgramRevision?: string;
+            withdrawn: boolean;
+            /** Format: uuid */
+            operator?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            actions?: string[];
+            target?: components["schemas"]["OnceInputTarget"];
+            directive?: components["schemas"]["OnceInputDirective"];
+            value?: components["schemas"]["OnceInputValue"];
+            overrideTarget?: string;
+            /** Format: date */
+            stopUntil?: string;
+        };
+        OnceInputs: {
+            items: components["schemas"]["OnceInput"][];
+            page: number;
+            total: number;
+        };
+        OnceInputAccess: {
+            read: boolean;
+            submit: boolean;
+            periods: {
+                /** Format: uuid */
+                id: string;
+                month: string;
+            }[];
+        };
+        OnceInputTargetQuery: {
+            /**
+             * Format: uuid
+             * @description 与 expectedRevision 同传时按可读当前原件预览更正，省略两者为首送
+             */
+            inputId?: string;
+            /** @description 更正拟值。省略仅查可读目标，零额与停止可显式传空对象 */
+            draft?: {
+                value?: components["schemas"]["OnceInputValue"];
+                overrideTarget?: string;
+            };
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: uuid */
+            periodId: string;
+            /** Format: date */
+            businessAt: string;
+            directive: components["schemas"]["OnceInputDirective"];
+            /** @description 仅用于停止处理。省略时只查目标。空字符串表示整期，日期表示停止至该日前。 */
+            stopUntil?: string;
+            search?: string;
+            page?: number;
+            pageSize?: number;
+        };
+        OnceInputOverrideOption: {
+            overrideTarget: string;
+            /** @enum {string} */
+            purpose: "BASE_PAY" | "RECURRING_ALLOWANCE" | "ORDINARY";
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description 覆盖作用段的截止日，不含当日
+             */
+            until: string;
+            /** @description 首次送交按此原号的实际作用段核定。空数组表示只读。更正省略并按带稿预览判定。 */
+            valueForms?: ("AMOUNT" | "RATE_UNITS")[];
+            units?: string[];
+        };
+        OnceInputTargetOption: components["schemas"]["OnceInputTarget"] & {
+            /** Format: uuid */
+            calendarRevision: string;
+            assignmentName: string;
+            calendarName: string;
+            elementName: string;
+            directives: components["schemas"]["OnceInputDirective"][];
+            /** @description 更正表单可读的值形，填写后另按实际差异判定可办 */
+            availableForms?: ("AMOUNT" | "RATE_UNITS")[];
+            /** @description 本次可办更正的完整变化集 */
+            changedFields?: ("inputTarget" | "inputOperation" | "inputAmount" | "inputRate" | "quantity" | "inputUnit")[];
+            valueForms?: ("AMOUNT" | "RATE_UNITS")[];
+            units?: string[];
+            overrideTargets?: string[];
+            /** @description 仅多份可读覆盖目标返回，与 overrideTargets 一一对应。首次送交按所选号取值形和单位，行级仅列共有项。 */
+            overrideOptions?: components["schemas"]["OnceInputOverrideOption"][];
+        };
+        OnceInputTargets: {
+            items: components["schemas"]["OnceInputTargetOption"][];
+            page: number;
+            total: number;
+        };
+        OnceInputBatch: {
+            entries: (components["schemas"]["OnceInputSubmission"] & {
+                /** Format: uuid */
+                requestId: string;
+            })[];
+        };
+        OnceInputBatchReceipt: {
+            /** Format: uuid */
+            requestId: string;
+            items: {
+                /** Format: uuid */
+                requestId: string;
+                /** @enum {string} */
+                state: "ACCEPTED" | "FAILED" | "UNKNOWN";
+                input?: components["schemas"]["OnceInput"];
+                code?: string;
+            }[];
+        };
         PayrollLine: {
             bonus?: components["schemas"]["PayrollBonusBasis"];
-            displayAmount?: string;
+            displayAmount: string;
             time?: components["schemas"]["PayrollTimeBasis"];
-            resultItem?: string;
+            resultItem: string;
+            resultItemName: string;
+            originalLine: number;
+            calculation?: components["schemas"]["PayrollCalculationOriginal"];
+            benefit?: components["schemas"]["PayrollBenefitDeduction"];
             allowance?: components["schemas"]["PayrollAllowanceBasis"];
             member?: components["schemas"]["PayrollMemberBasis"];
             /** Format: date */
             from: string;
             /** Format: date */
-            until: string;
+            until?: string;
             /** Format: uuid */
-            awardId: string;
+            awardId?: string;
             /** Format: uuid */
-            revision: string;
+            revision?: string;
             /** Format: uuid */
-            deliveryId: string;
+            deliveryId?: string;
+            /** Format: uuid */
+            adoptionId?: string;
+            version?: number;
+            /** Format: uuid */
+            componentId?: string;
+            currency: string;
+            unit?: string;
+            frequency?: string;
+            amount?: string;
+            appliedSteps?: string[];
+            mapping?: components["schemas"]["PayrollMapping"];
+            covered?: number;
+            exact?: string;
+        };
+        PayrollBenefitDeduction: {
+            /** Format: uuid */
+            costId: string;
+            /** Format: uuid */
+            sourceRevision: string;
+            /** Format: uuid */
+            enrollmentId: string;
+            /** Format: uuid */
+            enrollmentRevision: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            /** Format: uuid */
+            personId: string;
+            month: string;
+            /** @enum {string} */
+            purpose: "personal-deduction";
+            /** Format: date */
+            businessAt: string;
+            /** Format: int64 */
+            personalCents: number;
+            /** Format: uuid */
+            sourceReceiptId: string;
             /** Format: uuid */
             adoptionId: string;
-            version: number;
+        };
+        PayrollCalculationOriginal: {
             /** Format: uuid */
-            componentId: string;
-            currency: string;
-            unit: string;
-            frequency: string;
-            amount: string;
-            appliedSteps: string[];
-            mapping: components["schemas"]["PayrollMapping"];
-            covered: number;
-            exact: string;
+            programRevision: string;
+            /** Format: uuid */
+            elementId: string;
+            instanceId: string;
+            /** Format: uuid */
+            inputRevision?: string;
+            fullQuantity?: string;
+            quantity?: string;
+            fullBasis?: string;
+            partBasis?: string;
+            coverage?: string;
+            unrounded: string;
         };
         PayrollBatchReceipt: {
             /** Format: uuid */
@@ -8812,8 +9505,41 @@ export interface components {
             /** Format: uuid */
             adoptionId?: string;
         };
+        PayrollCalculationDecision: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            programRevision: string;
+            /** Format: uuid */
+            elementId: string;
+            resultItem: string;
+            resultItemName: string;
+            /** Format: uuid */
+            calendarId: string;
+            /** Format: uuid */
+            calendarRevision: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            inputId?: string;
+            /** Format: uuid */
+            inputRevision?: string;
+            /** @enum {string} */
+            outcome: "CALENDAR_EXCLUDED" | "INELIGIBLE" | "GENERATION_EXCLUDED" | "STOPPED" | "OVERRIDDEN" | "ZERO";
+        };
         PayrollTrial: {
             eligibility?: components["schemas"]["PayrollElementDecision"][];
+            calculationDecisions?: components["schemas"]["PayrollCalculationDecision"][];
+            /** Format: uuid */
+            attendanceRevision?: string;
+            /** Format: uuid */
+            absenceRevision?: string;
             /** @description Returned when cancellation of this original is currently allowed and actions were requested. */
             canCancel?: boolean;
             attributions?: components["schemas"]["PayrollAttributionSegment"][];
@@ -35854,6 +36580,691 @@ export interface operations {
             };
         };
     };
+    getPayrollOnceInputAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权计薪输入入口和所属期 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInputAccess"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPayrollOnceInputs: {
+        parameters: {
+            query?: {
+                /** @description 只按稳定输入号查获权当前修订时省略旧目标筛选 */
+                inputId?: string;
+                periodId?: string;
+                assignmentId?: string;
+                calendarId?: string;
+                elementId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权的一次计薪输入 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInputs"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitPayrollOnceInput: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnceInputSubmission"];
+            };
+        };
+        responses: {
+            /** @description 确切受理原版 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInput"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    queryPayrollOnceInputTargets: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnceInputTargetQuery"];
+            };
+        };
+        responses: {
+            /** @description 实际可办任职、日历和项目 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInputTargets"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctPayrollOnceInput: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnceInputCorrection"];
+            };
+        };
+        responses: {
+            /** @description 确切更正修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInput"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawPayrollOnceInput: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnceInputWithdrawal"];
+            };
+        };
+        responses: {
+            /** @description 确切撤行修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInput"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollOnceInputRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权的一次输入原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInput"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollOnceInputReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation: "submit" | "correct" | "withdraw";
+                request: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本次请求的确切受理修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInput"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitPayrollOnceInputBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnceInputBatch"];
+            };
+        };
+        responses: {
+            /** @description 按原顺序返回批录结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInputBatchReceipt"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollOnceInputBatchReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按原号取得批录结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnceInputBatchReceipt"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationPrograms: {
+        parameters: {
+            query: {
+                definitionId: string;
+                businessAt?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选日期和工资定义下的获权规则 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationProgram"][];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePayrollCalculationProgram: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollCalculationProgramCommand"];
+            };
+        };
+        responses: {
+            /** @description 处理列表本次受理原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationProgram"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationDefinitionOptions: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按所选日真实组范围裁定的工资定义，编号与名称均可检索 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationDefinitionOptions"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationRuleMaintenanceContext: {
+        parameters: {
+            query: {
+                definitionId: string;
+                businessAt: string;
+                action: "create" | "insert" | "correct" | "delete";
+                /** @description 仅申请首次建议日期时可省略 */
+                from?: string;
+                /** @description 更正与删除须传所选记录的确切修订 */
+                sourceRevision?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本动作按拟生效日核定的可办结果，已有对象获准时附登记头 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationRuleActionPreview"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationRuleReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人申请号对应的获权成功原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationRuleReceipt"];
+                };
+            };
+            /** @description 暂不可用，不能据此推断请求未提交 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollCalculationProgramRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选处理列表修订原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalculationProgram"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPayrollPayerCalculationChoices: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+                payerId?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 责任主体在当日的全部实际工资归属均可读取时返回名称与身份 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationChoices"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollPayerCalculationOption: {
+        parameters: {
+            query?: {
+                businessAt?: string;
+            };
+            header?: never;
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选责任主体的有效资格覆盖设置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePayrollPayerCalculationOption: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollPayerCalculationCommand"];
+            };
+        };
+        responses: {
+            /** @description 资格覆盖设置受理原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollPayerCalculationRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payer: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 所选资格覆盖设置修订原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getPayrollAccess: {
         parameters: {
             query?: {
@@ -36269,6 +37680,39 @@ export interface operations {
                 };
             };
             /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    comparePayrollTrials: {
+        parameters: {
+            query: {
+                previousTrialId: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 两份获权试算的工资原行变化，单侧获权时为该试算原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTrialComparison"] | components["schemas"]["PayrollTrial"];
+                };
+            };
+            /** @description 该请求不可用 */
             default: {
                 headers: {
                     [name: string]: unknown;

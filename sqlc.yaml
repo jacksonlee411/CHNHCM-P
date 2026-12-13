@@ -19,7 +19,9 @@ sql:
       - db/migrations/001[0-1]*.sql
       - db/migrations/0012[0-3]_*.sql
       - db/sqlc/after-00123.sql
-      - db/migrations/0012[4-9]_*.sql
+      - db/migrations/0012[4-8]_*.sql
+      - db/sqlc/after-00128.sql
+      - db/migrations/00129_*.sql
       - db/migrations/001[3-9]*.sql
       - db/migrations/00[2-9]*.sql
       - db/migrations/0[1-9]*.sql

@@ -3,9 +3,11 @@ package public
 import (
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"encoding/json"
 )
 
 type Access struct {
+	RuleRead  bool `json:"ruleRead"`
 	Group     bool `json:"group"`
 	Assign    bool `json:"assign"`
 	Calendar  bool `json:"calendar"`
@@ -18,7 +20,7 @@ type Calendar struct {
 	ID          string `json:"id"`
 	Month       string `json:"month"`
 	Basis       string `json:"basis"`
-	Denominator int    `json:"denominator"`
+	Denominator int    `json:"denominator,omitempty"`
 }
 type CalendarCommand struct {
 	Month string `json:"month"`
@@ -173,28 +175,123 @@ type BonusBasis struct {
 	Name          string `json:"name"`
 	Cents         int64  `json:"amountCents"`
 }
+
+type CalculationOriginal struct {
+	// Derived from the exact input and original entitlement for internal
+	// processing only. It is neither a new adoption nor a response field.
+	OverriddenAllowance string `json:"-"`
+	ProgramRevision     string `json:"programRevision"`
+	Element             string `json:"elementId"`
+	Instance            string `json:"instanceId"`
+	InputRevision       string `json:"inputRevision,omitempty"`
+	FullQuantity        string `json:"fullQuantity,omitempty"`
+	Quantity            string `json:"quantity,omitempty"`
+	FullBasis           string `json:"fullBasis,omitempty"`
+	PartBasis           string `json:"partBasis,omitempty"`
+	Coverage            string `json:"coverage,omitempty"`
+	Unrounded           string `json:"unrounded"`
+	BasisOriginalLines  []int  `json:"basisOriginalLines,omitempty"`
+}
+
+// The original reader supplies this link from immutable revisions.
+func (v *CalculationOriginal) UnmarshalJSON(data []byte) error {
+	type original CalculationOriginal
+	var stored struct {
+		original
+		Allowance string `json:"overriddenAllowance"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	*v = CalculationOriginal(stored.original)
+	v.OverriddenAllowance = stored.Allowance
+	return nil
+}
+
+type BenefitDeduction struct {
+	Cost               string `json:"costId"`
+	SourceRevision     string `json:"sourceRevision"`
+	Enrollment         string `json:"enrollmentId"`
+	EnrollmentRevision string `json:"enrollmentRevision"`
+	Assignment         string `json:"assignmentId"`
+	AssignmentSource   string `json:"assignmentSource"`
+	Person             string `json:"personId"`
+	Month              string `json:"month"`
+	Purpose            string `json:"purpose"`
+	BusinessAt         string `json:"businessAt"`
+	Cents              int64  `json:"personalCents"`
+	Receipt            string `json:"sourceReceiptId"`
+	Adoption           string `json:"adoptionId"`
+}
+
 type Line struct {
-	Bonus         *BonusBasis     `json:"bonus,omitempty"`
-	DisplayAmount string          `json:"displayAmount,omitempty"`
-	Time          *TimeBasis      `json:"time,omitempty"`
-	ResultItem    string          `json:"resultItem,omitempty"`
-	Allowance     *AllowanceBasis `json:"allowance,omitempty"`
-	Member        *MemberBasis    `json:"member,omitempty"`
+	Bonus         *BonusBasis          `json:"bonus,omitempty"`
+	DisplayAmount string               `json:"displayAmount,omitempty"`
+	Time          *TimeBasis           `json:"time,omitempty"`
+	ResultItem    string               `json:"resultItem,omitempty"`
+	ResultName    string               `json:"resultItemName,omitempty"`
+	OriginalLine  int                  `json:"originalLine,omitempty"`
+	Calculation   *CalculationOriginal `json:"calculation,omitempty"`
+	Benefit       *BenefitDeduction    `json:"benefit,omitempty"`
+	Allowance     *AllowanceBasis      `json:"allowance,omitempty"`
+	Member        *MemberBasis         `json:"member,omitempty"`
 	foundation.Period
-	Award     string   `json:"awardId"`
-	Revision  string   `json:"revision"`
-	Delivery  string   `json:"deliveryId"`
-	Adoption  string   `json:"adoptionId"`
-	Version   int64    `json:"version"`
-	Component string   `json:"componentId"`
-	Currency  string   `json:"currency"`
-	Unit      string   `json:"unit"`
-	Frequency string   `json:"frequency"`
-	Amount    string   `json:"amount"`
-	Applied   []string `json:"appliedSteps"`
-	Mapping   Mapping  `json:"mapping"`
-	Covered   int      `json:"covered"`
-	Exact     string   `json:"exact"`
+	Award            string   `json:"awardId"`
+	Revision         string   `json:"revision"`
+	Delivery         string   `json:"deliveryId"`
+	Adoption         string   `json:"adoptionId"`
+	Version          int64    `json:"version"`
+	Component        string   `json:"componentId"`
+	Currency         string   `json:"currency"`
+	Unit             string   `json:"unit"`
+	Frequency        string   `json:"frequency"`
+	Amount           string   `json:"amount"`
+	Applied          []string `json:"appliedSteps"`
+	Mapping          Mapping  `json:"mapping"`
+	Covered          int      `json:"covered"`
+	Exact            string   `json:"exact"`
+	sourceRestricted bool
+}
+
+// HideSource removes the quantities and other operands from a response copy.
+// The complete line used by persistence and replay never calls this method.
+func (line *Line) HideSource() {
+	line.sourceRestricted = true
+	line.Time = nil
+	line.Calculation = nil
+	line.Benefit = nil
+	line.Allowance = nil
+	line.Award, line.Revision, line.Delivery, line.Adoption, line.Component = "", "", "", "", ""
+	if line.Member != nil {
+		member := *line.Member
+		member.Calendar.Calendar.Denominator = 0
+		member.Calendar.Days = nil
+		member.Calendar.ExcludedElements = nil
+		line.Member = &member
+	}
+}
+
+func (line Line) MarshalJSON() ([]byte, error) {
+	type originalLine Line
+	if !line.sourceRestricted {
+		return json.Marshal(originalLine(line))
+	}
+	return json.Marshal(struct {
+		originalLine
+		Amount    *string  `json:"amount,omitempty"`
+		Exact     *string  `json:"exact,omitempty"`
+		Days      *int     `json:"covered,omitempty"`
+		Steps     []string `json:"appliedSteps,omitempty"`
+		Map       *Mapping `json:"mapping,omitempty"`
+		Award     *string  `json:"awardId,omitempty"`
+		Revision  *string  `json:"revision,omitempty"`
+		Delivery  *string  `json:"deliveryId,omitempty"`
+		Adoption  *string  `json:"adoptionId,omitempty"`
+		Version   *int64   `json:"version,omitempty"`
+		Unit      *string  `json:"unit,omitempty"`
+		Frequency *string  `json:"frequency,omitempty"`
+		Component *string  `json:"componentId,omitempty"`
+	}{originalLine: originalLine(line)})
 }
 
 // AttributionSegment records every applicable share, including intervals without an earning line.
@@ -234,8 +331,28 @@ type ElementDecision struct {
 	Adoption         string `json:"adoptionId,omitempty"`
 }
 
+type CalculationDecision struct {
+	foundation.Period
+	ProgramRevision       string `json:"programRevision"`
+	Element               string `json:"elementId"`
+	ResultItem            string `json:"resultItem"`
+	ResultName            string `json:"resultItemName"`
+	Calendar              string `json:"calendarId"`
+	CalendarRevision      string `json:"calendarRevision"`
+	Payer                 string `json:"payerId"`
+	Definition            string `json:"definitionId"`
+	Group                 string `json:"groupId"`
+	GroupRevision         string `json:"-"`
+	Input                 string `json:"inputId,omitempty"`
+	InputRevision         string `json:"inputRevision,omitempty"`
+	Outcome               string `json:"outcome"`
+	AdoptedAmountAffected bool   `json:"adoptedAmountAffected,omitempty"`
+}
+
 type Trial struct {
-	Eligibility []ElementDecision `json:"eligibility,omitzero"`
+	Eligibility          []ElementDecision     `json:"eligibility,omitzero"`
+	CalculationDecisions []CalculationDecision `json:"calculationDecisions,omitempty"`
+	CalculationDigest    string                `json:"calculationDigest,omitempty"`
 	// CanCancel is a current capability on a requested detail view. It is never stored in an original.
 	CanCancel          bool                 `json:"canCancel,omitempty"`
 	Attributions       []AttributionSegment `json:"attributions,omitempty"`
@@ -269,6 +386,31 @@ type TrialBatch struct {
 	Period      string   `json:"periodId"`
 	Assignments []string `json:"assignments"`
 }
+
+type ComparedPayrollLine struct {
+	Trial         string `json:"trialId"`
+	OriginalLine  int    `json:"originalLine"`
+	ResultItem    string `json:"resultItem"`
+	ResultName    string `json:"resultItemName"`
+	DisplayAmount string `json:"displayAmount"`
+	Adoption      string `json:"adoptionId,omitempty"`
+	Input         string `json:"inputId,omitempty"`
+	InputRevision string `json:"inputRevision,omitempty"`
+}
+
+type PayrollLineDifference struct {
+	Change     string               `json:"change"`
+	Before     *ComparedPayrollLine `json:"before,omitempty"`
+	Current    *ComparedPayrollLine `json:"current,omitempty"`
+	Difference string               `json:"difference,omitempty"`
+}
+
+type PayrollTrialComparison struct {
+	Previous   string                  `json:"previousTrialId"`
+	Current    string                  `json:"currentTrialId"`
+	Rows       []PayrollLineDifference `json:"rows"`
+	Difference string                  `json:"difference,omitempty"`
+}
 type TrialLookup uint8
 
 const (
@@ -281,6 +423,8 @@ const (
 
 type Service interface {
 	Settlements
+	OnceInputService
+	CalculationService
 	BatchReceipt(context.Context, foundation.Credentials, string) ([]Trial, error)
 	RunBatch(context.Context, foundation.Credentials, TrialBatch, string) ([]Trial, error)
 	GroupService
@@ -295,4 +439,5 @@ type Service interface {
 	ReplayTrial(context.Context, foundation.Credentials, string) (Trial, error)
 	ReadTrial(context.Context, foundation.Credentials, string, TrialLookup) (Trial, error)
 	TrialReceipt(context.Context, foundation.Credentials, string) (Trial, error)
+	CompareTrials(context.Context, foundation.Credentials, string, string) (PayrollTrialComparison, *Trial, error)
 }

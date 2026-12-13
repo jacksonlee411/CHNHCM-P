@@ -50,6 +50,24 @@ func (s *Store) sameSettlementBasis(ctx context.Context, original, current p.Set
 		if i >= len(current.Trials) || before.Assignment != current.Trials[i].Assignment {
 			return false, nil
 		}
+		if original.BonusOnly && current.BonusOnly && before.AssignmentSource != current.Trials[i].AssignmentSource {
+			ok, err := s.sameBonusCoverage(ctx, before, current.Trials[i])
+			if err != nil || !ok {
+				return false, err
+			}
+			current.Trials[i].AssignmentSource = before.AssignmentSource
+		}
+		// Older writers also recorded an observed absence revision when
+		// no earning used it. Normalize only the two comparison copies.
+		if before.AbsenceRevision != current.Trials[i].AbsenceRevision {
+			for _, trial := range []*p.Trial{&original.Trials[i], &current.Trials[i]} {
+				used, err := s.trialUsesAbsence(ctx, trial)
+				if err != nil || used {
+					return false, err
+				}
+				trial.AbsenceRevision = ""
+			}
+		}
 		original.Trials[i].Eligibility = settlementElementDecisions(before.Eligibility)
 		current.Trials[i].Eligibility = settlementElementDecisions(current.Trials[i].Eligibility)
 		if err := s.compareAllowanceReceipts(ctx, original.Trials[i], &current.Trials[i]); err != nil {
@@ -325,6 +343,12 @@ func (s *Store) allowanceStatus(ctx context.Context, u *unit, id string, v *p.Tr
 	return nil
 }
 
+// A current publication can retain a decision made before its latest change.
+// Only history readers can inspect that earlier decision and its adoption.
+func canShowAllowanceDecision(history bool, revision, original string) bool {
+	return history || revision == original
+}
+
 // Only return sources paid through this assignment. A joint stream may carry
 // other months paid through a second assignment; never project those parts here.
 func (s *Store) allowanceState(ctx context.Context, u *unit, id string, history bool) ([]p.Source, error) {
@@ -351,7 +375,7 @@ func (s *Store) allowanceState(ctx context.Context, u *unit, id string, history 
 				return nil, e
 			}
 			for _, part := range event.Parts {
-				if part.Assignment != id {
+				if part.Assignment != id || !canShowAllowanceDecision(history, part.Quote.Revision, event.Original.Revision) {
 					continue
 				}
 				projected := event

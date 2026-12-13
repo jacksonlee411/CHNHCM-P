@@ -177,7 +177,7 @@ func (item *allowanceComponent) qualificationWindows(span f.Period, allocations 
 // M09 can change an unallocated plan item without publishing a personal
 // delivery. Recheck its dated coverage on the trial's original pay shares.
 func (s *Store) unassignedEligibilityChanged(ctx context.Context, u *unit, v *p.Trial) (bool, error) {
-	if v.Eligibility == nil || len(v.Attributions) == 0 || slices.ContainsFunc(v.Attributions, func(a p.AttributionSegment) bool { return a.BonusGrant != "" }) {
+	if v.Eligibility == nil || len(v.Attributions) == 0 {
 		return false, nil
 	}
 	catalog, err := s.allowanceComponents(ctx, u, monthPeriod(v.Month))

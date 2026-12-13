@@ -79,7 +79,9 @@ export function Workbench({ session }: { session: Session }) {
   const passive = useRef(false);
   // POP reuses the browser history key. The visit counter also changes on a
   // quick return, before any request from the previous view can finish.
-  const desk = useRead(ambiguousTrial ? undefined : JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
+  const [replayVisit, setReplayVisit] = useState<number>();
+  const replaying = replayVisit === visit;
+  const desk = useRead(ambiguousTrial || replaying ? undefined : JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
     const poll = passive.current;
     passive.current = false;
     return api
@@ -163,6 +165,33 @@ export function Workbench({ session }: { session: Session }) {
   );
   const availableResult = result.data?.id === trial && result.data?.assignmentId === term &&
     result.data?.periodId === resultPeriod ? result.data : undefined;
+  const [replayed, setReplayed] = useState<{ visit: number; id: string; text: string }>();
+  const replayRequest = useRef(0);
+  useLayoutEffect(() => () => { replayRequest.current++; }, [visit, trial]);
+  async function replayTrial() {
+    const same = sessionGuard(), issued = ++replayRequest.current;
+    // Both the replay and the following read can return a narrower projection.
+    // Stop rendering the previous visit's values and discard in-flight polls
+    // before sending the replay. Only a fresh desk and trial may show its result.
+    setReplayVisit(visit);
+    setReplayed(undefined);
+    passive.current = false;
+    passiveResult.current = false;
+    result.invalidate();
+    past.invalidate();
+    desk.invalidate();
+    let text: string;
+    try {
+      const value = unwrap(await api.GET('/api/v1/payroll/trials/{id}/replay', { params: { path: { id: trial } } }));
+      text = value.id === trial ? '原快照重演毛薪 ' + money(value.gross) + ' 元' : '无法核对重演结果。';
+    } catch (e) {
+      text = message(e);
+    }
+    if (issued !== replayRequest.current) return;
+    setReplayVisit(undefined);
+    if (!same()) return;
+    setReplayed({ visit, id: trial, text });
+  }
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -227,12 +256,14 @@ export function Workbench({ session }: { session: Session }) {
     setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });
     return true;
   };
-  const backFromMembership = () => {
+  const backFromMembership = (membershipOpener?: string) => {
     if (route.state?.payrollMembership) {
       navigate(-1);
       return;
     }
-    setParams(clearMembership(new URLSearchParams(appliedParams.current)), { replace: true, state: { payrollMembershipReturn: true } });
+    setParams(clearMembership(new URLSearchParams(appliedParams.current)), {
+      replace: true, state: { payrollMembershipReturn: true, membershipOpener },
+    });
   };
   const close = () => {
     setDraft(undefined);
@@ -431,6 +462,8 @@ export function Workbench({ session }: { session: Session }) {
   useLayoutEffect(() => {
     if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
   }, [fetchError, route.key]);
+  const checkingReplay = replaying || (replayed?.visit === visit && replayed.id === trial &&
+    (person || originalOnly) && !availableResult && !resultError);
   const blocked = busy || submission.busy || batch.busy;
   const run = (id: string) => {
     submission.start();
@@ -439,6 +472,7 @@ export function Workbench({ session }: { session: Session }) {
   const feedback = (
     <>
       {' '}
+      {checkingReplay && <Typography role="status">正在按原快照重演…</Typography>}
       {(error || fetchError) && (
         <Alert
           severity="error"
@@ -551,6 +585,10 @@ export function Workbench({ session }: { session: Session }) {
     <TrialFacts
       value={availableResult}
       history={!!person?.history}
+      replay={{
+        run: replayTrial,
+        notice: replayed?.visit === visit && replayed.id === trial ? replayed.text : undefined,
+      }}
       backFromMembership={backFromMembership}
       canCancel={!!person && !!availableResult.canCancel && !blocked}
       cancel={() =>
@@ -633,7 +671,7 @@ export function Workbench({ session }: { session: Session }) {
               </Button>
             </>
           ) : (
-            person && (
+            !checkingReplay && person && (
               <>
                 <Typography>
                   {access?.calendars.find((c) => c.id === period)?.month} · {person.number} ·{' '}
@@ -702,7 +740,7 @@ export function Workbench({ session }: { session: Session }) {
           ) : membershipOpen || originalOnly ? (
             trialFacts && <ObjectForm>{trialFacts}</ObjectForm>
           ) : (
-            person &&
+            !checkingReplay && person &&
             access && (
               <ObjectForm>
                 <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
