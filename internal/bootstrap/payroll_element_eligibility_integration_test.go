@@ -336,6 +336,77 @@ func TestIncludedAllowanceInLaterMonth228(t *testing.T) {
 	checkAllowanceInLaterMonth228(t, false)
 }
 
+// Compare the wage result with its own unrestricted original. A source
+// restriction must not drop the earning, its amount or the line position.
+func checkAllowanceLine228(t *testing.T, path string, original, got planBody, amount string, restricted bool) {
+	t.Helper()
+	if got["id"] != original["id"] || got["gross"] != original["gross"] {
+		t.Fatalf("%s 工资原号或总额不同 %v %v", path, got["id"], got["gross"])
+	}
+	rows := got["lines"].([]any)
+	if len(rows) != len(original["lines"].([]any)) {
+		t.Fatalf("%s 工资行数变化", path)
+	}
+	var seen int
+	for i, raw := range original["lines"].([]any) {
+		old, line := raw.(planBody), rows[i].(planBody)
+		if line["originalLine"] != float64(i+1) || line["displayAmount"] != old["displayAmount"] ||
+			line["resultItem"] != old["resultItem"] || line["resultItemName"] != old["resultItemName"] {
+			t.Fatalf("%s 工资行、项目或显示金额不同 %v %d", path, got["id"], i+1)
+		}
+		basis, ok := old["allowance"].(planBody)
+		if !ok {
+			continue
+		}
+		seen++
+		if amount == "" || line["displayAmount"] != amount || old["revision"] == "" || old["adoptionId"] == "" {
+			t.Fatal("需核实发津贴和实际采用", old)
+		}
+		if !restricted {
+			for _, k := range []string{"awardId", "revision", "deliveryId", "adoptionId", "allowance"} {
+				if old[k] == nil || !reflect.DeepEqual(line[k], old[k]) {
+					t.Fatalf("%s 获权分配未保留 %s", path, k)
+				}
+			}
+			continue
+		}
+		checkRestrictedWageLine228(t, path, got["id"], line)
+		body, err := json.Marshal(got)
+		must(t, err)
+		for _, field := range []any{old["awardId"], old["revision"], old["deliveryId"], old["adoptionId"], basis["sourceId"], basis["planRevision"]} {
+			if id, ok := field.(string); ok && id != "" && strings.Contains(string(body), id) {
+				t.Errorf("%s 工资 %v 仍含旧待遇标识 %s", path, got["id"], id)
+			}
+		}
+	}
+	if amount != "" && seen != 1 || amount == "" && seen != 0 {
+		t.Fatalf("%s 津贴应计额 %q 与行数 %d 不符", path, amount, seen)
+	}
+}
+
+func checkRestrictedWageLine228(t *testing.T, path string, id any, line planBody) {
+	t.Helper()
+	var leaked []string
+	for _, k := range []string{"awardId", "revision", "deliveryId", "adoptionId", "allowance", "version", "componentId",
+		"amount", "unit", "frequency", "mapping", "covered", "exact", "appliedSteps", "calculation", "time"} {
+		if _, ok := line[k]; ok {
+			leaked = append(leaked, k)
+		}
+	}
+	if len(leaked) > 0 {
+		t.Errorf("%s 工资 %v 原行 %v 金额 %v 仍带旧决定或派生依据 %v", path, id, line["originalLine"], line["displayAmount"], leaked)
+	}
+}
+
+func (x *payrollCase) setHistory228(enabled bool) {
+	x.t.Helper()
+	if enabled {
+		x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
+	} else {
+		x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	}
+}
+
 func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	t.Helper()
 	x := newPayrollNamed(t, "MONTH", "前期个人津贴原候选")
@@ -367,10 +438,15 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
 	m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
 	access := m.groupDuty(m.payrollRole("四月当期工资", "payroll.read", "payroll.run"), nil, x.group)
-	current := func(when string) {
+	paid := "300.00"
+	if excluded {
+		paid = ""
+	}
+	current := func(when string, restricted bool) {
 		t.Helper()
 		before := trialRows321(x)
 		result := m.clerk.call("GET", payrollAPI+"/trials/"+first["id"].(string), nil, "", 200)
+		checkAllowanceLine228(t, when, first, result, paid, restricted)
 		if result["gross"] != amount || result["eligibility"] != nil || result["allowanceVersions"] != nil {
 			t.Fatal("无历史权时只能取当期工资和获权行", when, result)
 		}
@@ -392,15 +468,8 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 			t.Fatal("按号和工作台读取不得写入", when)
 		}
 	}
-	current("五月撤发前")
-	history := func(enabled bool) {
-		t.Helper()
-		if enabled {
-			x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
-		} else {
-			x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
-		}
-	}
+	current("五月撤发前", false)
+	history := x.setHistory228
 	history(false)
 	latest := x.b.call("GET", x.term, nil, "", 200)
 	if latest["history"] != false || !slices.ContainsFunc(latest["sources"].([]any), func(raw any) bool {
@@ -413,7 +482,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	command["from"], command["allowanceId"], command["expectedVersion"], command["withdraw"] = "2027-05-01", grant["allowanceId"], grant["revision"], true
 	delete(command, "amount")
 	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
-	current("五月撤发后")
+	current("五月撤发后", true)
 	ref := payrollAPI + "/trials/" + first["id"].(string)
 	desk := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
 	other := x.payGroup("OTHER-228", "CALENDAR", 11)
@@ -454,6 +523,11 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		t.Fatal("有历史权应能查四月原待遇", grant["revision"])
 	}
 	history(false)
+	receipt := payrollAPI + "/trial-receipts/" + first["submissionId"].(string)
+	for _, endpoint := range []string{ref, ref + "/replay", receipt, ref + "/comparison?previousTrialId=" + f.NewID()} {
+		checkAllowanceLine228(t, endpoint, first, x.b.call("GET", endpoint, nil, "", 200), paid, true)
+	}
+	x.b.call("GET", path+"?periodId="+period, nil, "", 403)
 	for _, suffix := range []string{"?period=" + period, ""} {
 		state := x.b.call("GET", x.term+suffix, nil, "", 200)
 		if state["history"] != false || len(state["trials"].([]any)) != 0 {
@@ -472,6 +546,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		}
 	}
 	history(true)
+	checkAllowanceLine228(t, "恢复本人回执", first, x.b.call("GET", receipt, nil, "", 200), paid, false)
 	if restored := x.b.call("GET", x.term, nil, "", 200); !reflect.DeepEqual(restored["sources"], withHistory["sources"]) {
 		t.Fatal("恢复历史后须仍能从任职打开原来源")
 	}
@@ -480,6 +555,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	}
 	id := candidate["id"].(string)
 	t.Log("四月任职、资格结果、原分配、工资原号、金额和封存候选", x.id, outcome, grant["revision"], first["id"], amount, id)
+	t.Log("本人请求、下发、采用，受限时结算读 403", first["submissionId"], proof["deliveryId"], proof["adoptionId"])
 	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
 		t.Fatal("次月重新下发不应阻断本月工资依据", row)
 	}

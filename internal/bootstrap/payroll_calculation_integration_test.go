@@ -1518,6 +1518,170 @@ func TestPayrollPaidAllowanceReadsRequireFullPeriod129(t *testing.T) {
 	}
 	t.Logf("津贴原修订 %v，撤发修订 %v，三月、四月及新四月原号 %v / %v / %v",
 		grant["revision"], withdrawal["revision"], marchTrial["id"], aprilTrial["id"], current["id"])
+	before := trialRows321(x)
+	checkAllowanceLine228(t, "半月新工资", current, m.clerk.call("GET", payrollAPI+"/trials/"+current["id"].(string), nil, "", 200), "150.00", true)
+	for _, url := range []string{marchRef + "/comparison?previousTrialId=" + aprilTrial["id"].(string), aprilRef + "/comparison?previousTrialId=" + marchTrial["id"].(string)} {
+		checkAllowanceLine228(t, "仅三月获权", marchTrial, m.clerk.call("GET", url, nil, "", 200), "300.00", true)
+	}
+	if trialRows321(x) != before {
+		t.Fatal("部分获权的双版读取不应写入")
+	}
+	checkAllowanceBatch129(t, x, marchTrial, firstDay)
+	checkAllowanceBasis129(t, x, m, march, firstDay, command["componentId"])
+}
+
+func checkAllowanceBatch129(t *testing.T, x *payrollCase, original planBody, day string) {
+	t.Helper()
+	period := original["periodId"].(string)
+	side := x.secondPost(day)
+	side.award("FIRST", day, "2000", nil)
+	side.membership(x.group, day, "兼岗聘用", "")
+	key := foundation.NewID()
+	path := payrollAPI + "/trial-batches"
+	command := planBody{"periodId": period, "assignments": []string{x.id, side.id}}
+	main := func(batch planBody) planBody {
+		t.Helper()
+		trials := batch["trials"].([]any)
+		if batch["submissionId"] != key || len(trials) != 2 {
+			t.Fatal("两岗批回执应保留同一次申请", batch["submissionId"])
+		}
+		var found planBody
+		for _, raw := range trials {
+			row := raw.(planBody)
+			if row["assignmentId"] == x.id {
+				found = row
+			} else if row["assignmentId"] != side.id || row["gross"] != "2000.00" || row["lines"].([]any)[0].(planBody)["revision"] == nil {
+				t.Fatal("同批兼岗仍有权核当前基本工资", row["id"])
+			}
+		}
+		if found == nil || found["gross"] != "8300.00" {
+			t.Fatal("主岗仍计全月津贴", found["gross"])
+		}
+		return found
+	}
+	first := main(x.b.call("POST", path, command, key, 200))
+	base := payrollAPI + "/trials/" + first["id"].(string)
+	comparison := base + "/comparison?previousTrialId=" + original["id"].(string)
+	checkPair := func(restricted bool) {
+		t.Helper()
+		value := x.b.call("GET", comparison, nil, "", 200)
+		seen := 0
+		for _, raw := range value["rows"].([]any) {
+			row := raw.(planBody)
+			old, _ := row["before"].(planBody)
+			if old["displayAmount"] != "300.00" {
+				continue
+			}
+			seen++
+			now, _ := row["current"].(planBody)
+			if row["change"] != "PAIRED" || row["difference"] != "0.00" || now["displayAmount"] != "300.00" ||
+				old["trialId"] != original["id"] || now["trialId"] != first["id"] {
+				t.Fatal("按原工资行配对，先算差额再按权限显示", row)
+			}
+			for _, pair := range [][2]planBody{{old, original}, {now, first}} {
+				line, trial := pair[0], pair[1]
+				pos := int(line["originalLine"].(float64)) - 1
+				expected := trial["lines"].([]any)[pos].(planBody)
+				if expected["allowance"] == nil || line["resultItem"] != expected["resultItem"] ||
+					restricted && line["adoptionId"] != nil || !restricted && line["adoptionId"] != expected["adoptionId"] {
+					t.Errorf("差异采用号未随来源读权变化，受限 %t，工资 %v 原行 %d 采用 %v", restricted, trial["id"], pos+1, line["adoptionId"])
+				}
+			}
+		}
+		if seen != 1 {
+			t.Fatal("双版应保留一对津贴原行")
+		}
+	}
+	before := trialRows321(x)
+	checkPair(false)
+	x.setHistory228(false)
+	checkPair(true)
+	checkAllowanceLine228(t, "批回执", first, main(x.b.call("GET", path+"/"+key, nil, "", 200)), "300.00", true)
+	checkAllowanceLine228(t, "重送批算", first, main(x.b.call("POST", path, command, key, 200)), "300.00", true)
+	checkAllowanceLine228(t, "重送单算", original, x.run(period, original["submissionId"].(string)), "300.00", true)
+	for _, suffix := range []string{"?actions=true", "?actions=true&passive=true", "/replay"} {
+		checkAllowanceLine228(t, suffix, first, x.b.call("GET", base+suffix, nil, "", 200), "300.00", true)
+	}
+	x.setHistory228(true)
+	checkPair(false)
+	checkAllowanceLine228(t, "恢复历史后批回执", first, main(x.b.call("GET", path+"/"+key, nil, "", 200)), "300.00", false)
+	if trialRows321(x) != before {
+		t.Fatal("读取与重送不应增加试算、回执和采用")
+	}
+	t.Log("两岗批请求、原单算、批内工资、两侧差额 0.00、读与重送零增", key, original["id"], first["id"])
+}
+
+func checkAllowanceBasis129(t *testing.T, x *payrollCase, m *queryManager, period, day string, component any) {
+	t.Helper()
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	item := foundation.NewID()
+	cmd := planBody{"action": "create", "definitionId": x.group["definitionId"], "from": day, "elements": []planBody{
+		{"id": item, "code": "TRAVEL-129", "name": "原额交通津贴", "method": "ADOPTED_AMOUNT", "proration": "CALENDAR", "sourceComponentId": component},
+		{"id": foundation.NewID(), "code": "RELATED-129", "name": "交通津贴的百分之十", "method": "PERCENTAGE", "proration": "NONE", "percent": "10",
+			"bases": []planBody{{"elementId": item, "scope": "FULL_PERIOD"}}},
+		{"id": foundation.NewID(), "code": "OTHER-129", "name": "独立定额", "method": "FIXED", "proration": "NONE", "amount": "5"},
+	}}
+	program := x.b.call("POST", payrollAPI+"/rules", cmd, foundation.NewID(), 200)
+	original := x.run(period, foundation.NewID())
+	check := func(path string, trial planBody, restricted bool) {
+		t.Helper()
+		want := map[string]string{"BASIC": "8000.00", "TRAVEL-129": "300.00", "RELATED-129": "30.00", "OTHER-129": "5.00"}
+		if trial["gross"] != "8335.00" {
+			t.Fatal("交通津贴应只计一次，后序金额 30 与独立定额 5 均应保留", trial["gross"])
+		}
+		for _, raw := range trial["lines"].([]any) {
+			line := raw.(planBody)
+			code := line["resultItem"].(string)
+			if line["displayAmount"] != want[code] || line["originalLine"] == nil || line["resultItemName"] == "" {
+				t.Fatal("规则行与实际金额不同", line)
+			}
+			delete(want, code)
+			if code == "BASIC" {
+				continue
+			}
+			if restricted && code != "OTHER-129" {
+				checkRestrictedWageLine228(t, path, trial["id"], line)
+			} else if line["calculation"] == nil || code == "TRAVEL-129" && line["allowance"] == nil {
+				t.Fatalf("%s 获权规则依据丢失 %s", path, code)
+			}
+		}
+		if len(want) > 0 {
+			t.Fatal("缺工资行", want)
+		}
+	}
+	check("原规则", original, false)
+	x.setHistory228(false)
+	current := x.run(period, foundation.NewID())
+	check("无历史权新试算", current, true)
+	before := trialRows321(x)
+	x.setHistory228(true)
+	stored := x.b.call("GET", payrollAPI+"/trials/"+current["id"].(string), nil, "", 200)
+	check("恢复后新试算原件", stored, false)
+	checkAllowanceLine228(t, "当次无历史权", stored, current, "300.00", true)
+	x.setHistory228(false)
+	for _, trial := range []planBody{original, stored} {
+		ref := payrollAPI + "/trials/" + trial["id"].(string)
+		for _, endpoint := range []string{ref, ref + "/replay", payrollAPI + "/trial-receipts/" + trial["submissionId"].(string)} {
+			v := x.b.call("GET", endpoint, nil, "", 200)
+			checkAllowanceLine228(t, endpoint, trial, v, "300.00", true)
+			check(endpoint, v, true)
+		}
+	}
+	if trialRows321(x) != before {
+		t.Fatal("读取原额与引用不得产生试算或采用")
+	}
+	ref := payrollAPI + "/trials/" + current["id"].(string)
+	cancelled := x.b.call("POST", ref+"/cancel", planBody{}, foundation.NewID(), 200)
+	if cancelled["status"] != "CANCELLED" {
+		t.Fatal("未取消指定原工资", cancelled["id"])
+	}
+	check("取消返回", cancelled, true)
+	x.setHistory228(true)
+	restored := x.b.call("GET", ref+"/replay", nil, "", 200)
+	check("恢复后重演", restored, false)
+	checkAllowanceLine228(t, "取消后重演", stored, restored, "300.00", false)
+	t.Log("规则原版、原工资、单撤历史后新工资与采用来源恢复", program["revision"], original["id"], current["id"], current["gross"])
 }
 
 type benefitHeadFixture struct {
