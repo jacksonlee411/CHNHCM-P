@@ -1229,7 +1229,15 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if got := readMain()["runMembers"].([]any); len(got) != 2 || !slices.Contains(got, any(side.id)) {
 		t.Fatal("合法附加应使仅有被排除津贴的兼岗进入当期范围", got)
 	}
-	x.b.call("POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{x.id, side.id}, "periodId": period}, foundation.NewID(), 200)
+	batch := x.b.call("POST", payrollAPI+"/trial-batches", planBody{"assignments": []string{x.id, side.id}, "periodId": period}, foundation.NewID(), 200)
+	originals := map[string]string{}
+	for _, raw := range batch["trials"].([]any) {
+		trial := raw.(planBody)
+		originals[trial["assignmentId"].(string)] = trial["id"].(string)
+	}
+	if len(originals) != 2 || originals[x.id] == "" || originals[side.id] == "" || originals[x.id] == originals[side.id] {
+		t.Fatal("双岗应分别获得工资原号", originals)
+	}
 	if got := readMain()["combinedGross"]; got != "8030.00" {
 		t.Fatal("主兼岗应合计 8030.00", got)
 	}
@@ -1261,6 +1269,12 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 			if !primary && row["assignmentId"] != side.id {
 				t.Fatal("混合页出现其他任职", row["assignmentId"])
 			}
+			if primary {
+				latest, _ := row["latest"].(planBody)
+				if latest["id"] != originals[x.id] || latest["gross"] != "8000.00" {
+					t.Fatal("主岗最近工资必须是本批自己的原号", latest)
+				}
+			}
 			if row["combinedGross"] != "8030.00" || row["history"] != primary || (row["latest"] != nil) != primary || (row["trials"] != nil) != (primary && count == 1) {
 				t.Fatal("同页历史权必须逐岗判断", row)
 			}
@@ -1269,6 +1283,25 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	checkDesk(payrollAPI+"/workbench?period="+period, 2)
 	checkDesk(mainDesk, 1)
 	checkDesk(payrollAPI+"/workbench?period="+period+"&assignment="+side.id, 1)
+	readSide := payrollAPI + "/trials/" + originals[side.id]
+	m.clerk.call("GET", readSide, nil, "", 200)
+	m.revoke(wageRead)
+	onlyMain := grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup)
+	lone := m.clerk.call("GET", payrollAPI+"/workbench?period="+period, nil, "", 200)
+	if lone["total"] != float64(1) || lone["terms"].([]any)[0].(planBody)["assignmentId"] != x.id {
+		t.Fatal("撤兼岗金额读后只可见主岗", lone)
+	}
+	allowed := m.clerk.call("GET", mainDesk, nil, "", 200)["terms"].([]any)[0].(planBody)
+	if allowed["combinedGross"] != nil || allowed["runMembers"] != nil || allowed["latest"].(planBody)["id"] != originals[x.id] {
+		t.Fatal("实际计薪的另一岗失权时不得返回整人合计或部分和", allowed)
+	}
+	m.clerk.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+side.id, nil, "", 404)
+	m.clerk.call("GET", readSide, nil, "", 404)
+	m.revoke(onlyMain)
+	wageRead = grantCalculationRole(m, m.account, "payroll.read", []string{"amount"}, nil, mainGroup, sideGroup)
+	checkDesk(payrollAPI+"/workbench?period="+period, 2)
+	m.clerk.call("GET", readSide, nil, "", 200)
+	t.Log("同页主岗有历史，兼岗仅当期，单撤兼岗金额再恢复", originals[x.id], originals[side.id])
 	m.revoke(primaryHistory)
 	if trialRows321(x) != writes {
 		t.Fatal("混合历史权工作台读取不得写入")

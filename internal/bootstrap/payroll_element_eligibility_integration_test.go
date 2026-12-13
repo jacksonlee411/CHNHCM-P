@@ -393,6 +393,23 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		}
 	}
 	current("五月撤发前")
+	history := func(enabled bool) {
+		t.Helper()
+		if enabled {
+			x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
+		} else {
+			x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+		}
+	}
+	history(false)
+	latest := x.b.call("GET", x.term, nil, "", 200)
+	if latest["history"] != false || !slices.ContainsFunc(latest["sources"].([]any), func(raw any) bool {
+		source := raw.(planBody)
+		return source["sourceId"] == grant["allowanceId"] && source["revision"] == grant["revision"] && source["amount"] == grant["quote"].(planBody)["amount"]
+	}) {
+		t.Fatal("无历史权仍能核当前有效月额分配", grant["revision"])
+	}
+	history(true)
 	command["from"], command["allowanceId"], command["expectedVersion"], command["withdraw"] = "2027-05-01", grant["allowanceId"], grant["revision"], true
 	delete(command, "amount")
 	x.b.call("POST", "/api/v1/compensation/assignments/"+x.id+"/allowances", command, f.NewID(), 200)
@@ -436,7 +453,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 	if len(protected) == 0 {
 		t.Fatal("有历史权应能查四月原待遇", grant["revision"])
 	}
-	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='history'", x.b.subject, x.id)
+	history(false)
 	for _, suffix := range []string{"?period=" + period, ""} {
 		state := x.b.call("GET", x.term+suffix, nil, "", 200)
 		if state["history"] != false || len(state["trials"].([]any)) != 0 {
@@ -454,7 +471,7 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 			}
 		}
 	}
-	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
+	history(true)
 	if restored := x.b.call("GET", x.term, nil, "", 200); !reflect.DeepEqual(restored["sources"], withHistory["sources"]) {
 		t.Fatal("恢复历史后须仍能从任职打开原来源")
 	}
