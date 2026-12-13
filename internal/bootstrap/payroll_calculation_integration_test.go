@@ -1495,8 +1495,7 @@ func checkOnlyAbsencePost321(t *testing.T) {
 	limited()
 	reject(m.clerk, side.term+"/trials", cmd, foundation.NewID(), 422, pending)
 	reject(m.clerk, batches, both, foundation.NewID(), 422, pending)
-	m.revoke(sourceGrant)
-	m.clerk.call("GET", absence+"&revision="+actual, nil, "", 403)
+	t.Log("有兼岗缺勤读、无核定历史，缺映射也只回通用待核", sourceGrant, actual)
 	// Without the independent deduction a current-only operator can still run
 	// the unrelated fixed earning, even without the salary mapping.
 	revisionBeforeChange := actual
@@ -1505,14 +1504,26 @@ func checkOnlyAbsencePost321(t *testing.T) {
 		t.Error("无扣减时定额应可办", row["issue"])
 	}
 	fixed := m.clerk.call("POST", side.term+"/trials", cmd, foundation.NewID(), 200)
-	if fixed["gross"] != "1000.00" || fixed["absenceRevision"] != nil {
-		t.Fatal("无缺勤读仅核独立定额", fixed["gross"])
+	if fixed["gross"] != "1000.00" || fixed["absenceRevision"] != noDay {
+		t.Fatal("有缺勤读、无核定历史，明确零仍可核定额", fixed["gross"], fixed["absenceRevision"])
 	}
 	actual = confirm("2027-06-15")
 	x.mapping(1, "")
-	limited()
-	reject(m.clerk, side.term+"/trials", cmd, foundation.NewID(), 404, "")
-	reject(m.clerk, batches, both, foundation.NewID(), 404, "")
+	for _, canRead := range []bool{true, false} {
+		httpStatus := 200
+		if !canRead {
+			m.revoke(sourceGrant)
+			httpStatus = 403
+		}
+		m.clerk.call("GET", absence+"&revision="+actual, nil, "", httpStatus)
+		t.Log("补映射，缺核定历史，兼岗缺勤原件读取", actual, httpStatus)
+		limited()
+		reject(m.clerk, side.term+"/trials", cmd, foundation.NewID(), 404, "")
+		reject(m.clerk, batches, both, foundation.NewID(), 404, "")
+	}
+	if v := m.clerk.call("GET", payrollAPI+"/trials/"+fixed["id"].(string), nil, "", 200); v["gross"] != "1000.00" || v["absenceRevision"] != nil {
+		t.Fatal("收回缺勤读后原定额可见，缺勤修订须隐藏")
+	}
 	full := side.run(period, foundation.NewID())
 	checkDeduction(full, "636.36")
 	m.clerk.call("GET", payrollAPI+"/trials/"+full["id"].(string), nil, "", 404)
