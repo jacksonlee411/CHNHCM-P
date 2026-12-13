@@ -189,6 +189,7 @@ export function checked(
             row.status === (ref.operation === 'withdraw_cost' ? 'withdrawn' : 'confirmed')
           : row.personId === scope.personId &&
             row.deleted === (ref.operation === 'delete_enrollment') &&
+            (ref.operation === 'enroll' ? row.previous === undefined : id(row.previous)) &&
             id(row.optionId);
       if (matches && sameTarget(row, 'assignmentId' in ref, expected))
         return { id: row.id as string, revision: row.revision as string };

@@ -414,6 +414,26 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await expect(button('新建参与')).toBeDisabled();
       expect(await pendingBenefit(page, key)).toEqual(legacy);
       expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
+      // No draft survived the upgrade. A creation cannot answer a correction.
+      await page.route(
+        '**/receipts/correct_enrollment/' + legacy.requestId + '/resolve',
+        (route) =>
+          route.fulfill({
+            status: 200,
+            json: {
+              personId: other.id,
+              id: randomUUID(),
+              revision: randomUUID(),
+              deleted: false,
+              optionId: randomUUID(),
+            },
+          }),
+        { times: 1 },
+      );
+      await click('查回结果');
+      await expect(page.getByText(/暂时无法确认保存结果/)).toBeVisible();
+      await expect(button('新建参与')).toBeDisabled();
+      expect(await pendingBenefit(page, key)).toEqual(legacy);
       const finishing = await holdBenefit(page, key);
       try {
         await click('查回结果');
