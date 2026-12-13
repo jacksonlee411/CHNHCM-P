@@ -7099,11 +7099,11 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-13",
-        "base_commit": "23fb2652dabe1e9bba341084a62df93253412af9",
+        "date": "2026-12-14",
+        "base_commit": "2bea15794546832dbed1c85e703e5ce0228d01a2",
         "working_tree": "clean",
-        "change_description": "实施后独立评审第 1 至 7 轮的版本、触发条件、整改及各版实测。",
-        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "change_description": "实施后独立评审第 1 至 7 轮的版本、触发条件、整改及各版实测。含首次正式送验后的同轮复核。",
+        "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
         "scope": "A 的计薪工作台、一次输入和规则、工资差异与原件、目录词表、权限变化、核验与测试。",
         "purpose": "review",
         "conclusion": "实施后已完成第 1 至第 7 轮。第 6、7 轮连续无重大，发现均独立核回，当前范围满足实施后整版评审退出条件。",
@@ -7143,11 +7143,16 @@
             "check": "第 7 轮读取中断、返回焦点与可见性、规则失效关联和目录旧称的整改及独立复核。",
             "result": "passed",
             "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮追加 R58 至 R61 及实合工时验证范围。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
           }
         ],
         "limitations": [
           "定向核查、实测和证据独核均不另计整版轮次。",
-          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。E 实撤回归按实际主线分段办理，正式预检与门禁另核。"
+          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。首次远端首败和后续分段实测另列，正式门禁另核。"
         ]
       },
       {
@@ -7992,14 +7997,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-13",
-        "base_commit": "ce4d47a029afedd574f308ffc16715da18e3940a",
+        "date": "2026-12-14",
+        "base_commit": "2bea15794546832dbed1c85e703e5ce0228d01a2",
         "working_tree": "clean",
-        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。",
-        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
-        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。",
+        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。补首次送验失败、开发模式修订与工时撤回实测。",
+        "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。按版本另列首次正式送验、开发服务补验和工时实撤后工资。",
         "purpose": "acceptance",
-        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。",
+        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。首次远端浏览器 23 项失败。开发服务修后分段复核，补验 20/20 及 19/19。工时实撤固定版 11/11。",
         "evidence_access": "repository",
         "results": [
           {
@@ -8016,11 +8021,21 @@
             "check": "取整与比例基准失效后的重选及目录旧称。",
             "result": "passed",
             "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "开发模式补验两段，按各段实列核中断、筛选、规则、旧书签与跨日等。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "工时三组撤回后的试算、原采用与原件键盘回程。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
           }
         ],
         "limitations": [
           "传输中断和延迟由浏览器控制。仅计实际执行的断言。",
-          "第 7 轮补验只覆盖列明的 14 组双档和企业前置。"
+          "第 4 节补验只覆盖列明的 14 组双档和企业前置。第 6 节按各窗记首败、中断和未启，不能替代正式远程汇总。"
         ]
       },
       {
