@@ -38,6 +38,9 @@ const facets = [
 const gridFilter: GridFilterModel = { items: [] };
 const payrollGroupType = 'payGroup';
 const exactTerm = (value: string) => value.trim().normalize('NFKC').replace(/\s+/g, ' ').toLowerCase();
+// The individual and calendar input labels use both spaced and unspaced
+// parentheses. Preserve word boundaries in the other catalog terms.
+const inputTerm = (value: string) => value.replace(/\s*([()])\s*/g, '$1');
 function CatalogFilterIcon({ field }: { field: string }) {
   const [params] = useSearchParams();
   const active = facets.some((facet) => facet.field === field) && !!params.get(field);
@@ -135,7 +138,9 @@ export function CatalogList({ session }: Props) {
     (row) =>
       (exactPayrollGroup
         ? row.key === payrollGroupType
-        : [row.name, ...(row.aliases ?? [])].some(name => exactTerm(name).includes(queryTerm))) &&
+        : [row.name, ...(row.aliases ?? [])].some(name => row.key === 'oncePayInput'
+          ? inputTerm(exactTerm(name)).includes(inputTerm(queryTerm))
+          : exactTerm(name).includes(queryTerm))) &&
       facets.every(({ field }) => !params.get(field) || params.get(field) === row[field]),
   );
   const requestedSize = Number(params.get('size'));

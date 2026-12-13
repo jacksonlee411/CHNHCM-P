@@ -710,9 +710,11 @@ async function payCatalog(page: Page, admin: Page) {
       await expect(item('oncePayInput')).toHaveCount(0);
     }
     for (const [key, word] of [['payGroup', '工资组'], ['payCalendar', '工资组成员日历'],
-      ['oncePayInput', '一次性(实际输入)'], ['payProration', '分段']]) {
+      ['oncePayInput', '一次性(实际输入)'], ['oncePayInput', '一次性 (实际输入)'],
+      ['oncePayInput', '实际输入 (按日历)'], ['oncePayInput', '实际输入（按日历）'], ['payProration', '分段']]) {
       await query.fill(word);
       await query.press('Enter');
+      await expect(page).toHaveURL(url => url.searchParams.get('q') === word);
       await expect(item(key)).toBeVisible();
     }
     await undo.pop()!();
