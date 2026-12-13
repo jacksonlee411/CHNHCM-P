@@ -481,6 +481,18 @@ for (const zoomed of [false, true]) {
 
 import { settlementOperators, type Duty } from './payroll226-operators';
 import { openPersonnel } from './app-navigation';
+import { checkTimeWithdrawal } from './worktime-withdrawal';
+
+for (const zoomed of [false, true]) {
+  for (const kind of ['attendance', 'absence'] as const) {
+    const source = kind === 'attendance' ? '出勤' : '缺勤';
+    test('321 ' + source + '确认与撤回分权、撤权拒办和同量重新确认 ' + (zoomed ? '原生 200%' : '1440×900'),
+      async ({ page: admin }, info) => {
+        test.setTimeout(180_000);
+        await checkTimeWithdrawal(admin, kind, zoomed, info);
+      });
+  }
+}
 
 for (const zoomed of [false, true]) {
   test('321 追溯离岗后从任职查原出勤及撤读 ' + (zoomed ? '原生 200%' : '1440×900'),
