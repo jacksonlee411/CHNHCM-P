@@ -2743,4 +2743,123 @@ func TestPayrollZeroAbsenceCoverage129(t *testing.T) {
 		t.Fatal("缩短任期后须采用新缺勤原件", half)
 	}
 	t.Logf("零缺勤 %v→%v，月薪 %v→%v", zero["revision"], current["revision"], full["id"], half["id"])
+	checkStoppedMapping321(t, main)
+}
+
+func checkStoppedMapping321(t *testing.T, x *payrollCase) {
+	t.Helper()
+	const start, cut, month = "2027-06-01", "2027-06-16", "2027-06"
+	side := x.additionalGradedPost(start, x.grade)
+	side.award("FIRST", start, "8000", nil)
+	side.membership(x.group, start, "六月兼岗", "")
+	cal := x.memberCalendar(x.group, month, "", "", "")
+	period := cal["periodId"].(string)
+	plan := x.b.call("GET", plans210+"/"+x.plan+"/on-date?businessAt="+start, nil, "", 200)
+	component := component210(plan["record"].(planBody), "BASIC")["id"].(string)
+	m := x.newPeriodClerk()
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(m, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	element := foundation.NewID()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": start, "elements": excludedSalaryElements321(element, component)[:1]}, foundation.NewID(), 200)
+	cmd := planBody{"periodId": period}
+	both := planBody{"periodId": period, "assignments": []string{x.id, side.id}}
+	const batches = payrollAPI + "/trial-batches"
+	prepare := x.term + "/settlement/prepare"
+	original := map[string]planBody{}
+	for _, post := range []*payrollCase{x, side} {
+		zero := x.b.call("POST", "/api/v1/worktime/assignments/"+post.id+"/absence?month="+month, planBody{"days": 0, "dates": []string{}}, foundation.NewID(), 200)
+		original[post.id] = post.run(period, foundation.NewID())
+		stop := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": cut, "target": planBody{"assignmentId": post.id, "periodId": period, "calendarId": cal["id"], "elementId": element, "businessAt": start}}, foundation.NewID(), 200)
+		t.Log("同日历停止，任职、零缺勤、原工资、原额、停止", post.id, zero["revision"], original[post.id]["id"], original[post.id]["gross"], stop["revision"])
+	}
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.assess226(month, "5100", "0")
+	path := payrollAPI + "/mappings"
+	mapping := x.b.call("GET", path+"?componentId="+component+"&purpose=BASE_PAY", nil, "", 200)["records"].([]any)[0].(planBody)
+	x.b.call("POST", path, planBody{"componentId": component, "purpose": "BASE_PAY", "item": "BASIC", "from": mapping["from"], "frequency": "MONTH", "factor": 1, "expectedRevision": mapping["revision"], "delete": true}, foundation.NewID(), 200)
+	const issue = cut + " · 缺少生效日适用的工资项目映射"
+	for _, query := range []string{"", "&assignment=" + x.id, "&assignment=" + side.id} {
+		rows := x.b.call("GET", payrollAPI+"/workbench?period="+period+query, nil, "", 200)["terms"].([]any)
+		if len(rows) == 0 {
+			t.Fatal("停止后仍有普通应计段")
+		}
+		for _, raw := range rows {
+			row := raw.(planBody)
+			t.Log("同日历停止，工作台", query, row["assignmentId"], row["issue"])
+			if row["canRun"] != false || row["issue"] != issue || row["combinedGross"] != nil || row["runMembers"] != nil {
+				t.Error("只须补停止结束后的映射", row["issue"])
+			}
+		}
+	}
+	reject := func(url string, body planBody) string {
+		t.Helper()
+		key, before := foundation.NewID(), trialRows321(x)
+		v := x.b.call("POST", url, body, key, 422)
+		after := trialRows321(x)
+		t.Log("同日历停止，拒办", url, key, v["message"], before, after)
+		if v["code"] != "M10_INPUT" || v["message"] != issue || before != after || x.financialCounts() != [4]int{} {
+			t.Error("拒办须提示实际首个普通应计日且不落库", v["message"])
+		}
+		return key
+	}
+	singleKey := reject(side.term+"/trials", cmd)
+	batchKey := reject(batches, both)
+	prepareKey := reject(prepare, cmd)
+	x.b.call("GET", payrollAPI+"/trial-receipts/"+singleKey, nil, "", 404)
+	x.b.call("GET", batches+"/"+batchKey, nil, "", 404)
+	if x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", prepareKey) != 0 {
+		t.Error("不可留成功准备回执")
+	}
+	repaired := x.mapOn(cut, "BASIC", 1, "")
+	single := side.run(period, singleKey)
+	batch := x.b.call("POST", batches, both, batchKey, 200)
+	prepared := x.b.call("POST", prepare, cmd, prepareKey, 200)
+	saved := trialRows321(x)
+	if single["gross"] != "4000.00" || prepared["grossCents"] != float64(510000) {
+		t.Fatal("只补16日起，后十五天合计 5100", single["gross"], prepared["grossCents"])
+	}
+	for _, reply := range []planBody{batch, prepared, x.b.call("POST", batches, both, batchKey, 200)} {
+		rows := reply["trials"].([]any)
+		if len(rows) != 2 {
+			t.Fatal("两岗均有后段应计")
+		}
+		for _, raw := range rows {
+			row := raw.(planBody)
+			id := row["assignmentId"].(string)
+			want := map[string]string{x.id: "1100.00", side.id: "4000.00"}[id]
+			if row["gross"] != want || row["status"] != "READY" || row["absenceRevision"] != original[id]["absenceRevision"] {
+				t.Error("只计普通项恢复段，保留零缺勤", row["gross"], row["status"])
+			}
+		}
+	}
+	for id, prior := range original {
+		replay := x.b.call("GET", payrollAPI+"/trials/"+prior["id"].(string)+"/replay", nil, "", 200)
+		if replay["gross"] != prior["gross"] || replay["absenceRevision"] != prior["absenceRevision"] {
+			t.Error("旧工资按原件重演", id, replay["gross"])
+		}
+	}
+	if side.run(period, singleKey)["id"] != single["id"] || x.b.call("POST", prepare, cmd, prepareKey, 200)["id"] != prepared["id"] || saved != trialRows321(x) {
+		t.Error("原申请重办只写一次")
+	}
+	t.Log("同日历停止，补映射、单、批、准备及合计分", repaired["revision"], single["id"], batchKey, prepared["id"], prepared["grossCents"])
+	// Only the ordinary earning was stopped. June 15 would still need its own mapping.
+	actual := x.b.call("POST", "/api/v1/worktime/assignments/"+side.id+"/absence?month="+month, planBody{"expectedRevision": original[side.id]["absenceRevision"], "days": 1, "dates": []string{"2027-06-15"}}, foundation.NewID(), 200)
+	pending := trialRows321(x)
+	denial := x.b.call("POST", side.term+"/trials", cmd, foundation.NewID(), 422)
+	if denial["message"] != "缺少生效日适用的工资项目映射" || pending != trialRows321(x) {
+		t.Error("前段独立扣减仍须按15日取映射", denial["message"])
+	}
+	// Two disjoint ordinary windows on the primary post. A later problem
+	// on June 21 must not overwrite the earlier June 16 diagnosis.
+	later := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": foundation.NewID(), "directive": "STOP", "stopUntil": "2027-06-21", "target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": cal["id"], "elementId": element, "businessAt": "2027-06-20"}}, foundation.NewID(), 200)
+	x.b.call("POST", path, planBody{"componentId": component, "purpose": "BASE_PAY", "item": "BASIC", "from": cut, "frequency": "MONTH", "factor": 1, "expectedRevision": repaired["revision"], "delete": true}, foundation.NewID(), 200)
+	row := x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)["terms"].([]any)[0].(planBody)
+	t.Log("前段缺勤、拒因、主岗二次停止、首个待补日", actual["revision"], denial["message"], later["revision"], row["issue"])
+	if row["issue"] != issue {
+		t.Error("后续可计段不能覆盖首个缺口", row["issue"])
+	}
+	reject(x.term+"/trials", cmd)
 }
