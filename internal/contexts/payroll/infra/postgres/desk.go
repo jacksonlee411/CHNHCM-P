@@ -370,6 +370,9 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 				spans = allowancePayPeriods(input.Period, members, input.Delivery.Effective.Component)
 			}
 		}
+		// The first pending ordinary window for this source is the
+		// date a clerk can act on, even if a later window is also blocked.
+		issueReported := false
 		for _, span := range spans {
 			segment := input
 			segment.Period = span
@@ -390,7 +393,8 @@ func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate
 			}
 			hasEligibleInput = true
 			needsAbsence = needsAbsence || source.Frequency == "DAY"
-			if source.Issue != "" {
+			if !issueReported && source.Issue != "" {
+				issueReported = true
 				row.Issue = source.Issue
 			}
 			if detail {

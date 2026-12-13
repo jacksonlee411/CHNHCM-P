@@ -317,6 +317,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 					deductible := benefit == nil && deductsAbsence(q.Frequency)
 					deductibleBase = deductibleBase || deductible
 					mappingProblem := mappingIssue(q, m)
+					issueFrom := part.From
 					if len(adoptedRules) > 0 && (sourceIssue != "" || mappingProblem != "") {
 						delivery := v.event
 						delivery.Effective = q
@@ -333,6 +334,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 							out.Lines = append(out.Lines, line)
 							continue
 						}
+						// STOP or a targeted override may hide the start of this
+						// mapping period. Keep valuation on the original period.
+						issueFrom = selected[0].From
 					}
 					if sourceIssue != "" {
 						issue = conflict(sourceIssue)
@@ -342,7 +346,7 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 						if hiddenSalary {
 							return invalid(payrollSourcesPending)
 						}
-						return invalid(part.From + " · " + mappingProblem)
+						return invalid(issueFrom + " · " + mappingProblem)
 					}
 					line.Mapping = *m
 					if q.Frequency == "DAY" {
