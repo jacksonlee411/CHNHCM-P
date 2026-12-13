@@ -6,6 +6,7 @@ import { request } from './dated-object-support';
 import { postAwardFixture } from './compensation214-support';
 import { deskRow, payrollMenu } from './payroll225-support';
 import { button, day, month, sample, trialCount, write } from './payroll043-support';
+import { recheckWorktime } from './payroll-worktime043';
 import { payrollCases, select } from './payroll043-cases';
 import { fixedAddition, missingStandard } from './payroll-absence043';
 
@@ -543,6 +544,9 @@ async function attendanceOriginals(page: Page, admin: Page) {
 
 payrollCases([
   ['六月餐补与数量原件', attendanceOriginals],
+  ['出勤实撤后重新确认与原工资', recheckWorktime('attendance', 0)],
+  ['零天缺勤实撤后重新确认与原工资', recheckWorktime('absence', 0)],
+  ['一天缺勤实撤后重新确认与原工资', recheckWorktime('absence', 1)],
   ['覆盖算零停止及资格', inputEffects],
   ['出勤缺量与明确零', noQuantity],
   ['固定附加未用缺勤', fixedAddition],
