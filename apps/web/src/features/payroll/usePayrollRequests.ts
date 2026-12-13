@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import type { Models } from '@chnhcm/api-client';
 import { useDetailOpener } from '../../shared/navigation';
@@ -39,27 +39,106 @@ export function usePayrollReturn(ready: boolean, fallback: string, failed = fals
   }, [key, ready, failed, fallback]);
 }
 
-// Only keep a locator. Receipt contents must always be read with current rights.
-export function usePayrollRequests(session: Models['Principal'], kind: string) {
-  const key = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
-  const [pending, setPending] = useState<string[]>(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-      return Array.isArray(stored) ? stored.filter(item => typeof item === 'string') : [];
-    } catch { return []; }
-  });
-  function mark(request: string, waiting: boolean) {
-    let items = pending;
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (Array.isArray(stored)) items = stored.filter(item => typeof item === 'string');
-    } catch { /* keep the in-memory locators */ }
-    const next = items.filter(item => item !== request);
-    if (waiting) next.push(request);
-    setPending(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* also display the key */ }
+// Each request owns one key. Two independent inputs at the same target must
+// not share a slot, and completing one must never rewrite a sibling's key.
+function legacyRequests(scope: string): string[] {
+  const stored: unknown = JSON.parse(localStorage.getItem(scope) ?? '[]');
+  return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string') : [];
+}
+
+function readRequests(scope: string) {
+  const prefix = scope + '/';
+  const requests = new Set(legacyRequests(scope));
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const request = key.slice(prefix.length);
+    const value = localStorage.getItem(key);
+    if (value === 'pending') requests.add(request);
+    if (value === 'cleared') requests.delete(request);
   }
-  return { pending, mark };
+  return [...requests].sort();
+}
+
+function clearRequest(scope: string, request: string) {
+  const key = scope + '/' + request;
+  const legacy = legacyRequests(scope);
+  if (!legacy.includes(request)) {
+    localStorage.removeItem(key);
+    return;
+  }
+  // Never migrate a snapshot by re-adding its old requests. Retire each old
+  // locator separately, then discard the old list before its last markers.
+  localStorage.setItem(key, 'cleared');
+  if (legacy.every(id => localStorage.getItem(scope + '/' + id) === 'cleared')) {
+    localStorage.removeItem(scope);
+    for (const id of legacy) localStorage.removeItem(scope + '/' + id);
+  }
+}
+
+// Only locators are stored. Reading a receipt always requires current rights.
+export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule') {
+  const scope = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
+  const [requests, setRequests] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
+  const [cleanup, setCleanup] = useState<string[]>([]);
+  const refresh = useCallback(() => {
+    try {
+      const next = readRequests(scope);
+      setRequests(next);
+      setUnavailable(false);
+    } catch {
+      setUnavailable(true);
+    }
+  }, [scope]);
+  useLayoutEffect(() => {
+    function changed(event: StorageEvent) {
+      if (event.key === null || event.key === scope || event.key.startsWith(scope + '/')) refresh();
+    }
+    function visible() {
+      if (document.visibilityState === 'visible') refresh();
+    }
+    window.addEventListener('storage', changed);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', visible);
+    refresh();
+    return () => {
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [scope, refresh]);
+  function saveLocator(request: string) {
+    try {
+      localStorage.setItem(scope + '/' + request, 'pending');
+    } catch {
+      return false;
+    }
+    setRequests(previous => [...previous, request]);
+    refresh();
+    return true;
+  }
+  const clearLocator = useCallback((request: string) => {
+    // Storage failure must not replace a real success or short-circuit
+    // permission revalidation after a refusal.
+    try {
+      clearRequest(scope, request);
+      setCleanup(previous => previous.filter(item => item !== request));
+    } catch {
+      setCleanup(previous => previous.includes(request) ? previous : [...previous, request]);
+    }
+    setRequests(previous => previous.filter(item => item !== request));
+    refresh();
+  }, [scope, refresh]);
+  function retryStorage() {
+    for (const request of cleanup) clearLocator(request);
+    refresh();
+  }
+  const storageWarning = cleanup.length ? '本地待查记录未能清理。' :
+    unavailable ? '暂时无法读取本地待查记录。' : '';
+  return { pending: requests.filter(item => !cleanup.includes(item)), saveLocator, clearLocator, storageWarning, retryStorage };
 }
 
 // Only a submitted command or explicit lookup requests focus. Background

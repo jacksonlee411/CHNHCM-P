@@ -120,7 +120,7 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
   const [editor, setEditor] = useState<Editing>();
   const [busy, setBusy] = useState(false);
   const { error, setError, report, notice } = usePayrollFeedback(!!original);
-  const { pending, mark } = usePayrollRequests(session, 'rule');
+  const { pending, saveLocator, clearLocator, storageWarning, retryStorage } = usePayrollRequests(session, 'rule');
   const visit = useRef(0), committed = useRef(false);
   const action = editor?.action ?? (row ? 'insert' : intent);
   const [denied, setDenied] = useState('');
@@ -217,8 +217,8 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
     return () => { visit.current++; };
   }, [location.key]);
   useEffect(() => {
-    if (receipt.data?.requestId === requestId && pending.includes(requestId)) mark(requestId, false);
-  }, [receipt.data]);
+    if (requestId && receipt.data?.requestId === requestId) clearLocator(requestId);
+  }, [receipt.data, requestId, clearLocator]);
   useLayoutEffect(() => {
     const lostOriginal = [401, 403, 404].includes(prior.status ?? 0);
     if (current.status === 401 || inaccessible || lostOriginal) definitions.invalidate();
@@ -270,7 +270,10 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
       ...(action !== 'delete' && editor.draft),
     };
     const request = crypto.randomUUID(), same = sessionGuard(), issued = visit.current;
-    mark(request, true);
+    if (!saveLocator(request)) {
+      report('无法在本机记录请求号，本次未提交。请检查浏览器存储后重试。');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -278,14 +281,14 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
         params: { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': request } }, body,
       }));
       if (!same() || visit.current !== issued) return;
-      mark(request, false);
+      clearLocator(request);
       committed.current = true;
       setEditor(undefined);
       navigate(link(params, { program: result.id, revision: result.revision }), { state: { ruleBack: true, focusResult: true } });
     } catch (e) {
       if (!same() || visit.current !== issued) return;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
-        mark(request, false);
+        clearLocator(request);
         report(message(e));
         if ([401, 403, 404].includes(e.status)) {
           setDenied(selectionKey);
@@ -326,6 +329,9 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
     notices={issue && <Alert ref={notice} tabIndex={-1} severity="warning">{issue}</Alert>}>
     <PayrollReturnFocus ready={ready} fallback="rules-title" failed={!!interrupted.length || !!receipt.error} />
     <ObjectForm>
+      {storageWarning && <Alert severity="warning" action={<Button onClick={retryStorage}>重试本地处理</Button>}>
+        {storageWarning}
+      </Alert>}
       {!!interrupted.length && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
         action={<Button onClick={() => interrupted.forEach(read => read.invalidate())}>重新读取</Button>}>
         {interrupted[0] === definitions ? '无法读取工资定义。' : '无法读取计薪规则。'}{interrupted[0].error}

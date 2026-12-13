@@ -158,7 +158,7 @@ export function OnceInputs({ session, navigateQuery }: {
   const [busy, setBusy] = useState(false);
   const { error, setError, report, notice } = usePayrollFeedback(!!exact.data?.row);
   const [lookup, setLookup] = useState({ operation: 'submit' as Operation, request: '' });
-  const { pending, mark } = usePayrollRequests(session, 'input');
+  const { pending, saveLocator, clearLocator, storageWarning, retryStorage } = usePayrollRequests(session, 'input');
   const generation = useRef(0), committed = useRef(false);
   useEffect(() => {
     generation.current++;
@@ -538,7 +538,7 @@ export function OnceInputs({ session, navigateQuery }: {
         params: { path: { operation, request } },
       }));
       if (!same() || visit !== generation.current) return;
-      mark(operation + '/' + request, false);
+      clearLocator(operation + '/' + request);
       show(row);
     } catch {
       if (same() && visit === generation.current) {
@@ -558,9 +558,12 @@ export function OnceInputs({ session, navigateQuery }: {
       ...proposed,
       ...(draft.directive === 'STOP' && draft.stop && { stopUntil: draft.stop }),
     });
+    if (!saveLocator(key)) {
+      report('无法在本机记录请求号，本次未提交。请检查浏览器存储后重试。');
+      return;
+    }
     setBusy(true);
     setError('');
-    mark(key, true);
     try {
       const row = operation === 'submit'
         ? unwrap(await api.POST(endpoint, { params: { header }, body: { ...data(), entryKey: editor.entryKey } }))
@@ -572,12 +575,12 @@ export function OnceInputs({ session, navigateQuery }: {
           params: { header, path: { id: source!.id } }, body: { expectedRevision: source!.revision },
         }));
       if (!same() || visit !== generation.current) return;
-      mark(key, false);
+      clearLocator(key);
       show(row);
     } catch (e) {
       if (!same() || visit !== generation.current) return;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
-        mark(key, false);
+        clearLocator(key);
         report(message(e));
         if ([401, 403, 404, 409].includes(e.status)) {
           recheckInput();
@@ -650,6 +653,9 @@ export function OnceInputs({ session, navigateQuery }: {
     notices={failure && <Alert ref={notice} tabIndex={-1} severity="error">{failure}</Alert>}>
     <PayrollReturnFocus ready={ready} fallback="input-title" failed={!!interrupted} />
     <ObjectForm>
+      {storageWarning && <Alert severity="warning" action={<Button onClick={retryStorage}>重试本地处理</Button>}>
+        {storageWarning}
+      </Alert>}
       {interrupted && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
         action={<Button onClick={interrupted.invalidate}>{interrupted === access ? '重试' : '重新读取'}</Button>}>
         {interrupted === access ? '无法核对输入权限。' : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
