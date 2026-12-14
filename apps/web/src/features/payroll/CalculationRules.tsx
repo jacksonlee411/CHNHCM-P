@@ -202,7 +202,11 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
     if (active && active !== document.body && !active.closest('[role="dialog"]')) return;
     (document.getElementById(id) ?? document.getElementById('rules-title'))?.focus();
   }, [editing]);
-  const interrupted = [exact, current, definitions].filter(interruptedRead);
+  const interrupted = [exact, current, definitions, suggested, adding, correcting, deleting].filter(interruptedRead);
+  const failedRead = interrupted[0];
+  const failedStep = failedRead === definitions ? '工资定义'
+    : failedRead === correcting ? '更正许可' : failedRead === deleting ? '删除许可'
+    : failedRead === suggested || failedRead === adding ? '维护许可' : '计薪规则';
   const ready = history ? !!original || !!exact.error || !!receipt.error :
     (!!definitions.data || !!definitions.error) && (!definitionId || !!current.data || !!current.error);
   useLayoutEffect(() => {
@@ -309,7 +313,7 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
   const pager = usePayrollPager(query.page, definitions.data, n => queryRules(searchLink({ page: String(n) })),
     'rules-title', !!definitions.error, !history && !editor && !!businessAt);
   const displayed = prior.data ?? row;
-  const issue = error || (!interrupted.length && (exact.error || current.error || definitions.error)) || context.error || suggested.error;
+  const issue = error || (!failedRead && (exact.error || current.error || definitions.error || context.error || suggested.error));
   return <RecordPage key={history ? location.key : 'rules'} bodyLabel="计薪规则正文" ready={ready} busy={busy}
     identity={<Typography tabIndex={-1} id="rules-title" component="h1" className="record-control-name">{ruleMenu.label}</Typography>}
     navigation={history && <Button onClick={() => location.state?.ruleBack ? navigate(-1) : navigate(ruleMenu.path)}>
@@ -336,7 +340,7 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
       </Alert>}
       {!!interrupted.length && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
         action={<Button onClick={() => interrupted.forEach(read => read.invalidate())}>重新读取</Button>}>
-        {interrupted[0] === definitions ? '无法读取工资定义。' : '无法读取计薪规则。'}{interrupted[0].error}
+        无法读取{failedStep}。{failedRead.error}
       </Alert>}
       {history ? <>
         {original && <RuleOriginal row={original} params={params} />}

@@ -464,7 +464,7 @@ export function Workbench({ session }: { session: Session }) {
     }
   }, [draft, access]);
   const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
-  const inputError = restoringInput && person && interruptedRead(inputRights) ? inputRights.error : undefined;
+  const inputError = person && interruptedRead(inputRights) ? inputRights.error : undefined;
   const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
     originalOnly ? resultError : desk.error || past.error || resultError || inputError;
   // A denied desk can still lead to a separately authorized original.
@@ -495,9 +495,9 @@ export function Workbench({ session }: { session: Session }) {
             fetchError && !ambiguousTrial && (
               <Button
                 onClick={() => {
-                  desk.invalidate();
-                  past.invalidate();
-                  result.invalidate();
+                  if (desk.error) desk.invalidate();
+                  if (past.error) past.invalidate();
+                  if (resultError) result.invalidate();
                   if (inputError) inputRights.invalidate();
                 }}
               >

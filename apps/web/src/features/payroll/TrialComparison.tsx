@@ -58,7 +58,7 @@ export function TrialComparison() {
   const error = comparison.error || read.error;
   usePageTitle(title);
   const ready = !!pair || !!trial && !waitingForSource || !!error;
-  const interrupted = [comparison, read, ...(returningToSource ? [history] : [])].find(interruptedRead);
+  const interrupted = [comparison, read, history].find(interruptedRead);
   usePayrollReturn(ready, 'trial-original-title', !!interrupted);
   return <RecordPage key={key} bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" id="trial-original-title" tabIndex={-1} className="record-control-name">{title}</Typography>}

@@ -608,7 +608,7 @@ export function OnceInputs({ session, navigateQuery }: {
     // against the previous list and lose it to the pending route reset.
     showList(list, { replace: true, state: location.state });
   };
-  const interrupted = [access, rows, exact].find(interruptedRead);
+  const interrupted = [access, rows, exact, ...(editor?.operation === 'submit' ? [options] : [])].find(interruptedRead);
   const rowPager = usePayrollPager(page, rows.data, n => changeList('page', String(n)), 'input-title',
     !!(access.error || rows.error), !original && !editor && !inputId && (!rights || !!rights.read));
   const targetPager = usePayrollPager(targetPage, options.data, setTargetPage, 'input-title',
@@ -644,7 +644,7 @@ export function OnceInputs({ session, navigateQuery }: {
   const row = exact.data?.row;
   const retryTarget = absent && !!visibleDraft.error;
   const failure = error || (!retryTarget && visibleDraft.error) || prior.error ||
-    (!interrupted && (exact.error || rows.error)) || options.error || preview.error;
+    (!interrupted && (exact.error || rows.error || options.error)) || preview.error;
   return <RecordPage key={location.key}
     identity={<Typography id="input-title" tabIndex={-1} component="h1" className="record-control-name">
       {editor ? isWithdrawing ? '撤行' : base ? '更正一次计薪输入' : '新建一次计薪输入' : inputMenu.label}
@@ -668,7 +668,8 @@ export function OnceInputs({ session, navigateQuery }: {
       </Alert>}
       {interrupted && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
         action={<Button onClick={interrupted.invalidate}>{interrupted === access ? '重试' : '重新读取'}</Button>}>
-        {interrupted === access ? '无法核对输入权限。' : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
+        {interrupted === access ? '无法核对输入权限。' : interrupted === options ? '无法读取计薪目标。'
+          : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
       </Alert>}
       {access.error && !interrupted && <Alert severity="error" action={<Button onClick={access.invalidate}>重试</Button>}>
         无法核对输入权限。{access.error}
