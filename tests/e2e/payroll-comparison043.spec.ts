@@ -64,9 +64,33 @@ async function inputOriginals(page: Page, admin: Page, interrupted = false) {
   if (interrupted) {
     const original = pair.rows.find((r: { before?: { inputId?: string } }) => r.before?.inputId === first.id);
     const originalLink = page.getByRole('link', { name: '工资原行 ' + before + '/' + original.before.originalLine, exact: true });
-    await originalLink.press('Enter');
     const prefix = 'payroll-line-' + before + '-';
     const inputLink = page.locator('#' + prefix + original.before.originalLine + '-input');
+    const salary = (u: URL) => u.pathname === '/api/v1/payroll/workbench' &&
+      u.searchParams.get('assignment') === x.term.assignment && u.searchParams.get('period') === x.calendar.periodId;
+    await page.route(salary, route => route.abort('internetdisconnected'));
+    const [blockedHistory] = await Promise.all([
+      page.waitForRequest(r => salary(new URL(r.url()))),
+      originalLink.press('Enter'),
+    ]);
+    await expect(page.locator('#payroll-read-error')).toContainText('无法读取历次工资核定的查看权限');
+    await expect(inputLink).toBeVisible();
+    await page.unroute(salary);
+    const attempts: string[] = [];
+    const watch = (r: Request) => {
+      if (r.url() === blockedHistory.url() || new URL(r.url()).pathname === trials + before) attempts.push(r.url());
+    };
+    page.on('request', watch);
+    const [retry] = await Promise.all([
+      page.waitForResponse(r => r.url() === blockedHistory.url()),
+      button(page, '重新读取').press('Enter'),
+    ]);
+    expect(retry.status()).toBe(200);
+    await expect(page.locator('a[id^="' + prefix + '"][id$="-source"][href*="awardRevision="]')).toBeVisible();
+    page.off('request', watch);
+    expect(attempts).toEqual([blockedHistory.url()]);
+    await expect(inputLink).toBeVisible();
+    console.info('043 原行权限局部恢复', before, original.before.originalLine, retry.status(), attempts.length);
     await inputLink.press('Enter');
     await expect(page.getByText(first.revision, { exact: true })).toBeVisible();
     const trials = '/api/v1/payroll/trials/';
@@ -611,6 +635,44 @@ async function mixedHistory(page: Page, admin: Page, x: Awaited<ReturnType<typeo
   console.info('043 同人两岗历史', main, current, side, second.id, '10200.00', counts().join('/'));
 }
 
+async function firstDeskRead(page: Page, admin: Page) {
+  const x = await sample(admin);
+  x.allowAssignment();
+  x.allowSalaryHistory();
+  await x.grant('payroll.read', ['amount'], []);
+  const revoke = await x.grant('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], []);
+  await signIn(page, x.login);
+  const path = '/api/v1/payroll/inputs/access';
+  const access = (url: URL) => url.pathname === path;
+  await page.route(access, route => route.abort('internetdisconnected'));
+  await deskRow(page, x.name, x.term.assignment, month);
+  const retry = button(page, '重新读取'), opener = page.locator('#workbench-inputs');
+  await expect(retry).toBeVisible();
+  await expect(opener).toHaveCount(0);
+  await page.unroute(access);
+  const calls: string[] = [];
+  const count = (r: Request) => {
+    const pathname = new URL(r.url()).pathname;
+    if (pathname === path || pathname === '/api/v1/payroll/workbench') calls.push(pathname);
+  };
+  page.on('request', count);
+  const [recovered] = await Promise.all([page.waitForResponse(r => access(new URL(r.url()))), retry.press('Enter')]);
+  expect(recovered.status()).toBe(200);
+  expect((await recovered.json()).read).toBe(true);
+  await expect(opener).toBeVisible();
+  await expect(page.locator('#payroll-back')).toBeFocused();
+  page.off('request', count);
+  expect(calls).toEqual([path]);
+  await revoke();
+  const [current] = await Promise.all([page.waitForResponse(r => access(new URL(r.url()))), page.reload()]);
+  expect(current.status()).toBe(200);
+  expect((await current.json()).read).toBeFalsy();
+  await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
+  await expect(opener).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  console.info('043 工作台首次输入权限重试', x.term.assignment, calls.length, '撤读不重试');
+}
+
 async function inputDeskReturn(page: Page, admin: Page) {
   const x = await sample(admin);
   x.allowAssignment();
@@ -773,6 +835,7 @@ async function historyReturn(page: Page, admin: Page, selected = false) {
 
 payrollCases([
   ['工资差异与原行中断后回原号', (page, admin) => inputOriginals(page, admin, true)],
+  ['工作台首开输入权限中断原位恢复', firstDeskRead],
   ['工作台输入入口回程中断与撤读', inputDeskReturn],
   ['已选试算返回核定入口及迟到历史', (page, admin) => historyReturn(page, admin, true)],
   ['工资原件返回时仅撤历史读', historyReturn],

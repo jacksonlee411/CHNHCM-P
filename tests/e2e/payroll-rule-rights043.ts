@@ -134,7 +134,12 @@ export async function deniedCorrection(page: Page, x: Sample, revision: string,
       console.info('043 拒后已复权未重核', revision, draft, attempts.length, before.join('/'));
       const again = button(page, '重新核对');
       await expect(again).toBeEnabled();
-      const [record, context] = await Promise.all([
+      const correct = (url: URL) => url.pathname === endpoint + '/maintenance-context' &&
+        url.searchParams.get('action') === 'correct' && url.searchParams.get('definitionId') === x.definition.id &&
+        url.searchParams.get('businessAt') === day && url.searchParams.get('from') === day &&
+        url.searchParams.get('sourceRevision') === revision;
+      await page.route(correct, route => route.abort('internetdisconnected'));
+      const [record, lost] = await Promise.all([
         page.waitForRequest(r => {
           const url = new URL(r.url());
           return r.method() === 'GET' && url.pathname === endpoint &&
@@ -149,6 +154,20 @@ export async function deniedCorrection(page: Page, x: Sample, revision: string,
         }),
         again.press('Enter'),
       ]);
+      await expect(page.locator('#payroll-read-error')).toContainText('无法读取更正许可');
+      await expect(amount).toBeDisabled();
+      await expect(amount).toHaveValue(draft);
+      await expect(button(page, '保存')).toHaveCount(0);
+      await page.unroute(correct);
+      const retried: string[] = [];
+      const recordRead = (r: Request) => {
+        if (r.method() === 'GET' && new URL(r.url()).pathname.startsWith(endpoint)) retried.push(r.url());
+      };
+      page.on('request', recordRead);
+      const [context] = await Promise.all([
+        page.waitForRequest(r => r.method() === 'GET' && r.url() === lost.url()),
+        button(page, '重新读取').press('Enter'),
+      ]);
       const [read, allowed] = await Promise.all([record.response(), context.response()]);
       expect(read?.status()).toBe(200);
       expect(allowed?.status()).toBe(200);
@@ -157,6 +176,9 @@ export async function deniedCorrection(page: Page, x: Sample, revision: string,
         allowed: true, programId: denied.command.id, expectedRevision: revision, sourceComponents: expect.any(Array),
       });
       await expect(amount).toBeEnabled();
+      page.off('request', recordRead);
+      expect(retried).toEqual([lost.url()]);
+      console.info('043 更正许可原位重试', revision, draft, retried.length, before.join('/'));
       await expect(amount).toHaveValue(draft);
       await expect(button(page, '保存')).toBeEnabled();
       await expect(page.locator('#rules-title')).toBeFocused();
