@@ -227,13 +227,14 @@ export async function outsideGross(page: Page, admin: Page) {
   const opener = page.getByRole('link', { name: '工资原行 ' + split.id + '/' + firstAllowance, exact: true });
   const original = page.locator('#payroll-line-' + split.id + '-' + firstAllowance);
   const sources = page.locator('a[id^="payroll-line-' + split.id + '-"][href*="awardRevision="]');
-  for (const scrollAway of [false, true]) {
+  for (const action of ['等待', '滚开', '中断']) {
     const top = await focusForReturn(page, opener);
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     const hold = async (route: import('@playwright/test').Route) => {
       const response = await route.fetch();
       await gate;
+      if (action === '中断') return route.abort('internetdisconnected');
       await route.fulfill({ response });
     };
     await page.route(salary, hold);
@@ -247,28 +248,38 @@ export async function outsideGross(page: Page, admin: Page) {
       await expect(original).toBeInViewport();
       await expect(sources).toHaveCount(0);
       const before = await bodyScroll(page);
-      if (scrollAway) {
+      if (action === '滚开') {
         const point = await original.evaluate(() => [innerWidth / 2, innerHeight * 0.75]);
         await page.mouse.move(point[0], point[1]);
         await page.mouse.wheel(0, -6000);
         await expect.poll(() => bodyScroll(page)).toBe(0);
         await expect(original).not.toBeInViewport();
       }
-      const arrived = page.waitForResponse(r => r.url() === request.url());
+      const arrived = action === '中断' ? undefined : page.waitForResponse(r => r.url() === request.url());
       release();
-      expect((await arrived).status()).toBe(200);
-      await expect(sources).toHaveCount(2);
+      if (arrived) {
+        expect((await arrived).status()).toBe(200);
+        await expect(sources).toHaveCount(2);
+      } else {
+        await expect(page.locator('#payroll-read-error')).toContainText('无法读取历次工资核定的查看权限');
+        await expect(sources).toHaveCount(0);
+      }
       await painted();
       await expect(original).toBeFocused();
-      console.info('043 先定位后补核定原件', split.id, firstAllowance, scrollAway, before, await bodyScroll(page),
+      console.info('043 先定位后补核定原件', split.id, firstAllowance, action, before, await bodyScroll(page),
         await original.evaluate(node => [node.getBoundingClientRect().top, innerHeight]));
-      if (scrollAway) {
+      if (action === '滚开') {
         await expect(original).not.toBeInViewport();
         expect(await bodyScroll(page)).toBe(0);
       } else await expect(original).toBeInViewport();
     } finally {
       release();
       await page.unroute(salary, hold);
+    }
+    if (action === '中断') {
+      await button(page, '重新读取').press('Enter');
+      await expect(sources).toHaveCount(2);
+      await expect(page.locator('#payroll-read-error')).toHaveCount(0);
     }
     await button(page, '返回').press('Enter');
     await expect(opener).toBeFocused();

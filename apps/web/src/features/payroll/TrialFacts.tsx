@@ -150,7 +150,9 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   useLayoutEffect(() => {
     const entry = focused.current;
     const target = entry?.target;
-    if (deferFocus || !entry || !target || document.activeElement !== target) return;
+    // A late read error adds a notice above an already focused line.
+    // Defer new focus on error, but keep that existing line in view.
+    if (!entry || !target || document.activeElement !== target) return;
     const pending = new AbortController();
     const cancel = () => {
       delete entry.target;
