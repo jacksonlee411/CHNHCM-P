@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"chnhcm.local/chnhcm/db/migrations"
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/contexts/benefits/domain"
@@ -16,6 +17,22 @@ import (
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
+
+// Isolated source tests grant only this synthetic cost. HTTP reads below use
+// the real guard. TestBenefitManagementHTTP321 covers the signed-in withdrawal route.
+func syntheticWithdrawalAccess(cost public.PersonalCost) benefits.CostWithdrawalAccess {
+	return func(ctx context.Context, actual public.PersonalCost, replay bool) error {
+		if _, err := dbtx.Require(ctx); err != nil {
+			return err
+		}
+		if actual.ID != cost.ID || actual.Person != cost.Person || actual.Enrollment != cost.Enrollment ||
+			actual.Assignment != cost.Assignment || actual.Month != cost.Month ||
+			(replay && (actual.Status != public.CostWithdrawn || actual.Previous != cost.Revision)) {
+			return errors.New("unexpected withdrawal target")
+		}
+		return nil
+	}
+}
 
 func TestBenefitCostSourceRevisionAndEmptyReadLock(t *testing.T) {
 	ctx := t.Context()
@@ -59,6 +76,8 @@ func TestBenefitCostSourceRevisionAndEmptyReadLock(t *testing.T) {
 		return nil
 	}))
 	must(t, reader.Commit(ctx))
+	// Keep the 00128 baseline, then run current commands on the upgraded schema.
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 
 	var enrollment public.Enrollment
 	must(t, within(func(tx context.Context) error {
@@ -128,6 +147,115 @@ func TestBenefitCostSourceRevisionAndEmptyReadLock(t *testing.T) {
 		_, err := store.OriginalPersonalCost(tx, foundation.NewID(), "2027-06", first.ID, first.Revision)
 		return err
 	}), "BENEFIT_COST_ORIGINAL")
+
+	request := benefits.CostWithdrawal{
+		Person: person, Enrollment: enrollment.ID, Assignment: assignment,
+		Month: "2027-06", Cost: first.ID, Expected: corrected.Revision,
+	}
+	who := newActor()
+	check := syntheticWithdrawalAccess(corrected)
+	if _, err := store.WithdrawCost(ctx, who, request, check); err == nil {
+		t.Fatal("withdrawal outside a transaction")
+	}
+	withdraw := func(a benefits.CommandActor, in benefits.CostWithdrawal) (out public.PersonalCost, err error) {
+		t.Helper()
+		err = within(func(tx context.Context) error {
+			var e error
+			out, e = store.WithdrawCost(tx, a, in, check)
+			return e
+		})
+		return
+	}
+	for _, mutate := range []func(*benefits.CostWithdrawal){
+		func(r *benefits.CostWithdrawal) { r.Person = foundation.NewID() },
+		func(r *benefits.CostWithdrawal) { r.Assignment = foundation.NewID() },
+		func(r *benefits.CostWithdrawal) { r.Month = "2027-07" },
+		func(r *benefits.CostWithdrawal) { r.Enrollment = foundation.NewID() },
+		func(r *benefits.CostWithdrawal) { r.Cost = foundation.NewID() },
+	} {
+		wrong := request
+		mutate(&wrong)
+		_, err := withdraw(who, wrong)
+		assertBenefitFailure(t, err, "BENEFIT_COST_ORIGINAL")
+	}
+	stale := request
+	stale.Expected = first.Revision
+	_, err = withdraw(who, stale)
+	assertBenefitFailure(t, err, "BENEFIT_COST_CHANGED")
+	abort := errors.New("abort before commit")
+	if err := within(func(tx context.Context) error {
+		if _, err := store.WithdrawCost(tx, who, request, check); err != nil {
+			return err
+		}
+		return abort
+	}); !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	ledger := func(versions, receipts int) {
+		t.Helper()
+		var v, r int
+		must(t, pool.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM benefits.cost_revision WHERE instance_id=$1),
+			(SELECT count(*) FROM benefits.command_receipt WHERE instance_id=$1 AND operation='withdraw_cost')`,
+			instance).Scan(&v, &r))
+		if v != versions || r != receipts {
+			t.Fatalf("cost revisions %d, withdrawal receipts %d, want %d and %d", v, r, versions, receipts)
+		}
+	}
+	ledger(2, 0)
+	denied := foundation.Fail(403, "BENEFIT_SOURCE_FORBIDDEN", "无权办理")
+	refuse := func(in benefits.CostWithdrawal, want public.PersonalCost, isReplay bool) {
+		t.Helper()
+		err := within(func(tx context.Context) error {
+			out, err := store.WithdrawCost(tx, who, in, func(_ context.Context, actual public.PersonalCost, replay bool) error {
+				if replay != isReplay || actual.Revision != want.Revision || actual.Month != want.Month || actual.Assignment != want.Assignment {
+					t.Fatal("authorization did not receive the actual original", actual, replay)
+				}
+				return denied
+			})
+			if out != (public.PersonalCost{}) {
+				t.Fatal("denied withdrawal exposed its original", out)
+			}
+			return err
+		})
+		assertBenefitFailure(t, err, "BENEFIT_SOURCE_FORBIDDEN")
+	}
+	refuse(request, corrected, false)
+	ledger(2, 0)
+	w, err := withdraw(who, request)
+	must(t, err)
+	if w.Person != person || w.Enrollment != enrollment.ID || w.EnrollmentSource != enrollment.Revision ||
+		w.Assignment != assignment || w.AssignmentSource != source || w.BusinessAt != firstCommand.BusinessAt ||
+		w.Month != request.Month || w.ID != first.ID || w.Previous != corrected.Revision || w.Status != public.CostWithdrawn ||
+		w.PersonalCents != nil || w.Revision == corrected.Revision {
+		t.Fatal("withdrawal must retain the confirmed basis without an amount", w)
+	}
+	replay, err := withdraw(who, request)
+	must(t, err)
+	if replay != w {
+		t.Fatal("replay lost the exact withdrawal", replay)
+	}
+	_, err = withdraw(who, stale)
+	assertBenefitFailure(t, err, "BENEFIT_COMMAND_REUSE")
+	anotherMonth, anotherEnrollment, anotherAssignment := request, request, request
+	anotherMonth.Month = "2027-07"
+	anotherEnrollment.Enrollment = foundation.NewID()
+	anotherAssignment.Assignment = foundation.NewID()
+	for _, changed := range []benefits.CostWithdrawal{anotherMonth, anotherEnrollment, anotherAssignment} {
+		_, err = withdraw(who, changed)
+		assertBenefitFailure(t, err, "BENEFIT_COMMAND_REUSE")
+		refuse(changed, w, true)
+	}
+	refuse(request, w, true)
+	other := who
+	other.Subject = foundation.NewID()
+	_, err = withdraw(other, request)
+	assertBenefitFailure(t, err, "BENEFIT_COST_CHANGED")
+	repeat := request
+	repeat.Expected = w.Revision
+	_, err = withdraw(newActor(), repeat)
+	assertBenefitFailure(t, err, "BENEFIT_COST_CHANGED")
+	ledger(3, 1)
 }
 
 func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
@@ -158,6 +286,14 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	}))
 	manager := newQueryManager(f, x.bu)
 	manager.grant(manager.role("employment", "enterprise", manager.enterprise), assignment, "duty", nil)
+	checkEntry := func(want bool) {
+		t.Helper()
+		access := manager.clerk.call("GET", "/api/v1/worktime/assignments/"+assignment+"/access?month="+month, nil, "", 200)
+		if access["deductionRead"] != want {
+			t.Fatal("个人费用入口应按实际任职及所属月独立核权", access)
+		}
+	}
+	checkEntry(false)
 	manager.clerk.call("GET", current, nil, "", 403)
 	role := manager.cmd(manager.root, access.ManagementCommand{
 		Operation: "role.add",
@@ -168,6 +304,7 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 	grant := manager.cmd(manager.root, access.ManagementCommand{
 		Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty",
 	}, 200)["target"].(string)
+	checkEntry(true)
 	if empty := manager.clerk.call("GET", current, nil, "", 200); len(empty["records"].([]any)) != 0 {
 		t.Fatal("获权尚无费用的任职应为空态", empty)
 	}
@@ -225,10 +362,38 @@ func TestBenefitPersonalCostHTTPKeepsExactAmountAndRevokesReads(t *testing.T) {
 		t.Fatal("当前与历史应分别定位到各自的获权前版", latest, original)
 	}
 	manager.clerk.call("GET", originalPath(first, "2027-05"), nil, "", 404)
+	var withdrawn public.PersonalCost
+	must(t, within(func(ctx context.Context) error {
+		var err error
+		withdrawn, err = store.WithdrawCost(ctx, actor(), benefits.CostWithdrawal{
+			Person: x.person, Enrollment: enrollment.ID, Assignment: assignment,
+			Month: month, Cost: corrected.ID, Expected: corrected.Revision,
+		}, syntheticWithdrawalAccess(corrected))
+		return err
+	}))
+	list = manager.clerk.call("GET", current, nil, "", 200)["records"].([]any)
+	if len(list) != 1 {
+		t.Fatal("撤回后应保留无金额的当前修订", list)
+	}
+	for _, view := range []planBody{list[0].(planBody), manager.clerk.call("GET", originalPath(withdrawn, month), nil, "", 200)} {
+		if view["id"] != first.ID || view["revision"] != withdrawn.Revision || view["previous"] != corrected.Revision || view["status"] != "withdrawn" {
+			t.Fatal("撤回须沿同一费用保留确切前版", view)
+		}
+		for _, field := range []string{"personalCents", "currency", "employerCents", "recordedAt"} {
+			if _, exposed := view[field]; exposed {
+				t.Fatalf("撤回原件不应返回 %s: %v", field, view)
+			}
+		}
+	}
+	assertAmount(manager.clerk.call("GET", originalPath(first, month), nil, "", 200), first.Revision, 12000)
+	assertAmount(manager.clerk.call("GET", originalPath(corrected, month), nil, "", 200), corrected.Revision, 14000)
+	checkEntry(true)
 	manager.revoke(grant)
+	checkEntry(false)
 	manager.clerk.call("GET", current, nil, "", 403)
 	manager.clerk.call("GET", originalPath(first, month), nil, "", 403)
-	if f.scalar("SELECT count(*) FROM benefits.cost_revision") != 3 {
+	manager.clerk.call("GET", originalPath(withdrawn, month), nil, "", 403)
+	if f.scalar("SELECT count(*) FROM benefits.cost_revision") != 4 {
 		t.Fatal("读和撤权不产生福利原修订")
 	}
 }

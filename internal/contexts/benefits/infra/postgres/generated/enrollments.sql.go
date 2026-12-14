@@ -7,6 +7,8 @@ package generated
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const currentEnrollmentsForPerson = `-- name: CurrentEnrollmentsForPerson :many
@@ -59,6 +61,54 @@ func (q *Queries) CurrentEnrollmentsForPerson(ctx context.Context, arg CurrentEn
 			&i.BenefitsEnrollmentRevision.RecordedAt,
 			&i.OptionName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const enrollmentOptions = `-- name: EnrollmentOptions :many
+SELECT o.id, o.name
+FROM benefits.plan_option o
+WHERE o.instance_id = $1 AND o.period @> $2::date
+AND NOT EXISTS (
+    SELECT FROM benefits.enrollment e
+    JOIN benefits.enrollment_revision r ON (r.instance_id, r.enrollment_id) = (e.instance_id, e.id)
+    WHERE (e.instance_id, e.option_id) = (o.instance_id, o.id) AND e.person_id = $3
+        AND NOT r.deleted AND r.period @> $2::date
+        AND NOT EXISTS (
+            SELECT FROM benefits.enrollment_revision s
+            WHERE (s.instance_id, s.enrollment_id, s.previous_revision) = (r.instance_id, r.enrollment_id, r.revision)
+        )
+)
+ORDER BY o.name, o.id
+`
+
+type EnrollmentOptionsParams struct {
+	InstanceID string
+	Day        pgtype.Date
+	PersonID   string
+}
+
+type EnrollmentOptionsRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) EnrollmentOptions(ctx context.Context, arg EnrollmentOptionsParams) ([]EnrollmentOptionsRow, error) {
+	rows, err := q.db.Query(ctx, enrollmentOptions, arg.InstanceID, arg.Day, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EnrollmentOptionsRow{}
+	for rows.Next() {
+		var i EnrollmentOptionsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

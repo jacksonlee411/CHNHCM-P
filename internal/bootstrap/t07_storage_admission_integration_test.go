@@ -26,10 +26,13 @@ func restoreGrantPredecessor(f *fixture) {
 			+ (SELECT count(*) FROM benefits.enrollment_revision)
 			+ (SELECT count(*) FROM benefits.cost)
 			+ (SELECT count(*) FROM benefits.cost_revision)
-			+ (SELECT count(*) FROM benefits.command_receipt)`) != 0 {
+			+ (SELECT count(*) FROM benefits.command_receipt)
+			+ (SELECT count(*) FROM benefits.closed_request)
+			+ (SELECT count(*) FROM benefits.people_query)`) != 0 {
 			f.t.Fatal("predecessor fixture would remove benefit originals")
 		}
-		f.exec(`DROP TABLE benefits.command_receipt, benefits.cost_revision, benefits.cost,
+		f.exec(`DROP TABLE benefits.closed_request, benefits.people_query,
+			benefits.command_receipt, benefits.cost_revision, benefits.cost,
 			benefits.enrollment_revision, benefits.enrollment, benefits.plan_option;
 			DROP FUNCTION benefits.immutable_source();
 			DROP SCHEMA benefits;`)

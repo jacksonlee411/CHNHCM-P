@@ -15758,6 +15758,254 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/access:
+    get:
+      operationId: getBenefitEntry
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 当前可用的福利办理入口
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [enrollmentRead]
+                properties:
+                  enrollmentRead: {type: boolean}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/queries:
+    post:
+      operationId: createBenefitPeopleQuery
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [keyword]
+              properties:
+                keyword: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '200':
+          description: 本人当前会话有效的福利人员检索引用
+          content: {application/json: {schema: {type: object, required: [ref], properties: {ref: {type: string, format: uuid}}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people:
+    get:
+      operationId: listBenefitPeople
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: ref, required: false, schema: {type: string, format: uuid}}
+      - {in: query, name: page, required: false, schema: {type: integer}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitPeople'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments:
+    get:
+      operationId: listBenefitEnrollments
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitDirectory'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/options:
+    get:
+      operationId: listBenefitEnrollmentOptions
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: from, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BenefitOption'}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/records/{enrollmentId}/revisions/{revision}:
+    get:
+      operationId: getBenefitEnrollment
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitEnrollment'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/receipts/{operation}/{requestId}:
+    get:
+      operationId: getBenefitEnrollmentReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [enroll, correct_enrollment, delete_enrollment]}}
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitEnrollment'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/receipts/{operation}/{requestId}/resolve:
+    post:
+      operationId: resolveBenefitEnrollmentReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [enroll, correct_enrollment, delete_enrollment]}}
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前读权查回原件，无成功回执则在锁内封闭本人原申请
+          content: {application/json: {schema: {oneOf: [{$ref: '#/components/schemas/BenefitEnrollment'}, {type: object, required: [notApplied], properties: {notApplied: {type: boolean, enum: [true]}}}]}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/{enrollmentId}/posts:
+    get:
+      operationId: listBenefitPayPosts
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: day, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/BenefitPost'}}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/people/{personId}/enrollments/actions/{operation}:
+    post:
+      operationId: changeBenefitEnrollment
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: path, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [enroll, correct_enrollment, delete_enrollment]}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BenefitEnrollmentInput'}}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitEnrollment'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost:
+    get:
+      operationId: getBenefitCost
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitCostState'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/records/{costId}/revisions/{revision}:
+    get:
+      operationId: getBenefitCostOriginal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: costId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitManagedCost'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/receipts/{operation}/{requestId}:
+    get:
+      operationId: getBenefitCostReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [confirm_cost, correct_cost, withdraw_cost]}}
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitManagedCost'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/receipts/{operation}/{requestId}/resolve:
+    post:
+      operationId: resolveBenefitCostReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [confirm_cost, correct_cost, withdraw_cost]}}
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 按当前读权查回原件，无成功回执则在锁内封闭本人原申请
+          content: {application/json: {schema: {oneOf: [{$ref: '#/components/schemas/BenefitManagedCost'}, {type: object, required: [notApplied], properties: {notApplied: {type: boolean, enum: [true]}}}]}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}:
+    post:
+      operationId: changeBenefitCost
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: enrollmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: operation, required: true, schema: {type: string, enum: [confirm_cost, correct_cost, withdraw_cost]}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BenefitCostInput'}}}
+      responses:
+        '200':
+          description: 按当前权限返回福利办理信息
+          content: {application/json: {schema: {$ref: '#/components/schemas/BenefitManagedCost'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/benefits/assignments/{assignmentId}/personal-costs:
     get:
       operationId: listBenefitPersonalCosts
@@ -17287,14 +17535,133 @@ components:
     AssignmentSettlementTasks:
       type: object
       additionalProperties: false
-      required: [attendance, absence, attendanceRead, absenceRead, tax, contribution]
+      required: [attendance, absence, attendanceRead, absenceRead, deductionRead, tax, contribution]
       properties:
         attendance: {type: boolean, description: 有出勤月结确认职责}
         absence: {type: boolean, description: 有无薪缺勤确认职责}
         attendanceRead: {type: boolean, description: 能查阅所选任职和月份的出勤来源}
         absenceRead: {type: boolean, description: 能查阅所选任职和月份的无薪缺勤来源}
+        deductionRead: {type: boolean, description: 能查阅所选任职和月份的福利个人费用}
         tax: {type: boolean}
         contribution: {type: boolean}
+    BenefitPerson:
+      type: object
+      additionalProperties: false
+      required: [id, name, number]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        number: {type: string}
+    BenefitPeople:
+      type: object
+      additionalProperties: false
+      required: [page, total, rows, keyword]
+      properties:
+        keyword: {type: string}
+        page: {type: integer}
+        total: {type: integer}
+        rows: {type: array, items: {$ref: '#/components/schemas/BenefitPerson'}}
+    BenefitOption:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    BenefitPeriod:
+      type: object
+      additionalProperties: false
+      required: [from]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+    BenefitPost:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, recordNumber]
+      properties:
+        originalOnly: {type: boolean, description: 原任职当日不在岗，仅可按现权查阅或撤回}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        recordNumber: {type: integer}
+    BenefitEnrollment:
+      type: object
+      additionalProperties: false
+      required: [personId, id, revision, optionId, optionName, effective, deleted, canCorrect, canDelete]
+      properties:
+        personId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        optionId: {type: string, format: uuid}
+        optionName: {type: string}
+        effective: {$ref: '#/components/schemas/BenefitPeriod'}
+        deleted: {type: boolean}
+        canCorrect: {type: boolean}
+        canDelete: {type: boolean}
+        previous: {type: string, format: uuid}
+        operator: {type: string}
+        recordedAt: {type: string, format: date-time}
+    BenefitDirectory:
+      type: object
+      additionalProperties: false
+      required: [person, canCreate, records]
+      properties:
+        person: {$ref: '#/components/schemas/BenefitPerson'}
+        canCreate: {type: boolean}
+        records: {type: array, items: {$ref: '#/components/schemas/BenefitEnrollment'}}
+    BenefitEnrollmentInput:
+      type: object
+      additionalProperties: false
+      required: [requestId, optionId]
+      properties:
+        requestId: {type: string, format: uuid}
+        optionId: {type: string, format: uuid}
+        enrollmentId: {type: string, format: uuid}
+        expected: {type: string, format: uuid}
+        effective: {$ref: '#/components/schemas/BenefitPeriod'}
+    BenefitManagedCost:
+      type: object
+      additionalProperties: false
+      required: [enrollmentId, id, revision, assignmentId, month, businessAt, status]
+      properties:
+        enrollmentId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        businessAt: {type: string, format: date}
+        status: {type: string, enum: [confirmed, withdrawn]}
+        previous: {type: string, format: uuid}
+        currency: {type: string, enum: [CNY]}
+        personalCents: {type: integer}
+        employerCents: {type: integer}
+        operator: {type: string}
+        recordedAt: {type: string, format: date-time}
+    BenefitCostState:
+      type: object
+      additionalProperties: false
+      required: [record, basisChanged, canConfirm, canCorrect, canCorrectBoth, canWithdraw]
+      properties:
+        basisChanged: {type: boolean, description: 原业务日的参与或任职依据已变化，更正须提交双额}
+        record: {oneOf: [{$ref: '#/components/schemas/BenefitManagedCost'}, {type: 'null'}]}
+        canConfirm: {type: boolean}
+        canCorrect: {type: boolean}
+        canCorrectBoth: {type: boolean}
+        canReadEmployer: {type: boolean, description: 仅首次及撤回后再确认空表使用的本岗月单位字段读权}
+        canWithdraw: {type: boolean}
+    BenefitCostInput:
+      type: object
+      additionalProperties: false
+      required: [requestId]
+      properties:
+        requestId: {type: string, format: uuid}
+        costId: {type: string, format: uuid}
+        expected: {type: string, format: uuid}
+        businessAt: {type: string, format: date}
+        assignmentSource: {type: string, format: uuid}
+        enrollmentRevision: {type: string, format: uuid}
+        personalAmount: {type: string}
+        employerAmount: {type: string}
     BenefitPersonalCostSource:
       type: object
       additionalProperties: false

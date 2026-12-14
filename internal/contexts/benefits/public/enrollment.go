@@ -19,6 +19,12 @@ type Enrollment struct {
 }
 
 type Enrollments interface {
+	EnrollmentOptions(ctx context.Context, person, day string) ([]EnrollmentOption, error)
 	CurrentEnrollments(ctx context.Context, person string) ([]Enrollment, error)
 	OriginalEnrollment(ctx context.Context, person, enrollment, revision string) (Enrollment, error)
+}
+
+type EnrollmentOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }

@@ -390,3 +390,7 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 ### 福利单位承担金额授权（00131）
 
 `wt-dev-f` 在[登记簿](https://github.com/jacksonlee411/CHNHCM-P/commit/0fe5354a7e75ffba75b7ca1d1b0b017573127ba8)领取 `00131 benefit_employer_amount_access`，依赖 00127、00128、00130。沿用来源任职或同动作显授企业的费用权限，只为费用读、确认及更正增加可选的单位承担金额字段。保留仅有个人字段的原配置和全部原授权。撤回仍无金额写字段。[授权合同](../../docs/specs/x03/520-payroll-input-access-contract.md#benefit-employer-amount) · [迁移](00131_benefit_employer_amount_access.sql)
+
+### 福利申请查回与人员查询（00132）
+
+`wt-dev-e` [领取 00132](https://github.com/jacksonlee411/CHNHCM-P/commit/6730a4da9e8d4a4a5cd4ab56ea91516422f7d397)，依赖 00128。福利未决申请经本人显式查回，在原申请锁内确认未提交后写入不可变的封闭记录，拒绝同键迟到写入。保留成功回执和原修订。福利人员检索词由短期会话引用定位，退出时清理并定时回收过期引用。见[412](../../docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md)。

@@ -7433,6 +7433,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/benefits/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createBenefitPeopleQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBenefitPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBenefitEnrollments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBenefitEnrollmentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/records/{enrollmentId}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitEnrollment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/receipts/{operation}/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitEnrollmentReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/receipts/{operation}/{requestId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveBenefitEnrollmentReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/{enrollmentId}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBenefitPayPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/people/{personId}/enrollments/actions/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeBenefitEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitCost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/records/{costId}/revisions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitCostOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/receipts/{operation}/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBenefitCostReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/receipts/{operation}/{requestId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveBenefitCostReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/benefits/assignments/{assignmentId}/enrollments/{enrollmentId}/cost/actions/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeBenefitCost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/benefits/assignments/{assignmentId}/personal-costs": {
         parameters: {
             query?: never;
@@ -8771,8 +9011,129 @@ export interface components {
             attendanceRead: boolean;
             /** @description 能查阅所选任职和月份的无薪缺勤来源 */
             absenceRead: boolean;
+            /** @description 能查阅所选任职和月份的福利个人费用 */
+            deductionRead: boolean;
             tax: boolean;
             contribution: boolean;
+        };
+        BenefitPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            number: string;
+        };
+        BenefitPeople: {
+            keyword: string;
+            page: number;
+            total: number;
+            rows: components["schemas"]["BenefitPerson"][];
+        };
+        BenefitOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        BenefitPeriod: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+        };
+        BenefitPost: {
+            /** @description 原任职当日不在岗，仅可按现权查阅或撤回 */
+            originalOnly?: boolean;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource?: string;
+            recordNumber: number;
+        };
+        BenefitEnrollment: {
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            optionId: string;
+            optionName: string;
+            effective: components["schemas"]["BenefitPeriod"];
+            deleted: boolean;
+            canCorrect: boolean;
+            canDelete: boolean;
+            /** Format: uuid */
+            previous?: string;
+            operator?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+        };
+        BenefitDirectory: {
+            person: components["schemas"]["BenefitPerson"];
+            canCreate: boolean;
+            records: components["schemas"]["BenefitEnrollment"][];
+        };
+        BenefitEnrollmentInput: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            optionId: string;
+            /** Format: uuid */
+            enrollmentId?: string;
+            /** Format: uuid */
+            expected?: string;
+            effective?: components["schemas"]["BenefitPeriod"];
+        };
+        BenefitManagedCost: {
+            /** Format: uuid */
+            enrollmentId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            assignmentId: string;
+            month: string;
+            /** Format: date */
+            businessAt: string;
+            /** @enum {string} */
+            status: "confirmed" | "withdrawn";
+            /** Format: uuid */
+            previous?: string;
+            /** @enum {string} */
+            currency?: "CNY";
+            personalCents?: number;
+            employerCents?: number;
+            operator?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+        };
+        BenefitCostState: {
+            /** @description 原业务日的参与或任职依据已变化，更正须提交双额 */
+            basisChanged: boolean;
+            record: components["schemas"]["BenefitManagedCost"] | null;
+            canConfirm: boolean;
+            canCorrect: boolean;
+            canCorrectBoth: boolean;
+            /** @description 仅首次及撤回后再确认空表使用的本岗月单位字段读权 */
+            canReadEmployer?: boolean;
+            canWithdraw: boolean;
+        };
+        BenefitCostInput: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            costId?: string;
+            /** Format: uuid */
+            expected?: string;
+            /** Format: date */
+            businessAt?: string;
+            /** Format: uuid */
+            assignmentSource?: string;
+            /** Format: uuid */
+            enrollmentRevision?: string;
+            personalAmount?: string;
+            employerAmount?: string;
         };
         BenefitPersonalCostSource: {
             /** Format: uuid */
@@ -36156,6 +36517,537 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimePublication"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前可用的福利办理入口 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enrollmentRead: boolean;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createBenefitPeopleQuery: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    keyword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人当前会话有效的福利人员检索引用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        ref: string;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBenefitPeople: {
+        parameters: {
+            query?: {
+                ref?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitPeople"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBenefitEnrollments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitDirectory"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBenefitEnrollmentOptions: {
+        parameters: {
+            query: {
+                from: string;
+            };
+            header?: never;
+            path: {
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitOption"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: string;
+                enrollmentId: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitEnrollment"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitEnrollmentReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                personId: string;
+                operation: "enroll" | "correct_enrollment" | "delete_enrollment";
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitEnrollment"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveBenefitEnrollmentReceipt: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                personId: string;
+                operation: "enroll" | "correct_enrollment" | "delete_enrollment";
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前读权查回原件，无成功回执则在锁内封闭本人原申请 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitEnrollment"] | {
+                        /** @enum {boolean} */
+                        notApplied: true;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBenefitPayPosts: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path: {
+                personId: string;
+                enrollmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitPost"][];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeBenefitEnrollment: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                personId: string;
+                operation: "enroll" | "correct_enrollment" | "delete_enrollment";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenefitEnrollmentInput"];
+            };
+        };
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitEnrollment"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitCost: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+                enrollmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitCostState"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitCostOriginal: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+                enrollmentId: string;
+                costId: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitManagedCost"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBenefitCostReceipt: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+                enrollmentId: string;
+                operation: "confirm_cost" | "correct_cost" | "withdraw_cost";
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitManagedCost"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveBenefitCostReceipt: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+                enrollmentId: string;
+                operation: "confirm_cost" | "correct_cost" | "withdraw_cost";
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按当前读权查回原件，无成功回执则在锁内封闭本人原申请 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitManagedCost"] | {
+                        /** @enum {boolean} */
+                        notApplied: true;
+                    };
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeBenefitCost: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+                enrollmentId: string;
+                operation: "confirm_cost" | "correct_cost" | "withdraw_cost";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenefitCostInput"];
+            };
+        };
+        responses: {
+            /** @description 按当前权限返回福利办理信息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenefitManagedCost"];
                 };
             };
             /** @description Unavailable */
