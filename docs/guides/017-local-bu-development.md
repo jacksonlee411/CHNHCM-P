@@ -28,13 +28,23 @@
 
 公共仓 `wt-dev-f` 的人员、招聘和办理记录验收沿用 `m01-profile-f` 的 4386/8386/54376。原账号缺少薪酬计划读权，515 的 22 份合成计划暂留在本树 `task515-f` 的 4545/8545/54545。F 在用户验收结束或下次更新时复查这个专用入口。[515 手工样本与保留责任](../verification/515-priority-cross-object-acceptance.md#fixed-handoff)
 
-日常开发每个工作树通常复用一个当前模型的持久profile；普通代码修改不逐批新建环境。`make smoke`默认新建独占临时profile、自动选择端口、启动当前模型空库和Web/API，验收结束后回收；不使用当前手工验证库。特定故障或容量现场确需留存时才另建持久profile。既有环境保持原分类，临时属性不能用于将已有持久库改成可删除。
+<a id="manual-acceptance-profile"></a>
+
+日常开发每个工作树通常复用一个当前模型的持久 profile。普通改动不逐批建库，留存故障或容量现场、隔离冲突样本时可另建持久环境。`make smoke` 默认新建独占临时 profile，自动选择端口，启动当前模型空库和 Web/API，结束后回收。既有环境保持原分类，持久库不能改为可删除的临时库，临时夹具不能充当手工验收环境。
+
+按 [003 手工环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) 让固定入口优先展示最新已验证功能。旧样本或共享开关妨碍办理时，保管分支按以下步骤隔离备样。
+
+1. 用 `list` 和 `connection` 核对原树、profile、Compose 项目与端口。按[第 3.5 节](#local-runtime-cleanup)对确切的数据库容器用 `docker inspect --format` 核对实际挂载的卷名和目标路径，保留原库、匹配构建与可读备份。显式选用全新持久 profile、空闲 Web/API/DB 端口及独立新卷，启动后同样核对新库归属和挂载，确认两库用卷不同。不得占用原址或提前执行 `set-default`。
+2. 在新库按当前模型正常初始化，通过正式授权和业务入口建立合成样本。新账号可能没有业务授权，缺少正常办理路径时在原单报告，不借用可丢弃实例的样例权限。核对获权办理、受限访问、原号查回和菜单返回，交接独立地址、实际构建、样本、责任及复查点。
+3. 向 D 提交可执行的地址切换办法、影响、旧档案复查入口、备份和失败恢复办法。`set-default` 只改默认选择，`configure` 不能为已有数据库容器的环境换端口。未确定可行路径时保留独立地址。用户明确确认后按获准范围切换，再核固定地址上的程序、数据库归属和正常菜单结果。未切换或切换失败时，分别报告两处的实际状态与未验项。保留原卷和匹配程序，停机按[资源收尾](#local-runtime-cleanup)办理。
 
 128／130 批次按[128决定](../adr/128-authorization-evidence-removal.md)和[130方案](../archive/plans/130-department-storage-optimization.md)安装00001身份及必要认证/安全事件、00002 BU紧凑历史、00003 BU导出授权、00004账号身份、00005部门紧凑历史及关系、00006字典引用侧索引、00007由Go生成的确切来源分段读取索引；00008增加选择草稿。该批 API 要求 m02-compact-5/read-segment-4/query-seal /3 及连续 00001—00008；新开发环境使用当前迁移空库。4390已用00008，但已应用00002未重跑，不能将其原DDL视为新环境当前迁移的逐字副本。同模型完整前缀仅由显式upgrader推进，不同模型、空洞与未知版本拒绝；既有m02-compact-1、m02-department-1、m02-timeline-7等库保留原数据和匹配程序，不自动升级或清空。历史迁移过程保留在原报告与Git；126原结果见[126实施报告](../verification/126-compact-history-implementation.md)，当前删除授权档案和独立候选验证见[128实施记录](../verification/128-implementation.md)。
 
 <a id="x1-acceptance-environments"></a>
 
 ### 2.1 X1 Carbon 固定验收环境的原地维护
+
+公共仓 C 的 4380 是薪酬固定入口。为最新功能另建的手工验收库在确认切换前使用独立地址。下表原 D 停机保留的同端口环境不得混用。
 
 2026-12-07，C 在 X1 Carbon 原地接收下表 12 个持久环境。原 CHNHCM 的运行身份属于 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 的运行身份属于 `/home/jason/projects/CHNHCM-P-wt-dev-d`。现由 C 保管原址、卷、匹配构建及案例复核方法，业务分支负责本模块的事实、预期和回归。复查点为用户验收结束、下次更新或获准恢复时。[D 的逐项交出清册](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485090993) · [C 的逐项接收与实测](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485291544)
 
