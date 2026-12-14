@@ -167,8 +167,10 @@ export function usePayrollFeedback(hasResult: boolean) {
     if (navigation !== 'PUSH' || !location.state?.focusResult || !hasResult || focused.current === location.key) return;
     const record = document.getElementById('payroll-result');
     if (record) {
-      record.focus();
       focused.current = location.key;
+      // The user can focus Return while the exact revision is loading.
+      // Consume this visit even then, so a refresh cannot take focus later.
+      if (!document.activeElement || document.activeElement === document.body) record.focus();
     }
   }, [location.key, location.state, navigation, hasResult]);
   return { error, setError, report, notice };
