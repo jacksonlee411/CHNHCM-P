@@ -327,10 +327,15 @@ export function OnceInputs({ session, navigateQuery }: {
       { units: draft.value.units, unit: draft.value.unit, rate: draft.value.rate } }),
     ...(overriding && { overrideTarget: chosen }),
   };
+  // After reloading the list Go may have described the original award.
+  // Resolve the selected award without the old draft first. A live switch
+  // from a checked choice still needs the user's actual proposed change.
+  const recheckAward = checkingChoice && !latest && !knownChoice;
+  const previewDraft = recheckAward ? { overrideTarget: chosen } : proposed;
   const previewKey = option && source && !lostProposal && !needsSelection && !isWithdrawing && (!overriding || chosen)
-    ? JSON.stringify([targetQuery, draft.target, proposed, form]) : undefined;
+    ? JSON.stringify([targetQuery, draft.target, previewDraft, form, recheckAward]) : undefined;
   useLayoutEffect(() => () => { proposalGeneration.current++; }, [previewKey, source]);
-  const checked = useRead(previewKey, () => queryTargets({ ...targetQuery, draft: proposed }), 'fresh');
+  const checked = useRead(previewKey, () => queryTargets({ ...targetQuery, draft: previewDraft }), 'fresh');
   const preview = { ...checked, data: checked.data?.result };
   useLayoutEffect(() => {
     if (!source) return;
