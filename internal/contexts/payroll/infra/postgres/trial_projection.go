@@ -158,7 +158,7 @@ func (s *Store) readBenefitOriginal(ctx context.Context, u *unit, cost p.Benefit
 		RecordID: cost.Cost, Revision: cost.SourceRevision, BusinessAt: cost.BusinessAt, EnrollmentID: cost.Enrollment,
 		EnrollmentRevision: cost.EnrollmentRevision, Purpose: cost.Purpose,
 	}
-	d, err := a.PayrollOriginAccess(ctx, u.guard, a.DeductionRead, fact, nil)
+	d, err := a.PayrollDeductionAccess(ctx, u.guard, fact)
 	return d.Allowed && slices.Contains(d.ReadFields, "deductionAmount"), err
 }
 

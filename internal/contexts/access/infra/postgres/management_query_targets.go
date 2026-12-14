@@ -31,24 +31,30 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 	m.checking = true
 	if role == "payroll-source-assignment-scope" && subject == "" {
 		out.Rows, out.Total, e = m.sourceAssignmentCandidates(search, page)
-	} else if role == "person-scope" && subject == "" {
+	} else if (role == "person-scope" || role == access.BenefitEnrollmentScopeQuery) && subject == "" {
 		if !m.permits("policy", "", nil) && !m.permits("role", "", nil) {
 			return out, managementDenied()
+		}
+		kind := "person"
+		if role == access.BenefitEnrollmentScopeQuery {
+			kind = access.BenefitEnrollmentScope
 		}
 		var ids []string
 		if !m.root {
 			ids = []string{}
 			for _, cap := range m.caps {
-				if cap.TargetKind != "person" || slices.Contains(ids, cap.TargetID) {
+				if cap.TargetKind != kind || slices.Contains(ids, cap.TargetID) {
 					continue
 				}
-				samePerson := func(c app.ManagementCeiling) bool { return c.TargetKind == "person" && c.TargetID == cap.TargetID }
+				samePerson := func(c app.ManagementCeiling) bool { return c.TargetKind == kind && c.TargetID == cap.TargetID }
 				if m.permits("policy", "", samePerson) || m.permits("role", "", samePerson) {
 					ids = append(ids, cap.TargetID)
 				}
 			}
 		}
-		out.Rows, out.Total, e = s.GrantPeople(m.ctx, s.Instance, ids, search, (page-1)*20, 20, false)
+		if ids == nil || len(ids) > 0 {
+			out.Rows, out.Total, e = s.GrantPeople(m.ctx, s.Instance, ids, search, (page-1)*20, 20, false)
+		}
 	} else {
 		if !foundation.ValidID(role) || !foundation.ValidID(subject) {
 			return out, managementDenied()

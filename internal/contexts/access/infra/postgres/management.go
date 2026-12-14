@@ -156,8 +156,8 @@ const mandateFrom = ` FROM access.management_mandate m
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(m.instance_id,'role',rb.config_id)
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(m.instance_id,'scope',CASE WHEN m.scope_id=rb.original_scope THEN rb.scope_id ELSE m.scope_id END)
  JOIN access.policy_version issued_scope ON (issued_scope.instance_id,issued_scope.kind,issued_scope.version_id)=(m.instance_id,'scope',m.scope_id)
- AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment')
-   AND s.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment'))
+ AND ((issued_scope.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment','benefit_enrollment_person')
+   AND s.scope_kind NOT IN ('compplan','graderate','grade','payroll_source_assignment','benefit_enrollment_person'))
  OR (issued_scope.scope_kind=s.scope_kind AND issued_scope.scope_id=s.scope_id))
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
@@ -205,6 +205,10 @@ func (m *manager) permits(right, owner string, check func(app.ManagementCeiling)
 	return true
 }
 
+func (m *manager) selectionCurrent(now time.Time) bool {
+	return m.paySelectionDay == "" || now.In(foundation.Shanghai).Format(time.DateOnly) == m.paySelectionDay && (m.paySelectionUntil == nil || now.Before(*m.paySelectionUntil))
+}
+
 // finish checks the authority actually used by this request after its final lock wait.
 func (m *manager) finish(g access.Guard) error {
 	if err := g.RecordSessionActivity(m.ctx); err != nil {
@@ -215,7 +219,7 @@ func (m *manager) finish(g access.Guard) error {
 		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if m.paySelectionDay != "" && (now.In(foundation.Shanghai).Format(time.DateOnly) != m.paySelectionDay || m.paySelectionUntil != nil && !now.Before(*m.paySelectionUntil)) {
+		if !m.selectionCurrent(now) {
 			return changedManagement()
 		}
 		if !m.authorityUntil.IsZero() && (!now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil)) {
@@ -313,9 +317,19 @@ func (m *manager) directory() error {
 		}
 	}
 	personIDs := []string{}
+	ordinaryPeople := make(map[string]bool)
+	enrollmentPeople := make(map[string]bool)
 	for _, d := range m.versions {
 		if d.TargetKind == "person" && (m.root || slices.Contains(ids, d.TargetID)) {
 			personIDs = append(personIDs, d.TargetID)
+			ordinaryPeople[d.TargetID] = true
+		}
+		if d.TargetKind == access.BenefitEnrollmentScope &&
+			(m.root || slices.ContainsFunc(m.caps, func(c app.ManagementCeiling) bool {
+				return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID && (c.Until == nil || time.Now().Before(*c.Until))
+			})) {
+			personIDs = append(personIDs, d.TargetID)
+			enrollmentPeople[d.TargetID] = true
 		}
 	}
 	if len(personIDs) > 0 {
@@ -324,7 +338,12 @@ func (m *manager) directory() error {
 			return err
 		}
 		for _, p := range people {
-			targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
+			if enrollmentPeople[p.ID] {
+				targets = append(targets, access.Target{Kind: access.BenefitEnrollmentScope, ID: p.ID, Name: p.Name, Code: p.Number})
+			}
+			if ordinaryPeople[p.ID] {
+				targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
+			}
 		}
 	}
 	sourceAssignments, err := m.sourceAssignmentLabels()
@@ -377,7 +396,7 @@ func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner st
 		switch v.Kind {
 		case "role":
 			_, s, f := m.binding(v.ID, v.Scope, v.Fields)
-			return (!app.RoleBoundScope(c.TargetKind) || c.RoleDefinition == v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
+			return c.CoversRole(v.DefinitionID) && domain.ContainsAll(c.Actions, v.Actions) && c.TargetKind == s.TargetKind && c.TargetID == s.TargetID && domain.ContainsAll(c.Read, f.Read) && domain.ContainsAll(c.Write, f.Write)
 		case "scope":
 			return c.TargetKind == v.TargetKind && c.TargetID == v.TargetID
 		case "fields":

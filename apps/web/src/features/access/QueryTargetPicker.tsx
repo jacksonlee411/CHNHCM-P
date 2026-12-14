@@ -3,9 +3,10 @@ import { Button, Stack, Typography } from '@mui/material';
 import { ObjectDetailField, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 
-type Candidate = Models['AccessQueryCandidate'];
+type Candidate = Omit<Models['AccessQueryCandidate'], 'record'> & { record?: number };
 function identity(t: Candidate, sourceAssignment: boolean) {
   const person = t.name + ' · ' + t.number;
+  if (t.record === undefined) return person;
   if (sourceAssignment) return person + ' · ' + (t.record === 0 ? '主岗' : '兼岗 ' + t.record) + ' · 任职标识 ' + t.id;
   if (!t.from) return person;
   return [
