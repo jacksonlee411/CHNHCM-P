@@ -7,6 +7,7 @@ import { database } from './community-list-support.mjs';
 import { deskRow, payrollMenu } from './payroll225-support';
 import { button, day, focusTab, month, nativeTab, sample, write } from './payroll043-support';
 import { select } from './payroll043-cases';
+import { visiblePageFocus } from './payroll-paging043';
 
 type Kind = 'input' | 'rule';
 type Sample = Awaited<ReturnType<typeof sample>>;
@@ -133,21 +134,21 @@ async function setup(admin: Page, kind: Kind) {
   if (kind === 'rule') {
     const second = 'B' + x.tag;
     const other = await x.define(second);
-    await x.read();
+    const revokeRead = await x.read();
     const revoke = await x.maintain();
     await x.read(undefined, other.group);
     await x.grant('payroll.rule.maintain', [], ['payrollRule'], x.subject, other.group);
-    return { x, revoke, second };
+    return { x, revoke, second, revokeRead };
   }
   x.allowAssignment();
   const fields = ['inputTarget', 'inputOperation', 'inputAmount'];
   await x.register({ definitionId: x.definition.id, action: 'create', from: day,
     elements: [{ id: randomUUID(), code: 'PAIR', name: '双页补贴', method: 'FIXED', amount: '100', proration: 'NONE', months: [5] }] });
-  await x.grant('payroll.input.read', fields, []);
+  const revokeRead = await x.grant('payroll.input.read', fields, []);
   const revoke = await x.grant('payroll.input.submit', [], ['inputOperation', 'inputAmount']);
   await x.grant('payroll.input.correct', [], fields);
   await x.grant('payroll.input.withdraw', [], []);
-  return { x, revoke, second: '' };
+  return { x, revoke, second: '', revokeRead };
 }
 
 async function draft(page: Page, kind: Kind, code: string) {
@@ -521,3 +522,143 @@ export const parallelReceipts = (kind: Kind) => async (page: Page, admin: Page) 
     await tab.close();
   }
 };
+
+// Visit A on this same history entry every time before looking up B. Merely
+// starting with no row opener would miss a stale, still-focusable A link.
+export function lookupReturn(kind: Kind) {
+  return async (page: Page, admin: Page) => {
+    const rule = kind === 'rule';
+    const { x, revokeRead } = await setup(admin, kind);
+    const counts = () => x.counts(rule ? 'calculation_program' : 'once_input');
+    const back = () => button(page, rule ? '返回计薪规则' : '返回').press('Enter');
+    const title = page.locator(rule ? '#rules-title' : '#input-title');
+    const manual = page.locator(rule ? '#rule-request-lookup' : '#input-request-lookup');
+    const number = page.locator('#input-number-lookup');
+    const record = (row: RecordRef) => rule ? page.getByText(row.revision, { exact: true }) :
+      page.locator('#payroll-result').filter({ hasText: row.revision });
+    const save = () => write(page, rule ? '保存' : '送交', rule ? 'rules' : 'inputs');
+    await signIn(page, x.login);
+    await payrollMenu(page, label(kind));
+    await draft(page, kind, x.code);
+    const a = await save();
+    await expect(record(a.result)).toBeVisible();
+    await back();
+    if (rule) {
+      await button(page, '更正记录').press('Enter');
+      await page.getByLabel('固定金额').fill('121');
+    } else {
+      await draft(page, kind, x.code);
+      await page.getByLabel('金额（元）').fill('121');
+    }
+    const b = await save();
+    expect(b.result.revision).not.toBe(a.result.revision);
+    if (rule) expect(b.result.previousRevision).toBe(a.result.revision);
+    else expect(b.result.id).not.toBe(a.result.id);
+    await expect(record(b.result)).toBeVisible();
+    await back();
+    await expect(manual).toBeVisible();
+    const list = page.url(), before = counts();
+    const old = page.locator(rule ? '#prior-rule' : '#original-' + a.result.id);
+    const visitA = async () => {
+      await old.press('Enter');
+      await expect(record(a.result)).toBeVisible();
+      await back();
+      await expect(page).toHaveURL(list);
+      await visiblePageFocus(old);
+    };
+    const enterB = async () => {
+      await manual.press('Enter');
+      await page.getByRole('textbox', { name: rule ? '规则请求号' : '请求号' }).fill(b.key);
+      const [seen] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, rule ? b.key : 'submit/' + b.key)),
+        button(page, '查回').press('Enter'),
+      ]);
+      expect(seen.status()).toBe(200);
+      await expect(record(b.result)).toBeVisible();
+    };
+    for (const history of [false, true]) {
+      await visitA();
+      await enterB();
+      if (history) await page.goBack();
+      else await back();
+      await expect(page).toHaveURL(list);
+      await visiblePageFocus(manual);
+      if (!rule) {
+        await visitA();
+        await number.press('Enter');
+        await page.getByLabel('输入单号').fill(b.result.id);
+        await button(page, '查询').press('Enter');
+        await expect(page.locator('#original-' + b.result.id)).toBeVisible();
+        await expect(old).toHaveCount(0);
+        if (history) await page.goBack();
+        else await button(page, '返回输入列表').press('Enter');
+        await expect(page).toHaveURL(list);
+        await visiblePageFocus(number);
+      }
+    }
+    // Restore just B's locator as if its response had been lost. Keep
+    // the real request key, successful revision, receipt and grants.
+    const scope = scopeKey(x, kind);
+    await page.evaluate(key => localStorage.setItem(key, 'pending'),
+      scope + '/' + (rule ? b.key : 'submit/' + b.key));
+    await page.reload();
+    const pending = lookup(page, kind, b.key);
+    await expect(pending).toBeVisible();
+    await visitA();
+    await pending.press('Enter');
+    await expect(record(b.result)).toBeVisible();
+    await expect.poll(() => storedRequests(page, scope)).toEqual([]);
+    await back();
+    await expect(page).toHaveURL(list);
+    await expect(pending).toHaveCount(0);
+    await visiblePageFocus(rule ? title : manual);
+    expect(counts()).toEqual(before);
+    await visitA();
+    if (rule) {
+      await button(page, '更正记录').press('Enter');
+      await page.getByLabel('固定金额').fill('122');
+      const c = await save();
+      expect(c.result.previousRevision).toBe(b.result.revision);
+      await expect(record(c.result)).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(list);
+      await visiblePageFocus(title);
+      expect(counts()).toEqual([before[0], before[1] + 1, before[2] + 1]);
+      console.info('043 规则保存回标题', c.result.id, c.result.revision, counts().join('/'));
+    } else {
+      await enterB();
+      const hold = gate();
+      const inputsPath = endpoint(kind);
+      const rows = (u: URL) => u.pathname === inputsPath;
+      const delayed = async (route: Route) => {
+        const result = await route.fetch();
+        await hold.wait;
+        await route.fulfill({ response: result });
+      };
+      await page.route(rows, delayed);
+      try {
+        const [waiting] = await Promise.all([page.waitForRequest(r => rows(new URL(r.url()))), back()]);
+        const moved = button(page, '新建');
+        await moved.focus();
+        await expect(moved).toBeFocused();
+        hold.release();
+        expect((await waiting.response())?.status()).toBe(200);
+        await expect(old).toBeVisible();
+        await visiblePageFocus(moved);
+      } finally { hold.release(); await page.unroute(rows, delayed); }
+      await visitA();
+      await enterB();
+      await revokeRead();
+      const [access] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === inputsPath + '/access'), page.goBack(),
+      ]);
+      expect(access.status()).toBe(200);
+      expect((await access.json()).read).toBeFalsy();
+      await expect(manual).toHaveCount(0);
+      await expect(old).toHaveCount(0);
+      await visiblePageFocus(title);
+      expect(counts()).toEqual(before);
+    }
+    console.info('043 先甲后乙回程', kind, a.result.revision, b.result.revision, b.key, before.join('/'));
+  };
+}

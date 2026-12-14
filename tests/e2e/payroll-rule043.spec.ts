@@ -9,7 +9,7 @@ import { checkRecordReturn, button, day, nativeTab, focusTab, sample, write } fr
 import { deniedCorrection, earlyReceipt, sameName } from './payroll-rule-rights043';
 import { payrollCases, select } from './payroll043-cases';
 import { definitionPages } from './payroll-paging043';
-import { parallelReceipts } from './payroll-pending043';
+import { lookupReturn, parallelReceipts } from './payroll-pending043';
 
 function savedFrom(revision: string) {
   expect(revision).toMatch(/^[a-f0-9-]{36}$/);
@@ -488,6 +488,7 @@ async function recoverRule(page: Page, admin: Page) {
 
 payrollCases([
   ['规则定义分页中断恢复与键盘焦点', definitionPages],
+  ['规则手录查回和保存返回本次入口', lookupReturn('rule')],
   ['计薪规则双页待查号', parallelReceipts('rule'), 'focus'],
   ['规则并发与迟到定义', ruleConflict, 'focus'],
   ['规则定义、登记头和撤权', rules],

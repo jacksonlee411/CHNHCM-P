@@ -12,7 +12,7 @@ import { bodyScroll, checkLockedMenus, checkRecordReturn, button, day, interrupt
 import { payrollCases, select } from './payroll043-cases';
 import { movedPayer } from './payroll-payers043';
 import { inputPages, visiblePageFocus } from './payroll-paging043';
-import { parallelReceipts } from './payroll-pending043';
+import { lookupReturn, parallelReceipts } from './payroll-pending043';
 
 async function inputs(page: Page, admin: Page) {
   const x = await sample(admin);
@@ -1919,6 +1919,7 @@ async function inputRights(page: Page, admin: Page) {
 payrollCases([
   ['输入记录与目标分页中断恢复及撤读', inputPages],
   ['同日同额改指只撤更正和单撤拟改目标读', sameAmountTarget, 'focus'],
+  ['输入手录单号和待查返回本次入口', lookupReturn('input')],
   ['一次输入双页待查号', parallelReceipts('input'), 'focus-zoom-admin'],
   ['筛选输入从原件回程时读取中断和改筛选', inputReturn(false)],
   ['筛选输入取消更正回程时读取中断和改筛选', inputReturn(true)],
