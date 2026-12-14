@@ -11,7 +11,7 @@ function scrollPosition(page: Page) {
 }
 
 // Sample at the link activation. Auto-height rows can move between keyboard actions.
-async function openRow(row: Locator, activate = () => row.press('Enter')) {
+export async function openRow(row: Locator, activate = () => row.press('Enter')) {
   const click = await row.evaluateHandle(() => {
     const reading: { position?: { grid: number; document: number } } = {};
     document.addEventListener('click', event => {
@@ -37,7 +37,7 @@ function nextLayout(page: Page) {
   return page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 
-async function checkReturn(page: Page, row: Locator, before: { grid: number; document: number }) {
+export async function checkReturn(page: Page, row: Locator, before: { grid: number; document: number }) {
   await expect(row).toBeFocused();
   await expect(row).toBeInViewport();
   await expect.poll(() => row.evaluate(link => {
@@ -53,7 +53,7 @@ async function checkReturn(page: Page, row: Locator, before: { grid: number; doc
 }
 
 // Wheel through virtual rows, including the document-scrolling summary at native 200%.
-async function reachRow(page: Page, name: string) {
+export async function reachRow(page: Page, name: string) {
   const grid = page.getByRole('grid');
   const row = grid.getByRole('link', { name, exact: true });
   const scroller = grid.locator('.MuiDataGrid-virtualScroller');

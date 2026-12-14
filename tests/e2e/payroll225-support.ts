@@ -119,7 +119,7 @@ export async function seedAward(
 }
 
 export async function payrollMenu(page: Page, label: string) {
-  const section = label === '工资工作台' ? '工资核算' : '工资配置';
+  const section = label === '工资工作台' || label === '一次计薪输入' ? '工资核算' : '工资配置';
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
   let target = page.getByRole('menuitem', { name: label, exact: true });
   // Native zoom can change the viewport before the navigation renders its drawer.

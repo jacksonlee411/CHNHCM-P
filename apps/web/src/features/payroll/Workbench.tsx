@@ -12,7 +12,8 @@ import {
 } from '@chnhcm/ui';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { message, useRead } from '../../shared/useRead';
-import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
+import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
+import { interruptedRead, usePayrollReturn } from './usePayrollRequests';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRuleSubmission } from '../readiness/useRuleSubmission';
 import { awardLabels } from '../compensation/basePay';
@@ -21,6 +22,8 @@ import { money } from '../compensation/rates';
 import './workbench.css';
 import { settlementLink } from './SettlementForm';
 import { DeskList, payrollListParams } from './DeskList';
+import { inputAccess, inputMenu } from './OnceInputs';
+import { comparisonPath } from './TrialComparison';
 import { ElementDecisions, TrialFacts, trialStatus } from './TrialFacts';
 
 export const payrollPath = '/payroll/workbench';
@@ -119,16 +122,18 @@ export function Workbench({ session }: { session: Session }) {
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(normalizedParams, { replace: true, state });
   }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
+  const inputRights = useRead(person ? session.instanceId + session.subjectId : undefined, inputAccess);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
     window.history.state?.detailOpener?.startsWith('pay-source-') ? term : '',
   );
+  const readHistory = person?.history && historyFor === term;
   const past = useRead(
-    person?.history && historyFor === term ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
+    readHistory ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
-  useDetailOpener(!!access && (!term || !!person && (historyFor !== term || !!past.data)));
+
   // The current attribution may be outside the reader's groups while the
   // exact original trial is still allowed. A list/detail denial is not that
   // original's authorization, and cannot make a partial bookmark exact.
@@ -179,6 +184,7 @@ export function Workbench({ session }: { session: Session }) {
     passiveResult.current = false;
     result.invalidate();
     past.invalidate();
+    inputRights.invalidate();
     desk.invalidate();
     let text: string;
     try {
@@ -192,6 +198,7 @@ export function Workbench({ session }: { session: Session }) {
     if (!same()) return;
     setReplayed({ visit, id: trial, text });
   }
+  const restoringInput = window.history.state?.detailOpener === 'workbench-inputs';
   const [draft, setDraft] = useState<Draft>(),
     [dirty, setDirty] = useState(false);
   const [error, setError] = useState(''),
@@ -457,11 +464,16 @@ export function Workbench({ session }: { session: Session }) {
     }
   }, [draft, access]);
   const resultError = result.error || (result.data && !availableResult ? '所选试算与工资期或任职不符' : undefined);
+  const inputError = person && interruptedRead(inputRights) ? inputRights.error : undefined;
   const fetchError = ambiguousTrial ? '链接中的任职、工资期或试算不唯一，请返回工作台重新选择。' :
-    originalOnly ? resultError : desk.error || past.error || resultError;
-  useLayoutEffect(() => {
-    if (fetchError && document.activeElement === document.body) errorBox.current?.focus();
-  }, [fetchError, route.key]);
+    originalOnly ? resultError : desk.error || past.error || resultError || inputError;
+  // A denied desk can still lead to a separately authorized original.
+  // Wait for that read before restoring the opener or the error notice.
+  const trialReady = !trial || !!result.data || !!result.error;
+  const deskFailed = !!desk.error && !originalOnly;
+  usePayrollReturn(deskFailed || (originalOnly || !!access) && trialReady &&
+    (!readHistory || !!past.data) &&
+    (!restoringInput || !person || !!inputRights.data || !!inputRights.error), 'payroll-back', !!fetchError);
   const checkingReplay = replaying || (replayed?.visit === visit && replayed.id === trial &&
     (person || originalOnly) && !availableResult && !resultError);
   const blocked = busy || submission.busy || batch.busy;
@@ -476,15 +488,17 @@ export function Workbench({ session }: { session: Session }) {
       {(error || fetchError) && (
         <Alert
           severity="error"
+          id="payroll-read-error"
           ref={errorBox}
           tabIndex={-1}
           action={
             fetchError && !ambiguousTrial && (
               <Button
                 onClick={() => {
-                  desk.invalidate();
-                  past.invalidate();
-                  result.invalidate();
+                  if (desk.error) desk.invalidate();
+                  if (past.error) past.invalidate();
+                  if (resultError) result.invalidate();
+                  if (inputError) inputRights.invalidate();
                 }}
               >
                 重新读取
@@ -527,8 +541,9 @@ export function Workbench({ session }: { session: Session }) {
     <Stack key={s.deliveryId + s.revision + s.from} spacing={0.5} alignItems="flex-start">
       <Typography>
         {s.name || awardLabels[s.action]}{s.bonus?.withdrawn && ' · 已撤回'} · {s.from}
-        {s.until && ' 至 ' + s.until + ' 前'} · {money(s.amount)} 元/
-        {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}
+        {s.until && ' 至 ' + s.until + ' 前'}
+        {s.amount && <> · {money(s.amount)} 元/
+          {s.frequency === 'ONCE' ? '次' : s.frequency === 'YEAR' ? '年' : s.frequency === 'DAY' ? '日' : '月'}</>}
       </Typography>
       {!editable && person?.history && s.awardId && s.revision && (
         <Link
@@ -584,6 +599,8 @@ export function Workbench({ session }: { session: Session }) {
   const trialFacts = availableResult && (
     <TrialFacts
       value={availableResult}
+      deferFocus={!!fetchError}
+      onSourceDenied={result.invalidate}
       history={!!person?.history}
       replay={{
         run: replayTrial,
@@ -637,6 +654,7 @@ export function Workbench({ session }: { session: Session }) {
         navigation={
           !draft && (!membershipOpen || !availableResult) && (
             <Button
+              id="payroll-back"
               key={fromReceiptLink ? 'receipt-return-' + trial : 'workbench-return'}
               onClick={() => {
                 if (membershipOpen) {
@@ -712,7 +730,7 @@ export function Workbench({ session }: { session: Session }) {
           )
         }
       />
-      <Box className="page-scroll" data-page-scroll tabIndex={0} role="region" aria-label="工资工作台正文">
+      <Box className="page-scroll" data-page-scroll data-page-scroll-ready={trialReady || deskFailed} tabIndex={0} role="region" aria-label="工资工作台正文">
         <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
           {feedback}
           {term && access && !person && !bindingPeriod && !fetchError && <Alert severity="info">本期未找到该任职的可读工资资料</Alert>}
@@ -744,6 +762,9 @@ export function Workbench({ session }: { session: Session }) {
             access && (
               <ObjectForm>
                 <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                  {inputRights.data?.read && <Link id="workbench-inputs" onClick={rememberDetailOpener}
+                    state={{ fromPayroll: true }} to={inputMenu.path + '?' + new URLSearchParams({ periodId: period, assignmentId: term })}>
+                    {inputMenu.label}</Link>}
                   {['attendance','absence',...(person.history?['results']:[])].map((task)=><Link key={task}
                     id={'workbench-'+task} onClick={rememberDetailOpener} state={{fromPayroll:true}}
                     to={settlementLink({assignment:term,period,month:access.calendars.find(c=>c.id===period)?.month||''},task)}>
@@ -794,7 +815,11 @@ export function Workbench({ session }: { session: Session }) {
                                   </Link>
                                 </td>
                                 <td>{trialStatus[t.status]}</td>
-                                <td>{money(t.gross)}</td>
+                                <td>{money(t.gross)}
+                                  {availableResult && t.id !== availableResult.id && <Link
+                                    id={'compare-' + t.id} onClick={rememberDetailOpener} to={comparisonPath}
+                                    state={{ current: availableResult.id, before: t.id }}> 对比此版</Link>}
+                                </td>
                               </tr>
                             );
                           })}

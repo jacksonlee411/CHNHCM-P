@@ -440,6 +440,14 @@
       "kind": "project",
       "note": "中文原件见 GP_PYGRP 及 JOB_DATA 薪资页，术语沿原 M10 身份。",
       "checked_on": "2026-12-09"
+    },
+    {
+      "id": "chnhcm-042-once-input",
+      "title": "CHNHCM-042 一次计薪输入、撤行与差异查回业务规则",
+      "url": "../../specs/m10/042-single-input-and-correction-rules.md#m10-br-044",
+      "kind": "project",
+      "note": "两种实际输入组件、取整、期间分摊、生成与处理列表的中文原件及动作对照。",
+      "checked_on": "2026-12-12"
     }
   ],
   "entries": [
@@ -2573,7 +2581,8 @@
       ],
       "kind": "project",
       "sources": [
-        "local-m10"
+        "local-m10",
+        "chnhcm-042-once-input"
       ]
     },
     {
@@ -2608,12 +2617,15 @@
       "scope": "M10",
       "term": "CalculationRule",
       "zh": "工资计算规则",
-      "definition": "工资域执行的版本化计算表达式和规则，引用参数、查表数据及计薪标准；其中ConversionProrationPolicy固定频率换算、期间分摊及舍入规则。",
-      "aliases": [],
+      "definition": "工资域执行的版本化计算表达式和规则，引用参数、查表数据及计薪标准；其中ConversionProrationPolicy固定频率换算、期间分摊及取整规则。",
+      "aliases": [
+        "计薪规则"
+      ],
       "kind": "project",
       "sources": [
         "local-m10",
-        "ddd-contracts"
+        "ddd-contracts",
+        "chnhcm-042-once-input"
       ]
     },
     {
@@ -2632,16 +2644,79 @@
       ]
     },
     {
+      "id": "m10-once-input",
+      "scope": "M10",
+      "term": "One Time (Positive Input)",
+      "zh": "一次计薪输入",
+      "definition": "核算员按任职、成员日历和项目办理的一次计薪指令。每张单据有独立原号，更正和撤行沿原号保留修订。",
+      "aliases": [
+        "实际输入",
+        "一次性（实际输入）",
+        "实际输入 (按日历)",
+        "一次性输入"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-042-once-input"
+      ]
+    },
+    {
+      "id": "m10-rounding-rule",
+      "scope": "M10",
+      "term": "Rounding Rule",
+      "zh": "取整规则",
+      "definition": "指定金额在完整期或分摊后的取整方法与小数位数。",
+      "aliases": [
+        "舍入规则"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-042-once-input"
+      ]
+    },
+    {
+      "id": "m10-generation-control",
+      "scope": "M10",
+      "term": "Generation Control",
+      "zh": "生成控制",
+      "definition": "约定常规工资项目的生成条件，例如适用月份。资格、停止处理及日历排除各自判定。",
+      "aliases": [
+        "生成条件"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-042-once-input"
+      ]
+    },
+    {
+      "id": "m10-process-list",
+      "scope": "M10",
+      "term": "Process List",
+      "zh": "处理列表",
+      "definition": "按生效记录保存各工资项目及其处理次序。试算引用当时的规则修订。",
+      "aliases": [
+        "处理清单",
+        "运行清单"
+      ],
+      "kind": "project",
+      "sources": [
+        "chnhcm-042-once-input"
+      ]
+    },
+    {
       "id": "m10-proration",
       "scope": "M10",
       "term": "Proration",
       "zh": "期间分摊",
       "definition": "将已换算到工资期的约定固定金额按有效覆盖期间分摊。按小时分摊时，覆盖小时与完整参考期分母均取同一任职日历。时薪依确认的计薪小时计算。",
-      "aliases": [],
+      "aliases": [
+        "分段计算规则"
+      ],
       "kind": "project",
       "sources": [
         "local-m10",
-        "ddd-contracts"
+        "ddd-contracts",
+        "chnhcm-042-once-input"
       ]
     },
     {
