@@ -740,15 +740,23 @@ export async function refreshSelectedAward(page: Page, admin: Page) {
   async function refocusWith(change: () => Promise<unknown>, expected: string[], value?: DraftValue) {
     const tab = await nativeTab(page);
     const drafts: { overrideTarget: string; value?: DraftValue }[] = [];
+    const order: (Request | Response)[] = [];
     const collect = (r: Request) => {
       if (new URL(r.url()).pathname !== targets) return;
       const q = r.postDataJSON();
-      if (q.inputId === original.id && q.draft) drafts.push(q.draft);
+      if (q.inputId === original.id && q.draft) {
+        drafts.push(q.draft);
+        order.push(r);
+      }
+    };
+    const receive = (r: Response) => {
+      if (order.includes(r.request())) order.push(r);
     };
     try {
       await focusTab(tab, page);
       await change();
       page.on('request', collect);
+      page.on('response', receive);
       const [verified] = await Promise.all([
         draftReply(page, original.id, original.revision, full, v => !v),
         focusTab(page, tab),
@@ -770,11 +778,19 @@ export async function refreshSelectedAward(page: Page, admin: Page) {
       }
       await originalRead();
       expect(drafts[0]).toEqual({ overrideTarget: full });
+      expect(order.indexOf(verified.request())).toBe(0);
+      const checked = order.indexOf(verified);
+      expect(checked).toBeGreaterThan(0);
+      for (const event of order.slice(0, checked)) {
+        if ('postDataJSON' in event) expect(event.postDataJSON().draft).toEqual({ overrideTarget: full });
+      }
       if (!value) for (const d of drafts) expect(d).toEqual({ overrideTarget: full });
       console.info('043 回焦逐号', original.id, original.revision, half, full, expected.join('/'),
-        JSON.stringify(drafts), before.join('/'), '原件120');
+        JSON.stringify(drafts), order.map(e => e === verified ? '核权返回' :
+          'postDataJSON' in e ? (e.postDataJSON().draft.value ? '带值' : '仅号') : '返回').join('→'), before.join('/'), '原件120');
     } finally {
       page.off('request', collect);
+      page.off('response', receive);
       await tab.close();
     }
   }

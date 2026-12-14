@@ -76,6 +76,7 @@ async function inputOriginals(page: Page, admin: Page, interrupted = false) {
     await expect(page.locator('#payroll-read-error')).toContainText('无法读取历次工资核定的查看权限');
     await expect(inputLink).toBeVisible();
     await page.unroute(salary);
+    const trials = '/api/v1/payroll/trials/';
     const attempts: string[] = [];
     const watch = (r: Request) => {
       if (r.url() === blockedHistory.url() || new URL(r.url()).pathname === trials + before) attempts.push(r.url());
@@ -93,7 +94,6 @@ async function inputOriginals(page: Page, admin: Page, interrupted = false) {
     console.info('043 原行权限局部恢复', before, original.before.originalLine, retry.status(), attempts.length);
     await inputLink.press('Enter');
     await expect(page.getByText(first.revision, { exact: true })).toBeVisible();
-    const trials = '/api/v1/payroll/trials/';
     const fail = await interruptReturn(page, u => u.pathname === trials + before,
       () => button(page, '返回工资试算').press('Enter'));
     expect(await (await fail.recover()).json()).toMatchObject({ id: before });

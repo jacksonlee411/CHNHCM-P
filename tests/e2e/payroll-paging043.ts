@@ -16,7 +16,8 @@ async function turn(page: Page, label: string) {
   await expect(key).toBeFocused();
   await page.keyboard.press('Enter');
 }
-async function pages(page: Page, path: string, empty?: () => Promise<unknown>) {
+type LastDefinition = { revoke: () => Promise<unknown>; id: string };
+async function pages(page: Page, path: string, lastDefinition?: LastDefinition) {
   const title = page.locator(path === definitions ? '#rules-title' : '#input-title');
   const moved = path === definitions ? page.getByLabel('定义编号或名称') :
     path === inputs ? button(page, '新建') : page.getByLabel('查找任职、日历或项目');
@@ -81,37 +82,43 @@ async function pages(page: Page, path: string, empty?: () => Promise<unknown>) {
     await expect(current(1)).toBeVisible();
     await expect(moved).toBeFocused();
   } finally { resume(); await page.unroute(pattern, hold); }
-  // Revoke the last definition for the actual empty page. For input rows
-  // and targets, simulate a shrinking list separately from the real reads.
-  if (empty) await empty();
+  // Go clamps the requested page to the last available page. Revoke one
+  // definition for real, and simulate zero items only for rows and targets.
+  if (lastDefinition) {
+    expect(payload.items[0].definitionId).toBe(lastDefinition.id);
+    await lastDefinition.revoke();
+  }
   const shrink = async (route: Route) => {
     if (number(route.request()) !== 2) return route.fallback();
     const response = await route.fetch();
     const original = await response.json();
     expect(response.status()).toBe(200);
     expect(original).toMatchObject({ page: 2, total: 21 });
-    await route.fulfill({ response, json: { ...original, total: 0, items: [] } });
+    await route.fulfill({ response, json: { ...original, page: 1, total: 0, items: [] } });
   };
-  if (!empty) await page.route(pattern, shrink);
+  if (!lastDefinition) await page.route(pattern, shrink);
   const [last] = await Promise.all([
     page.waitForResponse(r => number(r.request()) === 2), turn(page, '下一页'),
   ]);
-  if (!empty) await page.unroute(pattern, shrink);
+  if (!lastDefinition) await page.unroute(pattern, shrink);
   expect(last.status()).toBe(200);
-  expect(await last.json()).toMatchObject({ page: 2, total: empty ? 20 : 0, items: [] });
+  const reduced = await last.json();
+  expect(reduced).toMatchObject({ page: 1, total: lastDefinition ? 20 : 0 });
+  expect(reduced.items).toHaveLength(reduced.total);
+  if (lastDefinition) expect(reduced.items).not.toContainEqual(expect.objectContaining({ definitionId: lastDefinition.id }));
   await expect(title).toBeFocused();
   await expect(button(page, '下一页')).toHaveCount(0);
   console.info('043 翻页焦点', path, failed.length, recovered.status(), payload.total, '首末页状态，保留主动移焦',
-    empty ? '撤最后一份定义读' : '合成空页', '回标题');
+    lastDefinition ? '撤最后一份定义读' : '合成空页', reduced.page, reduced.total, '回标题');
 }
 
 export async function definitionPages(page: Page, admin: Page) {
   const x = await sample(admin);
   await x.read();
-  let last!: () => Promise<unknown>;
+  let last!: LastDefinition;
   for (let i = 1; i <= 20; i++) {
     const next = await x.define('B' + x.tag + String(i).padStart(2, '0'));
-    last = await x.read(x.subject, next.group);
+    last = { revoke: await x.read(x.subject, next.group), id: next.definition.id };
   }
   await signIn(page, x.login);
   await payrollMenu(page, '计薪规则');
