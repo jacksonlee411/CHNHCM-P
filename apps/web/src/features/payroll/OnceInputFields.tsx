@@ -87,8 +87,13 @@ export function usePayrollPager(page: number, result: { page: number; total: num
     if (!wanted) return;
     const opener = wanted.direction > 0 ? next.current : back.current;
     const current = document.activeElement;
-    if (!active || wanted.to !== page || (current !== document.body && current !== opener)) {
+    if (wanted.to !== page || (current !== document.body && current !== opener)) {
       turn.current = undefined;
+      return;
+    }
+    if (!active) {
+      turn.current = undefined;
+      document.getElementById(title)?.focus();
       return;
     }
     if (!result && !failed) {

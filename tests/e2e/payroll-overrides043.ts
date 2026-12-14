@@ -713,6 +713,99 @@ function draftReply(page: Page, id: string, revision: string, no: string, matche
   });
 }
 
+// The original is on the second span. The proposed award spans the whole
+// month. Losing only a field on the first span leaves both IDs readable.
+export async function refreshSelectedAward(page: Page, admin: Page) {
+  const z = await multiple(page, admin);
+  const { x, half, full } = z;
+  await z.second('payroll.input.submit', [], amountFields);
+  for (const grant of [x.grant, z.second]) await grant('payroll.input.correct', [], all);
+  await begin(page, z, [], amountOnly);
+  await pick(page, half);
+  await price(page).fill('120');
+  const original = await savedInput(page, z, half, { amount: '120' });
+  const before = x.counts('once_input');
+  await button(page, '返回').press('Enter');
+  await page.locator('#correct-' + original.id).press('Enter');
+  await expect(page.getByText('没有修改内容', { exact: true })).toBeVisible();
+  await pick(page, full);
+  const save = button(page, '送交更正');
+  await expect(save).toBeEnabled();
+  const originalRead = async () => {
+    const old = await request(page, 'GET', inputs + '/' + original.id + '/revisions/' + original.revision);
+    expect(old.status).toBe(200);
+    expect(old.body).toMatchObject({ id: original.id, revision: original.revision, overrideTarget: half, value: { amount: '120' } });
+    expect(x.counts('once_input')).toEqual(before);
+  };
+  async function refocusWith(change: () => Promise<unknown>, expected: string[], value?: DraftValue) {
+    const tab = await nativeTab(page);
+    const drafts: { overrideTarget: string; value?: DraftValue }[] = [];
+    const collect = (r: Request) => {
+      if (new URL(r.url()).pathname !== targets) return;
+      const q = r.postDataJSON();
+      if (q.inputId === original.id && q.draft) drafts.push(q.draft);
+    };
+    try {
+      await focusTab(tab, page);
+      await change();
+      page.on('request', collect);
+      const [verified] = await Promise.all([
+        draftReply(page, original.id, original.revision, full, v => !v),
+        focusTab(page, tab),
+      ]);
+      expect(verified.status()).toBe(200);
+      const row = (await verified.json()).items.find((r: { elementId: string }) => r.elementId === z.item.id);
+      expect(row.overrideTargets.slice().sort()).toEqual([full, half].sort());
+      expect(row.availableForms).toEqual(expected);
+      await expect(coverage(page)).toContainText(full);
+      if (value) {
+        await expect(save).toBeEnabled();
+        expect(drafts).toContainEqual({ overrideTarget: full, value });
+      } else {
+        await expect(mode(page)).toBeVisible();
+        await expect(price(page)).toHaveCount(0);
+        await expect(page.getByLabel('单价')).toHaveCount(0);
+        await expect(page.getByLabel('数量')).toHaveCount(0);
+        await expect(save).toBeDisabled();
+      }
+      await originalRead();
+      expect(drafts[0]).toEqual({ overrideTarget: full });
+      if (!value) for (const d of drafts) expect(d).toEqual({ overrideTarget: full });
+      console.info('043 回焦逐号', original.id, original.revision, half, full, expected.join('/'),
+        JSON.stringify(drafts), before.join('/'), '原件120');
+    } finally {
+      page.off('request', collect);
+      await tab.close();
+    }
+  }
+  await price(page).fill('987');
+  await expect(save).toBeEnabled();
+  await refocusWith(async () => {}, both, { amount: '987' });
+  const onlyRate = await x.grant('payroll.input.read', ['inputTarget', ...measureFields], []);
+  await refocusWith(z.firstRead, ['RATE_UNITS']);
+  const revokeFull = await x.grant('payroll.input.read', all, []);
+  await refocusWith(onlyRate, both);
+  await select(page, '录入方式', '单价和数量');
+  await page.getByLabel('单价').fill('25.5');
+  await page.getByLabel('数量').fill('8');
+  await select(page, '单位', /^天$/);
+  await expect(save).toBeEnabled();
+  await refocusWith(async () => {}, both, { rate: '25.5', units: '8', unit: 'DAY' });
+  const onlyAmount = await x.grant('payroll.input.read', ['inputTarget', ...amountFields], []);
+  await refocusWith(revokeFull, amountOnly);
+  await x.grant('payroll.input.read', all, []);
+  await refocusWith(onlyAmount, both);
+  await select(page, '录入方式', /^金额$/);
+  await expect(price(page)).toHaveValue('');
+  await price(page).fill('121');
+  const { result, command } = await write(page, '送交更正', 'revisions');
+  expect(command).toMatchObject({ overrideTarget: full, expectedRevision: original.revision, value: { amount: '121' } });
+  expect(result).toMatchObject({ id: original.id, overrideTarget: full, value: { amount: '121' } });
+  expect(result.revision).not.toBe(original.revision);
+  expect(x.counts('once_input')).toEqual([before[0], before[1] + 1, before[2] + 1]);
+  await expect(page.locator('#payroll-result')).toHaveText(result.revision);
+}
+
 export async function changedControls(page: Page, admin: Page) {
   const z = await multiple(page, admin);
   const { full, half, second, x } = z;
