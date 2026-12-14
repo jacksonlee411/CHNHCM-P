@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
+import { captureBenefitFailure, interruptBenefitRead } from './benefit-read-retry';
 import { openPersonnel } from './app-navigation';
 import { database } from './community-list-support.mjs';
 import { entry, postAwardFixture } from './compensation214-support';
@@ -98,28 +99,23 @@ export async function checkPersonalCosts(admin: Page, zoomed: boolean) {
     };
     if (await month.inputValue() !== '2027-07') await choose('2027-07', false);
     else await expect(page.getByText('本月无可用事项。', { exact: true })).toBeVisible();
-    const june = (url: URL) => url.pathname === '/api/v1/worktime/assignments/' + assignment + '/access' &&
-      url.searchParams.get('month') === '2027-06';
-    const unavailable = () => page.route(june, route => route.fulfill({
-      status: 503, json: { code: 'TEMPORARY', message: '办理权限暂不可用' },
-    }), { times: 1 });
+    const unavailable = () => interruptBenefitRead(
+      page, '/api/v1/worktime/assignments/' + assignment + '/access?month=2027-06', '办理权限暂不可用',
+    );
     const retry = page.getByRole('button', { name: '重试查询办理权限', exact: true });
-    const retryJune = async (allowed: boolean) => {
+    const retryJune = async (recover: Awaited<ReturnType<typeof unavailable>>, allowed: boolean) => {
       await expect(month).toHaveValue('2027-06');
       await expect(page.getByText('办理权限暂不可用')).toBeVisible();
       await expect(link).toHaveCount(0);
-      const [response] = await Promise.all([
-        page.waitForResponse(r => june(new URL(r.url()))), retry.press('Enter'),
-      ]);
-      expect(response.status()).toBe(200);
+      const response = await recover(retry);
       expect(await response.json()).toMatchObject({ deductionRead: allowed });
       await expect(retry).toHaveCount(0);
       await expect(month).toHaveValue('2027-06');
       await expect(link).toHaveCount(allowed ? 1 : 0);
     };
-    await unavailable();
+    const retryAllowed = await unavailable();
     await month.fill('2027-06');
-    await retryJune(true);
+    await retryJune(retryAllowed, true);
     const jobURL = page.url();
     const scroll = () => page.locator('[data-page-scroll]').evaluate(node =>
       (['auto', 'scroll'].includes(getComputedStyle(node).overflowY) ? node : document.scrollingElement!).scrollTop);
@@ -198,29 +194,13 @@ export async function checkPersonalCosts(admin: Page, zoomed: boolean) {
     await expect(month).toHaveValue('2027-06');
     await choose('2027-07', false);
     // Let a successful June retry arrive after switching back to July.
-    await unavailable();
+    const retryLate = await unavailable();
     await month.fill('2027-06');
+    await expect(page.getByText('办理权限暂不可用')).toBeVisible();
+    await expect(link).toHaveCount(0);
     await expect(retry).toBeEnabled();
-    let finish!: () => void;
-    let waiting = false;
-    const hold = new Promise<void>(resolve => { finish = resolve; });
-    await page.route(june, async route => {
-      const response = await route.fetch();
-      expect(await response.json()).toMatchObject({ deductionRead: true });
-      waiting = true;
-      await hold;
-      await route.fulfill({ response });
-    }, { times: 1 });
-    try {
-      await retry.press('Enter');
-      await expect.poll(() => waiting).toBe(true);
-      await choose('2027-07', false);
-      const late = page.waitForResponse(r => june(new URL(r.url())));
-      finish();
-      expect((await late).status()).toBe(200);
-    } finally {
-      finish();
-    }
+    const late = await retryLate(retry, () => choose('2027-07', false));
+    expect(await late.json()).toMatchObject({ deductionRead: true });
     await afterPaint();
     await expect(month).toHaveValue('2027-07');
     await expect(link).toHaveCount(0);
@@ -247,11 +227,15 @@ export async function checkPersonalCosts(admin: Page, zoomed: boolean) {
       await expect(page.getByRole('alert').filter({hasText:'费用链接无效'})).toBeVisible();
     }
     expect(reads).toEqual([]);
-    await unavailable();
+    const retryRevoked = await unavailable();
     await page.goto(jobURL);
     if (await job.getAttribute('aria-selected') !== 'true') await job.press('Enter');
-    await retryJune(false);
+    await retryJune(retryRevoked, false);
+    await expect(page.getByText('本月无可用事项。', { exact: true })).toBeVisible();
     console.log('321 原岗月重试', assignment, '六月恢复 七月拒旧 撤权无入口');
+  } catch (error) {
+    await captureBenefitFailure(session.page).catch(() => {});
+    throw error;
   } finally {
     await session.close();
   }

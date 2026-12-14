@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
+import { captureBenefitFailure, interruptBenefitRead } from './benefit-read-retry';
 import { openPersonnel } from './app-navigation';
 import { database } from './community-list-support.mjs';
 import { entry, postAwardFixture } from './compensation214-support';
@@ -450,9 +451,10 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       console.log('321 旧引用', legacy.requestId);
       await click('新建参与');
       const temporary = { status: 503, json: { code: 'TEMPORARY', message: '临时读取失败' } };
-      await page.route('**/enrollments/options?from=2027-04-01', (r) => r.fulfill(temporary), { times: 1 });
+      const listing = '/api/v1/benefits/people/' + other.id + '/enrollments';
+      const retryOptions = await interruptBenefitRead(page, listing + '/options?from=2027-04-01', '临时读取失败');
       await start.fill('2027-04-01');
-      await click('重试选项');
+      await retryOptions(button('重试选项'));
       await page.getByRole('combobox', { name: /福利选项/ }).click();
       await page.getByRole('option', { name: option, exact: true }).click();
       const sent = () => urls.filter((url) => url.endsWith('/enrollments/actions/enroll')).length;
@@ -522,7 +524,6 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await click('更多');
       await expect(deleteItem).toBeVisible();
       await command('grant.revoke', { subject, id: deletionGrant, revision: 1 });
-      const listing = '/api/v1/benefits/people/' + other.id + '/enrollments';
       const [changedList] = await Promise.all([
         page.waitForResponse((r) => new URL(r.url()).pathname === listing),
         refresh(),
@@ -653,10 +654,26 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       const removed = await submit('delete_enrollment', '确定删除记录');
       expect(removed.data).toMatchObject({ id: created.data.id, deleted: true });
       expect(enrollmentCount()).toBe('4/4');
-      await page.route('**/enrollments/records/*/revisions/*', (r) => r.fulfill(temporary), { times: 1 });
+      const retryOriginal = await interruptBenefitRead(
+        page,
+        listing + '/records/' + removed.data.id + '/revisions/' + removed.data.revision,
+        '参与原件暂不可用',
+      );
       await page.getByRole('link', { name: '查看本次原件' }).press('Enter');
-      await click('重试');
+      await expect(page.getByText('参与原件暂不可用')).toBeVisible();
+      await expect(page.getByText(removed.data.revision, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: '查看前一版' })).toHaveCount(0);
+      const original = await retryOriginal(button('重试'));
+      expect(await original.json()).toMatchObject({
+        personId: other.id,
+        id: created.data.id,
+        revision: removed.data.revision,
+        previous: removed.data.previous,
+        deleted: true,
+      });
       await expect(page.getByText(removed.data.revision, { exact: true })).toBeVisible();
+      await expect(page.getByText('删除记录', { exact: true })).toBeVisible();
+      expect(enrollmentCount()).toBe('4/4');
       await click('返回');
       const log = page.getByRole('link', { name: '变更日志' });
       await expect(log).toBeFocused();
@@ -694,19 +711,19 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     await expect(button('重试查询')).toBeVisible();
     await search.fill('未应用' + tag);
     // Ignore a refresh of the previous page while the new query is applied.
-    await page.route(
-      (url) =>
-        url.pathname === '/api/v1/benefits/people' &&
-        !!url.searchParams.get('ref') &&
-        url.searchParams.get('ref') !== appliedRef,
-      (r) => r.abort(),
-      { times: 1 },
-    );
+    let newRef: string | null = null;
+    const retryList = await interruptBenefitRead(page, (url) => {
+      const ref = url.searchParams.get('ref');
+      if (url.pathname !== '/api/v1/benefits/people' || !ref || ref === appliedRef) return false;
+      newRef ??= ref;
+      return ref === newRef;
+    });
     await click('重试查询');
     await expect(page).toHaveURL(
       (url) => !!url.searchParams.get('ref') && url.searchParams.get('ref') !== appliedRef,
     );
-    await click('重试查询');
+    await retryList(button('重试查询'));
+    expect(newRef).toBe(new URL(page.url()).searchParams.get('ref'));
     const found = page.getByRole('link', { name: person.name, exact: true });
     await expect(found).toBeVisible();
     await expect(search).toHaveValue('未应用' + tag);
@@ -807,10 +824,10 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     const loseReadDuringOutage = async (confirmed: boolean) => {
       await command('grant.revoke', { subject, id: dual, revision: 1 });
       // Only the auxiliary lookup is simulated. Use the actual cost response.
-      await page.route(
-        /\/enrollments\/[^/]+\/posts\?day=2027-06-12$/,
-        (route) => route.fulfill({ status: 503, json: { code: 'TEMPORARY', message: '任职列表暂不可用' } }),
-        { times: 1 },
+      const retryPosts = await interruptBenefitRead(
+        page,
+        '/api/v1/benefits/people/' + person.id + '/enrollments/' + enrolled.data.id + '/posts?day=2027-06-12',
+        '任职列表暂不可用',
       );
       const [res] = await Promise.all([
         page.waitForResponse(
@@ -829,7 +846,7 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       await expect(page.getByText('任职列表暂不可用')).toBeVisible();
       await expect(employer).toHaveCount(0);
       dual = await allow('deduction.read', amounts);
-      await click('重试');
+      await retryPosts(button('重试'));
       await expect(button('保存')).toBeDisabled();
       await click('核对后按当前记录办理');
       await expect(employer).toHaveValue(confirmed ? '0.00' : '');
@@ -1284,6 +1301,9 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
       first.data.id,
       [first, { data: intervening.body }, corrected, withdrawn, next].map((item) => item.data.revision),
     );
+  } catch (error) {
+    await captureBenefitFailure(session.page).catch(() => {});
+    throw error;
   } finally {
     await session.close();
   }
