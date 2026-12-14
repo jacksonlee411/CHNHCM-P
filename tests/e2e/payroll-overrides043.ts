@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Request, Response } from '@playwright/test';
+import type { Request, Response, Route } from '@playwright/test';
 import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { signIn } from './hire-fixture';
@@ -393,34 +393,106 @@ export async function individualCapabilities(page: Page, admin: Page) {
   await z.secondRead();
   await button(page, '返回').press('Enter');
   const after = x.counts('once_input');
-  await page.locator('#correct-' + saved.id).press('Enter');
-  await expect(coverage(page)).toContainText(half);
-  await expect(page.getByLabel('数量')).toHaveValue('8');
-  await expect(page.getByLabel('单价')).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: '单位' })).toHaveCount(0);
-  const [crossed] = await Promise.all([
-    page.waitForResponse(r => {
-      if (new URL(r.url()).pathname !== targets) return false;
-      const q = r.request().postDataJSON();
-      return q.inputId === saved.id && q.expectedRevision === saved.revision && q.draft?.overrideTarget === full;
-    }),
-    select(page, '覆盖对象', new RegExp(full)),
-  ]);
-  expect(crossed.status()).toBe(200);
-  const draft = crossed.request().postDataJSON().draft;
-  expect(draft).toEqual({ overrideTarget: full, value: { units: '8' } });
-  const [denied] = (await crossed.json()).items;
-  expect(denied.overrideTargets.slice().sort()).toEqual([full, half].sort());
-  expect(denied.directives).toEqual([]);
-  for (const key of ['availableForms', 'units', 'valueForms', 'changedFields']) expect(denied).not.toHaveProperty(key);
-  await expect(page.getByText('计薪目标或录入方式已变化，请重新选择。')).toBeVisible();
-  await expect(button(page, '送交更正')).toBeDisabled();
-  await expect(page.getByLabel('数量')).toHaveCount(0);
-  await button(page, '取消').press('Enter');
-  await button(page, '放弃修改').press('Enter');
-  await expect(button(page, '新建')).toBeVisible();
-  expect(x.counts('once_input')).toEqual(after);
-  console.info('043 隐藏量价跨号禁送', saved.revision, half, draft.overrideTarget, JSON.stringify(draft.value), after.join('/'));
+  // A partial original cannot supply hidden rate or unit to a different
+  // award. Switch once before the original preview arrives and once after
+  // the form has applied it. The first request differs between these paths.
+  const originalPath = inputs + '/' + saved.id + '/revisions/' + saved.revision;
+  const preview = (r: Request) => {
+    if (new URL(r.url()).pathname !== targets) return;
+    const q = r.postDataJSON();
+    if (q.inputId === saved.id && q.expectedRevision === saved.revision) return q.draft;
+  };
+  const deniedState = async () => {
+    await expect(page.getByText('计薪目标或录入方式已变化，请重新选择。')).toBeVisible();
+    await expect(button(page, '送交更正')).toBeDisabled();
+    await expect(page.getByLabel('数量')).toHaveCount(0);
+    await expect(page.getByLabel('单价')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: '单位' })).toHaveCount(0);
+  };
+  for (const early of [true, false]) {
+    const proposed = early ? { overrideTarget: full } : { overrideTarget: full, value: { units: '8' } };
+    const drafts: unknown[] = [], writes: string[] = [];
+    const collect = (r: Request) => {
+      const path = new URL(r.url()).pathname;
+      if (r.method() === 'POST' && path.startsWith(inputs) && path !== targets) writes.push(path);
+      const draft = preview(r);
+      if (draft) drafts.push(draft);
+    };
+    let release!: () => void;
+    const gate = new Promise<void>(done => { release = done; });
+    const hold = async (route: Route) => {
+      if (preview(route.request())?.overrideTarget !== half) return route.fallback();
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    };
+    if (early) await page.route('**' + targets, hold);
+    page.on('request', collect);
+    try {
+      const [prior] = await Promise.all([
+        page.waitForRequest(r => preview(r)?.overrideTarget === half),
+        page.locator('#correct-' + saved.id).press('Enter'),
+      ]);
+      const originalDraft = { overrideTarget: half, value: { units: '8' } };
+      expect(preview(prior)).toEqual(originalDraft);
+      await expect(coverage(page)).toContainText(half);
+      await expect(page.getByLabel('数量')).toHaveValue('8');
+      await expect(page.getByLabel('单价')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: '单位' })).toHaveCount(0);
+      const unchanged = page.getByText('没有修改内容', { exact: true });
+      if (early) await expect(unchanged).toHaveCount(0);
+      else await expect(unchanged).toBeVisible();
+      const [crossed] = await Promise.all([
+        page.waitForResponse(r => preview(r.request())?.overrideTarget === full),
+        select(page, '覆盖对象', new RegExp(full)),
+      ]);
+      expect(crossed.status()).toBe(200);
+      expect(preview(crossed.request())).toEqual(proposed);
+      const [denied] = (await crossed.json()).items;
+      expect(denied.overrideTargets.slice().sort()).toEqual([full, half].sort());
+      expect(denied.directives).toEqual([]);
+      for (const key of ['availableForms', 'units', 'valueForms', 'changedFields']) expect(denied).not.toHaveProperty(key);
+      await deniedState();
+      if (early) {
+        // First let the denied target's list refresh finish its own original
+        // read. Then bind the next read to the delayed preview, not the list.
+        await expect(page.getByRole('combobox', { name: '任职、工资日历与项目' })).toBeVisible();
+        let seen = false;
+        const recognize = (response: Response) => { if (response.request() === prior) seen = true; };
+        page.on('response', recognize);
+        try {
+          const verified = page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === originalPath);
+          release();
+          const next = await verified;
+          expect(seen).toBe(true);
+          expect((await prior.response())?.status()).toBe(200);
+          const checked = await next.response();
+          expect(checked?.status()).toBe(200);
+          const row = await checked!.json();
+          expect(row).toMatchObject({ id: saved.id, revision: saved.revision, overrideTarget: half });
+          expect(row.value).toEqual({ units: '8' });
+        } finally { page.off('response', recognize); }
+        await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+        await deniedState();
+      }
+      await button(page, '取消').press('Enter');
+      await button(page, '放弃修改').press('Enter');
+      await expect(button(page, '新建')).toBeVisible();
+      const old = await request(page, 'GET', originalPath);
+      expect(old.status).toBe(200);
+      expect(old.body).toMatchObject({ id: saved.id, revision: saved.revision, overrideTarget: half });
+      expect(old.body.value).toEqual({ units: '8' });
+      expect(drafts).toEqual([originalDraft, proposed]);
+      expect(writes).toEqual([]);
+      expect(x.counts('once_input')).toEqual(after);
+      console.info('043 隐藏量价跨号禁送', early ? '原号预览前' : '原号预览后', saved.revision,
+        half, full, JSON.stringify(drafts), after.join('/'));
+    } finally {
+      release();
+      page.off('request', collect);
+      if (early) await page.unroute('**' + targets, hold);
+    }
+  }
   await removeFirstRead();
   await page.locator('#correct-' + saved.id).press('Enter');
   await expect(coverage(page)).toHaveText(half);
@@ -428,7 +500,7 @@ export async function individualCapabilities(page: Page, admin: Page) {
   await expect(page.getByLabel('单价')).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: '单位' })).toHaveCount(0);
   const [reply] = await Promise.all([
-    page.waitForResponse(r => new URL(r.url()).pathname === targets && r.request().postDataJSON().draft?.value?.units === '9'),
+    page.waitForResponse(r => preview(r.request())?.value?.units === '9'),
     page.getByLabel('数量').fill('9'),
   ]);
   expect(reply.request().postDataJSON().draft).toEqual({ overrideTarget: half, value: { units: '9' } });
