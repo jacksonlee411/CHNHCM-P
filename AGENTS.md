@@ -10,7 +10,7 @@
 
 - **早期开发，尚未试点或上线。** 业务角色界定事实归属和权限。计划、评审和交付不得要求业务方确认、审核、会签或签收。试点资料、生产回执留待相应阶段，不列为当前待办或阻塞。
 - 核对指令、cwd、分支、HEAD、工作区、stash 和[登记表](docs/governance/registry.json)，保护改动及未跟踪文件。固定树按本机路径，禁切分支。D 按 [005] 派工和集成，各树只推自己的源分支，直接向 main 提 PR。同源通常一个开放 PR（含草稿），标题如 `主题(f)`。
-- 默认只查现行规范，按需查计划及最新交接。区分文档状态、执行进度和实测结果。旧摘要不能重开已结事项或证明当前实现完成。
+- 先查现行规范，按需查计划和交接。区分文档、进度和实测。旧摘要不能重开已结事项或证明当前完成。
 - **保留用户验收环境**。X1 Carbon 的 C 已原地接收 D 的 12 套持久环境。4486、45317 在用，原 D 的 4380、4381、4382、45300 及专项库停机留卷。4380 当前为公共 C 的薪酬库。[原树、端口与接收记录](docs/guides/017-local-bu-development.md#x1-acceptance-environments)
 - `wt-dev-f` 维护 [m01-profile-f](docs/verification/316-dates-and-original-adoption.md#4-固定验收与样本) 4386/8386/54376。4383、4388、[原私有仓 4390](docs/guides/017-local-bu-development.md#33-pr19合并后更新原4390)、公共仓 B 的 4490、4627 等也须保留。用户验收结束或下次更新时复查，禁止按自动测试结束回收。
 
@@ -36,13 +36,13 @@
 
 - 非平凡业务按合同设定独立预期，可用合成样本从正常菜单验证角色权限、前置、结果、异常、取消、更正和历史。标明模拟范围及未实现项。目录、mock 或健康接口不足以证明业务完成。
 - 方案及实施后依[003](docs/adr/003-implementation-stages.md#independent-review-rounds)独立评审。按[137](docs/governance/137-actions-and-validation.md)本地修复复验，稳定后推送。按影响实测浏览器、选跑 make docs、boundaries、check、integration、smoke，交付前 `git diff --check`。远程 CI 按改动选测，DB/API 按需自动全量，公共仓自动跑所需浏览器前置及分片。
-- 记录基线、范围、首败、复验及遗留项。产品验证后由保管分支按需[升级验收原址并复验](docs/adr/003-implementation-stages.md#acceptance-environment-update)，未上线时无需逐次授权。发布须用户授权。合并须最终 PR 的 quality、integration、browser 汇总成功，核实所选远程浏览器分片及获准复用证据。禁止强推。
+- 记录基线、范围、首败、复验及遗留。未上线优先展示最新已验证功能，不兼容旧样本。保管分支可[升级原址或独立备样并复验](docs/adr/003-implementation-stages.md#acceptance-environment-update)。换库、切换入口及发布须用户确认。合并须最终 PR 的 quality、integration、browser 汇总成功，核实所选远程浏览器分片及获准复用证据。禁止强推。
 - 按[003资源规则](docs/adr/003-implementation-stages.md#development-environment-cleanup)和[017运行指南](docs/guides/017-local-bu-development.md#local-runtime-cleanup)回收自有可丢弃临时资源。持久环境 `local-down` 只停机留数据。保留运行须记录用途、责任和复查点。
 - 本地开发账号为`admin`/`reader`，公开预设密码`admin1234567`；仅限本地开发。数据库随机凭据留仓外，不为登录读取数据库秘密；启动后报告实际profile和端口。
 
 ## 入口维护
 
-- 根目录 Markdown 仅此一份，限 **8 KiB**。只列关键约束、任务入口和保护提示。批次进展归计划与验证记录。
+- 根目录 Markdown 仅此一份，限 **8 KiB**。只列关键约束、入口及保护提示。批次进展归计划与验证记录。
 - 长期规则归对应合同，此处引用。冲突须明确适用范围和替代关系，新文不自动覆盖旧约定。
 - 新文档按[005]先登记，已用号不回收。分类、模板、稳定 ID、生命周期与证据遵循[014](docs/governance/014-document-management.md)。结构检查不能代替语义评审。
 - 精简前原文、规则去向及暂存信息见[入口整理记录](docs/verification/005-agents-entry-simplification.md)。
