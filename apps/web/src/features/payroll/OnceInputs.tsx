@@ -643,6 +643,9 @@ export function OnceInputs({ session, navigateQuery }: {
   });
   const row = exact.data?.row;
   const retryTarget = absent && !!visibleDraft.error;
+  function focusEditor() {
+    document.getElementById('input-title')?.focus();
+  }
   const failure = error || (!retryTarget && visibleDraft.error) || prior.error ||
     (!interrupted && (exact.error || rows.error || options.error)) || preview.error;
   return <RecordPage key={location.key}
@@ -667,7 +670,10 @@ export function OnceInputs({ session, navigateQuery }: {
         {storageWarning}
       </Alert>}
       {interrupted && <Alert id="payroll-read-error" tabIndex={-1} severity="error"
-        action={<Button onClick={interrupted.invalidate}>{interrupted === access ? '重试' : '重新读取'}</Button>}>
+        action={<Button onClick={() => {
+          if (editor) focusEditor();
+          interrupted.invalidate();
+        }}>{interrupted === access ? '重试' : '重新读取'}</Button>}>
         {interrupted === access ? '无法核对输入权限。' : interrupted === options ? '无法读取计薪目标。'
           : original ? '无法读取输入原件。' : '无法读取输入记录。'}{interrupted.error}
       </Alert>}
@@ -684,8 +690,9 @@ export function OnceInputs({ session, navigateQuery }: {
         </>}
         <Alert severity="warning">本次输入暂不能送交，请保留草稿并核对办理权限。</Alert>
         {visibleDraft.error
-          ? <Button onClick={visibleDraft.invalidate}>重试</Button>
+          ? <Button onClick={() => { focusEditor(); visibleDraft.invalidate(); }}>重试</Button>
           : <Button disabled={!!draft.target && !visibleDraft.data} onClick={() => {
+              focusEditor();
               if (firstOverride && expiredOverride.current) setDraft(clearOverride);
               expiredOverride.current = false;
               setStale(false);
@@ -693,7 +700,8 @@ export function OnceInputs({ session, navigateQuery }: {
               access.invalidate();
             }}>重新核对</Button>}
       </ObjectDetailSection>}
-      {editor && base && !source && prior.error && rights?.read && <Button onClick={prior.invalidate}>重新读取</Button>}
+      {editor && base && !source && prior.error && rights?.read &&
+        <Button onClick={() => { focusEditor(); prior.invalidate(); }}>重新读取</Button>}
       {editor && !allowed && source && !lostFields && !restoredFields && <ObjectDetailSection title="已打开的输入">
         <OriginalInput row={source} />
         {editor.operation === 'correct' && readableDraft && <Typography sx={{ whiteSpace: 'pre-wrap' }}>未送交的更正 · {inputSummary({
@@ -703,8 +711,9 @@ export function OnceInputs({ session, navigateQuery }: {
           <Typography>拟覆盖对象 · {draft.override}</Typography>}
         {replaced && <Alert severity="warning">当前修订已变化，请核对后再办理。</Alert>}
         {current && current.revision !== source.revision && <OriginalInput row={current} />}
-        {visibleDraft.error && <Button onClick={visibleDraft.invalidate}>重试</Button>}
+        {visibleDraft.error && <Button onClick={() => { focusEditor(); visibleDraft.invalidate(); }}>重试</Button>}
         {!replaced && <Button disabled={!!draft.target && !isWithdrawing && !readableDraft} onClick={() => {
+          focusEditor();
           setStale(false);
           prior.invalidate();
           access.invalidate();
@@ -725,7 +734,7 @@ export function OnceInputs({ session, navigateQuery }: {
             {draft.directive === 'STOP' && <Field type="date" label="停止至该日前" helperText="留空按整期停止处理"
               value={draft.stop} onChange={e => changeScope({ stop: e.target.value })} />}
             <Field label="查找任职、日历或项目" value={filter} onChange={e => { setFilter(e.target.value); setTargetPage(1); }} />
-            {retryTarget && <Alert severity="warning" action={<Button onClick={visibleDraft.invalidate}>重新核对</Button>}>
+            {retryTarget && <Alert severity="warning" action={<Button onClick={() => { focusEditor(); visibleDraft.invalidate(); }}>重新核对</Button>}>
               暂时无法核对原计薪目标。
             </Alert>}
             {options.data && <>
