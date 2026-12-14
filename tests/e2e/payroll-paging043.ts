@@ -18,6 +18,7 @@ async function turn(page: Page, label: string) {
 }
 export async function visiblePageFocus(control: Locator) {
   await expect(control).toBeFocused();
+  await expect(control).toBeInViewport();
   // Allow both the page scroll restoration and the next paint to run.
   await control.page().evaluate(() => new Promise<void>(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
