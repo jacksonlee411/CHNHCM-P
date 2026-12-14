@@ -84,6 +84,11 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 	return d
 }
 
+func (m *manager) pinnedSourceRole(d access.Definition) bool {
+	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
+	return access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
+}
+
 // Input identifies the role. The personal issue receipt keeps the exact source;
 // the runtime subsequently resolves all still-effective grants by role identity.
 func (m *manager) issueRole(right, owner, role, scope, fields, config string) (access.Definition, error) {
@@ -94,12 +99,12 @@ func (m *manager) issueRole(right, owner, role, scope, fields, config string) (a
 	d, ok := m.roleAt(role, m.today)
 	if !ok || d.Disabled || d.Inactive {
 		original := m.versions[definitionKey{"role", config}]
-		if original.DefinitionID == role && access.IsFixedSourceScope(m.versions[definitionKey{"scope", original.Scope}].TargetKind) {
+		if original.DefinitionID == role && m.pinnedSourceRole(original) {
 			return d, changedManagement()
 		}
 		return d, invalidManagement("该角色今天没有可授予的配置")
 	}
-	if access.IsFixedSourceScope(m.versions[definitionKey{"scope", d.Scope}].TargetKind) && config == "" {
+	if m.pinnedSourceRole(d) && config == "" {
 		return d, changedManagement()
 	}
 	if (config != "" && config != d.ID) || (scope != "" && scope != d.Scope) || (fields != "" && fields != d.Fields) {
@@ -119,14 +124,14 @@ func (m *manager) rolePeriodOverlaps(start, end string, from, until *time.Time) 
 }
 
 func (m *manager) checkRoleHolders(d access.Definition, start, end string) error {
-	rows, err := m.tx.Query(m.ctx, `SELECT a.principal_id::text,coalesce(p.management_owner::text,''),b.scope_id::text,a.purpose,a.source,a.valid_from,a.valid_until,false,b.scope_id<>pub.scope_id,access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`
+	rows, err := m.tx.Query(m.ctx, `SELECT a.principal_id::text,coalesce(p.management_owner::text,''),b.scope_id::text,a.purpose,a.source,a.valid_from,a.valid_until,false,b.scope_id<>pub.scope_id,access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`,origin.actions
  FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision)
  LEFT JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.principal p USING(instance_id,principal_id)
  JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',b.role_id)
  JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(a.instance_id,'role',b.role_id)
  WHERE a.instance_id=$1 AND origin.definition_id=$2 AND b.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>clock_timestamp())
- UNION ALL SELECT m.principal_id::text,m.owner_id::text,m.scope_id::text,'','',NULL,m.valid_until,true,m.scope_id<>pub.scope_id,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`
+ UNION ALL SELECT m.principal_id::text,m.owner_id::text,m.scope_id::text,'','',NULL,m.valid_until,true,m.scope_id<>pub.scope_id,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`,origin.actions
  FROM access.management_mandate m JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(m.instance_id,'role',m.role_id)
  JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(m.instance_id,'role',m.role_id)
  WHERE m.instance_id=$1 AND origin.definition_id=$2 AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp())`, m.instance, d.DefinitionID)
@@ -140,17 +145,24 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 		var subject, owner, scope, purpose, source string
 		var from, until *time.Time
 		var mandate, personalScope bool
+		var issuedActions []string
 		var hrService *access.HRServiceSelection
 		var attribution *access.PayrollScope
 		var payScope *access.PayScope
-		if err := rows.Scan(&subject, &owner, &scope, &purpose, &source, &from, &until, &mandate, &personalScope, &payScope, &attribution, &hrService); err != nil {
+		if err := rows.Scan(&subject, &owner, &scope, &purpose, &source, &from, &until, &mandate, &personalScope, &payScope, &attribution, &hrService, &issuedActions); err != nil {
 			return err
 		}
 		if !m.rolePeriodOverlaps(start, end, from, until) {
 			continue
 		}
 		s := m.versions[definitionKey{"scope", scope}]
-		if !samePaySourceScope(intended, s) {
+		if !sameSourceDuty(intended, s, d.Actions, issuedActions) {
+			if intended.TargetKind == access.BenefitEnrollmentScope || s.TargetKind == access.BenefitEnrollmentScope {
+				return invalidManagement("已有授予或委派指向不同福利参与人员，请另建角色")
+			}
+			if app.EnterpriseBenefitCost(intended.TargetKind, d.Actions) || app.EnterpriseBenefitCost(s.TargetKind, issuedActions) {
+				return invalidManagement("已有授予或委派使用不同的企业福利费用范围，请另建角色")
+			}
 			if intended.TargetKind == access.PayrollSourceScope || s.TargetKind == access.PayrollSourceScope {
 				return invalidManagement("已有授予或委派指向不同来源任职，请另建角色")
 			}
@@ -266,12 +278,16 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			return "", err
 		}
 	}
-	if scope := m.versions[definitionKey{"scope", d.Scope}]; scope.TargetKind == access.PayrollSourceScope &&
+	if scope := m.versions[definitionKey{"scope", d.Scope}]; (scope.TargetKind == access.PayrollSourceScope || scope.TargetKind == access.BenefitEnrollmentScope) &&
 		op != "role.delete" && !d.Inactive {
 		if !m.definitionVisible(scope, "role") {
 			return "", managementDenied()
 		}
-		ok, err := m.actualSourceAssignment(scope.TargetID)
+		actual := m.actualSourceAssignment
+		if scope.TargetKind == access.BenefitEnrollmentScope {
+			actual = m.actualBenefitEnrollmentPerson
+		}
+		ok, err := actual(scope.TargetID)
 		if err != nil {
 			return "", err
 		}

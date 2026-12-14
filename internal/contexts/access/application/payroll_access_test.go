@@ -355,6 +355,13 @@ func TestPayrollDeductionUsesActualAssignmentAndPersonalPurpose(t *testing.T) {
 	if got := decide(); !got.Allowed || !slices.Equal(got.ReadFields, []string{"deductionAmount"}) {
 		t.Fatalf("personal contribution source projection: %+v", got)
 	}
+	// 00127 admitted repeated personal and audit fields. Their historical
+	// grants still yield the same set, with no employer projection.
+	grant.ReadFields = []string{"sourceAudit", "deductionAmount", "deductionAmount", "sourceAudit"}
+	if got := decide(); !got.Allowed || !slices.Equal(got.ReadFields, []string{"deductionAmount", "sourceAudit"}) {
+		t.Fatalf("legacy personal fields lost after upgrade: %+v", got)
+	}
+	grant.ReadFields = []string{"deductionAmount"}
 	fact.Purpose = "employer-cost"
 	if decide().Allowed {
 		t.Fatal("a non-personal amount got the personal deduction right")
@@ -368,5 +375,56 @@ func TestPayrollDeductionUsesActualAssignmentAndPersonalPurpose(t *testing.T) {
 	fact.EnrollmentRevision = ""
 	if decide().Allowed {
 		t.Fatal("a participation without its source revision was accepted")
+	}
+}
+
+func TestBenefitCostFormOnlyChecksResolvedTarget(t *testing.T) {
+	instance, enterprise := f.NewID(), f.NewID()
+	target := a.PayrollOriginTarget{InstanceID: instance, EnterpriseID: enterprise, AssignmentID: f.NewID(),
+		AssignmentRevision: f.NewID(), PersonID: f.NewID(), Month: "2027-04", Kind: "deduction"}
+	grant := a.Grant{ScopeKind: a.PayrollSourceScope, ScopeID: target.AssignmentID, Action: a.DeductionRead,
+		ReadFields: []string{a.EmployerAmountField, a.DeductionAmountField, "sourceAudit"}}
+	in := a.Intent{Kind: "benefit-cost-form-employer-read", EnterpriseID: enterprise, Action: a.DeductionRead, PermissionOnly: true,
+		BenefitCostForm: &a.BenefitCostFormTarget{Target: target, Purpose: a.PersonalDeduction}}
+	check := func(t *testing.T, intent a.Intent, allowed bool) {
+		t.Helper()
+		d := DecidePayrollAccess([]a.Grant{grant}, instance, enterprise, intent)
+		if d.Allowed != allowed || len(d.ReadFields) != 0 || len(d.WriteFields) != 0 {
+			t.Fatalf("want permission only %v, got %+v", allowed, d)
+		}
+	}
+	check(t, in, true)
+	if !a.PayrollAccessIntent(a.Intent{Kind: in.Kind}) || !a.PayrollAccessIntent(a.Intent{BenefitCostForm: in.BenefitCostForm}) {
+		t.Fatal("form can enter generic permission checks")
+	}
+	for name, change := range map[string]func(*a.Intent){
+		"wrong enterprise": func(i *a.Intent) { i.BenefitCostForm.Target.EnterpriseID = f.NewID() },
+		"wrong tenant":     func(i *a.Intent) { i.BenefitCostForm.Target.InstanceID = f.NewID() },
+		"other job":        func(i *a.Intent) { i.BenefitCostForm.Target.AssignmentID = f.NewID() },
+		"missing source":   func(i *a.Intent) { i.BenefitCostForm.Target.AssignmentRevision = "" },
+		"missing person":   func(i *a.Intent) { i.BenefitCostForm.Target.PersonID = "" },
+		"invalid month":    func(i *a.Intent) { i.BenefitCostForm.Target.Month = "2027-13" },
+		"other source":     func(i *a.Intent) { i.BenefitCostForm.Target.Kind = "attendance" },
+		"other purpose":    func(i *a.Intent) { i.BenefitCostForm.Purpose = "employer-cost" },
+		"no purpose":       func(i *a.Intent) { i.BenefitCostForm.Purpose = "" },
+		"other action":     func(i *a.Intent) { i.Action = a.DeductionWithdraw },
+		"projection":       func(i *a.Intent) { i.PermissionOnly = false },
+		"submitted fields": func(i *a.Intent) { i.Fields = []string{a.EmployerAmountField} },
+		"mixed target":     func(i *a.Intent) { i.PayrollOriginTarget = &target },
+		"mixed original":   func(i *a.Intent) { i.PayrollOrigin = &a.PayrollOriginFact{Target: target} },
+		"missing form":     func(i *a.Intent) { i.BenefitCostForm = nil },
+		"command":          func(i *a.Intent) { i.Kind = "benefit-cost-command-entry" },
+		"original":         func(i *a.Intent) { i.Kind = "benefit-cost-read" },
+		"personal":         func(i *a.Intent) { i.Kind = "payroll-origin-access" },
+		"payroll":          func(i *a.Intent) { i.Kind = "payroll-deduction-read" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed := a.SnapshotPayrollIntent(in)
+			change(&changed)
+			check(t, changed, false)
+			if *in.BenefitCostForm != (a.BenefitCostFormTarget{Target: target, Purpose: a.PersonalDeduction}) {
+				t.Fatal("form fact changed through snapshot")
+			}
+		})
 	}
 }
