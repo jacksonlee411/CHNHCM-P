@@ -5,7 +5,7 @@ import { signIn } from './hire-fixture';
 import { postAwardFixture } from './compensation214-support';
 import { payrollMenu } from './payroll225-support';
 import { database } from './community-list-support.mjs';
-import { checkRecordReturn, button, day, nativeTab, focusTab, sample, saveBeforeOriginal, write } from './payroll043-support';
+import { checkRecordReturn, button, day, nativeTab, focusTab, sample, saveBeforeOriginal, returnFromSaved, write } from './payroll043-support';
 import { deniedCorrection, earlyReceipt, sameName } from './payroll-rule-rights043';
 import { payrollCases, select } from './payroll043-cases';
 import { definitionPages } from './payroll-paging043';
@@ -418,10 +418,7 @@ async function rules(page: Page, admin: Page) {
   expect(corrected.result.until).toBe('2027-05-01');
   await expect(page.getByText(interval, { exact: true })).toBeVisible();
   const refusedWrite = await deniedCorrection(page, x, corrected.result.revision, 'maintain',
-    async () => {
-      await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(selected);
-    }, revokeMaintain);
+    () => returnFromSaved(page, selected), revokeMaintain);
   const refusedRead = await deniedCorrection(page, x, corrected.result.revision, 'read', () => page.reload(), revokeRead);
   expect(refusedRead).not.toBe(refusedWrite);
   await x.read();

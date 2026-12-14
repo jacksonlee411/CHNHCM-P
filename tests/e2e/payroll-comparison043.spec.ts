@@ -7,7 +7,7 @@ import { request } from './dated-object-support';
 import { grantPay, postAwardFixture } from './compensation214-support';
 import { addSecondaryPost, deskRow, payrollMenu, seedAward } from './payroll225-support';
 import { database } from './community-list-support.mjs';
-import { assertCheckingReplay, bodyScroll, focusForReturn, button, day, heldReplay, interruptReturn, month, sample, saveBeforeOriginal, trialCount, write } from './payroll043-support';
+import { assertCheckingReplay, bodyScroll, focusForReturn, button, day, heldReplay, interruptReturn, month, sample, saveBeforeOriginal, returnFromSaved, trialCount, write } from './payroll043-support';
 import { adoptedComparison, centComparison, outsideGross } from './payroll-awards043';
 import { allowanceHistory } from './payroll-allowance-history043';
 import { payrollCases, select } from './payroll043-cases';
@@ -36,7 +36,7 @@ async function inputOriginals(page: Page, admin: Page, interrupted = false) {
     const list = page.url();
     const moveFocus = !interrupted && value === '120';
     const saved = moveFocus ? await saveBeforeOriginal(page, 'inputs') : await write(page, '送交', 'inputs');
-    if (moveFocus) await page.keyboard.press('Enter');
+    if (moveFocus) await returnFromSaved(page, list);
     else {
       await expect(page.locator('#payroll-result')).toHaveText(saved.result.revision);
       await expect(page.locator('#payroll-result')).toBeFocused();

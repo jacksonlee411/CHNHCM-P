@@ -121,13 +121,29 @@ export async function saveBeforeOriginal(page: Page, path: 'inputs' | 'rules') {
     await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     console.info('043 原件晚到后焦点', path, saved.result.revision,
       await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
-    await expect(back).toBeFocused();
+    // Record the destination of the single keystroke even on a focus failure.
+    await expect.soft(back).toBeFocused();
     await expect(back).toBeInViewport();
     return saved;
   } finally {
     release();
     await page.unroute(revision, hold);
   }
+}
+
+export async function returnFromSaved(page: Page, destination: string) {
+  const previews: string[] = [];
+  const inspect = (r: import('@playwright/test').Request) => {
+    const url = new URL(r.url());
+    if (url.pathname.endsWith('/rules/maintenance-context')) previews.push(url.searchParams.get('action') || '');
+  };
+  page.on('request', inspect);
+  try {
+    const target = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+    await page.keyboard.press('Enter');
+    try { await expect(page).toHaveURL(destination); }
+    finally { console.info('043 原件单次回车', target, page.url() === destination, previews.join(',')); }
+  } finally { page.off('request', inspect); }
 }
 
 export async function ruleClerk(admin: Page, term: { employerId: string }, tag: string, basis: 'CALENDAR' | 'WEEKDAYS' = 'CALENDAR') {
