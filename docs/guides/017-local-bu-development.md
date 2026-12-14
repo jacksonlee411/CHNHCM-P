@@ -36,7 +36,7 @@
 
 1. 用 `list` 和 `connection` 核对原树、profile、Compose 项目与端口。按[第 3.5 节](#local-runtime-cleanup)对确切的数据库容器用 `docker inspect --format` 核对实际挂载的卷名和目标路径，保留原库、匹配构建与可读备份。显式选用全新持久 profile、空闲 Web/API/DB 端口及独立新卷，启动后同样核对新库归属和挂载，确认两库用卷不同。不得占用原址或提前执行 `set-default`。
 2. 在新库按当前模型正常初始化，通过正式授权和业务入口建立合成样本。新账号可能没有业务授权，缺少正常办理路径时在原单报告，不借用可丢弃实例的样例权限。核对获权办理、受限访问、原号查回和菜单返回，交接独立地址、实际构建、样本、责任及复查点。
-3. 向 D 提交可执行的地址切换办法、影响、旧档案复查入口、备份和失败恢复办法。`set-default` 只改默认选择，`configure` 不能为已有数据库容器的环境换端口。未确定可行路径时保留独立地址。用户明确确认后按获准范围切换，再核固定地址上的程序、数据库归属和正常菜单结果。未切换或切换失败时，分别报告两处的实际状态与未验项。保留原卷和匹配程序，停机按[资源收尾](#local-runtime-cleanup)办理。
+3. 向 D 提交可执行的地址切换办法、影响、旧档案复查入口、备份和失败恢复办法。`set-default` 只改默认选择，`configure` 不能为已有数据库容器的环境换端口。未确定可行路径时保留独立地址。由 D 按 [005 常设授权](../governance/005-branches-and-documents.md#standing-delegation) 核两套可读备份、独立实测及增量恢复条件后直接决定，保管分支按原单切换，再核固定地址上的程序、数据库归属和正常菜单结果。未切换或切换失败时，分别报告两处的实际状态与未验项。保留原卷和匹配程序，停机按[资源收尾](#local-runtime-cleanup)办理。
 
 128／130 批次按[128决定](../adr/128-authorization-evidence-removal.md)和[130方案](../archive/plans/130-department-storage-optimization.md)安装00001身份及必要认证/安全事件、00002 BU紧凑历史、00003 BU导出授权、00004账号身份、00005部门紧凑历史及关系、00006字典引用侧索引、00007由Go生成的确切来源分段读取索引；00008增加选择草稿。该批 API 要求 m02-compact-5/read-segment-4/query-seal /3 及连续 00001—00008；新开发环境使用当前迁移空库。4390已用00008，但已应用00002未重跑，不能将其原DDL视为新环境当前迁移的逐字副本。同模型完整前缀仅由显式upgrader推进，不同模型、空洞与未知版本拒绝；既有m02-compact-1、m02-department-1、m02-timeline-7等库保留原数据和匹配程序，不自动升级或清空。历史迁移过程保留在原报告与Git；126原结果见[126实施报告](../verification/126-compact-history-implementation.md)，当前删除授权档案和独立候选验证见[128实施记录](../verification/128-implementation.md)。
 
@@ -44,7 +44,7 @@
 
 ### 2.1 X1 Carbon 固定验收环境的原地维护
 
-公共仓 C 的 4380 是薪酬固定入口。为最新功能另建的手工验收库在确认切换前使用独立地址。下表原 D 停机保留的同端口环境不得混用。
+公共仓 C 的 4380 是薪酬固定入口。为最新功能另建的手工验收库在 D 决定切换前使用独立地址。下表原 D 停机保留的同端口环境不得混用。
 
 2026-12-07，C 在 X1 Carbon 原地接收下表 12 个持久环境。原 CHNHCM 的运行身份属于 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 的运行身份属于 `/home/jason/projects/CHNHCM-P-wt-dev-d`。现由 C 保管原址、卷、匹配构建及案例复核方法，业务分支负责本模块的事实、预期和回归。复查点为用户验收结束、下次更新或获准恢复时。[D 的逐项交出清册](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485090993) · [C 的逐项接收与实测](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485291544)
 
@@ -70,7 +70,7 @@ CHNHCM_LOCAL_PROFILE=m03-current-4486-d python3 /home/jason/projects/CHNHCM-wt-d
 CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P-wt-dev-d/scripts/local-bu.py verify --origin http://127.0.0.1:45317
 ```
 
-停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。未上线阶段，保管分支可按需在原址短暂停机、升级原库和匹配程序，备份及原址复核按 [003 手工环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) 办理。为恢复历史环境而需占用在用入口、另改持久库或迁卷时，在交接单写明影响和恢复方案，按用户授权办理。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
+停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。未上线阶段，保管分支可按需在原址短暂停机、升级原库和匹配程序，备份及原址复核按 [003 手工环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) 办理。为恢复历史环境而需占用在用入口、另改持久库或迁卷时，在交接单写明影响和恢复方案，由 D 按 005 决定。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
 
 ## 3 启动与操作
 
@@ -347,7 +347,7 @@ CHNHCM_LOCAL_PROFILE=m02-vanke-validation-b python3 scripts/local-bu.py up
 CHNHCM_LOCAL_PROFILE=m02-vanke-validation-b python3 scripts/local-bu.py down
 ```
 
-重建导入进程已退出。普通入口使用正式12连接上限和本地公开admin/reader账号（密码admin1234567）；down仅停机保留数据，删除须用户另行授权。企业初始化的合成名称、编码和1984-01-01起日保存在仓外私有profile配置，up重用它们，由Go核验摘要，不能改日后覆盖已有企业。原始万科文件及客户端恢复材料始终在仓外；只将聚合证据及程序提交至Git。该固定环境由wt-dev-b维护者负责，在下次固定案例验收或用户提出更换/退役时复查。
+重建导入进程已退出。普通入口使用正式12连接上限和本地公开admin/reader账号（密码admin1234567）；down 仅停机保留数据，删除须由 D 按 005 明确对象与范围。企业初始化的合成名称、编码和1984-01-01起日保存在仓外私有profile配置，up重用它们，由Go核验摘要，不能改日后覆盖已有企业。原始万科文件及客户端恢复材料始终在仓外；只将聚合证据及程序提交至Git。该固定环境由wt-dev-b维护者负责，在下次固定案例验收或用户提出更换/退役时复查。
 
 完整历史重建并通过首次核对后，可重复执行下面的普通API检查。脚本以admin和reader读取全量列表、抽样当前/原始来源、全部37条特殊名称和18条无变化原提交，并核对业务来源数量不变；不会提交业务修改。请求仍会正常形成访问审计，因此物理库大小可能增长。需要追加写入压测时另行记录测试前后状态，不将变更后的库冒称原导入起点。
 

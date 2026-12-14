@@ -43,7 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
-      "primary_workstream": "专职统筹、派工和集成。按用户目标与优先级指定唯一牵头分支。共享配置方式或共用数据模型需要改造时，按涉及的领域事实派工。协调依赖和阻塞，评审证据、安排 PR 顺序并在授权范围内合入 main，跟踪原址复验。",
+      "primary_workstream": "项目唯一派工、跟踪和集成入口。按用户目标与优先级指定唯一牵头分支，统筹跨域依赖及原址复验。按 005 以提升效率和质量为原则直接授权实施、正式发布、批量推送固定分支、迁卷和破坏性数据操作，核查证据及门禁后合入 main。",
       "document_range": {
         "start": 300,
         "end": 399,
@@ -151,11 +151,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审代理 placement_review，未参与编写与整改",
-        "scope": "321 第 2 批跨域办理、事实交接和联验的方案三轮独立评审。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
+        "scope": "第 4 节第二批空库首办、最小授予与工资试算验收。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/321-batch2-coordination-review.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -182,11 +182,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审代理 placement_review，未参与编写与整改",
-        "scope": "321 第 2 批跨域办理、事实交接和联验的方案三轮独立评审。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
+        "scope": "第 3 节空库首办的接口归属、版本证据和原址核验。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/321-batch2-coordination-review.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -321,9 +321,9 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4.1 至 4.3 节的最新功能、独立手工环境、原址更新、切换与分环境取证。本次方案和实施后独评各三轮。",
+        "scope": "第 4.2 节在用库、默认入口和固定地址切换及恢复。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/003-latest-feature-acceptance.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -369,9 +369,9 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 5 节开发、保管和集成职责及新建与切换持久库的授权。本次方案和实施后独评各三轮。",
+        "scope": "第 2.1、5 节 D 的常设委托、专项操作、派工和交付依据。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/003-latest-feature-acceptance.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -821,9 +821,9 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2 节独立持久环境、样本初始化、默认值及原址恢复。本次方案和实施后独评各三轮。",
+        "scope": "第 2、3 节验收地址切换、历史环境恢复及持久数据处置的责任。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/003-latest-feature-acceptance.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5945,11 +5945,11 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-13",
-        "reviewer": "独立项目评审者 scope_review，未参与编写、实施或整改",
-        "scope": "第 2.1 节两批评审方式的衔接及跨域影响核查。本次方案和实施后独评各三轮。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
+        "scope": "第 4 节第二批首次业务初始化与授权分工、依赖和接验。方案通过，实施后另评。",
         "result": "accepted",
-        "evidence": "docs/verification/003-payroll-review-scope.md"
+        "evidence": "docs/verification/005-standing-delegation.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6143,6 +6143,48 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/005-standing-delegation.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-017"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-15",
+        "base_commit": "0e54270ca36b9380aaccea697544ab0dabab3141",
+        "working_tree": "dirty",
+        "change_description": "在主线基线修订 D 常设授权、验收环境操作、第二批专项分工和联验两份规格，同步技能、入口及登记。",
+        "environment": "D 固定工作树，独立项目评审者只读核查，GitHub 原单留证。",
+        "scope": "项目授权、专项操作边界、第二批持久库初始化与最小业务授权的职责及联验出口。",
+        "purpose": "governance",
+        "conclusion": "方案首轮重大一项、普通两项已独立复核关闭，第二、三轮无重大。实施后另评。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案首轮政策归属、源支推送和提 PR、空库联验出口",
+            "result": "failed",
+            "evidence": "docs/verification/005-standing-delegation.md"
+          },
+          {
+            "check": "方案修订复核及第二、三轮独评",
+            "result": "passed",
+            "evidence": "docs/verification/005-standing-delegation.md"
+          },
+          {
+            "check": "实施后整版独评",
+            "result": "not_run",
+            "evidence": "docs/verification/005-standing-delegation.md"
+          }
+        ],
+        "limitations": [
+          "只核实施规则和联合交付规格。具体操作、产品及固定入口验证在各自原单记录。"
+        ]
+      },
       {
         "path": "docs/verification/003-latest-feature-acceptance.md",
         "related_documents": [

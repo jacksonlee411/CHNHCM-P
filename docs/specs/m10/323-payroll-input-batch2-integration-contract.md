@@ -45,3 +45,11 @@
 4. D 核各阶段独评及原始修复证据。正式合入前逐 PR 核对最终 head、base、实际受测合并树、`pr-title`、`quality`、`integration`、`browser` 及所选分片或 137 获准复用证据。涉及 Worktime 直查的切换由 F 先交 X03 公共判定，E 接入两个来源 GET，并在同一候选更新 `TestPayrollAttribution036` 的读权断言。E 先交兼容的来源读状态及福利事实给 C，待 C 的 M10 能正确处理撤回后继及旧采用，E 再开放源撤回写入。A 的办理页面按 C 的正式入口及其权限、字段和原号接入。各分支可并行取证和编写规格。C 牵头联合正常入口和 4380 原号复验。代码门禁、隔离实测、合入和原址分别登记。后续税、累计和正式资金按各批原单。[来源读权切换](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7627797711) · [撤回消费接续](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7627799408)
 
 [012 浏览器验收](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [独立评审](../../adr/003-implementation-stages.md#independent-review-rounds) · [各域边界](../../architecture/contexts.json) · [137 正式门禁](../../governance/137-actions-and-validation.md) · [联合交付原单](https://github.com/jacksonlee411/CHNHCM-P/issues/157)
+
+<a id="first-payroll-integration"></a>
+
+**首次办理的接验步骤。** 对应 [322 第 4 节](322-payroll-input-batch2-business-scenarios.md#first-payroll-acceptance)。在独立持久空库经正常初始化、正式授权与业务入口执行，不使用开发授予、首聘夹具或直写业务表。
+
+1. F 对照 [028](../x03/028-local-account-and-authorization.md) 交最小职责、字段、对象范围及 X03 人员用途和留存政策版本。A 核无权时国家包跳过，获权后正常导入及重入，交实际主体及用途有效期、部门、职务、任职规则和可引用版本。
+2. E 按 [503](../m01/503-person-registration-design.md) 由公开端口取得 X03 判定，核缺政策拒绝和有权登记，按 [401](../m04/401-direct-hire-requirements.md) 交实际首聘任期与原件。C 按任期核定、归组，关联工资日历、规则、出勤原件、一次输入与两个场景的试算原号。核当次采用，分别验证受限访问、撤权后重启和历史查回。
+3. C 记录实际构建、迁移、业务日、角色、双档结果和重启前后修订数。首次授权选项缺失、实际请求拒绝和办理完成分别记实。独立库与固定入口按 [003](../../adr/003-implementation-stages.md#acceptance-environment-update) 分别核对。旧书签和原号在所属环境按现权查回。
