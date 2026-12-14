@@ -321,7 +321,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4.1 至 4.3 节的最新功能、独立手工环境、原址更新、切换与分环境取证。本次方案通过，实施后另评。",
+        "scope": "第 4.1 至 4.3 节的最新功能、独立手工环境、原址更新、切换与分环境取证。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-latest-feature-acceptance.md"
       },
@@ -369,7 +369,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 5 节开发、保管和集成职责及新建与切换持久库的授权。本次方案通过，实施后另评。",
+        "scope": "第 5 节开发、保管和集成职责及新建与切换持久库的授权。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-latest-feature-acceptance.md"
       },
@@ -821,7 +821,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2 节独立持久环境、样本初始化、默认值及原址恢复。本次方案通过，实施后另评。",
+        "scope": "第 2 节独立持久环境、样本初始化、默认值及原址恢复。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-latest-feature-acceptance.md"
       },
@@ -1187,7 +1187,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2.1 节旧样本更换与第 2.2 节业务历史保护的边界。本次方案通过，实施后另评。",
+        "scope": "第 2.1 节旧样本更换与第 2.2 节业务历史保护的边界。本次方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/003-latest-feature-acceptance.md"
       },
@@ -6152,15 +6152,15 @@
           "CHNHCM-025"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-15",
-        "base_commit": "a3c7c20eb444aa3bd351d3498cf84d6b0cab03d8",
-        "working_tree": "dirty",
-        "change_description": "D 在主线基线修订实施规则、验收指南、工作约定、测试技能及关联登记。",
+        "base_commit": "3117c6ebcb3b587e8dcb77034b6b08571223924a",
+        "working_tree": "clean",
+        "change_description": "以实施后第二、三轮受评候选为基线，核四份规则、工作约定、测试技能、报告及登记。受评后仅补录证据、登记和生成目录。",
         "environment": "D 固定工作树，独立项目评审者只读核查，GitHub 原单留证。",
         "scope": "未上线阶段各模块的最新功能交付、手工样本、持久环境保护和切换权限。",
         "purpose": "governance",
-        "conclusion": "方案首轮普通项已独立复核关闭，三轮通过。实施后另评。",
+        "conclusion": "方案和实施后各三轮独评通过。建库与切换授权、实际挂载核对两项普通问题已分别修正并独立复核。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6174,8 +6174,18 @@
             "evidence": "docs/verification/003-latest-feature-acceptance.md"
           },
           {
-            "check": "实施后整版独评",
-            "result": "not_run",
+            "check": "实施后首轮以环境清单和连接信息核卷，未覆盖实际挂载",
+            "result": "failed",
+            "evidence": "docs/verification/003-latest-feature-acceptance.md"
+          },
+          {
+            "check": "017 修订的独立复核与实施后第二、三轮整版独评",
+            "result": "passed",
+            "evidence": "docs/verification/003-latest-feature-acceptance.md"
+          },
+          {
+            "check": "两版文档范围的 make ci-ready、登记和链接核对、git diff --check",
+            "result": "passed",
             "evidence": "docs/verification/003-latest-feature-acceptance.md"
           }
         ],
