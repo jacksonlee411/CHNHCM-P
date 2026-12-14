@@ -29,6 +29,8 @@
 | [039 HR 服务归属报表](../../../specs/x06/039-hr-service-attribution-report.md) | [任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../../specs/x06/039-hr-service-attribution-report.md#report-population) · [主兼岗、移交前历史、汇总和下载撤权 → 039](../../../specs/x06/039-hr-service-attribution-report.md#report-access) | — |
 | [040 薪资组目录、任职与工资原件入口业务规则](../../../specs/m10/040-pay-group-entry-rules.md) | — | — |
 | [041 薪资组入口、同义检索与准确返回技术规格](../../../specs/m10/041-pay-group-entry-contract.md) | — | — |
+| [042 一次计薪输入、撤行与差异查回业务规则](../../../specs/m10/042-single-input-and-correction-rules.md) | — | — |
+| [043 计薪输入工作台与原行返回技术规格](../../../specs/m10/043-single-input-workbench-contract.md) | — | — |
 | [101 M02直接保存与自动表单辅助](../../../adr/101-direct-save-and-form-assistance.md) | [直接保存与表单自动辅助 → 101 §2](../../../adr/101-direct-save-and-form-assistance.md#2-决策) | [首条改用普通更正并按需另次新增 → 107 §2](../../../adr/107-first-record-maintenance.md#2-决策) · [通用联合办理收敛为两项固定启停操作（据 109） → 011 M02-BR-019](../../../specs/m02/011-m02-business-requirements.md#m02-br-019) |
 | [103 按所选位置新增与插入记录](../../../adr/103-positioned-record-addition.md) | [按所选位置新增或插入资料 → 103 §2](../../../adr/103-positioned-record-addition.md#2-决策) | [首条改用普通更正并按需另次新增 → 107 §2](../../../adr/107-first-record-maintenance.md#2-决策) · [通用联合办理收敛为两项固定启停操作（据 109） → 011 M02-BR-019](../../../specs/m02/011-m02-business-requirements.md#m02-br-019) |
 | [106 M04同日人事动作、日级状态与统计口径](../../../adr/106-same-day-personnel-actions-and-daily-state.md) | — | — |

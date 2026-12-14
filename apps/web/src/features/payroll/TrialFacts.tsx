@@ -1,10 +1,12 @@
 import { originalNumber, resultName } from './trialLine';
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
-import { settlementLink } from './SettlementForm';
+import { inputMenu } from './OnceInputs';
+import { cents, settlementLink } from './SettlementForm';
 import { Button, Stack, Typography } from '@mui/material';
-import { HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
-import type { Models } from '@chnhcm/api-client';
+import { recordedTime, HistoryNotice, ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { useRead } from '../../shared/useRead';
 import { rememberDetailOpener } from '../../shared/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
@@ -14,6 +16,10 @@ export const trialStatus: Record<string, string> = {
   READY: '已试算',
   STALE: '需重新计算',
   CANCELLED: '已取消',
+};
+const calculationOutcomes = {
+  CALENDAR_EXCLUDED: '工资日历排除', INELIGIBLE: '资格排除', GENERATION_EXCLUDED: '生成条件未满足',
+  STOPPED: '停止处理', OVERRIDDEN: '已覆盖', ZERO: '本实例按零计算',
 };
 const decisionText = {
   INCLUDED: '可计入',
@@ -59,15 +65,53 @@ export function ElementDecisions({ rows, person, assignment, title, original }: 
   );
 }
 
+function BenefitOriginal({ cost, onDenied }: {
+  cost: Models['PayrollBenefitDeduction']; onDenied: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { assignmentId, costId, sourceRevision: revision, month } = cost;
+  const original = useRead(expanded ? JSON.stringify([assignmentId, costId, revision, month]) : undefined,
+    () => api.GET('/api/v1/benefits/assignments/{assignmentId}/personal-costs/{costId}/revisions/{revision}', {
+      params: { path: { assignmentId, costId, revision }, query: { month } },
+    }).then(unwrap), 'fresh');
+  useLayoutEffect(() => {
+    if (original.status === 401 || original.status === 403 || original.status === 404) onDenied();
+  }, [original.status, onDenied]);
+  const data = original.data;
+  return <details onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>查看个人费用原件</summary>
+    {expanded && (original.error ? <>
+      <Typography role="status">暂时无法读取这份个人费用原件。</Typography>
+      <Button onClick={original.invalidate}>重新读取</Button>
+    </> : data ? <>
+      <ObjectDetailField label="所属月">{data.month}</ObjectDetailField>
+      <ObjectDetailField label="业务日">{data.businessAt}</ObjectDetailField>
+      {data.personalCents != null &&
+        <ObjectDetailField label="个人费用">{cents(data.personalCents)} 元</ObjectDetailField>}
+      {data.recordedAt && <ObjectDetailField label="办理时间">
+        <time dateTime={data.recordedAt}>{recordedTime(data.recordedAt)}</time>
+      </ObjectDetailField>}
+      <ObjectDetailField label="个人费用号">{data.id}</ObjectDetailField>
+      <ObjectDetailField label="费用来源修订">{data.revision}</ObjectDetailField>
+      <ObjectDetailField label="个人费用采用号">{cost.adoptionId}</ObjectDetailField>
+    </> : <Typography role="status">正在读取个人费用原件…</Typography>)}
+  </details>;
+}
+
 type DetailProps = {
   value: Models['PayrollTrial'];
   history: boolean;
+  deferFocus?: boolean;
   backFromMembership: (opener?: string) => void;
   canCancel: boolean;
   cancel: () => void;
+  showOriginal?: boolean;
+  // null while the comparison reads access to salary sources separately.
+  salaryHistory?: boolean | null;
   replay?: { run: () => void; notice?: string };
+  onSourceDenied: () => void;
 };
-export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, replay }: DetailProps) {
+export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, showOriginal, salaryHistory = history, replay, onSourceDenied, deferFocus }: DetailProps) {
   const { key: visit, state } = useLocation(),
     navigation = useNavigationType(),
     [params] = useSearchParams();
@@ -83,16 +127,48 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
     member?.assignmentSource === first?.assignmentSource && member?.percent === first?.percent,
   ) ? first : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
-  const focused = useRef<{ visit: string; trial: string } | null>(null);
+  const focused = useRef<{ visit: string; trial: string; target?: HTMLElement } | null>(null);
   const prefix = 'payroll-line-' + value.id + '-';
   useLayoutEffect(() => {
-    if (focused.current?.visit === visit && focused.current.trial === value.id) return;
+    if (deferFocus || focused.current?.visit === visit && focused.current.trial === value.id) return;
     focused.current = { visit, trial: value.id };
     const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : state?.membershipOpener;
     if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
+    // Let the workbench restore its own opener once its reads have settled.
+    if (navigation === 'POP' && typeof saved === 'string' && !saved.startsWith(prefix)) return;
     const link = typeof saved === 'string' && saved.startsWith(prefix) ? document.getElementById(saved) : null;
-    (link ?? heading.current)?.focus();
-  }, [visit, value.id, navigation, prefix, state]);
+    const row = state?.original === value.id && document.getElementById(prefix + state.originalLine);
+    const target = link || row || heading.current;
+    if (target) {
+      focused.current.target = target;
+      target.focus();
+    }
+  }, [visit, value.id, navigation, prefix, state, deferFocus]);
+  // Source links on preceding lines can appear after the page restores its
+  // offset. Follow only the initial focus, until the user takes over.
+  const waitingForHistory = salaryHistory === null;
+  useLayoutEffect(() => {
+    const entry = focused.current;
+    const target = entry?.target;
+    // A late read error adds a notice above an already focused line.
+    // Defer new focus on error, but keep that existing line in view.
+    if (!entry || !target || document.activeElement !== target) return;
+    const pending = new AbortController();
+    const cancel = () => {
+      delete entry.target;
+      pending.abort();
+    };
+    target.addEventListener('blur', cancel, { signal: pending.signal });
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      window.addEventListener(event, cancel, { capture: true, passive: true, signal: pending.signal });
+    }
+    const frame = requestAnimationFrame(() => {
+      if (pending.signal.aborted) return;
+      if (document.activeElement === target) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (!waitingForHistory) cancel();
+    });
+    return () => { pending.abort(); cancelAnimationFrame(frame); };
+  }, [visit, value.id, navigation, prefix, state, deferFocus, waitingForHistory]);
   const membershipPath = (revision: string, index: number) => {
     const source = new URLSearchParams(params);
     source.set('assignment', value.assignmentId);
@@ -142,6 +218,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       <Typography component="h2" className="object-section-title" tabIndex={-1} ref={heading}>
         试算结果
       </Typography>
+      {showOriginal && <ObjectDetailField label="试算号">{value.id}</ObjectDetailField>}
       <ObjectDetailField label={value.lines.some((l) => l.allowance || l.bonus || l.benefit || l.calculation || l.resultItem && l.resultItem !== 'BASIC') ? '试算毛薪' : '基本工资试算毛薪'}>
         {money(value.gross)} 元
       </ObjectDetailField>
@@ -154,6 +231,9 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             : '自然日'}
       </ObjectDetailField>
       <ObjectDetailField label="状态">{trialStatus[value.status]}</ObjectDetailField>
+      {value.calculationDecisions?.map((d, index) => <Stack key={index}>
+        <ObjectDetailField label={d.resultItemName}>{d.from} 至 {d.until} 前 · {calculationOutcomes[d.outcome]}</ObjectDetailField>
+      </Stack>)}
       {history && <ElementDecisions rows={value.eligibility} person={value.personId}
         assignment={value.assignmentId} original={value.id} title="查看试算采用的项目资格" />}
       {history && replay && (
@@ -178,10 +258,36 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
           : undefined;
         return (
           <Stack key={prefix + number} data-result-item={line.resultItem} spacing={0.5}>
-            <Typography component="h3" variant="subtitle2">
+            <Typography component="h3" variant="subtitle2" id={prefix + number} tabIndex={-1}>
               {resultName(line)} · {line.from}{' '}
               起{line.until && '，至 ' + line.until + ' 前'}
             </Typography>
+            {line.calculation && <details>
+              <summary>查看本次计算</summary>
+              <ObjectDetailField label="规则修订">{line.calculation.programRevision}</ObjectDetailField>
+              {line.calculation.inputRevision && <ObjectDetailField label="输入修订">{line.calculation.inputRevision}</ObjectDetailField>}
+              {line.calculation.fullQuantity != null && <ObjectDetailField label="全期数量">{line.calculation.fullQuantity}</ObjectDetailField>}
+              {line.calculation.fullBasis != null && <ObjectDetailField label="全期基数">{line.calculation.fullBasis}</ObjectDetailField>}
+              {line.calculation.partBasis != null && <ObjectDetailField label="分段基数">{line.calculation.partBasis}</ObjectDetailField>}
+              {!configured && line.calculation.coverage != null && <ObjectDetailField label="覆盖比例">{line.calculation.coverage}</ObjectDetailField>}
+              {line.calculation.quantity != null && <ObjectDetailField label="实际数量">{line.calculation.quantity}</ObjectDetailField>}
+              {line.calculation?.unrounded && (
+                <ObjectDetailField label={line.calculation.inputRevision ? '一次输入金额（元）' :
+                  line.awardId ? '本段采用额（元）' : '本段规则计算值（元）'}>
+                  {line.calculation.unrounded}
+                </ObjectDetailField>
+              )}
+            </details>}
+            {(history || showOriginal) && line.calculation?.inputRevision && (
+              <Link id={prefix + number + '-input'} onClick={rememberDetailOpener}
+                state={{ inputBack: true, fromTrial: true }}
+                to={inputMenu.path + '?' + new URLSearchParams({
+                  id: line.calculation.instanceId, revision: line.calculation.inputRevision,
+                })}>
+                查看输入原件
+              </Link>
+            )}
+            {(history || showOriginal) && line.benefit && <BenefitOriginal cost={line.benefit} onDenied={onSourceDenied} />}
             {line.member && (
               <>
                 <ObjectDetailField label="薪资组">{line.member.group.name}</ObjectDetailField>
@@ -209,7 +315,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
                 >
                   {days} 天
                 </ObjectDetailField>}
-                {history && (
+                {(history || showOriginal) && (
                   <Link
                     id={prefix + number + '-quantity'}
                     to={settlementLink(
@@ -244,21 +350,20 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             {line.displayAmount && (
               <ObjectDetailField label="本段金额（显示到分）">{money(line.displayAmount)} 元</ObjectDetailField>
             )}
-            {line.exact && <ObjectDetailField label="本段精确额（元）">{line.exact}</ObjectDetailField>}
+            {!line.benefit && line.exact && <ObjectDetailField label="本段精确额（元）">{line.exact}</ObjectDetailField>}
             <details>
               <summary>查看采用依据</summary>
-              {line.calculation?.unrounded && (
-                <ObjectDetailField label={line.calculation.inputRevision ? '一次输入金额（元）' :
-                  line.awardId ? '本段采用额（元）' : '本段规则计算值（元）'}>
-                  {line.calculation.unrounded}
-                </ObjectDetailField>
-              )}
-              {history && <ObjectDetailField label="工资原行号">{value.id}/{number}</ObjectDetailField>}
-              {history && !line.bonus && !line.allowance && line.frequency !== 'DAY' && (
+              {(history || showOriginal) && <ObjectDetailField label="工资原行号">{value.id}/{number}</ObjectDetailField>}
+              {(history || showOriginal) && line.time && <>
+                <ObjectDetailField label="数量采用号">{line.time.adoptionId}</ObjectDetailField>
+                <ObjectDetailField label="数量来源修订">{line.time.revision}</ObjectDetailField>
+              </>}
+              {(showOriginal || history) && line.adoptionId &&
+                <ObjectDetailField label="工资采用号">{line.adoptionId}</ObjectDetailField>}
+              {salaryHistory && !line.benefit && !line.bonus && (
                 <>
-                  {line.adoptionId && <ObjectDetailField label="工资采用号">{line.adoptionId}</ObjectDetailField>}
-                  {line.awardId && <ObjectDetailField label="基本工资核定号">{line.awardId}</ObjectDetailField>}
-                  {line.deliveryId && <ObjectDetailField label="核定下发事件号">{line.deliveryId}</ObjectDetailField>}
+                  {line.awardId && <ObjectDetailField label={line.allowance ? '待遇分配号' : '基本工资核定号'}>{line.awardId}</ObjectDetailField>}
+                  {line.deliveryId && <ObjectDetailField label={line.allowance ? '待遇下发事件号' : '核定下发事件号'}>{line.deliveryId}</ObjectDetailField>}
                 </>
               )}
               {line.allowance && (
@@ -291,7 +396,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
                   )}
                 </>
               )}
-              {line.revision && <ObjectDetailField label="核定修订">{line.revision}</ObjectDetailField>}
+              {line.revision && <ObjectDetailField label={line.allowance ? '待遇修订' : '核定修订'}>{line.revision}</ObjectDetailField>}
               {line.mapping?.revision && <ObjectDetailField label="项目映射">
                 {line.mapping.item || value.item} · {line.mapping.from} 起 · {line.mapping.revision}
               </ObjectDetailField>}
@@ -299,7 +404,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             {!!line.appliedSteps?.length && (
               <ObjectDetailField label="原报价已应用步骤">{line.appliedSteps.join('、')}</ObjectDetailField>
             )}
-            {history && source && (
+            {(line.bonus ? history : salaryHistory) && source && (
               <Link
                 id={prefix + number + '-source'}
                 onClick={rememberDetailOpener}

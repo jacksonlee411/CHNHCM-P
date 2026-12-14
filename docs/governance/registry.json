@@ -6067,6 +6067,68 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-042",
+      "title": "一次计薪输入、撤行与差异查回业务规则",
+      "path": "docs/specs/m10/042-single-input-and-correction-rules.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "active",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 a161_review，未参与编写、实施和整改",
+        "scope": "042 第 4 节 的规则来源选择、原配对保留、基准还原和覆盖目标。原方案沿用原评审。",
+        "result": "accepted",
+        "evidence": "docs/verification/042-043-input-workbench-source-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "business_spec",
+      "scope": "321 第二批 A 的一次计薪输入、撤行与差异查回业务规则，含计薪规则的已核金额来源辨选、原引用保留和基准还原，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
+    },
+    {
+      "id": "CHNHCM-043",
+      "title": "计薪输入工作台与原行返回技术规格",
+      "path": "docs/specs/m10/043-single-input-workbench-contract.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "active",
+      "modules": [
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M13",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审代理 unit_review，未参与编写、实施和整改",
+        "scope": "043 第 7 节首次覆盖原号、办理、重取与更正辨认。前六节沿用原评审。",
+        "result": "accepted",
+        "evidence": "docs/verification/042-043-input-workbench-override-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "technical_design",
+      "scope": "321 第二批 A 的计薪输入工作台与原行返回技术规格，含计薪规则的已核金额来源辨选、原引用保留和基准还原，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
     }
   ],
   "first_slice": {
@@ -6813,6 +6875,1330 @@
         ],
         "limitations": [
           "产品新增能力、实库与正常入口、容量、各 PR 门禁与用户原址复验分别由原单持有。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-runtime.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "b97ab732f8f697c8104dcaa06c886393ccea8fd4",
+        "working_tree": "clean",
+        "change_description": "首构建暴露回车误提交和历史条目替换，前端修订后保留同版 API 与企业前置并更换业务样本。补例只改测试，分开登记。",
+        "environment": "X1 Carbon 独立合用树、固定前端与 Go 服务、一次性 PostgreSQL、单 worker Chromium 1440×900 和原生 200%。",
+        "scope": "321 第 2 批 A 计薪规则、一次输入、试算与原行返回的阶段性实测。",
+        "purpose": "retest",
+        "conclusion": "修订构建的规则、丢包、一次输入和数量更正双档 8 例通过。后续候选及独立评审按工单另行跟踪。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮样本授权、回车打开新增、差异同路径返回。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          },
+          {
+            "check": "修订后两个倍率的规则四动作、拒写零新增、回执查回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          },
+          {
+            "check": "两张 120 元输入、同单重送、更正及撤行、工资差异返回、量价部分更正。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          },
+          {
+            "check": "改归后逐侧撤读和出勤缺量、明确零的桌面补例。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          },
+          {
+            "check": "日历排除样本分别缺少规则维护和独立日历发布权限。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          },
+          {
+            "check": "取整及迟到响应，双侧与单侧，缺量与明确零，覆盖、算零、停止、资格与日历排除。上述补例完成双档复验。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-runtime.md"
+          }
+        ],
+        "limitations": [
+          "覆盖目标省略原号不在本版验证范围。未以本次阶段记录代替后续合用、整批门禁或实施独评。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-joint.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "7ffcb1cedceeeb7940ba3e898549503dd5f09a80",
+        "working_tree": "clean",
+        "change_description": "同版 C 接口、固定构建和 2 次串行前端替换，另列用例变化与个人费用专项。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "A 正常菜单的规则、一次输入、工资差异及数量与个人费用来源，覆盖撤读、并发和返回。",
+        "purpose": "retest",
+        "conclusion": "首建日期、退出竞态、费用原件及餐补均按受测版本完成双档复验。首败保留，合用撤回按 D 分段。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首建日期、跨页退出、撤回未授权及首轮原生明确零的可见行。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-joint.md"
+          },
+          {
+            "check": "目录、同日输入、竞争后继、四种动作、排除和双方原号返回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-joint.md"
+          },
+          {
+            "check": "首建两种日期的实际落库、后台页面退出失效和失权后回执查回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-joint.md"
+          },
+          {
+            "check": "个人费用旧修订、单撤审计和撤来源复验。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-joint.md"
+          },
+          {
+            "check": "同号 GET、餐补两次原确认及合用版真实撤回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-joint.md"
+          }
+        ],
+        "limitations": [
+          "定向补验按各受测版本计。费用不含 E 的参与与确认菜单。未测得前次原生零行超时的具体时序。",
+          "假勤实际撤回写入按 E 后段同版接回正式回归。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-round2.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "6bdee3717afb8abcd5eed65aa4f8f7a5d81c1986",
+        "working_tree": "clean",
+        "change_description": "第二轮整改候选 6bdee371 固定实服，另以 df4ac128 补强真实双标签和撤读错序测试。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "工资工作台、同日一次输入、规则四动作、原件、目录、比较、餐补及撤读与返回。",
+        "purpose": "retest",
+        "conclusion": "首跑 23/33，保留五组双档首败。两组错序单独补验 4/4。取整、量价和明确零待后续定向补验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首跑换焦、迟到原件、取整重名、单价及出勤津贴明确零。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-round2.md"
+          },
+          {
+            "check": "规则四动作、原号查回、两笔同日输入、菜单、多组权限、工资差异与撤读。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round2.md"
+          },
+          {
+            "check": "明确零原号实库核对、六月三笔、排除、算零和停止处理。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round2.md"
+          },
+          {
+            "check": "真实双标签切回与两组错序定向补验。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round2.md"
+          },
+          {
+            "check": "Web 类型检查、固定产物及环境回收。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round2.md"
+          }
+        ],
+        "limitations": [
+          "不合并统计首跑及补验。出勤津贴零元行的首次读取和渲染耗时未分开采样。",
+          "假勤实际撤回写入按后段受测版本另核。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-quantity.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "102aec7b83462ada3b58073e3758a70e9df99b88",
+        "working_tree": "clean",
+        "change_description": "首版 102aec7b 核本段采用与明确零。第二版 2cfd4285 核映射显示，分列日额专项及目录实库。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "正常核算与维护菜单、获权字段、迟到响应、采用数量、真实工资差异、映射及日额原件。",
+        "purpose": "retest",
+        "conclusion": "五组双档与企业前置 15/15。替换前端后定向 8/8。日额补证 2/2 及独立目录实库 1/1 分列。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第一版实服、企业前置及五组双档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-quantity.md"
+          },
+          {
+            "check": "仅替换前端，第二版四组双档及两次 Web 类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-quantity.md"
+          },
+          {
+            "check": "整月和停段后的日额实际数量及工资金额。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-quantity.md"
+          },
+          {
+            "check": "目录独立实库及原有环境复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-quantity.md"
+          }
+        ],
+        "limitations": [
+          "前窗明确零超时原因不据本次计时回推。日额专项使用临时验证脚本。",
+          "未以定向结果代替完整正式候选及其远程检查。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-implementation-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-14",
+        "base_commit": "ee594fca448b6aa5727c145b772631bc8c87278a",
+        "working_tree": "clean",
+        "change_description": "实施后独立评审第 1 至 9 轮的版本、触发条件、整改及各版实测。含首次正式送验后的同轮复核。另核固定构建首败和诊断的取证范围。按 D 专项分析补双页定位的原轮独立复核。第 8 轮含更正改号、分页、局部读取和两窗取证复核。第 9 轮含拟改目标、停止草稿及手录查回的同轮复核。补入第二次正式运行、跨号时序及同版开发服务两窗的定向独核。补第三次正式运行及第 3 原行定位在来源权限晚到时的复现、整改与双档独核。补第四次正式运行、原件迟返时的返回焦点修订、两段对照及建样超时补验。",
+        "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "A 的计薪工作台、一次输入和规则、工资差异与原件、目录词表、权限变化、核验与测试。含旧表兼容、确切号清理及双页取证。含改选号后分项撤读、响应时序、键盘焦点与视口、精查冲突和原单。核拟停窗口、只撤办理与单撤读、查号和保存返回、实际计薪和历史。补核仅见数量时原预览前后分别改号、迟返和同号更正。核同一原行的来源迟返、中断重读、用户主动滚开和同因回程。核规则及一次输入原件迟返、默认定位、单次回车和两类撤权后的旧稿及迟到许可。",
+        "purpose": "review",
+        "conclusion": "第 9 轮含补充复核共 0 重大、5 普通，R73 至 R77 已独立核销。第 8、9 轮连续无重大，整版独评退出。正式预检与远端门禁另核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第一轮首查和新增问题及逐项整改复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第二轮 R16 至 R27 复核及定向补证。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第三轮 R28 至 R35 逐项独立复核及分版补证。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 4 轮整改、增量及同轮独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 5 轮整改、增量及同轮独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 6 轮同版读取、原件拒读、拟办字段、规则复权及历史回程整改与独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮读取中断、返回焦点与可见性、规则失效关联和目录旧称的整改及独立复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮追加 R58 至 R61 及实合工时验证范围。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 7 轮定向核首笔读取、切回后候选与更正、两种撤权路径和构建摘要的取证范围。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "原第 7 轮发现双页定位重大及手录漏清等普通问题，撤销首次退出。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "R62 至 R66 产品和取证整改、同因分支、两窗实测及复用范围经原评审者复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 8 轮首窗 27/29，输入记录两档首败为页码获焦但不在视口。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "补窗 11/11。原审核回多号分项撤权、局部重试、翻页焦点、末段完整性和证据准确性。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "第 9 轮定向实测 15/15，企业 5 项，正常菜单双档 10 项，含真实拒写、换头与跨付款主体撤读。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "原审逐项核回双档、原号、三表及应用边界，输入和规则查回每档分别核 14 和 8 次焦点及视口。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "214a69b2 正式浏览器 1,044 过、2 败、113 未启动，R75 两档首先止于第 411 行。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "356c85e4 开发服务首窗完成 8 项，第 9 项遇排机截止，退出 124。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "同版尾项窗 10/10。两窗按题名和倍率覆盖原 13 项，原审独立核回两条换号时序、零写、原件、三表及原号改 9。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "75fe032b 的正式浏览器 1,157 过、2 败。上次未启动两片、首次 23 项与 R75 双档已逐项通过。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "77355f1b 仅增控序，5 过、2 败。双档均复现核定来源链接晚到后第 3 原行获焦仍不可见。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "7981edd4 正常菜单、真实服务及隔离库 17/17。原审核双档晚返、主动滚离、中断后重读、三行分币及回程，R76 销项。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "d560ac5f 的正式浏览器 1,078 过、1 败。第 9 片桌面在撤维护前超时，第 10 片安装 403，80 次未启动。前 27 项均过。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "81d7fae9 只改测试，5 过、4 败。计薪规则和一次输入两档均见用户移到返回后原件夺焦。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "ee594fca 后段首次 16 过、1 败。四次晚返均保留返回焦点，桌面中断例在建样辅助页达到用例时限。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          },
+          {
+            "check": "ee594fca 同版补验 6/6，原桌面例三次登录及中断回程完成。与首次结果按用例和档位去重，17 项均有通过实绩。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-implementation-review.md"
+          }
+        ],
+        "limitations": [
+          "定向核查、实测和证据独核均不另计整版轮次。",
+          "第 7 轮保留修前 8 项和修后 3 项失败，补验 33/33。首次远端首败和后续分段实测另列，正式门禁另核。",
+          "原轮复核只核实已有证据，未能归因两次固定构建首败。",
+          "原第 7 轮新增重大，整改复核和补验不增加整版轮次。",
+          "第 8 轮首窗外层退出 143，子进程退出码未直接取得。逐项终态及日志另核，合成空页只证明页面表现。",
+          "第 9 轮待查定位记录恢复由用例控制。同额改指在同一任职下换日历和项目。恢复读权仅核不复活旧稿。规则定位首次轮询未命中。",
+          "预览迟到由用例控制。开发服务定向回归与正式远端结果按各版分列，第二次运行安装失败未启动的两片已在第三次运行实测。",
+          "迟返和中断由用例控制浏览器交付，远端首败没有权限回包时序。滚轮接管已实测，单独移焦、触摸或指针取消跟随仅核源码。",
+          "控序只证明该时序可复现，远端按键次序未明。保留后段外层退出 143 和桌面建样超时，未证两者关联或辅助页的加载状态。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-round3.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "fd6656eab5b154ea6ded6cd836518c084ef19ae9",
+        "working_tree": "clean",
+        "change_description": "首版 fd6656ea 验证更正撤权、读权收窄、区间、计价、日历、目录及原件。仅替换前端为 aad70f31 复验差异返回。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "R28 至 R35、计算规则四动作和丢回执、双侧采用号、原行及输入原件、权限和键盘返回。",
+        "purpose": "retest",
+        "conclusion": "首跑 33/35，连续第二次返回失焦。修订后定向 6/6，两次类型检查通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首版双档第二次原行返回失焦。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-round3.md"
+          },
+          {
+            "check": "首版其他 33 例及类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round3.md"
+          },
+          {
+            "check": "第二版三组双档及类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round3.md"
+          },
+          {
+            "check": "临时环境回收及原有清单逐项比对。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round3.md"
+          }
+        ],
+        "limitations": [
+          "两版分列，未以第二版定向复验代表全量通过。",
+          "C 原额接管、资格开关等整改及 E 实撤回后段另计。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-source-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-229",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "2eaea06620a238e9a34dfcf8b61797ac289b24b1",
+        "working_tree": "clean",
+        "change_description": "补充来源选择、按拟办覆盖版核原对、基准还原和覆盖对象失效后的处理。",
+        "environment": "X1 Carbon 独立送审树，查阅 C 同版 229、230 和 X03 判据，按实物接口与场景逐轮推演。",
+        "scope": "042 第 4 节、043 第 5 节和登记表。",
+        "purpose": "review",
+        "conclusion": "增补方案独评三轮，首轮 1 重大、3 普通均已整改复核，最近两轮无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三轮独立方案评审，按原件、作用期、权限及页面反例交叉复核。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-source-review.md"
+          }
+        ],
+        "limitations": [
+          "仅为方案。新接口、双档及实施后评审单独验证。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-round4.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "09ecb80909b0d1734b9595096b79918df8fc1b1b",
+        "working_tree": "clean",
+        "change_description": "固定版 09ecb809 核连续返回、重演、采用号和维护。085689e1 保留即时换日次序观察。df5e5afd 同版核两个获权号和筛选焦点。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "R36 至 R40 本窗部分。双档工资差异、试算重演、撤权、规则四动作和首份回执。",
+        "purpose": "retest",
+        "conclusion": "初跑 34/35。原生 200% 同名筛选首败未复现，补监听 1/1，双档定向复验 2/2。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "原生 200% 换日后首次筛选精确响应等待超时。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-round4.md"
+          },
+          {
+            "check": "首版其余 34 项及 Web 类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round4.md"
+          },
+          {
+            "check": "仅增加监听并保持换日即填次序的原生 200% 复跑。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round4.md"
+          },
+          {
+            "check": "换日确认两项获权候选及实际查询值、输入焦点的双档复验。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round4.md"
+          },
+          {
+            "check": "固定产物复核、临时环境回收与原有 23 套环境比对。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-round4.md"
+          }
+        ],
+        "limitations": [
+          "首败原始日志不足以确定超时原因，后续两次定向补证分列。",
+          "C 等值判断及 R41 同版联验、第 4 轮整轮结论、E 撤回后段另计。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-source-runtime.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "a323ce9fd861930964d84c27ce8b777a8ba78dc3",
+        "working_tree": "clean",
+        "change_description": "按已审增补合同接入拟日来源和覆盖对象，重核等价更正与并发冲突。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "R39、R41 和相邻流程。真实入口、两档授权、实际登记与恢复、回执及试算。",
+        "purpose": "retest",
+        "conclusion": "初组 35/37，空所属期由缺任职读取前置复现。原账号复核 2/2，同构建仅补用例前置及正反例后 2/2。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "初版覆盖组两档等待所属期超时。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          },
+          {
+            "check": "同组其余 35 项与 Web 类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          },
+          {
+            "check": "仓外复核入口未声明模块类型，首次配置加载中止。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          },
+          {
+            "check": "原登录经办实收 200、空所属期及无页面查询。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          },
+          {
+            "check": "同一经办任职读前后、覆盖号重现、跨制度重号、拒写和撤行双档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          },
+          {
+            "check": "比对固定产物、临时环境回收及原有环境。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-source-runtime.md"
+          }
+        ],
+        "limitations": [
+          "未包含月中原额、封存准备和缺全期基数的后续修订，假勤实撤和正式交付另计。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-unit-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "18ad7ec0e0c70825ad74065f661090d26f283aaf",
+        "working_tree": "clean",
+        "change_description": "043 第 6 节的单位来源、还原、现权、既有输入影响及受理规则原件。",
+        "environment": "X1 Carbon 独立工作树，静态方案、合同比对和源码核查。",
+        "scope": "规则与一次计薪输入正常菜单、C 的 229 和 230 草案以及同版接口。",
+        "purpose": "review",
+        "conclusion": "第 6.1 至 6.3 节、第 6.4 节及其空白样本边界调整各三轮独立方案评审完成。各自末两轮无重大，全部发现均已整改并独立复核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核单位精确原值、还原和真实变更、历史及获权办理，三轮独立方案评审。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-review.md"
+          },
+          {
+            "check": "独立核受理与试算修订、直接撤行、字段裁剪、旧件与现权，另三轮方案评审。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-review.md"
+          },
+          {
+            "check": "空白单位正常写入、A 合成读响应与 C 隔离历史边界调整，独立三轮方案评审。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-review.md"
+          }
+        ],
+        "limitations": [
+          "本项仅为增补方案。C 同版交件及菜单修前、修后实测另列。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-coverage.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "3ff8532368f4759413b14e07808cc857b8298bed",
+        "working_tree": "clean",
+        "change_description": "接入 C 第四轮整改后的实际覆盖段和计薪依据判定，补两种换组场景的菜单及直送对照。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "核定原额月中十天、仅改数量、段内换组限制、按号读取、试算及相邻回归。",
+        "purpose": "retest",
+        "conclusion": "5 项前置及 9 组双档 23/23 通过，类型检查通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "月中原额作用段、归属、数量更正和拒写两档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-coverage.md"
+          },
+          {
+            "check": "覆盖对象、规则、金额与量价、重演现权和工资原件回归。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-coverage.md"
+          },
+          {
+            "check": "固定构建、类型检查、环境回收及保留清单。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-coverage.md"
+          }
+        ],
+        "limitations": [
+          "获权 API 已配置单位。普通项目、仅金额读、规则菜单单位及 E 实撤另验。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-ordinary.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "e89ccb0de4d04abc6f1a7b0eafa8191916d12d4d",
+        "working_tree": "clean",
+        "change_description": "月中普通项目与仅金额读的双档验收、相邻回归和手工单位修前反例。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "一次计薪输入、工作台筛选和计薪规则更正。",
+        "purpose": "retest",
+        "conclusion": "5 项前置及 5 组双档通过，另 2 档确认旧版更正误删 DAY。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "普通项目作用段、归属、缺口拒写和全月拒算。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-ordinary.md"
+          },
+          {
+            "check": "金额与目标分权，覆盖、算零、停止、撤行和排除回归。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-ordinary.md"
+          },
+          {
+            "check": "旧版计价方式往返应保留单位，实际两档各误增一版。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-ordinary.md"
+          },
+          {
+            "check": "类型检查、构建一致性及资源回收。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-ordinary.md"
+          }
+        ],
+        "limitations": [
+          "修前反例单列。R42 修后手工单位、原件和 E 后段实撤另验。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-units.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "aaa0e410be92373fd134704af09bbdb99781da57",
+        "working_tree": "clean",
+        "change_description": "第 4 轮手工单位及受理引用整改、跨组目标单撤、仅数量更正、原覆盖段改额和工资分位差异。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "042、043。桌面及原生 200% 核规则、输入、工资工作台和按原件返回。",
+        "purpose": "retest",
+        "conclusion": "首测 35/39。修正两处测试回包时序后同构建复验 4/4。真实业务 16 组、合成展示 1 组双档齐备，半月分位相邻 2/2。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "初测跨组撤目标与仅数量更正两档均因测试回包未收齐而中断。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-units.md"
+          },
+          {
+            "check": "企业前置 5 项、其余 14 组真实流程两档及前端类型检查。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-units.md"
+          },
+          {
+            "check": "历史纯空白及不完整号对合成展示两档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-units.md"
+          },
+          {
+            "check": "同构建 8aba1855 两组双档 4/4，重取和迟到响应、隐藏字段及零新增。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-units.md"
+          },
+          {
+            "check": "半月分位差异与两侧原行焦点、滚动 2/2。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-units.md"
+          }
+        ],
+        "limitations": [
+          "合成展示只替换读响应，不证明历史纯空白存量能计薪。",
+          "未含 C 后续工作台调整、E 实撤、测试入口拆分或最终候选门禁。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-override-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-520"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "39736e0fb403770b881c176a6b7fa106f77f2c6d",
+        "working_tree": "clean",
+        "change_description": "按可读原号选择覆盖对象和办理方式，区分首次草稿、原件和更正。",
+        "environment": "X1 Carbon 独立检出，固定提交及对应的 C 合同，修前页面表达式独立对照。",
+        "scope": "043 第 7 节多份覆盖对象的增补方案。",
+        "purpose": "review",
+        "conclusion": "三轮完整评审共 1 重大、6 普通，均经整改及独立复核，末两轮连续无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第 1 轮逐号绑定、两主体授权与草稿、独立预期和单号失效。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-override-review.md"
+          },
+          {
+            "check": "第 2 轮撤目标读的旧表单和更正换号的允许与拒绝。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-override-review.md"
+          },
+          {
+            "check": "第 3 轮同号仅撤量价、全撤送交留读和恢复重填。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-override-review.md"
+          }
+        ],
+        "limitations": [
+          "修前合成对照只取页面表达式。实际办理、生成件、实施独评和门禁另验。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-overrides.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "7618a124ed628c9bc90f9b774e7430248ad0ec1a",
+        "working_tree": "clean",
+        "change_description": "六组多份覆盖和更正的逐号原件、首败与同版复验。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "043 逐号选择、权限撤回、失读后恢复、冲突、量价、换号更正和迟到响应。",
+        "purpose": "retest",
+        "conclusion": "独立维护员建样，同构建复验桌面和原生 200% 各 6 项通过，撤权和冲突均无新增。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "管理员向自己签发规则读，12 项建样拒绝。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-overrides.md"
+          },
+          {
+            "check": "独立维护员按实际归属登记，企业前置已过，同版复验 8 加 4 项。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-overrides.md"
+          },
+          {
+            "check": "按原号办理，失读清理，恢复重填，数量单改、双向换号及迟到响应。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-overrides.md"
+          },
+          {
+            "check": "工程类型检查和临时环境清场。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-overrides.md"
+          }
+        ],
+        "limitations": [
+          "倒序展示、网络中断和迟到由验证脚本控制。未覆盖后续 M10 修订、停止、实撤与远程门禁。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-unit-actions.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "7cb6456427d8522c8039d003fd7075c025824729",
+        "working_tree": "clean",
+        "change_description": "更正动作与实际可改变的字段对齐，核对同一输入原件、旧稿、迟到许可和拒写前后的计数。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "043 量价附加、覆盖、单位更正、部分读、单撤许可和数量更正。",
+        "purpose": "retest",
+        "conclusion": "前置 5 项和桌面、原生 200% 各 3 项均通过。同单位仅可改单位时没有更正入口，仅可改数量时可以办理。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "单位对齐及失配、撤回、恢复和逐版原值。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-actions.md"
+          },
+          {
+            "check": "旧稿拒绝及两层延时后的受限读和三表零增。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-actions.md"
+          },
+          {
+            "check": "多份覆盖仅数量更正并核查清场。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-unit-actions.md"
+          }
+        ],
+        "limitations": [
+          "延时和一处排列调整由脚本控制。此为提前排错，工资、停止、实撤与最终同版回归另验。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-worktime.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "fbaf5f41d5a8dc738516fc6d9a747d50e6399f54",
+        "working_tree": "clean",
+        "change_description": "C 受测 ac0d5092 及 E 撤回 2e55f75d 上叠加 A 的菜单和三组实际撤回对照。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "六月数量、假勤撤回、旧工资、四月补日、单撤、还原、算零、停止、覆盖和单位更正。",
+        "purpose": "acceptance",
+        "conclusion": "前置 5 项及业务 22 项首跑全部通过。撤回后禁算，重确认不改变原采用和原工资。实撤出勤读后仅见通用提示。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "六月工资与三组假勤撤回、重确认、原号及键盘返回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-worktime.md"
+          },
+          {
+            "check": "更正还原、停止截止、明确零、缺日提示和撤读。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-worktime.md"
+          },
+          {
+            "check": "覆盖冲突、三组单位更正、工程类型检查和清场。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-worktime.md"
+          }
+        ],
+        "limitations": [
+          "独立合成样本，假勤撤回直调真实 API。回包时序与一次候选排列对照由脚本控制。单岗资格不能替代多岗全排除。后续版本及补窗另验。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-payer-initial.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "fbaf5f41d5a8dc738516fc6d9a747d50e6399f54",
+        "working_tree": "clean",
+        "change_description": "与假勤撤回同版的换主体、覆盖及工资分币补窗，记录首次两项失败。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "原件撤行、原稿准备缩段、毛薪后月津贴、数量更正及合段原位改额。",
+        "purpose": "acceptance",
+        "conclusion": "13/15 通过。两档缩段均停在初开未填截止处，未执行送交。普通项目和两项取整分位双档未跑。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "企业前置、毛薪后分币和付款主体转移后撤行。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-payer-initial.md"
+          },
+          {
+            "check": "付款主体转移后缩段的初开提示。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-payer-initial.md"
+          },
+          {
+            "check": "覆盖时段与数量更正，合段原目标改额。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-payer-initial.md"
+          }
+        ],
+        "limitations": [
+          "首败保留。旧窗未完成的六项及修订后结果另列。清场自动执行，A 补核晚于原计划。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-history-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "936fe35dda10977ff0461a2ef93859461553eee0",
+        "working_tree": "clean",
+        "change_description": "C 修正逐岗现权后复验工作台、工资原件和差异，补验换付款主体及工资分币。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "两岗混合权限和合计、付款主体变更前后原稿与原件、普通项目覆盖、半月分位及规则取整。",
+        "purpose": "acceptance",
+        "conclusion": "前三组共 15 项通过。末组 4 项因限时中断，未取得该组通过汇总。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "企业前置、两岗工作台及工资差异。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-history-live.md"
+          },
+          {
+            "check": "换付款主体后撤行、缩段及原值换归属。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-history-live.md"
+          },
+          {
+            "check": "普通项目 04-15 原目标拒写与 04-16 新增项目的原目标受理。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-history-live.md"
+          },
+          {
+            "check": "半月分位与取整双档。",
+            "result": "interrupted",
+            "evidence": "docs/verification/042-043-input-workbench-history-live.md"
+          }
+        ],
+        "limitations": [
+          "末组原生 200% 在第二份试算回包后限时停止。四项完整复验须单列。",
+          "不含工时实撤三组。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-allowance-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "55d6861464b79a1aaec870c9a798d848d929beea",
+        "working_tree": "clean",
+        "change_description": "旧津贴根据逐岗授权收回，复验取整、分位、双表单原件与工资采用。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "同一任职先后归组、当期读及撤发、双侧比较、按号和返回，规则取整、两次独立送交和原键重送。",
+        "purpose": "acceptance",
+        "conclusion": "同版 13/13。含企业前置 5 和业务 8。旧津贴依据按权收回，分位差 0.01，双表单同额附加合计 240。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "企业前置、五月撤发后的四月原行及差异。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-allowance-live.md"
+          },
+          {
+            "check": "半月分位、规则取整和原号重演。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-allowance-live.md"
+          },
+          {
+            "check": "双表单同额附加、重送、回执、更正、撤行及撤权。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-allowance-live.md"
+          }
+        ],
+        "limitations": [
+          "上窗取整中断另记。没有新确认缺勤，未覆盖拒算残留和未用缺勤影响固定附加的两例。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-absence-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "c67a668104fde981b3621e11ed1c6be1f06b23c5",
+        "working_tree": "clean",
+        "change_description": "核首次明确零缺勤前后固定附加和缺标准拒算，按实际金额有无显示单位。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "双岗工资和合计、资格组排除、无关零缺勤、授权变化、缺标准拒算与补零后按权读取。",
+        "purpose": "acceptance",
+        "conclusion": "同版 9/9。含企业前置 5 和业务 4。固定附加 30 元仍可合计，拒算不增缺勤采用，补标后毛薪 7,733.33 元。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "企业前置及固定附加、零缺勤、原号撤读和恢复。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-absence-live.md"
+          },
+          {
+            "check": "后段缺标准、已开页拒算、重进禁用、零值及扣减原行的当前读权。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-absence-live.md"
+          }
+        ],
+        "limitations": [
+          "本版并发使用同一登录的另一页。独立登录和补办后的回执强核另计。网格与文档原位置均为零。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-lookup-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "9d2754152dc90e49bf33dd8b8c9a6941232613bf",
+        "working_tree": "clean",
+        "change_description": "补录单笔输入撤权重送与本人原键查回、独立登录造成的待遇标准缺口及补齐后原经办人补办实测。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "甲乙分组读写、重送与他人更正、试算拒绝、工资原号、缺勤采用及按权显示。",
+        "purpose": "acceptance",
+        "conclusion": "企业前置 5 和业务 4 首跑 9/9 通过。更正至 168 元仍可用本人首次键查回 142 元。补齐后只增一份工资与一笔缺勤采用。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "多组撤权、重送与更正后按首次请求键查回。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-lookup-live.md"
+          },
+          {
+            "check": "缺标准拒算及补齐标准后补办、原号和实库采用。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-lookup-live.md"
+          }
+        ],
+        "limitations": [
+          "不含批录新批和原批续办，也不含后加的精查和组合框整改。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-scope-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "b8adff88d6bc6c3e30cef847fac9938956c048d5",
+        "working_tree": "clean",
+        "change_description": "核停办和保存时的计价方式、来源组成项及计薪指令，区分目标、原件和金额的读权。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "组合框键鼠、改组和筛选分页、原件失读、读取范围收窄、并发换版及保存送达与查回。",
+        "purpose": "acceptance",
+        "conclusion": "修前复现三项。修后依次 17/19、19/21、5/7。核原页焦点及逐笔核新发请求两窗各过 7/7。保留三次来源双档失败和原版一次准备退出。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "输入改组、失读与复权、金额裁剪、翻页与现头冲突。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-scope-live.md"
+          },
+          {
+            "check": "撤维护、保存中锁定、回焦、正常放回与真正冲突重办。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-scope-live.md"
+          }
+        ],
+        "limitations": [
+          "各次企业前置独立统计。修前仅桌面。更正改指列表覆盖 22 项，按任职每页 100 项的精查未跨页。原版首次准备提前退出原因未定。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-six-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-13",
+        "base_commit": "f4e1524a5eeb3c841e53d13540a35d62affb1988",
+        "working_tree": "clean",
+        "change_description": "核同一原件两路读取、拟填字段失读、规则恢复维护和从工资原件返回时的现权。",
+        "environment": "X1 Carbon 独立合用树、固定前端、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "第 6 轮的修前桌面、修后首段与同版尾项，含原号覆盖、主动换号、单撤更正和原件拒读。",
+        "purpose": "acceptance",
+        "conclusion": "修前 5 项前置，9 项业务均在各自首败处停止。修后首段 25 项业务逐项完成，外层退出 124，尾段前置及业务共 15/15。按用例和倍率去重，修后 17 组 34 项均有完成实证。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "原件并读与拒读、拟填字段、改组及覆盖原号。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-six-live.md"
+          },
+          {
+            "check": "规则撤权复权、历史读与返回焦点。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-six-live.md"
+          }
+        ],
+        "limitations": [
+          "首段 124 未产生整套通过汇总，第 31 项截断，后 8 项未启动。补测重跑第 30 项。",
+          "请求顺序及传输中断由浏览器控制。仅记各项实际执行到的断言。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-seven-live.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-230",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-14",
+        "base_commit": "bd8fc83855082591ab44b1a7883100b4ef06334b",
+        "working_tree": "clean",
+        "change_description": "核工资页面返回中断、撤权和主动移焦，以及计薪规则同名重选和目录旧称检索。补首次送验失败、开发模式修订与工时撤回实测。补福利费用双岗联验、固定构建两段回归和原条件诊断。补一次输入与计薪规则双页交错的首窗及定向复验。",
+        "environment": "X1 Carbon 独立合用树、固定前端或 Vite 开发服务、Go、一次性 PostgreSQL、Chromium 单 worker，桌面 1440×900 和原生 200%。",
+        "scope": "第 7 轮修前桌面、首次双档及同轮补验。一次输入、规则、原行、比较双侧和历次核定按原号核对。按版本另列首次正式送验、开发服务补验和工时实撤后工资。含 C 主跑、A 对照原件的福利个人费用与工资原行。含两页丢回包、回焦、手录、原号恢复和工资定位存储异常。",
+        "purpose": "acceptance",
+        "conclusion": "修前企业 5 项过，8 项业务失败。修后首次 30/33，保留第 11、20、21 项首败。再次修订后同清单 33/33。首次远端浏览器 23 项失败。开发服务修后分段复核，补验 20/20 及 19/19。工时实撤固定版 11/11。福利合用版 7461cb7b 和 a2cb8a8d 分别首跑 7/7。固定构建分段去重后业务 65/67。另段原条件诊断含前置 9/9。三组双档补证另计 11/11。双页首窗 15/19。同一产品补两组双档及前置 9/9，首窗四项首败保留。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "中断重试、撤读、跨期列表和主动移焦。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "原件、差异、历史读与返回控制可见性。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "取整与比例基准失效后的重选及目录旧称。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "开发模式补验两段，按各段实列核中断、筛选、规则、旧书签与跨日等。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "工时三组撤回后的试算、原采用与原件键盘回程。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "合用版 7461cb7b 和费用办理调整后的 a2cb8a8d 双岗个人费用来源、撤权与返回原行。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "固定构建第一段 37/38，工作台输入入口原生首次列表未取得响应。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "固定构建第二段 38/39，甲改乙桌面切回后原时限内未观察到更正按钮启用。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "另段双档工作台与甲改乙未先撤写组原条件诊断。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "传输、焦点和控件观察，含工作台及甲改乙两种撤权路径双档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "20391806 企业前置及原五组业务双档。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "20391806 输入两档一笔查回未匹配，规则两档手录前已显示乙号。",
+            "result": "failed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          },
+          {
+            "check": "bd8fc838 双页两组双档，逐页核前台与按键、双请求在途、迟返、旧号手录、撤权与本地清理。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-seven-live.md"
+          }
+        ],
+        "limitations": [
+          "传输中断和延迟由浏览器控制。仅计实际执行的断言。",
+          "第 4 节补验只覆盖列明的 14 组双档和企业前置。第 6 节按各窗记首败、中断和未启，不能替代正式远程汇总。",
+          "固定版首跑无逐笔时序。诊断与首跑的 2,541 件源码及 5 件 Web 产物摘要一致，Go 程序摘要不同。诊断不替代两项首败。",
+          "旧数组整表改写仅合成复现。控制请求顺序、丢包、漏通知和本地定位故障，真实回执与工资原行按受测版本分列。"
+        ]
+      },
+      {
+        "path": "docs/verification/042-043-input-workbench-review.md",
+        "related_documents": [
+          "CHNHCM-042",
+          "CHNHCM-043",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "181d03e88b0f37b64a4d82a398488256052ea69a",
+        "working_tree": "clean",
+        "change_description": "三轮固定候选的方案独评及 X1 中文 9.1 编辑页实读。",
+        "environment": "X1 Carbon 固定 A 树、Windows Edge 和 HR91DMO、本机固定 CubeBox 离线原件。",
+        "scope": "手工输入、撤行、工资差异、检索与原行返回方案。",
+        "purpose": "review",
+        "conclusion": "两项重大、三项普通整改经独立复核，最后连续两轮无重大。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "复核中文编辑页及四项规则定义；三轮方案评审及逐项关闭。",
+            "result": "passed",
+            "evidence": "docs/verification/042-043-input-workbench-review.md"
+          }
+        ],
+        "limitations": [
+          "尚待 C/E/F 产品候选，实施后独评及产品双档另交。"
         ]
       },
       {
