@@ -217,6 +217,64 @@ export async function outsideGross(page: Page, admin: Page) {
   expect(pair).toMatchObject({ previousTrialId: whole.id, currentTrialId: split.id, difference: '0.00' });
   const field = (label: string) => page.locator('.object-detail-field').filter({ has: page.getByText(label, { exact: true }) });
   await expect(field('合计差额').getByText('0.00 元', { exact: true })).toBeVisible();
+  // The first allowance follows two base-pay rows. Hold the real history
+  // response until the initial focus and page scroll have both settled.
+  const salary = (u: URL) => u.pathname === '/api/v1/payroll/workbench' &&
+    u.searchParams.get('assignment') === assignment && u.searchParams.get('period') === x.calendar.periodId;
+  const painted = () => page.evaluate(() => new Promise<void>(done =>
+    requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const firstAllowance = next[0].originalLine;
+  const opener = page.getByRole('link', { name: '工资原行 ' + split.id + '/' + firstAllowance, exact: true });
+  const original = page.locator('#payroll-line-' + split.id + '-' + firstAllowance);
+  const sources = page.locator('a[id^="payroll-line-' + split.id + '-"][href*="awardRevision="]');
+  for (const scrollAway of [false, true]) {
+    const top = await focusForReturn(page, opener);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const hold = async (route: import('@playwright/test').Route) => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    };
+    await page.route(salary, hold);
+    try {
+      const [request] = await Promise.all([
+        page.waitForRequest(r => salary(new URL(r.url()))),
+        opener.press('Enter'),
+      ]);
+      await expect(original).toBeFocused();
+      await painted();
+      await expect(original).toBeInViewport();
+      await expect(sources).toHaveCount(0);
+      const before = await bodyScroll(page);
+      if (scrollAway) {
+        const point = await original.evaluate(() => [innerWidth / 2, innerHeight * 0.75]);
+        await page.mouse.move(point[0], point[1]);
+        await page.mouse.wheel(0, -6000);
+        await expect.poll(() => bodyScroll(page)).toBe(0);
+        await expect(original).not.toBeInViewport();
+      }
+      const arrived = page.waitForResponse(r => r.url() === request.url());
+      release();
+      expect((await arrived).status()).toBe(200);
+      await expect(sources).toHaveCount(2);
+      await painted();
+      await expect(original).toBeFocused();
+      console.info('043 先定位后补核定原件', split.id, firstAllowance, scrollAway, before, await bodyScroll(page),
+        await original.evaluate(node => [node.getBoundingClientRect().top, innerHeight]));
+      if (scrollAway) {
+        await expect(original).not.toBeInViewport();
+        expect(await bodyScroll(page)).toBe(0);
+      } else await expect(original).toBeInViewport();
+    } finally {
+      release();
+      await page.unroute(salary, hold);
+    }
+    await button(page, '返回').press('Enter');
+    await expect(opener).toBeFocused();
+    await expect(opener).toBeInViewport();
+    await expect.poll(() => bodyScroll(page)).toBe(top);
+  }
   for (const [side, lines] of [['before', old], ['current', next]] as const) {
     const compared = pair.rows.filter((row: Record<string, typeof lines[number]>) =>
       row[side] && [allowance.code, renamed.code].includes(row[side].resultItem));
