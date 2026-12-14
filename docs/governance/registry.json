@@ -821,7 +821,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2、3 节验收地址切换、历史环境恢复及持久数据处置的责任。方案通过，实施后另评。",
+        "scope": "第 2、11 节验收地址切换、历史环境恢复与 4388 保留及处置责任。方案通过，实施后另评。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
