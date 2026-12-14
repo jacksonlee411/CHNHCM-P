@@ -11,7 +11,7 @@ import { deskRow, payrollMenu } from './payroll225-support';
 import { bodyScroll, checkLockedMenus, checkRecordReturn, button, day, interruptReturn, month, nativeTab, focusTab, sample, write } from './payroll043-support';
 import { payrollCases, select } from './payroll043-cases';
 import { movedPayer } from './payroll-payers043';
-import { inputPages } from './payroll-paging043';
+import { inputPages, visiblePageFocus } from './payroll-paging043';
 import { parallelReceipts } from './payroll-pending043';
 
 async function inputs(page: Page, admin: Page) {
@@ -1588,11 +1588,11 @@ async function advancedCorrection(page: Page, admin: Page) {
   const full = await lookup.json();
   expect(full.total).toBe(22);
   expect(full.items).toContainEqual(expect.objectContaining({ elementId, calendarId: x.calendar.id }));
-  await expect(page.getByText('第 2 页 · 共 22 条', { exact: true })).toBeFocused();
+  await visiblePageFocus(page.getByText('第 2 页 · 共 22 条', { exact: true }));
   await expect(amount).toHaveCount(0);
   await button(page, '上一页').press('Enter');
   await expect(picker).toContainText(elementId);
-  await expect(page.getByText('第 1 页 · 共 22 条', { exact: true })).toBeFocused();
+  await visiblePageFocus(page.getByText('第 1 页 · 共 22 条', { exact: true }));
   await expect(amount).toHaveValue('178');
   await expect(edit).toBeEnabled();
   const path = '**/inputs/target-query';

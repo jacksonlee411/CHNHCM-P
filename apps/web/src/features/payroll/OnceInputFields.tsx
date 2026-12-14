@@ -74,6 +74,16 @@ export function OriginalInput({ row, result, rulePath }: { row: Input; result?: 
   </ObjectDetailSection>;
 }
 
+function focusPageControl(control: HTMLElement | null) {
+  if (!control) return;
+  control.focus();
+  // A changed list URL resets the scroll area when the rows become ready,
+  // after layout effects. Reveal the control only if it still owns focus.
+  requestAnimationFrame(() => {
+    if (document.activeElement === control) control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+}
+
 // Keep the intent outside the keyed record page. A fresh read can unmount
 // its opener, but must never keep the old result count or move focus back
 // from a field the user has entered since the page turn.
@@ -93,7 +103,7 @@ export function usePayrollPager(page: number, result: { page: number; total: num
     }
     if (!active) {
       turn.current = undefined;
-      document.getElementById(title)?.focus();
+      focusPageControl(document.getElementById(title));
       return;
     }
     if (!result && !failed) {
@@ -104,7 +114,7 @@ export function usePayrollPager(page: number, result: { page: number; total: num
     const control = failed ? document.getElementById('payroll-read-error')
       : opener && !opener.disabled && result && result.total > 20 ? opener
       : result && result.total > 20 ? status.current : null;
-    (control ?? document.getElementById(title))?.focus();
+    focusPageControl(control ?? document.getElementById(title));
   });
   const waiting = !result && !failed && turn.current?.to === page;
   if (!active || !waiting && (!result || result.total <= 20)) return null;

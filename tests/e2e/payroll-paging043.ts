@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Request, Route } from '@playwright/test';
+import type { Locator, Request, Route } from '@playwright/test';
 import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
@@ -15,6 +15,14 @@ async function turn(page: Page, label: string) {
   await key.focus();
   await expect(key).toBeFocused();
   await page.keyboard.press('Enter');
+}
+export async function visiblePageFocus(control: Locator) {
+  await expect(control).toBeFocused();
+  // Allow both the page scroll restoration and the next paint to run.
+  await control.page().evaluate(() => new Promise<void>(done =>
+    requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await expect(control).toBeFocused();
+  await expect(control).toBeInViewport();
 }
 type LastDefinition = { revoke: () => Promise<unknown>; id: string };
 async function pages(page: Page, path: string, lastDefinition?: LastDefinition) {
@@ -40,7 +48,7 @@ async function pages(page: Page, path: string, lastDefinition?: LastDefinition) 
   await page.route(pattern, abort);
   await turn(page, '下一页');
   const error = page.locator('#payroll-read-error');
-  await expect(error).toBeFocused();
+  await visiblePageFocus(error);
   await expect(current(1)).toHaveCount(0);
   await page.unroute(pattern, abort);
   expect(failed.length).toBeGreaterThan(0);
@@ -54,13 +62,11 @@ async function pages(page: Page, path: string, lastDefinition?: LastDefinition) 
   expect(payload).toMatchObject({ page: 2, total: 21 });
   expect(payload.items).toHaveLength(1);
   await expect(current(2)).toBeVisible();
-  await expect(title).toBeFocused();
+  await visiblePageFocus(title);
   await turn(page, '上一页');
-  await expect(current(1)).toBeFocused();
-  await expect(current(1)).toBeInViewport();
+  await visiblePageFocus(current(1));
   await turn(page, '下一页');
-  await expect(current(2)).toBeFocused();
-  await expect(current(2)).toBeInViewport();
+  await visiblePageFocus(current(2));
   // Move the focus after the request, before returning the genuine reply.
   let resume!: () => void;
   const wait = new Promise<void>(resolve => { resume = resolve; });
@@ -80,7 +86,7 @@ async function pages(page: Page, path: string, lastDefinition?: LastDefinition) 
     resume();
     expect((await pending.response())?.status()).toBe(200);
     await expect(current(1)).toBeVisible();
-    await expect(moved).toBeFocused();
+    await visiblePageFocus(moved);
   } finally { resume(); await page.unroute(pattern, hold); }
   // Go clamps the requested page to the last available page. Revoke one
   // definition for real, and simulate zero items only for rows and targets.
@@ -106,7 +112,7 @@ async function pages(page: Page, path: string, lastDefinition?: LastDefinition) 
   expect(reduced).toMatchObject({ page: 1, total: lastDefinition ? 20 : 0 });
   expect(reduced.items).toHaveLength(reduced.total);
   if (lastDefinition) expect(reduced.items).not.toContainEqual(expect.objectContaining({ definitionId: lastDefinition.id }));
-  await expect(title).toBeFocused();
+  await visiblePageFocus(title);
   await expect(button(page, '下一页')).toHaveCount(0);
   console.info('043 翻页焦点', path, failed.length, recovered.status(), payload.total, '首末页状态，保留主动移焦',
     lastDefinition ? '撤最后一份定义读' : '合成空页', reduced.page, reduced.total, '回标题');
@@ -166,7 +172,7 @@ export async function inputPages(page: Page, admin: Page) {
   ]);
   expect(access.status()).toBe(200);
   expect((await access.json()).read).toBeFalsy();
-  await expect(page.locator('#input-title')).toBeFocused();
+  await visiblePageFocus(page.locator('#input-title'));
   await expect(button(page, '上一页')).toHaveCount(0);
   await expect(page.locator('[id^=original-]')).toHaveCount(0);
   expect(x.counts('once_input')).toEqual(seeded);
