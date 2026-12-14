@@ -3,6 +3,12 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 import type { Models } from '@chnhcm/api-client';
 import { useDetailOpener } from '../../shared/navigation';
 
+// A form submit has no detail link. Replace any previous row's opener on
+// this history entry. Use a stable visible control, never the lookup value.
+export function rememberPayrollOpener(id: string) {
+  window.history.replaceState({ ...window.history.state, detailOpener: id }, '');
+}
+
 // Mount inside the keyed record page. Leaving a record ends its focus
 // restoration without throwing away the editor or its pending requests.
 export function PayrollReturnFocus({ ready, fallback, failed }: { ready: boolean; fallback: string; failed?: boolean }) {

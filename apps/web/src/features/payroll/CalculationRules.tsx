@@ -12,7 +12,7 @@ import { message, useRead } from '../../shared/useRead';
 import { usePayrollPager } from './OnceInputFields';
 import { RuleFields, hasRemovedChoice, newElement, type RuleContents } from './RuleFields';
 import { sourceChoices } from './RuleSources';
-import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, PayrollReturnFocus, rememberPayrollOpener, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
 export const ruleMenu = { label: '计薪规则', path: '/payroll/config/rules' };
 const endpoint = '/api/v1/payroll/rules';
@@ -287,6 +287,7 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
       if (!same() || visit.current !== issued) return;
       clearLocator(request);
       committed.current = true;
+      rememberPayrollOpener('rules-title');
       setEditor(undefined);
       navigate(link(params, { program: result.id, revision: result.revision }), { state: { ruleBack: true, focusResult: true } });
     } catch (e) {
@@ -409,9 +410,10 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
         </form>}
         {!editor && pending.map(key => <Link key={key} to={pastLink(key)} id={'rule-' + key}
           onClick={rememberDetailOpener} state={{ ruleBack: true }}>查回待确认请求 {key}</Link>)}
-        {!editor && <details><summary>凭请求号查回</summary>
+        {!editor && <details><summary id="rule-request-lookup">凭请求号查回</summary>
           <form onSubmit={e => {
             e.preventDefault();
+            rememberPayrollOpener('rule-request-lookup');
             navigate(pastLink(String(new FormData(e.currentTarget).get('request')).trim()), { state: { ruleBack: true } });
           }}>
             <Field name="request" required label="规则请求号" />

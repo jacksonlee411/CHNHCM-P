@@ -11,7 +11,7 @@ import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { directives, InputValues, inputSummary, measuredValue, OriginalInput, overrideForms, overrideLabel,
   usePayrollPager, sameTarget, valueSummary, type Directive, type Form } from './OnceInputFields';
 import { ruleMenu } from './CalculationRules';
-import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, PayrollReturnFocus, rememberPayrollOpener, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
 export const inputMenu = { path: '/payroll/inputs', label: '一次计薪输入' };
 export const inputAccess = () => api.GET('/api/v1/payroll/inputs/access').then(unwrap);
@@ -545,7 +545,7 @@ export function OnceInputs({ session, navigateQuery }: {
   }
   function show(row: Input) {
     committed.current = true;
-    if (editor) window.history.replaceState({ ...window.history.state, detailOpener: editor.opener }, '');
+    rememberPayrollOpener(editor?.opener ?? 'input-request-lookup');
     reset();
     navigate(detail(row, list), { state: { inputBack: true, focusResult: true } });
   }
@@ -842,10 +842,11 @@ export function OnceInputs({ session, navigateQuery }: {
           {rows.data?.total === 0 && <Typography>暂无输入记录</Typography>}
           {rowPager}
         </ObjectDetailSection>
-        <details><summary>凭输入单号查当前修订</summary>
+        <details><summary id="input-number-lookup">凭输入单号查当前修订</summary>
           <form onSubmit={e => {
             e.preventDefault();
             const inputId = String(new FormData(e.currentTarget).get('inputId')).trim();
+            rememberPayrollOpener('input-number-lookup');
             showList({ inputId }, { state: { inputBack: true } });
           }}>
             <Field name="inputId" label="输入单号" required />
@@ -856,7 +857,7 @@ export function OnceInputs({ session, navigateQuery }: {
           const [operation, request] = key.split('/');
           return <Button key={key} disabled={busy} onClick={() => void recover(operation as Operation, request)}>查回待确认请求 {request}</Button>;
         })}
-        <details><summary>凭请求号查回</summary>
+        <details><summary id="input-request-lookup">凭请求号查回</summary>
           <form onSubmit={e => { e.preventDefault(); void recover(lookup.operation, lookup.request); }}>
             <Field select label="办理动作" value={lookup.operation}
               onChange={e => setLookup({ ...lookup, operation: e.target.value as Operation })}>
