@@ -9,6 +9,7 @@ import { button, day, month, sample, trialCount, write } from './payroll043-supp
 import { recheckWorktime } from './payroll-worktime043';
 import { payrollCases, select } from './payroll043-cases';
 import { fixedAddition, missingStandard } from './payroll-absence043';
+import { stoppedDraft } from './payroll-draft043';
 
 async function inputEffects(page: Page, admin: Page) {
   const x = await sample(admin);
@@ -543,6 +544,7 @@ async function attendanceOriginals(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['停止草稿整期和显式截止冲突及跨付款主体撤读', stoppedDraft, 'focus'],
   ['六月餐补与数量原件', attendanceOriginals],
   ['出勤实撤后重新确认与原工资', recheckWorktime('attendance', 0)],
   ['零天缺勤实撤后重新确认与原工资', recheckWorktime('absence', 0)],

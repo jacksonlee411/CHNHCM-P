@@ -1059,6 +1059,49 @@ async function inputGroups(page: Page, admin: Page, retarget = false, extraRows 
     submitOther, removeOtherWrite, draft, correctA, stopCorrection, other };
 }
 
+async function sameAmountTarget(page: Page, admin: Page) {
+  const { x, draft, elementId, otherElement, calendar, stopCorrection, removeOther } = await inputGroups(page, admin, true);
+  await draft('142');
+  const { result } = await write(page, '送交', 'inputs');
+  expect(result).toMatchObject({ target: { elementId, businessAt: day }, value: { amount: '142' } });
+  const counts = x.counts('once_input');
+  await button(page, '返回').press('Enter');
+  const open = page.locator('#correct-' + result.id);
+  await open.press('Enter');
+  await select(page, '任职、工资日历与项目', '另一组输入');
+  await expect(page.getByLabel('金额（元）')).toHaveValue('142');
+  await expect(button(page, '送交更正')).toBeEnabled();
+  await stopCorrection();
+  const denied = await write(page, '送交更正', 'revisions', 403);
+  expect(denied.command).toMatchObject({ expectedRevision: result.revision, value: { amount: '142' },
+    target: { assignmentId: x.term.assignment, calendarId: calendar.id, elementId: otherElement, businessAt: day } });
+  const detail = page.getByText(/^拟计薪目标 · /);
+  const summary = page.getByText(/^未送交的更正 · /);
+  await expect(summary).toContainText('142 元');
+  for (const ref of [x.term.assignment, calendar.id, otherElement]) await expect(detail).toContainText(ref);
+  await expect(detail).not.toContainText(elementId);
+  const original = page.getByText(elementId, { exact: true });
+  await expect(original).toBeVisible();
+  const tab = await nativeTab(page);
+  try {
+    await focusTab(tab, page);
+    await removeOther();
+    const [narrowed] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/inputs/target-query') &&
+        r.request().postDataJSON().pageSize === 100), focusTab(page, tab),
+    ]);
+    expect(narrowed.status()).toBe(200);
+    expect((await narrowed.json()).items).not.toContainEqual(expect.objectContaining({ elementId: otherElement }));
+    await expect(page.getByText(/所选计薪目标已不可用/)).toBeVisible();
+    await expect(original).toBeVisible();
+    await expect(detail).toHaveCount(0);
+    await expect(summary).toHaveCount(0);
+    await expect(page.getByText(otherElement, { exact: false })).toHaveCount(0);
+    expect(x.counts('once_input')).toEqual(counts);
+    console.info('043 同日同额改指', result.id, result.revision, elementId, calendar.id, otherElement, denied.key, counts.join('/'));
+  } finally { await tab.close(); }
+}
+
 function lostProposedAmount(stopped: boolean) {
   return async (page: Page, admin: Page) => {
     const { x, draft, calendar, elementId, otherElement, other, removeOther, readOther, stopCorrection, correctA } =
@@ -1875,6 +1918,7 @@ async function inputRights(page: Page, admin: Page) {
 
 payrollCases([
   ['输入记录与目标分页中断恢复及撤读', inputPages],
+  ['同日同额改指只撤更正和单撤拟改目标读', sameAmountTarget, 'focus'],
   ['一次输入双页待查号', parallelReceipts('input'), 'focus-zoom-admin'],
   ['筛选输入从原件回程时读取中断和改筛选', inputReturn(false)],
   ['筛选输入取消更正回程时读取中断和改筛选', inputReturn(true)],
