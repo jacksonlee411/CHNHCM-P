@@ -11,6 +11,7 @@ import { deskRow, payrollMenu } from './payroll225-support';
 import { bodyScroll, checkLockedMenus, checkRecordReturn, button, day, interruptReturn, month, nativeTab, focusTab, sample, write } from './payroll043-support';
 import { payrollCases, select } from './payroll043-cases';
 import { movedPayer } from './payroll-payers043';
+import { inputPages } from './payroll-paging043';
 import { parallelReceipts } from './payroll-pending043';
 
 async function inputs(page: Page, admin: Page) {
@@ -1871,6 +1872,7 @@ async function inputRights(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['输入记录与目标分页中断恢复及撤读', inputPages],
   ['一次输入双页待查号', parallelReceipts('input'), 'focus-zoom-admin'],
   ['筛选输入从原件回程时读取中断和改筛选', inputReturn(false)],
   ['筛选输入取消更正回程时读取中断和改筛选', inputReturn(true)],
