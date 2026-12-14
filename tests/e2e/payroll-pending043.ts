@@ -54,17 +54,23 @@ function gate() {
 
 // Pause after the page issues the original request. Release it exactly once
 // to Go. We can then delay a real read or drop a real successful write reply.
-async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () => Promise<unknown>) {
+async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () => Promise<unknown>, tab = '') {
   const send = gate(), deliver = gate();
+  function record(event: string, status?: number) {
+    if (tab) console.info('043 双页时序', Date.now(), tab, method, path, event, status ?? '');
+  }
   const intercepted: Request[] = [];
   let reply: APIResponse | undefined, failure: unknown;
   const handler = async (route: Route) => {
     if (route.request().method() !== method) return route.fallback();
     intercepted.push(route.request());
     if (intercepted.length > 1) return route.fallback();
+    record('扣住请求');
     await send.wait;
     try {
+      record('发往服务');
       reply = await route.fetch();
+      record('收到服务响应', reply.status());
       await deliver.wait;
       if (method === 'GET') await route.fulfill({ response: reply });
       else await route.abort('failed');
@@ -74,7 +80,9 @@ async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () 
   const [r] = await Promise.all([
     page.waitForRequest(q => q.method() === method && new URL(q.url()).pathname === path),
     start(),
+    expect.poll(() => intercepted.length, { timeout: 12000 }).toBe(1),
   ]);
+  expect(intercepted[0]).toBe(r);
   return {
     r, send: send.release,
     async body() {
@@ -88,8 +96,10 @@ async function hold(page: Page, method: 'GET' | 'POST', path: string, start: () 
     async finish() {
       const done = method === 'GET' ? page.waitForResponse(res => res.request() === r) :
         page.waitForEvent('requestfailed', { predicate: req => req === r });
+      record(method === 'GET' ? '交付回包' : '中断回包');
       deliver.release();
       await done;
+      record(method === 'GET' ? '页面响应事件' : '页面收到失败事件');
       await page.unroute('**' + path, handler);
       expect(intercepted).toHaveLength(1);
     },
@@ -243,6 +253,31 @@ async function submitPair(pages: Page[], kind: Kind, x: Sample, second: string, 
   } finally { pair.forEach(item => item.release()); }
 }
 
+async function openReceipt(page: Page, kind: Kind, item: Submission, tab: string) {
+  const control = lookup(page, kind, item.key);
+  await expect(control).toBeEnabled();
+  await control.focus();
+  await expect(control).toBeFocused();
+  expect(await page.evaluate(() => document.hasFocus())).toBe(true);
+  const keys = await control.evaluateHandle(node => {
+    const observed: { at: number; key: string; trusted: boolean; focused: boolean }[] = [];
+    node.addEventListener('keydown', event => {
+      if (event instanceof KeyboardEvent) observed.push({ at: Date.now(), key: event.key, trusted: event.isTrusted,
+        focused: document.hasFocus() && document.activeElement === node });
+    }, { capture: true, once: true });
+    return observed;
+  });
+  try {
+    console.info('043 双页目标', Date.now(), tab, item.locator);
+    return await hold(page, 'GET', receipt(kind, item.locator), async () => {
+      await control.press('Enter');
+      const events = await keys.jsonValue();
+      console.info('043 双页按键', tab, item.locator, JSON.stringify(events));
+      expect(events).toMatchObject([{ key: 'Enter', trusted: true, focused: true }]);
+    }, tab);
+  } finally { await keys.dispose(); }
+}
+
 async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submission[]) {
   // A damaged legacy list must not hide new locators or prevent exact removal.
   await pages[0].evaluate(k => localStorage.setItem(k, '{'), scope);
@@ -251,14 +286,20 @@ async function clearPair(pages: Page[], kind: Kind, scope: string, saved: Submis
   for (const p of pages) {
     for (const item of saved) await expect(lookup(p, kind, item.key)).toBeVisible();
   }
-  const reads = await Promise.all(pages.map((p, i) => hold(p, 'GET', receipt(kind, saved[i].locator),
-    () => lookup(p, kind, saved[i].key).press('Enter'))));
+  // Only one tab can receive a real keyboard action at a time. Keep both
+  // requests in flight before forwarding either one to the server.
+  const reads: Awaited<ReturnType<typeof openReceipt>>[] = [];
   try {
+    for (const [i, page] of pages.entries()) {
+      await focusTab(page, pages[1 - i]);
+      reads.push(await openReceipt(page, kind, saved[i], i === 0 ? '甲页' : '乙页'));
+    }
     reads.forEach(item => item.send());
     for (const [index, item] of reads.entries()) assertReceipt(kind, await item.body(), saved[index]);
     expect(await storedRequests(pages[0], scope)).toEqual(saved.map(item => item.locator).sort());
     await reads[0].finish();
     await expect.poll(() => storedRequests(pages[0], scope)).toEqual([saved[1].locator]);
+    console.info('043 双页已清甲保留乙', kind, saved[0].key, saved[1].key);
     await reads[1].finish();
     for (const [i, page] of pages.entries()) {
       await expect(page.getByText(saved[i].result.revision, { exact: true })).toBeVisible();
@@ -286,13 +327,15 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   await expect(lookup(tab, kind, a.key)).toBeVisible();
   await focusTab(tab, page);
   await successor(tab, kind, x.code, a.result);
-  const read = await hold(page, 'GET', receipt(kind, a.locator), () => lookup(page, kind, a.key).press('Enter'));
+  await focusTab(page, tab);
+  const read = await openReceipt(page, kind, a, '甲页迟返');
   const path = endpoint(kind) + (kind === 'input' ? '/' + a.result.id + '/revisions' : '');
   read.send();
   assertReceipt(kind, await read.body(), a);
+  await focusTab(tab, page);
   const submit = button(tab, kind === 'rule' ? '保存' : '送交更正');
   await expect(submit).toBeEnabled();
-  const update = await hold(tab, 'POST', path, () => submit.press('Enter'));
+  const update = await hold(tab, 'POST', path, () => submit.press('Enter'), '乙页后继');
   const key = keyOf(update.r), locator = kind === 'input' ? 'correct/' + key : key;
   let result: RecordRef;
   try {
@@ -319,24 +362,35 @@ async function interleave(page: Page, tab: Page, kind: Kind, x: Sample, saved: S
   await enter(page, kind);
   await expect(lookup(page, kind, key)).toBeVisible();
   // Emulate a still-open old page writing its snapshot after A was cleared.
-  // Delay only the locator notification in the earlier page, not the receipt.
-  await page.evaluate(k => {
-    const delayed = (e: StorageEvent) => {
-      if (e.key === k) {
-        e.stopImmediatePropagation();
-        window.removeEventListener('storage', delayed, true);
-      }
-    };
-    window.addEventListener('storage', delayed, true);
-  }, scope);
   await tab.evaluate(({ scope, ids }) => localStorage.setItem(scope, JSON.stringify(ids)),
     { scope, ids: [a.locator, b.locator] });
   await tab.reload();
   await expect(lookup(tab, kind, b.key)).toBeVisible();
   await expect(lookup(tab, kind, a.key)).toHaveCount(0);
+  await expect(lookup(tab, kind, key)).toBeVisible();
+  await expect(lookup(page, kind, b.key)).toBeVisible();
+
+  // Separate the reload check from the stale-list check. Re-establish the
+  // legacy [A] fixture, leaving the actual receipt and all per-key data alone.
+  await page.evaluate(({ scope, a }) => localStorage.setItem(scope, JSON.stringify([a])), { scope, a: a.locator });
+  await expect(lookup(tab, kind, b.key)).toHaveCount(0);
+  await focusTab(page, tab);
+  await enter(page, kind);
+  await expect(lookup(page, kind, key)).toBeVisible();
   await expect(lookup(page, kind, b.key)).toHaveCount(0);
   await page.getByText('凭请求号查回', { exact: true }).press('Enter');
   await page.getByRole('textbox', { name: kind === 'rule' ? '规则请求号' : '请求号' }).fill(b.key);
+  // Same-document writes do not deliver a storage event to the author.
+  // The earlier page has a stale list. The other tab must see the update.
+  await page.evaluate(({ scope, ids }) => localStorage.setItem(scope, JSON.stringify(ids)),
+    { scope, ids: [a.locator, b.locator] });
+  await expect(lookup(tab, kind, b.key)).toBeVisible();
+  await expect(lookup(tab, kind, a.key)).toHaveCount(0);
+  await expect(lookup(tab, kind, key)).toBeVisible();
+  await expect(lookup(page, kind, b.key)).toHaveCount(0);
+  await expect(lookup(page, kind, key)).toBeVisible();
+  expect(await page.evaluate(() => document.hasFocus())).toBe(true);
+  console.info('043 双页手录前', kind, b.key, '甲页未见乙，乙页已见乙，丙仍在');
   const [manual] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === receipt(kind, b.locator)),
     button(page, '查回').press('Enter'),
