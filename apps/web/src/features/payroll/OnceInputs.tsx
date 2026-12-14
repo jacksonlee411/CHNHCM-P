@@ -29,6 +29,14 @@ type Draft = {
   originalDayValue?: Models['OnceInputValue'];
   target?: Input['target']; value: Models['OnceInputValue']; form?: Form | '';
 };
+function DraftTarget({ draft, target }: { draft: Draft; target?: Models['OnceInputTargetOption'] }) {
+  return <>
+    {target && <Typography sx={{ overflowWrap: 'anywhere' }}>
+      拟计薪目标 · {target.assignmentName}（任职号 {target.assignmentId}） · {target.calendarName}（日历号 {target.calendarId}） · {target.elementName}（项目号 {target.elementId}）
+    </Typography>}
+    {draft.directive === 'STOP' && <Typography>{draft.stop ? '停止至 ' + draft.stop + ' 前' : '截止日留空，按整期停止处理'}</Typography>}
+  </>;
+}
 function initial(period: string, row?: Input): Draft {
   return {
     period: row?.target?.periodId ?? period, day: row?.target?.businessAt ?? '',
@@ -242,7 +250,10 @@ export function OnceInputs({ session, navigateQuery }: {
   const sourceReady = !base || !!source;
   // The original only proves visibility of its own fields, not another
   // entry form, directive, or award at the same location.
-  const ownOriginal = originalTarget && draft.directive === source?.directive &&
+  // A different stop date can affect another payer, even when the
+  // assignment, day, calendar and element are unchanged.
+  const sameStop = draft.directive !== 'STOP' || draft.stop === (source?.stopUntil ?? '');
+  const ownOriginal = originalTarget && sameStop && draft.directive === source?.directive &&
     draft.form === editor?.start.form && (!overriding || bound === source?.overrideTarget);
   // A different group can keep the editor open. Check the full readable
   // list before filtering by action. Losing submit alone is not a lost read.
@@ -250,9 +261,14 @@ export function OnceInputs({ session, navigateQuery }: {
   const absent = allowed && !overriding && !ownOriginal && draft.target && options.data && !listedTarget;
   const fullSearch = !filter.trim() || filter.trim() === draft.target?.assignmentId;
   const complete = !!options.data && fullSearch && options.data.total === options.data.items.length;
+  // A superseded revision cannot preview a correction. For a stop, the
+  // read-only target lookup can still confirm visibility of the proposed
+  // window without the stale revision or any command.
+  const reviewStop = replaced && draft.directive === 'STOP';
   const verifyDraft = !!editor && !isWithdrawing && rights?.read && draft.target &&
-    sourceReady && !ownOriginal && !replaced && (!allowed || absent && !complete);
-  const draftKey = verifyDraft ? JSON.stringify([editor?.entryKey, draft.target, draft.directive, draft.stop, bound, optionsKey]) : undefined;
+    sourceReady && !ownOriginal && (!replaced || reviewStop) && (!allowed || absent && !complete);
+  const draftKey = verifyDraft ? JSON.stringify([editor?.entryKey, draft.target, draft.directive, draft.stop, bound, optionsKey,
+    reviewStop, current?.revision]) : undefined;
   const visibility = useRead(draftKey, async () => {
     const selected = draft.target!;
     const same = sessionGuard();
@@ -261,7 +277,7 @@ export function OnceInputs({ session, navigateQuery }: {
         // Even a stopped correction needs the target's read projection.
         // A submit preview describes other actions. For multiple awards
         // identify this one without sending any of the edited values.
-        ...(source && { inputId: source.id, expectedRevision: source.revision }),
+        ...(source && !reviewStop && { inputId: source.id, expectedRevision: source.revision }),
         ...(source && overriding && bound && { draft: { overrideTarget: bound } }),
         periodId: selected.periodId, businessAt: selected.businessAt, directive: draft.directive,
         stopUntil: draft.directive === 'STOP' ? draft.stop : undefined, search: selected.assignmentId,
@@ -686,7 +702,7 @@ export function OnceInputs({ session, navigateQuery }: {
           <Typography>{draft.day} · {directives[draft.directive]}</Typography>
           {overriding && draft.override && <Typography>拟覆盖对象 · {draft.override}</Typography>}
           <Typography sx={{ whiteSpace: 'pre-wrap' }}>{valueSummary(draft.value)}</Typography>
-          {draft.stop && <Typography>停止至 {draft.stop} 前</Typography>}
+          <DraftTarget draft={draft} target={visibleDraft.data} />
         </>}
         <Alert severity="warning">本次输入暂不能送交，请保留草稿并核对办理权限。</Alert>
         {visibleDraft.error
@@ -707,6 +723,8 @@ export function OnceInputs({ session, navigateQuery }: {
         {editor.operation === 'correct' && readableDraft && <Typography sx={{ whiteSpace: 'pre-wrap' }}>未送交的更正 · {inputSummary({
           ...source, directive: draft.directive, target: draft.target, value: draft.originalDayValue ?? draft.value,
         })}</Typography>}
+        {editor.operation === 'correct' && readableDraft &&
+          <DraftTarget draft={draft} target={originalTarget ? undefined : visibleDraft.data || undefined} />}
         {editor.operation === 'correct' && readableDraft && overriding && draft.override &&
           <Typography>拟覆盖对象 · {draft.override}</Typography>}
         {replaced && <Alert severity="warning">当前修订已变化，请核对后再办理。</Alert>}
