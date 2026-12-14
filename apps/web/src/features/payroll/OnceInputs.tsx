@@ -9,7 +9,7 @@ import { message, useRead } from '../../shared/useRead';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { directives, InputValues, inputSummary, measuredValue, OriginalInput, overrideForms, overrideLabel,
-  Pager, sameTarget, valueSummary, type Directive, type Form } from './OnceInputFields';
+  usePayrollPager, sameTarget, valueSummary, type Directive, type Form } from './OnceInputFields';
 import { ruleMenu } from './CalculationRules';
 import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 
@@ -609,6 +609,10 @@ export function OnceInputs({ session, navigateQuery }: {
     showList(list, { replace: true, state: location.state });
   };
   const interrupted = [access, rows, exact].find(interruptedRead);
+  const rowPager = usePayrollPager(page, rows.data, n => changeList('page', String(n)), 'input-title',
+    !!(access.error || rows.error), !original && !editor && !inputId && (!rights || !!rights.read));
+  const targetPager = usePayrollPager(targetPage, options.data, setTargetPage, 'input-title',
+    !!options.error, !!optionsKey);
   const returnTo = useRef<{ key: string; opener: string; id?: string; retry?: boolean } | undefined>(undefined);
   // Restore after the discard dialog has released its focus trap.
   useEffect(() => {
@@ -658,6 +662,7 @@ export function OnceInputs({ session, navigateQuery }: {
     notices={failure && <Alert ref={notice} tabIndex={-1} severity="error">{failure}</Alert>}>
     <PayrollReturnFocus ready={ready} fallback="input-title" failed={!!interrupted} />
     <ObjectForm>
+      {!rights && rowPager}
       {storageWarning && <Alert severity="warning" action={<Button onClick={retryStorage}>重试本地处理</Button>}>
         {storageWarning}
       </Alert>}
@@ -749,8 +754,8 @@ export function OnceInputs({ session, navigateQuery }: {
                   {o.assignmentName} · {o.calendarName}（日历号 {o.calendarId}） · {o.elementName}（{o.elementId}）
                 </MenuItem>)}
               </Field> : <Alert severity="info">本页没有可办理该指令的目标。请核对业务日、已发布的成员日历和指令。</Alert>}
-              <Pager {...options.data} change={setTargetPage} />
             </>}
+            {targetPager}
             {option && overriding && <Field select disabled={busy} required label="覆盖对象" value={selectedOverride}
               onChange={e => {
                 const override = e.target.value;
@@ -807,7 +812,7 @@ export function OnceInputs({ session, navigateQuery }: {
               onClick={e => start('withdraw', e.currentTarget.id, item)}>撤行</Button>}
           </Stack>)}
           {rows.data?.total === 0 && <Typography>暂无输入记录</Typography>}
-          {rows.data && <Pager {...rows.data} change={n => changeList('page', String(n))} />}
+          {rowPager}
         </ObjectDetailSection>
         <details><summary>凭输入单号查当前修订</summary>
           <form onSubmit={e => {

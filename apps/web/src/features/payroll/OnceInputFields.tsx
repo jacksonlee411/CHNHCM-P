@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Button, MenuItem, Stack } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField as Field, recordedTime } from '@chnhcm/ui';
@@ -73,11 +74,48 @@ export function OriginalInput({ row, result, rulePath }: { row: Input; result?: 
   </ObjectDetailSection>;
 }
 
-export function Pager({ page, total, change }: { page: number; total: number; change: (n: number) => void }) {
-  return total > 20 && <Stack direction="row" alignItems="center">
-    <Button disabled={page <= 1} onClick={() => change(page - 1)}>上一页</Button>
-    第 {page} 页 · 共 {total} 条
-    <Button disabled={page * 20 >= total} onClick={() => change(page + 1)}>下一页</Button>
+// Keep the intent outside the keyed record page. A fresh read can unmount
+// its opener, but must never keep the old result count or move focus back
+// from a field the user has entered since the page turn.
+export function usePayrollPager(page: number, result: { page: number; total: number } | undefined,
+  change: (n: number) => void, title: string, failed: boolean, active = true) {
+  const turn = useRef<{ to: number; direction: number } | undefined>(undefined);
+  const back = useRef<HTMLButtonElement>(null), next = useRef<HTMLButtonElement>(null);
+  const status = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const wanted = turn.current;
+    if (!wanted) return;
+    const opener = wanted.direction > 0 ? next.current : back.current;
+    const current = document.activeElement;
+    if (!active || wanted.to !== page || (current !== document.body && current !== opener)) {
+      turn.current = undefined;
+      return;
+    }
+    if (!result && !failed) {
+      if (current !== opener) opener?.focus();
+      return;
+    }
+    turn.current = undefined;
+    const control = failed ? document.getElementById('payroll-read-error')
+      : opener && !opener.disabled && result && result.total > 20 ? opener
+      : result && result.total > 20 ? status.current : null;
+    (control ?? document.getElementById(title))?.focus();
+  });
+  const waiting = !result && !failed && turn.current?.to === page;
+  if (!active || !waiting && (!result || result.total <= 20)) return null;
+  function move(direction: number) {
+    if (!result || failed) return;
+    const to = result.page + direction;
+    turn.current = { to, direction };
+    change(to);
+  }
+  return <Stack direction="row" alignItems="center" aria-busy={waiting}>
+    <Button ref={back} disabled={!!result && result.page <= 1} aria-disabled={waiting || undefined}
+      onClick={() => move(-1)}>上一页</Button>
+    <span role="status" tabIndex={-1} ref={status}>{result
+      ? '第 ' + result.page + ' 页 · 共 ' + result.total + ' 条' : '正在读取第 ' + page + ' 页…'}</span>
+    <Button ref={next} disabled={!!result && result.page * 20 >= result.total} aria-disabled={waiting || undefined}
+      onClick={() => move(1)}>下一页</Button>
   </Stack>;
 }
 

@@ -9,7 +9,7 @@ import {
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
-import { Pager } from './OnceInputFields';
+import { usePayrollPager } from './OnceInputFields';
 import { RuleFields, hasRemovedChoice, newElement, type RuleContents } from './RuleFields';
 import { sourceChoices } from './RuleSources';
 import { interruptedRead, PayrollReturnFocus, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
@@ -306,6 +306,8 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
     } finally { setBusy(false); }
   }
   const searchLink = (changes: Record<string, string>) => link(params, { definition: '', page: '', businessAt, ...changes });
+  const pager = usePayrollPager(query.page, definitions.data, n => queryRules(searchLink({ page: String(n) })),
+    'rules-title', !!definitions.error, !history && !editor && !!businessAt);
   const displayed = prior.data ?? row;
   const issue = error || (!interrupted.length && (exact.error || current.error || definitions.error)) || context.error || suggested.error;
   return <RecordPage key={history ? location.key : 'rules'} bodyLabel="计薪规则正文" ready={ready} busy={busy}
@@ -351,8 +353,8 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
                 onChange={e => queryRules(link(params, { definition: e.target.value, businessAt }))}>
                 {definitions.data.items.map(d => <MenuItem key={d.definitionId} value={d.definitionId}>{d.code} · {d.name}</MenuItem>)}
               </Field> : <Typography>当日没有可选的工资定义，可更换查询业务日。</Typography>}
-              <Pager {...definitions.data} change={n => queryRules(searchLink({ page: String(n) }))} />
             </>}
+            {pager}
           </ObjectDetailSection>
         </form>}
         {source && prior.error && <Alert severity="warning">
