@@ -5,7 +5,7 @@ import { signIn } from './hire-fixture';
 import { postAwardFixture } from './compensation214-support';
 import { payrollMenu } from './payroll225-support';
 import { database } from './community-list-support.mjs';
-import { checkRecordReturn, button, day, nativeTab, focusTab, sample, write } from './payroll043-support';
+import { checkRecordReturn, button, day, nativeTab, focusTab, sample, saveBeforeOriginal, write } from './payroll043-support';
 import { deniedCorrection, earlyReceipt, sameName } from './payroll-rule-rights043';
 import { payrollCases, select } from './payroll043-cases';
 import { definitionPages } from './payroll-paging043';
@@ -404,18 +404,24 @@ async function rules(page: Page, admin: Page) {
   await page.getByLabel('固定金额').fill('110');
   const second = await write(page, '保存', 'rules');
   expect(second.command).toMatchObject({ action: 'insert', expectedRevision: first.result.revision });
+  await expect(page.locator('#payroll-result')).toHaveText(second.result.revision);
+  await expect(page.locator('#payroll-result')).toBeFocused();
   await button(page, '返回计薪规则').press('Enter');
   const interval = day + ' 起，至 2027-05-01 前';
   await expect(page.getByText(interval, { exact: true })).toBeVisible();
   await button(page, '更正记录').press('Enter');
   await expect(page.getByLabel('固定金额')).toHaveValue('100');
   await page.getByLabel('固定金额').fill('105');
-  const corrected = await write(page, '保存', 'rules');
+  const selected = page.url();
+  const corrected = await saveBeforeOriginal(page, 'rules');
   expect(corrected.command).toMatchObject({ action: 'correct', from: day, sourceRevision: first.result.revision, expectedRevision: second.result.revision });
   expect(corrected.result.until).toBe('2027-05-01');
   await expect(page.getByText(interval, { exact: true })).toBeVisible();
   const refusedWrite = await deniedCorrection(page, x, corrected.result.revision, 'maintain',
-    () => button(page, '返回计薪规则').press('Enter'), revokeMaintain);
+    async () => {
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(selected);
+    }, revokeMaintain);
   const refusedRead = await deniedCorrection(page, x, corrected.result.revision, 'read', () => page.reload(), revokeRead);
   expect(refusedRead).not.toBe(refusedWrite);
   await x.read();

@@ -88,6 +88,48 @@ export async function write(page: Page, label: string, path: string, expected = 
   expect(response.status(), label + ' ' + (result.message ?? '')).toBe(expected);
   return { result, command: response.request().postDataJSON(), key: response.request().headers()['idempotency-key'] };
 }
+
+// Deliver the exact revision after the user has focused Return. Callers
+// send Enter to the current focus so a second locator focus cannot mask a loss.
+export async function saveBeforeOriginal(page: Page, path: 'inputs' | 'rules') {
+  const back = button(page, path === 'rules' ? '返回计薪规则' : '返回');
+  const endpoint = '/api/v1/payroll/' + path + '/';
+  const revision = (url: URL) => url.pathname.startsWith(endpoint) && url.pathname.includes('/revisions/');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const hold = async (route: Route) => {
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+  };
+  await page.route(revision, hold);
+  try {
+    const [saved, read] = await Promise.all([
+      write(page, path === 'rules' ? '保存' : '送交', path),
+      page.waitForRequest(r => r.method() === 'GET' && revision(new URL(r.url()))),
+    ]);
+    expect(new URL(read.url()).pathname).toBe(endpoint + saved.result.id + '/revisions/' + saved.result.revision);
+    await expect(back).toBeVisible();
+    await back.focus();
+    await expect(back).toBeFocused();
+    const result = page.locator('#payroll-result');
+    await expect(result).toHaveCount(0);
+    const delivered = page.waitForResponse(r => r.url() === read.url());
+    release();
+    expect((await delivered).status()).toBe(200);
+    await expect(result).toHaveText(saved.result.revision);
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    console.info('043 原件晚到后焦点', path, saved.result.revision,
+      await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
+    await expect(back).toBeFocused();
+    await expect(back).toBeInViewport();
+    return saved;
+  } finally {
+    release();
+    await page.unroute(revision, hold);
+  }
+}
+
 export async function ruleClerk(admin: Page, term: { employerId: string }, tag: string, basis: 'CALENDAR' | 'WEEKDAYS' = 'CALENDAR') {
   await declarePayer(admin, term.employerId);
   async function define(code: string) {
