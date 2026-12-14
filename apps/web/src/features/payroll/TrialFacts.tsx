@@ -106,7 +106,8 @@ type DetailProps = {
   canCancel: boolean;
   cancel: () => void;
   showOriginal?: boolean;
-  salaryHistory?: boolean;
+  // null while the comparison reads access to salary sources separately.
+  salaryHistory?: boolean | null;
   replay?: { run: () => void; notice?: string };
   onSourceDenied: () => void;
 };
@@ -143,23 +144,29 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       target.focus();
     }
   }, [visit, value.id, navigation, prefix, state, deferFocus]);
-  // The page restores its saved offset when the trial becomes ready. Keep
-  // the same focused line visible there, without moving focus a second time.
+  // Source links on preceding lines can appear after the page restores its
+  // offset. Follow only the initial focus, until the user takes over.
+  const waitingForHistory = salaryHistory === null;
   useLayoutEffect(() => {
-    const target = focused.current?.target;
-    if (deferFocus || !target || document.activeElement !== target) return;
+    const entry = focused.current;
+    const target = entry?.target;
+    if (deferFocus || !entry || !target || document.activeElement !== target) return;
     const pending = new AbortController();
-    const cancel = () => pending.abort();
+    const cancel = () => {
+      delete entry.target;
+      pending.abort();
+    };
+    target.addEventListener('blur', cancel, { signal: pending.signal });
     for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
       window.addEventListener(event, cancel, { capture: true, passive: true, signal: pending.signal });
     }
     const frame = requestAnimationFrame(() => {
       if (pending.signal.aborted) return;
-      cancel();
       if (document.activeElement === target) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (!waitingForHistory) cancel();
     });
-    return () => { cancel(); cancelAnimationFrame(frame); };
-  }, [visit, value.id, navigation, prefix, state, deferFocus]);
+    return () => { pending.abort(); cancelAnimationFrame(frame); };
+  }, [visit, value.id, navigation, prefix, state, deferFocus, waitingForHistory]);
   const membershipPath = (revision: string, index: number) => {
     const source = new URLSearchParams(params);
     source.set('assignment', value.assignmentId);

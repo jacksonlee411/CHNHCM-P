@@ -51,9 +51,10 @@ export function TrialComparison() {
     api.GET('/api/v1/payroll/workbench', { params: { query: salarySource } }).then(unwrap), 'fresh');
   const matching = salarySource && history.data?.period === salarySource.period
     ? history.data.terms.filter(row => row.assignmentId === salarySource.assignment) : [];
-  const salaryHistory = matching.length === 1 && matching[0].history === true;
+  const salaryHistory = salarySource && !history.data && !history.error
+    ? null : matching.length === 1 && matching[0].history === true;
   const returningToSource = window.history.state?.detailOpener?.endsWith('-source');
-  const waitingForSource = salarySource && returningToSource && !history.data && !history.error;
+  const waitingForSource = returningToSource && salaryHistory === null;
   const title = pair ? '工资差异' : '工资试算';
   const error = comparison.error || read.error;
   usePageTitle(title);
