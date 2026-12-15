@@ -105,7 +105,7 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	catalogDenied(login)
 	firstRevoke(m, subject, incomplete)
 	createGrant := firstIssue(m, subject, create, nil)
-	policies := viewMgmt(t, m.root, "roles?choices=true")
+	policies := viewMgmt(t, m.root, "roles?choices=1&pageSize=100")
 	if !slices.ContainsFunc(policies.Versions, func(d a.Definition) bool {
 		return d.Name == "country.create字段" && slices.Contains(d.Write, "nameEn")
 	}) {
@@ -525,7 +525,7 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	store.GrantPeople = func(context.Context, string, []string, string, int, int, bool) ([]a.QueryCandidate, int, error) {
 		return nil, 0, nil
 	}
-	for _, path := range []string{"roles?choices=true", "grants?subject=" + m.account + "&record=" + grant} {
+	for _, path := range []string{"roles?choices=1&pageSize=100", "grants?subject=" + m.account + "&record=" + grant} {
 		view := viewMgmt(t, m.root, path)
 		output, e := json.Marshal(view)
 		must(t, e)
