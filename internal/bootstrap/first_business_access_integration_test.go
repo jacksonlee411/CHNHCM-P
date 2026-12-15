@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +105,12 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	catalogDenied(login)
 	firstRevoke(m, subject, incomplete)
 	createGrant := firstIssue(m, subject, create, nil)
+	policies := viewMgmt(t, m.root, "roles?choices=true")
+	if !slices.ContainsFunc(policies.Versions, func(d a.Definition) bool {
+		return d.Name == "country.create字段" && slices.Contains(d.Write, "nameEn")
+	}) {
+		t.Fatal("country field lost on reopening role")
+	}
 	for range 2 {
 		must(t, m.runtime.InitializeCountryCatalog(ctx, login))
 		if m.scalar("SELECT count(*) FROM organization.country_region") != 251 {

@@ -559,7 +559,13 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 			}
 		}
 		if def.Kind == "fields" {
-			def.Read, def.Write = publicPolicyFields(def.Read, countryOnly[def.ID]), publicPolicyFields(def.Write, countryOnly[def.ID])
+			country, bound := countryOnly[def.ID]
+			// In the policy editor nameEn is an explicit country field. Only
+			// legacy or shared bindings need the old cross-object suppression.
+			if !bound && m.published[definitionKey{"fields", def.ID}] {
+				country = true
+			}
+			def.Read, def.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 		}
 	}
 	return v, m.finish(g)
