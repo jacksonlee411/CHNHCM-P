@@ -77,7 +77,7 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+l.Authority); err != nil {
 		return l, err
 	}
-	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+l.Person+"/"+l.Year); err != nil {
+	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+l.Person); err != nil {
 		return l, err
 	}
 	if err = dbtx.Lock(ctx, "tax/ledger/"+s.Instance+"/"+id); err != nil {

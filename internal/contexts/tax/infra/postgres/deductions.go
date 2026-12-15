@@ -17,11 +17,11 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 		return err
 	}
 	l := b.Account
-	choices, err := s.deductionChoices(ctx, l, b.Input.Date)
+	choices, err := s.deductionChoices(ctx, l)
 	if err != nil {
 		return err
 	}
-	if err = s.annualElection(ctx, l, b.Input.Date, choices); err != nil {
+	if err = s.annualElection(ctx, l, choices); err != nil {
 		return err
 	}
 	var empty, positive bool
@@ -31,7 +31,11 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 	selected := map[[2]string]string{}
 	date, _ := time.Parse(time.DateOnly, b.Input.Date)
 	for _, v := range choices {
-		if v.scope == l.Withholding && v.from <= b.Input.Date && (v.until == "" || v.until > b.Input.Date) {
+		// Elections are annual, but a future declaration has no part in this payment.
+		if v.from > b.Input.Date {
+			continue
+		}
+		if v.scope == l.Withholding && (v.until == "" || v.until > b.Input.Date) {
 			current = true
 			if v.category == "none" {
 				if empty {
@@ -131,7 +135,7 @@ type deductionChoice struct {
 	cents, share                                                int64
 }
 
-func (s *RegularStore) deductionChoices(ctx context.Context, l accountState, date string) ([]deductionChoice, error) {
+func (s *RegularStore) deductionChoices(ctx context.Context, l accountState) ([]deductionChoice, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
@@ -143,7 +147,7 @@ func (s *RegularStore) deductionChoices(ctx context.Context, l accountState, dat
  WHERE r.instance_id=$1 AND r.person_id=$2 AND r.action<>'delete'
  AND r.period && daterange($3::date,$4::date,'[]')
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
- ORDER BY r.revision`, s.Instance, l.Person, l.Year+"-01-01", date)
+ ORDER BY r.revision`, s.Instance, l.Person, l.Year+"-01-01", l.Year+"-12-31")
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +164,7 @@ func (s *RegularStore) deductionChoices(ctx context.Context, l accountState, dat
 // A change of withholding unit requires a real, non-overlapping transition.
 // A second declaration in another month cannot evade the annual election.
 // Include historical deductions used by an opening or an unreleased promise.
-func (s *RegularStore) annualElection(ctx context.Context, l accountState, date string, choices []deductionChoice) error {
+func (s *RegularStore) annualElection(ctx context.Context, l accountState, choices []deductionChoice) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -183,7 +187,7 @@ func (s *RegularStore) annualElection(ctx context.Context, l accountState, date 
  WHERE u.instance_id=$1 AND r.person_id=$2 AND d.category='additional' AND r.scope_id<>$3
  AND u.month BETWEEN $4::date AND $5::date
  AND ((u.opening_revision IS NOT NULL AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=u.instance_id AND n.previous=u.opening_revision))
- OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, l.Withholding, l.Year+"-01-01", date)
+ OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, l.Withholding, l.Year+"-01-01", l.Year+"-12-31")
 	if err != nil {
 		return err
 	}
@@ -221,7 +225,7 @@ func (s *RegularStore) annualElection(ctx context.Context, l accountState, date 
 	if s.Employment == nil {
 		return pending()
 	}
-	window := oneDay(date)
+	window := oneDay(l.Year + "-12-31")
 	window.From = l.Year + "-01-01"
 	local, err := s.Employment(ctx, l.Person, l.Authority, window)
 	if err != nil {

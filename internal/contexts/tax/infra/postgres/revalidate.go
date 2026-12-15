@@ -56,21 +56,29 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if err != nil {
 		return err
 	}
-	current, err := s.deductionChoices(ctx, l, v.Input.Date)
+	current, err := s.deductionChoices(ctx, l)
 	if err != nil {
 		return err
 	}
-	if err = s.annualElection(ctx, l, v.Input.Date, current); err != nil {
+	if err = s.annualElection(ctx, l, current); err != nil {
 		return err
 	}
 	var wanted []string
 	for _, item := range current {
-		if item.scope == l.Withholding {
+		if item.scope == l.Withholding && item.from <= v.Input.Date {
 			wanted = append(wanted, item.rev)
 		}
 	}
-	if len(applied) == 0 || !slices.Equal(applied, wanted) {
+	// A pending promise must still match its entire assessment. Once
+	// recognized, new declarations can add unused months to a later issue,
+	// but the original adopted declarations must remain current.
+	if len(applied) == 0 || a.id == "" && !slices.Equal(applied, wanted) {
 		return pending()
+	}
+	for _, rev := range applied {
+		if _, found := slices.BinarySearch(wanted, rev); !found {
+			return pending()
+		}
 	}
 	return nil
 }

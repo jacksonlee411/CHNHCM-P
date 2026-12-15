@@ -104,7 +104,7 @@ func (s *RegularStore) Maintain(ctx context.Context, auth SourceAccess, subject,
 		id = f.NewID()
 	}
 	if in.Person != "" {
-		if err := dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+in.Person+"/"+in.From[:4]); err != nil {
+		if err := dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+in.Person); err != nil {
 			return zero, err
 		}
 	}
@@ -298,7 +298,25 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 	if tag.RowsAffected() != 1 {
 		return pending()
 	}
+	// Match both directions against other active openings and promises.
+	// A monthly total has no proof lines, so it occupies that entire month.
 	for i, m := range months {
+		if m.Special > 0 {
+			var taken bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r USING(instance_id,revision)
+ WHERE m.instance_id=$1 AND r.person_id=$2 AND m.month=$3 AND m.special>0 AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
+ OR EXISTS(SELECT FROM tax.applied_proof p JOIN tax.promise c USING(instance_id,revision)
+ JOIN tax.assessment x USING(instance_id,revision)
+ WHERE p.instance_id=$1 AND x.person_id=$2 AND p.month=$3 AND p.status='paid'
+ AND NOT EXISTS(SELECT FROM tax.promise_release z WHERE z.instance_id=c.instance_id AND z.commitment_id=c.id))`, s.Instance, v.Person, m.Month+"-01").Scan(&taken)
+			if err != nil {
+				return err
+			}
+			if taken {
+				return pending()
+			}
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO tax.opening_month(instance_id,revision,month,source_line,employed,income,exempt,expenses,special,additional,other_amount,relief,withheld)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, s.Instance, rev, m.Month+"-01", m.Source, m.Employed, m.Income, m.Exempt, m.Expenses, m.Special, m.Additional, m.Other, m.Relief, m.Withheld)
 		if err != nil {
@@ -326,5 +344,11 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 			return pending()
 		}
 	}
-	return nil
+	l := accountState{}
+	l.Person, l.Year, l.Withholding, l.Authority = v.Person, year, scope, v.Authority
+	choices, err := s.deductionChoices(ctx, l)
+	if err != nil {
+		return err
+	}
+	return s.annualElection(ctx, l, choices)
 }

@@ -191,7 +191,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+plan.Authority); err != nil {
 		return b, err
 	}
-	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+plan.Person+"/"+plan.PlannedDate[:4]); err != nil {
+	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+plan.Person); err != nil {
 		return b, err
 	}
 	l, err := s.lockLedger(ctx, in.Ledger, 0)
