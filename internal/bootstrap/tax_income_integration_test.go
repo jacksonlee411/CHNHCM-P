@@ -22,7 +22,12 @@ func taxValue[T any](x T) *T { return &x }
 
 // This test isolates the real M11 and M14 stores. The protected M10 plan,
 // M04 slices, M12 proofs and X03 decisions are independent fixture inputs.
-func TestRegularIncomeLedger(t *testing.T) {
+func TestRegularIncomeLedger(t *testing.T) { runRegularIncomeLedger(t, false) }
+
+// Start from a separately confirmed July. Only M11 and the M14 channel
+// are real here. M04, M10, M12 and the statutory grants are controlled inputs.
+func TestRegularIncomeTransfer(t *testing.T) { runRegularIncomeLedger(t, true) }
+func runRegularIncomeLedger(t *testing.T, transfer bool) {
 	h := fresh(t)
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
@@ -44,11 +49,13 @@ func TestRegularIncomeLedger(t *testing.T) {
 	s := taxdb.RegularStore{Store: &taxdb.Store{Instance: h.instance}, Payments: payStore}
 	use := tax.PrincipalUse{Period: period, EntityVersion: next(), EntityRevision: next(), PurposeVersion: next(), Declaration: next()}
 	refs := tax.SourceAuthority{Authority: authority, AssignmentSource: next(), Purposes: []tax.PrincipalUse{use}}
+	principals := map[string]tax.SourceAuthority{authority: refs}
 	s.Principal = func(_ context.Context, id string, window f.Period, expected string) ([]tax.PrincipalUse, error) {
-		if id != authority || window != period || expected != use.PurposeVersion {
+		r, ok := principals[id]
+		if !ok || window != r.Purposes[0].Period || expected != r.Purposes[0].PurposeVersion {
 			return nil, errors.New("wrong source")
 		}
-		return refs.Purposes, nil
+		return r.Purposes, nil
 	}
 	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
 		a := refs
@@ -81,13 +88,17 @@ func TestRegularIncomeLedger(t *testing.T) {
 		t.Log(kind, got.ID, got.Revision)
 		return got
 	}
-	registration := source("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: "TEST-T1"}})
-	source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-1"}})
-	source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
-		{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
-		{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
-	}}})
-	none := source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025", Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
+	configure := func(number string) (tax.Source, tax.Source) {
+		registration := source("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: number}})
+		source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-" + number}})
+		source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
+			{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
+			{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
+		}}})
+		none := source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025-" + number, Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
+		return registration, none
+	}
+	registration, none := configure("TEST-T1")
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
 		opening.Months = append(opening.Months, tax.OpeningMonth{
@@ -111,13 +122,21 @@ func TestRegularIncomeLedger(t *testing.T) {
 	}
 	ledger(1, 26100, "confirmed")
 	sourceJ2 := next()
+	type roster struct{ first, second, source, begin, side string }
+	jobs := map[string]roster{authority: {j1, j2, sourceJ2, "2025-01-01", "2025-07-01"}}
 	s.Employment = func(_ context.Context, who, principal string, window f.Period) ([]tax.SourceSlice, error) {
-		if who != person || principal != authority {
+		current, ok := jobs[principal]
+		if who != person || !ok {
 			return nil, errors.New("unexpected assignment lookup")
 		}
+		use := principals[principal].Purposes[0]
+		if principal == authority {
+			current.source = sourceJ2
+		}
+		window.From = max(window.From, current.begin)
 		return []tax.SourceSlice{
-			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
-			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
+			{Period: window, Employer: principal, Assignment: current.first, Source: principals[principal].AssignmentSource, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
+			{Period: f.Period{From: current.side, Until: window.Until}, Employer: principal, Assignment: current.second, Source: current.source, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
 		}, nil
 	}
 	s.CheckSources = func(context.Context, string) error { return nil }
@@ -125,6 +144,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 	var out07, out08a paydb.LocalReversal
 	var augPeriod, augResult string
 	var netSum int64
+	t1 := origin
 	for i, tc := range []struct {
 		name, month, day                        string
 		gross, personal, tax, net, prior, after int64
@@ -134,6 +154,26 @@ func TestRegularIncomeLedger(t *testing.T) {
 		{"R08A", "2025-08", "2025-08-29", 200000, 0, 17200, 182800, 106800, 124000},
 	} {
 		v := int64(i + 1)
+		if transfer && i > 0 {
+			v--
+			if i == 1 {
+				authority, j1, j2, sourceJ2, subject = next(), next(), next(), next(), next()
+				period.From = "2025-08-01"
+				use = tax.PrincipalUse{Period: period, EntityVersion: next(), EntityRevision: next(), PurposeVersion: next(), Declaration: next()}
+				refs = tax.SourceAuthority{Authority: authority, AssignmentSource: next(), Purposes: []tax.PrincipalUse{use}}
+				principals[authority] = refs
+				jobs[authority] = roster{j1, j2, sourceJ2, period.From, period.From}
+				registration, none = configure("TEST-T2")
+				origin = source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "T2-FIRST", NoPrior: true}})
+				if origin.Ledger == t1.Ledger || origin.Scope == t1.Scope {
+					t.Fatal("new principal reused old ledger")
+				}
+				tc.prior, tc.after = 0, 40350
+			} else {
+				tc.prior, tc.after, tc.tax, tc.net = 40350, 46350, 6000, 194000
+			}
+			tc.name = "T2-" + tc.name
+		}
 		plan := tax.Plan{ID: next(), Revision: next(), Period: next(), Month: tc.month, Person: person, Authority: authority, Assignment: j1, Assignments: []string{j1, j2},
 			PlannedDate: tc.day, Order: 1, ContributionRevision: next(), Personal: tc.personal}
 		proof := taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
@@ -246,7 +286,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 				ledger(1, 26100, "confirmed")
 			}
 		}
-		if i == 2 {
+		if i == 2 && !transfer {
 			// Starting at the same confirmed R08, roll back each branch,
 			// including its command receipts. No guessed policy or rate.
 			rollback := errors.New("discard independent branch")
@@ -448,7 +488,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 		expectConflict(app(recognize))
 		src := pay.Source{Current: true, Person: person, Period: plan.Period, Result: result, Month: tc.month, Payees: []pay.Payee{{Assignment: j1, Payer: authority, Cents: 1004650}, {Assignment: j2, Payer: authority, Cents: 800000}}}
 		if i == 2 {
-			src.Payees[0].Cents = 1187450
+			src.Payees[0].Cents = 1004650 + tc.net
 		}
 		execute := func(in pay.Command) pay.Attempt {
 			var a pay.Attempt
@@ -464,7 +504,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 		if i == 2 {
 			ledger(v, tc.prior, "pending")
 			must(t, app(func(ctx context.Context) error {
-				old, err := s.LedgerAt(ctx, origin.Ledger, 3)
+				old, err := s.LedgerAt(ctx, origin.Ledger, v)
 				if err != nil {
 					return err
 				}
@@ -580,6 +620,32 @@ func TestRegularIncomeLedger(t *testing.T) {
 			netSum += amount
 			return nil
 		}))
+	}
+	if transfer {
+		if netSum != 3803300 || netSum-3792100 != 11200 {
+			t.Fatal("T2 net difference", netSum)
+		}
+		ledger(3, 46350, "confirmed")
+		must(t, app(func(ctx context.Context) error {
+			for _, want := range []struct {
+				ledger                  string
+				version, base, withheld int64
+			}{{origin.Ledger, 3, 1545000, 46350}, {t1.Ledger, 2, 2215000, 66450}} {
+				view, e := s.LedgerAt(ctx, want.ledger, 0)
+				if e != nil {
+					return e
+				}
+				if view.Status != "confirmed" || view.Version != want.version || view.Withheld != want.withheld || view.Income-view.Expenses-view.Special-view.Additional != want.base {
+					return fmt.Errorf("transferred ledger %+v", view)
+				}
+				t.Log("independent ledger", view.ID, view.Scope, view.Version, want.base, view.Withheld)
+			}
+			return nil
+		}))
+		must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalReversal(ctx, out07) }))
+		ledger(3, 46350, "confirmed")
+		must(t, app(func(ctx context.Context) error { return s.CheckAdoption(ctx, previous) }))
+		return
 	}
 	if netSum != 3792100 {
 		t.Fatal(netSum)
