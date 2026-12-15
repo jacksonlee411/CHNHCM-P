@@ -120,3 +120,4 @@
 {"number":"00133","branch":"wt-dev-f","name":"access_first_business","purpose":"321 第二批 #183 X03 首次办理授权、人员用途与留存政策","depends_on":["00132"],"status":"reserved","main":"361731407e0d80efa022becf6e4a37dc6911b3ee"}
 {"number":"00134","branch":"wt-dev-c","name":"access_regular_payroll_scopes","purpose":"CHNHCM-321 #198 常规净薪的扣缴、参缴及工资动作授权和不可变目标配对","depends_on":["00133"],"status":"reserved","main":"08003ea66984a0b93be3ef13b5a2e5ccec6af76e"}
 {"number":"00135","branch":"wt-dev-e","name":"contribution_regular_obligations","purpose":"CHNHCM-321 #199 上海常规参缴政策、经办账户、个人参加、证明、原期基数、义务明细、扣收分配与回执","depends_on":["00134"],"status":"reserved","main":"08003ea66984a0b93be3ef13b5a2e5ccec6af76e"}
+{"number":"00136","branch":"wt-dev-f","name":"payment_local_credit_evidence","purpose":"321 第三批 M14 本地渠道实际到账原行、支付日和排他证据","depends_on":["00135"],"status":"reserved","main":"dc568fa1909949c3606db1183fb67862bf178908"}
