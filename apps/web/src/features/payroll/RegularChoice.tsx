@@ -7,7 +7,6 @@ import type { PayDomain } from './regularReceipt';
 
 export function choiceLabel(item: Models['RegularChoice']) {
   const text = [item.label, item.code].filter(Boolean).join(' · ');
-  if (item.kind === 'assessment') return [text, '评估修订 ' + item.id, '拟发修订 ' + item.sourceVersion].join(' · ');
   return text && ['assignment', 'enrollment'].includes(item.kind) ? text + ' · ' + item.id : text || item.id;
 }
 

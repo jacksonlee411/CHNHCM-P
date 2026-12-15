@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { EvidenceContext, useEvidenceFallback } from './EvidenceReturn';
 import { Alert, Button } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
@@ -84,11 +86,16 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
     } else throw Error('未能读取对应修订。');
     return { data, month };
   }, 'fresh');
+  const visit = useContext(EvidenceContext);
+  useEvidenceFallback(!!view.error || !!view.data, !!view.error);
   if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
     已收到回执，当前无法读取对应原件。
   </Alert>;
   return view.data && <><Alert severity="success">原请求已保存。</Alert>
-    <AssessmentDisplay data={view.data.data} month={view.data.month} /></>;
+    <EvidenceContext.Provider value={visit && { ...visit,
+      leaving: (event, point) => visit.leaving(event, { ...point, receipt }) }}>
+      <AssessmentDisplay data={view.data.data} month={view.data.month} />
+    </EvidenceContext.Provider></>;
 }
 export function AssessmentRecovery({ session, action, active, invalidate }: {
   session: Models['Principal']; action: 'evaluate' | 'determine' | 'reassess'; active: boolean; invalidate: () => void;

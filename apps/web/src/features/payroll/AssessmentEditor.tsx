@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Alert, Button } from '@mui/material';
 import { api, unwrap } from '@chnhcm/api-client';
 import type { Models } from '@chnhcm/api-client';
-import { ObjectDetailField, ObjectDetailSection, ObjectTextField } from '@chnhcm/ui';
+import { ObjectDetailField, ObjectDetailSection, ObjectTextField, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { useVerifiedPicks } from './regularReads';
 import { RegularChoice, choiceLabel } from './RegularChoice';
@@ -11,11 +11,25 @@ import { type Picks, type Choice, type Stage } from './sourceSelection';
 import { taxInputs, determineInputs } from './assessmentModel';
 import { AssessmentForm, type AssessmentProps } from './AssessmentForm';
 
+function useReplaceSelection() {
+  const [replacement, ask] = useState<{ apply: () => void }>();
+  return {
+    change(protectedInput: boolean, apply: () => void) {
+      if (protectedInput) ask({ apply });
+      else apply();
+    },
+    cancel() { ask(undefined); },
+    dialog: <UnsavedChangesDialog open={!!replacement} onContinue={() => ask(undefined)}
+      onDiscard={() => { ask(undefined); replacement?.apply(); }} />,
+  };
+}
+
 const taxOrder: Stage[] = [['withholding', '扣缴范围'], ['person', '人员'], ['ledger', '税务累计账']];
 const contributionOrder: Stage[] = [['account', '经办账户'], ['person', '人员'], ['assignment', '承担任职']];
 
 export function TaxEvaluation(props: AssessmentProps) {
   const { ready, scope } = props;
+  const replacement = useReplaceSelection();
   const [day, date] = useState('');
   const [picks, update] = useState<Picks>({});
   const checked = useVerifiedPicks('tax', picks, ready);
@@ -30,16 +44,22 @@ export function TaxEvaluation(props: AssessmentProps) {
   }, 'fresh');
   const allowed = ledger?.capabilities?.evaluate?.allowed && proposal?.capabilities?.evaluate?.allowed;
   const stale = checked.unavailable || [401, 403, 404].includes(info.status ?? 0);
-  useLayoutEffect(() => { if (stale) update({}); }, [stale]);
+  useLayoutEffect(() => { if (stale || !ready) replacement.cancel(); if (stale) update({}); }, [stale, ready]);
   return <AssessmentForm {...props} action="evaluate" body={allowed ? info.data : undefined}
     paused={!!picks.proposal && !info.data && !stale} personId={person?.id}
     error={props.error || checked.error || info.error}
     retry={() => { checked.invalidate(); info.invalidate(); props.retry(); }}
     dirty={!!day || !!Object.keys(picks).length}>
+    {replacement.dialog}
     <ObjectDetailSection title={scope.month + ' 所属工资'}>
       <ObjectTextField type="date" label="拟发日" required value={day}
-        onChange={e => { date(e.target.value); update({}); }} />
-      {checked.data && <RegularSelection domain="tax" day={day} picks={checked.data} change={update} order={taxOrder} />}
+        onChange={e => {
+          const next = e.target.value;
+          replacement.change(!!withholding, () => { date(next); update({}); });
+        }} />
+      {checked.data && <RegularSelection domain="tax" day={day} picks={checked.data} change={next =>
+        replacement.change(!!proposal || (!!ledger && !next.person) || (!!person && !next.withholding), () => update(next))}
+        order={taxOrder} />}
       {ledger && person && withholding && !proposal &&
         <RegularChoice domain="tax" label="拟发清单" criteria={{ purpose: 'proposal', businessAt: day,
           assignmentId, accountId: withholding.id, personId: person.id }} select={row => update({ ...picks, proposal: row })} />}
@@ -55,6 +75,7 @@ export function TaxEvaluation(props: AssessmentProps) {
 
 export function ContributionDetermination(props: AssessmentProps & { current?: Models['ContributionView'] }) {
   const { scope, current, ready } = props;
+  const replacement = useReplaceSelection();
   const [previous] = useState(current?.revision);
   const [additional, choose] = useState<Choice>();
   const [browsing, browse] = useState(false);
@@ -72,7 +93,7 @@ export function ContributionDetermination(props: AssessmentProps & { current?: M
   const allowed = sameVersion && same && (previous ? current?.capabilities.reassess?.allowed : assignment?.capabilities?.determine?.allowed);
   const day = scope.month + '-01';
   const stale = checked.unavailable;
-  useLayoutEffect(() => { if (stale) { update({}); select([]); choose(undefined); browse(false); } }, [stale]);
+  useLayoutEffect(() => { if (!ready || stale) replacement.cancel(); if (stale) { update({}); select([]); choose(undefined); browse(false); } }, [stale, ready]);
   let body: Models['DetermineRequest'] | undefined;
   let error = props.error || checked.error;
   if (ready && !sameVersion) error = '义务版本已发生变化，请返回当前办理核对。';
@@ -83,11 +104,14 @@ export function ContributionDetermination(props: AssessmentProps & { current?: M
   return <AssessmentForm {...props} action={action} body={body} personId={person?.id}
     paused={!checked.data && !stale} dirty={!!Object.keys(picks).length || !!enrollments.length}
     error={error} retry={() => { checked.invalidate(); props.retry(); }}>
+    {replacement.dialog}
     {sameVersion && checked.data && <ObjectDetailSection title={scope.month + ' 参缴登记'}>
       {previous && <ObjectDetailField label="被重核修订">{previous}</ObjectDetailField>}
       <RegularSelection domain="contribution" day={day} picks={checked.data} change={next => {
-        update(next);
-        select([]); choose(undefined); browse(false);
+        replacement.change(!!enrollments.length || (!!assignment && !next.person) || (!!person && !next.account), () => {
+          update(next);
+          select([]); choose(undefined); browse(false);
+        });
       }} order={contributionOrder} />
       {assignment && !same && <Alert severity="warning">请核对所选人员与承担任职。</Alert>}
       {same && !allowed && <Alert severity="info">当前任职暂不可办理。</Alert>}

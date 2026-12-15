@@ -5,6 +5,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { ObligationOriginal } from './ObligationOriginal';
 import { Assessment } from './Assessment';
 import { settlementTarget } from './settlementTarget';
 import { LinkedOpening } from './OpeningDetails';
@@ -45,11 +46,12 @@ export function RegularInquiry({ session, page }: Props) {
   const params = new URLSearchParams(location.search);
   const task = page === 'assessments' ? 'tax' : page === 'obligations' ? 'contribution' : '';
   const assessment = !!task && params.get('task') === task;
-  const proof = page === 'obligations' && !!location.search && !params.has('task');
+  const original = page === 'obligations' && params.has('item');
+  const proof = page === 'obligations' && !!location.search && !params.has('task') && !original;
   const payment = page === 'commitments' && !!location.search;
   const batch = page === 'balances' && /^\?batch=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(location.search)
     ? location.search.slice(7) : '';
-  const access = useRegularWorkspace(session, domain, assessment || !!batch || proof || payment || !location.search);
+  const access = useRegularWorkspace(session, domain, !!batch || payment || !location.search);
   const allowed = access.data?.capabilities[capability]?.allowed;
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
@@ -65,6 +67,7 @@ export function RegularInquiry({ session, page }: Props) {
       else evidence.clear();
     }
   }, [denied, checked.unavailable, checked.error, location.key]);
+  if (original && !params.has('task')) return <ObligationOriginal key={location.key} session={session} />;
   if (assessment && !settlementTarget(params).invalidTarget &&
       [...params.keys()].every(k => ['task', 'assignment', 'revision', 'month'].includes(k)))
     return <Assessment key={location.key} session={session} />;
@@ -90,7 +93,7 @@ export function RegularInquiry({ session, page }: Props) {
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={(page === 'balances' || task) && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick} />
       </ObjectDetailSection>}
-      {task && picks.assignment && picks.person?.id === picks.assignment.personId &&
+      {task && picks.assignment && picks.person && picks.person.id === picks.assignment.personId &&
         picks.assignment.id === picks.assignment.assignmentId &&
         <Link to={'?' + new URLSearchParams({ task, assignment: picks.assignment.id, month: day.slice(0, 7) })}
           ref={node => { if (evidence.point?.reference === 'assignment') evidence.restore(node); }}

@@ -1,9 +1,12 @@
 import type { RecognitionTarget } from './regularReceipt';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import { useLocation } from 'react-router-dom';
+import type { Models } from '@chnhcm/api-client';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { waitForFocus } from './sourceLocation';
 
-type Point = { reference: string; recognition?: RecognitionTarget };
+type Point = {
+  reference: string; recognition?: RecognitionTarget; search?: string; page?: number; receipt?: Models['CommandReceipt'];
+};
 type EvidenceReturn = {
   point?: Point;
   leaving: (e: MouseEvent, point: Point) => void;
@@ -13,6 +16,41 @@ type EvidenceReturn = {
 };
 
 export const EvidenceContext = createContext<EvidenceReturn | undefined>(undefined);
+
+// Query text and return locators stay in this tab, never in the URL or browser storage.
+// Re-entry still reads every referenced object under current grants.
+const visits = new WeakMap<Models['Principal'], Map<string, Point>>();
+export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
+  const route = useLocation();
+  const navigation = useNavigationType();
+  const [point, remember] = useState(() => navigation === 'POP' ? visits.get(session)?.get(route.key) : undefined);
+  const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
+  useLayoutEffect(() => {
+    visits.get(session)?.delete(route.key);
+    if (!point) return;
+    const attempt = waitForFocus();
+    intent.current = attempt;
+    return () => { attempt.release(); intent.current = undefined; };
+  }, [point, route.key, session]);
+  return {
+    point,
+    leaving(event, next) {
+      if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const entries = visits.get(session) ?? new Map<string, Point>();
+      entries.set(route.key, next);
+      if (entries.size > 16) entries.delete(entries.keys().next().value!);
+      visits.set(session, entries);
+    },
+    restore(target) {
+      if (!target || !intent.current) return;
+      intent.current.focus(target);
+      intent.current.release();
+      intent.current = undefined;
+    },
+    clear() { remember(undefined); },
+    restrict() { remember(previous => previous ? { reference: '' } : previous); },
+  };
+}
 
 export function useEvidenceReturn(): EvidenceReturn {
   const route = useLocation();

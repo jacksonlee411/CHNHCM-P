@@ -41,7 +41,8 @@ function SourceEvidence({ item }: { item: Item }) {
             <ObjectDetailField label="证明金额">{yuan(proof.amountCents)}</ObjectDetailField>
             <Button component={Link} ref={node => restore(node, proofKey(proof.revision!))}
               onClick={e => context?.leaving(e, { reference: proofKey(proof.revision!) })}
-              to={(context ? '/contribution/obligations?' : '/contribution/proofs?') + new URLSearchParams({
+              state={{ fromObligationProof: true }}
+              to={'/contribution/obligations?' + new URLSearchParams({
               id: proof.id, revision: proof.revision, businessAt: item.from,
             })}>查看证明原件</Button>
           </>}
@@ -51,7 +52,18 @@ function SourceEvidence({ item }: { item: Item }) {
   </>;
 }
 
-export function ContributionItems({ view }: { view: View }) {
+function ObligationLink({ item, revision, view, label }: { item: Item; revision: string; view: View; label: string }) {
+  const context = useContext(EvidenceContext);
+  const restore = useEvidenceFocus();
+  const key = [item.accountId, item.id, item.revision, revision].join('/');
+  return <Button component={Link} ref={node => restore(node, key)} state={{ fromObligations: true }}
+    onClick={event => context?.leaving(event, { reference: key })}
+    to={'/contribution/obligations?' + new URLSearchParams({
+      item: item.id, revision, accountId: item.accountId, personId: view.personId, month: view.month,
+    })}>{label}</Button>;
+}
+
+export function ContributionItems({ view, original }: { view: View; original?: boolean }) {
   return <>
     {view.items.map(item => (
       <ObjectDetailSection key={[item.accountId, item.id, item.revision].join('/')} title={kinds[item.kind] ?? '参缴项目'}>
@@ -70,6 +82,13 @@ export function ContributionItems({ view }: { view: View }) {
         <ObjectDetailField label="多收金额">{yuan(item.excessCents)}</ObjectDetailField>
         {item.employerCents != null && <ObjectDetailField label="单位义务">{yuan(item.employerCents)}</ObjectDetailField>}
         {item.employerDeltaCents != null && <ObjectDetailField label="单位义务变化">{yuan(item.employerDeltaCents)}</ObjectDetailField>}
+        {original && <>
+          <ObjectDetailField label="义务原号">{item.id}</ObjectDetailField>
+          <ObjectDetailField label="义务修订">{item.revision}</ObjectDetailField>
+        </>}
+        {!original && <ObligationLink view={view} item={item} revision={item.revision} label="查看义务原件" />}
+        {item.previous && item.previous !== item.revision &&
+          <ObligationLink view={view} item={item} revision={item.previous} label="查看上版义务" />}
         <SourceEvidence item={item} />
       </ObjectDetailSection>
     ))}

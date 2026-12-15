@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import {
   ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage, recordedTime,
@@ -29,6 +29,7 @@ function recordName(page: SourcePage, source: Source) {
 
 type Props = { session: Models['Principal']; page: SourcePage; back?: string };
 export function SourceDesk({ session, page, back }: Props) {
+  const history = useNavigate();
   const title = heading(page);
   usePageTitle(title);
   const [query, navigate] = useSearchParams();
@@ -137,7 +138,9 @@ export function SourceDesk({ session, page, back }: Props) {
   return <RecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
-      {(target.ref || target.invalid) && <Button component={Link} state={back ? undefined : listState} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>}
+      {(target.ref || target.invalid) && (back && state?.fromObligationProof ?
+        <Button onClick={() => history(-1)}>返回参缴义务</Button> :
+        <Button component={Link} state={back ? undefined : listState} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>)}
       {rows.data && !target.history && caps?.[action]?.allowed && <Button variant="contained"
         onClick={() => setEdit({ action: 'create' })}>新建{title}</Button>}
       {record && !target.history && (['correct', 'delete'] as const).map(op =>

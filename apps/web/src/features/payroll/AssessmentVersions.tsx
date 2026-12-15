@@ -1,0 +1,46 @@
+import { useContext, useId, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Alert, Button, Stack, Typography } from '@mui/material';
+import { ObjectTextField } from '@chnhcm/ui';
+import { useRegularChoices } from './regularReads';
+import { EvidenceContext, useEvidenceFallback, useEvidenceFocus } from './EvidenceReturn';
+
+export function AssessmentVersions({ assignmentId, month }: { assignmentId: string; month: string }) {
+  const [params] = useSearchParams();
+  const visit = useContext(EvidenceContext)!;
+  const restore = useEvidenceFocus();
+  const id = useId();
+  const [search, change] = useState(visit.point?.search ?? '');
+  const [page, move] = useState(visit.point?.page ?? 1);
+  const list = useRegularChoices('tax', {
+    purpose: 'assessment', businessAt: month + '-01', assignmentId, q: search.trim() || undefined, page,
+  });
+  const items = list.data?.items;
+  const error = list.error || (items?.some(row => row.id !== row.revision || !row.sourceVersion) ?
+    '无法核对评估与拟发修订。' : undefined);
+  useEvidenceFallback(!!items || !!error, !!error);
+  return <Stack spacing={1}>
+    <ObjectTextField label="查找评估原版" value={search} slotProps={{ htmlInput: { 'aria-controls': id } }}
+      onChange={event => { visit.clear(); move(1); change(event.target.value); }} />
+    <Stack id={id} role="group" aria-label="评估原版查询结果">
+      {error && <Alert severity="warning" tabIndex={-1} action={<Button onClick={list.invalidate}>重新查询</Button>}>{error}</Alert>}
+      {!error && items?.map(({ id, label, revision, sourceVersion }) => {
+        const next = new URLSearchParams(params);
+        next.set('revision', id);
+        const reference = id + '/' + sourceVersion;
+        return <Button key={reference} component={Link} to={'?' + next} ref={node => restore(node, reference)}
+          sx={{ justifyContent: 'flex-start', overflowWrap: 'anywhere' }}
+          onClick={event => visit.leaving(event, { reference, page, search })}
+          state={{ fromPayroll: true, returnLabel: '返回税务评估', assessmentSelection: { revision, sourceVersion } }}>
+          {label || '评估修订'}{label?.includes(id) ? '' : ' · ' + id} · 拟发修订 {sourceVersion}
+        </Button>;
+      })}
+      {!items?.length && items && <Typography role="status">没有可选记录。</Typography>}
+      {items && (page > 1 || list.data?.hasMore) && <Stack direction="row">
+        <Button disabled={page === 1} onClick={() => { visit.clear(); move(page - 1); }}>上一页</Button>
+        <Typography role="status">第 {page} 页</Typography>
+        <Button disabled={!list.data?.hasMore} onClick={() => { visit.clear(); move(page + 1); }}>下一页</Button>
+      </Stack>}
+    </Stack>
+  </Stack>;
+}

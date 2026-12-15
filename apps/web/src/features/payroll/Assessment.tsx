@@ -1,7 +1,8 @@
-import { useLayoutEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useContext, useLayoutEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { Completion } from './AssessmentForm';
-import { RegularChoice } from './RegularChoice';
+import { EvidenceContext, useOriginalVisit, useEvidenceFallback } from './EvidenceReturn';
+import { AssessmentVersions } from './AssessmentVersions';
 import { Button } from '@mui/material';
 import { ObjectForm } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
@@ -11,10 +12,14 @@ import { useRegularWorkspace } from './regularReads';
 import { TaxEvaluation, ContributionDetermination } from './AssessmentEditor';
 
 export function Assessment({ session }: { session: Operator }) {
+  const visit = useOriginalVisit(session);
+  return <EvidenceContext.Provider value={visit}><Visit session={session} /></EvidenceContext.Provider>;
+}
+
+function Visit({ session }: { session: Operator }) {
+  const visit = useContext(EvidenceContext)!;
   const { task, assignmentId, month, revision, invalidOriginal } = useSettlementLocation();
-  const [params] = useSearchParams();
   const route = useLocation();
-  const navigate = useNavigate();
   const taxes = task === 'tax';
   const title = (taxes ? '税务评估' : '参缴义务') + (revision ? '原件' : '');
   const scope = { assignmentId, month, revision };
@@ -27,7 +32,8 @@ export function Assessment({ session }: { session: Operator }) {
       return data;
     }, 'fresh');
   const workspace = useRegularWorkspace(session, taxes ? 'tax' : 'contribution', !invalidOriginal && !revision);
-  const [completion, remember] = useState<Completion>();
+  const [completion, remember] = useState<Completion | undefined>(() =>
+    visit.point?.receipt && { receipt: visit.point.receipt });
   const [editing, edit] = useState(false);
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
@@ -42,8 +48,10 @@ export function Assessment({ session }: { session: Operator }) {
   useLayoutEffect(() => {
     if (denied || (!loading && !allowed)) edit(false);
   }, [denied, loading, allowed]);
+  useEvidenceFallback(!completion && !browse && (!!error || !!view.data) && (!!revision || !!workspace.data || denied),
+    !!error || denied);
   function retry() { view.invalidate(); workspace.invalidate(); }
-  function finish() { edit(false); remember(undefined); retry(); }
+  function finish() { visit.clear(); edit(false); remember(undefined); retry(); }
   function saved(value: Completion) { edit(false); remember(value); }
   if (completion) return <SettlementPageFrame title={title} ready={true}
     feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
@@ -64,17 +72,7 @@ export function Assessment({ session }: { session: Operator }) {
     {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
-    {browse && <ObjectForm>
-      <RegularChoice domain="tax" label="评估原版" criteria={{
-        purpose: 'assessment', assignmentId, businessAt: month + '-01',
-      }} select={choice => {
-        if (!choice.revision || choice.revision !== choice.id || !choice.sourceVersion) return;
-        const next = new URLSearchParams(params);
-        next.set('revision', choice.revision);
-        navigate('?' + next, { state: { fromPayroll: true, returnLabel: '返回税务评估',
-          assessmentSelection: { revision: choice.revision, sourceVersion: choice.sourceVersion, origin: route.key } } });
-      }} />
-    </ObjectForm>}
+    {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} /></ObjectForm>}
     {view.data && (revision || view.data.record || rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;
 }
