@@ -131,6 +131,6 @@
 
 #### 4.5.2 预测字段和反例
 
-- 顶层 throughSequence 表示当前人及付款方基准账序，可为零。posted、complete、totals、lines 只指已入账。预测成功才有 forecast。核 mode（proposal 或 candidate）、proposalId、proposalRevision 和候选专有 candidateId。condition 分 awaitingAssessment、awaitingSeal，按待评估或待封存展示，不是可执行授权。原件需经服务端准确读取，返回少件、错件或多件均清预测与合计。保留普通查询的原定义、来源与成员，不给预测生成批号。
-- rows 按 code、assignmentId、definitionId 稳定排序。上下文内以 definitionId 和 assignmentId 为键，人员级不带任职。逐行核 definitionRevision、dimension（person 或 assignment）、stage（gross、personal、tax、net）和 reached。已入账金额取 postedCents，缺省不显示零。postedMissingMonths 为窗口内升序缺月。已到节点才有 currentCents、projectedCents 与 projectedMissingMonths，明确零保留，未到节点三项均缺省。两组缺月分别展示，空数组才是对应指标窗口全覆盖。独立预期见 040 §4.5，缺月不能从另一栏补全。
+- 顶层 throughSequence 表示当前人及付款方基准账序，可为零。posted、complete、totals、lines 只指已入账。预测成功才有 forecast。核 mode（proposal 或 candidate）、proposalId、proposalRevision 和候选专有 candidateId。按 [F 节点补充](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747164960)，condition 为 awaitingAssessment 时只说明毛薪预测及继续前要核前笔所得、税费和封存条件，不推断已指定税账或可执行；awaitingSeal 说明尚待封存，前件冲突时不能返回候选预测。原件需经服务端准确读取，返回少件、错件或多件均清预测与合计。保留普通查询的原定义、来源与成员，不给预测生成批号。
+- rows 按 code、assignmentId、definitionId 稳定排序。上下文内以 definitionId 和 assignmentId 为键，人员级不带任职。逐行核 definitionRevision、dimension（person 或 assignment）、stage（gross、personal、tax、net）和 reached。已入账金额取 postedCents，缺省不显示零。postedMissingMonths 为窗口内升序缺月。reached=true 必有当次分录及 currentCents、projectedCents 与 projectedMissingMonths，明确零保留。reached=false 三项均缺省，必有 unavailableReason，notReached 表示未到节点，noMember 表示已到节点但本次无该成员分录。异常组合整体拒显。两组缺月分别展示，空数组才是对应指标窗口全覆盖。独立预期见 040 §4.5，缺月不能从另一栏补全。
 - 参数错误 400、认证失效 401、缺动作 403、不可见或错件 404、前置或版本冲突及已封存 409。覆盖同名人员、部分岗组、换责任主体、错修订、混用两个来源、终月不符、同号跨人、同额不同来源、带历史账序、缺月和并发封存的原请求。执行按服务端获权原件复判，拒绝时无部分预测、旧合计和新增业务事实。
