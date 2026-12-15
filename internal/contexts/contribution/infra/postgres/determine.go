@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 
@@ -456,6 +455,16 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 	if in.Revision != "" && !ids(in.Revision) {
 		return zero, invalid()
 	}
+	if in.IncludePayrollCollections {
+		if !ids(in.Account, in.Person, in.ID, in.Revision) || in.Assignment != "" {
+			return zero, invalid()
+		}
+		v, err := s.WithGuard(g).assessmentCollections(ctx, g, in, period)
+		if expiredAccess(err) || unavailable(err) {
+			return zero, missing()
+		}
+		return v, err
+	}
 	var person, rev string
 	if in.Account != "" {
 		if !ids(in.Account, in.Person) || in.ID != "" && !ids(in.ID) || in.Revision != "" && in.ID == "" || in.Assignment != "" && !ids(in.Assignment) {
@@ -476,7 +485,7 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 		e = tx.QueryRow(ctx, `SELECT b.person_id::text,b.revision::text FROM contribution.obligation b JOIN contribution.regular_assessment r USING(instance_id,revision)
          WHERE b.instance_id=$1 AND b.assignment_id=$2 AND b.month=$3 AND ($4::text='' OR b.revision=nullif($4,'')::uuid) ORDER BY b.ordinal DESC LIMIT 1`, s.Instance, in.Assignment, period.From, in.Revision).Scan(&person, &rev)
 	}
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return zero, missing()
 	}
 	if e != nil {

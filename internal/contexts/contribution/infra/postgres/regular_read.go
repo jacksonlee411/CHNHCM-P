@@ -289,7 +289,7 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 		if e != nil {
 			return zero, e
 		}
-		item := p.ContributionItem{ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
+		item := p.ContributionItem{Assignment: l.Assignment, ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
 			EmployeeCents: l.EmployeeCents, PayrollCents: l.PayrollCents, CollectedCents: l.CollectedCents, ReservedCents: l.ReservedCents,
 			AvailableCents: l.AvailableCents, ExcessCents: l.ExcessCents, DeltaCents: l.DeltaCents,
 			Proofs: []p.ProofView{{ID: l.Proof.ID, Revision: l.Proof.Revision, Status: l.Proof.Status, PaidOn: l.Proof.PaidOn, AmountCents: l.Proof.AmountCents}}}
