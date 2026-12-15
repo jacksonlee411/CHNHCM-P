@@ -201,7 +201,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
             <ObjectDetailField label="归组依据">{selected.selectionBasis}</ObjectDetailField>
             <ObjectDetailField label="计划支付日">{selected.calendar.payDate}</ObjectDetailField>
             <ObjectDetailField label="日历修订">{selected.calendar.revision}</ObjectDetailField>
-            <ObjectDetailField label="支付主体">{selected.group.employerName}</ObjectDetailField>
+            <ObjectDetailField label="薪资责任主体">{selected.group.employerName}</ObjectDetailField>
             <ObjectDetailField label="工资定义">
               {selected.group.definitionName || selected.group.definitionId}
             </ObjectDetailField>
@@ -385,7 +385,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
                   <ObjectDetailField label="归组依据">
                     {line.member.selectionBasis} · {line.member.percent}%
                   </ObjectDetailField>
-                  <ObjectDetailField label="支付主体">{line.member.group.employerName}</ObjectDetailField>
+                  <ObjectDetailField label="薪资责任主体">{line.member.group.employerName}</ObjectDetailField>
                   <ObjectDetailField label="归组原件">{line.member.membershipRevision}</ObjectDetailField>
                   <ObjectDetailField label="日历修订">{line.member.calendar.revision}</ObjectDetailField>
                   {!!line.member.calendar.days?.length && <ObjectDetailField label="计薪日">{line.member.calendar.days.join('、')}</ObjectDetailField>}

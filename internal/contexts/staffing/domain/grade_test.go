@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,41 @@ func TestGradeValueAndDatedSnapshots(t *testing.T) {
 	create.Reason = "NEW_JOB_FAMILY"
 	if _, err := Build(Grade, "enterprise", Timeline{}, create); err == nil {
 		t.Fatal("Grade accepted Family classification")
+	}
+}
+
+func TestGradeCreateOptionalDescriptionAccess(t *testing.T) {
+	name := "春禾职级"
+	for _, tc := range []struct {
+		label string
+		sent  bool
+		text  string
+	}{
+		{"omitted", false, ""},
+		{"explicit blank", true, ""},
+		{"normalized blank", true, "  "},
+		{"explicit text", true, "职级说明"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			input := Command{Action: "CREATE", Code: "CHG1", Date: "2026-12-01", Type: "CREATE", Changes: map[string]*string{"name": &name}}
+			if tc.sent {
+				input.Changes["description"] = &tc.text
+			}
+			p, err := Build(Grade, "enterprise", Timeline{}, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"code", "effectiveDate", "name", "operationType"}
+			if tc.sent {
+				want = append(want, "description")
+			}
+			slices.Sort(want)
+			if !slices.Equal(p.Fields, want) {
+				t.Fatalf("write fields %v, want %v", p.Fields, want)
+			}
+			if v, ok := p.After.Records[0].Data["description"]; !ok || v != strings.TrimSpace(tc.text) {
+				t.Fatalf("snapshot description %q present %v", v, ok)
+			}
+		})
 	}
 }

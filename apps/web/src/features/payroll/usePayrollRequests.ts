@@ -64,15 +64,20 @@ function readRequests(scope: string) {
   const prefix = scope + '/';
   const { ids, damaged } = legacyRequests(scope);
   const requests = new Set(ids);
+  const deletions = new Map<string, string>();
   for (let index = 0; index < localStorage.length; index++) {
     const key = localStorage.key(index);
     if (!key?.startsWith(prefix)) continue;
     const request = key.slice(prefix.length);
     const value = localStorage.getItem(key);
     if (value === 'pending') requests.add(request);
+    if (value?.startsWith('delete/')) {
+      requests.add(request);
+      deletions.set(request, value.slice('delete/'.length));
+    }
     if (value === 'cleared') requests.delete(request);
   }
-  return { requests: [...requests].sort(), damaged };
+  return { requests: [...requests].sort(), damaged, deletions };
 }
 
 function clearRequest(scope: string, request: string) {
@@ -85,21 +90,28 @@ function clearRequest(scope: string, request: string) {
 }
 
 // Only locators are stored. Reading a receipt always requires current rights.
-export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule') {
+export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule' | 'calendar' | `payer/${string}`) {
   const scope = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
   const [requests, setRequests] = useState<string[]>([]);
+  const [deletions, setDeletions] = useState(new Map<string, string>());
   const [readWarning, setReadWarning] = useState('');
   const [cleanup, setCleanup] = useState<string[]>([]);
   const refresh = useCallback(() => {
     try {
       const next = readRequests(scope);
       setRequests(next.requests);
+      setDeletions(next.deletions);
       setReadWarning(next.damaged ? '部分旧待查记录无法读取。' : '');
     } catch {
       setReadWarning('暂时无法读取本地待查记录。');
     }
   }, [scope]);
   useLayoutEffect(() => {
+    // A new scope cannot inherit another payer's pending requests, even
+    // when reading its own storage fails. Same-scope refreshes keep them.
+    setRequests([]);
+    setDeletions(new Map());
+    setCleanup([]);
     function changed(event: StorageEvent) {
       if (event.key === null || event.key === scope || event.key.startsWith(scope + '/')) refresh();
     }
@@ -118,9 +130,17 @@ export function usePayrollRequests(session: Models['Principal'], kind: 'input' |
       document.removeEventListener('visibilitychange', visible);
     };
   }, [scope, refresh]);
-  function saveLocator(request: string) {
+  function saveLocator(request: string, deletedRevision?: string) {
     try {
-      localStorage.setItem(scope + '/' + request, 'pending');
+      if (deletedRevision) {
+        for (const [key, revision] of readRequests(scope).deletions) {
+          if (revision === deletedRevision && key !== request) {
+            refresh();
+            return false;
+          }
+        }
+      }
+      localStorage.setItem(scope + '/' + request, deletedRevision ? 'delete/' + deletedRevision : 'pending');
     } catch {
       return false;
     }
@@ -145,7 +165,7 @@ export function usePayrollRequests(session: Models['Principal'], kind: 'input' |
     refresh();
   }
   const storageWarning = cleanup.length ? '本地待查记录未能清理。' : readWarning;
-  return { pending: requests.filter(item => !cleanup.includes(item)), saveLocator, clearLocator, storageWarning, retryStorage };
+  return { deletions, pending: requests.filter(item => !cleanup.includes(item)), saveLocator, clearLocator, storageWarning, retryStorage };
 }
 
 // Only a submitted command or explicit lookup requests focus. Background

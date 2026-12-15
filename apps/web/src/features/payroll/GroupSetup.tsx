@@ -12,6 +12,9 @@ import {
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { OriginalExclusions, useCalendarExclusions } from './CalendarExclusions';
+import { CalendarReceipts } from './CalendarReceipts';
+import { interruptedRead, usePayrollRequests } from './usePayrollRequests';
 import { usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import {
@@ -76,6 +79,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     'fresh',
   );
   const data = setup.data;
+  const setupError = useRef<HTMLDivElement>(null);
+  const recovering = useRef(false);
+  const saveError = useRef<HTMLDivElement>(null);
+  const validationTarget = useRef<string | undefined>(undefined);
   const [selected, setSelected] = useState(''),
     [day, setDay] = useState('');
   const [draft, setDraft] = useState<Draft>(),
@@ -93,6 +100,11 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     requestKey = useRef(''),
     trigger = useRef(''),
     returnFocus = useRef(false);
+  const receipts = usePayrollRequests(session, 'calendar');
+  const [uncertain, setUncertain] = useState<{ key: string; input: CalendarInput }>();
+  const [original, setOriginal] = useState('');
+  const [checkedDeletion, setCheckedDeletion] = useState('');
+  const writeGeneration = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -101,6 +113,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     };
   }, []);
   const reset = () => {
+    validationTarget.current = undefined;
     setDraft(undefined);
     baseline.current = undefined;
     setError('');
@@ -111,7 +124,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     submitted.current = true;
     if (location.state?.payrollReturn) navigate(-1);
   };
-  const exit = useDraftExit(!!draft && draftValues(draft) !== draftValues(baseline.current), () => submitted.current, reset);
+  const exit = useDraftExit(busy || !!draft && draftValues(draft) !== draftValues(baseline.current),
+    () => submitted.current, reset);
   const begin = (v: Draft, id: string) => {
     baseline.current = v;
     setDraft(v);
@@ -125,20 +139,54 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     setDraft(v);
     requestKey.current = crypto.randomUUID();
   };
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (draft) return;
     if (returnFocus.current) {
       returnFocus.current = false;
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest('[role="dialog"]')) return;
       (document.getElementById(trigger.current) || head.current)?.focus();
     } else if (notice) head.current?.focus();
   }, [draft, notice]);
   useEffect(() => {
+    if (setup.error) {
+      recovering.current = true;
+      setupError.current?.focus();
+    } else if (data && error && validationTarget.current !== undefined) {
+      // The form remounts only after the current scope has been read again.
+      const field = document.getElementById(validationTarget.current);
+      validationTarget.current = undefined;
+      recovering.current = false;
+      field?.focus();
+      if (!field || document.activeElement !== field) saveError.current?.focus();
+    } else if (data && recovering.current) {
+      recovering.current = false;
+      // A located receipt has its own destination in the change log.
+      if (!original) head.current?.focus();
+    }
+  }, [setup.error, data, original, error]);
+  useEffect(() => {
     if (setup.status === 403 || setup.status === 404) {
+      writeGeneration.current++;
       reset();
       setSelected('');
       setNotice('');
+      setUncertain(undefined);
+      setOriginal('');
     }
   }, [setup.status]);
+  useLayoutEffect(() => {
+    if (!data || index !== 1) return;
+    const groupId = uncertain?.input.groupId || (draft?.kind === 'calendar' && draft.input.groupId);
+    if (groupId && !data.calendarGroups.includes(groupId)) {
+      writeGeneration.current++;
+      reset();
+      setUncertain(undefined);
+      setSelected('');
+      setNotice('');
+      setError('当前不能办理这份日历，请重新选择。');
+    }
+  }, [data, index, uncertain, draft]);
   const groupRecords = firstPer(data?.groups || [], (g) => g.id + '/' + g.from).filter((g) => !g.delete);
   const groups = firstPer(groupRecords, (g) => g.id);
   const groupDates = groupRecords
@@ -148,6 +196,43 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const calendarHeads = firstPer(data?.calendars || [], (v) => v.id);
   const calendars = calendarHeads.filter((c) => !c.deleted);
   const cal = calendars.find((c) => c.id === selected);
+  const pendingDelete = cal && receipts.pending.find(key => receipts.deletions.get(key) === cal.revision);
+  const calendarDraft = draft?.kind === 'calendar' ? draft.input : undefined;
+  const exclusions = useCalendarExclusions(calendarDraft);
+  useLayoutEffect(() => {
+    if (exclusions.read.status === 403) setup.invalidate();
+  }, [exclusions.read.status, setup.invalidate]);
+  useLayoutEffect(() => {
+    if (!calendarDraft || !exclusions.hidden) return;
+    // Invalidate a write even while it is in flight. Its request locator
+    // survives, but a late failure must never reattach the hidden payload.
+    writeGeneration.current++;
+    setUncertain(undefined);
+    edit({ kind: 'calendar', input: { ...calendarDraft, excludedElements: exclusions.restored } });
+    setNotice('已恢复不可见项目的原排除选择，其他修改仍保留。' +
+      (busy || uncertain ? '请退出编辑后按原请求号查回办理结果。' : ''));
+  }, [calendarDraft, exclusions.hidden, exclusions.restored, busy, uncertain]);
+  const calendarSource = calendarDraft && calendarHeads.find(c =>
+    c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
+  const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
+  const blocked = !!uncertain || staleCalendar || exclusions.blocked;
+  const reloadCalendar = () => exit.request(() => {
+    reset();
+    setSelected(calendarSource?.id ?? '');
+    setNotice('请核对最新日历后重新办理。');
+    setup.invalidate();
+  });
+  useLayoutEffect(() => {
+    if (!original || !data || draft) return;
+    const row = document.getElementById('calendar-' + original) as HTMLDetailsElement | null;
+    if (row) {
+      const log = row.parentElement?.closest('details');
+      if (log) log.open = true;
+      row.open = true;
+      row.querySelector('summary')?.focus();
+    } else setError('原日历修订暂不可读。');
+    setOriginal('');
+  }, [original, data, draft]);
   const members = firstPer(data?.memberships || [], (m) => m.from).sort((a, b) =>
     a.from.localeCompare(b.from),
   );
@@ -175,7 +260,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     expectedVersion: cal?.revision,
   });
   const open = (type: 'new' | 'edit' | 'add') => {
-    if (!data) return;
+    if (!data || busy || uncertain) return;
     if (index === 0)
       begin(
         {
@@ -238,8 +323,15 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   };
   const save = async (v: Draft, key: string) => {
     if (busy) return;
+    if (v.kind === 'calendar' && !receipts.saveLocator(key, v.input.delete ? v.input.expectedVersion : undefined)) {
+      setError('未提交。请先查回待确认的请求，或检查浏览器存储。');
+      return;
+    }
     const params = { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } };
     const same = sessionGuard();
+    submitted.current = false;
+    const attempt = ++writeGeneration.current;
+    const retry = uncertain?.key === key || receipts.pending.includes(key);
     setBusy(true);
     setError('');
     try {
@@ -252,11 +344,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       }
       if (v.kind === 'calendar') {
         const r = unwrap(await api.POST('/api/v1/payroll/member-calendars', { params, body: v.input }));
+        if (!alive.current || !same() || attempt !== writeGeneration.current) return;
+        receipts.clearLocator(key);
+        setUncertain(undefined);
         if (r.unchanged) {
-          if (alive.current && same()) {
-            baseline.current = v;
-            setNotice('未检测到变更');
-          }
+          baseline.current = v;
+          setNotice('未检测到变更');
           return;
         }
         id = r.id;
@@ -275,11 +368,27 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       reset();
       setSelected(id);
       setDay(from);
-      setNotice('已保存');
+      setNotice(v.kind === 'calendar' ? '已保存，日历请求号 ' + key : '已保存');
       setup.invalidate();
       if (location.state?.payrollReturn) navigate(-1);
     } catch (e) {
-      if (!alive.current || !same()) return;
+      if (!alive.current || !same() || attempt !== writeGeneration.current) return;
+      if (v.kind === 'calendar') {
+        if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) {
+          setUncertain({ key, input: v.input });
+          setError('日历办理结果待确认，请先按原请求号查回。');
+          return;
+        }
+        // A refusal on a retry cannot disprove a prior commit whose response was lost.
+        if (!retry) receipts.clearLocator(key);
+        setUncertain(undefined);
+        setCheckedDeletion('');
+        if (e.status === 422) validationTarget.current = e.field ?? '';
+        setError(message(e));
+        setup.invalidate();
+        exclusions.read.invalidate();
+        return;
+      }
       setError(message(e));
       if (e instanceof ApiError) {
         if (e.status === 403 || e.status === 404) {
@@ -318,10 +427,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         data &&
         (draft ? (
           <>
-            <Button key="save" variant="contained" type="submit" form="payroll-setup-editor" disabled={busy}>
+            <Button key="save" variant="contained" type="submit" form="payroll-setup-editor" disabled={busy || blocked}>
               保存
             </Button>
-            <Button disabled={busy} onClick={() => exit.request(back)}>
+            <Button disabled={busy} onClick={() => exit.request(() => { setUncertain(undefined); back(); })}>
               取消编辑
             </Button>
           </>
@@ -332,23 +441,23 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 工资定义
               </Button>
             )}
-            {canCreate && (
-              <Button key="new" id="new" variant="contained" onClick={() => open('new')}>
+            {canCreate && !uncertain && (
+              <Button disabled={busy} key="new" id="new" variant="contained" onClick={() => open('new')}>
                 {index === 0 ? '新建薪资组' : index === 1 ? '新建日历' : member ? '新增归组' : '登记归组'}
               </Button>
             )}
-            {existing && (
-              <Button id="edit" onClick={() => open('edit')}>
+            {existing && !uncertain && (
+              <Button disabled={busy} id="edit" onClick={() => open('edit')}>
                 更正
               </Button>
             )}
             {existing && group && index === 0 && (
-              <Button id="add" onClick={() => open('add')}>
+              <Button disabled={busy} id="add" onClick={() => open('add')}>
                 新增生效记录
               </Button>
             )}
-            {existing && index !== 2 && (
-              <Button
+            {existing && index !== 2 && !uncertain && !(index === 1 && pendingDelete) && (
+              <Button disabled={busy}
                 onClick={() => {
                   if (index === 0 && group)
                     void save(
@@ -371,8 +480,45 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       navigation={!draft && location.state?.payrollReturn && <Button onClick={back}>返回原任职</Button>}
     >
       <Stack spacing={2} sx={{ p: 2, maxWidth: 1260, mx: 'auto' }}>
-        {(error || setup.error) && <Alert severity="error">{error || setup.error}</Alert>}
-        {notice && <Typography role="status">{notice}</Typography>}
+        {setup.error && <Alert ref={setupError} tabIndex={-1} severity="error">
+          {title}读取失败。{setup.error}
+          {interruptedRead(setup) && <Button onClick={setup.invalidate}>重新读取</Button>}
+        </Alert>}
+        {data && error && <Alert ref={saveError} tabIndex={-1} severity="error">{error}</Alert>}
+        {data && notice && <Typography role="status">{notice}</Typography>}
+        {index === 1 && data && (!draft || !!uncertain) && <>
+          <CalendarReceipts requests={receipts} busy={busy} active={uncertain?.key}
+            missed={key => {
+              setError('该请求暂时无法查回。请核对日历权限和请求号。');
+              setCheckedDeletion(key);
+              setup.invalidate();
+              exclusions.read.invalidate();
+            }} received={(key, change) => {
+            if (busy || uncertain && key !== uncertain.key) return;
+            receipts.clearLocator(key);
+            setCheckedDeletion('');
+            setUncertain(undefined);
+            submitted.current = true;
+            reset();
+            setNotice('已查回日历请求 ' + key);
+            setSelected(change.target);
+            setOriginal(change.revision);
+            setup.invalidate();
+          }} />
+          {uncertain && <>
+            <Button disabled={busy || exclusions.blocked || staleCalendar || !!uncertain.input.delete && checkedDeletion !== uncertain.key}
+              onClick={() => void save({ kind: 'calendar', input: uncertain.input }, uncertain.key)}>按原请求重试</Button>
+            {uncertain.input.delete && <Button disabled={busy} onClick={() => {
+              setUncertain(undefined);
+              setError('');
+              setup.invalidate();
+            }}>保留请求号并重新核对</Button>}
+          </>}
+          {!uncertain && existing && pendingDelete && checkedDeletion === pendingDelete &&
+            <Button disabled={busy} onClick={() => void save(
+              { kind: 'calendar', input: { ...calendarInput(), delete: true } }, pendingDelete,
+            )}>按原请求重试删除</Button>}
+        </>}
         {data && (
           <ObjectForm>
             {draft ? (
@@ -380,7 +526,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 id="payroll-setup-editor"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void save(draft, requestKey.current);
+                  if (!blocked) void save(draft, requestKey.current);
                 }}
               >
                 {draft.kind === 'group' && (
@@ -393,28 +539,36 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                   />
                 )}
                 {draft.kind === 'calendar' && (
+                  <fieldset disabled={busy || !!uncertain} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+                  {(staleCalendar || exclusions.stale) && <Alert severity="warning">
+                    日历已变化，不能保存旧版。<Button onClick={reloadCalendar}>重新读取整份日历</Button>
+                  </Alert>}
                   <CalendarFields
+                    exclusions={exclusions}
                     editing={trigger.current === 'edit'}
                     value={draft.input}
                     groups={groups.filter((g) => data.calendarGroups.includes(g.id!))}
                     update={(input) => {
+                      const switched = input.groupId !== draft.input.groupId || input.month !== draft.input.month;
                       const previous = calendarHeads.find(
                         (c) => c.groupId === input.groupId && c.month === input.month,
                       );
-                      edit({
+                      if (!switched) {
+                        edit({ kind: 'calendar', input: { ...input, expectedVersion: draft.input.expectedVersion } });
+                        return;
+                      }
+                      const changeTarget = () => edit({
                         kind: 'calendar',
                         input: {
-                          ...input,
-                          expectedVersion:
-                            trigger.current === 'new'
-                              ? previous?.deleted
-                                ? previous.revision
-                                : undefined
-                              : draft.input.expectedVersion,
+                          groupId: input.groupId, month: input.month, payDate: '',
+                          expectedVersion: previous?.deleted ? previous.revision : undefined,
                         },
                       });
+                      if (input.payDate || input.adjustment || input.excludedElements) exit.request(changeTarget);
+                      else changeTarget();
                     }}
                   />
+                  </fieldset>
                 )}
                 {draft.kind === 'member' && (
                   <MembershipFields
@@ -449,7 +603,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                           selected={group.from}
                           onSelect={setDay}
                         />
-                        <ObjectDetailField label="支付主体">{group.employerName}</ObjectDetailField>
+                        <ObjectDetailField label="薪资责任主体">{group.employerName}</ObjectDetailField>
                         <ObjectDetailField label="部分期间折算">
                           {group.basis === 'CALENDAR' ? '自然日' : '工作日'}
                         </ObjectDetailField>
@@ -465,7 +619,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 {index === 1 && (
                   <ObjectDetailSection title="已发布日历">
                     {calendars.map((c) => (
-                      <Button key={c.id} onClick={() => setSelected(c.id)}>
+                      <Button key={c.id} disabled={busy || !!uncertain} onClick={() => setSelected(c.id)}>
                         {groups.find((g) => g.id === c.groupId)?.name} · {c.month}
                       </Button>
                     ))}
@@ -474,6 +628,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                       <>
                         <ObjectDetailField label="计划支付日">{cal.payDate}</ObjectDetailField>
                         <ObjectDetailField label="完整期分母">{cal.denominator}</ObjectDetailField>
+                        <OriginalExclusions ids={cal.excludedElements} />
                         <details>
                           <summary>查看计薪日期</summary>
                           {cal.days.join('、')}
@@ -562,6 +717,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                               </ObjectDetailField>
                               <ObjectDetailField label="计划支付日">{c.payDate}</ObjectDetailField>
                               <ObjectDetailField label="完整期分母">{c.denominator}</ObjectDetailField>
+                              <OriginalExclusions ids={c.excludedElements} />
                               <ObjectDetailField label="折算方式">
                                 {c.basis === 'MIXED'
                                   ? '按期间折算'
@@ -592,7 +748,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
           </ObjectForm>
         )}
       </Stack>
-      <UnsavedChangesDialog {...exit.dialog} />
+      <UnsavedChangesDialog {...exit.dialog} pending={busy} />
     </RecordPage>
   );
 }
