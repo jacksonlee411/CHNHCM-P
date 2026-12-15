@@ -182,7 +182,7 @@ A6 从 4c32ad35a、8285986bd 和 3cd107abb 的步骤查 040、041，F 7a6c1582 �
 | M11 · `taxOpening` | `/tax/ledgers` | SourceDesk | sources.go | RegularIncomeLedger |
 | M11 · `taxOpeningLine` | `/tax/ledgers` | SourceDesk | sources.go | RegularIncomeLedger |
 | M11 · `taxLedger` | `/tax/ledgers` | RegularInquiry | ledger.go | RegularIncomeLedger、RegularIncomeTransfer、RegularIncomeLegacy |
-| M11 · `taxLedgerEntry` | `/tax/ledgers` | RegularInquiry | ledger.go | RegularIncomeLedger、RegularIncomeTransfer |
+| M11 · `taxLedgerEntry` | `/tax/ledgers` | TaxLedger | ledger.go | RegularIncomeLedger、RegularIncomeTransfer |
 | M11 · `incomeItemPlan` | `/tax/commitments` | IncomeControl | commitment.go | RegularIncomeLedger、RegularPayrollJoint |
 | M11 · `incomeRecognition` | `/tax/commitments` | IncomeControl | recognition.go | RegularIncomeLedger、RegularPayrollJoint、RegularIncomeLegacy |
 | M12 · `agencyAccount` | `/contribution/accounts` | SourceDesk | source_write.go | ContributionRegular135 |
@@ -270,6 +270,34 @@ A8 独立静查 ee2f2795，按 [D 指示](https://github.com/jacksonlee411/CHNHC
 | A9-7 普通 | 旧付款模拟未拦截新增查回 GET | 拦截并核路径、空查询参数、原号和次数。额外标签无自动查回或重送 |
 
 扩查六项普通。46f002dd 等收到第三次提交再取号，受理及逐行到账使用不同渠道凭号。6df20c23 只在收到有效引用变化时清除另一标签草稿，跨标签命中时传回已核原请求与行。be653e3c 按命令号和标记各自的字段核对，3165df38 等另一标签收到预留及回滚事件后才断言草稿。上述各项独核关闭。8009146b、be653e3c 加退出失败、错件、争锁及跨标签回滚测试。前端类型、46 项单测、040 脚本诊断过，未计为同版整验。
+
+### 2.18 第一次实施后独评和异次查回整改
+
+按 [D 启动](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7751718886) 及 [R1 发现单](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7751953859) 分范围记录。原起点 08003ea6，受评 62bf261b..9da04788，整改 ec687108、8b2d60bb、d8a462fa、d5a02d82。读 040、041、012 和 F 1e46f457，并核 F 718406f7 的接口。独立复算八月常规 18,046.50 元和追加 1,828 元仅 J1、社保四项个人 1,050 元及公积金 500 元、重核养老差额 4.80 元。复用 §3.6 的企业前置、模拟和受测版本，未将此前预查计轮。
+
+| 项与等级 | 反例 | 独立复核到的处理 |
+|---|---|---|
+| 范围 5，R1-5-1 重大 | 甲工资期初或拟发清单已写失联，重入乙岗期手查，甲金额与乙草稿可同屏 | PriorRequest 与 useRegularCommand 独立处理异次查回。绑定请求号与访问代次，迟回不消费失效引用。等待、失败和成功均独显，关闭后复核当前资料。准备和封存共用，同次回执仍核原包 |
+| 范围 5，R1-5-2 普通 | 失效日填后清空、5000.00 改录 5000 或期初切回无发生额，误判修改 | 按实际提交内容判变化，保存按钮和表单共用。无效未完成输入仍保护离开 |
+| 范围 5，R1-5-3 普通 | 原参缴登记进入证明后丢失查询与原行 | 同标签只在内存保留搜索及回程。8b2d60bb 仍为按钮，新标签会丢原登记。d5a02d82 改真链接，成对核验登记号和修订，仅显示该人该账户对应修订的证明。与义务证据回程分开 |
+| 实付与双账户已接投影，R1-实付-1 普通 | 原付款依据入口遇税务工作区 403、404 或撤读时无返回 | PaymentProof 保留安全返回、错误定位及重读，入口不明不读该行。与独立付款原件现权分开，不抢主动焦点 |
+
+[交叉依赖](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752035079)。E、F 确认 30175c5c、718406f7 缺参缴承担岗、分配及本次新增，另案独立核对。尚未实施的联合投影、正式写口、目录、045 和空库双岗均不计入本次结论。复核 d5a02d82 时四项静态核销，48 项单测通过，应用 typecheck、040 脚本单文件诊断和 git diff --check 通过。浏览器另列。
+
+### 2.19 参缴工资实扣原件的补充方案独评
+
+[D 定界](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752035079)、[E 字段和样本](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752066023)、[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752110847)、[反向紧邻前件](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752183675)和 [F 共享签名](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752435874)。按 040、041 §4.9 和 718406f7 的 413 §3.5、414、522、523 独评。续用 §2 的 G12 对标，查证与本产品决定分开。只补 U 的获权单件及共用行，未改变付款和成本合同。基线 d5a02d82，表内为隔离方案树。[交接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7752267245) 和 [D 实核收件](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7752397020)。
+
+| 范围、轮次和受评树 | 重大 / 普通 | 独立检查及核销 | 连续无重大 |
+|---|---|---|---|
+| 原件 R1 dd324690 | 1 / 3 | 首稿误排先反向追加再反向已确认常规。拆两个副本。另分初版余额、实时余额和后续扣收，增加换版新办以查旧版截止，分开单撤单位额、必要原件和目标本身。be7cbbf4 四项独销 | 0 |
+| 原件 R2 72d2b197 | 0 / 1 | 单账重读不能等同原命令重送。c216966c 分开查个人原件、撤原授权后重送与回执拒绝。独核通过 | 1 |
+| 原件 R3 c216966c | 0 / 0 | 反查共享列表与按岗无附组，乙原版已扣零、现扣 592、重核可补 4.80 和两条回程 | 2 |
+| 二稿增补 R1 72d2b197 | 0 / 0 | 对照现查状态与反向标记，核紧前事件、无事件版固定判权、后置混合错误 | 1 |
+| 二稿增补 R2 c216966c | 0 / 0 | 从已冲重扣反查旧版截止，另核零增量承继和原号 | 2 |
+| 二稿增补 R3 c216966c | 0 / 0 | 逆查无事件版撤权、目标失权与故障分流、原核定与本次扣收、迟回 | 3 |
+
+整版确认 c216966c9c24060920f08d8afefff83f06746556 相对 d5a02d82 仅增两份 §4.9，五项独销维持，无新增，不加轮。尚未据此判定实施、真实履行排他、撤权、表级零新增或浏览器联验通过。
 
 ## 3 浏览器与数据库
 
@@ -369,6 +397,34 @@ A8 独立静查 ee2f2795，按 [D 指示](https://github.com/jacksonlee411/CHNHC
 | 追加付款原件 | 3d9113dc8ad7 | dc77f7e30b98 |
 | 候选累计 | eff0378fb9f2 | 44e94ed21ac9 |
 | 付款待查 | d4a9924959b5 | ec7166b18250 |
+
+### 3.7 F 的 M14 服务端独立证据
+
+[F 在 P53 的 223、226 原单](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7751633710)。2026-12-16 06:09:54–06:11:53，F e20b3de9 与 E 30175c5c 组合 b9d9dd35。双付款方 226 和渠道争锁通过。原请求 79ab5616-5c48-4f9d-b0f3-6bfa4cd1a901，未知后重登，同号改金额、渠道原串或动作均 409 COMMAND_REUSE，原件查回不改、状态 PARTIAL。223 首败为旧候选新确认 409，[原因及修复](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7751557949)。06:13:36–06:15:18 F 8cd009e5 在独立 00138 复验 TestAnnualBonusToPayable，72.54 秒通过。
+
+223 结果 7f96f64c-f60a-4737-a722-968bf7369cb7，付款 c54a18ab-6d81-44f8-b668-03b0781bb259，原行 c1619d1d-7357-4b0c-8d9d-5b444f3275b4。新号 31d9dea7-c9e2-443c-b635-003a1cd31ed8 超额 18,000.01 元，首次及忽略回复后同载重送均 409 M14_PAYMENT，无该命令和渠道回复，查回 404。另以 prepare 的 15675381-ef85-44d9-bd6d-b45792e9cbf4 送超额收到 409 COMMAND_REUSE，GET 仍指原 prepare，同载重送回复不变。
+
+两次明确拒绝和一次异载，分别比较 payment 的 attempt、attempt_line、observation、channel_reply、command_receipt、receipt_line、receipt_observation、payroll_recovery、settlement_inbox、settlement_payee 以及 tax 的 ledger_entry、command_receipt，十二表行数和整行排序摘要不变。仅用作服务端拒绝和回滚依据。浏览器仍分首次明确拒绝与未明后的再拒，后者保留原号。以上未模拟浏览器丢包，未替代 A 实口验证。
+
+### 3.8 实施后第一轮整改复验
+
+[用机](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7752125642)、[首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7752451945)、[复验及独销](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7752540974)、[明还](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7752534377)。2026-12-16 北京时间 06:35:43–06:53:07，X1 Carbon 实占 17 分 24 秒，临时环境 `smoke-a200-3f72be69e`，44893 / 48251 / 48417，00134。06:43:16 完成构建备样。06:53:05–06:53:07 仅清本临时环境，配置、端口、容器、网络和卷无残留。
+
+应用和初跑脚本 d5a02d82，单进程 `payroll-entry040.spec.ts --grep 'enterprise304|040.模拟'`。06:43:17–06:52:01 首跑 38/39，5 项企业前置均过。模拟正常档 19/20，原生 200% 14/14。首次失败为 06:48:10 第 21 项同日同序二十一件，2170、2177 行第一页预期 20 个链接，实际 0。创建与列表均有拟发日，原定位未区分两页，现有证据不能唯一确定是否填入创建页。a02aa2aa 仅改该测试，先等已存清单，再在本区填写拟发日、核值与第一页请求，保留原 20＋1 行、版本、页界、空页、重读和迟回断言。06:52:07–06:53:02 原构建原库，`--no-deps --grep '040.模拟同日同序二十一件' --repeat-each=2` 定点复跑，两档各两次 4/4。合计覆盖 5＋34，未重跑全套。
+
+- 第 6、7 项在普通档核等值清空、回车不写、税工作区 403、404、撤读、入口重读、主动移焦与返回。付款原行独立读取与两账证明的回归另有原生 200%。
+- 第 34–37 项在两档核期初甲草稿 357 与乙已保存 789、原请求 503、关后迟回、原件重读和撤权，拟发甲七月 3,400 与乙八月 8,200 及原拟发顺序 7。一次只见获权目标，查回不写入。请求、修订、人员及岗期原号在合成运行中逐件核对。
+- 第 38–39 项在两档从参缴登记历史第二页按人员筛选，核原登记及修订、另一原件不混入、修饰键新标签、浏览器返回、页内返回、原链接焦点和撤权清值。均为故障注入及模拟响应，未据此判定同版实账。
+- 独核四项整改和首败复验。范围 5 第一轮重大 1、普通 3（含脚本），连续无重大 0。实付及已接双账户第一轮重大 0、普通 1，连续无重大 1。额外定点复验不加轮。[限定路径交 F](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7752553667)，相对 9da04788 有 18 件，相对 718406f7 有 65 件。
+
+| 受控截图 SHA-256 前十二位 | 1440×900 | 原生 200%（1280×900 窗口） |
+|---|---|---|
+| 评估原版 | 1c341c0a9941 | 8578acf4ab0a |
+| 证明返回 | c6d60b3ae34f | 6bf8d704669e |
+| 税务流水 | 444cbb0b85e4 | 479a83245a39 |
+| 追加付款原件 | 4ed6eb1738bb | 922b5a1b3191 |
+| 候选累计 | eff0378fb9f2 | 44e94ed21ac9 |
+| 付款待查 | 55cc2fc6f0b5 | ad73976ec0e3 |
 
 ## 4 交付边界
 
