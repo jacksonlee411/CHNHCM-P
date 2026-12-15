@@ -1972,6 +1972,7 @@ async function forecastPages({ page }: { page: Page }, info: TestInfo) {
   const make = () => ({ kind: 'forecastProposal', id: randomUUID(), revision: randomUUID(),
     personId, periodId, assignmentId, plannedPaymentDate: day, plannedOrder: 2,
     recordedAt: day + 'T01:20:00Z', capabilities: { forecast: yes } });
+  const payer = { kind: 'payer', id: randomUUID(), label: '本期薪资责任主体' };
   const all = Array.from({ length: 21 }, make);
   const original = all[20], hidden = all[19], extra = make();
   let visible = all;
@@ -1990,6 +1991,8 @@ async function forecastPages({ page }: { page: Page }, info: TestInfo) {
     } } });
     if (path === 'assignments/' + assignmentId + '/settlement')
       return route.fulfill({ json: { month, canSeal: false, results: [], candidates: [] } });
+    if (path === 'choices' && q.get('purpose') === 'payer' && q.get('businessAt') === month + '-01')
+      return route.fulfill({ json: { page: 1, items: [payer], hasMore: false } });
     if (path !== 'choices' || q.get('purpose') !== 'forecastProposal' || q.get('periodId') !== periodId ||
       q.get('assignmentId') !== assignmentId || q.get('businessAt') !== day)
       return route.fulfill({ status: 404, json: { message: '无此原件。' } });
