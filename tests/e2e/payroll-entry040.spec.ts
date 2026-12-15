@@ -2882,7 +2882,7 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   } };
   let canRead = true;
   const requests: string[] = [];
-  await page.route('**/api/v1/contribution/**', async route => {
+  await page.context().route('**/api/v1/contribution/**', async route => {
     const url = new URL(route.request().url()), q = url.searchParams;
     const path = url.pathname.slice('/api/v1/contribution/'.length);
     const n = Number(q.get('page'));
@@ -2908,7 +2908,7 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   });
   await signIn(page);
   await page.goto('/contribution/enrollments');
-  await page.getByLabel('查询日期', { exact: true }).fill(day);
+  await page.getByLabel(/^查询日期/).fill(day);
   await page.getByLabel('查找记录').fill(query);
   await button(page, '查询').press('Enter');
   await expect(page.getByText('当前查询条件为「' + query + '」')).toBeVisible();
@@ -2917,8 +2917,19 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   await button(page, '下一页').press('Enter');
   const linkRow = page.getByRole('link', { name: new RegExp(personId) });
   await linkRow.press('Enter');
-  const proof = button(page, '参缴证明'), back = button(page, '返回参保与缴存登记');
+  const proof = link(page, '参缴证明'), back = button(page, '返回参保与缴存登记');
   const match = page.getByRole('link', { name: /已核事件/ });
+  const opened = page.context().waitForEvent('page');
+  await proof.click({ modifiers: ['ControlOrMeta'] });
+  const tab = await opened;
+  try {
+    await expect(tab.getByRole('link', { name: /已核事件/ })).toBeVisible();
+    await expect(tab.getByText(/其他登记事件/)).toHaveCount(0);
+    await expect(button(tab, '返回参保与缴存登记')).toHaveCount(0);
+    expect(new URL(tab.url()).searchParams.get('enrollmentVersion')).toBe(revision);
+  } finally { await tab.close(); }
+  await page.bringToFront();
+  await expect(proof).toBeVisible();
   await proof.press('Enter');
   await expect(match).toBeVisible();
   await expect(page.getByText(/其他登记事件/)).toHaveCount(0);

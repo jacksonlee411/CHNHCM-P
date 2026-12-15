@@ -360,6 +360,13 @@ test('来源原件仅传定位号，返回保留原日期、历史及页码，�
   const detail = sourceLocation(new URLSearchParams(link));
   assert.deepEqual(detail.ref, ref);
   assert.equal(detail.list.toString(), list);
+  const scoped = list + '&enrollment=' + ref.id + '&enrollmentVersion=' + ref.revision;
+  assert.equal(sourceLocation(new URLSearchParams(scoped)).invalid, true);
+  const proof = sourceLocation(new URLSearchParams(scoped), true);
+  assert.deepEqual(proof.enrollment, ref);
+  assert.equal(sourceLocation(new URLSearchParams(proof.original(ref)), true).list.toString(), scoped);
+  for (const bad of [list + '&enrollment=' + ref.id, scoped + '&enrollment=' + ref.id, scoped + '0'])
+    assert.equal(sourceLocation(new URLSearchParams(bad), true).invalid, true);
   for (const bad of [list + '&id=' + ref.id, list + '&revision=' + ref.revision, link + '&id=' + ref.id,
     link + '&page=1', link + '&unknown=1', link + '&history=0', 'id=x&revision=y', 'page=2.5']) {
     const result = sourceLocation(new URLSearchParams(bad));

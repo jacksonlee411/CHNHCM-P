@@ -37,7 +37,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   usePageTitle(title);
   const [query, navigate] = useSearchParams();
   const { key, state } = useLocation();
-  const target = sourceLocation(query);
+  const target = sourceLocation(query, page === 'proofs' && !back);
   const { domain, action } = sources[page];
   const entry = regularMenu[page === 'proofs' ? 'enrollments' : page === 'openings' ? 'ledgers' : page];
   const [today] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
@@ -48,7 +48,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const restore = page === 'enrollments' ? enrollmentVisit(session, key) : undefined;
   const parentKey = page === 'proofs' && !back ? state?.enrollmentKey : undefined;
   const origin = enrollmentVisit(session, parentKey);
-  const enrollment = origin?.enrollment;
+  const enrollment = target.enrollment;
   const steps = origin ? window.history.state?.idx - origin.index : 0;
   const queries = useRef(new Map<string, string>(restore && state?.sourceQuery ? [[state.sourceQuery, restore.term]] : []));
   const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
@@ -69,7 +69,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const readable = !target.invalid && caps?.[entry.capability]?.allowed === true;
   const party = useRead(readable && enrollment ? JSON.stringify([key, enrollment]) : undefined,
     () => enrollmentParty(enrollment!), 'fresh');
-  const missingOrigin = !!parentKey && !origin;
+  const missingOrigin = !!origin && (origin.enrollment?.id !== enrollment?.id || origin.enrollment?.revision !== enrollment?.revision);
   const allowed = readable && !missingOrigin && (!enrollment || !!party.data);
   const browse = { ...party.data, businessAt: day, page: target.page, history: target.history, q: term || undefined };
   const rows = useRead(allowed && !target.ref ? JSON.stringify([key, page, browse]) : undefined,
@@ -95,7 +95,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const problem = useRef<HTMLDivElement>(null);
   const skipFocus = useRef(false);
   const opener = useRef<string | undefined>(restore?.row);
-  const proofLink = useRef<HTMLButtonElement>(null);
+  const proofLink = useRef<HTMLAnchorElement>(null);
   const returnToProof = useRef(restore && key);
   const returnRow = useRef<HTMLAnchorElement>(null);
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
@@ -154,6 +154,10 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   function changePage(num: number, history = target.history, at = day, q = term) {
     const next = new URLSearchParams({ businessAt: at, page: String(num) });
     if (history) next.set('history', '1');
+    if (enrollment) {
+      next.set('enrollment', enrollment.id);
+      next.set('enrollmentVersion', enrollment.revision);
+    }
     skipFocus.current = true;
     opener.current = undefined;
     const id = crypto.randomUUID();
@@ -181,18 +185,21 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       {parentKey && (Number.isSafeInteger(steps) && steps > 0 ?
         <Button onClick={() => history(-steps)}>返回参保与缴存登记</Button> :
         <Button component={Link} to={regularMenu.enrollments.path}>返回参保与缴存登记</Button>)}
-      {page === 'enrollments' && (rows.data || record) && <Button ref={proofLink} onClick={() => {
-        rememberEnrollment(session, key, {
-          index: window.history.state?.idx, term, row: opener.current, enrollment: target.ref,
-        });
-        const query = new URLSearchParams({ businessAt: day });
-        if (target.history) query.set('history', '1');
-        history('/contribution/proofs?' + query, { state: { enrollmentKey: key } });
-      }}>参缴证明</Button>}
+      {page === 'enrollments' && (rows.data || record) && <Button component={Link} ref={proofLink}
+        to={'/contribution/proofs?' + new URLSearchParams({
+          businessAt: day, ...(target.history && { history: '1' }),
+          ...(target.ref && { enrollment: target.ref.id, enrollmentVersion: target.ref.revision }),
+        })} state={{ enrollmentKey: key }} onClick={e => {
+          if (!e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey)
+            rememberEnrollment(session, key, {
+              index: window.history.state?.idx, term, row: opener.current, enrollment: target.ref,
+            });
+        }}>参缴证明</Button>}
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
-    {!refused && !target.invalid && <SourceRecovery listState={enrollment ? undefined : listState} paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
+    {!refused && !target.invalid && <SourceRecovery listState={enrollment ? undefined : listState} paused={!allowed} page={page} session={session}
+      original={enrollment ? sourceLocation(new URLSearchParams()).original : target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
       {enrollment && <Typography>参缴登记 {enrollment.id} · 修订 {enrollment.revision}</Typography>}
       <form onSubmit={event => { event.preventDefault(); changePage(1, target.history, date, queryText.trim()); }}>
