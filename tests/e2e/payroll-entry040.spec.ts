@@ -2086,3 +2086,43 @@ async function forecastPages({ page }: { page: Page }, info: TestInfo) {
 const forecastPagesTitle = '040 模拟同日同序二十一件，页界撤读、空页、原号刷新与迟回';
 test(forecastPagesTitle, forecastPages);
 native200Test(forecastPagesTitle + ' 原生 200%', forecastPages);
+
+test('040 模拟候选工作区故障，不得显示有效原号和失效旧号下的工资金额', async ({ page }) => {
+  const [assignmentId, periodId, personId, selected, other, missing] = Array.from({ length: 6 }, () => randomUUID());
+  const month = '2025-08', recordedAt = '2025-08-29T01:20:00Z';
+  const current = { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 };
+  const sum = { grossCents: 2200000, personalCents: 155000, taxCents: 57550, netCents: 1987450 };
+  const candidates = [selected, other].map(id => ({
+    id, periodId, personId, month, state: 'PENDING', recordedAt, canConfirm: false, canCancel: false,
+    net: [], trials: [], earnings: [], grossCents: sum.grossCents, tax: {}, contribution: {},
+    regular: { proposalId: randomUUID(), proposalRevision: randomUUID(), current, month: sum,
+      plannedPaymentDate: '2025-08-29', capabilities: { forecast: { allowed: true } } },
+  }));
+  await signIn(page);
+  const path = '/api/v1/payroll/assignments/' + assignmentId + '/settlement';
+  await page.route('**' + path + '?*', route => route.fulfill({ json: { month, canSeal: true, results: [], candidates } }));
+  let failure: number | 'malformed' = 503;
+  await page.route('**/api/v1/payroll/workspace', route => failure === 'malformed'
+    ? route.fulfill({ json: { capabilities: { 'payroll.read': { allowed: 'false' } } } })
+    : route.fulfill({ status: failure, json: { message: '暂时无法核对。' } }));
+  const exposed: string[] = [];
+  for (const status of [503, 403, 404, 'malformed'] as const) {
+    failure = status;
+    for (const candidate of [selected, missing]) {
+      const [desk, access] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === path),
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/workspace'),
+        page.goto('/payroll/settlement?' + new URLSearchParams({ assignment: assignmentId, period: periodId, month, candidate })),
+      ]);
+      expect(desk.status()).toBe(200);
+      expect(access.status()).toBe(failure === 'malformed' ? 200 : failure);
+      await expect(page.locator('#settlement-read-error, #pending-title').first()).toBeVisible();
+      const prefix = status + (candidate === selected ? ' 原号' : ' 旧号');
+      if (await page.locator('#candidate-choice option').filter({ hasText: '22,000' }).count()) exposed.push(prefix + ' 候选毛薪');
+      if (await page.locator('.object-detail-field').filter({ hasText: /19,874|1,828/ }).count()) exposed.push(prefix + ' 净薪');
+      if (await link(page, '准备正式封存').count()) exposed.push(prefix + ' 封存动作');
+      if (!await page.locator('#settlement-read-error').count()) exposed.push(prefix + ' 缺不可读提示');
+    }
+  }
+  expect(exposed, '入口核验未通过').toEqual([]);
+});
