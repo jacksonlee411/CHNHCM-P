@@ -1,0 +1,237 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strconv"
+	"testing"
+
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
+	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+// Real fresh instance and real guards. The payroll fixture uses a later
+// employment year. Its synthetic rates and opening are fixed independently.
+func TestRegularPayrollJoint(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "甲常规净薪")
+	const month = "2027-07"
+	const day = month + "-01"
+	db := x.f
+	id := f.NewID
+	x.award("FIRST", "2027-01-01", "12000", nil)
+	side := x.secondPost(day)
+	side.award("FIRST", day, "8000", nil)
+	x.mapping(1, "")
+	x.permitPayroll()
+	x.group = x.payGroup("REGULAR", "CALENDAR", 25)
+	x.membership(x.group, "2027-01-01", "合成主岗", "")
+	side.membership(x.group, day, "兼岗", "")
+	period := x.memberCalendar(x.group, month, "", "", "")["periodId"].(string)
+	entity, person := x.sample.entity, x.sample.person
+	x.declare226(entity, "withholding")
+	x.declare226(entity, "contribution")
+	x.recover()
+	side.recover()
+	trial1, trial2 := x.run(period, id()), side.run(period, id())
+	t.Log("instance", db.instance, "trials", trial1["id"], trial2["id"], trial1["gross"], trial2["gross"])
+	store := db.runtime.Payroll.(*paydb.Store)
+	social := store.Contributions.(*contribdb.Store)
+	origin, e := url.Parse(db.server.URL)
+	must(t, e)
+	credentials := func(b *browser) f.Credentials {
+		return f.Credentials{Token: b.client.Jar.Cookies(origin)[0].Value, CSRF: b.csrf, Write: true}
+	}
+	pwd := id()
+	_, e = bootstrap.RecoverManagement(db.ctx, db.admin, db.instance, a.RecoveryCommand{Instance: db.instance, Request: id(), Operation: "bootstrap", Login: "security", Password: pwd, Reason: "独立净薪联验", Operator: "合成实例管理", MaxProxyDays: new(7)})
+	must(t, e)
+	m := &managementFixture{db, db.login("security", pwd), pwd}
+	clerkPass := id()
+	subject := m.create("regular-clerk", db.instance, clerkPass)
+	clerk := m.login("regular-clerk", clerkPass)
+	grant := func(scope, target, action, read, write string) string {
+		t.Helper()
+		d := a.Definition{TargetKind: scope, TargetID: target, StatutoryAt: day}
+		if scope == "tax_withholding" || scope == "contribution_account" {
+			d.StatutoryPersonID = a.OptionalText(person)
+		}
+		return firstIssue(m, subject, firstRole(d, action, read, write), nil)
+	}
+	with := func(fn func(context.Context, a.Guard, *taxdb.Operator) error) error {
+		return pgx.BeginFunc(db.ctx, db.runtime.Pool, func(tx pgx.Tx) error {
+			g, e := store.Guard(db.ctx, tx, credentials(clerk))
+			if e != nil {
+				return e
+			}
+			ctx := dbtx.With(g.Bind(db.ctx), tx)
+			svc, e := store.RegularTax(ctx, g)
+			if e != nil {
+				return e
+			}
+			if e = fn(ctx, g, svc.(*taxdb.Operator)); e != nil {
+				return e
+			}
+			return g.RecordSessionActivity(ctx)
+		})
+	}
+	grant("contribution_principal", entity, "contribution.setup.read", "contributionSetup", "")
+	grant("contribution_principal", entity, "contribution.setup", "", "contributionSetup")
+	grant("tax_principal", entity, "tax.setup.read", "taxSetup", "")
+	grant("tax_principal", entity, "tax.setup", "", "taxSetup")
+	var purpose, employer, source string
+	must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+		for kind, dst := range map[string]*string{"principal": &purpose, "employer": &employer} {
+			list, e := social.Choices(ctx, g, c.Browse{Purpose: kind, Page: 1, BusinessAt: day})
+			if e != nil {
+				return e
+			}
+			for _, v := range list.Items {
+				if v.ID == entity {
+					*dst = v.SourceVersion
+				}
+			}
+			if *dst == "" {
+				return fmt.Errorf("missing %s choice", kind)
+			}
+		}
+		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2027-08-01"})
+		if e != nil {
+			return e
+		}
+		for _, v := range posts {
+			if v.Assignment == x.id {
+				source = v.Source
+			}
+		}
+		if source == "" || len(posts) != 2 {
+			return fmt.Errorf("invalid assignment coverage")
+		}
+		return nil
+	}))
+	span := f.Period{From: day, Until: "2027-08-01"}
+	save := func(kind string, v c.SourceValue) c.Source {
+		t.Helper()
+		v.Period, v.Authority = span, entity
+		if kind == "policy" || kind == "account" {
+			v.PurposeVersion = purpose
+		}
+		var row c.Source
+		must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+			var e error
+			row, e = social.Maintain(ctx, g, kind, c.SourceCommand{RequestID: id(), Action: "create", SourceValue: v})
+			return e
+		}))
+		return row
+	}
+	var enrollments []string
+	for _, scheme := range []string{"social", "housing"} {
+		rate := 20
+		if scheme == "housing" {
+			rate = 500
+		}
+		account := save("account", c.SourceValue{Account: &c.AccountInput{Employer: entity, EmployerPurposeVersion: employer, Region: "SH", Scheme: scheme, Code: "REG-" + scheme, Name: scheme, Unit: &rate}})
+		grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", "")
+		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
+		grant("contribution_account", account.ID, "contribution.determine", "", "")
+		for _, item := range []struct {
+			kind           string
+			employee, unit int
+		}{{"pension", 800, 1600}, {"medical", 200, 900}, {"unemployment", 50, 50}, {"injury", 0, 20}, {"housing", 500, 500}} {
+			if (scheme == "housing") != (item.kind == "housing") {
+				continue
+			}
+			save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: new(int64(738400)), Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}})
+			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2026, Declared: new(int64(1000000))}})
+			enrollments = append(enrollments, reg.Revision)
+			if item.employee > 0 {
+				save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: "paid", BusinessDay: month + "-23", Amount: new(int64(item.employee * 100))}})
+			}
+		}
+	}
+	must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+		view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
+		t.Log("M12", view.Revision, len(view.Items))
+		return e
+	}))
+	cred := credentials(x.b)
+	proposal, e := store.Propose(db.ctx, cred, x.id, id(), p.ProposalCommand{Period: period, PlannedDate: month + "-25", Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
+	must(t, e)
+	t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
+	if proposal.Gross != 2000000 || proposal.Personal != 155000 {
+		t.Fatal("wrong proposal totals")
+	}
+	year := f.Period{From: "2027-01-01", Until: "2028-01-01"}
+	saveTax := func(kind string, v tax.SourceValue) tax.Source {
+		t.Helper()
+		v.Authority, v.Period = entity, year
+		if kind == "policy" || kind == "registration" {
+			v.PurposeVersion = purpose
+		}
+		var row tax.Source
+		must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+			var e error
+			row, e = op.Change(ctx, kind, id(), tax.SourceCommand{Action: "create", SourceValue: v})
+			return e
+		}))
+		return row
+	}
+	registration := saveTax("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: "T1"}})
+	scope := registration.Scope
+	grant("tax_withholding", scope, "tax.read", "taxBasis", "")
+	grant("tax_withholding", scope, "tax.opening", "", "taxOpening")
+	grant("tax_withholding", scope, "tax.identity", "", "taxBasis")
+	grant("tax_withholding", scope, "tax.evaluate", "", "")
+	grant("tax_withholding", scope, "tax.recognize", "", "")
+	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
+	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2027-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
+	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE", Revision: "1", Share: 10000, Amount: new(int64)}})
+	opening := &tax.Opening{Origin: "TAX06", Through: "2027-06"}
+	for n := 1; n <= 6; n++ {
+		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2027-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
+	}
+	ledger := saveTax("opening", tax.SourceValue{Scope: scope, Person: person, Opening: opening})
+	var ref tax.AssessmentRef
+	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+		var e error
+		ref, e = op.Assess(ctx, subject, "regular-clerk", id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: 1})
+		return e
+	}))
+	t.Log("assessment", ref.ID, ref.Member, ref.Tax)
+	if ref.Tax != 40350 {
+		t.Fatal("wrong withholding")
+	}
+	candidate, e := store.SettlementAction(db.ctx, cred, x.id, "prepare", id(), p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+	must(t, e)
+	t.Log("candidate", candidate.ID, candidate.NetCents)
+	key := id()
+	seal := func() (p.Settlement, error) {
+		return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
+	}
+	db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
+	if _, e = seal(); e == nil {
+		t.Fatal("outbox failure committed")
+	}
+	db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
+	if x.financialCounts() != [4]int{} || db.scalar("SELECT count(*) FROM tax.promise") != 0 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 0 {
+		t.Fatal("incomplete rollback")
+	}
+	v, e := seal()
+	must(t, e)
+	replay, e := seal()
+	must(t, e)
+	t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
+	if replay.ID != v.ID || v.NetDelta != 1804650 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4 || db.scalar("SELECT count(*) FROM tax.promise") != 1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != 0 {
+		t.Fatal("incorrect atomic result")
+	}
+}
