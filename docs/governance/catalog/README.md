@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（146）](#evidence-acceptance) · [问题复验（102）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（32）](#evidence-governance)
+[业务验收（146）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（32）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -319,7 +319,8 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 321、320、413、414、003 | [CHNHCM-321 第三批参缴原件与重送异常复验](../../verification/321-regular-contribution-retest.md) | 2026-12-16 定稿 | 原头中途 401 误报 404，原件读失败带值。修复、独核及实库复验通过，末两轮无重大。工作台和后续会话守卫另验。 | 本仓报告 |
+| 321、320、413、414、003 | [CHNHCM-321 第三批参缴来源故障与原采用复验](../../verification/321-regular-contribution-sources.md) | 2026-12-16 定稿 | 原版把取证异常误判为变更，同人过保仍有残留。修后原任职与实时分别核验，五根通过。采用与目录连续无重大分别为两轮、四轮。真实工资组合另验。 | 本仓报告 |
+| 321、320、413、414、003 | [CHNHCM-321 第三批参缴原件与重送异常复验](../../verification/321-regular-contribution-retest.md) | 2026-12-16 定稿 | 原头中途 401 误报 404，原件读失败带值。修复、独核及实库复验通过，末两轮无重大。工作台和后续会话守卫另验。 [后续记录](../../verification/321-regular-contribution-sources.md) | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 量价更正的行操作与迟到响应](../../verification/042-043-input-workbench-unit-actions.md) | 2026-12-13 定稿 | 前置 5 项和桌面、原生 200% 各 3 项均通过。同单位仅可改单位时没有更正入口，仅可改数量时可以办理。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 手工单位、量价受理和更正](../../verification/042-043-input-workbench-units.md) | 2026-12-12 定稿 | 首测 35/39。修正两处测试回包时序后同构建复验 4/4。真实业务 16 组、合成展示 1 组双档齐备，半月分位相邻 2/2。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 拟日来源、覆盖目标与规则更正](../../verification/042-043-input-workbench-source-runtime.md) | 2026-12-12 定稿 | 初组 35/37，空所属期由缺任职读取前置复现。原账号复核 2/2，同构建仅补用例前置及正反例后 2/2。 | 本仓报告 |
