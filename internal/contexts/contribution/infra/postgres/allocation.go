@@ -130,6 +130,60 @@ func (s *Store) active(ctx context.Context, line p.Allocation) error {
 	}
 	return nil
 }
+
+// The head of the result chain may be a reversal. Only still-active
+// positive allocations from that head are eligible for carry-forward.
+// This does not make a reversal executable by downstream consumers.
+func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResult) ([]p.Allocation, error) {
+	if last == "" {
+		return nil, nil
+	}
+	prev, e := s.Adoption(ctx, last)
+	if e != nil {
+		return nil, e
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	var reversal bool
+	if e = tx.QueryRow(ctx, "SELECT reversal FROM contribution.regular_adoption WHERE instance_id=$1 AND result_id=$2", s.Instance, last).Scan(&reversal); e != nil {
+		return nil, e
+	}
+	if !reversal {
+		if e = s.CheckAdoption(ctx, last); e != nil {
+			return nil, e
+		}
+	} else {
+		// Negative rows are the offsets of the last positive movements.
+		// Earlier positive rows are retained by reference, never posted again.
+		prev.Lines = slices.DeleteFunc(prev.Lines, func(v p.Allocation) bool { return !v.Carried })
+		if prev.MonthCents == 0 && len(prev.Lines) == 0 {
+			return nil, nil
+		}
+		for i, l := range now.Lines {
+			if l.Proof != prev.Quote.Lines[i].Proof {
+				return nil, conflict()
+			}
+		}
+	}
+	b := now.Obligation
+	if prev.Quote.Obligation.Revision != b.Revision || prev.Assignment != b.Assignment || prev.MonthCents != b.AmountCents {
+		return nil, conflict()
+	}
+	var sum int64
+	for _, line := range prev.Lines {
+		if e = s.active(ctx, line); e != nil {
+			return nil, e
+		}
+		sum += line.Cents
+	}
+	if sum != prev.MonthCents {
+		return nil, conflict()
+	}
+	return prev.Lines, nil
+}
+
 func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
 	var zero p.AllocationResult
 	b := in.Quote.Obligation
@@ -152,29 +206,16 @@ func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.Alloc
 	}
 	out := p.AllocationResult{Result: in.Result, Previous: last, Proposal: in.Proposal, ProposalVersion: in.ProposalVersion, Assignment: in.Assignment, PayLine: in.PayLine, MonthCents: in.MonthCents, Quote: current}
 	prior := map[string]p.Allocation{}
-	if last != "" {
-		if e = s.CheckAdoption(ctx, last); e != nil {
-			return zero, e
-		}
-		prev, e := s.Adoption(ctx, last)
-		if e != nil {
-			return zero, e
-		}
-		if prev.Quote.Obligation.Revision != b.Revision || prev.Assignment != b.Assignment || prev.MonthCents != b.AmountCents {
-			return zero, conflict()
-		}
-		var keys []string
-		for _, line := range prev.Lines {
-			if e = s.active(ctx, line); e != nil {
-				return zero, e
-			}
-			prior[line.Obligation] = line
-			keys = append(keys, line.ID)
-		}
-		if !sameSet(in.Prior, keys) {
-			return zero, conflict()
-		}
-	} else if len(in.Prior) > 0 {
+	active, e := s.priorForApply(ctx, last, current)
+	if e != nil {
+		return zero, e
+	}
+	var keys []string
+	for _, line := range active {
+		prior[line.Obligation] = line
+		keys = append(keys, line.ID)
+	}
+	if !sameSet(in.Prior, keys) {
 		return zero, conflict()
 	}
 	for _, l := range current.Lines {
@@ -191,7 +232,7 @@ func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.Alloc
 			line.Carried = true
 			out.Lines = append(out.Lines, line)
 		} else {
-			if last != "" || l.AvailableCents != l.EmployeeCents || l.PayrollCents != 0 {
+			if len(prior) != 0 || l.AvailableCents != l.EmployeeCents || l.PayrollCents != 0 {
 				return zero, conflict()
 			}
 			out.Lines = append(out.Lines, p.Allocation{ID: f.NewID(), Obligation: l.ID, Revision: l.Revision, Cents: l.EmployeeCents})
@@ -377,6 +418,7 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 	reverse.Lines = nil
 	for _, l := range original.Lines {
 		if l.Carried {
+			reverse.Lines = append(reverse.Lines, l)
 			continue
 		}
 		l.ID, l.Original, l.Cents = f.NewID(), l.ID, -l.Cents
