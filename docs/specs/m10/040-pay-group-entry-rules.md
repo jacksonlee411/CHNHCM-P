@@ -49,9 +49,9 @@
 
 <a id="m10-br-054-entry"></a>
 
-## 4 第三批 M10-BR-054 从工作台核对净薪和原件
+## 4 第三批从工作台核对净薪和原件
 
-A 负责 [#200](https://github.com/jacksonlee411/CHNHCM-P/issues/200) 的入口与返回。起点为 `08003ea6`。本节和 [041 §4](041-pay-group-entry-contract.md#net-pay-entry) 按 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan) 成对评审。沿用 [522 §§2–5、523 §§4–7](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455) 的七项规则和 [D 核定的首批来源](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739092087)。此处给出角色所见和独立预期。第 1 批的任职、试算号与原行合同继续有效。
+本节落实 M10-BR-054。A 负责 [#200](https://github.com/jacksonlee411/CHNHCM-P/issues/200) 的入口与返回。起点为 `08003ea6`。本节和 [041 §4](041-pay-group-entry-contract.md#net-pay-entry) 按 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan) 成对评审。沿用 [522 §§2–5、523 §§4–7](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455) 的七项规则和 [D 核定的首批来源](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739092087)。此处给出角色所见和独立预期。第 1 批的任职、试算号与原行合同继续有效。
 
 ### 4.1 经办人要分清哪些记录
 
@@ -80,9 +80,9 @@ CN-023 离职、CN92-006 奖金税法选择及 CN92-007 特殊所得按 522 §2 
 
 维护带原值。行内应用只改草稿，保存才提交。误增记录选原行删除并留日志，已被采用时按所属域拒绝或另办后继。业务取消、反向与删除分开。无额外理由、附件、审批。切期或离开时可继续编辑或放弃修改，恢复原值后不拦截。结果未明时离开不撤单，重新进入按原请求查看。
 
-### 4.3 M10-AC-053 页面独立预期
+### 4.3 页面独立预期
 
-依 [联合样本](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738876668) 在同一隔离实例先从空库首授办到旧毛薪 8,561 元回归，另建覆盖两期的上海合成任职。金额单位元，逐笔查回采用、付款及所得确认后才续下一笔。
+M10-AC-053 依 [联合样本](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738876668) 在同一隔离实例先从空库首授办到旧毛薪 8,561 元回归，另建覆盖两期的上海合成任职。金额单位元，逐笔查回采用、付款及所得确认后才续下一笔。
 
 | 状态 | 操作与可判别结果 |
 | --- | --- |

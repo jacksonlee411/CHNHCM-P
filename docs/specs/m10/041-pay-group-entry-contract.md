@@ -36,9 +36,9 @@
 
 <a id="net-pay-entry"></a>
 
-## 4 第三批 M10-BR-054 获权工作台和原件返回
+## 4 第三批获权工作台和原件返回
 
-A 在 `08003ea6` 上承接 [040 §4](040-pay-group-entry-rules.md#m10-br-054-entry) 与 [#197 范围 5](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。下文为拟接合同，含[独立实付原行核对](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)。[F 类型约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407) 与 [E 修订](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739189250) 优先于各自首稿的重复入口。先交共用交互，F 单写共用 API、OpenAPI 和客户端生成，C 单写授权管理，E 提供 M12。实口、授权和旧口切换依 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan) 同版验证。A 不领迁移、不接表、不加本地许可或算薪逻辑。
+本节落实 M10-BR-054。A 在 `08003ea6` 上承接 [040 §4](040-pay-group-entry-rules.md#m10-br-054-entry) 与 [#197 范围 5](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。下文为拟接合同，含[独立实付原行核对](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)。[F 类型约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407) 与 [E 修订](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739189250) 优先于各自首稿的重复入口。先交共用交互，F 单写共用 API、OpenAPI 和客户端生成，C 单写授权管理，E 提供 M12。实口、授权和旧口切换依 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan) 同版验证。A 不领迁移、不接表、不加本地许可或算薪逻辑。
 
 ### 4.1 入口和保存单位
 
