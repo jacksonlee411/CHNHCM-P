@@ -26,14 +26,7 @@ func (s *Store) requireActiveAdoption(ctx context.Context, result string) error 
 func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	changed, err := s.adoptionState(ctx, result)
 	if err != nil {
-		switch err.(type) {
-		case verificationFailure, incompleteSource:
-			return err
-		}
-		if p.IsAdoptionChanged(err) || singleFault(err) == nil {
-			return dependencyFailure(err)
-		}
-		return err
+		return adoptionFailure(err)
 	}
 	if changed {
 		return p.ChangedAdoption()

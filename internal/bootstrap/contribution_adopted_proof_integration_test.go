@@ -154,6 +154,10 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 	target := args[1] == tx.target
 	var change func([]any)
 	switch {
+	case tx.damage == "frozen-mixed" && strings.Contains(q, "JOIN contribution.reservation_review v ON v.instance_id=c.instance_id"):
+		tx.hits++
+		tx.cause = errors.Join(f.Fail(409, "OTHER", "private"), pgx.ErrNoRows)
+		return mixedBookingRow135{row, tx.cause}
 	case tx.damage == "frozen" && strings.Contains(q, "JOIN contribution.reservation_review v ON v.instance_id=c.instance_id"):
 		change = func(v []any) { *v[0].(*bool) = false }
 	case tx.damage == "current-head" && strings.Contains(q, "ORDER BY ordinal DESC LIMIT 1") && len(args) == 3:

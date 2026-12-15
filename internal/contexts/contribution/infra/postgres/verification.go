@@ -148,3 +148,20 @@ func (c *checkedIdentities) StatutoryPerson(ctx context.Context, id string) (per
 	c.versions[id] = v.SourceVersion
 	return v, nil
 }
+
+// Only completed business checks produce a changed-adoption conclusion.
+// Preserve public refusals and retry causes, and keep a joined provider
+// fault from becoming the public error of a read or a posting.
+func adoptionFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch err.(type) {
+	case verificationFailure, incompleteSource:
+		return err
+	}
+	if p.IsAdoptionChanged(err) || singleFault(err) == nil {
+		return dependencyFailure(err)
+	}
+	return err
+}

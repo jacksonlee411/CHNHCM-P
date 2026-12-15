@@ -21,6 +21,11 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b) && len(slices.Compact(a)) == len(b)
 }
 func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
+	v, err := s.quote(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
 	s = s.checkIdentities()
 	var zero p.QuoteResult
 	if in.Purpose != "payroll" && in.Purpose != "tax" || !ids(in.Person) || in.Expected != "" && !ids(in.Expected) || len(in.Assignments) == 0 || !ids(in.Assignments...) {
@@ -216,6 +221,11 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 }
 
 func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
+	v, err := s.reserveAndApply(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) reserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
 	s = s.checkIdentities()
 	var zero p.AllocationResult
 	b := in.Quote.Obligation
@@ -334,7 +344,7 @@ func (s *Store) insertAdoption(ctx context.Context, out p.AllocationResult, reve
 
 func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult, error) {
 	saved, err := s.readBooked(ctx, result)
-	return saved.AllocationResult, err
+	return saved.AllocationResult, adoptionFailure(err)
 }
 func (s *Store) readBooked(ctx context.Context, result string) (bookedResult, error) {
 	v, err := s.adoptionRows(ctx, result)
@@ -400,6 +410,11 @@ func (s *Store) adoptionRows(ctx context.Context, result string) (p.AllocationRe
 }
 
 func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
+	v, err := s.reverse(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
 	s = s.checkIdentities()
 	var zero p.AllocationResult
 	if !ids(in.Person, in.Original, in.Result, in.Revision) || in.Original == in.Result {

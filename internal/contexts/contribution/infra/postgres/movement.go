@@ -119,5 +119,5 @@ func (s *Store) heldForReview(ctx context.Context, id string) (bool, error) {
  JOIN contribution.reservation_review v ON v.instance_id=c.instance_id AND v.reservation_id=c.id
  WHERE c.instance_id=$1 AND c.obligation_id=$2 AND NOT EXISTS(SELECT FROM contribution.collection n
  WHERE n.instance_id=c.instance_id AND n.original_id=c.id))`, s.Instance, id).Scan(&pending)
-	return pending, e
+	return pending, dependencyFailure(e)
 }
