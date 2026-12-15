@@ -345,7 +345,7 @@ test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', a
   await page.goto('/tax/registrations');
   await button(page, '新建扣缴义务人登记').click();
   await button(page, '甲主体').click();
-  const number = page.getByLabel('扣缴登记号', { exact: true });
+  const number = page.getByLabel(/^扣缴登记号/);
   await number.fill('不应带入');
   await button(page, '更换责任主体').click();
   await button(page, '放弃修改').click();
@@ -392,6 +392,103 @@ test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', a
   expect(posts).toHaveLength(3);
 });
 
+async function sourceRequired({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
+  const [scope, personId, accountId, authorityId, revision, enrollmentId] = Array.from({ length: 6 }, () => randomUUID());
+  const yes = { allowed: true };
+  const writes: string[] = [];
+  await page.route(/\/api\/v1\/(tax|contribution)\//, async route => {
+    const r = route.request(), url = new URL(r.url()), path = url.pathname.split('/').at(-1);
+    if (r.method() !== 'GET') { writes.push(r.method() + url.pathname); return route.abort(); }
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: {
+      'tax.read': yes, 'tax.opening': yes, 'contribution.read': yes, 'contribution.enroll': yes,
+    } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose');
+      const items = kind === 'withholding' ? [{ kind, id: scope, label: '甲扣缴', authorityId }] :
+        kind === 'account' ? [{ kind, id: accountId, label: '甲账户', revision, authorityId }] :
+        kind === 'person' ? [{ kind, id: personId, label: '甲人员', capabilities: { opening: yes } }] :
+        kind === 'enrollment' ? [{ kind, id: enrollmentId, label: 'pension', revision, accountId, personId,
+          capabilities: { create: yes } }] : [];
+      return route.fulfill({ json: { page: 1, items, hasMore: false } });
+    }
+    if (path === 'opening-balances' || path === 'proofs') return route.fulfill({
+      json: { page: 1, items: [], hasMore: false },
+    });
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/tax/opening-balances');
+  const start = async (title: string, owner: string) => {
+    await button(page, '新建' + title).press('Enter');
+    await page.getByLabel(/^生效日/).fill('2025-03-01');
+    await button(page, owner).press('Enter');
+    await button(page, '甲人员').press('Enter');
+  };
+  await start('个税期初', '甲扣缴');
+  const save = button(page, '保存');
+  await page.getByLabel(/^期初来源/).fill('一二月合成');
+  const answer = page.getByRole('combobox', { name: /^以前月份是否有发生额/ });
+  await save.press('Enter');
+  await expect(answer).toBeFocused();
+  await answer.click();
+  await page.getByRole('option', { name: '有', exact: true }).click();
+  const through = page.getByLabel(/^截至月份/);
+  await save.press('Enter');
+  await expect(through).toBeFocused();
+  await through.fill('2025-02');
+  const add = button(page, '添加所得月');
+  await save.press('Enter');
+  await expect(add).toBeFocused();
+  for (let i = 0; i < 2; i++) {
+    await add.press('Enter');
+    await page.getByLabel(/^所得月/).nth(i).fill(i ? '2025-02' : '2025-01');
+    await page.getByLabel(/^来源行号/).nth(i).fill(i ? 'L2' : 'L1');
+    await page.getByRole('combobox', { name: /^当月是否任职/ }).nth(i).click();
+    await page.getByRole('option', { name: '否', exact: true }).click();
+    for (const field of ['收入', '免税收入', '减除费用', '专项扣除', '专项附加扣除', '其他扣除', '减免税额', '已预扣税额']) {
+      if (i && field === '收入') continue;
+      await page.getByLabel(new RegExp('^' + field + '（元）')).nth(i).fill('0');
+    }
+  }
+  const income = page.getByLabel(/^收入（元）/).last();
+  await save.press('Enter');
+  await expect(income).toBeFocused();
+  await expect(page.getByText('请填写第 2 个所得月的收入（元）。')).toBeVisible();
+  await expect(page.getByLabel(/^失效日/)).not.toHaveAttribute('required');
+  await captureSimulation(page, info, '个税期初第二行漏收入');
+  await income.fill('0');
+  await button(page, '添加扣除明细').last().press('Enter');
+  await save.press('Enter');
+  await expect(page.getByLabel(/^扣除信息修订/)).toBeFocused();
+  await expect(page.getByText(/第 2 个所得月第 1 条扣除明细的扣除信息修订/)).toBeVisible();
+  await answer.click();
+  await page.getByRole('option', { name: '无', exact: true }).click();
+  await expect(through).toHaveCount(0);
+  await expect(income).toHaveCount(0);
+  await expect(page.locator('#source-editor input:invalid')).toHaveCount(0);
+  await button(page, '取消编辑').press('Enter');
+  await button(page, '放弃修改').press('Enter');
+  await page.goto('/contribution/proofs');
+  await start('参缴证明', '甲账户');
+  await button(page, '养老保险 · ' + enrollmentId).press('Enter');
+  await page.getByLabel(/^证明来源/).fill('账单');
+  await page.getByLabel(/^原事件号/).fill('EV01');
+  await page.getByLabel(/^原行号/).fill('L1');
+  await page.getByLabel(/^来源版本/).fill('V1');
+  await page.getByRole('combobox', { name: /^缴费状态/ }).click();
+  await page.getByRole('option', { name: '已缴', exact: true }).click();
+  await page.getByLabel(/^业务日/).fill('2025-03-01');
+  await save.press('Enter');
+  await expect(page.getByLabel(/^实际缴费/)).toBeFocused();
+  await expect(page.getByText('请填写实际缴费（元）。')).toBeVisible();
+  expect(writes).toEqual([]);
+}
+
+const requiredTitle = '040 模拟来源登记动态必填、个税期初多行与参缴证明缺项定位';
+test(requiredTitle, sourceRequired);
+native200Test(requiredTitle + ' 原生 200%', sourceRequired);
+
 async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
   info.setTimeout(120_000);
   const [scope, person, control, revision, member, result, requestId, line, other, taxLine, paid, recognition, otherTax] =
@@ -399,6 +496,7 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
   let taxRead = true, bankRead = true, confirmed = false;
   let recognitionStatus = 0, holdControl = false, controlStatus = 0;
   const controlRequested = Promise.withResolvers<void>(), controlReleased = Promise.withResolvers<void>();
+  const retrying = Promise.withResolvers<void>(), respond = Promise.withResolvers<void>();
   let blockTax = 0, delayRead = false, direct = false;
   const returning = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const wait = Promise.withResolvers<void>(), startedTax = Promise.withResolvers<void>();
@@ -442,6 +540,8 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
     if (path === 'commitments/' + control + '/recognitions') {
       writes.push({ key: r.headers()['idempotency-key'], body: r.postData()! });
       if (writes.length === 1) return route.abort('failed');
+      retrying.resolve();
+      await respond.promise;
       confirmed = true;
     }
     if (path === 'recognitions/' + recognition && recognitionStatus)
@@ -486,12 +586,18 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
   await expect(button(page, '按原请求重送')).toBeEnabled();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(button(page, '按原请求重送')).toBeEnabled();
-  await button(page, '按原请求重送').click();
+  const main = page.getByRole('region', { name: '所得确认正文' });
+  try {
+    await button(page, '按原请求重送').click();
+    await retrying.promise;
+    await main.focus();
+  } finally { respond.resolve(); }
   await expect(page.getByText(recognition, { exact: true })).toBeVisible();
+  await expect(main).toBeFocused();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   const controlBack = button(page, '返回控制记录'), recognitionLink = button(page, '查看所得确认原件');
-  await expect(controlBack).toBeFocused();
+  await expect(controlBack).toBeVisible();
   await controlBack.press('Enter');
   await expect(recognitionLink).toBeFocused();
   for (recognitionStatus of [503, 404]) {
@@ -501,8 +607,14 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
     await controlBack.press('Enter');
     await expect(recognitionLink).toBeFocused();
   }
-  recognitionStatus = 0;
+  recognitionStatus = 503;
   await recognitionLink.press('Enter');
+  const broken = page.getByRole('alert').filter({ hasText: '确认原件暂不可读' });
+  await expect(broken).toBeFocused();
+  await button(page, '重新读取').press('Enter');
+  await expect(broken).toBeFocused();
+  recognitionStatus = 0;
+  await button(page, '重新读取').press('Enter');
   await expect(controlBack).toBeFocused();
   controlStatus = 503;
   await controlBack.press('Enter');
@@ -1091,14 +1203,22 @@ const accountsTitle = '040 模拟参缴两账户、单账旧版、原号回执�
 test(accountsTitle, accounts);
 native200Test(accountsTitle + ' 原生 200%', accounts);
 
+async function limitedAssessment({ page }: { page: Page }, info: TestInfo) {
+  await inspectAssessment(page, info, true);
+}
+
 async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
+  await inspectAssessment(page, info, false);
+}
+
+async function inspectAssessment(page: Page, info: TestInfo, restrict: boolean) {
   info.setTimeout(115_000);
   const [a, b, accountId, personId, ledgerId, proposalId, proposalRevision, revision, memberId] =
     Array.from({ length: 9 }, () => randomUUID());
   const yes = { allowed: true };
   const posts: string[] = [];
   const openingRevision = randomUUID();
-  let reveal = false, readable = false, delayedReceipt = false, block = false, pause = false;
+  let reveal = false, readable = false, delayedReceipt = false, block = false, pause = false, canEvaluate = true;
   const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
   const waitingReceipt = Promise.withResolvers<void>(), releaseReceipt = Promise.withResolvers<void>();
   const returnedReceipt = Promise.withResolvers<void>();
@@ -1106,6 +1226,7 @@ async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
   await page.context().route('**/api/v1/tax/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
     const missing = () => route.fulfill({ status: 503, json: { message: '原件暂不可读' } });
+    if (path === 'workspace' && !canEvaluate) return route.fulfill({ json: { capabilities: { 'tax.read': yes } } });
     if (path === 'workspace' && block) return route.fulfill({ status: 403, json: { message: '评估读取已撤回' } });
     if (path === 'workspace' && pause) { started.resolve(); await release.promise; }
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes, 'tax.evaluate': yes } } });
@@ -1181,6 +1302,29 @@ async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
     await check.press('Enter');
     await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
+    if (restrict) {
+      await close.press('Enter');
+      await expect(check).toBeFocused();
+      delayedReceipt = true;
+      await check.press('Enter');
+      await waitingReceipt.promise;
+      try {
+        await close.press('Enter');
+        await expect(check).toBeDisabled();
+      } finally { releaseReceipt.resolve(); }
+      await returnedReceipt.promise;
+      delayedReceipt = false;
+      await expect(check).toBeFocused();
+      await check.press('Enter');
+      await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+      canEvaluate = false;
+      await close.press('Enter');
+      await expect(check).toBeFocused();
+      await expect(button(page, '按拟发清单评估')).toHaveCount(0);
+      await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
+      expect(posts).toHaveLength(1);
+      return;
+    }
     await expect(close).toBeFocused();
     await close.press('Enter');
     await expect(check).toBeFocused();
@@ -1200,8 +1344,12 @@ async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
     await waitingReceipt.promise;
     try {
       await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
-      await button(page, '切换应用').press('Enter');
+      const drawer = info.title.endsWith('原生 200%');
+      const nav = button(page, drawer ? '打开导航' : '切换应用');
+      await nav.press('Enter');
+      if (drawer) await expect(button(page, '关闭导航')).toBeVisible();
       await page.keyboard.press('Escape');
+      await expect(nav).toBeFocused();
       await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
     } finally { releaseReceipt.resolve(); }
     await returnedReceipt.promise;
@@ -1225,6 +1373,9 @@ async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
 }
 
 const assessmentTitle = '040 模拟双标签同一经办人查回另一任职，重读失败和成功均保留本页草稿';
+const limitedTitle = '040 模拟双标签同一经办人评估单撤办理权后保留同号查回';
+test(limitedTitle, limitedAssessment);
+native200Test(limitedTitle + ' 原生 200%', limitedAssessment);
 test(assessmentTitle, otherAssessment);
 native200Test(assessmentTitle + ' 原生 200%', otherAssessment);
 
@@ -2896,10 +3047,14 @@ async function inspectOpening(page: Page, info: TestInfo, verifyRevocation: bool
     try {
       await expect(close).toBeFocused();
       await close.press('Enter');
+      await expect(check).toBeDisabled();
+      const pageBody = page.getByRole('region', { name: '工资累计正文' });
+      await pageBody.focus();
     } finally { release.resolve(); }
     await late;
     hold = false;
     await expect(check).toBeEnabled();
+    await expect(page.getByRole('region', { name: '工资累计正文' })).toBeFocused();
     await expect(close).toHaveCount(0);
     await check.press('Enter');
     await expect(button(page, '重读原件')).toBeVisible();

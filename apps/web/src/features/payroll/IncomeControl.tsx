@@ -37,10 +37,10 @@ export function IncomeControl({ session, id, paused }: Props) {
   const focus = useRef<{ intent: ReturnType<typeof waitForFocus>; previous?: RecognitionTarget } | undefined>(undefined);
   useEvidenceFallback(!!data || !!view.error, !!view.error, problem);
   useLayoutEffect(() => () => focus.current?.intent.release(), []);
-  function change(target?: RecognitionTarget) {
+  function change(target?: RecognitionTarget, intent = waitForFocus()) {
     evidence?.clear();
     focus.current?.intent.release();
-    focus.current = { intent: waitForFocus(), previous: recognition };
+    focus.current = { intent, previous: recognition };
     select(target);
   }
   useLayoutEffect(() => {
@@ -54,6 +54,10 @@ export function IncomeControl({ session, id, paused }: Props) {
     attempt.intent.release();
     focus.current = undefined;
   }, [data, recognition, view.error]);
+  function reread() {
+    change(recognition);
+    view.invalidate();
+  }
   const returnControl = <Button ref={back} onClick={() => change()}>返回控制记录</Button>;
   const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>>();
   useLayoutEffect(() => {
@@ -62,7 +66,7 @@ export function IncomeControl({ session, id, paused }: Props) {
   }, [data, recognition, view.error]);
   const source = data ?? bound;
   if (view.error) return <Alert severity="error" ref={problem} tabIndex={-1} action={<>
-    <Button onClick={view.invalidate}>重新读取</Button>
+    <Button onClick={reread}>重新读取</Button>
     {recognition && returnControl}
   </>}>{view.error}</Alert>;
   const preview = data?.recognitionPreview;
@@ -99,19 +103,36 @@ export function IncomeControl({ session, id, paused }: Props) {
       </ObjectDetailSection>)}
     </ObjectDetailSection>}
     {!recognition && source && <Recognition key={source.memberId + source.revision} data={source} current={data} session={session} invalidate={view.invalidate}
-      saved={change} />}
+      saved={(target, intent) => intent ? change(target, intent) : select(target)} />}
   </>;
 }
 
 function Recognition({ data, current, session, invalidate, saved }: {
-  data: Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>; current?: Control; session: Props['session']; invalidate: () => void; saved: (original: RecognitionTarget) => void;
+  data: Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>; current?: Control; session: Props['session']; invalidate: () => void; saved: (original: RecognitionTarget, intent?: ReturnType<typeof waitForFocus>) => void;
 }) {
   const permitted = current && current.recognitionPreview?.status === 'ready' && current.capabilities?.recognize?.allowed === true;
   const body = { memberId: data.memberId, expectedRevision: data.revision };
+  const waiting = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
+  useLayoutEffect(() => () => waiting.current?.release(), []);
+  async function run(send: () => Promise<void> | undefined) {
+    const intent = waitForFocus();
+    waiting.current = intent;
+    try { await send(); }
+    finally {
+      if (waiting.current === intent) {
+        intent.release();
+        waiting.current = undefined;
+      }
+    }
+  }
   const command = useRegularCommand<Request>({
     session, domain: 'tax', target: { kind: 'recognition', action: 'recognize', revision: data.revision, resultId: data.resultId },
-    permitted, invalidate, saved: receipt => saved({ id: receipt.original.id, revision: receipt.original.revision,
-      resultId: data.resultId, memberId: data.memberId, commitmentId: data.commitmentId }),
+    permitted, invalidate, saved: receipt => {
+      const intent = waiting.current;
+      waiting.current = undefined;
+      saved({ id: receipt.original.id, revision: receipt.original.revision,
+        resultId: data.resultId, memberId: data.memberId, commitmentId: data.commitmentId }, intent);
+    },
     send: async (body, requestId) => {
       const result = unwrap(await api.POST('/api/v1/tax/commitments/{id}/recognitions', { params: {
         path: { id: data.commitmentId }, header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId },
@@ -126,13 +147,13 @@ function Recognition({ data, current, session, invalidate, saved }: {
   if (!current) return <UnsavedChangesDialog {...exit.dialog} pending />;
   return <>
     {command.error && <Alert severity="error">{command.error}</Alert>}
-    {permitted && !pending && <Button variant="contained" onClick={() => void command.submit(body)}>确认所得</Button>}
+    {permitted && !pending && <Button variant="contained" onClick={() => void run(() => command.submit(body))}>确认所得</Button>}
     {command.pending.map(ref => <Alert key={ref.submissionId} severity="warning"
-      action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
+      action={<Button disabled={command.busy} onClick={() => void run(() => command.check(ref))}>查看保存结果</Button>}>
       原请求 {ref.submissionId} 的确认结果待查。
     </Alert>)}
     {command.recovered && <RecoveredRecognition receipt={command.recovered} />}
-    {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
+    {permitted && command.retry && <Button disabled={command.busy} onClick={() => void run(command.resend)}>按原请求重送</Button>}
     <UnsavedChangesDialog {...exit.dialog} pending />
   </>;
 }

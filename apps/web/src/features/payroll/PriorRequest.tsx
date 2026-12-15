@@ -28,15 +28,32 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
     if (!ticket || check || !ready) return;
     // Pending requests can change in another tab while the inspection is open.
     // Never move to a different request just because it now occupies this row.
-    const button = [...document.querySelectorAll<HTMLButtonElement>('.object-page [data-prior-request]')]
-      .find(node => node.dataset.priorRequest === ticket.id);
-    const target = button && !button.disabled ? button :
-      document.querySelector<HTMLElement>('#settlement-read-error, .object-page [data-prior-error]') ??
-      document.querySelector<HTMLElement>('.object-page h1');
-    if (!target) return;
-    if (target !== button) target.tabIndex = -1;
-    ticket.intent.focus(target);
-    cancelReturn();
+    const page = document.querySelector<HTMLElement>('.object-page');
+    if (!page) return;
+    const restore = () => {
+      if (returning.current !== ticket) return true;
+      const button = [...page.querySelectorAll<HTMLButtonElement>('[data-prior-request]')]
+        .find(node => node.dataset.priorRequest === ticket.id);
+      if (button?.disabled) return false;
+      const target = page.querySelector<HTMLElement>('[data-prior-error]') ?? button ??
+        page.querySelector<HTMLElement>('#settlement-read-error') ??
+        page.querySelector<HTMLElement>('h1');
+      if (target && target !== button) target.tabIndex = -1;
+      ticket.intent.focus(target);
+      cancelReturn();
+      return true;
+    };
+    // A newly mounted inquiry loads pending references in its layout effect.
+    // Wait for that render before concluding the original button is gone.
+    const observer = new MutationObserver(() => { if (restore()) observer.disconnect(); });
+    const frame = requestAnimationFrame(() => {
+      // An early close can finish refreshing before the old GET releases
+      // its lock. The button may be owned by a nested editor.
+      if (!restore()) observer.observe(page, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'],
+      });
+    });
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   });
   useLayoutEffect(() => {
     serial.current++;

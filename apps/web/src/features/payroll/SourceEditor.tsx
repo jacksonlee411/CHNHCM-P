@@ -1,5 +1,5 @@
 import { PayrollRecordPage } from './PayrollRecordPage';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type InvalidEvent } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { ObjectDetailSection, ObjectForm, ObjectTextField, UnsavedChangesDialog } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
@@ -84,9 +84,32 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
     else reset();
   }
 
-  function submit() {
+  function invalid(event: InvalidEvent<HTMLFormElement>) {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement)) return;
+    const group = field.closest<HTMLElement>('[data-source-field]');
+    if (!group || !(field.validity.valueMissing || (field.validity.patternMismatch && !field.value.trim()))) return;
+    event.preventDefault();
+    if (event.currentTarget.querySelector('input:invalid') !== field) return;
+    focus.current?.release();
+    focus.current = undefined;
+    const select = group.querySelector<HTMLElement>('[role="combobox"]');
+    fail((select ? '请选择' : '请填写') + group.dataset.sourceField + '。');
+    const target = select ?? field;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }
+
+  function submit(form: HTMLFormElement) {
     if (!permitted || !ready || locked || (!removing && !changed)) return;
     focus.current?.release();
+    const missingLine = form.querySelector<HTMLButtonElement>('[data-add-line]');
+    if (missingLine) {
+      focus.current = undefined;
+      fail('请添加' + missingLine.dataset.addLine + '。');
+      missingLine.focus();
+      return;
+    }
     focus.current = waitForFocus();
     fail('');
     try {
@@ -120,7 +143,7 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
         {!locked && <Button onClick={() => switchObject({})}>重新选择</Button>}
       </>}>{checked.error}</Alert>}
     </>}>
-    {permitted && checked.data && !locked && <form id="source-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
+    {permitted && checked.data && !locked && <form id="source-editor" onInvalidCapture={invalid} onSubmit={e => { e.preventDefault(); submit(e.currentTarget); }}>
       <fieldset disabled={locked} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         <ObjectForm>
           <ObjectDetailSection title="适用期间">
@@ -134,7 +157,7 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
             <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
             {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">{matches ? '当前选择暂不可办理。' : '请选择原参缴登记及对应修订。'}</Alert>}
           </ObjectDetailSection>}
-          {ready && <SourceValues page={page} draft={draft} change={removing ? undefined : change} />}
+          {ready && <SourceValues page={page} draft={draft} change={removing ? undefined : next => { fail(''); change(next); }} />}
         </ObjectForm>
       </fieldset>
     </form>}

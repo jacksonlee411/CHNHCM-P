@@ -4,8 +4,8 @@ import { ObjectDetailField, ObjectDetailSection, ObjectTextField } from '@chnhcm
 import { memberFields, bracketFields, monthFields, sourceFields, useFields, type Fields, type Line, type SourceDraft, type Values } from './sourceFields';
 import type { SourcePage } from './sourceRequests';
 
-type ValueProps = { fields: Fields; values: Values; change?: (values: Values) => void };
-function Inputs({ fields, values, change }: ValueProps) {
+type ValueProps = { row?: string; fields: Fields; values: Values; change?: (values: Values) => void };
+function Inputs({ fields, values, change, row }: ValueProps) {
   return fields.map(([key, label, type]) => {
     const value = values[key] ?? '';
     const unit = type === 'money' ? '元' : type === 'rate' ? '%' : '';
@@ -15,7 +15,12 @@ function Inputs({ fields, values, change }: ValueProps) {
         {options && Object.hasOwn(options, value) ? options[value] : value + unit}
       </ObjectDetailField>;
     }
-    return <ObjectTextField key={key} label={unit ? label + '（' + unit + '）' : label}
+    // References are selected upstream. All editable values in the active
+    // source or an added line are required by its input contract.
+    const title = unit ? label + '（' + unit + '）' : label;
+    return <ObjectTextField key={key} label={title} required
+      data-source-field={row ? row + '的' + title : title}
+      slotProps={options || type === 'day' ? undefined : { htmlInput: { pattern: '.*\\S.*' } }}
       type={type === 'day' ? 'date' : 'text'} value={value} select={!!options}
       placeholder={type === 'month' ? 'YYYY-MM' : undefined}
       onChange={event => change({ ...values, [key]: event.target.value })}>
@@ -42,10 +47,10 @@ export function SourceValues({ page, draft: { values, lines }, change }: Props) 
     {nested && <>
       {lines.map((row, i) => <Fragment key={i}>
         <ObjectDetailSection title={lineName + ' ' + (i + 1)}>
-          <Inputs fields={definition ? memberFields : opening ? monthFields : bracketFields} values={row.values}
+          <Inputs row={'第 ' + (i + 1) + ' 个' + lineName} fields={definition ? memberFields : opening ? monthFields : bracketFields} values={row.values}
             change={change && (v => replace(i, { ...row, values: v }))} />
           {row.uses.map((use, j) => <Fragment key={j}>
-            <Inputs fields={useFields} values={use}
+            <Inputs row={'第 ' + (i + 1) + ' 个所得月第 ' + (j + 1) + ' 条扣除明细'} fields={useFields} values={use}
               change={change && (v => replace(i, { ...row, uses: row.uses.map((u, k) => k === j ? v : u) }))} />
             {change && <Button onClick={() => replace(i, { ...row, uses: row.uses.filter((_, k) => k !== j) })}>移除扣除明细 {j + 1}</Button>}
           </Fragment>)}
@@ -55,7 +60,8 @@ export function SourceValues({ page, draft: { values, lines }, change }: Props) 
           </Stack>}
         </ObjectDetailSection>
       </Fragment>)}
-      {change && <Button onClick={() => setLines([...lines, { values: {}, uses: [] }])}>添加{lineName}</Button>}
+      {change && <Button data-add-line={!lines.length ? lineName : undefined}
+        onClick={() => setLines([...lines, { values: {}, uses: [] }])}>添加{lineName}</Button>}
     </>}
   </>;
 }
