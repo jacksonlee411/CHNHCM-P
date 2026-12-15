@@ -51,7 +51,7 @@ export function WageOperations({ session }: { session: Operator }) {
   }
   if (task === 'proposal') return <ProposalDesk key={key + visit} session={session} />;
   if (task === 'prepare') return <PrepareDesk key={key + visit} session={session} />;
-  if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
+  if (task === 'tax' || task === 'contribution') return <Assessment key={key + visit} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
   return <Settlements key={key} session={session} />;
 }

@@ -551,3 +551,34 @@ test('按所得确认回执重读时同一控制号不能串成员、修订、�
   assert.equal(matchesRecognition({ ...row, recognitionPreview: { memberId: 'M2' } }, expected), false);
   assert.equal(matchesRecognition(row, { id: 'N', revision: 'V', resultId: 'R1' }), false);
 });
+
+import { taxInputs, checkedTax, determineInputs, checkedObligation } from '../apps/web/src/features/payroll/assessmentModel.ts';
+
+test('税务评估使用拟发原版与获权账序，错人、串范围和不安全账序不得采用', () => {
+  const proposal = { kind: 'proposal', assignmentId: 'J', personId: 'P', accountId: 'A', id: 'R', revision: 'R1' };
+  const ledger = { kind: 'ledger', id: 'L' }, account = { kind: 'withholding', id: 'A' }, person = { kind: 'person', id: 'P' };
+  const balance = { id: 'L', personId: 'P', scopeId: 'A', throughSequence: 0 };
+  const body = taxInputs('J', proposal, ledger, account, person, balance);
+  assert.deepEqual(body, { proposalId: 'R', proposalRevision: 'R1', ledgerId: 'L', expectedVersion: 0 });
+  for (const bad of [{ personId: 'other' }, { scopeId: 'B' }, { id: 'other' }, { throughSequence: 2 ** 60 }])
+    assert.throws(() => taxInputs('J', proposal, ledger, account, person, { ...balance, ...bad }));
+  const result = { revision: 'T1', assignmentId: 'J', memberId: 'M', proposalId: 'R', proposalRevision: 'R1', ledgerVersion: 0 };
+  const scope = { assignmentId: 'J', month: '2025-07', revision: 'T1' };
+  assert.equal(checkedTax(result, scope, body), result);
+  for (const change of [{ assignmentId: 'K' }, { revision: 'T2' }, { proposalRevision: 'R2' },
+    { memberId: '' }, { ledgerVersion: 1 }]) assert.throws(() => checkedTax({ ...result, ...change }, scope, body));
+});
+
+test('参缴核定只提交承担任职、原月、登记修订和重核前版，旧岗与单账串件拒绝', () => {
+  const scope = { assignmentId: 'J', month: '2025-07', revision: 'S1' };
+  const row = { id: 'A', revision: 'A1', kind: 'enrollment', accountId: 'social', assignmentId: 'J', personId: 'P' };
+  const other = { ...row, id: 'H', revision: 'H1', accountId: 'housing' };
+  assert.deepEqual(determineInputs(scope, 'P', [row, other]), { assignmentId: 'J', month: '2025-07',
+    enrollmentRevisions: ['A1', 'H1'], expectedRevision: 'S1' });
+  for (const change of [{ personId: 'other' }, { assignmentId: 'K' }, { revision: 'A1' }, { accountId: '' }])
+    assert.throws(() => determineInputs(scope, 'P', [row, { ...other, ...change }]));
+  const data = { month: scope.month, personId: 'P', revision: 'S1', items: [row, other] };
+  assert.equal(checkedObligation(data, scope, 'P'), data);
+  for (const change of [{ month: '2025-08' }, { personId: 'other' }, { revision: 'S2' }, { accountId: 'social' }])
+    assert.throws(() => checkedObligation({ ...data, ...change }, scope, 'P'));
+});

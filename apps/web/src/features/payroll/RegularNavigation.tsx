@@ -18,9 +18,9 @@ const sourceRoutes = {
   enrollments: regularMenu.enrollments.path,
   proofs: '/contribution/proofs',
 };
-const inquiries = ['balances', 'obligations', 'ledgers', 'commitments'] as const;
+const inquiries = ['assessments', 'balances', 'obligations', 'ledgers', 'commitments'] as const;
 const pages: RegularPage[] = [
-  'balances', 'definitions', 'registrations', 'taxPolicies', 'identities', 'deductions', 'ledgers', 'commitments',
+  'balances', 'definitions', 'registrations', 'taxPolicies', 'identities', 'deductions', 'ledgers', 'assessments', 'commitments',
   'accounts', 'contributionPolicies', 'enrollments', 'obligations',
 ];
 

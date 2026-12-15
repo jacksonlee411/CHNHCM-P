@@ -122,6 +122,8 @@ export function SettlementPageFrame({
     navigate = useNavigate(),
     { assignmentId, periodId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
+  const domainHome = route.pathname === '/tax/assessments' ? '税务评估' :
+    route.pathname === '/contribution/obligations' ? '参缴义务' : undefined;
   usePageTitle(title);
   const exit = useDraftExit(
     dirty || pending,
@@ -150,12 +152,13 @@ export function SettlementPageFrame({
               navigate(-1);
               return;
             }
+            if (domainHome) { navigate(route.pathname); return; }
             navigate(
               '/payroll/workbench?' + new URLSearchParams({ period: periodId, assignment: assignmentId }),
             );
           }}
         >
-          {route.state?.returnLabel || '返回工资工作台'}
+          {route.state?.returnLabel || (domainHome ? '返回' + domainHome : '返回工资工作台')}
         </Button>
       }
       notices={

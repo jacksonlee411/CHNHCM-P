@@ -5,6 +5,8 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { Assessment } from './Assessment';
+import { settlementTarget } from './settlementTarget';
 import { LinkedOpening } from './OpeningDetails';
 import { BalanceDesk, OpeningLookup } from './BalanceDesk';
 import { ContributionItems } from './ContributionItems';
@@ -19,12 +21,13 @@ import { SourceDesk } from './SourceDesk';
 import { PaymentProof } from './PaymentProof';
 import { IncomeControl } from './IncomeControl';
 
-type Page = 'balances' | 'obligations' | 'ledgers' | 'commitments';
+type Page = 'assessments' | 'balances' | 'obligations' | 'ledgers' | 'commitments';
 type Props = { session: Models['Principal']; page: Page };
 
 const order: Record<Page, Stage[]> = {
+  assessments: [['withholding', '扣缴范围'], ['person', '人员'], ['assignment', '任职']],
   balances: [['payer', '薪资责任主体'], ['person', '人员']],
-  obligations: [['account', '经办账户'], ['person', '人员']],
+  obligations: [['account', '经办账户'], ['person', '人员'], ['assignment', '任职']],
   ledgers: [['withholding', '扣缴范围'], ['person', '人员'], ['ledger', '税务累计账']],
   commitments: [['withholding', '扣缴范围'], ['person', '人员'], ['commitment', '所得确认控制记录']],
 };
@@ -39,11 +42,14 @@ export function RegularInquiry({ session, page }: Props) {
   const [editing, edit] = useState(false);
   const [selection, update] = useState<Picks>({});
   function pick(next: Picks) { evidence.clear(); replaceScope(crypto.randomUUID()); update(next); }
-  const proof = page === 'obligations' && !!location.search;
+  const params = new URLSearchParams(location.search);
+  const task = page === 'assessments' ? 'tax' : page === 'obligations' ? 'contribution' : '';
+  const assessment = !!task && params.get('task') === task;
+  const proof = page === 'obligations' && !!location.search && !params.has('task');
   const payment = page === 'commitments' && !!location.search;
   const batch = page === 'balances' && /^\?batch=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(location.search)
     ? location.search.slice(7) : '';
-  const access = useRegularWorkspace(session, domain, !!batch || proof || payment || !location.search);
+  const access = useRegularWorkspace(session, domain, assessment || !!batch || proof || payment || !location.search);
   const allowed = access.data?.capabilities[capability]?.allowed;
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
@@ -52,13 +58,16 @@ export function RegularInquiry({ session, page }: Props) {
   useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
     if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
-    if (denied || (page === 'balances' && checked.unavailable)) {
+    if (denied || checked.unavailable) {
       edit(false);
       update({});
       if (location.search) evidence.restrict();
       else evidence.clear();
     }
   }, [denied, checked.unavailable, checked.error, location.key]);
+  if (assessment && !settlementTarget(params).invalidTarget &&
+      [...params.keys()].every(k => ['task', 'assignment', 'revision', 'month'].includes(k)))
+    return <Assessment key={location.key} session={session} />;
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof && !batch ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
@@ -67,7 +76,7 @@ export function RegularInquiry({ session, page }: Props) {
     actions={page === 'ledgers' && allowed && <Button component={Link} to="/tax/opening-balances">个税期初</Button>}
     notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
-    {!payment && !proof && <EvidenceContext.Provider value={evidence}><ObjectForm>
+    {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>
       {page === 'balances' && !denied && !editing && <>
         <OpeningLookup paused={!allowed} action="opening" session={session} invalidate={access.invalidate} />
         <OpeningLookup paused={!allowed} action="correct" session={session} invalidate={access.invalidate} />
@@ -79,8 +88,14 @@ export function RegularInquiry({ session, page }: Props) {
       {allowed && checked.data && <>
       {!batch && !editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
-        <RegularSelection domain={domain} order={order[page]} day={page === 'balances' && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick} />
+        <RegularSelection domain={domain} order={order[page]} day={(page === 'balances' || task) && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick} />
       </ObjectDetailSection>}
+      {task && picks.assignment && picks.person?.id === picks.assignment.personId &&
+        picks.assignment.id === picks.assignment.assignmentId &&
+        <Link to={'?' + new URLSearchParams({ task, assignment: picks.assignment.id, month: day.slice(0, 7) })}
+          ref={node => { if (evidence.point?.reference === 'assignment') evidence.restore(node); }}
+          onClick={event => evidence.leaving(event, { reference: 'assignment' })}
+          state={{ fromPayroll: true, returnLabel: '返回' + label }}>{page === 'assessments' ? '查看任职税务评估' : '查看任职参缴义务'}</Link>}
       {picks.person && picks.account && page === 'obligations' && <AccountObligations
         key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
       {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
