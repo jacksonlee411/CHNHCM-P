@@ -1015,7 +1015,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     reveal = true;
     await button(page, '查看保存结果').click();
     await expect(button(page, '重读原件')).toBeVisible();
-    await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
     readable = true;
     await button(page, '重读原件').click();
     await expect(page.getByText(revision, { exact: true })).toBeVisible();
@@ -2105,7 +2105,6 @@ test('040 模拟候选工作区故障，不得显示有效原号和失效旧号�
   await page.route('**/api/v1/payroll/workspace', route => failure === 'malformed'
     ? route.fulfill({ json: { capabilities: { 'payroll.read': { allowed: 'false' } } } })
     : route.fulfill({ status: failure, json: { message: '暂时无法核对。' } }));
-  const exposed: string[] = [];
   for (const status of [503, 403, 404, 'malformed'] as const) {
     failure = status;
     for (const candidate of [selected, missing]) {
@@ -2118,11 +2117,13 @@ test('040 模拟候选工作区故障，不得显示有效原号和失效旧号�
       expect(access.status()).toBe(failure === 'malformed' ? 200 : failure);
       await expect(page.locator('#settlement-read-error, #pending-title').first()).toBeVisible();
       const prefix = status + (candidate === selected ? ' 原号' : ' 旧号');
-      if (await page.locator('#candidate-choice option').filter({ hasText: '22,000' }).count()) exposed.push(prefix + ' 候选毛薪');
-      if (await page.locator('.object-detail-field').filter({ hasText: /19,874|1,828/ }).count()) exposed.push(prefix + ' 净薪');
-      if (await link(page, '准备正式封存').count()) exposed.push(prefix + ' 封存动作');
-      if (!await page.locator('#settlement-read-error').count()) exposed.push(prefix + ' 缺不可读提示');
+      await test.step(prefix, async () => {
+        await expect.soft(page.locator('#settlement-read-error'), prefix + ' 不可读提示').toBeVisible();
+        await expect.soft(page.locator('#candidate-choice, #result-choice'), prefix + ' 候选与结果').toHaveCount(0);
+        await expect.soft(page.locator('.object-detail-field').filter({ hasText: /22,000|19,874|1,828/ }), prefix + ' 工资金额').toHaveCount(0);
+        await expect.soft(link(page, '准备正式封存'), prefix + ' 封存动作').toHaveCount(0);
+        await expect.soft(link(page, '按候选查累计预测'), prefix + ' 预测动作').toHaveCount(0);
+      });
     }
   }
-  expect(exposed, '入口核验未通过').toEqual([]);
 });

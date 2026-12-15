@@ -232,8 +232,9 @@ function Settlements({ session }: { session: Operator }) {
   const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
   const location = useLocation();
+  const workspace = useRegularWorkspace(session, 'payroll', true);
   const view = useRead(
-    JSON.stringify([assignmentId, periodId, month, location.key]),
+    workspace.key ? JSON.stringify([assignmentId, periodId, month, location.key, workspace.key]) : undefined,
     () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
     'fresh',
   );
@@ -256,20 +257,26 @@ function Settlements({ session }: { session: Operator }) {
   const monthMismatch = !!(view.data && month && deskMonth !== month);
   useLayoutEffect(() => {
     if (chosen.current?.key !== location.key) chosen.current = undefined;
-    if (!selected && candidate && !monthMismatch) chosen.current = { key: location.key, id: candidate.id };
-  }, [location.key, selected, candidate, monthMismatch]);
+    if (!selected && candidate && !monthMismatch && (workspace.data?.capabilities?.['payroll.read']?.allowed === true ||
+        (workspace.status === 404 && !candidate.regular))) chosen.current = { key: location.key, id: candidate.id };
+  }, [location.key, selected, candidate, monthMismatch, workspace.data, workspace.status]);
   const missing = !!view.data && ((!returning && !!selected && !candidate) || (!!resultId && !result));
   const closed = !returning && selected && !candidate && !monthMismatch && (!resultId || result)
     ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
-  const error = closed?.state === 'CONFIRMED' ? '所选候选已确认。'
+  const rights = workspace.data?.capabilities;
+  const regular = rights?.['payroll.read']?.allowed === true;
+  const seal = rights?.['payroll.seal']?.allowed === true;
+  // Transitional 00134 builds only expose the old, independently authorized desk.
+  // No regular wage anywhere in the response may enter this path.
+  const legacy = workspace.status === 404 && !!view.data && !returning &&
+    !view.data.candidates?.some(row => row.regular) && !view.data.results?.some(row => row.regular);
+  const readable = regular || legacy;
+  const entryError = !legacy && (workspace.status !== 404 || !!view.key) && (workspace.error || (workspace.data && !regular ? '当前无法查看工资记录。' : ''));
+  const error = entryError || view.error || (closed?.state === 'CONFIRMED' ? '所选候选已确认。'
     : closed?.state === 'CANCELLED' ? '所选候选已取消。'
     : missing ? '所选工资记录已失效或无法查看，请重新选择。'
-    : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : view.error;
-  const v = error ? undefined : view.data;
-  const workspace = useRegularWorkspace(session, 'payroll', true);
-  const rights = workspace.data?.capabilities;
-  const regular = !!rights?.['payroll.read']?.allowed;
-  const seal = !!rights?.['payroll.seal']?.allowed;
+    : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
+  const v = !readable || error ? undefined : view.data;
   const visible = !!v && regular;
   const canForecast = visible && !monthMismatch && candidate && forecast &&
     (!returning || sameSource(origin, forecast));
@@ -280,14 +287,13 @@ function Settlements({ session }: { session: Operator }) {
   const canRecover = !!view.data && regular && !monthMismatch;
   const controls = { session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
-    allowed: seal && !!candidate?.canConfirm });
+    allowed: seal && candidate?.canConfirm === true });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
-    allowed: seal && !!candidate?.canCancel });
+    allowed: seal && candidate?.canCancel === true });
   const reverse = useSealAction({ ...controls, action: 'reverse', message: '反向处理', row: result,
     allowed: rights?.['payroll.reverse']?.allowed === true && result?.regular?.capabilities?.reverse?.allowed === true });
   const pendingCommand = confirm.pending || cancel.pending || reverse.pending;
   const blocked = cmd.busy || pendingCommand;
-  const legacy = workspace.status === 404 && !candidate?.regular && !result?.regular;
   function selectCandidate(id: string, confirmedResult?: string) {
     visit.clear();
     setParams(current => {
@@ -325,12 +331,12 @@ function Settlements({ session }: { session: Operator }) {
     selectCandidate(id);
   }
   useLayoutEffect(() => {
-    if (!returning) return;
-    const failed = !!error || !!workspace.error || (!!workspace.data && !regular);
+    if (!returning || !workspace.key) return;
+    const failed = !!error;
     if (!failed && !visible) return;
     visit.restore(document.getElementById(failed ? 'settlement-read-error' : 'pending-title') ??
       document.getElementById('settlement-title'));
-  }, [returning, visible, error, regular, workspace.error, workspace.data]);
+  }, [returning, visible, error, workspace.key]);
   useDetailOpener(!returning && !moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
@@ -360,14 +366,13 @@ function Settlements({ session }: { session: Operator }) {
     <SettlementPageFrame
       title="工资封存与更正"
       ready={!!v || !!error}
-      readError={error || (returning && (workspace.error || (workspace.data && !regular ? '当前无法查看工资记录。' : ''))) || undefined}
+      readError={error}
       feedback={cmd} pending={pendingCommand}
       actions={
         <>
-          {((returning && (view.error || workspace.error || (workspace.data && !regular))) ||
-            ((view.error || workspace.error && workspace.status !== 404) && !denied)) &&
+          {(entryError || view.error) &&
             <Button onClick={() => { view.invalidate(); workspace.invalidate(); }}>重新读取</Button>}
-          {closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
+          {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
           {v?.canSeal && visible && seal && link('prepare', '准备正式封存')}
           {v?.canSeal && legacy && (
             <Button variant="contained" disabled={blocked} onClick={() => change('prepare')}>
@@ -385,10 +390,10 @@ function Settlements({ session }: { session: Operator }) {
       {confirm.notice}
       {cancel.notice}
       {reverse.notice}
-      {missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
+      {readable && missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
         <CandidateChoice rows={pending} busy={blocked} onSelect={chooseCandidate} />
       )}
-      {v && (!returning || visible) && (
+      {v && (
         <ObjectForm>
           {monthMismatch && <Typography role="status">链接月份已过期，已按工资期显示 {v.month}。</Typography>}
           <ObjectDetailSection title={v.month + ' 办理依据'}>

@@ -32,8 +32,8 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const { date, order, previous, trials, extra } = draft;
   const access = useRegularWorkspace(session, 'payroll', true);
   const caps = access.data?.capabilities;
-  const read = caps?.['payroll.read']?.allowed;
-  const run = caps?.['payroll.run']?.allowed;
+  const read = caps?.['payroll.read']?.allowed === true;
+  const run = caps?.['payroll.run']?.allowed === true;
   const desk = useRead(read ? JSON.stringify(scope) : undefined, async () => {
     const v = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
       params: { path: { assignmentId }, query: { periodId } },

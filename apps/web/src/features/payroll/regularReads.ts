@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import type { PayDomain } from './regularReceipt';
@@ -7,9 +8,21 @@ export const readRegularReceipt = (domain: PayDomain, requestId: string) =>
     params: { path: { requestId } },
   }).then(unwrap);
 
-export function useRegularWorkspace(session: Models['Principal'] | null, domain: PayDomain, enabled: boolean, visit?: string) {
-  const identity = session && enabled ? JSON.stringify([domain, session.instanceId, session.subjectId, visit]) : undefined;
+export function useNavigationWorkspace(session: Models['Principal'] | null, domain: PayDomain, visit?: string) {
+  const identity = session ? JSON.stringify([domain, session.instanceId, session.subjectId, visit]) : undefined;
   return useRead(identity, () => api.GET(`/api/v1/${domain}/workspace`).then(unwrap), 'fresh');
+}
+
+type Workspaces = Record<PayDomain, ReturnType<typeof useNavigationWorkspace>>;
+export const RegularWorkspaces = createContext<Workspaces | null>(null);
+
+// A navigation refresh withdraws the old read for the entire domain. A page
+// cannot continue using its own earlier grant while the menu is rechecked.
+export function useRegularWorkspace(_session: Models['Principal'], domain: PayDomain, enabled: boolean) {
+  const workspaces = useContext(RegularWorkspaces);
+  if (!workspaces) throw Error('缺少工资工作区');
+  const active = workspaces[domain];
+  return enabled ? active : { ...active, data: undefined, key: undefined, error: undefined, status: undefined };
 }
 
 type PickFrom = Parameters<typeof readChoices>[1];

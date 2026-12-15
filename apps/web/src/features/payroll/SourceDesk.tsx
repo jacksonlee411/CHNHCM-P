@@ -80,7 +80,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const returnRow = useRef<HTMLAnchorElement>(null);
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   const updating = edit?.action === 'create' ? caps?.[action]?.allowed === true :
-    !!(edit && record && edit.original?.revision === record.revision && record.capabilities[edit.action]?.allowed);
+    !!(edit && record && edit.original?.revision === record.revision && record.capabilities[edit.action]?.allowed === true);
   const unavailable = [access, rows, detail].some(v => v.error && (!v.status || v.status >= 500));
   const permit = unavailable ? undefined : error || ready ? !!(allowed && updating && !error) : undefined;
 
@@ -150,10 +150,10 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       {(target.ref || target.invalid) && (back && state?.fromObligationProof ?
         <Button onClick={() => history(-1)}>返回参缴义务</Button> :
         <Button component={Link} state={back ? undefined : listState} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>)}
-      {rows.data && !target.history && caps?.[action]?.allowed && <Button variant="contained"
+      {rows.data && !target.history && caps?.[action]?.allowed === true && <Button variant="contained"
         onClick={() => setEdit({ action: 'create' })}>新建{title}</Button>}
       {record && !target.history && (['correct', 'delete'] as const).map(op =>
-        record.capabilities[op]?.allowed && <Button key={op} color={op === 'delete' ? 'error' : 'primary'}
+        record.capabilities[op]?.allowed === true && <Button key={op} color={op === 'delete' ? 'error' : 'primary'}
           onClick={() => setEdit({ action: op, original: record })}>{actionLabel[op]}记录</Button>)}
       {page === 'enrollments' && allowed && <Button component={Link} to="/contribution/proofs">参缴证明</Button>}
     </>}

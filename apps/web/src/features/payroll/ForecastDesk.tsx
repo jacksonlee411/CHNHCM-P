@@ -23,7 +23,7 @@ export function ForecastDesk({ session }: { session: Models['Principal'] }) {
   const [expired, expire] = useState(false);
   const workspace = useRegularWorkspace(session, 'payroll', !!ticket && !expired);
   const caps = workspace.data?.capabilities;
-  const allowed = caps?.['payroll.accumulator.read']?.allowed && caps['payroll.read']?.allowed && caps['payroll.run']?.allowed;
+  const allowed = caps?.['payroll.accumulator.read']?.allowed === true && caps['payroll.read']?.allowed === true && caps['payroll.run']?.allowed === true;
   const verify = useRead(ticket && allowed ? search : undefined, () => currentSource(ticket!), 'fresh');
   const [selection, pick] = useState<Picks>({});
   const checked = useVerifiedPicks('payroll', selection, verify.data === true);

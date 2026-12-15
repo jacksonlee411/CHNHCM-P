@@ -43,7 +43,7 @@ export function TaxEvaluation(props: AssessmentProps) {
     if (balance.year !== day.slice(0, 4)) throw Error('所选累计账与拟发年度不一致。');
     return taxInputs(assignmentId, proposal, ledger, withholding, person, balance);
   }, 'fresh');
-  const allowed = ledger?.capabilities?.evaluate?.allowed && proposal?.capabilities?.evaluate?.allowed;
+  const allowed = ledger?.capabilities?.evaluate?.allowed === true && proposal?.capabilities?.evaluate?.allowed === true;
   const stale = checked.unavailable || [401, 403, 404].includes(info.status ?? 0);
   function resetSelection() {
     replacement.cancel();
@@ -102,7 +102,7 @@ export function ContributionDetermination(props: AssessmentProps & { current?: M
   const sameVersion = !!ready && previous === current?.revision;
   const same = assignment?.id === scope.assignmentId && !!person && assignment.personId === person.id &&
     (!current || current.personId === person.id);
-  const allowed = sameVersion && same && (previous ? current?.capabilities.reassess?.allowed : assignment?.capabilities?.determine?.allowed);
+  const allowed = sameVersion && same && (previous ? current?.capabilities.reassess?.allowed : assignment?.capabilities?.determine?.allowed) === true;
   const day = scope.month + '-01';
   const stale = checked.unavailable;
   useLayoutEffect(() => { if (!ready || stale) replacement.cancel(); if (stale) { update({}); select([]); choose(undefined); browse(false); } }, [stale, ready]);

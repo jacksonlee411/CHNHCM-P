@@ -9,6 +9,7 @@ import { BonusList, BonusSheet, bonusTitle, bonusPath } from '../features/compen
 import { SharedMappings, mappingItem } from '../features/payroll/SharedMappings';
 import { Definitions } from '../features/payroll/Definitions';
 import { GroupSetup, setupItems } from '../features/payroll/GroupSetup';
+import { RegularWorkspaces } from '../features/payroll/regularReads';
 import { regularRoutes, useRegularNavigation } from '../features/payroll/RegularNavigation';
 import { WageOperations } from "../features/payroll/Settlements";
 import { settlementPath } from "../features/payroll/SettlementForm";
@@ -334,7 +335,7 @@ export function App() {
           </Stack>
         </Paper>
       ) : (
-        <>
+        <RegularWorkspaces.Provider value={regular.workspaces}>
           <Routes key={`routes:${session.instanceId}:${session.subjectId}`}>
             {(Object.keys(areaNames) as Area[]).map(area=><Route key={area} path={accessPath+'/'+area+'/:id?'} element={<SecurityManagement area={area} session={session}/>}/>)}
             <Route path={reportPath} element={<HRServiceReport session={session} key={session.instanceId+session.subjectId}/>}/>
@@ -358,7 +359,7 @@ export function App() {
             <Route path={comparisonPath} element={<TrialComparison key={session.instanceId+session.subjectId+location.key} />} />
             <Route path={ruleMenu.path} element={<CalculationRules key={session.instanceId+session.subjectId} session={session} navigateQuery={url => void navigate(url, { flushSync: true })} />} />
             <Route path={inputMenu.path} element={<OnceInputs key={session.instanceId+session.subjectId} session={session} navigateQuery={(search, options) => void navigate({ pathname: inputMenu.path, search }, { ...options, flushSync: true })} />} />
-            {regularRoutes(session, regular.tax)}
+            {regularRoutes(session, regular.workspaces.tax)}
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={recommendationItem.path} element={<PlanRecommendations session={session}/>}/>
             <Route path={planPath} element={<PlanList session={session}/>}/>
@@ -403,7 +404,7 @@ export function App() {
             <Route path={`${BU_PATH}/:id`} element={<BusinessUnitDetail session={session} />} />
             <Route path="*" element={missingPage}/>
           </Routes>
-        </>
+        </RegularWorkspaces.Provider>
       )}
     </AppShell>
     </SessionRecoveryContext.Provider>

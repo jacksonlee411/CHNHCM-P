@@ -4,7 +4,7 @@ import { Alert, Button } from '@mui/material';
 import { Route, useLocation } from 'react-router-dom';
 import type { Models } from '@chnhcm/api-client';
 import { regularEntries, regularMenu, type RegularArea, type RegularPage } from './regularMenu';
-import { useRegularWorkspace } from './regularReads';
+import { useNavigationWorkspace, type useRegularWorkspace } from './regularReads';
 import { ForecastDesk } from './ForecastDesk';
 import { RegularInquiry } from './RegularInquiry';
 import { SourceDesk } from './SourceDesk';
@@ -28,14 +28,14 @@ const pages: RegularPage[] = [
 ];
 
 export function useRegularNavigation(session: Models['Principal'] | null, path: string, visit: string) {
-  const payroll = useRegularWorkspace(session, 'payroll', true);
-  const tax = useRegularWorkspace(session, 'tax', true,
-    path === regularMenu.ledgers.path || path === sourceRoutes.openings ? visit : undefined);
+  const payroll = useNavigationWorkspace(session, 'payroll', path.startsWith('/payroll/') ? visit : undefined);
+  const tax = useNavigationWorkspace(session, 'tax', path.startsWith('/tax/') || path === '/payroll/settlement' ? visit : undefined);
   useLayoutEffect(() => {
     if (session && ((tax.data && tax.data.capabilities?.['tax.read']?.allowed !== true) ||
         [401, 403, 404].includes(tax.status ?? 0))) clearLedgerVisits(session);
   }, [session, tax.data, tax.status]);
-  const contribution = useRegularWorkspace(session, 'contribution', true);
+  const contribution = useNavigationWorkspace(session, 'contribution',
+    path.startsWith('/contribution/') || path === '/payroll/settlement' ? visit : undefined);
   const active = path === sourceRoutes.proofs ? regularMenu.enrollments :
     path === sourceRoutes.openings ? regularMenu.ledgers :
       pages.map(page => regularMenu[page]).find(item => item.path === path);
@@ -47,7 +47,7 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
     return items.length ? [{ label: area, items }] : [];
   }
   return {
-    tax,
+    workspaces: { tax, payroll, contribution },
     sections: [...section('个税扣缴'), ...section('参缴')],
     active, entries,
     refresh() { payroll.refresh(); tax.refresh(); contribution.refresh(); },

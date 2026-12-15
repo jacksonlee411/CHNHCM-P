@@ -22,7 +22,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
   const [saved, show] = useState<Models['CommandReceipt']>();
   const workspace = useRegularWorkspace(session, 'payroll', true);
   const caps = workspace.data?.capabilities;
-  const read = caps?.['payroll.read']?.allowed;
+  const read = caps?.['payroll.read']?.allowed === true;
   const view = useRead(read && JSON.stringify(scope) || undefined, async () => {
     const v = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
       params: { path: { assignmentId }, query: { periodId } },
@@ -30,7 +30,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
     if (v.month !== month) throw Error('工资期与所属月不一致。');
     return v;
   }, 'fresh');
-  const permitted = !!view.data?.canSeal && !!caps?.['payroll.seal']?.allowed;
+  const permitted = !!view.data?.canSeal && caps?.['payroll.seal']?.allowed === true;
   const check = useVerifiedPicks('payroll', { proposal, assessment }, permitted);
   const p = check.data?.proposal;
   const a = check.data?.assessment;
@@ -41,7 +41,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
   }, 'fresh');
   const original = source.data;
   const body = a && original && proposalMember(a, original);
-  const ready = !!body && !!p?.capabilities?.prepare?.allowed && !!a?.capabilities?.prepare?.allowed;
+  const ready = !!body && p?.capabilities?.prepare?.allowed === true && a?.capabilities?.prepare?.allowed === true;
   function reset() { select(undefined); pick(undefined); }
   function invalidate() { workspace.invalidate(); view.invalidate(); check.invalidate(); source.invalidate(); }
   const denied = (!!caps && !read) || [view, workspace].some(v => !!v.status && v.status < 500);

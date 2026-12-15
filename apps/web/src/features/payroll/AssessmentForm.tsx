@@ -45,9 +45,9 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
   return <SettlementPageFrame title={title} ready={ready || !!error} dirty={dirty}
     feedback={{ busy: command.busy, notice: '', error: '' }} pending={locked} discard={finish}
     readError={error} actions={<>
-      {error && <Button onClick={retry}>重新读取</Button>}
+      {error && !history && <Button onClick={retry}>重新读取</Button>}
         {!locked && ready && body && !paused && <Button variant="contained" onClick={submit}>{label}</Button>}
-        <Button type="reset" form="assessment-form" disabled={command.busy}>取消编辑</Button>
+        {!history && <Button type="reset" form="assessment-form" disabled={command.busy}>取消编辑</Button>}
     </>}>
     {history}
     <form id="assessment-form" onSubmit={e => { e.preventDefault(); submit(); }}>

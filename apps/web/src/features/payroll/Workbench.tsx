@@ -124,8 +124,8 @@ export function Workbench({ session }: { session: Session }) {
     setParams(normalizedParams, { replace: true, state });
   }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
   const regular = useRegularWorkspace(session, 'payroll', !!person?.history);
-  const mayPropose = person?.canRun && regular.data?.capabilities['payroll.run']?.allowed &&
-    regular.data.capabilities['payroll.read']?.allowed;
+  const mayPropose = person?.canRun && regular.data?.capabilities['payroll.run']?.allowed === true &&
+    regular.data.capabilities['payroll.read']?.allowed === true;
   const inputRights = useRead(person ? session.instanceId + session.subjectId : undefined, inputAccess);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
