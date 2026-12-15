@@ -158,13 +158,17 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 		return nil, statutoryPurposeError(err)
 	}
 	active := func(kind, target string, period f.Period) (bool, error) {
-		records, err := u.purposeTargetRecords(ctx, kind, target, true)
+		records, err := u.purposeTargetRecords(ctx, kind, target, true, true)
 		if err != nil {
 			return false, err
 		}
 		return app.StatutoryTargetActive(period, records)
 	}
-	got, gap, err := app.CheckStatutoryQualification(in, state.Timeline.Source, version, activeRecords(state.Timeline.Records), rows, principalOnly, active)
+	records, err := qualificationRecords(state.Timeline.Records, true)
+	if err != nil {
+		return nil, statutoryPurposeError(err)
+	}
+	got, gap, err := app.CheckStatutoryQualification(in, state.Timeline.Source, version, records, rows, principalOnly, active)
 	if err != nil {
 		return nil, statutoryPurposeError(err)
 	}

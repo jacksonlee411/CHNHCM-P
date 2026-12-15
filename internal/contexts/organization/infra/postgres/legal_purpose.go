@@ -156,6 +156,18 @@ func activeRecords[T any](records []dated.Record[T]) []app.ActiveRecord {
 	}
 	return out
 }
+
+// Before reducing state to a boolean, reject malformed timelines. An
+// unknown state is never a verified inactive target.
+func qualificationRecords[T any](records []dated.Record[T], statutory bool) ([]app.ActiveRecord, error) {
+	if statutory {
+		if _, ok := dated.ActiveCoverage(records); !ok {
+			return nil, f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件")
+		}
+	}
+	return activeRecords(records), nil
+}
+
 func (u *purposeUnit) checkTarget(ctx context.Context, kind, id string, period f.Period, locked bool) error {
 	intent := access.Intent{Kind: kind, EnterpriseID: u.enterprise.ID, Action: kind + ".read"}
 	if kind == "bu" {
@@ -172,7 +184,7 @@ func (u *purposeUnit) checkTarget(ctx context.Context, kind, id string, period f
 }
 
 func (u *purposeUnit) activePurposeTarget(ctx context.Context, kind, id string, period f.Period, locked bool) error {
-	records, err := u.purposeTargetRecords(ctx, kind, id, locked)
+	records, err := u.purposeTargetRecords(ctx, kind, id, locked, false)
 	if err != nil {
 		return err
 	}
@@ -183,7 +195,7 @@ func (u *purposeUnit) activePurposeTarget(ctx context.Context, kind, id string, 
 	return app.CoverActive(period, records, label)
 }
 
-func (u *purposeUnit) purposeTargetRecords(ctx context.Context, kind, id string, locked bool) ([]app.ActiveRecord, error) {
+func (u *purposeUnit) purposeTargetRecords(ctx context.Context, kind, id string, locked, statutory bool) ([]app.ActiveRecord, error) {
 	if kind == "bu" {
 		if locked {
 			var target string
@@ -202,7 +214,7 @@ func (u *purposeUnit) purposeTargetRecords(ctx context.Context, kind, id string,
 		if t.BUID != id {
 			return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "业务单元不可用")
 		}
-		return activeRecords(t.Records), nil
+		return qualificationRecords(t.Records, statutory)
 	}
 	if locked {
 		var key string
@@ -221,7 +233,7 @@ func (u *purposeUnit) purposeTargetRecords(ctx context.Context, kind, id string,
 	if t.Timeline.ID != id {
 		return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "地点不存在或当前不可见")
 	}
-	return activeRecords(t.Timeline.Records), nil
+	return qualificationRecords(t.Timeline.Records, statutory)
 }
 func (s *Store) DeclarePurpose(ctx context.Context, c f.Credentials, id, submission string, in f.RuleChange[org.LegalPurpose]) (v f.RuleReceipt, err error) {
 	return s.savePurpose(ctx, c, id, submission, in.Expected, in, func(u *purposeUnit, rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {

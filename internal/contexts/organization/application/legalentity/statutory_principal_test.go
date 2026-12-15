@@ -3,6 +3,7 @@ package legalentity
 import (
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"strings"
 	"testing"
 )
 
@@ -65,7 +66,7 @@ func TestStatutoryGapRequiresCompleteEvidence(t *testing.T) {
 	entity := []ActiveRecord{{Period: f.Period{From: "2020-01-01"}, Revision: f.NewID(), Active: true}}
 	in := org.PurposeCheck{Role: "contribution", Period: month}
 	row := func(kind, target string) org.LegalPurpose {
-		return org.LegalPurpose{Period: month, ID: f.NewID(), Revision: f.NewID(), Role: in.Role, Kind: kind, Target: target}
+		return org.LegalPurpose{Period: month, ID: f.NewID(), Revision: f.NewID(), Role: in.Role, Kind: kind, Target: target, Basis: "合成依据"}
 	}
 	role := row("declaration", "")
 	role.RequireBU, role.RequireLocation = true, true
@@ -125,5 +126,25 @@ func TestStatutoryGapRequiresCompleteEvidence(t *testing.T) {
 	entity[0].Active = true
 	if ok, err := StatutoryTargetActive(month, entity); !ok || err != nil {
 		t.Fatal("active", ok, err)
+	}
+}
+
+func TestStatutoryMissingBasisIsNotAGap(t *testing.T) {
+	source, version := f.NewID(), f.NewID()
+	in := org.PurposeCheck{Role: "withholding", Period: f.Period{From: "2025-07-01", Until: "2025-08-01"}}
+	records := []ActiveRecord{{Period: f.Period{From: "2020-01-01"}, Revision: f.NewID(), Active: true}}
+	for _, principal := range []bool{true, false} {
+		for _, basis := range []string{"", "  ", strings.Repeat("据", 501)} {
+			for _, kind := range []string{"declaration", "bu", "location"} {
+				row := org.LegalPurpose{Period: f.Period{From: "2025-07-15"}, ID: f.NewID(), Revision: f.NewID(), Kind: kind, Role: in.Role, Basis: basis}
+				if kind != "declaration" {
+					row.Target = f.NewID()
+				}
+				got, gap, err := CheckStatutoryQualification(in, source, version, records, []org.LegalPurpose{row}, principal, nil)
+				if got != nil || gap || err == nil {
+					t.Fatal(principal, kind, got, gap, err)
+				}
+			}
+		}
 	}
 }

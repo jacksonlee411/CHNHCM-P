@@ -49,24 +49,13 @@ func CheckStatutoryQualification(in org.PurposeCheck, source, version string, re
 	if !completeTimeline(records) {
 		return nil, false, invalidEvidence()
 	}
-	seen := map[string]bool{}
+	revisions, ids := map[string]bool{}, map[string]bool{}
 	for _, r := range rows {
-		if !r.Valid() || !ValidRole(r.Role) || !f.ValidID(r.ID) || !f.ValidID(r.Revision) || seen[r.Revision] {
+		if validatePurposeRow(r) != nil || !f.ValidID(r.Revision) || revisions[r.Revision] || ids[r.ID] {
 			return nil, false, invalidEvidence()
 		}
-		seen[r.Revision] = true
-		switch r.Kind {
-		case "declaration":
-			if r.Target != "" {
-				return nil, false, invalidEvidence()
-			}
-		case "bu", "location":
-			if !f.ValidID(r.Target) || r.RequireBU || r.RequireLocation {
-				return nil, false, invalidEvidence()
-			}
-		default:
-			return nil, false, invalidEvidence()
-		}
+		revisions[r.Revision] = true
+		ids[r.ID] = true
 	}
 	audit := &statutoryAudit{active: active}
 	out, err := resolveQualification(in, source, version, records, rows, principalOnly, audit)
@@ -83,10 +72,12 @@ func completeTimeline(records []ActiveRecord) bool {
 	if len(records) == 0 {
 		return false
 	}
+	seen := map[string]bool{}
 	for i, r := range records {
-		if !r.Valid() || !f.ValidID(r.Revision) || i > 0 && records[i-1].Until != r.From {
+		if !r.Valid() || !f.ValidID(r.Revision) || seen[r.Revision] || i > 0 && records[i-1].Until != r.From {
 			return false
 		}
+		seen[r.Revision] = true
 	}
 	return records[len(records)-1].Until == ""
 }

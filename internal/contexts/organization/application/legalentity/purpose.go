@@ -11,24 +11,32 @@ import (
 var roles = []string{"employer", "receiver", "signatory", "payroll", "withholding", "contribution", "payment", "cost"}
 
 func ValidRole(role string) bool { return slices.Contains(roles, role) }
-func ChangePurpose(rows []org.LegalPurpose, change f.RuleChange[org.LegalPurpose]) ([]org.LegalPurpose, bool, error) {
-	row := change.Row
-
+func validatePurposeRow(row org.LegalPurpose) error {
 	row.Basis = strings.TrimSpace(row.Basis)
 	if !row.Period.Valid() || !ValidRole(row.Role) || !f.ValidID(row.ID) || row.Basis == "" || utf8.RuneCountInString(row.Basis) > 500 {
-		return nil, false, f.Fail(400, "M02_INVALID_INPUT", "请核对用途、有效期间及资格依据")
+		return f.Fail(400, "M02_INVALID_INPUT", "请核对用途、有效期间及资格依据")
 	}
 	switch row.Kind {
 	case "declaration":
 		if row.Target != "" {
-			return nil, false, f.Fail(400, "M02_INVALID_INPUT", "用途声明不能指定绑定目标")
+			return f.Fail(400, "M02_INVALID_INPUT", "用途声明不能指定绑定目标")
 		}
 	case "bu", "location":
 		if !f.ValidID(row.Target) || row.RequireBU || row.RequireLocation {
-			return nil, false, f.Fail(400, "M02_INVALID_INPUT", "请选择有效的绑定目标")
+			return f.Fail(400, "M02_INVALID_INPUT", "请选择有效的绑定目标")
 		}
 	default:
-		return nil, false, f.Fail(400, "M02_INVALID_INPUT", "请选择用途声明或绑定类型")
+		return f.Fail(400, "M02_INVALID_INPUT", "请选择用途声明或绑定类型")
+	}
+	return nil
+}
+
+func ChangePurpose(rows []org.LegalPurpose, change f.RuleChange[org.LegalPurpose]) ([]org.LegalPurpose, bool, error) {
+	row := change.Row
+
+	row.Basis = strings.TrimSpace(row.Basis)
+	if err := validatePurposeRow(row); err != nil {
+		return nil, false, err
 	}
 	if change.InsertAfter != "" {
 		anchor := slices.IndexFunc(rows, func(r org.LegalPurpose) bool { return r.ID == change.InsertAfter })
