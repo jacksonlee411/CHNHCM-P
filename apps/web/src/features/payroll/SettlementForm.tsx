@@ -165,7 +165,19 @@ export function SettlementPageFrame({
         </>
       }
     >
-      <Stack spacing={2} sx={{ p: 2, mx: 'auto', maxWidth: 1260, overflowWrap: 'anywhere' }}>{children}</Stack>
+      <Stack
+        spacing={2}
+        sx={{ p: 2, mx: 'auto', maxWidth: 1260, overflowWrap: 'anywhere' }}
+        onReset={event => {
+          if (!discard) return;
+          event.preventDefault();
+          // A confirmed exit calls discard through the shared dialog.
+          if (dirty || pending) exit.request(() => {});
+          else discard();
+        }}
+      >
+        {children}
+      </Stack>
       <UnsavedChangesDialog {...exit.dialog} pending={pending} />
     </RecordPage>
   );

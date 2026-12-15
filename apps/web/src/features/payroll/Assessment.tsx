@@ -39,6 +39,8 @@ export function Assessment({ session }: { session: Operator }) {
   const [draft, setDraft] = useState<Record<string, string>>(),
     initial = useRef<Record<string, string>>({}),
     opener = useRef<HTMLButtonElement>(null);
+  const opening = useRef(false);
+  useLayoutEffect(() => { opening.current = false; }, [draft]);
   const cmd = useSettlementCommand(session, view.invalidate);
   const denied = [view.status, entities.status].some(status => status && [401, 403, 404].includes(status));
   const other = v && ('grossCents' in v ? v.grossCents : v.employerCents);
@@ -51,6 +53,7 @@ export function Assessment({ session }: { session: Operator }) {
     }
   }, [denied, mismatch, exactAmounts]);
   function start() {
+    opening.current = true;
     cmd.clearFeedback();
     initial.current = {
       authorityId: v?.authorityId || '',
@@ -58,7 +61,7 @@ export function Assessment({ session }: { session: Operator }) {
       evidence: v?.evidence || '',
       basisKind: v?.basisKind || 'SYNTHETIC',
       amount: v ? amountInput(v.amountCents) : '',
-      other: other !== undefined ? amountInput(other) : '',
+      other: other != null ? amountInput(other) : '',
       expectedRevision: v?.revision || '',
     };
     setDraft(initial.current);
@@ -130,7 +133,7 @@ export function Assessment({ session }: { session: Operator }) {
             >
               <ObjectTextField
                 disabled={cmd.busy}
-                autoFocus
+                autoFocus={opening.current}
                 select
                 required
                 label={taxes ? '扣缴主体' : '参缴主体'}
@@ -172,7 +175,7 @@ export function Assessment({ session }: { session: Operator }) {
                 <Button type="submit" disabled={cmd.busy}>
                   确认保存
                 </Button>
-                <Button disabled={cmd.busy} onClick={cancel}>取消编辑</Button>
+                <Button disabled={cmd.busy} type="reset">取消编辑</Button>
               </Stack>
             </form>
           ) : v ? (

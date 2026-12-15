@@ -78,6 +78,8 @@ export function Fulfillment({ session }: { session: Operator }) {
     setDraft(undefined);
     initial.current = undefined;
   }, [denied, ambiguous]);
+  const opening = useRef(false);
+  useLayoutEffect(() => { opening.current = false; }, [draft]);
   const returnAction = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (!ready || draft || !returnAction.current) return;
@@ -87,6 +89,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     returnAction.current = undefined;
   }, [draft, ready]);
   const edit = (action: string, label: string) => {
+    opening.current = true;
     cmd.clearFeedback();
     initial.current = {
       action,
@@ -194,7 +197,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               <Typography component="h2">{draft.label}</Typography>
               {!payment && draft.action !== 'post' && (
                 <ObjectTextField
-                disabled={cmd.busy}
+                  disabled={cmd.busy}
                   required
                   type="month"
                   label="会计期间"
@@ -204,8 +207,8 @@ export function Fulfillment({ session }: { session: Operator }) {
               )}
               {['credit', 'accepted', 'post', 'return'].includes(draft.action) && (
                 <ObjectTextField
-                disabled={cmd.busy}
-                  autoFocus
+                  disabled={cmd.busy}
+                  autoFocus={opening.current}
                   required
                   label={draft.action === 'return' ? '收款回执号' : '渠道回执号'}
                   value={draft.ref}
@@ -215,7 +218,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               {(draft.action === 'credit' || draft.action === 'return') && (
                 <>
                   <ObjectTextField
-                disabled={cmd.busy}
+                    disabled={cmd.busy}
                     select
                     required
                     label="付款行"
@@ -235,7 +238,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                         ))}
                   </ObjectTextField>
                   <ObjectTextField
-                disabled={cmd.busy}
+                    disabled={cmd.busy}
                     required
                     label={draft.action === 'return' ? '实际归还（元）' : '本次到账金额（元）'}
                     value={draft.amount}
@@ -246,7 +249,9 @@ export function Fulfillment({ session }: { session: Operator }) {
               <Button type="submit" disabled={cmd.busy}>
                 {draft.label}
               </Button>
-              <Button disabled={cmd.busy} onClick={close}>取消办理</Button>
+              <Button disabled={cmd.busy} type={payment ? 'reset' : 'button'} onClick={payment ? undefined : close}>
+                取消办理
+              </Button>
             </form>
           )}
         </ObjectDetailSection>
