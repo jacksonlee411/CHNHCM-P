@@ -40646,6 +40646,48 @@
         "limitations": [
           "PIA 原件由原保管人持有。中国年累计与结果明细已补查，个人有效参加行仍缺。",
           "本次未核实际单位费率和取整，未实施或验收产品。"
+        ],
+        "follow_up": "docs/verification/521-regular-net-pay-implementation.md"
+      },
+      {
+        "path": "docs/verification/521-regular-net-pay-implementation.md",
+        "related_documents": [
+          "CHNHCM-521",
+          "CHNHCM-522",
+          "CHNHCM-523",
+          "CHNHCM-321",
+          "CHNHCM-320"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-16",
+        "base_commit": "2f66beb086a5ee03dc5475ea5927af5e2ff42fac",
+        "working_tree": "dirty",
+        "change_description": "分阶段实测，逐项记录受测提交。2f66beb0 上单核编译叠加本支会话、三域测试用例，未在此版运行数据库。",
+        "environment": "ThinkPad P53，wt-dev-f，独立合成实例，045 在隔离组合使用一次性 Chromium 环境。",
+        "scope": "工资、个税、付款和联验的实施独评、首败、复验与待测项。",
+        "purpose": "acceptance",
+        "conclusion": "阶段记录。三笔净额和换主体两账已在分列版本验证，分权、选版、累计预测与正式入口未完成同版验收。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "双岗重送、原件选择、授权及浏览器首次接测",
+            "result": "failed",
+            "evidence": "docs/verification/521-regular-net-pay-implementation.md"
+          },
+          {
+            "check": "分列版本净薪、累计与换主体原账",
+            "result": "passed",
+            "evidence": "docs/verification/521-regular-net-pay-implementation.md"
+          },
+          {
+            "check": "新分权反例、期初换版及正式路由同版复验",
+            "result": "not_run",
+            "evidence": "docs/verification/521-regular-net-pay-implementation.md"
+          }
+        ],
+        "limitations": [
+          "仅合成数据和文内所列版本。最终候选、同版实库、正式菜单和远端门禁仍待验证。"
         ]
       }
     ]
