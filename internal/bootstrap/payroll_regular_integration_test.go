@@ -24,13 +24,14 @@ import (
 type proposalInsurance struct {
 	c.RegularService
 	revision string
+	lines    []c.ObligationLine
 }
 
 func (s proposalInsurance) Quote(_ context.Context, in c.QuoteRequest) (c.QuoteResult, error) {
 	if in.Purpose != "payroll" || len(in.Assignments) != 1 || in.Expected != "" && in.Expected != s.revision {
 		return c.QuoteResult{}, errors.New("wrong payroll quote")
 	}
-	return c.QuoteResult{Obligation: c.Obligation{Assignment: in.Assignments[0], Person: in.Person, Month: in.Month, Revision: s.revision, AmountCents: 155000}}, nil
+	return c.QuoteResult{Lines: s.lines, Obligation: c.Obligation{Assignment: in.Assignments[0], Person: in.Person, Month: in.Month, Revision: s.revision, AmountCents: 155000}}, nil
 }
 func TestRegularPayrollProposal(t *testing.T) {
 	x := newPayrollNamed(t, "MONTH", "常规工资拟发")
@@ -51,6 +52,17 @@ func TestRegularPayrollProposal(t *testing.T) {
 	s.RegularContributions = func(a.Guard) c.RegularService { return ins }
 	in := p.ProposalCommand{Period: period, PlannedDate: month + "-25", Order: 1, Trials: []string{trial["id"].(string)}}
 	key := f.NewID()
+	// A header alone cannot establish which employee amounts remain available.
+	var conflict *f.Fault
+	if bad, err := s.Propose(x.f.ctx, cred, x.id, key, in); !errors.As(err, &conflict) || conflict.Status != 409 || bad.ID != "" || x.f.scalar("SELECT count(*) FROM payroll.income_proposal") != 0 || x.f.scalar("SELECT count(*) FROM payroll.regular_receipt") != 0 {
+		t.Fatal("incomplete quote", bad.ID, err)
+	}
+	for _, line := range []struct {
+		kind   string
+		amount int64
+	}{{"pension", 80000}, {"medical", 20000}, {"unemployment", 5000}, {"injury", 0}, {"housing", 50000}} {
+		ins.lines = append(ins.lines, c.ObligationLine{ID: f.NewID(), Revision: f.NewID(), Assignment: x.id, Kind: line.kind, EmployeeCents: line.amount, AvailableCents: line.amount, Proof: c.Proof{Status: "paid", AmountCents: line.amount}})
+	}
 	v, err := s.Propose(x.f.ctx, cred, x.id, key, in)
 	must(t, err)
 	if v.Gross != 1200000 || v.Personal != 155000 || v.Assignment != x.id || !f.ValidID(v.Revision) {
