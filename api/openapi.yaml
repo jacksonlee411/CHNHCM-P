@@ -18152,8 +18152,11 @@ components:
     BankHistory:
       type: object
       additionalProperties: false
-      required: [records]
+      required: [records, resultId, periodId, month]
       properties:
+        resultId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        month: {type: string}
         recoverable: {type: array, items: {$ref: '#/components/schemas/RecoveryLine'}}
         returns: {type: array, items: {$ref: '#/components/schemas/BankObservation'}}
         records: {type: array, items: {$ref: '#/components/schemas/PaymentAttempt'}}
