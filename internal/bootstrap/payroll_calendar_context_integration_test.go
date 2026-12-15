@@ -98,3 +98,60 @@ func TestPayrollCalendarChoices321(t *testing.T) {
 	}
 	t.Log("两段规则、原日历、排除、调日、清空", first["revision"], second["revision"], u.cal["revision"], saved["revision"], adjusted["revision"], cleared["revision"])
 }
+
+// The calendar remains the same while the group moves to another definition.
+// Retaining an old exclusion is legal, dropping it alongside an allowed edit is not.
+func TestPayrollCalendarRetainedExclusion321(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 换定义后保留日历排除")
+	x.permitPayroll()
+	group := x.payGroup("PG-KEEP", "CALENDAR", 10)
+	m := newQueryManager(x.f, x.sample.bu)
+	const path = payrollAPI + "/member-calendars"
+	candidates := path + "/exclusion-candidates?groupId=" + group["id"].(string) + "&month=2027-04"
+	get := func() planBody { t.Helper(); return x.b.call("GET", candidates, nil, "", 200) }
+	maintain := func(g planBody) string {
+		return grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g)
+	}
+	read := func(g planBody) {
+		grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g)
+	}
+	create := func(g, item planBody) planBody {
+		t.Helper()
+		return x.b.call("POST", ruleAPI, planBody{"action": "create", "definitionId": g["definitionId"], "from": start321, "elements": []planBody{item}}, f.NewID(), 200)
+	}
+	read(group)
+	write := maintain(group)
+	meal, extra := fixed321("KEEP", "100"), fixed321("ADD", "50")
+	create(group, meal)
+	cal := x.b.call("POST", path, planBody{"groupId": group["id"], "month": "2027-04", "payDate": "", "excludedElements": []any{meal["id"]}}, f.NewID(), 200)
+	m.revoke(write)
+	if v := get()["items"].([]any); len(v) != 1 || v[0].(planBody)["editable"] != false {
+		t.Fatal(v)
+	}
+	save := func(ids []any, status int) planBody {
+		t.Helper()
+		return x.b.call("POST", path, planBody{"groupId": group["id"], "month": "2027-04", "payDate": "", "expectedVersion": cal["revision"], "excludedElements": ids}, f.NewID(), status)
+	}
+	save([]any{}, 403)
+	def := x.b.call("POST", payrollAPI+"/definitions", planBody{"from": "2026-11-01", "code": "NEW-321", "name": "另一计薪定义", "frequency": "MONTH", "currency": "CNY", "runType": "REGULAR"}, f.NewID(), 200)
+	changed := x.b.call("POST", payrollAPI+"/groups", planBody{"id": group["id"], "expectedVersion": group["revision"], "from": "2026-11-01", "code": "PG-KEEP", "name": "保留原排除", "definitionId": def["id"], "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+	read(changed)
+	maintain(changed)
+	create(changed, extra)
+	view := get()
+	items := view["items"].([]any)
+	if view["expectedVersion"] != cal["revision"] || !reflect.DeepEqual(view["excludedElements"], []any{meal["id"]}) || len(items) != 1 || items[0].(planBody)["id"] != extra["id"] || items[0].(planBody)["editable"] != true {
+		t.Fatal(view)
+	}
+	count := func() int { return x.f.scalar("SELECT count(*) FROM payroll.setup_receipt WHERE operation='calendar'") }
+	before := count()
+	save([]any{extra["id"]}, 403)
+	if count() != before || get()["expectedVersion"] != cal["revision"] {
+		t.Fatal("不可修改的日历排除被移除")
+	}
+	newCal := save([]any{meal["id"], extra["id"]}, 200)
+	if len(newCal["excludedElements"].([]any)) != 2 || count() != before+1 {
+		t.Fatal(newCal)
+	}
+	t.Log("原组、定义变化、保留排除后日历", group["revision"], changed["revision"], newCal["revision"])
+}
