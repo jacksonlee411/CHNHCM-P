@@ -150,11 +150,57 @@ export async function payerHistory(page: Page, admin: Page) {
   await expect(section(page, '登记原件')).toContainText(rebuilt);
   await expect(section(page, '有效设置')).toContainText(successor.body.revision);
   const source = page.locator('#effective-payer-source');
-  await source.press('Enter');
-  await expect(section(page, '登记原件')).toContainText(rebuilt);
-  await button(page, '返回主体资格覆盖').press('Enter');
-  await expect(source).toBeFocused();
-  await expect(source).toBeInViewport();
+  const back = button(page, '返回主体资格覆盖');
+  const receiptURL = page.url();
+  async function openSource() {
+    // Both pages show the same revision and Return button. Only the second
+    // page reads the exact revision and has no receipt or effective section.
+    const [exact] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === path + '/revisions/' + rebuilt),
+      source.press('Enter'),
+    ]);
+    expect(exact.status()).toBe(200);
+    await expect(page).toHaveURL(url => url.searchParams.get('revision') === rebuilt && !url.searchParams.has('request'));
+    await expect(section(page, '办理结果')).toHaveCount(0);
+    await expect(section(page, '登记原件')).toContainText(rebuilt);
+  }
+  async function returnToReceipt() {
+    const [receipt] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === path + '/receipts/' + key),
+      back.press('Enter'),
+    ]);
+    expect(receipt.status()).toBe(200);
+    await expect(page).toHaveURL(receiptURL);
+    expect(await page.evaluate(() => window.history.state?.detailOpener)).toBe('effective-payer-source');
+    await expect(section(page, '办理结果')).toContainText(key);
+  }
+  await openSource();
+  await returnToReceipt();
+  await expect(section(page, '有效设置')).toContainText(successor.body.revision);
+  await visiblePageFocus(source);
+
+  // A deliberate keyboard move during the second read takes precedence.
+  await openSource();
+  const effective = (url: URL) => url.pathname === path && url.searchParams.get('businessAt') === day;
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const hold = async (route: Route) => {
+    const reply = await route.fetch();
+    await gate;
+    await route.fulfill({ response: reply });
+  };
+  await page.route(effective, hold);
+  try {
+    await Promise.all([page.waitForRequest(r => effective(new URL(r.url()))), returnToReceipt()]);
+    await expect(source).toHaveCount(0);
+    await page.getByRole('region', { name: '主体资格覆盖正文' }).press('Shift+Tab');
+    await expect(back).toBeFocused();
+    resume();
+    await expect(section(page, '有效设置')).toContainText(successor.body.revision);
+    await expect(source).toBeVisible();
+    await visiblePageFocus(back);
+    console.info('044 原件返回两次，来源链接归焦在屏，迟到有效设置保留 Shift+Tab 所选返回按钮及可见位置');
+  } finally { resume(); await page.unroute(effective, hold); }
   // Add only to this smoke account's own definition and grants.
   for (let i = 1; i <= 20; i++) {
     const code = 'P' + x.tag + i;
