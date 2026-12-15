@@ -46,7 +46,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     payment ? JSON.stringify([path, query]) : undefined,
     () => api.GET(bank, { params: { path, query } }).then(unwrap),
   );
-  const attempt = usePaymentAttempt(session, payment ? resultId : '', payments);
+
   const journals = useRead(
     payment ? undefined : resultId,
     () => api.GET(journal, { params: { path, query } }).then(unwrap),
@@ -66,6 +66,11 @@ export function Fulfillment({ session }: { session: Operator }) {
       month: string;
     }>();
   const initial = useRef<typeof draft>(undefined);
+  const attempt = usePaymentAttempt(session, payment ? resultId : '', query, payments, () => {
+    setDraft(undefined);
+    initial.current = undefined;
+  });
+  const busy = cmd.busy || !!attempt.busy;
   const dirty = !!draft && (draft.ref !== initial.current?.ref || draft.amount !== initial.current?.amount ||
     draft.line !== initial.current?.line || draft.month !== initial.current?.month);
   const attempts = payments.data?.records ?? [];
@@ -102,6 +107,7 @@ export function Fulfillment({ session }: { session: Operator }) {
   const edit = (action: string, label: string) => {
     opening.current = true;
     cmd.clearFeedback();
+    attempt.clearFeedback();
     initial.current = {
       action,
       id: request?.id || voucher?.id || '',
@@ -124,13 +130,13 @@ export function Fulfillment({ session }: { session: Operator }) {
   }
   function button(action: string, label: string) {
     return (
-      <Button id={'do-' + action} disabled={cmd.busy} onClick={() => edit(action, label)}>
+      <Button id={'do-' + action} disabled={busy} onClick={() => edit(action, label)}>
         {label}
       </Button>
     );
   }
   async function submit() {
-    if (!draft || !selectedLine || attempt.locked) return;
+    if (!draft || !selectedLine || attempt.locked || busy) return;
     const { action, id, ref, amount, line, month: postingMonth, label } = draft;
     const bankBody: Models['BankCommand'] = {
       action,
@@ -145,6 +151,10 @@ export function Fulfillment({ session }: { session: Operator }) {
           }
         : {}),
     };
+    if (payment && action !== 'return') {
+      await attempt.run('submit', bankBody);
+      return;
+    }
     const costBody: Models['CostCommand'] = {
       action,
       postingMonth,
@@ -155,7 +165,7 @@ export function Fulfillment({ session }: { session: Operator }) {
         JSON.stringify(payment ? bankBody : costBody),
         (header) =>
           payment
-            ? attempt.send(bankBody, header['Idempotency-Key'], () =>
+            ? attempt.sendReturn(() =>
               api.POST(bank, { params: { path, query, header }, body: bankBody }).then(unwrap))
             : api.POST(journal, { params: { path, query, header }, body: costBody }).then(unwrap),
         '已完成' + label,
@@ -167,17 +177,27 @@ export function Fulfillment({ session }: { session: Operator }) {
     <SettlementPageFrame
       title={payment ? '付款与到账' : '成本与过账'}
       ready={ready || !!payments.error || !!journals.error || attempt.locked}
-      feedback={attempt.locked ? { busy: cmd.busy, notice: '', error: '' } : cmd}
+      feedback={attempt.locked ? { busy, notice: '', error: '' } : {
+        busy, notice: ready ? attempt.notice || cmd.notice : '',
+        error: denied || ambiguous ? '' : attempt.error || cmd.error,
+      }}
       pending={attempt.locked}
       readError={ambiguous ? '无法定位所选工资结果的原件，请重新选择。' : payments.error || journals.error}
       dirty={dirty}
       discard={close}
     >
       {attempt.unavailable && <Alert severity="warning">无法核对上次付款进度，已暂停办理。</Alert>}
-      {attempt.ref && ready && <Alert severity="warning">
-        {cmd.busy ? '正在提交付款。' : attempt.ref.conflict ? '原付款命令发生冲突，请保留原号，暂勿再次办理。' :
+      {payment && (payments.error || ambiguous) && <Button disabled={busy} onClick={payments.invalidate}>重新读取</Button>}
+      {attempt.ref && (ready || !!payments.error) && <Alert severity="warning">
+        {attempt.busy === 'check' ? '正在核对原付款命令。' : attempt.busy ? '正在提交付款。' :
+          attempt.ref.conflict ? '原付款命令发生冲突，请保留原号，暂勿再次办理。' :
           '付款办理结果尚未确认，请保留原命令号，暂勿再次办理。'}
-        原命令号 {attempt.ref.commandId}
+        {ready && <>原命令号 {attempt.ref.commandId}</>}
+        <Button disabled={busy} onClick={() => attempt.run('check')}>查看保存结果</Button>
+        {attempt.retry && ready && <>
+          <Typography>原命令尚未查明，重送可能首次办理。</Typography>
+          <Button disabled={busy} onClick={() => attempt.run('resend')}>按原号重送</Button>
+        </>}
       </Alert>}
       {ready && !attempt.locked && <ObjectForm>
         <ObjectDetailSection title={month + ' 工资履行'}>
@@ -217,7 +237,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               <Typography component="h2">{draft.label}</Typography>
               {!payment && draft.action !== 'post' && (
                 <ObjectTextField
-                  disabled={cmd.busy}
+                  disabled={busy}
                   required
                   type="month"
                   label="会计期间"
@@ -227,7 +247,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               )}
               {['credit', 'accepted', 'post', 'return'].includes(draft.action) && (
                 <ObjectTextField
-                  disabled={cmd.busy}
+                  disabled={busy}
                   autoFocus={opening.current}
                   required
                   label={draft.action === 'return' ? '收款回执号' : '渠道回执号'}
@@ -238,7 +258,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               {(draft.action === 'credit' || draft.action === 'return') && (
                 <>
                   <ObjectTextField
-                    disabled={cmd.busy}
+                    disabled={busy}
                     select
                     required
                     label="付款行"
@@ -258,7 +278,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                         ))}
                   </ObjectTextField>
                   <ObjectTextField
-                    disabled={cmd.busy}
+                    disabled={busy}
                     required
                     label={draft.action === 'return' ? '实际归还（元）' : '本次到账金额（元）'}
                     value={draft.amount}
@@ -266,10 +286,10 @@ export function Fulfillment({ session }: { session: Operator }) {
                   />
                 </>
               )}
-              <Button type="submit" disabled={cmd.busy || !selectedLine}>
+              <Button type="submit" disabled={busy || !selectedLine}>
                 {draft.label}
               </Button>
-              <Button disabled={cmd.busy} type={payment ? 'reset' : 'button'} onClick={payment ? undefined : close}>
+              <Button disabled={busy} type={payment ? 'reset' : 'button'} onClick={payment ? undefined : close}>
                 取消办理
               </Button>
             </form>
