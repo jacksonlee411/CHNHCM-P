@@ -63,11 +63,12 @@ const names: Record<string, string> = {
   ABSENCE: '无薪缺勤',
   MEAL: '出勤餐补',
 };
-function rememberSelection(event: MouseEvent<HTMLElement>, slot: 'result' | 'candidate', id: string) {
+function rememberSelection(event: MouseEvent<HTMLElement>, slot: 'result' | 'candidate', id: string, month: string) {
   rememberDetailOpener(event);
   if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const url = new URL(window.location.href);
   url.searchParams.set(slot, id);
+  url.searchParams.set('month', month);
   window.history.replaceState(window.history.state, '', url);
 }
 
@@ -78,7 +79,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
     const opener = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (opener && details.current?.contains(document.getElementById(opener))) details.current.open = true;
   }, [navigation, route.key, route.state, v.id]);
-  const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id);
+  const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id, v.month);
   return (
     <>
       <ObjectDetailField label="应计毛薪">{yuan(v.grossCents)}</ObjectDetailField>
@@ -231,7 +232,7 @@ function Settlements({ session }: { session: Operator }) {
     () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
     'fresh',
   );
-  const cmd = useSettlementCommand(session, view.invalidate);
+  const cmd = useSettlementCommand(session, view.invalidate, view);
   const location = useLocation();
   const selected = params.get('candidate');
   const deskMonth = view.data?.month ?? '';
@@ -284,7 +285,7 @@ function Settlements({ session }: { session: Operator }) {
     <Link
       id={'to-' + task}
       state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
-      onClick={extra.result ? event => rememberSelection(event, 'result', extra.result) : rememberDetailOpener}
+      onClick={extra.result ? event => rememberSelection(event, 'result', extra.result, deskMonth) : rememberDetailOpener}
       to={settlementLink({ ...base, ...extra }, task)}
     >
       {label}

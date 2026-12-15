@@ -52,7 +52,7 @@ export function Fulfillment({ session }: { session: Operator }) {
   const cmd = useSettlementCommand(session, () => {
     payments.invalidate();
     journals.invalidate();
-  });
+  }, payment ? payments : journals);
   const [draft, setDraft] = useState<{
       action: string;
       id: string;
@@ -288,7 +288,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               const line = paymentLineFor(request, o);
               return (
                 <ObjectDetailField key={o.id} label={observation[o.kind] || '付款记录'}>
-                  回执 {o.reference || o.id} · 记录于 <time dateTime={o.recordedAt}>{recordedTime(o.recordedAt)}</time>
+                  {o.reference ? '回执 ' + o.reference : '记录号 ' + o.id} · 记录于 <time dateTime={o.recordedAt}>{recordedTime(o.recordedAt)}</time>
                   {line ? (
                     <>
                       {' '}· 付款行 {line.id} · 任职 {line.assignmentId} · {line.payerName || line.payerId}

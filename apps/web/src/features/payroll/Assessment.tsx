@@ -41,7 +41,7 @@ export function Assessment({ session }: { session: Operator }) {
     opener = useRef<HTMLButtonElement>(null);
   const opening = useRef(false);
   useLayoutEffect(() => { opening.current = false; }, [draft]);
-  const cmd = useSettlementCommand(session, view.invalidate);
+  const cmd = useSettlementCommand(session, view.invalidate, view);
   const denied = [view.status, entities.status].some(status => status && [401, 403, 404].includes(status));
   const other = v && ('grossCents' in v ? v.grossCents : v.employerCents);
   const exactAmounts = !v || (Number.isSafeInteger(v.amountCents) && Number.isSafeInteger(other));

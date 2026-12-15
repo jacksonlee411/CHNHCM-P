@@ -21,7 +21,11 @@ export function settlementLink(values: Record<string, string>, task: string) {
 }
 
 // A lost response is retried with the original request number and body.
-export function useSettlementCommand(session: Operator, refresh: () => void) {
+export function useSettlementCommand(
+  session: Operator,
+  refresh: () => void,
+  read?: { key?: string; error?: string },
+) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
@@ -32,7 +36,12 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
     visit = useRef(0);
   useLayoutEffect(() => {
     visit.current++;
-  }, [route.key]);
+    if (read?.error) {
+      clearFeedback();
+      // The old form cannot be replayed under an unverified projection.
+      pending.current = { signature: '', key: '' };
+    }
+  }, [route.key, read?.key, read?.error]);
   useLayoutEffect(() => {
     alive.current = true;
     return () => {
