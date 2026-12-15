@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -188,7 +190,7 @@ func TestContributionAuthorized135(t *testing.T) {
 		q.Purpose = "assignment"
 		q.Person = person.person
 		jobs, e := c.s.Choices(ctx, g, q)
-		if e == nil && len(jobs.Items) != 2 {
+		if e == nil && (len(jobs.Items) != 2 || jobs.Items[0].Label == jobs.Items[1].Label) {
 			t.Fatal("missing current assignment choice")
 		}
 		return e
@@ -372,4 +374,122 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Fatal("wrong social account projection")
 	}
 	t.Logf("replay=%s full=%s basic=%s missing housing denied, social count=4", in.RequestID, full, basicHousing)
+	// Social for one person plus housing for another must not short-circuit
+	// the authorized list. A grant on people does not include account labels.
+	other := housing
+	other.StatutoryPersonID = a.OptionalText(c.people[1].person)
+	firstIssue(m, subject, firstRole(other, "contribution.read", "contributionBasis", ""), nil)
+	for _, labels := range []bool{false, true} {
+		actions := []string{"contribution.read"}
+		if labels {
+			actions = append(actions, "contribution.setup.read")
+		}
+		must(t, with(actions, func(ctx context.Context, g a.Guard) error {
+			q := p.Browse{Purpose: "account", BusinessAt: day, Person: person.person, Page: 1}
+			got, err := c.s.Choices(ctx, g, q)
+			if err != nil {
+				return err
+			}
+			if len(got.Items) != 1 || got.Items[0].ID != c.accounts["social"].ID || (got.Items[0].Code != "") != labels || (got.Items[0].Label != "") != labels {
+				t.Fatal("account projection or paired scopes")
+			}
+			q.Search = "SH-social"
+			got, err = c.s.Choices(ctx, g, q)
+			if err == nil && (len(got.Items) == 1) != labels {
+				t.Fatal("private label search")
+			}
+			return err
+		}))
+	}
+	// Verify each commit order with a real administrator issuing a grant.
+	// These accounts have no personal records and belong to disjoint months.
+	recipient := m.create("other-clerk", m.instance, f.NewID())
+	root := a.Credentials{Token: m.root.client.Jar.Cookies(u)[0].Value, CSRF: m.root.csrf, Write: true}
+	for i, eraseFirst := range []bool{true, false} {
+		func() {
+			ctx, cancel := context.WithTimeout(m.ctx, 20*time.Second)
+			defer cancel()
+			months := []string{"2025-09-01", "2025-10-01", "2025-11-01"}
+			span := f.Period{From: months[i], Until: months[i+1]}
+			acct := save(setupActions, "account", p.SourceValue{Period: span, Authority: c.entity, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: "social", Code: "TEST-" + span.From, Name: "首授锁验证", Unit: new(20)}})
+			target := a.Definition{TargetKind: "contribution_account", TargetID: acct.ID, StatutoryAt: a.OptionalText(span.From), StatutoryPersonID: a.OptionalText(person.person)}
+			role := m.cmd(m.root, firstRole(target, "contribution.read", "contributionBasis", ""), 200)["target"].(string)
+			issue := a.ManagementCommand{Instance: m.instance, Operation: "grant.issue", Subject: recipient, Role: role, ConfigID: role, Source: "duty", Request: f.NewID()}
+			erase := p.SourceCommand{ID: acct.ID, Expected: acct.Revision, RequestID: f.NewID(), Action: "delete"}
+			selected := make(chan int, 1)
+			release := make(chan struct{})
+			directory := auth.StatutoryTargets
+			defer func() { auth.StatutoryTargets = directory }()
+			var once sync.Once
+			if !eraseFirst {
+				auth.StatutoryTargets = func(bind context.Context, kind string, ids []string, period f.Period) ([]a.Target, error) {
+					rows, err := directory(bind, kind, ids, period)
+					if err != nil || !slices.Contains(ids, acct.ID) {
+						return rows, err
+					}
+					once.Do(func() {
+						tx, e := dbtx.Require(bind)
+						if e != nil {
+							err = e
+							return
+						}
+						var pid int
+						if err = tx.QueryRow(bind, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+							return
+						}
+						selected <- pid
+						select {
+						case <-release:
+						case <-ctx.Done():
+							err = ctx.Err()
+						}
+					})
+					return rows, err
+				}
+			}
+			startIssue := func() <-chan error {
+				done := make(chan error, 1)
+				go func() { _, err := auth.Manage(ctx, root, issue); done <- err }()
+				return done
+			}
+			if eraseFirst {
+				tx, err := auth.Pool.Begin(ctx)
+				must(t, err)
+				defer tx.Rollback(m.ctx)
+				guard, err := auth.StatutoryGuard(ctx, tx, credentials, setupActions)
+				must(t, err)
+				_, err = c.s.Maintain(guard.Bind(dbtx.With(ctx, tx)), guard, "account", erase)
+				must(t, err)
+				var pid int
+				must(t, tx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid))
+				done := startIssue()
+				waiting(pid)
+				must(t, guard.ValidateUse())
+				must(t, tx.Commit(ctx))
+				err = <-done
+				if !errors.As(err, &fault) || fault.Status != 403 {
+					t.Fatal("first grant ignored deletion", err)
+				}
+			} else {
+				done := startIssue()
+				select {
+				case pid := <-selected:
+					deleted := make(chan error, 1)
+					go func() {
+						deleted <- with(setupActions, func(ctx context.Context, g a.Guard) error { _, e := c.s.Maintain(ctx, g, "account", erase); return e })
+					}()
+					waiting(pid)
+					close(release)
+					must(t, <-done)
+					must(t, <-deleted)
+				case e := <-done:
+					t.Fatal("issue did not validate selected account", e)
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+			t.Logf("grant request=%s account=%s deletedBeforeIssue=%t", issue.Request, acct.ID, eraseFirst)
+		}()
+	}
+
 }
