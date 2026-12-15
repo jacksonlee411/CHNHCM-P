@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { signIn } from './hire-fixture';
-import { button, day, month, ruleClerk } from './payroll043-support';
+import { button, day, focusTab, month, nativeTab, ruleClerk } from './payroll043-support';
 import { select } from './payroll043-cases';
 import { payrollMenu } from './payroll225-support';
 
@@ -251,16 +251,16 @@ export async function calendarHistory(page: Page, admin: Page) {
   await expect(extra).toBeChecked();
   await page.getByLabel('计划支付日').fill('2027-05-14');
   await page.getByLabel('本期支付日调整依据').fill('合成支付日调整');
-  const sibling = await page.context().newPage();
+  const sibling = await nativeTab(page);
   try {
-    await sibling.bringToFront();
+    await focusTab(sibling, page);
     await x.revokeRead();
-    await page.bringToFront();
+    await focusTab(page, sibling);
     await expect(page.getByText(/已恢复不可见项目的原排除选择/)).toBeVisible();
     await expect(extra).toHaveCount(0);
-    await sibling.bringToFront();
+    await focusTab(sibling, page);
     await x.read();
-    await page.bringToFront();
+    await focusTab(page, sibling);
     await expect(extra).toBeVisible();
     await expect(extra).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'MEAL · 餐补', exact: true })).toBeChecked();
