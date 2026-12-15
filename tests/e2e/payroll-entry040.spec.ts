@@ -1157,6 +1157,9 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(across).toContainText('2026-01-01 00:00:00');
   await expect(page.getByText('2025-08-25', { exact: true })).toBeVisible();
   await across.scrollIntoViewIfNeeded();
+  await expect(across).toBeInViewport();
+  if (info.title.endsWith('原生 200%'))
+    expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
   await captureSimulation(page, info, '税务流水');
   await trigger(4, true).press('Enter');
   await expect(trigger(4)).toBeFocused();
@@ -1313,6 +1316,24 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(july).toHaveCount(0);
   await chooseLedger();
   await trigger(2).press('Enter');
+  await expect(july).toBeVisible();
+  await toOpening.press('Enter');
+  await expect(button(page, '返回税务累计账')).toBeVisible();
+  await button(page, '退出').click();
+  await page.getByLabel('登录名').fill('admin');
+  await page.getByLabel('密码').fill('admin1234567');
+  await button(page, '登录').press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: '个税期初' })).toBeVisible();
+  await expect(button(page, '返回税务累计账')).toHaveCount(0);
+  const afterLogin = queries.length;
+  await page.goBack();
+  await expect(button(page, '甲范围')).toBeVisible();
+  await expect(input).toHaveCount(0);
+  await expect(july).toHaveCount(0);
+  expect(queries.length).toBe(afterLogin);
+  await chooseLedger();
+  await trigger(2).press('Enter');
+  await expect(july).toBeVisible();
   denyAccount = true;
   await select('2');
   await expect(alert).toBeFocused();
