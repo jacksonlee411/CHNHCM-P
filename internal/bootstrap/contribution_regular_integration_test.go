@@ -660,6 +660,7 @@ func TestContributionRegular135(t *testing.T) {
 			if i == 0 && month == "2025-07" {
 				c.verifyLateReads(v, month, saved.Result)
 				c.checkSecondary135(saved.Result)
+				c.currentAssignment135(saved.Result, false)
 				c.retention135()
 				c.rosterLimits135()
 			}
@@ -717,6 +718,9 @@ func TestContributionRegular135(t *testing.T) {
 				return nil
 			})
 			next := c.determine(v, month, old.Revision)
+			if i == 0 && month == "2025-07" {
+				c.currentAssignment135(v.results[month].Result, true)
+			}
 			late := f.Fail(409, "OTHER_CONFLICT", "source")
 			service := *c.s
 			service.Posts = sourcePosts135{service.Posts, service.Posts.(st.StatutoryCandidates), func(string, f.Period) error { return late }}

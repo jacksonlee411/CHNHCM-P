@@ -762,15 +762,31 @@ func (c *contributionCase) originalTerms135() {
 	part := secondary
 	part.From, part.Until = "2025-07-05", "2025-07-10"
 	assert(part, true)
+	c.run(func(ctx context.Context) error {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		probe := &unpublished135{Tx: tx}
+		got, e := verify.OriginalStatutoryPeriod(dbtx.With(ctx, probe), part)
+		if got || !probe.hit {
+			t.Fatal("unpublished original", got, probe.hit)
+		}
+		return e
+	})
+	otherEmployer := c.h.create("SH323", "CN", "legal_person")["id"].(string)
+	otherBU := b.call("POST", "/api/v1/business-units", createBody("SH323", "2024-01-01"), f.NewID(), 201)["buId"].(string)
+	otherLocation := b.call("POST", "/api/v1/locations", planBody{"code": "SH323", "name": "独立地点", "countryRegionId": c.h.countries["MO"], "addressLine": "一号", "operationType": "CREATE", "operationReason": "NEW_LOCATION"}, f.NewID(), 201)["locationId"].(string)
+
 	for _, change := range []func(*st.StatutoryPeriod){
 		func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
 		func(v *st.StatutoryPeriod) { v.Person = other.Person },
-		func(v *st.StatutoryPeriod) { v.Employer = other.Person },
+		func(v *st.StatutoryPeriod) { v.Employer = otherEmployer },
 		func(v *st.StatutoryPeriod) { v.Assignment = primary.Assignment },
 		func(v *st.StatutoryPeriod) { v.Source = primary.Source },
-		func(v *st.StatutoryPeriod) { v.BU = other.Person },
+		func(v *st.StatutoryPeriod) { v.BU = otherBU },
 		func(v *st.StatutoryPeriod) { v.BU = "" },
-		func(v *st.StatutoryPeriod) { v.Location = other.Person },
+		func(v *st.StatutoryPeriod) { v.Location = otherLocation },
 		func(v *st.StatutoryPeriod) { v.From = "2025-06-30" },
 		func(v *st.StatutoryPeriod) { v.Until = "" },
 	} {
@@ -823,9 +839,9 @@ func (c *contributionCase) originalTerms135() {
 // Extend only the directory projection to exercise the page boundary.
 type expandedRoster135 struct {
 	st.StatutorySources
-	st.StatutoryCandidates
-	extra   []string
-	reverse bool
+	candidates st.StatutoryCandidates
+	extra      []string
+	reverse    bool
 }
 
 func (s expandedRoster135) StatutoryPeriods(ctx context.Context, id string, span f.Period) ([]st.StatutoryPeriod, error) {
@@ -882,7 +898,7 @@ func (c *contributionCase) rosterLimits135() {
 		return e
 	})
 	for _, wide := range []bool{false, true} {
-		roster := expandedRoster135{StatutorySources: c.s.Posts, StatutoryCandidates: c.s.Posts.(st.StatutoryCandidates)}
+		roster := expandedRoster135{StatutorySources: c.s.Posts, candidates: c.s.Posts.(st.StatutoryCandidates)}
 		if wide {
 			for i := 0; i < 19; i++ {
 				roster.extra = append(roster.extra, f.NewID())
@@ -923,6 +939,7 @@ func (c *contributionCase) rosterLimits135() {
 			}
 		}
 	}
+	c.remainingRows135(g)
 	// In the first account only the primary witness is authorized. The
 	// second may use a different witness but cannot lend it to the first.
 	left, right := g.account, g.housing
@@ -955,7 +972,7 @@ func (c *contributionCase) rosterLimits135() {
 				}
 			} else if id == second {
 				other++
-				if mode == "unavailable" {
+				if mode == "unavailable" && count >= 4 {
 					return late
 				}
 			}
@@ -985,7 +1002,7 @@ func (c *contributionCase) rosterLimits135() {
 			return nil
 		})
 		if mode == "unavailable" {
-			if !errors.Is(err, late) || other == 0 {
+			if !errors.Is(err, late) || other == 0 || count < 4 {
 				t.Fatal("unavailable witness", err)
 			}
 		} else if err != nil || count < 4 {
@@ -1004,6 +1021,169 @@ func (s *lateOriginal135) OriginalStatutoryPeriod(ctx context.Context, v st.Stat
 	s.calls++
 	if s.calls == 2 {
 		return false, s.cause
+	}
+	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
+}
+
+// Alter only a returned live fact. Its original verification port and the
+// persisted result still use unmodified records.
+type inconsistentPost135 struct {
+	st.StatutorySources
+	assignment string
+	change     func(*st.StatutoryPeriod)
+	hit        bool
+}
+
+func (s *inconsistentPost135) StatutoryPeriods(ctx context.Context, id string, span f.Period) ([]st.StatutoryPeriod, error) {
+	rows, err := s.StatutorySources.StatutoryPeriods(ctx, id, span)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if rows[i].Assignment == s.assignment {
+			s.hit = true
+			s.change(&rows[i])
+		}
+	}
+	return rows, nil
+}
+func (s *inconsistentPost135) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
+}
+func (c *contributionCase) currentAssignment135(result string, again bool) {
+	c.t.Helper()
+	terms := f.Period{From: "2025-07-01", Until: "2025-08-01"}
+	var other st.StatutoryPeriod
+	c.run(func(ctx context.Context) error {
+		posts, err := c.s.Posts.StatutoryPeriods(ctx, c.people[1].person, terms)
+		if err == nil {
+			other = posts[0]
+		}
+		return err
+	})
+	for kind, change := range map[string]func(*st.StatutoryPeriod){
+		"employment": func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
+		"source":     func(v *st.StatutoryPeriod) { v.Source = other.Source },
+		"bu":         func(v *st.StatutoryPeriod) { v.BU = "" },
+		"location":   func(v *st.StatutoryPeriod) { v.Location = other.Assignment },
+	} {
+		s := *c.s
+		bad := &inconsistentPost135{StatutorySources: s.Posts, assignment: c.people[0].jobs[1], change: change}
+		s.Posts = bad
+		err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) })
+		var fault *f.Fault
+		if !bad.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+			c.t.Error("inconsistent current", result, kind, again, bad.hit, err)
+		}
+	}
+}
+
+type unpublished135 struct {
+	pgx.Tx
+	hit bool
+}
+
+func (tx *unpublished135) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "FROM staffing.assignment_publication p") {
+		tx.hit = true
+		sql = strings.Replace(sql, "FROM staffing.assignment_publication p", "FROM (SELECT * FROM staffing.assignment_publication WHERE false) p", 1)
+	}
+	return tx.Tx.QueryRow(ctx, sql, args...)
+}
+
+func (s expandedRoster135) StatutoryCandidates(ctx context.Context, id string, period f.Period) ([]string, error) {
+	return s.candidates.StatutoryCandidates(ctx, id, period)
+}
+
+// Deterministic index positions: 19 other assignments, both jobs of A,
+// then B and the job following B. Only the outer roster is synthetic.
+type orderedRoster135 struct {
+	ids   []string
+	posts map[string][]st.StatutoryPeriod
+}
+
+func (s orderedRoster135) StatutoryCandidates(context.Context, string, f.Period) ([]string, error) {
+	return append([]string{}, s.ids...), nil
+}
+func (s orderedRoster135) StatutoryPeriods(_ context.Context, id string, span f.Period) ([]st.StatutoryPeriod, error) {
+	if span != (f.Period{From: "2025-07-01", Until: "2025-07-02"}) {
+		return nil, errors.New("wrong directory period")
+	}
+	return s.posts[id], nil
+}
+func (s orderedRoster135) OriginalStatutoryPeriod(_ context.Context, v st.StatutoryPeriod) (bool, error) {
+	for _, post := range s.posts[v.Person] {
+		if post == v {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+type orderedPeople135 struct {
+	rows map[string]person.Summary
+	id   string
+	seen int
+}
+
+func (s *orderedPeople135) StatutoryPerson(_ context.Context, id string) (person.Summary, error) {
+	if id == s.id {
+		s.seen++
+		if s.seen >= 5 {
+			return person.Summary{}, f.Fail(404, "STATUTORY_PERSON", "expired")
+		}
+	}
+	return s.rows[id], nil
+}
+func (c *contributionCase) remainingRows135(g sourceGuard135) {
+	t := c.t
+	roster := orderedRoster135{posts: map[string][]st.StatutoryPeriod{}}
+	people := orderedPeople135{rows: map[string]person.Summary{}}
+	var expected []string
+	for i := 1; i <= 22; i++ {
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		roster.ids = append(roster.ids, id)
+		people.rows[id] = person.Summary{ID: id, SourceVersion: f.NewID(), Name: fmt.Sprintf("合成人员%d", i)}
+		post := st.StatutoryPeriod{Period: f.Period{From: "2025-07-01", Until: "2025-07-02"}, TermFrom: "2024-01-01", Person: id, Employer: c.entity, Employment: f.NewID(), Assignment: f.NewID(), Source: f.NewID(), BU: c.bu}
+		roster.posts[id] = []st.StatutoryPeriod{post}
+		if i == 20 {
+			people.id = id
+			post.RecordNumber++
+			post.Assignment, post.Source = f.NewID(), f.NewID()
+			roster.posts[id] = append(roster.posts[id], post)
+		} else {
+			expected = append(expected, post.Assignment)
+		}
+	}
+	s := *c.s
+	s.Posts, s.People = roster, &people
+	for page := 1; page <= 2; page++ {
+		people.seen = 0
+		c.run(func(ctx context.Context) error {
+			out, e := s.Choices(ctx, g, p.Browse{Purpose: "assignment", Page: page, Account: g.account, BusinessAt: "2025-07-01"})
+			if e != nil {
+				return e
+			}
+			var got []string
+			for _, v := range out.Items {
+				if v.Person == people.id {
+					t.Fatal("expired row")
+				}
+				got = append(got, v.Assignment)
+			}
+			if people.seen != 5 || !reflect.DeepEqual(got, expected[20*(page-1):min(20*page, len(expected))]) || out.HasMore != (page == 1) {
+				t.Fatal("remaining assignments", page, got, people.seen)
+			}
+			return nil
+		})
+	}
+}
+
+func (s expandedRoster135) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	for _, key := range s.extra {
+		if v.Assignment == key {
+			return true, nil
+		}
 	}
 	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
 }
