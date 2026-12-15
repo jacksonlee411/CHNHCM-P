@@ -8826,6 +8826,36 @@
         ]
       },
       {
+        "path": "docs/verification/040-041-net-pay-entry-batch3.md",
+        "related_documents": [
+          "CHNHCM-040",
+          "CHNHCM-041",
+          "CHNHCM-320",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-16",
+        "base_commit": "c407320bc16fc9b47a1a031bb374a7b1ef6d1582",
+        "working_tree": "clean",
+        "change_description": "固定 c407320b 双档旧原件和模拟故障复验，后继实施与预查按提交分列。",
+        "environment": "X1 Carbon 固定 A 树，两套自建临时环境，合成样本和有界面 Chromium。",
+        "scope": "321 第三批范围 5 工作台及实付原行与两个账户，A 分支的实施过程。",
+        "purpose": "retest",
+        "conclusion": "双档旧原件撤读及两项模拟复验通过。新口未联验，实施后独评未结。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "旧工资菜单双档、真实撤权及两项故障模拟",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-net-pay-entry-batch3.md"
+          }
+        ],
+        "limitations": [
+          "旧口和模拟不证明第三批普通首办、双账户与实付联验。"
+        ]
+      },
+      {
         "path": "docs/verification/228-element-eligibility-plan-review.md",
         "related_documents": [
           "CHNHCM-228",

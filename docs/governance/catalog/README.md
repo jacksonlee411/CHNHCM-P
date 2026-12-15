@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（32）](#evidence-governance)
+[业务验收（145）](#evidence-acceptance) · [问题复验（102）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（32）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -318,6 +318,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 040、041、320、321 | [第三批工资经办入口与实付原行核对](../../verification/040-041-net-pay-entry-batch3.md) | 2026-12-16 草稿 | 双档旧原件撤读及两项模拟复验通过。新口未联验，实施后独评未结。 | 本仓报告，部分原件需权限 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 量价更正的行操作与迟到响应](../../verification/042-043-input-workbench-unit-actions.md) | 2026-12-13 定稿 | 前置 5 项和桌面、原生 200% 各 3 项均通过。同单位仅可改单位时没有更正入口，仅可改数量时可以办理。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 手工单位、量价受理和更正](../../verification/042-043-input-workbench-units.md) | 2026-12-12 定稿 | 首测 35/39。修正两处测试回包时序后同构建复验 4/4。真实业务 16 组、合成展示 1 组双档齐备，半月分位相邻 2/2。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 拟日来源、覆盖目标与规则更正](../../verification/042-043-input-workbench-source-runtime.md) | 2026-12-12 定稿 | 初组 35/37，空所属期由缺任职读取前置复现。原账号复核 2/2，同构建仅补用例前置及正反例后 2/2。 | 本仓报告 |
