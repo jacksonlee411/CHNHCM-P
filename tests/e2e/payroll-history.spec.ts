@@ -6,7 +6,7 @@ import { request } from './dated-object-support';
 import { entry, postAwardFixture } from './compensation214-support';
 import { declarePayer, deskRow, readySingleCalendar, twoPosts } from './payroll225-support';
 
-import { basicPay, declareAuthorities, month, statutorySource, legacyAssessmentPair } from './payroll-history-support';
+import { basicPay, declareAuthorities, month, importPayrollHistory, legacyAssessmentPair } from './payroll-history-support';
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -165,13 +165,12 @@ test('两份任职同额时按到账回执行和次月凭证行查回原任职',
   }
   const calendar = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
   await declareAuthorities(page, sample.employerId);
-  for (const kind of ['tax', 'contribution']) {
-    const inputs = statutorySource(sample.employerId, kind === 'tax', '16000');
-    await postAwardFixture(page, kind + '/assignments/' + sample.assignment + '/assessment?month=' + month, inputs);
-  }
+  for (const kind of ['tax', 'contribution'] as const) importPayrollHistory(sample, kind, 'dual');
   const settlement = 'payroll/assignments/' + sample.assignment + '/settlement';
   const candidate = await postAwardFixture(page, settlement + '/prepare', { periodId: calendar.periodId });
-  const seal = await postAwardFixture(page, settlement + '/confirm', { periodId: calendar.periodId, candidateId: candidate.id });
+  const rejected = await request(page, 'POST', '/api/v1/' + settlement + '/confirm', { periodId: calendar.periodId, candidateId: candidate.id }, randomUUID());
+  expect(rejected.status).toBe(409);
+  const seal = importPayrollHistory(sample, 'publication', candidate.id);
   const payment = 'payment/results/' + seal.id;
   const bank = await postAwardFixture(page, payment, { action: 'prepare' });
   expect(bank.lines.map((l: { cents: number }) => l.cents)).toEqual([800000, 800000]);

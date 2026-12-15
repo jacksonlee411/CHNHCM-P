@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { Page } from './fixtures';
 import { signIn } from './hire-fixture';
@@ -29,21 +30,24 @@ export async function declareAuthorities(page: Page, employer: string) {
   }
 }
 
-export function statutorySource(employer: string, tax: boolean, gross = '8000') {
-  return {
-    authorityId: employer, region: '合成地区', basisKind: 'SYNTHETIC', evidence: '四月首版',
-    amount: '0', ...(tax ? { gross } : { employerAmount: '0' }),
-  };
+// Only the disposable browser profile may receive pre-cutover originals.
+// The helper verifies the profile owner and never calls a live write route.
+export function importPayrollHistory(sample: { assignment: string; employerId: string }, kind: 'tax' | 'contribution' | 'publication', candidate = '') {
+  const raw = execFileSync('go', ['run', '-tags=integration', './tests/e2e/history-fixture'], {
+    encoding: 'utf8',
+    input: JSON.stringify({ Payroll: kind, Assignment: sample.assignment, Employer: sample.employerId, Candidate: candidate }),
+  });
+  return JSON.parse(raw);
 }
 
-// The existing baseline still issues two real revisions. Keep all fixture
-// writes here so only this adapter changes at the historical cutover.
 export async function legacyAssessmentPair(page: Page, sample: { assignment: string; employerId: string }, kind: 'tax' | 'contribution') {
-  const path = kind + '/assignments/' + sample.assignment + '/assessment?month=' + month;
-  const inputs = statutorySource(sample.employerId, kind === 'tax');
-  const first = await postAwardFixture(page, path, inputs);
-  const current = await postAwardFixture(page, path, { ...inputs, expectedRevision: first.revision, evidence: '四月更正版' });
-  return { first, current };
+  const pair = importPayrollHistory(sample, kind);
+  const path = '/api/v1/' + kind + '/assignments/' + sample.assignment + '/assessment?month=' + month;
+  for (const row of [pair.first, pair.current]) {
+    const original = await request(page, 'GET', path + '&revision=' + row.revision);
+    if (original.status !== 200 || original.body.record?.revision !== row.revision) throw new Error('历史原件不可读取');
+  }
+  return pair;
 }
 
 export async function prepareLegacyAssessments(page: Page, name: string) {
