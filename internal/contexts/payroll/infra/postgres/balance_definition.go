@@ -28,7 +28,7 @@ func pageOf[T any](items []T, n int) p.RegularPage[T] {
 }
 
 func validBalance(v p.BalanceValue) bool {
-	if !v.Valid() || strings.TrimSpace(v.Code) == "" || strings.TrimSpace(v.Name) == "" || strings.TrimSpace(v.Code) != v.Code || v.Currency != "CNY" || (v.Dimension != "person" && v.Dimension != "assignment") {
+	if !v.Valid() || !strings.HasSuffix(v.From, "-01") || v.Until != "" && !strings.HasSuffix(v.Until, "-01") || strings.TrimSpace(v.Code) == "" || strings.TrimSpace(v.Name) == "" || strings.TrimSpace(v.Code) != v.Code || v.Currency != "CNY" || (v.Dimension != "person" && v.Dimension != "assignment") {
 		return false
 	}
 	if !slices.Contains([]string{"gross", "personal", "tax", "net"}, v.Stage) {
@@ -225,7 +225,7 @@ func (s *Store) DefineBalance(ctx context.Context, cred f.Credentials, key strin
 				return missing()
 			}
 		}
-		id, rev, e := s.balanceReceipt(ctx, u, key, "definition", in.Action, in, func() (string, string, error) {
+		id, rev, e := s.balanceReceipt(ctx, u, key, "balanceDefinition", in.Action, in, func() (string, string, error) {
 			id, rev, v := in.ID, f.NewID(), in.BalanceValue
 			if id == "" {
 				id = f.NewID()

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
@@ -234,10 +235,25 @@ func TestRegularPayrollJoint(t *testing.T) {
 			manager.grant(r, post, "duty", nil)
 		}
 	}
-	for _, action := range []string{"payroll.read", "payroll.reverse"} {
+	for _, action := range []string{"payroll.read", "payroll.reverse", "payroll.accumulator.read", "payroll.accumulator.configure", "payroll.accumulator.opening", "payroll.accumulator.correct"} {
 		role := manager.payrollRole("独立反向 "+action, action)
 		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
 		manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+	}
+	balanceUser := credentials(reverseClerk)
+	defs := map[string]p.BalanceDefinition{}
+	for _, stage := range []string{"gross", "tax", "personal", "net"} {
+		c := p.BalanceDefinitionCommand{Action: "create", BalanceValue: p.BalanceValue{Period: f.Period{From: "1900-01-01"}, Code: stage, Name: "合成工资累计 " + stage, Currency: "CNY", Dimension: "person", Stage: stage, Members: []p.BalanceMember{{Member: strings.ToUpper(stage), Sign: 1}}}}
+		key := id()
+		d, e := store.DefineBalance(db.ctx, balanceUser, key, c)
+		must(t, e)
+		again, e := store.DefineBalance(db.ctx, balanceUser, key, c)
+		must(t, e)
+		if d.Revision != again.Revision {
+			t.Fatal("definition duplicate")
+		}
+		defs[stage] = d
+		t.Log("definition", stage, d.ID, d.Revision)
 	}
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
@@ -295,7 +311,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 				t.Fatal("outbox failure committed")
 			}
 			db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
-			if x.financialCounts() != [4]int{} || db.scalar("SELECT count(*) FROM tax.promise") != 0 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 0 {
+			if db.scalar("SELECT count(*) FROM payroll.balance_batch") != 0 || db.scalar("SELECT count(*) FROM payroll.balance_entry") != 0 || x.financialCounts() != [4]int{} || db.scalar("SELECT count(*) FROM tax.promise") != 0 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 0 {
 				t.Fatal("incomplete rollback")
 			}
 		}
@@ -483,6 +499,57 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 
 	}
+	checkTotal := func(from, code string, seq, amount int64, complete bool) int64 {
+		t.Helper()
+		v, e := store.PayrollBalance(db.ctx, balanceUser, p.BalanceQuery{Person: person, Payer: entity, From: from, To: "2025-08", Code: code, Sequence: seq})
+		must(t, e)
+		if !v.Posted || len(v.Totals) != 1 || v.Totals[0].Amount != amount || v.Complete != complete || v.Totals[0].Complete != complete {
+			t.Fatalf("total %s %d %t got %v", code, amount, complete, v.Totals)
+		}
+		t.Log("balance", code, v.Sequence, v.Complete, len(v.Lines), amount)
+		return v.Sequence
+	}
+	cutoff := checkTotal("2025-01", "gross", 0, 4200000, false)
+	if cutoff != 7 {
+		t.Fatal("sequence", cutoff)
+	}
+	checkTotal("2025-07", "gross", 0, 4200000, true)
+	checkTotal("2025-07", "net", 0, 3792100, true)
+	checkTotal("2025-07", "tax", 0, 97900, true)
+	checkTotal("2025-07", "personal", 0, 310000, true)
+	var last p.OpeningBalance
+	for i := 1; i <= 6; i++ {
+		month := fmt.Sprintf("2025-%02d", i)
+		cmd := p.OpeningBalanceCommand{Person: person, Payer: entity, Month: month, Action: "opening", Source: id(), Lines: []p.OpeningBalanceLine{{Revision: defs["gross"].Revision, Member: "GROSS", SourceLine: "PAY06-" + month, Amount: 800000}}}
+		key := id()
+		last, e = store.OpenBalance(db.ctx, balanceUser, key, cmd)
+		must(t, e)
+		for range 2 {
+			repeated, e := store.OpenBalance(db.ctx, balanceUser, key, cmd)
+			must(t, e)
+			if repeated.ID != last.ID {
+				t.Fatal("replayed opening")
+			}
+		}
+		t.Log("opening", month, last.ID, key, cmd.Source)
+		cmd.Source = id()
+		if _, e = store.OpenBalance(db.ctx, balanceUser, id(), cmd); e == nil {
+			t.Fatal("duplicate opening")
+		}
+	}
+	checkTotal("2025-01", "gross", cutoff, 4200000, false)
+	seq := checkTotal("2025-01", "gross", 0, 9000000, true)
+	changed := last.OpeningBalanceCommand
+	changed.Previous, changed.Action, changed.Source = last.ID, "correct", id()
+	changed.Lines[0].Amount = 800001
+	corrected, e := store.OpenBalance(db.ctx, balanceUser, id(), changed)
+	must(t, e)
+	if corrected.Lines[0].Amount != 800001 {
+		t.Fatal("correction full value")
+	}
+	checkTotal("2025-01", "gross", 0, 9000001, true)
+	checkTotal("2025-01", "gross", seq, 9000000, true)
+	checkTotal("2025-07", "net", 0, 3792100, true)
 	if total != 3792100 {
 		t.Fatal("net total", total)
 	}
