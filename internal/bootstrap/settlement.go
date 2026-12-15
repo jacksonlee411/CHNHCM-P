@@ -59,6 +59,15 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			ref := r.URL.Query().Get("revision")
 			v, e := api.withPost(r, kind+".assess", "amount", ref != "", func(ctx context.Context, u assignmentSession) (any, error) {
+				if kind == "contribution" {
+					regular, e := api.Runtime.regular.contributions.IsRegular(ctx, u.post.Person, u.month, ref)
+					if e != nil {
+						return nil, e
+					}
+					if regular {
+						return nil, statutoryMissing()
+					}
+				}
 				var fact any
 				var e error
 				if ref != "" {

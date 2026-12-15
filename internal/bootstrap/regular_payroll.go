@@ -42,6 +42,7 @@ func (r regularServices) wire() {
 	r.payroll.RegularTax = func(ctx context.Context, g a.Guard) (t.RegularService, error) {
 		return r.taxOperator(ctx, g)
 	}
+	r.payroll.RegularObligations = r.contributions.IsRegular
 	r.payroll.RegularContributions = func(g a.Guard) c.RegularService { return r.contributions.WithGuard(g) }
 }
 

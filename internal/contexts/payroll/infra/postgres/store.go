@@ -24,6 +24,7 @@ import (
 
 type Store struct {
 	CostOccupied         func(context.Context, p.Settlement) (bool, error)
+	RegularObligations   func(context.Context, string, string, string) (bool, error)
 	RegularContributions func(a.Guard) contrib.RegularService
 	RegularTax           func(context.Context, a.Guard) (tax.RegularService, error)
 	Tax                  tax.Service

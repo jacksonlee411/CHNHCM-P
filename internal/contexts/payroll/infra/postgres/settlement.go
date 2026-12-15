@@ -214,6 +214,15 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if e != nil {
 		return out, e
 	}
+	if s.RegularObligations != nil && obligation != nil {
+		regular, e := s.RegularObligations(ctx, person, month, obligation.Revision)
+		if e != nil {
+			return out, e
+		}
+		if regular {
+			return out, notRegular()
+		}
+	}
 	if obligation == nil {
 		return out, conflict("待补本期参缴义务")
 	}

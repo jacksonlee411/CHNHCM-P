@@ -15,6 +15,12 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	if !f.ValidID(b.Assignment) || !f.ValidID(b.Revision) || !f.ValidDate(month+"-01") {
 		return false, nil
 	}
+	if action == "contribution.assess" && s.RegularObligations != nil {
+		regular, err := s.RegularObligations(ctx, person, month, b.Revision)
+		if err != nil || regular {
+			return false, err
+		}
+	}
 	can := func(op string) (bool, error) {
 		d, err := u.guard.Decide(ctx, a.Intent{Action: op, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: b.Assignment})
 		return d.Allowed && slices.Contains(d.ReadFields, "amount"), err

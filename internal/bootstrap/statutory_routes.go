@@ -269,3 +269,7 @@ func (api *API) statutoryLedgerRoutes(mux *http.ServeMux) {
 		}))
 	}
 }
+
+func statutoryMissing() error {
+	return f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+}

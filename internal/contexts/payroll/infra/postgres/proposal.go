@@ -274,6 +274,9 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if prior.ID != "" && (head.Contribution.Revision != q.Obligation.Revision || head.Tax.Authority != v.Authority) {
 		return b, q, notRegular()
 	}
+	if err = checkPayrollBalance(q, head.Contribution.Amount); err != nil {
+		return b, q, err
+	}
 	personal := q.Obligation.AmountCents - head.Contribution.Amount
 	if personal < 0 || personal >= b.Gross-b.Benefit {
 		return b, q, notRegular()
@@ -409,4 +412,26 @@ func (s *Store) IncomeChoices(ctx context.Context, person, authority, assignment
 		v.Code = v.ID
 		return v, e
 	})
+}
+
+// Formal wages accept either a full first collection or the exact previous
+// payroll collection. A different creditor or reservation requires review.
+func checkPayrollBalance(q contrib.QuoteResult, previous int64) error {
+	left, carried := q.Obligation.AmountCents, previous
+	if left < 0 || previous < 0 || previous != 0 && previous != left || len(q.Lines) == 0 {
+		return notRegular()
+	}
+	for _, l := range q.Lines {
+		if l.CollectedCents != 0 || l.ReservedCents != 0 || l.ExcessCents != 0 || l.Proof.Status == "unknown" ||
+			l.EmployeeCents < 0 || l.EmployeeCents > left || l.PayrollCents < 0 || l.PayrollCents > carried ||
+			l.EmployeeCents-l.PayrollCents != l.AvailableCents || l.AvailableCents < 0 {
+			return notRegular()
+		}
+		left -= l.EmployeeCents
+		carried -= l.PayrollCents
+	}
+	if carried != 0 || left != 0 {
+		return notRegular()
+	}
+	return nil
 }
