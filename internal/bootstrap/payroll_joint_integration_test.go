@@ -32,10 +32,11 @@ import (
 )
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
-func TestRegularPayrollJoint(t *testing.T)         { runRegularPayrollJoint(t, jointStandard) }
-func TestRegularPayrollForecast(t *testing.T)      { runRegularPayrollJoint(t, jointForecast) }
-func TestRegularPayrollForecastTime(t *testing.T)  { runRegularPayrollJoint(t, jointForecastTime) }
-func TestRegularPayrollUnpaidPension(t *testing.T) { runRegularPayrollJoint(t, jointPensionUnpaid) }
+func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
+func TestRegularPayrollForecast(t *testing.T)          { runRegularPayrollJoint(t, jointForecast) }
+func TestRegularPayrollForecastSelection(t *testing.T) { runRegularPayrollJoint(t, jointSelection) }
+func TestRegularPayrollForecastTime(t *testing.T)      { runRegularPayrollJoint(t, jointForecastTime) }
+func TestRegularPayrollUnpaidPension(t *testing.T)     { runRegularPayrollJoint(t, jointPensionUnpaid) }
 
 func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, jointSingle7400) }
 
@@ -50,6 +51,7 @@ const (
 	jointUnchanged10000
 	jointForecast
 	jointForecastTime
+	jointSelection
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
@@ -67,17 +69,21 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	x.award("FIRST", "2025-01-01", "12000", nil)
 	posts := []string{x.id}
 	var side *payrollCase
+	sideFrom := day
+	if sample == jointSelection {
+		sideFrom = "2025-06-01"
+	}
 	if !single {
-		side = x.additionalGradedPost(day, x.grade)
-		side.award("FIRST", day, "8000", nil)
+		side = x.additionalGradedPost(sideFrom, x.grade)
+		side.award("FIRST", sideFrom, "8000", nil)
 		posts = append(posts, side.id)
 	}
 	x.mapping(1, "")
 
 	x.group = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REGULAR", "name": "合成工资组", "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
-	x.membership(x.group, "2025-01-01", "合成主岗", "")
+	primaryMembership := x.membership(x.group, "2025-01-01", "合成主岗", "")
 	if side != nil {
-		side.membership(x.group, day, "兼岗", "")
+		side.membership(x.group, sideFrom, "兼岗", "")
 	}
 
 	entity, person := x.sample.entity, x.sample.person
@@ -269,7 +275,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
 		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
 	}}, id(), 200)
-	forecast := sample == jointForecast || sample == jointForecastTime
+	forecast := sample == jointForecast || sample == jointForecastTime || sample == jointSelection
+	originalGrants := map[string]string{}
+	var fm *queryManager
+	var historyRole a.Definition
 	var forecastGrant, forecastSubject string
 	var forecaster *browser
 	var calendar planBody
@@ -307,18 +316,23 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		pass := id()
 		forecastSubject = m.create("forecast-clerk", x.sample.bu, pass)
 		forecaster = m.login("forecast-clerk", pass)
-		fm := &queryManager{managementFixture: m, account: forecastSubject, enterprise: enterprise, owner: x.sample.bu, clerk: forecaster}
+		fm = &queryManager{managementFixture: m, account: forecastSubject, enterprise: enterprise, owner: x.sample.bu, clerk: forecaster}
 		for _, purpose := range []string{"employment", "basepay.history"} {
 			role := fm.role(purpose, "enterprise", enterprise)
 			for _, post := range posts {
-				fm.grant(role, post, "duty", nil)
+				g := fm.grant(role, post, "duty", nil)
+				if purpose == "basepay.history" && side != nil && post == side.id {
+					originalGrants[purpose] = g
+					historyRole = role
+				}
 			}
 		}
 		for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
 			forecastGrant = grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, x.group)
+			originalGrants[action] = forecastGrant
 		}
 		for action, field := range map[string]string{"legalentity.read": "name", "legalpurpose.check": "rule"} {
-			firstIssue(m, forecastSubject, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, action, field, ""), nil)
+			originalGrants[action] = firstIssue(m, forecastSubject, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, action, field, ""), nil)
 		}
 	}
 	balanceUser := credentials(reverseClerk)
@@ -554,7 +568,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		readCounts := func() [5]int {
 			return [5]int{counts(), db.scalar("SELECT count(*) FROM payroll.trial"), db.scalar("SELECT count(*) FROM payroll.time_adoption"), db.scalar("SELECT coalesce(sum(received+adopted),0) FROM payroll.progress"), db.scalar("SELECT count(*) FROM payroll.inbox")}
 		}
-		if forecast && n == 0 {
+		if forecast && n == 0 && sample != jointSelection {
 			if sample == jointForecastTime {
 				x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 1, "dates": []string{"2025-07-15"}}, id(), 200)
 				before := readCounts()
@@ -729,6 +743,103 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 			}
 			t.Fatal("missing pending original", candidate.ID)
+		}
+		if sample == jointSelection {
+			forecastAllowed(forecaster, true)
+			original := []string{proposalQuery, candidateQuery()}
+			unknown := []string{strings.Replace(proposalQuery, proposal.ID, id(), 1), scopeQuery + "&candidateId=" + id()}
+			for i, path := range original {
+				httpPay(forecaster, path, "", nil, nil, 200)
+				httpPay(forecaster, unknown[i], "", nil, nil, 404)
+			}
+			for _, check := range []struct{ action, field string }{{"legalpurpose.check", "rule"}, {"legalentity.read", "name"}} {
+				fm.revoke(originalGrants[check.action])
+				forecastAllowed(forecaster, false)
+				for _, path := range []string{choiceQuery, proposalQuery, candidateQuery(), unknown[0], unknown[1]} {
+					httpPay(forecaster, path, "", nil, nil, 403)
+				}
+				originalGrants[check.action] = firstIssue(m, forecastSubject, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, check.action, check.field, ""), nil)
+			}
+			// Move only the current assignment to G2. The old proposal and
+			// unsealed candidate must retain both original G1 assignments.
+			leave := func(post string) {
+				path := "/api/v1/assignments/" + post
+				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
+				x.b.call("POST", path+"/leave", planBody{"date": "2025-06-30", "meaning": "last-active", "notice": "聘期届满", "expectedSourceVersion": version}, id(), 200)
+			}
+			leave(side.id)
+			g2 := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REVISED", "name": "调入工资组", "employerId": entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
+			x.membership(g2, "2025-01-01", "追溯更正归属", primaryMembership["revision"].(string))
+			if next := x.memberCalendar(g2, month, "", "", ""); next["periodId"] != period {
+				t.Fatal("group period changed", next["periodId"])
+			}
+			for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
+				grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, g2)
+			}
+			x.recover()
+			fresh := x.run(period, id())
+			if fresh["gross"] != "12000.00" {
+				t.Fatal("current assignment", fresh["gross"])
+			}
+			payload.Trials = []string{fresh["id"].(string)}
+			expected := map[string]string{}
+			var current string
+			for k := 0; k < 21; k++ {
+				v, e := store.Propose(db.ctx, cred, x.id, id(), payload)
+				must(t, e)
+				expected[v.ID] = v.Revision
+				current = scopeQuery + "&proposalId=" + v.ID + "&proposalRevision=" + v.Revision
+			}
+			checkPage := func() {
+				t.Helper()
+				before := readCounts()
+				var last string
+				for page, size := range []int{20, 1, 0} {
+					var choices p.RegularPage[p.RegularChoice]
+					httpPay(forecaster, choiceQuery+"&page="+strconv.Itoa(page+1), "", nil, &choices, 200)
+					if choices.Page != page+1 || choices.HasMore != (page == 0) || choices.Items == nil || len(choices.Items) != size {
+						t.Fatal("mixed page", page, choices.Page, choices.HasMore, len(choices.Items))
+					}
+					for _, item := range choices.Items {
+						if item.ID <= last || item.Revision == "" || expected[item.ID] != item.Revision || item.Assignment != x.id || item.Period != period || item.Order != 1 || item.PlannedDate != tc.paid || !item.Capabilities["forecast"].Allowed {
+							t.Fatal("mixed choice", item)
+						}
+						last = item.ID
+					}
+				}
+				httpPay(forecaster, current, "", nil, nil, 200)
+				if before != readCounts() {
+					t.Fatal("mixed forecast mutated facts")
+				}
+			}
+			checkOld := func(status int) {
+				t.Helper()
+				for i, path := range original {
+					got := httpRegular(forecaster, "payroll/"+path, "", nil, nil, status)
+					if status == 404 && !bytes.Equal(got, httpRegular(forecaster, "payroll/"+unknown[i], "", nil, nil, 404)) {
+						t.Fatal("original disclosed", i)
+					}
+				}
+			}
+			checkOld(409)
+			checkPage()
+			for _, action := range []string{"basepay.history", "payroll.run", "payroll.accumulator.read", "payroll.read"} {
+				t.Log("withdraw old", action)
+				fm.revoke(originalGrants[action])
+				checkOld(404)
+				checkPage()
+				if action == "basepay.history" {
+					originalGrants[action] = fm.grant(historyRole, side.id, "duty", nil)
+				} else {
+					originalGrants[action] = grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, x.group)
+				}
+				checkOld(409)
+			}
+			leave(x.id)
+			checkOld(409)
+			fm.revoke(originalGrants["basepay.history"])
+			checkOld(404)
+			return
 		}
 		if forecast && (n == 0 || n == 3 || n == 4) {
 			before := readCounts()
