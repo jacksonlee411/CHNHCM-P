@@ -121,13 +121,17 @@ func (s *RegularStore) checkOpeningUses(ctx context.Context, l accountState) err
 	if err != nil {
 		return err
 	}
+	var invalid error
 	for _, u := range uses {
 		if !u.valid {
 			return pending()
 		}
 		if err = s.verifyDeclaration(ctx, u.revision, u.date); err != nil {
-			return err
+			if !isAdoptionChange(err) {
+				return err
+			}
+			invalid = err
 		}
 	}
-	return nil
+	return invalid
 }

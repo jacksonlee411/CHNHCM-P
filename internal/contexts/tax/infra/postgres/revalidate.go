@@ -2,16 +2,18 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
 // M11 must establish that the exact tax sources are still effective even
 // after the consumer has rechecked its wage plan and social insurance.
-func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor) error {
+func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor, history bool) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -33,14 +35,23 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if err != nil {
 		return err
 	}
+	if len(original) == 0 {
+		return pending()
+	}
+	var invalid error
 	window := oneDay(v.Input.Date)
 	window.From = l.Year + "-01-01"
 	v.Slices, err = s.Employment(ctx, l.Person, l.Authority, window)
 	if err != nil {
-		return err
+		var fault *f.Fault
+		if errors.As(err, &fault) && fault.Code == "M11_NO_EMPLOYMENT" {
+			invalid = adoptionChanged()
+		} else {
+			return err
+		}
 	}
 	if !sameAssignments(original, v.Slices) {
-		return adoptionChanged()
+		invalid = adoptionChanged()
 	}
 	// Resolve all adopted rules by original revision before asking for
 	// the effective set. A corrected registration may leave no matching head.
@@ -54,14 +65,33 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if originals != 3 {
 		return pending()
 	}
+	if origin != l.Origin {
+		return pending()
+	}
 	if superseded {
-		return adoptionChanged()
+		invalid = adoptionChanged()
 	}
-	if err = s.rules(ctx, &v); err != nil {
-		return err
-	}
-	if l.Origin != origin || v.Registration != registration || v.Input.IdentityRevision != identity || v.Policy.Revision != policy {
-		return adoptionChanged()
+	if history {
+		// Even when the posting or rule was replaced, verify both original
+		// purpose records. The current rule set cannot substitute for them.
+		for _, id := range []string{registration, policy} {
+			if err = s.checkPrincipal(ctx, l.Authority, id); err != nil {
+				if !isAdoptionChange(err) {
+					return err
+				}
+				invalid = err
+			}
+		}
+	} else {
+		if invalid != nil {
+			return invalid
+		}
+		if err = s.rules(ctx, &v); err != nil {
+			return err
+		}
+		if v.Registration != registration || v.Input.IdentityRevision != identity || v.Policy.Revision != policy {
+			return adoptionChanged()
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT deduction_revision::text FROM tax.deduction_basis WHERE instance_id=$1 AND revision=$2 ORDER BY deduction_revision`, s.Instance, revision)
 	if err != nil {
@@ -70,6 +100,22 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	applied, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return err
+	}
+	if len(applied) == 0 {
+		return pending()
+	}
+	// A historical prefix depends only on declarations actually adopted.
+	// A later election is checked on every new evaluation or commitment.
+	if history {
+		for _, rev := range applied {
+			if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
+				if !isAdoptionChange(err) {
+					return err
+				}
+				invalid = err
+			}
+		}
+		return invalid
 	}
 	current, err := s.deductionChoices(ctx, l)
 	if err != nil {
@@ -87,9 +133,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	// A pending promise must still match its entire assessment. Once
 	// recognized, new declarations can add unused months to a later issue,
 	// but the original adopted declarations must remain current.
-	if len(applied) == 0 {
-		return pending()
-	}
+
 	if a.id == "" && !slices.Equal(applied, wanted) {
 		return adoptionChanged()
 	}

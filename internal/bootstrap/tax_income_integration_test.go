@@ -873,6 +873,31 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	if netSum != 3792100 {
 		t.Fatal(netSum)
 	}
+	// A changed job in this very row cannot mask a principal outage either.
+	must(t, app(func(ctx context.Context) error {
+		original, job, employment := s.Principal, sourceJ2, s.Employment
+		defer func() { s.Principal, sourceJ2, s.Employment = original, job, employment }()
+		sourceJ2 = next()
+		outage := errors.New("principal did not return")
+		s.Principal = func(context.Context, string, f.Period, string) ([]tax.PrincipalUse, error) { return nil, outage }
+		view, e := s.LedgerAt(ctx, origin.Ledger, 2)
+		if !errors.Is(e, outage) || !reflect.DeepEqual(view, tax.LedgerView{}) {
+			return fmt.Errorf("job change masked outage %v %+v", e, view)
+		}
+		s.Principal = original
+		for i := 0; i < 2; i++ {
+			if i == 1 {
+				s.Employment = func(context.Context, string, string, f.Period) ([]tax.SourceSlice, error) {
+					return nil, f.Fail(409, "M11_NO_EMPLOYMENT", "该主体任职全撤")
+				}
+			}
+			view, e = s.LedgerAt(ctx, origin.Ledger, 2)
+			if e != nil || view.Status != "invalid" || !slices.Equal(view.Entries, entries[:1]) {
+				return fmt.Errorf("missing historic original %d %+v %v", i, view, e)
+			}
+		}
+		return nil
+	}))
 	// Known changes cannot mask a later source failure.
 	must(t, app(func(ctx context.Context) error {
 		originalCheck := s.CheckSources

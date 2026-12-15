@@ -226,7 +226,7 @@ func (op *Operator) employment(ctx context.Context, person, owner string, window
 		}
 	}
 	if len(out) == 0 {
-		return nil, pending()
+		return nil, f.Fail(409, "M11_NO_EMPLOYMENT", "该期间没有本扣缴主体的任职")
 	}
 	return out, nil
 }

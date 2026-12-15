@@ -88,6 +88,16 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 	return page(list, q.Page), nil
 }
 
+// A non-match is local to a ledger choice. Other conflicts, e.g.
+// concurrent writes and unclassified guard failures, abort the page.
+func skipTaxChoice(purpose string, err error) bool {
+	if purpose != "ledger" {
+		return unavailable(err)
+	}
+	var fault *f.Fault
+	return errors.As(err, &fault) && (fault.Code == "M11_NO_EMPLOYMENT" || fault.Code == "M11_ACCESS")
+}
+
 func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) ([]p.Choice, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
@@ -156,7 +166,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 			continue
 		}
 		spans, e := op.employment(ctx, person, owner, day)
-		if unavailable(e) {
+		if skipTaxChoice(q.Purpose, e) {
 			continue
 		}
 		if e != nil {
@@ -165,7 +175,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		if q.Assignment != "" && !slices.ContainsFunc(spans, func(v p.SourceSlice) bool { return v.Assignment == q.Assignment }) {
 			continue
 		}
-		if e = op.allowSpans(ctx, scope, person, revision, "", spans); unavailable(e) {
+		if e = op.allowSpans(ctx, scope, person, revision, "", spans); skipTaxChoice(q.Purpose, e) {
 			continue
 		} else if e != nil {
 			return nil, e
@@ -181,7 +191,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 				v.Kind = "opening"
 			}
 			e := op.permit(ctx, v, spans[0].Source, action)
-			if e != nil && !unavailable(e) {
+			if e != nil && !skipTaxChoice(q.Purpose, e) {
 				return nil, e
 			}
 			caps[key] = p.Capability{Allowed: e == nil}

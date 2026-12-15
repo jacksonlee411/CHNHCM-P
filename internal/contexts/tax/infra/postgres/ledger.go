@@ -201,8 +201,7 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current *anchor, history bool) error {
 	var invalid error
 	keepChecking := func(err error) bool {
-		var fault *f.Fault
-		if !history || !errors.As(err, &fault) || fault.Code != "M11_ADOPTION_CHANGED" {
+		if !history || !isAdoptionChange(err) {
 			return false
 		}
 		invalid = err
@@ -222,7 +221,7 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 		return f.Fail(503, "M11_VERIFICATION", "所得原件暂时无法核实")
 	}
 	for _, v := range all {
-		if err := s.checkTaxUse(ctx, l, v); err != nil && !keepChecking(err) {
+		if err := s.checkTaxUse(ctx, l, v, history); err != nil && !keepChecking(err) {
 			return err
 		}
 		if err := s.CheckSources(ctx, v.result); err != nil && !keepChecking(err) {
@@ -266,8 +265,7 @@ func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through i
 		status = "pending"
 	}
 	if err := s.verifyChain(ctx, l, nil, true); err != nil {
-		var fault *f.Fault
-		if !errors.As(err, &fault) || fault.Code != "M11_ADOPTION_CHANGED" {
+		if !isAdoptionChange(err) {
 			return p.LedgerView{}, err
 		}
 		status = "invalid"
@@ -278,6 +276,11 @@ func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through i
 		out.Entries[i] = row.entry
 	}
 	return out, nil
+}
+
+func isAdoptionChange(err error) bool {
+	var fault *f.Fault
+	return errors.As(err, &fault) && fault.Code == "M11_ADOPTION_CHANGED"
 }
 
 func adoptionChanged() error {

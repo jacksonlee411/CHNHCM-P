@@ -36,14 +36,22 @@ import (
 // tax.read to a person and a withholding scope, not to a single entry.
 type deniedTaxOriginal struct {
 	a.Guard
-	revision string
+	revision, blockedSource, observedSource string
+	denied, observed                        bool
 }
 
-func (g deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
-	if in.Action == "tax.read" && in.Statutory != nil && in.Statutory.Revision == g.revision {
-		return a.Decision{}, nil
+func (g *deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
+	decision, err := g.Guard.Decide(ctx, in)
+	if err == nil && decision.Allowed && in.Action == "tax.read" && in.Statutory != nil && in.Statutory.Revision == g.revision {
+		if in.Statutory.SourceVersion == g.observedSource {
+			g.observed = true
+		}
+		if g.blockedSource == "" || in.Statutory.SourceVersion == g.blockedSource {
+			g.denied = true
+			return a.Decision{}, nil
+		}
 	}
-	return g.Guard.Decide(ctx, in)
+	return decision, err
 }
 func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
 func TestRegularPayrollForecast(t *testing.T)          { runRegularPayrollJoint(t, jointForecast) }
@@ -1368,12 +1376,28 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		if sample == jointStandard && i == 1 {
 			must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
 				for _, revision := range []string{ref.ID, ledger.Revision} {
-					svc, e := store.RegularTax(ctx, deniedTaxOriginal{g, revision})
+					probe := &deniedTaxOriginal{Guard: g, revision: revision}
+					if revision == ref.ID {
+						if e := db.admin.QueryRow(db.ctx, "SELECT source_id::text FROM tax.assignment_use WHERE instance_id=$1 AND revision=$2 AND assignment_id=$3 ORDER BY period LIMIT 1", db.instance, ref.ID, side.id).Scan(&probe.blockedSource); e != nil {
+							return e
+						}
+						probe.observedSource = source
+					}
+					svc, e := store.RegularTax(ctx, probe)
 					if e != nil {
 						return e
 					}
 					reader := svc.(*taxdb.Operator)
+					if revision == ref.ID {
+						blocked := probe.blockedSource
+						probe.blockedSource = id()
+						if _, err := reader.ReadLedger(ctx, ledger.Ledger, 3); err != nil || !probe.observed {
+							return fmt.Errorf("primary read %t %v", probe.observed, err)
+						}
+						probe.blockedSource = blocked
+					}
 					for _, seq := range []int64{2, 3, 0} {
+						probe.denied = false
 						view, e := reader.ReadLedger(ctx, ledger.Ledger, seq)
 						if seq == 2 && revision == ref.ID {
 							if e != nil || len(view.Entries) != 1 || view.Withheld != 66450 || view.Version != 2 {
@@ -1382,7 +1406,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 							continue
 						}
 						var hidden *f.Fault
-						if !errors.As(e, &hidden) || hidden.Status != 404 || !reflect.DeepEqual(view, tax.LedgerView{}) {
+						if !errors.As(e, &hidden) || hidden.Status != 404 || !probe.denied || !reflect.DeepEqual(view, tax.LedgerView{}) {
 							return fmt.Errorf("partial ledger %v %v", view, e)
 						}
 					}
