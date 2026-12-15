@@ -13,6 +13,8 @@ type CommandProps<C> = {
   session: Models['Principal'];
   domain: PayDomain;
   target: ReceiptTarget;
+  matchesAttempt?: (receipt: Receipt) => boolean;
+  restored?: (receipt: Receipt) => void;
   completedRequest?: string;
   permitted: boolean | undefined;
   send: (body: C, id: string) => Promise<Receipt>;
@@ -63,6 +65,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     }
     const request = regularSubmission<C>({
       domain, owner: session, target, current, changed, definitive,
+      matchesAttempt: receipt => latest.current.matchesAttempt?.(receipt) !== false,
       recovered: receipt => { if (alive) latest.current.saved(receipt); },
       send: (body, id) => latest.current.send(body, id),
       lookup: async id => {
@@ -187,6 +190,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         const result = await state.check(ref);
         if (!result || state !== active.current) return;
         if (own) latest.current.saved(result);
+        else if (latest.current.restored) latest.current.restored(result);
         else setRecovered(result);
       } catch {
         if (state === active.current) setError(pendingText);

@@ -38,6 +38,16 @@ export function determineInputs(scope: AssessmentScope, personId: string, rows: 
   return { assignmentId: scope.assignmentId, month: scope.month, expectedRevision: scope.revision, enrollmentRevisions };
 }
 
+export function matchesAssessmentAttempt(receipt: Models['CommandReceipt'], personId?: string,
+  request?: Models['DetermineRequest'] | Models['TaxEvaluateRequest']) {
+  if (!request || (receipt.personId != null && receipt.personId !== personId)) return false;
+  if ('ledgerId' in request) return receipt.action === 'evaluate' &&
+    (receipt.proposalId == null || receipt.proposalId === request.proposalId) &&
+    (receipt.proposalRevision == null || receipt.proposalRevision === request.proposalRevision);
+  return receipt.original.id === request.assignmentId && receipt.original.revision !== request.expectedRevision &&
+    (receipt.month == null || receipt.month === request.month);
+}
+
 export function checkedObligation(value: Models['ContributionView'], scope: AssessmentScope, personId?: string,
   request?: Models['DetermineRequest']) {
   if (request && (request.month !== scope.month || request.assignmentId !== scope.assignmentId ||

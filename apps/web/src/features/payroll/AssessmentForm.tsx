@@ -5,7 +5,7 @@ import type { Models } from '@chnhcm/api-client';
 import { SettlementPageFrame, type Operator } from './SettlementForm';
 import { PendingActions } from './PendingActions';
 import { useRegularCommand } from './useRegularCommand';
-import { AssessmentReceipt } from './AssessmentDisplay';
+import { matchesAssessmentAttempt } from './assessmentModel';
 import { recordAssessment, type AssessmentCommand } from './assessmentCommands';
 import type { AssessmentScope } from './assessmentModel';
 
@@ -14,7 +14,7 @@ export type AssessmentProps = {
   saved: (completion: Completion) => void;
   retry: () => void; finish: () => void;
 };
-export type Completion = { receipt: Models['CommandReceipt']; body?: AssessmentCommand; personId?: string };
+export type Completion = { restored?: boolean; receipt: Models['CommandReceipt']; body?: AssessmentCommand; personId?: string };
 type Props = AssessmentProps & {
   action: 'evaluate' | 'determine' | 'reassess'; body?: AssessmentCommand; personId?: string;
   dirty: boolean; paused: boolean; children: ReactNode;
@@ -29,6 +29,8 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
     target: { kind: 'assessment', action, assignmentId: scope.assignmentId, month: scope.month,
       id: taxes ? undefined : scope.assignmentId },
     permitted: !ready || paused ? undefined : !!body, invalidate: retry, saved: receipt => saved({ receipt, ...sent.current }),
+    matchesAttempt: receipt => matchesAssessmentAttempt(receipt, sent.current.personId, sent.current.body),
+    restored: receipt => saved({ receipt, restored: true }),
     send: (request, id) => recordAssessment(scope, sent.current.personId, session.csrf, request, id),
   });
   const locked = command.busy || !!command.pending.length;
@@ -47,7 +49,6 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
     <form id="assessment-form" onSubmit={e => { e.preventDefault(); submit(); }}>
       {ready && <>
         <PendingActions command={command} allowed={!!body && !paused} label={label} />
-        {command.recovered && <AssessmentReceipt receipt={command.recovered} />}
         {!locked && <ObjectForm>{children}</ObjectForm>}
       </>}
     </form>

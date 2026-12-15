@@ -17,6 +17,7 @@ type Ports<C> = {
   send: (command: C, id: string) => Promise<Receipt>;
   lookup: (id: string) => Promise<Receipt>;
   definitive: (reason: unknown) => boolean;
+  matchesAttempt?: (receipt: Receipt) => boolean;
   recovered?: (receipt: Receipt) => void;
 };
 
@@ -38,7 +39,7 @@ export function regularSubmission<C>(
 ) {
   const { domain, owner, target, current, changed } = ports;
   const checked = (id: string, receipt: Receipt, expected: ReceiptTarget): Accepted => {
-    if (!receiptMatches(domain, id, receipt, expected)) throw new SubmissionError('无法核对原请求和保存结果');
+    if (!receiptMatches(domain, id, receipt, expected) || (expected === target && ports.matchesAttempt?.(receipt) === false)) throw new SubmissionError('无法核对原请求和保存结果');
     return { submissionId: id, outcome: 'accepted', receipt };
   };
   const lookup = async (reference: Pending, expected: ReceiptTarget) => {
@@ -71,7 +72,8 @@ export function regularSubmission<C>(
   }
 
   const unsubscribe = channel.subscribe(({ reference, result }) => {
-    if (receiptMatches(domain, reference.submissionId, result.receipt, target) && flow.resolved(reference, result)) {
+    if (receiptMatches(domain, reference.submissionId, result.receipt, target) &&
+        ports.matchesAttempt?.(result.receipt) !== false && flow.resolved(reference, result)) {
       ports.recovered?.(result.receipt);
       return true;
     }

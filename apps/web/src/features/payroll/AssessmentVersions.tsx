@@ -1,24 +1,29 @@
-import { useContext, useId, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { ObjectTextField } from '@chnhcm/ui';
 import { useRegularChoices } from './regularReads';
 import { EvidenceContext, useEvidenceFallback, useEvidenceFocus } from './EvidenceReturn';
 
-export function AssessmentVersions({ assignmentId, month }: { assignmentId: string; month: string }) {
+export function AssessmentVersions({ assignmentId, month, enabled }: { assignmentId: string; month: string; enabled: boolean }) {
   const [params] = useSearchParams();
   const visit = useContext(EvidenceContext)!;
   const restore = useEvidenceFocus();
   const id = useId();
   const [search, change] = useState(visit.point?.search ?? '');
   const [page, move] = useState(visit.point?.page ?? 1);
-  const list = useRegularChoices('tax', {
+  const list = useRegularChoices('tax', enabled ? {
     purpose: 'assessment', businessAt: month + '-01', assignmentId, q: search.trim() || undefined, page,
-  });
+  } : undefined);
+  const denied = [401, 403, 404].includes(list.status ?? 0);
+  useLayoutEffect(() => {
+    if (denied) { change(''); move(1); visit.restrict(); }
+  }, [denied]);
   const items = list.data?.items;
   const error = list.error || (items?.some(row => row.id !== row.revision || !row.sourceVersion) ?
     '无法核对评估与拟发修订。' : undefined);
   useEvidenceFallback(!!items || !!error, !!error);
+  if (!enabled) return null;
   return <Stack spacing={1}>
     <ObjectTextField label="查找评估原版" value={search} slotProps={{ htmlInput: { 'aria-controls': id } }}
       onChange={event => { visit.clear(); move(1); change(event.target.value); }} />

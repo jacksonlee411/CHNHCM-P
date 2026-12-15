@@ -552,7 +552,7 @@ test('按所得确认回执重读时同一控制号不能串成员、修订、�
   assert.equal(matchesRecognition(row, { id: 'N', revision: 'V', resultId: 'R1' }), false);
 });
 
-import { taxInputs, checkedTax, determineInputs, checkedObligation } from '../apps/web/src/features/payroll/assessmentModel.ts';
+import { taxInputs, checkedTax, determineInputs, checkedObligation, matchesAssessmentAttempt } from '../apps/web/src/features/payroll/assessmentModel.ts';
 
 test('税务评估使用拟发原版与获权账序，错人、串范围和不安全账序不得采用', () => {
   const proposal = { kind: 'proposal', assignmentId: 'J', personId: 'P', accountId: 'A', id: 'R', revision: 'R1' };
@@ -608,4 +608,25 @@ test('税务原号与版本不符时，自动查回和离页后手查均保留�
   later.ports.lookup = async id => approved(id);
   assert.deepEqual(await later.check(pending), approved(pending.submissionId));
   assert.deepEqual(later.channel.read(), []);
+});
+
+test('本次核定、评估的错人、旧汇总版和错清单必须在清除原请求前拦截', async () => {
+  const previous = { expectedRevision: 'S1', assignmentId: 'J', month: '2025-08' };
+  const old = { action: 'reassess', original: { id: 'J', revision: 'S1' } };
+  assert.equal(matchesAssessmentAttempt(old, 'P', previous), false);
+  const request = { ledgerId: 'L', proposalId: 'R', proposalRevision: 'V' };
+  for (const wrong of [{ personId: 'Q' }, { proposalId: 'R2' }, { proposalRevision: 'V2' }]) {
+    let patch = wrong;
+    const s = exerciseSubmission(async () => { throw Error(); }, async id => ({ ...approved(id), ...patch }));
+    const command = regularSubmission({ ...s.ports,
+      matchesAttempt: value => matchesAssessmentAttempt(value, 'P', request) }, s.channel);
+    await command.flow.submit(request);
+    const [pending] = command.channel.read();
+    assert.ok(pending);
+    await assert.rejects(command.check(pending));
+    assert.deepEqual(command.channel.read(), [pending]);
+    patch = { ...request, personId: 'P' };
+    assert.equal((await command.check(pending)).original.id, 'T1');
+    assert.deepEqual(command.channel.read(), []);
+  }
 });

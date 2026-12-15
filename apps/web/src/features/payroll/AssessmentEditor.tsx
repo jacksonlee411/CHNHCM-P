@@ -55,7 +55,7 @@ export function TaxEvaluation(props: AssessmentProps) {
       <ObjectTextField type="date" label="拟发日" required value={day}
         onChange={e => {
           const next = e.target.value;
-          replacement.change(!!withholding, () => { date(next); update({}); });
+          replacement.change(!!picks.withholding, () => { date(next); update({}); });
         }} />
       {checked.data && <RegularSelection domain="tax" day={day} picks={checked.data} change={next =>
         replacement.change(!!proposal || (!!ledger && !next.person) || (!!person && !next.withholding), () => update(next))}

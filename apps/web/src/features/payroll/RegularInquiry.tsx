@@ -41,8 +41,9 @@ export function RegularInquiry({ session, page }: Props) {
   const evidence = useEvidenceReturn();
   const [visit, replaceScope] = useState(() => crypto.randomUUID());
   const [editing, edit] = useState(false);
+  const [restricted, restrict] = useState(false);
   const [selection, update] = useState<Picks>({});
-  function pick(next: Picks) { evidence.clear(); replaceScope(crypto.randomUUID()); update(next); }
+  function pick(next: Picks) { restrict(false); evidence.clear(); replaceScope(crypto.randomUUID()); update(next); }
   const params = new URLSearchParams(location.search);
   const task = page === 'assessments' ? 'tax' : page === 'obligations' ? 'contribution' : '';
   const assessment = !!task && params.get('task') === task;
@@ -59,12 +60,13 @@ export function RegularInquiry({ session, page }: Props) {
   const denied = (!transient && !!access.error) || (!!access.data && !allowed);
   useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
-    if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
+    if (!location.search && (denied || (checked.error && !checked.unavailable))) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
+    if (checked.unavailable) restrict(true);
     if (denied || checked.unavailable) {
       edit(false);
       update({});
       if (location.search) evidence.restrict();
-      else evidence.clear();
+      else if (!checked.unavailable) evidence.clear();
     }
   }, [denied, checked.unavailable, checked.error, location.key]);
   if (original && !params.has('task')) return <ObligationOriginal key={location.key} session={session} />;
@@ -84,7 +86,11 @@ export function RegularInquiry({ session, page }: Props) {
         <OpeningLookup paused={!allowed} action="opening" session={session} invalidate={access.invalidate} />
         <OpeningLookup paused={!allowed} action="correct" session={session} invalidate={access.invalidate} />
       </>}
-      {allowed && !editing && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
+      {allowed && !editing && restricted && !checked.error &&
+        <Alert severity="warning" tabIndex={-1} ref={node => evidence.restore(node)}>
+          原选择已变化或不再可查看，请重新选择。
+        </Alert>}
+      {allowed && !editing && !checked.unavailable && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
         <Button onClick={checked.invalidate}>重新读取</Button>
         <Button onClick={() => pick({})}>重新选择</Button>
       </>}>{checked.error}</Alert>}

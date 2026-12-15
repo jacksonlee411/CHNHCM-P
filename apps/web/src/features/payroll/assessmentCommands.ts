@@ -12,7 +12,7 @@ export async function recordAssessment(scope: AssessmentScope, personId: string 
   if ('ledgerId' in body) {
     const value = checkedTax(unwrap(await api.POST(taxPath, { params, body })), scope, body);
     return { requestId, action: 'evaluate', original: { kind: 'assessment', id: value.revision, revision: value.revision },
-      assignmentId: value.assignmentId, proposalId: value.proposalId, proposalRevision: value.proposalRevision };
+      assignmentId: value.assignmentId, month, proposalId: value.proposalId, proposalRevision: value.proposalRevision };
   }
   if (body.assignmentId !== assignmentId || body.month !== month) throw Error('请核对参缴义务所属月和承担任职。');
   const value = checkedObligation(unwrap(await api.POST(contributionPath, { params, body })), scope, personId, body);

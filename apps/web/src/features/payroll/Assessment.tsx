@@ -33,14 +33,15 @@ function Visit({ session }: { session: Operator }) {
     }, 'fresh');
   const workspace = useRegularWorkspace(session, taxes ? 'tax' : 'contribution', !invalidOriginal && !revision);
   const [completion, remember] = useState<Completion | undefined>(() =>
-    visit.point?.receipt && { receipt: visit.point.receipt });
+    visit.point?.receipt && { receipt: visit.point.receipt, restored: true });
   const [editing, edit] = useState(false);
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
   const current = view.data?.determined;
   const access = taxes ? rights?.['tax.evaluate']?.allowed : current?.revision
     ? current.capabilities.reassess?.allowed : rights?.['contribution.read']?.allowed;
-  const browse = taxes && !invalidOriginal && !revision && !denied && rights?.['tax.read']?.allowed === true;
+  const browse = taxes && !invalidOriginal && !revision && !denied &&
+    (!workspace.data || rights?.['tax.read']?.allowed === true);
   const allowed = !!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed && !!view.data && !!access;
   const loading = !denied && (!workspace.data || !view.data);
   const error = invalidOriginal ? '无法定位所选原件，请核对修订' :
@@ -55,7 +56,7 @@ function Visit({ session }: { session: Operator }) {
   function saved(value: Completion) { edit(false); remember(value); }
   if (completion) return <SettlementPageFrame title={title} ready={true}
     feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
-    <AssessmentReceipt {...completion} target={scope} />
+    <AssessmentReceipt {...completion} target={completion.restored ? undefined : scope} />
   </SettlementPageFrame>;
   if (editing && !revision && !denied && (loading || allowed)) {
     const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish, saved };
@@ -72,7 +73,7 @@ function Visit({ session }: { session: Operator }) {
     {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
-    {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} /></ObjectForm>}
+    {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} enabled={!!workspace.data} /></ObjectForm>}
     {view.data && (revision || view.data.record || rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;
 }
