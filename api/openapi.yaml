@@ -16080,6 +16080,10 @@ paths:
       - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
       - {in: query, name: q, schema: {type: string}}
       - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: payerId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: 按当前授权可见的结果
@@ -18767,6 +18771,11 @@ components:
         assignmentId: {type: string, format: uuid}
         capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
         authorityId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
     RegularChoices:
       type: object
       additionalProperties: false
@@ -18787,6 +18796,11 @@ components:
         assignmentId: {type: string, format: uuid}
         accountId: {type: string, format: uuid}
         month: {type: string}
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
     RegularAmounts:
       type: object
       additionalProperties: false
