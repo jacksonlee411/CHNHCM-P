@@ -292,7 +292,7 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			}
 			if slices.ContainsFunc(areaRights[q.Area], func(r string) bool { return m.definitionVisible(d, r) }) {
 				for _, r := range app.ManagementRights {
-					if r == "delegate" && d.Kind == "role" && app.FirstBusiness(m.versions[definitionKey{"scope", d.Scope}].TargetKind, d.Actions) {
+					if r == "delegate" && d.Kind == "role" && app.RootBusiness(m.versions[definitionKey{"scope", d.Scope}], d, m.versions[definitionKey{"fields", d.Fields}]) {
 						continue
 					}
 					if m.definitionVisible(d, r) {
@@ -303,6 +303,18 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 					d.ConfigID, d.ID = d.ID, d.DefinitionID
 					d.Number = m.roleHeads[d.DefinitionID]
 					d.Disabled = d.Disabled || d.Inactive || d.EffectiveOn == ""
+				}
+				if d.Kind == "scope" {
+					switch d.TargetKind {
+					case access.DirectHireScope:
+						if !m.hasTarget(d.TargetKind, d.TargetID) {
+							d.HirePersonID, d.HireEmployerID, d.HireDepartmentID = "", "", ""
+						}
+					case "person":
+						if !m.hasTarget(d.TargetKind, d.TargetID) {
+							d.TargetID = ""
+						}
+					}
 				}
 				v.Versions = append(v.Versions, d)
 			}

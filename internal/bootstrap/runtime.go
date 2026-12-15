@@ -406,6 +406,11 @@ type InitInput struct {
 }
 
 func Initialize(ctx context.Context, pool *pgxpool.Pool, in InitInput) error {
+	if in.FirstHireRuleOnly {
+		if err := CheckCurrentStorage(ctx, pool); err != nil {
+			return err
+		}
+	}
 	tx, e := pool.Begin(ctx)
 	if e != nil {
 		return e
@@ -420,6 +425,9 @@ func Initialize(ctx context.Context, pool *pgxpool.Pool, in InitInput) error {
 			in.Login != "admin" || in.ReadOnly || in.DevelopmentFixture || in.NewAccountFixture != nil || in.PersonnelProfile != "" ||
 			in.EmploymentFixture || in.HireIdentityFixture || in.PersonalProfileFixture || in.SensitiveProfileFixture {
 			return errors.New("expected the original operator declaration and a formal first hire rule only")
+		}
+		if e = accessdb.RequireInitializedOperator(ctx, tx, in.Instance); e != nil {
+			return errors.New("enterprise initialization incomplete")
 		}
 	}
 	ent, e := orgdb.Initialize(ctx, tx, in.Instance, in.EnterpriseCode, in.EnterpriseName, in.Start)

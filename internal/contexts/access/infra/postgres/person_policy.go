@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -16,7 +17,12 @@ func validPersonnelPolicy(instance string, c access.PersonPolicyCommand) bool {
 	if c.Operation == "stop" {
 		return c.Expected != "" && c == (access.PersonPolicyCommand{InstanceID: instance, Operation: "stop", RequestID: c.RequestID, Expected: c.Expected})
 	}
-	pair := func(a, b int) bool { return a > 0 && a <= b && b <= 2147483647 }
+	// A policy can be used up to (but not including) its expiration. All
+	// adopted cutoffs must survive both the DB microsecond and API date encodings.
+	last := c.ValidUntil.Add(-time.Microsecond).In(foundation.Shanghai)
+	pair := func(a, b int) bool {
+		return a > 0 && a <= b && b <= 2147483647 && last.AddDate(0, 0, b).Year() <= 9999
+	}
 	return c.Operation == "set" && c.Registration && c.HireCheck && !c.ValidUntil.IsZero() && c.ValidUntil.Nanosecond()%1000 == 0 &&
 		pair(c.OrdinaryDays, c.EvidenceDays) && pair(c.MaterialDays, c.MaterialEvidenceDays) && pair(c.ContactDays, c.ContactEvidenceDays)
 }

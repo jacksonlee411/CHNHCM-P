@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -189,6 +190,19 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 		_, _, e := accessdb.Initialize(ctx, tx, rule.Instance, original, rule.Login, rule.Password, false, false)
 		return e
 	}))
+	install(rule, false)
+	if m.scalar("SELECT count(*) FROM access.management_root WHERE instance_id=$1", rule.Instance) != 0 ||
+		m.scalar("SELECT count(*) FROM personnel.address_type WHERE instance_id=$1", rule.Instance) != 0 {
+		t.Fatal("incomplete instance was repaired")
+	}
+	existing := rule
+	existing.FirstHireRuleOnly = false
+	existing.FirstHireRule = nil
+	must(t, bootstrap.Initialize(ctx, pool, existing))
+	addresses := m.scalar("SELECT count(*) FROM personnel.address_type WHERE instance_id=$1", rule.Instance)
+	if addresses == 0 {
+		t.Fatal("missing original address types")
+	}
 	for _, change := range []func(*bootstrap.InitInput){
 		func(i *bootstrap.InitInput) { i.Instance = init.Instance },
 		func(i *bootstrap.InitInput) { i.EnterpriseName = "错误企业" },
@@ -221,9 +235,9 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	install(rule, false)
 	if m.scalar("SELECT count(*) FROM staffing.hire_rule_source WHERE instance_id=$1 AND lower(period)='2026-12-15'", rule.Instance) != 1 ||
 		m.scalar("SELECT count(*) FROM access.principal WHERE instance_id=$1", rule.Instance) != 1 ||
-		m.scalar("SELECT count(*) FROM access.management_root WHERE instance_id=$1", rule.Instance) != 0 ||
+		m.scalar("SELECT count(*) FROM access.management_root WHERE instance_id=$1", rule.Instance) != 1 ||
 		m.scalar("SELECT count(*) FROM access.grant_assignment WHERE instance_id=$1", rule.Instance) != 0 ||
-		m.scalar("SELECT count(*) FROM personnel.address_type WHERE instance_id=$1", rule.Instance) != 0 {
+		m.scalar("SELECT count(*) FROM personnel.address_type WHERE instance_id=$1", rule.Instance) != addresses {
 		t.Fatal("rule-only command changed unrelated state")
 	}
 
@@ -237,6 +251,21 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	bad = policy
 	bad.ValidUntil = time.Now().Add(-time.Hour).Truncate(time.Second)
 	run(bad, admin, false)
+	for _, pair := range []string{"ordinary", "material", "contact"} {
+		huge := policy
+		switch pair {
+		case "ordinary":
+			huge.EvidenceDays = 213503982
+		case "material":
+			huge.MaterialEvidenceDays = 213503982
+		case "contact":
+			huge.ContactEvidenceDays = 213503982
+		}
+		run(huge, admin, false)
+	}
+	if m.scalar("select count(*) from access.person_policy_revision") != 0 || m.scalar("select count(*) from access.person_policy") != 0 {
+		t.Fatal("invalid policy accepted")
+	}
 	run(policy, admin, true)
 	run(policy, admin, true)
 	bad = policy
@@ -275,10 +304,26 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 		}))
 	}
 	probe(true, true, true)
+	directory := &queryManager{m, subject, enterprise, init.Instance, operator}
+	list := directory.grant(directory.role("directory", "person", personID), personID, "duty", nil)
+	visible := func(want bool) {
+		t.Helper()
+		status := 403
+		if want {
+			status = 200
+		}
+		operator.call("GET", people, nil, "", status)
+		old := operator.call("POST", people, input, "", 200)
+		if (old["id"] == personID) != want {
+			t.Fatalf("registration receipt visibility want=%v, id=%v", want, old["id"])
+		}
+	}
+	visible(true)
 	stop := a.PersonPolicyCommand{Operation: "stop", InstanceID: init.Instance, RequestID: foundation.NewID(), Expected: policy.RequestID}
 	run(stop, admin, true)
 	run(policy, admin, true)
 	probe(true, true, false)
+	visible(false)
 	if old := operator.call("POST", people, input, "", 200); old["outcome"] != "accepted" || old["id"] != nil || old["sourceVersion"] != nil {
 		t.Fatal("stopped policy disclosed a previous person")
 	}
@@ -296,6 +341,9 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	run(next, admin, true)
 	run(stop, admin, true)
 	probe(true, true, true)
+	visible(true)
+	directory.revoke(list)
+	visible(false)
 	firstRevoke(m, subject, check)
 	probe(true, false, true)
 	firstRevoke(m, subject, grant)
@@ -326,6 +374,26 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	m := newQueryManager(f, x.bu)
 	person := func() string {
 		return x.h.b.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "首聘同名"}, "", 200)["id"].(string)
+	}
+	// Existing reference-only enterprise mandates stay assignable after
+	// installing 00133, without conferring the broader setup fields.
+	pass := foundation.NewID()
+	deputy := m.create("reference-deputy", x.bu, pass)
+	delegated := m.login("reference-deputy", pass)
+	for _, duty := range [][3]string{{"legalentity.read", "name code", "name code status"}, {"grade.read", "name", "name effectiveDate"}, {"legalpurpose.check", "rule", ""}} {
+		enterprise := a.Definition{TargetKind: "enterprise", TargetID: m.enterprise}
+		key := m.cmd(m.root, firstRole(enterprise, duty[0], duty[1], ""), 200)["target"].(string)
+		limit := a.ManagementCommand{Operation: "mandate.issue", Subject: deputy, Limit: &a.ManagementLimit{Role: key, ConfigID: key, Owner: x.bu, Rights: []string{"assign"}, MaxProxyDays: 1}}
+		m.cmd(m.root, limit, 200)
+		assign := a.ManagementCommand{Operation: "grant.issue", Role: key, ConfigID: key, Subject: m.account, Source: "duty"}
+		m.cmd(delegated, assign, 200)
+		if duty[2] != "" {
+			wide := m.cmd(m.root, firstRole(enterprise, duty[0], duty[2], ""), 200)["target"].(string)
+			limit.Limit.Role, limit.Limit.ConfigID = wide, wide
+			assign.Role, assign.ConfigID = wide, wide
+			m.cmd(m.root, limit, 403)
+			m.cmd(delegated, assign, 403)
+		}
 	}
 	p, other := person(), person()
 	scope := a.Definition{TargetKind: a.DirectHireScope, HirePersonID: p, HireEmployerID: x.entity, HireDepartmentID: x.dep}
@@ -427,5 +495,46 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 		}
 	}
 	check(false, false)
+	// After the final withdrawal, and on a never-issued role, identity
+	// and action remain fixed even without a current holder.
+	var oldScope string
+	must(t, f.admin.QueryRow(f.ctx, "SELECT scope_id FROM access.management_publication WHERE instance_id=$1 AND version_id=$2", f.instance, issued).Scan(&oldScope))
+	change := role(a.DirectHireHistory)
+	change.Version.Scope, change.NewScope = oldScope, nil
+	change.Version.DefinitionID, change.Version.EffectiveOn, change.Revision = issued, "2099-01-01", 1
+	m.cmd(m.root, change, 400)
+	unused := m.cmd(m.root, role(a.DirectHire), 200)["target"].(string)
+	change = role(a.DirectHire)
+	change.NewScope.HirePersonID = other
+	change.Version.DefinitionID, change.Version.EffectiveOn, change.Revision = unused, "2099-01-01", 1
+	m.cmd(m.root, change, 400)
+	identity := m.cmd(m.root, personal, 200)["target"].(string)
+	change.Version.DefinitionID = identity
+	m.cmd(m.root, change, 400)
+	// Simulate the personnel directory withdrawing this identity at its
+	// retention limit. Keep the original records and exercise real HTTP paths.
+	original := store.GrantPeople
+	defer func() { store.GrantPeople = original }()
+	store.GrantPeople = func(context.Context, string, []string, string, int, int, bool) ([]a.QueryCandidate, int, error) {
+		return nil, 0, nil
+	}
+	view := viewMgmt(t, m.root, "roles?choices=true")
+	var found bool
+	for _, v := range view.Versions {
+		if v.TargetID == p || v.HirePersonID == p {
+			t.Fatal("unavailable personnel identity disclosed")
+		}
+		if v.ID == oldScope {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing retained scope")
+	}
+	invalid := role(a.DirectHire)
+	invalid.NewScope = nil
+	invalid.Version.Scope = oldScope
+	m.cmd(m.root, invalid, 403)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: issued, ConfigID: issued, Source: "duty"}, 403)
 	t.Logf("unassigned person=%s same-name=%s employer=%s department=%s", p, other, x.entity, x.dep)
 }

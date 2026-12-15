@@ -23,6 +23,16 @@ func initializedAdminID(ctx context.Context, tx pgx.Tx, instance, enterprise str
 	return id, err
 }
 
+// RequireInitializedOperator is a read-only prerequisite for a deployment
+// command. The appointed administrator can have changed since initialization.
+func RequireInitializedOperator(ctx context.Context, tx pgx.Tx, instance string) error {
+	var id string
+	return tx.QueryRow(ctx, `SELECT p.principal_id FROM access.management_root r
+ JOIN access.principal p ON p.instance_id=r.instance_id AND p.normalized_login='admin'
+ JOIN access.credential c ON (c.instance_id,c.principal_id)=(p.instance_id,p.principal_id)
+ WHERE r.instance_id=$1 FOR SHARE OF r,p,c`, instance).Scan(&id)
+}
+
 // InitializeManagement runs only under the upgrader's database identity.
 // The first operator supplies receipt storage until a customer appoints their
 // security administrator. An existing appointment and its key are preserved.
