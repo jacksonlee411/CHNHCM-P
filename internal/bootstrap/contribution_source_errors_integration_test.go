@@ -874,6 +874,14 @@ type finalRoster135 struct {
 }
 
 func (g finalRoster135) Grants() []a.Grant { return g.grants }
+
+var _ st.StatutoryCandidates = expandedRoster135{}
+var _ st.OriginalStatutorySources = expandedRoster135{}
+var _ st.StatutoryCandidates = sourcePosts135{}
+var _ st.OriginalStatutorySources = sourcePosts135{}
+var _ st.StatutoryCandidates = (*inconsistentPost135)(nil)
+var _ st.OriginalStatutorySources = (*inconsistentPost135)(nil)
+
 func (c *contributionCase) rosterLimits135() {
 	t := c.t
 	first, second := c.people[0].person, c.people[1].person
@@ -1025,9 +1033,13 @@ func (s *lateOriginal135) OriginalStatutoryPeriod(ctx context.Context, v st.Stat
 	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
 }
 
-// Alter only a returned live fact. Its original verification port and the
-// persisted result still use unmodified records.
+func (s *inconsistentPost135) StatutoryCandidates(ctx context.Context, id string, period f.Period) ([]string, error) {
+	return s.StatutorySources.(st.StatutoryCandidates).StatutoryCandidates(ctx, id, period)
+}
+
+// Change only the live assignment. Originals still come from M04.
 type inconsistentPost135 struct {
+	at, calls int
 	st.StatutorySources
 	assignment string
 	change     func(*st.StatutoryPeriod)
@@ -1041,6 +1053,10 @@ func (s *inconsistentPost135) StatutoryPeriods(ctx context.Context, id string, s
 	}
 	for i := range rows {
 		if rows[i].Assignment == s.assignment {
+			s.calls++
+			if s.at > 0 && s.calls != s.at {
+				continue
+			}
 			s.hit = true
 			s.change(&rows[i])
 		}
@@ -1061,19 +1077,41 @@ func (c *contributionCase) currentAssignment135(result string, again bool) {
 		}
 		return err
 	})
-	for kind, change := range map[string]func(*st.StatutoryPeriod){
-		"employment": func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
-		"source":     func(v *st.StatutoryPeriod) { v.Source = other.Source },
-		"bu":         func(v *st.StatutoryPeriod) { v.BU = "" },
-		"location":   func(v *st.StatutoryPeriod) { v.Location = other.Assignment },
-	} {
-		s := *c.s
-		bad := &inconsistentPost135{StatutorySources: s.Posts, assignment: c.people[0].jobs[1], change: change}
-		s.Posts = bad
-		err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) })
-		var fault *f.Fault
-		if !bad.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
-			c.t.Error("inconsistent current", result, kind, again, bad.hit, err)
+	for _, assignment := range c.people[0].jobs {
+		for kind, change := range map[string]func(*st.StatutoryPeriod){
+			"employment": func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
+			"source":     func(v *st.StatutoryPeriod) { v.Source = other.Source },
+			"bu":         func(v *st.StatutoryPeriod) { v.BU = "" },
+			"location":   func(v *st.StatutoryPeriod) { v.Location = f.NewID() },
+			"employer":   func(v *st.StatutoryPeriod) { v.Employer = f.NewID() },
+			"person":     func(v *st.StatutoryPeriod) { v.Person = other.Person },
+		} {
+			for _, at := range []int{0, 1, 2, 3} {
+				if again && at != 0 {
+					continue
+				}
+				s := *c.s
+				bad := &inconsistentPost135{StatutorySources: s.Posts, assignment: assignment, change: change, at: at}
+				if at == 3 {
+					bad.at = 0
+				}
+				s.Posts = bad
+				err := c.tx(func(ctx context.Context) error {
+					if at == 0 {
+						return s.CheckAdoption(ctx, result)
+					}
+					g := sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}
+					got, e := s.Choices(ctx, g, p.Browse{Purpose: "assignment", Page: 1, Account: g.account, Person: c.people[0].person, BusinessAt: "2025-07-01"})
+					if !reflect.ValueOf(got).IsZero() {
+						c.t.Fatal("partial current roster", kind, at)
+					}
+					return e
+				})
+				var fault *f.Fault
+				if !bad.hit || bad.calls < bad.at || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+					c.t.Error("inconsistent current", result, kind, again, assignment, at, bad.calls, bad.hit, err)
+				}
+			}
 		}
 	}
 }

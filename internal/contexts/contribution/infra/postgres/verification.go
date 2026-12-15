@@ -92,8 +92,12 @@ func accessFailure(err error) error {
 	return dependencyFailure(err)
 }
 
+func personUnavailable(err error) bool {
+	v := singleFault(err)
+	return v != nil && v.Status == 404 && v.Code == "STATUTORY_PERSON"
+}
 func personFailure(err error) error {
-	if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_PERSON" {
+	if personUnavailable(err) {
 		return missing()
 	}
 	return dependencyFailure(err)
@@ -127,7 +131,7 @@ func (s Store) checkIdentities() *Store {
 func (c *checkedIdentities) StatutoryPerson(ctx context.Context, id string) (person.Summary, error) {
 	v, err := c.StatutoryIdentities.StatutoryPerson(ctx, id)
 	if err != nil {
-		if fail := singleFault(err); fail != nil && fail.Status == 404 && fail.Code == "STATUTORY_PERSON" {
+		if personUnavailable(err) {
 			c.expired[id] = true
 		}
 		return person.Summary{}, err

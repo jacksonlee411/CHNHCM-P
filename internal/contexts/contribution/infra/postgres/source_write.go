@@ -141,6 +141,23 @@ func (s *Store) checkedEmployments(ctx context.Context, g access.Guard, authorit
 	if expected != nil && !slices.Equal(posts, expected) {
 		return "", nil, verificationFailure{}
 	}
+	// Compare the actual post to its own publication before treating a
+	// difference from the saved adoption as an established change.
+	if len(posts) > 0 && period.Until != "" {
+		originals, ok := s.Posts.(st.OriginalStatutorySources)
+		if !ok {
+			return "", nil, verificationFailure{}
+		}
+		for _, post := range posts {
+			valid, err := originals.OriginalStatutoryPeriod(ctx, post)
+			if err != nil {
+				return "", nil, dependencyFailure(err)
+			}
+			if !valid {
+				return "", nil, verificationFailure{}
+			}
+		}
+	}
 	if err := eligiblePosts(posts, period, person, employer, assignment); err != nil {
 		return "", nil, err
 	}
