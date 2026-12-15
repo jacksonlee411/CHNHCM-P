@@ -432,6 +432,40 @@ func (c *contributionCase) carry(v *contributor, month string, prev p.Allocation
 		}
 		return c.s.CheckAdoption(ctx, in.Result)
 	})
+	reverse := p.ReverseRequest{Person: v.person, Month: month, Original: prev.Result, Result: f.NewID(), Revision: prev.Quote.Obligation.Revision, DeltaCents: -prev.DeltaCents, Lines: prev.Lines}
+	c.refused(func(ctx context.Context) error { _, err := c.s.Reverse(ctx, reverse); return err })
+	// Roll back the counterexample so the two settled months remain intact
+	// for the independent retrospective-rate assertions below.
+	rollback := errors.New("zero increment reversal probe")
+	err := c.tx(func(ctx context.Context) error {
+		original, err := c.s.Adoption(ctx, in.Result)
+		if err != nil {
+			return err
+		}
+		reverse.Original, reverse.Lines, reverse.DeltaCents = original.Result, original.Lines, 0
+		undone, err := c.s.Reverse(ctx, reverse)
+		if err != nil {
+			return err
+		}
+		if len(undone.Lines) != 0 || undone.MonthCents != 155000 || undone.DeltaCents != 0 {
+			c.t.Fatal("carried payroll reversed twice")
+		}
+		if err = c.s.CheckAdoption(ctx, prev.Result); err != nil {
+			return err
+		}
+		replay, err := c.s.Adoption(ctx, undone.Result)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(undone, replay) {
+			c.t.Fatal("zero increment reversal replay")
+		}
+		return rollback
+	})
+	if err != rollback {
+		c.t.Fatal("zero increment rollback", err)
+	}
+	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, in.Result) })
 	c.t.Logf("R08A=%s carried=%v", in.Result, in.Prior)
 }
 func TestContributionRegular135(t *testing.T) {
@@ -891,6 +925,17 @@ func TestContributionHistory135(t *testing.T) {
 	c.setup(false)
 	u, v := c.people[0], c.people[1]
 	c.determine(u, "2025-07", "")
+	c.run(func(ctx context.Context) error {
+		last := f.Period{From: "9999-12-31"}
+		jobs, err := c.s.Posts.StatutoryPeriods(ctx, u.person, last)
+		if err != nil {
+			return err
+		}
+		if len(jobs) != 2 || jobs[0].Period != last || jobs[1].Period != last {
+			t.Fatal("last business day lost")
+		}
+		return nil
+	})
 	proof := c.evidence(v, "2025-07", "pension", 59200, p.Source{})
 	deleteSource := func(kind string, r p.Source) func(context.Context) error {
 		in := p.SourceCommand{Action: "delete", RequestID: f.NewID(), ID: r.ID, Expected: r.Revision}
