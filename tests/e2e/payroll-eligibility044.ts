@@ -68,7 +68,7 @@ export async function eligibilityMenu(page: Page, { code, payer }: Target) {
     await field.fill(date);
     await select(page, '允许一次输入覆盖资格', choice ? /^允许$/ : /^不允许$/);
   };
-  await begin(day, true, true);
+  await begin('2027-04-20', true, true);
   await button(page, '取消编辑').press('Enter');
   await button(page, '放弃修改').press('Enter');
   await expect(button(page, '维护设置')).toBeFocused();

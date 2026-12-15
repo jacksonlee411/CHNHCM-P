@@ -130,7 +130,10 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     const id = focus.current;
     if (!id) return;
     const control = document.getElementById(id);
-    if (draft && !control) return;
+    // Cancelling a different effective date reloads the business day's
+    // permission. A pending read does not mean the action is unavailable.
+    const permission = id === 'payer-delete' ? deleting : saving;
+    if (!control && (draft || (visible && !permission.data && !permission.error))) return;
     focus.current = '';
     const active = document.activeElement;
     if (!draft && active && active !== document.body && !active.closest('[role="dialog"]')) return;
