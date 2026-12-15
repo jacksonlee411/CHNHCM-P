@@ -1,0 +1,326 @@
+package postgres
+
+import (
+	"context"
+	"slices"
+
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+// New writes require a usable predecessor. A historical reader additionally
+// needs to know whether the source was positively established to have changed.
+func (s *Store) requireActiveAdoption(ctx context.Context, result string) error {
+	err := s.CheckAdoption(ctx, result)
+	if p.IsAdoptionChanged(err) {
+		return conflict()
+	}
+	return err
+}
+
+// CheckAdoption never promotes a dependency error to confirmed invalidity.
+// Do not return on the first difference: a later proof, allocation or guard
+// may be unavailable, in which case no conclusion can be delivered.
+func (s *Store) CheckAdoption(ctx context.Context, result string) error {
+	if _, err := s.enterprise(ctx, s.guard); err != nil {
+		return err
+	}
+	original, err := s.Adoption(ctx, result)
+	if err != nil {
+		return err
+	}
+	b := original.Quote.Obligation
+	head, err := s.Current(ctx, b.Person, b.Month)
+	if err != nil {
+		return err
+	}
+	if head == nil {
+		return missing()
+	}
+	if err = s.sourceLock(ctx, head.Authority, false); err != nil {
+		return err
+	}
+	if err = s.verifyUses(ctx, b); err != nil {
+		return err
+	}
+	q := original.Quote
+	if head.Revision != b.Revision {
+		q, err = s.OriginalQuote(ctx, b.Person, b.Month, head.Revision)
+		if err != nil {
+			return err
+		}
+		if err = s.verifyUses(ctx, *head); err != nil {
+			return err
+		}
+	}
+	now, err := s.calculate(ctx, s.guard, *head, &q)
+	if err != nil {
+		return err
+	}
+	same, err := s.sameSources(ctx, now, q)
+	if err != nil {
+		return err
+	}
+	reversed, err := s.verifyCollections(ctx, original)
+	if err != nil {
+		return err
+	}
+	changed := reversed || head.Revision != b.Revision || !same
+	for i, line := range now.quote.Lines {
+		prior := original.Quote.Lines[i]
+		if line.EmployeeCents > 0 && line.Proof.Status == "unknown" {
+			return missing()
+		}
+		if line.Proof != prior.Proof || line.EmployeeCents != line.PayrollCents || line.ReservedCents != 0 || line.CollectedCents != 0 {
+			changed = true
+		}
+	}
+	if err = s.retained(ctx, b.Person, now.personVersion); err != nil {
+		return err
+	}
+	if err = accessFailure(s.guard.ValidateUse()); err != nil {
+		return err
+	}
+	if changed {
+		return p.ChangedAdoption()
+	}
+	return nil
+}
+
+// The ordered purpose references are stored separately from the actual
+// assignment segments. Both must represent the same complete month.
+func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
+	uses, err := s.adoptedUses(ctx, b)
+	if err != nil {
+		return err
+	}
+	period, err := monthPeriod(b.Month)
+	if err != nil {
+		return err
+	}
+	if len(uses) == 0 || len(uses)*2 != len(b.AuthorityRevisions) {
+		return missing()
+	}
+	var assignment, end, employer string
+	var prev use
+	found := false
+	for i, u := range uses {
+		x, y := u.post, u.purpose
+		if !x.Period.Valid() || !covers(period, x.Period) || !ids(x.Assignment, x.Source, x.Employment, x.Employer, y.EntityVersion, y.EntityRevision, y.PurposeVersion, y.Declaration) || !ids(y.Bindings...) || y.PurposeVersion != b.AuthorityRevisions[2*i] || y.Declaration != b.AuthorityRevisions[2*i+1] {
+			return missing()
+		}
+		if i == 0 {
+			employer = x.Employer
+		}
+		if employer != x.Employer {
+			return missing()
+		}
+		if x.Assignment != assignment {
+			if i > 0 && end != period.Until {
+				return missing()
+			}
+			assignment, end = x.Assignment, period.From
+		} else if x.Source != prev.post.Source || x.Employment != prev.post.Employment {
+			return missing()
+		}
+		if end != x.From {
+			return missing()
+		}
+		found = found || assignment == b.Assignment
+		end, prev = x.Until, u
+	}
+	if !found || end != period.Until {
+		return missing()
+	}
+	return nil
+}
+
+type bookedResult struct {
+	p.AllocationResult
+	reversal bool
+}
+
+// Read the links that the normal projection need not expose, including the
+// exact payroll line that originated each positive or negative movement.
+func (s *Store) booked(ctx context.Context, v p.AllocationResult) (bookedResult, error) {
+	var zero bookedResult
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return zero, err
+	}
+	b := v.Quote.Obligation
+	if v.Assignment != b.Assignment {
+		return zero, missing()
+	}
+	var reversal, ok bool
+	err = tx.QueryRow(ctx, `SELECT a.reversal,
+ d.authority_id=$3 AND o.source_revision=a.revision
+ AND (SELECT count(*) FROM contribution.adoption_line l WHERE l.instance_id=a.instance_id AND l.result_id=a.result_id)=$4
+ AND NOT EXISTS (
+  SELECT FROM contribution.adoption_line l
+  JOIN contribution.obligation_line r ON r.instance_id=l.instance_id AND r.revision=l.revision
+  LEFT JOIN contribution.collection c ON c.instance_id=l.instance_id AND c.id=l.allocation_id
+  WHERE l.instance_id=a.instance_id AND l.result_id=a.result_id AND (
+   r.summary_revision<>a.revision OR l.obligation_id<>r.obligation_id OR
+   (r.employee_cents=0 AND (l.proof_version IS NOT NULL OR l.allocation_id IS NOT NULL)) OR
+   (r.employee_cents>0 AND (l.proof_version IS NULL OR c.id IS NULL OR c.source_kind<>'payroll'
+    OR c.revision<>l.revision OR c.obligation_id<>l.obligation_id OR
+    (NOT l.carried AND (c.movement_id<>a.result_id OR c.source_line<>a.pay_line))))))
+ AND NOT EXISTS (
+  SELECT FROM contribution.collection c WHERE c.instance_id=a.instance_id AND c.movement_id=a.result_id AND c.source_kind='payroll'
+  AND NOT EXISTS (SELECT FROM contribution.adoption_line l WHERE l.instance_id=c.instance_id AND l.result_id=a.result_id AND NOT l.carried AND l.allocation_id=c.id))
+ FROM contribution.regular_adoption a
+ JOIN contribution.deduction d USING(instance_id,result_id)
+ JOIN contribution.settlement_outbox o USING(instance_id,result_id)
+ WHERE a.instance_id=$1 AND a.result_id=$2 AND d.entry_kind='adopted'`, s.Instance, v.Result, b.Authority, len(v.Quote.Lines)).Scan(&reversal, &ok)
+	if err != nil {
+		return zero, err
+	}
+	if !ok {
+		return zero, missing()
+	}
+	var total, delta int64
+	index := 0
+	for _, l := range v.Quote.Lines {
+		if l.ReservedCents != 0 || l.CollectedCents != 0 {
+			return zero, missing()
+		}
+		if l.EmployeeCents == 0 {
+			if l.PayrollCents != 0 || l.Proof.Status != "not_due" {
+				return zero, missing()
+			}
+			continue
+		}
+		if index >= len(v.Lines) || l.Proof.Status != "paid" && l.Proof.Status != "unpaid" {
+			return zero, missing()
+		}
+		line := v.Lines[index]
+		index++
+		if line.Obligation != l.ID || line.Revision != l.Revision {
+			return zero, missing()
+		}
+		expected := l.EmployeeCents
+		if reversal && !line.Carried {
+			expected = -expected
+		}
+		if line.Cents != expected || (line.Original != "") != (expected < 0) {
+			return zero, missing()
+		}
+		if !line.Carried {
+			delta += line.Cents
+		}
+		if expected > 0 {
+			total += line.Cents
+		}
+		if (line.Carried || reversal) && l.PayrollCents != l.EmployeeCents || !line.Carried && !reversal && l.PayrollCents != 0 {
+			return zero, missing()
+		}
+	}
+	if index != len(v.Lines) || v.MonthCents != total || v.DeltaCents != delta {
+		return zero, missing()
+	}
+	return bookedResult{v, reversal}, nil
+}
+
+// A carried allocation must be the immediately preceding positive allocation.
+// A fresh issue following a full reversal has its own version and proof.
+func (v bookedResult) follows(prev bookedResult) bool {
+	b, old := v.Quote.Obligation, prev.Quote.Obligation
+	if v.Previous != prev.Result || b.Month != old.Month || b.Person != old.Person {
+		return false
+	}
+	if !v.reversal && prev.reversal && prev.MonthCents == 0 {
+		return !slices.ContainsFunc(v.Lines, func(l p.Allocation) bool { return l.Carried })
+	}
+	if b.Revision != old.Revision || len(v.Lines) != len(prev.Lines) {
+		return false
+	}
+	if v.reversal && (prev.reversal || v.Proposal != prev.Proposal || v.ProposalVersion != prev.ProposalVersion || v.PayLine != prev.PayLine || v.DeltaCents != -prev.DeltaCents) {
+		return false
+	}
+	for i, l := range v.Quote.Lines {
+		if l.Proof != prev.Quote.Lines[i].Proof {
+			return false
+		}
+	}
+	for i, l := range v.Lines {
+		prior := prev.Lines[i]
+		if v.reversal && !prior.Carried {
+			if l.Original != prior.ID || l.Cents != -prior.Cents || l.Carried {
+				return false
+			}
+		} else if !l.Carried || l.ID != prior.ID || l.Cents != prior.Cents || prior.Original != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResult) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	target, err := s.booked(ctx, original)
+	if err != nil {
+		return false, err
+	}
+	prior := target
+	seen := map[string]bool{original.Result: true}
+	for prior.Previous != "" {
+		if seen[prior.Previous] {
+			return false, missing()
+		}
+		seen[prior.Previous] = true
+		saved, err := s.Adoption(ctx, prior.Previous)
+		if err != nil {
+			return false, err
+		}
+		prev, err := s.booked(ctx, saved)
+		if err != nil {
+			return false, err
+		}
+		if !prior.follows(prev) {
+			return false, missing()
+		}
+		prior = prev
+	}
+	if prior.reversal || slices.ContainsFunc(prior.Lines, func(l p.Allocation) bool { return l.Carried }) {
+		return false, missing()
+	}
+	var undo string
+	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT d.result_id::text
+ FROM contribution.deduction d JOIN contribution.regular_adoption a USING(instance_id,result_id)
+ WHERE d.instance_id=$1 AND d.previous_result=$2 AND d.entry_kind='adopted' AND a.reversal),'')`, s.Instance, original.Result).Scan(&undo)
+	if err != nil {
+		return false, err
+	}
+	if undo != "" {
+		saved, err := s.Adoption(ctx, undo)
+		if err != nil {
+			return false, err
+		}
+		next, err := s.booked(ctx, saved)
+		if err != nil {
+			return false, err
+		}
+		if !next.follows(target) {
+			return false, missing()
+		}
+	}
+	for _, line := range original.Lines {
+		if line.Original != "" {
+			continue
+		}
+		var release string
+		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT movement_id::text FROM contribution.collection WHERE instance_id=$1 AND original_id=$2),'')`, s.Instance, line.ID).Scan(&release)
+		if err != nil {
+			return false, err
+		}
+		if line.Carried && release != "" || !line.Carried && release != undo {
+			return false, missing()
+		}
+	}
+	return target.reversal || undo != "", nil
+}

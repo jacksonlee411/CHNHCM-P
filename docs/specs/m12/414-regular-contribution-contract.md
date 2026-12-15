@@ -80,6 +80,10 @@ Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知�
 
 证明 paid、unpaid 必须有相应独立来源和业务日期，只有 paid 给实缴日，四项全未缴和仅养老未缴分开核，unknown 无足够证明。M11 按实际缴付及原行排他判断，未知不得确认，重用或已失效拒绝。工资扣收本身不能把证明改为 paid。实扣与 M11 承诺同次写入，所得确认另以真实原行复核，F 在封存前锁后比较完整 Quote（含证明和可用余额），不能只用 settlement_read.go 的汇总版。所得确认、后继、发布、付款和成本前查 CheckAdoption。执行前后原件失效分别阻止新增或保留原件转待核。仅改证明版也须验证两序，按 Adoption 复读同义务不同结果的引用。
 
+**来源错误及历史。** 依据 [321 来源专项](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7749368046)，仅对 CheckAdoption 原错调用 contribution/public.IsAdoptionChanged。单因包装可识别，多因、泛 409、同名码及未完成核实一律不能判已变。先核五项原采用、人员月、原岗位段和用途顺序、准确证明、原分配与反向，再与当期完整取证结果比较并终验。零增量反向保留原扣，全额反向可在换证后另收，旧正负行与新正行各有归属。新执行仍须全部核验通过。
+
+M01 仅约定的人员不可用可作过保隐藏。M04 成功空岗、跨雇主、未足月区别于任职取件冲突。M02 两个用途口由组合根向 Store.PurposeInapplicable 提供[确证不适用判定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7749439634)，未接或泛不可用不得筛项。来源不明整件失败，内部保留原因，对外使用 CONTRIBUTION_VERIFICATION，不回依赖私有明细。认证、范围、原拒绝与数据库错误分开处理。验两账户及两人顺序、任职重复取件、人员展示与末验、可选能力、重送及按号复读，任一次未知失败均不带部分值。
+
 ## 5 重核
 
 对应 [M12-BR-005](413-regular-contribution-rules.md#m12-br-005)。

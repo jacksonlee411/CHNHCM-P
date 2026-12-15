@@ -20,13 +20,15 @@ import (
 )
 
 type Store struct {
-	Instance     string
-	People       people.StatutoryIdentities
-	Posts        st.StatutorySources
-	Purpose      func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
-	Principal    func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
-	EnterpriseID func(context.Context) (string, error)
-	guard        access.Guard
+	// Only a positive M02 determination may filter a purpose from choices.
+	PurposeInapplicable func(error) bool
+	Instance            string
+	People              people.StatutoryIdentities
+	Posts               st.StatutorySources
+	Purpose             func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	Principal           func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	EnterpriseID        func(context.Context) (string, error)
+	guard               access.Guard
 }
 
 // WithGuard returns a request-local copy. Never retain a guard in the shared store.
@@ -65,9 +67,10 @@ func (s *Store) enterprise(ctx context.Context, g access.Guard) (string, error) 
 		return "", missing()
 	}
 	if e := g.ValidateUse(); e != nil {
-		return "", e
+		return "", accessFailure(e)
 	}
-	return s.EnterpriseID(ctx)
+	id, err := s.EnterpriseID(ctx)
+	return id, dependencyFailure(err)
 }
 
 type scope struct {
@@ -92,7 +95,8 @@ func (s *Store) authorize(ctx context.Context, g access.Guard, d scope, action s
 	case "enroll":
 		fields = []string{"contributionBasis"}
 	}
-	return access.StatutoryAccess(ctx, g, "contribution."+action, fact, fields)
+	decision, err := access.StatutoryAccess(ctx, g, "contribution."+action, fact, fields)
+	return decision, accessFailure(err)
 }
 
 func (s *Store) check(ctx context.Context, g access.Guard, d scope, action string) (bool, error) {

@@ -153,6 +153,26 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 	a.quote.Obligation = b
 	return a, nil
 }
+func (s *Store) adoptedUses(ctx context.Context, b p.Obligation) ([]use, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	rows, e := tx.Query(ctx, `SELECT assignment_id::text,assignment_source::text,employment_id::text,employer_id::text,coalesce(bu_id::text,''),coalesce(location_id::text,''),lower(period)::text,upper(period)::text,entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text,bindings::text[] FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2 ORDER BY assignment_id,period`, s.Instance, b.Revision)
+	if e != nil {
+		return nil, e
+	}
+	matches, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (use, error) {
+		var u use
+		x, y := &u.post, &u.purpose
+		e := row.Scan(&x.Assignment, &x.Source, &x.Employment, &x.Employer, &x.BU, &x.Location, &x.From, &x.Until, &y.EntityVersion, &y.EntityRevision, &y.PurposeVersion, &y.Declaration, &y.Bindings)
+		y.Period = x.Period
+		return u, e
+	})
+
+	return matches, e
+}
+
 func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) (bool, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
@@ -164,17 +184,7 @@ func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) 
 	if e != nil || version != a.personVersion {
 		return false, e
 	}
-	rows, e := tx.Query(ctx, `SELECT assignment_id::text,assignment_source::text,employment_id::text,employer_id::text,coalesce(bu_id::text,''),coalesce(location_id::text,''),lower(period)::text,upper(period)::text,entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text,bindings::text[] FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2 ORDER BY assignment_id,period`, s.Instance, b.Revision)
-	if e != nil {
-		return false, e
-	}
-	matches, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (use, error) {
-		var u use
-		x, y := &u.post, &u.purpose
-		e := row.Scan(&x.Assignment, &x.Source, &x.Employment, &x.Employer, &x.BU, &x.Location, &x.From, &x.Until, &y.EntityVersion, &y.EntityRevision, &y.PurposeVersion, &y.Declaration, &y.Bindings)
-		y.Period = x.Period
-		return u, e
-	})
+	matches, e := s.adoptedUses(ctx, b)
 	if e != nil || len(matches) != len(a.uses) {
 		return false, e
 	}

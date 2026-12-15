@@ -15,10 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func unavailable(e error) bool {
-	var x *f.Fault
-	return errors.As(e, &x) && (x.Status == 403 || x.Status == 404)
-}
 func category(kind string) bool {
 	return slices.Contains([]string{"account", "policy", "enrollment", "proof"}, kind)
 }
@@ -108,7 +104,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		r.Enrollment = v
 		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared)
 		if e == nil && v.IncomeSource != version {
-			return record{}, conflict()
+			return record{}, verificationFailure{}
 		}
 		r.person, r.account = v.Person, v.Account
 	case "proof":
@@ -147,9 +143,8 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	can := write.Allowed && current.Revision == r.Revision
 	remove := can
 	if can {
-		var fault *f.Fault
 		if err := s.canRemove(ctx, r); err != nil {
-			if !errors.As(err, &fault) || fault.Status != 409 {
+			if !inapplicable(err) {
 				return p.Source{}, err
 			}
 			remove = false

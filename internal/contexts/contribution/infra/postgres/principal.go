@@ -14,31 +14,34 @@ import (
 // configuration cannot invent BU/location bindings to satisfy a declaration.
 func (s *Store) principalUses(ctx context.Context, g access.Guard, authority, role string, period f.Period, expected string) ([]org.LegalAdoption, error) {
 	if s.Principal == nil || g == nil {
-		return nil, missing()
+		return nil, verificationFailure{}
 	}
 	uses, e := s.Principal(ctx, g, authority, org.PurposeCheck{Period: period, Role: role, Expected: expected})
 	if e != nil {
-		return nil, sourceFailure(e, conflict())
+		return nil, s.purposeFailure(e)
 	}
 	return validateConfigurationUses(uses, period, expected)
 }
 func validateConfigurationUses(uses []org.LegalAdoption, period f.Period, expected string) ([]org.LegalAdoption, error) {
 	if len(uses) == 0 {
-		return nil, conflict()
+		return nil, verificationFailure{}
 	}
 	if expected == "" {
 		expected = uses[0].PurposeVersion
 	}
 	cursor := period.From
 	for _, u := range uses {
-		if !u.Period.Valid() || u.From != cursor || u.PurposeVersion != expected || len(u.Bindings) != 0 ||
+		if !u.Period.Valid() || u.From != cursor || len(u.Bindings) != 0 ||
 			!ids(u.EntityVersion, u.EntityRevision, u.PurposeVersion, u.Declaration) {
+			return nil, verificationFailure{}
+		}
+		if u.PurposeVersion != expected {
 			return nil, conflict()
 		}
 		cursor = u.Until
 	}
 	if cursor != period.Until {
-		return nil, conflict()
+		return nil, verificationFailure{}
 	}
 	return uses, nil
 }

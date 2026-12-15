@@ -83,7 +83,7 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 			t.Fatal("missing authorization decisions")
 		}
 		for _, cut := range []struct{ at, after int }{{1, 0}, {2, 0}, {3, 0}, {0, live.decisions}} {
-			for _, status := range []int{401, 403, 409, 0} {
+			for _, status := range []int{401, 403, 409, 0, 1, 2, 3, 4} {
 				if status == 403 && cut.after == 0 {
 					continue
 				}
@@ -92,6 +92,14 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 				err := c.tx(func(ctx context.Context) error {
 					guard.fail = func() error {
 						switch status {
+						case 1:
+							cause = f.Fail(403, "OTHER_REFUSAL", "source")
+						case 2:
+							cause = f.Fail(403, "AUTH_REQUEST_VALIDATION_FAILED", "source")
+						case 3:
+							cause = f.Fail(404, "OTHER_ABSENCE", "source")
+						case 4:
+							cause = f.Fail(409, "OTHER_CONFLICT", "source")
 						case 401:
 							cause = f.Fail(401, "AUTH_REQUIRED", "请重新登录")
 						case 403:

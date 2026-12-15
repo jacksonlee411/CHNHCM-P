@@ -254,8 +254,7 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	}
 	if can && required != "reassess" {
 		if err := s.assessmentSources(ctx, g, q, "reassess"); err != nil {
-			var fault *f.Fault
-			if !errors.As(err, &fault) || (fault.Status != 403 && fault.Status != 404) {
+			if !unavailable(err) {
 				return zero, err
 			}
 			can = false
@@ -274,7 +273,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 }
 
 func receiptUse(g access.Guard) error {
-	err := g.ValidateUse()
+	err := accessFailure(g.ValidateUse())
 	if unavailable(err) {
 		return missing()
 	}
@@ -370,11 +369,8 @@ func (s *Store) restoreEligibility(ctx context.Context, l *p.ObligationLine) err
 // original amounts and versions, but suppress availability if they are stale.
 func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation, l *p.ObligationLine) error {
 	mark := func(e error) error {
-		if e != nil {
-			var fault *f.Fault
-			if errors.Is(e, access.ErrReadScopeChanged) || !errors.As(e, &fault) || fault.Status == 401 || fault.Status < 400 || fault.Status > 409 {
-				return e
-			}
+		if e != nil && !inapplicable(e) {
+			return e
 		}
 		l.Status = "pending"
 		l.AvailableCents = 0

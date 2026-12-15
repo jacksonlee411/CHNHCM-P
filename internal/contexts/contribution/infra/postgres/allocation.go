@@ -151,7 +151,7 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 		return nil, e
 	}
 	if !reversal {
-		if e = s.CheckAdoption(ctx, last); e != nil {
+		if e = s.requireActiveAdoption(ctx, last); e != nil {
 			return nil, e
 		}
 	} else {
@@ -353,38 +353,6 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
 	return out, nil
 }
 
-func (s *Store) CheckAdoption(ctx context.Context, result string) error {
-	original, e := s.Adoption(ctx, result)
-	if e != nil {
-		return e
-	}
-	b := original.Quote.Obligation
-	now, e := s.refresh(ctx, b)
-	if e != nil {
-		return e
-	}
-	tx, _ := dbtx.Require(ctx)
-	var reversed bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_adoption a JOIN contribution.deduction c USING(instance_id,result_id)
- WHERE a.instance_id=$1 AND a.reversal AND (a.result_id=$2 OR c.previous_result=$2))`, s.Instance, result).Scan(&reversed)
-	if e != nil {
-		return e
-	}
-	if reversed {
-		return conflict()
-	}
-	for i, l := range now.Lines {
-		if l.Proof != original.Quote.Lines[i].Proof || l.EmployeeCents != l.PayrollCents || l.ReservedCents != 0 || l.CollectedCents != 0 {
-			return conflict()
-		}
-	}
-	for _, l := range original.Lines {
-		if e = s.active(ctx, l); e != nil {
-			return e
-		}
-	}
-	return nil
-}
 func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
 	var zero p.AllocationResult
 	if !ids(in.Person, in.Original, in.Result, in.Revision) || in.Original == in.Result {
@@ -398,7 +366,7 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 	if b.Person != in.Person || b.Month != in.Month || b.Revision != in.Revision || !slices.Equal(original.Lines, in.Lines) || in.DeltaCents != -original.DeltaCents {
 		return zero, conflict()
 	}
-	if e = s.CheckAdoption(ctx, in.Original); e != nil {
+	if e = s.requireActiveAdoption(ctx, in.Original); e != nil {
 		return zero, e
 	}
 	last, e := s.latestResult(ctx, b)

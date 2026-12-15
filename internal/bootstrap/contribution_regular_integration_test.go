@@ -670,7 +670,7 @@ func TestContributionRegular135(t *testing.T) {
 		for _, month := range []string{"2025-07", "2025-08"} {
 			original := v.original[month]
 			old := original.Obligation
-			c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, v.results[month].Result) })
+			c.changed135(v.results[month].Result)
 			c.run(func(ctx context.Context) error {
 				view, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
 				if e != nil {
@@ -684,6 +684,7 @@ func TestContributionRegular135(t *testing.T) {
 				return nil
 			})
 			next := c.determine(v, month, old.Revision)
+			c.changed135(v.results[month].Result)
 			var personal, unit int64
 			for _, l := range next.Items {
 				personal += l.DeltaCents
@@ -947,7 +948,8 @@ func TestContributionBalance135(t *testing.T) {
 	tail := reverse.Result
 	reverse.Result = f.NewID()
 	c.refused(undo)
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
+	c.changed135(saved.Result)
+	c.changed135(tail)
 	if housing().AvailableCents != 35000 {
 		t.Fatal("reversal not restored")
 	}
@@ -1020,7 +1022,7 @@ func TestContributionBalance135(t *testing.T) {
 	if l := housing(); l.DeltaCents != 5000 || l.EmployerDeltaCents != 5000 || l.Proof.AmountCents != 50000 || l.PayrollCents != 50000 || l.AvailableCents != 5000 {
 		t.Fatal("basis correction replaced payment")
 	}
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, originalResult.Result) })
+	c.changed135(originalResult.Result)
 	c.run(func(ctx context.Context) error {
 		got, err := c.s.Adoption(ctx, originalResult.Result)
 		if err == nil && !reflect.DeepEqual(got, originalResult) {
@@ -1101,8 +1103,8 @@ func (c *contributionCase) reissueAdditional(v *contributor, month string) {
 	if !reflect.DeepEqual(added.Lines, reversed.Lines) || reversed.MonthCents != 155000 || reversed.DeltaCents != 0 {
 		c.t.Fatal("zero reversal touched original payroll")
 	}
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, added.Result) })
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, reversed.Result) })
+	c.changed135(added.Result)
+	c.changed135(reversed.Result)
 	c.run(func(ctx context.Context) error {
 		replay, e := c.s.Adoption(ctx, reversed.Result)
 		if e != nil {
@@ -1258,15 +1260,31 @@ func TestContributionHistory135(t *testing.T) {
 	account := candidate.Enrollment.Account
 	lookup("2025-07-23", candidate.ID, false)
 	savedPurpose := c.s.Purpose
+	revoked := f.Fail(409, "TEST_REVOKED", "合成声明已撤")
 	c.s.Purpose = func(ctx context.Context, g access.Guard, id string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
 		if in.Until > "2025-08-01" {
-			return nil, f.Fail(409, "TEST_REVOKED", "合成声明已撤")
+			return nil, revoked
 		}
 		return savedPurpose(ctx, g, id, in)
 	}
 	lookup("2025-07-23", account, true)
+	err := c.tx(func(ctx context.Context) error {
+		page, e := c.s.Choices(ctx, c.g, p.Browse{Purpose: "enrollment", Page: 1, Account: account, Person: v.person, BusinessAt: "2025-08-23"})
+		if !reflect.ValueOf(page).IsZero() {
+			t.Fatal("unknown refusal leaked choices")
+		}
+		return e
+	})
+	if !errors.Is(err, revoked) {
+		t.Fatal("unknown refusal was hidden", err)
+	}
+	classified := errors.New("fixture: no applicable declaration")
+	c.s.PurposeInapplicable = func(err error) bool { return err == classified }
+	c.s.Purpose = func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error) {
+		return nil, classified
+	}
 	lookup("2025-08-23", account, false)
-	c.s.Purpose = savedPurpose
+	c.s.Purpose, c.s.PurposeInapplicable = savedPurpose, nil
 	clipped := candidate.SourceValue
 	clipped.From = "2025-07-15"
 	candidate = c.save("enrollment", clipped, candidate)

@@ -16,6 +16,7 @@ import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	odb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
@@ -176,16 +177,27 @@ func TestContributionAuthorized135(t *testing.T) {
 	}
 	acts := []string{"contribution.read", "contribution.enroll"}
 	// A qualified principal alone cannot supply a missing BU binding.
-	must(t, with(acts, func(ctx context.Context, g a.Guard) error {
+	withoutBinding := func(ctx context.Context, g a.Guard) error {
 		got, e := c.s.Choices(ctx, g, p.Browse{Purpose: "person", BusinessAt: day, Account: housing.TargetID, Page: 1})
-		if e != nil {
-			return e
-		}
-		if len(got.Items) != 0 {
+		if len(got.Items) != 0 || got.HasMore || e != nil && got.Page != 0 {
 			t.Fatal("missing personal binding accepted")
 		}
-		return nil
-	}))
+		return e
+	}
+	if c.s.PurposeInapplicable == nil {
+		var failure *f.Fault
+		if err := with(acts, withoutBinding); !errors.As(err, &failure) || failure.Code != "CONTRIBUTION_VERIFICATION" {
+			t.Fatal("unclassified binding", err)
+		}
+		prior := c.s.Purpose
+		gap := errors.New("fixture: missing BU binding")
+		c.s.Purpose = func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error) { return nil, gap }
+		c.s.PurposeInapplicable = func(err error) bool { return err == gap }
+		must(t, with(acts, withoutBinding))
+		c.s.Purpose, c.s.PurposeInapplicable = prior, nil
+	} else {
+		must(t, with(acts, withoutBinding))
+	}
 	oldPurpose := purposeVersion
 	c.h.b.call("POST", path, M{"expectedVersion": purposeVersion, "row": M{"id": f.NewID(), "role": "contribution", "kind": "bu", "basis": "上海合成单位范围", "target": c.bu, "from": "2024-01-01"}}, f.NewID(), 200)
 	must(t, with(setupActions, choosePrincipal))
@@ -578,7 +590,35 @@ func testEmployerSelection135(t *testing.T, c *contributionCase, m *managementFi
 		employerVersion = employers.Items[0].SourceVersion
 		return nil
 	}
-	must(t, with(actions, choices))
+	// The old provider cannot prove why the declaration is unavailable.
+	// Check both the unclassified response and a positive classification
+	// limited to the known single-role fixture.
+	if c.s.PurposeInapplicable == nil {
+		err := with(actions, func(ctx context.Context, g a.Guard) error {
+			page, e := c.s.Choices(ctx, g, p.Browse{Purpose: "employer", BusinessAt: day, Page: 1})
+			if len(page.Items) != 0 || page.Page != 0 || page.HasMore {
+				t.Fatal("partial employers")
+			}
+			return e
+		})
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" {
+			t.Fatal("unclassified employer", err)
+		}
+		prior := c.s.Principal
+		inapplicable := errors.New("fixture: A is not an employer")
+		c.s.Principal = func(ctx context.Context, g a.Guard, id string, q org.PurposeCheck) ([]org.LegalAdoption, error) {
+			if id == authority && q.Role == "employer" {
+				return nil, inapplicable
+			}
+			return prior(ctx, g, id, q)
+		}
+		c.s.PurposeInapplicable = func(err error) bool { return err == inapplicable }
+		must(t, with(actions, choices))
+		c.s.Principal, c.s.PurposeInapplicable = prior, nil
+	} else {
+		must(t, with(actions, choices))
+	}
 	command := func(employer, source string) p.SourceCommand {
 		return p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: p.SourceValue{Authority: authority, PurposeVersion: version, Period: f.Period{From: day, Until: "2025-09-01"}, Account: &p.AccountInput{Employer: employer, EmployerPurposeVersion: source, Region: "SH", Scheme: "social", Unit: new(20), Code: "A-B", Name: "异号受托账户"}}}
 	}

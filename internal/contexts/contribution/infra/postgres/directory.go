@@ -26,7 +26,7 @@ func (s *Store) Workspace(ctx context.Context, g access.Guard) (map[string]p.Cap
 	for _, action := range []string{"contribution.setup.read", "contribution.read"} {
 		allowed, e := access.StatutoryEntry(ctx, g, enterprise, action)
 		if e != nil {
-			return nil, e
+			return nil, accessFailure(e)
 		}
 		caps[action] = p.Capability{Allowed: allowed}
 	}
@@ -156,6 +156,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	}
 	span := daySpan(day)
 	var list []p.Choice
+	peopleVersions := map[string]string{}
 	switch in.Purpose {
 	case "principal", "employer":
 		var owners []string
@@ -175,7 +176,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 			refs, err := s.principalUses(ctx, g, owner, "contribution", span, "")
 			if err != nil {
-				if unavailable(sourceFailure(err, missing())) {
+				if inapplicable(err) {
 					continue
 				}
 				return zero, err
@@ -190,7 +191,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			if in.Purpose == "employer" {
 				refs, err = s.principalUses(ctx, g, owner, "employer", span, "")
 				if err != nil {
-					if unavailable(sourceFailure(err, missing())) {
+					if inapplicable(err) {
 						continue
 					}
 					return zero, err
@@ -242,7 +243,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Account = key
 			probe.Search = ""
 			probe.Purpose = "person"
-			people, err := s.personChoices(ctx, g, probe, span, true)
+			people, err := s.personChoices(ctx, g, probe, span, true, nil)
 			if unavailable(err) {
 				continue
 			}
@@ -264,7 +265,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 		}
 	case "person", "assignment":
-		list, e = s.personChoices(ctx, g, in, span, false)
+		list, e = s.personChoices(ctx, g, in, span, false, peopleVersions)
 		if e != nil {
 			return zero, e
 		}
@@ -307,7 +308,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	if in.Purpose == "person" || in.Purpose == "assignment" {
 		retained := list[:0]
 		for _, v := range list {
-			if err := s.retained(ctx, v.Person, ""); err != nil {
+			if err := s.retained(ctx, v.Person, versions[v.Person]); err != nil {
 				if unavailable(err) {
 					continue
 				}
@@ -320,10 +321,10 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	return page(list, in.Page), nil
 }
 
-func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, one bool) ([]p.Choice, error) {
+func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, one bool, versions map[string]string) ([]p.Choice, error) {
 	candidates, ok := s.Posts.(st.StatutoryCandidates)
 	if !ok || s.People == nil {
-		return nil, missing()
+		return nil, verificationFailure{}
 	}
 	if !ids(in.Account) {
 		return nil, invalid()
@@ -352,7 +353,7 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		} else if grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "" {
 			people, e = candidates.StatutoryCandidates(ctx, account.Account.Employer, span)
 			if e != nil {
-				return nil, e
+				return nil, dependencyFailure(e)
 			}
 			break
 		}
@@ -360,6 +361,9 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 	slices.Sort(people)
 	var list []p.Choice
 	for _, person := range slices.Compact(people) {
+		if !ids(person) {
+			return nil, verificationFailure{}
+		}
 		if in.Person != "" && in.Person != person {
 			continue
 		}
@@ -372,23 +376,35 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		}
 		posts, err := s.Posts.StatutoryPeriods(ctx, person, span)
 		if err != nil {
-			return nil, err
+			return nil, dependencyFailure(err)
+		}
+		for _, post := range posts {
+			if post.Person != person || !ids(post.Assignment, post.Employment, post.Employer, post.Source) {
+				return nil, verificationFailure{}
+			}
 		}
 		if len(posts) == 0 {
 			continue
 		}
-		if _, _, err = s.employments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span); err != nil {
-			if !unavailable(sourceFailure(err, missing())) {
+		version, _, err := s.checkedEmployments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span, posts)
+		if err != nil {
+			if !inapplicable(err) {
 				return nil, err
 			}
 			continue
 		}
 		who, err := s.People.StatutoryPerson(ctx, person)
 		if err != nil {
-			if !unavailable(sourceFailure(err, missing())) {
+			if err = personFailure(err); !unavailable(err) {
 				return nil, err
 			}
 			continue
+		}
+		if who.ID != person || who.SourceVersion != version {
+			return nil, verificationFailure{}
+		}
+		if versions != nil {
+			versions[person] = version
 		}
 		for _, post := range posts {
 			if in.Assignment != "" && in.Assignment != post.Assignment {
@@ -484,7 +500,7 @@ func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, mo
 	return e == nil, capabilityError(e)
 }
 func capabilityError(e error) error {
-	if unavailable(sourceFailure(e, missing())) {
+	if inapplicable(e) {
 		return nil
 	}
 	return e
