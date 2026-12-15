@@ -39231,6 +39231,54 @@
         ]
       },
       {
+        "path": "docs/verification/044-first-payroll-master-data.md",
+        "related_documents": [
+          "CHNHCM-044",
+          "CHNHCM-045",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-310",
+          "CHNHCM-308"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "53ed6e3de01d69b5698b618c6853fe62563929d0",
+        "working_tree": "clean",
+        "change_description": "按 #184 在空库首建主数据，修复职级首建误取可选说明写权。",
+        "environment": "X1 Carbon 自有持久空库 a184-first、真实 PostgreSQL、Go API 及 Chromium，按正文分列初版、仅 API 修复和整套重建。",
+        "scope": "国家目录、法人用途、业务单元与根部门、职类系列、职级、职务和任职规则。",
+        "purpose": "acceptance",
+        "conclusion": "最小职级首建、原版重送、受限反例和原址重启复验通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "空库目录与首个根部门",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-master-data.md"
+          },
+          {
+            "check": "未提交职级说明仍取写权",
+            "result": "failed",
+            "evidence": "docs/verification/044-first-payroll-master-data.md"
+          },
+          {
+            "check": "职级首建及显式说明拒绝复验",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-master-data.md"
+          },
+          {
+            "check": "双档授权、职务采用及重启",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-master-data.md"
+          }
+        ],
+        "limitations": [
+          "首聘、核定、工资试算与后继 X03 差异另验。"
+        ]
+      },
+      {
         "path": "docs/verification/044-first-payroll-plan-review.md",
         "related_documents": [
           "CHNHCM-044",
