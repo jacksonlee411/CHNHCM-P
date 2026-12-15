@@ -42,13 +42,18 @@ func forecastPosts(trials []p.Trial) (map[string][]string, error) {
 	return posts, nil
 }
 
+func (s *Store) lockForecast(ctx context.Context, person, period string) error {
+	return dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+person+"/"+period)
+}
+
+// Both selectors and exact queries hold the person-period lock here.
 func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month string) (p.Settlement, error) {
 	var zero p.Settlement
-	if err := dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+person+"/"+period); err != nil {
-		return zero, err
-	}
 	head, err := s.settlementHead(ctx, u, person, period)
 	if err != nil {
+		return zero, err
+	}
+	if err = s.forecastAccess(ctx, u, head); err != nil {
 		return zero, err
 	}
 	members, err := s.settlementMembers(ctx, u, person, p.PayPeriod{ID: period, Month: month}, true)
@@ -56,9 +61,6 @@ func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month
 		return zero, err
 	}
 	if err = s.currentForecastAccess(ctx, u, members, month); err != nil {
-		return zero, err
-	}
-	if err = s.forecastAccess(ctx, u, head); err != nil {
 		return zero, err
 	}
 	return head, nil
@@ -217,13 +219,27 @@ func (s *Store) forecastOriginal(ctx context.Context, u *unit, q p.BalanceQuery)
 	if v.Person != q.Person || v.Month != q.To {
 		return out, missing()
 	}
-	head, err := s.forecastHead(ctx, u, v.Person, v.Period, v.Month)
-	if err != nil {
+	if err = s.lockForecast(ctx, v.Person, v.Period); err != nil {
 		return out, err
 	}
 	v, err = s.proposal(ctx, c.proposal, c.revision)
 	if err != nil {
 		return out, err
+	}
+	// Until this scope is established, even an empty current workforce
+	// must be indistinguishable from an unknown reference.
+	original := p.Settlement{Person: v.Person, Period: v.Period, Month: v.Month, Previous: v.Previous, Trials: v.Original}
+	if err = s.forecastAccess(ctx, u, original); err != nil {
+		return out, err
+	}
+	if v.Previous != "" {
+		prior, err := s.previousSettlement(ctx, u, original)
+		if err != nil {
+			return out, err
+		}
+		if err = s.forecastAccess(ctx, u, prior); err != nil {
+			return out, err
+		}
 	}
 	posts, err := forecastPosts(v.Original)
 	if err != nil {
@@ -231,6 +247,10 @@ func (s *Store) forecastOriginal(ctx context.Context, u *unit, q p.BalanceQuery)
 	}
 	if len(posts[q.Payer]) == 0 || q.Assignment != "" && !slices.Contains(posts[q.Payer], q.Assignment) {
 		return out, missing()
+	}
+	head, err := s.forecastHead(ctx, u, v.Person, v.Period, v.Month)
+	if err != nil {
+		return out, err
 	}
 	out, err = s.forecastPlan(ctx, u, v, head, c, q.Candidate)
 	if err != nil {

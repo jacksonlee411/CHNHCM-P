@@ -50,6 +50,9 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 	if err != nil {
 		return nil, err
 	}
+	if err = s.lockForecast(ctx, term.Person, q.Period); err != nil {
+		return nil, err
+	}
 	head, err := s.forecastHead(ctx, u, term.Person, q.Period, month)
 	if err != nil {
 		return nil, err
