@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -220,8 +221,25 @@ func TestRegularPayrollJoint(t *testing.T) {
 		{"R08", "2025-08-25", 2000000, 155000, 40350, 1804650, 106800, 307000},
 		{"R08A", "2025-08-29", 200000, 0, 17200, 182800, 124000, 0},
 	}
-	grantCalculationRole(manager, x.b.subject, "payroll.reverse", []string{"amount"}, nil, x.group)
-	var adds []string
+	var enterprise string
+	must(t, db.admin.QueryRow(db.ctx, "SELECT enterprise_id FROM organization.enterprise WHERE instance_id=$1", db.instance).Scan(&enterprise))
+	manager.enterprise = enterprise
+	manager.owner = x.sample.bu
+	revPass := id()
+	manager.account = m.create("payroll-reversal", x.sample.bu, revPass)
+	reverseClerk := m.login("payroll-reversal", revPass)
+	for _, purpose := range []string{"employment", "basepay.history"} {
+		r := manager.role(purpose, "enterprise", enterprise)
+		for _, post := range []string{x.id, side.id} {
+			manager.grant(r, post, "duty", nil)
+		}
+	}
+	for _, action := range []string{"payroll.read", "payroll.reverse"} {
+		role := manager.payrollRole("独立反向 "+action, action)
+		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
+		manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+	}
+	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
 		tc := cases[i]
 		month := tc.paid[:7]
@@ -289,9 +307,38 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
 		}
+		if i > 0 {
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				adoption, err := social.WithGuard(g).Adoption(ctx, v.ID)
+				if err != nil {
+					return err
+				}
+				ids := adoption.PriorIDs()
+				slices.Sort(ids)
+				t.Log("allocations", tc.name, v.ID, ids, adoption.MonthCents, adoption.DeltaCents)
+				if len(ids) != 4 || len(adoption.Lines) != 4 || adoption.MonthCents != 155000 || adoption.DeltaCents != tc.personal {
+					return fmt.Errorf("wrong contribution amounts")
+				}
+				if i == 1 {
+					augustIDs = ids
+				}
+				if !slices.Equal(augustIDs, ids) {
+					return fmt.Errorf("changed allocation references")
+				}
+				for _, a := range adoption.Lines {
+					if a.Carried != (i == 2) {
+						return fmt.Errorf("wrong carry flag")
+					}
+				}
+				return nil
+			}))
+			if i == 2 && db.scalar("SELECT count(*) FROM contribution.collection WHERE movement_id=$1 AND cents>0", v.ID) != 0 {
+				t.Fatal("duplicate collection")
+			}
+		}
 		reverseKey := id()
 		reverse := func(k string) (p.Settlement, error) {
-			return store.ReverseResult(db.ctx, cred, v.ID, k, p.ReverseCommand{Assignment: x.id, Period: period})
+			return store.ReverseResult(db.ctx, credentials(reverseClerk), v.ID, k, p.ReverseCommand{Assignment: x.id, Period: period})
 		}
 		if n == 0 || n == 3 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
