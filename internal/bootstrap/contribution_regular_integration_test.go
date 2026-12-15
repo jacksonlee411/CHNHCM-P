@@ -99,6 +99,10 @@ func (c *contributionCase) refused(fn func(context.Context) error) {
 
 func newContributionCase(t *testing.T) *contributionCase {
 	t.Helper()
+	return newContributionAt135(t, "2025-07-01")
+}
+func newContributionAt135(t *testing.T, secondaryFrom string) *contributionCase {
+	t.Helper()
 	type M = map[string]any
 	h := legalSetup206(t)
 	b := h.b
@@ -121,7 +125,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 	job := roster.create("job", "J321", family)["id"].(string)
 	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": "", "row": M{"id": id(), "category": "Employee", "purpose": "hire", "mode": "JobOnly", "from": entry}}, id(), 200)
 	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
-	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policies["version"], "row": M{"id": id(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2025-07-01"}}, id(), 200)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policies["version"], "row": M{"id": id(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": secondaryFrom}}, id(), 200)
 	g := &contributionGuard{user: access.Principal{ID: b.subject, InstanceID: db.instance, Login: "admin"}}
 	enterprise := id()
 	purpose := org.LegalAdoption{EntityVersion: id(), EntityRevision: id(), PurposeVersion: id(), Declaration: id(), Bindings: []string{}}
@@ -153,7 +157,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 		if i == 0 {
 			base := "/api/v1/assignments/" + v.main
 			head := b.call("GET", base+"?businessAt=2025-07-01", nil, "", 200)
-			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
+			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": secondaryFrom, "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
 			v.jobs = append(v.jobs, second["assignment"].(string))
 		}
 		c.run(func(ctx context.Context) error {
