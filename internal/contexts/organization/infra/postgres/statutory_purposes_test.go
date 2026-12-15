@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -36,12 +37,22 @@ func TestStatutoryDirectoryPurposeAndDay(t *testing.T) {
 
 func TestStatutoryPurposeConflictHasNoDetails(t *testing.T) {
 	for _, status := range []int{403, 404, 409} {
-		err := statutoryPurposeError(f.Fail(status, "M02_DETAILS", "2025-07-03"))
-		if err.Error() != f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件").Error() {
+		src := f.Fail(status, "M02_DETAILS", "2025-07-03")
+		src.Field = "location"
+		err, ok := statutoryPurposeError(src).(*f.Fault)
+		if !ok || *err != *f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件") {
 			t.Fatal(err)
 		}
 	}
 	if statutoryPurposeError(context.Canceled) != context.Canceled {
 		t.Fatal("cancellation lost")
+	}
+}
+
+func TestStatutoryTargetDuplicateKeys(t *testing.T) {
+	a, b := "10000000-0000-4000-8000-000000000001", "20000000-0000-4000-8000-000000000002"
+	ids := []string{b, a, a}
+	if got := statutoryIDs(ids); !slices.Equal(got, []string{a, b}) || !slices.Equal(ids, []string{b, a, a}) {
+		t.Fatal(ids, got)
 	}
 }

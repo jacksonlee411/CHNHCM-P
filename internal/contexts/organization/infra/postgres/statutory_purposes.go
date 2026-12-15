@@ -28,6 +28,12 @@ func statutoryRole(kind string, period f.Period) (string, error) {
 	return "", f.Fail(400, "M02_STATUTORY_TARGET", "请选择有效的税费主体用途与业务日")
 }
 
+func statutoryIDs(ids []string) []string {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // StatutoryTargets is the single-day directory used by X03 after its root
 // management check. A nil filter lists the dimension. Publication and grant
 // use explicit IDs and protect the selected sources until the caller commits.
@@ -46,10 +52,9 @@ func (s *Store) StatutoryTargets(ctx context.Context, kind string, ids []string,
 		}
 		s.historyCatalog.Enter()
 		defer s.historyCatalog.Leave()
-		ids = slices.Clone(ids)
-		slices.Sort(ids)
+		ids = statutoryIDs(ids)
 		lu := legalentityUnit{unit: &unit{tx: tx, instance: s.Instance, catalog: &s.historyCatalog}}
-		for _, id := range slices.Compact(ids) {
+		for _, id := range ids {
 			if !f.ValidID(id) {
 				return nil, f.Fail(400, "M02_STATUTORY_TARGET", "税费主体标识无效")
 			}
