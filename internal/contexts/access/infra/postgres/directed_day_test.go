@@ -22,6 +22,14 @@ func TestSalaryDirectedDelivery(t *testing.T) {
 	history := dep
 	history.action = "basepay.history"
 	history.fields = []string{"awardHistory", "amount"}
+	incomplete := employee
+	incomplete.fields = []string{"awardHistory"}
+	shortHistory := employee
+	shortHistory.action = "basepay.history"
+	legacyHistory := shortHistory
+	legacyHistory.imported, legacyHistory.scope = true, "instance"
+	noAmountDeny := incomplete
+	noAmountDeny.deny = true
 	// These direct deny rules are fault injection. PostgreSQL rejects them.
 	denied := imported
 	denied.department, denied.deny = "new", true
@@ -32,6 +40,11 @@ func TestSalaryDirectedDelivery(t *testing.T) {
 		rules             []queryRule
 		initial, final    bool
 	}{
+		{"missing amount", "read", fact.CurrentDay, []queryRule{incomplete}, false, false},
+		{"short current fallback", "read", fact.CurrentDay, []queryRule{dep, incomplete}, true, false},
+		{"short history fallback", "history", fact.CurrentDay, []queryRule{history, shortHistory}, true, false},
+		{"legacy history", "history", fact.CurrentDay, []queryRule{legacyHistory}, true, true},
+		{"denial without amount", "read", fact.CurrentDay, []queryRule{employee, noAmountDeny}, false, false},
 		{"department", "read", fact.CurrentDay, []queryRule{dep}, true, false},
 		{"imported", "read", fact.CurrentDay, []queryRule{imported}, true, false},
 		{"original", "history", fact.CurrentDay, []queryRule{employee, history}, true, false},

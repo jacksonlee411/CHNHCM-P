@@ -280,5 +280,5 @@ E 依服务端真实任期逐段核 JobOnly、无岗位、非并行、同工作�
 
 对应 [X03-BR-026](032-cross-module-responsibility-scope-matrix.md#x03-br-026)、[X03-BR-027](032-cross-module-responsibility-scope-matrix.md#x03-br-027)。服务端 QueryTerm.CurrentDay 是取 CurrentDepartment 事实的北京时间日，缓存沿原取值日。实际 department 范围的任职读与目录读、基本工资 read 和 history 分别登记终检，长期有效也登记。真实任期、归属和合法日期缺一不可。以交付时数据库北京时间日比对，不能用业务日或守卫创建日。跨日排除依赖该事实的允许，按动作、整份字段及有效窗复核独立允许。当日已匹配拒绝优先。对今日部门谓词另保留其它条件吻合的潜在拒绝，跨日仍生效则中止重读。直接导入拒绝在数据库不合法，故障模型另验。
 
-- 工资 BasePayRights 中的导入部门也依当日事实。F 在工资 assignmentRights、考勤旧任职读及 legacyBasisVisible 一并传 CurrentDay 和 DirectedOnly=true，排除所有原先缺日不命中的人群，包括不限级别。非经办查原核定须同时有当前读和历史读。保留原管理日、人群和服务判断。
+- 工资 BasePayRights 中的导入部门也依当日事实。定向允许的整份字段须含 amount，正式历史另含 awardHistory，00069 旧导入历史沿原 amount，拒绝不因缺允许字段而失效。F 在工资 assignmentRights、考勤旧任职读及 legacyBasisVisible 一并传 CurrentDay 和 DirectedOnly=true，排除所有原先缺日不命中的人群，包括不限级别。非经办查原核定须同时有当前读和历史读。保留原管理日、人群和服务判断。
 - E 仅在普通 PayAssignment 的 serviceRead 为空时设置 DepartmentIsCurrent=true，Department 与 CurrentDepartment 同源。此时 EmploymentQuery 的旧 instance 部门谓词也按当日复核。无任期限制的历史导入仍可指向真实任期。无部门谓词不增日期要求。原作用段和服务入口不设置该标志。两个标志均为内部事实，不接受浏览器输入。

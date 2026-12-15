@@ -56,6 +56,11 @@ func TestDirectedSalaryDepartmentDay(t *testing.T) {
 		assess(term, op, false, true)
 	}
 	m.revoke(grant)
+	// Direct imports have no database field minimum. A short grant must
+	// neither stand on its own nor substitute for a dated permission.
+	_, e = m.admin.Exec(m.ctx, `SELECT access.import_query_grant($1,$2,$3,'migration','basepay.read',ARRAY['awardHistory'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)`, m.instance, m.account, foundation.NewID(), j)
+	must(t, e)
+	assess(term, "read", false, true)
 	// Old direct grants can constrain a department. A direct denial cannot
 	// legally be persisted. Invalid commands must roll back all three versions.
 	for _, v := range []struct {
@@ -121,4 +126,7 @@ func TestDirectedSalaryDepartmentDay(t *testing.T) {
 	assess(yesterday, "history", true, false)
 	m.revoke(independent)
 	assess(yesterday, "read", true, false)
+	_, e = m.admin.Exec(m.ctx, `SELECT access.import_query_grant($1,$2,$3,'migration','basepay.history',ARRAY['amount'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)`, m.instance, m.account, foundation.NewID(), j)
+	must(t, e)
+	assess(yesterday, "history", true, true)
 }

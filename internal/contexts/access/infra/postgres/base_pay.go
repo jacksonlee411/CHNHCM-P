@@ -63,6 +63,12 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 				if r.deny {
 					return false
 				}
+				// 00069 migrated historical reads with amount only. New
+				// directed roles require both fields in the same grant.
+				if (u.action == "read" || u.action == "history") &&
+					(!slices.Contains(r.fields, "amount") || u.action == "history" && !r.imported && !slices.Contains(r.fields, "awardHistory")) {
+					continue
+				}
 				legacyAction = true
 			}
 			if r.imported && r.action == "basepay.use" && (r.plan == "" || r.plan == u.plan) {
