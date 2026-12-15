@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
 import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payroll/regularReceipt.ts';
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
+import { regularMenu, regularEntries } from '../apps/web/src/features/payroll/regularMenu.ts';
 import { paymentLineFor, settlementTarget, selectSettlement, readableBasis } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
@@ -225,4 +226,22 @@ test('可见扣项、当前办理和原件权限分别判断，缺定位不能�
   assert.deepEqual(readableBasis(visible), {
     assignment: 'J1', revision: 'old', region: '合成地区', evidence: '首版',
   });
+});
+
+test('工资下三域及配置与人员分开，不借另一域、缺键、未交付页或办理权展示', () => {
+  const all = Object.keys(regularMenu);
+  const access = (...names) => ({ capabilities: Object.fromEntries(names.map(name => [name, { allowed: true }])) });
+  const scope = { tax: access('tax.setup.read', 'recognize'), contribution: access('contribution.read') };
+  const entries = (area, delivered = all) => regularEntries(scope, delivered, area).map(item => item.label);
+  assert.equal(new Set(Object.values(regularMenu).map(item => item.path)).size, all.length);
+  assert.deepEqual(entries('工资核算'), []);
+  assert.deepEqual(entries('个税扣缴'), ['扣缴义务人登记', '税务规则']);
+  assert.deepEqual(entries('参缴'), ['参保与缴存登记', '参缴义务']);
+  assert.deepEqual(entries('参缴', ['accounts', 'obligations']), ['参缴义务']);
+  scope.tax = access('tax.read');
+  scope.contribution = undefined;
+  assert.deepEqual(entries('参缴'), []);
+  assert.deepEqual(entries('个税扣缴'), ['税收身份', '个税扣除信息', '税务累计账', '税务评估', '所得确认']);
+  scope.tax.capabilities['tax.read'].allowed = false;
+  assert.deepEqual(entries('个税扣缴'), []);
 });
