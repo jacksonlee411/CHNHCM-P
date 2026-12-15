@@ -127,13 +127,13 @@ func newContributionCase(t *testing.T) *contributionCase {
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
 		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)
-		hire := b.call("POST", "/api/v1/hires", M{"person": v.person, "employer": entity, "department": dep, "job": job, "arrival": entry, "notice": "原单位持续任职"}, id(), 200)
+		hire := b.call("POST", "/api/v1/hires", M{"person": v.person, "employer": entity, "bu": bu, "department": dep, "job": job, "arrival": entry, "notice": "原单位持续任职"}, id(), 200)
 		v.main = hire["assignment"].(string)
 		v.jobs = []string{v.main}
 		if i == 0 {
 			base := "/api/v1/assignments/" + v.main
 			head := b.call("GET", base+"?businessAt=2025-07-01", nil, "", 200)
-			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
+			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
 			v.jobs = append(v.jobs, second["assignment"].(string))
 		}
 		c.run(func(ctx context.Context) error {
