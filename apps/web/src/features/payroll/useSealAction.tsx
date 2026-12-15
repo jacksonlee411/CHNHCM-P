@@ -27,11 +27,9 @@ export function useSealAction({ session, scope, action, row, message, visible, c
     lookupReceipt: async id => {
       const receipt = await readRegularReceipt('payroll', id);
       const { assignmentId, personId, periodId, proposalId, proposalRevision } = receipt;
-      if (assignmentId && assignmentId !== scope.assignmentId) {
-        if (!periodId || !personId || !proposalId || !proposalRevision || receipt.requestId !== id ||
-            receipt.action !== action) throw Error('无法核对本次拟发任职。');
-        await readProposal({ assignmentId, personId, periodId }, { id: proposalId, revision: proposalRevision });
-      }
+      if (!assignmentId || !periodId || !personId || !proposalId || !proposalRevision ||
+          receipt.requestId !== id || receipt.action !== action) throw Error('无法核对本次拟发任职。');
+      await readProposal({ assignmentId, personId, periodId }, { id: proposalId, revision: proposalRevision });
       return receipt;
     },
     matchesAttempt: receipt => {

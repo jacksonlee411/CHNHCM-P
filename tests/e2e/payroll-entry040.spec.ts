@@ -1239,6 +1239,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   const closedResult = { ...projected(r), id: result, candidateId: confirm };
   const foreign = randomUUID(), nextCandidate = randomUUID();
   const owners: string[] = [];
+  let extraResult = false;
   const path = '/api/v1/payroll/assignments/' + assignment + '/settlement';
   await page.route('**/api/v1/payroll/**', route => {
     const req = route.request(), url = new URL(req.url());
@@ -1256,7 +1257,8 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
     }
     if ([path, path.replace(assignment, secondAssignment)].includes(url.pathname) && req.method() === 'GET') {
       return route.fulfill({ json: {
-        month: r.month, canSeal: true, results: status.get(confirm) === 'CONFIRMED' ? [closedResult] : [],
+        month: r.month, canSeal: true, results: extraResult ? [closedResult, projected(entries[2])]
+          : status.get(confirm) === 'CONFIRMED' ? [closedResult] : [],
         candidates: [...status].map(([id, state]) => ({
           ...projected(r), id, state, canConfirm: state === 'PENDING', canCancel: state === 'PENDING',
         })),
@@ -1279,7 +1281,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
       reads.push(commands[1].key);
       if (reads.length === 1) return route.fulfill({ status: 503, json: { message: '暂不可查' } });
       return route.fulfill({ json: {
-        requestId: commands[1].key, assignmentId: reads.length === 2 ? foreign : secondAssignment,
+        requestId: commands[1].key, assignmentId: reads.length === 2 ? foreign : reads.length === 3 ? assignment : secondAssignment,
         periodId: august, personId, month: r.month, action: 'cancel', proposalId: r.proposal, proposalRevision: r.revision,
         original: { kind: 'candidate', id: cancel, revision: cancel },
       } });
@@ -1306,16 +1308,30 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect.poll(() => owners).toEqual([foreign]);
   await expect(page.getByText('已取消候选 · ' + cancel)).toHaveCount(0);
   await button(page, '查看保存结果').press('Enter');
+  await expect.poll(() => owners).toEqual([foreign, assignment]);
+  await expect(page.getByText('已取消候选 · ' + cancel)).toHaveCount(0);
+  await button(page, '查看保存结果').press('Enter');
   await expect(page.getByText('已取消候选 · ' + cancel)).toBeVisible();
   expect(commands.map(c => [c.action, c.periodId, c.candidateId])).toEqual([
     ['confirm', august, confirm], ['cancel', august, cancel],
   ]);
-  expect(reads).toEqual([commands[1].key, commands[1].key, commands[1].key]);
-  expect(owners).toEqual([foreign, secondAssignment]);
+  expect(reads).toEqual(Array(4).fill(commands[1].key));
+  expect(owners).toEqual([foreign, assignment, secondAssignment]);
   await expect(button(page, '取消候选')).toHaveCount(0);
   await expect(page.getByLabel('选择候选')).toHaveValue('');
   await button(page, '返回本期工资').click();
   await expect(page.getByLabel('选择确认记录')).toHaveValue(result);
+  extraResult = true;
+  await open(r);
+  await expect(button(page, '确认封存')).toBeVisible();
+  status.set(nextCandidate, 'CANCELLED');
+  status.set(randomUUID(), 'PENDING');
+  await page.getByLabel('选择确认记录').selectOption(result);
+  await expect(page.getByText('所选候选已取消。')).toBeVisible();
+  await expect(page.getByLabel('选择候选')).toHaveValue('');
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  await expect(button(page, '取消候选')).toHaveCount(0);
+  expect(commands).toHaveLength(2);
 }
 
 const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';

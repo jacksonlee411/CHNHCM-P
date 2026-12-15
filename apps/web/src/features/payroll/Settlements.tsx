@@ -419,6 +419,7 @@ function Settlements({ session }: { session: Operator }) {
                     const next = new URLSearchParams(params);
                     next.set('month', v.month);
                     next.set('result', e.target.value);
+                    if (candidate) next.set('candidate', candidate.id);
                     setParams(next, { replace: true, state: location.state });
                   }}
                 >
