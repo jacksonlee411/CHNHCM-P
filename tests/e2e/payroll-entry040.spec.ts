@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { postAwardFixture } from './compensation214-support';
+import { nativeTab, focusTab } from './payroll043-support';
 import { deskRow } from './payroll225-support';
 import { settlementOperators } from './payroll226-operators';
 import { request } from './dated-object-support';
@@ -156,9 +157,8 @@ for (const zoomed of [false, true]) {
         const { instanceId, subjectId: subject } = (await request(page, 'GET', '/api/v1/session')).body;
         await page.goto(assessment.href);
         await expect(page.getByText(revision, { exact: true })).toBeVisible();
-        const other = await page.context().newPage();
-        await other.bringToFront();
-        await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+        const other = await nativeTab(page);
+        await focusTab(other, page);
         expect(grants.size).toBeGreaterThan(0);
         for (const id of grants.values()) {
           await postAwardFixture(manager, 'access/commands', {
@@ -167,7 +167,7 @@ for (const zoomed of [false, true]) {
         }
         const [denied] = await Promise.all([
           page.waitForResponse(r => new URL(r.url()).pathname === oldTaxPath(assignment) && [403, 404].includes(r.status())),
-          page.bringToFront(),
+          focusTab(page, other),
         ]);
         expect(await denied.text()).not.toContain(revision);
         await expect(page.locator('#settlement-read-error')).toBeVisible();
@@ -268,9 +268,8 @@ async function revokeBeforeReply(manager: Page, actor: Page, sample: {id: string
     const before = await request(manager, 'GET', source);
     expect(before.status).toBe(200);
     expect(before.body.candidates.map((c: {id: string}) => c.id)).toEqual([original.id]);
-    const other = await actor.context().newPage();
-    await other.bringToFront();
-    await expect.poll(() => actor.evaluate(() => document.hasFocus())).toBe(false);
+    const other = await nativeTab(actor);
+    await focusTab(other, actor);
     for (const id of grants) {
       await postAwardFixture(manager, 'access/commands', {
         instanceId, requestId: randomUUID(), operation: 'grant.revoke', subject, id, revision: 1,
@@ -278,7 +277,7 @@ async function revokeBeforeReply(manager: Page, actor: Page, sample: {id: string
     }
     const [refused] = await Promise.all([
       actor.waitForResponse(r => new URL(r.url()).pathname === desk && [403, 404].includes(r.status())),
-      actor.bringToFront(),
+      focusTab(actor, other),
     ]);
     expect(await refused.text()).not.toContain(original.id);
     await expect(actor.locator('#settlement-read-error')).toBeVisible();
