@@ -283,6 +283,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Log("read", domain, month, rev, rec.Code, want)
 	}
 	var housing c.ContributionItem
+	firstTax := map[string]string{}
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
 		tc := cases[i]
@@ -378,7 +379,13 @@ func TestRegularPayrollJoint(t *testing.T) {
 		blocked("evaluate", evaluate)
 		must(t, evaluate())
 		t.Log("assessment", ref.ID, ref.Member, ref.Tax)
-		checkRead(clerk, "tax", month, "", 200, ref.ID)
+		if firstTax[month] == "" {
+			firstTax[month] = ref.ID
+			checkRead(clerk, "tax", month, "", 200, ref.ID)
+		} else {
+			checkRead(clerk, "tax", month, "", 409, "")
+			checkRead(clerk, "tax", month, firstTax[month], 200, firstTax[month])
+		}
 		checkRead(clerk, "tax", month, ref.ID, 200, ref.ID)
 		checkRead(reverseClerk, "tax", month, ref.ID, 404, "")
 		if ref.Tax != tc.tax {
