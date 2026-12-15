@@ -103,7 +103,7 @@ func ResolvePurpose(in org.PurposeCheck, entitySource, version string, records [
 // ResolveStatutoryPrincipal is limited to configuring the principal itself.
 // It cannot qualify a person or an assignment for this purpose.
 func ResolveStatutoryPrincipal(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose) ([]org.LegalAdoption, error) {
-	if in.BU != "" || in.Location != "" || in.Role != "withholding" && in.Role != "contribution" {
+	if in.BU != "" || in.Location != "" || in.Role != "withholding" && in.Role != "contribution" && in.Role != "employer" {
 		return nil, f.Fail(400, "M02_INVALID_INPUT", "主体配置参数无效")
 	}
 	return resolveQualification(in, entitySource, version, records, rows, true)
