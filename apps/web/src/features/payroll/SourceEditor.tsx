@@ -1,6 +1,7 @@
+import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
-import { ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
+import { ObjectDetailSection, ObjectForm, ObjectTextField, UnsavedChangesDialog } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { message } from '../../shared/useRead';
@@ -95,7 +96,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   }
 
   const name = { create: '新建', correct: '更正', delete: '删除' }[action] + title;
-  return <RecordPage bodyLabel={name + '正文'} busy={command.busy} ready={!!permitted}
+  return <PayrollRecordPage bodyLabel={name + '正文'} busy={command.busy} ready={!!permitted}
     identity={<Typography component="h1" ref={heading} tabIndex={-1} className="record-control-name">{name}</Typography>}
     actions={<>
       {permitted && ready && !locked && <Button variant="contained" color={removing ? 'error' : 'primary'}
@@ -135,5 +136,5 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
       </fieldset>
     </form>}
     <UnsavedChangesDialog {...exit.dialog} pending={locked} />
-  </RecordPage>;
+  </PayrollRecordPage>;
 }

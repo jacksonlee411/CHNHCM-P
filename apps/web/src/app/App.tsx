@@ -120,7 +120,7 @@ export function App() {
   const secureItems = securityPages(security.data?.rights).map(area => ({label:areaNames[area], path:accessPath+'/'+area}));
   const payroll = person.useRead(session ? session.instanceId+session.subjectId : undefined,payrollAccess);
   const inputRights = person.useRead(session ? session.instanceId+session.subjectId : undefined, inputAccess);
-  const regular = useRegularNavigation(session ?? null, location.pathname);
+  const regular = useRegularNavigation(session ?? null, location.pathname, location.key);
   const payrollItems = [
     ...regular.entries('工资核算'),
     ...(payroll.data?.read ? [{ label: payrollTitle, path: payrollPath }] : []),
@@ -358,7 +358,7 @@ export function App() {
             <Route path={comparisonPath} element={<TrialComparison key={session.instanceId+session.subjectId+location.key} />} />
             <Route path={ruleMenu.path} element={<CalculationRules key={session.instanceId+session.subjectId} session={session} navigateQuery={url => void navigate(url, { flushSync: true })} />} />
             <Route path={inputMenu.path} element={<OnceInputs key={session.instanceId+session.subjectId} session={session} navigateQuery={(search, options) => void navigate({ pathname: inputMenu.path, search }, { ...options, flushSync: true })} />} />
-            {regularRoutes(session)}
+            {regularRoutes(session, regular.tax)}
             <Route path={payrollPath} element={<Workbench key={session.instanceId+session.subjectId} session={session} />} />
             <Route path={recommendationItem.path} element={<PlanRecommendations session={session}/>}/>
             <Route path={planPath} element={<PlanList session={session}/>}/>

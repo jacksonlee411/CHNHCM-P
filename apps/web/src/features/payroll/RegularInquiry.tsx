@@ -1,6 +1,7 @@
+import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
-import { ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage } from '@chnhcm/ui';
+import { ObjectDetailSection, ObjectForm, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
@@ -17,13 +18,13 @@ import { useRegularWorkspace, useVerifiedPicks } from './regularReads';
 import { RegularSelection } from './RegularSelection';
 import type { Picks, Stage } from './sourceSelection';
 import { TaxLedger, type LedgerPosition } from './TaxLedger';
-import { EvidenceContext, useEvidenceReturn, useEvidenceFallback, useOriginalVisit } from './EvidenceReturn';
+import { EvidenceContext, useEvidenceReturn, useEvidenceFallback, useOriginalVisit, payrollScroller } from './EvidenceReturn';
 import { SourceDesk } from './SourceDesk';
 import { PaymentProof } from './PaymentProof';
 import { IncomeControl } from './IncomeControl';
 
 type Page = 'assessments' | 'balances' | 'obligations' | 'ledgers' | 'commitments';
-type Props = { session: Models['Principal']; page: Page };
+type Props = { session: Models['Principal']; page: Page; ledgerAccess?: ReturnType<typeof useRegularWorkspace> };
 
 const order: Record<Page, Stage[]> = {
   assessments: [['withholding', '扣缴范围'], ['person', '人员'], ['assignment', '任职']],
@@ -33,13 +34,18 @@ const order: Record<Page, Stage[]> = {
   commitments: [['withholding', '扣缴范围'], ['person', '人员'], ['commitment', '所得确认控制记录']],
 };
 
-export function RegularInquiry({ session, page }: Props) {
+export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const { label, domain, capability } = regularMenu[page];
   usePageTitle(label);
   const location = useLocation();
   const origin = useOriginalVisit(session, page === 'ledgers');
   const prior = page === 'ledgers' ? origin.point?.ledger : undefined;
   const [position, locate] = useState<LedgerPosition>(() => prior?.position ?? {});
+  const [ledgerReady, setLedgerReady] = useState(false);
+  function moveLedger(next: LedgerPosition) {
+    locate(next);
+    origin.updateLedger?.(next);
+  }
   const [day, date] = useState(() => prior?.day ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
   const evidence = useEvidenceReturn();
   const [visit, replaceScope] = useState(() => crypto.randomUUID());
@@ -47,7 +53,7 @@ export function RegularInquiry({ session, page }: Props) {
   const [restricted, restrict] = useState(false);
   const [selection, update] = useState<Picks>(() => prior?.selection ?? {});
   function pick(next: Picks) {
-    if (page === 'ledgers') { locate({}); origin.clear(); }
+    if (page === 'ledgers') { locate({}); setLedgerReady(false); origin.clear(); }
     restrict(false); evidence.clear(); replaceScope(crypto.randomUUID()); update(next);
   }
   function forgetLedger() {
@@ -64,11 +70,13 @@ export function RegularInquiry({ session, page }: Props) {
   const payment = page === 'commitments' && !!location.search;
   const batch = page === 'balances' && /^\?batch=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(location.search)
     ? location.search.slice(7) : '';
-  const access = useRegularWorkspace(session, domain, !!batch || payment || !location.search);
-  const allowed = access.data?.capabilities[capability]?.allowed;
+  const local = useRegularWorkspace(session, domain, !ledgerAccess && (!!batch || payment || !location.search));
+  const access = ledgerAccess ?? local;
+  const allowed = access.data?.capabilities?.[capability]?.allowed === true && (!ledgerAccess || !location.search);
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
-  const transient = page === 'balances' && !!access.error && (!access.status || access.status >= 500);
+  const transient = (page === 'balances' || page === 'ledgers') && !!access.error &&
+    (!access.status || access.status === 409 || access.status >= 500);
   const denied = (!transient && !!access.error) || (!!access.data && !allowed);
   useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
@@ -83,7 +91,7 @@ export function RegularInquiry({ session, page }: Props) {
   }, [denied, checked.unavailable, checked.error, location.key]);
   useLayoutEffect(() => {
     if (page !== 'ledgers') return;
-    if (denied || (checked.error && !checked.unavailable)) {
+    if (access.error || denied || (checked.error && !checked.unavailable)) {
       origin.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
     } else if (restricted) {
       origin.restore(document.getElementById('ledger-unavailable'));
@@ -91,7 +99,7 @@ export function RegularInquiry({ session, page }: Props) {
       origin.restore(document.getElementById('tax-opening-link'));
     }
     if (denied || checked.unavailable) { origin.restrict(); locate({}); }
-  }, [denied, checked.error, checked.unavailable, allowed, restricted, !!checked.data]);
+  }, [access.error, denied, checked.error, checked.unavailable, allowed, restricted, !!checked.data]);
   if (original && !params.has('task')) return <ObligationOriginal key={location.key} session={session} />;
   if (assessment && !settlementTarget(params).invalidTarget &&
       [...params.keys()].every(k => ['task', 'assignment', 'revision', 'month'].includes(k)))
@@ -99,12 +107,12 @@ export function RegularInquiry({ session, page }: Props) {
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof && !batch ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
-  return <RecordPage bodyLabel={label + '正文'} ready={!!access.data || !!error}
+  return <PayrollRecordPage bodyLabel={label + '正文'} ready={!!error || (!!access.data && (!ledgerAccess || !!checked.error || (checked.data && (!selection.ledger || ledgerReady))))}
     identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
     actions={page === 'ledgers' && allowed && <Button id="tax-opening-link" component={Link} to="/tax/opening-balances"
-      state={{ ledgerIndex: window.history.state?.idx }} onClick={event => origin.leaving(event, {
-        reference: 'tax-opening-link', ledger: { day, selection, position },
-        scrollTop: document.querySelector<HTMLElement>('.object-page [data-page-scroll]')?.scrollTop,
+      state={{ ledgerKey: location.key }} onClick={event => origin.leaving(event, {
+        reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
+        scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
     notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
@@ -139,7 +147,8 @@ export function RegularInquiry({ session, page }: Props) {
       </>}
       {page === 'ledgers' && !location.search && !denied && !checked.unavailable &&
         selection.ledger && selection.withholding && selection.person &&
-        <TaxLedger key={JSON.stringify([day, selection])} position={position} change={locate}
+        <TaxLedger key={JSON.stringify([day, selection])} position={position} change={moveLedger}
+          ready={setLedgerReady} verify={checked.invalidate}
           query={{ id: selection.ledger.id, scopeId: selection.withholding.id, personId: selection.person.id,
             year: day.slice(0, 4), opening: selection.ledger.revision }}
           paused={!allowed || !picks.ledger} denied={forgetLedger} restore={origin.restore} />}
@@ -153,7 +162,7 @@ export function RegularInquiry({ session, page }: Props) {
       {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
         paused={!allowed || !picks.commitment} id={selection.commitment.id} session={session} />}
     </ObjectForm></EvidenceContext.Provider>}
-  </RecordPage>;
+  </PayrollRecordPage>;
 }
 
 export function AccountObligations(selected: { accountId: string; personId: string; month: string }) {

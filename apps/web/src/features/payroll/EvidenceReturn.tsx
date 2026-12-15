@@ -9,7 +9,7 @@ import type { LedgerPosition } from './TaxLedger';
 import type { Picks } from './sourceSelection';
 
 type Point = {
-  ledger?: { day: string; selection: Picks; position: LedgerPosition };
+  ledger?: { index: number; day: string; selection: Picks; position: LedgerPosition };
   ticket?: Ticket; scrollTop?: number; expanded?: number[];
   reference: string; recognition?: RecognitionTarget; search?: string; page?: number; receipt?: Models['CommandReceipt'];
 };
@@ -17,6 +17,7 @@ type EvidenceReturn = {
   point?: Point;
   leaving: (e: MouseEvent, point: Point) => void;
   restore: (target: HTMLElement | null) => void;
+  updateLedger?: (position: LedgerPosition) => void;
   clear: () => void;
   restrict: () => void;
 };
@@ -37,6 +38,20 @@ function forecastReturn(path: string, search: string): Point | undefined {
   return { ticket, reference: 'forecast' };
 }
 const visits = new WeakMap<Models['Principal'], Map<string, Point>>();
+export function clearLedgerVisits(session: Models['Principal']) {
+  const entries = visits.get(session);
+  entries?.forEach((point, key) => { if (point.ledger) entries.delete(key); });
+}
+
+export function ledgerReturnIndex(session: Models['Principal'], key?: string) {
+  return key ? visits.get(session)?.get(key)?.ledger?.index : undefined;
+}
+
+export function payrollScroller() {
+  const body = document.querySelector<HTMLElement>('.object-page [data-page-scroll]');
+  return body && ['auto', 'scroll'].includes(getComputedStyle(body).overflowY) ? body : document.scrollingElement;
+}
+
 function clearForecastOrigin() {
   if (window.history.state?.forecastReturn) {
     const { forecastReturn, ...rest } = window.history.state;
@@ -61,6 +76,14 @@ export function useOriginalVisit(session: Models['Principal'], enabled = true): 
   }, [route.key, session, enabled]);
   return {
     point,
+    updateLedger(position) {
+      const entries = visits.get(session);
+      const previous = entries?.get(route.key);
+      if (!entries || !previous?.ledger) return;
+      const next = { ...previous, ledger: { ...previous.ledger, position }, scrollTop: payrollScroller()?.scrollTop };
+      entries.set(route.key, next);
+      remember(next);
+    },
     leaving(event, next) {
       if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const entries = visits.get(session) ?? new Map<string, Point>();
@@ -72,7 +95,7 @@ export function useOriginalVisit(session: Models['Principal'], enabled = true): 
       if (!target || !intent.current) return;
       intent.current.focus(target, () => {
         if (point?.ledger && target.id === 'tax-opening-link' && point.scrollTop != null) {
-          const body = document.querySelector<HTMLElement>('.object-page [data-page-scroll]');
+          const body = payrollScroller();
           if (body) body.scrollTop = point.scrollTop;
           return;
         }

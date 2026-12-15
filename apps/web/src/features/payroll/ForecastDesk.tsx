@@ -1,8 +1,9 @@
+import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Button, Typography } from '@mui/material';
 import type { Models } from '@chnhcm/api-client';
-import { ObjectDetailField, ObjectDetailSection, ObjectForm, RecordPage } from '@chnhcm/ui';
+import { ObjectDetailField, ObjectDetailSection, ObjectForm } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { usePageTitle } from '../../shared/navigation';
 import { BalanceResults } from './BalanceResults';
@@ -39,7 +40,7 @@ export function ForecastDesk({ session }: { session: Models['Principal'] }) {
   const selected = source && person && payer && person.id === source.personId && person.payerId === payer.id;
   const matched = !assignment || (assignment.id === assignment.assignmentId && assignment.personId === person?.id &&
     assignment.payerId === payer?.id);
-  return <RecordPage actions={null} bodyLabel="工资累计正文" ready={!!source || !!error}
+  return <PayrollRecordPage actions={null} bodyLabel="工资累计正文" ready={!!source || !!error}
     identity={<Typography component="h1" className="record-control-name">工资累计</Typography>}
     navigation={<Button onClick={() => back ? navigate(-1) : navigate('/payroll/balances')}>返回{back || '工资累计'}</Button>}
     notices={error && <Alert severity="error" action={!denied && <Button onClick={() => {
@@ -69,5 +70,5 @@ export function ForecastDesk({ session }: { session: Models['Principal'] }) {
         personId={source.personId} payerId={payer!.id} month={source.month} assignmentId={assignment?.id}
         source={source} onUnavailable={() => expire(true)} />}
     </ObjectForm>}
-  </RecordPage>;
+  </PayrollRecordPage>;
 }

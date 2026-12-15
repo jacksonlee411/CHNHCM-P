@@ -1,6 +1,7 @@
+import { PayrollRecordPage } from './PayrollRecordPage';
 import { Alert, Button, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { RecordPage, ObjectForm } from '@chnhcm/ui';
+import { ObjectForm } from '@chnhcm/ui';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
@@ -33,12 +34,12 @@ function Original() {
   }, 'fresh');
   const error = !valid ? '无法定位所选义务原件。' : view.error;
   useEvidenceFallback(!!view.data || !!error, !!error);
-  return <RecordPage bodyLabel="参缴义务原件正文" ready={!!view.data || !!error}
+  return <PayrollRecordPage bodyLabel="参缴义务原件正文" ready={!!view.data || !!error}
     identity={<Typography component="h1" tabIndex={-1} className="record-control-name">参缴义务原件</Typography>}
     navigation={state?.fromObligations ? <Button onClick={() => navigate(-1)}>返回参缴义务</Button> :
       <Button component={Link} to="/contribution/obligations">返回参缴义务</Button>}
     actions={valid && error && <Button onClick={view.invalidate}>重新读取</Button>}
     notices={error && <Alert severity="warning" tabIndex={-1}>{error}</Alert>}>
     {view.data && <ObjectForm><ContributionItems view={view.data} original /></ObjectForm>}
-  </RecordPage>;
+  </PayrollRecordPage>;
 }

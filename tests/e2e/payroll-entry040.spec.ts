@@ -1042,6 +1042,18 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
     { sequence: 4, incomeDate: '2025-08-29', recordedAt: '2026-01-01T01:00:00Z',
       current: amounts(200000, 0, 0, 17200), cumulative: amounts(9000000, 4000000, 1240000, 124000) },
   ].map(line => ({ ...line, incomeOrder: 1, recognitionId: randomUUID(), commitmentId: randomUUID(), assessmentRevision: randomUUID() }));
+  const copy = () => lines.map(line => ({ ...line, recognitionId: randomUUID(),
+    assessmentRevision: randomUUID(), commitmentId: randomUUID() }));
+  const alternate = copy(), withdrawn = copy();
+  const alternateId = randomUUID(), withdrawnId = randomUUID();
+  const alternateOpening = randomUUID(), withdrawnOpening = randomUUID();
+  const extras = { exemptCents: 10000, otherCents: 20000, reliefCents: 300 };
+  Object.assign(alternate[0].current, extras, { withheldCents: 39150 });
+  Object.assign(alternate[0].cumulative, extras, { withheldCents: 65250 });
+  Object.assign(alternate[1], { incomeDate: '2025-07-25', incomeOrder: 3 });
+  alternate[1].current = amounts(200000, 0, 0, 6000);
+  alternate[1].cumulative = { ...amounts(7000000, 3500000, 1085000, 71250), ...extras };
+  let paid = false, hideLater = false, menuDenied = false, temporary = false, outOfRange = false;
   const queries: (string | null)[] = [];
   const writes: string[] = [];
   let read = true, wrongSequence = true, conflict = false, changed = false;
@@ -1050,22 +1062,31 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await page.route('**/api/v1/tax/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/tax/'.length);
     if (req.method() !== 'GET') { writes.push(path); return route.abort(); }
-    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': { allowed: true } } } });
+    if (path === 'workspace') return temporary ?
+      route.fulfill({ status: 503, json: { message: '请稍后重试。' } }) :
+      route.fulfill({ json: { capabilities: { 'tax.read': { allowed: menuDenied ? 'false' : true } } } });
     if (!read) return route.fulfill({ status: 404, json: { message: '当前不可查看。' } });
     if (path === 'choices') {
       const kind = url.searchParams.get('purpose');
       const items = kind === 'withholding' ? [{ kind, id: scopeId, label: '甲范围' }] :
         kind === 'person' ? [{ kind, id: personId, personId, accountId: scopeId, label: '甲人' }] :
-        kind === 'ledger' ? [{ kind, id, personId, accountId: scopeId, revision: openingRevision, label: '甲税账' }] : [];
+        kind === 'ledger' ? [
+          { kind, id, personId, accountId: scopeId, revision: openingRevision, label: '甲税账' },
+          { kind, id: alternateId, personId, accountId: scopeId, revision: alternateOpening, label: '异序税账' },
+          ...hideLater ? [] : [{ kind, id: withdrawnId, personId, accountId: scopeId, revision: withdrawnOpening, label: '撤回税账' }],
+        ] : [];
       return route.fulfill({ json: { items, page: 1, hasMore: false } });
     }
     if (path === 'opening-balances') return route.fulfill({ json: { page: 1, items: [], hasMore: false } });
-    if (path !== 'ledgers/' + id) return route.fallback();
+    const account = path.slice('ledgers/'.length);
+    if (!path.startsWith('ledgers/') || ![id, alternateId, withdrawnId].some(value => value === account)) return route.fallback();
     const q = url.searchParams.get('throughSequence');
     queries.push(q);
+    if (outOfRange) return route.fulfill({ status: 404, json: { message: '原账不可用。' } });
     if (conflict) return route.fulfill({ status: 409, json: { message: '依据核对中，请重试。' } });
-    const throughSequence = !q || (q === '2' && wrongSequence) ? 3 : Number(q);
-    const entries = lines.slice(0, throughSequence - 1);
+    const throughSequence = !q ? (account === id && paid ? 4 : 3) : q === '2' && wrongSequence ? 3 : Number(q);
+    const entries = (account === id ? lines : account === alternateId ? alternate : withdrawn).slice(0, throughSequence - 1);
+    const revision = account === id ? openingRevision : account === alternateId ? alternateOpening : withdrawnOpening;
     const last = entries.at(-1);
     const paused = delay;
     if (paused) {
@@ -1074,9 +1095,10 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
       await hold.promise;
     }
     await route.fulfill({ json: {
-      id, scopeId, personId, openingRevision: changed ? randomUUID() : openingRevision,
+      id: account, scopeId, personId, openingRevision: changed ? randomUUID() : revision,
       year: '2025', throughSequence, openingTotals, entries,
-      status: q === '3' ? 'invalid' : q ? 'confirmed' : 'pending',
+      status: account === withdrawnId && throughSequence === 3 ? 'invalid' :
+        account === id && !q && !paid ? 'pending' : 'confirmed',
       incomeDate: last?.incomeDate, ...(last?.cumulative ?? openingTotals),
     } });
     if (paused) finished = true;
@@ -1104,8 +1126,8 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(original).toHaveCount(0);
   await expect(page.getByText('1,068.00 元', { exact: true })).toHaveCount(0);
   await select('3');
-  await expect(page.getByText('已失效，请核对')).toBeVisible();
-  await expect(page.getByText('本段已失效，以下金额和原件仅供历史核对。')).toBeVisible();
+  await expect(page.getByText('已确认', { exact: true })).toBeVisible();
+  paid = true;
   wrongSequence = false;
   const trigger = (n: number, open = false) => button(page, (open ? '收起' : '展开') + '账序 ' + n + ' 的所得依据');
   await select('4');
@@ -1131,8 +1153,20 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(july).toBeVisible();
   await expect(across).toHaveCount(0);
   const toOpening = link(page, '个税期初');
+  const scroll = (prepare = false) => page.evaluate(prepare => {
+    const body = document.querySelector<HTMLElement>('[data-page-scroll]')!;
+    const bounded = getComputedStyle(body).overflowY === 'auto';
+    const root = bounded ? body : document.scrollingElement!;
+    if (prepare) root.scrollTop = bounded ? 240 : 0;
+    return { top: root.scrollTop, bounded };
+  }, prepare);
   for (const pop of [false, true]) {
     const before = queries.length;
+    await toOpening.focus();
+    const prior = await scroll(true);
+    expect(prior.bounded).toBe(!info.title.endsWith('原生 200%'));
+    if (prior.bounded) expect(prior.top).toBeGreaterThan(0);
+    await expect(toOpening).toBeInViewport();
     await toOpening.press('Enter');
     const back = button(page, '返回税务累计账');
     await expect(back).toBeVisible();
@@ -1141,9 +1175,38 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
     await expect(july).toBeVisible();
     await expect(input).toHaveValue('2');
     await expect(toOpening).toBeFocused();
+    await expect(toOpening).toBeInViewport();
+    await expect.poll(() => scroll()).toEqual(prior);
     expect(queries.length).toBeGreaterThan(before);
     expect(queries.at(-1)).toBe('2');
   }
+  await trigger(2, true).press('Enter');
+  await page.goForward();
+  await expect(button(page, '返回税务累计账')).toBeVisible();
+  await page.goBack();
+  await expect(trigger(2)).toBeVisible();
+  await expect(july).toHaveCount(0);
+  await expect(input).toHaveValue('2');
+  await trigger(2).press('Enter');
+  await toOpening.press('Enter');
+  await expect(button(page, '返回税务累计账')).toBeVisible();
+  temporary = true;
+  await page.goBack();
+  const retryWorkspace = page.locator('.object-page').getByRole('button', { name: '重新读取' });
+  await expect(retryWorkspace).toBeVisible();
+  await expect(july).toHaveCount(0);
+  temporary = false;
+  await retryWorkspace.click();
+  await expect(july).toBeVisible();
+  await expect(input).toHaveValue('2');
+  outOfRange = true;
+  await select('5');
+  await expect(page.locator('#tax-ledger-error')).toBeVisible();
+  await expect(july).toHaveCount(0);
+  await expect(input).toHaveValue('5');
+  outOfRange = false;
+  await select('2');
+  await trigger(2).press('Enter');
   await toOpening.press('Enter');
   await expect(button(page, '返回税务累计账')).toBeVisible();
   delay = true;
@@ -1169,13 +1232,65 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(original).toHaveCount(0);
   changed = false;
   await button(page, '查看当前账').click();
-  await expect(current).toBeVisible();
+  await expect(trigger(4)).toBeVisible();
+  await expect(current).toHaveCount(0);
   expect(queries.at(-1)).toBeNull();
   read = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByText(/原选择已变化或不再可查看/)).toBeVisible();
   await expect(current).toHaveCount(0);
   await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
+  // Separate authorized originals. Switching the original never mutates a previous prefix.
+  read = true;
+  await page.reload();
+  const chooseLedger = async (name = '甲税账') => {
+    await page.getByLabel(/^业务日期/).fill('2025-08-25');
+    for (const value of ['甲范围', '甲人', name]) await button(page, value).click();
+  };
+  await chooseLedger('异序税账');
+  const extra = page.locator('section').filter({ has: trigger(2, true) });
+  await trigger(2).press('Enter');
+  await expect(extra.getByText('2025-07-25', { exact: true })).toBeVisible();
+  await expect(extra.getByText('391.50 元', { exact: true })).toHaveCount(2);
+  const field = (label: string) => extra.locator('.object-detail-field')
+    .filter({ has: page.getByText(label, { exact: true }) }).locator('.object-field-value');
+  for (const [label, expected] of [['免税收入', '100.00 元'], ['其他扣除', '200.00 元'], ['减免税额', '3.00 元']])
+    await expect(field(label)).toHaveText([expected, expected]);
+  await trigger(3).press('Enter');
+  const again = page.locator('section').filter({ has: trigger(3, true) });
+  await expect(again.getByText('2025-07-25', { exact: true })).toBeVisible();
+  await expect(again.locator('.object-detail-field').filter({ hasText: '同日顺序' }).locator('.object-field-value')).toHaveText('3');
+  await button(page, '更换税务累计账').click();
+  await button(page, '撤回税账').click();
+  await expect(page.getByText('已失效，请核对')).toBeVisible();
+  await select('3');
+  await expect(page.getByText('已失效，请核对')).toBeVisible();
+  await expect(page.getByText('本段已失效，以下金额和原件仅供历史核对。')).toBeVisible();
+  await select('2');
+  await expect(page.getByText('已确认', { exact: true })).toBeVisible();
+  await trigger(2).press('Enter');
+  const attempts = queries.length;
+  hideLater = true;
+  await select('2');
+  await expect(page.getByText(/原选择已变化或不再可查看/)).toBeVisible();
+  await expect(input).toHaveCount(0);
+  expect(queries.length).toBe(attempts);
+  hideLater = false;
+  await chooseLedger();
+  await trigger(2).press('Enter');
+  await expect(july).toBeVisible();
+  menuDenied = true;
+  const nav = button(page, info.title.endsWith('原生 200%') ? '打开导航' : '切换应用');
+  await nav.press('Enter');
+  await expect(page.locator('.object-page').getByText('当前不可查看。')).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(july).toHaveCount(0);
+  await expect(input).toHaveCount(0);
+  await expect(toOpening).toHaveCount(0);
+  menuDenied = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(button(page, '甲范围')).toBeVisible();
+  await expect(july).toHaveCount(0);
   expect(writes).toHaveLength(0);
 }
 

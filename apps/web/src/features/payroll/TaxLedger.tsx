@@ -42,8 +42,9 @@ function LedgerEntry({ row, expanded, toggle }: { row: Entry; expanded: boolean;
   </ObjectDetailSection>;
 }
 
-export function TaxLedger({ query, position, change, paused, denied, restore }: {
+export function TaxLedger({ query, position, change, paused, denied, restore, verify, ready }: {
   query: LedgerQuery; position: LedgerPosition; change: (next: LedgerPosition) => void;
+  verify: () => void; ready: (value: boolean) => void;
   paused: boolean; denied: () => void; restore: (node: HTMLElement | null) => void;
 }) {
   const { throughSequence, expanded } = position;
@@ -59,8 +60,9 @@ export function TaxLedger({ query, position, change, paused, denied, restore }: 
   }, 'fresh');
   const data = view.data;
   useLayoutEffect(() => {
+    ready(!paused && !!(view.error || data));
     if (paused) return;
-    if ([401, 403, 404].includes(view.status ?? 0)) { denied(); return; }
+    if ([401, 403].includes(view.status ?? 0)) { denied(); return; }
     if (view.error) {
       if (expanded) change({ throughSequence });
       restore(document.getElementById('tax-ledger-error'));
@@ -69,7 +71,7 @@ export function TaxLedger({ query, position, change, paused, denied, restore }: 
       if (missing) change({ throughSequence });
       restore(document.getElementById(missing ? 'tax-ledger-query' : 'tax-opening-link'));
     }
-  }, [data, view.error, view.status, paused]);
+  }, [data, view.error, view.status, paused, ready]);
   if (paused) return null;
   function search(value: string) {
     const q = value.trim();
@@ -77,6 +79,12 @@ export function TaxLedger({ query, position, change, paused, denied, restore }: 
     warn(false);
     edit(q);
     change({ throughSequence: q ? Number(q) : undefined });
+    retry();
+  }
+  function retry() {
+    // The selected current account must still be visible before each
+    // explicit prefix read. Its older prefix can have different grants.
+    verify();
     view.invalidate();
   }
   return <>
@@ -90,7 +98,7 @@ export function TaxLedger({ query, position, change, paused, denied, restore }: 
     </form>
     {problem && <Alert severity="error">请输入可准确表示的正整数账序。</Alert>}
     {view.error && <Alert severity="error" id="tax-ledger-error" tabIndex={-1}
-      action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>}
+      action={<Button onClick={retry}>重新读取</Button>}>{view.error}</Alert>}
     {data && <>
       <ObjectDetailSection title={query.year + (throughSequence ? ' 年税务累计账原版' : ' 年税务累计账')}>
         {String(throughSequence ?? '') !== sequence.trim() &&

@@ -1,12 +1,14 @@
+import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import {
-  ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage, recordedTime,
+  ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime,
 } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { ledgerReturnIndex } from './EvidenceReturn';
 import { regularMenu } from './regularMenu';
 import { useRegularWorkspace } from './regularReads';
 import { sourceDraft } from './sourceFields';
@@ -27,8 +29,8 @@ function recordName(page: SourcePage, source: Source) {
   return [name || source.id, source.from, actionLabel[source.action], recordedTime(source.recordedAt)].filter(Boolean).join(' · ');
 }
 
-type Props = { session: Models['Principal']; page: SourcePage; back?: string };
-export function SourceDesk({ session, page, back }: Props) {
+type Props = { session: Models['Principal']; page: SourcePage; back?: string; ledgerAccess?: ReturnType<typeof useRegularWorkspace> };
+export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const history = useNavigate();
   const title = heading(page);
   usePageTitle(title);
@@ -46,17 +48,19 @@ export function SourceDesk({ session, page, back }: Props) {
   const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
-  const ledgerIndex = page === 'openings' ? state?.ledgerIndex : undefined;
-  const distance = window.history.state?.idx - ledgerIndex;
-  const ledgerReturn = Number.isSafeInteger(ledgerIndex) && ledgerIndex >= 0 && Number.isSafeInteger(distance) && distance > 0;
-  const listState = ledgerReturn ? { ledgerIndex, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
+  const ledgerKey = page === 'openings' ? state?.ledgerKey : undefined;
+  const index = ledgerReturnIndex(session, ledgerKey);
+  const distance = index == null ? 0 : window.history.state?.idx - index;
+  const ledgerReturn = Number.isSafeInteger(distance) && distance > 0;
+  const listState = ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
   useLayoutEffect(() => { if (editor && editor.visit !== key) setEditor(undefined); }, [key, editor]);
-  const access = useRegularWorkspace(session, domain, !target.invalid);
+  const local = useRegularWorkspace(session, domain, !target.invalid && !ledgerAccess);
+  const access = ledgerAccess ?? local;
   const caps = access.data?.capabilities;
-  const allowed = caps?.[entry.capability]?.allowed;
+  const allowed = !target.invalid && caps?.[entry.capability]?.allowed === true;
   const browse = { businessAt: day, page: target.page, history: target.history, q: term || undefined };
   const rows = useRead(allowed && !target.ref ? JSON.stringify([key, page, browse]) : undefined,
     () => listSources(page, browse), 'fresh');
@@ -138,10 +142,10 @@ export function SourceDesk({ session, page, back }: Props) {
   if (edit) return <SourceEditor session={session} page={page} title={title} edit={edit}
     paused={unavailable} permitted={permit} cancel={() => setEdit(undefined)} saved={open} invalidate={retry} />;
 
-  return <RecordPage bodyLabel={title + '正文'} ready={ready}
+  return <PayrollRecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
-      {ledgerReturn && !target.ref && !target.invalid &&
+      {ledgerReturn && allowed && !target.ref && !target.invalid &&
         <Button onClick={() => history(-distance)}>返回税务累计账</Button>}
       {(target.ref || target.invalid) && (back && state?.fromObligationProof ?
         <Button onClick={() => history(-1)}>返回参缴义务</Button> :
@@ -155,7 +159,7 @@ export function SourceDesk({ session, page, back }: Props) {
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
-    {!refused && !target.invalid && <SourceRecovery paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
+    {!refused && !target.invalid && <SourceRecovery listState={listState} paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
       <form onSubmit={event => { event.preventDefault(); changePage(1, target.history, date, queryText.trim()); }}>
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
@@ -202,5 +206,5 @@ export function SourceDesk({ session, page, back }: Props) {
         </ObjectDetailSection>
       </details>
     </ObjectForm>}
-  </RecordPage>;
+  </PayrollRecordPage>;
 }

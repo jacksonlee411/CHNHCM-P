@@ -7,8 +7,8 @@ export const readRegularReceipt = (domain: PayDomain, requestId: string) =>
     params: { path: { requestId } },
   }).then(unwrap);
 
-export function useRegularWorkspace(session: Models['Principal'] | null, domain: PayDomain, enabled: boolean) {
-  const identity = session && enabled ? JSON.stringify([domain, session.instanceId, session.subjectId]) : undefined;
+export function useRegularWorkspace(session: Models['Principal'] | null, domain: PayDomain, enabled: boolean, visit?: string) {
+  const identity = session && enabled ? JSON.stringify([domain, session.instanceId, session.subjectId, visit]) : undefined;
   return useRead(identity, () => api.GET(`/api/v1/${domain}/workspace`).then(unwrap), 'fresh');
 }
 

@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react';
+import { clearLedgerVisits } from './EvidenceReturn';
 import { Alert, Button } from '@mui/material';
 import { Route, useLocation } from 'react-router-dom';
 import type { Models } from '@chnhcm/api-client';
@@ -25,9 +27,14 @@ const pages: RegularPage[] = [
   'accounts', 'contributionPolicies', 'enrollments', 'obligations',
 ];
 
-export function useRegularNavigation(session: Models['Principal'] | null, path: string) {
+export function useRegularNavigation(session: Models['Principal'] | null, path: string, visit: string) {
   const payroll = useRegularWorkspace(session, 'payroll', true);
-  const tax = useRegularWorkspace(session, 'tax', true);
+  const tax = useRegularWorkspace(session, 'tax', true,
+    path === regularMenu.ledgers.path || path === sourceRoutes.openings ? visit : undefined);
+  useLayoutEffect(() => {
+    if (session && ((tax.data && tax.data.capabilities?.['tax.read']?.allowed !== true) ||
+        [401, 403, 404].includes(tax.status ?? 0))) clearLedgerVisits(session);
+  }, [session, tax.data, tax.status]);
   const contribution = useRegularWorkspace(session, 'contribution', true);
   const active = path === sourceRoutes.proofs ? regularMenu.enrollments :
     path === sourceRoutes.openings ? regularMenu.ledgers :
@@ -40,6 +47,7 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
     return items.length ? [{ label: area, items }] : [];
   }
   return {
+    tax,
     sections: [...section('个税扣缴'), ...section('参缴')],
     active, entries,
     refresh() { payroll.refresh(); tax.refresh(); contribution.refresh(); },
@@ -50,9 +58,11 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
   };
 }
 
-function LedgerRoute({ session }: { session: Models['Principal'] }) {
+type TaxWorkspace = ReturnType<typeof useRegularWorkspace>;
+
+function LedgerRoute({ session, access }: { session: Models['Principal']; access: TaxWorkspace }) {
   const route = useLocation();
-  return <RegularInquiry key={route.key} session={session} page="ledgers" />;
+  return <RegularInquiry key={route.key} session={session} page="ledgers" ledgerAccess={access} />;
 }
 
 function BalanceRoute({ session }: { session: Models['Principal'] }) {
@@ -61,15 +71,16 @@ function BalanceRoute({ session }: { session: Models['Principal'] }) {
     <RegularInquiry session={session} page="balances" />;
 }
 
-export function regularRoutes(session: Models['Principal']) {
+export function regularRoutes(session: Models['Principal'], tax: TaxWorkspace) {
   const prefix = JSON.stringify([session.instanceId, session.subjectId]);
   return [
     ...(Object.keys(sourceRoutes) as (keyof typeof sourceRoutes)[]).map(page =>
-      <Route key={page} path={sourceRoutes[page]} element={<SourceDesk key={prefix + page} session={session} page={page} />} />),
+      <Route key={page} path={sourceRoutes[page]} element={<SourceDesk key={prefix + page} session={session} page={page}
+        ledgerAccess={page === 'openings' ? tax : undefined} />} />),
     ...inquiries.map(page =>
       <Route key={page} path={regularMenu[page].path} element={page === 'balances' ?
         <BalanceRoute key={prefix + page} session={session} /> : page === 'ledgers' ?
-        <LedgerRoute key={prefix + page} session={session} /> :
+        <LedgerRoute key={prefix + page} session={session} access={tax} /> :
         <RegularInquiry key={prefix + page} session={session} page={page} />} />),
   ];
 }
