@@ -37,8 +37,8 @@ function Original() {
     identity={<Typography component="h1" tabIndex={-1} className="record-control-name">参缴义务原件</Typography>}
     navigation={state?.fromObligations ? <Button onClick={() => navigate(-1)}>返回参缴义务</Button> :
       <Button component={Link} to="/contribution/obligations">返回参缴义务</Button>}
-    notices={error && <Alert severity="warning" tabIndex={-1}
-      action={valid && <Button onClick={view.invalidate}>重新读取</Button>}>{error}</Alert>}>
+    actions={valid && error && <Button onClick={view.invalidate}>重新读取</Button>}
+    notices={error && <Alert severity="warning" tabIndex={-1}>{error}</Alert>}>
     {view.data && <ObjectForm><ContributionItems view={view.data} original /></ObjectForm>}
   </RecordPage>;
 }
