@@ -138,9 +138,12 @@ function TargetField({
 }) {
   const sourceScope = 'payroll_source_assignment';
   const selectEnrollmentPerson = d.targetKind === benefitEnrollmentScope;
+  const direct = d.targetKind === 'direct_hire';
+  const hireOptions = (kind: string) => (view.targets ?? []).filter(t => t.kind === kind)
+    .map(t => ({id: t.id, name: targetName(view, t.id, kind)}));
   const selectPerson = d.targetKind === 'person' || selectEnrollmentPerson;
   const selectAssignment = d.targetKind === sourceScope;
-  const targets = (view.targets ?? []).filter(t => !['person', sourceScope, benefitEnrollmentScope].includes(t.kind));
+  const targets = (view.targets ?? []).filter(t => !['person', sourceScope, benefitEnrollmentScope, 'direct_hire'].includes(t.kind));
   const personSearch = selectEnrollmentPerson ? 'benefit-enrollment-person-search' : 'person-search';
   const optionId = (kind?: string, id?: string) => {
     if (isSelectionScope(kind)) return kind;
@@ -148,21 +151,31 @@ function TargetField({
     return id;
   };
   return (<>
-    <Pick title="业务目标" required value={selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
+    <Pick title="业务目标" required value={direct ? 'direct-hire' : selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
       options={[...targets.map(t => ({
-        id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
-      })), {id: 'person-search', name: '指定人员'}, {id: 'benefit-enrollment-person-search', name: label(benefitEnrollmentScope)},
+        id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) || t.kind === 'instance' ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
+      })), ...(targets.some(t => t.kind === 'instance') ? [{id:'direct-hire', name:label('direct_hire')}] : []),
+      {id: 'person-search', name: '指定人员'}, {id: 'benefit-enrollment-person-search', name: label(benefitEnrollmentScope)},
       {id: 'source-assignment-search', name: label(sourceScope)}]}
       change={id => {
         const target = targets.find(t => optionId(t.kind, t.id) === id);
         const searchKinds: Record<string, string> = {
-          'person-search': 'person',
+          'person-search': 'person', 'direct-hire': 'direct_hire',
           'benefit-enrollment-person-search': benefitEnrollmentScope,
           'source-assignment-search': sourceScope,
         };
         const kind = searchKinds[id] ?? target?.kind;
-        change({...d, targetId: target?.id, targetKind: kind});
+        change({...d, targetId: target?.id, targetKind: kind, hirePersonId: undefined, hireEmployerId: undefined, hireDepartmentId: undefined});
       }}/>
+    {direct && <>
+      <QueryTargetPicker role="person-scope" value={d.hirePersonId} title="首聘人员"
+        selectedLabel={d.hirePersonId ? targetName(view, d.hirePersonId, 'person') : undefined}
+        change={p => change({...d, hirePersonId: p?.id})}/>
+      <Pick title="用人单位" required value={d.hireEmployerId} options={hireOptions('employer')}
+        change={hireEmployerId => change({...d, hireEmployerId})}/>
+      <Pick title="首聘部门" required value={d.hireDepartmentId} options={hireOptions('department')}
+        change={hireDepartmentId => change({...d, hireDepartmentId})}/>
+    </>}
     {selectPerson && <QueryTargetPicker key={personSearch}
       role={selectEnrollmentPerson ? 'benefit-enrollment-person-scope' : 'person-scope'} value={d.targetId}
       title={selectEnrollmentPerson ? '福利参与人员' : '范围内人员'}

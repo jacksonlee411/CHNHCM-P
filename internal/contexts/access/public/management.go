@@ -18,11 +18,14 @@ type Target struct {
 type TargetDirectory func(context.Context, []string) ([]Target, error)
 
 type Definition struct {
-	ConfigID    string `json:"configId,omitempty"`
-	PayDuty     bool   `json:"payDuty,omitempty"`
-	EffectiveOn string `json:"effectiveOn,omitempty"`
-	RecordID    string `json:"recordId,omitempty"`
-	Inactive    bool   `json:"inactive,omitempty"`
+	HirePersonID     string `json:"hirePersonId,omitempty"`
+	HireEmployerID   string `json:"hireEmployerId,omitempty"`
+	HireDepartmentID string `json:"hireDepartmentId,omitempty"`
+	ConfigID         string `json:"configId,omitempty"`
+	PayDuty          bool   `json:"payDuty,omitempty"`
+	EffectiveOn      string `json:"effectiveOn,omitempty"`
+	RecordID         string `json:"recordId,omitempty"`
+	Inactive         bool   `json:"inactive,omitempty"`
 
 	ActionNames  []string `json:"actionNames,omitempty"`
 	Options      []string `json:"options,omitempty"`

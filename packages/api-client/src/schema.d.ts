@@ -13928,6 +13928,21 @@ export interface components {
             actions?: string[];
             /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组，hr_service 逐份选择服务范围及是否含子范围。 */
             targetKind?: string;
+            /**
+             * Format: uuid
+             * @description 直接首聘范围指定的人员
+             */
+            hirePersonId?: string;
+            /**
+             * Format: uuid
+             * @description 直接首聘范围指定的用人单位
+             */
+            hireEmployerId?: string;
+            /**
+             * Format: uuid
+             * @description 直接首聘范围指定的部门
+             */
+            hireDepartmentId?: string;
             targetId?: string;
             readFields?: string[];
             writeFields?: string[];
