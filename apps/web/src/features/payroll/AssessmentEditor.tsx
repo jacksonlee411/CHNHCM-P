@@ -54,7 +54,7 @@ export function TaxEvaluation(props: AssessmentProps) {
     if (stale) resetSelection();
     else if (!ready) replacement.cancel();
   }, [stale, ready]);
-  return <AssessmentForm {...props} action="evaluate" conflict={resetSelection} body={allowed ? info.data : undefined}
+  return <AssessmentForm {...props} action="evaluate" rejected={resetSelection} body={allowed ? info.data : undefined}
     paused={!!picks.proposal && !info.data && !stale} personId={person?.id}
     error={props.error || checked.error || info.error || (reselect ? '原选择已变化或不可用，请重新选择扣缴范围和累计账。' : undefined)}
     retry={() => { checked.invalidate(); info.invalidate(); props.retry(); }}

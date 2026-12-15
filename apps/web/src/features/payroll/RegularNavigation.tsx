@@ -52,7 +52,7 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
 
 function BalanceRoute({ session }: { session: Models['Principal'] }) {
   const route = useLocation();
-  return route.search === '?forecast' ? <ForecastDesk key={route.key} session={session} /> :
+  return new URLSearchParams(route.search).has('forecast') ? <ForecastDesk key={route.key} session={session} /> :
     <RegularInquiry session={session} page="balances" />;
 }
 

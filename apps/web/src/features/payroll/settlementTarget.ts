@@ -18,7 +18,8 @@ export function settlementTarget(params: URLSearchParams) {
       params.getAll(name).length > 1 || (params.has(name) && !params.get(name)?.trim())) ||
     !assignmentId || ((results || fulfillment || proposal) && !periodId) ||
     (!results && !month) || (!!month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) ||
-    (proposal && [...params.keys()].some(k => !['assignment', 'period', 'month', 'task'].includes(k))) ||
+    (params.has('list') && (task !== 'proposal' || params.getAll('list').length !== 1 || params.get('list') !== '1')) ||
+    (proposal && [...params.keys()].some(k => !['assignment', 'period', 'month', 'task', 'list'].includes(k))) ||
     (fulfillment && !resultId) || (!fulfillment && !results && !!resultId) ||
     (!results && params.has('candidate')) || ((results || fulfillment || proposal) && params.has('revision'));
   const revisions = params.getAll('revision');

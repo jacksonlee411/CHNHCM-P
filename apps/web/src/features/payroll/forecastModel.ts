@@ -1,5 +1,7 @@
 import type { Models } from '@chnhcm/api-client';
 
+// assignmentId locates the workbench entry. Only a forecastProposal row
+// binds it to a proposal. Candidate ownership is checked by the service.
 export type ForecastScope = { assignmentId: string; periodId: string; month: string };
 export type ForecastSource = ForecastScope & {
   proposalId: string; proposalRevision: string; personId: string; candidateId?: string;
@@ -51,7 +53,8 @@ function validRow(row: Models['PayrollForecastRow'], q: BalanceSearch, candidate
       !coverage(row.postedMissingMonths, q) || (row.postedCents !== undefined && !safe(row.postedCents))) return false;
   const later = !candidate && row.stage !== 'gross';
   if (row.reached === true) return !later && row.unavailableReason === undefined &&
-    safe(row.currentCents) && safe(row.projectedCents) && coverage(row.projectedMissingMonths, q);
+    safe(row.currentCents) && safe(row.projectedCents) && coverage(row.projectedMissingMonths, q) &&
+    JSON.stringify(row.projectedMissingMonths) === JSON.stringify(row.postedMissingMonths.filter(m => m !== q.toMonth));
   return row.reached === false && row.unavailableReason === (later ? 'notReached' : 'noMember') &&
     row.currentCents === undefined && row.projectedCents === undefined && row.projectedMissingMonths === undefined;
 }
@@ -91,4 +94,37 @@ export function candidateSource(row: Models['WageSettlement'], scope: ForecastSc
   const source = { ...scope, candidateId: row.id, personId: row.personId, proposalId: regular.proposalId,
     proposalRevision: regular.proposalRevision };
   if (validSource(source)) return source;
+}
+
+export type Ticket = { source: ForecastSource; day?: string; page?: number; order?: number; recordedAt?: string };
+// Links contain original identifiers and the applied lookup conditions only.
+// A copied URL follows the same authorized read as an in-tab navigation.
+export function forecastLocation({ source, day, order, page }: Ticket) {
+  const { assignmentId, personId, periodId, month, proposalId, proposalRevision, candidateId } = source;
+  const q = new URLSearchParams({ forecast: candidateId ? 'candidate' : 'proposal', assignment: assignmentId,
+    person: personId, period: periodId, month, proposal: proposalId, revision: proposalRevision });
+  if (candidateId) q.set('candidate', candidateId);
+  else {
+    q.set('day', day!);
+    q.set('order', String(order));
+    q.set('page', String(page));
+  }
+  return '/payroll/balances?' + q;
+}
+
+export function forecastTarget(search: string): Ticket | undefined {
+  const q = new URLSearchParams(search);
+  const mode = q.get('forecast');
+  const required = ['forecast', 'assignment', 'person', 'period', 'month', 'proposal', 'revision',
+    ...(mode === 'candidate' ? ['candidate'] : ['day', 'order', 'page'])];
+  if (required.length !== q.size || required.some(k => q.getAll(k).length !== 1 || !q.get(k))) return;
+  const source = { assignmentId: q.get('assignment')!, periodId: q.get('period')!, month: q.get('month')!,
+    personId: q.get('person')!, proposalId: q.get('proposal')!, proposalRevision: q.get('revision')!,
+    candidateId: q.get('candidate') ?? undefined };
+  if (!validSource(source)) return;
+  if (mode === 'candidate') return { source };
+  const day = q.get('day')!;
+  if (mode !== 'proposal' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || ['order', 'page'].some(k =>
+    !/^[1-9]\d*$/.test(q.get(k)!) || !Number.isSafeInteger(Number(q.get(k))))) return;
+  return { source, day, order: Number(q.get('order')), page: Number(q.get('page')) };
 }

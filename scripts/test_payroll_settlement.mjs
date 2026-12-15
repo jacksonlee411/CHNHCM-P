@@ -635,7 +635,7 @@ test('本次核定、评估的错人、旧汇总版和错清单必须在清除�
   }
 });
 
-import { candidateSource, forecastChoices, forecastQuery, matchesForecast } from '../apps/web/src/features/payroll/forecastModel.ts';
+import { candidateSource, forecastChoices, forecastQuery, matchesForecast, forecastLocation, forecastTarget } from '../apps/web/src/features/payroll/forecastModel.ts';
 
 function forecastCase() {
   const uuid = () => crypto.randomUUID();
@@ -689,7 +689,9 @@ test('预测有据零、未到节点、无分录、跨月覆盖和同码不同�
   const distinct = { ...row, definitionId: crypto.randomUUID(), definitionRevision: crypto.randomUUID() };
   const read = (rows, q = {}) => matchesForecast({ ...view, forecast: { ...forecast, rows } }, { ...query, ...q }, source);
   assert.ok(read([row, distinct]));
-  assert.ok(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]));
+  assert.equal(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]), false);
+  assert.ok(read([{ ...row, postedMissingMonths: ['2025-08'], projectedMissingMonths: [] }]));
+  assert.ok(read([{ ...row, postedMissingMonths: ['2025-07', '2025-08'], projectedMissingMonths: ['2025-07'] }]));
   assert.ok(read([row], { assignmentId: source.assignmentId }));
   const { currentCents, projectedCents, projectedMissingMonths, ...posted } = row;
   const absent = { ...posted, reached: false, unavailableReason: 'noMember', stage: 'gross' };
@@ -712,4 +714,23 @@ test('预测有据零、未到节点、无分录、跨月覆盖和同码不同�
   for (const change of [{ mode: 'proposal' }, { condition: 'awaitingAssessment' }, { candidateId: crypto.randomUUID() },
     { proposalRevision: crypto.randomUUID() }, { proposalId: crypto.randomUUID() }, { rows: undefined }])
     assert.equal(matchesForecast({ ...view, forecast: { ...forecast, ...change } }, query, source), false);
+});
+
+test('预测链接支持复制及新标签，混件、重复条件、账序或残缺定位均不重入', () => {
+  const { source } = forecastCase();
+  const plan = { ...source, candidateId: undefined };
+  for (const ticket of [{ source }, { source: plan, day: '2025-08-29', page: 2, order: 1 }]) {
+    const url = new URL(forecastLocation(ticket), 'http://localhost');
+    assert.deepEqual(forecastTarget(url.search), ticket);
+    for (const tail of ['&period=' + source.periodId, '&candidate=' + source.candidateId, '&page=2', '&throughSequence=1'])
+      assert.equal(forecastTarget(url.search + tail), undefined);
+    for (const key of url.searchParams.keys()) {
+      const q = new URLSearchParams(url.search);
+      q.delete(key);
+      assert.equal(forecastTarget('?' + q), undefined);
+    }
+  }
+  assert.equal(parse(desk + '&task=proposal&list=1').invalidTarget, false);
+  for (const tail of ['&task=prepare&list=1', '&task=proposal&list=0', '&task=proposal&list=1&list=1', '&list=1'])
+    assert.equal(parse(desk + tail).invalidTarget, true);
 });

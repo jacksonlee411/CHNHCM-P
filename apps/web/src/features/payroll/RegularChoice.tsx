@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { ObjectTextField } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
@@ -19,6 +19,7 @@ type Props = {
   criteria: ChoiceCriteria;
   label: string;
   select: (choice: Models['RegularChoice']) => void;
+  onDenied?: () => void;
 };
 
 // The date, purpose and upstream objects are part of the search identity.
@@ -27,13 +28,16 @@ export function RegularChoice(props: Props) {
   return <ChoiceResults key={JSON.stringify([props.domain, props.criteria])} {...props} />;
 }
 
-function ChoiceResults({ domain, criteria, label, select }: Props) {
+function ChoiceResults({ domain, criteria, label, select, onDenied }: Props) {
   const id = useId();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const view = useRegularChoices(domain, criteria.businessAt ? {
     ...criteria, page, q: search.trim() || undefined,
   } : undefined);
+  useLayoutEffect(() => {
+    if ([401, 403, 404].includes(view.status ?? 0)) onDenied?.();
+  }, [view.status]);
   const items = view.data?.items;
   return (
     <Stack spacing={1}>

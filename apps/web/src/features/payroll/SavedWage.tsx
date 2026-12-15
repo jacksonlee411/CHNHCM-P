@@ -58,7 +58,9 @@ export function SavedWage({ receipt, scope, previous, forecast }: {
       settlementLink({ ...locator, [candidate ? 'candidate' : 'result']: original.id }, 'results');
     return { link, row: rows[0] };
   }, 'fresh');
-  if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
+  if (view.error) return <Alert severity="warning" tabIndex={-1}
+    ref={node => { if (forecast?.visit.point?.receipt?.requestId === receipt.requestId) forecast?.visit.restore(node); }}
+    action={<Button onClick={view.invalidate}>重读原件</Button>}>
     已保存，当前无法读取对应原件。
   </Alert>;
   if (!view.data) return null;

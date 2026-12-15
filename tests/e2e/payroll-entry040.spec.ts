@@ -1411,6 +1411,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   let removed = false, refused = false, missingKey = false, wrong = false, failList = false;
   const gate = () => ({ entered: Promise.withResolvers<void>(), resume: Promise.withResolvers<void>(),
     done: Promise.withResolvers<void>() });
+  let denySearch = false, single = false;
   let pathUnderTest: 'candidate' | 'proposal' = 'proposal';
   let delayed: ReturnType<typeof gate> | undefined;
   let slowReturn: ReturnType<typeof gate> | undefined;
@@ -1426,7 +1427,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
       hold?.done.resolve();
     };
     if (path === 'workspace') return deliver({ capabilities: caps });
-    const records = removed ? [b] : [a, b];
+    const records = removed ? [b] : single ? [a] : [a, b];
     if (path === 'assignments/' + assignmentId + '/settlement') {
       const hold = pathUnderTest === 'candidate' ? slowReturn : undefined;
       if (hold) slowReturn = undefined;
@@ -1441,6 +1442,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     }
     if (path === 'choices') {
       const kind = q.get('purpose'), number = Number(q.get('page'));
+      if (denySearch && kind === 'assignment' && q.has('q')) return fail(403);
       if (kind === 'forecastProposal') {
         if (q.get('assignmentId') !== assignmentId || q.get('periodId') !== periodId || q.get('businessAt') !== day ||
             [...q.keys()].length !== 5) return fail(400);
@@ -1506,12 +1508,19 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
       return link(page, '按候选查累计预测');
     }
     await page.goto(origin + '&task=proposal');
+    const order = page.getByLabel(/^拟发顺序/);
+    await order.fill('2');
+    await order.fill('');
+    await link(page, '查已存清单').press('Enter');
+    await expect(page.locator('#proposals-title')).toBeVisible();
+    await button(page, '返回拟发清单').press('Enter');
+    await expect(order).toHaveValue('');
     await page.getByLabel(/^拟发日/).fill(day);
-    await button(page, '查已存清单').press('Enter');
+    await link(page, '查已存清单').press('Enter');
     await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByLabel(/^拟发日/)).toHaveValue(day);
-    await button(page, '查已存清单').press('Enter');
+    await link(page, '查已存清单').press('Enter');
     await button(page, '放弃修改').press('Enter');
     await expect(page.locator('#proposals-title')).toBeVisible();
     await page.getByLabel(/^拟发日/).fill(day);
@@ -1591,6 +1600,10 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
       await expect(page.getByLabel(/^拟发日/)).toHaveValue(day);
       await expect(present('第 2 页')).toBeVisible();
     }
+    await page.goForward();
+    await expect(present(a.revision)).toBeVisible();
+    await page.goBack();
+    await expect(original).toBeFocused();
     await original.press('Enter');
     await expect(present(a.revision)).toBeVisible();
     const slow = slowReturn = gate();
@@ -1635,6 +1648,31 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await expect(original).toHaveCount(0);
     failList = false;
   }
+  single = true;
+  await page.goto(origin);
+  const sole = link(page, '按候选查累计预测');
+  await sole.press('Enter');
+  await expect(present(a.revision)).toBeVisible();
+  await expect(present('拟发任职')).toHaveCount(0);
+  await page.goBack();
+  await expect(sole).toBeFocused();
+  await page.goForward();
+  await expect(present(a.revision)).toBeVisible();
+  await choose();
+  await query.press('Enter');
+  await expect(present('19,874.50 元')).toBeVisible();
+  denySearch = true;
+  await page.getByLabel('查找任职').fill('失权');
+  await expect(present('预测依据不可用，请返回重新选择。')).toBeVisible();
+  await expect(present(a.revision)).toHaveCount(0);
+  await expect(present('19,874.50 元')).toHaveCount(0);
+  removed = true;
+  await page.goBack();
+  await expect(page.locator('#pending-title')).toBeFocused();
+  await expect(page.getByLabel('选择候选')).toHaveValue('');
+  await expect(sole).toHaveCount(0);
+  single = false;
+  removed = false;
   missingKey = true;
   await page.goto(origin + '&candidate=' + a.candidate);
   await expect(page.getByLabel('选择候选')).toHaveValue(a.candidate);

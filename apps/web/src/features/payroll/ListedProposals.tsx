@@ -9,8 +9,8 @@ import type { ForecastScope } from './forecastModel';
 
 type Props = ForecastOrigin & { scope: ForecastScope };
 
-export function ListedProposals({ session, visit, scope, ready, failure }: Props & {
-  ready: boolean; failure?: string;
+export function ListedProposals({ session, visit, scope, ready, failure, denied }: Props & {
+  ready: boolean; failure?: string; denied: boolean;
 }) {
   const [day, date] = useState(visit.point?.ticket?.day ?? '');
   const [page, turn] = useState(visit.point?.ticket?.page ?? 1);
@@ -20,11 +20,11 @@ export function ListedProposals({ session, visit, scope, ready, failure }: Props
   useLayoutEffect(() => {
     if (failed || rows.data) visit.restore(document.getElementById(
       failure ? 'settlement-read-error' : rows.error ? 'proposals-unavailable' : 'proposals-title'));
-    if (failure || [401, 403, 404].includes(rows.status ?? 0)) {
+    if (denied || [401, 403, 404].includes(rows.status ?? 0)) {
       visit.restrict();
-      if (failure) { date(''); turn(1); }
+      if (denied) { date(''); turn(1); }
     }
-  }, [failed, rows.data]);
+  }, [failed, rows.data, denied, rows.status]);
   if (!ready) return null;
   return <ObjectForm>
     <ObjectDetailSection title="已存清单" headingId="proposals-title">
@@ -68,7 +68,7 @@ export function SavedForecast({ session, visit, scope, value, receipt }: Props &
     if (visit.point?.receipt?.requestId !== receipt.requestId) return;
     if (rows.error || rows.data) visit.restore(document.getElementById(rows.error ? 'saved-query-error' : 'settlement-title'));
   }, [rows.data, rows.error]);
-  if (rows.error && ![401, 403, 404].includes(rows.status ?? 0)) return <Alert id="saved-query-error" tabIndex={-1}
+  if (rows.error && (visit.point?.receipt?.requestId === receipt.requestId || ![401, 403, 404].includes(rows.status ?? 0))) return <Alert id="saved-query-error" tabIndex={-1}
     severity="warning" action={<Button onClick={rows.invalidate}>重新查询</Button>}>暂时无法核对已存清单。</Alert>;
   return row ? <ForecastLink session={session} visit={visit} ticket={proposalTicket(scope, row, page)} receipt={receipt} /> : null;
 }

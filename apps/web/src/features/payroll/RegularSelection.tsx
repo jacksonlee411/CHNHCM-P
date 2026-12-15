@@ -10,9 +10,10 @@ type Props = {
   day: string;
   picks: Picks;
   change: (next: Picks) => void;
+  onDenied?: () => void;
 };
 
-export function RegularSelection({ order, domain, day, picks, change }: Props) {
+export function RegularSelection({ order, domain, day, picks, change, onDenied }: Props) {
   const next = order.findIndex(([purpose]) => !picks[purpose]);
   const index = next === -1 ? order.length : next;
   const [purpose, label] = order[index] ?? [];
@@ -26,7 +27,7 @@ export function RegularSelection({ order, domain, day, picks, change }: Props) {
       </ObjectDetailField>
     ))}
     {purpose && /^\d{4}-\d{2}-\d{2}$/.test(day) && (
-      <RegularChoice domain={domain} label={label} criteria={{
+      <RegularChoice domain={domain} label={label} onDenied={onDenied} criteria={{
         purpose, businessAt: day, payerId: picks.payer?.id, accountId: picks.account?.id ?? picks.withholding?.id,
         personId: picks.person?.id, assignmentId: picks.assignment?.id,
       }} select={item => change(changePick(order, picks, purpose, item))} />

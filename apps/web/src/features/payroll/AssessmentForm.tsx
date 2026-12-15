@@ -19,11 +19,11 @@ export type AssessmentProps = {
 export type Completion = { restored?: boolean; receipt: Models['CommandReceipt']; body?: AssessmentCommand; personId?: string };
 type Props = AssessmentProps & {
   action: 'evaluate' | 'determine' | 'reassess'; body?: AssessmentCommand; personId?: string;
-  conflict?: () => void;
+  rejected?: () => void;
   dirty: boolean; paused: boolean; children: ReactNode;
 };
 export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved, restored, history,
-  body, personId, dirty, paused, conflict, children }: Props) {
+  body, personId, dirty, paused, rejected, children }: Props) {
   const taxes = action === 'evaluate';
   const label = taxes ? '评估个税' : action === 'reassess' ? '重核参缴义务' : '核定参缴义务';
   const sent = useRef<Omit<Completion, 'receipt'>>({});
@@ -31,7 +31,7 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
     session, domain: taxes ? 'tax' : 'contribution',
     target: { kind: 'assessment', action, assignmentId: scope.assignmentId, month: scope.month,
       id: taxes ? undefined : scope.assignmentId },
-    permitted: !ready || paused ? undefined : !!body, invalidate: retry, conflict, saved: receipt => saved({ receipt, ...sent.current }),
+    permitted: !ready || paused ? undefined : !!body, invalidate: retry, rejected, saved: receipt => saved({ receipt, ...sent.current }),
     matchesAttempt: receipt => matchesAssessmentAttempt(receipt, sent.current.personId, sent.current.body),
     restored,
     send: (request, id) => recordAssessment(scope, sent.current.personId, session.csrf, request, id),

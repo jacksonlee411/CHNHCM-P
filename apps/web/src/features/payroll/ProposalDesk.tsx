@@ -27,7 +27,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const [draft, change] = useState(blank);
   const visit = useOriginalVisit(session);
   const location = useLocation();
-  const browsing = location.state?.listedProposals === true;
+  const browsing = new URLSearchParams(location.search).get('list') === '1';
   const [saved, setSaved] = useState<Receipt | undefined>(visit.point?.receipt);
   const { date, order, previous, trials, extra } = draft;
   const access = useRegularWorkspace(session, 'payroll', true);
@@ -78,21 +78,26 @@ export function ProposalDesk({ session }: { session: Operator }) {
       trialIds: chosen.map(t => t.id), previousResultId: previous || undefined,
       additionalInputIds: selected.length ? selected.map(v => v.id) : undefined });
   }
+  useLayoutEffect(() => {
+    if (browsing || !visit.point?.receipt) return;
+    if (error) visit.restore(document.getElementById('settlement-read-error'));
+    else if (desk.data && !mayBrowse) visit.restore(document.getElementById('settlement-title'));
+  }, [browsing, error, desk.data, mayBrowse]);
   if (browsing) {
     const failure = error || (desk.data && !mayBrowse ? '当前无法查看已存清单。' : undefined);
     return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!failure} readError={failure}
       feedback={{ busy: false, notice: '', error: '' }}
       actions={failure && <Button onClick={invalidate}>重新读取</Button>}>
-      <ListedProposals ready={mayBrowse} failure={failure} visit={visit} scope={{ ...scope, month }} session={session} />
+      <ListedProposals denied={denied || (!!desk.data && !mayBrowse)} ready={mayBrowse} failure={failure} visit={visit} scope={{ ...scope, month }} session={session} />
     </SettlementPageFrame>;
   }
   const forecast = mayBrowse && !locked ? { session, visit, scope: { ...scope, month } } : undefined;
-  return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={draft !== blank}
+  return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={!!date || !!order || !!previous || !!Object.keys(trials).length || !!Object.keys(extra).length}
     discard={() => change(blank)} pending={locked} feedback={{ busy: command.busy, notice: '', error: '' }}
     readError={error} actions={<>
       {error && <Button onClick={invalidate}>重新读取</Button>}
-      {mayBrowse && !locked && <Button component={Link} to={location.pathname + location.search}
-        state={{ fromPayroll: true, listedProposals: true, returnLabel: '返回拟发清单' }}>查已存清单</Button>}
+      {mayBrowse && !locked && <Button component={Link} to={location.pathname + location.search + '&list=1'}
+        state={{ fromPayroll: true, returnLabel: '返回拟发清单' }}>查已存清单</Button>}
       {eligible && valid && !locked && <Button variant="contained" type="submit" form="proposal" disabled={!orderOk}>建立拟发清单</Button>}
     </>}>
     {desk.data && <>

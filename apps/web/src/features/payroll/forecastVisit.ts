@@ -1,27 +1,6 @@
 import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { type ForecastSource, type ForecastScope, candidateSource, forecastChoices, validSource } from './forecastModel';
+import { type ForecastSource, type ForecastScope, type Ticket, candidateSource, forecastChoices, validSource } from './forecastModel';
 import { readChoices } from './regularReads';
-
-export type Ticket = { source: ForecastSource; day?: string; page?: number; order?: number; recordedAt?: string };
-type Operator = Models['Principal'];
-// Keep locators only in this tab. A copied URL or a new login cannot replay
-// the prior operator's selection. Each visit has to authorize it again.
-const selections = new WeakMap<Operator, Map<string, Ticket>>();
-
-export function chooseForecast(session: Operator, key: string, ticket: Ticket) {
-  const list = selections.get(session) ?? new Map<string, Ticket>();
-  list.set(key, ticket);
-  if (list.size > 16) list.delete(list.keys().next().value!);
-  selections.set(session, list);
-}
-
-export function takeForecast(session: Operator, key: string) {
-  return selections.get(session)?.get(key);
-}
-
-export function discardForecast(session: Operator, key: string) {
-  selections.get(session)?.delete(key);
-}
 
 export async function listed(scope: ForecastScope, day: string, page: number) {
   const { periodId, assignmentId } = scope;
@@ -58,6 +37,6 @@ export async function currentSource({ source, page, day, order, recordedAt }: Ti
   }
   if (!page || !day) return false;
   const choices = await listed(source, day, page);
-  return choices.items.some(row => row.plannedOrder === order && row.recordedAt === recordedAt &&
+  return choices.items.some(row => row.plannedOrder === order && (!recordedAt || row.recordedAt === recordedAt) &&
     sameSource(source, proposalTicket(source, row, page).source));
 }

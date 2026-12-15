@@ -1,4 +1,4 @@
-import type { Ticket } from './forecastVisit';
+import type { Ticket } from './forecastModel';
 import type { RecognitionTarget } from './regularReceipt';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Models } from '@chnhcm/api-client';
@@ -28,7 +28,8 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
   const [point, remember] = useState(() => navigation === 'POP' ? visits.get(session)?.get(route.key) : undefined);
   const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   useLayoutEffect(() => {
-    visits.get(session)?.delete(route.key);
+    // The same entry can be revisited via Back, Forward, Back.
+    if (!point?.ticket) visits.get(session)?.delete(route.key);
     if (!point?.reference) return;
     const attempt = waitForFocus();
     intent.current = attempt;
@@ -55,8 +56,14 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
       intent.current.release();
       intent.current = undefined;
     },
-    clear() { intent.current?.release(); intent.current = undefined; remember(undefined); },
-    restrict() { remember(previous => previous ? { reference: '' } : previous); },
+    clear() {
+      visits.get(session)?.delete(route.key);
+      intent.current?.release(); intent.current = undefined; remember(undefined);
+    },
+    restrict() {
+      visits.get(session)?.delete(route.key);
+      remember(previous => previous ? { reference: '' } : previous);
+    },
   };
 }
 

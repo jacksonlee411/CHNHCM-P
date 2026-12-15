@@ -22,7 +22,7 @@ type CommandProps<C> = {
   send: (body: C, id: string) => Promise<Receipt>;
   saved: (receipt: Receipt) => void;
   invalidate: () => void;
-  conflict?: () => void;
+  rejected?: () => void;
 };
 
 const pendingText = '保存结果尚未确认，请按原请求查看。';
@@ -179,9 +179,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       if (result.kind === 'failed') {
         if (result.definitive || !flow.unknown) setError(message(result.error));
         else setError(pendingText);
+        if (result.definitive) latest.current.rejected?.();
         if (denied(result.error) || (result.error instanceof ApiError && result.error.status === 409)) {
           flow.clearPayload();
-          if (result.error instanceof ApiError && result.error.status === 409) latest.current.conflict?.();
           latest.current.invalidate();
         }
       }
