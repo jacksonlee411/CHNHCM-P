@@ -1552,11 +1552,13 @@
         "M04",
         "M09",
         "M10",
+        "M11",
+        "M12",
         "M20",
         "X05",
         "X06"
       ],
-      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围。第 6 节由 321 第 1 批 F 明确按具名薪资组读工资原行、试算、撤回及合计裁剪，不改变 223 的封存及发单分工。第 7、8 节由 F 补充第二批输入与来源、空库首办和人员用途，独评及验证另见 520 报告。",
+      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围。第 6 节由 321 第 1 批 F 明确按具名薪资组读工资原行、试算、撤回及合计裁剪，不改变 223 的封存及发单分工。第 7、8 节由 F 补充第二批输入与来源、空库首办和人员用途，独评及验证另见 520 报告。 第 9 节由 C 负责第三批工资、扣缴和参缴的授撤与现权。",
       "format": "numbered",
       "review": {
         "date": "2026-12-11",
@@ -5064,6 +5066,50 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-413",
+      "title": "上海常规工资的任职与参缴业务规则",
+      "path": "docs/specs/m12/413-regular-contribution-rules.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的人事和参缴维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "business_spec",
+      "modules": [
+        "M01",
+        "M04",
+        "M12"
+      ],
+      "scope": "321 第 3 批 E 的适期人事、参缴政策和登记、基数、义务、缴付证明、实扣及追溯调基。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-414",
+      "title": "上海常规工资的任职与参缴实施合同",
+      "path": "docs/specs/m12/414-regular-contribution-contract.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的人事和参缴维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "technical_design",
+      "modules": [
+        "M01",
+        "M04",
+        "M12"
+      ],
+      "scope": "321 第 3 批 E 的任职与参缴公开接口、来源核验、按险种核定、扣收及余额并发和原号复验。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-500",
       "title": "人员模块实施路线图",
       "path": "docs/archive/plans/500-personnel-roadmap.md",
@@ -5934,9 +5980,11 @@
         "M08",
         "M09",
         "M10",
+        "M11",
+        "M12",
         "M13"
       ],
-      "scope": "321 第 2 批 F：计薪规则和一次输入的动作、字段及归属，来源读与工资金额读分别判定，原件现权与撤权拒绝。M10、Worktime 与 M13 拥有各自原件及事务。第 7 节补空库人员政策、国家与企业配置及直接首聘最小授权。",
+      "scope": "321 第 2 批 F：计薪规则和一次输入的动作、字段及归属，来源读与工资金额读分别判定，原件现权与撤权拒绝。M10、Worktime 与 M13 拥有各自原件及事务。第 7 节补空库人员政策、国家与企业配置及直接首聘最小授权。 第 8 节由 C 负责第三批授权管理及现权判定，对应 032 第 9 节。",
       "format": "numbered",
       "review": {
         "date": "2026-12-15",
@@ -6434,6 +6482,62 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/321-regular-contribution-plan-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-413",
+          "CHNHCM-414",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
+        "working_tree": "clean",
+        "change_description": "E 对 321 第三批适期人事、参缴义务、工资扣收及两期调基的双规格独评。",
+        "environment": "ThinkPad P53 固定 wt-dev-e，独立评审代理 review199。",
+        "scope": "范围 2 的 413、414 及 C、F 公开交接，账户和字段分权，旧权隔离、余额与证明采用。",
+        "purpose": "review",
+        "conclusion": "方案四轮，五重六普均独立核销，末两轮无重大，1cbe17af 整版通过。实施后另评。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "15735f62 首轮四重三普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "35d51581 首轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "35d51581 第二轮一重两普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "460bb9d0 第二轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "460bb9d0 第三轮主体标签缺获权来源",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "1cbe17af 第三轮定向复核、第四轮及整版检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "方案独评未运行产品、数据库、浏览器或联合事务。"
+        ]
+      },
       {
         "path": "docs/verification/321-batch3-joint-review.md",
         "related_documents": [
