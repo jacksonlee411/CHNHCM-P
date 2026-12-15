@@ -7865,6 +7865,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/contribution/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContributionPolicies"];
+        put?: never;
+        post: operations["maintainContributionPolicies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readContributionPoliciesRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContributionAccounts"];
+        put?: never;
+        post: operations["maintainContributionAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readContributionAccountsRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContributionEnrollments"];
+        put?: never;
+        post: operations["maintainContributionEnrollments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/enrollments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readContributionEnrollmentsRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContributionProofs"];
+        put?: never;
+        post: operations["maintainContributionProofs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/proofs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readContributionProofsRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/accounts/{accountId}/obligations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAccountObligations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contribution/accounts/{accountId}/obligations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readObligationOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tax/assignments/{assignmentId}/assessment": {
         parameters: {
             query?: never;
@@ -9594,6 +9754,187 @@ export interface components {
             taxCents: number;
             /** Format: int64 */
             netCents: number;
+        };
+        ContributionSourceCommand: {
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            until?: string;
+            /** Format: uuid */
+            authorityId?: string;
+            /** Format: uuid */
+            purposeVersion?: string;
+            policy?: components["schemas"]["ContributionPolicyInput"];
+            account?: components["schemas"]["ContributionAccountInput"];
+            enrollment?: components["schemas"]["ContributionEnrollmentInput"];
+            proof?: components["schemas"]["ContributionProofInput"];
+        };
+        ContributionSource: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: date-time */
+            recordedAt: string;
+            capabilities: components["schemas"]["RegularCapabilities"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            until?: string;
+            /** Format: uuid */
+            authorityId?: string;
+            /** Format: uuid */
+            purposeVersion?: string;
+            policy?: components["schemas"]["ContributionPolicyInput"];
+            account?: components["schemas"]["ContributionAccountInput"];
+            enrollment?: components["schemas"]["ContributionEnrollmentInput"];
+            proof?: components["schemas"]["ContributionProofInput"];
+        };
+        ContributionSourcePage: {
+            items: components["schemas"]["ContributionSource"][];
+            page: number;
+            hasMore: boolean;
+        };
+        ContributionPolicyInput: {
+            region: string;
+            kind: string;
+            /** Format: date */
+            published: string;
+            reference: string;
+            /** Format: int64 */
+            lowerCents: number;
+            /** Format: int64 */
+            upperCents: number;
+            employeeBps: number;
+            employerBps: number;
+        };
+        ContributionAccountInput: {
+            /** Format: uuid */
+            employerId: string;
+            region: string;
+            scheme: string;
+            code: string;
+            name: string;
+            unitBps: number;
+        };
+        ContributionEnrollmentInput: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            accountVersion: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            kind: string;
+            eligibility: string;
+            incomeSource: string;
+            incomeYear: number;
+            /** Format: int64 */
+            declaredCents: number;
+        };
+        ContributionProofInput: {
+            /** Format: uuid */
+            enrollmentId: string;
+            /** Format: uuid */
+            enrollmentVersion: string;
+            origin: string;
+            eventId: string;
+            lineId: string;
+            sourceVersion: string;
+            status: string;
+            /** Format: date */
+            businessDay: string;
+            /** Format: int64 */
+            amountCents: number;
+        };
+        DetermineRequest: {
+            /** Format: uuid */
+            assignmentId: string;
+            month: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            enrollmentRevisions: string[];
+        };
+        ContributionProofView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            status: string;
+            /** Format: date */
+            paidOn?: string;
+            /** Format: int64 */
+            amountCents: number;
+        };
+        ContributionItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            accountVersion?: string;
+            /** Format: uuid */
+            enrollmentVersion?: string;
+            kind: string;
+            status: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            reviewRequired?: boolean;
+            /** Format: int64 */
+            employeeCents: number;
+            /** Format: int64 */
+            payrollCents: number;
+            /** Format: int64 */
+            collectedCents: number;
+            /** Format: int64 */
+            reservedCents: number;
+            /** Format: int64 */
+            availableCents: number;
+            /** Format: int64 */
+            excessCents: number;
+            /** Format: int64 */
+            deltaCents: number;
+            /** Format: int64 */
+            employerCents?: number;
+            /** Format: int64 */
+            employerDeltaCents?: number;
+            /** Format: uuid */
+            policyVersion?: string;
+            /** Format: uuid */
+            baseVersion?: string;
+            /** Format: int64 */
+            baseCents?: number;
+            proofs?: components["schemas"]["ContributionProofView"][];
+        };
+        ContributionView: {
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            personId: string;
+            month: string;
+            /** Format: uuid */
+            revision?: string;
+            capabilities: components["schemas"]["RegularCapabilities"];
+            items: components["schemas"]["ContributionItem"][];
         };
         BankCommand: {
             action: string;
@@ -37804,6 +38145,496 @@ export interface operations {
                 };
             };
             /** @description 原件不可见或办理条件不满足 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContributionPolicies: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainContributionPolicies: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributionSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readContributionPoliciesRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContributionAccounts: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainContributionAccounts: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributionSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readContributionAccountsRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContributionEnrollments: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainContributionEnrollments: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributionSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readContributionEnrollmentsRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listContributionProofs: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainContributionProofs: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContributionSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readContributionProofsRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readAccountObligations: {
+        parameters: {
+            query: {
+                personId: string;
+                month: string;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readObligationOriginal: {
+        parameters: {
+            query: {
+                personId: string;
+                month: string;
+                revision: string;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
             default: {
                 headers: {
                     [name: string]: unknown;
