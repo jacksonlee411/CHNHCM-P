@@ -4,6 +4,7 @@ import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settl
 import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payroll/regularReceipt.ts';
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
 import { regularMenu, regularEntries } from '../apps/web/src/features/payroll/regularMenu.ts';
+import { SettlementKeys } from '../apps/web/src/features/payroll/settlementKeys.ts';
 import { paymentLineFor, settlementTarget, selectSettlement, readableBasis } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
@@ -244,4 +245,21 @@ test('工资下三域及配置与人员分开，不借另一域、缺键、未�
   assert.deepEqual(entries('个税扣缴'), ['税收身份', '个税扣除信息', '税务累计账', '税务评估', '所得确认']);
   scope.tax.capabilities['tax.read'].allowed = false;
   assert.deepEqual(entries('个税扣缴'), []);
+});
+
+test('旧候选丢包后重读失败不换请求号，其他请求完成不清除此号', async () => {
+  const keys = new SettlementKeys();
+  const first = await keys.identify('prepare-P1');
+  assert.equal(first.retry, false);
+  const different = await keys.identify('prepare-P2');
+  assert.notEqual(first.key, different.key);
+  different.settle();
+  const retry = await keys.identify('prepare-P1');
+  assert.equal(retry.retry, true);
+  assert.equal(retry.key, first.key);
+  retry.settle();
+  const next = await keys.identify('prepare-P1');
+  assert.notEqual(next.key, first.key);
+  first.settle();
+  assert.equal((await keys.identify('prepare-P1')).key, next.key);
 });

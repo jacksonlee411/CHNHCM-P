@@ -5,6 +5,7 @@ import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { usePageTitle } from '../../shared/navigation';
+import { SettlementKeys } from './settlementKeys';
 import { settlementTarget } from './settlementTarget';
 import { message } from '../../shared/useRead';
 
@@ -30,17 +31,13 @@ export function useSettlementCommand(
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   const route = useLocation();
-  const pending = useRef({ signature: '', key: '' }),
-    running = useRef(false),
+  const [keys] = useState(() => new SettlementKeys());
+  const running = useRef(false),
     alive = useRef(true),
     visit = useRef(0);
   useLayoutEffect(() => {
     visit.current++;
-    if (read?.error) {
-      clearFeedback();
-      // The old form cannot be replayed under an unverified projection.
-      pending.current = { signature: '', key: '' };
-    }
+    if (read?.error) clearFeedback();
   }, [route.key, read?.key, read?.error]);
   useLayoutEffect(() => {
     alive.current = true;
@@ -62,14 +59,19 @@ export function useSettlementCommand(
     running.current = true;
     setBusy(true);
     clearFeedback();
-    if (pending.current.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
     const submittedVisit = visit.current;
     const current = sessionGuard();
     const same = () => current() && submittedVisit === visit.current;
+    let attempt: Awaited<ReturnType<SettlementKeys['identify']>> | undefined;
     try {
-      const result = await submit({ 'X-CSRF-Token': session.csrf, 'Idempotency-Key': pending.current.key });
+      attempt = await keys.identify(signature);
+      if (!same() || !alive.current) {
+        if (!attempt.retry) attempt.settle();
+        return false;
+      }
+      const result = await submit({ 'X-CSRF-Token': session.csrf, 'Idempotency-Key': attempt.key });
       if (!same() || !alive.current) return false;
-      pending.current = { signature: '', key: '' };
+      attempt.settle();
       refresh();
       setNotice(success);
       onAccepted?.(result);
@@ -77,9 +79,9 @@ export function useSettlementCommand(
     } catch (e) {
       if (same() && alive.current) {
         setError(message(e));
-        if (e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) {
-          pending.current = { signature: '', key: '' };
-          refresh();
+        if (e instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(e.status)) {
+          if (attempt && !attempt.retry) attempt.settle();
+          if (![400, 422].includes(e.status)) refresh();
         }
       }
       return false;
