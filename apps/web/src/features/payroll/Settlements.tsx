@@ -1,3 +1,4 @@
+import { yuan } from './settlementAmount';
 import { originalNumber, resultName } from './trialLine';
 import { basePayOriginalPath } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
@@ -10,7 +11,6 @@ import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../share
 import { useRead } from '../../shared/useRead';
 import {
   SettlementPageFrame,
-  cents,
   useSettlementCommand,
   useSettlementLocation,
   settlementLink,
@@ -81,11 +81,11 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
   const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id);
   return (
     <>
-      <ObjectDetailField label="应计毛薪">{cents(v.grossCents)} 元</ObjectDetailField>
-      <ObjectDetailField label={selection === 'candidate' ? '个人拟扣' : '个人实扣'}>{cents(v.contribution.amountCents)} 元</ObjectDetailField>
-      <ObjectDetailField label="适用税额">{cents(v.tax.amountCents)} 元</ObjectDetailField>
-      <ObjectDetailField label="净薪合计">{cents(v.netCents)} 元</ObjectDetailField>
-      <ObjectDetailField label="本次净薪变动">{cents(v.netDeltaCents)} 元</ObjectDetailField>
+      <ObjectDetailField label="应计毛薪">{yuan(v.grossCents)}</ObjectDetailField>
+      <ObjectDetailField label={selection === 'candidate' ? '个人拟扣' : '个人实扣'}>{yuan(v.contribution.amountCents)}</ObjectDetailField>
+      <ObjectDetailField label="适用税额">{yuan(v.tax.amountCents)}</ObjectDetailField>
+      <ObjectDetailField label="净薪合计">{yuan(v.netCents)}</ObjectDetailField>
+      <ObjectDetailField label="本次净薪变动">{yuan(v.netDeltaCents)}</ObjectDetailField>
       {v.trials.map((t) => (
         <ObjectDetailField key={t.id} label={t.calendarName}>
           {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}
@@ -136,14 +136,14 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
               n.payerId) + ' 应付'
           }
         >
-          {cents(n.cents)} 元 · 本次变动 {cents(n.deltaCents)} 元
+          {yuan(n.cents)} · 本次变动 {yuan(n.deltaCents)}
         </ObjectDetailField>
       ))}
       <details ref={details}>
         <summary>项目明细及采用原件</summary>
         {v.earnings.map((e) => (
           <ObjectDetailField key={e.assignmentId + e.payerId + e.item} label={names[e.item] || e.item}>
-            {cents(e.cents)} 元，本次变动 {cents(e.deltaCents)} 元
+            {yuan(e.cents)}，本次变动 {yuan(e.deltaCents)}
           </ObjectDetailField>
         ))}
         {v.trials.map((t) => (
@@ -311,7 +311,7 @@ function Settlements({ session }: { session: Operator }) {
                     {!candidate && <option value="" disabled>请选择待确认的工资</option>}
                     {pending.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元
+                        {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {yuan(c.grossCents)}
                       </option>
                     ))}
                   </select>
@@ -352,7 +352,7 @@ function Settlements({ session }: { session: Operator }) {
                   {!result && <option value="" disabled>请选择可查看的确认记录</option>}
                   {v.results.map((r) => (
                     <option value={r.id} key={r.id}>
-                      {recordedTime(r.recordedAt)} · {cents(r.grossCents)} 元
+                      {recordedTime(r.recordedAt)} · {yuan(r.grossCents)}
                     </option>
                   ))}
                 </select>
@@ -407,7 +407,7 @@ function Settlements({ session }: { session: Operator }) {
                 .filter((c) => ['CANCELLED', 'SUPERSEDED'].includes(c.state))
                 .map((c) => (
                   <p key={c.id}>
-                    {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {cents(c.grossCents)} 元 ·{' '}
+                    {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {yuan(c.grossCents)} ·{' '}
                     {c.state === 'CANCELLED' ? '已取消' : '已有后继'} · {c.id}
                   </p>
                 ))}

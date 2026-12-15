@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
 import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
@@ -64,5 +65,18 @@ test('同人同额的多版结果须明选，错岗期、失效或重复编号�
   for (const [rows, id] of [[[a, a], a.id], [[a, b], null], [[a, b], 'R07'], [[], null],
     [[{ ...a, month: '2025-07' }], a.id], [[{ ...a, periodId: 'G2-08' }], a.id]]) {
     assert.equal(pick(rows, id), undefined);
+  }
+});
+
+test('零、缺金额及不安全整数分不能混用，最大金额展示与更正不损分', () => {
+  assert.equal(yuan(0), '0.00 元');
+  assert.equal(yuan(-1), '-0.01 元');
+  assert.equal(yuan(1804650), '18,046.50 元');
+  assert.equal(yuan(182800), '1,828.00 元');
+  assert.equal(amountInput(Number.MAX_SAFE_INTEGER), '90071992547409.91');
+  assert.equal(cents(-Number.MAX_SAFE_INTEGER), '-90,071,992,547,409.91');
+  for (const omitted of [null, undefined, false, '0', 0.1, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(yuan(omitted), '金额待核');
+    assert.equal(amountInput(omitted), '');
   }
 });

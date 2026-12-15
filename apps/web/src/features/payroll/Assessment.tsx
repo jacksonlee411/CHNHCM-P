@@ -1,3 +1,4 @@
+import { amountInput, yuan } from './settlementAmount';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, MenuItem, Stack } from '@mui/material';
 import { api, unwrap } from '@chnhcm/api-client';
@@ -5,7 +6,6 @@ import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, re
 import { useRead } from '../../shared/useRead';
 import {
   SettlementPageFrame,
-  cents,
   useSettlementCommand,
   useSettlementLocation,
   type Operator,
@@ -41,13 +41,15 @@ export function Assessment({ session }: { session: Operator }) {
     opener = useRef<HTMLButtonElement>(null);
   const cmd = useSettlementCommand(session, view.invalidate);
   const denied = [view.status, entities.status].some(status => status && [401, 403, 404].includes(status));
+  const other = v && ('grossCents' in v ? v.grossCents : v.employerCents);
+  const exactAmounts = !v || (Number.isSafeInteger(v.amountCents) && Number.isSafeInteger(other));
   const dirty = !!draft && Object.keys(draft).some(key => draft[key] !== initial.current[key]);
   useLayoutEffect(() => {
-    if (denied || mismatch) {
+    if (denied || mismatch || !exactAmounts) {
       initial.current = {};
       setDraft(undefined);
     }
-  }, [denied, mismatch]);
+  }, [denied, mismatch, exactAmounts]);
   function start() {
     cmd.clearFeedback();
     initial.current = {
@@ -55,8 +57,8 @@ export function Assessment({ session }: { session: Operator }) {
       region: v?.region || '',
       evidence: v?.evidence || '',
       basisKind: v?.basisKind || 'SYNTHETIC',
-      amount: v ? String(v.amountCents / 100) : '',
-      other: v ? String(('grossCents' in v ? v.grossCents : v.employerCents) / 100) : '',
+      amount: v ? amountInput(v.amountCents) : '',
+      other: other !== undefined ? amountInput(other) : '',
       expectedRevision: v?.revision || '',
     };
     setDraft(initial.current);
@@ -81,7 +83,7 @@ export function Assessment({ session }: { session: Operator }) {
       discard={cancel}
       actions={
         view.data && !mismatch && !denied &&
-        !revision && !!entities.data &&
+        !revision && !!entities.data && exactAmounts &&
         !draft && (
           <Button ref={opener} id="assessment-editor" variant="contained" onClick={start}>
             {v ? '更正' + title : '登记' + title}
@@ -91,7 +93,7 @@ export function Assessment({ session }: { session: Operator }) {
     >
       <ObjectForm>
         <ObjectDetailSection title={month + ' 工资薪金'}>
-          {draft && view.data && !denied && !mismatch ? (
+          {draft && view.data && entities.data && !denied && !mismatch && exactAmounts ? (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -183,11 +185,11 @@ export function Assessment({ session }: { session: Operator }) {
                 {v.evidence} · {v.basisKind === 'SYNTHETIC' ? '合成样本' : '业务核准原件'}
               </ObjectDetailField>
               <ObjectDetailField label={taxes ? '适用税额' : '个人应缴'}>
-                {cents(v.amountCents)} 元
+                {yuan(v.amountCents)}
               </ObjectDetailField>
-              <ObjectDetailField label={taxes ? '评估毛薪' : '单位承担'}>
-                {cents('grossCents' in v ? v.grossCents : v.employerCents)} 元
-              </ObjectDetailField>
+              {other != null && (
+                <ObjectDetailField label={taxes ? '评估毛薪' : '单位承担'}>{yuan(other)}</ObjectDetailField>
+              )}
               <ObjectDetailField label="确认时刻">{recordedTime(v.recordedAt)}</ObjectDetailField>
               <ObjectDetailField label="确认人">{v.operator}</ObjectDetailField>
               <ObjectDetailField label="确认修订">{v.revision}</ObjectDetailField>

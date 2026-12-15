@@ -9,12 +9,7 @@ import { settlementTarget } from './settlementTarget';
 import { message } from '../../shared/useRead';
 
 export const settlementPath = '/payroll/settlement';
-export function cents(value: number) {
-  if (!Number.isSafeInteger(value)) return '金额待核';
-  const magnitude = Math.abs(value);
-  const whole = Math.trunc(magnitude / 100).toLocaleString('zh-CN');
-  return (value < 0 ? '-' : '') + whole + '.' + String(magnitude % 100).padStart(2, '0');
-}
+export { cents } from './settlementAmount';
 export type Operator = Models['Principal'];
 
 export function useSettlementLocation() {
