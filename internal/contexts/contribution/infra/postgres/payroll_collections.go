@@ -82,29 +82,11 @@ func (s *Store) assessmentCollections(ctx context.Context, g access.Guard, in p.
 	if err = s.verifyCollectionScopes(ctx, matrix); err != nil {
 		return zero, collectionFailure(err)
 	}
-	// CheckAdoption also evaluates a corrected, not yet reassessed
-	// declaration. Check that whole period even if there are no events.
-	regs, err := s.applicable(ctx, head.Authority, head.Person, period)
+	extra, err := s.collectionRegistrations(ctx, *head, period)
 	if err != nil {
 		return zero, collectionFailure(err)
 	}
-	scopes := slices.Clone(matrix.scopes)
-	for _, reg := range regs {
-		if err = s.matchRecord(ctx, reg); err != nil {
-			return zero, collectionFailure(err)
-		}
-		if reg.Authority != head.Authority || reg.person != in.Person || reg.Action == "delete" {
-			return zero, verificationFailure{}
-		}
-		current, e := s.capabilityRecord(ctx, "enrollment", reg.ID)
-		if e != nil {
-			return zero, collectionFailure(e)
-		}
-		if current.Revision != reg.Revision {
-			return zero, verificationFailure{}
-		}
-		scopes = append(scopes, reg.scope())
-	}
+	scopes := append(slices.Clone(matrix.scopes), extra...)
 	allowed, err := s.readCollectionScopes(ctx, g, scopes)
 	if err != nil {
 		return zero, err
@@ -489,4 +471,51 @@ func (s *Store) verifyCollectionScopes(ctx context.Context, m collectionMatrix) 
 		}
 	}
 	return nil
+}
+
+// Get the scopes required for today's check without first probing for a
+// payroll event. An old proof may use an intermediate declaration that
+// is neither a current registration nor the one used in an assessment.
+// A partial registration is still an authorization fact, not a new
+// application for which this reader may demand five full registrations.
+func (s *Store) collectionRegistrations(ctx context.Context, b p.Obligation, period f.Period) ([]scope, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	const versions = `SELECT r.revision::text FROM contribution.source_record r
+ JOIN contribution.enrollment e USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND r.authority_id=$2 AND e.person_id=$3 AND r.category='enrollment'
+ AND ((r.period && daterange($4::date,$5::date,'[)') AND ` + currentRecord + `)
+ OR EXISTS (SELECT FROM contribution.proof q JOIN contribution.source_record proof USING(instance_id,revision)
+  WHERE q.instance_id=r.instance_id AND q.enrollment_version=r.revision
+  AND proof.period=daterange($4::date,$5::date,'[)')))
+ ORDER BY r.revision`
+	args := []any{s.Instance, b.Authority, b.Person, period.From, period.Until}
+	var ids []string
+	if err = tx.QueryRow(ctx, "SELECT ARRAY("+versions+")", args...).Scan(&ids); err != nil {
+		return nil, err
+	}
+	var exact bool
+	if err = tx.QueryRow(ctx, "SELECT ARRAY("+versions+")=$6::text[]", append(args, ids)...).Scan(&exact); err != nil {
+		return nil, err
+	}
+	if !exact {
+		return nil, verificationFailure{}
+	}
+	out := make([]scope, 0, len(ids))
+	for _, rev := range ids {
+		reg, e := s.record(ctx, "enrollment", "", rev)
+		if e != nil {
+			return nil, e
+		}
+		if e = s.matchRecord(ctx, reg); e != nil {
+			return nil, e
+		}
+		if reg.Revision != rev || reg.Authority != b.Authority || reg.person != b.Person || reg.Action == "delete" {
+			return nil, verificationFailure{}
+		}
+		out = append(out, reg.scope())
+	}
+	return out, nil
 }
