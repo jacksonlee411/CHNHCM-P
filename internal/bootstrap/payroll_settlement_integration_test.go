@@ -366,7 +366,17 @@ func TestDualPayerSeal226(t *testing.T) {
 func (x *payrollCase) bank226(result planBody) {
 	x.t.Helper()
 	path := "/api/v1/payment/results/" + result["id"].(string)
-	call := func(in planBody) planBody { return x.b.call("POST", path, in, f.NewID(), 200) }
+	var creditKey string
+	call := func(in planBody) planBody {
+		key := f.NewID()
+		out := x.b.call("POST", path, in, key, 200)
+		line, _ := in["lineId"].(string)
+		if line != "" {
+			creditKey = key
+		}
+		x.readBankCommand(result["id"].(string), key, out["id"].(string), line)
+		return out
+	}
 	attempt := call(planBody{"action": "prepare"})
 	id := attempt["id"]
 	bank := func(action, reference string, line planBody) planBody {
@@ -404,6 +414,19 @@ func (x *payrollCase) bank226(result planBody) {
 		x.t.Fatal("未知状态未先查证", preserved)
 	}
 	x.restart()
+	x.readBankCommand(result["id"].(string), creditKey, id.(string), side["id"].(string))
+	for _, change := range []planBody{{"amount": "1999.99"}, {"reference": "CN-SIM-LINE-226 "}, {"action": "query"}} {
+		retry := planBody{"action": "credit", "requestId": id, "lineId": side["id"], "reference": "CN-SIM-LINE-226", "amount": "2000.00"}
+		for k, v := range change {
+			retry[k] = v
+		}
+		before := paymentFacts(x.f)
+		if got := x.b.call("POST", path, retry, creditKey, 409); got["code"] != "COMMAND_REUSE" {
+			x.t.Fatal("变更同号", got)
+		}
+		x.readBankCommand(result["id"].(string), creditKey, id.(string), side["id"].(string))
+		assertPaymentUnchanged(x.t, x.f, before)
+	}
 	after := bank("query", "", nil)
 	if after["status"] != "PARTIAL" {
 		x.t.Fatal(after)

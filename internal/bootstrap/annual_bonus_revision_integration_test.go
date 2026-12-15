@@ -114,9 +114,23 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	check("SEALED", 200000)
 	x.b.call("POST", payment(original), planBody{"action": "prepare"}, f.NewID(), 409)
 	paid := seal(18000)
-	bank := func(in planBody, code int) planBody { return x.b.call("POST", payment(paid), in, f.NewID(), code) }
+	paidID := paid["id"].(string)
+	receipts := map[string]string{}
+	bank := func(in planBody, code int) planBody {
+		t.Helper()
+		key := f.NewID()
+		reply := x.b.call("POST", payment(paid), in, key, code)
+		if code == 200 {
+			line, _ := in["lineId"].(string)
+			receipts[key] = line
+			x.readBankCommand(paidID, key, reply["id"].(string), line)
+			x.b.call("GET", payment(original)+"/command-receipts/"+key, nil, "", 404)
+		}
+		return reply
+	}
 	attempt := bank(planBody{"action": "prepare"}, 200)
 	bankLine := attempt["lines"].([]any)[0].(planBody)
+	x.checkPaymentRejections(paidID, attempt["id"].(string), bankLine["id"].(string), "18000.01")
 	bank(planBody{"action": "accepted", "requestId": attempt["id"], "reference": "合成受理223"}, 200)
 	bank(planBody{"action": "unknown", "requestId": attempt["id"]}, 200)
 	revise("CORRECT", x.id, 1600000, 409)
@@ -148,7 +162,13 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 		}
 	}
 	recover := func(cash, ref string, code int) {
-		x.b.call("POST", current, planBody{"action": "return", "requestId": attempt["id"], "lineId": bankLine["id"], "amount": cash, "reference": ref}, f.NewID(), code)
+		key := f.NewID()
+		x.b.call("POST", current, planBody{"action": "return", "requestId": attempt["id"], "lineId": bankLine["id"], "amount": cash, "reference": ref}, key, code)
+		before := paymentFacts(x.f)
+		for _, path := range []string{current, payment(paid)} {
+			x.b.call("GET", path+"/command-receipts/"+key, nil, "", 404)
+		}
+		assertPaymentUnchanged(t, x.f, before)
 	}
 	owed(200000)
 	recover("2001", "超收", 409)
@@ -157,6 +177,11 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	owed(120000)
 	recover("1200", "合成退回B", 200)
 	owed(0)
+	for key, line := range receipts {
+		x.readBankCommand(paidID, key, attempt["id"].(string), line)
+		x.b.call("GET", current+"/command-receipts/"+key, nil, "", 404)
+	}
+	bank(planBody{"action": "query", "requestId": attempt["id"]}, 200)
 	check("PAID", 400000)
 	book := x.b.call("GET", payment(paid), nil, "", 200)["records"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)
 	if book["creditedCents"] != 1800000.0 || book["returnedCents"] != 200000.0 {

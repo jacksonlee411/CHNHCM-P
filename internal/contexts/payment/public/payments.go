@@ -64,7 +64,17 @@ type Command struct {
 	Reference string `json:"reference,omitempty"`
 	Amount    string `json:"amount,omitempty"`
 }
+
+// CommandReceipt identifies the original only. It carries neither current
+// payment state nor any assertion about a subsequent submission.
+type CommandReceipt struct {
+	Command string `json:"commandId"`
+	Result  string `json:"resultId"`
+	Request string `json:"requestId"`
+	Line    string `json:"lineId,omitempty"`
+}
 type Service interface {
+	ReadCommandReceipt(ctx context.Context, subject, key string, src Source) (CommandReceipt, error)
 	SettlementPaymentStatus(context.Context, string, string, []string, bool) (string, error)
 	Adopt(ctx context.Context, event string, src Source) (Source, error)
 	Desk(context.Context, Source) (Desk, error)

@@ -6,6 +6,7 @@ import (
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -91,7 +92,33 @@ func (api *API) costBasis(ctx context.Context, events []p.SettlementEvent, curre
 	return src, nil
 }
 
+func (api *API) paymentReceipt(r *http.Request) (pay.CommandReceipt, error) {
+	var out pay.CommandReceipt
+	id, key := r.PathValue("resultId"), r.PathValue("commandId")
+	if !f.ValidID(id) || !f.ValidID(key) || r.URL.RawQuery != "" || r.URL.ForceQuery || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+		return out, f.Fail(400, "M14_REQUEST", "请核对结果及付款命令号")
+	}
+	err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), id, "payment.reconcile", false, func(ctx context.Context, subject string, v p.Settlement, _ bool, _ func() error) error {
+		var e error
+		out, e = api.Runtime.settlement.payments.ReadCommandReceipt(ctx, subject, key, pay.Source{Person: v.Person, Period: v.Period, Result: v.ID})
+		return e
+	})
+	if err != nil {
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			if fault, ok := cause.(*f.Fault); ok && (fault.Status == 403 || fault.Status == 404) {
+				return pay.CommandReceipt{}, f.Fail(404, "M14_ORIGINAL", "未找到可见的付款命令")
+			}
+		}
+		return pay.CommandReceipt{}, err
+	}
+	return out, nil
+}
+
 func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/payment/results/{resultId}/command-receipts/{commandId}", func(w http.ResponseWriter, r *http.Request) {
+		out, err := api.paymentReceipt(r)
+		respond(w, 200, out, err)
+	})
 	for _, kind := range []string{"payment", "cost"} {
 		path := "/api/v1/" + kind + "/results/{resultId}"
 		role := map[string]string{"payment": "payment.reconcile", "cost": "cost.post"}[kind]

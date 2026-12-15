@@ -53,7 +53,9 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 		return got
 	}
 	evidence(false, false)
-	a := apply(f.NewID(), payment.Command{Action: "prepare"}, true)
+	prepareKey := f.NewID()
+	a := apply(prepareKey, payment.Command{Action: "prepare"}, true)
+	checkReceiptSerialization(t, h, s, src, subject, a.ID, prepareKey)
 	evidence(true, false)
 	if len(a.Lines) != 2 {
 		t.Fatal(a)
@@ -114,6 +116,8 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 	must(t, reverse())
 	must(t, reverse())
 	evidence(true, false)
+	expectRecordedPayment(t, h, s, src, subject, key, a.ID, one.Line)
+	expectRecordedPayment(t, h, s, src, subject, qkey, a.ID, "")
 	reversal.Cents++
 	requirePaymentConflict(t, reverse())
 	if got := apply(qkey, query, true); !reflect.DeepEqual(got, paid) {
@@ -122,6 +126,7 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 	for range 2 {
 		k := f.NewID()
 		got := apply(k, query, true)
+		expectRecordedPayment(t, h, s, src, subject, k, a.ID, "")
 		if got.Status != "REVIEW" {
 			t.Fatal(got)
 		}
