@@ -335,9 +335,12 @@ func (c *contributionCase) evidence(v *contributor, month, kind string, cents in
 func apply135(q p.QuoteResult) p.ApplyRequest {
 	return p.ApplyRequest{Quote: q, Result: f.NewID(), Proposal: f.NewID(), ProposalVersion: f.NewID(), Assignment: q.Obligation.Assignment, PayLine: f.NewID(), MonthCents: q.Obligation.AmountCents, DeltaCents: q.Obligation.AmountCents}
 }
-func (c *contributionCase) collect(v *contributor, month string, q p.QuoteResult) p.AllocationResult {
+func (c *contributionCase) collect(v *contributor, month string, q p.QuoteResult, previous ...string) p.AllocationResult {
 	c.t.Helper()
 	in := apply135(q)
+	if len(previous) != 0 {
+		in.Previous = previous[0]
+	}
 	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, in); return e }
 	// An interrupted caller after the outbox insert must leave no movement.
 	stop := errors.New("consumer rollback")
@@ -447,7 +450,7 @@ func (c *contributionCase) carry(v *contributor, month string, prev p.Allocation
 		if err != nil {
 			return err
 		}
-		if len(undone.Lines) != 0 || undone.MonthCents != 155000 || undone.DeltaCents != 0 {
+		if !reflect.DeepEqual(undone.Lines, original.Lines) || undone.MonthCents != 155000 || undone.DeltaCents != 0 {
 			c.t.Fatal("carried payroll reversed twice")
 		}
 		if err = c.s.CheckAdoption(ctx, prev.Result); err != nil {
@@ -460,6 +463,28 @@ func (c *contributionCase) carry(v *contributor, month string, prev p.Allocation
 		if !reflect.DeepEqual(undone, replay) {
 			c.t.Fatal("zero increment reversal replay")
 		}
+		retry := in
+		retry.Result = f.NewID()
+		if _, err = c.s.ReserveAndApply(ctx, retry); err == nil {
+			c.t.Fatal("skipped reversal predecessor")
+		}
+		retry.Previous = undone.Result
+		retry.Prior = in.Prior[:3]
+		if _, err = c.s.ReserveAndApply(ctx, retry); err == nil {
+			c.t.Fatal("partial carry accepted")
+		}
+		retry.Prior = in.Prior
+		after, err := c.s.ReserveAndApply(ctx, retry)
+		if err != nil {
+			return err
+		}
+		if after.DeltaCents != 0 || !reflect.DeepEqual(after.Lines, original.Lines) {
+			c.t.Fatal("reapplied original contributions")
+		}
+		if err = c.s.CheckAdoption(ctx, after.Result); err != nil {
+			return err
+		}
+		c.t.Logf("zero reversal probe original=%s reversal=%s successor=%s rolled back", in.Result, undone.Result, after.Result)
 		return rollback
 	})
 	if err != rollback {
@@ -884,6 +909,7 @@ func TestContributionBalance135(t *testing.T) {
 		}
 		return e
 	})
+	tail := reverse.Result
 	reverse.Result = f.NewID()
 	c.refused(undo)
 	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
@@ -891,6 +917,24 @@ func TestContributionBalance135(t *testing.T) {
 		t.Fatal("reversal not restored")
 	}
 	t.Logf("released=%s frozen=%s result=%s", locked.ID, frozen.Revision, saved.Result)
+	fresh := c.quote(v, month)
+	wrong := apply135(fresh)
+	wrong.Previous = saved.Result
+	apply := func(ctx context.Context) error { _, err := c.s.ReserveAndApply(ctx, wrong); return err }
+	c.refused(apply)
+	wrong.Previous = tail
+	wrong.Prior = []string{saved.Lines[0].ID}
+	c.refused(apply)
+	renewed := c.collect(v, month, fresh, tail)
+	if renewed.DeltaCents != saved.DeltaCents || renewed.Previous != tail {
+		t.Fatal("full reversal renewal")
+	}
+	for i, l := range renewed.Lines {
+		if l.Carried || l.ID == saved.Lines[i].ID {
+			t.Fatal("reused reversed allocation")
+		}
+	}
+	t.Logf("full reversal original=%s reversal=%s successor=%s", saved.Result, tail, renewed.Result)
 	other := c.people[1]
 	prior := c.determine(other, month, "")
 	for _, l := range c.quote(other, month).Lines {
