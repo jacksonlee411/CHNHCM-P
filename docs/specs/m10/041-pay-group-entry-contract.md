@@ -118,12 +118,18 @@
 
 依 [040 §4.5](040-pay-group-entry-rules.md#m10-br-054-entry) 和 [D 的查询边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746887486) 追加。沿用现有工作台、封存与更正、拟发清单和工资累计，不新增目录对象、授权、业务写入或共享权限判断。
 
-1. A 的 ProposalDesk/SavedWage 从已查回的清单及修订带入；Settlements 从本期已选待确认工资带入候选号。二者都重新核对来源所在的任职、人员和工资期，工作台入口的任职不能替代拟发任职。上游只提供定位，不带金额和授权结论。工资累计直入默认查已入账，预测从工作台按原件进入。普通查询原有账序和历史行为不变。缺权不暴露来源及入口，直接请求复判归 F。
+1. A 的 ProposalDesk 提供查已存清单入口，SavedWage 也可从已查回的清单及修订带入。Settlements 从本期明选的待确认工资带入候选号。二者都重新核对来源所在的任职、人员和工资期，工作台入口的任职不能替代拟发任职。上游只提供定位，不带金额和授权结论。工资累计直入默认查已入账，预测从工作台按原件进入。普通查询原有账序和历史行为不变。缺权不暴露来源及入口，直接请求复判归 F。
 2. 沿 GET payroll/balances 对接。按 [F 字段草案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746944926)，预测仅查当前一致快照。原 personId、payerId、fromMonth、toMonth 和可选 assignmentId、code 保留，月份闭区间。只允许成对的 proposalId、proposalRevision 或唯一 candidateId，禁带 throughSequence，终月等于原件所属月。任职筛选不能缩小完整授权要求。无定位沿原查询。页面不得拆读拼装预测，不按金额差自行补个人扣减、个税、净薪、合计或完整性。F 负责完整岗组、权限、原定义与版本、变动、节点、未决及原账序认定。
 3. 人、责任主体、任职、期间、指标、候选及拟发原版任一变化都废弃旧请求。查询条件编辑、导航、切窗、切岗、重新登录、原件失效、取消及封存后，立即清旧预测，再按权读。核对回包身份、原版、月、维度、节点和覆盖，歧义、无权、无效、出错、超出安全整数表示时不展示误导性金额。旧响应、旧地址、同额替代、A→B→A 和并发封存不能重建过期预测。当前原件不可用时不自动换件。旧四字段的未承诺评估不预测候选。
 4. 查询不提交事务动作。预测已入账后只在新读的已入账状态显示。不会改变封存、扣缴、所得确认或权限动作。来源展开只展示获权字段；离开前保留未保存保护。返回按 §4.3 重读，恢复原岗、期、筛选、原行、展开、滚动和焦点。撤读清敏感上下文，用户先操作则不抢焦。双档实测清单、候选、原件返回、失效与单项撤权，F 按原号与账序验连续查询零新增、锁序和封存仅入一次。
 
-#### 4.5.1 预测字段和反例
+#### 4.5.1 预测取件与回程
+
+- [F 的独立选择用途](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747096773) 随本差异复评。工作台按原任职与期进入拟发清单，选择「查已存清单」。有编辑时先按未保存保护办理。GET payroll/choices 传 purpose=forecastProposal、businessAt（拟发日）、assignmentId、periodId 及页码 page，不走准备选择或从历史请求凑列表。依据工资读、金额、累计读和完整岗组 run 授权，不能借 seal 权过滤。候选同样按预测权限独立重判，不能凭 canConfirm 推测。
+- 每行校验 kind、id、revision、personId、assignmentId、periodId、plannedPaymentDate、plannedOrder、recordedAt 及 capabilities.forecast.allowed。按原日、顺序、原号稳定分页。只显示获权定位字段和北京时间记录时刻。无金额，不默认第一行，只有一行也须明确选取。已存清单的 id、revision 原样作 proposalId、proposalRevision。候选用当前获权待确认列表原号明选，不自动换新候选。来源不可见、选择列表无权、拟发顺序或版本不符均清选择。
+- 从累计返回，重读原工作台任职、工资期、已存清单的拟发日、页码、原清单号与修订或待确认候选号。按当前权和当前性定位原行，页内同日同序两笔验证返回第一笔，不能还焦第二笔。原行消失时提示重选并落到查询区，主动移焦后不抢焦。只有确认权而缺必要试算权的对照账号不能查看预测。
+
+#### 4.5.2 预测字段和反例
 
 - 顶层 throughSequence 表示当前人及付款方基准账序，可为零。posted、complete、totals、lines 只指已入账。预测成功才有 forecast。核 mode（proposal 或 candidate）、proposalId、proposalRevision 和候选专有 candidateId。condition 分 awaitingAssessment、awaitingSeal，按待评估或待封存展示，不是可执行授权。原件需经服务端准确读取，返回少件、错件或多件均清预测与合计。保留普通查询的原定义、来源与成员，不给预测生成批号。
 - rows 按 code、assignmentId、definitionId 稳定排序。上下文内以 definitionId 和 assignmentId 为键，人员级不带任职。逐行核 definitionRevision、dimension（person 或 assignment）、stage（gross、personal、tax、net）和 reached。已入账金额取 postedCents，缺省不显示零。postedMissingMonths 为窗口内升序缺月。已到节点才有 currentCents、projectedCents 与 projectedMissingMonths，明确零保留，未到节点三项均缺省。两组缺月分别展示，空数组才是对应指标窗口全覆盖。独立预期见 040 §4.5，缺月不能从另一栏补全。
