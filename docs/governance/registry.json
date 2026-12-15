@@ -6216,9 +6216,9 @@
       "scope": "321 第 3 批交 D 核定的原件、分工、并行输入、依赖与联验顺序。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审者 review169，未参与编写或整改",
-        "scope": "第三批六支分工、依赖与交接提案。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 review169delta，未参与编写或整改",
+        "scope": "第三批六支分工、依赖与交接提案。方案独评三轮，末两轮连续无重大。#169 原案 945ea04f，增量 3e207180 逐范围三轮独评及同版整验。",
         "result": "accepted",
         "evidence": "docs/verification/521-regular-net-pay-review.md"
       },
@@ -6248,9 +6248,9 @@
       "scope": "321 第 3 批 F 的 M10 工资与 M11 所得，对标、常规净薪和追溯对照。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审者 review169，未参与编写或整改",
-        "scope": "第三批上海工资及税务累计业务规则。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 review169delta，未参与编写或整改",
+        "scope": "第三批上海工资及税务累计业务规则。方案独评三轮，末两轮连续无重大。#169 原案 945ea04f，增量 3e207180 逐范围三轮独评及同版整验。",
         "result": "accepted",
         "evidence": "docs/verification/521-regular-net-pay-review.md"
       },
@@ -6280,9 +6280,9 @@
       "scope": "321 第 3 批 F 的 M10、M11 公开合同、授权接入、承诺与确认、采用及历史。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审者 review169，未参与编写或整改",
-        "scope": "第三批工资、税务及封存技术合同。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 review169delta，未参与编写或整改",
+        "scope": "第三批工资、税务及封存技术合同。方案独评三轮，末两轮连续无重大。#169 原案 945ea04f，增量 3e207180 逐范围三轮独评及同版整验。",
         "result": "accepted",
         "evidence": "docs/verification/521-regular-net-pay-review.md"
       },
@@ -40167,14 +40167,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-12",
-        "base_commit": "945ea04ffddcdae45875745347bb830a9074e0ac",
+        "date": "2026-12-15",
+        "base_commit": "3e207180d3f6e9ecf96f606463468627c3cd9478",
         "working_tree": "clean",
         "change_description": "F 在 #169 先交整批方案，再交 M10 与 M11 两份规格并按 003 独评。",
         "environment": "ThinkPad P53 固定 wt-dev-f，仓内文档和代码只读对照、仓外 PIA 留存件与外部公开依据。未开产品环境。",
         "scope": "521–523 方案、原件对标、正常及反例、授权和采用、并发与下游交接。",
         "purpose": "review",
-        "conclusion": "首轮重大 4 项和普通 5 项、第二轮普通 4 项均已独立复核关闭。第三轮无新增，末两轮无重大。仅方案过评，待采纳及另行通知开工。",
+        "conclusion": "首轮重大 4 项和普通 5 项、第二轮普通 4 项均已独立复核关闭。第三轮无新增，末两轮无重大。原案已采纳。开工后方案增量五范围各三轮，四重大五普通全部核销。",
         "evidence_access": "mixed",
         "results": [
           {
@@ -40209,7 +40209,7 @@
           }
         ],
         "limitations": [
-          "PIA 原件由原保管人持有。中国年累计、个人有参缴记录的页面、结果关键字及明细待查。",
+          "PIA 原件由原保管人持有。中国年累计与结果明细已补查，个人有效参加行仍缺。",
           "本次未核实际单位费率和取整，未实施或验收产品。"
         ]
       }
