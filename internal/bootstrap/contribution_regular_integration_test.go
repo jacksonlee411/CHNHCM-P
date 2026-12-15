@@ -473,7 +473,7 @@ func (c *contributionCase) carry(v *contributor, month string, prev p.Allocation
 		if _, err = c.s.ReserveAndApply(ctx, retry); err == nil {
 			c.t.Fatal("partial carry accepted")
 		}
-		retry.Prior = in.Prior
+		retry.Prior = replay.PriorIDs()
 		after, err := c.s.ReserveAndApply(ctx, retry)
 		if err != nil {
 			return err
@@ -894,7 +894,7 @@ func TestContributionBalance135(t *testing.T) {
 	var undone p.AllocationResult
 	undo := func(ctx context.Context) error { var e error; undone, e = c.s.Reverse(ctx, reverse); return e }
 	c.run(undo)
-	if undone.MonthCents != 0 || len(undone.Lines) != 4 {
+	if undone.MonthCents != 0 || len(undone.Lines) != 4 || len(undone.PriorIDs()) != 0 {
 		t.Fatal("incorrect reversal")
 	}
 	for i, line := range undone.Lines {

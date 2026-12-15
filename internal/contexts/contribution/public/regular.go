@@ -65,6 +65,19 @@ type AllocationResult struct {
 	Lines                                                            []Allocation
 }
 
+// PriorIDs returns the positive allocation references retained at this
+// result. The consumer reads Adoption for the actual immediate predecessor.
+// ReserveAndApply verifies the chain head, proofs and active lines again.
+func (r AllocationResult) PriorIDs() []string {
+	var ids []string
+	for _, line := range r.Lines {
+		if line.Original == "" && line.Cents > 0 {
+			ids = append(ids, line.ID)
+		}
+	}
+	return ids
+}
+
 type AssessmentQuery struct{ Assignment, Month, Revision, Account, Person, ID string }
 type DetermineRequest struct {
 	Assignment  string   `json:"assignmentId"`
