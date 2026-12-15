@@ -10471,6 +10471,8 @@ export interface components {
             ledgerId: string;
             /** Format: int64 */
             expectedVersion: number;
+            /** Format: uuid */
+            openingRevision: string;
         };
         TaxAssessmentRef: {
             /** Format: uuid */
