@@ -303,6 +303,17 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 	if e = s.checkSource(ctx, g, v, sourceAction(v.kind)); e != nil {
 		return sourceFailure(e, missing())
 	}
+	// Creation and correction used the registration in force at submission.
+	// Deletion, on the other hand, never adopted a registration.
+	if v.Proof != nil && r.Action != "delete" {
+		reg, err := s.record(ctx, "enrollment", v.Proof.Enrollment, v.Proof.EnrollmentVersion)
+		if err != nil {
+			return sourceFailure(err, missing())
+		}
+		if _, err = s.check(ctx, g, reg.scope(), "enroll"); err != nil {
+			return sourceFailure(err, missing())
+		}
+	}
 	if v.Previous != "" {
 		old, e := s.record(ctx, v.kind, v.ID, v.Previous)
 		if e != nil {
