@@ -573,6 +573,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"unvalidated_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version NOT VALID", "ALTER TABLE access.statutory_scope VALIDATE CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey"},
 		{"required_statutory_person", "ALTER TABLE access.statutory_scope ALTER COLUMN person_id SET NOT NULL", "ALTER TABLE access.statutory_scope ALTER COLUMN person_id DROP NOT NULL"},
 		{"nullable_statutory_target", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id DROP NOT NULL", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id SET NOT NULL"},
+		{"default_statutory_target", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id SET DEFAULT gen_random_uuid()", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id DROP DEFAULT"},
 		{"generated_statutory_target", `ALTER TABLE access.statutory_scope DROP COLUMN target_id;
  ALTER TABLE access.statutory_scope ADD COLUMN target_id uuid GENERATED ALWAYS AS (version_id) STORED NOT NULL`,
 			`ALTER TABLE access.statutory_scope DROP COLUMN target_id;
