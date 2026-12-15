@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
-	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
