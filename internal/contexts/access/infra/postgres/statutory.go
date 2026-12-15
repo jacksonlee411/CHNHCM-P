@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 
@@ -11,6 +12,8 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
+
+var errDuplicateStatutoryScope = errors.New("duplicate statutory scope original")
 
 // StatutoryGuard is a projection within the caller's transaction. The full
 // guard is still required when an operation also uses non-statutory rights.
@@ -33,11 +36,11 @@ func (g *guard) loadRegularBindings(ctx context.Context) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := g.tx.Query(ctx, `SELECT i.grant_id,s.scope_kind,s.scope_id,r.actions,t.target_id,t.person_id
+	rows, err := g.tx.Query(ctx, `SELECT i.grant_id,s.scope_kind,s.scope_id,r.actions,CASE WHEN t.target_kind=s.scope_kind THEN t.target_id END,t.person_id
  FROM access.grant_revision i
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(i.instance_id,'scope',i.scope_id)
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(i.instance_id,'role',i.role_id)
- LEFT JOIN access.statutory_scope t ON (t.instance_id,t.version_id,t.target_kind)=(i.instance_id,s.version_id,s.scope_kind)
+ LEFT JOIN access.statutory_scope t ON (t.instance_id,t.version_id)=(i.instance_id,s.version_id)
  WHERE i.instance_id=$1 AND i.revision=1 AND i.grant_id=ANY($2::uuid[])`, g.p.InstanceID, ids)
 	if err != nil {
 		return err
@@ -54,6 +57,9 @@ func (g *guard) loadRegularBindings(ctx context.Context) error {
 		var b binding
 		if err = rows.Scan(&id, &b.kind, &b.id, &b.actions, &b.target, &b.person); err != nil {
 			return err
+		}
+		if _, exists := originals[id]; exists {
+			return errDuplicateStatutoryScope
 		}
 		originals[id] = b
 	}

@@ -221,6 +221,25 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		must(t, g.ValidateUse())
 	}
 	test(false, true, true)
+	// Simulate a broken schema after startup, confined to this transaction.
+	// The same grant must never resolve to whichever pair happens to scan last.
+	damaged, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer damaged.Rollback(m.ctx)
+	_, e = damaged.Exec(m.ctx, "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_pkey")
+	must(t, e)
+	tag, e := damaged.Exec(m.ctx, `INSERT INTO access.statutory_scope(instance_id,version_id,target_kind,target_id,business_at,person_id)
+ SELECT instance_id,version_id,target_kind,$2,business_at,person_id FROM access.statutory_scope
+ WHERE instance_id=$1 AND version_id=(SELECT scope_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$3 AND revision=1)`, m.instance, id(), read)
+	must(t, e)
+	if tag.RowsAffected() != 1 {
+		t.Fatal("expected one original")
+	}
+	if _, e = svc.StatutoryGuard(m.ctx, damaged, c, []string{"tax.read"}); e == nil {
+		t.Fatal("duplicate pair allowed after startup")
+	}
+	must(t, damaged.Rollback(m.ctx))
+	test(true, true, true)
 	lock, e := m.admin.Begin(m.ctx)
 	must(t, e)
 	defer lock.Rollback(m.ctx)

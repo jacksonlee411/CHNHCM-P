@@ -552,6 +552,17 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_issued_roster", `ALTER TABLE staffing.appointment_member RENAME TO missing_roster`, `ALTER TABLE staffing.missing_roster RENAME TO appointment_member`},
 		{"unsealed_action_evidence", `ALTER TABLE staffing.action_placement DISABLE TRIGGER seal_original`, `ALTER TABLE staffing.action_placement ENABLE TRIGGER seal_original`},
 		{"missing_subject_grant_reader", `ALTER FUNCTION access.read_subject_grants(uuid,uuid) RENAME TO missing_subject_reader`, `ALTER FUNCTION access.missing_subject_reader(uuid,uuid) RENAME TO read_subject_grants`},
+		{"missing_statutory_primary", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_pkey", "ALTER TABLE access.statutory_scope ADD PRIMARY KEY(instance_id,version_id)"},
+		{"wrong_statutory_primary", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_pkey, ADD PRIMARY KEY(instance_id,target_id)", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_pkey, ADD PRIMARY KEY(instance_id,version_id)"},
+		{"missing_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey", "ALTER TABLE access.statutory_scope ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version"},
+		{"wrong_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey FOREIGN KEY(instance_id,kind,target_id) REFERENCES access.policy_version", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version"},
+		{"wrong_statutory_reference", `CREATE TABLE access.wrong_policy_version(instance_id uuid,kind text,version_id uuid,PRIMARY KEY(instance_id,kind,version_id));
+ ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey,
+ ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.wrong_policy_version`,
+			`ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey,
+ ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version;
+ DROP TABLE access.wrong_policy_version`},
+		{"unvalidated_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version NOT VALID", "ALTER TABLE access.statutory_scope VALIDATE CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey"},
 		{"missing_statutory_guard", "ALTER TABLE access.statutory_scope DISABLE TRIGGER immutable_statutory_scope", "ALTER TABLE access.statutory_scope ENABLE TRIGGER immutable_statutory_scope"},
 		{"missing_statutory_column", "ALTER TABLE access.statutory_scope RENAME COLUMN person_id TO original_person_id", "ALTER TABLE access.statutory_scope RENAME COLUMN original_person_id TO person_id"},
 		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
