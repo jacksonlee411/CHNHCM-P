@@ -882,6 +882,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 				zero.membership(group, day, "无计薪来源的现岗", "")
 				fm.grant(employmentRole, zero.id, "duty", nil)
+				fm.grant(fm.role("basepay", "enterprise", enterprise), zero.id, "duty", nil)
 				history := fm.grant(historyRole, zero.id, "duty", nil)
 				for _, path := range original {
 					checkDenied(path+"&assignmentId="+zero.id, 404)
@@ -1882,17 +1883,17 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			reject(503, 1)
 			inject = false
 			// Revoke only the real primary post history grant of the second reader.
-			checkExitReader := func(revoked bool) {
+			checkExitReader := func(status int) {
 				t.Helper()
 				probe = nil
 				v, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
 				path := x.term + "/settlement?periodId=" + period
-				if revoked {
+				if status != 200 {
 					var fault *f.Fault
-					if !errors.As(err, &fault) || fault.Status != 403 || !reflect.DeepEqual(v, p.SettlementView{}) || probe != nil {
+					if !errors.As(err, &fault) || fault.Status != status || !reflect.DeepEqual(v, p.SettlementView{}) || probe != nil {
 						t.Fatal("revoked exit reader", err, probe)
 					}
-					raw := reverseClerk.call("GET", path, nil, "", 403)
+					raw := reverseClerk.call("GET", path, nil, "", status)
 					if raw["results"] != nil || raw["needsReview"] != nil || probe != nil {
 						t.Fatal("exit leak", raw)
 					}
@@ -1908,13 +1909,22 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					}
 				}
 				assertPaymentUnchanged(t, db, before)
-				t.Log("exit reader", prior, exitGrant, "revoked", revoked)
+				t.Log("exit reader", prior, exitGrant, "status", status)
 			}
-			checkExitReader(false)
+			checkExitReader(200)
+			// The history role includes basic pay read. Without either grant the
+			// assignment is invisible. Restore read alone to isolate history denial.
 			manager.revoke(exitGrant)
-			checkExitReader(true)
+			checkExitReader(404)
+			basic := manager.grant(manager.role("basepay", "enterprise", enterprise), x.id, "duty", nil)
+			checkExitReader(403)
 			exitGrant = manager.grant(exitRole, x.id, "duty", nil)
-			checkExitReader(false)
+			checkExitReader(200)
+			manager.revoke(exitGrant)
+			checkExitReader(403)
+			exitGrant = manager.grant(exitRole, x.id, "duty", nil)
+			checkExitReader(200)
+			manager.revoke(basic)
 			return
 		}
 		if i != 2 {
