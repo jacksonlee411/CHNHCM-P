@@ -50,7 +50,7 @@ type PersonGrant struct {
 	Action, Purpose, Source, ItemID string
 	Fields, IDs                     []string
 	Denied                          bool
-	Expires                         time.Time
+	Starts, Expires                 time.Time
 }
 type PersonAccess struct {
 	// Only projections consumed by the caller need to survive a wait before delivery.
@@ -162,7 +162,7 @@ func (a PersonAccess) scope(version, item, action string, fields ...string) Pers
 		if g.Source != version && !(g.Denied && g.Source == "") {
 			continue
 		}
-		if g.Action != action || g.Purpose != purpose || (!g.Expires.IsZero() && !a.At.Before(g.Expires)) {
+		if g.Action != action || g.Purpose != purpose || a.At.Before(g.Starts) || (!g.Expires.IsZero() && !a.At.Before(g.Expires)) {
 			continue
 		}
 		complete, overlap := true, len(g.Fields) == 0

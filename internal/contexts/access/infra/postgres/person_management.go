@@ -24,10 +24,9 @@ func (g *guard) personnelTerms(ctx context.Context, a *access.PersonAccess) erro
 	}
 	for _, w := range g.special {
 		p := w.permission
-		if a.At.Before(w.from) || !w.until.IsZero() && !a.At.Before(w.until) {
-			continue
-		}
-		term := access.PersonGrant{Expires: w.until}
+		// Preserve future starts as well: another complete grant may cover
+		// a lock wait when the selected grant expires.
+		term := access.PersonGrant{Starts: w.from, Expires: w.until}
 		switch {
 		case p.Action == access.RegisterPerson && p.ScopeKind == "enterprise" && p.ScopeID == enterprise && enterprise != "":
 			term.Action, term.Fields = "register", p.WriteFields

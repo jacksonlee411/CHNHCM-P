@@ -54,3 +54,35 @@ func TestFirstBusinessCompositeScope(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityOverlappingWindows(t *testing.T) {
+	now := time.Now()
+	end := now.Add(3 * time.Second)
+	person := foundation.NewID()
+	window := func(from, until time.Time, fields ...string) timedGrant {
+		return timedGrant{permission: access.Grant{Action: access.CheckHireIdentity, ScopeKind: "person", ScopeID: person, ReadFields: fields}, from: from, until: until}
+	}
+	for _, complete := range []bool{true, false} {
+		second := []string{"name"}
+		if complete {
+			second = append(second, "document")
+		}
+		g := guard{special: []timedGrant{window(now, end, "name", "document"), window(end.Add(-time.Second), time.Time{}, second...), window(end.Add(-time.Second), time.Time{}, "document")}}
+		auth := access.PersonAccess{At: now.Add(-time.Microsecond)}
+		if e := g.personnelTerms(t.Context(), &auth); e != nil {
+			t.Fatal(e)
+		}
+		check := func() bool { return auth.Allows(access.CheckHireIdentity, person, "name", "document") }
+		if check() {
+			t.Fatal("premature grant")
+		}
+		auth.At = now
+		if !check() || len(g.queryChecks) != 1 {
+			t.Fatal("missing original grant")
+		}
+		auth.At = end
+		if check() != complete || g.queryChecks[0](end) != complete {
+			t.Fatalf("incorrect overlap for complete=%v", complete)
+		}
+	}
+}

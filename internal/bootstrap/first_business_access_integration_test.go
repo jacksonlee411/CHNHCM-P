@@ -537,6 +537,29 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 		}
 	}
 	check(false, false)
+	// Re-evaluation after waiting must include a second complete grant
+	// which had not yet started at the first successful check.
+	end := time.Now().Add(5 * time.Second).Truncate(time.Microsecond)
+	begins := end.Add(-time.Second)
+	firstIssue(m.managementFixture, m.account, personal, &end)
+	later := m.cmd(m.root, personal, 200)["target"].(string)
+	nextGrant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: later, ConfigID: later, Subject: m.account, Source: "duty", From: &begins}, 200)["target"].(string)
+	must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+		g, e := store.Guard(f.ctx, tx, cred)
+		if e != nil {
+			return e
+		}
+		auth, _, e := store.Personnel(g.Bind(f.ctx), tx, cred)
+		if e != nil {
+			return e
+		}
+		if !auth.At.Before(begins) || !auth.Allows(a.CheckHireIdentity, p, "name", "document") {
+			t.Fatal("first identity grant not independently active")
+		}
+		time.Sleep(time.Until(end) + 50*time.Millisecond)
+		return g.RecordSessionActivity(f.ctx)
+	}))
+	firstRevoke(m.managementFixture, m.account, nextGrant)
 	// After the final withdrawal, and on a never-issued role, identity
 	// and action remain fixed even without a current holder.
 	var oldScope string
