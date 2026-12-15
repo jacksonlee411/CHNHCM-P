@@ -285,3 +285,11 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 - TaxLedger 原键不变。顶层累计补齐 exemptCents、otherCents、reliefCents。openingTotals 为序 1 的八项原额。entries 必返数组，空为 []。每笔按 sequence 升序，另含 recognitionId、commitmentId、assessmentRevision、incomeDate、incomeOrder、recordedAt、current 和 cumulative。日期取所得确认的业务日。顺序取原 income_order，不用行下标或修订顺序。recordedAt 取 ledger_entry.recorded_at，RFC3339 保留原时刻与小数秒，按 026 显示。序 1 没有所得日和记账事件。无付款标识、链接或工资结果明细。
 - openingTotals、current、cumulative 同形，必含 incomeCents、exemptCents、expensesCents、specialCents、additionalCents、otherCents、reliefCents、withheldCents，均为 int64 分。序 1 取 opening_month 原八项和或明确无前额。第 2 序起沿 ledger_entry、promise、regular_assessment 按本实例及账号取确认、承诺和评估原修订。检查前序、期初修订、日期及顺序，不能跳序或跳过缺件。cumulative 逐项取该评估已存累计。current 的收入、专项、已预扣取 current_gross、deducted、current_tax 并核与前序累计增量相符。其余五项由 Go 取相邻累计的非负增量，首笔以上述期初为基准。逐项核非负及单调后再相减。顶层累计等于末笔累计或无笔时的期初。
 - status 对整个返回前缀生效。当前账有开放承诺时为 pending，指定截止序不反映待确认及后件。按原 checkChain 逐笔核原采用、工资来源和实际付款，业务失效为 invalid，优先于 pending，其余 confirmed。不得缓存为当前有效。沿原查询格式错 400、过期 401 和入口无权 403。进入账内后未知号、缺期初、越界、不可完整重建或逐项不可见统一按 §8.6 原件不可用 404，不泄露命中差异。仅以可识别的原件变更、撤回或不再有效判失效，不按 HTTP 状态或提示文案猜测。M10 protectEarnings 争锁须用可区分的错误经组合根透传，409 可重试无值，选账也不能将暂不可核当作无权过滤。缺依赖、未知冲突、库错和终验失败传播错误且清值，不能当作空账或失效成功。付款原件权限在独立链接读取时核，不参与授予税账读取。
+
+### 8.14 用途与已采用来源的核验结果
+
+按 [522 §6.7](522-regular-net-pay-rules.md#67-已失效与无法核验) 补充 §8.13。沿现有会话、事务、锁序及终验，不改表、路由、JSON 和对外错误明细。按调用方、被调口和取件阶段分类。不得用状态码段、文案、外部同名码、混合错误中的单个原因或先到的失效替代本次结论。
+
+- M02 的 CheckStatutoryPrincipal 与 CheckStatutoryPurpose 在锁内取当前实体、声明和绑定。保留原资格规则，按期间分段，配置只查声明，任职另查所需目标，目标不能借用前段。首次尚未声明与合法撤空按规则集语义处理。实体、版本、必要目标查不到或来源损坏、冲突、无权、守卫失败、输入或预期版本不合均失败。仅在规则所需原件取齐并核实未启用、无适用声明或必要绑定时发单独类型。须检查其余作用段及所需绑定，任一取证失败优先。对外仍隐藏为 M02_PURPOSE_UNAVAILABLE，不外发内部依据。organization/public.IsStatutoryPurposeInapplicable 仅辨认这两口的专用原错和单因包裹。组合根将其接至 M12 的 PurposeInapplicable 及 M11 资格筛选，缺分类器不得默许。不用它推定参缴原扣已变。
+- M10 对 CheckIncomeAdoption 的实变、M12 对 CheckAdoption 的实变、M11 对自身核实的替换各自产生专门信号。组合根仅在相应原调用消费，M12 用 public.IsAdoptionChanged，单因可包装，多因一律失败。M11 按年及原任职段核扣缴登记、期初、身份、扣除与采用，M10 按原试算及各行核工资，M12 按月和原扣核验。历史读按完整现值与原采用比较，仍适用的声明换版也须比原号。早项变化不可跳过后段、同笔其余来源、后笔或付款。新采用遇冲突即停，原回执不改。
+- M11 在逐笔、选账、承诺、所得确认预览、来源目录与能力分别处理。入口无权、获授权限缺项、选定前缀原件不可见及真实人员保护，按原协议隐藏。只在原调用认定的资格不符或范围不符才排除该项。承诺读与账读同样查到末件。待确认且本次可信取件未见本地扣缴凭据或未完成足额支付，保持待确认，能力关闭。已确认的原凭据缺损、来源出错或无法归属都不得降为待确认。付款反向依实际回执认定。未知取件失败、争锁、依赖拒绝、会话失效均整次无值，外层不得泄露依赖私有消息。
