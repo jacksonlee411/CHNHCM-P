@@ -79,7 +79,11 @@ func (r receiptRow135) Scan(dst ...any) error {
 func (tx *receiptProjection135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if tx.line != "" && strings.Contains(sql, "FROM contribution.obligation_line l JOIN contribution.obligation_account") && args[1] == tx.target {
 		tx.hits++
-		sql = strings.Replace(sql, tx.line, "CASE WHEN a.kind='housing' THEN $6::text ELSE "+tx.line+" END", 1)
+		cast := "text"
+		if tx.line == "l.delta_cents" {
+			cast = "bigint"
+		}
+		sql = strings.Replace(sql, tx.line, "CASE WHEN a.kind='housing' THEN $6::"+cast+" ELSE "+tx.line+" END", 1)
 		args = append(args, tx.next)
 	}
 	if tx.omit != "" && strings.Contains(sql, "FROM contribution.obligation_line l JOIN contribution.obligation_account") && args[1] == tx.omit {
@@ -231,6 +235,28 @@ func TestContributionReceipt135(t *testing.T) {
 	c.g.blockedRevision = ""
 	reject("one-prior", 2, "", receiptProjection135{line: "coalesce(l.previous::text,'')", target: last.Revision, next: first.Items[0].Revision})
 	reject("one-enrollment", 2, "", receiptProjection135{line: "e.revision::text", target: last.Revision, next: last.Items[1].EnrollmentVersion})
+	reject("one-delta", 2, "", receiptProjection135{line: "l.delta_cents", target: last.Revision, next: "1"})
+	c.g.injected = pgx.ErrNoRows
+	for _, read := range []bool{true, false} {
+		err := c.tx(func(ctx context.Context) error {
+			var got any
+			var err error
+			if read {
+				got, err = c.s.CommandReceipt(ctx, c.g, commands[2].RequestID)
+			} else {
+				got, err = c.s.Determine(ctx, c.g, commands[2])
+			}
+			if !reflect.ValueOf(got).IsZero() {
+				t.Fatal("guard failure leaked a value")
+			}
+			return err
+		})
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal("lost guard cause", err)
+		}
+	}
+	c.g.injected = nil
+
 	for _, guard := range []a.Guard{&second, &outsider} {
 		err := c.tx(func(ctx context.Context) error {
 			value, err := c.s.CommandReceipt(ctx, guard, commands[0].RequestID)
@@ -261,6 +287,7 @@ func TestContributionReceipt135(t *testing.T) {
 	// A correction adopts the exact enrollment. Its operation cannot be
 	// replaced with a deletion to get around a revoked enrollment grant.
 	proof := c.evidence(v, "2025-07", "pension", 80000, p.Source{})
+	reject("wrong-proof", 2, "", receiptProjection135{line: "coalesce(l.proof_version::text,'')", target: last.Revision, next: proof.Revision})
 	evidence := proof.SourceValue
 	copyProof := *evidence.Proof
 	copyProof.Version = f.NewID()

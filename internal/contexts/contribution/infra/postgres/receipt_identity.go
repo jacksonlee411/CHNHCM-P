@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -52,18 +53,27 @@ func (s *Store) matchRecord(ctx context.Context, v record) error {
 		args = append(args, version, q.Enrollment, q.EnrollmentVersion, v.person, v.account, q.Origin, q.Event, q.Line, q.Version, q.Status, q.BusinessDay, q.Amount)
 	case "enrollment":
 		query += ` AND EXISTS(SELECT FROM contribution.enrollment WHERE instance_id=$1 AND revision=$11 AND person_id=$12 AND account_id=$13
- AND assignment_id=$14 AND assignment_source=$15 AND kind=$16 AND account_version=$17)`
+ AND assignment_id=$14 AND assignment_source=$15 AND kind=$16 AND account_version=$17
+ AND eligibility=$18 AND income_source=$19 AND income_year=$20 AND declared_cents=$21 AND employment_id=$22)`
 		e := v.Enrollment
-		args = append(args, version, v.person, v.account, e.Assignment, e.AssignmentSource, e.Kind, e.AccountVersion)
+		args = append(args, version, v.person, v.account, e.Assignment, e.AssignmentSource, e.Kind, e.AccountVersion, e.Eligibility, e.IncomeSource, e.IncomeYear, e.Declared, v.employment)
 	case "account", "policy":
 		query += ` AND EXISTS(SELECT FROM contribution.source_purpose_use WHERE instance_id=$1 AND revision=$11 AND purpose_role='contribution' AND purpose_version=$12)`
 		args = append(args, version, v.PurposeVersion)
 		if v.kind == "account" {
-			query += ` AND EXISTS(SELECT FROM contribution.agency_account WHERE instance_id=$1 AND revision=$11 AND employer_id=$13)
+			query += ` AND EXISTS(SELECT FROM contribution.agency_account WHERE instance_id=$1 AND revision=$11 AND employer_id=$13
+ AND region=$15 AND scheme=$16 AND code=$17 AND name=$18 AND unit_bps=$19)
  AND EXISTS(SELECT FROM contribution.source_purpose_use WHERE instance_id=$1 AND revision=$11 AND purpose_role='employer' AND purpose_version=$14)`
-			args = append(args, v.Account.Employer, v.Account.EmployerPurposeVersion)
+			args = append(args, v.Account.Employer, v.Account.EmployerPurposeVersion, v.Account.Region, v.Account.Scheme, v.Account.Code, v.Account.Name, v.Account.Unit)
+		} else {
+			query += ` AND EXISTS(SELECT FROM contribution.policy WHERE instance_id=$1 AND revision=$11 AND kind=$13 AND region=$14
+ AND published=$15 AND reference=$16 AND lower_cents=$17 AND upper_cents=$18 AND employee_bps=$19 AND employer_bps=$20)`
+			rule := v.Policy
+			args = append(args, rule.Kind, rule.Region, rule.Published, rule.Reference, rule.Lower, rule.Upper, rule.Employee, rule.Employer)
 		}
 	}
+	args = append(args, v.RecordedAt)
+	query += fmt.Sprintf(" AND to_jsonb(src.recorded_at)#>>'{}'=$%d", len(args))
 	if err = tx.QueryRow(ctx, query+")", args...).Scan(&ok); err != nil {
 		return dependencyFailure(err)
 	}
@@ -89,8 +99,11 @@ func (s *Store) matchAssessment(ctx context.Context, q p.QuoteResult) error {
  AND coalesce(item.previous::text,'')=$5 AND a.kind=$6 AND a.account_id=$7 AND a.authority_id=$8 AND a.person_id=$9 AND a.month=$10
  AND src.id=$11 AND e.revision=$12 AND e.assignment_id=$13 AND e.account_version=$14
  AND item.policy_version=$15 AND item.base_version=$16 AND coalesce(item.proof_version::text,'')=$17
- AND item.employee_cents=$18 AND item.employer_cents=$19 AND item.base_cents=$20)`,
-			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents).Scan(&ok)
+ AND item.employee_cents=$18 AND item.employer_cents=$19 AND item.base_cents=$20
+ AND item.delta_cents=$21 AND item.employer_delta_cents=$22 AND item.payroll_cents=$23 AND item.collected_cents=$24 AND item.reserved_cents=$25
+ AND CASE WHEN EXISTS(SELECT FROM contribution.reservation_review x WHERE x.instance_id=item.instance_id AND x.revision=item.revision)
+ THEN 'pending' ELSE e.eligibility END=$26)`,
+			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents, l.DeltaCents, l.EmployerDeltaCents, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.Status).Scan(&ok)
 		if err != nil {
 			return dependencyFailure(err)
 		}

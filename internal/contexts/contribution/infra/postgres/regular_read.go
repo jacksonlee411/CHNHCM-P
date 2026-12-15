@@ -45,6 +45,12 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 	if e != nil {
 		return p.Proof{}, e
 	}
+	if r.Revision != rev {
+		return p.Proof{}, missing()
+	}
+	if e = s.matchRecord(ctx, r); e != nil {
+		return p.Proof{}, e
+	}
 	v := r.Proof
 	if r.Action == "delete" || r.Period != l.Period || v.Enrollment != l.Enrollment || r.account != l.Account {
 		return p.Proof{}, conflict()
@@ -117,12 +123,12 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
 	return nil
 }
 func (s *Store) OriginalQuote(ctx context.Context, person, month, revision string) (p.QuoteResult, error) {
-	return s.originalQuote(ctx, person, month, revision, conflict)
+	return s.originalQuote(ctx, person, month, revision, false)
 }
 
 // Receipts conceal a structurally incomplete original. Payroll and
 // assessment consumers retain the normal conflict for malformed lines.
-func (s *Store) originalQuote(ctx context.Context, person, month, revision string, malformed func() error) (p.QuoteResult, error) {
+func (s *Store) originalQuote(ctx context.Context, person, month, revision string, receipt bool) (p.QuoteResult, error) {
 	var zero p.QuoteResult
 	if !ids(person, revision) {
 		return zero, missing()
@@ -165,6 +171,13 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 	})
 	if e != nil {
 		return zero, dependencyFailure(e)
+	}
+	malformed := conflict
+	if receipt {
+		malformed = missing
+		if err := s.matchAssessment(ctx, p.QuoteResult{Obligation: *head, Lines: lines}); err != nil {
+			return zero, err
+		}
 	}
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
@@ -275,7 +288,7 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	return v, nil
 }
 func receiptFailure(err error) error {
-	if expiredAccess(err) || unavailable(err) || err == pgx.ErrNoRows {
+	if expiredAccess(err) || unavailable(err) {
 		return missing()
 	}
 	if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_ORIGINAL" {
@@ -457,22 +470,22 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
  AND b.assignment_id=$5 AND b.digest=$6
  AND (b.previous_revision IS NULL OR EXISTS(SELECT FROM contribution.regular_assessment p WHERE p.instance_id=b.instance_id AND p.revision=b.previous_revision))`,
 		s.Instance, r.Original.Revision, g.Principal().ID, r.RequestID, r.Original.ID, r.digest).Scan(&person, &month, &previous)
+	if e == pgx.ErrNoRows {
+		return missing()
+	}
 	if e != nil {
 		return dependencyFailure(e)
 	}
 	if (previous == "") != (r.Action == "determine") {
 		return missing()
 	}
-	q, e := s.originalQuote(ctx, person, month, r.Original.Revision, missing)
+	q, e := s.originalQuote(ctx, person, month, r.Original.Revision, true)
 	if e != nil {
 		return e
 	}
 	b := q.Obligation
 	if b.Person != person || b.Month != month || b.Revision != r.Original.Revision || b.Assignment != r.Original.ID || b.Previous != previous {
 		return missing()
-	}
-	if e = s.matchAssessment(ctx, q); e != nil {
-		return e
 	}
 	if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
 		return e
@@ -484,7 +497,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			}
 		}
 	} else {
-		prior, err := s.originalQuote(ctx, person, month, previous, missing)
+		prior, err := s.originalQuote(ctx, person, month, previous, true)
 		if err != nil {
 			return err
 		}
@@ -497,9 +510,6 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			if l.ID != prev.ID || l.Kind != prev.Kind || l.Account != prev.Account || l.Previous != prev.Revision {
 				return missing()
 			}
-		}
-		if err = s.matchAssessment(ctx, prior); err != nil {
-			return err
 		}
 		if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
 			return err

@@ -112,6 +112,9 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		r.Proof = v
 		e = row(`SELECT enrollment_id::text,enrollment_version::text,origin,event_id,line_id,source_version,status,business_day::text,amount_cents,e.person_id::text,e.account_id::text FROM contribution.proof q JOIN contribution.enrollment e ON e.instance_id=q.instance_id AND e.revision=q.enrollment_version WHERE q.instance_id=$1 AND q.revision=$2`).Scan(&v.Enrollment, &v.EnrollmentVersion, &v.Origin, &v.Event, &v.Line, &v.Version, &v.Status, &v.BusinessDay, &v.Amount, &r.person, &r.account)
 	}
+	if e == pgx.ErrNoRows {
+		return record{}, missing()
+	}
 	if e != nil {
 		return record{}, dependencyFailure(e)
 	}
