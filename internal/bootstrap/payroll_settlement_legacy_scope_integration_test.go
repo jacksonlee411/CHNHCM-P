@@ -92,7 +92,7 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 	cmd := planBody{"periodId": period}
 	prefix := x.term + "/settlement/"
 	regular := x.b.call("POST", prefix+"prepare", cmd, f.NewID(), 200)
-	first := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+	first := x.importPriorPublication(regular["id"].(string))
 	grant := x.settlementBonus223()
 	b := x.payGroup("BONUS-223", "CALENDAR", 10)
 	x.memberCalendar(b, "2027-08", "", "", "")
@@ -211,7 +211,7 @@ func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
 	x.assess226("2027-08", "30000", "0")
 	prefix := x.term + "/settlement/"
 	regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
-	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+	x.importPriorPublication(regular["id"].(string))
 	x.settlementBonus223()
 	x.assess226("2027-08", "50000", "0")
 	ordinary := side.run(period, f.NewID())
@@ -249,7 +249,7 @@ func TestPayrollBonusGrantDay321(t *testing.T) {
 			x.assess226("2027-08", "30000", "0")
 			prefix := x.term + "/settlement/"
 			regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
-			x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": regular["id"]}, f.NewID(), 200)
+			x.importPriorPublication(regular["id"].(string))
 			grant := side.settlementBonus223()
 			x.assess226("2027-08", "50000", "0")
 			single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)

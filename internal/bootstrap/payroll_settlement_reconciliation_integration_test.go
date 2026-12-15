@@ -41,7 +41,7 @@ func TestPayrollStatutoryChanges226(t *testing.T) {
 	view := func() planBody { return x.b.call("GET", path+"?periodId="+period, nil, "", 200) }
 	seal := func() planBody {
 		candidate := x.b.call("POST", path+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
-		out := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": candidate["id"]}, f.NewID(), 200)
+		out := x.importPriorPublication(candidate["id"].(string))
 		if view()["needsReview"] != false {
 			t.Fatal("已采用本次修订，仍提示重核")
 		}
