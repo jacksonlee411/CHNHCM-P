@@ -13,6 +13,7 @@ type CommandProps<C> = {
   session: Models['Principal'];
   domain: PayDomain;
   target: ReceiptTarget;
+  completedRequest?: string;
   permitted: boolean | undefined;
   send: (body: C, id: string) => Promise<Receipt>;
   saved: (receipt: Receipt) => void;
@@ -31,7 +32,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const blocked = useSessionRecovery();
   const route = useLocation();
   const [epoch, restart] = useState(0);
-  const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key]);
+  const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key, props.completedRequest]);
   const active = useRef<ReturnType<typeof regularSubmission<C>> | undefined>(undefined);
   const latest = useRef(props);
   const [error, setError] = useState('');

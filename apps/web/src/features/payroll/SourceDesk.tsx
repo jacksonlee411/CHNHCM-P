@@ -59,7 +59,9 @@ export function SourceDesk({ session, page, back }: Props) {
   const detail = useRead(allowed && target.ref ? JSON.stringify([key, page, target.ref]) : undefined,
     () => readSource(page, target.ref!), 'fresh');
   const record = detail.data;
-  const denied = access.status === 404 || (access.data && !allowed);
+  const denied = [401, 403, 404].includes(access.status ?? 0) || (!!access.data && !allowed);
+  const refused = denied || [rows, detail].some(v => v.status === 401 || v.status === 403);
+  const returning = useRef(false);
   const error = target.invalid ? '链接中的记录号、修订或查询条件不完整，请返回列表。'
     : denied ? '当前不可查看此记录。' : access.error || rows.error || detail.error;
   const retry = () => { access.invalidate(); detail.invalidate(); rows.invalidate(); };
@@ -90,13 +92,23 @@ export function SourceDesk({ session, page, back }: Props) {
     focus.current?.release();
   }, [key, edit, ready, error]);
   useLayoutEffect(() => {
-    const draft = drafts.current.get(key) ?? (searchKey ? drafts.current.get(searchKey) : undefined);
+    const draft = returning.current || target.ref ? undefined :
+      drafts.current.get(key) ?? (searchKey ? drafts.current.get(searchKey) : undefined);
+    returning.current = !!target.ref;
     setDate(draft?.date ?? day);
     search(draft?.queryText ?? term);
   }, [key, day, searchKey, term]);
   useEffect(() => {
-    if (!target.ref && allowed) drafts.current.set(key, { queryText, date });
+    if (!target.ref && allowed && !refused) drafts.current.set(key, { queryText, date });
   }, [queryText, date, key, allowed]);
+  useLayoutEffect(() => {
+    if (!refused) return;
+    queries.current.clear();
+    drafts.current.clear();
+    search('');
+    setDate(day);
+    opener.current = undefined;
+  }, [refused, day]);
   useLayoutEffect(() => {
     if (edit && permit === false) setEdit(undefined);
   }, [edit, permit]);
@@ -138,7 +150,7 @@ export function SourceDesk({ session, page, back }: Props) {
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
-    {allowed && <SourceRecovery page={page} session={session} original={target.original} invalidate={retry} />}
+    {!refused && !target.invalid && <SourceRecovery paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
       <form onSubmit={event => { event.preventDefault(); changePage(1, target.history, date, queryText.trim()); }}>
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>

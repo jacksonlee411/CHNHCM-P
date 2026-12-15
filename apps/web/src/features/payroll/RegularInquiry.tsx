@@ -35,9 +35,10 @@ export function RegularInquiry({ session, page }: Props) {
   const location = useLocation();
   const [day, date] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
   const evidence = useEvidenceReturn();
+  const [visit, replaceScope] = useState(() => crypto.randomUUID());
   const [editing, edit] = useState(false);
   const [selection, update] = useState<Picks>({});
-  function pick(next: Picks) { evidence.clear(); update(next); }
+  function pick(next: Picks) { evidence.clear(); replaceScope(crypto.randomUUID()); update(next); }
   const proof = page === 'obligations' && !!location.search;
   const payment = page === 'commitments' && !!location.search;
   const batch = page === 'balances' && /^\?batch=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(location.search)
@@ -67,9 +68,9 @@ export function RegularInquiry({ session, page }: Props) {
     notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
     {!payment && !proof && <EvidenceContext.Provider value={evidence}><ObjectForm>
-      {page === 'balances' && allowed && !editing && <>
-        <OpeningLookup action="opening" session={session} invalidate={access.invalidate} />
-        <OpeningLookup action="correct" session={session} invalidate={access.invalidate} />
+      {page === 'balances' && !denied && !editing && <>
+        <OpeningLookup paused={!allowed} action="opening" session={session} invalidate={access.invalidate} />
+        <OpeningLookup paused={!allowed} action="correct" session={session} invalidate={access.invalidate} />
       </>}
       {allowed && !editing && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
         <Button onClick={checked.invalidate}>重新读取</Button>
@@ -78,7 +79,7 @@ export function RegularInquiry({ session, page }: Props) {
       {allowed && checked.data && <>
       {!batch && !editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
-        <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
+        <RegularSelection domain={domain} order={order[page]} day={page === 'balances' && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick} />
       </ObjectDetailSection>}
       {picks.person && picks.account && page === 'obligations' && <AccountObligations
         key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
@@ -88,7 +89,8 @@ export function RegularInquiry({ session, page }: Props) {
       {batch && !selection.person && allowed && <LinkedOpening id={batch} />}
       {page === 'balances' && (!location.search || batch) && selection.payer && selection.person && !denied && !checked.unavailable &&
         <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
-          day={day} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
+          visit={visit} opening={picks.person?.capabilities?.opening?.allowed === true}
+          day={day.slice(0, 7) + '-01'} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
           capabilities={allowed && picks.person && picks.payer ? access.data?.capabilities : undefined}
           retry={() => { checked.invalidate(); access.invalidate(); }} selectionError={checked.error || access.error} />}
       {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}

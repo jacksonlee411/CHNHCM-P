@@ -15,30 +15,31 @@ import { sameParty, type Opening, type Party } from './openingModel';
 import { original, OpeningDetails, VerifiedBatch } from './OpeningDetails';
 
 type Props = {
-  id: string; session: Models['Principal']; day: string; party: Party; capabilities?: Models['RegularCapabilities'];
+  visit: string; opening: boolean; id: string; session: Models['Principal']; day: string; party: Party; capabilities?: Models['RegularCapabilities'];
   selectionError?: string; edit: (active: boolean) => void; retry: () => void;
 };
 
-export function OpeningLookup({ session, action, invalidate }: {
-  session: Models['Principal']; action: 'opening' | 'correct'; invalidate: () => void;
+export function OpeningLookup({ paused, session, action, invalidate }: {
+  paused: boolean; session: Models['Principal']; action: 'opening' | 'correct'; invalidate: () => void;
 }) {
   const command = useRegularCommand<never>({
     domain: 'payroll', target: { kind: 'openingBalance', action }, session, permitted: undefined, invalidate,
     send: async () => { throw Error('只可查看原请求。'); }, saved: () => {},
   });
+  if (paused) return null;
   return <>
     <PendingActions command={command} label={action === 'opening' ? '工资期初' : '期初更正'} />
     {command.recovered && <VerifiedBatch receipt={command.recovered} />}
   </>;
 }
 
-export function BalanceDesk({ id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
+export function BalanceDesk({ visit, opening, id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
   const [assignment, choose] = useState<Models['RegularChoice']>();
   const filter = useVerifiedPicks('payroll', { assignment }, !!capabilities);
   const { key, state } = useLocation();
-  const history = state?.openingHistory === true;
-  const page: number = Number.isSafeInteger(state?.openingPage) && state.openingPage > 0 ? state.openingPage : 1;
-  const listState = { openingPage: page, openingHistory: history };
+  const history = state?.visit === visit && state.openingHistory === true;
+  const page: number = state?.visit === visit && Number.isSafeInteger(state?.openingPage) && state.openingPage > 0 ? state.openingPage : 1;
+  const listState = { visit, openingPage: page, openingHistory: history };
   const [outcome, remember] = useState<{
     key: string; receipt: Models['CommandReceipt']; body?: Models['OpeningBalanceCommand'];
   }>();
@@ -59,9 +60,8 @@ export function BalanceDesk({ id, session, day, party, capabilities, edit, retry
     return v;
   }, 'fresh');
   const record = useRead(!pending && id ? id : undefined, () => original(id, party), 'fresh');
-  const canOpen = capabilities?.['payroll.accumulator.opening']?.allowed === true;
-  const canCorrect = capabilities?.['payroll.accumulator.correct']?.allowed === true &&
-    record.data?.capabilities?.correct?.allowed === true;
+  const canOpen = opening && capabilities?.['payroll.accumulator.opening']?.allowed === true;
+  const canCorrect = record.data?.capabilities?.correct?.allowed === true;
   const allowed = editor?.prior ? canCorrect && editor.prior.id === record.data?.id : canOpen;
   const unavailable = !!record.error && (!record.status || record.status >= 500);
   const checking = pending || unavailable || (!!id && !record.data && !record.error);
@@ -90,7 +90,7 @@ export function BalanceDesk({ id, session, day, party, capabilities, edit, retry
     edit(false);
   }
   function switchPage(next: number, show = history) {
-    navigate('/payroll/balances', { state: { openingPage: next, openingHistory: show } });
+    navigate('/payroll/balances', { state: { visit, openingPage: next, openingHistory: show } });
   }
   function verified(receipt: Models['CommandReceipt'], body?: Models['OpeningBalanceCommand']) {
     finish();

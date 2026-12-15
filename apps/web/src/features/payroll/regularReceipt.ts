@@ -76,3 +76,13 @@ export function matchesOriginal(reference: Original, original: Original) {
     return nonEmpty(reference[field]) && reference[field] === original[field];
   });
 }
+
+export type RecognitionTarget = { id: string; revision: string; resultId?: string; memberId?: string; commitmentId?: string };
+export function matchesRecognition(row: Models['TaxCommitment'], expected: RecognitionTarget) {
+  return !!row.memberId && !!row.commitmentId && !!row.resultId && !!expected.id && !!expected.revision &&
+    row.recognitionId === expected.id && row.revision === expected.revision &&
+    (!expected.memberId || row.memberId === expected.memberId) &&
+    (!expected.commitmentId || row.commitmentId === expected.commitmentId) &&
+    (!expected.resultId || row.resultId === expected.resultId) &&
+    (!row.recognitionPreview || row.recognitionPreview.memberId === row.memberId);
+}

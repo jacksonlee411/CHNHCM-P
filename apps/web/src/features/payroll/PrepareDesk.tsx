@@ -51,7 +51,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
     if (denied) show(undefined);
   }, [revoked, denied]);
   const command = useRegularCommand<Operation>({
-    session, domain: 'payroll', target: { kind: 'candidate', action: 'prepare', ...scope,
+    session, domain: 'payroll', completedRequest: saved?.requestId, target: { kind: 'candidate', action: 'prepare', ...scope,
       proposalId: proposal?.id, proposalRevision: proposal?.revision },
     permitted: revoked ? false : original && a ? ready : undefined, invalidate,
     send: (op, key) => settle({ ...scope, personId: original?.personId }, session.csrf, op, key),

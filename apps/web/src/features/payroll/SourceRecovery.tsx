@@ -6,6 +6,7 @@ import { useRegularCommand } from './useRegularCommand';
 import { sources, readSource, type SourcePage, type SourceRef, type Source } from './sourceRequests';
 
 type Props = {
+  paused?: boolean;
   page: SourcePage;
   session: Models['Principal'];
   original: (source: SourceRef) => string;
@@ -19,13 +20,14 @@ export function SourceRecovery(props: Props) {
     <Lookup key={action} {...props} action={action} />);
 }
 
-function Lookup({ page, session, original, invalidate, action }: Props & { action: Source['action'] }) {
+function Lookup({ paused, page, session, original, invalidate, action }: Props & { action: Source['action'] }) {
   const { domain, kind } = sources[page];
   const command = useRegularCommand<never>({
     domain, target: { kind, action }, session, permitted: undefined, invalidate,
     send: async () => { throw Error('只可查看原请求'); }, saved: () => {},
   });
   const result = command.recovered?.original;
+  if (paused) return null;
 
   return <>
     {command.pending.map(ref => <Alert severity="warning" key={ref.submissionId}

@@ -539,3 +539,15 @@ test('期初登记、更正与重读分清期初批、业务号和账序，选�
   assert.equal(receiptMatches('payroll', 'K', { ...receipt, original: { ...receipt.original, revision: 'old' } }), false);
   assert.throws(() => checkedBatch({ ...original, throughSequence: Number('9007199254740993') }, 'batch'));
 });
+
+import { matchesRecognition } from '../apps/web/src/features/payroll/regularReceipt.ts';
+
+test('按所得确认回执重读时同一控制号不能串成员、修订、确认号或工资结果', () => {
+  const row = { memberId: 'M', commitmentId: 'C', revision: 'V', resultId: 'R', recognitionId: 'N' };
+  const expected = { ...row, id: 'N' };
+  assert.equal(matchesRecognition(row, expected), true);
+  for (const property of Object.keys(row))
+    assert.equal(matchesRecognition({ ...row, [property]: 'other' }, expected), false);
+  assert.equal(matchesRecognition({ ...row, recognitionPreview: { memberId: 'M2' } }, expected), false);
+  assert.equal(matchesRecognition(row, { id: 'N', revision: 'V', resultId: 'R1' }), false);
+});

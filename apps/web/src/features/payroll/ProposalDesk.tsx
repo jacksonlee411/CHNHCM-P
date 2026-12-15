@@ -52,7 +52,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const hidden = !!access.error || !!desk.error || !!available.error;
   const invalidate = () => { access.invalidate(); desk.invalidate(); available.invalidate(); };
   const command = useRegularCommand<Models['IncomeProposalCommand']>({
-    session, domain: 'payroll', target: { ...scope, action: 'create', kind: 'proposal' },
+    session, domain: 'payroll', completedRequest: saved?.requestId, target: { ...scope, action: 'create', kind: 'proposal' },
     permitted: refused ? false : available.data ? valid : undefined, invalidate,
     send: (body, id) => propose({ ...scope, personId: chosen?.[0]?.personId }, session.csrf, body, id),
     saved: receipt => { setSaved(receipt); change(blank); },

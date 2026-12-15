@@ -18,7 +18,7 @@ export function useSealAction({ session, scope, action, row, message, visible, d
   const expected = useRef<string | undefined>(undefined);
   const [saved, setSaved] = useState<{ receipt: Models['CommandReceipt']; key: string; previous?: string }>();
   const command = useRegularCommand<Operation>({
-    session, domain: 'payroll', target: { kind: operationKind(action), action, ...scope },
+    session, domain: 'payroll', completedRequest: saved?.receipt.requestId, target: { kind: operationKind(action), action, ...scope },
     permitted: denied ? false : visible ? allowed === true : undefined, invalidate: refresh,
     send: async (op, requestId) => settle({ ...scope, personId: row?.personId }, session.csrf, op, requestId),
     saved: receipt => { setSaved({ receipt, key, previous: expected.current }); refresh(); },

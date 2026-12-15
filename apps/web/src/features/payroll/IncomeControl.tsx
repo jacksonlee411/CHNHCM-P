@@ -1,3 +1,4 @@
+import { matchesRecognition, type RecognitionTarget } from './regularReceipt';
 import { Link } from 'react-router-dom';
 import { EvidenceContext, useEvidenceFocus, useEvidenceFallback } from './EvidenceReturn';
 import { useContext, useLayoutEffect, useState } from 'react';
@@ -16,13 +17,13 @@ type Control = Models['TaxCommitment'];
 export function IncomeControl({ session, id, paused }: Props) {
   const evidence = useContext(EvidenceContext);
   const restore = useEvidenceFocus();
-  const [recognition, select] = useState<string | undefined>(evidence?.point?.recognition);
+  const [recognition, select] = useState<RecognitionTarget | undefined>(evidence?.point?.recognition);
   const view = useRead(paused ? undefined : JSON.stringify([id, recognition]), async () => {
     const data = recognition
-      ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition } } }))
+      ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition.id } } }))
       : unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id } } }));
     if (data.commitmentId !== id || !data.memberId || !data.revision ||
-        (recognition && data.recognitionId !== recognition) ||
+        (recognition && !matchesRecognition(data, recognition)) ||
         (data.recognitionPreview && data.recognitionPreview.memberId !== data.memberId)) {
       throw Error('未能核对所得成员与原确认记录，请重新选择。');
     }
@@ -30,9 +31,9 @@ export function IncomeControl({ session, id, paused }: Props) {
   }, 'fresh');
   const data = view.data;
   useEvidenceFallback(!!data || !!view.error, !!view.error);
-  const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId'>>();
+  const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>>();
   useLayoutEffect(() => {
-    if (data && !recognition) bind({ memberId: data.memberId, revision: data.revision, commitmentId: data.commitmentId });
+    if (data && !recognition) bind({ resultId: data.resultId, memberId: data.memberId, revision: data.revision, commitmentId: data.commitmentId });
     else if (view.error || recognition) bind(undefined);
   }, [data, recognition, view.error]);
   const source = data ?? bound;
@@ -47,7 +48,7 @@ export function IncomeControl({ session, id, paused }: Props) {
       {data.incomeDate && <ObjectDetailField label="所得日">{data.incomeDate}</ObjectDetailField>}
       {data.recognitionId && <ObjectDetailField label="所得确认号">{data.recognitionId}</ObjectDetailField>}
       {recognition ? <Button onClick={() => select(undefined)}>返回控制记录</Button> :
-        data.recognitionId && <Button onClick={() => select(data.recognitionId)}>查看所得确认原件</Button>}
+        data.recognitionId && <Button onClick={() => select({ id: data.recognitionId!, revision: data.revision, memberId: data.memberId, resultId: data.resultId, commitmentId: data.commitmentId })}>查看所得确认原件</Button>}
     </ObjectDetailSection>}
     {data && preview && <ObjectDetailSection title="所得与到账依据">
       <ObjectDetailField label="到账依据">{({ ready: '已齐备', pending: '待核', confirmed: '已确认', invalid: '已失效', released: '已解除' })[preview.status]}</ObjectDetailField>
@@ -76,20 +77,21 @@ export function IncomeControl({ session, id, paused }: Props) {
 }
 
 function Recognition({ data, current, session, invalidate, saved }: {
-  data: Pick<Control, 'memberId' | 'revision' | 'commitmentId'>; current?: Control; session: Props['session']; invalidate: () => void; saved: (original: string) => void;
+  data: Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>; current?: Control; session: Props['session']; invalidate: () => void; saved: (original: RecognitionTarget) => void;
 }) {
   const permitted = current && current.recognitionPreview?.status === 'ready' && current.capabilities?.recognize?.allowed === true;
   const body = { memberId: data.memberId, expectedRevision: data.revision };
   const command = useRegularCommand<Request>({
-    session, domain: 'tax', target: { kind: 'recognition', action: 'recognize', revision: data.revision },
-    permitted, invalidate, saved: receipt => saved(receipt.original.id),
+    session, domain: 'tax', target: { kind: 'recognition', action: 'recognize', revision: data.revision, resultId: data.resultId },
+    permitted, invalidate, saved: receipt => saved({ id: receipt.original.id, revision: receipt.original.revision,
+      resultId: data.resultId, memberId: data.memberId, commitmentId: data.commitmentId }),
     send: async (body, requestId) => {
       const result = unwrap(await api.POST('/api/v1/tax/commitments/{id}/recognitions', { params: {
         path: { id: data.commitmentId }, header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId },
       }, body }));
       if (result.commitmentId !== data.commitmentId || result.memberId !== data.memberId ||
-          result.revision !== data.revision || !result.recognitionId) throw Error('请查看原请求');
-      return { action: 'recognize', requestId, original: { kind: 'recognition', id: result.recognitionId, revision: result.revision } };
+          result.revision !== data.revision || result.resultId !== data.resultId || !result.recognitionId) throw Error('请查看原请求');
+      return { action: 'recognize', requestId, resultId: result.resultId, original: { kind: 'recognition', id: result.recognitionId, revision: result.revision } };
     },
   });
   const pending = command.busy || !!command.pending.length;
@@ -112,7 +114,7 @@ function RecoveredRecognition({ receipt }: { receipt: Models['CommandReceipt'] }
   const { id, revision } = receipt.original;
   const view = useRead(JSON.stringify(receipt), async () => {
     const row = unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id } } }));
-    if (row.recognitionId !== id || row.revision !== revision || !row.commitmentId || !row.memberId)
+    if (!matchesRecognition(row, { id, revision, resultId: receipt.resultId }))
       throw Error('无法核对原所得确认。');
     return row;
   }, 'fresh');

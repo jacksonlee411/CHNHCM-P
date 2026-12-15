@@ -1,8 +1,9 @@
+import type { RecognitionTarget } from './regularReceipt';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { waitForFocus } from './sourceLocation';
 
-type Point = { reference: string; recognition?: string };
+type Point = { reference: string; recognition?: RecognitionTarget };
 type EvidenceReturn = {
   point?: Point;
   leaving: (e: MouseEvent, point: Point) => void;

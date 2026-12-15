@@ -29,10 +29,12 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
     ['definition/' + i, row.definition], ['assignment/' + i, row.assignment],
   ]));
   const checked = useVerifiedPicks('payroll', picks, permitted, true);
+  const assignmentsAllowed = !!prior || rows.every((row, i) => !row.assignment ||
+    checked.data?.['assignment/' + i]?.capabilities?.opening?.allowed === true);
   const ready = checked.unavailable ? false : permitted && checked.data ? true : permitted === false ? false : undefined;
   const command = useRegularCommand<Models['OpeningBalanceCommand']>({
     session, domain: 'payroll', target: { ...party, kind: 'openingBalance', action },
-    permitted: ready, invalidate,
+    permitted: ready && assignmentsAllowed, invalidate,
     send: async (body, requestId) => {
       const header = { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId };
       const saved = checkedOpening(unwrap(await api.POST('/api/v1/payroll/opening-balances', { params: { header }, body })), body);
@@ -49,7 +51,7 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
     change(rows.map((v, n) => n === i ? { ...v, ...patch } : v));
   };
   function submit() {
-    if (!ready || locked || !changed) return;
+    if (!ready || !assignmentsAllowed || locked || !changed) return;
     fail('');
     try {
       attempt.current = openingCommand(party, source, rows, prior);
@@ -60,14 +62,15 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
   const criteria = { businessAt: day, payerId: party.payerId };
   return <>
     <Stack direction="row" flexWrap="wrap">
-      {ready && !locked && <Button form="opening-form" type="submit" variant="contained" disabled={!changed}>保存期初</Button>}
+      {ready && !locked && <Button form="opening-form" type="submit" variant="contained" disabled={!changed || !assignmentsAllowed}>保存期初</Button>}
       <Button disabled={command.busy} onClick={() => exit.request(() => finish())}>取消编辑</Button>
     </Stack>
-    {permitted && <PendingActions command={command} allowed={ready} label="工资期初" />}
+    {permitted && <PendingActions command={command} allowed={ready && assignmentsAllowed} label="工资期初" />}
     {permitted && command.recovered && <VerifiedBatch receipt={command.recovered} />}
     {permitted && checked.error && <Alert severity="warning" action={<Button onClick={checked.invalidate}>重新核对</Button>}>
       原选择已变化或暂时无法读取。
     </Alert>}
+    {ready && !assignmentsAllowed && <Alert severity="warning">所选任职不可登记期初，请重新选择。</Alert>}
     {ready && error && <Alert severity="error">{error}</Alert>}
     {ready && !locked && <form id="opening-form" onSubmit={e => { e.preventDefault(); submit(); }}>
       <ObjectDetailSection title={party.month + (prior ? ' 更正工资期初' : ' 登记工资期初')}>
