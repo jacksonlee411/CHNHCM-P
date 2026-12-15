@@ -69,6 +69,9 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 	importEvent := func(c paydb.LocalCredit) error {
 		return admin(func(ctx context.Context) error { return s.ImportLocalCredit(ctx, c) })
 	}
+	alias := credit
+	alias.Person = "{" + src.Person + "}"
+	requirePaymentConflict(t, importEvent(alias))
 	partial := credit
 	partial.Lines = partial.Lines[:1]
 	requirePaymentConflict(t, importEvent(partial))
@@ -105,6 +108,9 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 	}
 	requirePaymentConflict(t, reverse())
 	reversal.Cents = 100
+	reversal.Period = "{" + src.Period + "}"
+	requirePaymentConflict(t, reverse())
+	reversal.Period = src.Period
 	must(t, reverse())
 	must(t, reverse())
 	evidence(true, false)
@@ -132,6 +138,22 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 			t.Fatal("reversal count or history", got)
 		}
 	}
+	// Competing withdrawals cannot together exceed the credited line.
+	ch := make(chan error, 2)
+	for _, name := range []string{"X1", "X2"} {
+		v := reversal
+		v.Line = two.Line
+		v.Reference = two.Reference
+		v.Reversal = name
+		v.Cents = 480000
+		go func() { ch <- admin(func(ctx context.Context) error { return s.ImportLocalReversal(ctx, v) }) }()
+	}
+	left, right := <-ch, <-ch
+	if left == nil {
+		left, right = right, left
+	}
+	must(t, right)
+	requirePaymentConflict(t, left)
 	src.Result = f.NewID()
 	src.Payees[0].Cents += 182800
 	apply(f.NewID(), payment.Command{Action: "prepare"}, false)

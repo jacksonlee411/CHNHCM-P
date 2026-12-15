@@ -16,6 +16,9 @@ func (s *Store) lockPeriod(ctx context.Context, person, period string) error {
 	if _, err := dbtx.Require(ctx); err != nil {
 		return err
 	}
+	if !f.ValidID(s.Instance) || !f.ValidID(person) || !f.ValidID(period) {
+		return conflict("付款人员或工资期间无效")
+	}
 	return dbtx.Lock(ctx, "payment/"+s.Instance+"/"+person+"/"+period)
 }
 
@@ -81,35 +84,20 @@ func (s *Store) PaymentEvidence(ctx context.Context, person, period, result stri
 		return out, err
 	}
 	src := p.Source{Person: person, Period: period, Result: result}
-	all, err := s.history(ctx, src, "")
+	all, err := s.history(ctx, src, result)
 	if err != nil {
 		return out, err
 	}
-	var target p.Attempt
-	blocked := false
-	for _, v := range all {
-		if v.Result == result {
-			if out.Occupied {
-				blocked = true
-			}
-			target = v
-			out.Occupied = true
-			out.Request = v.ID
-		}
-		if v.Status != "CREDITED" {
-			blocked = true
-		}
-		for _, line := range v.Lines {
-			if line.Returned != 0 {
-				blocked = true
-			}
-		}
-	}
-	if !out.Occupied || blocked {
+	// Occupancy of other issues is checked by the period-level prepare
+	// and recovery paths. A later issue cannot rewrite an earlier credit.
+	out.Occupied = len(all) > 0
+	if len(all) != 1 {
 		return out, nil
 	}
-	if reversed, err := s.reversed(ctx, src); err != nil || reversed {
-		return out, err
+	target := all[0]
+	out.Request = target.ID
+	if target.Result != result || target.Status != "CREDITED" {
+		return out, nil
 	}
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
@@ -118,6 +106,7 @@ func (s *Store) PaymentEvidence(ctx context.Context, person, period, result stri
 	err = tx.QueryRow(ctx, `SELECT c.event_id,c.revision,to_char(c.paid_on,'YYYY-MM-DD')
  FROM payment.local_credit c JOIN payment.attempt a ON (a.instance_id,a.id)=(c.instance_id,c.attempt_id)
  WHERE c.instance_id=$1 AND c.attempt_id=$2 AND c.person_id=$3 AND a.person_id=c.person_id
+ AND NOT EXISTS(SELECT FROM payment.local_reversal r WHERE r.instance_id=c.instance_id AND r.attempt_id=c.attempt_id)
  AND a.line_count=(SELECT count(*) FROM payment.local_credit_line l
  JOIN payment.attempt_line b ON (b.instance_id,b.id,b.line_id,b.assignment_id,b.payer_id,b.cents)=
  (l.instance_id,l.attempt_id,l.line_id,l.assignment_id,l.payer_id,l.cents)

@@ -119,7 +119,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 	}
 	s.CheckSources = func(context.Context, string) error { return nil }
 	var previous string
-	var out07 paydb.LocalReversal
+	var out07, out08a paydb.LocalReversal
 	var augPeriod string
 	var netSum int64
 	for i, tc := range []struct {
@@ -215,6 +215,19 @@ func TestRegularIncomeLedger(t *testing.T) {
 			return a
 		}
 		original := execute(pay.Command{Action: "prepare"})
+		if i == 2 {
+			ledger(v, tc.prior, "pending")
+			must(t, app(func(ctx context.Context) error {
+				e, err := payStore.PaymentEvidence(ctx, person, plan.Period, previous)
+				if err != nil {
+					return err
+				}
+				if !e.Complete {
+					return errors.New("pending supplement contaminated paid predecessor")
+				}
+				return nil
+			}))
+		}
 		if len(original.Lines) != len(req.Transfers) {
 			t.Fatal(original)
 		}
@@ -249,6 +262,9 @@ func TestRegularIncomeLedger(t *testing.T) {
 		if i == 0 {
 			out07 = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-07", ReversedOn: "2025-08-30", Cents: 1}
 		}
+		if i == 2 {
+			out08a = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-08A", ReversedOn: "2025-08-30", Cents: 1}
+		}
 		previous = result
 		must(t, app(func(ctx context.Context) error {
 			actual, e := payStore.PaymentEvidence(ctx, person, plan.Period, result)
@@ -269,6 +285,26 @@ func TestRegularIncomeLedger(t *testing.T) {
 	if netSum != 3792100 {
 		t.Fatal(netSum)
 	}
+	// Check two independent reversal branches, rolling the first one back.
+	rollback := errors.New("isolated reversal")
+	if err := admin(func(ctx context.Context) error {
+		if e := payStore.ImportLocalReversal(ctx, out08a); e != nil {
+			return e
+		}
+		for through, want := range map[int64]string{3: "confirmed", 4: "invalid"} {
+			v, e := s.LedgerAt(ctx, origin.Ledger, through)
+			if e != nil {
+				return e
+			}
+			if v.Status != want {
+				return fmt.Errorf("reversal at %d: %+v", through, v)
+			}
+		}
+		return rollback
+	}); !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	ledger(4, 124000, "confirmed")
 	must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalReversal(ctx, out07) }))
 	ledger(4, 124000, "invalid")
 	expectConflict(app(func(ctx context.Context) error { return s.CheckAdoption(ctx, previous) }))

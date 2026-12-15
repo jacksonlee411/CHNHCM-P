@@ -74,11 +74,11 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	if e != nil {
 		return out, e
 	}
-	head, e := s.Current(ctx, person, month)
-	if e != nil {
+	if e = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
 		return out, e
 	}
-	if e = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
+	head, e := s.Current(ctx, person, month)
+	if e != nil {
 		return out, e
 	}
 	data, e := json.Marshal(in)

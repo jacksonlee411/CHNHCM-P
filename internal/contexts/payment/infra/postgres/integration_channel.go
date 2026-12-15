@@ -27,7 +27,7 @@ type LocalReversal struct {
 }
 
 func (s *Store) ImportLocalCredit(ctx context.Context, in LocalCredit) error {
-	if !f.ValidDate(in.PaidOn) || strings.TrimSpace(in.Event) == "" || strings.TrimSpace(in.Revision) == "" || len(in.Lines) == 0 {
+	if !f.ValidID(in.Request) || !f.ValidID(in.Result) || !f.ValidDate(in.PaidOn) || strings.TrimSpace(in.Event) == "" || strings.TrimSpace(in.Revision) == "" || len(in.Lines) == 0 {
 		return conflict("测试渠道原件不全")
 	}
 	if err := s.lockPeriod(ctx, in.Person, in.Period); err != nil {
@@ -115,7 +115,7 @@ func (s *Store) ImportLocalCredit(ctx context.Context, in LocalCredit) error {
 }
 
 func (s *Store) ImportLocalReversal(ctx context.Context, in LocalReversal) error {
-	if !f.ValidDate(in.ReversedOn) || strings.TrimSpace(in.Reversal) == "" || in.Cents <= 0 {
+	if !f.ValidID(in.Line) || !f.ValidID(in.Request) || !f.ValidDate(in.ReversedOn) || strings.TrimSpace(in.Reversal) == "" || in.Cents <= 0 {
 		return conflict("测试渠道撤回原件不全")
 	}
 	if err := s.lockPeriod(ctx, in.Person, in.Period); err != nil {
