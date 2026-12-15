@@ -80,7 +80,7 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	principals := map[string]tax.SourceAuthority{authority: refs}
 	s.Principal = func(_ context.Context, id string, window f.Period, expected string) ([]tax.PrincipalUse, error) {
 		r, ok := principals[id]
-		if !ok || window != r.Purposes[0].Period || expected != r.Purposes[0].PurposeVersion {
+		if !ok || window != r.Purposes[0].Period || expected != "" && expected != r.Purposes[0].PurposeVersion {
 			return nil, errors.New("wrong source")
 		}
 		return r.Purposes, nil
@@ -877,6 +877,25 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	must(t, app(func(ctx context.Context) error {
 		original, job, employment := s.Principal, sourceJ2, s.Employment
 		defer func() { s.Principal, sourceJ2, s.Employment = original, job, employment }()
+		// A real purpose resolver rejects an obsolete expected version
+		// before returning the new spans. Historical reads must compare the
+		// two complete spans instead of treating that conflict as absence.
+		replacement := next()
+		s.Principal = func(ctx context.Context, id string, period f.Period, expected string) ([]tax.PrincipalUse, error) {
+			if expected != "" {
+				return nil, f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "用途版已改变")
+			}
+			got, e := original(ctx, id, period, "")
+			got = slices.Clone(got)
+			for i := range got {
+				got[i].PurposeVersion = replacement
+			}
+			return got, e
+		}
+		oldLedger, e := s.LedgerAt(ctx, origin.Ledger, 2)
+		if e != nil || oldLedger.Status != "invalid" || !slices.Equal(oldLedger.Entries, entries[:1]) {
+			return fmt.Errorf("replaced purpose %v %+v", e, oldLedger)
+		}
 		sourceJ2 = next()
 		outage := errors.New("principal did not return")
 		s.Principal = func(context.Context, string, f.Period, string) ([]tax.PrincipalUse, error) { return nil, outage }

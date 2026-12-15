@@ -40,10 +40,12 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 			return err
 		}
 		socialErr := social.CheckAdoption(ctx, result)
-		if socialErr != nil && (!errors.As(socialErr, &fault) || fault.Code != "CONTRIBUTION_CHANGED") {
+		// CONTRIBUTION_CHANGED currently also covers masked dependencies.
+		// Without an unambiguous change signal, do not return any ledger data.
+		if socialErr != nil {
 			return socialErr
 		}
-		if err != nil || socialErr != nil {
+		if err != nil {
 			return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
 		}
 		return nil

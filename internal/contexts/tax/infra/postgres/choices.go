@@ -165,6 +165,15 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		if q.Person != "" && person != q.Person {
 			continue
 		}
+		// Check the person on the actual registration before invoking M04
+		// and M02. A different person's missing purpose must not leak via a
+		// failed page. Matching entries still require their original spans.
+		basis := p.Source{Kind: "identity", ID: id, Revision: revision, SourceValue: p.SourceValue{Person: person, Scope: scope, Period: day}}
+		if e := op.permit(ctx, basis, revision, ""); skipTaxChoice(q.Purpose, e) {
+			continue
+		} else if e != nil {
+			return nil, e
+		}
 		spans, e := op.employment(ctx, person, owner, day)
 		if skipTaxChoice(q.Purpose, e) {
 			continue

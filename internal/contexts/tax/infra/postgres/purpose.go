@@ -66,6 +66,13 @@ func (s *RegularStore) principal(ctx context.Context, revision string) ([]p.Prin
 }
 
 func (s *RegularStore) checkPrincipal(ctx context.Context, authority, revision string) error {
+	return s.comparePrincipal(ctx, authority, revision, false)
+}
+
+// A historical read compares the complete current spans with their
+// originals. Supplying the old Expected would turn a proven replacement
+// into an indistinguishable upstream error before returning any spans.
+func (s *RegularStore) comparePrincipal(ctx context.Context, authority, revision string, history bool) error {
 	spans, err := s.principal(ctx, revision)
 	if err != nil {
 		return err
@@ -77,8 +84,18 @@ func (s *RegularStore) checkPrincipal(ctx context.Context, authority, revision s
 	if err = validatePrincipal(period, spans[0].PurposeVersion, spans); err != nil {
 		return err
 	}
-	got, err := s.Principal(ctx, authority, period, spans[0].PurposeVersion)
+	expected := spans[0].PurposeVersion
+	if history {
+		expected = ""
+	}
+	got, err := s.Principal(ctx, authority, period, expected)
 	if err != nil {
+		return err
+	}
+	if len(got) == 0 {
+		return pending()
+	}
+	if err = validatePrincipal(period, got[0].PurposeVersion, got); err != nil {
 		return err
 	}
 	if !slices.Equal(spans, got) {

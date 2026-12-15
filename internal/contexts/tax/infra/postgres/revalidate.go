@@ -75,7 +75,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 		// Even when the posting or rule was replaced, verify both original
 		// purpose records. The current rule set cannot substitute for them.
 		for _, id := range []string{registration, policy} {
-			if err = s.checkPrincipal(ctx, l.Authority, id); err != nil {
+			if err = s.comparePrincipal(ctx, l.Authority, id, true); err != nil {
 				if !isAdoptionChange(err) {
 					return err
 				}
