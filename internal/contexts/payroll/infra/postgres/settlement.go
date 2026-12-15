@@ -19,7 +19,7 @@ import (
 
 func (u *unit) statutoryPermission(ctx context.Context, action string) (bool, error) {
 	d, e := u.guard.Decide(ctx, a.Intent{Action: action, Kind: "payroll-target", EnterpriseID: u.enterprise})
-	return d.Allowed && slices.Contains(d.ReadFields, "amount"), e
+	return d.Allowed && slices.Contains(d.ReadFields, "amount"), rightsFailure(e)
 }
 func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	ok, e := u.statutoryPermission(ctx, action)

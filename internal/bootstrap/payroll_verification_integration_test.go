@@ -15,6 +15,7 @@ import (
 	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	people "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
@@ -30,6 +31,7 @@ type jointTaxHTTP func(*browser, string, string, any, any, int) []byte
 
 type evidenceProbe struct {
 	pay.EvidenceReader
+	alter   func(*pay.Evidence)
 	failure error
 	calls   int
 }
@@ -42,6 +44,9 @@ func (v *evidenceProbe) PaymentEvidence(ctx context.Context, person, period, res
 	}
 	if v.failure != nil {
 		return pay.Evidence{}, v.failure
+	}
+	if v.alter != nil {
+		v.alter(&ev)
 	}
 	return ev, nil
 }
@@ -201,6 +206,9 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 		{"post", f.Fail(404, "UNKNOWN", private)},
 		{"post", mixed},
 		{"post", f.Fail(401, "AUTH_REQUIRED", private)},
+		{"post", fmt.Errorf("level 1: %w", fmt.Errorf("level 2: %w", f.Fail(401, "AUTH_REQUIRED", private)))},
+		{"post", f.Fail(401, "UNKNOWN", private)},
+		{"post", errors.Join(errors.New(private), f.Fail(401, "AUTH_REQUIRED", private))},
 		{"post", errors.Join(f.Fail(401, "AUTH_REQUIRED", private), errors.New(private))},
 		{"person", f.Fail(403, "UNKNOWN", private)},
 		{"purpose", f.Fail(409, "M02_PURPOSE_UNAVAILABLE", private)},
@@ -227,7 +235,9 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 			}
 		}
 		status, code := 503, "M11_VERIFICATION"
-		if fault, ok := test.cause.(*f.Fault); ok && fault.Status == 401 {
+		var cause *f.Fault
+		_, mixedCause := test.cause.(interface{ Unwrap() []error })
+		if !mixedCause && errors.As(test.cause, &cause) && cause.Code == "AUTH_REQUIRED" && cause.Status == 401 {
 			status, code = 401, "AUTH_REQUIRED"
 		}
 		hits := func() int { return identity.calls + periods.calls + calls }
@@ -291,4 +301,83 @@ func (s *missingTaxEvidence) QueryRow(ctx context.Context, sql string, args ...a
 		sql = strings.Replace(sql, s.before, s.after, 1)
 	}
 	return s.Tx.QueryRow(ctx, sql, args...)
+}
+
+func checkMismatchedTransfer(t *testing.T, with jointTaxSession, promise, result string) {
+	t.Helper()
+	for _, change := range []func(*pay.Evidence){
+		func(e *pay.Evidence) { e.PaidOn = "2025-07-26" },
+		func(e *pay.Evidence) { e.Request = "" },
+		func(e *pay.Evidence) { e.Lines[0].Assignment = f.NewID() },
+		func(e *pay.Evidence) { e.Lines[0].Line = "" },
+		func(e *pay.Evidence) { e.Lines[0].Cents++; e.Lines[1].Cents-- },
+	} {
+		for _, changed := range []bool{false, true} {
+			must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+				probe := &evidenceProbe{EvidenceReader: op.Payments, alter: func(ev *pay.Evidence) {
+					if !ev.Complete || len(ev.Lines) != 2 {
+						t.Fatal("expected two cleared lines")
+					}
+					change(ev)
+				}}
+				op.Payments = probe
+				if changed {
+					check := op.CheckSources
+					op.CheckSources = func(ctx context.Context, id string) error {
+						if e := check(ctx, id); e != nil {
+							return e
+						}
+						return tax.AdoptionChanged()
+					}
+				}
+				v, e := op.CommitmentAt(ctx, promise, false, nil)
+				if e == nil || tax.IsAdoptionChanged(e) || probe.calls != 1 || !reflect.DeepEqual(v, tax.CommitmentView{}) {
+					return fmt.Errorf("unregistered invalid transfer: %v %+v", e, v)
+				}
+				if e = op.CheckAdoption(ctx, result); e == nil || tax.IsAdoptionChanged(e) || probe.calls != 2 {
+					return fmt.Errorf("invalid transfer at settlement: %v", e)
+				}
+				return nil
+			}))
+		}
+	}
+}
+
+type brokenPayRights struct {
+	a.BasePayAuthorizer
+	cause error
+	calls int
+}
+
+func (b *brokenPayRights) BasePayRights(context.Context, string, a.QueryTerm) (a.BasePayRights, error) {
+	b.calls++
+	return a.BasePayRights{}, b.cause
+}
+
+func (x *payrollCase) checkBrokenPayRights(store *paydb.Store, http jointTaxHTTP, b *browser, path, period, id string) {
+	t := x.t
+	t.Helper()
+	original := store.PayAccess
+	defer func() { store.PayAccess = original }()
+	private := f.Fail(403, "PRIVATE_PAY_ACCESS", "私有授权错误")
+	unknown := errors.New("private-rights-provider")
+	for _, cause := range []error{private, errors.Join(private, unknown), errors.Join(unknown, private)} {
+		rights := &brokenPayRights{BasePayAuthorizer: original, cause: cause}
+		store.PayAccess = rights
+		var fault f.Fault
+		raw := http(b, path, "", nil, &fault, 503)
+		if rights.calls == 0 || fault.Code != "M11_VERIFICATION" {
+			t.Fatal("tax link", rights.calls, string(raw))
+		}
+		n := rights.calls
+		desk := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 503)
+		if rights.calls <= n || desk["code"] != "M10_VERIFICATION" {
+			t.Fatal("settlement hidden", desk)
+		}
+		for _, field := range []string{private.Code, "私有授权错误", unknown.Error(), id, "results", "needsReview", "netCents", "capabilities"} {
+			if bytes.Contains(raw, []byte(field)) || strings.Contains(fmt.Sprint(desk), field) {
+				t.Fatal("exposed", field)
+			}
+		}
+	}
 }

@@ -34,13 +34,20 @@ type Promise struct {
 // CheckRecognition joins two independently supplied originals to a single
 // promised member. A later reversal makes the same check fail on re-read.
 func (promise Promise) CheckRecognition(pay Payment, record WithholdingRecord) error {
+	if record.Event == "" || record.Line == "" || record.Revision == "" || pay.Event != record.PaymentEvent ||
+		record.Person != promise.Person || promise.Authority != record.Authority || record.Result != promise.Result ||
+		record.PaidOn != promise.PlannedDate || promise.Gross != record.Gross || promise.Personal != record.Personal ||
+		promise.Tax != record.Tax || promise.Net != record.Net {
+		return unavailable()
+	}
+	return promise.CheckPayment(pay)
+}
+
+// CheckPayment also applies when the withholding record has yet to arrive.
+func (promise Promise) CheckPayment(pay Payment) error {
 	if promise.Person == "" || promise.Authority == "" || promise.Result == "" || promise.Period == "" ||
 		!f.ValidDate(promise.PlannedDate) || !pay.Complete || pay.Event == "" || pay.Request == "" || pay.Revision == "" ||
-		record.Event == "" || record.Line == "" || record.Revision == "" || pay.Event != record.PaymentEvent ||
-		pay.Person != promise.Person || record.Person != promise.Person || promise.Authority != record.Authority ||
-		pay.Result != promise.Result || pay.Period != promise.Period || record.Result != promise.Result ||
-		pay.PaidOn != promise.PlannedDate || record.PaidOn != promise.PlannedDate ||
-		promise.Gross != record.Gross || promise.Personal != record.Personal || promise.Tax != record.Tax || promise.Net != record.Net ||
+		pay.Person != promise.Person || pay.Result != promise.Result || pay.Period != promise.Period || pay.PaidOn != promise.PlannedDate ||
 		promise.Gross <= 0 || promise.Personal < 0 || promise.Personal > promise.Gross || promise.Tax < 0 || promise.Net <= 0 ||
 		promise.Gross-promise.Personal-promise.Tax != promise.Net || len(promise.Transfers) != len(pay.Lines) {
 		return unavailable()

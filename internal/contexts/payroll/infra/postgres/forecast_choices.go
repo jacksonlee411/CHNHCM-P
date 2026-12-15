@@ -22,14 +22,14 @@ func forecastPrerequisites(ctx context.Context, u *unit) error {
 func payerCheckAccess(ctx context.Context, u *unit) error {
 	allowed, err := a.RuleAllowed(ctx, u.guard, u.enterprise, "legalpurpose.check")
 	if err != nil {
-		return err
+		return rightsFailure(err)
 	}
 	if !allowed {
 		return forbidden()
 	}
 	d, err := u.guard.Decide(ctx, a.Intent{Kind: "legalentity", EnterpriseID: u.enterprise, Action: "legalentity.read"})
 	if err != nil {
-		return err
+		return rightsFailure(err)
 	}
 	if !d.Allowed || !slices.Contains(d.ReadFields, "name") {
 		return forbidden()

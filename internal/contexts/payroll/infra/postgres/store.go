@@ -92,6 +92,26 @@ func IsResultHidden(err error) bool {
 	return false
 }
 
+// A negative decision is returned as a value. An error while looking up
+// payroll rights is never a denial and may contain private provider detail.
+func rightsFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if v, ok := e.(*f.Fault); ok {
+			if v == a.ErrReadScopeChanged {
+				return v
+			}
+			if v.Status == 401 && v.Code == "AUTH_REQUIRED" {
+				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
+			}
+			break
+		}
+	}
+	return errors.Join(f.Fail(503, "M10_VERIFICATION", "工资授权依据暂时无法核实"), err)
+}
+
 func missing() error {
 	return localDecision{f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用")}
 }
@@ -121,7 +141,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		for _, act := range []string{"read", "configure", "run", "group", "assign", "calendar"} {
 			d, e := g.Decide(ctx, a.Intent{Action: "payroll." + act, Kind: "payroll-entry", EnterpriseID: ent.ID})
 			if e != nil {
-				return e
+				return rightsFailure(e)
 			}
 			switch act {
 			case "read":
@@ -168,7 +188,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 }
 func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {
 	d, err := u.guard.Decide(ctx, a.Intent{Action: "payroll." + action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: assignment, PayrollGroup: group})
-	return d.Allowed && (action != "read" || slices.Contains(d.ReadFields, "amount")), err
+	return d.Allowed && (action != "read" || slices.Contains(d.ReadFields, "amount")), rightsFailure(err)
 }
 func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out st.PayAssignment, rights a.BasePayRights, err error) {
 	if !f.ValidID(id) {
@@ -207,6 +227,8 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 		// Only the assignment lookup owns the protected absence signal.
 		if fault, ok := err.(*f.Fault); ok && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE" {
 			err = localDecision{fault}
+		} else {
+			err = rightsFailure(err)
 		}
 		return
 	}
@@ -215,6 +237,7 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true,
 	})
 	if err != nil {
+		err = rightsFailure(err)
 		return
 	}
 	if !rights.CanRead("read") {

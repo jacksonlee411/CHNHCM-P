@@ -53,7 +53,7 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 	if canLink != nil {
 		link, err = canLink(ctx, v.Result)
 		if err != nil {
-			return out, err
+			return out, VerificationFailure(err)
 		}
 	}
 	l, a, err := op.forResult(ctx, v.Result)

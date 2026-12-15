@@ -36,6 +36,10 @@ func TestVerificationAuthentication(t *testing.T) {
 		err  error
 		want int
 	}{
+		{f.Fail(401, "UNKNOWN", "private"), 503},
+		{fmt.Errorf("dependency: %w", f.Fail(401, "UNKNOWN", "private")), 503},
+		{fmt.Errorf("source: %w", errors.Join(denied, fmt.Errorf("nested: %w", errors.Join(denied, denied)))), 401},
+		{errors.Join(fmt.Errorf("nested: %w", errors.Join(other, denied)), denied), 503},
 		{denied, 401}, {errors.Join(denied, fmt.Errorf("source: %w", denied)), 401},
 		{errors.Join(denied, other), 503}, {errors.Join(other, denied), 503},
 		{errors.Join(denied, errors.Join(denied, other)), 503}, {errors.Join(denied, f.Fail(401, "other", "private")), 503},

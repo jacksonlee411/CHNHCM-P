@@ -10,6 +10,22 @@ func TestVerifyPaymentAndIndependentWithholdingRecord(t *testing.T) {
 			{Transfer{"J2", "U1", 800000}, "B", "REF2"}, {Transfer{"J1", "U1", 1004650}, "A", "REF1"},
 		}}
 	}
+	for _, mutate := range []func(*Payment){
+		func(v *Payment) { v.Request = "" },
+		func(v *Payment) { v.PaidOn = "2025-08-26" },
+		func(v *Payment) { v.Lines[1].Assignment = "J3" },
+		func(v *Payment) { v.Lines[0].Line = "" },
+		func(v *Payment) { v.Lines[0].Cents++; v.Lines[1].Cents-- },
+	} {
+		pay := payment()
+		if err := plan.CheckPayment(pay); err != nil {
+			t.Fatal(err)
+		}
+		mutate(&pay)
+		if plan.CheckPayment(pay) == nil {
+			t.Fatal("unregistered transfer accepted")
+		}
+	}
 	if err := plan.CheckRecognition(payment(), record); err != nil {
 		t.Fatal(err)
 	}

@@ -29,7 +29,7 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	}
 	can := func(op string) (bool, error) {
 		d, err := u.guard.Decide(ctx, a.Intent{Action: op, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: b.Assignment})
-		return d.Allowed && slices.Contains(d.ReadFields, "amount"), err
+		return d.Allowed && slices.Contains(d.ReadFields, "amount"), rightsFailure(err)
 	}
 	officer, err := can(action)
 	if err != nil {
@@ -43,13 +43,13 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	}
 	post, err := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, b.Assignment, month+"-01", u.today, false)
 	if err != nil || post.Person != person || post.Assignment != b.Assignment {
-		return false, err
+		return false, rightsFailure(err)
 	}
 	if officer {
 		return true, nil
 	}
 	rights, err := s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: b.Assignment, Person: person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true})
-	return rights.CanRead("read") && rights.CanRead("history"), err
+	return rights.CanRead("read") && rights.CanRead("history"), rightsFailure(err)
 }
 
 func restrictBasis(b p.StatutoryBasis, canRead bool) p.StatutoryBasis {

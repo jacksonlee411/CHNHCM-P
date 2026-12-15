@@ -1404,6 +1404,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
 		}
 		if delayed {
+			checkMismatchedTransfer(t, with, promise, v.ID)
 			checkUnregisteredIncome(t, with, promise)
 			if err := recognize(); err == nil {
 				t.Fatal("paid in full without independent registration")
@@ -1468,6 +1469,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if pending.Status != "pending" || opening.Status != "confirmed" || opening.LastDate != "" || opening.Entries == nil || pending.Entries == nil || len(pending.Entries)+len(opening.Entries) != 0 || pending.Withheld != 26100 || opening.OpeningTotals != pending.LedgerAmounts {
 				t.Fatal("pending income posted", pending, opening)
 			}
+			x.checkBrokenPayRights(store, httpRegular, reverseClerk, commitmentPath, period, promise)
 			checkIncome(reverseClerk, commitmentPath, "ready", false, true)
 			checkIncome(clerk, commitmentPath, "ready", true, false)
 			httpRegular(reverseClerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, nil, 403)

@@ -59,23 +59,13 @@ func VerificationFailure(err error) error {
 	if err == nil {
 		return nil
 	}
+	if loginRequired(err) {
+		return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
+	}
 	status := 503
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
-		// An upstream verification wrapper can expose both a public login
-		// challenge and its original cause. Both must independently say
-		// AUTH_REQUIRED. Never classify a join by only its first fault.
-		if multi, ok := cause.(interface{ Unwrap() []error }); ok {
-			parts := multi.Unwrap()
-			if len(parts) == 2 && loginRequired(parts[0]) && loginRequired(parts[1]) {
-				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
-			}
-			break
-		}
 		if fault, ok := cause.(*f.Fault); ok {
-			if fault.Status == 401 {
-				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
-			}
-			if fault.Status >= 400 && fault.Status < 500 {
+			if fault.Status >= 400 && fault.Status < 500 && fault.Status != 401 {
 				status = 409
 			}
 			break
@@ -84,8 +74,19 @@ func VerificationFailure(err error) error {
 	return errors.Join(f.Fail(status, "M11_VERIFICATION", "所得原件暂时无法核实"), err)
 }
 
+// All leaves, including the original behind an upstream public error,
+// must independently identify an expired session.
 func loginRequired(err error) bool {
 	for ; err != nil; err = errors.Unwrap(err) {
+		if multi, ok := err.(interface{ Unwrap() []error }); ok {
+			parts := multi.Unwrap()
+			for _, part := range parts {
+				if !loginRequired(part) {
+					return false
+				}
+			}
+			return len(parts) > 0
+		}
 		if v, ok := err.(*f.Fault); ok {
 			return v.Status == 401 && v.Code == "AUTH_REQUIRED"
 		}

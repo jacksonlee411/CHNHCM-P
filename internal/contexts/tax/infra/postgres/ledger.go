@@ -244,27 +244,13 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 			return pending()
 		}
 		capture := selected != nil && v.commitment == selected.commitment
-		// A pending promise does not require a completed payment just to
-		// stay executable. Recognition and previews also check local evidence.
-		if v.id == "" && (!capture || !ev.Complete) {
+		// Verify every completed transfer, even without a registration
+		// or when no preview was requested by the settlement desk.
+		if v.id == "" && !ev.Complete {
 			if ev.Reversed && !keepChecking(adoptionChanged()) {
 				return adoptionChanged()
 			}
 			continue
-		}
-		if v.id == "" && history {
-			tx, e := dbtx.Require(ctx)
-			if e != nil {
-				return e
-			}
-			var present bool
-			e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM tax.income_evidence WHERE instance_id=$1 AND result_id=$2)", s.Instance, v.result).Scan(&present)
-			if e != nil {
-				return e
-			}
-			if !present {
-				continue
-			}
 		}
 		observed, record, err := s.matchPayment(ctx, l, v, ev)
 		if err != nil {

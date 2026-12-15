@@ -141,7 +141,7 @@ func (u *unit) permitsAttributions(ctx context.Context, action, id string, facts
 		seen[fact] = true
 		d, e := u.guard.Decide(ctx, a.Intent{Kind: "payroll-target", EnterpriseID: u.enterprise, Action: "payroll." + action, PayrollAssignment: id, Attribution: &fact})
 		if e != nil || !d.Allowed || action != "run" && !slices.Contains(d.ReadFields, "amount") {
-			return false, e
+			return false, rightsFailure(e)
 		}
 	}
 	return true, nil
@@ -153,7 +153,7 @@ func (s *Store) periodPermit(ctx context.Context, u *unit, action, id string, sp
 	}
 	entry, err := u.guard.Decide(ctx, a.Intent{Kind: "payroll-attribution-entry", EnterpriseID: u.enterprise, Action: "payroll." + action})
 	if err != nil || !entry.Allowed {
-		return false, err
+		return false, rightsFailure(err)
 	}
 	facts, err := s.attributions(ctx, u, id, span)
 	if err != nil {
