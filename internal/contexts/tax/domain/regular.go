@@ -17,6 +17,22 @@ type Totals struct {
 	Income, Exempt, Expenses, Special, Additional, Other, Relief, Withheld int64
 }
 
+// Increase compares the eight confirmed fields of two consecutive
+// versions. Check ordering before subtracting to preclude int64 wrap.
+func (t Totals) Increase(prior Totals) (Totals, bool) {
+	if prior.Income < 0 || prior.Exempt < 0 || prior.Expenses < 0 || prior.Special < 0 || prior.Additional < 0 || prior.Other < 0 || prior.Relief < 0 || prior.Withheld < 0 {
+		return Totals{}, false
+	}
+	if t.Income < prior.Income || t.Exempt < prior.Exempt || t.Expenses < prior.Expenses || t.Special < prior.Special || t.Additional < prior.Additional || t.Other < prior.Other || t.Relief < prior.Relief || t.Withheld < prior.Withheld {
+		return Totals{}, false
+	}
+	return Totals{
+		Income: t.Income - prior.Income, Exempt: t.Exempt - prior.Exempt, Expenses: t.Expenses - prior.Expenses,
+		Special: t.Special - prior.Special, Additional: t.Additional - prior.Additional, Other: t.Other - prior.Other,
+		Relief: t.Relief - prior.Relief, Withheld: t.Withheld - prior.Withheld,
+	}, true
+}
+
 type Ledger struct {
 	Account
 	Totals

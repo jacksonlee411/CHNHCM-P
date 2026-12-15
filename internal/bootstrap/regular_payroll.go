@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -33,10 +34,15 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 		return protectedProofs(ctx, social, plan)
 	}
 	base.CheckSources = func(ctx context.Context, result string) error {
-		if err := r.payroll.CheckIncomeAdoption(ctx, result); err != nil {
-			return err
+		err := r.payroll.CheckIncomeAdoption(ctx, result)
+		if err == nil {
+			err = social.CheckAdoption(ctx, result)
 		}
-		return social.CheckAdoption(ctx, result)
+		var fault *f.Fault
+		if errors.As(err, &fault) && (fault.Code == "M10_INCOME_CHANGED" || fault.Code == "CONTRIBUTION_CHANGED") {
+			return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
+		}
+		return err
 	}
 	return r.directory.Bind(ctx, g, base)
 }

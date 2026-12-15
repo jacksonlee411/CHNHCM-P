@@ -40,13 +40,13 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 		return err
 	}
 	if !sameAssignments(original, v.Slices) {
-		return pending()
+		return adoptionChanged()
 	}
 	if err = s.rules(ctx, &v); err != nil {
 		return err
 	}
 	if l.Origin != origin || v.Registration != registration || v.Input.IdentityRevision != identity || v.Policy.Revision != policy {
-		return pending()
+		return adoptionChanged()
 	}
 	rows, err := tx.Query(ctx, `SELECT deduction_revision::text FROM tax.deduction_basis WHERE instance_id=$1 AND revision=$2 ORDER BY deduction_revision`, s.Instance, revision)
 	if err != nil {
@@ -73,14 +73,14 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	// recognized, new declarations can add unused months to a later issue,
 	// but the original adopted declarations must remain current.
 	if len(applied) == 0 || a.id == "" && !slices.Equal(applied, wanted) {
-		return pending()
+		return adoptionChanged()
 	}
 	for _, rev := range applied {
 		if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
 			return err
 		}
 		if _, found := slices.BinarySearch(wanted, rev); !found {
-			return pending()
+			return adoptionChanged()
 		}
 	}
 	return nil

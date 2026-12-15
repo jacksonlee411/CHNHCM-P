@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -113,6 +114,17 @@ func (op *Operator) Recognize(ctx context.Context, id, key string, in p.Recognit
 	return op.RecognizeIncome(ctx, op.guard.Principal().ID, key, id, in)
 }
 func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p.LedgerView, error) {
+	v, err := op.readLedger(ctx, id, through)
+	if err != nil {
+		var fault *f.Fault
+		if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Code == "M11_PENDING") {
+			return p.LedgerView{}, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+		}
+		return p.LedgerView{}, err
+	}
+	return v, nil
+}
+func (op *Operator) readLedger(ctx context.Context, id string, through int64) (p.LedgerView, error) {
 	l, err := op.lockLedger(ctx, id, through)
 	if err != nil {
 		return p.LedgerView{}, err
@@ -125,15 +137,11 @@ func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p
 		return p.LedgerView{}, err
 	}
 	for _, entry := range l.Confirmed {
-		c, err := op.OriginalCommitment(ctx, entry.commitment)
-		if err != nil {
-			return p.LedgerView{}, err
-		}
-		if err = op.allowAssessment(ctx, c.Revision, ""); err != nil {
+		if err = op.allowAssessment(ctx, entry.entry.Assessment, ""); err != nil {
 			return p.LedgerView{}, err
 		}
 	}
-	return op.LedgerAt(ctx, id, through)
+	return op.ledgerView(ctx, l, through)
 }
 
 // AssignmentAssessment resolves only M11 regular records. More than one

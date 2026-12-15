@@ -29,7 +29,7 @@ func (s *Store) protectEarnings(ctx context.Context, u *unit, trials []p.Trial) 
 			return err
 		}
 		if !acquired {
-			return conflict("工资依据正在变更，请稍后重试")
+			return f.Fail(409, "M10_INCOME_BUSY", "工资依据正在变更，请稍后重试")
 		}
 	}
 	// The original was loaded before acquiring the term locks. Cancellation
@@ -56,7 +56,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			return e
 		}
 		if depends {
-			return notRegular()
+			return incomeSourceChanged()
 		}
 	}
 	span := monthPeriod(t.Month)
@@ -68,7 +68,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 		return err
 	}
 	if changed {
-		return notRegular()
+		return incomeSourceChanged()
 	}
 	costs, err := s.benefitCosts(ctx, u, t.Assignment, t.Month)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 	}
 	for _, cost := range costs {
 		if !slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Benefit != nil && l.Benefit.Cost == cost.Cost }) {
-			return notRegular()
+			return incomeSourceChanged()
 		}
 	}
 	var programs []string
@@ -93,7 +93,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 		return err
 	}
 	if head < t.Watermark {
-		return notRegular()
+		return incomeSourceChanged()
 	}
 	for seq := head; seq > t.Watermark; seq-- {
 		row, err := s.Feed.DeliveryAt(ctx, t.Assignment, seq)
@@ -101,7 +101,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			return err
 		}
 		if row.Period.Overlaps(monthPeriod(t.Month)) {
-			return notRegular()
+			return incomeSourceChanged()
 		}
 	}
 	for _, part := range t.Attributions {
@@ -121,7 +121,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			return err
 		}
 		if !valid {
-			return notRegular()
+			return incomeSourceChanged()
 		}
 	}
 	checkRule := func(rev string, span f.Period) error {
@@ -131,7 +131,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			return err
 		}
 		if !valid {
-			return notRegular()
+			return incomeSourceChanged()
 		}
 		return nil
 	}
@@ -150,7 +150,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			expected := *line.Benefit
 			expected.Adoption, expected.Receipt = "", ""
 			if !slices.Contains(costs, expected) {
-				return notRegular()
+				return incomeSourceChanged()
 			}
 		case line.Calculation != nil:
 			c := line.Calculation
@@ -164,7 +164,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 					return err
 				}
 				if !valid {
-					return notRegular()
+					return incomeSourceChanged()
 				}
 			}
 		default:
@@ -174,7 +174,7 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 			}
 			original := mappingAt(mappings, line.From)
 			if original == nil || original.Revision != line.Mapping.Revision || slices.ContainsFunc(mappings, func(m p.Mapping) bool { return line.From < m.From && m.From < line.Until }) {
-				return notRegular()
+				return incomeSourceChanged()
 			}
 		}
 	}
@@ -203,4 +203,8 @@ func (s *Store) PaymentLink(ctx context.Context, g access.Guard, id string) (boo
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func incomeSourceChanged() error {
+	return f.Fail(409, "M10_INCOME_CHANGED", "工资采用依据已变化")
 }

@@ -430,7 +430,7 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	err = tx.QueryRow(ctx, `SELECT p.id::text,p.revision::text FROM payroll.regular_seal r JOIN payroll.income_proposal p ON (r.instance_id,r.proposal_id)=(p.instance_id,p.id)
  WHERE r.instance_id=$1 AND r.result_id=$2 AND NOT EXISTS(SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.result_id)`, s.Instance, result).Scan(&id, &revision)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return notRegular()
+		return incomeSourceChanged()
 	}
 	if err != nil {
 		return err

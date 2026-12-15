@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
@@ -42,10 +43,13 @@ type accountState struct {
 	d.Ledger
 	ID, Origin, Authority string
 	Confirmed             []anchor
+	// Projection-only fields stay out of the persisted assessment digest.
+	opening d.Totals
 }
 type anchor struct {
 	id, result, period, commitment string
 	sequence                       int64
+	entry                          p.LedgerEntry
 }
 
 func pending() error {
@@ -124,10 +128,16 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 			return l, originalError(err)
 		}
 	}
+	if _, ok := l.Totals.Increase(d.Totals{}); !ok {
+		return l, pending()
+	}
+	l.opening = l.Totals
 	l.Version = 1
 	rows, err = tx.Query(ctx, `SELECT e.id::text,c.result_id::text,a.period_id::text,c.id::text,e.sequence,
+ c.revision::text,e.recorded_at,a.current_gross,a.deducted,a.current_tax,
  to_char(e.income_date,'YYYY-MM-DD'),e.income_order,a.opening_revision::text,a.ledger_version,
- a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld
+ a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld,
+ to_char(a.planned_date,'YYYY-MM-DD'),a.planned_order
  FROM tax.ledger_entry e JOIN tax.promise c ON (c.instance_id,c.id)=(e.instance_id,e.commitment_id)
  JOIN tax.regular_assessment a ON (a.instance_id,a.revision,a.ledger_id)=(c.instance_id,c.revision,e.ledger_id)
  WHERE e.instance_id=$1 AND e.ledger_id=$2 AND ($3::bigint=0 OR e.sequence<=$3) ORDER BY e.sequence`, s.Instance, id, through)
@@ -136,22 +146,38 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 	}
 	l.Confirmed, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (anchor, error) {
 		var v anchor
-		var origin, date string
+		var origin, date, planned string
+		var plannedOrder, gross, deducted, tax int64
+		var recorded time.Time
+		previous := l.Totals
 		var base, order int64
-		args := []any{&v.id, &v.result, &v.period, &v.commitment, &v.sequence, &date, &order, &origin, &base}
-		if err := r.Scan(append(args, totalFields(&l.Totals)...)...); err != nil {
+		args := []any{&v.id, &v.result, &v.period, &v.commitment, &v.sequence, &v.entry.Assessment, &recorded, &gross, &deducted, &tax, &date, &order, &origin, &base}
+		args = append(args, totalFields(&l.Totals)...)
+		if err := r.Scan(append(args, &planned, &plannedOrder)...); err != nil {
 			return v, err
 		}
-		if base != l.Version || v.sequence != base+1 || origin != l.Origin || date < l.LastDate || date == l.LastDate && order <= l.LastOrder {
+		if date != planned || order != plannedOrder || recorded.IsZero() || base != l.Version || v.sequence != base+1 || origin != l.Origin || date < l.LastDate || date == l.LastDate && order <= l.LastOrder {
 			return v, pending()
 		}
+		delta, ok := l.Totals.Increase(previous)
+		if !ok || delta.Income != gross || delta.Special != deducted || delta.Withheld != tax {
+			return v, pending()
+		}
+		v.entry.Recognition, v.entry.Commitment, v.entry.Sequence = v.id, v.commitment, v.sequence
+		v.entry.Date, v.entry.Order, v.entry.RecordedAt = date, order, recorded.UTC().Format(time.RFC3339Nano)
+		v.entry.Current, v.entry.Cumulative = amounts(delta), amounts(l.Totals)
 		l.Version, l.LastDate, l.LastOrder = v.sequence, date, order
 		return v, nil
 	})
 	if err != nil {
 		return l, err
 	}
-	if through != 0 && through != l.Version {
+	// A join must not silently discard a missing adoption at the end.
+	var last int64
+	if err = tx.QueryRow(ctx, `SELECT coalesce(max(sequence),1) FROM tax.ledger_entry WHERE instance_id=$1 AND ledger_id=$2 AND ($3::bigint=0 OR sequence<=$3)`, s.Instance, id, through).Scan(&last); err != nil {
+		return l, err
+	}
+	if last != l.Version || through != 0 && through != l.Version {
 		return l, pending()
 	}
 	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
@@ -177,8 +203,8 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 	if len(all) == 0 {
 		return nil
 	}
-	if s.Payments == nil || s.CheckSources == nil {
-		return pending()
+	if s.Payments == nil || s.CheckSources == nil || s.Employment == nil {
+		return f.Fail(503, "M11_VERIFICATION", "所得原件暂时无法核实")
 	}
 	for _, v := range all {
 		if err := s.checkTaxUse(ctx, l, v); err != nil {
@@ -212,16 +238,33 @@ func (s *RegularStore) LedgerAt(ctx context.Context, id string, through int64) (
 	if err != nil {
 		return p.LedgerView{}, err
 	}
-	out := p.LedgerView{ID: id, Person: l.Person, Scope: l.Withholding, Year: l.Year, Opening: l.Origin, Version: l.Version, LastDate: l.LastDate, Income: l.Income, Expenses: l.Expenses, Special: l.Special, Additional: l.Additional, Withheld: l.Withheld, Status: "confirmed"}
+	return s.ledgerView(ctx, l, through)
+}
+
+func amounts(t d.Totals) p.LedgerAmounts {
+	return p.LedgerAmounts{Income: t.Income, Exempt: t.Exempt, Expenses: t.Expenses, Special: t.Special, Additional: t.Additional, Other: t.Other, Relief: t.Relief, Withheld: t.Withheld}
+}
+
+func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through int64) (p.LedgerView, error) {
+	status := "confirmed"
 	if l.Pending && through == 0 {
-		out.Status = "pending"
+		status = "pending"
 	}
-	if err = s.checkChain(ctx, l, nil); err != nil {
+	if err := s.checkChain(ctx, l, nil); err != nil {
 		var fault *f.Fault
-		if !errors.As(err, &fault) || fault.Status != 409 {
+		if !errors.As(err, &fault) || fault.Code != "M11_ADOPTION_CHANGED" {
 			return p.LedgerView{}, err
 		}
-		out.Status = "invalid"
+		status = "invalid"
+	}
+	out := p.LedgerView{ID: l.ID, Person: l.Person, Scope: l.Withholding, Year: l.Year, Opening: l.Origin, Version: l.Version, LastDate: l.LastDate, Status: status,
+		LedgerAmounts: amounts(l.Totals), OpeningTotals: amounts(l.opening), Entries: make([]p.LedgerEntry, len(l.Confirmed))}
+	for i, row := range l.Confirmed {
+		out.Entries[i] = row.entry
 	}
 	return out, nil
+}
+
+func adoptionChanged() error {
+	return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
 }

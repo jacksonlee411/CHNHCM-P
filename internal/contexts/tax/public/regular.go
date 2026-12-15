@@ -62,19 +62,40 @@ type RecognitionRequest struct {
 	Expected string `json:"expectedRevision"`
 }
 type LedgerView struct {
-	ID         string `json:"id"`
-	Person     string `json:"personId"`
-	Scope      string `json:"scopeId"`
-	Year       string `json:"year"`
-	Opening    string `json:"openingRevision"`
-	Version    int64  `json:"throughSequence"`
-	Status     string `json:"status"`
-	LastDate   string `json:"incomeDate,omitempty"`
-	Income     int64  `json:"incomeCents"`
-	Expenses   int64  `json:"expensesCents"`
-	Special    int64  `json:"specialCents"`
-	Additional int64  `json:"additionalCents"`
-	Withheld   int64  `json:"withheldCents"`
+	ID       string `json:"id"`
+	Person   string `json:"personId"`
+	Scope    string `json:"scopeId"`
+	Year     string `json:"year"`
+	Opening  string `json:"openingRevision"`
+	Version  int64  `json:"throughSequence"`
+	Status   string `json:"status"`
+	LastDate string `json:"incomeDate,omitempty"`
+	LedgerAmounts
+	OpeningTotals LedgerAmounts `json:"openingTotals"`
+	Entries       []LedgerEntry `json:"entries"`
+}
+
+type LedgerEntry struct {
+	Sequence    int64         `json:"sequence"`
+	Recognition string        `json:"recognitionId"`
+	Commitment  string        `json:"commitmentId"`
+	Assessment  string        `json:"assessmentRevision"`
+	Date        string        `json:"incomeDate"`
+	Order       int64         `json:"incomeOrder"`
+	RecordedAt  string        `json:"recordedAt"`
+	Current     LedgerAmounts `json:"current"`
+	Cumulative  LedgerAmounts `json:"cumulative"`
+}
+
+type LedgerAmounts struct {
+	Exempt     int64 `json:"exemptCents"`
+	Other      int64 `json:"otherCents"`
+	Relief     int64 `json:"reliefCents"`
+	Income     int64 `json:"incomeCents"`
+	Expenses   int64 `json:"expensesCents"`
+	Special    int64 `json:"specialCents"`
+	Additional int64 `json:"additionalCents"`
+	Withheld   int64 `json:"withheldCents"`
 }
 type SourceSlice struct {
 	f.Period

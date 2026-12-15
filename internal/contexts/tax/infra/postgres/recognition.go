@@ -113,6 +113,9 @@ func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a ancho
 	if err != nil {
 		return pay, rec, err
 	}
+	if ev.Reversed {
+		return pay, rec, adoptionChanged()
+	}
 	pay = d.Payment{Person: ev.Person, Period: ev.Period, Result: ev.Result, Event: ev.Event, Revision: ev.Revision, Request: ev.Request, PaidOn: ev.PaidOn, Complete: ev.Complete}
 	for _, line := range ev.Lines {
 		pay.Lines = append(pay.Lines, d.ClearedLine{Transfer: d.Transfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents}, Line: line.Line, Reference: line.Reference})

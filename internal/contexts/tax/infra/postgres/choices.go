@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -73,7 +74,7 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 		slices.Sort(scopes)
 		for _, scope := range slices.Compact(scopes) {
 			selected, e := op.scopeChoices(ctx, q, scope)
-			if unavailable(e) {
+			if unavailable(e) && q.Purpose != "ledger" {
 				continue
 			}
 			if e != nil {
@@ -275,7 +276,16 @@ func (op *Operator) ledgerChoices(ctx context.Context, tx pgx.Tx, base p.Choice,
 			v.Assignment = ref.Assignment
 			err = op.allowAssessment(ctx, v.Revision, "")
 		} else {
-			_, err = op.ReadLedger(ctx, v.ID, 0)
+			var ledger p.LedgerView
+			ledger, err = op.ReadLedger(ctx, v.ID, 0)
+			if err != nil {
+				var fault *f.Fault
+				if errors.As(err, &fault) && fault.Code == "STATUTORY_ORIGINAL" {
+					continue
+				}
+				return nil, err
+			}
+			v.Revision = ledger.Opening
 		}
 		if unavailable(err) {
 			continue
