@@ -31,6 +31,7 @@ type contributionGuard struct {
 	access.Guard
 	user               access.Principal
 	hidden, noEmployer string
+	blockedRevision    string
 	injected           error
 }
 
@@ -41,6 +42,10 @@ func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.
 		return access.Decision{}, g.injected
 	}
 	if in.Statutory == nil || in.Statutory.ScopeID == g.hidden {
+		return access.Decision{}, nil
+	}
+	if g.blockedRevision != "" && in.Statutory.Revision == g.blockedRevision &&
+		(in.Action == "contribution.determine" || in.Action == "contribution.reassess") {
 		return access.Decision{}, nil
 	}
 	fields := []string{"contributionBasis", "contributionSetup"}
@@ -314,6 +319,34 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 	c.refused(run)
 	c.refused(func(ctx context.Context) error { _, e := c.s.CommandReceipt(ctx, c.g, in.RequestID); return e })
 	c.g.noEmployer = ""
+	// A clerk may read the monthly result but lose the action on one
+	// longer registration, or on a line of the original assessment.
+	checkDenied := func(rev string, checkCapability bool) {
+		c.t.Helper()
+		c.g.blockedRevision = rev
+		defer func() { c.g.blockedRevision = "" }()
+		for _, call := range []func(context.Context) error{run, func(ctx context.Context) error {
+			_, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+			return e
+		}} {
+			var fault *f.Fault
+			if err := c.tx(call); !errors.As(err, &fault) || fault.Status != 404 {
+				c.t.Fatal("original scope bypassed", err)
+			}
+		}
+		c.run(func(ctx context.Context) error {
+			view, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: saved.Revision})
+			if e == nil && (view.Revision != saved.Revision || checkCapability && view.Capabilities["reassess"].Allowed) {
+				c.t.Fatal("wrong reassessment capability")
+			}
+			return e
+		})
+	}
+	checkDenied(v.regs[0].Revision, true)
+	if previous != "" {
+		checkDenied(saved.Items[0].Previous, false)
+	}
+	c.run(run)
 	old := in.Month
 	in.Month = "2025-09"
 	c.refused(run)
