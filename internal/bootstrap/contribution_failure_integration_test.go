@@ -39,18 +39,44 @@ func (g *interrupt135) ValidateUse() error {
 	return g.contributionGuard.ValidateUse()
 }
 
+// Assert that a late error reaches the transaction owner. Checking only the
+// table counts cannot distinguish a read-only commit from a rollback.
+func (c *contributionCase) rolledBack(want error, run func(context.Context) error) {
+	t := c.t
+	t.Helper()
+	var xid string
+	err := c.tx(func(ctx context.Context) error {
+		tx, e := dbtx.Require(ctx)
+		must(t, e)
+		must(t, tx.QueryRow(ctx, "SELECT pg_current_xact_id()::text").Scan(&xid))
+		return run(ctx)
+	})
+	if !errors.Is(err, want) {
+		t.Fatalf("expected %v, got %v", want, err)
+	}
+	var status string
+	must(t, c.h.f.admin.QueryRow(c.h.f.ctx, "SELECT pg_xact_status($1::text::xid8)", xid).Scan(&status))
+	if status != "aborted" {
+		t.Fatalf("unexpected failed transaction status: %s", status)
+	}
+}
+
 func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person string) {
 	t := c.t
 	t.Helper()
 	before := c.counts()
+	var receipt p.Receipt
+	var assessment p.ContributionView
 	for _, read := range []bool{true, false} {
 		live := &interrupt135{contributionGuard: c.g}
 		c.run(func(ctx context.Context) error {
 			if read {
-				_, err := c.s.CommandReceipt(ctx, live, in.RequestID)
+				var err error
+				receipt, err = c.s.CommandReceipt(ctx, live, in.RequestID)
 				return err
 			}
-			_, err := c.s.Determine(ctx, live, in)
+			var err error
+			assessment, err = c.s.Determine(ctx, live, in)
 			return err
 		})
 		if live.decisions == 0 {
@@ -116,16 +142,30 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 	service.Purpose = func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error) {
 		return nil, fmt.Errorf("checking purpose: %w", expired)
 	}
-	c.run(func(ctx context.Context) error {
+	c.rolledBack(expired, func(ctx context.Context) error {
 		page, err := service.Choices(ctx, c.g, p.Browse{Purpose: "enrollment", Page: 1, Account: c.accounts["social"].ID, Person: person, BusinessAt: in.Month + "-01"})
 		if !errors.Is(err, expired) || !reflect.ValueOf(page).IsZero() {
 			t.Errorf("interrupted choices: %v", err)
 		}
+		return err
+	})
+	c.rolledBack(expired, func(ctx context.Context) error {
 		view, err := service.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: in.Assignment, Month: in.Month})
 		if !errors.Is(err, expired) || !reflect.ValueOf(view).IsZero() {
 			t.Errorf("interrupted balance: %v", err)
 		}
-		return nil
+		return err
+	})
+	c.run(func(ctx context.Context) error {
+		r, err := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+		if err != nil {
+			return err
+		}
+		v, err := c.s.Determine(ctx, c.g, in)
+		if err == nil && (r != receipt || !reflect.DeepEqual(v, assessment)) {
+			t.Fatal("original receipt or projection changed after failed retries")
+		}
+		return err
 	})
 	if before != c.counts() {
 		t.Fatal("failed read or retry changed ledger")
@@ -175,23 +215,29 @@ func (c *contributionCase) verifySerializationFailure(in p.DetermineRequest, per
 }
 
 func (c *contributionCase) verifySourceRetry(kind string, cmd p.SourceCommand) {
+	var original p.Source
 	live := &interrupt135{contributionGuard: c.g}
 	c.run(func(ctx context.Context) error {
-		_, err := c.s.Maintain(ctx, live, kind, cmd)
+		var err error
+		original, err = c.s.Maintain(ctx, live, kind, cmd)
 		return err
 	})
 	expired := f.Fail(401, "AUTH_REQUIRED", "请重新登录")
 	guard := &interrupt135{contributionGuard: c.g, afterDecision: live.decisions, fail: func() error { return expired }}
-	err := c.tx(func(ctx context.Context) error {
+	c.rolledBack(expired, func(ctx context.Context) error {
 		got, err := c.s.Maintain(ctx, guard, kind, cmd)
 		if !reflect.ValueOf(got).IsZero() {
 			c.t.Error("unvalidated source replay")
 		}
 		return err
 	})
-	if !errors.Is(err, expired) {
-		c.t.Errorf("source replay %s last decision: %v", cmd.RequestID, err)
-	}
+	c.run(func(ctx context.Context) error {
+		got, err := c.s.Maintain(ctx, c.g, kind, cmd)
+		if err == nil && !reflect.DeepEqual(original, got) {
+			c.t.Fatal("source changed after failed replay", cmd.RequestID)
+		}
+		return err
+	})
 }
 
 func (c *contributionCase) failedTransaction(person, month string) {
@@ -256,34 +302,48 @@ func (c *contributionCase) verifyLateReads(v *contributor, month, result string)
 	t := c.t
 	t.Helper()
 	before := c.counts()
-	c.run(func(ctx context.Context) error {
-		tx, err := dbtx.Require(ctx)
-		must(t, err)
-		interrupted := errors.New("interrupted after scanning")
-		at := func(n int) context.Context {
-			return dbtx.With(ctx, &scanTx135{tx, n, interrupted})
-		}
-		who, err := c.s.People.StatutoryPerson(at(2), v.person)
+	interrupted := errors.New("interrupted after scanning")
+	late := func(n int, run func(context.Context) error) {
+		c.rolledBack(interrupted, func(ctx context.Context) error {
+			tx, err := dbtx.Require(ctx)
+			must(t, err)
+			return run(dbtx.With(ctx, &scanTx135{tx, n, interrupted}))
+		})
+	}
+	late(2, func(ctx context.Context) error {
+		who, err := c.s.People.StatutoryPerson(ctx, v.person)
 		if !errors.Is(err, interrupted) || !reflect.ValueOf(who).IsZero() {
 			t.Errorf("late identity failure: %v", err)
 		}
-		posts, err := c.s.Posts.StatutoryPeriods(at(2), v.person, f.Period{From: "2025-07-01", Until: "2025-08-01"})
+		return err
+	})
+	late(2, func(ctx context.Context) error {
+		posts, err := c.s.Posts.StatutoryPeriods(ctx, v.person, f.Period{From: "2025-07-01", Until: "2025-08-01"})
 		if !errors.Is(err, interrupted) || posts != nil {
 			t.Errorf("late post failure: %v", err)
 		}
-		head, err := c.s.Current(at(1), v.person, month)
+		return err
+	})
+	late(1, func(ctx context.Context) error {
+		head, err := c.s.Current(ctx, v.person, month)
 		if !errors.Is(err, interrupted) || head != nil {
 			t.Errorf("late current failure: %v", err)
 		}
-		original, err := c.s.Original(at(1), v.person, month, v.original[month].Obligation.Revision)
+		return err
+	})
+	late(1, func(ctx context.Context) error {
+		original, err := c.s.Original(ctx, v.person, month, v.original[month].Obligation.Revision)
 		if !errors.Is(err, interrupted) || original != nil {
 			t.Errorf("late original failure: %v", err)
 		}
-		id, record, err := c.s.SettlementEvent(at(1), result)
+		return err
+	})
+	late(1, func(ctx context.Context) error {
+		id, record, err := c.s.SettlementEvent(ctx, result)
 		if !errors.Is(err, interrupted) || id != "" || !reflect.ValueOf(record).IsZero() {
 			t.Errorf("late settlement event failure: %v", err)
 		}
-		return nil
+		return err
 	})
 	// No regular assessment for June. PostgreSQL must reject the insert after
 	// the service has already constructed the proposed revision and amounts.
