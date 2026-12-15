@@ -352,6 +352,16 @@ class LocalProfilesTest(unittest.TestCase):
         child.stdin.__enter__.return_value.write.assert_not_called()
         child.stdin.__exit__.assert_called_once()
 
+    def test_payroll045_verify_rejects_persistent_or_different_run_before_login(self):
+        with (patch.dict(os.environ, {"CHNHCM_BROWSER_SUITE": "payroll045", "CHNHCM_SMOKE_RUN": "new"}),
+              patch.object(runtime, 'PROFILE', 'smoke-045-123'), patch.object(runtime, 'verify_target') as verify):
+            for temporary, purpose in [(False, bu.smoke_purpose(True, os.environ)), (True, "old")]:
+                with (patch.object(runtime, 'temporary_profile', return_value=temporary),
+                      patch.object(runtime, 'registered_profile', return_value={'purpose': purpose}),
+                      self.assertRaisesRegex(RuntimeError, 'own disposable profile')):
+                    bu.execute(argparse.Namespace(command='verify'))
+                verify.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

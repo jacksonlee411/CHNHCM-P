@@ -318,7 +318,7 @@ def smoke_profile(args, extra, payroll045, suite):
         try:
             with defer_cancel():
                 client = subprocess.Popen(["corepack", "pnpm", "test:smoke", *extra], cwd=ROOT,
-                                          env=dict(env, CHNHCM_BROWSER_SUITE=suite),
+                                          env=dict(env, CHNHCM_BROWSER_SUITE=suite, CHNHCM_SMOKE_RUN=setup_env["CHNHCM_SMOKE_RUN"]),
                                           start_new_session=True)
             result = client.wait()
             if result:
@@ -447,6 +447,11 @@ def execute(args):
         print("Saved checkout ports:", json.dumps(runtime.connection()["ports"]))
         return
     if args.command == "verify":
+        if os.environ.get("CHNHCM_BROWSER_SUITE") == "payroll045":
+            if (not runtime.PROFILE.startswith("smoke-045-") or not runtime.temporary_profile()
+                    or not os.environ.get("CHNHCM_SMOKE_RUN")
+                    or runtime.registered_profile().get("purpose") != smoke_purpose(True, os.environ)):
+                raise RuntimeError("045 requires its own disposable profile")
         with runtime.verify_step("configuration"):
             conn = runtime.connection()
         if args.api_only:

@@ -20,7 +20,16 @@ for (const key of [
 
 const connection = localConnection();
 
-const suite = process.env.CHNHCM_BROWSER_SUITE;
+// Direct persistent-profile runs cannot acquire the 045 fixture by a broad
+// filename filter. The full inventory is available to discovery only.
+const requested = process.env.CHNHCM_BROWSER_SUITE;
+const listing = process.argv.includes("--list");
+const suite = requested === "inventory" && listing ? "inventory" :
+  requested === "payroll045" ? "payroll045" : "ordinary";
+if (suite === "payroll045" && !listing &&
+    (!connection.profile.startsWith("smoke-045-") || !process.env.CHNHCM_SMOKE_RUN)) {
+  throw new Error("045 requires a newly allocated smoke profile");
+}
 const payrollEntry = "payroll045.spec.ts";
 
 export default defineConfig({

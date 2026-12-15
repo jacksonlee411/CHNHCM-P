@@ -98,6 +98,9 @@ class BrowserInventoryTests(unittest.TestCase):
             for inventory, result in [(selected, ['ordinary', 'payroll045']),
                                       (setup | regular, ['ordinary']), (setup | payroll, ['payroll045'])]:
                 self.assertEqual(browser.smoke_suites(args, inventory, dependencies), result)
+            for filters, missing in [(args, payroll), (args + ['--no-deps'], selected)]:
+                with self.assertRaisesRegex(ValueError, 'requires its setup'):
+                    browser.smoke_suites(filters, missing, dependencies)
             for malformed in [setup, payroll, selected, {**payroll, **{k: 'wrong' for k in setup}}]:
                 groups['payroll045'] = malformed
                 with self.assertRaisesRegex(ValueError, 'differ'):

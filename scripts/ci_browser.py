@@ -124,7 +124,7 @@ def discover(args, expected_titles=(), locations=None, *, suite=''):
     result = subprocess.check_output(['corepack', 'pnpm', 'exec', 'playwright', 'test',
                                      '--config', 'tests/e2e/playwright.config.ts',
                                      *args, '--list', '--reporter=json'], cwd=ROOT,
-                                     env={**os.environ, SUITE_ENV: suite})
+                                     env={**os.environ, SUITE_ENV: suite or 'inventory'})
     return inventory(json.loads(result), expected_titles, locations)
 
 
@@ -135,6 +135,8 @@ def smoke_suites(args, selected, dependencies):
                if key not in setup and owner == PAYROLL_ENTRY}
     if not payroll:
         return ['ordinary']
+    if set(dependencies) != {key[0] for key in setup} or '--no-deps' in args:
+        raise ValueError('payroll045 requires its setup dependencies')
     ordinary = {key: owner for key, owner in selected.items() if key not in payroll}
     groups = []
     if ordinary.keys() != setup.keys():
