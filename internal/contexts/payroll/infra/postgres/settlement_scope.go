@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"time"
 
@@ -276,8 +277,15 @@ func (s *Store) checkConfirmationPayers(ctx context.Context, u *unit, v p.Settle
 			return err
 		}
 		for _, part := range trial.Attributions {
-			if _, err = s.payerForAssignment(ctx, u, term, part.Payer, part.Period); err != nil {
+			current, err := s.payerForAssignment(ctx, u, term, part.Payer, part.Period)
+			if err != nil {
 				return err
+			}
+			// A split line retains the payer evidence of its entire member window.
+			for _, line := range trial.Lines {
+				if line.Member != nil && line.Period.Overlaps(part.Period) && memberSegment(part.Period, line.Member) == part && !reflect.DeepEqual(current, line.Member.Legal) {
+					return conflict("付款用途已变更，请重新试算")
+				}
 			}
 		}
 	}

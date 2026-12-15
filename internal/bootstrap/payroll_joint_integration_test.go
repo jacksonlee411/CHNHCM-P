@@ -390,16 +390,19 @@ func TestRegularPayrollJoint(t *testing.T) {
 			}))
 			return result.ID
 		}
+		counts := func() int {
+			return db.scalar(`SELECT (SELECT count(*) FROM payroll.income_proposal)+(SELECT count(*) FROM payroll.regular_candidate)
+            +(SELECT count(*) FROM payroll.regular_receipt)+(SELECT count(*) FROM payroll.settlement_receipt)
+            +(SELECT count(*) FROM tax.regular_assessment)+(SELECT count(*) FROM tax.command_receipt)
+            +(SELECT count(*) FROM tax.promise)+(SELECT count(*) FROM payroll.regular_allocation)+(SELECT count(*) FROM payroll.balance_batch)
+            +(SELECT count(*) FROM payroll.balance_entry)+(SELECT count(*) FROM payroll.settlement_outbox)
+            +(SELECT count(*) FROM contribution.collection)+(SELECT count(*) FROM payroll.sealed_result)
+            +(SELECT count(*) FROM payroll.payable)+(SELECT count(*) FROM tax.ledger_entry)`)
+		}
 		blocked := func(stage string, command func() error) {
 			t.Helper()
 			if n != 0 {
 				return
-			}
-			counts := func() int {
-				return db.scalar(`SELECT (SELECT count(*) FROM payroll.income_proposal)+(SELECT count(*) FROM payroll.regular_candidate)
-            +(SELECT count(*) FROM payroll.regular_receipt)+(SELECT count(*) FROM payroll.settlement_receipt)
-            +(SELECT count(*) FROM tax.regular_assessment)+(SELECT count(*) FROM tax.command_receipt)
-            +(SELECT count(*) FROM tax.promise)+(SELECT count(*) FROM payroll.regular_allocation)+(SELECT count(*) FROM payroll.balance_batch)`)
 			}
 			baseline := counts()
 			for _, kind := range []string{"other", "reservation"} {
@@ -531,20 +534,32 @@ func TestRegularPayrollJoint(t *testing.T) {
 			}
 			// A reversal-only clerk does not start with the M02 grants used
 			// in payment responsibility checks. Test the two omissions apart.
-			withoutPurpose := func() {
+			withoutPurpose := func(missing string) {
+				before := counts()
 				t.Helper()
 				canConfirm(false)
 				denied, err := store.SettlementAction(db.ctx, balanceUser, x.id, "confirm", key, cmd)
 				var fault *f.Fault
 				if !errors.As(err, &fault) || fault.Status != 403 || !reflect.DeepEqual(denied, p.Settlement{}) {
-					t.Fatal("missing payer authority", err)
+					t.Fatal("missing payer authority", missing, err)
+				}
+				if counts() != before {
+					t.Fatal("effects after denied confirmation", missing)
 				}
 			}
-			withoutPurpose()
+			withoutPurpose("both")
 			enterpriseScope := a.Definition{TargetKind: "enterprise", TargetID: enterprise}
-			firstIssue(m, manager.account, firstRole(enterpriseScope, "legalpurpose.check", "rule", ""), nil)
-			withoutPurpose()
+			purposeGrant := firstIssue(m, manager.account, firstRole(enterpriseScope, "legalpurpose.check", "rule", ""), nil)
+			withoutPurpose("legalentity.read")
+			firstRevoke(m, manager.account, purposeGrant)
 			firstIssue(m, manager.account, firstRole(enterpriseScope, "legalentity.read", "name", ""), nil)
+			withoutPurpose("legalpurpose.check")
+			purposeRole := firstRole(enterpriseScope, "legalpurpose.check", "rule", "")
+			purposeRole.Version.Name += "再次授权"
+			purposeRole.NewScope.Name += "再次授权"
+			purposeRole.NewFields.Name += "再次授权"
+			firstIssue(m, manager.account, purposeRole, nil)
+			canConfirm(true)
 			runRole := manager.payrollRole("独立试算", "payroll.run")
 			runGrant := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: runRole, ConfigID: runRole, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
 			canConfirm(true)
@@ -579,7 +594,8 @@ func TestRegularPayrollJoint(t *testing.T) {
 		checkReceipt(sealer, key, "confirm", "result", v.ID, v.ID)
 		if n == 1 {
 			firstRevoke(m, manager.account, sealGrant)
-			if denied, err := seal(); err == nil || !reflect.DeepEqual(denied, p.Settlement{}) {
+			before := counts()
+			if denied, err := seal(); err == nil || counts() != before || !reflect.DeepEqual(denied, p.Settlement{}) {
 				t.Fatal("replayed after revoke")
 			}
 		}
