@@ -34,6 +34,7 @@ function Visit({ session }: { session: Operator }) {
   const workspace = useRegularWorkspace(session, taxes ? 'tax' : 'contribution', !invalidOriginal && !revision);
   const [completion, remember] = useState<Completion | undefined>(() =>
     visit.point?.receipt && { receipt: visit.point.receipt, restored: true });
+  const [other, restored] = useState<Completion['receipt']>();
   const [editing, edit] = useState(false);
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
@@ -48,18 +49,24 @@ function Visit({ session }: { session: Operator }) {
     view.error || (workspace.error && !denied ? workspace.error : undefined);
   useLayoutEffect(() => {
     if (denied || (!loading && !allowed)) edit(false);
-  }, [denied, loading, allowed]);
+    if (denied || (!revision && rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed)) visit.restrict();
+  }, [denied, loading, allowed, revision, rights]);
   useEvidenceFallback(!completion && !browse && (!!error || !!view.data) && (!!revision || !!workspace.data || denied),
     !!error || denied);
   function retry() { view.invalidate(); workspace.invalidate(); }
   function finish() { visit.clear(); edit(false); remember(undefined); retry(); }
   function saved(value: Completion) { edit(false); remember(value); }
+  const history = other && <ObjectForm>
+    <Button onClick={() => restored(undefined)}>关闭上次查回结果</Button>
+    <AssessmentReceipt key={other.requestId} receipt={other} />
+  </ObjectForm>;
   if (completion) return <SettlementPageFrame title={title} ready={true}
     feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
+    {history}
     <AssessmentReceipt {...completion} target={completion.restored ? undefined : scope} />
   </SettlementPageFrame>;
   if (editing && !revision && !denied && (loading || allowed)) {
-    const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish, saved };
+    const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish, saved, restored, history };
     return taxes ? <TaxEvaluation {...props} /> : <ContributionDetermination {...props} current={current} />;
   }
   return <SettlementPageFrame title={title} ready={!!view.data || !!error} readError={error}
@@ -70,8 +77,9 @@ function Visit({ session }: { session: Operator }) {
         {taxes ? '按拟发清单评估' : current?.revision ? '重核参缴义务' : '选择参缴登记'}
       </Button>}
     </>}>
+    {history}
     {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
-      <AssessmentRecovery key={action} action={action} session={session} invalidate={retry}
+      <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
     {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} enabled={!!workspace.data} /></ObjectForm>}
     {view.data && (revision || view.data.record || rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}

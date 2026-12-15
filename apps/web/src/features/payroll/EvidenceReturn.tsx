@@ -27,11 +27,11 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
   const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   useLayoutEffect(() => {
     visits.get(session)?.delete(route.key);
-    if (!point) return;
+    if (!point?.reference) return;
     const attempt = waitForFocus();
     intent.current = attempt;
     return () => { attempt.release(); intent.current = undefined; };
-  }, [point, route.key, session]);
+  }, [!!point?.reference, route.key, session]);
   return {
     point,
     leaving(event, next) {

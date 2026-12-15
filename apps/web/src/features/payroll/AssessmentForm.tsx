@@ -11,6 +11,8 @@ import type { AssessmentScope } from './assessmentModel';
 
 export type AssessmentProps = {
   session: Operator; scope: AssessmentScope; title: string; ready: boolean; error?: string;
+  restored: (receipt: Models['CommandReceipt']) => void;
+  history?: ReactNode;
   saved: (completion: Completion) => void;
   retry: () => void; finish: () => void;
 };
@@ -19,7 +21,7 @@ type Props = AssessmentProps & {
   action: 'evaluate' | 'determine' | 'reassess'; body?: AssessmentCommand; personId?: string;
   dirty: boolean; paused: boolean; children: ReactNode;
 };
-export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved,
+export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved, restored, history,
   body, personId, dirty, paused, children }: Props) {
   const taxes = action === 'evaluate';
   const label = taxes ? '评估个税' : action === 'reassess' ? '重核参缴义务' : '核定参缴义务';
@@ -30,7 +32,7 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
       id: taxes ? undefined : scope.assignmentId },
     permitted: !ready || paused ? undefined : !!body, invalidate: retry, saved: receipt => saved({ receipt, ...sent.current }),
     matchesAttempt: receipt => matchesAssessmentAttempt(receipt, sent.current.personId, sent.current.body),
-    restored: receipt => saved({ receipt, restored: true }),
+    restored,
     send: (request, id) => recordAssessment(scope, sent.current.personId, session.csrf, request, id),
   });
   const locked = command.busy || !!command.pending.length;
@@ -46,6 +48,7 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
         {!locked && ready && body && !paused && <Button variant="contained" onClick={submit}>{label}</Button>}
         <Button type="reset" form="assessment-form" disabled={command.busy}>取消编辑</Button>
     </>}>
+    {history}
     <form id="assessment-form" onSubmit={e => { e.preventDefault(); submit(); }}>
       {ready && <>
         <PendingActions command={command} allowed={!!body && !paused} label={label} />

@@ -97,16 +97,16 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
       <AssessmentDisplay data={view.data.data} month={view.data.month} />
     </EvidenceContext.Provider></>;
 }
-export function AssessmentRecovery({ session, action, active, invalidate }: {
+export function AssessmentRecovery({ session, action, active, invalidate, restored }: {
+  restored: (receipt: Models['CommandReceipt']) => void;
   session: Models['Principal']; action: 'evaluate' | 'determine' | 'reassess'; active: boolean; invalidate: () => void;
 }) {
   const command = useRegularCommand<never>({
     session, domain: action === 'evaluate' ? 'tax' : 'contribution', target: { kind: 'assessment', action },
-    permitted: undefined, invalidate, saved: () => {}, send: async () => { throw Error('仅可查回原件。'); },
+    permitted: undefined, invalidate, restored, saved: () => {}, send: async () => { throw Error('仅可查回原件。'); },
   });
   if (!active) return null;
   return <>
     <PendingActions command={command} label={action === 'evaluate' ? '税务评估' : action === 'determine' ? '参缴核定' : '参缴重核'} />
-    {command.recovered && <AssessmentReceipt receipt={command.recovered} />}
   </>;
 }
