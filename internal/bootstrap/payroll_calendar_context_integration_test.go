@@ -237,7 +237,7 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 	// A deleted calendar is still the optimistic head and retains the original
 	// exclusion. A lost response can be recovered even after re-creation.
 	key := f.NewID()
-	remove := planBody{"groupId": left["id"], "month": "2026-11", "expectedVersion": allowed["revision"], "delete": true}
+	remove := planBody{"groupId": left["id"], "month": "2026-11", "payDate": allowed["payDate"], "expectedVersion": allowed["revision"], "delete": true}
 	gone := x.b.call("POST", cal, remove, key, 200)
 	after := x.b.call("GET", route, nil, "", 200)
 	if gone["deleted"] != true || gone["revision"] == allowed["revision"] ||
@@ -249,7 +249,7 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 	if original["operation"] != "calendar" || original["target"] != allowed["id"] || original["revision"] != gone["revision"] {
 		t.Fatal(original)
 	}
-	rebuild := planBody{"groupId": left["id"], "month": "2026-11", "expectedVersion": allowed["revision"]}
+	rebuild := planBody{"groupId": left["id"], "month": "2026-11", "payDate": allowed["payDate"], "expectedVersion": allowed["revision"]}
 	x.b.call("POST", cal, rebuild, f.NewID(), 409)
 	rebuild["expectedVersion"] = after["expectedVersion"]
 	rebuilt := x.b.call("POST", cal, rebuild, f.NewID(), 200)
