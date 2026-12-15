@@ -397,6 +397,8 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
   const [scope, person, control, revision, member, result, requestId, line, other, taxLine, paid, recognition, otherTax] =
     Array.from({ length: 13 }, () => randomUUID());
   let taxRead = true, bankRead = true, confirmed = false;
+  let recognitionStatus = 0, holdControl = false, controlStatus = 0;
+  const controlRequested = Promise.withResolvers<void>(), controlReleased = Promise.withResolvers<void>();
   let blockTax = 0, delayRead = false, direct = false;
   const returning = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const wait = Promise.withResolvers<void>(), startedTax = Promise.withResolvers<void>();
@@ -442,6 +444,12 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
       if (writes.length === 1) return route.abort('failed');
       confirmed = true;
     }
+    if (path === 'recognitions/' + recognition && recognitionStatus)
+      return route.fulfill({ status: recognitionStatus, json: { message: '确认原件暂不可读' } });
+    if (path === 'commitments/' + control) {
+      if (holdControl) { controlRequested.resolve(); await controlReleased.promise; }
+      if (controlStatus) return route.fulfill({ status: controlStatus, json: { message: '控制记录暂不可读' } });
+    }
     if (path.startsWith('commitments/') || path === 'recognitions/' + recognition) {
       return route.fulfill({ json: {
         commitmentId: control, memberId: member, resultId: result, revision, plannedPaymentDate: '2025-07-25',
@@ -482,6 +490,39 @@ async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText(recognition, { exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+  const controlBack = button(page, '返回控制记录'), recognitionLink = button(page, '查看所得确认原件');
+  await expect(controlBack).toBeFocused();
+  await controlBack.press('Enter');
+  await expect(recognitionLink).toBeFocused();
+  for (recognitionStatus of [503, 404]) {
+    await recognitionLink.press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: '确认原件暂不可读' })).toBeFocused();
+    await expect(page.getByText(taxLine, { exact: true })).toHaveCount(0);
+    await controlBack.press('Enter');
+    await expect(recognitionLink).toBeFocused();
+  }
+  recognitionStatus = 0;
+  await recognitionLink.press('Enter');
+  await expect(controlBack).toBeFocused();
+  controlStatus = 503;
+  await controlBack.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: '控制记录暂不可读' })).toBeFocused();
+  controlStatus = 0;
+  await button(page, '重新读取').press('Enter');
+  await recognitionLink.press('Enter');
+  await expect(controlBack).toBeFocused();
+  holdControl = true;
+  const region = page.getByRole('region', { name: '所得确认正文' });
+  try {
+    await controlBack.press('Enter');
+    await controlRequested.promise;
+    await region.focus();
+  } finally { holdControl = false; controlReleased.resolve(); }
+  await expect(recognitionLink).toBeVisible();
+  await expect(region).toBeFocused();
+  await recognitionLink.press('Enter');
+  await expect(controlBack).toBeFocused();
+  expect(writes).toHaveLength(2);
   await original.click();
   await expect(page.getByText('付款甲', { exact: true })).toBeVisible();
   bankRead = false;

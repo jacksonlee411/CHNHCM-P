@@ -1,7 +1,8 @@
 import { matchesRecognition, type RecognitionTarget } from './regularReceipt';
 import { Link } from 'react-router-dom';
 import { EvidenceContext, useEvidenceFocus, useEvidenceFallback } from './EvidenceReturn';
-import { useContext, useLayoutEffect, useState } from 'react';
+import { waitForFocus } from './sourceLocation';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, UnsavedChangesDialog } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -30,14 +31,40 @@ export function IncomeControl({ session, id, paused }: Props) {
     return data;
   }, 'fresh');
   const data = view.data;
-  useEvidenceFallback(!!data || !!view.error, !!view.error);
+  const problem = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const focus = useRef<{ intent: ReturnType<typeof waitForFocus>; previous?: RecognitionTarget } | undefined>(undefined);
+  useEvidenceFallback(!!data || !!view.error, !!view.error, problem);
+  useLayoutEffect(() => () => focus.current?.intent.release(), []);
+  function change(target?: RecognitionTarget) {
+    evidence?.clear();
+    focus.current?.intent.release();
+    focus.current = { intent: waitForFocus(), previous: recognition };
+    select(target);
+  }
+  useLayoutEffect(() => {
+    const attempt = focus.current;
+    if (!attempt || (!data && !view.error)) return;
+    const same = data && attempt.previous && matchesRecognition(data, attempt.previous);
+    const node = view.error ? problem.current : recognition ? back.current : same ? opener.current : null;
+    const target = node ?? document.querySelector<HTMLElement>('.object-page h1');
+    if (target && !node) target.tabIndex = -1;
+    attempt.intent.focus(target);
+    attempt.intent.release();
+    focus.current = undefined;
+  }, [data, recognition, view.error]);
+  const returnControl = <Button ref={back} onClick={() => change()}>返回控制记录</Button>;
   const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>>();
   useLayoutEffect(() => {
     if (data && !recognition) bind({ resultId: data.resultId, memberId: data.memberId, revision: data.revision, commitmentId: data.commitmentId });
     else if (view.error || recognition) bind(undefined);
   }, [data, recognition, view.error]);
   const source = data ?? bound;
-  if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>;
+  if (view.error) return <Alert severity="error" ref={problem} tabIndex={-1} action={<>
+    <Button onClick={view.invalidate}>重新读取</Button>
+    {recognition && returnControl}
+  </>}>{view.error}</Alert>;
   const preview = data?.recognitionPreview;
   return <>
     {data && <ObjectDetailSection title={recognition ? '所得确认原件' : '所得确认控制记录'}>
@@ -47,8 +74,8 @@ export function IncomeControl({ session, id, paused }: Props) {
       <ObjectDetailField label="所得成员">{data.memberId}</ObjectDetailField>
       {data.incomeDate && <ObjectDetailField label="所得日">{data.incomeDate}</ObjectDetailField>}
       {data.recognitionId && <ObjectDetailField label="所得确认号">{data.recognitionId}</ObjectDetailField>}
-      {recognition ? <Button onClick={() => select(undefined)}>返回控制记录</Button> :
-        data.recognitionId && <Button onClick={() => select({ id: data.recognitionId!, revision: data.revision, memberId: data.memberId, resultId: data.resultId, commitmentId: data.commitmentId })}>查看所得确认原件</Button>}
+      {recognition ? returnControl :
+        data.recognitionId && <Button ref={opener} onClick={() => change({ id: data.recognitionId!, revision: data.revision, memberId: data.memberId, resultId: data.resultId, commitmentId: data.commitmentId })}>查看所得确认原件</Button>}
     </ObjectDetailSection>}
     {data && preview && <ObjectDetailSection title="所得与到账依据">
       <ObjectDetailField label="到账依据">{({ ready: '已齐备', pending: '待核', confirmed: '已确认', invalid: '已失效', released: '已解除' })[preview.status]}</ObjectDetailField>
@@ -72,7 +99,7 @@ export function IncomeControl({ session, id, paused }: Props) {
       </ObjectDetailSection>)}
     </ObjectDetailSection>}
     {!recognition && source && <Recognition key={source.memberId + source.revision} data={source} current={data} session={session} invalidate={view.invalidate}
-      saved={original => select(original)} />}
+      saved={change} />}
   </>;
 }
 
