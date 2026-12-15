@@ -63,6 +63,12 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 		return nil, err
 	}
 	head, err := s.forecastHead(ctx, u, term.Person, q.Period, month)
+	// The requested assignment is already visible. A missing prerequisite
+	// for the complete current payroll is an action denial on this selector.
+	// Exact lookups independently mask both unknown and unauthorized IDs.
+	if IsResultHidden(err) {
+		return nil, forbidden()
+	}
 	if err != nil {
 		return nil, err
 	}
