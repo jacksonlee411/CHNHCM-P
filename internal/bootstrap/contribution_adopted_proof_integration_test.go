@@ -120,7 +120,20 @@ type bookingProjection135 struct {
 	damage, target, proof, reg, old string
 	hits                            int
 	refresh                         bool
+	cause                           error
 }
+type mixedBookingRow135 struct {
+	pgx.Row
+	cause error
+}
+
+func (r mixedBookingRow135) Scan(v ...any) error {
+	if err := r.Row.Scan(v...); err != nil {
+		return err
+	}
+	return r.cause
+}
+
 type projectionRow135 struct {
 	pgx.Row
 	modify func([]any)
@@ -149,6 +162,17 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 		change = func(v []any) { *v[0].(*string) = "" }
 	case target && strings.Contains(q, "SELECT coalesce(a.proof_version::text"):
 		switch tx.damage {
+		case "mixed":
+			tx.hits++
+			tx.cause = errors.Join(f.Fail(409, "UNRELATED", "private"), pgx.ErrNoRows)
+			return mixedBookingRow135{row, tx.cause}
+		case "injury":
+			return projectionRow135{row, func(v []any) {
+				if *v[4].(*string) == "" {
+					tx.hits++
+					*v[8].(*bool) = true
+				}
+			}}
 		case "carried":
 			change = func(v []any) { *v[8].(*bool) = !*v[8].(*bool) }
 		case "allocation":
@@ -172,6 +196,15 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 func (tx *bookingProjection135) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
 	if strings.Contains(q, "SELECT DISTINCT assignment_id::text FROM contribution.assignment_use") {
 		tx.refresh = true
+	}
+	if tx.hits == 0 && tx.damage == "tail" && strings.Contains(q, "SELECT c.result_id::text FROM contribution.deduction c") {
+		tx.hits++
+		return tx.Tx.Query(ctx, "SELECT $1::text", tx.target)
+	}
+	if tx.hits == 0 && tx.damage == "policy" && strings.Contains(q, "FROM contribution.obligation_line l JOIN contribution.obligation_account") {
+		tx.hits++
+		q = strings.Replace(q, "pr.id::text", "CASE WHEN a.kind='pension' THEN $6::text ELSE pr.id::text END", 1)
+		args = append(args, f.NewID())
 	}
 	if tx.hits == 0 && tx.refresh && tx.damage == "last" && strings.Contains(q, "SELECT r.revision::text FROM contribution.proof q") && args[1] == tx.reg {
 		tx.hits++
@@ -221,6 +254,12 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 			}
 			return err
 		})
+		if probe.cause != nil {
+			var fault *f.Fault
+			if !errors.Is(err, probe.cause) || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || fault.Message != "参缴依据暂时无法核实" || fault.Field != "" {
+				t.Fatal("mixed booking fault", err)
+			}
+		}
 		if probe.hits != 1 || err == stop || err == nil || p.IsAdoptionChanged(err) || c.counts() != before {
 			t.Fatalf("damage=%s target=%s hits=%d err=%v", damage, target, probe.hits, err)
 		}
@@ -239,7 +278,7 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 			return p.AllocationResult{}, c.s.CheckAdoption(ctx, id)
 		}
 	}
-	for _, damage := range []string{"pay", "flag", "allocation", "version", "day"} {
+	for _, damage := range []string{"pay", "flag", "allocation", "version", "day", "mixed", "injury", "policy"} {
 		reject(damage, start.Result, func(ctx context.Context) (p.AllocationResult, error) { return c.s.Adoption(ctx, start.Result) })
 	}
 	if carry {
@@ -287,8 +326,35 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	c.changed135(undo.Result)
 	if !carry {
 		c.evidence(v, month, "pension", 80000, newProof)
+		foreign := c.foreignReversal135(month)
+		wronglyLinked := apply135(c.quote(v, month))
+		wronglyLinked.Previous = foreign
+		reject("tail", foreign, func(ctx context.Context) (p.AllocationResult, error) { return c.s.ReserveAndApply(ctx, wronglyLinked) })
 		next := c.collect(v, month, c.quote(v, month), undo.Result)
 		c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, next.Result) })
 	}
 	t.Logf("carry=%t month=%s original=%s target=%s reverse=%s proof=%s -> %s counts=%v", carry, month, start.Result, original.Result, undo.Result, old.Revision, newProof.Revision, c.counts())
+}
+
+// Two independently reversed wages in the same month have zero balances.
+// Neither authorizes the other person's next issuance.
+func (c *contributionCase) foreignReversal135(month string) string {
+	v := c.people[1]
+	cmd := p.DetermineRequest{Assignment: v.main, Month: month, RequestID: f.NewID()}
+	for _, r := range v.regs {
+		cmd.Enrollments = append(cmd.Enrollments, r.Revision)
+	}
+	c.run(func(ctx context.Context) error { _, e := c.s.Determine(ctx, c.g, cmd); return e })
+	for _, l := range c.quote(v, month).Lines {
+		if l.EmployeeCents > 0 {
+			c.evidence(v, month, l.Kind, l.EmployeeCents, p.Source{})
+		}
+	}
+	apply := apply135(c.quote(v, month))
+	var booked p.AllocationResult
+	c.run(func(ctx context.Context) error { var e error; booked, e = c.s.ReserveAndApply(ctx, apply); return e })
+	req := p.ReverseRequest{Person: v.person, Month: month, Original: booked.Result, Result: f.NewID(), Revision: booked.Quote.Obligation.Revision, Lines: booked.Lines, DeltaCents: -booked.DeltaCents}
+	c.run(func(ctx context.Context) error { _, e := c.s.Reverse(ctx, req); return e })
+	c.t.Logf("other person original=%s reversal=%s", booked.Result, req.Result)
+	return req.Result
 }
