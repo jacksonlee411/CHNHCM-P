@@ -79,3 +79,26 @@ class BrowserInventoryTests(unittest.TestCase):
         self.assertEqual(browser.arguments(['entry.with.dot.spec.ts']), [r'(?:^|/)entry\.with\.dot\.spec\.ts$'])
         with self.assertRaises(ValueError):
             browser.shard_files(cases, 4, ['enterprise-maintenance'])
+
+    def test_payroll045_uses_entry_owner_and_preserves_lines_exclusions_and_setup(self):
+        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', 'setup'): 'enterprise304.spec.ts'}
+        regular = {('chromium', 'shared.ts', 'first'): 'first-hire.spec.ts'}
+        payroll = {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(4)}
+        dependencies = ['enterprise-maintenance']
+        selected = setup | regular | payroll
+        args = browser.arguments(['first-hire.spec.ts:123', browser.PAYROLL_ENTRY])
+        args += ['--grep-invert', browser.title_args(browser.PREFLIGHT_TITLES)[1]]
+        groups = {'ordinary': setup | regular, 'payroll045': setup | payroll}
+
+        def discover(filters, *, suite):
+            self.assertEqual(filters, args)
+            return groups[suite]
+
+        with patch.object(browser, 'discover', side_effect=discover):
+            for inventory, result in [(selected, ['ordinary', 'payroll045']),
+                                      (setup | regular, ['ordinary']), (setup | payroll, ['payroll045'])]:
+                self.assertEqual(browser.smoke_suites(args, inventory, dependencies), result)
+            for malformed in [setup, payroll, selected, {**payroll, **{k: 'wrong' for k in setup}}]:
+                groups['payroll045'] = malformed
+                with self.assertRaisesRegex(ValueError, 'differ'):
+                    browser.smoke_suites(args, selected, dependencies)

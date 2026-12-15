@@ -22,6 +22,8 @@ PREFLIGHT_CASES = (
     ('staffing314.spec.ts', '314 T04 双维查询、返回与固定选择 899px'),
 )
 PREFLIGHT_TITLES = tuple(title for _, title in PREFLIGHT_CASES)
+PAYROLL_ENTRY = 'payroll045.spec.ts'
+SUITE_ENV = 'CHNHCM_BROWSER_SUITE'
 
 
 def title_args(titles):
@@ -118,11 +120,31 @@ def shard_files(selected, total, dependencies, locations=None):
             for group in balanced_groups(list(weights), total, weights.__getitem__)]
 
 
-def discover(args, expected_titles=(), locations=None):
+def discover(args, expected_titles=(), locations=None, *, suite=''):
     result = subprocess.check_output(['corepack', 'pnpm', 'exec', 'playwright', 'test',
                                      '--config', 'tests/e2e/playwright.config.ts',
-                                     '--list', '--reporter=json', *args], cwd=ROOT)
+                                     '--list', '--reporter=json', *args], cwd=ROOT,
+                                     env={**os.environ, SUITE_ENV: suite})
     return inventory(json.loads(result), expected_titles, locations)
+
+
+def smoke_suites(args, selected, dependencies):
+    """Keep CLI filtering intact, including grep exclusions and declaration lines."""
+    setup = {key: owner for key, owner in selected.items() if key[0] in dependencies}
+    payroll = {key: owner for key, owner in selected.items()
+               if key not in setup and owner == PAYROLL_ENTRY}
+    if not payroll:
+        return ['ordinary']
+    ordinary = {key: owner for key, owner in selected.items() if key not in payroll}
+    groups = []
+    if ordinary.keys() != setup.keys():
+        groups.append(('ordinary', ordinary))
+    groups.append(('payroll045', payroll | setup))
+    for suite, expected in groups:
+        # Compare owners too: declarations may live in a shared helper.
+        if discover(args, suite=suite) != expected:
+            raise ValueError(f'{suite} browser cases or dependencies differ from selection')
+    return [suite for suite, _ in groups]
 
 
 def check_inventory(files, total, split=False, coverage_output=None):
@@ -136,8 +158,11 @@ def check_inventory(files, total, split=False, coverage_output=None):
     early = title_args(PREFLIGHT_TITLES)
     shards = [discover(early, PREFLIGHT_TITLES)] if split else []
     remaining = ['--grep-invert', early[1]] if split else []
-    shards.extend(discover(arguments(group) + remaining)
-                  for group in shard_files(selected, total, dependencies, locations))
+    for group in shard_files(selected, total, dependencies, locations):
+        selectors = arguments(group) + remaining
+        shard = discover(selectors)
+        smoke_suites(selectors, shard, dependencies)
+        shards.append(shard)
     result = verify_partition(selected, shards, dependencies)
     if split and coverage_output:
         parts = [inventory_part([(*key, owner) for key, owner in shard.items()], shard.values())

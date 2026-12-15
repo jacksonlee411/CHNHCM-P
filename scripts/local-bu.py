@@ -194,6 +194,13 @@ def install_smoke_policy_fixture(command, env):
 PAYROLL045_PURPOSE = "045 自动浏览器验收"
 
 
+def payroll045_purpose():
+    # The run ID is separate from the random profile name. A failed configure
+    # must never reclaim an already registered profile on a name collision.
+    run_id = os.environ.get("CHNHCM_045_RUN")
+    return PAYROLL045_PURPOSE + (" " + run_id if run_id else "")
+
+
 def payroll045_fixture(args, database):
     # Called under the lifecycle lock before configure writes metadata and
     # before up creates credentials or starts a database. database_container
@@ -205,11 +212,11 @@ def payroll045_fixture(args, database):
             database is not None or CONFIG.exists() or PROCESSES.exists()):
         raise RuntimeError("045 requires a fresh browser profile")
     if args.command == "configure":
-        if (not args.temporary or args.purpose != PAYROLL045_PURPOSE or
+        if (not args.temporary or args.purpose != payroll045_purpose() or
                 runtime.PROFILE_INFO.exists() or runtime.PORTS.exists()):
             raise RuntimeError("045 cannot reuse an existing profile")
     elif (args.command != "up" or not args.first_hire or not runtime.temporary_profile() or
-          runtime.registered_profile().get("purpose") != PAYROLL045_PURPOSE or not runtime.PORTS.exists()):
+          runtime.registered_profile().get("purpose") != payroll045_purpose() or not runtime.PORTS.exists()):
         raise RuntimeError("045 requires its new disposable profile")
     return True
 
@@ -218,9 +225,26 @@ def smoke(args):
     payroll045 = getattr(args, "payroll045", False)
     if payroll045 and args.profile is not None:
         raise RuntimeError("045 generates a new profile and cannot use --profile")
-    profile = args.profile or ("smoke-045-" if payroll045 else "smoke-") + uuid.uuid4().hex[:12]
+    extra = args.playwright_args
+    if extra[:1] == ["--"]:
+        extra = extra[1:]
+    import ci_browser
+    if not (ROOT / "tests/e2e" / ci_browser.PAYROLL_ENTRY).is_file():
+        return smoke_profile(args, extra, payroll045, "")
+    dependencies = json.loads((ROOT / ci_browser.POLICY).read_text())["dependency_projects"]
+    selected = ci_browser.discover(extra)
+    suites = ci_browser.smoke_suites(extra, selected, dependencies)
+    if payroll045 and suites != ["payroll045"]:
+        raise RuntimeError("--payroll045 requires only the payroll045 entry and its dependencies")
+    for suite in suites:
+        smoke_profile(args, extra, suite == "payroll045", suite)
+
+
+def smoke_profile(args, extra, payroll045, suite):
+    profile = ("smoke-045-" + uuid.uuid4().hex[:12] if payroll045 else
+               args.profile or "smoke-" + uuid.uuid4().hex[:12])
     env = dict(os.environ, CHNHCM_LOCAL_PROFILE=profile)
-    setup_env = dict(env, CHNHCM_SMOKE_045=profile) if payroll045 else env
+    setup_env = dict(env, CHNHCM_SMOKE_045=profile, CHNHCM_045_RUN=uuid.uuid4().hex) if payroll045 else env
     command = ["python3", "scripts/local-bu.py"]
     # Bind together so the three selected ports cannot coincide. Preflight still
     # detects any competing allocation after these sockets are released.
@@ -235,16 +259,15 @@ def smoke(args):
     configured = False
     primary_error = None
     try:
-        run(command + ["configure", "--temporary", "--purpose", PAYROLL045_PURPOSE if payroll045 else "自动浏览器验收",
+        purpose = PAYROLL045_PURPOSE + " " + setup_env["CHNHCM_045_RUN"] if payroll045 else "自动浏览器验收"
+        run(command + ["configure", "--temporary", "--purpose", purpose,
                        "--web-port", str(ports[0]), "--api-port", str(ports[1]), "--db-port", str(ports[2])], setup_env)
         configured = True
         print(f"Temporary Chromium profile: {profile}; Web=http://127.0.0.1:{ports[0]}; API={ports[1]}; DB={ports[2]}", flush=True)
         run(command + ["up", "--first-hire", "--sensitive-profile"] + (["--fixed-web"] if getattr(args, "fixed_web", False) else []), setup_env)
         install_smoke_policy_fixture(command, env)
-        extra = args.playwright_args
-        if extra[:1] == ["--"]:
-            extra = extra[1:]
-        client = subprocess.Popen(["corepack", "pnpm", "test:smoke", *extra], cwd=ROOT, env=env,
+        client = subprocess.Popen(["corepack", "pnpm", "test:smoke", *extra], cwd=ROOT,
+                                  env=dict(env, CHNHCM_BROWSER_SUITE=suite),
                                   start_new_session=True)
         try:
             result = client.wait()
@@ -262,9 +285,9 @@ def smoke(args):
         primary_error = error
         raise
     finally:
-        if configured:
+        if configured or payroll045:
             try:
-                run(command + ["destroy"], env)
+                run(command + ["destroy"], setup_env)
             except (OSError, subprocess.CalledProcessError):
                 print(f"Temporary cleanup failed; retry with CHNHCM_LOCAL_PROFILE={profile} python3 scripts/local-bu.py destroy", flush=True)
                 if primary_error is None:
@@ -348,6 +371,10 @@ def execute(args):
         print("Checkout default profile:", runtime.PROFILE)
         return
     if args.command == "destroy":
+        if os.environ.get("CHNHCM_045_RUN"):
+            if (os.environ.get("CHNHCM_SMOKE_045") != runtime.PROFILE or
+                    runtime.registered_profile().get("purpose") != payroll045_purpose()):
+                return
         destroy_temporary()
         return
     if args.command == "configure":

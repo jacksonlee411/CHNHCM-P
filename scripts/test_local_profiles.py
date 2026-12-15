@@ -207,6 +207,79 @@ class LocalProfilesTest(unittest.TestCase):
                 self.assertEqual(error.exception.returncode, code)
                 self.assertEqual(calls, ["configure", "up"] + ([] if failure == "up" else ["fixture"]) + ["destroy"])
 
+    def test_smoke_discovery_full_mixed_and_directed(self):
+        import ci_browser as browser
+        (self.root / 'tests/e2e').mkdir(parents=True)
+        (self.root / 'tests/e2e' / browser.PAYROLL_ENTRY).touch()
+        (self.root / browser.POLICY).parent.mkdir(parents=True)
+        (self.root / browser.POLICY).write_text(json.dumps({'dependency_projects': ['enterprise-maintenance']}))
+        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', 'setup'): 'enterprise304.spec.ts'}
+        ordinary = setup | {('chromium', 'sample.ts', 'test'): 'payroll226.spec.ts'}
+        payroll = setup | {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(4)}
+        for filters, selected, groups in [
+            ([], ordinary | payroll, ['ordinary', 'payroll045']),
+            (['payroll', '-g', '目录'], ordinary | payroll, ['ordinary', 'payroll045']),
+            ([browser.PAYROLL_ENTRY], payroll, ['payroll045']),
+            (['payroll226.spec.ts'], ordinary, ['ordinary']),
+        ]:
+            def discover(args, *, suite=''):
+                self.assertEqual(args, filters)
+                return {'': selected, 'ordinary': ordinary, 'payroll045': payroll}[suite]
+            args = argparse.Namespace(profile=None, playwright_args=['--', *filters])
+            with (self.subTest(filters=filters), patch.object(browser, 'discover', side_effect=discover),
+                  patch.object(bu, 'smoke_profile') as smoke):
+                bu.smoke(args)
+                self.assertEqual([c.args[1:] for c in smoke.call_args_list],
+                                 [(filters, group == 'payroll045', group) for group in groups])
+                if groups[0] == 'ordinary':
+                    args.payroll045 = True
+                    with self.assertRaises(RuntimeError):
+                        bu.smoke(args)
+                if len(groups) == 2:
+                    args.payroll045 = False
+                    smoke.reset_mock()
+                    smoke.side_effect = subprocess.CalledProcessError(42, 'ordinary')
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        bu.smoke(args)
+                    self.assertEqual(smoke.call_count, 1)
+
+    def test_payroll045_cleanup_on_success_failure_and_cancellation(self):
+        args = argparse.Namespace(profile='ci-browser')
+        for failure in ['none', 'configure', 'up', 'fixture', 'browser', 'cancel']:
+            calls = []
+            def run(command, env):
+                calls.append((command[2], env['CHNHCM_LOCAL_PROFILE'], env.get('CHNHCM_045_RUN')))
+                if command[2] == failure:
+                    raise KeyboardInterrupt
+            def install(command, env):
+                if failure == 'fixture':
+                    raise KeyboardInterrupt
+            with (self.subTest(failure=failure), patch.object(bu, 'run', side_effect=run),
+                  patch.object(bu, 'install_smoke_policy_fixture', side_effect=install),
+                  patch.object(bu.os, 'killpg') as stop, patch.object(bu.subprocess, 'Popen') as process):
+                child = process.return_value
+                child.wait.side_effect = [KeyboardInterrupt(), 130] if failure == 'cancel' else [19 if failure == 'browser' else 0]
+                child.poll.return_value = None if failure == 'cancel' else 0
+                if failure == 'none':
+                    bu.smoke_profile(args, [], True, 'payroll045')
+                else:
+                    with self.assertRaises(subprocess.CalledProcessError if failure == 'browser' else KeyboardInterrupt):
+                        bu.smoke_profile(args, [], True, 'payroll045')
+                self.assertEqual(calls[-1][0], 'destroy')
+                self.assertEqual(len({c[1:] for c in calls}), 1)
+                self.assertTrue(calls[0][1].startswith('smoke-045-') and calls[0][2])
+                if failure == 'cancel':
+                    stop.assert_called_once_with(child.pid, bu.signal.SIGTERM)
+
+    def test_payroll045_cleanup_only_owns_this_run(self):
+        args = argparse.Namespace(command='destroy')
+        with (patch.dict(os.environ, {'CHNHCM_045_RUN': 'own', 'CHNHCM_SMOKE_045': runtime.PROFILE}),
+              patch.object(bu, 'destroy_temporary') as destroy):
+            for suffix in ['other', 'own']:
+                with patch.object(runtime, 'registered_profile', return_value={'purpose': bu.PAYROLL045_PURPOSE + ' ' + suffix}):
+                    bu.execute(args)
+                self.assertEqual(destroy.call_count, int(suffix == 'own'))
+
 
 if __name__ == "__main__":
     unittest.main()
