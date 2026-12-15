@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"context"
 	"github.com/jackc/pgx/v5"
 	"time"
@@ -10,6 +11,9 @@ import (
 // in a capability query only signals that the form may be opened; all commands
 // supply the resolved targets and check the full grant again.
 func (s *Store) EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidates bool, fields ...string) (bool, error) {
+	if action == access.DirectHire || action == access.DirectHireHistory {
+		return s.directAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
+	}
 	var allowed bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
 	AND (($7 AND $4='') OR person_id IS NULL OR person_id=NULLIF($4,'')::uuid) AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=NULLIF($5,'')::uuid)

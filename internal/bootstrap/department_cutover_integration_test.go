@@ -15,7 +15,25 @@ import (
 
 func restoreDepartmentManagementPredecessor(f *fixture) {
 	f.t.Helper()
-	f.exec(`DROP FUNCTION organization.department_management_bu_at(uuid,uuid,date,uuid);
+	// The isolated fixture was initialized after 00133. Only roll back
+	// its empty structures: a ledger containing 00133 must include 00115.
+	if f.scalar(`SELECT (SELECT count(*) FROM access.direct_hire_scope)
+		+ (SELECT count(*) FROM access.person_policy_revision)
+		+ (SELECT count(*) FROM access.policy_version WHERE scope_kind='direct_hire'
+		   OR actions && ARRAY['registration.register','hire.check','hire.direct','hire.direct.history'])`) != 0 {
+		f.t.Fatal("department predecessor would remove first-business originals")
+	}
+	f.exec(`DROP TABLE access.direct_hire_scope, access.person_policy_revision;
+		DROP FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]);
+		ALTER FUNCTION access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_permission;
+		ALTER TABLE access.policy_version DROP CONSTRAINT direct_hire_key,
+			DROP CONSTRAINT policy_version_scope_kind_check,
+			ADD CONSTRAINT policy_version_scope_kind_check CHECK(scope_kind IN
+			('instance','enterprise','bu','department','position','defined_position','position_catalog','person','employer',
+			 'payroll_member','payroll_group','payroll_attribution','assignment_population','hr_service','compplan','graderate','grade',
+			 'payroll_source_assignment','benefit_enrollment_person'));
+		DELETE FROM public.goose_db_version WHERE version_id=133;
+		DROP FUNCTION organization.department_management_bu_at(uuid,uuid,date,uuid);
 		DROP TABLE organization.department_management_period, organization.department_management_policy, organization.department_management_cutover;
 		DELETE FROM public.goose_db_version WHERE version_id=115`)
 }

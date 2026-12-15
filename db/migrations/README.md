@@ -394,3 +394,7 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 ### 福利申请查回与人员查询（00132）
 
 `wt-dev-e` [领取 00132](https://github.com/jacksonlee411/CHNHCM-P/commit/6730a4da9e8d4a4a5cd4ab56ea91516422f7d397)，依赖 00128。福利未决申请经本人显式查回，在原申请锁内确认未提交后写入不可变的封闭记录，拒绝同键迟到写入。保留成功回执和原修订。福利人员检索词由短期会话引用定位，退出时清理并定时回收过期引用。见[412](../../docs/specs/m07/412-confirmed-worktime-benefit-source-contract.md)。
+
+### 空库首次业务授权与人员政策（00133）
+
+`wt-dev-f` [领取 00133](https://github.com/jacksonlee411/CHNHCM-P/commit/680d84c5d19240135e7a2e88432b7baad6fce3d3)，依赖完整 00132。扩展登记、核身和直接首聘的授权组合，直接首聘同份绑定人员、用人单位和部门。已有人员政策保留原值并存档，空库不预置，升级不发业务权。[技术规格](../../docs/specs/x03/520-payroll-input-access-contract.md#x03-first-implementation) · [迁移](00133_access_first_business.sql)

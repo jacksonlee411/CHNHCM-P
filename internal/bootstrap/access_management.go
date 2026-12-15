@@ -104,3 +104,18 @@ func initializeExistingManagement(ctx context.Context, pool *pgxpool.Pool) error
 	}
 	return tx.Commit(ctx)
 }
+
+func ChangePersonnelPolicy(ctx context.Context, p *pgxpool.Pool, instance string, in access.PersonPolicyCommand) error {
+	if err := CheckCurrentStorage(ctx, p); err != nil {
+		return err
+	}
+	tx, err := p.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = accessdb.ChangePersonnelPolicy(ctx, tx, instance, in); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

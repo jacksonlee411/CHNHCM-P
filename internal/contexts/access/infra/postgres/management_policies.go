@@ -21,6 +21,9 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	if !slices.Contains([]string{"role", "scope", "fields"}, d.Kind) || strings.TrimSpace(d.Name) == "" || len(d.Name) > 180 {
 		return "", invalidManagement("请输入名称并选择角色或策略类型")
 	}
+	if (d.Kind != "scope" || d.TargetKind != access.DirectHireScope) && (d.HirePersonID != "" || d.HireEmployerID != "" || d.HireDepartmentID != "") {
+		return "", invalidManagement("该策略不接受首聘目标")
+	}
 	right := policyRight(d.Kind)
 	if !m.permits(right, "", nil) {
 		return "", managementDenied()
@@ -61,11 +64,19 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
 			}
 		}
-		if d.TargetKind == access.BenefitEnrollmentScope {
+		if d.TargetKind == access.DirectHireScope {
+			if d.TargetID != "" && d.TargetID != d.ID {
+				return "", invalidManagement("请按实际三项目标发布直接首聘范围")
+			}
+			if err := m.checkHireScope(d); err != nil {
+				return "", err
+			}
+			d.TargetID = id
+		} else if d.TargetKind == access.BenefitEnrollmentScope {
 			if !m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == d.TargetKind && c.TargetID == d.TargetID }) {
 				return "", managementDenied()
 			}
-			ok, err := m.actualBenefitEnrollmentPerson(d.TargetID)
+			ok, err := m.actualGrantPerson(d.TargetID)
 			if err != nil {
 				return "", err
 			}
@@ -83,7 +94,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 			if !ok {
 				return "", managementDenied()
 			}
-		} else if !m.hasTarget(d.TargetKind, d.TargetID) || d.TargetKind == "instance" {
+		} else if !m.hasTarget(d.TargetKind, d.TargetID) || d.TargetKind == "instance" && (!m.root || d.TargetID != m.instance) {
 			return "", managementDenied()
 		}
 		v.ScopeKind, v.ScopeID = d.TargetKind, d.TargetID
@@ -100,6 +111,16 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 		if !m.definitionVisible(scope, right) || !m.definitionVisible(fields, right) || scope.Disabled || fields.Disabled {
 			return "", managementDenied()
 		}
+		if app.RootBusiness(scope, d, fields) {
+			if !m.root {
+				return "", managementDenied()
+			}
+			if !d.Inactive {
+				if err := m.checkFirstTarget(scope); err != nil {
+					return "", err
+				}
+			}
+		}
 		if !app.ValidPublication(d, scope, fields) {
 			return "", invalidManagement("动作、目标和字段不适用于同一职责")
 		}
@@ -115,6 +136,11 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	_, err := m.tx.Exec(m.ctx, `INSERT INTO access.management_publication(instance_id,kind,version_id,name,scope_id,fields_id) VALUES($1,$2,$3,$4,$5,$6)`, m.instance, d.Kind, id, d.Name, nullable(d.Scope), nullable(d.Fields))
 	if err != nil {
 		return "", err
+	}
+	if d.Kind == "scope" && d.TargetKind == access.DirectHireScope {
+		if _, err := m.tx.Exec(m.ctx, "INSERT INTO access.direct_hire_scope(instance_id,version_id,person_id,employer_id,department_id) VALUES ($1,$2,$3,$4,$5)", m.instance, id, d.HirePersonID, d.HireEmployerID, d.HireDepartmentID); err != nil {
+			return "", err
+		}
 	}
 	m.versions[key] = d
 	return id, nil
@@ -192,12 +218,20 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
 	}
+	if app.RootBusiness(s, r, f) {
+		if !m.root || right != "assign" || g.Subject == m.builtin {
+			return managementDenied()
+		}
+		if err := m.checkFirstTarget(s); err != nil {
+			return err
+		}
+	}
 	// The discovery directory is an unlocked snapshot. Re-read the
 	// selected identity under its lock for an issue or a mandate.
 	if s.TargetKind == access.PayrollSourceScope || s.TargetKind == access.BenefitEnrollmentScope {
 		actual := m.actualSourceAssignment
 		if s.TargetKind == access.BenefitEnrollmentScope {
-			actual = m.actualBenefitEnrollmentPerson
+			actual = m.actualGrantPerson
 		}
 		ok, err := actual(s.TargetID)
 		if err != nil {
@@ -385,6 +419,19 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if l.HRService != nil && (l.ConfigID != role.ID || !m.canDelegate(l, a.Owner)) {
 			return "", managementDenied()
 		}
+		// A narrow reference mandate must not become a setup mandate
+		// through a scheduled change to its fields or history access.
+		dates := m.schedules[role.DefinitionID]
+		for i, d := range dates {
+			end := ""
+			if i+1 < len(dates) {
+				end = dates[i+1].EffectiveOn
+			}
+			_, scope, fields := m.binding(d.ID, d.Scope, d.Fields)
+			if m.rolePeriodOverlaps(d.EffectiveOn, end, nil, l.Until) && app.RootBusiness(scope, d, fields) {
+				return "", managementDenied()
+			}
+		}
 		if e := m.checkPaySourceSchedule(role, nil, l.Until); e != nil {
 			return "", e
 		}
@@ -449,4 +496,24 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		return "", e
 	}
 	return id, recordManagement(m.ctx, m.tx, m.instance, m.actor, a.ID, in.Request, in.Operation, managementChangeReason)
+}
+
+func (m *manager) checkFirstTarget(s access.Definition) error {
+	switch s.TargetKind {
+	case access.DirectHireScope:
+		return m.checkHireScope(s)
+	case "instance":
+		if s.TargetID != m.instance {
+			return managementDenied()
+		}
+	case "person":
+		ok, err := m.actualGrantPerson(s.TargetID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return managementDenied()
+		}
+	}
+	return nil
 }
