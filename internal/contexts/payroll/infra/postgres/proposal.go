@@ -90,7 +90,38 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 	if err != nil {
 		return tax.Plan{}, err
 	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return tax.Plan{}, err
+	}
+	u := &unit{tx: tx}
+	for _, trial := range v.Original {
+		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
+			return tax.Plan{}, err
+		}
+	}
 	return buildProtectedIncome(v)
+}
+
+// CheckIncomeCollection is called only for a new evaluation or commitment.
+// M11 receives no collection, reservation or employer details.
+func (s *Store) CheckIncomeCollection(ctx context.Context, social contrib.RegularService, plan tax.Plan) error {
+	q, err := social.Quote(ctx, contrib.QuoteRequest{Person: plan.Person, Month: plan.Month, Assignments: plan.Assignments, Expected: plan.ContributionRevision, Purpose: "payroll"})
+	if err != nil {
+		return err
+	}
+	var amount int64
+	if plan.Previous != "" {
+		prior, err := social.Adoption(ctx, plan.Previous)
+		if err != nil {
+			return err
+		}
+		if prior.Result != plan.Previous {
+			return notRegular()
+		}
+		amount = prior.MonthCents
+	}
+	return checkPayrollBalance(q, amount)
 }
 func buildProtectedIncome(v proposalState) (tax.Plan, error) {
 	out := tax.Plan{ID: v.ID, Revision: v.Revision, Person: v.Person, Period: v.Period, Month: v.Month, PlannedDate: v.PlannedDate, Order: v.Order, Authority: v.Authority,

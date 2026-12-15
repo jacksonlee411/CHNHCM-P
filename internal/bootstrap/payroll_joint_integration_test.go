@@ -6,6 +6,7 @@ import (
 	paybank "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -255,6 +256,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		defs[stage] = d
 		t.Log("definition", stage, d.ID, d.Revision)
 	}
+	var housing c.ContributionItem
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
 		tc := cases[i]
@@ -266,6 +268,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
 				t.Log("M12", view.Revision, len(view.Items))
+				for _, l := range view.Items {
+					if l.Kind == "housing" {
+						housing = l
+					}
+				}
 				return e
 			}))
 
@@ -282,29 +289,78 @@ func TestRegularPayrollJoint(t *testing.T) {
 		trial1, trial2 := x.run(period, id()), side.run(period, id())
 		t.Log("trials", period, calendar["id"], trial1["id"], trial2["id"], trial1["gross"], trial2["gross"])
 		cred := credentials(x.b)
-		proposal, e := store.Propose(db.ctx, cred, x.id, id(), p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
+		move := func(kind string, cents int64, original string) string {
+			t.Helper()
+			var result c.Allocation
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				var e error
+				result, e = social.WithGuard(g).RecordMovement(ctx, c.Movement{Person: person, Month: month, Obligation: housing.ID, Revision: housing.Revision, Kind: kind, Cents: cents, Original: original, Event: id(), Line: id()})
+				return e
+			}))
+			return result.ID
+		}
+		blocked := func(stage string, command func() error) {
+			t.Helper()
+			if n != 0 {
+				return
+			}
+			counts := func() int {
+				return db.scalar(`SELECT (SELECT count(*) FROM payroll.income_proposal)+(SELECT count(*) FROM payroll.regular_candidate)
+            +(SELECT count(*) FROM payroll.regular_receipt)+(SELECT count(*) FROM payroll.settlement_receipt)
+            +(SELECT count(*) FROM tax.regular_assessment)+(SELECT count(*) FROM tax.command_receipt)
+            +(SELECT count(*) FROM tax.promise)+(SELECT count(*) FROM payroll.regular_allocation)+(SELECT count(*) FROM payroll.balance_batch)`)
+			}
+			baseline := counts()
+			for _, kind := range []string{"other", "reservation"} {
+				original := move(kind, 1, "")
+				e := command()
+				var fault *f.Fault
+				if !errors.As(e, &fault) || fault.Status != 409 || counts() != baseline {
+					t.Fatalf("%s %s expected rejection: %v", stage, kind, e)
+				}
+				offset := move(kind, -1, original)
+				t.Log("blocked", stage, kind, original, offset, baseline)
+			}
+		}
+		proposeKey := id()
+		propose := func() (p.Proposal, error) {
+			return store.Propose(db.ctx, cred, x.id, proposeKey, p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
+		}
+		blocked("proposal", func() error { _, e := propose(); return e })
+		proposal, e := propose()
 		must(t, e)
 		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
 		if proposal.Gross != tc.gross || proposal.Personal != tc.personal {
 			t.Fatal("wrong proposal totals")
 		}
 		var ref tax.AssessmentRef
-		must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
-			var e error
-			ref, e = op.Evaluate(ctx, x.id, id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: int64(i + 1)})
-			return e
-		}))
+		evalKey := id()
+		evaluate := func() error {
+			return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+				var e error
+				ref, e = op.Evaluate(ctx, x.id, evalKey, tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: int64(i + 1)})
+				return e
+			})
+		}
+		blocked("evaluate", evaluate)
+		must(t, evaluate())
 		t.Log("assessment", ref.ID, ref.Member, ref.Tax)
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
 		}
-		candidate, e := store.SettlementAction(db.ctx, cred, x.id, "prepare", id(), p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+		prepareKey := id()
+		prepare := func() (p.Settlement, error) {
+			return store.SettlementAction(db.ctx, cred, x.id, "prepare", prepareKey, p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+		}
+		blocked("prepare", func() error { _, e := prepare(); return e })
+		candidate, e := prepare()
 		must(t, e)
 		t.Log("candidate", candidate.ID, candidate.NetCents)
 		key := id()
 		seal := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
 		}
+		blocked("confirm", func() error { _, e := seal(); return e })
 		if n == 0 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
 			if _, e = seal(); e == nil {

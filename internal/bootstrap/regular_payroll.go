@@ -27,6 +27,9 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 	social := r.contributions.WithGuard(g)
 	base := taxdb.RegularStore{Store: r.taxes, Payments: r.payments, Plan: r.payroll.ProtectedIncome}
 	base.Contributions = func(ctx context.Context, plan t.Plan) (taxdb.ContributionBasis, error) {
+		if e := r.payroll.CheckIncomeCollection(ctx, social, plan); e != nil {
+			return taxdb.ContributionBasis{}, e
+		}
 		return protectedProofs(ctx, social, plan)
 	}
 	base.CheckSources = func(ctx context.Context, result string) error {
