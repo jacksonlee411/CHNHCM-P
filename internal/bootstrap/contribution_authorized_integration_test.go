@@ -296,6 +296,7 @@ func TestContributionAuthorized135(t *testing.T) {
 	}))
 	// Use the same fencing order as the access-domain test. This time both
 	// sides reach the actual contribution command and read the original key.
+	beforeReplay := c.counts()
 	actor, e := auth.Pool.Begin(m.ctx)
 	must(t, e)
 	defer actor.Rollback(m.ctx)
@@ -375,6 +376,18 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Fatal("lost historic account access", e)
 	}
 	firstRevoke(m, subject, basicHousing)
+	for _, key := range []string{in.RequestID, f.NewID()} {
+		retry := in
+		retry.RequestID = key
+		err := with(actions, func(ctx context.Context, g a.Guard) error {
+			_, err := c.s.Determine(ctx, g, retry)
+			return err
+		})
+		if !errors.As(err, &fault) || fault.Status != 404 || c.counts() != beforeReplay {
+			t.Fatal("revoked housing read allowed a request", key, err, beforeReplay, c.counts())
+		}
+	}
+	t.Logf("revoked housing original=%s unchanged=%v", receipt.Original.Revision, beforeReplay)
 	for _, target := range []string{housing.TargetID, f.NewID()} {
 		e := with(acts, func(ctx context.Context, g a.Guard) error {
 			_, err := c.s.Choices(ctx, g, p.Browse{Purpose: "person", BusinessAt: day, Account: target, Page: 1})
