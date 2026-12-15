@@ -1393,3 +1393,258 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
 const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';
 test(paymentTitle, paymentOriginals);
 native200Test(paymentTitle + ' 原生 200%', paymentOriginals);
+
+// The server owns every amount and grant. Exercise browser selection, origin,
+// visibility and focus independently of the database/transaction checks.
+async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(180_000);
+  const [personId, other, payerId, assignmentId, second, periodId] = Array.from({ length: 6 }, () => randomUUID());
+  const yes = { allowed: true }, month = '2025-08', day = month + '-29';
+  const make = () => ({ id: randomUUID(), revision: randomUUID(), candidate: randomUUID() });
+  const a = make(), b = make();
+  const recordedAt = day + 'T01:20:00Z';
+  const origin = '/payroll/settlement?' + new URLSearchParams({ assignment: assignmentId, period: periodId, month });
+  const caps = { 'payroll.read': yes, 'payroll.run': yes, 'payroll.accumulator.read': yes };
+  const current = { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 };
+  const sum = { grossCents: 2200000, personalCents: 155000, taxCents: 57550, netCents: 1987450 };
+  const writes: string[] = [], queries: string[] = [];
+  let removed = false, refused = false, missingKey = false, wrong = false, failList = false;
+  const gate = () => ({ entered: Promise.withResolvers<void>(), resume: Promise.withResolvers<void>(),
+    done: Promise.withResolvers<void>() });
+  let pathUnderTest: 'candidate' | 'proposal' = 'proposal';
+  let delayed: ReturnType<typeof gate> | undefined;
+  let slowReturn: ReturnType<typeof gate> | undefined;
+  const ids = Array.from({ length: 6 }, () => ({ definitionId: randomUUID(), definitionRevision: randomUUID() }));
+  await page.route('**/api/v1/payroll/**', async route => {
+    const request = route.request(), url = new URL(request.url()), q = url.searchParams;
+    const path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (request.method() !== 'GET') { writes.push(path); return route.abort(); }
+    const fail = (status = 404) => route.fulfill({ status, json: { message: '原件暂不可查。' } });
+    const deliver = async (json: object, hold?: ReturnType<typeof gate>) => {
+      if (hold) { hold.entered.resolve(); await hold.resume.promise; }
+      await route.fulfill({ json });
+      hold?.done.resolve();
+    };
+    if (path === 'workspace') return deliver({ capabilities: caps });
+    const records = removed ? [b] : [a, b];
+    if (path === 'assignments/' + assignmentId + '/settlement') {
+      const hold = pathUnderTest === 'candidate' ? slowReturn : undefined;
+      if (hold) slowReturn = undefined;
+      if (failList && pathUnderTest === 'candidate') return fail(503);
+      return deliver({ month, canSeal: false, results: [], candidates: records.map(r => ({
+        id: r.candidate, personId, periodId, month, state: 'PENDING', recordedAt,
+        canConfirm: false, canCancel: false, net: [], trials: [], earnings: [],
+        grossCents: sum.grossCents, tax: {}, contribution: {},
+        regular: { proposalId: r.id, proposalRevision: r.revision, current, month: sum, plannedPaymentDate: day,
+          capabilities: missingKey ? {} : { forecast: { allowed: r === a && !refused } } },
+      })) }, hold);
+    }
+    if (path === 'choices') {
+      const kind = q.get('purpose'), number = Number(q.get('page'));
+      if (kind === 'forecastProposal') {
+        if (q.get('assignmentId') !== assignmentId || q.get('periodId') !== periodId || q.get('businessAt') !== day ||
+            [...q.keys()].length !== 5) return fail(400);
+        if (failList) return fail(503);
+        const hold = slowReturn;
+        slowReturn = undefined;
+        return deliver({ page: number, hasMore: number === 1, items: number === 1 || refused ? [] :
+          records.map(r => ({ kind, id: r.id, revision: r.revision, personId, assignmentId, periodId,
+            plannedPaymentDate: day, plannedOrder: 2, recordedAt, capabilities: { forecast: yes } })) }, hold);
+      }
+      const items = kind === 'payer' ? [{ kind, id: payerId, label: '甲付款方' }] :
+        kind === 'person' ? [other, personId].map(id => ({ kind, id, personId: id, payerId, label: '同名', code: id })) :
+        kind === 'assignment' ? [assignmentId, second].map(id => ({ kind, id, assignmentId: id, personId, payerId, label: '任职' })) : [];
+      return deliver({ page: number, items, hasMore: false });
+    }
+    if (path !== 'balances') return fail();
+    queries.push(q.toString());
+    const candidate = q.get('candidateId') === a.candidate;
+    if (q.has('throughSequence') || q.get('personId') !== personId || q.get('payerId') !== payerId || q.get('toMonth') !== month ||
+        (candidate ? q.has('proposalId') || q.has('proposalRevision') : q.has('candidateId') ||
+          q.get('proposalId') !== a.id || q.get('proposalRevision') !== a.revision)) return fail(400);
+    if (refused) return fail(403);
+    const filter = q.get('assignmentId');
+    const fromMonth = q.get('fromMonth');
+    const missing = fromMonth === '2025-06' ? ['2025-06'] : [];
+    const base = (i: number, stage: string, postedCents: number) => ({
+      ...ids[i], dimension: i < 4 ? 'person' : 'assignment', ...(i >= 4 && { assignmentId: second }),
+      code: stage.toUpperCase(), stage, postedMissingMonths: missing, postedCents,
+    });
+    const later = { reached: false, unavailableReason: 'notReached' };
+    const reached = (currentCents: number, projectedCents: number) => ({
+      reached: true, currentCents, projectedCents, projectedMissingMonths: missing,
+    });
+    const rows = filter ? [
+      { ...base(4, 'gross', 800000), reached: false, unavailableReason: 'noMember' },
+      { ...base(5, 'net', 800000), ...candidate ? reached(0, 800000) : later },
+    ] : [
+      { ...base(0, 'gross', 2000000), ...reached(200000, 2200000) },
+      { ...base(3, 'net', 1804650), ...candidate ? reached(182800, 1987450) : later },
+      { ...base(1, 'personal', 155000), ...candidate ? reached(0, 155000) : later },
+      { ...base(2, 'tax', 40350), ...candidate ? reached(17200, 57550) : later },
+    ];
+    const hold = delayed;
+    delayed = undefined;
+    return deliver({ personId, payerId, fromMonth, toMonth: month, throughSequence: 8,
+      posted: true, complete: !missing.length, lines: [], forecast: {
+        mode: candidate ? 'candidate' : 'proposal', condition: candidate ? 'awaitingSeal' : 'awaitingAssessment',
+        ...(candidate && { candidateId: a.candidate }), proposalId: a.id, proposalRevision: wrong ? b.revision : a.revision, rows,
+      } }, hold);
+  });
+  await signIn(page);
+  const present = (text: string) => page.getByText(text, { exact: true });
+  const enter = async (candidate: boolean) => {
+    if (candidate) {
+      await page.goto(origin);
+      await page.getByLabel('选择候选').selectOption(b.candidate);
+      await expect(page.getByLabel('选择候选')).toHaveValue(b.candidate);
+      await expect(link(page, '按候选查累计预测')).toHaveCount(0);
+      await page.getByLabel('选择候选').selectOption(a.candidate);
+      await expect(button(page, '确认封存')).toHaveCount(0);
+      await present('拟发与扣缴依据').press('Enter');
+      await expect(present(a.revision)).toBeVisible();
+      return link(page, '按候选查累计预测');
+    }
+    await page.goto(origin + '&task=proposal');
+    await page.getByLabel(/^拟发日/).fill(day);
+    await button(page, '查已存清单').press('Enter');
+    await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel(/^拟发日/)).toHaveValue(day);
+    await button(page, '查已存清单').press('Enter');
+    await button(page, '放弃修改').press('Enter');
+    await expect(page.locator('#proposals-title')).toBeVisible();
+    await page.getByLabel(/^拟发日/).fill(day);
+    await button(page, '下一页').press('Enter');
+    await expect(link(page, '按清单查累计预测')).toHaveCount(2);
+    await expect(present(b.id)).toBeVisible();
+    return page.locator('section').filter({ has: present(a.id) }).getByRole('link', { name: '按清单查累计预测' });
+  };
+  const query = button(page, '查询累计预测');
+  const who = (id: string) => page.getByRole('button').filter({ hasText: id });
+  const choose = async () => {
+    await button(page, '甲付款方').press('Enter');
+    await who(other).press('Enter');
+    await expect(page.getByText('当前选择与预测依据不一致，请重新选择。')).toBeVisible();
+    await expect(query).toHaveCount(0);
+    await button(page, '更换人员').press('Enter');
+    await who(personId).press('Enter');
+    await expect(page.getByLabel('截至账序')).toHaveCount(0);
+    await expect(query).toBeVisible();
+  };
+  const focusWindow = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  for (const candidate of [false, true]) {
+    pathUnderTest = candidate ? 'candidate' : 'proposal';
+    const original = await enter(candidate);
+    const back = button(page, candidate ? '返回工资封存与更正' : '返回拟发清单');
+    await original.press('Enter');
+    await expect(present(a.revision)).toBeVisible();
+    await expect(present(b.id)).toHaveCount(0);
+    await choose();
+    const code = page.getByLabel('指标代码');
+    const start = page.getByLabel(/^起始月/);
+    const hold = delayed = gate();
+    await query.press('Enter');
+    await hold.entered.promise;
+    await code.fill('NET');
+    await code.fill('');
+    hold.resume.resolve();
+    await hold.done.promise;
+    await expect(present('22,000.00 元')).toHaveCount(0);
+    wrong = true;
+    await query.press('Enter');
+    await expect(present('无法核对预测依据、指标或期间，请重新查询。')).toBeVisible();
+    await expect(present('22,000.00 元')).toHaveCount(0);
+    wrong = false;
+    for (let i = 0; i < 2; ++i) {
+      const count = queries.length;
+      await query.press('Enter');
+      await expect.poll(() => queries.length).toBe(count + 1);
+      await expect(present('22,000.00 元')).toBeVisible();
+      await expect(present('未到节点')).toHaveCount(candidate ? 0 : 3);
+      await expect(present('19,874.50 元')).toHaveCount(candidate ? 1 : 0);
+    }
+    if (candidate) {
+      await present('19,874.50 元').scrollIntoViewIfNeeded();
+      await captureSimulation(page, info, '候选累计');
+    }
+    await start.fill('2025-06');
+    await expect(present('22,000.00 元')).toHaveCount(0);
+    await query.press('Enter');
+    await expect(page.getByText('资料不完整，缺月 2025-06').first()).toBeVisible();
+    await start.fill(month);
+    await who(second).press('Enter');
+    await query.press('Enter');
+    await expect(present('本次没有对应分录')).toBeVisible();
+    await expect(present('0.00 元')).toHaveCount(candidate ? 1 : 0);
+    await expect(present('未到节点')).toHaveCount(candidate ? 0 : 1);
+    await expect(present('19,874.50 元')).toHaveCount(0);
+    await expect(present('22,000.00 元')).toHaveCount(0);
+    expect(new URLSearchParams(queries.at(-1)).get('assignmentId')).toBe(second);
+    await back.press('Enter');
+    await expect(original).toBeFocused();
+    await expect(original).toBeInViewport();
+    if (candidate) {
+      await expect(present(a.revision)).toBeVisible();
+      await expect(page.getByLabel('选择候选')).toHaveValue(a.candidate);
+    } else {
+      await expect(page.getByLabel(/^拟发日/)).toHaveValue(day);
+      await expect(present('第 2 页')).toBeVisible();
+    }
+    await original.press('Enter');
+    await expect(present(a.revision)).toBeVisible();
+    const slow = slowReturn = gate();
+    await page.goBack();
+    await slow.entered.promise;
+    const exit = button(page, candidate ? '返回工资工作台' : '返回拟发清单');
+    await exit.focus();
+    slow.resume.resolve();
+    await slow.done.promise;
+    await expect(original).toBeVisible();
+    await expect(exit).toBeFocused();
+
+    await original.press('Enter');
+    await expect(present(a.revision)).toBeVisible();
+    await choose();
+    const old = delayed = gate();
+    await query.press('Enter');
+    await old.entered.promise;
+    refused = true;
+    await focusWindow();
+    await expect(present('预测依据不可用，请返回重新选择。')).toBeVisible();
+    old.resume.resolve();
+    await old.done.promise;
+    await expect(present(a.revision)).toHaveCount(0);
+    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(query).toHaveCount(0);
+    refused = false;
+    removed = true;
+    await page.goBack();
+    await expect(page.locator(candidate ? '#pending-title' : '#proposals-title')).toBeFocused();
+    await expect(original).toHaveCount(0);
+    if (candidate) await expect(page.getByLabel('选择候选')).toHaveValue('');
+    else await expect(present(b.id)).toBeVisible();
+    removed = false;
+    await focusWindow();
+    await expect(original).toBeVisible();
+    await original.press('Enter');
+    await expect(present(a.revision)).toBeVisible();
+    failList = true;
+    await back.press('Enter');
+    await expect(page.locator(candidate ? '#settlement-read-error' : '#proposals-unavailable')).toBeFocused();
+    await expect(original).toHaveCount(0);
+    failList = false;
+  }
+  missingKey = true;
+  await page.goto(origin + '&candidate=' + a.candidate);
+  await expect(page.getByLabel('选择候选')).toHaveValue(a.candidate);
+  await expect(link(page, '按候选查累计预测')).toHaveCount(0);
+  await page.goto('/payroll/balances?forecast');
+  await expect(present('预测依据不可用，请返回重新选择。')).toBeVisible();
+  await expect(query).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+}
+
+const forecastTitle = '040 模拟清单与候选累计预测，逐件授权、缺月、切窗与原行返回';
+test(forecastTitle, forecastMenu);
+native200Test(forecastTitle + ' 原生 200%', forecastMenu);
