@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { ObjectTextField } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
-import { useRegularChoices, type ChoiceCriteria } from './regularReads';
+import { selectedChoice, useRegularChoices, type ChoiceCriteria } from './regularReads';
 import type { PayDomain } from './regularReceipt';
 
 export function choiceLabel(item: Models['RegularChoice']) {
@@ -48,7 +48,7 @@ function ChoiceResults({ domain, criteria, label, select }: Props) {
           <Button
             key={JSON.stringify([item.kind, item.id, item.revision, item.sourceVersion])}
             sx={{ justifyContent: 'flex-start', overflowWrap: 'anywhere' }}
-            onClick={() => select(item)}
+            onClick={() => select(selectedChoice(item, { ...criteria, page, q: search.trim() || undefined }))}
           >
             {choiceLabel(item)}
           </Button>

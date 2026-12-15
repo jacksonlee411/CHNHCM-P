@@ -7,7 +7,7 @@ import { deskRow } from './payroll225-support';
 import { settlementOperators } from './payroll226-operators';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
-import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
 import { prepareLegacyAssessments, month } from './payroll-history-support';
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -133,6 +133,9 @@ for (const zoomed of [false, true]) {
         expect(viewport).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
         const { desk, assessment } = await checkReturn(page, name, assignment);
         await checkBookmarks(page, desk, assessment, assignment, revision);
+        const evidence = info.outputPath('original-tax-' + width + '.png');
+        await captureDesktopWindow(page, evidence, width, 900);
+        await info.attach('040 原税务评估' + (zoomed ? '原生 200%' : '1440×900'), { path: evidence, contentType: 'image/png' });
         const contributionOriginal = new URL(assessment);
         contributionOriginal.searchParams.set('task', 'contribution');
         contributionOriginal.searchParams.set('revision', contribution.first.revision);

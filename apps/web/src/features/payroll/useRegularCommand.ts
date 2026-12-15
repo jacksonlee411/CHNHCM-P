@@ -30,7 +30,8 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const { session, domain, target, permitted } = props;
   const blocked = useSessionRecovery();
   const route = useLocation();
-  const scope = JSON.stringify([session.instanceId, session.subjectId, domain, target, route.key]);
+  const [epoch, restart] = useState(0);
+  const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key]);
   const active = useRef<ReturnType<typeof regularSubmission<C>> | undefined>(undefined);
   const latest = useRef(props);
   const [error, setError] = useState('');
@@ -87,7 +88,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         if (channel.has(flow.reference(flow.attempt.id))) return;
       } catch { setError(storageError); return; }
       flow.clearPayload();
-      setError('其他页面已更新原请求，请核对最新记录。');
+      restart(n => n + 1);
       latest.current.invalidate();
     }
     window.addEventListener('storage', external);
@@ -97,7 +98,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       setError('');
     };
     window.addEventListener('chnhcm-session-invalidated', clear);
-    setError('');
+    setError(epoch ? '其他页面已更新原请求，请核对最新记录。' : '');
     setRecovered(undefined);
     setBusy(false);
     running.current = false;

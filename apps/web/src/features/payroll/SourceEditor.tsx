@@ -4,6 +4,8 @@ import { ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage, UnsavedCh
 import type { Models } from '@chnhcm/api-client';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { message } from '../../shared/useRead';
+import { useVerifiedPicks } from './regularReads';
+import { RecoveredSource } from './SourceRecovery';
 import { useRegularCommand } from './useRegularCommand';
 import { sourceCommand, sourceDraft } from './sourceFields';
 import { type SourcePage, type Source, type SourceCommand, type SourceRef, saveSource, sources } from './sourceRequests';
@@ -37,12 +39,14 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   const alert = useRef<HTMLDivElement>(null);
   const done = useRef(false);
-  const ready = !creating || canCreateSource(page, picks);
+  const checked = useVerifiedPicks(domain, picks, permitted);
+  const ready = !creating || (!!checked.data && canCreateSource(page, checked.data));
+  const actionable = !permitted || !creating ? permitted : !checked.data ? undefined : ready;
   const contentChanged = draft.lines.length > 0 || Object.entries(draft.values).some(
     ([key, value]) => !['from', 'until'].includes(key) && value !== (initial.values[key] ?? ''));
   const changed = JSON.stringify(initial) !== JSON.stringify(draft) || Object.keys(picks).length > 0;
   const command = useRegularCommand<SourceCommand>({
-    session, domain, target: { action, kind, id: original?.id }, permitted,
+    session, domain, target: { action, kind, id: original?.id }, permitted: actionable,
     invalidate, send: (body, requestId) => saveSource(page, session.csrf, body, requestId),
     saved(receipt) { done.current = true; saved(receipt.original); },
   });
@@ -56,10 +60,6 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
     focus.current?.focus(alert.current);
     focus.current?.release();
   }, [error]);
-  useLayoutEffect(() => {
-    if (permitted === undefined && creating && !locked) pick({});
-  }, [permitted, creating, locked]);
-
   function switchObject(next: Picks, from = draft.values.from) {
     if (locked) return;
     const reset = () => {
@@ -78,7 +78,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
     focus.current = waitForFocus();
     fail('');
     try {
-      const payload = creating ? { ...draft, values: { ...draft.values, ...choiceValues(picks) } } : draft;
+      const payload = creating ? { ...draft, values: { ...draft.values, ...choiceValues(checked.data ?? {}) } } : draft;
       void command.submit(sourceCommand(page, payload, original, removing));
     } catch (e) {
       fail(message(e));
@@ -100,10 +100,14 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
         action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
         保存结果尚未确认。原请求 {ref.submissionId}
       </Alert>)}
-      {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
-      {permitted && command.recovered && <Alert severity="success">原请求已保存，原记录号 {command.recovered.original.id}，修订 {command.recovered.original.revision}</Alert>}
+      {actionable && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
+      {permitted && command.recovered && <RecoveredSource page={page} result={command.recovered.original} />}
+      {permitted && checked.error && <Alert severity="warning" action={<>
+        <Button onClick={checked.invalidate}>重新核对</Button>
+        {!locked && <Button onClick={() => switchObject({})}>重新选择</Button>}
+      </>}>{checked.error}</Alert>}
     </>}>
-    {permitted && !locked && <form id="source-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
+    {permitted && checked.data && !locked && <form id="source-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
       <fieldset disabled={locked} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         <ObjectForm>
           <ObjectDetailSection title="适用期间">
@@ -114,7 +118,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
               onChange={e => change({ ...draft, values: { ...draft.values, until: e.target.value } })} />
           </ObjectDetailSection>
           {creating && <ObjectDetailSection title="选择办理对象">
-            <RegularSelection order={stages[page]} domain={domain} picks={picks} change={switchObject} day={draft.values.from ?? ''} />
+            <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
             {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">当前选择暂不可办理。</Alert>}
           </ObjectDetailSection>}
           {ready && <SourceValues page={page} draft={draft} change={removing ? undefined : change} />}

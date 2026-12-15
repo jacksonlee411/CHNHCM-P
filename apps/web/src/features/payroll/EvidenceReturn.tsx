@@ -44,3 +44,17 @@ export function useEvidenceFocus() {
     if (node && context?.point?.reference === key) context.restore(node);
   };
 }
+
+// The requested row may have disappeared or become unreadable. Child link
+// refs run first. Fall back only once the fresh response is complete.
+export function useEvidenceFallback(ready: boolean, failed: boolean) {
+  const context = useContext(EvidenceContext);
+  useLayoutEffect(() => {
+    if (!ready || !context?.point) return;
+    const node = document.querySelector<HTMLElement>(failed ? '.object-page [role="alert"]' : '.object-page h1');
+    if (node) {
+      node.tabIndex = -1;
+      context.restore(node);
+    }
+  }, [ready, failed, context]);
+}

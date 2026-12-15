@@ -26,15 +26,24 @@ function Lookup({ page, session, original, invalidate, action }: Props & { actio
     send: async () => { throw Error('只可查看原请求'); }, saved: () => {},
   });
   const result = command.recovered?.original;
-  const view = useRead(result ? JSON.stringify([page, result]) : undefined, () => readSource(page, result!), 'fresh');
+
   return <>
     {command.pending.map(ref => <Alert severity="warning" key={ref.submissionId}
       action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
       {{ create: '新建', correct: '更正', delete: '删除' }[action]}结果待查，原请求 {ref.submissionId}
     </Alert>)}
     {command.error && <Alert severity="warning">{command.error}</Alert>}
+    {result && <RecoveredSource page={page} result={result} original={original} />}
+  </>;
+}
+
+export function RecoveredSource({ page, result, original }: {
+  page: SourcePage; result: SourceRef; original?: (source: SourceRef) => string;
+}) {
+  const view = useRead(JSON.stringify([page, result]), () => readSource(page, result), 'fresh');
+  return <>
     {view.error && <Alert severity="warning" action={<Button onClick={view.invalidate}>重新读取</Button>}>已保存，当前无法读取原件。</Alert>}
-    {view.data && <Alert severity="success" action={<Button component={Link} to={original(view.data)}>查看保存原件</Button>}>
+    {view.data && <Alert severity="success" action={<Button component={Link} to={original ? original(view.data) : '?' + new URLSearchParams({ id: view.data.id, revision: view.data.revision })}>查看保存原件</Button>}>
       已保存，原记录 {view.data.id}，修订 {view.data.revision}
     </Alert>}
   </>;

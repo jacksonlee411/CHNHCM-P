@@ -43,3 +43,37 @@ export function useRegularChoices(
     return result;
   }, 'fresh');
 }
+
+// These query inputs are held only while their selected rows are alive.
+// A later check must use the same page, search and upstream selections.
+type Choice = Models['RegularChoice'];
+const origins = new WeakMap<Choice, PickFrom>();
+export function selectedChoice(choice: Choice, query: PickFrom) {
+  origins.set(choice, query);
+  return choice;
+}
+
+export function useVerifiedPicks(
+  domain: PayDomain,
+  picks: Record<string, Choice | undefined>,
+  permitted?: boolean,
+) {
+  const entries = Object.entries(picks).filter((pair): pair is [string, Choice] => !!pair[1]);
+  const key = permitted && entries.length ? JSON.stringify([domain, entries.map(([key, choice]) =>
+    [key, choice, origins.get(choice)])]) : undefined;
+  const checked = useRead(key, async () => {
+    const results = await Promise.all(entries.map(async ([name, selected]) => {
+      const query = origins.get(selected);
+      if (!query || query.purpose !== name) throw Error('请重新选择办理对象。');
+      const result = await readChoices(domain, query);
+      const matches = result.items.filter(row => row.id === selected.id && row.kind === name);
+      const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId'] as const;
+      if (query.page !== result.page || matches.length !== 1 || fields.some(field => matches[0][field] !== selected[field]))
+        throw Error('原选择已变化或不再可用，请重新选择。');
+      return [name, selectedChoice(matches[0], query)] as const;
+    }));
+    return Object.fromEntries(results);
+  }, 'fresh');
+  const data: Record<string, Choice | undefined> | undefined = entries.length ? checked.data : {};
+  return { ...checked, data };
+}

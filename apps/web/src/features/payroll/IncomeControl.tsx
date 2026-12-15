@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { EvidenceContext, useEvidenceFocus } from './EvidenceReturn';
+import { EvidenceContext, useEvidenceFocus, useEvidenceFallback } from './EvidenceReturn';
 import { useContext, useLayoutEffect, useState } from 'react';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, UnsavedChangesDialog } from '@chnhcm/ui';
@@ -9,15 +9,15 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRegularCommand } from './useRegularCommand';
 import { yuan } from './settlementAmount';
 
-type Props = { session: Models['Principal']; id: string };
+type Props = { session: Models['Principal']; id: string; paused?: boolean };
 type Request = Models['TaxRecognitionRequest'];
 type Control = Models['TaxCommitment'];
 
-export function IncomeControl({ session, id }: Props) {
+export function IncomeControl({ session, id, paused }: Props) {
   const evidence = useContext(EvidenceContext);
   const restore = useEvidenceFocus();
   const [recognition, select] = useState<string | undefined>(evidence?.point?.recognition);
-  const view = useRead(JSON.stringify([id, recognition]), async () => {
+  const view = useRead(paused ? undefined : JSON.stringify([id, recognition]), async () => {
     const data = recognition
       ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition } } }))
       : unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id } } }));
@@ -29,6 +29,7 @@ export function IncomeControl({ session, id }: Props) {
     return data;
   }, 'fresh');
   const data = view.data;
+  useEvidenceFallback(!!data || !!view.error, !!view.error);
   const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId'>>();
   useLayoutEffect(() => {
     if (data && !recognition) bind({ memberId: data.memberId, revision: data.revision, commitmentId: data.commitmentId });
