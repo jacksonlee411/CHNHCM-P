@@ -322,6 +322,36 @@ class LocalProfilesTest(unittest.TestCase):
                     stop.assert_called_once_with(child.pid, signal.SIGTERM)
 
 
+    def test_smoke_preserves_existing_build_and_dangling_link(self):
+        args = argparse.Namespace(command='configure', temporary=True)
+        self.bin.mkdir(parents=True)
+        marker = self.bin / "prior"
+        marker.write_text("retained")
+        with patch.dict(os.environ, {"CHNHCM_SMOKE_RUN": "new"}):
+            with self.assertRaisesRegex(RuntimeError, "unused build"):
+                bu.execute(args)
+            self.assertEqual(marker.read_text(), "retained")
+            link = self.bin.parent / "unused"
+            link.symlink_to(self.bin.parent / "absent")
+            with patch.object(bu, 'BIN', link), self.assertRaisesRegex(RuntimeError, "unused build"):
+                bu.execute(args)
+            with patch.object(runtime, 'PROFILE', 'web'), patch.object(bu, 'BIN', self.bin.parent / 'web'), self.assertRaisesRegex(RuntimeError, "unused build"):
+                bu.execute(args)
+            self.assertFalse(runtime.PROFILE_INFO.exists())
+
+    def test_smoke_failed_registration_does_not_release_service(self):
+        from unittest.mock import MagicMock
+        child = MagicMock(pid=123)
+        info = dict(group=123, session=123, start=42)
+        with (patch.dict(os.environ, {"CHNHCM_SMOKE_RUN": "new"}), patch.object(bu, 'LOG', self.root),
+              patch.object(runtime, 'process_info', return_value=info),
+              patch.object(bu.subprocess, 'Popen', return_value=child),
+              patch.object(runtime, 'write_private', side_effect=OSError("full disk"))):
+            with self.assertRaises(OSError):
+                bu.start('api', ['example'], {}, {})
+        child.stdin.__enter__.return_value.write.assert_not_called()
+        child.stdin.__exit__.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

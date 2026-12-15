@@ -110,3 +110,13 @@ class BrowserInventoryTests(unittest.TestCase):
         self.assertEqual(browser.profile_args(payroll, True), ['--payroll045'])
         self.assertEqual(browser.profile_args(mixed, True), ['--profile', 'ci-browser'])
         self.assertEqual(browser.profile_args(mixed, False), [])
+
+    def test_mixed_shard_counts_setup_twice_but_owns_it_once(self):
+        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', 'setup'): 'enterprise304.spec.ts'}
+        ordinary = {('chromium', 'shared.ts', 'first'): 'payroll226.spec.ts'}
+        payroll = {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(4)}
+        def discover(args, *, suite='', locations=None):
+            return {'': setup | ordinary | payroll, 'ordinary': setup | ordinary, 'payroll045': setup | payroll}[suite]
+        with patch.object(browser, 'discover', side_effect=discover):
+            result = browser.check_inventory([], 1)
+            self.assertEqual((result['unique_tests'], result['executions'], result['shard_counts']), (6, 7, [7]))

@@ -170,6 +170,8 @@ def start_stamp(pid):
 
 @defer_cancel()
 def start(name, args, env, owned):
+    if os.environ.get("CHNHCM_SMOKE_RUN"):
+        return local_fixed.start_recorded(name, args, env, owned, LOG)
     LOG.mkdir(parents=True, exist_ok=True)
     with (LOG / f"{name}.log").open("ab") as out:
         p = subprocess.Popen(args, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT,
@@ -427,6 +429,10 @@ def execute(args):
         destroy_temporary()
         return
     if args.command == "configure":
+        if os.environ.get("CHNHCM_SMOKE_RUN"):
+            if (runtime.PROFILE in {"default", "web", "server", "upgrader"} or
+                    BIN.exists() or BIN.is_symlink() or BIN.parent.is_symlink()):
+                raise RuntimeError("Smoke requires an unused build directory")
         if os.environ.get("CHNHCM_SMOKE_045"):
             payroll045_fixture(args, runtime.database_container())
         elif os.environ.get("CHNHCM_SMOKE_RUN"):

@@ -166,12 +166,18 @@ def check_inventory(files, total, split=False, coverage_output=None):
     early = title_args(PREFLIGHT_TITLES)
     shards = [discover(early, PREFLIGHT_TITLES)] if split else []
     remaining = ['--grep-invert', early[1]] if split else []
+    repeat_setup = [0] * len(shards)
     for group in shard_files(selected, total, dependencies, locations):
         selectors = arguments(group) + remaining
         shard = discover(selectors)
-        smoke_suites(selectors, shard, dependencies)
+        suites = smoke_suites(selectors, shard, dependencies)
+        repeat_setup.append((len(suites) - 1) * sum(key[0] in dependencies for key in shard))
         shards.append(shard)
     result = verify_partition(selected, shards, dependencies)
+    # A mixed shard is one logical unit for reuse. Its two fresh databases
+    # each require the complete setup project.
+    result['executions'] += sum(repeat_setup)
+    result['shard_counts'] = [n + extra for n, extra in zip(result['shard_counts'], repeat_setup, strict=True)]
     if split and coverage_output:
         parts = [inventory_part([(*key, owner) for key, owner in shard.items()], shard.values())
                  for shard in shards]
