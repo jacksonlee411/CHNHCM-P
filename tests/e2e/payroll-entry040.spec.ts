@@ -781,11 +781,14 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
   await expect(page.getByText('51.00 元', { exact: true })).toBeVisible();
   await button(page, '返回当前办理').click();
-  await expect(page.getByText('请按拟发修订选择本月的评估原版。')).toBeVisible();
+  const prompt = page.getByText('请按拟发修订选择本月的评估原版。');
+  await expect(page.getByText('没有可选记录。')).toBeVisible();
+  await expect(prompt).toHaveCount(0);
   await expect(button(page, '按拟发清单评估')).toHaveCount(0);
   const version = page.getByRole('link', { name: /评估第2笔/ });
   await page.getByLabel('查找评估原版').fill('第2笔');
   await button(page, '下一页').click();
+  await expect(prompt).toBeVisible();
   await version.press('Enter');
   await expect(page).toHaveURL(new RegExp('revision=' + revision));
   await page.getByText('拟发与累计依据', { exact: true }).click();
