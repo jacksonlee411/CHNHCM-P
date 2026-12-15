@@ -17904,6 +17904,73 @@ components:
         candidates: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
         results: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
         slips: {oneOf: [{type: array, items: {$ref: '#/components/schemas/Payslip'}}, {type: 'null'}]}
+    RegularCapability:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+        reasonCode: {type: string}
+    RegularCapabilities:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/RegularCapability'}
+    RegularWorkspace:
+      type: object
+      additionalProperties: false
+      required: [capabilities]
+      properties:
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+    RegularOriginal:
+      type: object
+      additionalProperties: false
+      required: [kind, id, revision]
+      properties:
+        kind: {type: string}
+        id: {type: string}
+        revision: {type: string}
+    RegularChoice:
+      type: object
+      additionalProperties: false
+      required: [id, kind]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        label: {type: string}
+        code: {type: string}
+        revision: {type: string}
+        sourceVersion: {type: string}
+        personId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+    RegularChoices:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/RegularChoice'}}
+        page: {type: integer, minimum: 1}
+        hasMore: {type: boolean}
+    CommandReceipt:
+      type: object
+      additionalProperties: false
+      required: [requestId, action, original]
+      properties:
+        requestId: {type: string, format: uuid}
+        action: {type: string}
+        original: {$ref: '#/components/schemas/RegularOriginal'}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        month: {type: string}
+    RegularAmounts:
+      type: object
+      additionalProperties: false
+      required: [grossCents, personalCents, taxCents, netCents]
+      properties:
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        taxCents: {type: integer, format: int64}
+        netCents: {type: integer, format: int64}
     BankCommand:
       type: object
       additionalProperties: false
@@ -17938,6 +18005,10 @@ components:
         lineId: {type: string, format: uuid}
         cents: {type: integer}
         recordedAt: {type: string}
+        paymentEventId: {type: string}
+        paidOn: {type: string, format: date}
+        reversalEventId: {type: string}
+        reversedOn: {type: string, format: date}
     PaymentAttempt:
       type: object
       additionalProperties: false
