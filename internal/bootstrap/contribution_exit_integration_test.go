@@ -199,7 +199,7 @@ func TestContributionExit135(t *testing.T) {
 func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe func() *vacancyPosts135) {
 	t := c.t
 	cause := errors.Join(f.Fail(409, "CONTRIBUTION_CHANGED", "synthetic"), errors.New("late verification failure"))
-	for _, kind := range []string{"year", "purpose", "collection", "retention", "guard", "missing-head", "misdirected", "proof", "other-policy", "wrong-head"} {
+	for _, kind := range []string{"year", "purpose", "collection", "late-collection", "retention", "guard", "missing-head", "misdirected", "proof", "other-policy", "wrong-head"} {
 		s := *c.s
 		probe := newProbe()
 		s.Posts = probe
@@ -237,7 +237,7 @@ func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe fu
 			}
 		}
 		err := c.tx(func(ctx context.Context) error {
-			if kind == "missing-head" || kind == "misdirected" || kind == "proof" || kind == "wrong-head" || kind == "other-policy" {
+			if kind == "late-collection" || kind == "missing-head" || kind == "misdirected" || kind == "proof" || kind == "wrong-head" || kind == "other-policy" {
 				tx, e := dbtx.Require(ctx)
 				if e != nil {
 					return e
@@ -255,8 +255,14 @@ func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe fu
 			}
 			return s.CheckAdoption(ctx, saved.Result)
 		})
-		if probe.calls != 1 || !hit || err == nil || p.IsAdoptionChanged(err) || (kind == "purpose" || kind == "guard" || kind == "proof" || kind == "missing-head") && !errors.Is(err, cause) {
-			t.Fatal("missing late failure", kind, hit, err)
+		// The exact adoption and registration are now checked before
+		// testing vacancy. Separately fail payroll reconciliation afterwards.
+		calls := 1
+		if kind == "collection" || kind == "misdirected" {
+			calls = 0
+		}
+		if probe.calls != calls || !hit || err == nil || p.IsAdoptionChanged(err) || (kind == "late-collection" || kind == "purpose" || kind == "guard" || kind == "proof" || kind == "missing-head") && !errors.Is(err, cause) {
+			t.Fatal("missing failure", kind, hit, probe.calls, calls, err)
 		}
 	}
 }
@@ -276,7 +282,8 @@ type exitRow135 struct {
 func (tx exitDamage135) QueryRow(ctx context.Context, q string, args ...any) pgx.Row {
 	row := tx.Tx.QueryRow(ctx, q, args...)
 	if (tx.kind == "missing-head" || tx.kind == "wrong-head") && tx.posts.calls == 1 && strings.Contains(q, "FOR SHARE OF h") ||
-		tx.kind == "misdirected" && strings.Contains(q, "FROM contribution.enrollment WHERE") ||
+		tx.kind == "misdirected" && strings.HasPrefix(q, "SELECT account_id::text,account_version::text,person_id::text") ||
+		tx.kind == "late-collection" && tx.posts.years == 1 && strings.Contains(q, "JOIN contribution.obligation_line base ON") ||
 		tx.kind == "proof" && tx.posts.years == 1 && strings.Contains(q, "FROM contribution.proof q JOIN contribution.enrollment") {
 		return exitRow135{row, tx}
 	}
