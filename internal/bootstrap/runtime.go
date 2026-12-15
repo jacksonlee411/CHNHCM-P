@@ -596,7 +596,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,135)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,136)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,135)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
           -- The upgrader accepts each released combination of department,
@@ -1109,6 +1110,41 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct=k.nd
               AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','instance_id:uuid event_id:text revision:text attempt_id:uuid person_id:uuid paid_on:date recorded_at:timestamptz'),
+            (136,'payment.local_credit_line','instance_id:uuid event_id:text attempt_id:uuid line_id:uuid assignment_id:uuid payer_id:uuid cents:bigint reference:text'),
+            (136,'payment.local_reversal','instance_id:uuid reversal_id:text event_id:text attempt_id:uuid line_id:uuid reference:text reversed_on:date cents:bigint recorded_at:timestamptz'),
+            (136,'payment.reversal_observation','instance_id:uuid reversal_id:text observation_id:uuid')
+          ) spec(version,rel,cols)
+          CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
+          WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (spec.version=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=r.oid
+              AND tgname='immutable_fact' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+            OR (spec.version=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
+              WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
+                AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'?'))
+                AND attnotnull=(right(col.def,1)<>'?')))))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','p','instance_id,event_id'),
+            (136,'payment.local_credit','u','instance_id,attempt_id'),
+            (136,'payment.local_credit','u','instance_id,event_id,attempt_id'),
+            (136,'payment.local_credit_line','p','instance_id,reference'),
+            (136,'payment.local_credit_line','u','instance_id,line_id'),
+            (136,'payment.local_credit_line','u','instance_id,event_id,attempt_id,line_id,reference'),
+            (136,'payment.local_reversal','p','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','p','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','u','instance_id,observation_id')
+          ) k(version,rel,kind,cols)
+          WHERE k.version=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass(k.rel)
+              AND c.contype::text=k.kind AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND NOT i.indnullsnotdistinct
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
+            FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')

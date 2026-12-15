@@ -3,8 +3,10 @@
 package bootstrap_test
 
 import (
+	"chnhcm.local/chnhcm/db/migrations"
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	paydb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
@@ -140,4 +142,27 @@ func requirePaymentConflict(t *testing.T, err error) {
 	if fault, ok := err.(*f.Fault); !ok || fault.Status != 409 {
 		t.Fatalf("expected payment conflict, got %v", err)
 	}
+}
+
+// Only the disposable exact-prefix fixtures use the embedded predecessor SQL.
+func removeEmptyPaymentEvidenceFixture(h *fixture) {
+	h.t.Helper()
+	if h.scalar(`SELECT (SELECT count(*) FROM payment.local_credit) +
+ (SELECT count(*) FROM payment.local_credit_line) + (SELECT count(*) FROM payment.local_reversal)
+ + (SELECT count(*) FROM payment.reversal_observation)`) != 0 {
+		h.t.Fatal("channel originals in prefix fixture")
+	}
+	b, err := migrations.Files.ReadFile("00101_settlement_fulfillment_columns.sql")
+	must(h.t, err)
+	_, body, ok := strings.Cut(string(b), "CREATE FUNCTION payment.command_result(")
+	if !ok {
+		h.t.Fatal("payment command predecessor missing")
+	}
+	body, _, ok = strings.Cut(body, "-- +goose StatementEnd")
+	if !ok {
+		h.t.Fatal("incomplete command predecessor")
+	}
+	h.exec("CREATE OR REPLACE FUNCTION payment.command_result(" + body + `
+ DROP TABLE payment.reversal_observation,payment.local_reversal,payment.local_credit_line,payment.local_credit;
+ DELETE FROM public.goose_db_version WHERE version_id=136`)
 }
