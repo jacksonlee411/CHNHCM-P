@@ -39,13 +39,10 @@ func TestRegularPayrollJoint(t *testing.T) {
 	x.group = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REGULAR", "name": "合成工资组", "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
 	x.membership(x.group, "2025-01-01", "合成主岗", "")
 	side.membership(x.group, day, "兼岗", "")
-	period := x.memberCalendar(x.group, month, "", "", "")["periodId"].(string)
+
 	entity, person := x.sample.entity, x.sample.person
 
-	x.recover()
-	side.recover()
-	trial1, trial2 := x.run(period, id()), side.run(period, id())
-	t.Log("instance", db.instance, "trials", trial1["id"], trial2["id"], trial1["gross"], trial2["gross"])
+	t.Log("instance", db.instance)
 	store := db.runtime.Payroll.(*paydb.Store)
 	social := store.Contributions.(*contribdb.Store)
 	origin, e := url.Parse(db.server.URL)
@@ -105,7 +102,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 				return fmt.Errorf("missing %s choice", kind)
 			}
 		}
-		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2025-08-01"})
+		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2025-09-01"})
 		if e != nil {
 			return e
 		}
@@ -119,10 +116,17 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 		return nil
 	}))
-	span := f.Period{From: day, Until: "2025-08-01"}
+	span := f.Period{From: day, Until: "2025-09-01"}
 	save := func(kind string, v c.SourceValue) c.Source {
 		t.Helper()
 		v.Period, v.Authority = span, entity
+		if kind == "proof" {
+			if v.Proof.BusinessDay[:7] == month {
+				v.Period.Until = "2025-08-01"
+			} else {
+				v.Period.From = "2025-08-01"
+			}
+		}
 		if kind == "policy" || kind == "account" {
 			v.PurposeVersion = purpose
 		}
@@ -159,21 +163,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: new(int64(1000000))}})
 			enrollments = append(enrollments, reg.Revision)
 			if item.employee > 0 {
-				save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: "paid", BusinessDay: month + "-23", Amount: new(int64(item.employee * 100))}})
+				for _, proofMonth := range []string{month, "2025-08"} {
+					save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: "paid", BusinessDay: proofMonth + "-23", Amount: new(int64(item.employee * 100))}})
+				}
 			}
 		}
-	}
-	must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
-		view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
-		t.Log("M12", view.Revision, len(view.Items))
-		return e
-	}))
-	cred := credentials(x.b)
-	proposal, e := store.Propose(db.ctx, cred, x.id, id(), p.ProposalCommand{Period: period, PlannedDate: month + "-25", Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
-	must(t, e)
-	t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
-	if proposal.Gross != 2000000 || proposal.Personal != 155000 {
-		t.Fatal("wrong proposal totals")
 	}
 	year := f.Period{From: "2025-01-01", Until: "2028-01-01"}
 	saveTax := func(kind string, v tax.SourceValue) tax.Source {
@@ -205,145 +199,214 @@ func TestRegularPayrollJoint(t *testing.T) {
 		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
 	}
 	ledger := saveTax("opening", tax.SourceValue{Scope: scope, Person: person, Opening: opening})
-	var ref tax.AssessmentRef
-	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
-		var e error
-		ref, e = op.Evaluate(ctx, x.id, id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: 1})
-		return e
-	}))
-	t.Log("assessment", ref.ID, ref.Member, ref.Tax)
-	if ref.Tax != 40350 {
-		t.Fatal("wrong withholding")
-	}
-	candidate, e := store.SettlementAction(db.ctx, cred, x.id, "prepare", id(), p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
-	must(t, e)
-	t.Log("candidate", candidate.ID, candidate.NetCents)
-	key := id()
-	seal := func() (p.Settlement, error) {
-		return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
-	}
-	db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
-	if _, e = seal(); e == nil {
-		t.Fatal("outbox failure committed")
-	}
-	db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
-	if x.financialCounts() != [4]int{} || db.scalar("SELECT count(*) FROM tax.promise") != 0 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 0 {
-		t.Fatal("incomplete rollback")
-	}
-	v, e := seal()
-	must(t, e)
-	replay, e := seal()
-	must(t, e)
-	t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
-	if replay.ID != v.ID || v.NetDelta != 1804650 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4 || db.scalar("SELECT count(*) FROM tax.promise") != 1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != 0 {
-		t.Fatal("incorrect atomic result")
-	}
-	var promise string
-	must(t, db.admin.QueryRow(db.ctx, "SELECT commitment_id::text FROM payroll.regular_seal WHERE result_id=$1", v.ID).Scan(&promise))
-	var confirmation tax.Commitment
-	recognizeKey := id()
-	recognize := func() error {
-		return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
-			var err error
-			confirmation, err = op.Recognize(ctx, promise, recognizeKey, tax.RecognitionRequest{Member: ref.Member, Expected: ref.ID})
-			return err
-		})
-	}
-	if err := recognize(); err == nil {
-		t.Fatal("recognized before actual payment")
-	}
-	path := "/api/v1/payment/results/" + v.ID
-	payKey, costKey := id(), id()
-	attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
-	bank := &paybank.Store{Instance: db.instance}
-	actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-R07", Revision: "1", PaidOn: "2025-07-25"}
-	expected := map[string]int64{x.id: 1004650, side.id: 800000}
-	for _, raw := range attempt["lines"].([]any) {
-		row := raw.(planBody)
-		post := row["assignmentId"].(string)
-		cents := expected[post]
-		if cents == 0 || row["cents"] != float64(cents) || row["payerId"] != entity {
-			t.Fatal("wrong payee or amount")
-		}
-		delete(expected, post)
-		actual.Lines = append(actual.Lines, pay.CreditLine{Line: row["id"].(string), Assignment: post, Payer: entity, Reference: "R07-" + post, Cents: cents})
-	}
-	if len(expected) > 0 {
-		t.Fatal("missing payee")
-	}
-	must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
-		ctx := dbtx.With(db.ctx, tx)
-		if e := bank.ImportLocalCredit(ctx, actual); e != nil {
-			return e
-		}
-		ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
-		return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-R07", Line: "1", Revision: "1", PaymentEvent: "CREDIT-R07", PaidOn: "2025-07-25", Gross: 2000000, Personal: 155000, Tax: 40350, Net: 1804650})
-	}))
-	for _, line := range actual.Lines {
-		if err := recognize(); err == nil {
-			t.Fatal("recognized before all lines cleared")
-		}
-		x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
-	}
-	must(t, recognize())
-	anchor := confirmation.Recognition
-	must(t, recognize())
-	if anchor == "" || anchor != confirmation.Recognition || confirmation.IncomeDate != "2025-07-25" {
-		t.Fatal("wrong income anchor")
-	}
-	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
-		state, e := op.ReadLedger(ctx, ledger.Ledger, 0)
-		if e != nil {
-			return e
-		}
-		if state.Status != "confirmed" || state.Withheld != 66450 || state.Version != 2 {
-			return fmt.Errorf("income ledger %+v", state)
-		}
-		return nil
-	}))
-	t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
-	costPath := "/api/v1/cost/results/" + v.ID
-	x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
-	journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, costKey, 200)
-	var cost, unit float64
-	for _, raw := range journal["entries"].([]any) {
-		row := raw.(planBody)
-		if row["item"] == "EMPLOYER_CONTRIBUTION" {
-			unit += row["deltaCents"].(float64)
-		} else {
-			cost += row["deltaCents"].(float64)
-		}
-	}
-	if unit != 307000 || cost != 2000000 {
-		t.Fatal("cost mismatch", cost, unit)
-	}
-	t.Log("journal", journal["id"], cost, unit)
 
-	line := actual.Lines[0]
-	must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
-		return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), paybank.LocalReversal{Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1})
-	}))
-	for _, queried := range []bool{false, true} {
-		if queried {
-			x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, id(), 200)
+	manager := &queryManager{managementFixture: m, account: subject, clerk: clerk}
+	grantCalculationRole(manager, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
+	grantCalculationRole(manager, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
+	grantCalculationRole(manager, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	grantCalculationRole(manager, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	element := id()
+	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
+		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "0"},
+	}}, id(), 200)
+	var calendar planBody
+	var prior string
+	var total int64
+	for i, tc := range []struct {
+		name, paid                                string
+		gross, personal, tax, net, withheld, unit int64
+	}{
+		{"R07", "2025-07-25", 2000000, 155000, 40350, 1804650, 66450, 307000},
+		{"R08", "2025-08-25", 2000000, 155000, 40350, 1804650, 106800, 307000},
+		{"R08A", "2025-08-29", 200000, 0, 17200, 182800, 124000, 0},
+	} {
+		month := tc.paid[:7]
+		t.Log(tc.name)
+		if i != 2 {
+			calendar = x.memberCalendar(x.group, month, "", "", "")
+			prior = ""
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
+				t.Log("M12", view.Revision, len(view.Items))
+				return e
+			}))
+
 		}
-		for _, r := range []struct {
-			path, key string
-			body      planBody
-			original  any
-		}{
-			{path, payKey, planBody{"action": "prepare"}, actual.Request},
-			{costPath, costKey, planBody{"action": "prepare", "postingMonth": month}, journal["id"]},
-		} {
-			if got := x.b.call("POST", r.path, r.body, r.key, 200); got["id"] != r.original {
-				t.Fatal("changed prepare receipt", got)
+		period := calendar["periodId"].(string)
+		var adds []string
+		if i == 2 {
+			target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2025-08-28"}
+			added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": id(), "target": target, "directive": "ADD", "value": planBody{"amount": "2000"}}, id(), 200)
+			adds = []string{added["id"].(string)}
+			t.Log("ADD08", adds[0], added["revision"])
+		}
+		x.recover()
+		side.recover()
+		trial1, trial2 := x.run(period, id()), side.run(period, id())
+		t.Log("trials", period, calendar["id"], trial1["id"], trial2["id"], trial1["gross"], trial2["gross"])
+		cred := credentials(x.b)
+		proposal, e := store.Propose(db.ctx, cred, x.id, id(), p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
+		must(t, e)
+		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
+		if proposal.Gross != tc.gross || proposal.Personal != tc.personal {
+			t.Fatal("wrong proposal totals")
+		}
+		var ref tax.AssessmentRef
+		must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+			var e error
+			ref, e = op.Evaluate(ctx, x.id, id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: int64(i + 1)})
+			return e
+		}))
+		t.Log("assessment", ref.ID, ref.Member, ref.Tax)
+		if ref.Tax != tc.tax {
+			t.Fatal("wrong withholding")
+		}
+		candidate, e := store.SettlementAction(db.ctx, cred, x.id, "prepare", id(), p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+		must(t, e)
+		t.Log("candidate", candidate.ID, candidate.NetCents)
+		key := id()
+		seal := func() (p.Settlement, error) {
+			return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
+		}
+		if i == 0 {
+			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
+			if _, e = seal(); e == nil {
+				t.Fatal("outbox failure committed")
 			}
-			x.b.call("POST", r.path, r.body, id(), 409)
+			db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
+			if x.financialCounts() != [4]int{} || db.scalar("SELECT count(*) FROM tax.promise") != 0 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 0 {
+				t.Fatal("incomplete rollback")
+			}
 		}
-		x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, payKey, 409)
-		x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": "2025-09"}, costKey, 409)
-	}
+		v, e := seal()
+		must(t, e)
+		replay, e := seal()
+		must(t, e)
+		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
+		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(i+1) || db.scalar("SELECT count(*) FROM tax.promise") != i+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
+			t.Fatal("incorrect atomic result")
+		}
+		var promise string
+		must(t, db.admin.QueryRow(db.ctx, "SELECT commitment_id::text FROM payroll.regular_seal WHERE result_id=$1", v.ID).Scan(&promise))
+		var confirmation tax.Commitment
+		recognizeKey := id()
+		recognize := func() error {
+			return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+				var err error
+				confirmation, err = op.Recognize(ctx, promise, recognizeKey, tax.RecognitionRequest{Member: ref.Member, Expected: ref.ID})
+				return err
+			})
+		}
+		if err := recognize(); err == nil {
+			t.Fatal("recognized before actual payment")
+		}
+		path := "/api/v1/payment/results/" + v.ID
+		payKey, costKey := id(), id()
+		attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
+		bank := &paybank.Store{Instance: db.instance}
+		actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-" + tc.name, Revision: "1", PaidOn: tc.paid}
+		expected := map[string]int64{x.id: 1004650, side.id: 800000}
+		if i == 2 {
+			expected = map[string]int64{x.id: 182800}
+		}
+		for _, raw := range attempt["lines"].([]any) {
+			row := raw.(planBody)
+			post := row["assignmentId"].(string)
+			cents := expected[post]
+			if cents == 0 || row["cents"] != float64(cents) || row["payerId"] != entity {
+				t.Fatal("wrong payee or amount")
+			}
+			delete(expected, post)
+			actual.Lines = append(actual.Lines, pay.CreditLine{Line: row["id"].(string), Assignment: post, Payer: entity, Reference: tc.name + "-" + post, Cents: cents})
+		}
+		if len(expected) > 0 {
+			t.Fatal("missing payee")
+		}
+		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
+			ctx := dbtx.With(db.ctx, tx)
+			if e := bank.ImportLocalCredit(ctx, actual); e != nil {
+				return e
+			}
+			ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
+			return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-" + tc.name, Line: "1", Revision: "1", PaymentEvent: "CREDIT-" + tc.name, PaidOn: tc.paid, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net})
+		}))
+		for _, line := range actual.Lines {
+			if err := recognize(); err == nil {
+				t.Fatal("recognized before all lines cleared")
+			}
+			x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
+		}
+		must(t, recognize())
+		anchor := confirmation.Recognition
+		must(t, recognize())
+		if anchor == "" || anchor != confirmation.Recognition || confirmation.IncomeDate != tc.paid {
+			t.Fatal("wrong income anchor")
+		}
+		must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+			state, e := op.ReadLedger(ctx, ledger.Ledger, 0)
+			if e != nil {
+				return e
+			}
+			if state.Status != "confirmed" || state.Withheld != tc.withheld || state.Version != int64(i+2) {
+				return fmt.Errorf("income ledger %+v", state)
+			}
+			return nil
+		}))
+		t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
+		costPath := "/api/v1/cost/results/" + v.ID
+		if i != 2 {
+			x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
+		}
+		journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, costKey, 200)
+		var cost, unit float64
+		for _, raw := range journal["entries"].([]any) {
+			row := raw.(planBody)
+			if row["item"] == "EMPLOYER_CONTRIBUTION" {
+				unit += row["deltaCents"].(float64)
+			} else {
+				cost += row["deltaCents"].(float64)
+			}
+		}
+		if unit != float64(tc.unit) || cost != float64(tc.gross) {
+			t.Fatal("cost mismatch", cost, unit)
+		}
+		t.Log("journal", journal["id"], cost, unit)
 
+		prior = v.ID
+		total += v.NetDelta
+		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
+		if i != 2 {
+			continue
+		}
+		line := actual.Lines[0]
+		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
+			return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), paybank.LocalReversal{Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1})
+		}))
+		for _, queried := range []bool{false, true} {
+			if queried {
+				x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, id(), 200)
+			}
+			for _, r := range []struct {
+				path, key string
+				body      planBody
+				original  any
+			}{
+				{path, payKey, planBody{"action": "prepare"}, actual.Request},
+				{costPath, costKey, planBody{"action": "prepare", "postingMonth": month}, journal["id"]},
+			} {
+				if got := x.b.call("POST", r.path, r.body, r.key, 200); got["id"] != r.original {
+					t.Fatal("changed prepare receipt", got)
+				}
+				x.b.call("POST", r.path, r.body, id(), 409)
+			}
+			x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, payKey, 409)
+			x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": "2025-09"}, costKey, 409)
+		}
+
+	}
+	if total != 3792100 {
+		t.Fatal("net total", total)
+	}
 }
 
 func jointPayroll(t *testing.T) *payrollCase {
