@@ -461,60 +461,6 @@ func (c *contributionCase) carry(v *contributor, month string, prev p.Allocation
 	})
 	reverse := p.ReverseRequest{Person: v.person, Month: month, Original: prev.Result, Result: f.NewID(), Revision: prev.Quote.Obligation.Revision, DeltaCents: -prev.DeltaCents, Lines: prev.Lines}
 	c.refused(func(ctx context.Context) error { _, err := c.s.Reverse(ctx, reverse); return err })
-	// Roll back the counterexample so the two settled months remain intact
-	// for the independent retrospective-rate assertions below.
-	rollback := errors.New("zero increment reversal probe")
-	err := c.tx(func(ctx context.Context) error {
-		original, err := c.s.Adoption(ctx, in.Result)
-		if err != nil {
-			return err
-		}
-		reverse.Original, reverse.Lines, reverse.DeltaCents = original.Result, original.Lines, 0
-		undone, err := c.s.Reverse(ctx, reverse)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(undone.Lines, original.Lines) || undone.MonthCents != 155000 || undone.DeltaCents != 0 {
-			c.t.Fatal("carried payroll reversed twice")
-		}
-		if err = c.s.CheckAdoption(ctx, prev.Result); err != nil {
-			return err
-		}
-		replay, err := c.s.Adoption(ctx, undone.Result)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(undone, replay) {
-			c.t.Fatal("zero increment reversal replay")
-		}
-		retry := in
-		retry.Result = f.NewID()
-		if _, err = c.s.ReserveAndApply(ctx, retry); err == nil {
-			c.t.Fatal("skipped reversal predecessor")
-		}
-		retry.Previous = undone.Result
-		retry.Prior = in.Prior[:3]
-		if _, err = c.s.ReserveAndApply(ctx, retry); err == nil {
-			c.t.Fatal("partial carry accepted")
-		}
-		retry.Prior = replay.PriorIDs()
-		after, err := c.s.ReserveAndApply(ctx, retry)
-		if err != nil {
-			return err
-		}
-		if after.DeltaCents != 0 || !reflect.DeepEqual(after.Lines, original.Lines) {
-			c.t.Fatal("reapplied original contributions")
-		}
-		if err = c.s.CheckAdoption(ctx, after.Result); err != nil {
-			return err
-		}
-		c.t.Logf("zero reversal probe original=%s reversal=%s successor=%s rolled back", in.Result, undone.Result, after.Result)
-		return rollback
-	})
-	if err != rollback {
-		c.t.Fatal("zero increment rollback", err)
-	}
-	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, in.Result) })
 	c.t.Logf("R08A=%s carried=%v", in.Result, in.Prior)
 }
 func TestContributionRegular135(t *testing.T) {
@@ -962,7 +908,18 @@ func TestContributionBalance135(t *testing.T) {
 		}
 	}
 	t.Logf("full reversal original=%s reversal=%s successor=%s", saved.Result, tail, renewed.Result)
+	// Independent housing example from 414. Start with a correction
+	// carrying the selected source, then omit it on the next real change.
 	other := c.people[1]
+	oldReg := other.regs[4]
+	changed := oldReg.SourceValue
+	newBasis := *oldReg.Enrollment
+	newBasis.Declared = new(int64(1000000))
+	changed.Enrollment = &newBasis
+	other.regs[4] = c.save("enrollment", changed, oldReg)
+	if other.regs[4].Enrollment.IncomeSource != other.regs[4].Revision || other.regs[4].Revision == oldReg.Enrollment.IncomeSource {
+		t.Fatal("retained old declaration as new source")
+	}
 	prior := c.determine(other, month, "")
 	for _, l := range c.quote(other, month).Lines {
 		if l.EmployeeCents > 0 {
@@ -975,8 +932,8 @@ func TestContributionBalance135(t *testing.T) {
 	}
 	originalResult := c.collect(other, month, c.quote(other, month))
 	v = other
-	assessment := replace(760000, prior.Revision)
-	if l := housing(); l.DeltaCents != 1000 || l.Proof.AmountCents != 37000 || l.AvailableCents != 1000 {
+	assessment := replace(1100000, prior.Revision)
+	if l := housing(); l.DeltaCents != 5000 || l.EmployerDeltaCents != 5000 || l.Proof.AmountCents != 50000 || l.PayrollCents != 50000 || l.AvailableCents != 5000 {
 		t.Fatal("basis correction replaced payment")
 	}
 	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, originalResult.Result) })
@@ -987,8 +944,106 @@ func TestContributionBalance135(t *testing.T) {
 		}
 		return err
 	})
-	t.Logf("basis after payroll result=%s assessment=%s", originalResult.Result, assessment.Revision)
+	t.Logf("basis after payroll result=%s assessment=%s oldSource=%s issuedSource=%s", originalResult.Result, assessment.Revision, newBasis.IncomeSource, other.regs[4].Enrollment.IncomeSource)
+}
 
+// The two postings surrounding a zero-increment reversal are separate
+// commits. The payroll caller's permission and fulfilment checks are
+// external to this case, which covers the contribution ledger only.
+func (c *contributionCase) reissueAdditional(v *contributor, month string) {
+	c.t.Helper()
+	var pension p.Source
+	for _, l := range c.quote(v, month).Lines {
+		if l.EmployeeCents == 0 {
+			continue
+		}
+		proof := c.evidence(v, month, l.Kind, l.EmployeeCents, p.Source{})
+		if l.Kind == "pension" {
+			pension = proof
+		}
+	}
+	first := c.collect(v, month, c.quote(v, month))
+	add := apply135(c.quote(v, month))
+	add.Previous, add.Prior, add.DeltaCents = first.Result, first.PriorIDs(), 0
+	var added p.AllocationResult
+	c.run(func(ctx context.Context) error { var err error; added, err = c.s.ReserveAndApply(ctx, add); return err })
+	reverse := p.ReverseRequest{Person: v.person, Month: month, Original: added.Result, Result: f.NewID(), Revision: added.Quote.Obligation.Revision, Lines: added.Lines}
+	var reversed p.AllocationResult
+	c.run(func(ctx context.Context) error { var err error; reversed, err = c.s.Reverse(ctx, reverse); return err })
+	if !reflect.DeepEqual(added.Lines, reversed.Lines) || reversed.MonthCents != 155000 || reversed.DeltaCents != 0 {
+		c.t.Fatal("zero reversal touched original payroll")
+	}
+	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, added.Result) })
+	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, reversed.Result) })
+	c.run(func(ctx context.Context) error {
+		replay, e := c.s.Adoption(ctx, reversed.Result)
+		if e != nil {
+			return e
+		}
+		if !reflect.DeepEqual(replay, reversed) {
+			c.t.Fatal("wrong reversal snapshot")
+		}
+		return c.s.CheckAdoption(ctx, first.Result)
+	})
+	retry := apply135(c.quote(v, month))
+	retry.DeltaCents = 0
+	retry.Previous, retry.Prior = added.Result, added.PriorIDs()
+	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, retry); return e }
+	c.refused(save)
+	retry.Previous, retry.Prior = reversed.Result, reversed.PriorIDs()[:3]
+	c.refused(save)
+	retry.Prior = reversed.PriorIDs()
+	rollback := errors.New("consumer failed after zero reissue")
+	if err := c.tx(func(ctx context.Context) error {
+		if err := save(ctx); err != nil {
+			return err
+		}
+		return rollback
+	}); err != rollback {
+		c.t.Fatal(err)
+	}
+	if c.h.f.scalar("SELECT count(*) FROM contribution.settlement_outbox WHERE result_id=$1", retry.Result) != 0 {
+		c.t.Fatal("failed reissue left event")
+	}
+	type attempt struct {
+		res p.AllocationResult
+		err error
+	}
+	done := make(chan attempt, 2)
+	for range 2 {
+		cmd := retry
+		cmd.Result = f.NewID()
+		go func() {
+			var got p.AllocationResult
+			e := c.tx(func(ctx context.Context) error { var err error; got, err = c.s.ReserveAndApply(ctx, cmd); return err })
+			done <- attempt{got, e}
+		}()
+	}
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	must(c.t, winner.err)
+	var fault *f.Fault
+	if !errors.As(loser.err, &fault) || fault.Status != 409 {
+		c.t.Fatal("concurrent carry", loser.err)
+	}
+	latest := winner.res
+	if latest.DeltaCents != 0 || !reflect.DeepEqual(latest.Lines, added.Lines) {
+		c.t.Fatal("wrong reissue after reversal")
+	}
+	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, latest.Result) })
+	c.evidence(v, month, "pension", 80000, pension)
+	retry.Previous, retry.Quote = latest.Result, c.quote(v, month)
+	c.refused(save)
+	c.run(func(ctx context.Context) error {
+		got, e := c.s.Adoption(ctx, latest.Result)
+		if e == nil && !reflect.DeepEqual(got, latest) {
+			c.t.Fatal("historical reissue changed")
+		}
+		return e
+	})
+	c.t.Logf("zero reissue original=%s additional=%s reversal=%s successor=%s carried=%v", first.Result, added.Result, reversed.Result, latest.Result, latest.PriorIDs())
 }
 
 func TestContributionHistory135(t *testing.T) {
@@ -1090,6 +1145,7 @@ func TestContributionHistory135(t *testing.T) {
 	lookup("2025-07-23", account, false)
 	lookup("2025-08-23", account, true)
 
+	c.reissueAdditional(u, "2025-07")
 	// A secondary post that only started in July cannot establish the full
 	// previous-year basis for a bearing assignment.
 	late := u.regs[0]
