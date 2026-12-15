@@ -208,6 +208,23 @@ API 方案沿用 `/api/v1/payroll`、现有会话/CSRF 约束、`Idempotency-Key
 
 联验同一项目整月和 16 日起两号，两段分别归甲、乙。双号可读且仅乙可送时，短号金额及量价均可，整月均不可。交换号序结果不变。补甲金额后整月仅可金额。再撤甲读、撤乙送、恢复和撤尽读，分核行数、各号字段、单号送交、失权旧稿与拒绝零增。另核只撤甲定位读而保留金额读写、真正单号、翻页往返、带稿更正与原件。
 
+<a id="payer-calendar-context"></a>
+
+### 5.2 主体维护、日志与日历排除候选
+
+对应 [229 第 2.1 节](229-payroll-rules-and-once-input.md#payer-calendar-maintenance)。以下路径均在 `/api/v1/payroll` 下。M10 在配置锁内解析实际归属。按 [520](../x03/520-payroll-input-access-contract.md) 使用 `payroll.rule.read` 和 `payroll.rule.maintain` 的整份 `payrollRule` 字段。日期、开关和排除是 M10 内部变化明细，不单独发权。预览不产生业务修订、期间或成功回执。新办在写锁内重新核权和判定。
+
+**主体。** 在 `/payers/{payer}/eligibility-override` 下办理。
+
+- GET `/maintenance-context?from=2027-04-01&action=save` 返回拟日起的有效 `target`、`allowed` 和可保存的 `allowedValues`。同日起日只能选相反值。动作 `delete` 仅允许删除同起日有效记录，不选开关值。获准时若已有登记，`expectedRevision` 取全主体最新登记号，包括未来记录和删除记录。该号与目标修订可以不同。目标可读但登记头不可读或不可办时，不返回登记头、默认日或可写值。无目标读权按缺失处理。
+- 从未登记且可首次保存时给 `defaultEffectiveDate`。只有这类首办的 `save` 可在 1900-01-01 当日无组时，按照首个实际作用日的主体候选和所有拟作用段引导。各段起日必须通过当日实际全部归属的读权判定，完整作用范围须有维护权。已有未来头、删除后和手选的其他空段不能借用今日权限。已设版按原件核读，维护核原、新影响范围，删除另核恢复版。提交沿用原 POST 及原申请号幂等，陈旧登记头拒绝。
+- GET `/changes` 的 `items` 按登记从新到旧，仅含当前可读修订。GET `/receipts/{requestId}` 按实例、本人、主体和原请求返回 `requestId` 和 `result`，未命中与无读权同样处理。详情、日志、回执、上下文目标、保存结果、重送和按修订读取沿用同一原件口径。
+- 仅已登记的原件带 `revision`、`operator`、`recordedAt` 和 `action`。首笔为 `create`，后继新增和删后重建为 `insert`。同日更正 `correct` 与删除 `delete` 通过同主体同起日的上一笔有效登记还原 `sourceRevision`。遇删除不穿透。与上次登记 `previousRevision` 分别查原件和裁剪。未设版只给主体、拟日起日与默认关闭，不以登记头代填审计字段。
+
+**日历。** GET `/member-calendars/exclusion-candidates?groupId=…&month=2027-04` 先核组日历权，给原日历 `expectedVersion`（未建时省略）、原排除编号全集 `excludedElements` 和 `items`。按组月各段的实际处理列表列项目 `id/code/name`、`programId/revision`、左闭右开的 `from/until` 和 `editable`。规则原件读权覆盖该修订全部归属，未获读权不返该段。可改要求同号全部相关段均可读、可维护。甲乙两组共用一版时，仅有甲的读权看不到规则明细。
+
+候选须与编辑表单原组、月及原修订一致，迟回或不一致时丢弃，重取整表。POST `/member-calendars` 省略排除沿用，显式空数组请求全部撤去，其他数组为完整集合。逐一复核增减项，离开清单的原排除或不可改项不得随其他变动丢失。冲突、撤权、重复编号和清单外新增均不产生修订或成功回执。原键、原内容按原受理查回。
+
 <a id="verification"></a>
 
 ## 6 联验与升级
