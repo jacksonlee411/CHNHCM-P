@@ -5072,7 +5072,7 @@
       "owner_branch": "wt-dev-e",
       "owner_role": "E 的人事和参缴维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "business_spec",
       "modules": [
         "M01",
@@ -5081,7 +5081,13 @@
       ],
       "scope": "321 第 3 批 E 的适期人事、参缴政策和登记、基数、义务、缴付证明、实扣及追溯调基。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审者 review199，D 核收",
+        "scope": "四轮核实两期任职、参缴原件、授权、证明、扣收与调基，覆盖原件过期和两账户边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -5094,7 +5100,7 @@
       "owner_branch": "wt-dev-e",
       "owner_role": "E 的人事和参缴维护者",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "technical_design",
       "modules": [
         "M01",
@@ -5103,7 +5109,13 @@
       ],
       "scope": "321 第 3 批 E 的任职与参缴公开接口、来源核验、按险种核定、扣收及余额并发和原号复验。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审者 review199，D 核收",
+        "scope": "四轮核实两期任职、参缴原件、授权、证明、扣收与调基，覆盖原件过期和两账户边界。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -6386,6 +6398,62 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/321-regular-contribution-implementation.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-413",
+          "CHNHCM-414",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-15",
+        "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
+        "working_tree": "clean",
+        "change_description": "E 的 321 第三批适期人事和参缴实施后独评、隔离实库及真实授权复验。",
+        "environment": "ThinkPad P53，固定 wt-dev-e，测试独占 PostgreSQL 18.6 临时实例。",
+        "scope": "范围 2，M01、M04、M12，含 C 的授权与 F 的组织用途接入。",
+        "purpose": "acceptance",
+        "conclusion": "实施后第一轮独立核查发现八重四普，尚在整改。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "47c18066 请求主键错列及漏唯一首败",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "c0146b9a 升级、重入和错键拒绝",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "ae10703a 适期任职与两期扣收、调基",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "1bc8b8e9 实施后首轮独评",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "d1be55ae 外键目录与错指复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "1a61195a 真实授权及撤权两序",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          }
+        ],
+        "limitations": [
+          "工资和所得联合封存、履行及工作台浏览器验收由相应分支另验。"
+        ]
+      },
       {
         "path": "docs/verification/321-regular-contribution-plan-review.md",
         "related_documents": [
