@@ -4,13 +4,11 @@ import { Link } from 'react-router-dom';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
+import { insurance } from './sourceFields';
 import { yuan } from './settlementAmount';
 
 type Item = Models['ContributionItem'];
 type View = Models['ContributionView'];
-const kinds: Record<string, string> = {
-  pension: '养老保险', medical: '医疗保险', unemployment: '失业保险', injury: '工伤保险', housing: '住房公积金',
-};
 const states: Record<string, string> = {
   paid: '已缴', unpaid: '未缴', unknown: '缴费情况待核', not_due: '无应缴额',
   enrolled: '参缴', exempt: '免缴', active: '有效', determined: '已核定', reassessed: '已重核',
@@ -66,7 +64,7 @@ function ObligationLink({ item, revision, view, label }: { item: Item; revision:
 export function ContributionItems({ view, original }: { view: View; original?: boolean }) {
   return <>
     {view.items.map(item => (
-      <ObjectDetailSection key={[item.accountId, item.id, item.revision].join('/')} title={kinds[item.kind] ?? '参缴项目'}>
+      <ObjectDetailSection key={[item.accountId, item.id, item.revision].join('/')} title={Object.hasOwn(insurance, item.kind) ? insurance[item.kind] : '参缴项目'}>
         {item.reviewRequired && <Alert severity="warning">当前义务与扣收情况需要核对。</Alert>}
         <ObjectDetailField label="经办账户">{item.accountId}</ObjectDetailField>
         <ObjectDetailField label="原月">{view.month}</ObjectDetailField>

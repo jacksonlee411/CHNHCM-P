@@ -2,11 +2,14 @@ import { useId, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { ObjectTextField } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
+import { insurance } from './sourceFields';
 import { selectedChoice, useRegularChoices, type ChoiceCriteria } from './regularReads';
 import type { PayDomain } from './regularReceipt';
 
 export function choiceLabel(item: Models['RegularChoice']) {
-  const text = [item.label, item.code].filter(Boolean).join(' · ');
+  const label = item.kind === 'enrollment' && item.label && Object.hasOwn(insurance, item.label)
+    ? insurance[item.label] : item.label;
+  const text = [label, item.code].filter(Boolean).join(' · ');
   return text && ['assignment', 'enrollment'].includes(item.kind) ? text + ' · ' + item.id : text || item.id;
 }
 

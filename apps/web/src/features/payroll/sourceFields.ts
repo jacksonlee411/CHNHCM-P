@@ -5,7 +5,7 @@ type Options = Record<string, string>;
 export type InputType = 'day' | 'money' | 'rate' | 'year' | 'month' | 'text' | 'reference' | Options;
 export type Fields = [string, string, InputType?][];
 const place = { SH: '上海' };
-const insurance = { pension: '养老保险', medical: '医疗保险', unemployment: '失业保险', injury: '工伤保险', housing: '住房公积金' };
+export const insurance: Record<string, string> = { pension: '养老保险', medical: '医疗保险', unemployment: '失业保险', injury: '工伤保险', housing: '住房公积金' };
 const publication: Fields = [['reference', '文件编号'], ['published', '发布日期', 'day']];
 export const sourceFields: Record<SourcePage, Fields> = {
   definitions: [

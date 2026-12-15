@@ -677,7 +677,8 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
       writes.push({ body: r.postDataJSON(), key: r.headers()['idempotency-key'] });
       return route.abort('failed');
     }
-    if (!q.has('revision')) return route.fulfill({ json: { record: null } });
+    if (!q.has('revision')) return writes.length ?
+      route.fulfill({ status: 409, json: { message: '请选择原修订。' } }) : route.fulfill({ json: { record: null } });
     if (q.get('revision') !== revision) return reject();
     if (failed) return route.fulfill({ status: 503, json: { message: '临时不可读' } });
     return route.fulfill({ json: { record: null, regular: value } });
@@ -710,6 +711,8 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
   await button(page, '重读原件').press('Enter');
   await expect(page.getByText('51.00 元', { exact: true })).toBeVisible();
   await button(page, '返回当前办理').click();
+  await expect(page.getByText('请按拟发修订选择本月的评估原版。')).toBeVisible();
+  await expect(button(page, '按拟发清单评估')).toHaveCount(0);
   const version = page.getByRole('link', { name: /评估第2笔/ });
   await page.getByLabel('查找评估原版').fill('第2笔');
   await button(page, '下一页').click();
@@ -783,7 +786,7 @@ test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与�
         kind === 'person' ? [{ ...base, id: personId, label: '参缴人甲' }] :
         kind === 'assignment' ? [{ ...base, id: assignmentId, assignmentId, label: '承担岗甲' }] :
         kind === 'enrollment' ? [{ ...base, assignmentId, id: accountId === social ? l1 : l2,
-          revision: accountId === social ? x : y, label: accountId === social ? '登记社保' : '登记公积金' }] : [];
+          revision: accountId === social ? x : y, label: accountId === social ? 'pension' : 'housing' }] : [];
       return route.fulfill({ json: { items, page: 1, hasMore: false } });
     }
     if (path === 'proofs/' + proof && q.get('revision') === proofRev) return route.fulfill({ json: {
@@ -826,10 +829,10 @@ test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与�
   await link(page, '查看任职参缴义务').click();
   await button(page, '重核参缴义务').click();
   await selectAssignment();
-  await page.getByRole('button', { name: /^登记社保/ }).click();
+  await page.getByRole('button', { name: /^养老保险/ }).click();
   await button(page, '追加其他账户的登记').click();
   await button(page, '公积金乙').click();
-  await page.getByRole('button', { name: /^登记公积金/ }).click();
+  await page.getByRole('button', { name: /^住房公积金/ }).click();
   await button(page, '更换人员').click();
   await button(page, '继续编辑').click();
   await expect(button(page, '移除登记 2')).toBeVisible();

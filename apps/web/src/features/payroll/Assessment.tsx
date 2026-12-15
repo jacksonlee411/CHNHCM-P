@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import type { Completion } from './AssessmentForm';
 import { EvidenceContext, useOriginalVisit, useEvidenceFallback } from './EvidenceReturn';
 import { AssessmentVersions } from './AssessmentVersions';
-import { Button } from '@mui/material';
+import { Button, Typography } from '@mui/material';
 import { ObjectForm } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { SettlementPageFrame, useSettlementLocation, type Operator } from './SettlementForm';
@@ -45,6 +45,7 @@ function Visit({ session }: { session: Operator }) {
     (!workspace.data || rights?.['tax.read']?.allowed === true);
   const allowed = !!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed && !!view.data && !!access;
   const loading = !denied && (!workspace.data || !view.data);
+  const chooseVersion = browse && !!workspace.data && view.status === 409;
   const error = invalidOriginal ? '无法定位所选原件，请核对修订' :
     view.error || (!revision && !view.data?.record &&
       (denied || (!!rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed))
@@ -72,7 +73,7 @@ function Visit({ session }: { session: Operator }) {
     const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish, saved, restored, history };
     return taxes ? <TaxEvaluation {...props} /> : <ContributionDetermination {...props} current={current} />;
   }
-  return <SettlementPageFrame title={title} ready={!!view.data || !!error} readError={error}
+  return <SettlementPageFrame title={title} ready={!!view.data || !!error} readError={chooseVersion ? undefined : error}
     feedback={{ busy: false, notice: '', error: '' }}
     actions={<>
       {error && !invalidOriginal && <Button onClick={retry}>重新读取</Button>}
@@ -84,6 +85,7 @@ function Visit({ session }: { session: Operator }) {
     {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
+    {chooseVersion && <Typography role="status">请按拟发修订选择本月的评估原版。</Typography>}
     {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} enabled={!!workspace.data && !!(view.data || view.error)} /></ObjectForm>}
     {view.data && (revision || view.data.record || rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;
