@@ -56,6 +56,25 @@ CREATE TABLE payroll.regular_reversal (
     FOREIGN KEY(instance_id,original_id) REFERENCES payroll.regular_seal,
     FOREIGN KEY(instance_id,successor_id) REFERENCES payroll.sealed_result(instance_id,id)
 );
+-- One serial history per stable cost, original month and payroll purpose.
+-- A carrying result references the original debit and consumes no cents.
+CREATE TABLE payroll.personal_cost_entry (
+    instance_id uuid NOT NULL, id uuid NOT NULL, result_id uuid NOT NULL,
+    cost_id uuid NOT NULL, month date NOT NULL CHECK(extract(day FROM month)=1),
+    purpose text NOT NULL CHECK(purpose='personal-deduction'), sequence bigint NOT NULL CHECK(sequence>0),
+    adoption_id uuid NOT NULL, original_id uuid, reversed_id uuid, cents bigint NOT NULL,
+    PRIMARY KEY(instance_id,id), UNIQUE(instance_id,result_id,cost_id),
+    UNIQUE(instance_id,cost_id,month,purpose,sequence), UNIQUE(instance_id,reversed_id),
+    FOREIGN KEY(instance_id,result_id) REFERENCES payroll.sealed_result,
+    FOREIGN KEY(instance_id,adoption_id) REFERENCES payroll.benefit_deduction_adoption,
+    FOREIGN KEY(instance_id,original_id) REFERENCES payroll.personal_cost_entry,
+    FOREIGN KEY(instance_id,reversed_id) REFERENCES payroll.personal_cost_entry,
+    CHECK ((cents>0 AND original_id IS NULL AND reversed_id IS NULL)
+        OR (cents=0 AND original_id IS NOT NULL AND reversed_id IS NULL)
+        OR (cents<0 AND original_id IS NULL AND reversed_id IS NOT NULL))
+);
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.personal_cost_entry FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT,INSERT ON payroll.personal_cost_entry TO chnhcm_app;
 CREATE TABLE payroll.regular_receipt (
     instance_id uuid NOT NULL, subject_id uuid NOT NULL, request_id uuid NOT NULL, digest bytea NOT NULL,
     kind text NOT NULL, action text NOT NULL, original_id uuid NOT NULL, revision uuid NOT NULL,

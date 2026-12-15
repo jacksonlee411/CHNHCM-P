@@ -15,6 +15,7 @@ func TestRegularKeysAdmission(t *testing.T) {
 	for _, tc := range []struct{ name, table, original, changed, restore string }{
 		{"payroll_request", "payroll.regular_receipt", "regular_receipt_pkey", "PRIMARY KEY(instance_id,request_id,subject_id)", "PRIMARY KEY(instance_id,subject_id,request_id)"},
 		{"payroll_missing_result", "payroll.regular_seal", "regular_seal_instance_id_proposal_id_key", "", "UNIQUE(instance_id,proposal_id)"},
+		{"payroll_missing_cost_release", "payroll.personal_cost_entry", "personal_cost_entry_instance_id_reversed_id_key", "", "UNIQUE(instance_id,reversed_id)"},
 		{"payment_reference", "payment.local_credit_line", "local_credit_line_pkey", "PRIMARY KEY(instance_id,event_id,reference)", "PRIMARY KEY(instance_id,reference)"},
 		{"payment_missing_key", "payment.reversal_observation", "reversal_observation_instance_id_observation_id_key", "", "UNIQUE(instance_id,observation_id)"},
 		{"payment_foreign_target", "payment.local_credit", "local_credit_instance_id_attempt_id_fkey", "FOREIGN KEY(instance_id,attempt_id) REFERENCES payment.observation", "FOREIGN KEY(instance_id,attempt_id) REFERENCES payment.attempt"},
