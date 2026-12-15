@@ -56,3 +56,12 @@ func TestStatutoryTargetDuplicateKeys(t *testing.T) {
 		t.Fatal(ids, got)
 	}
 }
+
+func TestStatutoryLastDay(t *testing.T) {
+	if _, err := statutoryRole("tax_principal", f.Period{From: "9999-12-31"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := statutoryRole("contribution_principal", f.Period{From: "9999-12-30"}); err == nil {
+		t.Fatal("open tail accepted")
+	}
+}

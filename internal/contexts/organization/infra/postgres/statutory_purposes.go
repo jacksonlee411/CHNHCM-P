@@ -8,6 +8,7 @@ import (
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	app "chnhcm.local/chnhcm/internal/contexts/organization/application/legalentity"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -17,7 +18,7 @@ import (
 
 func statutoryRole(kind string, period f.Period) (string, error) {
 	start, err := time.Parse(time.DateOnly, period.From)
-	if err == nil && period.Valid() && period.Until == start.AddDate(0, 0, 1).Format(time.DateOnly) {
+	if err == nil && period.Valid() && (period.Until == start.AddDate(0, 0, 1).Format(time.DateOnly) || period.From == "9999-12-31" && period.Until == "") {
 		switch kind {
 		case "tax_principal":
 			return "withholding", nil
@@ -98,6 +99,16 @@ func statutoryPurposeError(err error) error {
 // caller authorizes the actual person, purpose and scope before calling it.
 // No general directory privilege is granted and no entity label is returned.
 func (s *Store) CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+	return s.checkStatutory(ctx, guard, entity, in, false)
+}
+
+// CheckStatutoryPrincipal is only for the separately authorized configuration
+// of the principal. The personal operation must use CheckStatutoryPurpose.
+func (s *Store) CheckStatutoryPrincipal(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+	return s.checkStatutory(ctx, guard, entity, in, true)
+}
+
+func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck, principalOnly bool) ([]org.LegalAdoption, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
@@ -130,7 +141,20 @@ func (s *Store) CheckStatutoryPurpose(ctx context.Context, guard access.Guard, e
 	}}
 	expected := in.Adopted
 	in.Adopted = nil
-	got, err := u.resolvePurposeTargets(ctx, in, true, u.activePurposeTarget)
+	var got []org.LegalAdoption
+	if principalOnly {
+		version, e := u.Head(ctx)
+		if e != nil {
+			return nil, statutoryPurposeError(e)
+		}
+		rows, e := u.Store.Load(ctx, version)
+		if e != nil {
+			return nil, statutoryPurposeError(e)
+		}
+		got, err = app.ResolveStatutoryPrincipal(in, u.entity.Timeline.Source, version, activeRecords(u.entity.Timeline.Records), rows)
+	} else {
+		got, err = u.resolvePurposeTargets(ctx, in, true, u.activePurposeTarget)
+	}
 	if err != nil {
 		return nil, statutoryPurposeError(err)
 	}
