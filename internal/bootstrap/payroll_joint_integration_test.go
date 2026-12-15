@@ -765,7 +765,11 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			leave := func(post string) {
 				path := "/api/v1/assignments/" + post
 				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
-				x.b.call("POST", path+"/leave", planBody{"date": "2025-06-30", "meaning": "last-active", "notice": "聘期届满", "expectedSourceVersion": version}, id(), 200)
+				action := "/leave"
+				if post == side.id {
+					action = "/end"
+				}
+				x.b.call("POST", path+action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "聘期届满", "expectedSourceVersion": version}, id(), 200)
 			}
 			leave(side.id)
 			g2 := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REVISED", "name": "调入工资组", "employerId": entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
