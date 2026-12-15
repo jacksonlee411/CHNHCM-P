@@ -192,6 +192,10 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 			if record.Directive != "ADD" || record.Value == nil || record.Value.Amount == "" || record.Value.Units != "" || record.Value.Rate != "" {
 				continue
 			}
+			record.scope, e = s.inputAttributions(ctx, u, record.Revision)
+			if e != nil {
+				return nil, e
+			}
 			v, e := s.authorizeInput(ctx, u, "read", nil, record, nil)
 			if hidden(e) {
 				continue
@@ -203,6 +207,15 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 				continue
 			}
 			item := base
+			var used bool
+			e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.income_member m JOIN payroll.regular_seal r USING(instance_id,proposal_id)
+ WHERE m.instance_id=$1 AND m.kind='add' AND m.source_id=$2 AND NOT EXISTS(SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.result_id))`, s.Instance, v.ID).Scan(&used)
+			if e != nil {
+				return nil, e
+			}
+			if used {
+				continue
+			}
 			item.ID, item.Revision, item.Label = v.ID, v.Revision, v.Target.BusinessAt
 			item.Capabilities = choiceAction("propose", true)
 			out = append(out, item)
