@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,7 +98,11 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 		if e != nil {
 			return nil, e
 		}
-		if in.Person != "" && in.Person != r.person || in.Account != "" && in.Account != r.account && in.Account != r.ID {
+		account := r.account
+		if kind == "account" {
+			account = r.ID
+		}
+		if in.Person != "" && in.Person != r.person || in.Account != "" && in.Account != account {
 			continue
 		}
 		if in.Assignment != "" && (r.Enrollment == nil || r.Enrollment.Assignment != in.Assignment) {
@@ -224,8 +229,18 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			if err != nil {
 				return zero, err
 			}
-			if len(people) > 0 && matches(in.Search, key) {
-				list = append(list, p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Revision, Authority: account.Authority})
+			if len(people) == 0 {
+				continue
+			}
+			choice := p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Revision, Authority: account.Authority}
+			// Never search private setup labels before authorizing that projection.
+			if _, err := s.check(ctx, g, account.scope(), ""); err == nil {
+				choice.Label, choice.Code = account.Account.Name, account.Account.Code
+			} else if !unavailable(err) {
+				return zero, err
+			}
+			if matches(in.Search, key, choice.Label, choice.Code) {
+				list = append(list, choice)
 			}
 		}
 	case "person", "assignment":
@@ -242,6 +257,12 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			return zero, e
 		}
 		for _, r := range rows {
+			if err := s.validateParent(ctx, g, &r); err != nil {
+				if e := capabilityError(err); e != nil {
+					return zero, e
+				}
+				continue
+			}
 			write, err := s.authorize(ctx, g, r.scope(), "enroll")
 			if err != nil {
 				return zero, err
@@ -349,14 +370,18 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 				}
 				return nil, err
 			}
-			if !matches(in.Search, who.ID, who.Name, who.Number, post.Assignment) {
+			label := who.Name
+			if in.Purpose == "assignment" {
+				label += " · 任职记录 " + strconv.Itoa(post.RecordNumber)
+			}
+			if !matches(in.Search, who.ID, label, who.Number, post.Assignment) {
 				continue
 			}
 			write, err := s.authorize(ctx, g, fact, "enroll")
 			if err != nil {
 				return nil, err
 			}
-			v := p.Choice{ID: person, Kind: in.Purpose, Authority: account.Authority, Capabilities: createCap(write.Allowed), Label: who.Name, Code: who.Number, Person: person, Account: account.ID, SourceVersion: who.SourceVersion}
+			v := p.Choice{ID: person, Kind: in.Purpose, Authority: account.Authority, Capabilities: createCap(write.Allowed), Label: label, Code: who.Number, Person: person, Account: account.ID, SourceVersion: who.SourceVersion}
 			if in.Purpose == "assignment" {
 				v.ID, v.Assignment, v.SourceVersion = post.Assignment, post.Assignment, post.Source
 				allowed, err := s.canDetermine(ctx, g, v, in.BusinessAt[:7])
@@ -420,7 +445,12 @@ func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, mo
 	}
 	var existing bool
 	e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
-	return !existing, e
+	if e != nil || existing {
+		return false, e
+	}
+	// Apply the same full-month source checks as the initial determination.
+	_, e = s.calculate(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil)
+	return e == nil, capabilityError(e)
 }
 func capabilityError(e error) error {
 	if unavailable(sourceFailure(e, missing())) {

@@ -9,6 +9,7 @@ import (
 // is the first inactive day of the assignment, independent of that clipping.
 type StatutoryPeriod struct {
 	foundation.Period
+	RecordNumber                                     int // immutable employment record number, for an authorized selector
 	Person, Employment, Employer, Assignment, Source string
 	BU, Location, TermFrom, TermUntil                string
 }

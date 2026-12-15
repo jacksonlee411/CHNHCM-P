@@ -179,6 +179,7 @@ func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) 
 		return false, e
 	}
 	for i, u := range a.uses {
+		u.post.RecordNumber = 0 // display only
 		u.post.Person, u.post.TermFrom, u.post.TermUntil = "", "", ""
 		if u.purpose.Bindings == nil {
 			u.purpose.Bindings = []string{}

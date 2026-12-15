@@ -25,14 +25,14 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 	if err = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT id::text,coalesce(bu_id::text,'') FROM staffing.assignment
+	rows, err := tx.Query(ctx, `SELECT id::text,record_number,coalesce(bu_id::text,'') FROM staffing.assignment
  WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
 	if err != nil {
 		return nil, err
 	}
 	posts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (st.StatutoryPeriod, error) {
 		var v st.StatutoryPeriod
-		err := r.Scan(&v.Assignment, &v.BU)
+		err := r.Scan(&v.Assignment, &v.RecordNumber, &v.BU)
 		return v, err
 	})
 	if err != nil {
