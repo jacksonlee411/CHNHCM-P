@@ -24,11 +24,11 @@ review199 负责一稿、三稿及整版确认，plan_delta 负责二稿和一�
 
 第九轮由 plan_delta 正查 fe12b42d，给出[两项重大](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750121564)。同一兼岗原雇佣号错引时仅核日期与同人仍可误判已变。人员资料在第二岗末验时过保，已选第一岗仍可带回姓名和编号。采用、目录各 1 重 0 普，连续归零。[D 核准](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750140625) M04 窄口替代两口拼查及整人收回，追加差异方案复评。
 
-### 原任职和人员过保补充方案
+### 3.1 原任职和人员过保补充方案
 
 由 review199 独立复评。[补一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750160327)采用 0 重 2 普、目录 0 重 1 普，连续各 1。原人号须从同实例原核定修订取，原安置须对上已发布版本，后账过保必须回看前账，不能借其他账户的授权。[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750231217)逐项核销，从人事事实、发布、同版本离岗界和锁下保留期逆查，均零，连续各 2。第三轮在同一 c4998b38 从经办选账、原号核验正查至授权、过保、跨页、续扣。两组均零，连续各 3，[累计整核通过](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750314932)。窄口仅判断已存原号及作用段与原版事实是否相符，两份同岗、同属、同段的合法历史版各按固定号核验。
 
-### 实施复核
+### 3.2 实施复核
 
 [第十轮](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7750444839)由 review199 逆查 6d1d05e1，核销第九轮原件和过保两项。采用 1 重 1 普，连续归零。原件正确而实时兼岗返回的同版雇佣号错引仍可能误报已变。同类他号及未发布的对照不足。目录 0 重 1 普，连续 1。跨页例要按其余人员原号查补位，替补未知错须明确发生在过保之后。1a6e542d 补原版与实时候选的分侧对照，扩页按固定顺序安排 19 个前项、两岗与 2 个后项。
 
