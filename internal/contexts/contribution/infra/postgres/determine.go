@@ -56,7 +56,7 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind string, period f.Period) (record, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
 	// Select the record and its values together. A second lookup by revision
 	// could return a historical, deleted or unrelated policy.
@@ -73,7 +73,7 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
  JOIN contribution.source_record r USING(instance_id,revision)
  JOIN contribution.policy p USING(instance_id,revision)`, s.Instance, authority, region, kind, period.From, period.Until)
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
 	policies, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
 		var r record
@@ -92,13 +92,13 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 		return r, nil
 	})
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
 	for i := range policies {
 		r := &policies[i]
 		r.adopted, e = s.configurationUses(ctx, r.Revision, "contribution", r.Period)
 		if e != nil {
-			return record{}, e
+			return record{}, dependencyFailure(e)
 		}
 		r.PurposeVersion = r.adopted[0].PurposeVersion
 		if r.validate() != nil {

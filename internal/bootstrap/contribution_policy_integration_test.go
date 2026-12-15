@@ -27,12 +27,23 @@ type policyTx135 struct {
 }
 
 func (tx *policyTx135) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
+	if tx.defect == "mixed-uses" && len(tx.reads) > 0 && tx.reads[len(tx.reads)-1] == tx.kind && strings.Contains(q, "FROM contribution.source_purpose_use") {
+		tx.hit = true
+		return nil, tx.cause
+	}
 	if !strings.Contains(q, "FROM contribution.policy p JOIN contribution.source_record") {
 		return tx.Tx.Query(ctx, q, args...)
 	}
 	k := args[3].(string)
 	tx.reads = append(tx.reads, k)
 	if tx.defect == "" || k != tx.kind {
+		return tx.Tx.Query(ctx, q, args...)
+	}
+	if tx.defect == "mixed-query" {
+		tx.hit = true
+		return nil, tx.cause
+	}
+	if tx.defect == "mixed-uses" {
 		return tx.Tx.Query(ctx, q, args...)
 	}
 	if tx.defect == "medical" {
@@ -122,18 +133,25 @@ func TestContributionPolicy135(t *testing.T) {
 	reject := func(name string, fn run) {
 		t.Helper()
 		before := c.counts()
-		for _, defect := range []string{"medical", "id", "authority", "deleted", "short", "outside", "region", "future", "reference", "rate", "lower", "revision", "instance", "obsolete", "mixed"} {
+		for _, defect := range []string{"medical", "id", "authority", "deleted", "short", "outside", "region", "future", "reference", "rate", "lower", "revision", "instance", "obsolete", "mixed", "mixed-query", "mixed-uses"} {
 			tx := &policyTx135{kind: "pension", defect: defect, other: c.policies["medical"].ID}
-			if defect == "mixed" {
+			if strings.HasPrefix(defect, "mixed") {
 				tx.kind = "unemployment"
-				tx.cause = errors.Join(f.Fail(409, "CONTRIBUTION_CHANGED", "synthetic"), errors.New("late policy failure"))
+				first := f.Fail(409, "CONTRIBUTION_CHANGED", "synthetic")
+				if defect == "mixed-query" {
+					first = f.Fail(404, "CONTRIBUTION_UNAVAILABLE", "synthetic")
+				}
+				if defect == "mixed-uses" {
+					first = f.Fail(403, "CONTRIBUTION_DENIED", "synthetic")
+				}
+				tx.cause = errors.Join(first, errors.New("late policy failure"))
 			}
 			if defect == "deleted" {
 				tx.kind = "housing"
 			}
 			out, err := probe(tx, fn)
 			var fault *f.Fault
-			if !tx.hit || err == nil || p.IsAdoptionChanged(err) || !reflect.ValueOf(out).IsZero() || tx.cause != nil && !errors.Is(err, tx.cause) || tx.cause == nil && (!errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION") {
+			if !tx.hit || err == nil || p.IsAdoptionChanged(err) || !reflect.ValueOf(out).IsZero() || tx.cause != nil && !errors.Is(err, tx.cause) || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || fault.Status != 503 {
 				t.Fatalf("%s %s: reads=%v hit=%t result=%v err=%v", name, defect, tx.reads, tx.hit, out, err)
 			}
 		}
