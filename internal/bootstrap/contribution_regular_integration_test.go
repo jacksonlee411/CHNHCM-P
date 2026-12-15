@@ -658,6 +658,7 @@ func TestContributionRegular135(t *testing.T) {
 			v.results[month] = saved
 			if i == 0 && month == "2025-07" {
 				c.verifyLateReads(v, month, saved.Result)
+				c.checkSecondary135(saved.Result)
 			}
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
 			if i == 1 && month == "2025-08" {

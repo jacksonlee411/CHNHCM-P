@@ -3,11 +3,9 @@
 package bootstrap_test
 
 import (
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,6 +17,8 @@ import (
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -29,6 +29,26 @@ type sourceGuard135 struct {
 
 func (g sourceGuard135) Grants() []a.Grant {
 	return []a.Grant{{Action: "contribution.read", ScopeKind: "contribution_account_all", StatutoryTargetID: g.housing}, {Action: "contribution.read", ScopeKind: "contribution_account_all", StatutoryTargetID: g.account}, {Action: "contribution.setup.read", ScopeKind: "contribution_principal", StatutoryTargetID: g.authority}}
+}
+
+type expiredDirectory135 struct {
+	sourceGuard135
+	last    string
+	expired bool
+	cause   error
+}
+
+func (g *expiredDirectory135) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
+	if in.Statutory != nil && in.Statutory.PersonID == g.last {
+		g.expired = true
+	}
+	return g.contributionGuard.Decide(ctx, in)
+}
+func (g *expiredDirectory135) ValidateUse() error {
+	if g.expired {
+		return g.cause
+	}
+	return nil
 }
 
 type sourcePosts135 struct {
@@ -216,6 +236,17 @@ func TestContributionSourceErrors135(t *testing.T) {
 		t.Fatal("source verification changed records")
 	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
+	expired := &expiredDirectory135{sourceGuard135: g, last: last, cause: f.Fail(403, "ACCESS_DENIED", "expired grant")}
+	err := c.tx(func(ctx context.Context) error {
+		got, e := c.s.Choices(ctx, expired, page)
+		if !reflect.ValueOf(got).IsZero() {
+			t.Fatal("expired page exposed")
+		}
+		return e
+	})
+	if !expired.expired || !errors.Is(err, expired.cause) {
+		t.Fatal("expired directory", err)
+	}
 	c.identityChecks135(g, page, last)
 	c.mixedPurpose135(saved, g)
 	c.verifySourceRevision135(saved)
@@ -384,7 +415,27 @@ func (c *contributionCase) renewedProof135(v *contributor) {
 	req := p.ReverseRequest{Person: v.person, Month: month, Original: original.Result, Result: f.NewID(), Revision: original.Quote.Obligation.Revision, Lines: original.Lines, DeltaCents: -original.DeltaCents}
 	c.run(func(ctx context.Context) error { _, e := c.s.Reverse(ctx, req); return e })
 	updated := c.evidence(v, month, "pension", *prior.Proof.Amount, prior)
-	current := c.collect(v, month, c.quote(v, month), req.Result)
+	q := c.quote(v, month)
+	in := apply135(q)
+	in.Previous = req.Result
+	before := c.counts()
+	var probe *brokenAdoptionTx135
+	err := c.tx(func(ctx context.Context) error {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		probe = &brokenAdoptionTx135{Tx: tx, missing: "negative"}
+		got, e := c.s.ReserveAndApply(dbtx.With(ctx, probe), in)
+		if !reflect.ValueOf(got).IsZero() {
+			t.Fatal("incomplete reversal reused")
+		}
+		return e
+	})
+	if probe == nil || !probe.hit || err == nil || p.IsAdoptionChanged(err) || before != c.counts() {
+		t.Fatal("missing negative on renewal", err)
+	}
+	current := c.collect(v, month, q, req.Result)
 	for i, l := range current.Lines {
 		if l.Carried || l.Original != "" || l.ID == original.Lines[i].ID {
 			t.Fatal("released payroll reused")
@@ -466,6 +517,7 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 // Replace the source in the assignment projection, without rewriting
 // immutable rows in the test database.
 type wrongAssignment135 struct {
+	secondaryOnly bool
 	pgx.Tx
 	hit bool
 }
@@ -473,9 +525,30 @@ type wrongAssignment135 struct {
 func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if strings.Contains(sql, "FROM contribution.assignment_use WHERE") && strings.Contains(sql, "assignment_source::text") {
 		tx.hit = true
-		sql = strings.Replace(sql, "assignment_source::text", "gen_random_uuid()::text", 1)
+		replacement := "gen_random_uuid()::text"
+		if tx.secondaryOnly {
+			replacement = "CASE WHEN assignment_id=(SELECT assignment_id FROM contribution.obligation WHERE instance_id=$1 AND revision=$2) THEN assignment_source ELSE gen_random_uuid() END::text"
+		}
+		sql = strings.Replace(sql, "assignment_source::text", replacement, 1)
 	}
 	return tx.Tx.Query(ctx, sql, args...)
+}
+
+func (c *contributionCase) checkSecondary135(result string) {
+	var probe *wrongAssignment135
+	err := c.tx(func(ctx context.Context) error {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		probe = &wrongAssignment135{Tx: tx, secondaryOnly: true}
+		return c.s.CheckAdoption(dbtx.With(ctx, probe), result)
+	})
+	var fault *f.Fault
+	if probe == nil || !probe.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_UNAVAILABLE" || p.IsAdoptionChanged(err) {
+		c.t.Fatal("secondary original", err)
+	}
+	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, result) })
 }
 
 func (c *contributionCase) checkBrokenLedger135(saved p.AllocationResult) {
@@ -538,22 +611,27 @@ func (c *contributionCase) mixedPurpose135(saved p.AllocationResult, g sourceGua
 	t := c.t
 	for _, entity := range []bool{true, false} {
 		s := *c.s
+		var roles []string
 		mix := func(ctx context.Context, guard a.Guard, id string, q org.PurposeCheck) ([]org.LegalAdoption, error) {
-			refs, err := c.s.Purpose(ctx, guard, id, q)
-			if err != nil {
-				return nil, err
+			fetch := c.s.Purpose
+			if q.BU == "" {
+				fetch = c.s.Principal
+				roles = append(roles, q.Role)
+			}
+			refs, err := fetch(ctx, guard, id, q)
+			if err != nil || q.BU == "" && q.Role != "employer" {
+				return refs, err
 			}
 			first, second := refs[0], refs[0]
-			if q.BU != "" {
-				first.Until, second.From = "2025-07-15", "2025-07-15"
-			} else {
-				first.Until, second.From = "2025-07-02", "2025-07-02"
-			}
 			if entity {
 				second.EntityVersion = f.NewID()
 			} else {
 				second.PurposeVersion = f.NewID()
 			}
+			if q.BU == "" {
+				return []org.LegalAdoption{second}, nil
+			}
+			first.Until, second.From = "2025-07-15", "2025-07-15"
 			return []org.LegalAdoption{first, second}, nil
 		}
 		s.Purpose, s.Principal = mix, mix
@@ -562,9 +640,9 @@ func (c *contributionCase) mixedPurpose135(saved p.AllocationResult, g sourceGua
 				if check {
 					return s.CheckAdoption(ctx, saved.Result)
 				}
-				got, e := s.Choices(ctx, g, p.Browse{Purpose: "principal", Page: 1, BusinessAt: "2025-07-01"})
-				if !reflect.ValueOf(got).IsZero() {
-					t.Fatal("mixed principal page")
+				got, e := s.Choices(ctx, g, p.Browse{Purpose: "employer", Page: 1, BusinessAt: "2025-07-01"})
+				if !reflect.DeepEqual(roles, []string{"contribution", "employer"}) || !reflect.ValueOf(got).IsZero() {
+					t.Fatal("mixed principal page", roles)
 				}
 				return e
 			})
@@ -574,4 +652,11 @@ func (c *contributionCase) mixedPurpose135(saved p.AllocationResult, g sourceGua
 			}
 		}
 	}
+}
+
+func (s sourcePosts135) OriginalPayPeriods(ctx context.Context, id, version string, period f.Period) ([]f.Period, error) {
+	return s.StatutorySources.(st.PayAssignments).OriginalPayPeriods(ctx, id, version, period)
+}
+func (s sourcePosts135) SamePayPerson(ctx context.Context, ids []string) (bool, error) {
+	return s.StatutorySources.(st.PayPersonMatcher).SamePayPerson(ctx, ids)
 }

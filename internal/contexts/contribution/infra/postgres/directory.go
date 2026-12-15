@@ -280,6 +280,9 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 		}
 		month, err := monthPeriod(in.BusinessAt[:7])
 		if err != nil {
+			if e = accessFailure(g.ValidateUse()); e != nil {
+				return zero, e
+			}
 			return page(list, in.Page), nil
 		}
 		for _, r := range rows {

@@ -156,6 +156,15 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 			return nil, e
 		}
 	} else {
+		// A reversal may release the balance without authorizing another
+		// deduction. Verify the full predecessor before removing its offsets.
+		// Its proof may legitimately differ from the new quote.
+		if err := s.verifyUses(ctx, prev.Quote.Obligation); err != nil {
+			return nil, err
+		}
+		if _, err := s.verifyCollections(ctx, prev); err != nil {
+			return nil, err
+		}
 		// Negative rows are the offsets of the last positive movements.
 		// Earlier positive rows are retained by reference, never posted again.
 		prev.Lines = slices.DeleteFunc(prev.Lines, func(v p.Allocation) bool { return !v.Carried })

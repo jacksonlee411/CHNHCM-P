@@ -22,7 +22,7 @@ func singleFault(err error) *f.Fault {
 
 func unavailable(err error) bool {
 	v := singleFault(err)
-	return v != nil && (v.Status == 403 && (v.Code == "CONTRIBUTION_DENIED" || v.Code == "ACCESS_DENIED") || v.Status == 404 && v.Code == "CONTRIBUTION_UNAVAILABLE")
+	return v != nil && (v.Status == 403 && v.Code == "CONTRIBUTION_DENIED" || v.Status == 404 && v.Code == "CONTRIBUTION_UNAVAILABLE")
 }
 
 func inapplicable(err error) bool {
@@ -81,8 +81,12 @@ func dependencyFailure(err error) error {
 	return verificationFailure{err}
 }
 
+func expiredAccess(err error) bool {
+	v := singleFault(err)
+	return v != nil && v.Status == 403 && v.Code == "ACCESS_DENIED"
+}
 func accessFailure(err error) error {
-	if v := singleFault(err); v != nil && v.Code == "ACCESS_DENIED" && v.Status == 403 {
+	if expiredAccess(err) {
 		return err
 	}
 	return dependencyFailure(err)

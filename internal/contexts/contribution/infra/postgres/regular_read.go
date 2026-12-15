@@ -264,6 +264,9 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 }
 func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) error {
 	if err := s.checkReceiptSources(ctx, g, r); err != nil {
+		if expiredAccess(err) {
+			return missing()
+		}
 		return err
 	}
 	// The last source decision may have crossed a grant or session deadline.
@@ -273,7 +276,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 
 func receiptUse(g access.Guard) error {
 	err := accessFailure(g.ValidateUse())
-	if unavailable(err) {
+	if expiredAccess(err) || unavailable(err) {
 		return missing()
 	}
 	return err

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
@@ -88,9 +89,18 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	return nil
 }
 
-// The ordered purpose references are stored separately from the actual
-// assignment segments. Both must represent the same complete month.
+type originalTerms interface {
+	OriginalPayPeriods(context.Context, string, string, f.Period) ([]f.Period, error)
+	SamePayPerson(context.Context, []string) (bool, error)
+}
+
+// The ordered purpose references and the original assignments must cover the same month.
 func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
+	originals, ok := s.Posts.(originalTerms)
+	if !ok {
+		return verificationFailure{}
+	}
+	var terms []string
 	uses, err := s.adoptedUses(ctx, b)
 	if err != nil {
 		return err
@@ -124,6 +134,21 @@ func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
 				return missing()
 			}
 			assignment, end = x.Assignment, period.From
+			terms = append(terms, assignment)
+			spans, e := originals.OriginalPayPeriods(ctx, assignment, x.Source, period)
+			if e != nil {
+				return dependencyFailure(e)
+			}
+			cursor := period.From
+			for _, span := range spans {
+				if !span.Valid() || !covers(period, span) || span.From != cursor {
+					return missing()
+				}
+				cursor = span.Until
+			}
+			if cursor != period.Until {
+				return missing()
+			}
 		} else if x.Source != prev.post.Source || x.Employment != prev.post.Employment {
 			return missing()
 		}
@@ -136,7 +161,11 @@ func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
 		}
 		end, prev = x.Until, u
 	}
-	if !found || end != period.Until {
+	same, err := originals.SamePayPerson(ctx, terms)
+	if err != nil {
+		return dependencyFailure(err)
+	}
+	if !same || !found || end != period.Until {
 		return missing()
 	}
 	tx, err := dbtx.Require(ctx)
