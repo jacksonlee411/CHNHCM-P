@@ -611,7 +611,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,137)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,138)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,137)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,136)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,135)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
@@ -1202,7 +1203,19 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.command_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea action:text kind:text original_id:uuid revision:uuid recorded_at:timestamptz'),
             (137,'tax.deduction_basis','instance_id:uuid revision:uuid deduction_revision:uuid'),
             (137,'tax.deduction_use','instance_id:uuid revision:uuid deduction_revision:uuid month:date opening_revision:uuid? assessment_revision:uuid? cents:bigint share_bps:integer'),
-            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid')
+            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid'),
+            (138,'payroll.income_proposal','instance_id:uuid id:uuid revision:uuid person_id:uuid period_id:uuid assignment_id:uuid authority_id:uuid previous_result:uuid? planned_date:date planned_order:bigint contribution_revision:uuid gross:bigint personal:bigint subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.income_trial','instance_id:uuid proposal_id:uuid position:integer assignment_id:uuid trial_id:uuid'),
+            (138,'payroll.income_member','instance_id:uuid id:uuid proposal_id:uuid trial_id:uuid line_number:integer kind:text source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid period:daterange item:text cents:bigint'),
+            (138,'payroll.regular_candidate','instance_id:uuid candidate_id:uuid proposal_id:uuid proposal_revision:uuid tax_revision:uuid tax_member:uuid contribution_revision:uuid deduction_line:uuid'),
+            (138,'payroll.regular_seal','instance_id:uuid result_id:uuid proposal_id:uuid commitment_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.regular_allocation','instance_id:uuid result_id:uuid obligation_id:uuid obligation_revision:uuid allocation_id:uuid carried:boolean cents:bigint'),
+            (138,'payroll.regular_reversal','instance_id:uuid original_id:uuid successor_id:uuid subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.regular_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea kind:text action:text original_id:uuid revision:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_definition','instance_id:uuid id:uuid revision:uuid previous:uuid? operation:text period:daterange code:text name:text dimension:text currency:text stage:text subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_member','instance_id:uuid revision:uuid member:text sign:integer'),
+            (138,'payroll.balance_batch','instance_id:uuid id:uuid person_id:uuid payer_id:uuid month:date sequence:bigint kind:text source_id:uuid previous:uuid? subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_entry','instance_id:uuid batch_id:uuid position:integer definition_revision:uuid assignment_id:uuid? source_line:text member:text cents:bigint')
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
@@ -1269,7 +1282,33 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.command_receipt','p','instance_id,subject_id,request_id'),
             (137,'tax.deduction_basis','p','instance_id,revision,deduction_revision'),
             (137,'tax.deduction_use','p','instance_id,revision,deduction_revision,month'),
-            (137,'tax.assignment_use','p','instance_id,revision,assignment_id,period')
+            (137,'tax.assignment_use','p','instance_id,revision,assignment_id,period'),
+            (138,'payroll.income_proposal','p','instance_id,id'),
+            (138,'payroll.income_proposal','u','instance_id,revision'),
+            (138,'payroll.income_proposal','u','instance_id,id,revision'),
+            (138,'payroll.income_trial','p','instance_id,proposal_id,position'),
+            (138,'payroll.income_trial','u','instance_id,proposal_id,assignment_id'),
+            (138,'payroll.income_trial','u','instance_id,proposal_id,trial_id'),
+            (138,'payroll.income_member','p','instance_id,id'),
+            (138,'payroll.income_member','u','instance_id,proposal_id,trial_id,line_number'),
+            (138,'payroll.regular_candidate','p','instance_id,candidate_id'),
+            (138,'payroll.regular_candidate','u','instance_id,deduction_line'),
+            (138,'payroll.regular_seal','p','instance_id,result_id'),
+            (138,'payroll.regular_seal','u','instance_id,proposal_id'),
+            (138,'payroll.regular_seal','u','instance_id,commitment_id'),
+            (138,'payroll.regular_allocation','p','instance_id,result_id,obligation_id'),
+            (138,'payroll.regular_allocation','u','instance_id,result_id,allocation_id'),
+            (138,'payroll.regular_reversal','p','instance_id,original_id'),
+            (138,'payroll.regular_reversal','u','instance_id,successor_id'),
+            (138,'payroll.regular_receipt','p','instance_id,subject_id,request_id'),
+            (138,'payroll.balance_definition','p','instance_id,revision'),
+            (138,'payroll.balance_definition','u','instance_id,id,revision'),
+            (138,'payroll.balance_member','p','instance_id,revision,member'),
+            (138,'payroll.balance_batch','p','instance_id,id'),
+            (138,'payroll.balance_batch','u','instance_id,person_id,payer_id,sequence'),
+            (138,'payroll.balance_batch','u','instance_id,payer_id,source_id'),
+            (138,'payroll.balance_entry','p','instance_id,batch_id,position'),
+            (138,'payroll.balance_entry','u','instance_id,batch_id,definition_revision,source_line,member')
           ) k(version,rel,kind,cols)
           WHERE k.version=ANY(versions) AND NOT EXISTS (
             SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
@@ -1318,7 +1357,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.deduction_use','instance_id,opening_revision','tax.opening','instance_id,revision'),
             (137,'tax.deduction_use','instance_id,assessment_revision','tax.regular_assessment','instance_id,revision'),
             (137,'tax.deduction_use','instance_id,deduction_revision','tax.deduction','instance_id,revision'),
-            (137,'tax.assignment_use','instance_id,revision','tax.regular_assessment','instance_id,revision')
+            (137,'tax.assignment_use','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (138,'payroll.income_proposal','instance_id,period_id','payroll.pay_period','instance_id,id'),
+            (138,'payroll.income_proposal','instance_id,previous_result','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.income_trial','instance_id,proposal_id','payroll.income_proposal','instance_id,id'),
+            (138,'payroll.income_trial','instance_id,trial_id','payroll.trial','instance_id,id'),
+            (138,'payroll.income_member','instance_id,proposal_id,trial_id','payroll.income_trial','instance_id,proposal_id,trial_id'),
+            (138,'payroll.regular_candidate','instance_id,candidate_id','payroll.settlement_candidate','instance_id,id'),
+            (138,'payroll.regular_candidate','instance_id,proposal_id,proposal_revision','payroll.income_proposal','instance_id,id,revision'),
+            (138,'payroll.regular_seal','instance_id,result_id','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.regular_seal','instance_id,proposal_id','payroll.income_proposal','instance_id,id'),
+            (138,'payroll.regular_allocation','instance_id,result_id','payroll.regular_seal','instance_id,result_id'),
+            (138,'payroll.regular_reversal','instance_id,original_id','payroll.regular_seal','instance_id,result_id'),
+            (138,'payroll.regular_reversal','instance_id,successor_id','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.balance_definition','instance_id,id,previous','payroll.balance_definition','instance_id,id,revision'),
+            (138,'payroll.balance_member','instance_id,revision','payroll.balance_definition','instance_id,revision'),
+            (138,'payroll.balance_batch','instance_id,previous','payroll.balance_batch','instance_id,id'),
+            (138,'payroll.balance_entry','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
+            (138,'payroll.balance_entry','instance_id,definition_revision','payroll.balance_definition','instance_id,revision')
           ) fk(version,rel,cols,ref,targets)
           WHERE fk.version=ANY(versions) AND NOT EXISTS (
             SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid

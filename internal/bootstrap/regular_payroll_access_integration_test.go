@@ -85,6 +85,7 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	removeEmptyIncomeFixture(f)
 	removeEmptyTaxLedgerFixture(f)
 	removeEmptyPaymentEvidenceFixture(f)
 	removeEmptyContributionFixture(f)

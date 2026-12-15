@@ -494,10 +494,18 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 			t.Fatal("00136 lacks the tax ledger")
 		}
 	}
+	prior = hireMigrationSet(t, func(version string) bool { return version <= "00137" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, prior))
+		checkSnapshot(137)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00137 lacks income proposals")
+		}
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkSnapshot(137)
+		checkSnapshot(138)
 	}
 	for _, ddl := range [][2]string{
 		{"ALTER TABLE benefits.closed_request DISABLE TRIGGER immutable_closed_request", "ALTER TABLE benefits.closed_request ENABLE TRIGGER immutable_closed_request"},
@@ -512,7 +520,7 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 		must(t, err)
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	}
-	t.Logf("prior=%d original grant rows=%d unchanged through 00130, 00131, 00132, 00133, 00134, 00135, 00136 and 00137 plus reentry, one application each", priorVersion, before)
+	t.Logf("prior=%d original grant rows=%d unchanged through 00130, 00131, 00132, 00133, 00134, 00135, 00136, 00137 and 00138 plus reentry, one application each", priorVersion, before)
 	for _, kind := range []string{"enterprise", access.PayrollSourceScope} {
 		valid(kind, access.DeductionRead, []string{p}, none, true)
 		valid(kind, access.DeductionRead, both, none, true)
