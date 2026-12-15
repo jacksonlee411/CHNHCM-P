@@ -651,6 +651,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   const writes: { key: string; body: unknown }[] = [], lookups: string[] = [];
   let read = true, failed = true, refuse = false, hideCurrent = false;
   const openingRevision = randomUUID();
+  let choiceOpening = randomUUID();
   let held: Promise<void> | undefined;
   const value = { assignmentId, revision, memberId, proposalId, proposalRevision, ledgerVersion: 9,
     taxCents: 5100, monthTaxCents: 6500 };
@@ -670,7 +671,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
       const items = kind === 'withholding' ? [{ kind, id: accountId, label: '扣缴甲' }] :
         kind === 'person' ? [{ ...base, id: personId, label: '个税甲' }] :
         kind === 'assignment' ? [{ ...base, id: assignmentId, assignmentId, label: '任职甲' }] :
-        kind === 'ledger' ? [{ ...base, id: ledgerId, revision: openingRevision, label: '年度账甲' }] :
+        kind === 'ledger' ? [{ ...base, id: ledgerId, revision: choiceOpening, label: '年度账甲' }] :
         kind === 'proposal' ? [{ ...base, id: proposalId, revision: proposalRevision, assignmentId, label: '清单甲' }] :
         kind === 'assessment' && writes.length && q.get('page') === '2' ? [other, revision].map((id, i) => ({
           ...base, id, revision: id, assignmentId, sourceVersion: i ? proposalRevision : other, label: '评估第' + (i + 1) + '笔',
@@ -712,6 +713,16 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await page.keyboard.press('Escape');
   await expect(page.getByLabel(/^拟发日/)).toHaveValue(due);
   for (const name of ['扣缴甲', '个税甲', '年度账甲', '清单甲']) await button(page, name).click();
+  // Same ledger and sequence. The independently read opening differs
+  // from the chosen revision, so no evaluation can be submitted.
+  await expect(page.locator('#settlement-read-error')).toContainText('请核对拟发清单、扣缴范围和税务累计账');
+  await expect(button(page, '评估个税')).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  choiceOpening = openingRevision;
+  await button(page, '更换税务累计账').click();
+  await button(page, '放弃修改').click();
+  for (const name of ['年度账甲', '清单甲']) await button(page, name).click();
+  await expect(button(page, '评估个税')).toBeVisible();
   await page.getByLabel(/^拟发日/).fill('2025-08-04');
   await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
   await button(page, '继续编辑').click();
@@ -918,7 +929,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
       return route.fulfill({ json: { items, page: 1, hasMore: false } });
     }
     if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
-      id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 0,
+      id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 1,
     } });
     if (path === 'command-receipts/' + posts[0]) return reveal ? route.fulfill({ json: {
       requestId: posts[0], action: 'evaluate', assignmentId: b, month,
@@ -934,7 +945,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     if (!url.searchParams.has('revision')) return route.fulfill({ json: { record: null } });
     if (url.pathname !== oldTaxPath(b) || !readable || url.searchParams.get('revision') !== revision) return missing();
     return route.fulfill({ json: { record: null, regular: {
-      assignmentId: b, revision, proposalId, proposalRevision, memberId, ledgerVersion: 0, taxCents: 123, monthTaxCents: 123,
+      assignmentId: b, revision, proposalId, proposalRevision, memberId, ledgerVersion: 1, taxCents: 123, monthTaxCents: 123,
     } } });
   });
   await signIn(page);
