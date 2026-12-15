@@ -226,6 +226,35 @@ func TestContributionCollections135(t *testing.T) {
 		visible(0)
 		if !full {
 			other := c.determine(c.people[1], month, "")
+			// Today's registration may start after the original period.
+			// Historical entitlement does not require today's five registrations.
+			var otherLine p.ContributionItem
+			for _, l := range other.Items {
+				if l.Kind == "pension" {
+					otherLine = l
+				}
+			}
+			originalQuery := p.AssessmentQuery{Person: c.people[1].person, Month: month, Account: otherLine.Account, ID: otherLine.ID, Revision: otherLine.Revision, IncludePayrollCollections: true}
+			for _, r := range c.people[1].regs {
+				if r.Enrollment.Kind != "housing" {
+					continue
+				}
+				shorter := r.SourceValue
+				shorter.From = "2025-08-01"
+				short := c.save("enrollment", shorter, r)
+				t.Logf("shortened declaration=%s -> %s", r.Revision, short.Revision)
+			}
+			for _, deny := range []bool{true, false} {
+				if deny {
+					c.g.hidden = c.accounts["housing"].ID
+				}
+				probe := new(collectionProbe135)
+				got, err := call(c.g, originalQuery, probe)
+				c.g.hidden = ""
+				if err != nil || len(got.Items) != 1 || got.Items[0].ID != otherLine.ID || deny && (probe.hit || got.PayrollCollections != nil) || !deny && (!probe.hit || got.PayrollCollections == nil || len(*got.PayrollCollections) != 0) {
+					t.Fatal("shortened declaration", deny, err)
+				}
+			}
 			stop := errors.New("rollback synthetic cross-person link")
 			err := c.tx(func(ctx context.Context) error {
 				tx, e := dbtx.Require(ctx)
@@ -256,9 +285,13 @@ func TestContributionCollections135(t *testing.T) {
 		if !replaced.applied || err == nil || !reflect.ValueOf(damaged).IsZero() {
 			t.Fatal("misdirected account", damaged, err)
 		}
+		var housingProof p.Source
 		for _, l := range c.quote(v, month).Lines {
 			if l.EmployeeCents > 0 {
-				c.evidence(v, month, l.Kind, l.EmployeeCents, p.Source{})
+				doc := c.evidence(v, month, l.Kind, l.EmployeeCents, p.Source{})
+				if l.Kind == "housing" {
+					housingProof = doc
+				}
 			}
 		}
 		first := c.collect(v, month, c.quote(v, month))
@@ -406,6 +439,27 @@ func TestContributionCollections135(t *testing.T) {
 					t.Fatal("restored registration", after)
 				}
 				t.Logf("unassessed registration=%s old=%s", update.Revision, prior.Revision)
+				changed := housingProof.SourceValue
+				proof := *housingProof.Proof
+				proof.EnrollmentVersion = update.Revision
+				proof.Version = f.NewID()
+				changed.Proof = &proof
+				changedProof := c.save("proof", changed, housingProof)
+				value := update.SourceValue
+				reg3 := *update.Enrollment
+				reg3.Declared = new(int64(1200000))
+				value.Enrollment = &reg3
+				third := c.save("enrollment", value, update)
+				probe = new(collectionProbe135)
+				hidden, err = call(collectionGuard135{contributionGuard: c.g, denied: update.Revision}, in, probe)
+				if err != nil || probe.hit || hidden.PayrollCollections != nil || len(hidden.Items) != 1 {
+					t.Fatal("intermediate registration disclosed", err)
+				}
+				restored := visible(3)
+				if restored[2].EventID != latest.EventID || restored[2].Status != "invalid" {
+					t.Fatal("lost history after restoring intermediate grant")
+				}
+				t.Logf("proof=%s intermediate=%s head=%s", changedProof.Revision, update.Revision, third.Revision)
 			}
 
 		}
