@@ -10050,6 +10050,8 @@ export interface components {
         ContributionAccountInput: {
             /** Format: uuid */
             employerId: string;
+            /** Format: uuid */
+            employerPurposeVersion: string;
             region: string;
             scheme: string;
             code: string;
@@ -38567,7 +38569,7 @@ export interface operations {
     readContributionChoices: {
         parameters: {
             query: {
-                purpose: string;
+                purpose: "principal" | "employer" | "account" | "person" | "assignment" | "enrollment";
                 businessAt: string;
                 accountId?: string;
                 personId?: string;
