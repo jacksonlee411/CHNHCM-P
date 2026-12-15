@@ -96,7 +96,17 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	m.cmd(m.root, firstRole(ent, "country.read", "name", ""), 400)
 	m.cmd(m.root, firstRole(inst, "bu.read", "name", ""), 400)
 	rights := firstRole(inst, "country.read country.history.read", "name code effectiveDate state", "")
-	firstIssue(m, subject, rights, nil)
+	reading := firstIssue(m, subject, rights, nil)
+	var readRole string
+	must(t, pool.QueryRow(ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", init.Instance, reading).Scan(&readRole))
+	adjust := firstRole(inst, "country.read", "name code effectiveDate state", "")
+	adjust.Version.DefinitionID, adjust.Version.EffectiveOn, adjust.Revision = readRole, "2099-01-01", 1
+	m.cmd(m.root, adjust, 200)
+	second := m.create("other-reader", init.Instance, foundation.NewID())
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: second, Role: readRole, ConfigID: readRole, Source: "duty"}, 200)
+	unrelated := firstRole(inst, "country.create", "", "name")
+	unrelated.Version.DefinitionID, unrelated.Version.EffectiveOn, unrelated.Revision = readRole, "2099-02-01", 2
+	m.cmd(m.root, unrelated, 400)
 	self := m.cmd(m.root, firstRole(inst, "country.read", "name", ""), 200)["target"].(string)
 	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: self, ConfigID: self, Subject: m.root.subject, Source: "duty"}, 403)
 	catalogDenied(login)
@@ -416,6 +426,14 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 			assign.Role, assign.ConfigID = wide, wide
 			m.cmd(m.root, limit, 403)
 			m.cmd(delegated, assign, 403)
+			expanded := firstRole(enterprise, duty[0], duty[2], "")
+			expanded.Version.DefinitionID, expanded.Version.EffectiveOn, expanded.Revision = key, "2099-02-01", 1
+			m.cmd(m.root, expanded, 403)
+			unscheduled := m.cmd(m.root, firstRole(enterprise, duty[0], duty[1], ""), 200)["target"].(string)
+			expanded.Version.DefinitionID = unscheduled
+			m.cmd(m.root, expanded, 200)
+			limit.Limit.Role, limit.Limit.ConfigID = unscheduled, unscheduled
+			m.cmd(m.root, limit, 403)
 		}
 	}
 	p, other := person(), person()

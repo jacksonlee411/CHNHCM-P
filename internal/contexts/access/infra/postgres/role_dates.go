@@ -157,6 +157,9 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 			continue
 		}
 		s := m.versions[definitionKey{"scope", scope}]
+		if mandate && app.RootBusiness(intended, d, field) {
+			return managementDenied()
+		}
 		if !sameSourceDuty(intended, s, d.Actions, issuedActions) {
 			if intended.TargetKind == access.BenefitEnrollmentScope || s.TargetKind == access.BenefitEnrollmentScope {
 				return invalidManagement("已有授予或委派指向不同福利参与人员，请另建角色")

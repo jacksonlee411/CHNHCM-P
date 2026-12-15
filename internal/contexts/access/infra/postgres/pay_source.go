@@ -57,7 +57,20 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 
 func sameSourceDuty(a, b access.Definition, actions, otherActions []string) bool {
 	if app.FirstBusiness(a.TargetKind, actions) || app.FirstBusiness(b.TargetKind, otherActions) {
-		return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID && slices.Equal(actions, otherActions)
+		if a.TargetKind != b.TargetKind || a.TargetID != b.TargetID {
+			return false
+		}
+		if slices.Equal(actions, otherActions) {
+			return true
+		}
+		// Within one read duty the dated configuration may add or remove
+		// history. Never reinterpret an existing read as a write or a check.
+		if len(actions) == 0 || len(otherActions) == 0 {
+			return false
+		}
+		object, _, _ := strings.Cut(actions[0], ".")
+		unrelated := func(action string) bool { return action != object+".read" && action != object+".history.read" }
+		return !slices.ContainsFunc(actions, unrelated) && !slices.ContainsFunc(otherActions, unrelated)
 	}
 	if app.EnterpriseBenefitCost(a.TargetKind, actions) != app.EnterpriseBenefitCost(b.TargetKind, otherActions) {
 		return false

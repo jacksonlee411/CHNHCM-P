@@ -419,6 +419,19 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if l.HRService != nil && (l.ConfigID != role.ID || !m.canDelegate(l, a.Owner)) {
 			return "", managementDenied()
 		}
+		// A narrow reference mandate must not become a setup mandate
+		// through a scheduled change to its fields or history access.
+		dates := m.schedules[role.DefinitionID]
+		for i, d := range dates {
+			end := ""
+			if i+1 < len(dates) {
+				end = dates[i+1].EffectiveOn
+			}
+			_, scope, fields := m.binding(d.ID, d.Scope, d.Fields)
+			if m.rolePeriodOverlaps(d.EffectiveOn, end, nil, l.Until) && app.RootBusiness(scope, d, fields) {
+				return managementDenied()
+			}
+		}
 		if e := m.checkPaySourceSchedule(role, nil, l.Until); e != nil {
 			return "", e
 		}
