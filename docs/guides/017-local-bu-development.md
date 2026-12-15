@@ -22,7 +22,7 @@
 
 每个 profile 按工作树路径和名称确定 Compose 项目、卷及仓外凭据目录。首次启动先检查三个端口，相同 profile 再启动沿用原端口、数据库和身份。新工作树在未指定环境时使用 `default`，未配置端口时使用 4380/8380/54370。T07 采用下文的独立配置。
 
-公共仓 `wt-dev-c` 的 `default` 现使用上述默认端口供薪酬配置验收。三份计划、两份职级薪标及办理历史已保存在本树独立的持久库。[4380 样例和重启复查](../verification/210-compensation-default-port.md)。该入口也保存双任职双日历试算、个人待遇、共享项目对应和主岗查询样本。[225 验收账号、菜单和原件](../verification/225-payroll-product-acceptance.md#fixed-handoff)
+X1 Carbon 的薪酬验收入口 [4380](http://127.0.0.1:4380) 由公共仓 C 保管。2026-12-15 起用独立树的 `m10-c-321-b2` 复启。C 固定树的 `default` 保留[三份计划、两份职级薪标及办理历史](../verification/210-compensation-default-port.md)，以及[双任职双日历试算、个人待遇、共享项目对应和主岗查询样本](../verification/225-payroll-product-acceptance.md#fixed-handoff)。两库都登记了 4380，启动前先按[薪酬库复启与查档](#payroll-4380)选原树和 profile。
 
 在原工作树运行 `python3 scripts/local-bu.py connection` 可查看默认 profile 和端口。`CHNHCM_LOCAL_PROFILE` 显式选择该工作树的环境。`set-default` 将已登记的持久环境设为该树默认值，选择保存在仓外。X1 Carbon 的 4486 和 45317 分属两个原树，维护命令见[固定环境清册](#x1-acceptance-environments)。
 
@@ -44,7 +44,7 @@
 
 ### 2.1 X1 Carbon 固定验收环境的原地维护
 
-公共仓 C 的 4380 是薪酬固定入口。为最新功能另建的手工验收库在 D 决定切换前使用独立地址。下表原 D 停机保留的同端口环境不得混用。
+公共仓 C 的[薪酬库](#payroll-4380)和下表原 D 的 `m03-manual-d` 共用 Web 端口 4380，各有原树和原卷。一次只能启动其中一套。
 
 2026-12-07，C 在 X1 Carbon 原地接收下表 12 个持久环境。原 CHNHCM 的运行身份属于 `/home/jason/projects/CHNHCM-wt-dev-d`，公共 P 的运行身份属于 `/home/jason/projects/CHNHCM-P-wt-dev-d`。现由 C 保管原址、卷、匹配构建及案例复核方法，业务分支负责本模块的事实、预期和回归。复查点为用户验收结束、下次更新或获准恢复时。[D 的逐项交出清册](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485090993) · [C 的逐项接收与实测](https://github.com/jacksonlee411/CHNHCM-P/issues/97#issuecomment-7485291544)
 
@@ -52,7 +52,7 @@
 | --- | --- | --- |
 | 原 CHNHCM · `m03-current-4486-d` | 4486 / 8486 / 54486 | 在用。设置 → 职务配置 → 部门编制分配，查研发部（部门编制）。2027-04-30 总额、已分配、待分配为 10、9、1，2027-05-01 为 10、10、0。[315 原案例](../verification/315-department-quota-allocation.md#6-统一验收环境-4486) |
 | 公共 P · `m01-profile-current-d` | 45317 / 45318 / 48317 | 在用。从人员菜单检索「地址类型验收样本」，在个人资料查看「宿舍地址（验收）」。职务配置中查 `AC308-FAMILY`，管理员可读 1 次新建和 4 次更正，查询者可定位同一编码，日志按权隐藏。[317 人员样本](../verification/317-person-address-types.md) · [308 系列样本](../verification/308-job-page-standard-implementation.md) |
-| 原 CHNHCM · `m03-manual-d` | 4380 / 8380 / 54370 | 停机留卷。职务查 `UAT261117-555F-ENG`，2026 的高级软件工程师及 2027-01-01 的架构师各有原记录。同端口在线的是公共 C 的 `default` 薪酬库。 |
+| 原 CHNHCM · `m03-manual-d` | 4380 / 8380 / 54370 | 停机留卷。职务查 `UAT261117-555F-ENG`，2026 的高级软件工程师及 2027-01-01 的架构师各有原记录。恢复前须核对两套薪酬库的占用。 |
 | 原 CHNHCM · `m03-grade-d` | 4381 / 8381 / 54371 | 停机留卷。职级查 `G1-`，可查未来更名及停用、恢复历史。[309 G1](../verification/309-grade-g1-implementation.md) |
 | 原 CHNHCM · `m03-grade-g2-d` | 4382 / 8382 / 54372 | 停机留卷。职级阶梯查 `G2-ACCEPT`，主阶梯有 2030 重排和原成员顺序。[309 G2](../verification/309-grade-g2-implementation.md) |
 | 原 CHNHCM · `primary303-current-d` | 45300 / 45301 / 48275 | 原综合库，停机留卷。与下一代统一库分别保留原办理。 |
@@ -71,6 +71,39 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 ```
 
 停机项按原容器、原卷和 `.local/bin/<profile>/fixed-build.json` 核对匹配程序。旧综合库及岗位、部门专项另保留了匹配的恢复入口。恢复前核对端口占用、原址新增业务及失败时恢复在用服务的方法。未上线阶段，保管分支可按需在原址短暂停机、升级原库和匹配程序，备份及原址复核按 [003 手工环境更新](../adr/003-implementation-stages.md#acceptance-environment-update) 办理。为恢复历史环境而需占用在用入口、另改持久库或迁卷时，在交接单写明影响和恢复方案，由 D 按 005 决定。[315 旧入口恢复](../verification/315-department-quota-allocation.md#6-统一验收环境-4486)
+
+<a id="payroll-4380"></a>
+
+### 2.2 X1 Carbon 薪酬库复启与查档
+
+第 2 批联验只将新库 Web 从 47221 改到 4380。两库均停机留卷，各树的默认选择未改。C 按[原址交接记录](../verification/321-batch2-4380-handoff.md)保管两套原卷、匹配构建和备份，在用户验收结束或下次更新时复查。
+
+| 用途与 profile | Web / API / DB | 构建 / 迁移 | 原数据库容器 ID 前缀 |
+| --- | --- | --- | --- |
+| 第 2 批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `46e28326` / 00133 | `2bb2cb59bbf9` |
+| 旧书签和原档 `default` | 4380 / 8380 / 54370 | `a3c7c20e` / 00132 | `b6cfe3e60761` |
+
+**每次只选下列一段。** C 先在对应原树用 `python3 -B scripts/local-bu.py list` 查登记，显式指定表中 profile 运行 `connection` 核对项目与三个端口。按[第 3.5 节](#local-runtime-cleanup)核实原容器、原卷和唯一读写归属。确认其余同端口环境已停、目标端口空闲再执行。归属、端口或清单不符时保留现场，按原单核查。
+
+**第 2 批验收** 使用独立树。复启后用全新浏览器上下文登录，从“工资 → 工资核算 → 工资工作台”选择工资期和人员，按当前权限查当次试算和原件。
+
+```bash
+cd "$HOME/.local/state/chnhcm-p/wt-dev-c/c158-0214f263/manual-321-b2-c/isolated" &&
+CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py resume-fixed \
+  --project chnhcm-bu-48a27e801269 --from-web 4380 --web-port 4380 \
+  --manifest-sha256 8ac8fcfcdcc66232516eab37cfcb979ceb0c2d16665804a4dcea41a5e68b5ca6
+```
+
+**旧号查档** 由 C 错峰办理。旧书签只在原库按当前权限查回。若新库在用，先协调暂停办理，核实归属后在独立树执行 `CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py down`，确认停妥后才从 C 固定树复启原库。
+
+```bash
+cd "$HOME/projects/CHNHCM-P-wt-dev-c" &&
+CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py resume-fixed \
+  --project chnhcm-bu-b788c5a1e515 --from-web 4380 --web-port 4380 \
+  --manifest-sha256 ff510ff269863339cab82ac4028527ab06cf4fe892356054245632063c595348
+```
+
+每次复启先在所选树显式指定同一 profile 运行 `python3 -B scripts/local-bu.py verify --origin http://127.0.0.1:4380`，再重新登录。旧档查完在 C 固定树执行 `CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py down`。核实停妥后将 4380 交回新库，按需用第一段复启。
 
 ## 3 启动与操作
 
