@@ -1221,6 +1221,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.statutory_scope')
             AND tgname='immutable_statutory_scope' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
             AND tgfoid=to_regprocedure('access.protect_security_event()'))
+          AND (134=ANY(versions))=EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('access.statutory_scope') AND c.contype='p'
+              AND c.convalidated AND NOT c.condeferrable AND i.indisvalid AND i.indisready AND i.indisprimary
+              AND i.indisunique AND i.indrelid=c.conrelid
+              AND (SELECT string_agg(a.attname,',' ORDER BY k.n) FROM unnest(c.conkey) WITH ORDINALITY k(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.att AND NOT a.attisdropped)='instance_id,version_id')
+          AND (134=ANY(versions))=EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('access.statutory_scope') AND c.contype='f'
+              AND c.confrelid=to_regclass('access.policy_version') AND c.convalidated AND NOT c.condeferrable
+              AND c.confupdtype='a' AND c.confdeltype='a' AND c.confmatchtype='s'
+              AND i.indrelid=c.confrelid AND i.indisvalid AND i.indisready AND i.indisunique
+              AND NOT EXISTS(SELECT FROM pg_trigger t WHERE t.tgconstraint=c.oid AND t.tgenabled NOT IN ('O','A'))
+              AND (SELECT string_agg(a.attname,',' ORDER BY k.n) FROM unnest(c.conkey) WITH ORDINALITY k(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.att AND NOT a.attisdropped)='instance_id,kind,version_id'
+              AND (SELECT string_agg(a.attname,',' ORDER BY k.n) FROM unnest(c.confkey) WITH ORDINALITY k(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.att AND NOT a.attisdropped)='instance_id,kind,version_id')
           AND NOT EXISTS (SELECT FROM (VALUES ('instance_id','uuid',true),('version_id','uuid',true),('kind','text',false),
             ('target_kind','text',true),('target_id','uuid',true),('business_at','date',true),('person_id','uuid',false)) v(n,typ,required)
             WHERE (134=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.statutory_scope')
