@@ -279,3 +279,30 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 [5007e3c2 联测交件](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719291028)。同版的两项 Go 专项复验通过。原初始化账号存在但未配置管理根的对照仍拒绝。完整初始化后正式规则重入仅一份，异期拒绝，原目录、账号及授予件数保持。另验有实际目录读权时政策终止会同时限制名录与登记原号，恢复后重现，撤目录权后再次限制。同人同部门单核身份和直接首聘，旧授予按原范围保留。未以 X03 端口替代 M04 业务。
 
 临时 menu183-f（4596/8596/54596）以 --first-hire 准备合成前置，只用于 X03 管理页。c337c599 固定构建的 520 首聘授权首轮新建角色等待超时。将用人单位定位改为按可访问名称查下拉框并缩短单步等待，6de62b20 测试双档通过。经「设置 → 安全管理 → 角色」从指定人员切到国家、再切到首聘，姓名搜索后 Tab 到候选，两名同名未任职人员现号可区分。选齐人员、用人单位和部门，切换后清空；选择任职安排、任职依据，保存及查回组合文案。核页面宽度、按键取消撤销后焦点回原按钮、再次 Enter 撤回、原授权读回。1440×900 原授权 72ae6083-2703-46bc-a72a-cab07f95563d，原生 200% 原授权 6fbd335e-36eb-4873-b589-699855017861。
+
+### 9.4 增补实施后整版独评与复验
+
+[交接 8aab34d1](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719492704) · [E 配对](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719493488) · [C 接验](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7719496190)。沿 53ed6e3d，review183 独立复核 032 §8、520 §7、00133、原库与新库、角色及管理页、升级器、端口与用例。此前首败见 9.2，定向复核均单列。
+
+| 整版 | 首次发现 | 整改和独立复核 | 连续无重大 |
+|---|---|---|---|
+| 1，3caa2256 | 重大 0，普通 2。同一目标的当前读不能单独收回历史读。等待期间完整的后续核身授权未能接替 | eea326f2 允许同对象同目标的读职责排期，读转写、换目标仍拒，核委派先后两序。74d44b0f 保留人员授权起止，每次按左闭右开核整份，不能拆份拼字段。两项独立复核关闭 | 1 |
+| 2，74d44b0f | 重大 0，普通 1。失效人员范围已隐藏原号，角色详情显示无，范围和授权详情显示待指定 | 8aab34d1 统一显示「原人员范围当前不可用」，无范围保留原文，独立复核关闭 | 2 |
+| 3，8aab34d1 | 重大 0，普通 0 | 沿两条部署路径、最小授权、原记录限制及接线全范围复核 | 3 |
+
+6de62b20 隔离库通过 TestAccessManagementDelegationAndSharedVersions、TestAccessManagementCountryNameFieldInOriginalGrants、TestBenefitEnrollmentAccessUpgrade 及首办两项。部署锁未释放时中断，查规则零行，再办两次仅一行。锁后到期的核身授权确有原件，失去人员范围后事件及引用保留授权状态且受限。首次 make check 在 Go 编译发现委派拒绝分支少返回值，补齐空目标及拒绝错误后，09:03:26 首办两项再次通过（43.46、51.69 秒）。原登记 e8630ec3-e388-4068-ac6f-87e07cfe4a0b，政策首设 07c5e49e-e766-4aac-8e00-17151314f280、终止 40d210c0-7178-4e1d-a3df-d05acee928d8、恢复 0e880b51-9b35-4789-98d6-7755f5afdf88。8aab34d1 含返回值修复及[职级目录反例](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719429799)，均经独立复核。09:05:01 make check 通过，含 257 个脚本测试、仓库检查、边界、运行时、生成核对、Go 单测和 vet、前端类型及 diff 检查。
+
+8aab34d1 重新构建固定前端和 API，09:07:36 完成 10 项有界面 Chromium 回归。100% 与原生 200% 分别覆盖福利参与人员、福利单位金额、319 目录、指定计划及薪标和职级、520 直接首聘。直接首聘原授权 f4dc056b-8c65-45a0-b548-e9c069631d04、8220d9af-97ad-4834-a1db-e8e35bdb4edc，均已撤。09:07:38 仅销毁 menu183-f，核容器、网络及卷无残留。
+
+09:08:06 first183-f 原址同卷固定构建通过核验。重送原政策请求，旧版不覆盖现行版。按 9.3 两账号四个原申请查回 f55f8dde-4789-49fe-9859-800f3adbe69d、e7951910-c66e-4d90-b919-acd6738b31ba、b6079941-9002-4bf4-8fb1-4c147fde3a89、f06fb3a6-8c82-46c4-9d4b-8ea5ef36d7da，均已撤销、修订 2。两账号重办目录拒绝，查目录和提交登记均 403。
+
+[联 E 脚本 2b9b47f8](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719567225) 的 first-hire-rule 与 F 升级器。显式选 first183-f，错实例拒绝。正式 T02-employee-1 自 2026-12-15 起，记录于北京时间 2026-12-15 09:08:31（2026-12-15 01:08:31.591039+00）。只读复查首办前后为 0、1 条，重入成功、改 12-14 冲突，均保留原起日、版本及时刻。企业、主体账号、管理根、授权、地址类型始终 1、5、1、7、4。本次仅使用 E 的入口脚本，未带入其 M04 改动。
+
+同版另开两普通账号复验 9.3 流程，目录始终保留 251。先开登记页，撤权后原页保存均返回 403，人员表仍为零。09:09:23 原址停机留卷，停机后两条 F 命令再次拒绝，复查未自启动。由 F 在联验补查或下次更新时复核。
+
+| 桌面、合成账号 | 国家新建授权申请 | 登记授权申请 | 撤权后原页申请 |
+|---|---|---|---|
+| 1440×900，100%，f183-10f3f5fa | ca9eb080-9b11-4580-ba8b-7c8b4d2b91f1 | 97282ee1-4564-4adb-9786-c49999f9182c | 03609e0e-6277-4abd-9385-08ba93cde9ce |
+| 1280×900，原生 200%，f183-810ff76a | 875aad28-0754-4173-8542-c23c43dc13b2 | fddf2c28-707d-4891-bc3b-ba352c37f61c | 9459771c-d5a8-4ab1-b3c0-8ba8c443257a |
+
+[首窗实还及交接](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719669642)。8aab34d1 于 09:09:35–09:13:53 再跑 8 项隔离库，255.962 秒全过。TestAccessManagementUpgradeRetainsRevokedAssignments、TestAccessManagementDelegationAndSharedVersions、TestAccessManagementScopedCredentialAndExpiry、TestAccessGrantWorkspacePagingAndOriginalReceipt、TestRoleEffectiveDatesFollowExistingGrants、TestFirstBusinessEmptyInstance、TestFirstBusinessDirectHire、TestAccessManagementBusinessObjectCatalog。[E 28f38950](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719641400) 含本版与 A 职级修复。E 核真实业务，C 核全链。正式预检、远程选片及后续联验以 [#183](https://github.com/jacksonlee411/CHNHCM-P/issues/183) 回报为准。
