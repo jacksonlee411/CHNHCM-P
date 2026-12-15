@@ -2,9 +2,11 @@ package bootstrap
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
+	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	t "chnhcm.local/chnhcm/internal/contexts/tax/public"
 )
@@ -37,5 +39,26 @@ func TestRegularSourceCommandShape(test *testing.T) {
 				check(bad, false)
 			}
 		})
+	}
+}
+
+func TestRegularSourceDeleteShape(test *testing.T) {
+	for _, value := range []any{p.BalanceDefinitionCommand{}, t.SourceCommand{}, c.SourceCommand{}} {
+		const deletion = `{"action":"delete","id":"one","expectedRevision":"two"}`
+		for _, body := range []string{deletion, deletion,
+			`{"action":"delete","id":"one"}`,
+			`{"action":"delete","expectedRevision":"two"}`,
+			`{"action":"delete","id":"one","expectedRevision":"two","from":""}`,
+			`{"action":"delete","id":"one","expectedRevision":"two","authorityId":""}`,
+			`{"action":"delete","id":"one","expectedRevision":"two","members":[]}`,
+			`{"action":"delete","id":"one","expectedRevision":"two","policy":null}`,
+		} {
+			r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			out := reflect.New(reflect.TypeOf(value)).Interface()
+			if _, err := decode(r, out); (err == nil) != (body == deletion) {
+				test.Fatalf("%T %s: %v", value, body, err)
+			}
+		}
 	}
 }
