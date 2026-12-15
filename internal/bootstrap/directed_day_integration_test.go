@@ -64,6 +64,7 @@ func TestDirectedSalaryDepartmentDay(t *testing.T) {
 		assignment any
 	}{
 		{"basepay.read", []string{"amount"}, j}, {"basepay.history", []string{"amount", "awardHistory"}, j},
+		{"employment.read", []string{"arrangement", "basis"}, nil},
 	} {
 		id := foundation.NewID()
 		importGrant := func(deny bool) error {
@@ -89,6 +90,32 @@ func TestDirectedSalaryDepartmentDay(t *testing.T) {
 		assess(yesterday, op, true, false)
 		assess(missing, op, false, true)
 	}
+	checkEmployment := func(fact a.QueryTerm, current, want, delivered bool) {
+		t.Helper()
+		tx, e := store.Pool.Begin(m.ctx)
+		must(t, e)
+		defer tx.Rollback(m.ctx)
+		g, e := store.Guard(m.ctx, tx, c)
+		must(t, e)
+		fact.DepartmentIsCurrent = current
+		ok, e := store.EmploymentQuery(dbtx.With(g.Bind(m.ctx), tx), tx, m.account, "read", fact, false, "arrangement", "basis")
+		must(t, e)
+		if ok != want || (g.ValidateUse() == nil) != delivered {
+			t.Fatalf("employment day %q current=%t initial=%t, want %t, delivery want %t", fact.CurrentDay, current, ok, want, delivered)
+		}
+	}
+	checkEmployment(term, true, true, true)
+	checkEmployment(yesterday, true, true, false)
+	checkEmployment(yesterday, false, true, true)
+	checkEmployment(missing, true, false, true)
+	checkEmployment(missing, false, true, true)
+	other := term
+	other.CurrentDepartment = foundation.NewID()
+	checkEmployment(other, true, false, true)
+	checkEmployment(other, false, true, true)
+	noTerm := term
+	noTerm.Assignment = ""
+	checkEmployment(noTerm, true, false, true)
 	independent := m.grant(m.role("basepay", "person", x.person), j, "duty", nil)
 	assess(yesterday, "read", true, true)
 	assess(yesterday, "history", true, false)

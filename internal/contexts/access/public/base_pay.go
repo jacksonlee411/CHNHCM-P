@@ -7,6 +7,9 @@ type QueryTerm struct {
 	// DirectedOnly preserves callers that use individual salary grants but
 	// supply no population facts. CurrentDay still dates their department.
 	DirectedOnly bool
+	// DepartmentIsCurrent marks the ordinary pay-assignment lookup only.
+	// In historical job segments Department retains its original meaning.
+	DepartmentIsCurrent bool
 }
 
 // BasePayRights is bound to the locked assignment and the current session.

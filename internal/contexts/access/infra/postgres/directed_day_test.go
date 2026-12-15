@@ -62,3 +62,40 @@ func TestSalaryDirectedDelivery(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedEmploymentDepartmentDelivery(t *testing.T) {
+	now := time.Date(2026, 12, 31, 23, 59, 59, 0, foundation.Shanghai)
+	next := now.Add(time.Second)
+	today := access.QueryTerm{Assignment: "j", Person: "p", Employer: "e", CurrentDepartment: "old", Department: "old", CurrentDay: "2026-12-31", DepartmentIsCurrent: true}
+	independent := queryRule{scope: "person", scopeID: "p"}
+	imported := queryRule{scope: "instance", department: "old", imported: true}
+	future := imported
+	future.deny, future.department = true, "new"
+	other := future
+	other.employer = "other"
+	wrongPerson := future
+	wrongPerson.ids = []string{"other"}
+	if !future.possibleDepartmentDeny(today) || other.possibleDepartmentDeny(today) || wrongPerson.possibleDepartmentDeny(today) {
+		t.Fatal("wrong possible department deny predicate")
+	}
+	current := imported
+	current.deny = true
+	for _, c := range []struct {
+		name           string
+		rules          []queryRule
+		initial, final bool
+	}{
+		{"imported only", []queryRule{imported}, true, false},
+		{"independent", []queryRule{independent, imported}, true, true},
+		{"current denial", []queryRule{independent, current}, false, false},
+		{"possible denial tomorrow", []queryRule{independent, future}, true, false},
+		{"future denial alone", []queryRule{future}, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := &guard{now: now}
+			if g.authorizeEmployment(c.rules, today, false) != c.initial || c.initial && ((g.validateUseAt(next) == nil) != c.final) {
+				t.Fatal("wrong current department decision")
+			}
+		})
+	}
+}

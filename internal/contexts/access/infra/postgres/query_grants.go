@@ -184,7 +184,12 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	}
 	var match []queryRule
 	for _, r := range rules {
-		if r.action == "employment."+action && r.matches(t, capability) && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+		if r.action == "employment."+action && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+			// A department denial not matching today can become relevant
+			// before delivery. Keep all other predicates intact.
+			if !r.matches(t, capability) && !(t.DepartmentIsCurrent && r.possibleDepartmentDeny(t)) {
+				continue
+			}
 			if r.scope == "assignment_population" && !(capability && t == (access.QueryTerm{})) {
 				ok, err := s.matchesResponsibility(ctx, g, r.payScope, t)
 				if err != nil {
@@ -212,19 +217,37 @@ func (g *guard) departmentDay(now time.Time) string {
 
 func (g *guard) authorizeEmployment(match []queryRule, t access.QueryTerm, capability bool) bool {
 	concrete := !(capability && t == (access.QueryTerm{}))
-	department := concrete && slices.ContainsFunc(match, func(r queryRule) bool { return r.scope == "department" })
-	// The first decision is based on the fact supplied by M04. The guard
-	// may have been opened before midnight and obtained that fact afterwards.
+	dated := func(r queryRule) bool {
+		return concrete && (r.scope == "department" || t.DepartmentIsCurrent && r.department != "")
+	}
+	department := slices.ContainsFunc(match, dated)
+	// CurrentDay is the actual lookup day, including when the guard was
+	// acquired before midnight. A dated historical segment is never redated.
 	allowed := func(now time.Time, final bool) bool {
-		return slices.ContainsFunc(match, func(r queryRule) bool {
+		allow := false
+		for _, r := range match {
 			if !r.live(now) {
+				continue
+			}
+			if dated(r) {
+				valid := completeDepartment(t) && (!t.DepartmentIsCurrent || t.Department == t.CurrentDepartment) &&
+					(!final || g.departmentDay(now) == t.CurrentDay)
+				if !valid {
+					if r.deny {
+						return false
+					}
+					continue
+				}
+				if r.deny && !r.matches(t, capability) {
+					continue
+				}
+			}
+			if r.deny {
 				return false
 			}
-			if !concrete || r.scope != "department" {
-				return true
-			}
-			return t.Assignment != "" && t.CurrentDepartment != "" && foundation.ValidDate(t.CurrentDay) && (!final || g.departmentDay(now) == t.CurrentDay)
-		})
+			allow = true
+		}
+		return allow
 	}
 	if !allowed(g.now, false) {
 		return false
