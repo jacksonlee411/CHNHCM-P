@@ -5,7 +5,7 @@ import { Alert, Button, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
-import type { PriorCallbacks } from './PriorRequest';
+import type { PriorCallbacks, PriorReturn } from './PriorRequest';
 import { useRegularCommand } from './useRegularCommand';
 import { PendingActions } from './PendingActions';
 import { BalanceResults } from './BalanceResults';
@@ -16,7 +16,7 @@ import { sameParty, type Opening, type Party } from './openingModel';
 import { original, OpeningDetails, VerifiedBatch } from './OpeningDetails';
 
 type Props = {
-  visit: string; opening: boolean; id: string; session: Models['Principal']; day: string; party: Party; capabilities?: Models['RegularCapabilities'];
+  returning: PriorReturn; visit: string; opening: boolean; id: string; session: Models['Principal']; day: string; party: Party; capabilities?: Models['RegularCapabilities'];
   selectionError?: string; edit: (active: boolean) => void; retry: () => void;
 };
 
@@ -32,7 +32,7 @@ export function OpeningLookup({ paused, session, action, invalidate, recovery }:
   return <PendingActions command={command} label={action === 'opening' ? '工资期初' : '期初更正'} />;
 }
 
-export function BalanceDesk({ visit, opening, id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
+export function BalanceDesk({ returning, visit, opening, id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
   const [assignment, choose] = useState<Models['RegularChoice']>();
   const filter = useVerifiedPicks('payroll', { assignment }, !!capabilities);
   const { key, state } = useLocation();
@@ -103,9 +103,9 @@ export function BalanceDesk({ visit, opening, id, session, day, party, capabilit
     {!pending && <VerifiedBatch receipt={outcome.receipt} expected={outcome.body} />}
   </>;
   if (editor) return <>
-    {unavailable && <Alert severity="warning" action={<Button onClick={record.invalidate}>重新读取</Button>}>暂时无法核对原批次。</Alert>}
-    {selectionError && <Alert severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
-    <OpeningEditor session={session} party={party} day={day} prior={editor.prior}
+    {unavailable && <Alert data-prior-error severity="warning" action={<Button onClick={record.invalidate}>重新读取</Button>}>暂时无法核对原批次。</Alert>}
+    {selectionError && <Alert data-prior-error severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
+    <OpeningEditor returning={returning} readFailed={unavailable || !!selectionError} session={session} party={party} day={day} prior={editor.prior}
       permitted={checking ? undefined : allowed} finish={finish} verified={verified} invalidate={retry} />
   </>;
   return <>

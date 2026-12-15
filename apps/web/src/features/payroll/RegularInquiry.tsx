@@ -67,6 +67,10 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const [visit, replaceScope] = useState(() => crypto.randomUUID());
   const [editing, edit] = useState(false);
   const [restricted, restrict] = useState(false);
+  useLayoutEffect(() => {
+    if (page === 'commitments' && !location.search && restricted && evidence.point)
+      evidence.restore(document.getElementById('income-reselect'));
+  }, [page, location.key, restricted, evidence]);
   const [selection, update] = useState<Picks>(() => prior?.selection ?? {});
   function pick(next: Picks) {
     if (page === 'ledgers') { locate({}); setLedgerReady(false); origin.clear(); }
@@ -95,7 +99,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const allowed = !ledgerRefused && access.data?.capabilities?.[capability]?.allowed === true && (!ledgerAccess || !location.search);
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
-  const priorCheck = usePriorRequest(access.key, () => { access.invalidate(); checked.invalidate(); });
+  const priorCheck = usePriorRequest(access.key, () => { access.invalidate(); checked.invalidate(); }, !!access.key && !editing);
   const current = allowed && !priorCheck.active;
   const transient = (page === 'balances' || page === 'ledgers') && !!access.error &&
     (!access.status || access.status === 409 || access.status >= 500);
@@ -103,7 +107,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
     if (!location.search && (denied || (checked.error && !checked.unavailable))) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
-    if (checked.unavailable) restrict(true);
+    if (checked.unavailable || (payment && denied && evidence.point)) restrict(true);
     if (denied || checked.unavailable) {
       edit(false);
       update({});
@@ -146,7 +150,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
         reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
         scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
-    notices={!payment && error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
+    notices={!payment && error && <Alert data-prior-error severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
     {payment && <PaymentProof allowed={allowed} failure={error || undefined} retry={access.invalidate} />}
     {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>
       {priorCheck.panel(receipt => <VerifiedBatch receipt={receipt} />)}
@@ -155,7 +159,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
         <OpeningLookup recovery={priorCheck.callbacks} paused={!current} action="correct" session={session} invalidate={access.invalidate} />
       </>}
       {current && !editing && restricted && !checked.error &&
-        <Alert severity="warning" tabIndex={-1} id={page === 'ledgers' ? 'ledger-unavailable' : undefined}
+        <Alert data-prior-error severity="warning" tabIndex={-1} id={page === 'ledgers' ? 'ledger-unavailable' : page === 'commitments' ? 'income-reselect' : undefined}
           ref={node => evidence.restore(node)}>
           原选择已变化或不再可查看，请重新选择。
         </Alert>}
@@ -189,7 +193,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
           paused={!allowed || !picks.ledger} denied={forgetLedger} restore={origin.restore} />}
       {batch && !selection.person && current && <LinkedOpening id={batch} />}
       {page === 'balances' && (!location.search || batch) && selection.payer && selection.person && !denied && !checked.unavailable &&
-        <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
+        <BalanceDesk returning={priorCheck.returning} key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
           visit={visit} opening={picks.person?.capabilities?.opening?.allowed === true}
           day={day.slice(0, 7) + '-01'} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
           capabilities={current && picks.person && picks.payer ? access.data?.capabilities : undefined}

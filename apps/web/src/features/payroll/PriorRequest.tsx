@@ -1,17 +1,43 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, type RefObject, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button, Typography } from '@mui/material';
+import { waitForFocus } from './sourceLocation';
 import type { Models } from '@chnhcm/api-client';
 
 type Receipt = Models['CommandReceipt'];
 type Check = { id: string; receipt?: Receipt; finished?: boolean };
 
+export type PriorReturn = RefObject<{ id: string; intent: ReturnType<typeof waitForFocus> } | undefined>;
+
 // A reference from a different visit has no draft or trusted local attribution.
 // Keep one inspection across all actions on the page, apart from the editor.
-export function usePriorRequest(cycle: string | undefined, invalidate: () => void) {
+export function usePriorRequest(cycle: string | undefined, invalidate: () => void, ready: boolean, parent?: PriorReturn) {
   const { key } = useLocation();
   const [check, show] = useState<Check>();
   const serial = useRef(0);
+  // The inquiry can outlive an editor when a new read revokes its selection.
+  const local = useRef<PriorReturn['current']>(undefined);
+  const returning = parent ?? local;
+  function cancelReturn() {
+    returning.current?.intent.release();
+    returning.current = undefined;
+  }
+  useLayoutEffect(() => () => { if (!parent) cancelReturn(); }, [key, parent]);
+  useLayoutEffect(() => {
+    const ticket = returning.current;
+    if (!ticket || check || !ready) return;
+    // Pending requests can change in another tab while the inspection is open.
+    // Never move to a different request just because it now occupies this row.
+    const button = [...document.querySelectorAll<HTMLButtonElement>('.object-page [data-prior-request]')]
+      .find(node => node.dataset.priorRequest === ticket.id);
+    const target = button && !button.disabled ? button :
+      document.querySelector<HTMLElement>('#settlement-read-error, .object-page [data-prior-error]') ??
+      document.querySelector<HTMLElement>('.object-page h1');
+    if (!target) return;
+    if (target !== button) target.tabIndex = -1;
+    ticket.intent.focus(target);
+    cancelReturn();
+  });
   useLayoutEffect(() => {
     serial.current++;
     show(undefined);
@@ -23,6 +49,7 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
   }, [cycle]);
 
   function inspectOther(id: string) {
+    cancelReturn();
     const token = ++serial.current;
     show({ id });
     const current = () => serial.current === token;
@@ -34,6 +61,9 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
     show(v => v?.id === receipt.requestId ? { ...v, receipt } : v);
   }
   function close() {
+    if (!check) return;
+    cancelReturn();
+    returning.current = { id: check.id, intent: waitForFocus() };
     serial.current++;
     show(undefined);
     invalidate();
@@ -47,7 +77,7 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
       </Typography>}
     </>;
   }
-  return { callbacks: { inspectOther, restored }, active: !!check, panel };
+  return { returning, callbacks: { inspectOther, restored }, active: !!check, panel };
 }
 
 export type PriorCallbacks = ReturnType<typeof usePriorRequest>['callbacks'];

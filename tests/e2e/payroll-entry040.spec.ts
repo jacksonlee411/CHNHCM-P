@@ -392,11 +392,13 @@ test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', a
   expect(posts).toHaveLength(3);
 });
 
-test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联', async ({ page }) => {
+async function incomeReturn({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
   const [scope, person, control, revision, member, result, requestId, line, other, taxLine, paid, recognition, otherTax] =
     Array.from({ length: 13 }, () => randomUUID());
   let taxRead = true, bankRead = true, confirmed = false;
-  let blockTax = 0;
+  let blockTax = 0, delayRead = false, direct = false;
+  const returning = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const wait = Promise.withResolvers<void>(), startedTax = Promise.withResolvers<void>();
   const reads: string[] = [], writes: { key: string; body: string }[] = [];
   const yes = { allowed: true };
@@ -422,8 +424,9 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   });
   await page.route('**/api/v1/tax/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
+    if (path === 'workspace' && delayRead) { returning.resolve(); await resume.promise; }
     if (path === 'workspace' && blockTax) {
-      if (blockTax === 403) { startedTax.resolve(); await wait.promise; }
+      if (direct && blockTax === 403) { startedTax.resolve(); await wait.promise; }
       if (blockTax === 200) return route.fulfill({ json: { capabilities: {} } });
       return route.fulfill({ status: blockTax, json: { message: '不可见' } });
     }
@@ -496,6 +499,38 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   const back = link(page, '返回所得确认');
   const problem = page.getByRole('heading', { name: '付款依据不可用' });
   bankRead = true;
+  const reselect = page.locator('#income-reselect');
+  for (const status of [200, 403]) {
+    await page.goto('/tax/commitments');
+    for (const option of Object.values(choices)) await button(page, option.label).click();
+    await original.press('Enter');
+    await expect(page.getByText('付款甲', { exact: true })).toBeVisible();
+    blockTax = status;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(problem).toBeVisible();
+    await expect(page.getByText('付款甲', { exact: true })).toHaveCount(0);
+    blockTax = 0;
+    await button(page, '重新读取').press('Enter');
+    await expect(page.getByText('付款甲', { exact: true })).toBeVisible();
+    if (status === 200) {
+      await back.press('Enter');
+      await expect(reselect).toBeFocused();
+      await captureSimulation(page, info, '撤读后重新选择');
+    } else {
+      delayRead = true;
+      const body = page.getByRole('region', { name: '所得确认正文' });
+      try {
+        await page.goBack();
+        await returning.promise;
+        await body.focus();
+      } finally { delayRead = false; resume.resolve(); }
+      await expect(reselect).toBeVisible();
+      await expect(body).toBeFocused();
+    }
+    await expect(page.getByText(taxLine, { exact: true })).toHaveCount(0);
+    await expect(original).toHaveCount(0);
+  }
+  direct = true;
   for (const status of [403, 404, 200]) {
     blockTax = status;
     const previous = reads.length;
@@ -514,7 +549,11 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
     await back.press('Enter');
     await expect(page).toHaveURL(/\/tax\/commitments$/);
   }
-});
+}
+
+const incomeTitle = '040 模拟所得读投影仅验原行返回、独立撤读和查回失联';
+test(incomeTitle, incomeReturn);
+native200Test(incomeTitle + ' 原生 200%', incomeReturn);
 
 test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效', async ({ page }) => {
   const [assignment, other, person, period, wrongPeriod, t1, t2] = Array.from({ length: 7 }, () => randomUUID());
@@ -2675,12 +2714,20 @@ test(paymentStorageTitle, paymentStorage);
 native200Test(paymentStorageTitle + ' 原生 200%', paymentStorage);
 
 async function otherOpening({ page }: { page: Page }, info: TestInfo) {
+  await inspectOpening(page, info, false);
+}
+
+async function lostOpening({ page }: { page: Page }, info: TestInfo) {
+  await inspectOpening(page, info, true);
+}
+
+async function inspectOpening(page: Page, info: TestInfo, verifyRevocation: boolean) {
   info.setTimeout(115_000);
   const [payerId, a, b, first, second, revision, saved] = Array.from({ length: 7 }, () => randomUUID());
   const yes = { allowed: true }, month = '2025-08';
   const posts: string[] = [], reads: string[] = [];
   const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-  let reveal = false, hold = false, available = false, revoked = false;
+  let reveal = false, hold = false, available = false, revoked = false, missingPerson = false, denied = false;
   const batch = (personId: string, corrected = false) => ({
     payerId, personId, month, sourceId: personId === a ? '当前批号' : '外部批号',
     id: corrected ? saved : personId === a ? first : second, action: corrected ? 'correct' : 'opening',
@@ -2691,13 +2738,14 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
   await page.context().route('**/api/v1/payroll/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
     const failed = () => route.fulfill({ status: 503, json: { message: '暂不可核对' } });
+    if (denied && path === 'workspace') return route.fulfill({ status: 403, json: { message: '工资工作区已撤权' } });
     if (path === 'workspace') return route.fulfill({ json: { capabilities: {
       'payroll.read': yes, 'payroll.accumulator.read': yes, 'payroll.accumulator.correct': yes,
     } } });
     if (path === 'choices') {
       const kind = url.searchParams.get('purpose');
       const items = kind === 'payer' ? [{ id: payerId, kind, label: '工资主体' }] :
-        kind === 'person' ? [{ id: a, payerId, kind, label: '甲员工' }, { id: b, payerId, kind, label: '乙员工' }] : [];
+        kind === 'person' && !missingPerson ? [{ id: a, payerId, kind, label: '甲员工' }, { id: b, payerId, kind, label: '乙员工' }] : [];
       return route.fulfill({ json: { page: 1, hasMore: false, items } });
     }
     if (path === 'opening-balances' && req.method() === 'POST') {
@@ -2728,7 +2776,7 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
     await button(tab, name).click();
     await tab.getByRole('link', { name: new RegExp(id) }).press('Enter');
     await button(tab, '更正工资期初').click();
-    await tab.getByLabel(/^期初金额（元）/).fill(value);
+    if (value) await tab.getByLabel(/^期初金额（元）/).fill(value);
   };
   await open(page, '甲员工', first, '357');
   const tab = await page.context().newPage();
@@ -2743,6 +2791,27 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
     await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
     await expect(amount).toHaveCount(0);
     await close.press('Enter');
+    await expect(check).toBeFocused();
+    if (verifyRevocation) {
+      for (const block of ['person', 'workspace']) {
+        await check.press('Enter');
+        await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+        missingPerson = block === 'person';
+        denied = block === 'workspace';
+        await close.press('Enter');
+        const fallback = page.locator('[data-prior-error]').filter({
+          hasText: missingPerson ? '请重新选择' : '工资工作区已撤权',
+        });
+        await expect(fallback).toBeFocused();
+        await expect(amount).toHaveCount(0);
+        denied = missingPerson = false;
+        if (block === 'person') await open(page, '甲员工', first, '');
+      }
+      expect(posts).toHaveLength(1);
+      // 自动查回一次，关闭留在同号一次，失人和撤权各一次。
+      expect(reads).toEqual(Array(4).fill(posts[0]));
+      return;
+    }
     reveal = hold = true;
     await check.press('Enter');
     await started.promise;
@@ -2772,6 +2841,7 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
     await expect(amount).toHaveCount(0);
     await close.press('Enter');
     await expect(amount).toHaveValue('357');
+    await expect(page.getByRole('heading', { level: 1, name: '工资累计' })).toBeFocused();
     await expect(page.getByText(first, { exact: true })).toBeVisible();
     await expect(page.getByText(b, { exact: true })).toHaveCount(0);
     expect(posts).toHaveLength(1);
@@ -2785,7 +2855,8 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
     Array.from({ length: 11 }, () => randomUUID());
   const yes = { allowed: true }, posts: string[] = [];
   const month = '2025-07', next = '2025-08', later = randomUUID();
-  let available = false, seen = 0;
+  let available = false, seen = 0, pause = false, reject = false;
+  const start = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const proposal = (first: boolean) => ({
     id: first ? current : target, revision: first ? revision : version, periodId: first ? period : later,
     personId: first ? person : another, assignmentId: first ? assignment : other,
@@ -2795,6 +2866,10 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
   await page.context().route('**/api/v1/payroll/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'payroll.read': yes, 'payroll.run': yes } } });
+    if (path.endsWith('/settlement') && path.includes(assignment)) {
+      if (pause) { start.resolve(); await resume.promise; }
+      if (reject) return route.fulfill({ status: 503, json: { message: '工资期读取中断' } });
+    }
     if (path.endsWith('/settlement')) return route.fulfill({ json: { month: path.includes(assignment) ? month : next, results: [], candidates: [], canSeal: false } });
     if (path === 'choices') {
       const first = url.searchParams.get('assignmentId') === assignment;
@@ -2845,6 +2920,26 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
     await expect(after).toHaveCount(0);
     await close.press('Enter');
     await expect(before).toBeVisible();
+    await expect(check).toBeFocused();
+    await check.press('Enter');
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    pause = true;
+    const desk = page.getByRole('region', { name: '拟发清单正文' });
+    try {
+      await close.press('Enter');
+      await start.promise;
+      await desk.focus();
+    } finally { pause = false; resume.resolve(); }
+    await expect(before).toBeVisible();
+    await expect(desk).toBeFocused();
+    await check.press('Enter');
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    reject = true;
+    await close.press('Enter');
+    await expect(page.locator('#settlement-read-error')).toBeFocused();
+    reject = false;
+    await button(page, '重新读取').press('Enter');
+    await expect(check).toBeEnabled();
     available = true;
     await check.press('Enter');
     await expect(after).toBeVisible();
@@ -2857,6 +2952,7 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
     const priorReads = seen;
     await close.press('Enter');
     await expect(before).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '拟发清单' })).toBeFocused();
     expect(seen).toBeGreaterThan(priorReads);
     await expect(order).toHaveValue('7');
     await expect(after).toHaveCount(0);
@@ -2865,6 +2961,7 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
 }
 
 for (const [title, flow] of [
+  ['040 模拟期初跨人查回后撤权和人员失效的重新选择', lostOpening],
   ['040 模拟期初跨人查回、关闭迟回、重读恢复和草稿隔离', otherOpening],
   ['040 模拟拟发清单跨岗跨人查回、原件互斥和草稿恢复', otherProposal],
 ] as const) {

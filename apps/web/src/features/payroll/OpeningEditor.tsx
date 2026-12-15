@@ -8,17 +8,17 @@ import { RegularChoice, choiceLabel } from './RegularChoice';
 import { useVerifiedPicks } from './regularReads';
 import { useRegularCommand } from './useRegularCommand';
 import { PendingActions } from './PendingActions';
-import { usePriorRequest } from './PriorRequest';
+import { usePriorRequest, type PriorReturn } from './PriorRequest';
 import { VerifiedBatch } from './OpeningDetails';
 import { openingChanged, checkedOpening, emptyLine, initialLines, openingCommand, type Opening, type Party, type Input } from './openingModel';
 
 type Props = {
   day: string; party: Party; session: Models['Principal']; prior?: Opening;
-  permitted?: boolean; invalidate: () => void; finish: () => void;
+  returning: PriorReturn; readFailed: boolean; permitted?: boolean; invalidate: () => void; finish: () => void;
   verified: (receipt: Models['CommandReceipt'], body?: Models['OpeningBalanceCommand']) => void;
 };
 const members = { GROSS: '毛薪', PERSONAL: '个人扣减', TAX: '个税', NET: '净额' };
-export function OpeningEditor({ party, session, day, prior, permitted, invalidate, finish, verified }: Props) {
+export function OpeningEditor({ party, session, day, prior, returning, readFailed, permitted, invalidate, finish, verified }: Props) {
   const [initial] = useState(() => initialLines(prior));
   const [rows, change] = useState(initial);
   const [source, setSource] = useState(prior?.sourceId ?? '');
@@ -33,7 +33,7 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
   const assignmentsAllowed = !!prior || rows.every((row, i) => !row.assignment ||
     checked.data?.['assignment/' + i]?.capabilities?.opening?.allowed === true);
   const ready = checked.unavailable ? false : permitted && checked.data ? true : permitted === false ? false : undefined;
-  const lookup = usePriorRequest(permitted ? 'ready' : undefined, invalidate);
+  const lookup = usePriorRequest(permitted ? 'ready' : undefined, invalidate, readFailed || permitted !== undefined, returning);
   const command = useRegularCommand<Models['OpeningBalanceCommand']>({
     ...lookup.callbacks,
     session, domain: 'payroll', target: { ...party, kind: 'openingBalance', action },

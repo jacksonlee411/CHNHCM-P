@@ -51,7 +51,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
     if (revoked) reset();
     if (denied) show(undefined);
   }, [revoked, denied]);
-  const lookup = usePriorRequest(workspace.key, invalidate);
+  const lookup = usePriorRequest(workspace.key, invalidate, !!view.data || denied || !!view.error || !!workspace.error);
   const command = useRegularCommand<Operation>({
     ...lookup.callbacks, session, domain: 'payroll', completedRequest: saved?.requestId, target: { kind: 'candidate', action: 'prepare', ...scope,
       proposalId: proposal?.id, proposalRevision: proposal?.revision },

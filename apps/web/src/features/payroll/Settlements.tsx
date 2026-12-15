@@ -287,7 +287,7 @@ function Settlements({ session }: { session: Operator }) {
   // A successful confirm or cancel removes the selected row from pending.
   // Re-read its receipt independently. Never make another row actionable.
   const canRecover = !!view.data && regular && !monthMismatch;
-  const lookup = usePriorRequest(workspace.key, () => { view.invalidate(); workspace.invalidate(); });
+  const lookup = usePriorRequest(workspace.key, () => { view.invalidate(); workspace.invalidate(); }, !!v || !!error);
   const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });

@@ -59,7 +59,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
     [401, 403, 404].includes(available.status ?? 0);
   const hidden = !!access.error || !!desk.error || !!available.error;
   const invalidate = () => { access.invalidate(); desk.invalidate(); available.invalidate(); };
-  const lookup = usePriorRequest(access.key, invalidate);
+  const lookup = usePriorRequest(access.key, invalidate, !!desk.data || denied || hidden);
   const command = useRegularCommand<Models['IncomeProposalCommand']>({
     ...lookup.callbacks, session, domain: 'payroll', completedRequest: saved?.requestId, target: { ...scope, action: 'create', kind: 'proposal' },
     permitted: refused ? false : available.data ? valid : undefined, invalidate,
