@@ -23,10 +23,10 @@ M04 的 [PayPersonPosts](../../../internal/contexts/staffing/infra/postgres/pay_
 | GET workspace、choices | 前者按 StatutoryEntry 返回导航。后者按 purpose、businessAt、accountId、q、page 枚举主体、账户、人员和原件，先过滤再分页。人员按所选账户和真实作用段核验。新建前也可选，无需已有个人参保记录 |
 | GET、POST policies、accounts、enrollments、proofs | GET 按授权列表或 /{id}?revision= 取确切版。POST 传请求号、动作、原号和预期版（首次无原号）、生效段和实际修改字段。更正带原值，终止或删除选定原记录，拒破坏已用关系。回原号、修订、前版及动作。原配置按 contribution.setup.read 与 setup、contributionSetup；人员参加和证明按 contribution.read 与 enroll、contributionBasis |
 | GET accounts/{accountId}/obligations | personId、month 定位单账户，/{id}?revision= 复读指定版。ContributionView 仅回可见账户、人员、月、capabilities 和 items，不发另一账户、全月号、可推算计数或链接 |
-| assignments/{assignmentId}/assessment | GET 保留已有原版读，常规新件 POST 只传月、登记引用、请求号、核定或重核及预期原版。按两账户和每项原件、目标核 read 加 determine 或 reassess。单账户可独读，缺任一不准合并核定。按岗入口沿原人事读，独立工作台通过本域 choices 取获权岗，常规办理按本域事实核，不借人事或工资目录权 |
+| assignments/{assignmentId}/assessment | GET 保留已有原版读，常规新件 POST 只传月、登记引用、请求号、核定或重核及预期原版。按两账户和每项原件、目标核 read 加 determine 或 reassess。核定、重核含零差逐账户须在同一份 read 覆盖 contributionBasis 和 contributionEmployerAmount，不得拼接两份授权。capabilities、提交、回执及重送都核。缺 U1-H 单位字段时即使 U1-S 两字段齐全也整笔拒，个人行仍按现权查。单账户可独读，缺任一不准合并核定。按岗入口沿原人事读，独立工作台通过本域 choices 取获权岗，常规办理按本域事实核，不借人事或工资目录权 |
 | GET command-receipts/{requestId} | 按经办主体、实例和键查询，先等原事务结束，按原动作、原范围和现权读。200 返 action、requestId 和 original 的 kind/id/revision，未见、越权或撤办后统一 404。零写入，不调用执行命令的重放函数。原件按独立读权查 |
 
-独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。首次配置使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。[F 的组织域内部口](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)只在同事务已通过 X03 具体动作、真实归属后调用，复用 resolvePurpose 和必要锁，逐段核实体、期间、版本和所需 BU、地点，只回必要采用引用。签名为 CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption,error)，Role 为 contribution，原件重验传 Expected 和 Adopted，首建可无。禁止嵌套调用通用 CheckPurpose → withPurposeUnit → Guard 或另索 legalpurpose.check 与 legalentity.read。保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 StatutoryTargets(ctx, kind, ids, period) 只供 X03 已验根管理员按 statutoryAt 单日段查询、发布、引用及首授重验，返回该日有效的 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
+独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。根管理员首次授权使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。非根配置员从本域 choices 先按 setup.read 获得限定主体号，按业务日以真实用途版验证，只回可选主体必要代码、简称、原号和版本，不能调用根管理目录或要求通读。配置首建不带人员，参加首办才逐人核 M04。[F 的组织域内部口](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)只在同事务已通过 X03 具体动作、真实归属后调用，复用 resolvePurpose 和必要锁，逐段核实体、期间、版本和所需 BU、地点，只回必要采用引用。签名为 CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption,error)，Role 为 contribution，原件重验传 Expected 和 Adopted，首建可无。禁止嵌套调用通用 CheckPurpose → withPurposeUnit → Guard 或另索 legalpurpose.check 与 legalentity.read。保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 StatutoryTargets(ctx, kind, ids, period) 只供 X03 已验根管理员按 statutoryAt 单日段查询、发布、引用及首授重验，返回该日有效的 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
 
 指定人员须与账户成对，显式全员授权只对该账户实际适用人员有效。首次选择、首建和提交从真实 M04 关系取主体和期间，逐段核对账户登记对应的适用单位、M02 声明和绑定、当前 M01 版。仅有同实例人号或工资权限不能获得参缴读。历史重放以原作用段和保存的归属为准，按当前权限判原范围，不因今天离岗失去原件。新动作同时核新范围。服务内部按获权工资封存或税务用途只传最小必要项，不向工资调用人泄露账户或证明。取消、反向、证明失效也遵守同一守卫，撤权先提交则后写零增，写先提交则保留合法采用。锁无关职责不应阻断。
 
@@ -36,7 +36,7 @@ M04 的 [PayPersonPosts](../../../internal/contexts/staffing/infra/postgres/pay_
 
 对应 [M12-BR-003](413-regular-contribution-rules.md#m12-br-003)。
 
-[现有表](../../../db/migrations/00075_payroll_settlement.sql)及[后继与事件](../../../db/migrations/00077_settlement_reconciliation.sql)保留。按 D 次序在 C 迁移后、F 三笔前用登记工具领取一笔。只新增 contribution 具名表、不可变修订和明细。主外键含 instance_id，各版独立 UUID，来源域、原号、行、修订、作用段和采用号可复查。只追加和唯一后继，按日用非空 daterange 左闭右开，写入保留经办主体和真实时刻。旧行不虚构险种、缴付或占用。按 [004](../../architecture/004-repository-layout.md#jsonb) 只在本域 infra 使用 SQL。启动检查及生成差异交 F。
+[现有表](../../../db/migrations/00075_payroll_settlement.sql)及[后继与事件](../../../db/migrations/00077_settlement_reconciliation.sql)保留。按 D 次序在 C 迁移后、F 三笔前用登记工具领取一笔。只新增 contribution 具名表、不可变修订和明细。主外键含 instance_id，各版独立 UUID，来源域、原号、行、修订、作用段和采用号可复查。只追加和唯一后继，按日用非空 daterange 左闭右开，写入保留经办主体和真实时刻。旧行不虚构险种、缴付或占用。按 [004](../../architecture/004-repository-layout.md#jsonb) 只在本域 infra 使用 SQL。[按 D 的次序](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739472826)，C 交回后由 E 单写 runtime.go 的 checkStorage 本笔序列、前缀与具名结构检查，再交 F，其他共用接线和生成归 F。
 
 | 事实 | 区分身份与业务约束 |
 | --- | --- |
@@ -51,7 +51,7 @@ Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知�
 
 对应 [M12-BR-004](413-regular-contribution-rules.md#m12-br-004)。
 
-同一调用者事务，E 在 contribution/public 增 RegularService。下列方法首参均 context.Context，不在域内另行提交。旧 Service 的 Original、SettlementEvent 沿原签名回汇总。新常规件不能由旧 Confirm 给定金额或 Adopt 总额调用绕过。原单发、历史和旧回执按原约定保留。每个新汇总在同事务写入不可变常规标识和完整行集。按人月锁后核整链。存在无明细旧义务或未厘清旧扣收时禁止从零开新账。新链禁旧命令，旧链只允许获权历史和服务器确认的原单发，不允许客户端自报单发。F 在 settlement.go 分流，旧 contribution.assess 的 GET、重送均不得直接序列化新 Current 或 Original。新件走逐账户现权投影，旧权不可见时统一 404，禁止回退旧头。内部消费者按用途取汇总，不将其透传。来源和用途由服务器组装。
+同一调用者事务，E 在 contribution/public 增 RegularService。下列方法首参均 context.Context，不在域内另行提交。旧 Service 的 Original、SettlementEvent 沿原签名回汇总。新常规件不能由旧 Confirm 给定金额或 Adopt 总额调用绕过。原单发、历史和旧回执按原约定保留。每个新汇总在同事务写入不可变常规标识和完整行集。按人月锁后核整链。存在无明细旧义务或未厘清旧扣收时禁止从零开新账。新链禁旧命令，旧链只允许获权历史和服务器确认的原单发，不允许客户端自报单发。F 在 settlement.go 分流，旧 contribution.assess 的 GET、重送均不得直接序列化新 Current 或 Original。新件走逐账户现权投影，旧权不可见时统一 404，禁止回退旧头。内部消费者按用途取汇总，不将其透传。F 以 IsRegular(ctx,person,month,revision) 在同一锁内分流，E 的 OperatorService.Assessment(ctx,guard,AssessmentQuery) 按岗、月、可选账户和确切版返回 ContributionView，Determine(ctx,guard,DetermineRequest) 按原登记引用、选岗、月、请求和预期版核定。旧路径在返回前核同版及类型，防止分流后换头。[交接签名](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739476377)来源和用途由服务器组装。
 
 | 方法 | 输入和结果 |
 | --- | --- |
