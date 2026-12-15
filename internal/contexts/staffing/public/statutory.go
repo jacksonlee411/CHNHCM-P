@@ -31,3 +31,10 @@ type StatutoryCandidates interface {
 type OriginalStatutorySources interface {
 	OriginalStatutoryPeriod(context.Context, StatutoryPeriod) (bool, error)
 }
+
+// StatutoryVacancies supplies evidence for checking an existing adoption
+// when the current roster has no rows. It cannot authorize a new assessment.
+type StatutoryVacancies interface {
+	StatutoryMonthVacant(ctx context.Context, person string, period foundation.Period, assignments []string) (bool, error)
+	OriginalPayPeriods(ctx context.Context, assignment, source string, period foundation.Period) ([]foundation.Period, error)
+}

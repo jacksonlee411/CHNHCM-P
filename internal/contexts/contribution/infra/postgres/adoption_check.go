@@ -48,8 +48,10 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
+	var posts adoptionPosts
 	q := original.Quote
 	if head.Revision != b.Revision {
+		posts.original = uses
 		q, err = s.OriginalQuote(ctx, b.Person, b.Month, head.Revision)
 		if err != nil {
 			return err
@@ -58,7 +60,8 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 			return err
 		}
 	}
-	now, err := s.calculate(ctx, s.guard, *head, &q)
+	posts.head = uses
+	now, err := s.calculateWithOriginals(ctx, s.guard, *head, &q, &posts)
 	if err != nil {
 		return err
 	}
@@ -70,7 +73,7 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	changed := reversed || head.Revision != b.Revision || !same
+	changed := posts.vacant || reversed || head.Revision != b.Revision || !same
 	for i, line := range now.quote.Lines {
 		prior := original.Quote.Lines[i]
 		if line.EmployeeCents > 0 && line.Proof.Status == "unknown" {

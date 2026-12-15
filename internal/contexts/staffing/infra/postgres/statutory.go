@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -157,4 +159,55 @@ func (s *Store) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPerio
 		return false, err
 	}
 	return ok, nil
+}
+
+var _ st.StatutoryVacancies = (*Store)(nil)
+
+// StatutoryMonthVacant verifies an empty census independently. Check all
+// assignments whose original terms intersect the month, including those
+// never present in either adoption. A missing head is not an exit.
+func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period f.Period, assignments []string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !f.ValidID(s.Instance) || !f.ValidID(person) || !period.Valid() || period.Until == "" || len(assignments) == 0 {
+		return false, nil
+	}
+	month, err := time.Parse("2006-01-02", period.From)
+	if err != nil || month.Day() != 1 || month.AddDate(0, 1, 0).Format("2006-01-02") != period.Until {
+		return false, nil
+	}
+	if err = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); err != nil {
+		return false, err
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text FROM staffing.assignment
+ WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
+	if err != nil {
+		return false, err
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	for _, id := range assignments {
+		if _, ok := slices.BinarySearch(all, id); !ok {
+			return false, nil
+		}
+	}
+	for _, id := range all {
+		// A published version contains the original membership and its current
+		// cancellation or exit, including a shared exit for multiple posts.
+		a, e := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, id))
+		if e != nil {
+			return false, e
+		}
+		if a.Person != person || a.Assignment != id || !f.ValidID(a.SourceVersion) || !a.Period.Valid() {
+			return false, assignmentConflict()
+		}
+		if !a.Cancelled && a.Period.Overlaps(period) {
+			return false, nil
+		}
+	}
+	return true, nil
 }

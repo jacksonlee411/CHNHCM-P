@@ -75,6 +75,10 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 }
 
 func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult) (assessment, error) {
+	return s.calculateWithOriginals(ctx, g, b, old, nil)
+}
+
+func (s *Store) calculateWithOriginals(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult, saved *adoptionPosts) (assessment, error) {
 	var a assessment
 	period, e := monthPeriod(b.Month)
 	if e != nil {
@@ -99,7 +103,7 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		}
 		if i == 0 {
 			employer = account.Account.Employer
-			a.personVersion, a.uses, e = s.employments(ctx, g, b.Authority, employer, b.Person, b.Assignment, period)
+			a.personVersion, a.uses, e = s.resolveEmployments(ctx, g, b.Authority, employer, b.Person, b.Assignment, period, nil, saved)
 			if e != nil {
 				return a, e
 			}
@@ -109,6 +113,12 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		}
 		if account.Account.Employer != employer {
 			return a, conflict()
+		}
+		if saved != nil && saved.vacant {
+			post := saved.bearing
+			if reg.Authority != b.Authority || reg.person != b.Person || v.Person != b.Person || v.IncomeYear != 2024 || v.AssignmentSource != post.Source || reg.employment != post.Employment || account.Account.Employer != post.Employer {
+				return a, verificationFailure{}
+			}
 		}
 		for _, u := range a.uses {
 			if u.post.Assignment == b.Assignment && (!supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment || u.post.Source != v.AssignmentSource) {

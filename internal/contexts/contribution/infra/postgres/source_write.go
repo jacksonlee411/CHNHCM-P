@@ -124,6 +124,10 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 // Directory labels and role numbers must come from the exact terms just
 // verified for the same person. Both reads run under one identity lock.
 func (s *Store) checkedEmployments(ctx context.Context, g access.Guard, authority, employer, person, assignment string, period f.Period, expected []st.StatutoryPeriod) (string, []use, error) {
+	return s.resolveEmployments(ctx, g, authority, employer, person, assignment, period, expected, nil)
+}
+
+func (s *Store) resolveEmployments(ctx context.Context, g access.Guard, authority, employer, person, assignment string, period f.Period, expected []st.StatutoryPeriod, saved *adoptionPosts) (string, []use, error) {
 	if s.People == nil || s.Posts == nil || g == nil {
 		return "", nil, verificationFailure{}
 	}
@@ -157,6 +161,15 @@ func (s *Store) checkedEmployments(ctx context.Context, g access.Guard, authorit
 				return "", nil, verificationFailure{}
 			}
 		}
+	}
+	if len(posts) == 0 && saved != nil {
+		if err := s.verifyVacancy(ctx, g, authority, employer, person, assignment, period, saved); err != nil {
+			return "", nil, err
+		}
+		if err := s.retained(ctx, person, who.SourceVersion); err != nil {
+			return "", nil, err
+		}
+		return who.SourceVersion, nil, nil
 	}
 	if err := eligiblePosts(posts, period, person, employer, assignment); err != nil {
 		return "", nil, err
