@@ -16057,6 +16057,135 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/workspace:
+    get:
+      operationId: readPayrollWorkspace
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/choices:
+    get:
+      operationId: readPayrollChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/command-receipts/{requestId}:
+    get:
+      operationId: readPayrollCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/workspace:
+    get:
+      operationId: readTaxWorkspace
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/choices:
+    get:
+      operationId: readTaxChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/command-receipts/{requestId}:
+    get:
+      operationId: readTaxCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/workspace:
+    get:
+      operationId: readContributionWorkspace
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/choices:
+    get:
+      operationId: readContributionChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/command-receipts/{requestId}:
+    get:
+      operationId: readContributionCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/tax/assignments/{assignmentId}/assessment:
     get:
       operationId: readTaxAssessment
