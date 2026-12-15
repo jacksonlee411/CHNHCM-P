@@ -697,10 +697,19 @@ test('预测有据零、未到节点、无分录、跨月覆盖和同码不同�
     { lines: view.lines.map(line => ({ ...line, assignmentId: crypto.randomUUID() })) }])
     assert.equal(matchesForecast({ ...view, ...patch }, query, source), false);
   assert.equal(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]), false);
-  assert.ok(read([{ ...row, postedMissingMonths: ['2025-08'], projectedMissingMonths: [] }]));
+  const julyOnly = { ...row, postedCents: 800000, projectedCents: 800000, postedMissingMonths: ['2025-08'], projectedMissingMonths: [] };
+  const july = { ...view, complete: false, lines: view.lines.slice(0, 1) };
+  assert.equal(read([julyOnly]), false);
+  assert.equal(matchesForecast(july, query, source), false);
+  assert.ok(matchesForecast({ ...july, forecast: { ...forecast, rows: [julyOnly] } }, query, source));
+  assert.ok(matchesForecast({ ...view, lines: view.lines.map(line => ({ ...line, code: 'OLD_NET',
+    definitionRevision: crypto.randomUUID() })) }, query, source));
   const noMonths = { ...row, postedMissingMonths: ['2025-07', '2025-08'], projectedMissingMonths: ['2025-07'] };
   assert.equal(read([noMonths]), false);
-  assert.ok(read([{ ...noMonths, postedCents: undefined }]));
+  const empty = { ...noMonths, postedCents: undefined, projectedCents: 0 };
+  assert.equal(read([empty]), false);
+  assert.ok(matchesForecast({ ...view, posted: false, complete: false, throughSequence: 0,
+    lines: [], forecast: { ...forecast, rows: [empty] } }, query, source));
   assert.equal(read([{ ...row, postedCents: undefined }]), false);
   assert.ok(read([row], { assignmentId: source.assignmentId }));
   const { currentCents, projectedCents, projectedMissingMonths, ...posted } = row;

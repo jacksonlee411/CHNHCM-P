@@ -45,14 +45,14 @@ function coverage(missing: string[] | undefined, q: BalanceSearch) {
     month(m) && m >= q.fromMonth && m <= q.toMonth && (!i || m > missing[i - 1]));
 }
 
-function validRow(row: Models['PayrollForecastRow'], q: BalanceSearch, candidate: boolean) {
+const monthIndex = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
+function validRow(row: Models['PayrollForecastRow'], q: BalanceSearch, candidate: boolean, windowMonths: number) {
   if (!id(row.definitionId) || !id(row.definitionRevision) || !row.code || (q.code && row.code !== q.code) ||
       !['gross', 'personal', 'tax', 'net'].includes(row.stage) ||
       (row.dimension === 'person' ? row.assignmentId !== undefined : row.dimension !== 'assignment' || !id(row.assignmentId)) ||
       (q.assignmentId && row.assignmentId !== q.assignmentId) ||
       !coverage(row.postedMissingMonths, q) || (row.postedCents !== undefined && !safe(row.postedCents))) return false;
-  const index = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
-  const allMissing = row.postedMissingMonths.length === index(q.toMonth) - index(q.fromMonth) + 1;
+  const allMissing = row.postedMissingMonths.length === windowMonths;
   if (allMissing !== (row.postedCents === undefined)) return false;
   const later = !candidate && row.stage !== 'gross';
   if (row.reached === true) return !later && row.unavailableReason === undefined &&
@@ -82,16 +82,33 @@ export function matchesForecast(result: Models['PayrollBalance'], q: BalanceSear
       f.candidateId !== source.candidateId || f.mode !== (candidate ? 'candidate' : 'proposal') ||
       f.condition !== (candidate ? 'awaitingSeal' : 'awaitingAssessment') || !Array.isArray(f.rows)) return false;
   const seen = new Set<string>();
+  const windowMonths = monthIndex(q.toMonth) - monthIndex(q.fromMonth) + 1;
+  const periods = new Map<string, Set<string>>();
+  const revisions = new Map<string, Set<string>>();
+  function mark(index: Map<string, Set<string>>, key: string, period: string) {
+    if (!index.has(key)) index.set(key, new Set());
+    index.get(key)!.add(period);
+  }
+  for (const line of result.lines) {
+    if (line.assignmentId !== undefined && !id(line.assignmentId)) return false;
+    mark(periods, line.assignmentId ?? '', line.month);
+    mark(revisions, JSON.stringify([line.assignmentId, line.definitionRevision]), line.month);
+  }
   return f.rows.every(row => {
     const key = JSON.stringify([row.definitionId, row.assignmentId]);
     if (seen.has(key)) return false;
     seen.add(key);
-    if (!validRow(row, q, candidate)) return false;
-    // A revised definition may have a different code. The presence of
-    // authorized original rows is necessary, never a reason to total them.
-    if (row.postedCents === undefined) return true;
-    return result.posted && result.lines.some(line => line.assignmentId === row.assignmentId &&
-      !row.postedMissingMonths.includes(line.month));
+    if (!validRow(row, q, candidate, windowMonths)) return false;
+    // Earlier revisions can carry another code. Each covered month needs
+    // an original of this dimension, and this exact revision cannot be missing.
+    const covered = periods.get(row.assignmentId ?? '');
+    const exact = revisions.get(JSON.stringify([row.assignmentId, row.definitionRevision]));
+    let witnessed = covered?.size ?? 0;
+    for (const missing of row.postedMissingMonths) {
+      if (exact?.has(missing)) return false;
+      if (covered?.has(missing)) witnessed--;
+    }
+    return witnessed === windowMonths - row.postedMissingMonths.length;
   });
 }
 
