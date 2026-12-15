@@ -5,7 +5,7 @@ import { seed, signIn } from './hire-fixture';
 import { grantPay, postAwardFixture } from './compensation214-support';
 import { seed308 } from './staffing308-support';
 import { seedAward } from './payroll225-support';
-import { settlementOperators } from './payroll226-operators';
+import { settlementOperators, type IssuedGrant } from './payroll226-operators';
 const month = '2025-07';
 const day = month + '-01';
 const year = Number(month.slice(0, 4));
@@ -70,20 +70,27 @@ export async function regular045(manager: Page, actor: Page, name: string) {
   await call(manager, path + '/membership', { from: day, basis: '合成聘任通知', shares: [{ groupId: group.id, percent: '100' }] });
   const calendar = await call(manager, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
   await call(manager, path + '/recover', {});
-  const duties = await settlementOperators(manager, post, tag, ['payroll', 'bank', 'cost'], async (_key, work) => work());
+  // Keep the exact management receipts in memory for targeted revocation.
+  const grants: Record<'payroll' | 'bank' | 'cost' | 'social' | 'tax' | 'income', IssuedGrant[]> = {
+    payroll: [], bank: [], cost: [], social: [], tax: [], income: [],
+  };
+  const duties = await settlementOperators(
+    manager, post, tag, ['payroll', 'bank', 'cost'], async (_key, work) => work(),
+    (duty, item) => {
+      if (duty === 'payroll' || duty === 'bank' || duty === 'cost') grants[duty].push(item);
+    },
+  );
   const { instanceId } = await call(manager, 'session');
   const admin = async (body: object) => (await call(manager, 'access/commands', { ...body, instanceId, requestId: randomUUID() })).target as string;
-  async function create(code: string, label: string) {
+  async function create(code: 'tax' | 'social' | 'income', label: string) {
     const login = code + '045-' + tag;
     const subject = await admin({ operation: 'account.create', owner: instanceId, login, displayName: label, password: 'admin1234567' });
-    return { login, subject };
+    return { code, login, subject };
   }
   const tax = await create('tax', '个税经办人');
   const social = await create('social', '参缴经办人');
   const income = await create('income', '所得确认人');
-  async function grant(who: {
-    subject: string;
-  }, targetKind: string, targetId: string, action: string, readFields: string[] = [], writeFields: string[] = []) {
+  async function grant(who: Awaited<ReturnType<typeof create>>, targetKind: string, targetId: string, action: string, readFields: string[] = [], writeFields: string[] = []) {
     const personal = ['contribution_account', 'tax_withholding'].includes(targetKind);
     const role = await admin({
       operation: 'role.add',
@@ -93,7 +100,8 @@ export async function regular045(manager: Page, actor: Page, name: string) {
       },
       newFields: { kind: 'fields', name: '字段 ' + tag, readFields, writeFields }
     });
-    return admin({ operation: 'grant.issue', subject: who.subject, source: 'duty', role, configId: role });
+    const grant = await admin({ operation: 'grant.issue', subject: who.subject, source: 'duty', role, configId: role });
+    grants[who.code].push({ subject: who.subject, grant, actions: [action], targetId });
   }
   async function pick(domain: string, purpose: string, id: string, extra: Record<string, string> = {}) {
     const query = new URLSearchParams({ purpose, businessAt: day, ...extra });
@@ -185,6 +193,7 @@ export async function regular045(manager: Page, actor: Page, name: string) {
   await use045(actor, social.login);
   return {
     post, personId, authorityId, assignmentId, periodId: calendar.periodId, group, month, plannedPaymentDate: month + '-25', enrollmentRevisions, accounts, scopeId, ledgerId: opening.ledgerId, openingRevision: opening.revision,
+    grants,
     logins: {
       payroll: duties.payroll!, bank: duties.bank!, cost: duties.cost!, tax: tax.login, social: social.login, income: income.login
     }
