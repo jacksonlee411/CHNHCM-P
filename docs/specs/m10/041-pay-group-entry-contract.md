@@ -50,9 +50,19 @@
 | 工资核算 → 工资累计，工资配置 → 累计指标定义 | 一项定义按生效记录和独立修订。成员随整版。期初按批和行，账序按指标、人员、责任主体、任职维度及期间 | 读、配置、期初及更正各自判权。查看原定义、采用、入账时点与调整。已入账不能就地改额 |
 | 个税扣缴 → 扣缴义务人登记、税务规则、税收身份、个税扣除信息、税务累计账、税务评估、所得确认 | 登记按稳定扣缴范围，个人资料按人及适用段。评估按清单和计算版，控制记录按承诺号，成员随计划，确认按独立锚点 | Assessment 沿 `taxAssessment` 查个税计算结果，`taxCommitment` 查所得确认控制记录，旧名留作检索。办理与读原件分开。本人仅税务读时可选有权原件，无评估和确认按钮 |
 | 参缴 → 经办账户、参缴规则、参保与缴存登记、参缴义务 | 账户按稳定号。参加和证明按人员、账户、作用段或原事件行及修订，义务按账户、险种、原月与版本，实扣按分配号 | Assessment 和任职内 AssignmentSettlementTasks 复用同一详情。保留 `contributionObligation`、`contributionDeduction`。证明从对应登记进入，重核回原版 |
-| 已确认工资 → 付款与到账，`paymentRequest` | 一份原付款请求的行与到账、退回各保留原标识，按结果及原请求读取 | Fulfillment 查付款原件。所得确认端只取获准证据，不复制支付动作，不新增渠道 |
+| 已确认工资 → 付款与到账，`paymentRequest` → `paymentLine` | 一份原付款请求的行与到账、退回各保留原标识，按结果及原请求读取 | Fulfillment 查付款原件。所得确认端只取获准证据，不复制支付动作，不新增渠道 |
 
-以上独立保存并可查回的新增对象按 [目录合同](../../governance/514-cross-object-standardization.md) 补登记，先核真实保存单位、父子关系、同名检索、正式入口和证据。嵌入成员不另立保存入口，沿用键的旧交付证据不作新增验收。未接入能力不开空菜单。没有人事或工资读的专员从本域选人、账户或主体，返回本域列表。
+按 [316 §7](../../architecture/316-object-and-configuration-models.md#business-object-register) 和 [514 §4](../../governance/514-cross-object-standardization.md) 补登记。以下为拟用设计键。箭头左为父类型，未列父类型者可独立定位。保留旧键、旧证据与历史别名。设计行用 design，获权正常入口和实测证据核验后才转 delivered，既有证据不作新增验收。
+
+| 模块 | 设计键与单位 | 归属和日期 |
+| --- | --- | --- |
+| M10 | `incomeProposal` 一次拟发及其清单；`balanceDefinition` 一项累计指标及版；`payrollOpening` → `payrollOpeningLine` 一批期初及可追溯原行；`payrollBalance` → `payrollBalanceEntry` 一维度账和每笔变动 | 拟发按发放次序及拟支付日，成员和试算引用随清单。定义及成员按整版生效，期初按批保存，累计流水随原交易，反向沿 sealedPayroll 后继 |
+| M11 | `withholdingRegistration` 一项登记；`taxPolicy` 一版规则；`taxIdentity` 一人一段身份；`taxDeduction` 一项扣除选择；`taxOpening` → `taxOpeningLine` 一批及原行；`taxLedger` → `taxLedgerEntry` 一税年一范围账及逐笔采用 | 登记、政策、身份、扣除依作用段及原版。期初按批保存。流水按确认或更正交易及原所得日 |
+| M11 | `taxCommitment` → `incomeItemPlan` 每个承诺成员；`incomeRecognition` 一次整笔所得确认，关联原控制记录及成员 | 成员随承诺保存，已确认流水随确认写入。独立扣缴证据与付款行按源引用，不能另作本页手填事实 |
+| M12 | `agencyAccount` 一项经办账户；`contributionPolicy` 一项政策及版本；`contributionEnrollment` 一份参保与缴存登记；`contributionProof` 一项实际缴付证明；`contributionObligation` → `obligationVersion` 一个稳定义务的原月险种版本 | 账户、政策、登记按作用段，证明按原事件行、版及实缴日。核定按账户及原期保存，重核追加版本。扣收分配沿 contributionDeduction 按原分配号查，不重复登记同一事实 |
+| M14 | `paymentRequest` → `paymentLine` 沿用原类型，原事件及回执在获权行中展开 | 原行随原请求形成，到账、撤回分别按原行留证。渠道回执、技术请求号、状态枚举、同一原件另一入口不新建类型 |
+
+未接入能力不开空菜单。没有人事或工资读的专员从本域选人、账户或主体，返回本域列表。
 
 ### 4.2 投影、原号与拒绝
 
@@ -63,11 +73,13 @@
 | F M10 | GET/POST `payroll/balance-definitions`、`opening-balances` 及 GET `payroll/balances`（后两项沿 payroll 前缀）。`fromMonth/toMonth/throughSequence/complete/posted` 和维度随附。POST `payroll/assignments/{assignmentId}/income-proposals`，GET 其 `/{id}?revision=…`，核 proposalId、revision、plannedPaymentDate | 不完整期间不可展示为完整年累计。旧试算和旧候选不能直接转为可确认清单。只有试算权执行 prepare 为 403，候选、试算和成功回执零增 |
 | F M10 接 C/E/M11 | 同一任职下 GET settlement，分别 POST prepare、confirm、cancel。反向 POST `payroll/results/{resultId}/reverse`。按 current、month 分列 grossCents、personalCents、taxCents、netCents，按行取 originalLine、source、adoptedRef | 保留未授权字段缺省与明确零的区别。投影先裁再汇总，合计、差额、计数、导出、状态文案和链接均不能反推。无原件权不发起明细读取。旧单发及全组、前版、零行回归 |
 | F M11 | tax 下 registrations、policies、identities、deductions、opening-balances 分别 GET/POST，GET ledgers/{id}。GET/POST `tax/assignments/{assignmentId}/assessment`。GET `tax/commitments/{id}`，POST 其 recognitions，GET `tax/recognitions/{id}` | 核税区、稳定扣缴范围、人员、评估版、commitmentId、memberId、recognitionId 和 incomeDate。评估只引用拟发清单。确认只选证据原行与原版。T1 查 T2 受限，无实际证据不回填所得日 |
-| E M12 | contribution 下 policies、accounts、enrollments、proofs 各自 GET/POST。GET `accounts/{accountId}/obligations` 按 personId、month 查，指定 `/{id}?revision=…` 读原版。GET/POST `assignments/{assignmentId}/assessment` 仅按权接本域选择，常规核定送登记、月、预期版，重核另指前版 | 逐行 id、revision、previous、kind、from、until、status。employeeCents、payrollCents、collectedCents、reservedCents、availableCents、deltaCents 不互代。employerAmount 权另限单位额、差额、比率和关联证据。proofs 按 id、revision、paidOn、amountCents、status 查，paid、unpaid、unknown 分开。无机构原件显示未核实 |
+| E M12 | contribution 下 policies、accounts、enrollments、proofs 各自 GET/POST。GET `accounts/{accountId}/obligations` 按 personId、month 查，指定 `/{id}?revision=…` 读原版。GET/POST `assignments/{assignmentId}/assessment` 仅按权接本域选择，常规核定送登记、月、预期版，重核另指前版 | 逐行 id、revision、previous、kind、from、until、status。employeeCents、payrollCents、collectedCents、reservedCents、availableCents、deltaCents 不互代。contributionEmployerAmount 权另限单位额、差额、比率和关联证据。proofs 按 id、revision、paidOn、amountCents、status 查，paid、unpaid、unknown 分开。无机构原件显示未核实 |
 
 金额取服务端有符号人民币整数分，按元展示两位。超出 JS 安全整数的数值禁止近似展示或回传，要求提供方交无损表示。费率按接口标明的单位展示。业务日 YYYY-MM-DD，期间左闭右开，记录时刻由 recordedTime 显示北京时间并保留原时刻。按日配置带原记录、原修订及预期版本，未传、清空、显式零分别送。更正、误增删除、冲突和原采用查回按 [121 §25](../m02/121-dated-object-admission-matrix.md) 与 [213](../../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions) 的适用部分。
 
 按 `capabilities` 分看试算、准备、确认、取消、反向、核定、重核、评估、确认所得等。没有授权不呈现动作。有权但暂不能办时只显示获准原因。ready、pending、invalid、confirmed 是业务状态，不能推断权限。冲突或失效立即收起原确认能力，重读并提示核对，不能只替换 expectedRevision。受限查询 404、可知对象缺动作 403、参数错误 400、冲突 409，依服务端错误类型区别字段及整体拒绝。撤权限后重送必须拒绝，先提交成功的按权保留合法历史。
+
+依 [C v2](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739301138) 和 [D 同因排查](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739276267)，仅授 M13 employerAmount 不授 M12 单位额，反向只授 M12 单位额也不能读 M13。两边分别核金额、差额、费率、原件和可反推合计。即使显式全范围也不等于任意人员。按 E/F 所取真实任职、责任主体、用途、作用段及源版逐项验证选择、历史原版及新旧稿。以无账户首次办理、同实例无关人、转出后原件与转入后新稿分别查。切换主体、人员、账户、日期或权限后清除旧候选、页码、计数及可反推结果，再查 choices。不能凭已有个人行或上次选择认定范围。独立导航并发取各域，不因某一域挂起阻塞其他获权入口。联合 C/E/F 用同账号按角色、范围、字段版本分别锁无关与必要授权，前者能继续，后者等待终检，撤权先提交时不得复现原件或新增办理。
 
 ### 4.3 共享交互、返回和断联
 
@@ -84,3 +96,9 @@
 实付原行独立核 M10-AC-051/053。沿 [Fulfillment](../../../apps/web/src/features/payroll/Fulfillment.tsx) 的付款查询按结果取原请求。F 投影获权支付事件、原请求号、逐行原号、付款方、任职、金额、到账回执、实际业务日、记录时刻、退回和未知，测试渠道标模拟。另从 M11 所得确认核同次事件、原成员、扣缴凭据及对应行，缺证挂待核。查 R07、R08 各两行及 R08A 仅 J1 一行，另测同日不同事件、异日、缺行、退回及撤读，不持有原件权时只见获准状态。单账户和双账户分别核原月与追加。A 逐行记实，F 核事务内排他、证据消费及付款增量，页面不以应付减到账推算可付或可确认。
 
 在同一构建对照工作台试算、职务信息、共用对象详情，按 [012 双档](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) 用 1440×900 正常视口，关键路径另用有界面 Chromium 在 1280×900 校准后原生 200%。实测主题、顶栏、操作区、正文和末行、Tab/Shift+Tab、Enter/Escape、滚轮、原行可见焦点及继续编辑。先经普通菜单走首授至 R07，再查两期、追加、两个账户及实付行。切走前后注入迟到回包，验主动移焦、断联恢复、反复返回和无权重开。各档保留实际尺寸、版本、首败及复验。授权管理归 C，真实联合事务归 F，原址另验。
+
+按 [F 交接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739343241) 及 [D 对撤回的核准](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907) 分开三条路径，均待 F 实口。
+
+1. 付款原件只读 GET `payment/results/{resultId}`，按 payment.reconcile 及原工资范围核对 records 的 id、resultId、status，lines 的 lineId、assignmentId、payerId、cents、creditedCents、returnedCents，以及 history 的 id、lineId、reference、cents、recordedAt 和可选 paymentEventId、paidOn。撤回事件、金额及日期按原行另列。无日期不显示已核实，不能用记录时刻代替。
+2. 同一路径 POST 的 query 在原人期锁内同步 LOCAL_TEST 独立撤回事件，原事件、原行、金额、日期及证据由渠道给出。验撤回先于确认、确认先于撤回和 R08 确认后撤 R07 阻断 R08A。重放不再冲减，异载拒绝，故障后原号重查。既有 return 仅超额追收，足额到账可追收为零，不拿该动作验渠道撤回。无新退款命令。
+3. M11 GET `tax/commitments/{id}` 的 recognitionPreview 展示 memberId、status、获证 incomeDate、grossCents、taxCents、netCents 及本域成员行标识、净额和状态。还须获付款原件读才给事件、请求、付款行及链接。撤付款读后无链接，撤税读后控制记录和预览均 404。核对异日时无新确认，缺证仍未决。A 用独立浏览器文件，原 payroll223、payroll226、payroll-history、raise-cycle 的联合前置交 F 同步。
