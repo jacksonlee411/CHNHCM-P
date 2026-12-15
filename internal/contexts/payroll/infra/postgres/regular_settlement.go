@@ -191,7 +191,7 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 	if err = s.applyCosts(ctx, u, v, v.ID, false); err != nil {
 		return v, err
 	}
-	if err = s.postBalances(ctx, u, v, head); err != nil {
+	if err = s.postBalances(ctx, u, v, head, r.plan); err != nil {
 		return v, err
 	}
 	return v, s.publishSettlement(ctx, u, v)

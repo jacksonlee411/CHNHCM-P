@@ -263,6 +263,45 @@ func (s *Store) openingChanges(ctx context.Context, u *unit, v *p.OpeningBalance
 			return balanceConflict()
 		}
 	}
+	if e := reconcileOpening(v.Lines); e != nil {
+		return e
+	}
 	v.Lines = signed
+	return nil
+}
+
+// Multiple indicators may independently represent the same monetary
+// component. Check the common base before applying correction differences.
+func reconcileOpening(lines []p.OpeningBalanceLine) error {
+	type part struct{ post, rev, member string }
+	sums := map[part]int64{}
+	for _, l := range lines {
+		k := part{l.Assignment, l.Revision, l.Member}
+		total, e := addBalance(sums[k], l.Amount)
+		if e != nil {
+			return e
+		}
+		sums[k] = total
+	}
+	byPost := map[string]map[string]int64{}
+	for k, n := range sums {
+		if byPost[k.post] == nil {
+			byPost[k.post] = map[string]int64{}
+		}
+		totals := byPost[k.post]
+		if prior, ok := totals[k.member]; ok && prior != n {
+			return balanceConflict()
+		}
+		totals[k.member] = n
+	}
+	for _, totals := range byPost {
+		gross, g := totals["GROSS"]
+		personal, p := totals["PERSONAL"]
+		tax, t := totals["TAX"]
+		net, n := totals["NET"]
+		if g && (personal > gross || tax > gross-personal || net > gross-personal-tax || n && p && t && net != gross-personal-tax) {
+			return balanceConflict()
+		}
+	}
 	return nil
 }

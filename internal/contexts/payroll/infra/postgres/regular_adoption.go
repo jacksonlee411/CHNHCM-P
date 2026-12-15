@@ -14,6 +14,48 @@ import (
 // installment. Check each source actually used, without requiring source
 // browsing permissions or replaying a different installment as the original.
 func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) error {
+	absence, err := s.worktimeHead(ctx, u, t.Assignment, t.Month, "absence")
+	if err != nil {
+		return err
+	}
+	if absence.Revision != t.AbsenceRevision {
+		depends, e := s.trialUsesAbsence(ctx, &t)
+		if e != nil {
+			return e
+		}
+		if depends {
+			return notRegular()
+		}
+	}
+	span := monthPeriod(t.Month)
+	var changed bool
+	err = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.once_input_current i
+ WHERE i.instance_id=$1 AND i.assignment_id=$2 AND NOT i.withdrawn AND i.applies && daterange($3::date,$4::date,'[)')
+ AND (i.directive<>'ADD' OR i.period_id<>$5 OR i.amount IS NULL OR i.amount<=0 OR i.rate IS NOT NULL OR i.units IS NOT NULL))`, s.Instance, t.Assignment, span.From, span.Until, t.PeriodID).Scan(&changed)
+	if err != nil {
+		return err
+	}
+	if changed {
+		return notRegular()
+	}
+	costs, err := s.benefitCosts(ctx, u, t.Assignment, t.Month)
+	if err != nil {
+		return err
+	}
+	for _, cost := range costs {
+		if !slices.ContainsFunc(t.Lines, func(l p.Line) bool { return l.Benefit != nil && l.Benefit.Cost == cost.Cost }) {
+			return notRegular()
+		}
+	}
+	var programs []string
+	for _, l := range t.Lines {
+		if l.Calculation != nil {
+			programs = append(programs, l.Calculation.ProgramRevision)
+		}
+	}
+	for _, d := range t.CalculationDecisions {
+		programs = append(programs, d.ProgramRevision)
+	}
 	head, err := s.Feed.DeliveryHead(ctx, t.Assignment)
 	if err != nil {
 		return err
@@ -37,7 +79,12 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
  JOIN payroll.member_calendar c ON c.instance_id=g.instance_id AND c.group_id=g.group_id AND c.period_id=$6 AND c.run_type='REGULAR'
  JOIN LATERAL (SELECT r.revision,r.deleted FROM payroll.calendar_revision r WHERE r.instance_id=c.instance_id AND r.calendar_id=c.id ORDER BY r.ordinal DESC LIMIT 1) cal ON NOT cal.deleted AND cal.revision=$7
  WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.purpose='REGULAR' AND m.revision=$3
- AND m.period @> daterange($8::date,$9::date,'[)') AND g.period @> daterange($8::date,$9::date,'[)'))`, s.Instance, t.Assignment, part.Membership, part.Group, part.GroupRevision, t.PeriodID, part.CalendarRevision, part.From, part.Until).Scan(&valid)
+ AND m.period @> daterange($8::date,$9::date,'[)') AND g.period @> daterange($8::date,$9::date,'[)')
+ AND EXISTS(SELECT FROM payroll.definition_period d WHERE d.instance_id=g.instance_id AND d.id=g.definition_id AND d.revision=$10
+ AND d.period @> daterange($8::date,$9::date,'[)'))
+ AND NOT EXISTS(SELECT FROM payroll.calculation_program p JOIN payroll.calculation_program_period r ON (r.instance_id,r.program_id)=(p.instance_id,p.id)
+ WHERE p.instance_id=g.instance_id AND p.definition_id=g.definition_id AND r.period && daterange($8::date,$9::date,'[)')
+ AND NOT r.revision=ANY(coalesce($11::uuid[],'{}'))))`, s.Instance, t.Assignment, part.Membership, part.Group, part.GroupRevision, t.PeriodID, part.CalendarRevision, part.From, part.Until, part.DefinitionRevision, programs).Scan(&valid)
 		if err != nil {
 			return err
 		}

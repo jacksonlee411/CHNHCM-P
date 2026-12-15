@@ -244,6 +244,19 @@ func (s *Store) DefineBalance(ctx context.Context, cred f.Credentials, key strin
 					}
 				}
 			}
+			if in.Action == "create" || v.Period != prior.Period {
+				var skipped bool
+				e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_batch b WHERE b.instance_id=$1 AND b.kind='seal'
+ AND b.month <@ daterange($2::date,nullif($3,'')::date,'[)') AND NOT EXISTS(
+ SELECT FROM payroll.balance_entry l JOIN payroll.balance_definition d ON (d.instance_id,d.revision)=(l.instance_id,l.definition_revision)
+ WHERE l.instance_id=b.instance_id AND l.batch_id=b.id AND d.id=$4))`, s.Instance, v.From, v.Until, id).Scan(&skipped)
+				if e != nil {
+					return "", "", e
+				}
+				if skipped {
+					return "", "", balanceConflict()
+				}
+			}
 			var exists bool
 			e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_definition d WHERE d.instance_id=$1 AND d.id<>$2 AND d.code=$3
  AND d.operation<>'delete' AND NOT EXISTS(SELECT FROM payroll.balance_definition n WHERE n.instance_id=d.instance_id AND n.previous=d.revision)

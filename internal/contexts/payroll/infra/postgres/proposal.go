@@ -215,6 +215,17 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if err != nil {
 		return b, q, err
 	}
+	if s.BalancePosts != nil {
+		spans, e := s.BalancePosts.StatutoryPeriods(ctx, v.Person, monthPeriod(v.Month))
+		if e != nil {
+			return b, q, e
+		}
+		for _, span := range spans {
+			if span.Person != v.Person || !slices.Contains(members, span.Assignment) {
+				return b, q, notRegular()
+			}
+		}
+	}
 	if !slices.Contains(members, v.Assignment) || len(members) != len(v.Trials) {
 		return b, q, notRegular()
 	}
@@ -330,7 +341,7 @@ func (s *Store) Propose(ctx context.Context, cred f.Credentials, assignment, key
 	}
 	digest := sha256.Sum256(append([]byte("proposal/"+assignment+"/"), raw...))
 	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
-		term, _, e := s.assignmentRights(ctx, u, assignment, true)
+		term, _, e := s.assignmentRights(ctx, u, assignment, false)
 		if e != nil {
 			return e
 		}

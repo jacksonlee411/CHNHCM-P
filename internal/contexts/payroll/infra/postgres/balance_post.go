@@ -80,20 +80,41 @@ func (s *Store) activeBalances(ctx context.Context, u *unit, month string) ([]p.
 
 // Keep the exact per-payer cent allocation already used for the result.
 // No second rounding and no mixing a restated month with its increment.
-func balanceIncrements(v, head p.Settlement) (map[string][]p.OpeningBalanceLine, error) {
+func balanceIncrements(v, head p.Settlement, plan proposalState) (map[string][]p.OpeningBalanceLine, error) {
 	type key struct{ post, payer string }
 	gross := map[key]int64{}
 	lines := map[string][]p.OpeningBalanceLine{}
 	add := func(post, payer, src, member string, n int64) {
 		lines[payer] = append(lines[payer], p.OpeningBalanceLine{Assignment: post, SourceLine: src, Member: member, Amount: n})
 	}
-	for _, l := range v.Earnings {
+	// A member is a rounded allocation to one original trial row, even
+	// when another row on the same post has the same result item.
+	if len(plan.MemberIDs) != len(plan.Members) {
+		return nil, balanceConflict()
+	}
+	fees := map[key]int64{}
+	for i, l := range plan.Members {
 		k := key{l.Assignment, l.Payer}
-		if l.Delta < 0 || gross[k] > math.MaxInt64-l.Delta {
+		if !f.ValidID(plan.MemberIDs[i]) || l.Cents < 0 {
 			return nil, balanceConflict()
 		}
-		gross[k] += l.Delta
-		add(l.Assignment, l.Payer, itemKey(l), "GROSS", l.Delta)
+		if l.Kind == "benefit" {
+			if fees[k] > math.MaxInt64-l.Cents {
+				return nil, balanceConflict()
+			}
+			fees[k] += l.Cents
+			add(l.Assignment, l.Payer, plan.MemberIDs[i], "PERSONAL", l.Cents)
+			continue
+		}
+		if gross[k] > math.MaxInt64-l.Cents {
+			return nil, balanceConflict()
+		}
+		gross[k] += l.Cents
+		add(l.Assignment, l.Payer, plan.MemberIDs[i], "GROSS", l.Cents)
+	}
+	social := v.Contribution.Amount - head.Contribution.Amount
+	if social < 0 {
+		return nil, balanceConflict()
 	}
 	tax := v.Tax.Amount - head.Tax.Amount
 	if tax < 0 {
@@ -102,8 +123,8 @@ func balanceIncrements(v, head p.Settlement) (map[string][]p.OpeningBalanceLine,
 	remaining, net := v.GrossDelta, v.NetDelta
 	for _, n := range v.Net {
 		k := key{n.Assignment, n.Payer}
-		amount, ok := gross[k]
-		if !ok || n.Delta < 0 || n.Delta > amount || n.Delta > net || amount > remaining {
+		amount := gross[k]
+		if n.Delta < 0 || n.Delta > amount || n.Delta > net || amount > remaining {
 			return nil, balanceConflict()
 		}
 		delete(gross, k)
@@ -118,15 +139,23 @@ func balanceIncrements(v, head p.Settlement) (map[string][]p.OpeningBalanceLine,
 		}
 		add(n.Assignment, n.Payer, itemKey(n), "NET", n.Delta)
 		add(n.Assignment, n.Payer, itemKey(n), "TAX", charge)
-		add(n.Assignment, n.Payer, itemKey(n), "PERSONAL", amount-n.Delta-charge)
+		debit := int64(0)
+		if n.Assignment == v.Contribution.Assignment {
+			debit, social = social, 0
+		}
+		if debit > amount-n.Delta-charge || amount-n.Delta-charge-debit != fees[k] {
+			return nil, balanceConflict()
+		}
+		delete(fees, k)
+		add(n.Assignment, n.Payer, itemKey(n), "PERSONAL", debit)
 	}
-	if tax != 0 || remaining != 0 || net != 0 || len(gross) > 0 || len(lines) == 0 {
+	if social != 0 || len(fees) > 0 || tax != 0 || remaining != 0 || net != 0 || len(gross) > 0 || len(lines) == 0 {
 		return nil, balanceConflict()
 	}
 	return lines, nil
 }
-func (s *Store) postBalances(ctx context.Context, u *unit, v, head p.Settlement) error {
-	lines, e := balanceIncrements(v, head)
+func (s *Store) postBalances(ctx context.Context, u *unit, v, head p.Settlement, plan proposalState) error {
+	lines, e := balanceIncrements(v, head, plan)
 	if e != nil {
 		return e
 	}
