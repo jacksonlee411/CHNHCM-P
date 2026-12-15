@@ -2,9 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 // The offer handoff is established by the server, never by Expected.
@@ -71,4 +74,30 @@ func (u *unit) originalDisclosure(ctx context.Context, a h.Action) (actionDisclo
 		v.to, err = u.originalHistory(ctx, a)
 	}
 	return v, err
+}
+
+// Each endpoint must resolve the period itself. A caller can skip the
+// arrangement screen. Missing policy evidence cannot enable a dedicated
+// grant, but should not change candidate access under a legacy grant.
+func (u *unit) datedHirePermission(ctx context.Context, permission string, term f.Period) (string, error) {
+	if permission != access.DirectHire {
+		return permission, nil
+	}
+	_, policies, err := u.arrangementRules(ctx)
+	if err != nil {
+		var fault *f.Fault
+		if errors.As(err, &fault) && fault.Status == 403 {
+			return "hire", nil
+		}
+		return "", err
+	}
+	return periodHireAction(term, u.enterprise.ID, policies), nil
+}
+
+func periodHireAction(term f.Period, enterprise string, policies []staff.AssignmentPolicy) string {
+	var mode h.ArrangementMode
+	if err := assignmentMode(term, enterprise, "hire", policies, &mode); err != nil || !mode.JobRequired || mode.PositionRequired {
+		return "hire"
+	}
+	return access.DirectHire
 }

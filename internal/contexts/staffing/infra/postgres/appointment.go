@@ -151,6 +151,16 @@ func (st *Store) HireDecisions(ctx context.Context, c f.Credentials, person stri
 		}
 		for _, opt := range opts {
 			permission := hirePermission(ctx, rehire, opt.Position != nil)
+			if opt.Arrival != "" && permission == access.DirectHire {
+				term, err := hireDates(opt.Arrival, opt.LastDay)
+				if err != nil {
+					return err
+				}
+				permission, err = u.datedHirePermission(ctx, permission, term)
+				if err != nil {
+					return err
+				}
+			}
 			ok, err := u.employmentAllowed(ctx, permission, person, targetID(opt.Employer), targetID(opt.Department), true)
 			if err != nil {
 				return err

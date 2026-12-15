@@ -8,6 +8,7 @@ import (
 	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -146,5 +147,25 @@ func TestDirectHireOriginalRights(t *testing.T) {
 				t.Fatalf("receipt %+v, %v", receipt, err)
 			}
 		})
+	}
+}
+
+func TestDirectHireCandidatePeriod(t *testing.T) {
+	first := staff.AssignmentPolicy{Category: "Employee", Purpose: "hire", Revision: "one", Mode: "JobOnly", Period: f.Period{From: "2026-12-15", Until: "2027-04-01"}}
+	second := first
+	second.Revision = "two"
+	second.Period = f.Period{From: first.Until}
+	for _, tc := range []struct{ mode, from, until, want string }{
+		{"JobOnly", first.From, "", "hire.direct"},
+		{"PositionExempt", first.From, first.Until, "hire.direct"},
+		{"PositionExempt", first.From, "", "hire"},
+		{"PositionCounted", first.Until, "", "hire"},
+		{"PositionCounted", first.From, "2027-04-02", "hire"},
+		{"JobOnly", "2026-12-14", first.Until, "hire"},
+	} {
+		second.Mode = tc.mode
+		if got := periodHireAction(f.Period{From: tc.from, Until: tc.until}, "enterprise", []staff.AssignmentPolicy{first, second}); got != tc.want {
+			t.Errorf("%+v: %s", tc, got)
+		}
 	}
 }

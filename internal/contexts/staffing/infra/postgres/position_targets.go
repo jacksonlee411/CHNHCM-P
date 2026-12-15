@@ -75,23 +75,8 @@ func (u *unit) arrangementMode(ctx context.Context, term f.Period, person, emplo
 		return e
 	}
 	ent := u.enterprise.ID
-	rules := app.QuotaPolicies(ent, policies)
-	var days []string
-	for _, r := range rules {
-		if r.Purpose == purpose && r.Category == "Employee" {
-			days = append(days, r.From, r.Until)
-		}
-	}
-	for _, p := range term.Split(days) {
-		rule, e := d.ApplicablePolicy(rules, ent, "Employee", purpose, p.From)
-		if e != nil {
-			return e
-		}
-		if rule.Mode == "JobOnly" {
-			out.JobRequired = true
-		} else {
-			out.PositionRequired = true
-		}
+	if e = assignmentMode(term, ent, purpose, policies, out); e != nil {
+		return e
 	}
 	if position != "" && !out.JobRequired {
 		if !f.ValidID(position) {
@@ -268,4 +253,26 @@ func (st *Store) OfferArrangement(ctx context.Context, c f.Credentials, in h.Arr
 		return u.arrangementMode(ctx, term, in.Person, "", in.Position, "offer.issue", "recruit", nil, &out)
 	})
 	return
+}
+
+func assignmentMode(term f.Period, ent, purpose string, policies []s.AssignmentPolicy, out *h.ArrangementMode) error {
+	rules := app.QuotaPolicies(ent, policies)
+	var days []string
+	for _, r := range rules {
+		if r.Purpose == purpose && r.Category == "Employee" {
+			days = append(days, r.From, r.Until)
+		}
+	}
+	for _, p := range term.Split(days) {
+		rule, e := d.ApplicablePolicy(rules, ent, "Employee", purpose, p.From)
+		if e != nil {
+			return e
+		}
+		if rule.Mode == "JobOnly" {
+			out.JobRequired = true
+		} else {
+			out.PositionRequired = true
+		}
+	}
+	return nil
 }

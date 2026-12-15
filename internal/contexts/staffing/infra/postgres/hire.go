@@ -112,6 +112,17 @@ func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOrigin
 	if err = u.checkRehireOrigin(ctx, in.Person, term.From, in.RehireOf); err != nil {
 		return plan, err
 	}
+	// Check before even returning missing identity hints. A decision
+	// already used above was checked against its original publication.
+	if permission == access.DirectHire {
+		permission, err = u.datedHirePermission(ctx, permission, term)
+		if err != nil {
+			return plan, err
+		}
+		if err = u.requireEmployment(ctx, permission, in.Person, in.Employer, in.Department); err != nil {
+			return plan, err
+		}
+	}
 	plan.employment, plan.assignment = f.NewID(), f.NewID()
 	request := h.FirstRequest{Appointment: h.Appointment{Person: in.Person, Employer: in.Employer, Department: in.Department, Job: in.Job, Position: in.Position, BU: in.BU, Location: in.Location, Period: term},
 		Basis: h.Basis{Decision: in.Decision, Notice: strings.TrimSpace(in.Notice)}, Relationship: h.Choice{Complete: true, Eligible: []string{plan.employment}},
@@ -417,7 +428,10 @@ func (st *Store) HireEmployers(ctx context.Context, c f.Credentials, in h.Employ
 	}
 	candidates := []org.EligibleEntity{}
 	err = st.within(ctx, c, false, false, func(u *unit) error {
-		permission := hirePermission(ctx, in.RehireOf, false)
+		permission, e := u.datedHirePermission(ctx, hirePermission(ctx, in.RehireOf, false), term)
+		if e != nil {
+			return e
+		}
 		allowed, e := u.employmentAllowed(ctx, permission, in.Person, "", in.Department, true)
 		if e != nil {
 			return e
@@ -477,7 +491,10 @@ func (st *Store) HireTargets(ctx context.Context, c f.Credentials, in h.TargetSe
 	}
 	items := []org.EligibleEntity{}
 	err = st.within(ctx, c, false, true, func(u *unit) error {
-		permission := hirePermission(ctx, in.RehireOf, field == "positionId")
+		permission, e := u.datedHirePermission(ctx, hirePermission(ctx, in.RehireOf, field == "positionId"), term)
+		if e != nil {
+			return e
+		}
 		dept := in.Department
 		if field == "departmentId" {
 			dept = ""
