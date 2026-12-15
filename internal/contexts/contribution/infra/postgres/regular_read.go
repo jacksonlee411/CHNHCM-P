@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -25,17 +24,17 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision)
  WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
 		if e != nil {
-			return p.Proof{}, e
+			return p.Proof{}, dependencyFailure(e)
 		}
 		rev, e = pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-		if errors.Is(e, pgx.ErrNoRows) {
+		if e == pgx.ErrNoRows {
 			return unknown, nil
 		}
-		if errors.Is(e, pgx.ErrTooManyRows) {
+		if e == pgx.ErrTooManyRows {
 			return p.Proof{}, conflict()
 		}
 		if e != nil {
-			return p.Proof{}, e
+			return p.Proof{}, dependencyFailure(e)
 		}
 	}
 	if rev == "" {
@@ -65,6 +64,14 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		after, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
 		if err != nil {
 			return p.Proof{}, err
+		}
+		if before.ID != l.Enrollment || after.ID != l.Enrollment || before.Revision != v.EnrollmentVersion || after.Revision != l.EnrollmentVersion || before.Action == "delete" || after.Action == "delete" {
+			return p.Proof{}, incompleteSource{}
+		}
+		for _, reg := range []record{before, after} {
+			if err = s.matchRecord(ctx, reg); err != nil {
+				return p.Proof{}, err
+			}
 		}
 		if before.person != after.person || before.Authority != after.Authority || before.account != after.account ||
 			before.employment != after.employment || before.Enrollment.Kind != l.Kind || after.Enrollment.Kind != l.Kind ||

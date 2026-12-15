@@ -37,6 +37,8 @@ func (s *Store) matchBooking(ctx context.Context, v p.AllocationResult, reversal
  JOIN contribution.obligation_account t ON (t.instance_id,t.id)=(r.instance_id,r.obligation_id)
  JOIN contribution.enrollment e ON (e.instance_id,e.revision)=(r.instance_id,r.enrollment_version)
  JOIN contribution.source_record er ON (er.instance_id,er.revision)=(e.instance_id,e.revision)
+ JOIN contribution.policy rule ON (rule.instance_id,rule.revision)=(r.instance_id,r.policy_version)
+ JOIN contribution.source_record policy ON (policy.instance_id,policy.revision)=(r.instance_id,r.policy_version)
  LEFT JOIN contribution.collection c ON (c.instance_id,c.id)=(item.instance_id,item.allocation_id)
  LEFT JOIN contribution.source_record pr ON (pr.instance_id,pr.revision)=(item.instance_id,item.proof_version)
  WHERE item.instance_id=$1 AND item.result_id=$2 AND a.reversal=$3 AND r.summary_revision=$4
@@ -46,11 +48,12 @@ func (s *Store) matchBooking(ctx context.Context, v p.AllocationResult, reversal
  AND coalesce(item.proof_version::text,'')=$20 AND coalesce(pr.id::text,'')=$21
  AND coalesce(item.allocation_id::text,'')=$22 AND item.carried=$23 AND coalesce(c.original_id::text,'')=$24
  AND coalesce(c.cents,0)=$25 AND item.payroll_cents=$26 AND item.collected_cents=$27 AND item.reserved_cents=$28
- AND r.delta_cents=$29 AND r.employer_delta_cents=$30 AND coalesce(r.previous::text,'')=$31)`,
+ AND r.delta_cents=$29 AND r.employer_delta_cents=$30 AND coalesce(r.previous::text,'')=$31
+ AND policy.id=$32 AND e.declared_cents=$33 AND rule.employee_bps=$34 AND rule.employer_bps=$35 AND e.eligibility=$36)`,
 			s.Instance, v.Result, reversal, b.Revision, l.ID, l.Revision, l.Kind, l.Account, b.Person, b.Month+"-01",
 			l.Enrollment, l.EnrollmentVersion, b.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.EmployeeCents, l.EmployerCents, l.BaseCents,
 			l.Proof.Revision, l.Proof.ID, line.ID, line.Carried, line.Original, line.Cents, l.PayrollCents, l.CollectedCents, l.ReservedCents,
-			l.DeltaCents, l.EmployerDeltaCents, l.Previous).Scan(&valid)
+			l.DeltaCents, l.EmployerDeltaCents, l.Previous, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Status).Scan(&valid)
 		if err != nil {
 			return dependencyFailure(err)
 		}
@@ -73,10 +76,12 @@ func (s *Store) checkSuccessor(ctx context.Context, target bookedResult, undo st
 	}
 	b := target.Quote.Obligation
 	var valid bool
-	err = tx.QueryRow(ctx, `SELECT count(*)<=1 AND count(*)=count(a.result_id)
- AND coalesce(bool_and(d.person_id=$3 AND d.month=$4 AND d.source_revision=a.revision),true)
+	err = tx.QueryRow(ctx, `SELECT count(*)<=1 AND count(*)=count(a.result_id) AND count(*)=count(o.result_id) AND count(*)=count(b.revision)
+ AND coalesce(bool_and(d.person_id=$3 AND d.month=$4 AND d.source_revision=a.revision AND b.person_id=d.person_id AND b.month=d.month AND b.assignment_id=a.assignment_id AND o.source_revision=a.revision),true)
  AND coalesce(max(d.result_id::text) FILTER(WHERE a.reversal),'')=$5
  FROM contribution.deduction AS d LEFT JOIN contribution.regular_adoption AS a USING(instance_id,result_id)
+ LEFT JOIN contribution.settlement_outbox o USING(instance_id,result_id)
+ LEFT JOIN contribution.obligation b ON (b.instance_id,b.revision)=(a.instance_id,a.revision)
  WHERE d.instance_id=$1 AND d.previous_result=$2 AND d.entry_kind='adopted'`,
 		s.Instance, target.Result, b.Person, b.Month+"-01", undo).Scan(&valid)
 	if err != nil {

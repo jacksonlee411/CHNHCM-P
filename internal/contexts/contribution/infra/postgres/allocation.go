@@ -117,10 +117,21 @@ func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error
 		return "", e
 	}
 	result, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if e == pgx.ErrNoRows {
-		return "", nil
+	if e != nil && e != pgx.ErrNoRows {
+		return "", dependencyFailure(e)
 	}
-	return result, e
+	var ok bool
+	e = tx.QueryRow(ctx, `SELECT CASE WHEN $4::text='' THEN count(*)=0 ELSE
+ count(*) FILTER(WHERE NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=d.instance_id AND n.previous_result=d.result_id AND n.entry_kind='adopted'))=1
+ AND bool_or(d.result_id::text=$4 AND NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=d.instance_id AND n.previous_result=d.result_id AND n.entry_kind='adopted')) END
+ FROM contribution.deduction d WHERE d.instance_id=$1 AND d.person_id=$2 AND d.month=$3 AND d.entry_kind='adopted'`, s.Instance, b.Person, b.Month+"-01", result).Scan(&ok)
+	if e != nil {
+		return "", dependencyFailure(e)
+	}
+	if !ok {
+		return "", verificationFailure{}
+	}
+	return result, nil
 }
 func (s *Store) active(ctx context.Context, line p.Allocation) error {
 	tx, e := dbtx.Require(ctx)
@@ -132,7 +143,7 @@ func (s *Store) active(ctx context.Context, line p.Allocation) error {
  AND c.revision=$4 AND c.cents=$5 AND c.source_kind='payroll' AND c.original_id IS NULL
  AND NOT EXISTS(SELECT FROM contribution.collection n WHERE n.instance_id=c.instance_id AND n.original_id=c.id))`, s.Instance, line.ID, line.Obligation, line.Revision, line.Cents).Scan(&active)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if !active {
 		return conflict()
@@ -152,6 +163,9 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 		return nil, e
 	}
 	prev := saved.AllocationResult
+	if prev.Quote.Obligation.Person != now.Obligation.Person || prev.Quote.Obligation.Month != now.Obligation.Month {
+		return nil, verificationFailure{}
+	}
 	if !saved.reversal {
 		if e = s.requireActiveAdoption(ctx, last); e != nil {
 			return nil, e
@@ -342,7 +356,7 @@ func (s *Store) adoptionRows(ctx context.Context, result string) (p.AllocationRe
 		return zero, missing()
 	}
 	if e != nil {
-		return zero, e
+		return zero, dependencyFailure(e)
 	}
 	out.Quote, e = s.OriginalQuote(ctx, person, month, version)
 	if e != nil {
@@ -360,7 +374,10 @@ func (s *Store) adoptionRows(ctx context.Context, result string) (p.AllocationRe
  FROM contribution.adoption_line a LEFT JOIN contribution.collection c ON c.instance_id=a.instance_id AND c.id=a.allocation_id
  WHERE a.instance_id=$1 AND a.result_id=$2 AND a.obligation_id=$3 AND a.revision=$4`, s.Instance, result, l.ID, l.Revision).Scan(&proof, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &alloc.ID, &alloc.Revision, &alloc.Original, &alloc.Cents, &alloc.Carried)
 		if e != nil {
-			return zero, e
+			return zero, dependencyFailure(e)
+		}
+		if l.EmployeeCents == 0 && (proof != "" || alloc != (p.Allocation{})) {
+			return zero, verificationFailure{}
 		}
 		if l.Proof, e = s.proof(ctx, *l, proof, false); e != nil {
 			return zero, e

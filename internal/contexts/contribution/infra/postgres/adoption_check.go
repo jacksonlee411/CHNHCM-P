@@ -177,7 +177,7 @@ func (s *Store) validateUses(ctx context.Context, b p.Obligation, uses []use) er
  JOIN contribution.agency_account a ON (a.instance_id,a.revision)=(l.instance_id,e.account_version)
  WHERE l.instance_id=$1 AND l.summary_revision=$2`, s.Instance, b.Revision, b.Assignment, source, employment, employer, b.Person, b.Region).Scan(&valid)
 	if err != nil {
-		return err
+		return dependencyFailure(err)
 	}
 	if !valid {
 		return missing()
@@ -228,7 +228,7 @@ func (s *Store) booked(ctx context.Context, v p.AllocationResult) (bookedResult,
  WHERE a.instance_id=$1 AND a.result_id=$2 AND d.entry_kind='adopted'`, s.Instance, v.Result, b.Authority, len(v.Quote.Lines), b.Person, b.Month+"-01", b.Revision,
 		v.Previous, v.Proposal, v.ProposalVersion, v.Assignment, v.PayLine, v.MonthCents, v.DeltaCents).Scan(&reversal, &ok)
 	if err != nil {
-		return zero, err
+		return zero, dependencyFailure(err)
 	}
 	if !ok {
 		return zero, verificationFailure{}
@@ -346,7 +346,7 @@ func (s *Store) verifyCollections(ctx context.Context, target bookedResult) (boo
  FROM contribution.deduction d JOIN contribution.regular_adoption a USING(instance_id,result_id)
  WHERE d.instance_id=$1 AND d.previous_result=$2 AND d.entry_kind='adopted' AND a.reversal),'')`, s.Instance, original.Result).Scan(&undo)
 	if err != nil {
-		return false, err
+		return false, dependencyFailure(err)
 	}
 	if err = s.checkSuccessor(ctx, target, undo); err != nil {
 		return false, err
@@ -367,7 +367,7 @@ func (s *Store) verifyCollections(ctx context.Context, target bookedResult) (boo
 		var release string
 		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT movement_id::text FROM contribution.collection WHERE instance_id=$1 AND original_id=$2),'')`, s.Instance, line.ID).Scan(&release)
 		if err != nil {
-			return false, err
+			return false, dependencyFailure(err)
 		}
 		if line.Carried && release != "" || !line.Carried && release != undo {
 			return false, missing()
@@ -405,7 +405,7 @@ func (s *Store) verifyPayrollLines(ctx context.Context, original p.AllocationRes
  AND p.original_id IS NULL AND p.cents=-c.cents AND p.revision=c.revision)))))`,
 		s.Instance, b.Revision, b.Person, b.Month+"-01").Scan(&broken)
 	if err != nil {
-		return err
+		return dependencyFailure(err)
 	}
 	if broken {
 		return missing()
