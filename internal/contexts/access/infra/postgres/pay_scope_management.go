@@ -75,6 +75,7 @@ func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, populati
 }
 
 func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q access.ScopeSearch) (out access.ScopePage, err error) {
+	defer clearOnManagementError(&out, &err)
 	out.Rows = []access.ScopeValue{}
 	payroll := slices.Contains([]string{"payers", "definitions", "groups", "selection"}, q.Dimension)
 	service := slices.Contains([]string{"hr_service_area", "hr_service_tree", "hr_service_subarea"}, q.Dimension)

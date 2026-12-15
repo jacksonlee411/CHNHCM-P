@@ -235,22 +235,42 @@ func (m *manager) selectionCurrent(now time.Time) bool {
 	return m.paySelectionDay == "" || now.In(foundation.Shanghai).Format(time.DateOnly) == m.paySelectionDay && (m.paySelectionUntil == nil || now.Before(*m.paySelectionUntil))
 }
 
-// finish checks the authority actually used by this request after its final lock wait.
+// An object assembled before a failed check or commit never leaves X03,
+// including through a direct Go caller that inspects both return values.
+func clearOnManagementError[T any](result *T, err *error) {
+	if *err != nil {
+		var zero T
+		*result = zero
+	}
+}
+
+// Keep the last lock after business work. Another live request may already
+// have extended the session. This request must not extend its own deadline.
 func (m *manager) finish(g access.Guard) error {
-	if err := g.RecordSessionActivity(m.ctx); err != nil {
+	var expires, now time.Time
+	err := m.tx.QueryRow(m.ctx, `SELECT least(idle_expires_at,absolute_expires_at)
+ FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND session_id=$3
+ AND revoked_at IS NULL FOR UPDATE`, m.instance, m.actor, g.Principal().SessionID).Scan(&expires)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return denied()
+	}
+	if err != nil {
 		return err
 	}
-	if m.paySelectionDay != "" || !m.authorityUntil.IsZero() {
-		var now time.Time
-		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
-			return err
-		}
-		if !m.selectionCurrent(now) {
-			return changedManagement()
-		}
-		if !m.authorityUntil.IsZero() && (!now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil)) {
-			return managementDenied()
-		}
+	if err = g.RecordSessionActivity(m.ctx); err != nil {
+		return err
+	}
+	if err = m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return err
+	}
+	if !now.Before(expires) {
+		return denied()
+	}
+	if !m.selectionCurrent(now) {
+		return changedManagement()
+	}
+	if !m.authorityUntil.IsZero() && (!now.Before(m.authorityUntil) || !time.Now().Before(m.authorityUntil)) {
+		return managementDenied()
 	}
 	return m.tx.Commit(m.ctx)
 }

@@ -14,6 +14,7 @@ import (
 )
 
 func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject, role, scopeID, fieldsID, search string, page int) (out access.QueryCandidates, err error) {
+	defer clearOnManagementError(&out, &err)
 	out.Page = page
 	out.Rows = []access.QueryCandidate{}
 	if page < 1 || page > 100000 || utf8.RuneCountInString(search) > 200 {

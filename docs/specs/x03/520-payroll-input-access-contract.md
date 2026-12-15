@@ -282,3 +282,9 @@ E 依服务端真实任期逐段核 JobOnly、无岗位、非并行、同工作�
 
 - 工资 BasePayRights 中的导入部门也依当日事实。定向允许的整份字段须含 amount，正式历史另含 awardHistory，00069 旧导入历史沿原 amount，拒绝不因缺允许字段而失效。F 在工资 assignmentRights、考勤旧任职读及 legacyBasisVisible 一并传 CurrentDay 和 DirectedOnly=true，排除所有原先缺日不命中的人群，包括不限级别。非经办查原核定须同时有当前读和历史读。保留原管理日、人群和服务判断。
 - E 仅在普通 PayAssignment 的 serviceRead 为空时设置 DepartmentIsCurrent=true，Department 与 CurrentDepartment 同源。此时 EmploymentQuery 的旧 instance 部门谓词也按当日复核。无任期限制的历史导入仍可指向真实任期。无部门谓词不增日期要求。原作用段和服务入口不设置该标志。两个标志均为内部事实，不接受浏览器输入。
+
+### 9.3 管理会话收尾
+
+对应 [X03-BR-028](032-cross-module-responsibility-scope-matrix.md#x03-br-028) 与 [013](../m02/013-m02-technical-design.md)。Manage 的新办和重送、ManagementResult、ResolveManagement 含封闭、ManagementView、QueryTargets、ScopeCandidates 含税费、HR 服务与工资，共六个公开方法九处成功收尾。入口沿原认证、跨站请求校验、管理锁、主体及必要版本锁。业务完成后在 manager.finish 以实例、管理员、会话锁定未撤销行，取本次触碰前空闲和绝对截止的较早者。活动仍记原认证时刻，取最大值且不超绝对截止。随后只做终检，不取业务锁。以最后等待后的数据库时刻严格小于上述截止为准，并保留管理有效期、代理截止和选择日复核。
+
+无行、已撤、到期返回 401，数据库错误保留。任一错误清公开方法返回值，包括已读取旧回执、候选预填及提交失败。活动、业务、成功回执和审计同事务回滚，旧回执不变。不改变普通业务守卫、人员名录、导出、退出或运维恢复的会话处理。

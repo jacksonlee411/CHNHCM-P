@@ -86,6 +86,7 @@ func (m *manager) canReadResult(v access.ManagementResult) error {
 	return nil
 }
 func (s *Store) ManagementResult(ctx context.Context, c access.Credentials, request string) (v access.ManagementResult, err error) {
+	defer clearOnManagementError(&v, &err)
 	tx, e := s.Pool.Begin(ctx)
 	if e != nil {
 		return v, e
@@ -111,6 +112,7 @@ func (s *Store) ManagementResult(ctx context.Context, c access.Credentials, requ
 	return v, m.finish(g)
 }
 func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.ManagementCommand) (v access.ManagementResult, err error) {
+	defer clearOnManagementError(&v, &err)
 	if in.Instance != s.Instance {
 		return v, managementDenied()
 	}
@@ -332,6 +334,7 @@ func (m *manager) changeAccount(in access.ManagementCommand, owners *ownershipCh
 
 // ResolveManagement fences a submission that never reached the server under the same lock as its write.
 func (s *Store) ResolveManagement(ctx context.Context, c access.Credentials, id string) (v access.ManagementResult, err error) {
+	defer clearOnManagementError(&v, &err)
 	if !foundation.ValidID(id) {
 		return v, invalidManagement("提交身份无效")
 	}
