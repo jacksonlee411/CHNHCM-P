@@ -46,8 +46,6 @@
 | [132 交互查询与必要校验边界纠正决定](../../adr/132-query-and-validation-boundary.md) | in_review | — | 原位 | [§7.2 部门选择与固定身份草稿 → 120 §4.6](../../specs/m02/120-dated-maintenance-technical-contract.md#46-r133-m1部门选择游标与锚点协议) · [§7.3 单请求游标与读取一致性 → 120 §11](../../specs/m02/120-dated-maintenance-technical-contract.md#11-r133主线读取协议的实施输入) · [§10 BU 完整预览的削减期间检查 → 120 §12](../../specs/m02/120-dated-maintenance-technical-contract.md#12-r129共用边界与日志按页装配) · [§15 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) · [§16 部门大范围写入的阶段目标 → 120](../../specs/m02/120-dated-maintenance-technical-contract.md#department-broad-write-stage-target) |
 | [135 真实对象头产品接入与验收计划](../../archive/plans/135-real-head-product-integration.md) | in_review | completed | 物理归档 | [§8 单对象 20 条验收场景与模型 5 → 017 §19](../../guides/017-local-bu-development.md#19-保留模型5及20条正式场景) |
 | [144 业务管理单元与HR管理范围业务规则](../../specs/m02/144-business-unit-and-hr-management-area.md) | in_review | — | 原位 | [§1 业务管理单元、HR管理范围和HR管理子范围的产品名称 → 015](../015-terminology-naming.md#m02-management-scope-names) · [M02-BR-144 范围身份、子范围固定上层、全期间可用与引用守卫 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-identity) · [M02-BR-145 工作关系基础归属、具体任期限期例外、首次登记与移交 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [#hr-relationship-contract-access 从本人和工作关系定位首份或既有合同 → 512](../../specs/m04/512-employment-contracts.md#hr-service-contract) · [M02-BR-146 人事日常办理与按日交接的 M04 源事实 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-BR-146 任职按报告日服务归属、办理日权限和去重人数统计 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-population) · [M02-AC-144 同部门单人移交、限期例外恢复、同版冲突、历史披露与存量未登记 → 506](../../specs/m04/506-job-information-records.md#hr-service-responsibility) · [M02-AC-144 删除误停、保留原修订及保护未来指派 → 038](../../specs/m02/038-hr-management-area-catalog.md#catalog-maintenance) · [M02-AC-144 主兼岗、移交前历史、汇总和下载撤权 → 039](../../specs/x06/039-hr-service-attribution-report.md#report-access) |
-| [324 一地常规净薪与累计联验业务规则](../../specs/m10/324-regular-net-pay-joint-scenarios.md) | in_review | — | 原位 | — |
-| [325 一地常规净薪与累计联验技术规格](../../specs/m10/325-regular-net-pay-integration-contract.md) | in_review | — | 原位 | — |
 
 <a id="catalog-closed"></a>
 
@@ -160,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（158）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
+[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（159）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -430,6 +428,7 @@
 | --- | --- | --- | --- | --- |
 | 321、005 | [CHNHCM-321 后续实施分工及第三批方案评审](../../verification/321-payroll-delivery-plan-review.md) | 2026-12-15 定稿 | 321 改进方案、005 专项分工及原单模板实施后独评通过。预检初次遇换版，固定版本复验通过。D、B 职责不变，未启动第三批产品实施。 | 本仓报告，部分原件需权限 |
 | 321、401、403、501、503、003 | [CHNHCM-321 第二批首次登记与直接首聘验证及独评](../../verification/321-m04-first-hire-bootstrap-review.md) | 2026-12-15 定稿 | 第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。双档首聘完成，实施后 E 整版三轮通过。 | 本仓报告 |
+| 321、324、325、003、320 | [321 第三批联合规格独立评审](../../verification/321-batch3-joint-review.md) | 2026-12-15 定稿 | 联合方案三轮，首轮四项普通、第二轮一项普通均已独立核销，末两轮无重大，第三轮整版通过。产品、原址和容量未验。 | 本仓报告，部分原件需权限 |
 | 044、045、321、322、323、003 | [首薪准备与资格覆盖方案独立评审](../../verification/044-first-payroll-plan-review.md) | 2026-12-15 定稿 | 方案三轮。首轮重大一项、普通四项，第二轮普通三项，均独立复核关闭。第三轮无新增，连续两轮无重大。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 工资工作台与一次输入实施后独评](../../verification/042-043-input-workbench-implementation-review.md) | 2026-12-14 定稿 | 第 9 轮含补充复核共 0 重大、5 普通，R73 至 R77 已独立核销。第 8、9 轮连续无重大，整版独评退出。正式预检与远端门禁另核。 | 本仓报告 |
 | 229、230、321 | [CHNHCM-229／230 工资规则与一次计薪输入方案独评](../../verification/229-230-payroll-input-batch2-plan-review.md) | 2026-12-13 定稿 | 原六轮重大 17 项、普通 15 项。个人费用归属增补四轮重大 4 项、普通 2 项。月份判等和来源增补五轮重大 7 项、普通 2 项。联算同人判定和详情增补四轮重大 2 项、普通 3 项。一次输入计量单位及普通实例增补五轮重大 3 项、普通 7 项。多份原额覆盖增补三轮重大 1 项、普通 4 项。在任判定消费增补四轮重大 3 项、普通 4 项。旧作用段增补四轮重大 4 项、普通 4 项。各自均已独立复核，末两轮均无重大。 | 本仓报告 |
