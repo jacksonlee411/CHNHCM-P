@@ -518,6 +518,7 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 // Replace the source in the assignment projection, without rewriting
 // immutable rows in the test database.
 type wrongAssignment135 struct {
+	reads         map[string]int
 	secondaryOnly bool
 	gap           bool
 	employment    bool
@@ -527,6 +528,13 @@ type wrongAssignment135 struct {
 
 func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if strings.Contains(sql, "FROM contribution.assignment_use WHERE") && strings.Contains(sql, "assignment_source::text") {
+		if tx.reads != nil {
+			revision := args[1].(string)
+			tx.reads[revision]++
+			if tx.reads[revision] == 1 {
+				return tx.Tx.Query(ctx, sql, args...)
+			}
+		}
 		tx.hit = true
 		if tx.gap {
 			sql = strings.Replace(sql, "lower(period)::text", "(lower(period)+1)::text", 1)
@@ -833,6 +841,27 @@ func (c *contributionCase) originalTerms135() {
 	assert(extended, false)
 	assert(secondary, true)
 	assert(moved[1], true)
+	g := sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}
+	c.run(func(ctx context.Context) error {
+		got, e := c.s.Choices(ctx, g, p.Browse{Purpose: "enrollment", Person: who.person, Account: g.account, BusinessAt: term.From, Page: 1})
+		if e == nil && (got.Page != 1 || len(got.Items) != 0) {
+			t.Fatal("short real assignment", len(got.Items))
+		}
+		return e
+	})
+	// A valid different employer is a business exclusion, not a failed verification.
+	row := primary
+	row.Employer = otherEmployer
+	row.Until = "2025-07-02"
+	s := *c.s
+	s.Posts = orderedRoster135{ids: []string{who.person}, posts: map[string][]st.StatutoryPeriod{who.person: {row}}}
+	c.run(func(ctx context.Context) error {
+		got, e := s.Choices(ctx, g, p.Browse{Purpose: "person", Person: who.person, Account: g.account, BusinessAt: term.From, Page: 1})
+		if e == nil && (got.Page != 1 || len(got.Items) != 0) {
+			t.Fatal("different employer", len(got.Items))
+		}
+		return e
+	})
 	t.Logf("original assignment=%s before=%s transferred=%s ended=%s", secondary.Assignment, secondary.Source, moved[0].Source, ended.Source)
 }
 
@@ -1039,6 +1068,7 @@ func (s *inconsistentPost135) StatutoryCandidates(ctx context.Context, id string
 
 // Change only the live assignment. Originals still come from M04.
 type inconsistentPost135 struct {
+	checked   int
 	at, calls int
 	st.StatutorySources
 	assignment string
@@ -1064,6 +1094,9 @@ func (s *inconsistentPost135) StatutoryPeriods(ctx context.Context, id string, s
 	return rows, nil
 }
 func (s *inconsistentPost135) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	if s.hit && v.Assignment == s.assignment {
+		s.checked++
+	}
 	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
 }
 func (c *contributionCase) currentAssignment135(result string, again bool) {
@@ -1077,13 +1110,14 @@ func (c *contributionCase) currentAssignment135(result string, again bool) {
 		}
 		return err
 	})
+	badLocation, badEmployer := f.NewID(), f.NewID()
 	for _, assignment := range c.people[0].jobs {
 		for kind, change := range map[string]func(*st.StatutoryPeriod){
 			"employment": func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
 			"source":     func(v *st.StatutoryPeriod) { v.Source = other.Source },
 			"bu":         func(v *st.StatutoryPeriod) { v.BU = "" },
-			"location":   func(v *st.StatutoryPeriod) { v.Location = f.NewID() },
-			"employer":   func(v *st.StatutoryPeriod) { v.Employer = f.NewID() },
+			"location":   func(v *st.StatutoryPeriod) { v.Location = badLocation },
+			"employer":   func(v *st.StatutoryPeriod) { v.Employer = badEmployer },
 			"person":     func(v *st.StatutoryPeriod) { v.Person = other.Person },
 		} {
 			for _, at := range []int{0, 1, 2, 3} {
@@ -1108,7 +1142,7 @@ func (c *contributionCase) currentAssignment135(result string, again bool) {
 					return e
 				})
 				var fault *f.Fault
-				if !bad.hit || bad.calls < bad.at || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+				if (at == 3 && kind != "person" && (bad.calls != 2 || bad.checked != 1)) || !bad.hit || bad.calls < bad.at || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
 					c.t.Error("inconsistent current", result, kind, again, assignment, at, bad.calls, bad.hit, err)
 				}
 			}
@@ -1224,4 +1258,30 @@ func (s expandedRoster135) OriginalStatutoryPeriod(ctx context.Context, v st.Sta
 		}
 	}
 	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
+}
+
+// A second projection of an already validated revision would be unverified.
+// The normal and the reassessed path must each read every revision once.
+func (c *contributionCase) oncePerRevision135(result, original, head string) {
+	for _, gap := range []bool{false, true} {
+		var probe *wrongAssignment135
+		err := c.tx(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe = &wrongAssignment135{Tx: tx, reads: map[string]int{}, gap: gap, secondaryOnly: true, employment: true}
+			return c.s.CheckAdoption(dbtx.With(ctx, probe), result)
+		})
+		if probe == nil {
+			c.t.Fatal(err)
+		}
+		want := map[string]int{original: 1}
+		if head != "" {
+			want[head] = 1
+		}
+		if probe.hit || !reflect.DeepEqual(probe.reads, want) || head == "" && err != nil || head != "" && !p.IsAdoptionChanged(err) {
+			c.t.Error("read originals", result, gap, probe.reads, probe.hit, err)
+		}
+	}
 }

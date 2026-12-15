@@ -661,6 +661,7 @@ func TestContributionRegular135(t *testing.T) {
 				c.verifyLateReads(v, month, saved.Result)
 				c.checkSecondary135(saved.Result)
 				c.currentAssignment135(saved.Result, false)
+				c.oncePerRevision135(saved.Result, first.Revision, "")
 				c.retention135()
 				c.rosterLimits135()
 			}
@@ -720,6 +721,7 @@ func TestContributionRegular135(t *testing.T) {
 			next := c.determine(v, month, old.Revision)
 			if i == 0 && month == "2025-07" {
 				c.currentAssignment135(v.results[month].Result, true)
+				c.oncePerRevision135(v.results[month].Result, old.Revision, next.Revision)
 			}
 			late := f.Fail(409, "OTHER_CONFLICT", "source")
 			service := *c.s
