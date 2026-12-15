@@ -1506,6 +1506,10 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   });
   await signIn(page);
   const present = (text: string) => page.getByText(text, { exact: true });
+  // The interval total and its coverage label share the same value cell.
+  const intervalTotal = (amount: string) => page.locator('.object-detail-field')
+    .filter({ has: present('含本次的区间合计') }).locator('.object-field-value')
+    .filter({ hasText: new RegExp('^' + amount.replace('.', '\\.') + ' 元') });
   const enter = async (candidate: boolean) => {
     if (candidate) {
       await page.goto(origin);
@@ -1570,26 +1574,27 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await code.fill('');
     hold.resume.resolve();
     await hold.done.promise;
-    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(intervalTotal('22,000.00')).toHaveCount(0);
     wrong = true;
     await query.press('Enter');
     await expect(present('无法核对预测依据、指标或期间，请重新查询。')).toBeVisible();
-    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(intervalTotal('22,000.00')).toHaveCount(0);
     wrong = false;
     for (let i = 0; i < 2; ++i) {
       const count = queries.length;
       await query.press('Enter');
       await expect.poll(() => queries.length).toBe(count + 1);
-      await expect(present('22,000.00 元')).toBeVisible();
+      await expect(intervalTotal('22,000.00')).toBeVisible();
+      await expect(intervalTotal('22,000.00')).toHaveText(/^22,000\.00 元\s*期间完整$/);
       await expect(present('未到节点')).toHaveCount(candidate ? 0 : 3);
-      await expect(present('19,874.50 元')).toHaveCount(candidate ? 1 : 0);
+      await expect(intervalTotal('19,874.50')).toHaveCount(candidate ? 1 : 0);
     }
     if (candidate) {
-      await present('19,874.50 元').scrollIntoViewIfNeeded();
+      await intervalTotal('19,874.50').scrollIntoViewIfNeeded();
       await captureSimulation(page, info, '候选累计');
     }
     await start.fill('2025-06');
-    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(intervalTotal('22,000.00')).toHaveCount(0);
     await query.press('Enter');
     await expect(page.getByText('资料不完整，缺月 2025-06').first()).toBeVisible();
     await start.fill(month);
@@ -1598,8 +1603,8 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await expect(present('本次没有对应分录')).toBeVisible();
     await expect(present('0.00 元')).toHaveCount(candidate ? 1 : 0);
     await expect(present('未到节点')).toHaveCount(candidate ? 0 : 1);
-    await expect(present('19,874.50 元')).toHaveCount(0);
-    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(intervalTotal('19,874.50')).toHaveCount(0);
+    await expect(intervalTotal('22,000.00')).toHaveCount(0);
     expect(new URLSearchParams(queries.at(-1)).get('assignmentId')).toBe(second);
     await back.press('Enter');
     await expect(original).toBeFocused();
@@ -1639,7 +1644,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     old.resume.resolve();
     await old.done.promise;
     await expect(present(a.revision)).toHaveCount(0);
-    await expect(present('22,000.00 元')).toHaveCount(0);
+    await expect(intervalTotal('22,000.00')).toHaveCount(0);
     await expect(query).toHaveCount(0);
     refused = false;
     removed = true;
@@ -1673,12 +1678,12 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   await expect(present(a.revision)).toBeVisible();
   await choose();
   await query.press('Enter');
-  await expect(present('19,874.50 元')).toBeVisible();
+  await expect(intervalTotal('19,874.50')).toBeVisible();
   denySearch = true;
   await page.getByLabel('查找任职').fill('失权');
   await expect(present('预测依据不可用，请返回重新选择。')).toBeVisible();
   await expect(present(a.revision)).toHaveCount(0);
-  await expect(present('19,874.50 元')).toHaveCount(0);
+  await expect(intervalTotal('19,874.50')).toHaveCount(0);
   removed = true;
   await page.goBack();
   await expect(page.locator('#pending-title')).toBeFocused();
