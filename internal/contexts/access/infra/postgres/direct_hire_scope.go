@@ -15,7 +15,7 @@ func (m *manager) loadHireScopes() error {
 		return nil
 	}
 	for _, v := range m.versions {
-		if v.Kind != "scope" || v.TargetKind != access.DirectHireScope {
+		if v.Kind != "scope" || !employmentTriple(v.TargetKind) {
 			continue
 		}
 		rows, e := m.tx.Query(m.ctx, "SELECT version_id,person_id,employer_id,department_id FROM access.direct_hire_scope WHERE instance_id=$1", m.instance)
@@ -30,7 +30,7 @@ func (m *manager) loadHireScopes() error {
 			}
 			k := definitionKey{"scope", id}
 			s := m.versions[k]
-			if s.TargetKind == access.DirectHireScope && s.TargetID == id {
+			if employmentTriple(s.TargetKind) && s.TargetID == id {
 				s.HirePersonID, s.HireEmployerID, s.HireDepartmentID = person, employer, department
 				m.versions[k] = s
 			}
@@ -70,7 +70,7 @@ func (m *manager) hireLabels(targets []access.Target) []access.Target {
 		names[[2]string{t.Kind, t.ID}] = strings.TrimSpace(t.Code + " " + t.Name)
 	}
 	for _, s := range m.versions {
-		if s.Kind != "scope" || s.TargetKind != access.DirectHireScope {
+		if s.Kind != "scope" || !employmentTriple(s.TargetKind) {
 			continue
 		}
 		parts := []string{names[[2]string{"person", s.HirePersonID}], names[[2]string{"employer", s.HireEmployerID}], names[[2]string{"department", s.HireDepartmentID}]}
@@ -79,4 +79,9 @@ func (m *manager) hireLabels(targets []access.Target) []access.Target {
 		}
 	}
 	return targets
+}
+
+// The physical detail is shared. Scope identity and action stay distinct.
+func employmentTriple(kind string) bool {
+	return kind == access.DirectHireScope || kind == access.AdditionalJobScope
 }

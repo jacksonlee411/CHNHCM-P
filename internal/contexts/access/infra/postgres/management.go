@@ -356,7 +356,7 @@ func (m *manager) directory() error {
 			personIDs = append(personIDs, string(d.StatutoryPersonID))
 			ordinaryPeople[string(d.StatutoryPersonID)] = true
 		}
-		if m.root && d.TargetKind == access.DirectHireScope && d.HirePersonID != "" {
+		if m.root && employmentTriple(d.TargetKind) && d.HirePersonID != "" {
 			personIDs = append(personIDs, d.HirePersonID)
 			ordinaryPeople[d.HirePersonID] = true
 		}

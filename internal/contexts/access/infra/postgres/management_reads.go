@@ -561,7 +561,7 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 				}
 			}
 			switch def.TargetKind {
-			case access.DirectHireScope:
+			case access.DirectHireScope, access.AdditionalJobScope:
 				if !m.hasTarget(def.TargetKind, def.TargetID) {
 					def.HirePersonID, def.HireEmployerID, def.HireDepartmentID = "", "", ""
 				}

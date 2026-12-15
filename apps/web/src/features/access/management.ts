@@ -61,6 +61,7 @@ export const captions: Record<string, string> = {
   serviceCatalog: 'HR 服务目录资料',
   serviceResponsibility: '服务归属资料',
   instance: '实例直管',
+  additional_job: '按职务兼岗', assignment: '任职办理',
   direct_hire: '按职务直接首聘', registration: '人员登记', hire: '入职',
   document: '主要证件', 'missing.document': '缺少证件提示', 'missing.expiryDate': '证件有效期提示',
   'missing.inspection': '证件核验提示', country: '国家/地区', state: '国家/地区状态', phoneCode: '国际电话区号',
@@ -154,7 +155,7 @@ export const statutoryKinds = {
 export const isStatutory = (kind?: string): kind is keyof typeof statutoryKinds =>
   !!kind && Object.prototype.hasOwnProperty.call(statutoryKinds, kind);
 export const isPinnedSource = (kind?: string, role?: Definition) =>
-  isStatutory(kind) || kind === 'instance' || kind === 'direct_hire' || role?.actions?.some(a => a === 'registration.register' || a === 'hire.check') ||
+  isStatutory(kind) || kind === 'instance' || kind === 'direct_hire' || kind === 'additional_job' || role?.actions?.some(a => a === 'registration.register' || a === 'hire.check') ||
   kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind) ||
   (kind === 'enterprise' && role?.actions?.some(action => action.startsWith('benefits.deduction.')));
 export const isSelectionScope = (kind?: string) =>
@@ -164,6 +165,7 @@ export const targetName = (v: View, id: string, kind?: string) =>
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
   (isStatutory(kind) ? '原税费目标当前不可用' : kind === 'direct_hire' ? '原首聘范围当前不可用' :
+   kind === 'additional_job' ? '原兼岗范围当前不可用' :
     kind === 'person' && !id ? '原人员范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
 export function scopeName(v: View, d?: Definition) {
   const kind = d?.targetKind;
