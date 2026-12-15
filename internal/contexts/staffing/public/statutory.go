@@ -1,0 +1,20 @@
+package public
+
+import (
+	"chnhcm.local/chnhcm/internal/foundation"
+	"context"
+)
+
+// StatutoryPeriod is an intersection with the requested interval. TermUntil
+// is the first inactive day of the assignment, independent of that clipping.
+type StatutoryPeriod struct {
+	foundation.Period
+	Person, Employment, Employer, Assignment, Source string
+	BU, Location, TermFrom, TermUntil                string
+}
+
+// StatutorySources is for use within an authorized payroll, contribution or
+// tax transaction. It does not grant directory access to the caller.
+type StatutorySources interface {
+	StatutoryPeriods(ctx context.Context, person string, period foundation.Period) ([]StatutoryPeriod, error)
+}
