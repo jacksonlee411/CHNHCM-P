@@ -40,7 +40,8 @@ func TestPayrollCalendarChoices321(t *testing.T) {
 	}
 	save := func(prev planBody, ids []any, key string, status int) planBody {
 		t.Helper()
-		return u.b.call("POST", path, planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": prev["payDate"], "expectedVersion": prev["revision"], "excludedElements": ids}, key, status)
+		adjustment, _ := prev["adjustment"].(string)
+		return u.b.call("POST", path, planBody{"groupId": u.g["id"], "month": "2027-04", "payDate": prev["payDate"], "adjustment": adjustment, "expectedVersion": prev["revision"], "excludedElements": ids}, key, status)
 	}
 	before := counts()
 	// Only the processing list changes, not the calendar's optimistic lock.
@@ -92,8 +93,13 @@ func TestPayrollCalendarChoices321(t *testing.T) {
 		t.Fatal(v)
 	}
 	grantCalculationRole(u.clerk, u.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, other)
+	save(planBody{"revision": adjusted["revision"], "payDate": adjusted["payDate"]}, []any{}, f.NewID(), 422)
+	if counts() != after {
+		t.Fatal("缺少调日依据不得新增日历或回执")
+	}
 	cleared := save(adjusted, []any{}, f.NewID(), 200)
-	if len(get()["excludedElements"].([]any)) != 0 || cleared["payDate"] != "2027-05-11" {
+	current := get()
+	if len(current["excludedElements"].([]any)) != 0 || cleared["payDate"] != "2027-05-11" || cleared["adjustment"] != "测试调整" || current["expectedVersion"] != cleared["revision"] || counts() != [2]int{after[0] + 1, after[1] + 1} {
 		t.Fatal(cleared)
 	}
 	t.Log("两段规则、原日历、排除、调日、清空", first["revision"], second["revision"], u.cal["revision"], saved["revision"], adjusted["revision"], cleared["revision"])
