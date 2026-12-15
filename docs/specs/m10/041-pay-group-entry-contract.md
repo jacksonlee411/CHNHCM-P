@@ -83,6 +83,14 @@
 
 按 [E 同因](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739387619) 和 [F 接收](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739418586)，旧按岗 assessment 的当前读取和指定原号分别验证。以旧 assess 单权、新本域单权、两者兼有和逐项撤权从工作台、职务信息、独立菜单及旧书签重开。在同岗同月常规版已存在时，旧权不能借 Current 或 Original 读常规版，查当前失败不得回退旧头。准确旧号按旧原件现权独立读回。M11 查指定拟发清单评估，M12 常规读取只走获权投影。R08 和 R08A 共用义务版及分配号，按结果经 Adoption 区分新扣 155,000 分与结转 155,000 分、本次零分；按结果重验依据，不能凭汇总版或同月定位。
 
+#### 4.2.1 选定期初修订随评估提交
+
+按 [D 核准的最小差异](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7746454093) 落实 [040 §4.3.1](040-pay-group-entry-rules.md#m10-br-054-entry)。F 单写 M11、OpenAPI 和生成端，A 只消费该合同。取代仅凭账号和账序定位评估依据的做法。
+
+1. A 从获权税务选择项 ledger 的 id、revision 固定账与期初修订。账读取核 id、personId、scopeId、year、openingRevision 和安全整数 throughSequence。所选 revision 与 openingRevision 必须非空且相等，缺版、错版、迟到旧响应均不能交。选定后可核期初修订与账序。重读选项有变化时保留失效提示并要求重选，不以新值填回旧稿。
+2. 首评 POST 保留 proposalId、proposalRevision、ledgerId、expectedVersion，另必传 openingRevision，取所选 revision。重送仅用原请求号及原包。F 在原事务锁内复判所选期初修订，摘要含本次原版。版本冲突后不自动重新提交。已明确失败的旧稿必须重选才可新办。原请求未明时按 §4.3 只恢复最小引用，核原号后再办理。
+3. 双档分别核 O1 选择后切窗、旧账迟回、同账序 O2、提交遇冲突、重选和断联。核同号同载、异载拒绝及旧版读权，F 另证并发两序、承诺复判与零新增。保留已交付历史原请求的原采用和摘要语义，不以现版补造以前的输入。
+
 ### 4.3 共享交互、返回和断联
 
 1. [SettlementForm](../../../apps/web/src/features/payroll/SettlementForm.tsx) 和 [Settlements](../../../apps/web/src/features/payroll/Settlements.tsx) 严格解析本次动作必需的唯一参数。岗、期、月、任务、候选、结果、原号、行与修订有歧义或不符时停在安全的错误页，不能自动取第一项、当前头或同人另岗。合法旧原号按原口独立重读，无依据的历史不倒填。真实链接保留修饰键与新标签行为。仅传受控路径及定位引用，不在地址或持久缓存附加人名、金额、证据正文或权限。
