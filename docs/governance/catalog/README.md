@@ -160,7 +160,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（158）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
+[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（159）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -428,6 +428,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 321、320、413、414、003 | [CHNHCM-321 第三批任职与参缴方案独评](../../verification/321-regular-contribution-plan-review.md) | 2026-12-15 草稿 | 首两轮五重五普已核销，第三轮一普待复核，未启用办理。 | 本仓报告 |
 | 321、005 | [CHNHCM-321 后续实施分工及第三批方案评审](../../verification/321-payroll-delivery-plan-review.md) | 2026-12-15 定稿 | 321 改进方案、005 专项分工及原单模板实施后独评通过。预检初次遇换版，固定版本复验通过。D、B 职责不变，未启动第三批产品实施。 | 本仓报告，部分原件需权限 |
 | 321、401、403、501、503、003 | [CHNHCM-321 第二批首次登记与直接首聘验证及独评](../../verification/321-m04-first-hire-bootstrap-review.md) | 2026-12-15 定稿 | 第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。双档首聘完成，实施后 E 整版三轮通过。 | 本仓报告 |
 | 044、045、321、322、323、003 | [首薪准备与资格覆盖方案独立评审](../../verification/044-first-payroll-plan-review.md) | 2026-12-15 定稿 | 方案三轮。首轮重大一项、普通四项，第二轮普通三项，均独立复核关闭。第三轮无新增，连续两轮无重大。 | 本仓报告 |
