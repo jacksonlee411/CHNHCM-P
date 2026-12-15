@@ -123,3 +123,13 @@ class BrowserInventoryTests(unittest.TestCase):
         with patch.object(browser, 'discover', side_effect=discover):
             result = browser.check_inventory([], 1)
             self.assertEqual((result['unique_tests'], result['executions'], result['shard_counts']), (6, 7, [7]))
+
+    def test_native_shard_must_keep_exact_ordinary_selection(self):
+        selected = {('chromium', owner, owner): owner for owner in ['date-format.spec.ts', 'geoarea203-layout.spec.ts']}
+        for option in [['--shard=1/2'], ['--shard', '1/2']]:
+            args = [*selected.values(), browser.PAYROLL_ENTRY, *option]
+            with patch.object(browser, 'discover', return_value=selected):
+                self.assertEqual(browser.smoke_suites(args, selected, []), ['ordinary'])
+            with patch.object(browser, 'discover', return_value=dict(list(selected.items())[:1])):
+                with self.assertRaisesRegex(ValueError, 'native --shard'):
+                    browser.smoke_suites(args, selected, [])

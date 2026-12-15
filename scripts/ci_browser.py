@@ -134,6 +134,11 @@ def smoke_suites(args, selected, dependencies):
     payroll = {key: owner for key, owner in selected.items()
                if key not in setup and owner == PAYROLL_ENTRY}
     if not payroll:
+        # A native Playwright shard is computed from the complete file set.
+        # Excluding 045 can move a boundary even when this shard had no 045.
+        if (any(arg.partition('=')[0] == '--shard' for arg in args)
+                and discover(args, suite='ordinary') != selected):
+            raise ValueError('native --shard changes the selected cases; use scripts/ci_browser.py run')
         return ['ordinary']
     if set(dependencies) != {key[0] for key in setup} or '--no-deps' in args:
         raise ValueError('payroll045 requires its setup dependencies')
