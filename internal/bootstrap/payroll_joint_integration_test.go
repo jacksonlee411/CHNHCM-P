@@ -61,6 +61,7 @@ func TestRegularPayrollForecastCurrent(t *testing.T)   { runRegularPayrollJoint(
 func TestRegularPayrollForecast(t *testing.T)          { runRegularPayrollJoint(t, jointForecast) }
 func TestRegularPayrollForecastSelection(t *testing.T) { runRegularPayrollJoint(t, jointSelection) }
 func TestRegularPayrollForecastTime(t *testing.T)      { runRegularPayrollJoint(t, jointForecastTime) }
+func TestRegularPayrollBenefit(t *testing.T)           { runRegularPayrollJoint(t, jointBenefit) }
 func TestRegularPayrollUnpaidPension(t *testing.T)     { runRegularPayrollJoint(t, jointPensionUnpaid) }
 
 func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, jointSingle7400) }
@@ -80,6 +81,7 @@ const (
 	jointDual
 	jointZero
 	jointNewPayer
+	jointBenefit
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
@@ -98,7 +100,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	posts := []string{x.id}
 	var side *payrollCase
 	sideFrom := day
-	if sample == jointSelection || unpaidPension {
+	if sample == jointSelection || unpaidPension || sample == jointZero || sample == jointNewPayer {
 		sideFrom = "2025-06-01"
 	}
 	if !single {
@@ -308,6 +310,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	grantCalculationRole(manager, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
 	inputRead := grantCalculationRole(manager, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
 	grantCalculationRole(manager, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
+	if secondGroup != nil {
+		grantCalculationRole(manager, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, secondGroup)
+		grantCalculationRole(manager, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, secondGroup)
+	}
 	element := id()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
 		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
@@ -543,6 +549,12 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": id(), "target": target, "directive": "ADD", "value": planBody{"amount": "2000"}}, id(), 200)
 			adds = []string{added["id"].(string)}
 			t.Log("ADD08", adds[0], added["revision"])
+		}
+		var benefit *payCost321
+		if sample == jointBenefit {
+			benefit = newPayCost321(x, person, x.id, "2025-07-12")
+			benefit.confirm(12000)
+			tc.personal, tc.net = 167000, 1792650
 		}
 		x.recover()
 		if side != nil {
@@ -781,6 +793,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		must(t, e)
 		t.Log("candidate", candidate.ID, candidate.NetCents)
 		checkReceipt(x.b, prepareKey, "prepare", "candidate", candidate.ID, candidate.ID)
+		if benefit != nil {
+			benefit.checkRegularCost(with, cred, balanceUser, payload, payloadTax, candidate)
+			return
+		}
 		candidateQuery := func() string { return scopeQuery + "&candidateId=" + candidate.ID }
 		forecastAllowed := func(who *browser, want bool) {
 			t.Helper()
@@ -824,6 +840,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					}
 				}
 				zero := x.additionalGradedPost(day, x.grade)
+				if zero.id == side.id || zero.id == x.id {
+					t.Fatal("第三岗复用了既有任职")
+				}
 				zero.membership(group, day, "无计薪来源的现岗", "")
 				fm.grant(employmentRole, zero.id, "duty", nil)
 				history := fm.grant(historyRole, zero.id, "duty", nil)
