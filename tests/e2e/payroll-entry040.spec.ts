@@ -2676,7 +2676,7 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
   const yes = { allowed: true }, month = '2025-08';
   const posts: string[] = [], reads: string[] = [];
   const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-  let reveal = false, hold = false, available = false;
+  let reveal = false, hold = false, available = false, revoked = false;
   const batch = (personId: string, corrected = false) => ({
     payerId, personId, month, sourceId: personId === a ? '当前批号' : '外部批号',
     id: corrected ? saved : personId === a ? first : second, action: corrected ? 'correct' : 'opening',
@@ -2703,6 +2703,7 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
     }
     if (path === 'opening-balances') return route.fulfill({ json: { page: 1, hasMore: false,
       items: [batch(url.searchParams.get('personId')!)] } });
+    if (path === 'opening-balances/' + saved && revoked) return route.fulfill({ status: 403, json: {} });
     if (path === 'opening-balances/' + saved) return available ? route.fulfill({ json: batch(b, true) }) : failed();
     if (path === 'opening-balances/' + first || path === 'opening-balances/' + second)
       return route.fulfill({ json: batch(path.endsWith(first) ? a : b) });
@@ -2759,6 +2760,12 @@ async function otherOpening({ page }: { page: Page }, info: TestInfo) {
     await expect(page.getByText(b, { exact: true })).toBeVisible();
     await expect(page.getByText(first, { exact: true })).toHaveCount(0);
     await expect(button(page, '保存期初')).toHaveCount(0);
+    revoked = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(button(page, '重读原件')).toBeVisible();
+    await expect(page.getByText('789.00 元', { exact: false })).toHaveCount(0);
+    await expect(page.getByText(b, { exact: true })).toHaveCount(0);
+    await expect(amount).toHaveCount(0);
     await close.press('Enter');
     await expect(amount).toHaveValue('357');
     await expect(page.getByText(first, { exact: true })).toBeVisible();
@@ -2773,23 +2780,23 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
   const [assignment, other, person, another, period, t1, t2, current, target, revision, version] =
     Array.from({ length: 11 }, () => randomUUID());
   const yes = { allowed: true }, posts: string[] = [];
-  const month = '2025-07', day = month + '-25';
+  const month = '2025-07', next = '2025-08', later = randomUUID();
   let available = false, seen = 0;
   const proposal = (first: boolean) => ({
-    id: first ? current : target, revision: first ? revision : version, periodId: period,
+    id: first ? current : target, revision: first ? revision : version, periodId: first ? period : later,
     personId: first ? person : another, assignmentId: first ? assignment : other,
-    plannedPaymentDate: day, plannedOrder: 1, trialIds: [first ? t1 : t2],
+    plannedPaymentDate: (first ? month : next) + '-25', plannedOrder: 1, trialIds: [first ? t1 : t2],
     grossCents: first ? 340000 : 820000, personalCents: 0, recordedAt: '2025-07-23T12:00:00Z',
   });
   await page.context().route('**/api/v1/payroll/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'payroll.read': yes, 'payroll.run': yes } } });
-    if (path.endsWith('/settlement')) return route.fulfill({ json: { month, results: [], candidates: [], canSeal: false } });
+    if (path.endsWith('/settlement')) return route.fulfill({ json: { month: path.includes(assignment) ? month : next, results: [], candidates: [], canSeal: false } });
     if (path === 'choices') {
       const first = url.searchParams.get('assignmentId') === assignment;
       return route.fulfill({ json: { page: 1, hasMore: false, items: [{
         kind: 'trial', id: first ? t1 : t2, assignmentId: first ? assignment : other, personId: first ? person : another,
-        periodId: period, sourceVersion: period, capabilities: { propose: yes },
+        periodId: first ? period : later, sourceVersion: first ? period : later, capabilities: { propose: yes },
       }] } });
     }
     if (path.endsWith('/income-proposals') && req.method() === 'POST') {
@@ -2797,7 +2804,7 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
       return path.includes(assignment) ? route.fulfill({ json: proposal(true) }) : route.abort('failed');
     }
     if (path === 'command-receipts/' + posts[1]) return available ? route.fulfill({ json: {
-      action: 'create', requestId: posts[1], personId: another, assignmentId: other, periodId: period,
+      action: 'create', requestId: posts[1], personId: another, assignmentId: other, periodId: later,
       original: { kind: 'proposal', id: target, revision: version },
     } }) : route.fulfill({ status: 503, json: {} });
     if (path === 'assignments/' + assignment + '/income-proposals/' + current) {
@@ -2810,8 +2817,9 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
   await signIn(page);
   const order = page.getByLabel(/^拟发顺序/);
   const submit = async (tab: Page, id: string, trial: string) => {
-    await tab.goto('/payroll/settlement?' + new URLSearchParams({ task: 'proposal', assignment: id, period, month }));
-    await tab.getByLabel(/^拟发日/).fill(day);
+    const entry = id === assignment ? { period, month } : { period: later, month: next };
+    await tab.goto('/payroll/settlement?' + new URLSearchParams({ task: 'proposal', assignment: id, ...entry }));
+    await tab.getByLabel(/^拟发日/).fill(entry.month + '-25');
     await tab.getByLabel(/^拟发顺序/).fill('1');
     await tab.getByRole('combobox', { name: '原试算' }).selectOption(trial);
     await button(tab, '建立拟发清单').click();
@@ -2837,6 +2845,9 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
     await check.press('Enter');
     await expect(after).toBeVisible();
     await expect(page.getByText(another, { exact: true })).toBeVisible();
+    await expect(page.getByText(later, { exact: true })).toBeVisible();
+    await expect(page.getByText(version, { exact: true })).toBeVisible();
+    await expect(page.getByText(current, { exact: true })).toHaveCount(0);
     await expect(before).toHaveCount(0);
     await expect(order).toHaveCount(0);
     const priorReads = seen;
