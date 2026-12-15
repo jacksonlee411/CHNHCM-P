@@ -46,6 +46,21 @@ func (u *unit) historyScope(ctx context.Context, person, id string) (h.Action, b
 			return a, list, err
 		}
 	}
+	// assignmentAt uses today's placement. A dedicated grant names the
+	// original department, even after a transfer. Listing still requires
+	// register.read and each revision is checked by readActionOriginal.
+	if a.Kind == "Hire" && a.RecordNumber == 0 {
+		origin, err := u.assignmentIdentity(ctx, id)
+		if err != nil {
+			return a, false, err
+		}
+		list, err := u.employmentAllowed(ctx, "register.read", person, origin.Employer, origin.Department, false)
+		if err != nil || !list {
+			return a, false, err
+		}
+		visible, err := u.originalDisclosure(ctx, origin)
+		return a, visible.to, err
+	}
 	return a, false, nil
 }
 

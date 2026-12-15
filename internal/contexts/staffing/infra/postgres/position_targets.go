@@ -40,7 +40,8 @@ func (st *Store) HireArrangement(ctx context.Context, c f.Credentials, in h.Arra
 		return out, f.Fail(400, "HIRE_INPUT", "人员无效")
 	}
 	err = st.within(ctx, c, false, true, func(u *unit) error {
-		ok, e := u.employmentAllowed(ctx, hirePermission(in.RehireOf), in.Person, "", "", true)
+		permission := hirePermission(ctx, in.RehireOf, in.Position != "")
+		ok, e := u.employmentAllowed(ctx, permission, in.Person, "", "", true)
 		if e != nil {
 			return e
 		}
@@ -52,7 +53,19 @@ func (st *Store) HireArrangement(ctx context.Context, c f.Credentials, in h.Arra
 				return e
 			}
 		}
-		return u.arrangementMode(ctx, term, in.Person, "", in.Position, hirePermission(in.RehireOf), "hire", nil, &out)
+		if e = u.arrangementMode(ctx, term, in.Person, "", in.Position, permission, "hire", nil, &out); e != nil {
+			return e
+		}
+		if out.PositionRequired && permission == access.DirectHire {
+			allowed, err := u.employmentAllowed(ctx, "hire", in.Person, "", "", true)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return f.Fail(403, "HIRE_DENIED", "没有按岗位入职权限")
+			}
+		}
+		return nil
 	})
 	return
 }
@@ -62,23 +75,8 @@ func (u *unit) arrangementMode(ctx context.Context, term f.Period, person, emplo
 		return e
 	}
 	ent := u.enterprise.ID
-	rules := app.QuotaPolicies(ent, policies)
-	var days []string
-	for _, r := range rules {
-		if r.Purpose == purpose && r.Category == "Employee" {
-			days = append(days, r.From, r.Until)
-		}
-	}
-	for _, p := range term.Split(days) {
-		rule, e := d.ApplicablePolicy(rules, ent, "Employee", purpose, p.From)
-		if e != nil {
-			return e
-		}
-		if rule.Mode == "JobOnly" {
-			out.JobRequired = true
-		} else {
-			out.PositionRequired = true
-		}
+	if e = assignmentMode(term, ent, purpose, policies, out); e != nil {
+		return e
 	}
 	if position != "" && !out.JobRequired {
 		if !f.ValidID(position) {
@@ -255,4 +253,26 @@ func (st *Store) OfferArrangement(ctx context.Context, c f.Credentials, in h.Arr
 		return u.arrangementMode(ctx, term, in.Person, "", in.Position, "offer.issue", "recruit", nil, &out)
 	})
 	return
+}
+
+func assignmentMode(term f.Period, ent, purpose string, policies []s.AssignmentPolicy, out *h.ArrangementMode) error {
+	rules := app.QuotaPolicies(ent, policies)
+	var days []string
+	for _, r := range rules {
+		if r.Purpose == purpose && r.Category == "Employee" {
+			days = append(days, r.From, r.Until)
+		}
+	}
+	for _, p := range term.Split(days) {
+		rule, e := d.ApplicablePolicy(rules, ent, "Employee", purpose, p.From)
+		if e != nil {
+			return e
+		}
+		if rule.Mode == "JobOnly" {
+			out.JobRequired = true
+		} else {
+			out.PositionRequired = true
+		}
+	}
+	return nil
 }

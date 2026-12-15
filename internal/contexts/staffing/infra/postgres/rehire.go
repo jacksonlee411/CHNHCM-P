@@ -7,13 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func hirePermission(ref *h.ActionRef) string {
-	if ref != nil {
-		return "employment.rehire"
-	}
-	return "hire"
-}
-
 func (u *unit) rehireAnchor(ctx context.Context, person, day string) (*h.ActionRef, error) {
 	var ref h.ActionRef
 	e := u.tx.QueryRow(ctx, `SELECT x.action_id,member.revision FROM staffing.employment_exit x

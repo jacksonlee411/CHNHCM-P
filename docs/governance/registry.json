@@ -4745,7 +4745,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
+        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。另重审第 7.3 节专用办理和原件范围。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -4805,7 +4805,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
+        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。另重审第 12.1 节调用及按来源判权。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -39319,6 +39319,16 @@
           },
           {
             "check": "第 2、3 轮重审双规格、职级分段、错人、现权回读与交接",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "专用动作方案首轮缺同一任期名录权，撤权文字有误",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "b58319bf 逐项复核及两轮整版重审，核首聘来源、三项范围、任期双权及旧原件",
             "result": "passed",
             "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
           }
