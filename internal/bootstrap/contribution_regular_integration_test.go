@@ -956,6 +956,46 @@ func TestContributionHistory135(t *testing.T) {
 		_, e = c.s.Source(ctx, c.g, "proof", proof.ID, proof.Revision)
 		return e
 	})
+	// A proof is tied to one whole month. Do not lose July because a
+	// declaration stops applying in August, or accept a partial July.
+	candidate := v.regs[1]
+	lookup := func(day, account string, want bool) {
+		t.Helper()
+		c.run(func(ctx context.Context) error {
+			got, e := c.s.Choices(ctx, c.g, p.Browse{Purpose: "enrollment", Page: 1, Account: account, Person: v.person, BusinessAt: day})
+			if e != nil {
+				return e
+			}
+			seen := false
+			for _, row := range got.Items {
+				if row.ID == candidate.ID && row.Capabilities["create"].Allowed {
+					seen = true
+				}
+			}
+			if seen != want {
+				t.Fatal("proof eligibility outside month", day, want)
+			}
+			return nil
+		})
+	}
+	account := candidate.Enrollment.Account
+	lookup("2025-07-23", candidate.ID, false)
+	savedPurpose := c.s.Purpose
+	c.s.Purpose = func(ctx context.Context, g access.Guard, id string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+		if in.Until > "2025-08-01" {
+			return nil, f.Fail(409, "TEST_REVOKED", "合成声明已撤")
+		}
+		return savedPurpose(ctx, g, id, in)
+	}
+	lookup("2025-07-23", account, true)
+	lookup("2025-08-23", account, false)
+	c.s.Purpose = savedPurpose
+	clipped := candidate.SourceValue
+	clipped.From = "2025-07-15"
+	candidate = c.save("enrollment", clipped, candidate)
+	lookup("2025-07-23", account, false)
+	lookup("2025-08-23", account, true)
+
 	// A secondary post that only started in July cannot establish the full
 	// previous-year basis for a bearing assignment.
 	late := u.regs[0]
