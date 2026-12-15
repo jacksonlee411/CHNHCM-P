@@ -55,6 +55,30 @@
 | 扩查 1 重大 | 第二份拟发沿用前次成功状态，提交无响应 | 6d1b06a2 成功后以已完成请求号更新提交状态，静态核销 |
 | 扩查 2 重大 | 同一控制记录下不同成员、修订或工资结果可能错认 | 6d1b06a2 按当前请求与重入查回各自可见的归属核对，静态核销 |
 
+### 2.4 按岗税费与独立菜单
+
+[首批发现](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744433413) · [逐项核销](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744940296) · [报文说明](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744622705)
+
+A 从 ce09e412 依 [授权](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743865614) 按原作者取 406779b6 为 ba9a60f2。重生一致，28d77c90 全前端类型及 32 项单测通过。下表为对该版预查、整改后的独立静态核销。四项重大、四项普通，扩查归原项。新写入均待同版验证。
+
+| 发现 | 触发及影响 | 整改和复核结果 |
+| --- | --- | --- |
+| A4-1 重大 | 重核回执指回旧汇总，明示人员或登记修订不符仍报成功 | 47763247 对照原件与登记。扩查发现错误发生在清号之后，0c506386 在销号前拒错人、月、旧汇总版 |
+| A4-2 重大 | 手查或自动查回把税号与版不一、参缴岗号不符当成完成 | 47763247 两域先核原号。0c506386 本次请求另核清单与版和所给人员。F c98a87a2 的税务回执仅加任职和月份，无账户，按实际获权原件核账 |
+| A4-3 重大 | 提交后原件暂不可读，切窗撤写保留读导致原版入口丢失。另一标签手查挤掉当前草稿 | 47763247 将准确回执独立于编辑器。0c506386 覆盖重入手查。5430633b 保留本页草稿，另页结果单独重读及关闭 |
+| A4-4 重大 | 单账只能看现版，无法追原义务额 | f018b53f 走账户、人员、原月、原号及修订，核唯一行与前版。3a99f61f 补控制区 |
+| A4-5 普通 | 返回未重查选择，撤单账后拒绝提示及焦点随原选择消失 | f018b53f 返回重读，0c506386 保留不可查看提示并还焦，用户先移焦即取消 |
+| A4-6 普通 | 多评估未保留搜索、分页和原链接。拒读时清词换页或迟包抢焦 | f018b53f 原件链接，0c506386 保留切窗条件，5430633b 无权清词不重启焦点，6b1a3b3d 固定错误落点，9fa827fa 只在按岗读取完成后加载列表 |
+| A4-7 普通 | 查看证明后无法恢复原义务、展开和原行 | f018b53f 保留访问内来源，返回按权重读、展开及还焦，覆盖按岗、单账、查回 |
+| A4-8 普通 | 变更日期或上游人员直接清草稿 | f018b53f 可继续编辑或放弃。0c506386 选择重读失败或未完成时也按本地改动保护 |
+
+整改首败包括参缴汇总修订可空、单账页缺控制区参数，分别于 47763247、3a99f61f 修复。0c506386 全前端类型和 35 项单测过。新增 3a99f61f、6b1a3b3d、be2afc24 独立菜单、迟包、两账户和双标签模拟。9fa827fa 全前端类型及 35 项单测再过，清单校验 1,100 个独立用例、1,180 个执行位，含前置及 16 分片。清单不代表浏览器实跑。
+
+### 2.5 主线和隔离接测
+
+经 [D 核准](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744445423) 在 47763247 干净点普通合入 62bf261b 为 070e7f97，API 两件相对 A 零差。未接在编兼岗。
+[C 预检首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744535206) 是旧税费提交与 F 新合同不匹配。按 [D 指令](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744552611) 从 3e3e84f0 仅 [单交 Assessment.tsx](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744675761) 为 0be485f2。只读旧修订，撤下给定额。A 首次在隔离目录修改解析路径找不到 React 和 UI，改用同树依赖和原编译配置，叠 e0f7e585 检查 225 个根文件无诊断。[C 同一组合复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744827276) 02:03:23 通过。[F 叠于 e56f978c 复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744997383) 通过。合回 e5a5aefb 时该单件交叉保留完整实现，和 f018b53f 同树。隔离补丁不作功能交付或跨域验收。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
