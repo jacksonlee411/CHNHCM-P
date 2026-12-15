@@ -5,6 +5,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { BalanceResults } from './BalanceResults';
 import { ContributionItems } from './ContributionItems';
 import { checkAccount } from './contributionTarget';
 import { regularMenu } from './regularMenu';
@@ -17,10 +18,11 @@ import { SourceDesk } from './SourceDesk';
 import { PaymentProof } from './PaymentProof';
 import { IncomeControl } from './IncomeControl';
 
-type Page = 'obligations' | 'ledgers' | 'commitments';
+type Page = 'balances' | 'obligations' | 'ledgers' | 'commitments';
 type Props = { session: Models['Principal']; page: Page };
 
 const order: Record<Page, Stage[]> = {
+  balances: [['payer', '薪资责任主体'], ['person', '人员']],
   obligations: [['account', '经办账户'], ['person', '人员']],
   ledgers: [['withholding', '扣缴范围'], ['person', '人员'], ['ledger', '税务累计账']],
   commitments: [['withholding', '扣缴范围'], ['person', '人员'], ['commitment', '所得确认控制记录']],
@@ -67,6 +69,8 @@ export function RegularInquiry({ session, page }: Props) {
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
       </ObjectDetailSection>
+      {picks.person && picks.payer && page === 'balances' && <BalanceResults
+        key={JSON.stringify([day, picks])} personId={picks.person.id} payerId={picks.payer.id} month={day.slice(0, 7)} />}
       {picks.person && picks.account && page === 'obligations' && <AccountObligations
         key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
       {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger

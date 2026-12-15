@@ -3,7 +3,8 @@ import type { Models } from '@chnhcm/api-client';
 export type PayDomain = 'payroll' | 'tax' | 'contribution';
 type Receipt = Models['CommandReceipt'];
 type Original = Models['RegularOriginal'];
-type Attribution = Pick<Receipt, 'accountId' | 'assignmentId' | 'personId' | 'month'>;
+type Attribution = Pick<Receipt, 'accountId' | 'assignmentId' | 'personId' | 'month' |
+  'periodId' | 'payerId' | 'proposalId' | 'proposalRevision' | 'resultId'>;
 
 // These pairs describe the wire contract only. Every lookup, including a
 // replay, must be authorized by the owning service.
@@ -11,9 +12,10 @@ const maintenance = ['create', 'correct', 'delete'];
 const actions: Record<PayDomain, Record<string, string[]>> = {
   payroll: {
     balanceDefinition: maintenance,
-    openingBalance: maintenance,
-    incomeProposal: ['propose'],
-    result: ['reverse'],
+    openingBalance: ['opening', 'correct'],
+    proposal: ['create'],
+    candidate: ['prepare', 'cancel'],
+    result: ['confirm', 'reverse'],
   },
   tax: {
     registration: maintenance,
@@ -58,7 +60,8 @@ export function receiptMatches(
   }
   // Optional attribution is field-projected. An omitted field cannot be
   // inferred or copied to the response. The original is read independently.
-  for (const key of ['accountId', 'assignmentId', 'personId', 'month'] as const) {
+  for (const key of ['accountId', 'assignmentId', 'personId', 'month',
+    'periodId', 'payerId', 'proposalId', 'proposalRevision', 'resultId'] as const) {
     if (receipt[key] !== undefined && (!nonEmpty(receipt[key]) ||
         (expected[key] !== undefined && receipt[key] !== expected[key]))) return false;
   }

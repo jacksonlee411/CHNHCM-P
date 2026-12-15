@@ -13,12 +13,16 @@ export function useRegularWorkspace(session: Models['Principal'] | null, domain:
 }
 
 type PickFrom = Parameters<typeof readChoices>[1];
-function readChoices(domain: PayDomain, query: {
+export function readChoices(domain: PayDomain, query: {
   purpose: string;
   businessAt: string;
   accountId?: string;
   personId?: string;
   assignmentId?: string;
+  periodId?: string;
+  proposalId?: string;
+  proposalRevision?: string;
+  payerId?: string;
   q?: string;
   page: number;
 }) {
@@ -39,7 +43,11 @@ export function useRegularChoices(
       !row.id || row.kind !== query.purpose ||
       (query.accountId && row.accountId && query.accountId !== row.accountId) ||
       (query.personId && row.personId && query.personId !== row.personId) ||
-      (query.assignmentId && row.assignmentId && query.assignmentId !== row.assignmentId))) throw Error('无法核对本页记录，请重新查询');
+      (query.periodId && row.periodId !== query.periodId) ||
+      (query.proposalId && row.proposalId !== query.proposalId) ||
+      (query.proposalRevision && row.proposalRevision !== query.proposalRevision) ||
+      (query.payerId && row.payerId && row.payerId !== query.payerId) ||
+      (query.purpose !== 'trial' && query.assignmentId && row.assignmentId && query.assignmentId !== row.assignmentId))) throw Error('无法核对本页记录，请重新查询');
     return result;
   }, 'fresh');
 }
@@ -67,7 +75,8 @@ export function useVerifiedPicks(
       if (!query || query.purpose !== name) throw Error('请重新选择办理对象。');
       const result = await readChoices(domain, query);
       const matches = result.items.filter(row => row.id === selected.id && row.kind === name);
-      const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId'] as const;
+      const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId',
+        'periodId', 'proposalId', 'proposalRevision', 'memberId', 'payerId'] as const;
       if (query.page !== result.page || matches.length !== 1 || fields.some(field => matches[0][field] !== selected[field]))
         throw new ApiError('SELECTION_UNAVAILABLE', '原选择已变化或不再可用，请重新选择。', 404);
       return [name, selectedChoice(matches[0], query)] as const;

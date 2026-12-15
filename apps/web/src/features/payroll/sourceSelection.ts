@@ -12,6 +12,7 @@ const person: Stage = ['person', '人员'];
 const assignment: Stage = ['assignment', '任职'];
 
 export const stages: Record<SourcePage, Stage[]> = {
+  definitions: [],
   accounts: [principal, ['employer', '用人单位']],
   contributionPolicies: [principal],
   enrollments: [account, person, assignment],
@@ -51,6 +52,7 @@ export function choiceValues(picks: Picks): Values {
 }
 
 export function canCreateSource(page: SourcePage, picks: Picks) {
+  if (page === 'definitions') return true;
   if (!stages[page].every(([purpose]) => picks[purpose]?.kind === purpose && picks[purpose]?.id)) return false;
   if ((picks.principal && !picks.principal.sourceVersion) || (picks.employer && !picks.employer.sourceVersion)) return false;
   if (picks.account && (!picks.account.authorityId || !picks.account.revision)) return false;

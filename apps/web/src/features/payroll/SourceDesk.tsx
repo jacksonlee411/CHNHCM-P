@@ -151,7 +151,7 @@ export function SourceDesk({ session, page, back }: Props) {
         <ObjectDetailField label="记录时间"><time dateTime={record.recordedAt}>{recordedTime(record.recordedAt)}</time></ObjectDetailField>
         {record.from && <ObjectDetailField label="生效日">{record.from}</ObjectDetailField>}
         {record.until && <ObjectDetailField label="失效日（不含）">{record.until}</ObjectDetailField>}
-        {record.authorityId && <ObjectDetailField label="责任主体">{record.authorityId}</ObjectDetailField>}
+        {'authorityId' in record && record.authorityId && <ObjectDetailField label="责任主体">{record.authorityId}</ObjectDetailField>}
         {'scopeId' in record && record.scopeId && <ObjectDetailField label="扣缴范围">{record.scopeId}</ObjectDetailField>}
         {'personId' in record && record.personId && <ObjectDetailField label="人员">{record.personId}</ObjectDetailField>}
       </ObjectDetailSection>
@@ -161,8 +161,8 @@ export function SourceDesk({ session, page, back }: Props) {
         <ObjectDetailSection>
           <ObjectDetailField label="记录号">{record.id}</ObjectDetailField>
           <ObjectDetailField label="修订">{record.revision}</ObjectDetailField>
-          {record.purposeVersion && <ObjectDetailField label="用途版本">{record.purposeVersion}</ObjectDetailField>}
-          {record.previous && <Button component={Link} to={target.original({ id: record.id, revision: record.previous })}>
+          {'purposeVersion' in record && record.purposeVersion && <ObjectDetailField label="用途版本">{record.purposeVersion}</ObjectDetailField>}
+          {'previous' in record && record.previous && <Button component={Link} to={target.original({ id: record.id, revision: record.previous })}>
             查看上一修订
           </Button>}
         </ObjectDetailSection>

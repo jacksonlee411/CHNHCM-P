@@ -8,6 +8,10 @@ const place = { SH: '上海' };
 const insurance = { pension: '养老保险', medical: '医疗保险', unemployment: '失业保险', injury: '工伤保险', housing: '住房公积金' };
 const publication: Fields = [['reference', '文件编号'], ['published', '发布日期', 'day']];
 export const sourceFields: Record<SourcePage, Fields> = {
+  definitions: [
+    ['code', '指标代码'], ['name', '指标名称'], ['dimension', '累计维度', { person: '人员', assignment: '任职' }],
+    ['currency', '币种', { CNY: '人民币' }], ['stage', '累计阶段', { gross: '应发', personal: '个人扣减', tax: '个人所得税', net: '净薪' }],
+  ],
   accounts: [
     ['employerId', '用人单位', 'reference'], ['employerPurposeVersion', '用人单位用途版本', 'reference'], ['region', '参缴地', place], ['scheme', '账户类别', { social: '社会保险', housing: '住房公积金' }],
     ['code', '账户代码'], ['name', '账户名称'], ['unitBps', '单位比例', 'rate'],
@@ -41,6 +45,7 @@ export const sourceFields: Record<SourcePage, Fields> = {
   openings: [['origin', '期初来源'], ['noPrior', '以前月份是否有发生额', { true: '无', false: '有' }]],
 };
 
+export const memberFields: Fields = [['member', '累计成员', { GROSS: '毛薪', PERSONAL: '个人扣减', TAX: '个人所得税', NET: '净额' }], ['sign', '方向', { '1': '加', '-1': '减' }]];
 export const bracketFields: Fields = [
   ['upperCents', '应纳税所得额上限', 'money'], ['rateBps', '税率', 'rate'], ['quickCents', '速算扣除数', 'money'],
 ];
@@ -63,7 +68,7 @@ function display(data: object, fields: Fields): Values {
 }
 
 export const sourceNames = {
-  accounts: 'account', contributionPolicies: 'policy', enrollments: 'enrollment', proofs: 'proof',
+  definitions: 'balanceDefinition', accounts: 'account', contributionPolicies: 'policy', enrollments: 'enrollment', proofs: 'proof',
   registrations: 'registration', taxPolicies: 'policy', identities: 'identity', deductions: 'deduction', openings: 'opening',
 } as const;
 const scopeFields: Fields = [
@@ -74,9 +79,13 @@ const scopeFields: Fields = [
 export function sourceDraft(page: SourcePage, source?: Source): SourceDraft {
   const kind = sourceNames[page];
   if (!source) return {
-    values: ['accounts', 'registrations'].includes(page)
+    values: ['accounts', 'registrations', 'definitions'].includes(page)
       ? { from: '1900-01-01' } : {},
     lines: [],
+  };
+  if (page === 'definitions' && 'members' in source) return {
+    values: { ...display(source, scopeFields), ...display(source, sourceFields.definitions) },
+    lines: source.members.map(member => ({ values: display(member, memberFields), uses: [] })),
   };
   const detail = Reflect.get(source, kind);
   const values = { ...display(source, scopeFields), ...display(detail ?? {}, sourceFields[page]) };
@@ -86,7 +95,7 @@ export function sourceDraft(page: SourcePage, source?: Source): SourceDraft {
       values: display(m, monthFields), uses: (m.uses ?? []).map(u => display(u, useFields)),
     })) };
   }
-  if (page === 'taxPolicies' && source.policy && 'brackets' in source.policy) {
+  if (page === 'taxPolicies' && 'policy' in source && source.policy && 'brackets' in source.policy) {
     return { values, lines: source.policy.brackets.map(b => ({ values: display(b, bracketFields), uses: [] })) };
   }
   return { values, lines: [] };
@@ -115,6 +124,14 @@ export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Sou
     if (!source) throw Error('请先选择需要删除的记录');
     return { ...ref, action: 'delete' };
   }
+  if (page === 'definitions') return {
+    ...ref, action: source ? 'correct' : 'create', from: values.from, until: values.until || undefined,
+    code: values.code, name: values.name, dimension: values.dimension, currency: values.currency, stage: values.stage,
+    members: lines.map(({ values: row }) => {
+      if (row.sign !== '1' && row.sign !== '-1') throw Error('请选择成员方向');
+      return { member: row.member, sign: Number(row.sign) };
+    }),
+  };
   const detail = serialize(values, sourceFields[page]);
   if (page === 'enrollments') {
     delete detail.incomeSource;

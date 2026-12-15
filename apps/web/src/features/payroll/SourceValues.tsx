@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { Button, MenuItem, Stack } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField } from '@chnhcm/ui';
-import { bracketFields, monthFields, sourceFields, useFields, type Fields, type Line, type SourceDraft, type Values } from './sourceFields';
+import { memberFields, bracketFields, monthFields, sourceFields, useFields, type Fields, type Line, type SourceDraft, type Values } from './sourceFields';
 import type { SourcePage } from './sourceRequests';
 
 type ValueProps = { fields: Fields; values: Values; change?: (values: Values) => void };
@@ -27,8 +27,9 @@ function Inputs({ fields, values, change }: ValueProps) {
 type Props = { page: SourcePage; draft: SourceDraft; change?: (draft: SourceDraft) => void };
 export function SourceValues({ page, draft: { values, lines }, change }: Props) {
   const opening = page === 'openings';
-  const nested = page === 'taxPolicies' || (opening && values.noPrior === 'false');
-  const lineName = opening ? '所得月' : '税率档次';
+  const definition = page === 'definitions';
+  const nested = definition || page === 'taxPolicies' || (opening && values.noPrior === 'false');
+  const lineName = definition ? '成员' : opening ? '所得月' : '税率档次';
   const setLines = (rows: Line[]) => change?.({ values, lines: rows });
   const replace = (index: number, row: Line) => setLines(lines.map((l, i) => i === index ? row : l));
   return <>
@@ -41,7 +42,7 @@ export function SourceValues({ page, draft: { values, lines }, change }: Props) 
     {nested && <>
       {lines.map((row, i) => <Fragment key={i}>
         <ObjectDetailSection title={lineName + ' ' + (i + 1)}>
-          <Inputs fields={opening ? monthFields : bracketFields} values={row.values}
+          <Inputs fields={definition ? memberFields : opening ? monthFields : bracketFields} values={row.values}
             change={change && (v => replace(i, { ...row, values: v }))} />
           {row.uses.map((use, j) => <Fragment key={j}>
             <Inputs fields={useFields} values={use}

@@ -15,7 +15,7 @@ const contributionSetup = section('contribution', '参缴', 'contribution.setup.
 const contribution = section('contribution', '参缴', 'contribution.read');
 
 export const regularMenu = {
-  balances: section('payroll', '工资核算', 'payroll.read')('工资累计', 'balances'),
+  balances: section('payroll', '工资核算', 'payroll.accumulator.read')('工资累计', 'balances'),
   definitions: section('payroll', '工资配置', 'payroll.accumulator.read')('累计指标定义', 'config/balance-definitions'),
   registrations: taxSetup('扣缴义务人登记', 'registrations'),
   taxPolicies: taxSetup('税务规则', 'policies'),

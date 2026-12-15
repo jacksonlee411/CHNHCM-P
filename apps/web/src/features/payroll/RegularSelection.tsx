@@ -27,7 +27,7 @@ export function RegularSelection({ order, domain, day, picks, change }: Props) {
     ))}
     {purpose && /^\d{4}-\d{2}-\d{2}$/.test(day) && (
       <RegularChoice domain={domain} label={label} criteria={{
-        purpose, businessAt: day, accountId: picks.account?.id ?? picks.withholding?.id,
+        purpose, businessAt: day, payerId: picks.payer?.id, accountId: picks.account?.id ?? picks.withholding?.id,
         personId: picks.person?.id, assignmentId: picks.assignment?.id,
       }} select={item => change(changePick(order, picks, purpose, item))} />
     )}

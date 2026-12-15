@@ -7,6 +7,7 @@ import { RegularInquiry } from './RegularInquiry';
 import { SourceDesk } from './SourceDesk';
 
 const sourceRoutes = {
+  definitions: regularMenu.definitions.path,
   registrations: regularMenu.registrations.path,
   taxPolicies: regularMenu.taxPolicies.path,
   identities: regularMenu.identities.path,
@@ -17,29 +18,33 @@ const sourceRoutes = {
   enrollments: regularMenu.enrollments.path,
   proofs: '/contribution/proofs',
 };
-const inquiries = ['obligations', 'ledgers', 'commitments'] as const;
+const inquiries = ['balances', 'obligations', 'ledgers', 'commitments'] as const;
 const pages: RegularPage[] = [
-  'registrations', 'taxPolicies', 'identities', 'deductions', 'ledgers', 'commitments',
+  'balances', 'definitions', 'registrations', 'taxPolicies', 'identities', 'deductions', 'ledgers', 'commitments',
   'accounts', 'contributionPolicies', 'enrollments', 'obligations',
 ];
 
 export function useRegularNavigation(session: Models['Principal'] | null, path: string) {
+  const payroll = useRegularWorkspace(session, 'payroll', true);
   const tax = useRegularWorkspace(session, 'tax', true);
   const contribution = useRegularWorkspace(session, 'contribution', true);
   const active = path === sourceRoutes.proofs ? regularMenu.enrollments :
     path === sourceRoutes.openings ? regularMenu.ledgers :
       pages.map(page => regularMenu[page]).find(item => item.path === path);
+  const entries = (area: RegularArea) => regularEntries({
+    payroll: payroll.data, tax: tax.data, contribution: contribution.data,
+  }, pages, area);
   function section(area: RegularArea) {
-    const items = regularEntries({ tax: tax.data, contribution: contribution.data }, pages, area);
+    const items = entries(area);
     return items.length ? [{ label: area, items }] : [];
   }
   return {
     sections: [...section('个税扣缴'), ...section('参缴')],
-    active,
-    refresh() { tax.refresh(); contribution.refresh(); },
-    notices: [tax, contribution].map((view, i) => view.error && view.status !== 404 && view.status !== 403 &&
+    active, entries,
+    refresh() { payroll.refresh(); tax.refresh(); contribution.refresh(); },
+    notices: [tax, contribution, payroll].map((view, i) => view.error && view.status !== 404 && view.status !== 403 &&
       <Alert key={i} severity="warning" action={<Button onClick={view.invalidate}>重新读取</Button>}>
-        {i === 0 ? '个税扣缴' : '参缴'}菜单暂时无法读取。
+        {['个税扣缴', '参缴', '工资累计'][i]}菜单暂时无法读取。
       </Alert>),
   };
 }

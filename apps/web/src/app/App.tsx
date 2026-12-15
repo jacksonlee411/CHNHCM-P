@@ -122,10 +122,11 @@ export function App() {
   const inputRights = person.useRead(session ? session.instanceId+session.subjectId : undefined, inputAccess);
   const regular = useRegularNavigation(session ?? null, location.pathname);
   const payrollItems = [
+    ...regular.entries('工资核算'),
     ...(payroll.data?.read ? [{ label: payrollTitle, path: payrollPath }] : []),
     ...(inputRights.data?.read || inputRights.data?.submit ? [inputMenu] : []),
   ];
-  const payrollSetup = [...(payroll.data?.ruleRead ? [ruleMenu] : []), ...((payroll.data?.group || payroll.data?.configure) ? [setupItems[0]] : []), ...(payroll.data?.calendar ? [setupItems[1]] : []), ...(payroll.data?.assign ? [setupItems[2]] : []), ...(payroll.data?.configure ? [mappingItem] : [])];
+  const payrollSetup = [...regular.entries('工资配置'), ...(payroll.data?.ruleRead ? [ruleMenu] : []), ...((payroll.data?.group || payroll.data?.configure) ? [setupItems[0]] : []), ...(payroll.data?.calendar ? [setupItems[1]] : []), ...(payroll.data?.assign ? [setupItems[2]] : []), ...(payroll.data?.configure ? [mappingItem] : [])];
   const payrollApp:NavigationApp={id:"payroll",label:"工资",sections:[...(payrollItems.length?[{label:"工资核算",items:payrollItems}]:[]),...(payrollSetup.length?[{label:"工资配置",items:payrollSetup}]:[]),...regular.sections]};
   const compensation = person.useRead(session ? session.instanceId + session.subjectId : undefined, compensationAccess);
   const compensationItems = [...(compensation.data?.plans ? [{label:planTitle, path:planPath}] : []),

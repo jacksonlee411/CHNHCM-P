@@ -100,8 +100,8 @@ test('原请求查回核动作、原号、版本及可见归属，公共动作�
     assert.equal(check({ ...receipt, ...patch }), false);
   }
   assert.equal(receiptMatches('tax', 'req1', receipt), false);
-  assert.equal(receiptMatches('payroll', 'req1', { ...receipt, original: { ...original, kind: 'incomeProposal' },
-    action: 'propose' }), true);
+  assert.equal(receiptMatches('payroll', 'req1', { ...receipt, original: { ...original, kind: 'proposal' },
+    action: 'create' }), true);
   assert.equal(matchesOriginal(original, { ...original, revision: 'A2' }), false);
   assert.equal(matchesOriginal(original, { ...original }), true);
 });
@@ -414,4 +414,67 @@ test('人工参缴申报首次不送收入源号，更正只能沿用原件返�
   update.values.incomeSource = 'other';
   assert.deepEqual(sourceCommand('enrollments', update, historical).enrollment,
     { ...historical.enrollment, declaredCents: 746000 });
+});
+
+import { trialGroups, chosenTrials, checkProposal, proposalMember } from '../apps/web/src/features/payroll/proposalModel.ts';
+
+test('同一人整期多岗按岗明选完整试算，不能借首岗、重复或跨人期替代，追加保留前件', () => {
+  const group = { personId: 'p1', periodId: 'm8', assignmentId: 'j1' };
+  const trial = (assignmentId, id) => ({ assignmentId, id, personId: 'p1', periodId: 'm8', sourceVersion: 'm8', kind: 'trial' });
+  const rows = [trial('j2', 'c'), trial('j1', 'b'), trial('j1', 'a')];
+  const grouped = trialGroups(rows, group);
+  assert.deepEqual(chosenTrials(grouped, { j1: 'b', j2: 'c' }), [rows[0], rows[1]]);
+  for (const pick of [{}, { j1: 'b' }, { j1: 'c', j2: 'b' }, { j1: 'a', j2: 'c', j3: 'd' }])
+    assert.equal(chosenTrials(grouped, pick), undefined);
+  for (const bad of [[], [rows[0]], [...rows, rows[1]], [{ ...rows[0], personId: 'p2' }, rows[1]],
+    [{...rows[0], sourceVersion: 'm7'}, rows[1]], [{...rows[0], periodId: 'm8-other'}, rows[1]]]) assert.equal(trialGroups(bad, group), undefined);
+  const body = { periodId: 'm8', plannedPaymentDate: '2025-08-29', plannedOrder: 2,
+    trialIds: ['b','c'], previousResultId: 'R08', additionalInputIds: ['A1'] };
+  const proposal = { ...group, ...body, id: 'R08A', revision: 'rev', trialIds: ['c','b'] };
+  assert.equal(checkProposal(body, proposal, group), proposal);
+  for (const wrong of [{ previousResultId: 'R07' }, { trialIds: ['b','b'] }, { personId: 'p2' }, { additionalInputIds: [] }])
+    assert.throws(() => checkProposal(body, { ...proposal, ...wrong }, group), /原试算/);
+});
+test('原月工资跨月发放沿用所属期，回执不得串到同月另一日历', () => {
+  const body = { periodId: 'G1-07', plannedPaymentDate: '2025-08-05', plannedOrder: 1, trialIds: ['T1','T2'] };
+  const group = { assignmentId: 'J1', periodId: 'G1-07', personId: 'P1' };
+  const original = { ...body, ...group, id: 'proposal', revision: 'v1' };
+  assert.equal(checkProposal(body, original, group), original);
+  assert.throws(() => checkProposal(body, { ...original, periodId: 'G2-07' }, group));
+  const target = { ...group, kind: 'candidate', action: 'prepare', proposalId: 'proposal', proposalRevision: 'v1' };
+  const receipt = { requestId: 'k', action: 'prepare', original: { kind: 'candidate', id: 'C', revision: 'C' },
+    periodId: 'G1-07', proposalId: 'proposal', proposalRevision: 'v1' };
+  assert.equal(receiptMatches('payroll', 'k', receipt, target), true);
+  for (const mismatch of [{ periodId: 'G2-07' }, { proposalId: 'other' }, { proposalRevision: 'v2' }, { assignmentId: 'J2' }])
+    assert.equal(receiptMatches('payroll', 'k', { ...receipt, ...mismatch }, target), false);
+  assert.equal(receiptMatches('payroll', 'k', { ...receipt, action: 'propose', original: { ...receipt.original, kind: 'incomeProposal' } }), false);
+});
+
+test('工资累计指标方向和成员随原修订整体更正，不继承工资读或期初权显示指标办理', () => {
+  const original = { id: 'B', revision: 'v1', code: 'GROSS', name: '应发', currency: 'CNY',
+    dimension: 'assignment', stage: 'gross', from: '2025-07-01', members: [{ member: 'base', sign: 1 }, { member: 'absence', sign: -1 }] };
+  const draft = sourceDraft('definitions', original);
+  draft.values.name = '应发合计';
+  const { revision, ...saved } = original;
+  assert.deepEqual(sourceCommand('definitions', draft, original), {
+    ...saved, action: 'correct', expectedRevision: revision, name: '应发合计', until: undefined,
+  });
+  draft.lines[1].values.sign = '';
+  assert.throws(() => sourceCommand('definitions', draft, original), /方向/);
+  const access = { payroll: { capabilities: { 'payroll.read': { allowed: true }, 'payroll.accumulator.opening': { allowed: true } } } };
+  assert.deepEqual(regularEntries(access, ['definitions','balances'], '工资核算'), []);
+  access.payroll.capabilities['payroll.accumulator.read'] = { allowed: true };
+  assert.deepEqual(regularEntries(access, ['definitions','balances'], '工资核算').map(v => v.label), ['工资累计']);
+});
+
+
+test('准备候选只带所选拟发修订和独立评估成员号，换期换稿、换岗和仅修订号均不可沿用', () => {
+  const v = { id: 'P', revision: 'P-1', periodId: 'M7', assignmentId: 'J', personId: 'p1' };
+  const selected = { id: 'T-1', kind: 'assessment', revision: 'v', memberId: 'm1', periodId: 'M7',
+    proposalId: 'P', proposalRevision: 'P-1', assignmentId: 'J', personId: 'p1' };
+  assert.deepEqual(proposalMember(selected, v), { periodId: 'M7', proposalId: 'P', proposalRevision: 'P-1',
+    assessmentRevision: 'T-1', memberId: 'm1' });
+  for (const mismatch of [{ memberId: undefined }, { memberId: '' }, { id: '' }, { kind: 'proposal' }, { personId: 'p2' },
+    { periodId: 'M8' }, { proposalRevision: 'P-2' }, { assignmentId: 'K' }, { proposalId: 'Q' }])
+    assert.equal(proposalMember({ ...selected, ...mismatch }, v), undefined);
 });

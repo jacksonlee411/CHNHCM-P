@@ -119,12 +119,12 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
         <ObjectForm>
           <ObjectDetailSection title="适用期间">
             <ObjectTextField label="生效日" type="date" required value={draft.values.from ?? ''} disabled={removing}
-              onChange={e => creating ? switchObject({}, e.target.value)
+              onChange={e => creating && stages[page].length ? switchObject({}, e.target.value)
                 : change({ ...draft, values: { ...draft.values, from: e.target.value } })} />
             <ObjectTextField label="失效日（不含）" type="date" value={draft.values.until ?? ''} disabled={removing}
               onChange={e => change({ ...draft, values: { ...draft.values, until: e.target.value } })} />
           </ObjectDetailSection>
-          {creating && <ObjectDetailSection title="选择办理对象">
+          {creating && stages[page].length > 0 && <ObjectDetailSection title="选择办理对象">
             <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
             {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">当前选择暂不可办理。</Alert>}
           </ObjectDetailSection>}

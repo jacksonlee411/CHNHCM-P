@@ -1,3 +1,4 @@
+import { RegularTotals } from './RegularTotals';
 import { yuan } from './settlementAmount';
 import { originalNumber, resultName } from './trialLine';
 import { basePayOriginalPath } from '../compensation/basePay';
@@ -83,11 +84,13 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
   const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id, v.month);
   return (
     <>
+      {v.regular ? <RegularTotals data={v.regular} proposed={selection === 'candidate'} /> : <>
       <ObjectDetailField label="应计毛薪">{yuan(v.grossCents)}</ObjectDetailField>
       <ObjectDetailField label={selection === 'candidate' ? '个人拟扣' : '个人实扣'}>{yuan(v.contribution.amountCents)}</ObjectDetailField>
       <ObjectDetailField label="适用税额">{yuan(v.tax.amountCents)}</ObjectDetailField>
       <ObjectDetailField label="净薪合计">{yuan(v.netCents)}</ObjectDetailField>
       <ObjectDetailField label="本次净薪变动">{yuan(v.netDeltaCents)}</ObjectDetailField>
+      </>}
       {v.trials.map((t) => (
         <ObjectDetailField key={t.id} label={t.calendarName}>
           {t.month} · 工资 {t.gross} 元 · {t.lines[0]?.member?.group.employerName} ·{' '}

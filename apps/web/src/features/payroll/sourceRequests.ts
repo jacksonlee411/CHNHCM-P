@@ -4,6 +4,7 @@ const contribution = '/api/v1/contribution';
 const tax = '/api/v1/tax';
 
 export const sources = {
+  definitions: { path: '/api/v1/payroll/balance-definitions', domain: 'payroll', kind: 'balanceDefinition', action: 'payroll.accumulator.configure' },
   accounts: { path: `${contribution}/accounts`, domain: 'contribution', kind: 'account', action: 'contribution.setup' },
   contributionPolicies: { path: `${contribution}/policies`, domain: 'contribution', kind: 'policy', action: 'contribution.setup' },
   enrollments: { path: `${contribution}/enrollments`, domain: 'contribution', kind: 'enrollment', action: 'contribution.enroll' },
@@ -16,8 +17,8 @@ export const sources = {
 } as const;
 
 export type SourcePage = keyof typeof sources;
-export type Source = Models['TaxSource'] | Models['ContributionSource'];
-export type SourceCommand = Models['TaxSourceCommand'] | Models['ContributionSourceCommand'];
+export type Source = Models['TaxSource'] | Models['ContributionSource'] | Models['BalanceDefinition'];
+export type SourceCommand = Models['TaxSourceCommand'] | Models['ContributionSourceCommand'] | Models['BalanceDefinitionCommand'];
 export type SourceQuery = {
   businessAt: string;
   page: number;
@@ -30,7 +31,9 @@ export type SourceQuery = {
 export type SourceRef = Pick<Source, 'id' | 'revision'>;
 
 export async function listSources(page: SourcePage, query: SourceQuery) {
-  const result = unwrap(await api.GET(sources[page].path, { params: { query } }));
+  const result = page === 'definitions' ? unwrap(await api.GET(sources.definitions.path, {
+    params: { query: { businessAt: query.businessAt, page: query.page, q: query.q, history: query.history } },
+  })) : unwrap(await api.GET(sources[page].path, { params: { query } }));
   if (!Array.isArray(result.items) || result.page !== query.page) throw Error('未能核对当前页，请重新查询');
   return result;
 }
@@ -49,11 +52,13 @@ export async function saveSource(
 ): Promise<Models['CommandReceipt']> {
   const { domain, path, kind } = sources[page];
   const params = { header: { 'X-CSRF-Token': csrf, 'Idempotency-Key': requestId } };
-  const source = domain === 'tax'
+  const source = domain === 'payroll'
+    ? unwrap(await api.POST(path, { params, body: body as Models['BalanceDefinitionCommand'] }))
+    : domain === 'tax'
     ? unwrap(await api.POST(path, { params, body: body as Models['TaxSourceCommand'] }))
     : unwrap(await api.POST(path, { params, body: body as Models['ContributionSourceCommand'] }));
   if (body.action !== source.action || (body.id && body.id !== source.id) ||
-      (body.expectedRevision && body.expectedRevision !== source.previous) ||
+      (body.expectedRevision && (!('previous' in source) || body.expectedRevision !== source.previous)) ||
       ('kind' in source && source.kind !== kind)) throw Error('未能核对保存结果，请查看原请求');
   // Only the direct HTTP response is associated with the outbound key here.
   // Later recovery always uses the server's independent receipt endpoint.
