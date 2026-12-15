@@ -226,3 +226,13 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 	})
 	return
 }
+
+// An operation can fail after a result was loaded, including during replay
+// authorization, the final session check or commit. No partial value escapes.
+func committedResult[T any](result T, err error) (T, error) {
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return result, nil
+}

@@ -97,7 +97,7 @@ func (s *Store) RegularChoices(ctx context.Context, cred f.Credentials, q p.Regu
 		out = pageOf(items, q.Page)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 // No selector is allowed to return a partial set of the participating posts.

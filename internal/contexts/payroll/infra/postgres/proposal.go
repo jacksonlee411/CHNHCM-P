@@ -196,7 +196,7 @@ func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assign
 		out, e = s.proposalRead(ctx, u, assignment, id, rev)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) saveProposal(ctx context.Context, u *unit, v proposalState) error {
@@ -402,7 +402,7 @@ func (s *Store) Propose(ctx context.Context, cred f.Credentials, assignment, key
 		out, e = s.proposalRead(ctx, u, assignment, id, rev)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) lockRegularRequest(ctx context.Context, u *unit, key string) error {
 	if err := dbtx.Lock(ctx, "payroll/regular/"+s.Instance+"/"+u.subject+"/"+key); err != nil {

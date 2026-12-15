@@ -279,7 +279,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string) (v p.Settlement, e error) {
@@ -348,7 +348,7 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 		})
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 // WithResult projects an authorized, sealed source into a downstream command.

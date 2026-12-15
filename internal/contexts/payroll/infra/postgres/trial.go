@@ -44,7 +44,7 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 	if err == nil {
 		err = issue
 	}
-	return
+	return committedResult(out, err)
 }
 func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error {
 	_, e := u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/request/"+s.Instance+"/"+u.subject+"/"+key)
@@ -646,7 +646,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	if err != nil {
 		return nil, err
 	}
-	return
+	return committedResult(out, err)
 }
 
 // A shared allowance stream can contain several decisions and posts.
@@ -1095,7 +1095,7 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 		projectEligibility(&out, r.CanRead("history"))
 		return s.projectPayrollTrial(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) TrialReceipt(ctx context.Context, cred f.Credentials, key string) (p.Trial, error) {
 	return s.ReadTrial(ctx, cred, key, p.TrialByRequest)
@@ -1169,5 +1169,5 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }

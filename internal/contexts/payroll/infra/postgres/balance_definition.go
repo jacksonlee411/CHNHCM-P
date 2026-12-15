@@ -162,7 +162,7 @@ func (s *Store) BalanceDefinition(ctx context.Context, cred f.Credentials, id, r
 		v, e = s.visibleDefinition(ctx, u, id, rev)
 		return e
 	})
-	return
+	return committedResult(v, err)
 }
 func (s *Store) BalanceDefinitions(ctx context.Context, cred f.Credentials, day, q string, history bool, n int) (out p.RegularPage[p.BalanceDefinition], err error) {
 	if !f.ValidDate(day) {
@@ -193,7 +193,7 @@ func (s *Store) BalanceDefinitions(ctx context.Context, cred f.Credentials, day,
 		out = pageOf(items, n)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) DefineBalance(ctx context.Context, cred f.Credentials, key string, in p.BalanceDefinitionCommand) (out p.BalanceDefinition, err error) {
 	if !slices.Contains([]string{"create", "correct", "delete"}, in.Action) || in.Action == "create" && (in.ID != "" || in.Expected != "") || in.Action != "create" && (!f.ValidID(in.ID) || !f.ValidID(in.Expected)) || in.Action == "delete" && !reflect.DeepEqual(in.BalanceValue, p.BalanceValue{}) || in.Action != "delete" && !validBalance(in.BalanceValue) {
@@ -286,7 +286,7 @@ func (s *Store) DefineBalance(ctx context.Context, cred f.Credentials, key strin
 		out, e = s.visibleDefinition(ctx, u, id, rev)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 func sameMembers(a, b []p.BalanceMember) bool {
 	if len(a) != len(b) {

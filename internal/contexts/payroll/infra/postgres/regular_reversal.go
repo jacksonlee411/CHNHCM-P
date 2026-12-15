@@ -35,7 +35,7 @@ func (s *Store) ReverseResult(ctx context.Context, cred f.Credentials, result, k
 		}
 		return s.projectSettlement(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) reverseOriginal(ctx context.Context, u *unit, v p.Settlement) (p.Settlement, error) {

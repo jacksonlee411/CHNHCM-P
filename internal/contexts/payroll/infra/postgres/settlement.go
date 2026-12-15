@@ -484,7 +484,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		}
 		return s.projectSettlement(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func openOnlyBatch2(candidate, prior p.Settlement) bool {

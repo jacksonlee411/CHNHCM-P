@@ -52,7 +52,7 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		out = p.PayrollBalance{Person: q.Person, Payer: q.Payer, From: q.From, To: q.To, Sequence: q.Sequence, Posted: len(lines) > 0, Lines: lines}
 		return balanceTotals(&out, months)
 	})
-	return
+	return committedResult(out, err)
 }
 func balanceTotals(v *p.PayrollBalance, months int) error {
 	type key struct{ code, post string }

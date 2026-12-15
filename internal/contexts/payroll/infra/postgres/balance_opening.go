@@ -91,7 +91,7 @@ func (s *Store) OpeningBalance(ctx context.Context, cred f.Credentials, id strin
 		return v, missing()
 	}
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error { var e error; v, e = s.visibleOpening(ctx, u, id); return e })
-	return
+	return committedResult(v, err)
 }
 func (s *Store) OpeningBalances(ctx context.Context, cred f.Credentials, person, payer, month string, history bool, n int) (out p.RegularPage[p.OpeningBalance], err error) {
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
@@ -119,7 +119,7 @@ func (s *Store) OpeningBalances(ctx context.Context, cred f.Credentials, person,
 		out = pageOf(items, n)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) OpenBalance(ctx context.Context, cred f.Credentials, key string, in p.OpeningBalanceCommand) (out p.OpeningBalance, err error) {
 	if !f.ValidID(in.Source) || len(in.Lines) == 0 || in.Action != "opening" && in.Action != "correct" || in.Action == "opening" && in.Previous != "" || in.Action == "correct" && !f.ValidID(in.Previous) {
@@ -161,7 +161,7 @@ func (s *Store) OpenBalance(ctx context.Context, cred f.Credentials, key string,
 		out, e = s.visibleOpening(ctx, u, id)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) openingChanges(ctx context.Context, u *unit, v *p.OpeningBalance, assignments []string) error {

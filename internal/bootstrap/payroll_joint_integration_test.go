@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -530,7 +531,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		blocked("confirm", func() error { _, e := seal(); return e })
 		if n == 0 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
-			if _, e = seal(); e == nil {
+			if denied, err := seal(); err == nil || !reflect.DeepEqual(denied, p.Settlement{}) {
 				t.Fatal("outbox failure committed")
 			}
 			db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
@@ -545,7 +546,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		checkReceipt(sealer, key, "confirm", "result", v.ID, v.ID)
 		if n == 1 {
 			firstRevoke(m, manager.account, sealGrant)
-			if _, err := seal(); err == nil {
+			if denied, err := seal(); err == nil || !reflect.DeepEqual(denied, p.Settlement{}) {
 				t.Fatal("replayed after revoke")
 			}
 		}
