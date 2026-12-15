@@ -28,6 +28,8 @@ func (tx *payrollPeriodProbe321) Query(ctx context.Context, q string, args ...an
 	switch tx.defect {
 	case "unpublished":
 		q = strings.Replace(q, "WHERE p.instance_id", "WHERE false AND p.instance_id", 1)
+	case "exit-only":
+		q = strings.Replace(q, "WHERE m.instance_id", "WHERE a.kind<>'Leave' AND m.instance_id", 1)
 	case "member":
 		q = strings.Replace(q, "WHERE m.instance_id", "WHERE false AND m.instance_id", 1)
 	case "first":
@@ -158,6 +160,9 @@ func TestOriginalPayrollPeriods321(t *testing.T) {
 		if old[i] == head {
 			t.Fatal("no exit restatement", id)
 		}
+		if id == x.main {
+			read(x.person, id, head, f.Period{From: start, Until: "2027-07-22"}, false, &payrollPeriodProbe321{defect: "exit-only"})
+		}
 		for _, ver := range []string{old[i], head} {
 			rows := valid(id, ver, f.Period{From: start, Until: "2027-07-22"})
 			if rows[0].TermUntil != "2027-07-22" {
@@ -197,4 +202,32 @@ func TestOriginalPayrollCancellation321(t *testing.T) {
 		t.Fatal("before cancellation", got, e)
 	}
 	t.Logf("hire=%s cancelled=%s", old, current)
+}
+
+func TestOriginalPayrollVacancy321(t *testing.T) {
+	c := newContributionAt135(t, "2025-06-01")
+	v := c.people[0]
+	src := c.s.Posts.(st.OriginalPayrollSources)
+	period := f.Period{From: "2025-07-01", Until: "2025-08-01"}
+	version := func(id string) string {
+		return c.h.b.call("GET", "/api/v1/assignments/"+id+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"].(string)
+	}
+	before := []string{version(v.main), version(v.jobs[1])}
+	for i, id := range []string{v.jobs[1], v.main} {
+		c.h.b.call("POST", "/api/v1/assignments/"+id+[]string{"/end", "/leave"}[i], planBody{"date": period.From, "meaning": "first-inactive", "expectedSourceVersion": version(id), "notice": "原工资段追溯全退"}, f.NewID(), 200)
+	}
+	for i, id := range []string{v.main, v.jobs[1]} {
+		head := version(id)
+		c.run(func(ctx context.Context) error {
+			if got, e := src.OriginalPayrollPeriods(ctx, v.person, id, head, period); got != nil || e == nil {
+				t.Fatal("inactive", got, e)
+			}
+			got, e := src.OriginalPayrollPeriods(ctx, v.person, id, before[i], period)
+			if e == nil && (len(got) != 1 || got[0].Source != before[i] || got[0].Period != period || got[0].Assignment != id) {
+				t.Fatal("lost old payroll period", got)
+			}
+			return e
+		})
+		t.Logf("person=%s assignment=%s original=%s inactive=%s", v.person, id, before[i], head)
+	}
 }
