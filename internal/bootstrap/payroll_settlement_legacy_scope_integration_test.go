@@ -71,14 +71,14 @@ func TestGroupSettlementLegacyUnpaid223(t *testing.T) {
 	if x.settlementCounts(period, v.ID) != [2]int{} {
 		t.Fatal("拒绝后旧候选计数变动")
 	}
-	sealed := x.b.call("POST", x.term+"/settlement/confirm", cmd, f.NewID(), 200)["id"].(string)
+	sealed := x.importPriorPublication(v.ID)["id"].(string)
 	path := payrollAPI + "/results/" + sealed + "/publish"
 	m.clerk.call("POST", path, planBody{}, f.NewID(), 403)
 	if x.settlementCounts(period, v.ID) != [2]int{1, 0} {
 		t.Fatal("按组拒绝后旧件产生工资单")
 	}
 	slip := x.b.call("POST", path, planBody{}, f.NewID(), 200)
-	t.Logf("旧候选=%s 试算=%s 封存=%s 工资单=%v 缺半月归属：按组封存/发布 403，企业两项各 200", v.ID, v.Trials[0].ID, sealed, slip["id"])
+	t.Logf("旧候选=%s 试算=%s 封存=%s 工资单=%v 缺半月归属，按组封存/发布 403，旧常规候选 409，企业发布导入的已封原件 200", v.ID, v.Trials[0].ID, sealed, slip["id"])
 }
 
 func TestGroupSettlementLegacyBonus223(t *testing.T) {

@@ -346,10 +346,19 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	choice := func(b *browser, kind, query, want string) p.RegularChoice {
 		t.Helper()
 		var rows p.RegularPage[p.RegularChoice]
-		httpPay(b, "choices?purpose="+kind+"&"+query, "", nil, &rows, 200)
-		for _, item := range rows.Items {
-			if item.Kind == kind && item.ID == want {
-				return item
+		for page := 1; ; page++ {
+			rows = p.RegularPage[p.RegularChoice]{}
+			httpPay(b, "choices?purpose="+kind+"&"+query+"&page="+strconv.Itoa(page), "", nil, &rows, 200)
+			if rows.Page != page || len(rows.Items) > 20 || rows.HasMore && len(rows.Items) != 20 {
+				t.Fatal("invalid page", kind, page)
+			}
+			for _, item := range rows.Items {
+				if item.Kind == kind && item.ID == want {
+					return item
+				}
+			}
+			if !rows.HasMore {
+				break
 			}
 		}
 		t.Fatal("missing payroll choice", kind, want, rows)
