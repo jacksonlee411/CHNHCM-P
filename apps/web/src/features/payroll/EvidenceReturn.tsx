@@ -8,6 +8,7 @@ type EvidenceReturn = {
   leaving: (e: MouseEvent, point: Point) => void;
   restore: (target: HTMLElement | null) => void;
   clear: () => void;
+  restrict: () => void;
 };
 
 export const EvidenceContext = createContext<EvidenceReturn | undefined>(undefined);
@@ -35,6 +36,7 @@ export function useEvidenceReturn(): EvidenceReturn {
       }
     },
     clear() { remember(undefined); },
+    restrict() { remember(previous => previous?.reference ? { reference: '' } : previous); },
   };
 }
 

@@ -19,7 +19,7 @@ function Inputs({ fields, values, change }: ValueProps) {
       type={type === 'day' ? 'date' : 'text'} value={value} select={!!options}
       placeholder={type === 'month' ? 'YYYY-MM' : undefined}
       onChange={event => change({ ...values, [key]: event.target.value })}>
-      {options && Object.entries(options).map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
+      {options && Object.entries(options).map(([id, name]) => <MenuItem key={id} value={id} disabled={key === 'eligibility' && id === 'exempt'}>{name}</MenuItem>)}
     </ObjectTextField>;
   });
 }

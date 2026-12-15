@@ -116,7 +116,11 @@ export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Sou
     return { ...ref, action: 'delete' };
   }
   const detail = serialize(values, sourceFields[page]);
-  if (page === 'enrollments' && !detail.incomeSource) delete detail.incomeSource;
+  if (page === 'enrollments') {
+    delete detail.incomeSource;
+    if (source && 'enrollment' in source && source.enrollment?.incomeSource)
+      detail.incomeSource = source.enrollment.incomeSource;
+  }
   if (page === 'taxPolicies') detail.brackets = lines.map(l => serialize(l.values, bracketFields));
   if (page === 'openings') {
     detail.months = detail.noPrior ? [] : lines.map(l => ({

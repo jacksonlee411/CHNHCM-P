@@ -43,7 +43,11 @@ export function RegularInquiry({ session, page }: Props) {
   const denied = !!access.error || (!!access.data && !allowed);
   useLayoutEffect(() => {
     if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
-    if (denied) pick({});
+    if (denied) {
+      update({});
+      if (location.search) evidence.restrict();
+      else evidence.clear();
+    }
   }, [denied, checked.error, location.key]);
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof ? '链接中的条件无法核对，请从菜单重新进入。'

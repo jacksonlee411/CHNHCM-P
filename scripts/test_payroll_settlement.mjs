@@ -396,3 +396,22 @@ test('法定政策、交易、期初不套首次主数据默认日，更正不�
     assert.equal(sourceDraft(page, { id: 'old', revision: 'v1' }).values.from, undefined);
   }
 });
+
+test('人工参缴申报首次不送收入源号，更正只能沿用原件返回的号，保留申报值和所属任职', () => {
+  const enrollment = {
+    personId: 'P1', accountId: 'S', accountVersion: 'S1', assignmentId: 'J1', assignmentSource: 'J1a',
+    incomeYear: 2024, declaredCents: 740000, kind: 'injury', eligibility: 'enrolled',
+  };
+  const source = { id: 'Z', revision: 'V', authorityId: 'T', from: '2025-07-01', until: '2025-09-01', enrollment };
+  const form = sourceDraft('enrollments', source);
+  form.values.incomeSource = 'other';
+  const created = sourceCommand('enrollments', form);
+  assert.deepEqual(created.enrollment, enrollment);
+  assert.equal(Object.hasOwn(created.enrollment, 'incomeSource'), false);
+  const historical = { ...source, enrollment: { ...enrollment, incomeSource: 'V' } };
+  const update = sourceDraft('enrollments', historical);
+  update.values.declaredCents = '7460';
+  update.values.incomeSource = 'other';
+  assert.deepEqual(sourceCommand('enrollments', update, historical).enrollment,
+    { ...historical.enrollment, declaredCents: 746000 });
+});
