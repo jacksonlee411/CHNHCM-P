@@ -23,10 +23,11 @@ CREATE INDEX contribution_source_owner ON contribution.source_record(instance_id
 -- BU/location bindings. Personal applicability is recorded in assignment_use.
 CREATE TABLE contribution.source_purpose_use (
     instance_id uuid NOT NULL, revision uuid NOT NULL,
+    purpose_role text NOT NULL CHECK(purpose_role IN ('contribution','employer')),
     period daterange NOT NULL CHECK(NOT isempty(period) AND lower(period) IS NOT NULL),
     entity_version uuid NOT NULL, entity_revision uuid NOT NULL,
     purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
-    PRIMARY KEY(instance_id,revision,period),
+    PRIMARY KEY(instance_id,revision,purpose_role,period),
     FOREIGN KEY(instance_id,revision) REFERENCES contribution.source_record
 );
 CREATE TABLE contribution.policy (
