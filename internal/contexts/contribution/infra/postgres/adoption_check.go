@@ -27,7 +27,7 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	if _, err := s.enterprise(ctx, s.guard); err != nil {
 		return err
 	}
-	original, err := s.Adoption(ctx, result)
+	original, err := s.readBooked(ctx, result)
 	if err != nil {
 		return err
 	}
@@ -205,6 +205,9 @@ func (s *Store) booked(ctx context.Context, v p.AllocationResult) (bookedResult,
 	var reversal, ok bool
 	err = tx.QueryRow(ctx, `SELECT a.reversal,
  d.authority_id=$3 AND o.source_revision=a.revision
+ AND d.person_id=$5 AND d.month=$6 AND d.source_revision=$7 AND a.revision=d.source_revision
+ AND coalesce(d.previous_result::text,'')=$8 AND a.proposal_id=$9 AND a.proposal_version=$10
+ AND a.assignment_id=$11 AND a.pay_line=$12 AND d.amount_cents=$13 AND d.delta_cents=$14
  AND (SELECT count(*) FROM contribution.adoption_line l WHERE l.instance_id=a.instance_id AND l.result_id=a.result_id)=$4
  AND NOT EXISTS (
   SELECT FROM contribution.adoption_line l
@@ -222,12 +225,16 @@ func (s *Store) booked(ctx context.Context, v p.AllocationResult) (bookedResult,
  FROM contribution.regular_adoption a
  JOIN contribution.deduction d USING(instance_id,result_id)
  JOIN contribution.settlement_outbox o USING(instance_id,result_id)
- WHERE a.instance_id=$1 AND a.result_id=$2 AND d.entry_kind='adopted'`, s.Instance, v.Result, b.Authority, len(v.Quote.Lines)).Scan(&reversal, &ok)
+ WHERE a.instance_id=$1 AND a.result_id=$2 AND d.entry_kind='adopted'`, s.Instance, v.Result, b.Authority, len(v.Quote.Lines), b.Person, b.Month+"-01", b.Revision,
+		v.Previous, v.Proposal, v.ProposalVersion, v.Assignment, v.PayLine, v.MonthCents, v.DeltaCents).Scan(&reversal, &ok)
 	if err != nil {
 		return zero, err
 	}
 	if !ok {
-		return zero, missing()
+		return zero, verificationFailure{}
+	}
+	if err = s.matchBooking(ctx, v, reversal); err != nil {
+		return zero, err
 	}
 	var total, delta int64
 	index := 0
@@ -306,16 +313,13 @@ func (v bookedResult) follows(prev bookedResult) bool {
 	return true
 }
 
-func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResult) (bool, error) {
+func (s *Store) verifyCollections(ctx context.Context, target bookedResult) (bool, error) {
+	original := target.AllocationResult
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return false, err
 	}
 	if err = s.verifyPayrollLines(ctx, original); err != nil {
-		return false, err
-	}
-	target, err := s.booked(ctx, original)
-	if err != nil {
 		return false, err
 	}
 	prior := target
@@ -325,11 +329,7 @@ func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResu
 			return false, missing()
 		}
 		seen[prior.Previous] = true
-		saved, err := s.Adoption(ctx, prior.Previous)
-		if err != nil {
-			return false, err
-		}
-		prev, err := s.booked(ctx, saved)
+		prev, err := s.readBooked(ctx, prior.Previous)
 		if err != nil {
 			return false, err
 		}
@@ -348,16 +348,15 @@ func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResu
 	if err != nil {
 		return false, err
 	}
+	if err = s.checkSuccessor(ctx, target, undo); err != nil {
+		return false, err
+	}
 	if undo != "" {
-		saved, err := s.Adoption(ctx, undo)
+		next, err := s.readBooked(ctx, undo)
 		if err != nil {
 			return false, err
 		}
-		next, err := s.booked(ctx, saved)
-		if err != nil {
-			return false, err
-		}
-		if !next.follows(target) {
+		if !next.reversal || !next.follows(target) {
 			return false, missing()
 		}
 	}
@@ -441,9 +440,17 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
  AND (nullif($8,'') IS NULL OR EXISTS(
  SELECT FROM live qr JOIN contribution.proof q ON q.instance_id=$1 AND q.revision=qr.revision
  WHERE qr.category='proof' AND qr.revision=nullif($8,'')::uuid AND qr.id=nullif($16,'')::uuid
- AND q.enrollment_id=er.id AND q.status=$17 AND q.amount_cents=$18)))`,
+ AND q.enrollment_id=er.id AND q.status=$17 AND q.amount_cents=$18
+ AND q.origin=$19 AND q.event_id=$20 AND q.line_id=$21 AND q.source_version=$22
+ AND q.business_day=nullif($23,'')::date AND CASE WHEN q.status='paid' THEN q.business_day::text ELSE '' END=$24))
+ AND (SELECT coalesce(sum(c.cents) FILTER(WHERE c.source_kind='payroll'),0)=$26
+ AND coalesce(sum(c.cents) FILTER(WHERE c.source_kind='other'),0)=$27
+ AND coalesce(sum(c.cents) FILTER(WHERE c.source_kind='reservation'),0)=$28
+ FROM contribution.collection c WHERE c.instance_id=$1 AND c.obligation_id=$25))`,
 		s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
-		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents).Scan(&valid)
+		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents,
+		l.Proof.Origin, l.Proof.Event, l.Proof.Line, l.Proof.SourceVersion, l.Proof.BusinessDay, l.Proof.PaidOn,
+		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents).Scan(&valid)
 	if err != nil {
 		return err
 	}

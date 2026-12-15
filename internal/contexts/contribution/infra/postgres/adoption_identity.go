@@ -1,0 +1,89 @@
+package postgres
+
+import (
+	"context"
+
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+// Compare what was actually read, including the proof used for this result.
+// A later assessment or a later replacement of the proof is not a substitute.
+func (s *Store) matchBooking(ctx context.Context, v p.AllocationResult, reversal bool) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	b := v.Quote.Obligation
+	if len(v.Quote.Lines) != 5 {
+		return verificationFailure{}
+	}
+	i := 0
+	for _, l := range v.Quote.Lines {
+		var line p.Allocation
+		if l.EmployeeCents != 0 {
+			if i >= len(v.Lines) {
+				return verificationFailure{}
+			}
+			line = v.Lines[i]
+			i++
+		} else if l.Proof != (p.Proof{Status: "not_due"}) {
+			return verificationFailure{}
+		}
+		var valid bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.adoption_line item
+ JOIN contribution.regular_adoption a USING(instance_id,result_id)
+ JOIN contribution.obligation_line r ON (r.instance_id,r.revision)=(item.instance_id,item.revision)
+ JOIN contribution.obligation_account t ON (t.instance_id,t.id)=(r.instance_id,r.obligation_id)
+ JOIN contribution.enrollment e ON (e.instance_id,e.revision)=(r.instance_id,r.enrollment_version)
+ JOIN contribution.source_record er ON (er.instance_id,er.revision)=(e.instance_id,e.revision)
+ LEFT JOIN contribution.collection c ON (c.instance_id,c.id)=(item.instance_id,item.allocation_id)
+ LEFT JOIN contribution.source_record pr ON (pr.instance_id,pr.revision)=(item.instance_id,item.proof_version)
+ WHERE item.instance_id=$1 AND item.result_id=$2 AND a.reversal=$3 AND r.summary_revision=$4
+ AND item.obligation_id=$5 AND item.revision=$6 AND t.kind=$7 AND t.account_id=$8 AND t.person_id=$9 AND t.month=$10
+ AND er.id=$11 AND e.revision=$12 AND e.assignment_id=$13 AND e.account_version=$14
+ AND r.policy_version=$15 AND r.base_version=$16 AND r.employee_cents=$17 AND r.employer_cents=$18 AND r.base_cents=$19
+ AND coalesce(item.proof_version::text,'')=$20 AND coalesce(pr.id::text,'')=$21
+ AND coalesce(item.allocation_id::text,'')=$22 AND item.carried=$23 AND coalesce(c.original_id::text,'')=$24
+ AND coalesce(c.cents,0)=$25 AND item.payroll_cents=$26 AND item.collected_cents=$27 AND item.reserved_cents=$28
+ AND r.delta_cents=$29 AND r.employer_delta_cents=$30 AND coalesce(r.previous::text,'')=$31)`,
+			s.Instance, v.Result, reversal, b.Revision, l.ID, l.Revision, l.Kind, l.Account, b.Person, b.Month+"-01",
+			l.Enrollment, l.EnrollmentVersion, b.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.EmployeeCents, l.EmployerCents, l.BaseCents,
+			l.Proof.Revision, l.Proof.ID, line.ID, line.Carried, line.Original, line.Cents, l.PayrollCents, l.CollectedCents, l.ReservedCents,
+			l.DeltaCents, l.EmployerDeltaCents, l.Previous).Scan(&valid)
+		if err != nil {
+			return dependencyFailure(err)
+		}
+		if !valid {
+			return verificationFailure{}
+		}
+	}
+	if i != len(v.Lines) {
+		return verificationFailure{}
+	}
+	return nil
+}
+
+// A missing or substituted successor must not turn a zero-delta reversal
+// into a live carry-forward. Only adopted deductions belong to this chain.
+func (s *Store) checkSuccessor(ctx context.Context, target bookedResult, undo string) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	b := target.Quote.Obligation
+	var valid bool
+	err = tx.QueryRow(ctx, `SELECT count(*)<=1 AND count(*)=count(a.result_id)
+ AND coalesce(bool_and(d.person_id=$3 AND d.month=$4 AND d.source_revision=a.revision),true)
+ AND coalesce(max(d.result_id::text) FILTER(WHERE a.reversal),'')=$5
+ FROM contribution.deduction AS d LEFT JOIN contribution.regular_adoption AS a USING(instance_id,result_id)
+ WHERE d.instance_id=$1 AND d.previous_result=$2 AND d.entry_kind='adopted'`,
+		s.Instance, target.Result, b.Person, b.Month+"-01", undo).Scan(&valid)
+	if err != nil {
+		return dependencyFailure(err)
+	}
+	if !valid {
+		return verificationFailure{}
+	}
+	return nil
+}

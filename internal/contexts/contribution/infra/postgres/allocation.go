@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 
@@ -95,7 +94,16 @@ func (s *Store) refresh(ctx context.Context, b p.Obligation) (p.QuoteResult, err
 	if e != nil {
 		return p.QuoteResult{}, e
 	}
-	return s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
+	q, e := s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
+	if e != nil {
+		return p.QuoteResult{}, e
+	}
+	for _, l := range q.Lines {
+		if e = s.verifyCurrentLine(ctx, q.Obligation, l); e != nil {
+			return p.QuoteResult{}, e
+		}
+	}
+	return q, nil
 }
 
 func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error) {
@@ -109,7 +117,7 @@ func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error
 		return "", e
 	}
 	result, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return "", nil
 	}
 	return result, e
@@ -139,19 +147,12 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 	if last == "" {
 		return nil, nil
 	}
-	prev, e := s.Adoption(ctx, last)
+	saved, e := s.readBooked(ctx, last)
 	if e != nil {
 		return nil, e
 	}
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return nil, e
-	}
-	var reversal bool
-	if e = tx.QueryRow(ctx, "SELECT reversal FROM contribution.regular_adoption WHERE instance_id=$1 AND result_id=$2", s.Instance, last).Scan(&reversal); e != nil {
-		return nil, e
-	}
-	if !reversal {
+	prev := saved.AllocationResult
+	if !saved.reversal {
 		if e = s.requireActiveAdoption(ctx, last); e != nil {
 			return nil, e
 		}
@@ -162,7 +163,7 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 		if _, err := s.verifiedUses(ctx, prev.Quote.Obligation); err != nil {
 			return nil, err
 		}
-		if _, err := s.verifyCollections(ctx, prev); err != nil {
+		if _, err := s.verifyCollections(ctx, saved); err != nil {
 			return nil, err
 		}
 		// Negative rows are the offsets of the last positive movements.
@@ -171,10 +172,10 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 		if prev.MonthCents == 0 && len(prev.Lines) == 0 {
 			return nil, nil
 		}
-		for i, l := range now.Lines {
-			if l.Proof != prev.Quote.Lines[i].Proof {
-				return nil, conflict()
-			}
+	}
+	for i, l := range now.Lines {
+		if l.Proof != prev.Quote.Lines[i].Proof {
+			return nil, conflict()
 		}
 	}
 	b := now.Obligation
@@ -312,6 +313,17 @@ func (s *Store) insertAdoption(ctx context.Context, out p.AllocationResult, reve
 }
 
 func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult, error) {
+	saved, err := s.readBooked(ctx, result)
+	return saved.AllocationResult, err
+}
+func (s *Store) readBooked(ctx context.Context, result string) (bookedResult, error) {
+	v, err := s.adoptionRows(ctx, result)
+	if err != nil {
+		return bookedResult{}, err
+	}
+	return s.booked(ctx, v)
+}
+func (s *Store) adoptionRows(ctx context.Context, result string) (p.AllocationResult, error) {
 	var zero, out p.AllocationResult
 	if !ids(result) {
 		return zero, missing()
@@ -326,7 +338,7 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
  a.proposal_id::text,a.proposal_version::text,a.assignment_id::text,a.pay_line::text,c.amount_cents,c.delta_cents
  FROM contribution.regular_adoption a JOIN contribution.deduction c USING(instance_id,result_id)
  WHERE a.instance_id=$1 AND a.result_id=$2 AND c.entry_kind='adopted' AND c.source_revision=a.revision`, s.Instance, result).Scan(&person, &month, &version, &out.Previous, &out.Proposal, &out.ProposalVersion, &out.Assignment, &out.PayLine, &out.MonthCents, &out.DeltaCents)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return zero, missing()
 	}
 	if e != nil {
@@ -392,6 +404,23 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 	reverse.Quote, e = s.refresh(ctx, b)
 	if e != nil {
 		return zero, e
+	}
+	if !reflect.DeepEqual(reverse.Quote.Obligation, b) {
+		return zero, verificationFailure{}
+	}
+	for i, l := range reverse.Quote.Lines {
+		prior := original.Quote.Lines[i]
+		// Compare immutable data after accounting for the payroll amount posted since the initial quote.
+		prior.PayrollCents = prior.EmployeeCents
+		prior.AvailableCents = 0
+		if prior != l {
+			return zero, verificationFailure{}
+		}
+	}
+	for _, line := range original.Lines {
+		if e = s.active(ctx, line); e != nil {
+			return zero, e
+		}
 	}
 	reverse.Result, reverse.Previous, reverse.DeltaCents = in.Result, in.Original, in.DeltaCents
 	reverse.MonthCents += in.DeltaCents
