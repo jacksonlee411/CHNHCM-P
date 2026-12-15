@@ -50,6 +50,11 @@ func restrictBasis(b p.StatutoryBasis, canRead bool) p.StatutoryBasis {
 
 // Call only on response copies, after comparisons, storage and adoption.
 func (s *Store) projectSettlement(ctx context.Context, u *unit, v *p.Settlement) error {
+	if regular, err := s.regularProjection(ctx, u, v); err != nil {
+		return err
+	} else if regular {
+		return s.projectSettlementTrials(ctx, u, v.Trials)
+	}
 	for _, item := range []struct {
 		action string
 		basis  *p.StatutoryBasis

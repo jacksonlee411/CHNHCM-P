@@ -50,6 +50,7 @@ import (
 )
 
 type Runtime struct {
+	regular            regularServices
 	benefits           benefitServices
 	HRReports          report.Reports
 	settlement         settlementServices
@@ -215,6 +216,10 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 
 	payments := &paymentdb.Store{Instance: instance}
+	regular := regularServices{payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{
+		EnterpriseID: o.ManagementEnterpriseID, People: persondb.StatutoryIdentities{Instance: instance}, Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal,
+	}}
+	regular.wire()
 	compensation.BonusImpact = func(ctx context.Context, grant string, lock bool) (out comp.BonusImpact, err error) {
 		use, err := payroll.BonusConsumption(ctx, grant)
 		if err != nil {
@@ -228,7 +233,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return out, err
 	}
 	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
-	runtime := &Runtime{benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: people.GrantPeople}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{regular: regular, benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: people.GrantPeople}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e

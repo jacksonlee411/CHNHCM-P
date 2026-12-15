@@ -427,7 +427,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e != nil {
 				return v, e
 			}
-			if e = s.statutoryTimes(ctx, &v); e != nil {
+			if e = s.statutoryTimes(ctx, u, &v); e != nil {
 				return v, e
 			}
 			same, e := s.sameSettlementBasis(ctx, v, checked)
@@ -457,7 +457,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
 			return e
 		}
-		if e = s.statutoryTimes(ctx, &out); e != nil {
+		if e = s.statutoryTimes(ctx, u, &out); e != nil {
 			return e
 		}
 		return s.projectSettlement(ctx, u, &out)

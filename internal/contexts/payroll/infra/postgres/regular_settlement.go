@@ -194,3 +194,52 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 	}
 	return v, s.publishSettlement(ctx, u, v)
 }
+
+// The existing normalized settlement original remains authoritative for
+// amounts. Project the separate regular links only after payroll access.
+func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement) (bool, error) {
+	c, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil || c.proposal == "" {
+		return false, err
+	}
+	plan, err := s.proposal(ctx, c.proposal, c.revision)
+	if err != nil {
+		return false, err
+	}
+	if plan.Person != v.Person || plan.Period != v.Period || v.Tax.Revision != c.assessment || v.Contribution.Revision != c.contribution {
+		return false, notRegular()
+	}
+	ref := &p.RegularSettlement{Proposal: c.proposal, Revision: c.revision, PlannedDate: plan.PlannedDate, Capabilities: map[string]p.Capability{
+		"confirm": {Allowed: v.CanConfirm}, "cancel": {Allowed: v.CanCancel}, "publish": {Allowed: v.CanPublish},
+	}}
+	ref.Current = p.RegularAmounts{Gross: v.GrossDelta, Personal: plan.Personal, Tax: v.GrossDelta - plan.Personal - v.NetDelta, Net: v.NetDelta}
+	ref.Month = p.RegularAmounts{Gross: v.GrossCents, Personal: v.GrossCents - v.NetCents - v.Tax.Amount, Tax: v.Tax.Amount, Net: v.NetCents}
+	v.Regular = ref
+	// Wage read access does not confer either set of statutory source rights.
+	v.Tax = restrictBasis(v.Tax, false)
+	v.Contribution = restrictBasis(v.Contribution, false)
+	return true, nil
+}
+
+func (s *Store) checkExecution(ctx context.Context, u *unit, v p.Settlement) error {
+	var regular, reversed bool
+	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.regular_seal WHERE instance_id=$1 AND result_id=$2),
+ EXISTS(SELECT FROM payroll.regular_reversal WHERE instance_id=$1 AND (original_id=$2 OR successor_id=$2))`, s.Instance, v.ID).Scan(&regular, &reversed)
+	if err != nil {
+		return err
+	}
+	if reversed {
+		return notRegular()
+	}
+	if !regular {
+		return nil
+	}
+	if s.RegularTax == nil {
+		return notRegular()
+	}
+	taxService, err := s.RegularTax(ctx, u.guard)
+	if err != nil {
+		return err
+	}
+	return taxService.CheckAdoption(ctx, v.ID)
+}

@@ -12,7 +12,14 @@ import (
 )
 
 // Older snapshots identify both original revisions but omit their confirmation times.
-func (s *Store) statutoryTimes(ctx context.Context, v *p.Settlement) error {
+func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) error {
+	link, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil {
+		return err
+	}
+	if link.proposal != "" {
+		return nil
+	}
 	if v.Tax.RecordedAt == "" {
 		original, err := s.Tax.Original(ctx, v.Person, v.Month, v.Tax.Revision)
 		if err != nil {
@@ -64,6 +71,21 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 		if trial.Status == "STALE" {
 			return true, nil
 		}
+	}
+	link, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil {
+		return false, err
+	}
+	if link.proposal != "" {
+		if v.ID != v.Candidate {
+			return false, s.checkExecution(ctx, u, v)
+		}
+		service, e := s.RegularTax(ctx, u.guard)
+		if e != nil {
+			return false, e
+		}
+		_, e = service.PayrollAssessment(ctx, link.assessment, true)
+		return false, e
 	}
 	tax, err := s.Tax.Current(ctx, v.Person, v.Month)
 	if err != nil {
@@ -172,7 +194,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			} else if e != nil {
 				return e
 			}
-			if e = s.statutoryTimes(ctx, &v); e != nil {
+			if e = s.statutoryTimes(ctx, u, &v); e != nil {
 				return e
 			}
 			if v.State == "PENDING" {
@@ -185,7 +207,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				if e != nil {
 					return e
 				}
-				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && !openOnlyBatch2(v, head) {
+				link, err := s.regularLink(ctx, u, v.ID)
+				if err != nil {
+					return err
+				}
+				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly && !openOnlyBatch2(v, head)) {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
 					if e != nil {
 						return e
@@ -229,7 +255,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					return e
 				}
 			}
-			if e = s.statutoryTimes(ctx, &row.result); e != nil {
+			if i == 0 && out.NeedsReview {
+				row.result.CanPublish = false
+				out.CanPublish = false
+			}
+			if e = s.statutoryTimes(ctx, u, &row.result); e != nil {
 				return e
 			}
 			if e = s.projectSettlement(ctx, u, &row.result); e != nil {
@@ -292,6 +322,9 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 			}
 			if head.ID != id {
 				return slip, conflict("请发布当前确认结果的工资单")
+			}
+			if e = s.checkExecution(ctx, u, v); e != nil {
+				return slip, e
 			}
 			e = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT s.id::text FROM payroll.payslip s JOIN payroll.sealed_result r ON (r.instance_id,r.id)=(s.instance_id,s.result_id)
      WHERE r.instance_id=$1 AND r.person_id=$2 AND r.period_id=$3 ORDER BY r.ordinal DESC LIMIT 1),'')`, s.Instance, v.Person, v.Period).Scan(&slip.Replaces)

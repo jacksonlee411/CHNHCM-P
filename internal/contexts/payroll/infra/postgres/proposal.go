@@ -340,3 +340,23 @@ func (s *Store) lockRegularRequest(ctx context.Context, u *unit, key string) err
 	}
 	return nil
 }
+
+// CheckIncomeAdoption is internal to a tax-ledger check. It discloses no
+// wage fields and cannot renew a reversed or replaced original.
+func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var id, revision string
+	err = tx.QueryRow(ctx, `SELECT p.id::text,p.revision::text FROM payroll.regular_seal r JOIN payroll.income_proposal p ON (r.instance_id,r.proposal_id)=(p.instance_id,p.id)
+ WHERE r.instance_id=$1 AND r.result_id=$2 AND NOT EXISTS(SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.result_id)`, s.Instance, result).Scan(&id, &revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notRegular()
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.ProtectedIncome(ctx, id, revision)
+	return err
+}
