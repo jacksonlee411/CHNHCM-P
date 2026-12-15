@@ -630,13 +630,48 @@ func testEmployerSelection135(t *testing.T, c *contributionCase, m *managementFi
 			t.Fatalf("wanted %d, got %v", status, err)
 		}
 	}
+	who := c.people[0].person
+	pair := a.Definition{TargetKind: "contribution_account", TargetID: first.ID, StatutoryAt: day, StatutoryPersonID: a.OptionalText(who)}
+	firstIssue(m, subject, firstRole(pair, "contribution.read", "contributionBasis", ""), nil)
+	checkLabels := func(visible bool) {
+		t.Helper()
+		must(t, with([]string{"contribution.read", "contribution.setup.read"}, func(ctx context.Context, g a.Guard) error {
+			browse := p.Browse{Account: first.ID, Person: who, BusinessAt: day, Purpose: "person", Page: 1}
+			rows, e := c.s.Choices(ctx, g, browse)
+			if e != nil {
+				return e
+			}
+			if len(rows.Items) != 1 || rows.Items[0].Person != who {
+				t.Fatal("wrong employer's person")
+			}
+			browse.Purpose = "account"
+			rows, e = c.s.Choices(ctx, g, browse)
+			if e != nil {
+				return e
+			}
+			if len(rows.Items) != 1 || (rows.Items[0].Code != "") != visible || (rows.Items[0].Label != "") != visible {
+				t.Fatal("wrong dual-account label access")
+			}
+			browse.Search = "异号受托账户"
+			rows, e = c.s.Choices(ctx, g, browse)
+			if e == nil && (len(rows.Items) == 1) != visible {
+				t.Fatal("revoked label search")
+			}
+			return e
+		}))
+	}
+	checkLabels(true)
 	remove := p.SourceCommand{RequestID: f.NewID(), Action: "delete", ID: first.ID, Expected: first.Revision}
 	firstRevoke(m, subject, writer)
 	must(t, read())
 	expect(submit(remove), 403)
 	expect(receipt(), 404)
 	expect(submit(in), 404)
+	// Restoring the operation alone cannot compensate for a missing read.
+	firstIssue(m, subject, firstRole(scope, "contribution.setup", "", "contributionSetup"), nil)
+	must(t, receipt())
 	firstRevoke(m, subject, employerRead)
+	checkLabels(false)
 	expect(read(), 404)
 	expect(submit(remove), 404)
 	expect(receipt(), 404)
