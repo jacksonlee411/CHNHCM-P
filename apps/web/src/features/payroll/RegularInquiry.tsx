@@ -107,9 +107,12 @@ export function RegularInquiry({ session, page }: Props) {
           state={{ fromPayroll: true, returnLabel: '返回' + label }}>{page === 'assessments' ? '查看任职税务评估' : '查看任职参缴义务'}</Link>}
       {picks.person && picks.account && page === 'obligations' && <AccountObligations
         key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
-      {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
-        key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
       </>}
+      {page === 'ledgers' && !location.search && !denied && !checked.unavailable &&
+        selection.ledger && selection.withholding && selection.person &&
+        <TaxLedger key={JSON.stringify([day, selection])} id={selection.ledger.id}
+          scopeId={selection.withholding.id} personId={selection.person.id}
+          year={day.slice(0, 4)} opening={selection.ledger.revision} paused={!allowed || !picks.ledger} />}
       {batch && !selection.person && allowed && <LinkedOpening id={batch} />}
       {page === 'balances' && (!location.search || batch) && selection.payer && selection.person && !denied && !checked.unavailable &&
         <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
@@ -137,24 +140,57 @@ export function AccountObligations(selected: { accountId: string; personId: stri
   return <ContributionItems view={view.data} />;
 }
 
-function TaxLedger(selected: { id: string; scopeId: string; personId: string }) {
-  const view = useRead(JSON.stringify(selected), async () => {
-    const ledger = unwrap(await api.GET('/api/v1/tax/ledgers/{id}', { params: { path: { id: selected.id } } }));
-    if (!Number.isSafeInteger(ledger.throughSequence) || ledger.id !== selected.id || ledger.personId !== selected.personId || ledger.scopeId !== selected.scopeId)
-      throw Error('未能核对税务累计账与人员及扣缴范围。');
+function TaxLedger({ id, scopeId, personId, year, opening, paused }: {
+  id: string; scopeId: string; personId: string; year: string; opening?: string; paused: boolean;
+}) {
+  const [sequence, edit] = useState('');
+  const [throughSequence, select] = useState<number>();
+  const [problem, warn] = useState(false);
+  const view = useRead(paused ? undefined : JSON.stringify([id, scopeId, personId, year, opening, throughSequence]), async () => {
+    const ledger = unwrap(await api.GET('/api/v1/tax/ledgers/{id}', {
+      params: { path: { id }, query: { throughSequence } },
+    }));
+    if (!Number.isSafeInteger(ledger.throughSequence) || ledger.id !== id || ledger.personId !== personId ||
+        ledger.scopeId !== scopeId || ledger.year !== year || !ledger.openingRevision ||
+        (opening && ledger.openingRevision !== opening) ||
+        (throughSequence != null && throughSequence !== ledger.throughSequence))
+      throw Error('未能核对人员、扣缴范围、年度或账序，请重新查询。');
     return ledger;
   }, 'fresh');
+  if (paused) return null;
   const data = view.data;
-  if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>;
-  return data && <ObjectDetailSection title={data.year + ' 年税务累计账'}>
-    <ObjectDetailField label="状态">{data.status === 'confirmed' ? '已确认' : data.status === 'pending' ? '有待确认所得' : '待核'}</ObjectDetailField>
-    <ObjectDetailField label="期初修订">{data.openingRevision}</ObjectDetailField>
-    <ObjectDetailField label="截至账序">{data.throughSequence}</ObjectDetailField>
-    {data.incomeDate && <ObjectDetailField label="所得确认日">{data.incomeDate}</ObjectDetailField>}
-    <ObjectDetailField label="累计收入">{yuan(data.incomeCents)}</ObjectDetailField>
-    <ObjectDetailField label="累计减除费用">{yuan(data.expensesCents)}</ObjectDetailField>
-    <ObjectDetailField label="累计专项扣除">{yuan(data.specialCents)}</ObjectDetailField>
-    <ObjectDetailField label="累计专项附加扣除">{yuan(data.additionalCents)}</ObjectDetailField>
-    <ObjectDetailField label="累计已预扣税额">{yuan(data.withheldCents)}</ObjectDetailField>
-  </ObjectDetailSection>;
+  function search(value: string) {
+    const q = value.trim();
+    if (q && (!/^[1-9]\d*$/.test(q) || !Number.isSafeInteger(Number(q)))) { warn(true); return; }
+    warn(false);
+    edit(q);
+    select(q ? Number(q) : undefined);
+    view.invalidate();
+  }
+  return <>
+    <form onSubmit={event => { event.preventDefault(); search(sequence); }}>
+      <ObjectTextField label="查询截至账序" value={sequence} onChange={event => {
+        warn(false);
+        edit(event.target.value);
+      }} />
+      <Button type="submit">查询税务累计账</Button>
+      <Button onClick={() => search('')}>查看当前账</Button>
+    </form>
+    {problem && <Alert severity="error">请输入可准确表示的正整数账序。</Alert>}
+    {view.error && <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>}
+    {data && <ObjectDetailSection title={year + (throughSequence ? ' 年税务累计账原版' : ' 年税务累计账')}>
+      {String(throughSequence ?? '') !== sequence.trim() &&
+        <Typography role="status">查询条件有改动，下方仍是上次查询结果。</Typography>}
+      <ObjectDetailField label="状态">{data.status === 'confirmed' ? '已确认' : data.status === 'pending'
+        ? '有待确认所得' : data.status === 'invalid' ? '已失效，请核对' : '待核'}</ObjectDetailField>
+      <ObjectDetailField label="期初修订">{data.openingRevision}</ObjectDetailField>
+      <ObjectDetailField label="截至账序">{data.throughSequence}</ObjectDetailField>
+      {data.incomeDate && <ObjectDetailField label="所得确认日">{data.incomeDate}</ObjectDetailField>}
+      <ObjectDetailField label="累计收入">{yuan(data.incomeCents)}</ObjectDetailField>
+      <ObjectDetailField label="累计减除费用">{yuan(data.expensesCents)}</ObjectDetailField>
+      <ObjectDetailField label="累计专项扣除">{yuan(data.specialCents)}</ObjectDetailField>
+      <ObjectDetailField label="累计专项附加扣除">{yuan(data.additionalCents)}</ObjectDetailField>
+      <ObjectDetailField label="累计已预扣税额">{yuan(data.withheldCents)}</ObjectDetailField>
+    </ObjectDetailSection>}
+  </>;
 }
