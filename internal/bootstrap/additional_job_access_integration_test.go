@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"net/url"
 	"testing"
+	"time"
 
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -103,6 +104,7 @@ func TestAdditionalJobAccess139(t *testing.T) {
 	check(true, true, false, true)
 	proposal := firstIssue(m.managementFixture, m.account, role(a.AdditionalJobTarget, d2), nil)
 	check(true, true, true, true)
+	checkJobBinding(t, m, store, cred, source, x)
 	var key string
 	must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, source).Scan(&key))
 	change := role(a.AdditionalJobTarget, x.dep)
@@ -111,11 +113,123 @@ func TestAdditionalJobAccess139(t *testing.T) {
 	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: key, Source: "duty"}, 409)
 	m.revoke(read)
 	check(true, true, true, false)
-	firstRevoke(m.managementFixture, m.account, proposal)
+	checkJobRevocation(t, m, store, cred, server, proposal, x, d2)
 	check(true, true, false, false)
 	firstRevoke(m.managementFixture, m.account, target)
 	firstRevoke(m.managementFixture, m.account, source)
 	check(false, false, false, false)
 	m.cmd(m.root, change, 400)
 	t.Logf("original term=%s source=%s target=%s proposal=%s", j, source, target, proposal)
+}
+
+func checkJobRevocation(t *testing.T, m *queryManager, svc *accessdb.Store, c a.Credentials, u *url.URL, evaluate string, x assignmentFixture, department string) {
+	t.Helper()
+	allowed := func(g a.Guard, tx pgx.Tx) (bool, error) {
+		return svc.EmploymentAllowed(g.Bind(m.ctx), tx, m.account, a.AdditionalJobTarget, x.person, x.entity, department, false)
+	}
+	// The first transaction has acted. Queue a real revocation and then
+	// a second transaction using the same stale page. Explicitly observe both
+	// waits, so a delayed goroutine cannot make a sequential test pass.
+	actor, e := svc.Pool.Begin(m.ctx)
+	must(t, e)
+	defer actor.Rollback(m.ctx)
+	guard, e := svc.Guard(m.ctx, actor, c)
+	must(t, e)
+	before, e := allowed(guard, actor)
+	must(t, e)
+	if !before {
+		t.Fatal("initial proposed department denied")
+	}
+	var pid int
+	must(t, actor.QueryRow(m.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	// A waiting FOR UPDATE is not an acquired exclusive lock. Hold the
+	// assignment until the revoker has actually acquired the subject lock.
+	barrier, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer barrier.Rollback(m.ctx)
+	var fence int
+	must(t, barrier.QueryRow(m.ctx, "SELECT pg_backend_pid() FROM access.grant_assignment WHERE instance_id=$1 AND grant_id=$2 FOR UPDATE", m.instance, evaluate).Scan(&fence))
+	release := make(chan error, 1)
+	go func() {
+		_, e := svc.Manage(m.ctx, a.Credentials{Token: m.root.client.Jar.Cookies(u)[0].Value, CSRF: m.root.csrf, Write: true}, a.ManagementCommand{Instance: m.instance, Request: foundation.NewID(), Operation: "grant.revoke", Subject: m.account, ID: evaluate, Revision: 1})
+		release <- e
+	}()
+	waiting := func(blocker int) int {
+		t.Helper()
+		until := time.Now().Add(5 * time.Second)
+		for time.Now().Before(until) {
+			if p := m.scalar("SELECT coalesce(max(pid),0) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", blocker); p > 0 {
+				return p
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("expected blocked transaction missing")
+		return 0
+	}
+	revoker := waiting(pid)
+	must(t, guard.ValidateUse())
+	must(t, actor.Commit(m.ctx))
+	if waiting(fence) != revoker {
+		t.Fatal("unexpected revocation waiter")
+	}
+	type result struct {
+		decision bool
+		err      error
+	}
+	second := make(chan result, 1)
+	go func() {
+		tx, e := svc.Pool.Begin(m.ctx)
+		if e != nil {
+			second <- result{err: e}
+			return
+		}
+		defer tx.Rollback(m.ctx)
+		g, e := svc.Guard(m.ctx, tx, c)
+		if e != nil {
+			second <- result{err: e}
+			return
+		}
+		after, e := allowed(g, tx)
+		second <- result{after, e}
+	}()
+	waiting(revoker)
+	must(t, barrier.Rollback(m.ctx))
+	must(t, <-release)
+	after := <-second
+	must(t, after.err)
+	if after.decision {
+		t.Fatal("queued stale action survived revocation")
+	}
+
+	t.Logf("two observed waits for revocation of proposed target %s", evaluate)
+}
+
+// Only this rollback-only transaction damages the synthetic database.
+func checkJobBinding(t *testing.T, m *queryManager, svc *accessdb.Store, c a.Credentials, source string, x assignmentFixture) {
+	t.Helper()
+	for _, duplicate := range []bool{false, true} {
+		damaged, e := m.admin.Begin(m.ctx)
+		must(t, e)
+		defer damaged.Rollback(m.ctx)
+		if duplicate {
+			_, e = damaged.Exec(m.ctx, "ALTER TABLE access.direct_hire_scope DROP CONSTRAINT direct_hire_scope_pkey")
+			must(t, e)
+			_, e = damaged.Exec(m.ctx, `INSERT INTO access.direct_hire_scope(instance_id,version_id,person_id,employer_id,department_id)
+    SELECT instance_id,version_id,person_id,employer_id,department_id FROM access.direct_hire_scope
+    WHERE instance_id=$1 AND version_id=(SELECT scope_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1)`, m.instance, source)
+		} else {
+			_, e = damaged.Exec(m.ctx, "ALTER TABLE access.direct_hire_scope DISABLE TRIGGER immutable_direct_hire")
+			must(t, e)
+			_, e = damaged.Exec(m.ctx, `DELETE FROM access.direct_hire_scope WHERE instance_id=$1 AND version_id=(SELECT scope_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1)`, m.instance, source)
+		}
+		must(t, e)
+		g, e := svc.Guard(m.ctx, damaged, c)
+		must(t, e)
+		ok, e := svc.EmploymentAllowed(g.Bind(m.ctx), damaged, m.account, a.AdditionalJob, x.person, x.entity, x.dep, false)
+		must(t, e)
+		if ok {
+			t.Fatal("damaged scope authorized")
+		}
+		must(t, damaged.Rollback(m.ctx))
+	}
 }
