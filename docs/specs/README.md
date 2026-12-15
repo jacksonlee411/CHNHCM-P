@@ -64,7 +64,7 @@
 
 各批按 [321](../plans/321-mainland-payroll-peoplesoft-roadmap.md) 选用对象合同。[M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [薪资组与逐人资格](m10/228-payroll-element-eligibility.md)
 
-从目录或任职定位薪资组及工资原件，按 [040 业务规则](m10/040-pay-group-entry-rules.md) 和 [041 实施技术规格](m10/041-pay-group-entry-contract.md) 核对首选用语、检索别名、原岗及原期返回、工资原行和当前读权。[评审与验证](../verification/040-041-pay-group-entry-batch1.md)
+从目录或任职定位薪资组及工资原件，按 [040 业务规则](m10/040-pay-group-entry-rules.md) 和 [041 实施技术规格](m10/041-pay-group-entry-contract.md) 核对首选用语、检索别名、原岗及原期返回、工资原行和当前读权。[第一批评审与验证](../verification/040-041-pay-group-entry-batch1.md) · [第三批工作台与实付原行方案独评](../verification/040-041-net-pay-entry-review.md)
 
 [在办计划](../governance/catalog/README.md#catalog-in-progress) · [待启动计划](../governance/catalog/README.md#catalog-not-started) · [待审文稿](../governance/catalog/README.md#catalog-review) · [按关联号查方案评审和实施验收](../governance/catalog/README.md#catalog-evidence)
 
