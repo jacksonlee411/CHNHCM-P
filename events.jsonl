@@ -123,3 +123,4 @@
 {"number":"00136","branch":"wt-dev-f","name":"payment_local_credit_evidence","purpose":"321 第三批 M14 本地渠道实际到账原行、支付日和排他证据","depends_on":["00135"],"status":"reserved","main":"dc568fa1909949c3606db1183fb67862bf178908"}
 {"number":"00137","branch":"wt-dev-f","name":"tax_regular_income_ledger","purpose":"321 第三批 M11 预扣评估、税承诺、所得确认和累计账","depends_on":["00136"],"status":"reserved","main":"dc568fa1909949c3606db1183fb67862bf178908"}
 {"number":"00138","branch":"wt-dev-f","name":"payroll_regular_net_pay","purpose":"321 第三批 M10 常规净薪清单、原采用及工资累计","depends_on":["00137"],"status":"reserved","main":"dc568fa1909949c3606db1183fb67862bf178908"}
+{"number":"00133","branch":"wt-dev-f","name":"access_first_business","purpose":"321 第二批 #183 X03 首次办理授权、人员用途与留存政策","depends_on":["00132"],"status":"merged","main":"dc568fa1909949c3606db1183fb67862bf178908","blob":"e0516f59cb3c31b5708e8def2b4eaf57c438fc93"}
