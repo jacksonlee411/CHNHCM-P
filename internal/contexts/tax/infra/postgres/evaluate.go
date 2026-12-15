@@ -27,7 +27,7 @@ type assessmentBasis struct {
 	Contributions        ContributionBasis
 	Declarations         []string
 	Deductions           []appliedDeduction
-	PriorTax             int64
+	PriorTax, PriorGross int64
 	Output               d.Projection
 }
 type appliedDeduction struct {
@@ -240,17 +240,35 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	if err != nil {
 		return b, err
 	}
-	if plan.Previous != "" {
-		err = tx.QueryRow(ctx, `SELECT c.amount_cents FROM tax.commitment c JOIN tax.promise p USING(instance_id,result_id)
- JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(p.instance_id,p.id)
- WHERE c.instance_id=$1 AND c.result_id=$2 AND c.person_id=$3 AND c.month=$4 AND c.authority_id=$5
- AND e.ledger_id=$6 AND c.entry_kind='adopted'`, s.Instance, plan.Previous, l.Person, plan.Month+"-01", plan.Authority, l.ID).Scan(&b.PriorTax)
-		if err != nil {
-			return b, originalError(err)
-		}
-		if b.PriorTax < 0 || b.PriorTax > math.MaxInt64-b.Output.Tax {
+	// The actual tail is also the only admissible predecessor after a
+	// release. Its remaining balance excludes the released member.
+	var previous string
+	err = tx.QueryRow(ctx, `SELECT c.result_id::text,c.amount_cents,
+ b.gross_cents-CASE WHEN r.result_id IS NULL THEN 0 ELSE t.current_gross END
+ FROM tax.commitment c
+ LEFT JOIN tax.regular_assessment t ON (t.instance_id,t.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.assessment b ON (b.instance_id,b.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.promise p ON (p.instance_id,p.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(p.instance_id,p.id)
+ LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(p.instance_id,p.id)
+ WHERE c.instance_id=$1 AND c.person_id=$2 AND c.month=$3 AND c.entry_kind='adopted'
+ AND NOT EXISTS (SELECT FROM tax.commitment n WHERE n.instance_id=c.instance_id AND n.previous_result=c.result_id AND n.entry_kind='adopted')
+ AND c.authority_id=$4 AND t.ledger_id=$5 AND t.period_id=$6
+ AND ((e.id IS NOT NULL AND p.result_id=c.result_id AND r.result_id IS NULL) OR
+ (r.result_id=c.result_id AND c.previous_result=p.result_id AND e.id IS NULL))`,
+		s.Instance, l.Person, plan.Month+"-01", plan.Authority, l.ID, plan.Period).Scan(&previous, &b.PriorTax, &b.PriorGross)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var occupied bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.commitment WHERE instance_id=$1 AND person_id=$2 AND month=$3)`, s.Instance, l.Person, plan.Month+"-01").Scan(&occupied)
+		if err == nil && occupied {
 			return b, pending()
 		}
+	}
+	if err != nil {
+		return b, err
+	}
+	if plan.Previous != previous || b.PriorTax < 0 || b.PriorTax > math.MaxInt64-b.Output.Tax || b.PriorGross < 0 || b.PriorGross > l.Income || b.PriorGross > math.MaxInt64-b.Output.Gross {
+		return b, pending()
 	}
 	return b, s.checkChain(ctx, l, nil)
 }

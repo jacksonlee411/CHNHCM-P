@@ -49,21 +49,10 @@ func (s *RegularStore) Assess(ctx context.Context, subject, operator, key string
 	v = p.AssessmentRef{ID: f.NewID(), Proposal: in.Proposal, ProposalRevision: in.Revision, Member: f.NewID(), Assignment: plan.Assignment, Version: l.Version, Tax: t.Tax, MonthTax: b.PriorTax + t.Tax}
 	// Keep the pre-existing result and outbox source identity. Consumers read
 	// the monthly amount; the extension records the exact incremental member.
-	var priorGross int64
-	if plan.Previous != "" {
-		err = tx.QueryRow(ctx, `SELECT b.gross_cents FROM tax.promise c JOIN tax.assessment b USING(instance_id,revision)
- WHERE c.instance_id=$1 AND c.result_id=$2`, s.Instance, plan.Previous).Scan(&priorGross)
-		if err != nil {
-			return p.AssessmentRef{}, originalError(err)
-		}
-	}
-	if priorGross < 0 || priorGross > l.Income {
-		return p.AssessmentRef{}, pending()
-	}
 	_, err = tx.Exec(ctx, `INSERT INTO tax.assessment(instance_id,person_id,month,revision,subject_id,request_id,digest,
  assignment_id,authority_id,region,evidence,basis_kind,operator_name,amount_cents,gross_cents,authority_use_count)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'APPROVED',$12,$13,$14,$15)`,
-		s.Instance, l.Person, plan.Month+"-01", v.ID, subject, key, r.digest, plan.Assignment, plan.Authority, b.Region, plan.Revision, operator, v.MonthTax, priorGross+t.Gross, len(b.Slices))
+		s.Instance, l.Person, plan.Month+"-01", v.ID, subject, key, r.digest, plan.Assignment, plan.Authority, b.Region, plan.Revision, operator, v.MonthTax, b.PriorGross+t.Gross, len(b.Slices))
 	if err != nil {
 		return p.AssessmentRef{}, err
 	}

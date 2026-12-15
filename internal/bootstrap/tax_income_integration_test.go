@@ -211,6 +211,50 @@ func TestRegularIncomeLedger(t *testing.T) {
 		must(t, app(seal))
 		ledger(v, tc.prior, "pending")
 		expectConflict(assess(next()))
+		if i != 1 {
+			reversed, successor := result, next()
+			release := func(ctx context.Context) error { return s.Reverse(ctx, reversed, successor) }
+			if err := app(func(ctx context.Context) error {
+				if e := release(ctx); e != nil {
+					return e
+				}
+				return injected
+			}); !errors.Is(err, injected) {
+				t.Fatal(err)
+			}
+			ledger(v, tc.prior, "pending")
+			must(t, app(release))
+			ledger(v, tc.prior, "confirmed")
+			expectConflict(app(release))
+			expectConflict(app(func(ctx context.Context) error { return s.CheckAdoption(ctx, reversed) }))
+			must(t, app(func(ctx context.Context) error {
+				id, event, e := s.SettlementEvent(ctx, successor)
+				if e != nil {
+					return e
+				}
+				var gross, amount int64
+				if i == 2 {
+					gross, amount = 2000000, 40350
+				}
+				if id == "" || event.AmountCents != amount || event.GrossCents != gross {
+					return fmt.Errorf("bad release event %+v", event)
+				}
+				t.Log(tc.name, "release", reversed, successor, id, gross, amount)
+				return nil
+			}))
+			expectConflict(assess(next()))
+			plan.Previous = successor
+			plan.ID, plan.Revision = next(), next()
+			input.Proposal, input.Revision = plan.ID, plan.Revision
+			must(t, assess(next()))
+			if ref.Tax != tc.tax {
+				t.Fatal(ref)
+			}
+			result = next()
+			req.AssessmentRef, req.Result, req.Previous = ref, result, successor
+			must(t, app(seal))
+			ledger(v, tc.prior, "pending")
+		}
 		confirmKey := next()
 		var confirmation tax.Commitment
 		recognize := func(ctx context.Context) error {
@@ -233,6 +277,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 			return a
 		}
 		original := execute(pay.Command{Action: "prepare"})
+		expectConflict(app(func(ctx context.Context) error { return s.Reverse(ctx, result, next()) }))
 		if i == 2 {
 			ledger(v, tc.prior, "pending")
 			must(t, app(func(ctx context.Context) error {
@@ -270,6 +315,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 		}
 		ledger(v, tc.prior, "pending")
 		must(t, app(recognize))
+		expectConflict(app(func(ctx context.Context) error { return s.Reverse(ctx, result, next()) }))
 		anchor := confirmation.Recognition
 		must(t, app(recognize))
 		if anchor == "" || anchor != confirmation.Recognition {

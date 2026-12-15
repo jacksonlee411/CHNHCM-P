@@ -180,8 +180,13 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	if err != nil {
 		return "", original, err
 	}
-	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text FROM tax.settlement_outbox e
+	var releasedTax, releasedGross int64
+	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text,coalesce(t.current_tax,0),coalesce(t.current_gross,0) FROM tax.settlement_outbox e
+        LEFT JOIN tax.promise_release r USING(instance_id,result_id)
+        LEFT JOIN tax.regular_assessment t ON t.instance_id=r.instance_id AND t.revision=e.source_revision
 		JOIN tax.assessment b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
-		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id)
+		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id, &releasedTax, &releasedGross)
+	original.AmountCents -= releasedTax
+	original.GrossCents -= releasedGross
 	return
 }
