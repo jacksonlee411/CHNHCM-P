@@ -11,11 +11,12 @@ export function taxInputs(assignmentId: string, proposal: Choice, ledger: Choice
       (proposal.accountId && proposal.accountId !== account.id) ||
       ledger.kind !== 'ledger' || !ledger.id || ledger.id !== balance.id ||
       !ledger.revision || ledger.revision !== balance.openingRevision ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ledger.revision) ||
       account.kind !== 'withholding' || !account.id || balance.scopeId !== account.id ||
       person.kind !== 'person' || !person.id || balance.personId !== person.id ||
-      !Number.isSafeInteger(balance.throughSequence)) throw Error('请核对拟发清单、扣缴范围和税务累计账。');
+      !Number.isSafeInteger(balance.throughSequence) || balance.throughSequence < 1) throw Error('请核对拟发清单、扣缴范围和税务累计账。');
   return { proposalId: proposal.id, proposalRevision: proposal.revision, ledgerId: balance.id,
-    expectedVersion: balance.throughSequence };
+    expectedVersion: balance.throughSequence, openingRevision: ledger.revision };
 }
 
 export function checkedTax(value: Models['TaxAssessmentRef'], scope: AssessmentScope, body?: Models['TaxEvaluateRequest']) {

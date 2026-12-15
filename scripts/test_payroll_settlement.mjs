@@ -556,19 +556,21 @@ import { taxInputs, checkedTax, determineInputs, checkedObligation, matchesAsses
 
 test('税务评估使用拟发原版与获权账序，错人、串范围和不安全账序不得采用', () => {
   const proposal = { kind: 'proposal', assignmentId: 'J', personId: 'P', accountId: 'A', id: 'R', revision: 'R1' };
-  const ledger = { kind: 'ledger', id: 'L', revision: 'O1' }, account = { kind: 'withholding', id: 'A' }, person = { kind: 'person', id: 'P' };
-  const balance = { id: 'L', personId: 'P', scopeId: 'A', openingRevision: 'O1', throughSequence: 0 };
+  const openingRevision = '26f0fb43-1d70-4e08-802c-deeb08d9bed0';
+  const ledger = { kind: 'ledger', id: 'L', revision: openingRevision }, account = { kind: 'withholding', id: 'A' }, person = { kind: 'person', id: 'P' };
+  const balance = { id: 'L', personId: 'P', scopeId: 'A', openingRevision, throughSequence: 1 };
   const body = taxInputs('J', proposal, ledger, account, person, balance);
-  assert.deepEqual(body, { proposalId: 'R', proposalRevision: 'R1', ledgerId: 'L', expectedVersion: 0 });
+  assert.deepEqual(body, { proposalId: 'R', proposalRevision: 'R1', ledgerId: 'L', expectedVersion: 1, openingRevision });
+  assert.throws(() => taxInputs('J', proposal, { ...ledger, revision: 'X' }, account, person, { ...balance, openingRevision: 'X' }));
   assert.throws(() => taxInputs('J', proposal, { ...ledger, revision: undefined }, account, person, balance));
   for (const bad of [{ personId: 'other' }, { scopeId: 'B' }, { id: 'other' }, { throughSequence: 2 ** 60 },
-    { openingRevision: 'O2' }, { openingRevision: undefined }])
+    { throughSequence: 0 }, { throughSequence: -1 }, { openingRevision: 'd0058dc8-aa44-4303-99fe-a92c0c3a3c08' }, { openingRevision: undefined }])
     assert.throws(() => taxInputs('J', proposal, ledger, account, person, { ...balance, ...bad }));
-  const result = { revision: 'T1', assignmentId: 'J', memberId: 'M', proposalId: 'R', proposalRevision: 'R1', ledgerVersion: 0 };
+  const result = { revision: 'T1', assignmentId: 'J', memberId: 'M', proposalId: 'R', proposalRevision: 'R1', ledgerVersion: 1 };
   const scope = { assignmentId: 'J', month: '2025-07', revision: 'T1' };
   assert.equal(checkedTax(result, scope, body), result);
   for (const change of [{ assignmentId: 'K' }, { revision: 'T2' }, { proposalRevision: 'R2' },
-    { memberId: '' }, { ledgerVersion: 1 }]) assert.throws(() => checkedTax({ ...result, ...change }, scope, body));
+    { memberId: '' }, { ledgerVersion: 2 }]) assert.throws(() => checkedTax({ ...result, ...change }, scope, body));
 });
 
 test('参缴核定只提交承担任职、原月、登记修订和重核前版，旧岗与单账串件拒绝', () => {

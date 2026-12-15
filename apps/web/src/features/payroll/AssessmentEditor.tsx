@@ -67,7 +67,10 @@ export function TaxEvaluation(props: AssessmentProps) {
         {choiceLabel(proposal)} · {proposal.revision}
         <Button onClick={() => update({ ...picks, proposal: undefined })}>更换拟发清单</Button>
       </ObjectDetailField>}
-      {info.data && <ObjectDetailField label="税务累计账序">{info.data.expectedVersion}</ObjectDetailField>}
+      {info.data && <>
+        <ObjectDetailField label="期初修订">{info.data.openingRevision}</ObjectDetailField>
+        <ObjectDetailField label="税务累计账序">{info.data.expectedVersion}</ObjectDetailField>
+      </>}
       {info.data && !allowed && <Alert severity="info">当前清单或累计账不可评估。</Alert>}
     </ObjectDetailSection>
   </AssessmentForm>;

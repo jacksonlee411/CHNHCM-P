@@ -725,6 +725,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await button(page, '放弃修改').click();
   for (const name of ['年度账甲', due + ' · ' + proposalId]) await button(page, name).click();
   await expect(button(page, '评估个税')).toBeVisible();
+  await expect(page.getByText(openingRevision, { exact: true })).toBeVisible();
   await page.getByLabel(/^拟发日/).fill('2025-08-04');
   await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
   await button(page, '继续编辑').click();
@@ -732,7 +733,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await button(page, '评估个税').click();
   await expect(button(page, '重读原件')).toBeVisible();
   expect(writes).toHaveLength(1);
-  expect(writes[0].body).toEqual({ ledgerId, expectedVersion: 9, proposalId, proposalRevision });
+  expect(writes[0].body).toEqual({ ledgerId, expectedVersion: 9, openingRevision, proposalId, proposalRevision });
   expect(lookups).toEqual([writes[0].key]);
   failed = false;
   await button(page, '重读原件').press('Enter');
