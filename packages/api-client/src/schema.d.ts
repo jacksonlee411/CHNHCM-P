@@ -8025,6 +8025,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tax/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTaxRegistrations"];
+        put?: never;
+        post: operations["maintainTaxRegistrations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/registrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxRegistrationsRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTaxPolicies"];
+        put?: never;
+        post: operations["maintainTaxPolicies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxPoliciesRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTaxIdentities"];
+        put?: never;
+        post: operations["maintainTaxIdentities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/identities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxIdentitiesRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/deductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTaxDeductions"];
+        put?: never;
+        post: operations["maintainTaxDeductions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/deductions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxDeductionsRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTaxOpening-Balances"];
+        put?: never;
+        post: operations["maintainTaxOpening-Balances"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/opening-balances/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxOpening-BalancesRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/ledgers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/commitments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxCommitment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/commitments/{id}/recognitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recognizeTaxIncome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tax/recognitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTaxRecognition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tax/assignments/{assignmentId}/assessment": {
         parameters: {
             query?: never;
@@ -9777,6 +10001,8 @@ export interface components {
         };
         ContributionSource: {
             /** Format: uuid */
+            subjectId?: string;
+            /** Format: uuid */
             id: string;
             /** Format: uuid */
             revision: string;
@@ -9935,6 +10161,239 @@ export interface components {
             revision?: string;
             capabilities: components["schemas"]["RegularCapabilities"];
             items: components["schemas"]["ContributionItem"][];
+        };
+        TaxSourceCommand: {
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            until?: string;
+            /** Format: uuid */
+            authorityId?: string;
+            /** Format: uuid */
+            scopeId?: string;
+            /** Format: uuid */
+            personId?: string;
+            /** Format: uuid */
+            purposeVersion?: string;
+            registration?: components["schemas"]["TaxRegistration"];
+            identity?: components["schemas"]["TaxIdentity"];
+            policy?: components["schemas"]["TaxPolicy"];
+            deduction?: components["schemas"]["TaxDeduction"];
+            opening?: components["schemas"]["TaxOpening"];
+        };
+        TaxSource: {
+            /** Format: uuid */
+            subjectId?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            previous?: string;
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: date-time */
+            recordedAt: string;
+            capabilities: components["schemas"]["RegularCapabilities"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            until?: string;
+            /** Format: uuid */
+            authorityId?: string;
+            /** Format: uuid */
+            scopeId?: string;
+            /** Format: uuid */
+            personId?: string;
+            /** Format: uuid */
+            purposeVersion?: string;
+            registration?: components["schemas"]["TaxRegistration"];
+            identity?: components["schemas"]["TaxIdentity"];
+            policy?: components["schemas"]["TaxPolicy"];
+            deduction?: components["schemas"]["TaxDeduction"];
+            opening?: components["schemas"]["TaxOpening"];
+            kind: string;
+            /** Format: uuid */
+            ledgerId?: string;
+        };
+        TaxSourcePage: {
+            items: components["schemas"]["TaxSource"][];
+            page: number;
+            hasMore: boolean;
+        };
+        TaxRegistration: {
+            region: string;
+            registrationNo: string;
+        };
+        TaxIdentity: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            registrationRevision: string;
+            residence: string;
+            expenseMethod: string;
+            evidence: string;
+        };
+        TaxPolicy: {
+            region: string;
+            reference: string;
+            /** Format: date */
+            published: string;
+            /** Format: int64 */
+            monthlyExpenseCents: number;
+            brackets: components["schemas"]["TaxBracket"][];
+        };
+        TaxBracket: {
+            /** Format: int64 */
+            upperCents: number;
+            rateBps: number;
+            /** Format: int64 */
+            quickCents: number;
+        };
+        TaxDeduction: {
+            category: string;
+            item: string;
+            beneficiary: string;
+            proofId: string;
+            proofRevision: string;
+            shareBps: number;
+            /** Format: int64 */
+            monthlyCents: number;
+        };
+        TaxOpening: {
+            origin: string;
+            noPrior: boolean;
+            throughMonth?: string;
+            months: components["schemas"]["TaxOpeningMonth"][];
+        };
+        TaxOpeningMonth: {
+            month: string;
+            sourceLine: string;
+            employed: boolean;
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            exemptCents: number;
+            /** Format: int64 */
+            expensesCents: number;
+            /** Format: int64 */
+            specialCents: number;
+            /** Format: int64 */
+            additionalCents: number;
+            /** Format: int64 */
+            otherCents: number;
+            /** Format: int64 */
+            reliefCents: number;
+            /** Format: int64 */
+            withheldCents: number;
+            uses?: components["schemas"]["TaxDeductionUse"][];
+        };
+        TaxDeductionUse: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: int64 */
+            amountCents: number;
+            shareBps: number;
+        };
+        TaxEvaluateRequest: {
+            /** Format: uuid */
+            proposalId: string;
+            /** Format: uuid */
+            proposalRevision: string;
+            /** Format: uuid */
+            ledgerId: string;
+            /** Format: int64 */
+            expectedVersion: number;
+        };
+        TaxAssessmentRef: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            proposalId: string;
+            /** Format: uuid */
+            proposalRevision: string;
+            /** Format: uuid */
+            memberId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: int64 */
+            ledgerVersion: number;
+            /** Format: int64 */
+            taxCents: number;
+            /** Format: int64 */
+            monthTaxCents: number;
+        };
+        TaxLedger: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            scopeId: string;
+            year: string;
+            /** Format: uuid */
+            openingRevision: string;
+            /** Format: int64 */
+            throughSequence: number;
+            status: string;
+            /** Format: date */
+            incomeDate?: string;
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            expensesCents: number;
+            /** Format: int64 */
+            specialCents: number;
+            /** Format: int64 */
+            additionalCents: number;
+            /** Format: int64 */
+            withheldCents: number;
+        };
+        TaxCommitment: {
+            /** Format: uuid */
+            commitmentId: string;
+            /** Format: uuid */
+            memberId: string;
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            revision: string;
+            status: string;
+            /** Format: date */
+            plannedPaymentDate: string;
+            /** Format: uuid */
+            recognitionId?: string;
+            /** Format: date */
+            incomeDate?: string;
+            capabilities?: components["schemas"]["RegularCapabilities"];
+            recognitionPreview?: components["schemas"]["TaxRecognitionPreview"];
+        };
+        TaxRecognitionRequest: {
+            /** Format: uuid */
+            memberId: string;
+            /** Format: uuid */
+            expectedRevision: string;
+        };
+        TaxRecognitionPreview: {
+            status: string;
+            /** Format: uuid */
+            memberId: string;
+            /** Format: int64 */
+            taxCents: number;
+            /** Format: int64 */
+            netCents: number;
+            /** Format: date */
+            incomeDate?: string;
+            paymentEventId?: string;
+            /** Format: uuid */
+            requestId?: string;
+            lines?: components["schemas"]["PaymentLine"][];
         };
         BankCommand: {
             action: string;
@@ -38162,6 +38621,7 @@ export interface operations {
                 accountId?: string;
                 personId?: string;
                 assignmentId?: string;
+                history?: boolean;
                 q?: string;
                 page?: number;
             };
@@ -38267,6 +38727,7 @@ export interface operations {
                 accountId?: string;
                 personId?: string;
                 assignmentId?: string;
+                history?: boolean;
                 q?: string;
                 page?: number;
             };
@@ -38372,6 +38833,7 @@ export interface operations {
                 accountId?: string;
                 personId?: string;
                 assignmentId?: string;
+                history?: boolean;
                 q?: string;
                 page?: number;
             };
@@ -38477,6 +38939,7 @@ export interface operations {
                 accountId?: string;
                 personId?: string;
                 assignmentId?: string;
+                history?: boolean;
                 q?: string;
                 page?: number;
             };
@@ -38632,6 +39095,669 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTaxRegistrations: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                history?: boolean;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainTaxRegistrations: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxRegistrationsRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTaxPolicies: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                history?: boolean;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainTaxPolicies: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxPoliciesRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTaxIdentities: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                history?: boolean;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainTaxIdentities: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxIdentitiesRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTaxDeductions: {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                history?: boolean;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainTaxDeductions: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxDeductionsRevision: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "listTaxOpening-Balances": {
+        parameters: {
+            query: {
+                businessAt: string;
+                accountId?: string;
+                personId?: string;
+                assignmentId?: string;
+                history?: boolean;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSourcePage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "maintainTaxOpening-Balances": {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSourceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "readTaxOpening-BalancesRevision": {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxSource"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxLedger: {
+        parameters: {
+            query?: {
+                throughSequence?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxLedger"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxCommitment"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recognizeTaxIncome: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxRecognitionRequest"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxCommitment"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readTaxRecognition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxCommitment"];
                 };
             };
             /** @description 输入无效、原件受限或版本冲突 */
