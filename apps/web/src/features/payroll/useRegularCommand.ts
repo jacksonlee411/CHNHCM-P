@@ -83,9 +83,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     const unwatch = request.channel.watch(changed);
     function external(event: StorageEvent) {
       const { channel, flow } = request;
-      if (!flow.attempt || (event.key !== channel.key && event.key !== null)) return;
+      if (!flow.submittedId || (event.key !== channel.key && event.key !== null)) return;
       try {
-        if (channel.has(flow.reference(flow.attempt.id))) return;
+        if (channel.has(flow.reference(flow.submittedId))) return;
       } catch { setError(storageError); return; }
       flow.clearPayload();
       restart(n => n + 1);

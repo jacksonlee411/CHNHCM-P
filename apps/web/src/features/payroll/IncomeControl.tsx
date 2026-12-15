@@ -94,7 +94,7 @@ function Recognition({ data, current, session, invalidate, saved }: {
   });
   const pending = command.busy || !!command.pending.length;
   const exit = useDraftExit(pending, () => false, () => {});
-  if (!current) return null;
+  if (!current) return <UnsavedChangesDialog {...exit.dialog} pending />;
   return <>
     {command.error && <Alert severity="error">{command.error}</Alert>}
     {permitted && !pending && <Button variant="contained" onClick={() => void command.submit(body)}>确认所得</Button>}

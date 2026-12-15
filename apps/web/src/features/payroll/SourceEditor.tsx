@@ -41,7 +41,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   const done = useRef(false);
   const checked = useVerifiedPicks(domain, picks, permitted);
   const ready = !creating || (!!checked.data && canCreateSource(page, checked.data));
-  const actionable = !permitted || !creating ? permitted : !checked.data ? undefined : ready;
+  const actionable = checked.unavailable ? false : !permitted || !creating ? permitted : !checked.data ? undefined : ready;
   const contentChanged = draft.lines.length > 0 || Object.entries(draft.values).some(
     ([key, value]) => !['from', 'until'].includes(key) && value !== (initial.values[key] ?? ''));
   const changed = JSON.stringify(initial) !== JSON.stringify(draft) || Object.keys(picks).length > 0;
@@ -60,6 +60,13 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
     focus.current?.focus(alert.current);
     focus.current?.release();
   }, [error]);
+  useLayoutEffect(() => {
+    if (!checked.unavailable) return;
+    change(initial);
+    pick({});
+    fail('原选择已变化或不再可用，请重新选择。');
+  }, [checked.unavailable, initial]);
+
   function switchObject(next: Picks, from = draft.values.from) {
     if (locked) return;
     const reset = () => {

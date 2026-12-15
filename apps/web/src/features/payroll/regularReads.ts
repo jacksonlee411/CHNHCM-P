@@ -1,4 +1,4 @@
-import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import type { PayDomain } from './regularReceipt';
 
@@ -69,11 +69,12 @@ export function useVerifiedPicks(
       const matches = result.items.filter(row => row.id === selected.id && row.kind === name);
       const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId'] as const;
       if (query.page !== result.page || matches.length !== 1 || fields.some(field => matches[0][field] !== selected[field]))
-        throw Error('原选择已变化或不再可用，请重新选择。');
+        throw new ApiError('SELECTION_UNAVAILABLE', '原选择已变化或不再可用，请重新选择。', 404);
       return [name, selectedChoice(matches[0], query)] as const;
     }));
     return Object.fromEntries(results);
   }, 'fresh');
   const data: Record<string, Choice | undefined> | undefined = entries.length ? checked.data : {};
-  return { ...checked, data };
+  const unavailable = checked.status === 401 || checked.status === 403 || checked.status === 404;
+  return { ...checked, data, unavailable };
 }

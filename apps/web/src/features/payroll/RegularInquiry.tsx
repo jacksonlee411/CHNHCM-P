@@ -42,9 +42,9 @@ export function RegularInquiry({ session, page }: Props) {
   const picks = checked.data ?? {};
   const denied = !!access.error || (!!access.data && !allowed);
   useLayoutEffect(() => {
-    if (denied || checked.error) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
+    if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
     if (denied) pick({});
-  }, [denied, checked.error]);
+  }, [denied, checked.error, location.key]);
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
@@ -68,7 +68,7 @@ export function RegularInquiry({ session, page }: Props) {
       {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
         key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
       </>}
-      {selection.commitment && !denied && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
+      {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
         paused={!allowed || !picks.commitment} id={selection.commitment.id} session={session} />}
     </ObjectForm></EvidenceContext.Provider>}
   </RecordPage>;
