@@ -119,7 +119,7 @@ func (s *RegularStore) Maintain(ctx context.Context, auth SourceAccess, subject,
 	if in.Expected != "" {
 		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.regular_assessment a JOIN tax.promise p USING(instance_id,revision)
  WHERE a.instance_id=$1 AND ($2::uuid IN (a.identity_revision,a.registration_revision,a.policy_revision,a.opening_revision)
- OR EXISTS(SELECT FROM tax.deduction_use u WHERE u.instance_id=a.instance_id AND u.revision=a.revision AND u.deduction_revision=$2)))
+ OR EXISTS(SELECT FROM tax.deduction_basis u WHERE u.instance_id=a.instance_id AND u.revision=a.revision AND u.deduction_revision=$2)))
  OR EXISTS(SELECT FROM tax.deduction_use WHERE instance_id=$1 AND deduction_revision=$2 AND opening_revision IS NOT NULL)`, s.Instance, in.Expected).Scan(&conflict)
 		if err != nil {
 			return zero, err

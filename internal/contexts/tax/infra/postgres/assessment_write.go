@@ -134,6 +134,11 @@ func (s *RegularStore) saveDetails(ctx context.Context, revision string, b asses
 			return err
 		}
 	}
+	for _, ref := range b.Declarations {
+		if _, err = tx.Exec(ctx, `INSERT INTO tax.deduction_basis(instance_id,revision,deduction_revision) VALUES($1,$2,$3)`, s.Instance, revision, ref); err != nil {
+			return err
+		}
+	}
 	for _, ded := range b.Deductions {
 		_, err = tx.Exec(ctx, `INSERT INTO tax.deduction_use(instance_id,revision,assessment_revision,deduction_revision,month,cents,share_bps)
  VALUES($1,$2,$2,$3,$4,$5,$6)`, s.Instance, revision, ded.Revision, ded.Month+"-01", ded.Amount, ded.Share)

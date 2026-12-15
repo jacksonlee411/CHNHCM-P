@@ -1188,12 +1188,13 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.income_line','instance_id:uuid revision:uuid source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid cents:bigint'),
             (137,'tax.applied_proof','instance_id:uuid revision:uuid obligation_id:uuid obligation_revision:uuid account_id:uuid kind:text month:date proof_revision:uuid event_id:text line_id:text source_version:text paid_on:date? status:text paid:bigint ceiling:bigint'),
             (137,'tax.promise','instance_id:uuid id:uuid revision:uuid result_id:uuid recorded_at:timestamptz'),
-            (137,'tax.promise_payee','instance_id:uuid commitment_id:uuid assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.promise_payee','instance_id:uuid commitment_id:uuid assignment_id:uuid payer_id:uuid cents:bigint line_id:uuid'),
             (137,'tax.income_evidence','instance_id:uuid event_id:text line_id:text revision:text person_id:uuid authority_id:uuid result_id:uuid payment_event:text paid_on:date gross:bigint personal:bigint withheld:bigint net:bigint recorded_at:timestamptz'),
             (137,'tax.ledger_entry','instance_id:uuid ledger_id:uuid sequence:bigint id:uuid commitment_id:uuid income_date:date income_order:bigint event_id:text line_id:text payment_event:text payment_revision:text payment_request:uuid recorded_at:timestamptz'),
             (137,'tax.payment_use','instance_id:uuid recognition_id:uuid line_id:uuid reference:text assignment_id:uuid payer_id:uuid cents:bigint'),
             (137,'tax.promise_release','instance_id:uuid commitment_id:uuid result_id:uuid recorded_at:timestamptz'),
             (137,'tax.command_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea action:text kind:text original_id:uuid revision:uuid recorded_at:timestamptz'),
+            (137,'tax.deduction_basis','instance_id:uuid revision:uuid deduction_revision:uuid'),
             (137,'tax.deduction_use','instance_id:uuid revision:uuid deduction_revision:uuid month:date opening_revision:uuid? assessment_revision:uuid? cents:bigint share_bps:integer'),
             (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid')
           ) spec(version,rel,cols)
@@ -1241,6 +1242,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.promise','p','instance_id,id'),
             (137,'tax.promise','u','instance_id,result_id'),
             (137,'tax.promise','u','instance_id,revision'),
+            (137,'tax.promise_payee','u','instance_id,line_id'),
             (137,'tax.promise_payee','p','instance_id,commitment_id,assignment_id,payer_id'),
             (137,'tax.income_evidence','p','instance_id,event_id,line_id'),
             (137,'tax.income_evidence','u','instance_id,result_id'),
@@ -1256,6 +1258,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.promise_release','p','instance_id,commitment_id'),
             (137,'tax.promise_release','u','instance_id,result_id'),
             (137,'tax.command_receipt','p','instance_id,subject_id,request_id'),
+            (137,'tax.deduction_basis','p','instance_id,revision,deduction_revision'),
             (137,'tax.deduction_use','p','instance_id,revision,deduction_revision,month'),
             (137,'tax.assignment_use','p','instance_id,revision,assignment_id,period')
           ) k(version,rel,kind,cols)
@@ -1301,6 +1304,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.ledger_entry','instance_id,event_id,line_id','tax.income_evidence','instance_id,event_id,line_id'),
             (137,'tax.payment_use','instance_id,recognition_id','tax.ledger_entry','instance_id,id'),
             (137,'tax.promise_release','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.deduction_basis','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.deduction_basis','instance_id,deduction_revision','tax.deduction','instance_id,revision'),
             (137,'tax.deduction_use','instance_id,opening_revision','tax.opening','instance_id,revision'),
             (137,'tax.deduction_use','instance_id,assessment_revision','tax.regular_assessment','instance_id,revision'),
             (137,'tax.deduction_use','instance_id,deduction_revision','tax.deduction','instance_id,revision'),

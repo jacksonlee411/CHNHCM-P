@@ -38,6 +38,7 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 	if err != nil {
 		return err
 	}
+	var empty, positive bool
 	current := false
 	type subject struct{ category, item, object, month string }
 	seen := map[subject]bool{}
@@ -46,6 +47,20 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 	for _, v := range choices {
 		if v.scope == l.Withholding && v.from <= b.Input.Date && (v.until == "" || v.until > b.Input.Date) {
 			current = true
+			if v.category == "none" {
+				if empty {
+					return pending()
+				}
+				empty = true
+			} else {
+				positive = true
+			}
+			if empty && positive {
+				return pending()
+			}
+		}
+		if v.scope == l.Withholding {
+			b.Declarations = append(b.Declarations, v.rev)
 		}
 		if v.category == "none" {
 			if v.cents != 0 {

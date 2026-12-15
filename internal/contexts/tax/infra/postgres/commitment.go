@@ -73,7 +73,7 @@ func (s *RegularStore) Commit(ctx context.Context, in p.CommitRequest) (p.Commit
 		return empty, pending()
 	}
 	for _, t := range in.Transfers {
-		_, err = tx.Exec(ctx, `INSERT INTO tax.promise_payee(instance_id,commitment_id,assignment_id,payer_id,cents) VALUES($1,$2,$3,$4,$5)`, s.Instance, id, t.Assignment, t.Payer, t.Cents)
+		_, err = tx.Exec(ctx, `INSERT INTO tax.promise_payee(instance_id,commitment_id,assignment_id,payer_id,cents,line_id) VALUES($1,$2,$3,$4,$5,$6)`, s.Instance, id, t.Assignment, t.Payer, t.Cents, f.NewID())
 		if err != nil {
 			return empty, err
 		}

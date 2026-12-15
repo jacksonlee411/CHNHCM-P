@@ -123,6 +123,7 @@ CREATE TABLE tax.promise (
 CREATE TABLE tax.promise_payee (
     instance_id uuid NOT NULL, commitment_id uuid NOT NULL, assignment_id uuid NOT NULL,
     payer_id uuid NOT NULL, cents bigint NOT NULL CHECK(cents>0),
+    line_id uuid NOT NULL, UNIQUE(instance_id,line_id),
     PRIMARY KEY(instance_id,commitment_id,assignment_id,payer_id),
     FOREIGN KEY(instance_id,commitment_id) REFERENCES tax.promise
 );
@@ -163,6 +164,13 @@ CREATE TABLE tax.command_receipt (
     action text NOT NULL, kind text NOT NULL, original_id uuid NOT NULL, revision uuid NOT NULL,
     recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY(instance_id,subject_id,request_id)
+);
+-- Even an explicit no-deductions declaration has an adopted revision.
+CREATE TABLE tax.deduction_basis (
+    instance_id uuid NOT NULL, revision uuid NOT NULL, deduction_revision uuid NOT NULL,
+    PRIMARY KEY(instance_id,revision,deduction_revision),
+    FOREIGN KEY(instance_id,revision) REFERENCES tax.regular_assessment,
+    FOREIGN KEY(instance_id,deduction_revision) REFERENCES tax.deduction
 );
 CREATE TABLE tax.deduction_use (
     instance_id uuid NOT NULL, revision uuid NOT NULL, deduction_revision uuid NOT NULL, month date NOT NULL,
@@ -226,6 +234,8 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.promise_release FOR
 GRANT SELECT,INSERT ON tax.promise_release TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.command_receipt FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.command_receipt TO chnhcm_app;
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.deduction_basis FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT,INSERT ON tax.deduction_basis TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.deduction_use FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.deduction_use TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.assignment_use FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();

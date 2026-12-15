@@ -26,11 +26,13 @@ func removeEmptyTaxLedgerFixture(h *fixture) {
 (SELECT count(*) FROM tax.payment_use) +
 (SELECT count(*) FROM tax.promise_release) +
 (SELECT count(*) FROM tax.command_receipt) +
+(SELECT count(*) FROM tax.deduction_basis) +
 (SELECT count(*) FROM tax.deduction_use) +
 (SELECT count(*) FROM tax.assignment_use)`) != 0 {
 		h.t.Fatal("tax ledger fixture has original data")
 	}
 	h.exec(`DROP TABLE tax.assignment_use,
+tax.deduction_basis,
 tax.deduction_use,
 tax.command_receipt,
 tax.promise_release,

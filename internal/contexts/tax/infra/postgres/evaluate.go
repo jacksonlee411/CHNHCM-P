@@ -25,6 +25,7 @@ type assessmentBasis struct {
 	Registration, Region string
 	Slices               []p.SourceSlice
 	Contributions        ContributionBasis
+	Declarations         []string
 	Deductions           []appliedDeduction
 	PriorTax             int64
 	Output               d.Projection
