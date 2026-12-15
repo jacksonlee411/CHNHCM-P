@@ -162,6 +162,8 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 		tx.hits++
 		tx.cause = p.ChangedAdoption()
 		return mixedBookingRow135{row, tx.cause}
+	case tx.damage == "quote-head" && strings.Contains(q, "FROM contribution.obligation b WHERE") && len(args) == 4 && args[3] == tx.target:
+		change = func(v []any) { *v[2].(*string) = f.NewID() }
 	case tx.damage == "head" && strings.Contains(q, "FROM contribution.obligation b WHERE") && len(args) == 4:
 		change = func(v []any) { *v[1].(*string) = f.NewID() }
 	case (tx.damage == "mixed-live" || tx.damage == "false-change") && strings.Contains(q, "WITH live AS ("):
@@ -297,6 +299,10 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	}
 	first := apply135(c.quote(v, month))
 	apply := func(ctx context.Context) (p.AllocationResult, error) { return c.s.ReserveAndApply(ctx, first) }
+	reject("quote-head", first.Quote.Obligation.Revision, func(ctx context.Context) (p.AllocationResult, error) {
+		q, err := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "payroll"})
+		return p.AllocationResult{Quote: q}, err
+	})
 	reject("last", "", apply)
 	var start, original, undo p.AllocationResult
 	c.run(func(ctx context.Context) error { var e error; start, e = apply(ctx); return e })
@@ -371,6 +377,16 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 		reject("tail", foreign, func(ctx context.Context) (p.AllocationResult, error) { return c.s.ReserveAndApply(ctx, wronglyLinked) })
 		next := c.collect(v, month, c.quote(v, month), undo.Result)
 		c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, next.Result) })
+		beforeChange := c.policies["pension"]
+		value := beforeChange.SourceValue
+		revised := *value.Policy
+		revised.Reference += " 第三版"
+		value.Policy = &revised
+		c.policies["pension"] = c.save("policy", value, beforeChange)
+		current := c.determine(v, month, next.Quote.Obligation.Revision)
+		c.changed135(next.Result)
+		reject("quote-head", current.Revision, check(next.Result))
+		c.changed135(next.Result)
 	}
 	t.Logf("carry=%t month=%s original=%s target=%s reverse=%s proof=%s -> %s counts=%v", carry, month, start.Result, original.Result, undo.Result, old.Revision, newProof.Revision, c.counts())
 }
