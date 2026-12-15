@@ -116,6 +116,20 @@ A 从 ce09e412 依 [授权](https://github.com/jacksonlee411/CHNHCM-P/issues/200
 
 01bfb83ea 同版自 9546b8c3 累计确认。对照 321、325 和 F b7232e77 的 522、523。拒绝承诺不新增实扣和应付，合法追加仍为 J1 新付 1828 元、原两账户个人新增实扣零。实付原行和两个账户沿用原方案三轮，不加轮。F b7232e77 生成仍为四字段，后续五字段交接、实测和实施后评审独立记录。
 
+### 2.9 范围 5 封存前预测方案差异复评
+
+[D 增补](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7746892006) · [A 的首次发现](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747046768) · [F 取件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747096773) · [状态与缺项](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747164960)
+
+按 003 §4.4.2，由未参与本次编写、实施及整改的独立评审代理逐轮复评 040、041 各 §4.5。仅计工作台和累计预测的方案。
+
+| 轮次与受评版 | 首次判断 | 整改与独立核销 |
+| --- | --- | --- |
+| 1，01bfb83ea 至 62a715b21 | 一重两普。已存同日多份拟发清单离页后无独立选择路径。原文混用账序归属和筛选维度。缺按任职核净额的对照值 | 00bed9d52 改账序和任职预期。96845e2e9 加 forecastProposal 独立分页明选。按 F 交接校正原角色假设，完整岗组 run 必需，seal 不作选择前置。三项已独核。连续 0 |
+| 2，96845e2e9 | 核只撤封存、缺兼岗权、筛任职、并发封存、跨月和有据区间。零重一普，目标消失时提示重选与 012 冲突 | f8b864599 对两条回程区分正常缺行、读取失败和主动移焦，逐项独核。连续 1 |
+| 3，f8b864599 至 fe271bb50 | 核 F 节点与无分录规则、前笔未决与支付撤回、双读不写、同人两岗及缺月。零重零普 | 新状态细化不改前两轮结论。连续 2 |
+
+fe271bb50 由 01bfb83ea 累计整版确认通过。对照 F 2f66beb0 的 522、523、324 及 94a9347f 的 balance_post.go。清单不推断税状态，候选前件冲突则整件拒绝。J2 无毛薪分录，有净额增量零分录，窗口 8,000 元不变。原期初选版、实付原行与两个账户方案沿用，不加轮。接口生成、实库及双档另验。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
