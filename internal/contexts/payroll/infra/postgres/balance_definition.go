@@ -182,7 +182,7 @@ func (s *Store) BalanceDefinitions(ctx context.Context, cred f.Credentials, day,
 		var items []p.BalanceDefinition
 		for _, id := range ids {
 			v, e := s.visibleDefinition(ctx, u, "", id)
-			if hidden(e) {
+			if IsResultHidden(e) {
 				continue
 			}
 			if e != nil {

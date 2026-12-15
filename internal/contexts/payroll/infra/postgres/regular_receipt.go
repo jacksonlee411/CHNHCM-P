@@ -75,7 +75,7 @@ func (s *Store) RegularReceipt(ctx context.Context, cred f.Credentials, key stri
 		}
 		return nil
 	})
-	if hidden(err) || errors.Is(err, pgx.ErrNoRows) {
+	if IsResultHidden(err) || err == pgx.ErrNoRows {
 		return p.RegularReceipt{}, missing()
 	}
 	if err != nil {

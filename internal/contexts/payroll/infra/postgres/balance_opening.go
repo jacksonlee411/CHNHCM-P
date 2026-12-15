@@ -81,7 +81,7 @@ func (s *Store) visibleOpening(ctx context.Context, u *unit, id string) (p.Openi
 		e = s.openingOriginals(ctx, u, id, "correct")
 	}
 	v.Capabilities = map[string]p.Capability{"correct": {Allowed: current && e == nil}}
-	if hidden(e) {
+	if IsResultHidden(e) {
 		e = nil
 	}
 	return v, e

@@ -35,7 +35,7 @@ func (s *Store) currentOpeningScope(ctx context.Context, u *unit, person, payer,
 	span := monthPeriod(month)
 	posts, e := s.BalancePosts.StatutoryPeriods(ctx, person, span)
 	if e != nil {
-		return nil, e
+		return nil, rightsFailure(e)
 	}
 	var scope openingScope
 	for _, post := range posts {

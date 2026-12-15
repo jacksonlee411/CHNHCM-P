@@ -787,6 +787,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		choice(x.b, "proposal", query, proposal.ID)
 		if sample == jointBenefit {
+			x.checkBalanceRosterFailures(store, httpRegular, reverseClerk, balanceUser, entity, person)
 			lock, e := db.admin.Begin(db.ctx)
 			must(t, e)
 			defer lock.Rollback(db.ctx)

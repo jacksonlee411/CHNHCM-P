@@ -16,6 +16,7 @@ import (
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	people "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
@@ -438,4 +439,45 @@ func checkEarlyRecord(t *testing.T, with jointTaxSession, promise, result string
 			}))
 		}
 	}
+}
+
+// A failed roster read is not an empty choice. Only the caller's actual
+// authentication failure may keep its public status.
+func (x *payrollCase) checkBalanceRosterFailures(store *paydb.Store, http jointTaxHTTP, b *browser, cred f.Credentials, payer, person string) {
+	t, db := x.t, x.f
+	t.Helper()
+	orig := store.BalancePosts
+	defer func() { store.BalancePosts = orig }()
+	path := "payroll/choices?purpose=person&businessAt=2025-07-01&payerId=" + payer
+	q := p.RegularBrowse{Purpose: "person", Day: "2025-07-01", Payer: payer}
+	valid := func() {
+		v, err := store.RegularChoices(db.ctx, cred, q)
+		must(t, err)
+		if len(v.Items) != 1 || v.Items[0].ID != person {
+			t.Fatal("balance people", v)
+		}
+	}
+	valid()
+	private := f.Fail(409, "PRIVATE_ROSTER", "private-roster")
+	expired := f.Fail(401, "AUTH_REQUIRED", "private-expiry")
+	for _, cause := range []error{private, f.Fail(404, "M10_UNAVAILABLE", "private-absence"), f.Fail(403, "M10_FORBIDDEN", "private-denial"), expired, errors.Join(private, expired), errors.Join(expired, private)} {
+		posts := &monthlyPosts{Store: orig.(*staffdb.Store), failure: cause}
+		store.BalancePosts = posts
+		want, code := 503, "M10_VERIFICATION"
+		if cause == expired {
+			want, code = 401, "AUTH_REQUIRED"
+		}
+		got, err := store.RegularChoices(db.ctx, cred, q)
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != want || fault.Code != code || !errors.Is(err, cause) || posts.calls != 1 || !reflect.DeepEqual(got, p.RegularPage[p.RegularChoice]{}) {
+			t.Fatal("balance unavailable", err, got, posts.calls)
+		}
+		var result f.Fault
+		raw := http(b, path, "", nil, &result, want)
+		if result.Code != code || posts.calls != 2 || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(person)) || bytes.Contains(raw, []byte("items")) {
+			t.Fatal("balance leaked", string(raw), posts.calls)
+		}
+	}
+	store.BalancePosts = orig
+	valid()
 }
