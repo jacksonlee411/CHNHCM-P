@@ -24,7 +24,30 @@ type StatutoryBasis struct {
 	Kind            string `json:"basisKind,omitempty"`
 	Region          string `json:"region,omitempty"`
 }
+type RegularAmounts struct {
+	Gross    int64 `json:"grossCents"`
+	Personal int64 `json:"personalCents"`
+	Tax      int64 `json:"taxCents"`
+	Net      int64 `json:"netCents"`
+}
+type Capability struct {
+	Allowed bool `json:"allowed"`
+}
+type RegularSettlement struct {
+	Proposal     string                `json:"proposalId"`
+	Revision     string                `json:"proposalRevision"`
+	Assessment   string                `json:"assessmentRevision,omitempty"`
+	Member       string                `json:"memberId,omitempty"`
+	Commitment   string                `json:"commitmentId,omitempty"`
+	Reverses     string                `json:"reverses,omitempty"`
+	PlannedDate  string                `json:"plannedPaymentDate"`
+	Current      RegularAmounts        `json:"current"`
+	Month        RegularAmounts        `json:"month"`
+	Capabilities map[string]Capability `json:"capabilities"`
+}
 type Settlement struct {
+	Regular *RegularSettlement `json:"regular,omitempty"`
+
 	// Current capabilities on the workbench projection. Originals omit them.
 	CanConfirm         bool           `json:"canConfirm,omitempty"`
 	CanCancel          bool           `json:"canCancel,omitempty"`
@@ -51,9 +74,13 @@ type Settlement struct {
 	NetDelta           int64          `json:"netDeltaCents"`
 }
 type SettlementCommand struct {
-	BonusOnly bool   `json:"bonusOnly,omitempty"`
-	Period    string `json:"periodId"`
-	Candidate string `json:"candidateId,omitempty"`
+	Proposal   string `json:"proposalId,omitempty"`
+	Revision   string `json:"proposalRevision,omitempty"`
+	Assessment string `json:"assessmentRevision,omitempty"`
+	Member     string `json:"memberId,omitempty"`
+	BonusOnly  bool   `json:"bonusOnly,omitempty"`
+	Period     string `json:"periodId"`
+	Candidate  string `json:"candidateId,omitempty"`
 }
 type Payslip struct {
 	ID         string `json:"id"`

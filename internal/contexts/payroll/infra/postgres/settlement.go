@@ -312,10 +312,25 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 	return e == nil && err == nil && bytes.Equal(x, y)
 }
 func receipt[T any](ctx context.Context, s *Store, u *unit, key, path string, body any, write func() (T, error)) (T, error) {
+	var zero T
+	if err := dbtx.Lock(ctx, "payroll/regular/"+s.Instance+"/"+u.subject+"/"+key); err != nil {
+		return zero, err
+	}
+	var exists bool
+	if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.regular_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&exists); err != nil {
+		return zero, err
+	}
+	if exists {
+		return zero, notRegular()
+	}
 	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payroll", "settlement_receipt"}, s.Instance, u.subject, key, path, body, readSettlementReceipt, saveSettlementReceipt, write)
 }
 
 func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, action, key string, in p.SettlementCommand) (out p.Settlement, err error) {
+	regular := in.Proposal != "" || in.Revision != "" || in.Assessment != "" || in.Member != ""
+	if regular && (action != "prepare" || in.BonusOnly || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) || !f.ValidID(in.Assessment) || !f.ValidID(in.Member)) {
+		return out, invalid("请核对拟发清单与评估原号")
+	}
 	if !f.ValidID(in.Period) || (action != "prepare" && !f.ValidID(in.Candidate)) || action == "prepare" && in.Candidate != "" {
 		return out, invalid("请选择工资期及所办候选")
 	}
@@ -337,6 +352,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, e
 			}
 			if action == "prepare" {
+				if regular {
+					return s.prepareRegular(ctx, u, id, term.Person, head, in)
+				}
 				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true, in.BonusOnly)
 				if e != nil {
 					return v, e
@@ -388,6 +406,16 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			}
 			if action != "confirm" {
 				return v, invalid("工资办理动作无效")
+			}
+			link, e := s.regularLink(ctx, u, v.ID)
+			if e != nil {
+				return v, e
+			}
+			if link.proposal != "" {
+				return s.confirmRegular(ctx, u, id, v, head, link)
+			}
+			if !v.BonusOnly {
+				return v, notRegular()
 			}
 			if openOnlyBatch2(v, head) {
 				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
@@ -486,6 +514,10 @@ func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 			}
 		}
 	}
+	return s.publishSettlement(ctx, u, v)
+}
+func (s *Store) publishSettlement(ctx context.Context, u *unit, v p.Settlement) error {
+	var e error
 	for _, n := range v.Net {
 		if n.Delta == 0 {
 			continue

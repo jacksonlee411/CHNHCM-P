@@ -1,0 +1,196 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+type regularCandidate struct {
+	proposal, revision, assessment, member, contribution, deduction string
+}
+
+func (s *Store) regularLink(ctx context.Context, u *unit, id string) (regularCandidate, error) {
+	var c regularCandidate
+	err := u.tx.QueryRow(ctx, `SELECT proposal_id::text,proposal_revision::text,tax_revision::text,tax_member::text,contribution_revision::text,deduction_line::text
+ FROM payroll.regular_candidate WHERE instance_id=$1 AND candidate_id=$2`, s.Instance, id).Scan(&c.proposal, &c.revision, &c.assessment, &c.member, &c.contribution, &c.deduction)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return regularCandidate{}, nil
+	}
+	return c, err
+}
+
+type regularReview struct {
+	p.Settlement
+	plan       proposalState
+	quote      contrib.QuoteResult
+	assessment tax.AssessmentRef
+	tax        tax.RegularService
+}
+
+func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, period string, head p.Settlement, c regularCandidate) (regularReview, error) {
+	var r regularReview
+	if s.RegularTax == nil || s.RegularContributions == nil {
+		return r, notRegular()
+	}
+	plan, err := s.proposal(ctx, c.proposal, c.revision)
+	if err != nil {
+		return r, err
+	}
+	if plan.Person != person || plan.Assignment != assignment || plan.Period != period || plan.Previous != head.ID || c.contribution != "" && plan.Contribution != c.contribution {
+		return r, notRegular()
+	}
+	posts := make([]string, 0, len(plan.Original))
+	for _, t := range plan.Original {
+		posts = append(posts, t.Assignment)
+	}
+	if err = s.requirePreparation(ctx, u, plan.Month, head, posts, nil, false); err != nil {
+		return r, err
+	}
+	r.tax, err = s.RegularTax(ctx, u.guard)
+	if err != nil {
+		return r, err
+	}
+	a, err := r.tax.OriginalAssessment(ctx, c.assessment)
+	if err != nil {
+		return r, err
+	}
+	if a.Proposal != plan.ID || a.ProposalRevision != plan.Revision || a.Assignment != assignment || a.Member != c.member {
+		return r, notRegular()
+	}
+	original, err := r.tax.PayrollAssessment(ctx, a.ID, true)
+	if err != nil {
+		return r, err
+	}
+	b, q, err := s.proposeBasis(ctx, u, &plan, head)
+	if err != nil {
+		return r, err
+	}
+	o := q.Obligation
+	if original.Authority != plan.Authority || original.Person != person || original.Month != plan.Month || original.AmountCents != a.MonthTax || o.Person != person || o.Month != plan.Month || o.Revision != plan.Contribution || o.Assignment != plan.ContributionAssignment {
+		return r, notRegular()
+	}
+	r.plan, r.quote, r.assessment = plan, q, a
+	r.Settlement = p.Settlement{Person: person, Period: period, Month: plan.Month, Previous: head.ID, Trials: plan.Original,
+		Tax:          p.StatutoryBasis{Revision: a.ID, RecordedAt: original.RecordedAt, Authority: original.Authority, Assignment: a.Assignment, Amount: a.MonthTax, Evidence: original.Evidence, Kind: original.BasisKind, Region: original.Region},
+		Contribution: p.StatutoryBasis{Revision: o.Revision, RecordedAt: o.RecordedAt, Authority: o.Authority, Assignment: o.Assignment, Amount: o.AmountCents, Employer: o.EmployerCents, Evidence: o.Evidence, Kind: o.BasisKind, Region: o.Region}}
+	if err = issueBalances(&r.Settlement, b, head); err != nil {
+		return r, err
+	}
+	if r.GrossCents != original.GrossCents || r.GrossDelta != plan.Gross || r.NetDelta != plan.Gross-plan.Personal-a.Tax {
+		return r, notRegular()
+	}
+	return r, s.requireSettlementScope(ctx, u, "seal", r.Settlement)
+}
+
+func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person string, head p.Settlement, in p.SettlementCommand) (p.Settlement, error) {
+	c := regularCandidate{proposal: in.Proposal, revision: in.Revision, assessment: in.Assessment, member: in.Member}
+	r, err := s.regularReview(ctx, u, assignment, person, in.Period, head, c)
+	if err != nil {
+		return p.Settlement{}, err
+	}
+	v := r.Settlement
+	v.ID, v.State, v.Operator, v.Time = f.NewID(), "PENDING", u.operator, time.Now().UTC().Format(time.RFC3339Nano)
+	v.Candidate = v.ID
+	if _, err = u.tx.Exec(ctx, insertCandidate, s.Instance, v.ID, v.Period, v.Person, v); err != nil {
+		return v, err
+	}
+	_, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_candidate(instance_id,candidate_id,proposal_id,proposal_revision,tax_revision,tax_member,contribution_revision,deduction_line)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, v.ID, c.proposal, c.revision, c.assessment, c.member, r.plan.Contribution, f.NewID())
+	return v, err
+}
+
+func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, v, head p.Settlement, c regularCandidate) (p.Settlement, error) {
+	if v.BonusOnly || v.Previous != head.ID || v.Tax.Revision != c.assessment || v.Contribution.Revision != c.contribution {
+		return v, notRegular()
+	}
+	ready, err := s.candidateTrialsReady(ctx, u, v, true)
+	if err != nil {
+		return v, err
+	}
+	if !ready {
+		return v, notRegular()
+	}
+	r, err := s.regularReview(ctx, u, assignment, v.Person, v.Period, head, c)
+	if err != nil {
+		return v, err
+	}
+	// Timestamp columns are projected from the adopted originals.
+	v.Tax.RecordedAt, v.Contribution.RecordedAt = r.Tax.RecordedAt, r.Contribution.RecordedAt
+	same, err := s.sameSettlementBasis(ctx, v, r.Settlement)
+	if err != nil {
+		return v, err
+	}
+	if !same {
+		return v, notRegular()
+	}
+	v.ID, v.State, v.Operator, v.Time = f.NewID(), "SEALED", u.operator, time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err = u.tx.Exec(ctx, insertSeal, s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v); err != nil {
+		return v, err
+	}
+	req := tax.CommitRequest{AssessmentRef: r.assessment, Result: v.ID, Previous: v.Previous, Person: v.Person, Period: v.Period, Gross: v.GrossDelta, Personal: r.plan.Personal, Net: v.NetDelta}
+	for _, n := range v.Net {
+		if n.Delta > 0 {
+			req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: n.Assignment, Payer: n.Payer, Cents: n.Delta})
+		}
+	}
+	promise, err := r.tax.Commit(ctx, req)
+	if err != nil {
+		return v, err
+	}
+	if promise.Result != v.ID || promise.Revision != c.assessment || promise.Member != c.member || promise.Status != "pending" {
+		return v, notRegular()
+	}
+	social := s.RegularContributions(u.guard)
+	apply := contrib.ApplyRequest{Quote: r.quote, Result: v.ID, Previous: v.Previous, Proposal: c.proposal, ProposalVersion: c.revision, Assignment: v.Contribution.Assignment, PayLine: c.deduction, MonthCents: v.Contribution.Amount, DeltaCents: v.Contribution.Amount - head.Contribution.Amount}
+	if v.Previous != "" {
+		prior, e := social.Adoption(ctx, v.Previous)
+		if e != nil {
+			return v, e
+		}
+		if prior.Result != v.Previous || prior.MonthCents != head.Contribution.Amount {
+			return v, notRegular()
+		}
+		for _, line := range prior.Lines {
+			if line.Cents > 0 {
+				apply.Prior = append(apply.Prior, line.ID)
+			}
+		}
+	}
+	adoption, err := social.ReserveAndApply(ctx, apply)
+	if err != nil {
+		return v, err
+	}
+	if adoption.Result != v.ID || adoption.Previous != v.Previous || adoption.PayLine != c.deduction || adoption.MonthCents != apply.MonthCents || adoption.DeltaCents != apply.DeltaCents {
+		return v, notRegular()
+	}
+	_, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_seal(instance_id,result_id,proposal_id,commitment_id) VALUES($1,$2,$3,$4)`, s.Instance, v.ID, c.proposal, promise.ID)
+	if err != nil {
+		return v, err
+	}
+	month, delta := apply.MonthCents, apply.DeltaCents
+	for _, line := range adoption.Lines {
+		if line.Cents <= 0 || line.Cents > month {
+			return v, notRegular()
+		}
+		month -= line.Cents
+		if !line.Carried {
+			delta -= line.Cents
+		}
+		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_allocation(instance_id,result_id,obligation_id,obligation_revision,allocation_id,carried,cents)
+ VALUES($1,$2,$3,$4,$5,$6,$7)`, s.Instance, v.ID, line.Obligation, line.Revision, line.ID, line.Carried, line.Cents)
+		if err != nil {
+			return v, err
+		}
+	}
+	if month != 0 || delta != 0 {
+		return v, notRegular()
+	}
+	return v, s.publishSettlement(ctx, u, v)
+}

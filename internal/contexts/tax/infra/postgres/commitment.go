@@ -45,17 +45,7 @@ func (s *RegularStore) Commit(ctx context.Context, in p.CommitRequest) (p.Commit
 	if a != in.AssessmentRef || !f.ValidID(in.Result) {
 		return empty, pending()
 	}
-	var ledger string
-	var original []byte
-	err = tx.QueryRow(ctx, `SELECT ledger_id::text,basis_digest FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, in.ID).Scan(&ledger, &original)
-	if err != nil {
-		return empty, originalError(err)
-	}
-	b, err := s.resolve(ctx, p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, Ledger: ledger, ExpectedVersion: a.Version})
-	if err != nil {
-		return empty, err
-	}
-	digest, err := b.digest()
+	b, err := s.reassess(ctx, a)
 	if err != nil {
 		return empty, err
 	}
@@ -63,7 +53,7 @@ func (s *RegularStore) Commit(ctx context.Context, in p.CommitRequest) (p.Commit
 	if err = validateTransfers(plan, a.Tax, in.Transfers); err != nil {
 		return empty, err
 	}
-	if !bytes.Equal(original, digest) || in.Previous != plan.Previous || in.Person != plan.Person || in.Period != plan.Period ||
+	if in.Previous != plan.Previous || in.Person != plan.Person || in.Period != plan.Period ||
 		in.Gross != b.Output.Gross || in.Personal != plan.Personal || in.Net != in.Gross-in.Personal-a.Tax || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
 		return empty, pending()
 	}
@@ -195,4 +185,49 @@ func (s *RegularStore) Reverse(ctx context.Context, result, successor string) er
 		return err
 	}
 	return s.commitEvent(ctx, l.Person, month, successor, result, l.Authority, c.Revision, amount-delta, -delta)
+}
+
+// The same version and all protected inputs are required for preparation
+// and commitment. A historical projection reads the original on its own.
+func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessmentBasis, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	var ledger string
+	var original []byte
+	err = tx.QueryRow(ctx, `SELECT ledger_id::text,basis_digest FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, a.ID).Scan(&ledger, &original)
+	if err != nil {
+		return assessmentBasis{}, originalError(err)
+	}
+	b, err := s.resolve(ctx, p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, Ledger: ledger, ExpectedVersion: a.Version})
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	digest, err := b.digest()
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	if !bytes.Equal(original, digest) || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
+		return assessmentBasis{}, pending()
+	}
+	return b, nil
+}
+func (s *RegularStore) PayrollAssessment(ctx context.Context, id string, current bool) (p.Assessment, error) {
+	var out p.Assessment
+	a, err := s.OriginalAssessment(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	if current {
+		if _, err = s.reassess(ctx, a); err != nil {
+			return out, err
+		}
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return out, err
+	}
+	err = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND revision=$2", s.Instance, id), &out)
+	return out, originalError(err)
 }

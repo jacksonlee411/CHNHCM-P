@@ -184,9 +184,6 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if !slices.Contains(members, v.Assignment) || len(members) != len(v.Trials) {
 		return b, q, notRegular()
 	}
-	if err = s.requirePreparation(ctx, u, v.Month, head, members, nil, false); err != nil {
-		return b, q, err
-	}
 	ids := slices.Clone(v.Trials)
 	slices.Sort(ids)
 	if len(slices.Compact(ids)) != len(v.Trials) {
