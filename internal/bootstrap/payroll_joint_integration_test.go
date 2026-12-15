@@ -247,7 +247,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	}
 	balanceUser := credentials(reverseClerk)
 	mux := bootstrap.RegularTestMux(db.runtime)
-	httpRegular := func(b *browser, path, key string, in, out any, expect int) {
+	httpRegular := func(b *browser, path, key string, in, out any, expect int) []byte {
 		t.Helper()
 		var body bytes.Buffer
 		method := "GET"
@@ -271,6 +271,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if out != nil {
 			must(t, json.Unmarshal(rec.Body.Bytes(), out))
 		}
+		return rec.Body.Bytes()
 	}
 	httpPay := func(b *browser, path, key string, in, out any, expect int) {
 		t.Helper()
@@ -470,18 +471,30 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 		var ref tax.AssessmentRef
 		evalKey := id()
+		payloadTax := tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: int64(i + 1)}
+		taxPath := "tax/assignments/" + x.id + "/assessment?month=" + month
+		receiptPath := "tax/command-receipts/" + evalKey
 		evaluate := func() error {
 			return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
 				var e error
-				ref, e = op.Evaluate(ctx, x.id, evalKey, tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: int64(i + 1)})
+				ref, e = op.Evaluate(ctx, x.id, evalKey, payloadTax)
 				return e
 			})
 		}
 		blocked("evaluate", evaluate)
+		var firstTaxHTTP tax.AssessmentRef
+		httpRegular(clerk, taxPath, evalKey, payloadTax, &firstTaxHTTP, 200)
 		must(t, evaluate())
-		payloadTax := tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: int64(i + 1)}
-		taxPath := "tax/assignments/" + x.id + "/assessment?month=" + month
-		receiptPath := "tax/command-receipts/" + evalKey
+		if ref != firstTaxHTTP {
+			t.Fatal("different assessment after first HTTP command")
+		}
+		unseenTax := httpRegular(clerk, "tax/command-receipts/"+id(), "", nil, nil, 404)
+		expectHiddenTax := func() {
+			t.Helper()
+			if !bytes.Equal(unseenTax, httpRegular(clerk, receiptPath, "", nil, nil, 404)) {
+				t.Fatal("tax receipt existence leaked")
+			}
+		}
 		var replayTax tax.AssessmentRef
 		var receiptTax tax.Receipt
 		beforeTax := counts()
@@ -824,13 +837,13 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 		beforeTax = counts()
 		firstRevoke(m, subject, evaluateGrant)
-		httpRegular(clerk, receiptPath, "", nil, nil, 404)
+		expectHiddenTax()
 		httpRegular(clerk, taxPath, evalKey, payloadTax, nil, 403)
 		checkRead(clerk, "tax", month, ref.ID, 200, ref.ID)
 		grant("tax_withholding", scope, "tax.evaluate", "", "")
 		httpRegular(clerk, receiptPath, "", nil, nil, 200)
 		firstRevoke(m, subject, taxRead)
-		httpRegular(clerk, receiptPath, "", nil, nil, 404)
+		expectHiddenTax()
 		httpRegular(clerk, taxPath, evalKey, payloadTax, nil, 403)
 		if counts() != beforeTax {
 			t.Fatal("revoked tax replay produced new effects")

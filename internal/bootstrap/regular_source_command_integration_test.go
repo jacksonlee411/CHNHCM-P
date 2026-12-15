@@ -190,7 +190,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 						t.Fatal("withdrawn receipt leaked")
 					}
 					status := 404
-					if tc.domain == "tax" || tc.domain == "payroll" && original.cmd["action"] == "create" {
+					if tc.domain == "tax" || tc.domain == "payroll" && original.cmd["action"] != "delete" {
 						status = 403
 					}
 					request(t, m.clerk, path, original.key, original.cmd, status, nil)
