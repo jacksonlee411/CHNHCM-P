@@ -5,6 +5,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { LinkedOpening } from './OpeningDetails';
 import { BalanceDesk, OpeningLookup } from './BalanceDesk';
 import { ContributionItems } from './ContributionItems';
 import { checkAccount } from './contributionTarget';
@@ -39,11 +40,15 @@ export function RegularInquiry({ session, page }: Props) {
   function pick(next: Picks) { evidence.clear(); update(next); }
   const proof = page === 'obligations' && !!location.search;
   const payment = page === 'commitments' && !!location.search;
-  const access = useRegularWorkspace(session, domain, proof || payment || !location.search);
+  const batch = page === 'balances' && /^\?batch=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(location.search)
+    ? location.search.slice(7) : '';
+  const access = useRegularWorkspace(session, domain, !!batch || proof || payment || !location.search);
   const allowed = access.data?.capabilities[capability]?.allowed;
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
-  const denied = !!access.error || (!!access.data && !allowed);
+  const transient = page === 'balances' && !!access.error && (!access.status || access.status >= 500);
+  const denied = (!transient && !!access.error) || (!!access.data && !allowed);
+  useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
     if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
     if (denied || (page === 'balances' && checked.unavailable)) {
@@ -54,7 +59,7 @@ export function RegularInquiry({ session, page }: Props) {
     }
   }, [denied, checked.unavailable, checked.error, location.key]);
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
-  const error = location.search && !payment && !proof ? '链接中的条件无法核对，请从菜单重新进入。'
+  const error = location.search && !payment && !proof && !batch ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
   return <RecordPage bodyLabel={label + '正文'} ready={!!access.data || !!error}
     identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
@@ -71,7 +76,7 @@ export function RegularInquiry({ session, page }: Props) {
         <Button onClick={() => pick({})}>重新选择</Button>
       </>}>{checked.error}</Alert>}
       {allowed && checked.data && <>
-      {!editing && <ObjectDetailSection title="查询条件">
+      {!batch && !editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
       </ObjectDetailSection>}
@@ -80,11 +85,12 @@ export function RegularInquiry({ session, page }: Props) {
       {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
         key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
       </>}
-      {page === 'balances' && selection.payer && selection.person && !denied && !checked.unavailable &&
-        <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit}
+      {batch && !selection.person && allowed && <LinkedOpening id={batch} />}
+      {page === 'balances' && (!location.search || batch) && selection.payer && selection.person && !denied && !checked.unavailable &&
+        <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
           day={day} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
           capabilities={allowed && picks.person && picks.payer ? access.data?.capabilities : undefined}
-          retry={() => { checked.invalidate(); access.invalidate(); }} selectionError={checked.error} />}
+          retry={() => { checked.invalidate(); access.invalidate(); }} selectionError={checked.error || access.error} />}
       {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
         paused={!allowed || !picks.commitment} id={selection.commitment.id} session={session} />}
     </ObjectForm></EvidenceContext.Provider>}

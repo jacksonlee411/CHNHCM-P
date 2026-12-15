@@ -32,7 +32,7 @@ export function SourceDesk({ session, page, back }: Props) {
   const title = heading(page);
   usePageTitle(title);
   const [query, navigate] = useSearchParams();
-  const { key } = useLocation();
+  const { key, state } = useLocation();
   const target = sourceLocation(query);
   const { domain, action } = sources[page];
   const entry = regularMenu[page === 'proofs' ? 'enrollments' : page === 'openings' ? 'ledgers' : page];
@@ -40,7 +40,11 @@ export function SourceDesk({ session, page, back }: Props) {
   const day = target.businessAt ?? today;
   const [date, setDate] = useState(day);
   const [queryText, search] = useState('');
-  const [term, apply] = useState('');
+  // Only an opaque lookup key travels with the navigation. A search may contain a name.
+  const queries = useRef(new Map<string, string>());
+  const searchKey = state?.sourceQuery as string | undefined;
+  const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
+  const listState = searchKey ? { sourceQuery: searchKey } : undefined;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
@@ -67,7 +71,8 @@ export function SourceDesk({ session, page, back }: Props) {
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   const updating = edit?.action === 'create' ? caps?.[action]?.allowed === true :
     !!(edit && record && edit.original?.revision === record.revision && record.capabilities[edit.action]?.allowed);
-  const permit = error || ready ? !!(allowed && updating && !error) : undefined;
+  const unavailable = [access, rows, detail].some(v => v.error && (!v.status || v.status >= 500));
+  const permit = unavailable ? undefined : error || ready ? !!(allowed && updating && !error) : undefined;
 
   useLayoutEffect(() => {
     if (skipFocus.current) {
@@ -83,12 +88,12 @@ export function SourceDesk({ session, page, back }: Props) {
     focus.current?.focus(error ? problem.current : returnRow.current ?? head.current);
     focus.current?.release();
   }, [key, edit, ready, error]);
-  useEffect(() => { setDate(day); }, [day]);
+  useEffect(() => { setDate(day); search(term); }, [day, term, key]);
   useLayoutEffect(() => {
     if (edit && permit === false) setEdit(undefined);
   }, [edit, permit]);
   useLayoutEffect(() => {
-    const clear = () => { setEdit(undefined); apply(''); search(''); };
+    const clear = () => { setEdit(undefined); queries.current.clear(); search(''); };
     window.addEventListener('chnhcm-session-invalidated', clear);
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
@@ -96,23 +101,25 @@ export function SourceDesk({ session, page, back }: Props) {
   function open(ref: SourceRef) {
     opener.current = rowKey(ref);
     setEdit(undefined);
-    navigate(new URLSearchParams(target.original(ref)));
+    navigate(new URLSearchParams(target.original(ref)), { state: listState });
   }
-  function changePage(num: number, history = target.history, at = day) {
+  function changePage(num: number, history = target.history, at = day, q = term) {
     const next = new URLSearchParams({ businessAt: at, page: String(num) });
     if (history) next.set('history', '1');
     skipFocus.current = true;
     opener.current = undefined;
-    navigate(next);
+    const id = crypto.randomUUID();
+    if (q) queries.current.set(id, q);
+    navigate(next, { state: q ? { sourceQuery: id } : undefined });
   }
 
   if (edit) return <SourceEditor session={session} page={page} title={title} edit={edit}
-    permitted={permit} cancel={() => setEdit(undefined)} saved={open} invalidate={retry} />;
+    paused={unavailable} permitted={permit} cancel={() => setEdit(undefined)} saved={open} invalidate={retry} />;
 
   return <RecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
-      {(target.ref || target.invalid) && <Button component={Link} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>}
+      {(target.ref || target.invalid) && <Button component={Link} state={back ? undefined : listState} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>}
       {rows.data && !target.history && caps?.[action]?.allowed && <Button variant="contained"
         onClick={() => setEdit({ action: 'create' })}>新建{title}</Button>}
       {record && !target.history && (['correct', 'delete'] as const).map(op =>
@@ -124,7 +131,7 @@ export function SourceDesk({ session, page, back }: Props) {
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
     {allowed && <SourceRecovery page={page} session={session} original={target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
-      <form onSubmit={event => { event.preventDefault(); apply(queryText.trim()); changePage(1, target.history, date); }}>
+      <form onSubmit={event => { event.preventDefault(); changePage(1, target.history, date, queryText.trim()); }}>
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
           <ObjectTextField type="date" label="查询日期" value={date} required onChange={e => setDate(e.target.value)} />
           <ObjectTextField label="查找记录" value={queryText} onChange={e => search(e.target.value)} />
@@ -132,8 +139,9 @@ export function SourceDesk({ session, page, back }: Props) {
           <Button onClick={() => changePage(1, !target.history)}>{target.history ? '返回当前资料' : '查看历史'}</Button>
         </Stack>
       </form>
+      {term && <Typography role="status">当前查询条件为「{term}」</Typography>}
       {rows.data?.items.length === 0 && <Typography role="status">没有符合条件的记录。</Typography>}
-      {rows.data?.items.map(source => <Button key={rowKey(source)} component={Link} to={target.original(source)}
+      {rows.data?.items.map(source => <Button key={rowKey(source)} component={Link} state={listState} to={target.original(source)}
         ref={opener.current === rowKey(source) ? returnRow : undefined}
         sx={{ justifyContent: 'flex-start', overflowWrap: 'anywhere' }}
         onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) opener.current = rowKey(source); }}>

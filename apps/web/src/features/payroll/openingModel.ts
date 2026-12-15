@@ -43,3 +43,23 @@ export function checkedOpening(row: Opening, body: Models['OpeningBalanceCommand
   if (row.lines.map(key).sort().some((v, i) => v !== expected[i])) throw Error('期初各行与原请求不一致。');
   return row;
 }
+
+export function openingChanged(party: Party, source: string, rows: Input[], prior?: Opening) {
+  if (!prior) return !!source || rows.length !== 1 ||
+    !!(rows[0].definition || rows[0].assignment || rows[0].member || rows[0].sourceLine || rows[0].amount);
+  try {
+    const body = openingCommand(party, source, rows, prior);
+    checkedOpening({ ...prior, action: 'correct', previous: prior.id }, body);
+    return false;
+  } catch { return true; }
+}
+
+export function checkedBatch(row: Opening, id: string, party?: Party, receipt?: Models['CommandReceipt']) {
+  if (!id || row.id !== id || !Number.isSafeInteger(row.throughSequence) || (party && !sameParty(row, party)) ||
+      (receipt && (receipt.original.kind !== 'openingBalance' || receipt.original.id !== id ||
+        receipt.original.revision !== id || row.action !== receipt.action ||
+        (receipt.payerId && receipt.payerId !== row.payerId) ||
+        (receipt.personId && receipt.personId !== row.personId) ||
+        (receipt.month && receipt.month !== row.month)))) throw Error('无法核对工资期初原件。');
+  return row;
+}

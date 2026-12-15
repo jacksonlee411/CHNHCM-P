@@ -61,6 +61,8 @@ export function BalanceResults({ personId, payerId, assignmentId, month, paused 
     {problem && <Alert severity="error">{problem}</Alert>}
     {view.error && <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>}
     {result && <ObjectDetailSection title={result.fromMonth + ' 至 ' + result.toMonth}>
+      {query?.code && <ObjectDetailField label="已查询指标">{query.code}</ObjectDetailField>}
+      {query?.assignmentId && <ObjectDetailField label="已查询任职">{query.assignmentId}</ObjectDetailField>}
       <ObjectDetailField label="截至账序">{result.throughSequence}</ObjectDetailField>
       <ObjectDetailField label="入账状态">{result.posted ? '已入账' : '未入账'}</ObjectDetailField>
       {!result.complete && <Alert severity="warning">所选期间资料不完整，仅显示可核实的记录。</Alert>}

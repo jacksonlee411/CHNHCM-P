@@ -8,11 +8,12 @@ import { RegularChoice, choiceLabel } from './RegularChoice';
 import { useVerifiedPicks } from './regularReads';
 import { useRegularCommand } from './useRegularCommand';
 import { PendingActions } from './PendingActions';
-import { checkedOpening, emptyLine, initialLines, openingCommand, type Opening, type Party, type Input } from './openingModel';
+import { VerifiedBatch } from './OpeningDetails';
+import { openingChanged, checkedOpening, emptyLine, initialLines, openingCommand, type Opening, type Party, type Input } from './openingModel';
 
 type Props = {
   day: string; party: Party; session: Models['Principal']; prior?: Opening;
-  permitted?: boolean; invalidate: () => void; finish: (id?: string) => void;
+  permitted?: boolean; invalidate: () => void; finish: (saved?: boolean) => void;
 };
 const members = { GROSS: '毛薪', PERSONAL: '个人扣减', TAX: '个税', NET: '净额' };
 export function OpeningEditor({ party, session, day, prior, permitted, invalidate, finish }: Props) {
@@ -21,6 +22,8 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
   const [source, setSource] = useState(prior?.sourceId ?? '');
   const [error, fail] = useState('');
   const done = useRef(false);
+  const attempt = useRef<Models['OpeningBalanceCommand'] | undefined>(undefined);
+  const [receipt, saved] = useState<Models['CommandReceipt']>();
   const action = prior ? 'correct' : 'opening';
   const picks = Object.fromEntries(rows.flatMap((row, i) => [
     ['definition/' + i, row.definition], ['assignment/' + i, row.assignment],
@@ -36,10 +39,10 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       return { requestId, action: saved.action, original: { kind: 'openingBalance', id: saved.id, revision: saved.id },
         personId: saved.personId, payerId: saved.payerId, month: saved.month };
     },
-    saved: receipt => { done.current = true; finish(receipt.original.id); },
+    saved: receipt => { done.current = true; saved(receipt); },
   });
   const locked = command.busy || command.pending.length > 0;
-  const changed = source !== (prior?.sourceId ?? '') || JSON.stringify(rows) !== JSON.stringify(initial);
+  const changed = openingChanged(party, source, rows, prior);
   const exit = useDraftExit(changed || locked, () => done.current, () => { done.current = true; });
   const set = (i: number, patch: Partial<Input>) => {
     fail('');
@@ -48,9 +51,16 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
   function submit() {
     if (!ready || locked || !changed) return;
     fail('');
-    try { void command.submit(openingCommand(party, source, rows, prior)); }
+    try {
+      attempt.current = openingCommand(party, source, rows, prior);
+      void command.submit(attempt.current);
+    }
     catch (e) { fail(message(e)); }
   }
+  if (receipt) return permitted ? <>
+    <Button onClick={() => finish(true)}>返回期初批次</Button>
+    <VerifiedBatch receipt={receipt} expected={attempt.current} />
+  </> : null;
   const criteria = { businessAt: day, payerId: party.payerId };
   return <>
     <Stack direction="row" flexWrap="wrap">
@@ -58,7 +68,7 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       <Button disabled={command.busy} onClick={() => exit.request(() => finish())}>取消编辑</Button>
     </Stack>
     {permitted && <PendingActions command={command} allowed={ready} label="工资期初" />}
-    {permitted && command.recovered && <Alert severity="success">原请求已保存。请按批次号 {command.recovered.original.id} 查看，当前编辑未替换。</Alert>}
+    {permitted && command.recovered && <VerifiedBatch receipt={command.recovered} />}
     {permitted && checked.error && <Alert severity="warning" action={<Button onClick={checked.invalidate}>重新核对</Button>}>
       原选择已变化或暂时无法读取。
     </Alert>}
@@ -71,14 +81,14 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       {rows.map((row, i) => <ObjectDetailSection key={i} title={'期初行 ' + (i + 1)}>
         {row.definition || row.definitionRevision
           ? <ObjectDetailField label="累计指标修订">
-              {row.definition ? choiceLabel(row.definition) + ' · ' + row.definition.revision : row.definitionRevision}
+              {row.definition ? choiceLabel(checked.data!['definition/' + i]!) + ' · ' + checked.data!['definition/' + i]!.revision : row.definitionRevision}
               <Button onClick={() => set(i, { definition: undefined, definitionRevision: undefined })}>更换指标</Button>
             </ObjectDetailField>
           : <RegularChoice domain="payroll" criteria={{ ...criteria, purpose: 'definition' }}
               label="累计指标" select={definition => set(i, { definition })} />}
         {row.assignment || row.assignmentId
           ? <ObjectDetailField label="任职">
-              {row.assignment ? choiceLabel(row.assignment) : row.assignmentId}
+              {row.assignment ? choiceLabel(checked.data!['assignment/' + i]!) : row.assignmentId}
               <Button onClick={() => set(i, { assignment: undefined, assignmentId: undefined })}>清除任职</Button>
             </ObjectDetailField>
           : <RegularChoice domain="payroll" criteria={{ ...criteria, personId: party.personId, purpose: 'assignment' }}

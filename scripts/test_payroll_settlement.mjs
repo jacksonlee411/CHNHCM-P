@@ -516,3 +516,26 @@ test('拟发及准备书签须有唯一任职、工资期、所属月，不接�
       desk + '&period=m', desk + '&candidate=c', desk + '&proposalId=p']) assert.equal(check(bad), true);
   }
 });
+
+import { openingChanged, checkedBatch } from '../apps/web/src/features/payroll/openingModel.ts';
+
+test('期初登记、更正与重读分清期初批、业务号和账序，选回同一来源不算改变', () => {
+  const party = { payerId: 'T', personId: 'P', month: '2025-01' };
+  const original = { ...party, id: 'batch', sourceId: 'external', action: 'correct', previous: 'old', throughSequence: 58,
+    lines: [{ member: 'GROSS', sourceLine: '1', definitionRevision: 'V1', assignmentId: 'J1', amountCents: 4200 }] };
+  const row = { ...initialLines(original)[0], assignmentId: undefined, definitionRevision: undefined,
+    definition: { kind: 'definition', id: 'D', revision: 'V1', label: '新名称' },
+    assignment: { kind: 'assignment', id: 'J1', personId: 'P' }, amount: '42' };
+  assert.equal(openingChanged(party, 'external', [row], original), false);
+  assert.equal(openingChanged(party, 'external', [{ ...row, amount: '42.1' }], original), true);
+  assert.equal(openingChanged(party, 'external', [{ ...row, assignment: undefined }], original), true);
+  assert.equal(openingChanged(party, 'external', [{ ...row, definition: undefined }], original), true);
+  const receipt = { ...party, requestId: 'K', action: 'correct', original: { kind: 'openingBalance', id: 'batch', revision: 'batch' } };
+  assert.equal(checkedBatch(original, 'batch', party, receipt), original);
+  for (const mismatch of [{ ...receipt, action: 'opening' }, { ...receipt, personId: 'P2' },
+    { ...receipt, original: { ...receipt.original, revision: 'old' } }])
+    assert.throws(() => checkedBatch(original, 'batch', party, mismatch));
+  assert.equal(receiptMatches('payroll', 'K', receipt), true);
+  assert.equal(receiptMatches('payroll', 'K', { ...receipt, original: { ...receipt.original, revision: 'old' } }), false);
+  assert.throws(() => checkedBatch({ ...original, throughSequence: Number('9007199254740993') }, 'batch'));
+});

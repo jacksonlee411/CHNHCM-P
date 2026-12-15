@@ -20,13 +20,14 @@ type Props = {
   page: SourcePage;
   title: string;
   edit: Edit;
+  paused?: boolean;
   permitted: boolean | undefined;
   invalidate: () => void;
   cancel: () => void;
   saved: (ref: SourceRef) => void;
 };
 
-export function SourceEditor({ session, page, title, edit, permitted, invalidate, cancel, saved }: Props) {
+export function SourceEditor({ session, page, title, edit, permitted, invalidate, cancel, saved, paused }: Props) {
   const { domain, kind } = sources[page];
   const { action, original } = edit;
   const removing = action === 'delete';
@@ -102,6 +103,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
       <Button onClick={() => exit.request(cancel)}>取消{removing ? '删除' : '编辑'}</Button>
     </>}
     notices={<>
+      {paused && <Alert severity="warning" action={<Button onClick={invalidate}>重新读取</Button>}>暂时无法核对当前记录。</Alert>}
       {error && <Alert severity="error" ref={alert} tabIndex={-1}>{error}</Alert>}
       {permitted && command.pending.map(ref => <Alert severity="warning" key={ref.submissionId}
         action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
