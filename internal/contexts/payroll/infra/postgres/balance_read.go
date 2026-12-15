@@ -31,31 +31,38 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		}
 		// The sequence is a person/payer reference, even when filtering by post,
 		// code or month. Authorize the complete prefix before exposing that number.
-		rows, e := u.tx.Query(ctx, `SELECT to_char(b.month,'YYYY-MM'),b.kind,coalesce(o.source_id,b.source_id)::text
+		rows, e := u.tx.Query(ctx, `SELECT b.id::text,to_char(b.month,'YYYY-MM'),b.kind,coalesce(o.source_id,b.source_id)::text
  FROM payroll.balance_batch b LEFT JOIN payroll.balance_batch o ON b.kind='reverse' AND (o.instance_id,o.id)=(b.instance_id,b.previous)
  WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3 AND b.sequence<=$4 ORDER BY b.sequence`, s.Instance, q.Person, q.Payer, q.Sequence)
 		if e != nil {
 			return e
 		}
-		type batch struct{ month, kind, source string }
-		batches, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batch, error) { var v batch; return v, r.Scan(&v.month, &v.kind, &v.source) })
+		type batch struct{ id, month, kind, source string }
+		batches, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batch, error) {
+			var v batch
+			return v, r.Scan(&v.id, &v.month, &v.kind, &v.source)
+		})
 		if e != nil {
 			return e
 		}
 		if len(batches) == 0 {
-			if _, e = s.balanceAssignments(ctx, u, q.Person, q.Payer, q.To, ""); e != nil {
+			if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, q.To, ""); e != nil {
 				return e
 			}
 		}
 		authorized := map[string]bool{}
 		for _, b := range batches {
 			if !authorized[b.month] {
-				if _, e = s.balanceAssignments(ctx, u, q.Person, q.Payer, b.month, ""); e != nil {
+				if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, b.month, ""); e != nil {
 					return e
 				}
 				authorized[b.month] = true
 			}
-			if b.kind == "seal" || b.kind == "reverse" {
+			if b.kind == "opening" || b.kind == "correct" {
+				if e = s.openingOriginals(ctx, u, b.id, ""); e != nil {
+					return e
+				}
+			} else if b.kind == "seal" || b.kind == "reverse" {
 				var v p.Settlement
 				e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3", s.Instance, b.source, q.Person).Scan(&v)
 				if e != nil {

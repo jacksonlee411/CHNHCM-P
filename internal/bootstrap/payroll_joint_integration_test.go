@@ -247,12 +247,15 @@ func TestRegularPayrollJoint(t *testing.T) {
 	defs := map[string]p.BalanceDefinition{}
 	for _, stage := range []string{"gross", "tax", "personal", "net"} {
 		c := p.BalanceDefinitionCommand{Action: "create", BalanceValue: p.BalanceValue{Period: f.Period{From: "1900-01-01"}, Code: stage, Name: "合成工资累计 " + stage, Currency: "CNY", Dimension: "person", Stage: stage, Members: []p.BalanceMember{{Member: strings.ToUpper(stage), Sign: 1}}}}
+		if stage == "net" {
+			c.Members = []p.BalanceMember{{Member: "TAX", Sign: -1}, {Member: "GROSS", Sign: 1}, {Member: "PERSONAL", Sign: -1}}
+		}
 		key := id()
 		d, e := store.DefineBalance(db.ctx, balanceUser, key, c)
 		must(t, e)
 		again, e := store.DefineBalance(db.ctx, balanceUser, key, c)
 		must(t, e)
-		if d.Revision != again.Revision {
+		if !slices.Equal(d.Members, c.Members) || !slices.Equal(again.Members, c.Members) || d.Revision != again.Revision {
 			t.Fatal("definition duplicate")
 		}
 		defs[stage] = d
@@ -629,6 +632,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 			if repeated.ID != last.ID {
 				t.Fatal("replayed opening")
 			}
+		}
+		if db.scalar("SELECT count(*) FROM payroll.balance_attribution WHERE batch_id=$1 AND assignment_id=$2 AND group_id=$3 AND period=daterange($4::date,($4::date+interval '1 month')::date,'[)')", last.ID, x.id, x.group["id"], month+"-01") != 1 {
+			t.Fatal("opening lost its original assignment", month)
 		}
 		t.Log("opening", month, last.ID, key, cmd.Source)
 		cmd.Source = id()

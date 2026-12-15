@@ -8,51 +8,10 @@ import (
 	"strings"
 	"time"
 
-	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
-
-func (s *Store) balanceAssignments(ctx context.Context, u *unit, person, payer, month, action string) ([]string, error) {
-	if !f.ValidID(person) || !f.ValidID(payer) || !f.ValidDate(month+"-01") || s.BalancePosts == nil {
-		return nil, missing()
-	}
-	span := monthPeriod(month)
-	posts, e := s.BalancePosts.StatutoryPeriods(ctx, person, span)
-	if e != nil {
-		return nil, e
-	}
-	var ids []string
-	for _, post := range posts {
-		if post.Person != person || !post.Overlaps(span) {
-			return nil, missing()
-		}
-		if post.Employer != payer || slices.Contains(ids, post.Assignment) {
-			continue
-		}
-		facts, e := s.attributions(ctx, u, post.Assignment, span)
-		if e != nil {
-			return nil, e
-		}
-		if !slices.ContainsFunc(facts, func(v a.PayrollAttribution) bool { return v.Payer == payer }) {
-			return nil, missing()
-		}
-		ok, e := u.balancePermit(ctx, post.Assignment, action, facts)
-		if e != nil {
-			return nil, e
-		}
-		if !ok {
-			return nil, missing()
-		}
-		ids = append(ids, post.Assignment)
-	}
-	if len(ids) == 0 {
-		return nil, missing()
-	}
-	slices.Sort(ids)
-	return ids, nil
-}
 
 type openingKey struct{ revision, post, source, member string }
 
@@ -104,16 +63,23 @@ func (s *Store) visibleOpening(ctx context.Context, u *unit, id string) (p.Openi
 	if e != nil {
 		return v, e
 	}
-	ids, e := s.balanceAssignments(ctx, u, v.Person, v.Payer, v.Month, "")
+	if e = s.openingOriginals(ctx, u, id, ""); e != nil {
+		return p.OpeningBalance{}, e
+	}
+	scope, e := s.currentOpeningScope(ctx, u, v.Person, v.Payer, v.Month, "")
 	if e != nil {
 		return p.OpeningBalance{}, e
 	}
+	ids := scope.assignments()
 	for _, l := range v.Lines {
 		if l.Assignment != "" && !slices.Contains(ids, l.Assignment) {
 			return p.OpeningBalance{}, missing()
 		}
 	}
-	_, e = s.balanceAssignments(ctx, u, v.Person, v.Payer, v.Month, "correct")
+	e = scope.permit(ctx, u, "correct")
+	if e == nil {
+		e = s.openingOriginals(ctx, u, id, "correct")
+	}
 	v.Capabilities = map[string]p.Capability{"correct": {Allowed: current && e == nil}}
 	if hidden(e) {
 		e = nil
@@ -129,7 +95,7 @@ func (s *Store) OpeningBalance(ctx context.Context, cred f.Credentials, id strin
 }
 func (s *Store) OpeningBalances(ctx context.Context, cred f.Credentials, person, payer, month string, history bool, n int) (out p.RegularPage[p.OpeningBalance], err error) {
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
-		if _, e := s.balanceAssignments(ctx, u, person, payer, month, ""); e != nil {
+		if _, e := s.currentOpeningScope(ctx, u, person, payer, month, ""); e != nil {
 			return e
 		}
 		rows, e := u.tx.Query(ctx, `SELECT b.id::text FROM payroll.balance_batch b WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3 AND b.month=$4
@@ -160,7 +126,7 @@ func (s *Store) OpenBalance(ctx context.Context, cred f.Credentials, key string,
 		return out, balanceConflict()
 	}
 	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
-		assignments, e := s.balanceAssignments(ctx, u, in.Person, in.Payer, in.Month, in.Action)
+		scope, e := s.currentOpeningScope(ctx, u, in.Person, in.Payer, in.Month, in.Action)
 		if e != nil {
 			return e
 		}
@@ -170,12 +136,26 @@ func (s *Store) OpenBalance(ctx context.Context, cred f.Credentials, key string,
 				return "", "", e
 			}
 			v := p.OpeningBalance{ID: f.NewID(), Sequence: seq + 1, OpeningBalanceCommand: in}
-			if e = s.openingChanges(ctx, u, &v, assignments); e != nil {
+			if v.Action == "correct" {
+				if e = s.openingOriginals(ctx, u, v.Previous, v.Action); e != nil {
+					return "", "", e
+				}
+			}
+			if e = s.openingChanges(ctx, u, &v, scope.assignments()); e != nil {
 				return "", "", e
 			}
-			return v.ID, v.ID, s.postLines(ctx, u, v)
+			if e = s.postLines(ctx, u, v); e != nil {
+				return "", "", e
+			}
+			return v.ID, v.ID, s.storeOpeningScope(ctx, u, v.ID, scope)
 		})
 		if e != nil {
+			return e
+		}
+		if e = s.openingOriginals(ctx, u, id, in.Action); e != nil {
+			return e
+		}
+		if e = scope.permit(ctx, u, in.Action); e != nil {
 			return e
 		}
 		out, e = s.visibleOpening(ctx, u, id)

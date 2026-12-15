@@ -127,7 +127,7 @@ func (s *Store) definitionAt(ctx context.Context, u *unit, rev string) (p.Balanc
 		return v, false, false, e
 	}
 	v.RecordedAt = at.UTC().Format(time.RFC3339Nano)
-	rows, e := u.tx.Query(ctx, "SELECT member,sign FROM payroll.balance_member WHERE instance_id=$1 AND revision=$2 ORDER BY member", s.Instance, rev)
+	rows, e := u.tx.Query(ctx, "SELECT member,sign FROM payroll.balance_member WHERE instance_id=$1 AND revision=$2 ORDER BY position", s.Instance, rev)
 	if e != nil {
 		return v, false, false, e
 	}
@@ -272,8 +272,8 @@ func (s *Store) DefineBalance(ctx context.Context, cred f.Credentials, key strin
 			if e != nil {
 				return "", "", e
 			}
-			for _, m := range v.Members {
-				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.balance_member(instance_id,revision,member,sign) VALUES($1,$2,$3,$4)", s.Instance, rev, m.Member, m.Sign)
+			for i, m := range v.Members {
+				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.balance_member(instance_id,revision,member,sign,position) VALUES($1,$2,$3,$4,$5)", s.Instance, rev, m.Member, m.Sign, i+1)
 				if e != nil {
 					return "", "", e
 				}
