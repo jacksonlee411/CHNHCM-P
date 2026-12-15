@@ -4743,11 +4743,11 @@
       "scope": "直接及未来入职的材料、主体、岗位模式、主选择、同日动作，以及从已接受录用转入职、撤销和重送的跨域验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "A（wt-dev-a）独评原方案 V3、职级补充 V2 及提供方实施候选。D 核收两项方案及三轮实施后结论。",
-        "scope": "#105 从已接受录用选择个人职级的按段资格、竞争办理与未来撤销。同名、选定后更名及另一候选改成同名时的提交前辨认。",
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
+        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
         "result": "accepted",
-        "evidence": "docs/verification/223-accepted-offer-quote.md"
+        "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -4803,11 +4803,11 @@
       "scope": "入职来源、分段采用、业务唯一性、主选择、动作修订与恢复、首单升级、跨人员办理查询、同日共同提交及工资任期来源交接。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审代理 review146，未参与编写、实施或整改。",
-        "scope": "#146 第 9 节任期版本、Go 读口、按现权读原件及同一主岗采用的三轮方案独评。#105 等此前实施证据按原报告查回。",
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
+        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/321-m04-assignment-source-plan-review.md"
+        "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -39166,6 +39166,48 @@
         ],
         "limitations": [
           "未跑 PeopleSoft、数据库、浏览器或产品实现。D 联合正文第 1 轮不可取，第 2 轮按已合入的 322 和 323 补核。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-m04-first-hire-bootstrap-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-401",
+          "CHNHCM-403",
+          "CHNHCM-501",
+          "CHNHCM-503",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "b3ec6af0099b91ef17604053fdf04b8133577d96",
+        "working_tree": "clean",
+        "change_description": "在 #185 上核对正常初始化、首聘与首次定薪的交接。",
+        "environment": "P53 固定 wt-dev-e，独立代理静核方案与代码，复用已保全的 9.1 和 Oracle HCM 9.2 Image 56 文档。",
+        "scope": "401 第 7 节及 403 第 12 节。",
+        "purpose": "review",
+        "conclusion": "第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第 1 轮仅有未来首聘且部分授权条件不完整",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "当日任期、规则起日、逐项授权和原件撤权定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "第 2、3 轮重审双规格、职级分段、错人、现权回读与交接",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          }
+        ],
+        "limitations": [
+          "仅方案，正式授权、正常空库及双档操作、定薪和工资联验待实测。"
         ]
       },
       {

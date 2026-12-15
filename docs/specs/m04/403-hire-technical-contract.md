@@ -206,3 +206,26 @@ M10 先收齐并关闭查询结果，按任职号、起日、止日稳定排序�
 任职头锁冲突、序列化冲突或死锁（`55P03`、`40001`、`40P01`）沿用 `assignmentConflict()`，返回 `false` 和 `*foundation.Fault`（状态 409，代码 `ASSIGNMENT_CHANGED`）。M10 以 `errors.As` 识别，按并发重读 409 处理。其他失败返回 `false` 和非冲突错误，按不可用 503 处理。两类错误均不透传。仅 `true, nil` 表示该段有在任引用，由 M10 按业务拒写规则处理。
 
 按 [M04-AC-023](506-job-information-records.md#m04-ac-023) 在隔离 PostgreSQL 核边界、空档、取消及追溯，对照缺件、越实例、坏参数和事务失败。发布先持锁时验证判定冲突、整笔回滚及提交后重读。判定先行时验证发布不能抢先改版，事务结束后可发布并按新版重判。M04 验证来源与锁，M10 另验实际权限、拒写、重送与原号。
+
+<a id="first-hire-bootstrap"></a>
+
+## 12 正式初始化后的登记与直接首聘
+
+[业务场景](401-direct-hire-requirements.md#first-hire-bootstrap)采用[办理权限](401-direct-hire-requirements.md#m04-br-001)、[身份与依据](401-direct-hire-requirements.md#m04-br-002)、[主体资格](401-direct-hire-requirements.md#m04-br-004)和[按职务规则](401-direct-hire-requirements.md#m04-br-005)。沿用[登记合同](../m01/503-person-registration-design.md)、[办理表单](402-hire-interactions.md#hire-form)与[事务约定](#hire-transaction)。不增加跨域 SQL、共用表或第二套政策。
+
+**初始化。** 在独立持久库按[升级器](../../../cmd/upgrader/main.go)的 `-mode initialize` 经标准输入提交本客户原初始化声明，仅增加 `FirstHireRule` 对象，示例为 `{"Version":"T02-employee-1","From":"2026-12-15"}`。起日不晚于首次实际到岗日，同一版本覆盖当天和未来两例。A 的主体用途、组织职务、可用职级及任职规则从首日覆盖两份完整任期。使用原实例、企业及初始化账号，私有配置留仓外。省略结束日，按[第 1 节](#hire-ports)处理。同版同期间重复初始化应保留原件，冲突区间、未知版本应失败。仅设置客户入职规则，不设置开发、人员、身份或任职夹具，不用本地启动的 `--first-hire`。X03 政策与 M03 任职规则仍需分别配置。三者各缺一项时，以其余条件齐全的请求验证阻断。
+
+| 环节与权威端 | 取值和范围 | 必须核实的结果 |
+| --- | --- | --- |
+| X03 → M01，人员用途 | 同事务 `Personnel` 返回客户、主体、判定时刻、政策版本及有效截止、人员与材料和联系方式各自的普通及证据天数、保全资格与授予。锁等待后按实际判定时刻复核。 | 政策不存在或到截止时刻不得登记或采用身份。M01 按有效版本计算并留存原截止，证据、保全和普通用途分开。不得以重启或政策换版延长旧档普通使用期。 |
+| M01，登记 | `GET /api/v1/persons/context` 核入口，`POST /api/v1/persons` 对本客户新建者核同份 `register` / `registration` 的 name 及实填字段。本例另需 document。 | [登记命令](../../../internal/contexts/personnel/infra/postgres/write.go)保存一人、一号、首版来源。只写者仅收终态。重复证号拒绝，未获基本读及证件核对权不得泄露原人。 |
+| X03 → M01，选人与核对 | 管理员在委派边界内按[当前档案](../../../internal/contexts/personnel/infra/postgres/grant_directory.go)选择尚无任职的甲。名录 `directory.read` 要求 name、number。另按本人核 `hire.check` / `hire` 的 name、document。 | [CheckIdentity](../../../internal/contexts/personnel/infra/postgres/hire.go)核普通使用期、关系、用途和到岗日，返回人员及版本、证件行及修订。缺项只按另授字段提示。核对不授明文读取权。 |
+| M04，预览和保存 | `POST /api/v1/hires/preview` 后携带期望采用向 `POST /api/v1/hires` 保存。按整份 `hire` 核本人、单位、部门和 arrangement、basis。按下列授权核 employer 用途及 Employee + hire → JobOnly 全期覆盖。 | [首聘命令](../../../internal/contexts/staffing/infra/postgres/hire.go)同事务重核身份、通知、客户规则、组织与任职来源。预览后换证、撤权、缩短用途或过期均不得沿用预览。成功保存关系、任职、动作修订、分段来源、主选择、回执和 Outbox，失败不增加业务事实。 |
+
+**候选与采用。** [F 的 X03 授权](https://github.com/jacksonlee411/CHNHCM-P/issues/183)分别核企业 `legalentity.read` 的 name、`legalpurpose.check` 和 `assignmentpolicy.check` 的 rule。缺前两项中任一项不能选用主体，缺后一项不能核任职模式。部门、职务、职级的[精确读取](../../../internal/contexts/staffing/application/position.go)即使当天也要求各自 read 与 history.read 的 name、effectiveDate、status。为甲选职级时，职务两种读权都要包含 gradeIds。缺读权不得采用相应目标。
+
+用 `POST /api/v1/hires/targets` 按职务和期间选个人职级。预览与提交按[全段校验](../../../internal/contexts/staffing/infra/postgres/promotion_grades.go)检查职级有效、职务允许，锁内重读并比较期望采用。核对保存的任职分段、职级标识与来源、职务和职级修订。将职务允许范围改至任期中途不含所选职级，旧预览提交应失败。对照无个人职级的有效任职，[定薪依据](../../../internal/contexts/compensation/infra/postgres/award_basis.go)不可用，不写核定。
+
+**原号与交接。** 两步分用提交号。用原主体分别向 `/api/v1/persons/submissions/{submission}/resolve`、`/api/v1/hires/submissions/{sub}/resolve` 请求原结果。核同号同内容、异内容、未执行封闭、原拒绝和并发重试，均不重复建件。按[首聘回执](../../../internal/contexts/staffing/infra/postgres/hire_history.go)核当前任期读权。只获写权时不依赖回执中的标识继续办理。任职生成后，由管理员另授指定任期的 `employment.directory`、`employment.read`（arrangement、basis），[原办理](../../../internal/contexts/staffing/infra/postgres/assignment_history.go)另授同人、单位、部门的 history（arrangement、basis）。单撤 history 拒读原件，保留获权回执。再撤 employment.read，首聘回执只确认终态，不回动作、修订、关系、任职或记录号。以 `GET /api/v1/persons/{id}/employment` 和获权原办理查回人员、关系、任职、动作及修订、任职来源版本、个人职级与有效期，按[任期交接](#assignment-payroll-source)交 M09、M10。未来任职不能依赖今日部门范围取得读取权。
+
+**复验。** 在同一候选上，从正常菜单以桌面 1440×900 和原生 200%（先校准 1280×900，固定外框放大）各办独立合成样本，核放弃、回程、已开页面撤权、按号恢复及重启。另以真实 API 分别改人、单位、部门、实例、有效期或拆分同份必需字段，保留其他条件。对照拒绝前后人员来源、关系、任职、动作修订及消息数，区分入口不可选、业务拒绝回执与事务失败。撤读后复查链接和旧回执，不得披露受限信息。与 C 的定薪、归组和工资联验分别留证。
