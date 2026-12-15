@@ -25,6 +25,9 @@ func nonempty(v ...string) bool {
 	return true
 }
 func (r record) validate() error {
+	if sourceAction(r.kind) == "setup" && !ids(r.PurposeVersion) || sourceAction(r.kind) != "setup" && r.PurposeVersion != "" {
+		return invalid()
+	}
 	if !ids(r.Authority) || !r.Period.Valid() {
 		return invalid()
 	}
@@ -166,7 +169,8 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 }
 func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) error {
 	if r.Account != nil || r.Policy != nil {
-		_, e := s.purposes(ctx, g, r.Authority, r.Period, "", "")
+		var e error
+		r.adopted, e = s.principalUses(ctx, g, r.Authority, r.Period, r.PurposeVersion)
 		return e
 	}
 	v := r.Enrollment
@@ -390,6 +394,13 @@ func (s *Store) insertRecord(ctx context.Context, r record, subject string) erro
  VALUES($1,$2,$3,nullif($4,'')::uuid,$5,$6,$7,daterange($8::date,nullif($9,'')::date,'[)'),$10)`, s.Instance, r.ID, r.Revision, r.Previous, r.kind, r.Action, r.Authority, r.From, r.Until, subject)
 	if e != nil || r.Action == "delete" {
 		return e
+	}
+	for _, ref := range r.adopted {
+		_, e = tx.Exec(ctx, `INSERT INTO contribution.source_purpose_use(instance_id,revision,period,entity_version,entity_revision,purpose_version,declaration_revision)
+      VALUES($1,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5,$6,$7,$8)`, s.Instance, r.Revision, ref.From, ref.Until, ref.EntityVersion, ref.EntityRevision, ref.PurposeVersion, ref.Declaration)
+		if e != nil {
+			return e
+		}
 	}
 	switch r.kind {
 	case "account":

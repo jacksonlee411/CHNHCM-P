@@ -9,6 +9,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,7 @@ func sourceAction(kind string) string {
 const currentRecord = `r.operation<>'delete' AND NOT EXISTS(SELECT FROM contribution.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`
 
 type record struct {
+	adopted []org.LegalAdoption
 	p.Source
 	kind, employment, person, account string
 }
@@ -40,7 +42,14 @@ func (r record) scope() scope {
 	if r.person != "" {
 		owner = r.account
 	}
-	return scope{owner, r.person, r.ID, r.Revision, r.Revision, r.Period}
+	version := r.PurposeVersion
+	if r.Enrollment != nil {
+		version = r.Enrollment.AssignmentSource
+	}
+	if r.Proof != nil {
+		version = r.Proof.EnrollmentVersion
+	}
+	return scope{owner, r.person, r.ID, r.Revision, version, r.Period}
 }
 func (r record) policy() d.Policy {
 	v := r.Policy
@@ -71,6 +80,13 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 	version := r.Revision
 	if r.Action == "delete" {
 		version = r.Previous
+	}
+	if sourceAction(kind) == "setup" {
+		r.adopted, e = s.configurationUses(ctx, version, r.Period)
+		if e != nil {
+			return record{}, e
+		}
+		r.PurposeVersion = r.adopted[0].PurposeVersion
 	}
 	row := func(q string) pgx.Row { return tx.QueryRow(ctx, q, s.Instance, version) }
 	switch kind {

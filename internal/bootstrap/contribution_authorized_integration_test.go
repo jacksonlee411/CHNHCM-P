@@ -24,6 +24,7 @@ func TestContributionAuthorized135(t *testing.T) {
 	auth := db.runtime.Management.(*adb.Store)
 	owners := db.runtime.LegalPurposes.(*odb.Store)
 	c.s.Purpose = owners.CheckStatutoryPurpose
+	c.s.Principal = owners.CheckStatutoryPrincipal
 	c.s.EnterpriseID = owners.ManagementEnterpriseID
 	auth.StatutoryTargets = func(ctx context.Context, kind string, ids []string, period f.Period) ([]a.Target, error) {
 		if kind == "contribution_account" {
@@ -62,6 +63,7 @@ func TestContributionAuthorized135(t *testing.T) {
 			return guard.ValidateUse()
 		})
 	}
+	var purposeVersion string
 	setupActions := []string{"contribution.setup.read", "contribution.setup"}
 	must(t, with(setupActions, func(ctx context.Context, g a.Guard) error {
 		list, e := c.s.Choices(ctx, g, p.Browse{Purpose: "principal", BusinessAt: day, Page: 1})
@@ -71,11 +73,15 @@ func TestContributionAuthorized135(t *testing.T) {
 		if len(list.Items) != 1 || list.Items[0].ID != c.entity {
 			t.Fatal("principal selection")
 		}
+		purposeVersion = list.Items[0].SourceVersion
 		return nil
 	}))
 	period := f.Period{From: day, Until: "2025-09-01"}
 	save := func(actions []string, kind string, v p.SourceValue) p.Source {
 		t.Helper()
+		if kind == "account" || kind == "policy" {
+			v.PurposeVersion = purposeVersion
+		}
 		var row p.Source
 		must(t, with(actions, func(ctx context.Context, g a.Guard) error {
 			var err error

@@ -35,6 +35,8 @@ func TestContributionAdmission135(t *testing.T) {
 	const wrongProof = "ALTER TABLE contribution.adoption_line ADD FOREIGN KEY(instance_id,proof_version) REFERENCES contribution.policy"
 	const wrongSource = "ALTER TABLE contribution.adoption_line ADD CONSTRAINT adoption_line_instance_id_proof_version_fkey FOREIGN KEY(instance_id,revision) REFERENCES contribution.proof"
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_configuration_use", "ALTER TABLE contribution.source_purpose_use RENAME TO missing_use", "ALTER TABLE contribution.missing_use RENAME TO source_purpose_use"},
+		{"misdirected_configuration", "ALTER TABLE contribution.source_purpose_use DROP CONSTRAINT source_purpose_use_instance_id_revision_fkey, ADD FOREIGN KEY(instance_id,revision) REFERENCES contribution.policy", "ALTER TABLE contribution.source_purpose_use DROP CONSTRAINT source_purpose_use_instance_id_revision_fkey, ADD FOREIGN KEY(instance_id,revision) REFERENCES contribution.source_record"},
 		{"missing_proof_guard", dropProof, restoreProof},
 		{"misdirected_proof", dropProof + ";" + wrongProof, dropProof + ";" + restoreProof},
 		{"wrong_proof_source", dropProof + ";" + wrongSource, dropProof + ";" + restoreProof},
@@ -61,6 +63,7 @@ func assertContributionKeys135(t *testing.T, f *fixture) {
 	t.Helper()
 	want := []string{
 		"source_record(id,previous)>source_record(id,revision)",
+		"source_purpose_use(revision)>source_record(revision)",
 		"policy(revision)>source_record(revision)",
 		"agency_account(revision)>source_record(revision)",
 		"enrollment(revision)>source_record(revision)",

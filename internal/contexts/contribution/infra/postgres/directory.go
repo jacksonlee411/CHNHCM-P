@@ -145,7 +145,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				}
 				return zero, err
 			}
-			refs, err := s.purposes(ctx, g, owner, span, "", "")
+			refs, err := s.principalUses(ctx, g, owner, span, "")
 			if err != nil {
 				if unavailable(sourceFailure(err, missing())) {
 					continue

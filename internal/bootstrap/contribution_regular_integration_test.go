@@ -121,6 +121,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 			out.Period = in.Period
 			return []org.LegalAdoption{out}, nil
 		}}
+	s.Principal = s.Purpose
 	c := &contributionCase{t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
@@ -160,6 +161,15 @@ func newContributionCase(t *testing.T) *contributionCase {
 }
 func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source) p.Source {
 	c.t.Helper()
+	if kind == "account" || kind == "policy" {
+		c.run(func(ctx context.Context) error {
+			refs, e := c.s.Principal(ctx, c.g, c.entity, org.PurposeCheck{Role: "contribution", Period: value.Period})
+			if e == nil {
+				value.PurposeVersion = refs[0].PurposeVersion
+			}
+			return e
+		})
+	}
 	cmd := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value}
 	if prev.ID != "" {
 		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
