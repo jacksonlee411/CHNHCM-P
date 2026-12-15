@@ -13,15 +13,16 @@ type ItemBalance struct {
 	Delta      int64  `json:"deltaCents"`
 }
 type StatutoryBasis struct {
-	RecordedAt string `json:"recordedAt,omitempty"`
-	Revision   string `json:"revision"`
-	Authority  string `json:"authorityId"`
-	Assignment string `json:"assignmentId"`
-	Amount     int64  `json:"amountCents"`
-	Employer   int64  `json:"employerCents,omitempty"`
-	Evidence   string `json:"evidence"`
-	Kind       string `json:"basisKind"`
-	Region     string `json:"region"`
+	CanReadOriginal bool   `json:"canReadOriginal,omitempty"`
+	RecordedAt      string `json:"recordedAt,omitempty"`
+	Revision        string `json:"revision,omitempty"`
+	Authority       string `json:"authorityId,omitempty"`
+	Assignment      string `json:"assignmentId,omitempty"`
+	Amount          int64  `json:"amountCents"`
+	Employer        int64  `json:"employerCents,omitempty"`
+	Evidence        string `json:"evidence,omitempty"`
+	Kind            string `json:"basisKind,omitempty"`
+	Region          string `json:"region,omitempty"`
 }
 type Settlement struct {
 	// Current capabilities on the workbench projection. Originals omit them.

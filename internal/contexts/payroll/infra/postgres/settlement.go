@@ -432,7 +432,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = s.statutoryTimes(ctx, &out); e != nil {
 			return e
 		}
-		return s.projectSettlementTrials(ctx, u, out.Trials)
+		return s.projectSettlement(ctx, u, &out)
 	})
 	return
 }

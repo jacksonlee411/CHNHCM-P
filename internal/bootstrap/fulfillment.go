@@ -4,9 +4,12 @@ import (
 	cost "chnhcm.local/chnhcm/internal/contexts/cost/public"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 )
 
 func paymentSource(v p.Settlement, current bool) pay.Source {
@@ -103,6 +106,9 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 			}
 			var out any
 			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
+				if err := checkFulfillmentLocation(r.URL.RawQuery, v); err != nil {
+					return err
+				}
 				events, err := api.Runtime.Payroll.SettlementEvents(ctx, v.ID)
 				if err != nil {
 					return err
@@ -149,4 +155,26 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+path, handle)
 		mux.HandleFunc("POST "+path, handle)
 	}
+}
+
+func checkFulfillmentLocation(query string, v p.Settlement) error {
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return f.Fail(400, "FULFILLMENT_QUERY", "请核对工资办理入口")
+	}
+	for _, name := range []string{"assignmentId", "month", "periodId"} {
+		entries, present := values[name]
+		if !present {
+			continue
+		}
+		if len(entries) != 1 || entries[0] == "" {
+			return f.Fail(400, "FULFILLMENT_QUERY", "请核对工资办理入口")
+		}
+		value := entries[0]
+		if name == "month" && value != v.Month || name == "periodId" && value != v.Period ||
+			name == "assignmentId" && !slices.ContainsFunc(v.Trials, func(t p.Trial) bool { return t.Assignment == value }) {
+			return f.Fail(404, "FULFILLMENT_ORIGINAL", "工资结果不可用")
+		}
+	}
+	return nil
 }

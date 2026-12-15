@@ -192,7 +192,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					}
 				}
 			}
-			if e = s.projectSettlementTrials(ctx, u, v.Trials); e != nil {
+			if e = s.projectSettlement(ctx, u, &v); e != nil {
 				return e
 			}
 			out.Candidates = append(out.Candidates, v)
@@ -232,7 +232,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			if e = s.statutoryTimes(ctx, &row.result); e != nil {
 				return e
 			}
-			if e = s.projectSettlementTrials(ctx, u, row.result.Trials); e != nil {
+			if e = s.projectSettlement(ctx, u, &row.result); e != nil {
 				return e
 			}
 			out.Results = append(out.Results, row.result)
