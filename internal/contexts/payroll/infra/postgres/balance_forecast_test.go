@@ -85,3 +85,16 @@ func TestBalanceForecastPosts(t *testing.T) {
 		t.Fatal(got, e)
 	}
 }
+
+func TestForecastFilterRequiresKnownRejection(t *testing.T) {
+	for _, err := range []error{missing(), notRegular(), incomeSourceChanged(), invalid("无效试算")} {
+		if !unavailablePlan(err) {
+			t.Fatal("lost row rejection", err)
+		}
+	}
+	for _, err := range []error{f.Fail(401, "EXPIRED", "会话截止"), forbidden(), f.Fail(409, "OTHER_CONFLICT", "守卫冲突"), f.Fail(409, "M10_INCOME_BUSY", "工资依据被占用"), f.Fail(409, "CONTRIBUTION_CHANGED", "未核实的冲突"), f.Fail(503, "DB", "依赖不可用")} {
+		if unavailablePlan(err) {
+			t.Fatal("filtered dependency", err)
+		}
+	}
+}

@@ -218,7 +218,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return err
 					}
 					v.CanCancel = v.CanCancel && plan.Assignment == id
-					forecast, e = settlementActionAvailable(s.forecastEntry(ctx, u, v, plan))
+					e = s.forecastEntry(ctx, u, v, plan)
+					forecast = e == nil
+					if hidden(e) || unavailablePlan(e) {
+						e = nil
+					}
 					if e != nil {
 						return e
 					}

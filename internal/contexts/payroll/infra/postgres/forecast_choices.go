@@ -35,7 +35,14 @@ func forecastPrerequisites(ctx context.Context, u *unit) error {
 // Store, session and guard errors fail the whole request.
 func unavailablePlan(err error) bool {
 	var fault *f.Fault
-	return errors.As(err, &fault) && (fault.Status == 404 || fault.Status == 409 || fault.Status == 422)
+	if !errors.As(err, &fault) {
+		return false
+	}
+	switch fault.Code {
+	case "M10_UNAVAILABLE", "M10_CONFLICT", "M10_INPUT", "M10_INCOME_CHANGED":
+		return true
+	}
+	return false
 }
 
 func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([]p.RegularChoice, error) {
@@ -102,6 +109,18 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 			basis, err := s.forecastPlan(ctx, u, plan, head, regularCandidate{}, "")
 			if unavailablePlan(err) {
 				continue
+			}
+			var fault *f.Fault
+			if errors.As(err, &fault) && fault.Code == "CONTRIBUTION_CHANGED" {
+				// A stale header is local to this proposal. The generic conflict
+				// alone is insufficient proof of a version change.
+				now, e := s.Contributions.Current(ctx, plan.Person, plan.Month)
+				if e != nil {
+					return nil, e
+				}
+				if now != nil && now.Revision != plan.Contribution {
+					continue
+				}
 			}
 			if err != nil {
 				return nil, err
