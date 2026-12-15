@@ -6129,6 +6129,68 @@
       "archive": null,
       "type": "technical_design",
       "scope": "321 第二批 A 的计薪输入工作台与原行返回技术规格，含计薪规则的已核金额来源辨选、原引用保留和基准还原，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
+    },
+    {
+      "id": "CHNHCM-044",
+      "title": "首薪准备与资格覆盖办理规则",
+      "path": "docs/specs/m10/044-first-payroll-preparation.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "active",
+      "modules": [
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 a184_review，未参与编写、实施或整改",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "result": "accepted",
+        "evidence": "docs/verification/044-first-payroll-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "business_spec",
+      "scope": "从国家目录、组织职务、用人和薪资责任用途到首聘交接，含仅具付款用途的反例，及薪资责任主体资格覆盖、工资日历排除的经办责任和验收结果。"
+    },
+    {
+      "id": "CHNHCM-045",
+      "title": "首薪准备与资格覆盖接入合同",
+      "path": "docs/specs/m10/045-first-payroll-contract.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "active",
+      "modules": [
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 a184_review，未参与编写、实施或整改",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "result": "accepted",
+        "evidence": "docs/verification/044-first-payroll-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "technical_design",
+      "scope": "首薪准备的正式装载、业务授权与版本交接，主体资格覆盖和工资日历排除的菜单接入、原件查回、撤权与跨段验证。"
     }
   ],
   "first_slice": {
@@ -39166,6 +39228,58 @@
         ],
         "limitations": [
           "未跑 PeopleSoft、数据库、浏览器或产品实现。D 联合正文第 1 轮不可取，第 2 轮按已合入的 322 和 323 补核。"
+        ]
+      },
+      {
+        "path": "docs/verification/044-first-payroll-plan-review.md",
+        "related_documents": [
+          "CHNHCM-044",
+          "CHNHCM-045",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "768d39c3f0c418389ea11ee76d38165ed5b8c891",
+        "working_tree": "clean",
+        "change_description": "按 #184 交首次正式办理与工资规则菜单的双规格。",
+        "environment": "X1 Carbon 独立交付树，按 003 进行方案独评，核 9.1 留存记录和 Oracle HCM 9.2 Image 56。",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "purpose": "review",
+        "conclusion": "方案三轮。首轮重大一项、普通四项，第二轮普通三项，均独立复核关闭。第三轮无新增，连续两轮无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮重大一项、普通四项",
+            "result": "failed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "首轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第二轮三项普通",
+            "result": "failed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第二轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第三轮整版重审及退出条件",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "仅评方案。正式授权、固定构建、空库、菜单双档、原件与工资试算另验。"
         ]
       },
       {
