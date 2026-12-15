@@ -1,9 +1,10 @@
-import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { Completion } from './AssessmentForm';
 import { EvidenceContext, useOriginalVisit, useEvidenceFallback } from './EvidenceReturn';
 import { AssessmentVersions } from './AssessmentVersions';
-import { Button, Typography } from '@mui/material';
+import { usePriorRequest } from './PriorRequest';
+import { Button } from '@mui/material';
 import { ObjectForm } from '@chnhcm/ui';
 import { useOriginalRead } from './regularReads';
 import { SettlementPageFrame, useSettlementLocation, type Operator } from './SettlementForm';
@@ -34,31 +35,6 @@ function Visit({ session }: { session: Operator }) {
     });
   const [completion, remember] = useState<Completion | undefined>(() =>
     visit.point?.receipt && { receipt: visit.point.receipt, restored: true });
-  const [other, restored] = useState<Completion['receipt']>();
-  const generation = useRef(0);
-  const [checking, setChecking] = useState<string>();
-  const [lookupFailed, failedLookup] = useState(false);
-  useLayoutEffect(() => {
-    // A held receipt belongs to the previous check. Do not consume the
-    // command reference on its arrival, even if the new grant looks equal.
-    generation.current++;
-    if (checking && !other) failedLookup(true);
-  }, [workspace.key]);
-  function inspect(id: string) {
-    failedLookup(false);
-    const token = ++generation.current;
-    setChecking(id);
-    restored(undefined);
-    return {
-      current: () => token === generation.current,
-      done: () => { if (token === generation.current) failedLookup(true); },
-    };
-  }
-  function leaveLookup() {
-    generation.current++;
-    restored(undefined);
-    setChecking(undefined);
-  }
   const [editing, edit] = useState(false);
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
@@ -87,16 +63,13 @@ function Visit({ session }: { session: Operator }) {
     !!error || denied);
   function retry() { view.invalidate(); workspace.invalidate(); }
   function finish() { visit.clear(); edit(false); remember(undefined); retry(); }
-  function saved(value: Completion) { leaveLookup(); edit(false); remember(value); }
-  const history = !!checking && <ObjectForm>
-    <Button onClick={() => { leaveLookup(); retry(); }}>关闭上次查回结果</Button>
-    {other ? <AssessmentReceipt key={other.requestId} receipt={other} /> :
-      <Typography role="status">{lookupFailed ? '尚未取得原请求结果，请关闭后再查。' : '正在核对原请求。'}</Typography>}
+  const lookup = usePriorRequest(workspace.key, retry, !!error || (!!workspace.key && !!view.key));
+  const { inspectOther: inspect, restored } = lookup.callbacks;
+  const checking = lookup.active;
+  function saved(value: Completion) { lookup.dismiss(); edit(false); remember(value); }
+  const history = checking && <ObjectForm>
+    {lookup.panel(receipt => <AssessmentReceipt key={receipt.requestId} receipt={receipt} />)}
   </ObjectForm>;
-  // The exact original is read independently. Never present it alongside
-  // another result, including a previous success whose refresh has failed.
-  if (other && !editing) return <SettlementPageFrame title={title} ready={true}
-    feedback={{ busy: false, notice: '', error: '' }} actions={null}>{history}</SettlementPageFrame>;
   if (completion) return <SettlementPageFrame title={title} ready={true}
     feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
     <AssessmentReceipt {...completion} target={completion.restored ? undefined : scope} />
@@ -116,7 +89,7 @@ function Visit({ session }: { session: Operator }) {
     {history}
     {!revision && (!denied || browse) && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored} inspect={inspect}
-        active={readable} />)}
+        active={readable && !checking} />)}
     {!checking && browse && <ObjectForm><AssessmentVersions conflict={chooseVersion} assignmentId={assignmentId} month={month} enabled={!!workspace.data && !!(view.data || view.error)} /></ObjectForm>}
     {!checking && view.data && (revision || legacy || readable) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;

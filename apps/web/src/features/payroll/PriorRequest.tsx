@@ -60,12 +60,15 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
   function restored(receipt: Receipt) {
     show(v => v?.id === receipt.requestId ? { ...v, receipt } : v);
   }
+  function dismiss() {
+    serial.current++;
+    show(undefined);
+  }
   function close() {
     if (!check) return;
     cancelReturn();
     returning.current = { id: check.id, intent: waitForFocus() };
-    serial.current++;
-    show(undefined);
+    dismiss();
     invalidate();
   }
   function panel(render: (receipt: Receipt) => ReactNode) {
@@ -77,7 +80,7 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
       </Typography>}
     </>;
   }
-  return { returning, callbacks: { inspectOther, restored }, active: !!check, panel };
+  return { returning, dismiss, callbacks: { inspectOther, restored }, active: !!check, panel };
 }
 
 export type PriorCallbacks = ReturnType<typeof usePriorRequest>['callbacks'];

@@ -1050,19 +1050,23 @@ const accountsTitle = '040 模拟参缴两账户、单账旧版、原号回执�
 test(accountsTitle, accounts);
 native200Test(accountsTitle + ' 原生 200%', accounts);
 
-test('040 模拟双标签同一经办人查回另一任职，重读失败和成功均保留本页草稿', async ({ page }) => {
+async function otherAssessment({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(115_000);
   const [a, b, accountId, personId, ledgerId, proposalId, proposalRevision, revision, memberId] =
     Array.from({ length: 9 }, () => randomUUID());
   const yes = { allowed: true };
   const posts: string[] = [];
   const openingRevision = randomUUID();
-  let reveal = false, readable = false, delayedReceipt = false;
+  let reveal = false, readable = false, delayedReceipt = false, block = false, pause = false;
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
   const waitingReceipt = Promise.withResolvers<void>(), releaseReceipt = Promise.withResolvers<void>();
   const returnedReceipt = Promise.withResolvers<void>();
   const month = '2025-07';
   await page.context().route('**/api/v1/tax/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
     const missing = () => route.fulfill({ status: 503, json: { message: '原件暂不可读' } });
+    if (path === 'workspace' && block) return route.fulfill({ status: 403, json: { message: '评估读取已撤回' } });
+    if (path === 'workspace' && pause) { started.resolve(); await release.promise; }
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes, 'tax.evaluate': yes } } });
     if (path === 'choices') {
       const kind = url.searchParams.get('purpose');
@@ -1116,16 +1120,42 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     await expect(second.locator('#settlement-read-error')).toBeVisible();
     await expect(button(second, '查看保存结果')).toBeVisible();
     await expect(button(second, '按拟发清单评估')).toHaveCount(0);
+    const recover = button(second, '查看保存结果'), leave = button(second, '关闭上次查回结果');
+    await recover.press('Enter');
+    await expect(leave).toBeFocused();
+    await expect(second.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    await leave.press('Enter');
+    await expect(recover).toBeFocused();
+    await recover.press('Enter');
+    await expect(leave).toBeFocused();
+    await expect(second.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    block = true;
+    await leave.press('Enter');
+    await expect(second.locator('#settlement-read-error')).toBeFocused();
+    await expect(recover).toHaveCount(0);
+    block = false;
     await page.bringToFront();
     const check = button(page, '查看保存结果');
     const close = button(page, '关闭上次查回结果');
-    await check.click();
+    await check.press('Enter');
     await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
-    await close.click();
+    await expect(close).toBeFocused();
+    await close.press('Enter');
+    await expect(check).toBeFocused();
+    await check.press('Enter');
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    pause = true;
+    const body = page.getByRole('region', { name: '税务评估正文' });
+    try {
+      await close.press('Enter');
+      await started.promise;
+      await body.focus();
+    } finally { pause = false; release.resolve(); }
     await expect(check).toBeEnabled();
+    await expect(body).toBeFocused();
     reveal = delayedReceipt = true;
-    await check.click();
+    await check.press('Enter');
     await waitingReceipt.promise;
     try {
       await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
@@ -1135,21 +1165,27 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     } finally { releaseReceipt.resolve(); }
     await returnedReceipt.promise;
     delayedReceipt = false;
-    await close.click();
-    await expect(check).toBeEnabled();
-    await check.click();
+    await close.press('Enter');
+    await expect(check).toBeFocused();
+    await check.press('Enter');
     await expect(button(page, '重读原件')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
     readable = true;
     await button(page, '重读原件').click();
     await expect(page.getByText(revision, { exact: true })).toBeVisible();
-    await button(page, '关闭上次查回结果').click();
+    await close.press('Enter');
+    await expect(page.locator('#settlement-title')).toBeFocused();
     await expect(button(page, '甲人员')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    await captureSimulation(page, info, '异岗查回保留拟发日');
     expect(new URL(page.url()).searchParams.get('assignment')).toBe(a);
     expect(posts).toHaveLength(1);
-  } finally { await second.close(); }
-});
+  } finally { release.resolve(); await second.close(); }
+}
+
+const assessmentTitle = '040 模拟双标签同一经办人查回另一任职，重读失败和成功均保留本页草稿';
+test(assessmentTitle, otherAssessment);
+native200Test(assessmentTitle + ' 原生 200%', otherAssessment);
 
 async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   info.setTimeout(90_000);
