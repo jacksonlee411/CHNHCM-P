@@ -201,8 +201,18 @@ async function createSecurityAccount(page: Page, user: string): Promise<string> 
   return account.body.target;
 }
 
-async function openSecurityGrants(page: Page, user: string) {
-  await menu(page, '授权', 'grants');
+async function openSecurityGrants(page: Page, user: string, fromRole = false) {
+  // Stay within Settings when following a saved role. Switching apps to
+  // the same home first replaces the desktop menu during its activation.
+  if (fromRole && await page.evaluate(() => matchMedia('(min-width:900px)').matches)) {
+    await click(page, '安全管理');
+    const grants = page.getByRole('menuitem', { name: '授权', exact: true });
+    await grants.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === directory + 'grants');
+    await expect(page.getByRole('heading', { level: 1, name: '授权', exact: true })).toBeVisible();
+  } else {
+    await menu(page, '授权', 'grants');
+  }
   await page.getByLabel('搜索登录名或显示名').fill(user);
   await click(page, '查询');
   await page.getByRole('link', { name: user, exact: true }).click();
@@ -2391,7 +2401,7 @@ for (const scale of [1, 2]) {
       await save(page);
       await expect(page.getByRole('heading', {name:role,exact:true})).toBeVisible();
       for (const value of [name,sample.department,sample.employer]) await expect(page.locator('body')).toContainText(value);
-      const row = (await openSecurityGrants(page,user))(role);
+      const row = (await openSecurityGrants(page, user, true))(role);
       await click(page,'授予权限');
       const origin = page.getByRole('combobox', {name:/^授予来源/});
       await origin.selectOption('proxy');
