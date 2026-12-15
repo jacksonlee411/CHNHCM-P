@@ -1,0 +1,102 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Alert, Button, Typography } from '@mui/material';
+import { ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
+import type { Models } from '@chnhcm/api-client';
+import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { message } from '../../shared/useRead';
+import { useRegularCommand } from './useRegularCommand';
+import { sourceCommand, sourceDraft } from './sourceFields';
+import { type SourcePage, type Source, type SourceCommand, type SourceRef, saveSource, sources } from './sourceRequests';
+import { type Picks, canCreateSource, choiceValues, stages } from './sourceSelection';
+import { RegularSelection } from './RegularSelection';
+import { SourceValues } from './SourceValues';
+
+export type Edit = { action: Source['action']; original?: Source };
+type Props = {
+  session: Models['Principal'];
+  page: SourcePage;
+  title: string;
+  edit: Edit;
+  permitted: boolean | undefined;
+  invalidate: () => void;
+  cancel: () => void;
+  saved: (ref: SourceRef) => void;
+};
+
+export function SourceEditor({ session, page, title, edit, permitted, invalidate, cancel, saved }: Props) {
+  const { domain, kind } = sources[page];
+  const { action, original } = edit;
+  const removing = action === 'delete';
+  const creating = action === 'create';
+  const [initial] = useState(() => sourceDraft(page, original));
+  const [draft, change] = useState(initial);
+  const [picks, pick] = useState<Picks>({});
+  const [failure, fail] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  const done = useRef(false);
+  const ready = !creating || canCreateSource(page, picks);
+  const changed = JSON.stringify(initial) !== JSON.stringify(draft) || Object.keys(picks).length > 0;
+  const command = useRegularCommand<SourceCommand>({
+    session, domain, target: { action, kind, id: original?.id }, permitted,
+    invalidate, send: (body, requestId) => saveSource(page, session.csrf, body, requestId),
+    saved(receipt) { done.current = true; saved(receipt.original); },
+  });
+  const locked = command.pending.length > 0 || command.busy;
+  const exit = useDraftExit(changed || locked, () => done.current, () => { done.current = true; });
+  const error = failure || command.error;
+  useLayoutEffect(() => { heading.current?.focus(); }, []);
+  useLayoutEffect(() => { if (error) alert.current?.focus(); }, [error]);
+  useLayoutEffect(() => {
+    if (permitted === undefined && creating) pick({});
+  }, [permitted, creating]);
+
+  function submit(retry = false) {
+    if (!permitted || !ready || command.busy || (!retry && locked)) return;
+    fail('');
+    try {
+      const payload = creating ? { ...draft, values: { ...draft.values, ...choiceValues(picks) } } : draft;
+      void command.submit(sourceCommand(page, payload, original, removing), retry);
+    } catch (e) {
+      fail(message(e));
+      alert.current?.focus();
+    }
+  }
+
+  const name = { create: '新建', correct: '更正', delete: '删除' }[action] + title;
+  return <RecordPage bodyLabel={name + '正文'} busy={command.busy} ready={!!permitted}
+    identity={<Typography component="h1" ref={heading} tabIndex={-1} className="record-control-name">{name}</Typography>}
+    actions={<>
+      {permitted && ready && !locked && <Button variant="contained" color={removing ? 'error' : 'primary'}
+        type="submit" form="source-editor" disabled={!removing && !changed}>{removing ? '确认删除' : '保存'}</Button>}
+      <Button onClick={() => exit.request(cancel)}>取消{removing ? '删除' : '编辑'}</Button>
+    </>}
+    notices={<>
+      {error && <Alert severity="error" ref={alert} tabIndex={-1}>{error}</Alert>}
+      {permitted && command.pending.map(ref => <Alert severity="warning" key={ref.submissionId}
+        action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
+        保存结果尚未确认。原请求 {ref.submissionId}
+      </Alert>)}
+      {permitted && command.retry && ready && <Button disabled={command.busy} onClick={() => submit(true)}>按原请求重送</Button>}
+      {permitted && command.recovered && <Alert severity="success">原请求已保存，原记录号 {command.recovered.original.id}，修订 {command.recovered.original.revision}</Alert>}
+    </>}>
+    {permitted && <form id="source-editor" onSubmit={e => { e.preventDefault(); submit(); }}>
+      <fieldset disabled={locked} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+        <ObjectForm>
+          <ObjectDetailSection title="适用期间">
+            <ObjectTextField label="生效日" type="date" required value={draft.values.from ?? ''} disabled={removing}
+              onChange={e => { pick({}); change({ ...draft, values: { ...draft.values, from: e.target.value } }); }} />
+            <ObjectTextField label="失效日（不含）" type="date" value={draft.values.until ?? ''} disabled={removing}
+              onChange={e => change({ ...draft, values: { ...draft.values, until: e.target.value } })} />
+          </ObjectDetailSection>
+          {creating && <ObjectDetailSection title="选择办理对象">
+            <RegularSelection order={stages[page]} domain={domain} picks={picks} change={pick} day={draft.values.from ?? ''} />
+            {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">当前选择暂不可办理。</Alert>}
+          </ObjectDetailSection>}
+          <SourceValues page={page} draft={draft} change={removing ? undefined : change} />
+        </ObjectForm>
+      </fieldset>
+    </form>}
+    <UnsavedChangesDialog {...exit.dialog} pending={locked} />
+  </RecordPage>;
+}

@@ -357,3 +357,23 @@ test('按同一结果和原请求查支付行，等额、倒序、撤回与其�
   }
   assert.equal(select({ ...bank, resultId: 'R08A' }), undefined);
 });
+
+import { canCreateSource, changePick, choiceValues, stages } from '../apps/web/src/features/payroll/sourceSelection.ts';
+
+test('获权选择逐级失效，参缴声明与雇主分开，拒绝缺少明确动作的首办', () => {
+  const make = (kind, id) => ({ kind, id, sourceVersion: id + '-v', capabilities: { create: { allowed: true } } });
+  const principal = make('principal', '责任主体'), employer = make('employer', '用人单位');
+  assert.equal(canCreateSource('accounts', { principal }), false);
+  assert.equal(canCreateSource('accounts', { principal, employer }), true);
+  assert.equal(canCreateSource('accounts', { principal: { ...principal, capabilities: {} }, employer }), false);
+  const account = choiceValues({ principal, employer });
+  assert.equal(account.employerId, employer.id);
+  assert.equal(account.authorityId, principal.id);
+  assert.equal(account.purposeVersion, principal.sourceVersion);
+  const picks = { account: make('account', '社保'), person: make('person', '甲'), assignment: make('assignment', '主岗') };
+  assert.equal(canCreateSource('enrollments', picks), true);
+  assert.deepEqual(changePick(stages.enrollments, picks, 'account', make('account', '公积金')), { account: make('account', '公积金') });
+  assert.deepEqual(changePick(stages.enrollments, picks, 'person', make('person', '乙')), { account: picks.account, person: make('person', '乙') });
+  assert.deepEqual(changePick(stages.enrollments, picks, 'person', employer), { account: picks.account });
+  assert.equal(canCreateSource('openings', { withholding: make('withholding', '税'), person: picks.person }), false);
+});

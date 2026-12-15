@@ -1,0 +1,92 @@
+import { useLayoutEffect, useState } from 'react';
+import { Alert, Button, Typography } from '@mui/material';
+import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, RecordPage } from '@chnhcm/ui';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { Link, useLocation } from 'react-router-dom';
+import { usePageTitle } from '../../shared/navigation';
+import { useRead } from '../../shared/useRead';
+import { ContributionItems } from './ContributionItems';
+import { checkAccount } from './contributionTarget';
+import { regularMenu } from './regularMenu';
+import { useRegularWorkspace } from './regularReads';
+import { RegularSelection } from './RegularSelection';
+import type { Picks, Stage } from './sourceSelection';
+import { yuan } from './settlementAmount';
+import { PaymentProof } from './PaymentProof';
+import { IncomeControl } from './IncomeControl';
+
+type Page = 'obligations' | 'ledgers' | 'commitments';
+type Props = { session: Models['Principal']; page: Page };
+
+const order: Record<Page, Stage[]> = {
+  obligations: [['account', '经办账户'], ['person', '人员']],
+  ledgers: [['withholding', '扣缴范围'], ['person', '人员'], ['ledger', '税务累计账']],
+  commitments: [['withholding', '扣缴范围'], ['person', '人员'], ['commitment', '所得确认控制记录']],
+};
+
+export function RegularInquiry({ session, page }: Props) {
+  const { label, domain, capability } = regularMenu[page];
+  usePageTitle(label);
+  const location = useLocation();
+  const [day, date] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
+  const [picks, pick] = useState<Picks>({});
+  const payment = page === 'commitments' && !!location.search;
+  const access = useRegularWorkspace(session, domain, payment || !location.search);
+  const allowed = access.data?.capabilities[capability]?.allowed;
+  useLayoutEffect(() => { if (!allowed) pick({}); }, [allowed]);
+  const error = location.search && !payment ? '链接中的条件无法核对，请从菜单重新进入。'
+    : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
+  return <RecordPage bodyLabel={label + '正文'} ready={!!access.data || !!error}
+    identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
+    actions={page === 'ledgers' && allowed && <Button component={Link} to="/tax/opening-balances">个税期初</Button>}
+    notices={error && <Alert severity="error" action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
+    {allowed && payment && <PaymentProof />}
+    {allowed && !payment && <ObjectForm>
+      <ObjectDetailSection title="查询条件">
+        <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
+        <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
+      </ObjectDetailSection>
+      {picks.person && picks.account && page === 'obligations' && <AccountObligations
+        key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
+      {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
+        key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
+      {picks.commitment && page === 'commitments' && <IncomeControl key={JSON.stringify([day, picks])}
+        id={picks.commitment.id} session={session} />}
+    </ObjectForm>}
+  </RecordPage>;
+}
+
+export function AccountObligations(selected: { accountId: string; personId: string; month: string }) {
+  const { accountId, personId, month } = selected;
+  const view = useRead(JSON.stringify(selected), async () => checkAccount(unwrap(await api.GET(
+    '/api/v1/contribution/accounts/{accountId}/obligations',
+    { params: { path: { accountId }, query: { personId, month } } },
+  )), selected), 'fresh');
+  if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>
+    {view.status === 404 ? '没有可查看的参缴义务。' : view.error}
+  </Alert>;
+  if (!view.data) return null;
+  return <ContributionItems view={view.data} />;
+}
+
+function TaxLedger(selected: { id: string; scopeId: string; personId: string }) {
+  const view = useRead(JSON.stringify(selected), async () => {
+    const ledger = unwrap(await api.GET('/api/v1/tax/ledgers/{id}', { params: { path: { id: selected.id } } }));
+    if (ledger.id !== selected.id || ledger.personId !== selected.personId || ledger.scopeId !== selected.scopeId)
+      throw Error('未能核对税务累计账与人员及扣缴范围。');
+    return ledger;
+  }, 'fresh');
+  const data = view.data;
+  if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>;
+  return data && <ObjectDetailSection title={data.year + ' 年税务累计账'}>
+    <ObjectDetailField label="状态">{data.status === 'confirmed' ? '已确认' : data.status === 'pending' ? '有待确认所得' : '待核'}</ObjectDetailField>
+    <ObjectDetailField label="期初修订">{data.openingRevision}</ObjectDetailField>
+    <ObjectDetailField label="截至账序">{data.throughSequence}</ObjectDetailField>
+    {data.incomeDate && <ObjectDetailField label="所得确认日">{data.incomeDate}</ObjectDetailField>}
+    <ObjectDetailField label="累计收入">{yuan(data.incomeCents)}</ObjectDetailField>
+    <ObjectDetailField label="累计减除费用">{yuan(data.expensesCents)}</ObjectDetailField>
+    <ObjectDetailField label="累计专项扣除">{yuan(data.specialCents)}</ObjectDetailField>
+    <ObjectDetailField label="累计专项附加扣除">{yuan(data.additionalCents)}</ObjectDetailField>
+    <ObjectDetailField label="累计已预扣税额">{yuan(data.withheldCents)}</ObjectDetailField>
+  </ObjectDetailSection>;
+}

@@ -1,0 +1,55 @@
+import { Alert, Button } from '@mui/material';
+import { Route } from 'react-router-dom';
+import type { Models } from '@chnhcm/api-client';
+import { regularEntries, regularMenu, type RegularArea, type RegularPage } from './regularMenu';
+import { useRegularWorkspace } from './regularReads';
+import { RegularInquiry } from './RegularInquiry';
+import { SourceDesk } from './SourceDesk';
+
+const sourceRoutes = {
+  registrations: regularMenu.registrations.path,
+  taxPolicies: regularMenu.taxPolicies.path,
+  identities: regularMenu.identities.path,
+  deductions: regularMenu.deductions.path,
+  openings: '/tax/opening-balances',
+  accounts: regularMenu.accounts.path,
+  contributionPolicies: regularMenu.contributionPolicies.path,
+  enrollments: regularMenu.enrollments.path,
+  proofs: '/contribution/proofs',
+};
+const inquiries = ['obligations', 'ledgers', 'commitments'] as const;
+const pages: RegularPage[] = [
+  'registrations', 'taxPolicies', 'identities', 'deductions', 'ledgers', 'commitments',
+  'accounts', 'contributionPolicies', 'enrollments', 'obligations',
+];
+
+export function useRegularNavigation(session: Models['Principal'] | null, path: string) {
+  const tax = useRegularWorkspace(session, 'tax', true);
+  const contribution = useRegularWorkspace(session, 'contribution', true);
+  const active = path === sourceRoutes.proofs ? regularMenu.enrollments :
+    path === sourceRoutes.openings ? regularMenu.ledgers :
+      pages.map(page => regularMenu[page]).find(item => item.path === path);
+  function section(area: RegularArea) {
+    const items = regularEntries({ tax: tax.data, contribution: contribution.data }, pages, area);
+    return items.length ? [{ label: area, items }] : [];
+  }
+  return {
+    sections: [...section('个税扣缴'), ...section('参缴')],
+    active,
+    refresh() { tax.refresh(); contribution.refresh(); },
+    notices: [tax, contribution].map((view, i) => view.error && view.status !== 404 && view.status !== 403 &&
+      <Alert key={i} severity="warning" action={<Button onClick={view.invalidate}>重新读取</Button>}>
+        {i === 0 ? '个税扣缴' : '参缴'}菜单暂时无法读取。
+      </Alert>),
+  };
+}
+
+export function regularRoutes(session: Models['Principal']) {
+  const prefix = JSON.stringify([session.instanceId, session.subjectId]);
+  return [
+    ...(Object.keys(sourceRoutes) as (keyof typeof sourceRoutes)[]).map(page =>
+      <Route key={page} path={sourceRoutes[page]} element={<SourceDesk key={prefix + page} session={session} page={page} />} />),
+    ...inquiries.map(page =>
+      <Route key={page} path={regularMenu[page].path} element={<RegularInquiry key={prefix + page} session={session} page={page} />} />),
+  ];
+}

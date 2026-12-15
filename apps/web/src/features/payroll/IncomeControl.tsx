@@ -1,0 +1,97 @@
+import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Alert, Button } from '@mui/material';
+import { ObjectDetailField, ObjectDetailSection, UnsavedChangesDialog } from '@chnhcm/ui';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { useRead } from '../../shared/useRead';
+import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { useRegularCommand } from './useRegularCommand';
+import { yuan } from './settlementAmount';
+
+type Props = { session: Models['Principal']; id: string };
+type Request = Models['TaxRecognitionRequest'];
+type Control = Models['TaxCommitment'];
+
+export function IncomeControl({ session, id }: Props) {
+  const [recognition, select] = useState<string>();
+  const view = useRead(JSON.stringify([id, recognition]), async () => {
+    const data = recognition
+      ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition } } }))
+      : unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id } } }));
+    if (data.commitmentId !== id || !data.memberId || !data.revision ||
+        (recognition && data.recognitionId !== recognition) ||
+        (data.recognitionPreview && data.recognitionPreview.memberId !== data.memberId)) {
+      throw Error('未能核对所得成员与原确认记录，请重新选择。');
+    }
+    return data;
+  }, 'fresh');
+  const data = view.data;
+  if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>;
+  if (!data) return null;
+  const preview = data.recognitionPreview;
+  return <>
+    <ObjectDetailSection title={recognition ? '所得确认原件' : '所得确认控制记录'}>
+      <ObjectDetailField label="状态">{data.status === 'confirmed' ? '已确认所得' : data.status === 'pending' ? '已承诺，尚未确认所得' : '待核'}</ObjectDetailField>
+      <ObjectDetailField label="拟发日">{data.plannedPaymentDate}</ObjectDetailField>
+      <ObjectDetailField label="工资结果">{data.resultId}</ObjectDetailField>
+      <ObjectDetailField label="所得成员">{data.memberId}</ObjectDetailField>
+      {data.incomeDate && <ObjectDetailField label="所得日">{data.incomeDate}</ObjectDetailField>}
+      {data.recognitionId && <ObjectDetailField label="所得确认号">{data.recognitionId}</ObjectDetailField>}
+      {recognition ? <Button onClick={() => select(undefined)}>返回控制记录</Button> :
+        data.recognitionId && <Button onClick={() => select(data.recognitionId)}>查看所得确认原件</Button>}
+    </ObjectDetailSection>
+    {preview && <ObjectDetailSection title="所得与到账依据">
+      <ObjectDetailField label="到账依据">{({ ready: '已齐备', pending: '待核', confirmed: '已确认', invalid: '已失效', released: '已解除' })[preview.status]}</ObjectDetailField>
+      <ObjectDetailField label="应发额">{yuan(preview.grossCents)}</ObjectDetailField>
+      <ObjectDetailField label="个人扣减">{yuan(preview.personalCents)}</ObjectDetailField>
+      {preview.incomeDate && <ObjectDetailField label="实际所得日">{preview.incomeDate}</ObjectDetailField>}
+      <ObjectDetailField label="扣缴税款">{yuan(preview.taxCents)}</ObjectDetailField>
+      <ObjectDetailField label="净薪">{yuan(preview.netCents)}</ObjectDetailField>
+      {preview.paymentEventId && <ObjectDetailField label="支付事件">{preview.paymentEventId}</ObjectDetailField>}
+      {preview.requestId && <ObjectDetailField label="原付款请求">{preview.requestId}</ObjectDetailField>}
+      {preview.lines.map(line => <ObjectDetailSection key={line.id} title="所得成员明细">
+        <ObjectDetailField label="成员行号">{line.id}</ObjectDetailField>
+        <ObjectDetailField label="行净额">{yuan(line.amountCents)}</ObjectDetailField>
+        <ObjectDetailField label="核对状态">{({ matched: '已匹配', pending: '待核', invalid: '已失效', released: '已解除' })[line.status]}</ObjectDetailField>
+        {preview.requestId && line.paymentLineId && <Button component={Link}
+          to={'?' + new URLSearchParams({ control: data.commitmentId, memberLine: line.id, request: preview.requestId, paymentLine: line.paymentLineId })}>
+          查看原付款行 {line.paymentLineId}
+        </Button>}
+      </ObjectDetailSection>)}
+    </ObjectDetailSection>}
+    {!recognition && <Recognition key={data.memberId + data.revision} data={data} session={session} invalidate={view.invalidate}
+      saved={original => select(original)} />}
+  </>;
+}
+
+function Recognition({ data, session, invalidate, saved }: {
+  data: Control; session: Props['session']; invalidate: () => void; saved: (original: string) => void;
+}) {
+  const permitted = data.recognitionPreview?.status === 'ready' && data.capabilities?.recognize?.allowed === true;
+  const body = { memberId: data.memberId, expectedRevision: data.revision };
+  const command = useRegularCommand<Request>({
+    session, domain: 'tax', target: { kind: 'recognition', action: 'recognize', revision: data.revision },
+    permitted, invalidate, saved: receipt => saved(receipt.original.id),
+    send: async (body, requestId) => {
+      const result = unwrap(await api.POST('/api/v1/tax/commitments/{id}/recognitions', { params: {
+        path: { id: data.commitmentId }, header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId },
+      }, body }));
+      if (result.commitmentId !== data.commitmentId || result.memberId !== data.memberId ||
+          result.revision !== data.revision || !result.recognitionId) throw Error('请查看原请求');
+      return { action: 'recognize', requestId, original: { kind: 'recognition', id: result.recognitionId, revision: result.revision } };
+    },
+  });
+  const pending = command.busy || !!command.pending.length;
+  const exit = useDraftExit(pending, () => false, () => {});
+  return <>
+    {command.error && <Alert severity="error">{command.error}</Alert>}
+    {permitted && !pending && <Button variant="contained" onClick={() => void command.submit(body)}>确认所得</Button>}
+    {command.pending.map(ref => <Alert key={ref.submissionId} severity="warning"
+      action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
+      原请求 {ref.submissionId} 的确认结果待查。
+    </Alert>)}
+    {command.recovered && <Alert severity="success">原请求已确认，所得确认号 {command.recovered.original.id}</Alert>}
+    {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.submit(body, true)}>按原请求重送</Button>}
+    <UnsavedChangesDialog {...exit.dialog} pending />
+  </>;
+}
