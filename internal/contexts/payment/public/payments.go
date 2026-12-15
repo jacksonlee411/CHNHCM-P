@@ -68,5 +68,5 @@ type Service interface {
 	SettlementPaymentStatus(context.Context, string, string, []string, bool) (string, error)
 	Adopt(ctx context.Context, event string, src Source) (Source, error)
 	Desk(context.Context, Source) (Desk, error)
-	Apply(context.Context, string, string, Source, Command) (Attempt, error)
+	Apply(context.Context, string, string, Source, Command, func() error) (Attempt, error)
 }

@@ -6,7 +6,7 @@ import "context"
 // prepared, disputed or reversed instruction. Only complete events have lines.
 type Evidence struct {
 	Person, Period, Result, Request, Event, Revision, PaidOn string
-	Occupied, Complete                                       bool
+	Occupied, Complete, Reversed                             bool
 	Lines                                                    []CreditLine
 }
 

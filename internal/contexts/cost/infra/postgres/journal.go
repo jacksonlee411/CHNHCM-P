@@ -38,8 +38,15 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.J
 	})
 }
 func key(v p.Amount) string { return v.Assignment + "/" + v.Payer + "/" + v.Item }
-func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command) (p.Journal, error) {
-	return dbtx.RecordedCommand(ctx, pgx.Identifier{"cost", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Journal, error) { return s.apply(ctx, src, in) })
+func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command, check func() error) (p.Journal, error) {
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"cost", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Journal, error) {
+		if in.Action == "prepare" {
+			if err := check(); err != nil {
+				return p.Journal{}, err
+			}
+		}
+		return s.apply(ctx, src, in)
+	})
 }
 func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (out p.Journal, err error) {
 	tx, e := dbtx.Require(ctx)

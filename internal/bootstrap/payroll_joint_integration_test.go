@@ -253,7 +253,8 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Fatal("recognized before actual payment")
 	}
 	path := "/api/v1/payment/results/" + v.ID
-	attempt := x.b.call("POST", path, planBody{"action": "prepare"}, id(), 200)
+	payKey, costKey := id(), id()
+	attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
 	bank := &paybank.Store{Instance: db.instance}
 	actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-R07", Revision: "1", PaidOn: "2025-07-25"}
 	expected := map[string]int64{x.id: 1004650, side.id: 800000}
@@ -303,7 +304,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
 	costPath := "/api/v1/cost/results/" + v.ID
 	x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
-	journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, id(), 200)
+	journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, costKey, 200)
 	var cost, unit float64
 	for _, raw := range journal["entries"].([]any) {
 		row := raw.(planBody)
@@ -317,6 +318,31 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Fatal("cost mismatch", cost, unit)
 	}
 	t.Log("journal", journal["id"], cost, unit)
+
+	line := actual.Lines[0]
+	must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
+		return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), paybank.LocalReversal{Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1})
+	}))
+	for _, queried := range []bool{false, true} {
+		if queried {
+			x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, id(), 200)
+		}
+		for _, r := range []struct {
+			path, key string
+			body      planBody
+			original  any
+		}{
+			{path, payKey, planBody{"action": "prepare"}, actual.Request},
+			{costPath, costKey, planBody{"action": "prepare", "postingMonth": month}, journal["id"]},
+		} {
+			if got := x.b.call("POST", r.path, r.body, r.key, 200); got["id"] != r.original {
+				t.Fatal("changed prepare receipt", got)
+			}
+			x.b.call("POST", r.path, r.body, id(), 409)
+		}
+		x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, payKey, 409)
+		x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": "2025-09"}, costKey, 409)
+	}
 
 }
 

@@ -119,8 +119,15 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.A
 	}
 	return out, nil
 }
-func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command) (p.Attempt, error) {
-	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) { return s.apply(ctx, src, in) })
+func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command, check func() error) (p.Attempt, error) {
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) {
+		if in.Action == "prepare" {
+			if err := check(); err != nil {
+				return p.Attempt{}, err
+			}
+		}
+		return s.apply(ctx, src, in)
+	})
 }
 func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Attempt, err error) {
 	tx, e := dbtx.Require(ctx)

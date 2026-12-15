@@ -188,8 +188,12 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 	slices.SortFunc(all, func(a, b anchor) int { return strings.Compare(a.period, b.period) })
 	for _, v := range all {
 		if v.id == "" {
-			if _, err := s.Payments.PaymentEvidence(ctx, l.Person, v.period, v.result); err != nil {
+			ev, err := s.Payments.PaymentEvidence(ctx, l.Person, v.period, v.result)
+			if err != nil {
 				return err
+			}
+			if ev.Reversed {
+				return pending()
 			}
 			continue
 		}

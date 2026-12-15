@@ -105,11 +105,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 				}
 			}
 			var out any
-			run := api.Runtime.Payroll.WithResult
-			if write && action == "prepare" {
-				run = api.Runtime.regular.payroll.WithExecution
-			}
-			err := run(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
+			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool, check func() error) error {
 				if err := checkFulfillmentLocation(r.URL.RawQuery, v); err != nil {
 					return err
 				}
@@ -134,7 +130,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 						src.BonusChanged = !fresh
 					}
 					if write {
-						out, err = api.Runtime.settlement.payments.Apply(ctx, subject, key, src, bank)
+						out, err = api.Runtime.settlement.payments.Apply(ctx, subject, key, src, bank, check)
 					} else {
 						out, err = api.Runtime.settlement.payments.Desk(ctx, src)
 					}
@@ -145,7 +141,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 					return err
 				}
 				if write {
-					out, err = api.Runtime.settlement.costs.Apply(ctx, subject, key, src, journal)
+					out, err = api.Runtime.settlement.costs.Apply(ctx, subject, key, src, journal, check)
 				} else {
 					out, err = api.Runtime.settlement.costs.History(ctx, src)
 				}

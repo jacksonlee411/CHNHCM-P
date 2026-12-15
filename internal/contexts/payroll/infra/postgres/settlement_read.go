@@ -347,13 +347,7 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 // WithResult projects an authorized, sealed source into a downstream command.
 // Submission of new payment and cost instructions requires the current head.
 // Reconciliation of an already sent instruction always uses its original ID.
-func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action string, latest bool, fn func(context.Context, string, p.Settlement, bool) error) error {
-	return s.withResult(ctx, cred, id, action, latest, false, fn)
-}
-func (s *Store) WithExecution(ctx context.Context, cred f.Credentials, id, action string, latest bool, fn func(context.Context, string, p.Settlement, bool) error) error {
-	return s.withResult(ctx, cred, id, action, latest, true, fn)
-}
-func (s *Store) withResult(ctx context.Context, cred f.Credentials, id, action string, latest, execution bool, fn func(context.Context, string, p.Settlement, bool) error) error {
+func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action string, latest bool, fn func(context.Context, string, p.Settlement, bool, func() error) error) error {
 	return s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
 		v, e := s.authorizedResult(ctx, u, id, action)
 		if e != nil {
@@ -367,12 +361,9 @@ func (s *Store) withResult(ctx context.Context, cred f.Credentials, id, action s
 			}
 			current = head.ID == id
 		}
-		if execution {
-			if e = s.checkExecution(ctx, u, v); e != nil {
-				return e
-			}
-		}
-		return fn(ctx, u.subject, v, current)
+		// Pass the guard through the authenticated receipt lookup. Only a new
+		// instruction checks current evidence, under the same transaction.
+		return fn(ctx, u.subject, v, current, func() error { return s.checkExecution(ctx, u, v) })
 	})
 }
 

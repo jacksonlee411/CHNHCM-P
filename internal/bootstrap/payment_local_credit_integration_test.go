@@ -29,7 +29,7 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 		var got payment.Attempt
 		err := pgx.BeginFunc(h.ctx, h.runtime.Pool, func(tx pgx.Tx) error {
 			var err error
-			got, err = s.Apply(dbtx.With(h.ctx, tx), subject, key, src, in)
+			got, err = s.Apply(dbtx.With(h.ctx, tx), subject, key, src, in, func() error { return nil })
 			return err
 		})
 		if expectOK {

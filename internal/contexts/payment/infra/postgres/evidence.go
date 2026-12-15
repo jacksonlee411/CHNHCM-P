@@ -91,17 +91,22 @@ func (s *Store) PaymentEvidence(ctx context.Context, person, period, result stri
 	// Occupancy of other issues is checked by the period-level prepare
 	// and recovery paths. A later issue cannot rewrite an earlier credit.
 	out.Occupied = len(all) > 0
-	if len(all) != 1 {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return out, err
+	}
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payment.local_reversal x JOIN payment.attempt a ON (a.instance_id,a.id)=(x.instance_id,x.attempt_id)
+ WHERE a.instance_id=$1 AND a.person_id=$2 AND a.period_id=$3 AND a.result_id=$4)`, s.Instance, person, period, result).Scan(&out.Reversed)
+	if err != nil {
+		return out, err
+	}
+	if out.Reversed || len(all) != 1 {
 		return out, nil
 	}
 	target := all[0]
 	out.Request = target.ID
 	if target.Result != result || target.Status != "CREDITED" {
 		return out, nil
-	}
-	tx, err := dbtx.Require(ctx)
-	if err != nil {
-		return out, err
 	}
 	err = tx.QueryRow(ctx, `SELECT c.event_id,c.revision,to_char(c.paid_on,'YYYY-MM-DD')
  FROM payment.local_credit c JOIN payment.attempt a ON (a.instance_id,a.id)=(c.instance_id,c.attempt_id)

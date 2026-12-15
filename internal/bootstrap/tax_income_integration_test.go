@@ -274,7 +274,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 			var a pay.Attempt
 			must(t, app(func(ctx context.Context) error {
 				var e error
-				a, e = payStore.Apply(ctx, subject, next(), src, in)
+				a, e = payStore.Apply(ctx, subject, next(), src, in, func() error { return nil })
 				return e
 			}))
 			return a
@@ -314,6 +314,17 @@ func TestRegularIncomeLedger(t *testing.T) {
 		for _, line := range event.Lines {
 			expectConflict(app(recognize))
 			execute(pay.Command{Action: "credit", Request: original.ID, Line: line.Line, Reference: line.Reference, Amount: fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)})
+		}
+		must(t, app(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) }))
+		if err := admin(func(ctx context.Context) error {
+			l := event.Lines[0]
+			if e := payStore.ImportLocalReversal(ctx, paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: l.Line, Reference: l.Reference, Reversal: "REV-PENDING", ReversedOn: tc.day, Cents: 1}); e != nil {
+				return e
+			}
+			expectConflict(s.CheckAdoption(ctx, result))
+			return injected
+		}); !errors.Is(err, injected) {
+			t.Fatal(err)
 		}
 		// Same amounts do not prove that the original job or filing still applies.
 		originalSource := sourceJ2
