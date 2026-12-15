@@ -105,8 +105,16 @@ func (s *RegularStore) saveDetails(ctx context.Context, revision string, b asses
 		return err
 	}
 	for _, span := range b.Slices {
-		_, err = tx.Exec(ctx, `INSERT INTO tax.assignment_use(instance_id,revision,assignment_id,source_id,employer_id,period,purpose_version,declaration_revision)
- VALUES($1,$2,$3,$4,$5,daterange($6::date,nullif($7,'')::date,'[)'),$8,$9)`, s.Instance, revision, span.Assignment, span.Source, span.Employer, span.From, span.Until, span.PurposeVersion, span.Declaration)
+		var bindings [2]string
+		if len(span.Bindings) > len(bindings) {
+			return pending()
+		}
+		copy(bindings[:], span.Bindings)
+		_, err = tx.Exec(ctx, `INSERT INTO tax.assignment_use(instance_id,revision,assignment_id,source_id,employer_id,period,purpose_version,declaration_revision,
+ entity_version,entity_revision,bu_id,location_id,binding_1,binding_2)
+ VALUES($1,$2,$3,$4,$5,daterange($6::date,nullif($7,'')::date,'[)'),$8,$9,$10,$11,nullif($12,'')::uuid,nullif($13,'')::uuid,nullif($14,'')::uuid,nullif($15,'')::uuid)`,
+			s.Instance, revision, span.Assignment, span.Source, span.Employer, span.From, span.Until, span.PurposeVersion, span.Declaration,
+			span.EntityVersion, span.EntityRevision, span.BU, span.Location, bindings[0], bindings[1])
 		if err != nil {
 			return err
 		}

@@ -77,6 +77,8 @@ type LedgerView struct {
 type SourceSlice struct {
 	f.Period
 	Assignment, Employer, Source, PurposeVersion, Declaration string
+	EntityVersion, EntityRevision, BU, Location               string
+	Bindings                                                  []string
 }
 
 type RegularService interface {

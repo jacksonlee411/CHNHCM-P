@@ -177,6 +177,8 @@ CREATE TABLE tax.deduction_use (
 CREATE TABLE tax.assignment_use (
     instance_id uuid NOT NULL, revision uuid NOT NULL, assignment_id uuid NOT NULL, source_id uuid NOT NULL,
     employer_id uuid NOT NULL, period daterange NOT NULL CHECK(NOT isempty(period)),
+    entity_version uuid NOT NULL, entity_revision uuid NOT NULL, bu_id uuid, location_id uuid,
+    binding_1 uuid, binding_2 uuid, CHECK (binding_2 IS NULL OR binding_1 IS NOT NULL),
     purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
     PRIMARY KEY(instance_id,revision,assignment_id,period),
     FOREIGN KEY(instance_id,revision) REFERENCES tax.regular_assessment

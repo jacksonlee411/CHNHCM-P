@@ -113,8 +113,8 @@ func TestRegularIncomeLedger(t *testing.T) {
 			return nil, errors.New("unexpected assignment lookup")
 		}
 		return []tax.SourceSlice{
-			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
-			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
+			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
+			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
 		}, nil
 	}
 	s.CheckSources = func(context.Context, string) error { return nil }

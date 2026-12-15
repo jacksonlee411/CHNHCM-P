@@ -1,0 +1,215 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	people "chnhcm.local/chnhcm/internal/contexts/personnel/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+type purposeLookup func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+type Directory struct {
+	EnterpriseID func(context.Context) (string, error)
+	People       people.StatutoryIdentities
+	Posts        interface {
+		st.StatutorySources
+		st.StatutoryCandidates
+	}
+	Principal, Purpose purposeLookup
+}
+
+// An Operator lives only for the transaction to which the guard is bound.
+type Operator struct {
+	*RegularStore
+	directory  Directory
+	guard      a.Guard
+	enterprise string
+}
+
+func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Operator, error) {
+	if _, err := dbtx.Require(ctx); err != nil {
+		return nil, err
+	}
+	if g == nil || base.Store == nil || base.Instance != g.Principal().InstanceID || !f.ValidID(g.Principal().ID) || d.EnterpriseID == nil || d.People == nil || d.Posts == nil || d.Purpose == nil || d.Principal == nil {
+		return nil, denied()
+	}
+	if err := g.ValidateUse(); err != nil {
+		return nil, err
+	}
+	ent, err := d.EnterpriseID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !f.ValidID(ent) {
+		return nil, denied()
+	}
+	op := &Operator{RegularStore: &base, directory: d, guard: g, enterprise: ent}
+	base.Principal = op.principalUses
+	base.Employment = op.employment
+	return op, nil
+}
+func denied() error { return f.Fail(403, "M11_ACCESS", "当前人员或扣缴范围不可用") }
+func unavailable(err error) bool {
+	var fault *f.Fault
+	return errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409)
+}
+
+func (op *Operator) principalUses(ctx context.Context, owner string, period f.Period, expected string) ([]p.PrincipalUse, error) {
+	spans, err := op.directory.Principal(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: period, Expected: expected})
+	if err != nil {
+		return nil, err
+	}
+	var out []p.PrincipalUse
+	for _, span := range spans {
+		if len(span.Bindings) != 0 {
+			return nil, pending()
+		}
+		out = append(out, p.PrincipalUse{Period: span.Period, EntityVersion: span.EntityVersion, EntityRevision: span.EntityRevision, PurposeVersion: span.PurposeVersion, Declaration: span.Declaration})
+	}
+	if len(out) == 0 {
+		return nil, pending()
+	}
+	if expected == "" {
+		expected = out[0].PurposeVersion
+	}
+	return out, validatePrincipal(period, expected, out)
+}
+
+func (op *Operator) Workspace(ctx context.Context) (map[string]p.Capability, error) {
+	caps := map[string]p.Capability{}
+	for _, read := range []string{"tax.read", "tax.setup.read"} {
+		ok, err := a.StatutoryEntry(ctx, op.guard, op.enterprise, read)
+		if err != nil {
+			return nil, err
+		}
+		caps[read] = p.Capability{Allowed: ok}
+	}
+	if !caps["tax.read"].Allowed && !caps["tax.setup.read"].Allowed {
+		return nil, denied()
+	}
+	// Navigation does not grant access to any object.
+	grants := op.guard.Grants()
+	for _, write := range grants {
+		read := "tax.read"
+		switch write.Action {
+		case "tax.setup":
+			read = "tax.setup.read"
+		case "tax.identity", "tax.opening", "tax.correct", "tax.evaluate", "tax.recognize":
+		default:
+			continue
+		}
+		if caps[read].Allowed && f.ValidID(write.StatutoryTargetID) && slices.ContainsFunc(grants, func(g a.Grant) bool {
+			return g.Action == read && g.StatutoryTargetID == write.StatutoryTargetID && (write.StatutoryPersonID == "" || g.StatutoryPersonID == "" || g.StatutoryPersonID == write.StatutoryPersonID)
+		}) {
+			caps[write.Action] = p.Capability{Allowed: true}
+		}
+	}
+	return caps, nil
+}
+
+func setup(kind string) bool { return kind == "registration" || kind == "policy" }
+func actionFor(kind, verb string) string {
+	if verb == "" {
+		return ""
+	}
+	if setup(kind) {
+		return "tax.setup"
+	}
+	if verb != "create" {
+		return "tax.correct"
+	}
+	if kind == "opening" {
+		return "tax.opening"
+	}
+	return "tax.identity"
+}
+
+func (op *Operator) permit(ctx context.Context, v p.Source, source, action string) error {
+	fact := a.StatutoryFact{InstanceID: op.Instance, EnterpriseID: op.enterprise, Period: v.Period, BusinessAt: v.From, RecordID: v.ID, Revision: v.Revision, SourceVersion: source,
+		ScopeKind: "tax_withholding", ScopeID: v.Scope, PersonID: v.Person}
+	read, field := "tax.read", "taxBasis"
+	var fields []string
+	if setup(v.Kind) {
+		fact.ScopeKind, fact.ScopeID = "tax_principal", v.Authority
+		read, field = "tax.setup.read", "taxSetup"
+	}
+	switch action {
+	case "tax.identity", "tax.correct", "tax.opening", "tax.setup":
+		if v.Kind == "opening" {
+			fields = []string{"taxOpening"}
+		} else {
+			fields = []string{field}
+		}
+	}
+	d, err := a.StatutoryAccess(ctx, op.guard, read, fact, nil)
+	if err != nil {
+		return err
+	}
+	if !d.Allowed || !slices.Contains(d.ReadFields, field) {
+		return denied()
+	}
+	if action != "" {
+		d, err = a.StatutoryAccess(ctx, op.guard, action, fact, fields)
+		if err != nil {
+			return err
+		}
+		if !d.Allowed || !slices.Equal(d.WriteFields, fields) {
+			return denied()
+		}
+	}
+	return nil
+}
+
+func oneDay(day string) f.Period {
+	v := f.Period{From: day}
+	if t, e := time.Parse(time.DateOnly, day); e == nil && day != "9999-12-31" {
+		v.Until = t.AddDate(0, 0, 1).Format(time.DateOnly)
+	}
+	return v
+}
+
+// The employer of each segment is resolved by M04. Do not count months
+// worked under a different withholding relationship as months for this one.
+func (op *Operator) employment(ctx context.Context, person, owner string, window f.Period) ([]p.SourceSlice, error) {
+	posts, err := op.directory.Posts.StatutoryPeriods(ctx, person, window)
+	if err != nil {
+		return nil, err
+	}
+	var out []p.SourceSlice
+	for _, post := range posts {
+		if post.Person != person || !post.Period.Valid() || !post.Overlaps(window) {
+			return nil, pending()
+		}
+		if post.Employer != owner {
+			continue
+		}
+		refs, err := op.directory.Purpose(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: post.Period, BU: post.BU, Location: post.Location})
+		if err != nil {
+			return nil, err
+		}
+		start := post.From
+		for _, use := range refs {
+			if !use.Valid() || use.From != start || !f.ValidID(use.EntityVersion) || !f.ValidID(use.EntityRevision) {
+				return nil, pending()
+			}
+			start = use.Until
+			out = append(out, p.SourceSlice{Period: use.Period, Assignment: post.Assignment, Employer: post.Employer, Source: post.Source, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration,
+				EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, BU: post.BU, Location: post.Location, Bindings: slices.Clone(use.Bindings)})
+		}
+		if len(refs) == 0 || start != post.Until {
+			return nil, pending()
+		}
+	}
+	if len(out) == 0 {
+		return nil, pending()
+	}
+	return out, nil
+}

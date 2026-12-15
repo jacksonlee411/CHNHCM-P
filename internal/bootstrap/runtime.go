@@ -1195,7 +1195,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.promise_release','instance_id:uuid commitment_id:uuid result_id:uuid recorded_at:timestamptz'),
             (137,'tax.command_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea action:text kind:text original_id:uuid revision:uuid recorded_at:timestamptz'),
             (137,'tax.deduction_use','instance_id:uuid revision:uuid deduction_revision:uuid month:date opening_revision:uuid? assessment_revision:uuid? cents:bigint share_bps:integer'),
-            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange purpose_version:uuid declaration_revision:uuid')
+            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid')
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)

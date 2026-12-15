@@ -35,7 +35,19 @@ type appliedDeduction struct {
 }
 
 func (b assessmentBasis) digest() ([]byte, error) {
-	data, err := json.Marshal(b)
+	// anchor is private. Include its original keys explicitly in the digest.
+	type event struct {
+		ID, Result, Period, Commitment string
+		Sequence                       int64
+	}
+	var events []event
+	for _, v := range b.Account.Confirmed {
+		events = append(events, event{v.id, v.result, v.period, v.commitment, v.sequence})
+	}
+	data, err := json.Marshal(struct {
+		Basis  assessmentBasis
+		Events []event
+	}{b, events})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +183,12 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	b.Input = d.Proposal{Account: l.Account, ID: plan.ID, Revision: plan.Revision, Date: plan.PlannedDate, Order: plan.Order, ExpectedVersion: l.Version}
 	posts := map[string]bool{}
 	for _, span := range b.Slices {
-		if !f.ValidID(span.Assignment) || !f.ValidID(span.Employer) || !f.ValidID(span.Source) || !f.ValidID(span.PurposeVersion) || !f.ValidID(span.Declaration) || !span.Period.Overlaps(window) {
+		for _, binding := range span.Bindings {
+			if !f.ValidID(binding) {
+				return b, pending()
+			}
+		}
+		if len(span.Bindings) > 2 || !f.ValidID(span.EntityVersion) || !f.ValidID(span.EntityRevision) || !f.ValidID(span.Assignment) || !f.ValidID(span.Employer) || !f.ValidID(span.Source) || !f.ValidID(span.PurposeVersion) || !f.ValidID(span.Declaration) || !span.Period.Overlaps(window) {
 			return b, pending()
 		}
 		posts[span.Assignment] = true
