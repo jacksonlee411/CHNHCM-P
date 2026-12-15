@@ -2162,7 +2162,9 @@ async function forecastPages({ page }: { page: Page }, info: TestInfo) {
   await signIn(page);
   await page.goto('/payroll/settlement?' + new URLSearchParams({ assignment: assignmentId, period: periodId, month, task: 'proposal' }));
   await link(page, '查已存清单').press('Enter');
-  const input = page.getByLabel(/^拟发日/);
+  // The creation form also has a planned payment date. Only operate on the list.
+  await expect(page.locator('#proposals-title')).toBeVisible();
+  const input = page.locator('section').filter({ has: page.locator('#proposals-title') }).getByLabel(/^拟发日/);
   const links = link(page, '按清单查累计预测');
   const next = button(page, '下一页');
   const back = button(page, '上一页');
@@ -2174,6 +2176,8 @@ async function forecastPages({ page }: { page: Page }, info: TestInfo) {
     }))).toEqual(rows.map(row => [row.id, row.revision, '2', String(number)]));
   };
   await input.fill(day);
+  await expect(input).toHaveValue(day);
+  await expect.poll(() => requests.includes(1)).toBe(true);
   await check(all.slice(0, 20), 1);
   await expect(next).toBeEnabled();
   await next.press('Enter');
