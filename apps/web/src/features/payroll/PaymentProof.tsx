@@ -44,11 +44,14 @@ export function PaymentProof() {
     {original && <ObjectDetailSection title={original.channel === 'LOCAL_TEST' ? '模拟渠道' : '付款记录'}>
       <ObjectDetailField label="原付款请求">{requestId}</ObjectDetailField>
       <ObjectDetailField label="原行号">{original.line.id}</ObjectDetailField>
+      <ObjectDetailField label="付款方">{original.line.payerName || original.line.payerId}</ObjectDetailField>
       <ObjectDetailField label="任职">{original.line.assignmentId}</ObjectDetailField>
       <ObjectDetailField label="应付">{yuan(original.line.cents)}</ObjectDetailField>
       <ObjectDetailField label="到账">{yuan(original.line.creditedCents)}</ObjectDetailField>
       {original.line.returnedCents != null && <ObjectDetailField label="退回">{yuan(original.line.returnedCents)}</ObjectDetailField>}
       {original.history?.map(r => <ObjectDetailSection key={r.id} title={r.reversalEventId ? '撤回记录' : '渠道记录'}>
+        {r.reference && <ObjectDetailField label="渠道回执号">{r.reference}</ObjectDetailField>}
+        {r.kind === 'credit' && !r.paidOn && <Alert severity="warning">到账日待核。</Alert>}
         {r.paymentEventId && <ObjectDetailField label="支付事件">{r.paymentEventId}</ObjectDetailField>}
         {r.paidOn && <ObjectDetailField label="到账日">{r.paidOn}</ObjectDetailField>}
         {r.reversalEventId && <ObjectDetailField label="撤回事件">{r.reversalEventId}</ObjectDetailField>}

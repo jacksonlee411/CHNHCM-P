@@ -1,0 +1,46 @@
+import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useLocation } from 'react-router-dom';
+import { waitForFocus } from './sourceLocation';
+
+type Point = { reference: string; recognition?: string };
+type EvidenceReturn = {
+  point?: Point;
+  leaving: (e: MouseEvent, point: Point) => void;
+  restore: (target: HTMLElement | null) => void;
+  clear: () => void;
+};
+
+export const EvidenceContext = createContext<EvidenceReturn | undefined>(undefined);
+
+export function useEvidenceReturn(): EvidenceReturn {
+  const route = useLocation();
+  const [point, remember] = useState<Point>();
+  const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!point || route.search) return;
+    const attempt = waitForFocus();
+    intent.current = attempt;
+    return () => { attempt.release(); intent.current = undefined; };
+  }, [route.key, point]);
+  return {
+    point,
+    leaving(e, next) {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) remember(next);
+    },
+    restore(target) {
+      if (target && intent.current) {
+        intent.current.focus(target);
+        intent.current.release();
+        intent.current = undefined;
+      }
+    },
+    clear() { remember(undefined); },
+  };
+}
+
+export function useEvidenceFocus() {
+  const context = useContext(EvidenceContext);
+  return (node: HTMLAnchorElement | null, key: string) => {
+    if (node && context?.point?.reference === key) context.restore(node);
+  };
+}

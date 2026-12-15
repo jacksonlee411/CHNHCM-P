@@ -386,3 +386,13 @@ test('获权选择逐级失效，参缴声明与雇主分开，拒绝缺少明�
   assert.deepEqual(changePick(stages.enrollments, picks, 'person', employer), { account: picks.account });
   assert.equal(canCreateSource('openings', { withholding: make('withholding', '税'), person: picks.person }), false);
 });
+
+test('法定政策、交易、期初不套首次主数据默认日，更正不回填已缺失的原日期', () => {
+  for (const page of ['taxPolicies','contributionPolicies','enrollments','identities','proofs','openings','deductions']) {
+    assert.equal(sourceDraft(page).values.from, undefined, page);
+  }
+  for (const page of ['accounts', 'registrations']) {
+    assert.equal(sourceDraft(page).values.from, '1900-01-01');
+    assert.equal(sourceDraft(page, { id: 'old', revision: 'v1' }).values.from, undefined);
+  }
+});

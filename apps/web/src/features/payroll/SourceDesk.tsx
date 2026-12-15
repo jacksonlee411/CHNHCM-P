@@ -12,6 +12,7 @@ import { useRegularWorkspace } from './regularReads';
 import { sourceDraft } from './sourceFields';
 import { sourceLocation, waitForFocus } from './sourceLocation';
 import { type Source, type SourcePage, type SourceRef, listSources, readSource, sources } from './sourceRequests';
+import { SourceRecovery } from './SourceRecovery';
 import { SourceEditor, type Edit } from './SourceEditor';
 import { SourceValues } from './SourceValues';
 
@@ -26,8 +27,8 @@ function recordName(page: SourcePage, source: Source) {
   return [name || source.id, source.from, actionLabel[source.action], recordedTime(source.recordedAt)].filter(Boolean).join(' · ');
 }
 
-type Props = { session: Models['Principal']; page: SourcePage };
-export function SourceDesk({ session, page }: Props) {
+type Props = { session: Models['Principal']; page: SourcePage; back?: string };
+export function SourceDesk({ session, page, back }: Props) {
   const title = heading(page);
   usePageTitle(title);
   const [query, navigate] = useSearchParams();
@@ -40,7 +41,10 @@ export function SourceDesk({ session, page }: Props) {
   const [date, setDate] = useState(day);
   const [queryText, search] = useState('');
   const [term, apply] = useState('');
-  const [edit, setEdit] = useState<Edit>();
+  const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
+  const edit = editor?.visit === key ? editor.edit : undefined;
+  function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
+  useLayoutEffect(() => { if (editor && editor.visit !== key) setEditor(undefined); }, [key, editor]);
   const access = useRegularWorkspace(session, domain, !target.invalid);
   const caps = access.data?.capabilities;
   const allowed = caps?.[entry.capability]?.allowed;
@@ -57,6 +61,7 @@ export function SourceDesk({ session, page }: Props) {
   const ready = !!(error || rows.data || record);
   const head = useRef<HTMLHeadingElement>(null);
   const problem = useRef<HTMLDivElement>(null);
+  const skipFocus = useRef(false);
   const opener = useRef<string | undefined>(undefined);
   const returnRow = useRef<HTMLAnchorElement>(null);
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
@@ -65,6 +70,11 @@ export function SourceDesk({ session, page }: Props) {
   const permit = error || ready ? !!(allowed && updating && !error) : undefined;
 
   useLayoutEffect(() => {
+    if (skipFocus.current) {
+      skipFocus.current = false;
+      focus.current = undefined;
+      return;
+    }
     focus.current = waitForFocus();
     return () => focus.current?.release();
   }, [key, !!edit]);
@@ -91,6 +101,7 @@ export function SourceDesk({ session, page }: Props) {
   function changePage(num: number, history = target.history, at = day) {
     const next = new URLSearchParams({ businessAt: at, page: String(num) });
     if (history) next.set('history', '1');
+    skipFocus.current = true;
     opener.current = undefined;
     navigate(next);
   }
@@ -101,7 +112,7 @@ export function SourceDesk({ session, page }: Props) {
   return <RecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
-      {(target.ref || target.invalid) && <Button component={Link} to={'?' + target.list}>返回列表</Button>}
+      {(target.ref || target.invalid) && <Button component={Link} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>}
       {rows.data && !target.history && caps?.[action]?.allowed && <Button variant="contained"
         onClick={() => setEdit({ action: 'create' })}>新建{title}</Button>}
       {record && !target.history && (['correct', 'delete'] as const).map(op =>
@@ -111,6 +122,7 @@ export function SourceDesk({ session, page }: Props) {
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
+    {allowed && <SourceRecovery page={page} session={session} original={target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
       <form onSubmit={event => { event.preventDefault(); apply(queryText.trim()); changePage(1, target.history, date); }}>
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { EvidenceContext, useEvidenceFocus } from './EvidenceReturn';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, UnsavedChangesDialog } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -13,7 +14,9 @@ type Request = Models['TaxRecognitionRequest'];
 type Control = Models['TaxCommitment'];
 
 export function IncomeControl({ session, id }: Props) {
-  const [recognition, select] = useState<string>();
+  const evidence = useContext(EvidenceContext);
+  const restore = useEvidenceFocus();
+  const [recognition, select] = useState<string | undefined>(evidence?.point?.recognition);
   const view = useRead(JSON.stringify([id, recognition]), async () => {
     const data = recognition
       ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition } } }))
@@ -26,11 +29,16 @@ export function IncomeControl({ session, id }: Props) {
     return data;
   }, 'fresh');
   const data = view.data;
+  const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId'>>();
+  useLayoutEffect(() => {
+    if (data && !recognition) bind({ memberId: data.memberId, revision: data.revision, commitmentId: data.commitmentId });
+    else if (view.error || recognition) bind(undefined);
+  }, [data, recognition, view.error]);
+  const source = data ?? bound;
   if (view.error) return <Alert severity="error" action={<Button onClick={view.invalidate}>重新读取</Button>}>{view.error}</Alert>;
-  if (!data) return null;
-  const preview = data.recognitionPreview;
+  const preview = data?.recognitionPreview;
   return <>
-    <ObjectDetailSection title={recognition ? '所得确认原件' : '所得确认控制记录'}>
+    {data && <ObjectDetailSection title={recognition ? '所得确认原件' : '所得确认控制记录'}>
       <ObjectDetailField label="状态">{data.status === 'confirmed' ? '已确认所得' : data.status === 'pending' ? '已承诺，尚未确认所得' : '待核'}</ObjectDetailField>
       <ObjectDetailField label="拟发日">{data.plannedPaymentDate}</ObjectDetailField>
       <ObjectDetailField label="工资结果">{data.resultId}</ObjectDetailField>
@@ -39,8 +47,8 @@ export function IncomeControl({ session, id }: Props) {
       {data.recognitionId && <ObjectDetailField label="所得确认号">{data.recognitionId}</ObjectDetailField>}
       {recognition ? <Button onClick={() => select(undefined)}>返回控制记录</Button> :
         data.recognitionId && <Button onClick={() => select(data.recognitionId)}>查看所得确认原件</Button>}
-    </ObjectDetailSection>
-    {preview && <ObjectDetailSection title="所得与到账依据">
+    </ObjectDetailSection>}
+    {data && preview && <ObjectDetailSection title="所得与到账依据">
       <ObjectDetailField label="到账依据">{({ ready: '已齐备', pending: '待核', confirmed: '已确认', invalid: '已失效', released: '已解除' })[preview.status]}</ObjectDetailField>
       <ObjectDetailField label="应发额">{yuan(preview.grossCents)}</ObjectDetailField>
       <ObjectDetailField label="个人扣减">{yuan(preview.personalCents)}</ObjectDetailField>
@@ -54,20 +62,22 @@ export function IncomeControl({ session, id }: Props) {
         <ObjectDetailField label="行净额">{yuan(line.amountCents)}</ObjectDetailField>
         <ObjectDetailField label="核对状态">{({ matched: '已匹配', pending: '待核', invalid: '已失效', released: '已解除' })[line.status]}</ObjectDetailField>
         {preview.requestId && line.paymentLineId && <Button component={Link}
+          ref={node => restore(node, line.id)}
+          onClick={event => evidence?.leaving(event, { reference: line.id, recognition })}
           to={'?' + new URLSearchParams({ control: data.commitmentId, memberLine: line.id, request: preview.requestId, paymentLine: line.paymentLineId })}>
           查看原付款行 {line.paymentLineId}
         </Button>}
       </ObjectDetailSection>)}
     </ObjectDetailSection>}
-    {!recognition && <Recognition key={data.memberId + data.revision} data={data} session={session} invalidate={view.invalidate}
+    {!recognition && source && <Recognition key={source.memberId + source.revision} data={source} current={data} session={session} invalidate={view.invalidate}
       saved={original => select(original)} />}
   </>;
 }
 
-function Recognition({ data, session, invalidate, saved }: {
-  data: Control; session: Props['session']; invalidate: () => void; saved: (original: string) => void;
+function Recognition({ data, current, session, invalidate, saved }: {
+  data: Pick<Control, 'memberId' | 'revision' | 'commitmentId'>; current?: Control; session: Props['session']; invalidate: () => void; saved: (original: string) => void;
 }) {
-  const permitted = data.recognitionPreview?.status === 'ready' && data.capabilities?.recognize?.allowed === true;
+  const permitted = current && current.recognitionPreview?.status === 'ready' && current.capabilities?.recognize?.allowed === true;
   const body = { memberId: data.memberId, expectedRevision: data.revision };
   const command = useRegularCommand<Request>({
     session, domain: 'tax', target: { kind: 'recognition', action: 'recognize', revision: data.revision },
@@ -83,6 +93,7 @@ function Recognition({ data, session, invalidate, saved }: {
   });
   const pending = command.busy || !!command.pending.length;
   const exit = useDraftExit(pending, () => false, () => {});
+  if (!current) return null;
   return <>
     {command.error && <Alert severity="error">{command.error}</Alert>}
     {permitted && !pending && <Button variant="contained" onClick={() => void command.submit(body)}>确认所得</Button>}
@@ -91,7 +102,7 @@ function Recognition({ data, session, invalidate, saved }: {
       原请求 {ref.submissionId} 的确认结果待查。
     </Alert>)}
     {command.recovered && <Alert severity="success">原请求已确认，所得确认号 {command.recovered.original.id}</Alert>}
-    {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.submit(body, true)}>按原请求重送</Button>}
+    {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
     <UnsavedChangesDialog {...exit.dialog} pending />
   </>;
 }

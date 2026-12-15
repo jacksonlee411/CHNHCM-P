@@ -74,7 +74,7 @@ const scopeFields: Fields = [
 export function sourceDraft(page: SourcePage, source?: Source): SourceDraft {
   const kind = sourceNames[page];
   if (!source) return {
-    values: ['accounts', 'contributionPolicies', 'registrations', 'taxPolicies'].includes(page)
+    values: ['accounts', 'registrations'].includes(page)
       ? { from: '1900-01-01' } : {},
     lines: [],
   };

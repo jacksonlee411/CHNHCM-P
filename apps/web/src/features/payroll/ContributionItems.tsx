@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { EvidenceContext, useEvidenceFocus } from './EvidenceReturn';
+import { useContext, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection } from '@chnhcm/ui';
@@ -17,7 +18,10 @@ const states: Record<string, string> = {
 
 function SourceEvidence({ item }: { item: Item }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const context = useContext(EvidenceContext);
+  const restore = useEvidenceFocus();
+  const proofKey = (revision: string) => [item.id, item.revision, revision].join('/');
+  const [open, setOpen] = useState(() => item.proofs?.some(p => p.revision && context?.point?.reference === proofKey(p.revision)) ?? false);
   const hasEvidence = item.accountVersion || item.enrollmentVersion || item.policyVersion || item.baseVersion ||
     item.baseCents != null || item.proofs?.length;
   if (!hasEvidence) return null;
@@ -35,7 +39,9 @@ function SourceEvidence({ item }: { item: Item }) {
           {proof.paidOn && <ObjectDetailField label="缴费日">{proof.paidOn}</ObjectDetailField>}
           {proof.id && proof.revision && <>
             <ObjectDetailField label="证明金额">{yuan(proof.amountCents)}</ObjectDetailField>
-            <Button component={Link} to={'/contribution/proofs?' + new URLSearchParams({
+            <Button component={Link} ref={node => restore(node, proofKey(proof.revision!))}
+              onClick={e => context?.leaving(e, { reference: proofKey(proof.revision!) })}
+              to={(context ? '/contribution/obligations?' : '/contribution/proofs?') + new URLSearchParams({
               id: proof.id, revision: proof.revision, businessAt: item.from,
             })}>查看证明原件</Button>
           </>}

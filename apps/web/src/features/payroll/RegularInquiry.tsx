@@ -12,6 +12,8 @@ import { useRegularWorkspace } from './regularReads';
 import { RegularSelection } from './RegularSelection';
 import type { Picks, Stage } from './sourceSelection';
 import { yuan } from './settlementAmount';
+import { EvidenceContext, useEvidenceReturn } from './EvidenceReturn';
+import { SourceDesk } from './SourceDesk';
 import { PaymentProof } from './PaymentProof';
 import { IncomeControl } from './IncomeControl';
 
@@ -29,19 +31,23 @@ export function RegularInquiry({ session, page }: Props) {
   usePageTitle(label);
   const location = useLocation();
   const [day, date] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
-  const [picks, pick] = useState<Picks>({});
+  const evidence = useEvidenceReturn();
+  const [picks, update] = useState<Picks>({});
+  function pick(next: Picks) { evidence.clear(); update(next); }
+  const proof = page === 'obligations' && !!location.search;
   const payment = page === 'commitments' && !!location.search;
-  const access = useRegularWorkspace(session, domain, payment || !location.search);
+  const access = useRegularWorkspace(session, domain, proof || payment || !location.search);
   const allowed = access.data?.capabilities[capability]?.allowed;
   useLayoutEffect(() => { if (!allowed) pick({}); }, [allowed]);
-  const error = location.search && !payment ? '链接中的条件无法核对，请从菜单重新进入。'
+  if (proof && allowed) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
+  const error = location.search && !payment && !proof ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
   return <RecordPage bodyLabel={label + '正文'} ready={!!access.data || !!error}
     identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
     actions={page === 'ledgers' && allowed && <Button component={Link} to="/tax/opening-balances">个税期初</Button>}
     notices={error && <Alert severity="error" action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
-    {allowed && !payment && <ObjectForm>
+    {allowed && !payment && !proof && <EvidenceContext.Provider value={evidence}><ObjectForm>
       <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
@@ -52,7 +58,7 @@ export function RegularInquiry({ session, page }: Props) {
         key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
       {picks.commitment && page === 'commitments' && <IncomeControl key={JSON.stringify([day, picks])}
         id={picks.commitment.id} session={session} />}
-    </ObjectForm>}
+    </ObjectForm></EvidenceContext.Provider>}
   </RecordPage>;
 }
 

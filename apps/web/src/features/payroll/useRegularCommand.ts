@@ -80,6 +80,17 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     });
     active.current = request;
     const unwatch = request.channel.watch(changed);
+    function external(event: StorageEvent) {
+      const { channel, flow } = request;
+      if (!flow.attempt || (event.key !== channel.key && event.key !== null)) return;
+      try {
+        if (channel.has(flow.reference(flow.attempt.id))) return;
+      } catch { setError(storageError); return; }
+      flow.clearPayload();
+      setError('其他页面已更新原请求，请核对最新记录。');
+      latest.current.invalidate();
+    }
+    window.addEventListener('storage', external);
     const clear = () => {
       request.flow.clearPayload();
       setRecovered(undefined);
@@ -95,6 +106,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       alive = false;
       active.current = undefined;
       unwatch();
+      window.removeEventListener('storage', external);
       request.unsubscribe();
       request.flow.clearPayload();
       window.removeEventListener('chnhcm-session-invalidated', clear);
@@ -137,6 +149,12 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     }
   }
 
+  function resend() {
+    const flow = active.current?.flow;
+    if (!flow?.unknown || !flow.attempt) return;
+    return submit(flow.attempt.command, true);
+  }
+
   function submit(body: C, retryOriginal = false) {
     return run(async state => {
       const { flow, channel } = state;
@@ -174,5 +192,5 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     });
   }
 
-  return { submit, check, retry, busy, pending, error, recovered };
+  return { submit: (body: C) => submit(body), resend, check, retry, busy, pending, error, recovered };
 }
