@@ -39234,10 +39234,15 @@
             "check": "28f38950 双档登记和首聘、原件及授予撤销、规则中断重试与实施后三轮整版独评",
             "result": "passed",
             "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "F 6fe747a2 再聘实参和候选拒绝，核对三种授权状态下的 X03 端口实库结果",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
           }
         ],
         "limitations": [
-          "F 再聘反例测试已反馈，未计入实证。定薪和工资联验由 C 另验。主线最终候选及远程门禁另核。"
+          "再聘反例仅核 X03 端口，未实跑再聘菜单。定薪和工资联验由 C 另验。主线最终候选及远程门禁另核。"
         ]
       },
       {

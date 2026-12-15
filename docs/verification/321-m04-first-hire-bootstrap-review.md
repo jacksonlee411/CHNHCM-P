@@ -99,3 +99,9 @@
 | 3 | 比对两人预览、提交期望、原件、任期与职级采用，核锁等待时中断、丢弃输出及重试，重启后重入前后六表摘要和实还资源。 | 0 | 0 | 3 |
 
 E 范围三轮通过，无整改项。第 2 轮在 F 8aab34d1 的 TestFirstBusinessDirectHire 发现一项普通测试缺口，6a6da0b4 仍传 `rehire`，与[实际动作](../../internal/contexts/staffing/infra/postgres/direct_hire.go) `employment.rehire` 不一致。[已交 F 复核](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719987701)，不计作真实再聘拒绝证据。未发现产品越权。岗位、录用、再聘及调动全流程反例未在本次联合库逐项实跑。
+
+### 8.1 再聘反例定向复核
+
+2026-12-15，E 与原独立评审者 `review185` 核对 F 本机 6fe747a2 的 TestFirstBusinessDirectHire。精确目标与[仅指定人员的候选](../../internal/contexts/staffing/infra/postgres/hire_history.go)均改用 M04 实际动作 `employment.rehire`，保留 `transfer` 对照。E 固定树与联测版 28f38950 的两个调用文件一致。F 后续 0437f768 仅补验证记录。
+
+[F 定向实库结果](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7720080910)及[独立复核](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7720114227)与上述断言一致。F 报该用例耗时 51.05 秒。在直聘办理和历史均获权、仅余历史、两者全撤三种状态下，同人同单位同部门的再聘请求、仅按人查候选及调动均被拒绝。第 2 轮普通测试缺口关闭，定向复核不增轮。此项仅覆盖 X03 公共授权端口，E 未另跑再聘菜单。待 #189 合入后核对最终版本差异。
