@@ -187,3 +187,11 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 **X03-BR-017、019 补充。** 从当前交付树显式指定 CHNHCM_LOCAL_PROFILE，运行 python3 scripts/local-bu.py personnel-policy 或 country-catalog。在原生命周期锁内核本树容器、端口、卷和运行状态。标准输入仅一份 JSON，两者均带当前会话对应的 instanceId，拒绝跨实例。政策输入沿第 7.2 节，以部署通道调用配套升级器。国家包另带 login、password，去掉已核的实例字段，仅转交普通登录至原 country-catalog，使用 API 数据库角色，剥离部署及数据库管理凭据。不传跳过参数。复验旧启动、停机、重入、撤权及显式错实例。两命令均不启动或重建库、不改变原默认环境。
 
 只给政策子进程当前实例和部署连接，不给 API 连接、业务登录、独立数据库口令或其他父进程配置。国家包子进程只得当前实例、API 连接和标准输入普通登录。用合成值核两者环境、参数及失败输出，避免回显连接或输入。即使有默认环境也须显式选择。停机和拒绝不拉起库，原号、同包重试分别核原政策版本和目录件数。
+
+显式设置环境名后，先用原菜单核当前实例及经办登录。以下为政策标准输入示例，实例换为实际编号，申请号每项新操作单独生成，期限按客户配置。本次仅为合成验收值。
+
+```json
+{"instanceId":"实例 UUID","requestId":"申请 UUID","expectedVersion":"","operation":"set","registration":true,"hireCheck":true,"validUntil":"2027-05-01T00:00:00+08:00","ordinaryDays":30,"evidenceDays":60,"materialDays":10,"materialEvidenceDays":20,"contactDays":15,"contactEvidenceDays":45}
+```
+
+执行 `python3 scripts/local-bu.py personnel-policy`，由标准输入送入上例。成功返回申请号作为版本。续订、恢复时带上一版 expectedVersion，终止只送 instanceId、requestId、expectedVersion 及 operation 值 stop。原申请重送使用原报文。对已授国家新建的普通账号执行 `python3 scripts/local-bu.py country-catalog`，由受控输入提供仅含 instanceId、login、password 的 JSON。禁止在命令行、文件或日志记录口令。用另授的读权复查件数。
