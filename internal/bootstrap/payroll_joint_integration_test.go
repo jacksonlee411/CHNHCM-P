@@ -797,12 +797,12 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if slices.ContainsFunc(other.Candidates, func(row p.Settlement) bool { return row.ID == candidate.ID && (row.CanConfirm || row.CanCancel) }) {
 				t.Fatal("candidate on wrong post")
 			}
-			canConfirm := func(allowed bool) {
+			canConfirm := func(allowed, cancel bool) {
 				t.Helper()
 				view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
 				must(t, err)
 				if !slices.ContainsFunc(view.Candidates, func(row p.Settlement) bool {
-					return row.ID == candidate.ID && row.CanConfirm == allowed && row.CanCancel
+					return row.ID == candidate.ID && row.CanConfirm == allowed && row.CanCancel == cancel
 				}) {
 					t.Fatal("confirmation eligibility", allowed)
 				}
@@ -816,7 +816,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			withoutPurpose := func(missing string) {
 				before := counts()
 				t.Helper()
-				canConfirm(false)
+				canConfirm(false, true)
 				if forecast {
 					forecastAllowed(reverseClerk, false)
 					httpPay(reverseClerk, candidateQuery(), "", nil, nil, 403)
@@ -843,18 +843,18 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			purposeRole.NewScope.Name += "再次授权"
 			purposeRole.NewFields.Name += "再次授权"
 			firstIssue(m, manager.account, purposeRole, nil)
-			canConfirm(true)
+			canConfirm(true, true)
 			if forecast {
 				firstRevoke(m, manager.account, forecastRun)
 			}
 			runRole := manager.payrollRole("独立试算", "payroll.run")
 			runGrant := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: runRole, ConfigID: runRole, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
-			canConfirm(true)
+			canConfirm(true, true)
 			if forecast {
 				forecastAllowed(reverseClerk, true)
 				firstRevoke(m, manager.account, sealGrant)
 				forecastAllowed(reverseClerk, true)
-				canConfirm(false)
+				canConfirm(false, false)
 				httpPay(reverseClerk, candidateQuery(), "", nil, nil, 200)
 				httpPay(reverseClerk, proposalQuery, "", nil, nil, 200)
 				sel := choice(reverseClerk, "forecastProposal", query, proposal.ID)
@@ -868,7 +868,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				forecastAllowed(reverseClerk, false)
 				httpPay(reverseClerk, candidateQuery(), "", nil, nil, 403)
 			}
-			canConfirm(true)
+			canConfirm(true, true)
 			cancelKey := id()
 			_, err = store.SettlementAction(db.ctx, balanceUser, x.id, "cancel", cancelKey, cmd)
 			must(t, err)
