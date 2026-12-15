@@ -19,6 +19,16 @@ CREATE TABLE contribution.source_record (
     CHECK((previous IS NULL)=(operation='create') AND previous IS DISTINCT FROM revision)
 );
 CREATE INDEX contribution_source_owner ON contribution.source_record(instance_id,category,authority_id);
+-- A configuration selection adopts the legal principal, never a person's
+-- BU/location bindings. Personal applicability is recorded in assignment_use.
+CREATE TABLE contribution.source_purpose_use (
+    instance_id uuid NOT NULL, revision uuid NOT NULL,
+    period daterange NOT NULL CHECK(NOT isempty(period) AND lower(period) IS NOT NULL),
+    entity_version uuid NOT NULL, entity_revision uuid NOT NULL,
+    purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
+    PRIMARY KEY(instance_id,revision,period),
+    FOREIGN KEY(instance_id,revision) REFERENCES contribution.source_record
+);
 CREATE TABLE contribution.policy (
     instance_id uuid NOT NULL, revision uuid NOT NULL,
     kind text NOT NULL CHECK(kind IN ('pension','medical','unemployment','injury','housing')),
@@ -146,7 +156,7 @@ CREATE TABLE contribution.adoption_line (
 DO $$
 DECLARE name text;
 BEGIN
-    FOREACH name IN ARRAY ARRAY['source_record','policy','agency_account','enrollment','proof','command_receipt',
+    FOREACH name IN ARRAY ARRAY['source_record','source_purpose_use','policy','agency_account','enrollment','proof','command_receipt',
         'regular_assessment','assignment_use','obligation_account','obligation_line','collection','reservation_review',
         'regular_adoption','adoption_line']
     LOOP
