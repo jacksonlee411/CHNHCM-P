@@ -332,7 +332,7 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 
 <a id="x03-regular-evidence"></a>
 
-## 10. 321 第三批范围 1 · X03 授权与原址
+## 10 321 第三批范围 1 · X03 授权与原址
 
 [业务规则和独立预期](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3) · [技术合同](../specs/x03/520-payroll-input-access-contract.md#x03-net-pay-contract) · [原单](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [C 与 F 切换](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。2026-12-15，X1 Carbon，wt-dev-c，从已验 08003ea6 起。前两批证据仍指原版本。
 
