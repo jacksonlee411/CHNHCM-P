@@ -1,0 +1,236 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+
+	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+type request struct {
+	subject, key, action, kind string
+	digest                     []byte
+	original, revision         string
+}
+
+func (s *RegularStore) receipt(ctx context.Context, subject, key, action, kind string, input any) (request, error) {
+	var r request
+	if !f.ValidID(subject) || !f.ValidID(key) {
+		return r, pending()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return r, err
+	}
+	if err = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); err != nil {
+		return r, err
+	}
+	data, err := json.Marshal(input)
+	if err != nil {
+		return r, err
+	}
+	hash := sha256.Sum256(append([]byte(action+"/"+kind+"/"), data...))
+	r = request{subject: subject, key: key, action: action, kind: kind, digest: hash[:]}
+	var prior []byte
+	err = tx.QueryRow(ctx, `SELECT digest,original_id::text,revision::text FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, subject, key).Scan(&prior, &r.original, &r.revision)
+	if err == nil {
+		if !bytes.Equal(prior, r.digest) {
+			return request{}, pending()
+		}
+		return r, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return request{}, err
+	}
+	var used bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.assessment WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)`, s.Instance, subject, key).Scan(&used)
+	if err != nil {
+		return request{}, err
+	}
+	if used {
+		return request{}, pending()
+	}
+	return r, nil
+}
+
+func (s *RegularStore) saveReceipt(ctx context.Context, r request, id, revision string) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tax.command_receipt(instance_id,subject_id,request_id,digest,action,kind,original_id,revision)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, r.subject, r.key, r.digest, r.action, r.kind, id, revision)
+	return err
+}
+
+func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a anchor) (d.Payment, d.WithholdingRecord, error) {
+	var pay d.Payment
+	var rec d.WithholdingRecord
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return pay, rec, err
+	}
+	var v d.Promise
+	err = tx.QueryRow(ctx, `SELECT b.person_id::text,b.authority_id::text,c.result_id::text,t.period_id::text,to_char(t.planned_date,'YYYY-MM-DD'),
+ t.current_gross,t.current_personal,t.current_tax,t.current_net,
+ e.person_id::text,e.authority_id::text,e.result_id::text,e.event_id,e.line_id,e.revision,e.payment_event,
+ to_char(e.paid_on,'YYYY-MM-DD'),e.gross,e.personal,e.withheld,e.net
+ FROM tax.promise c JOIN tax.regular_assessment t USING(instance_id,revision)
+ JOIN tax.assessment b USING(instance_id,revision) JOIN tax.income_evidence e ON (e.instance_id,e.result_id)=(c.instance_id,c.result_id)
+ WHERE c.instance_id=$1 AND c.id=$2 AND t.ledger_id=$3 AND c.result_id=$4`, s.Instance, a.commitment, l.ID, a.result).Scan(
+		&v.Person, &v.Authority, &v.Result, &v.Period, &v.PlannedDate, &v.Gross, &v.Personal, &v.Tax, &v.Net,
+		&rec.Person, &rec.Authority, &rec.Result, &rec.Event, &rec.Line, &rec.Revision, &rec.PaymentEvent, &rec.PaidOn, &rec.Gross, &rec.Personal, &rec.Tax, &rec.Net)
+	if err != nil {
+		return pay, rec, originalError(err)
+	}
+	if v.Person != l.Person || v.Authority != l.Authority || v.Period != a.period || s.Payments == nil {
+		return pay, rec, pending()
+	}
+	rows, err := tx.Query(ctx, `SELECT assignment_id::text,payer_id::text,cents FROM tax.promise_payee WHERE instance_id=$1 AND commitment_id=$2 ORDER BY assignment_id,payer_id`, s.Instance, a.commitment)
+	if err != nil {
+		return pay, rec, err
+	}
+	v.Transfers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[d.Transfer])
+	if err != nil {
+		return pay, rec, err
+	}
+	ev, err := s.Payments.PaymentEvidence(ctx, l.Person, a.period, a.result)
+	if err != nil {
+		return pay, rec, err
+	}
+	pay = d.Payment{Person: ev.Person, Period: ev.Period, Result: ev.Result, Event: ev.Event, Revision: ev.Revision, Request: ev.Request, PaidOn: ev.PaidOn, Complete: ev.Complete}
+	for _, line := range ev.Lines {
+		pay.Lines = append(pay.Lines, d.ClearedLine{Transfer: d.Transfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents}, Line: line.Line, Reference: line.Reference})
+	}
+	if err = v.CheckRecognition(pay, rec); err != nil {
+		return pay, rec, err
+	}
+	if a.id != "" {
+		var valid bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.ledger_entry WHERE instance_id=$1 AND id=$2 AND payment_event=$3 AND payment_revision=$4
+ AND payment_request=$5 AND event_id=$6 AND line_id=$7 AND income_date=$8)
+ AND (SELECT count(*) FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2)=$9`, s.Instance, a.id, pay.Event, pay.Revision, pay.Request, rec.Event, rec.Line, pay.PaidOn, len(pay.Lines)).Scan(&valid)
+		if err != nil {
+			return pay, rec, err
+		}
+		if !valid {
+			return pay, rec, pending()
+		}
+		for _, line := range pay.Lines {
+			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2 AND line_id=$3 AND reference=$4 AND assignment_id=$5 AND payer_id=$6 AND cents=$7)`, s.Instance, a.id, line.Line, line.Reference, line.Assignment, line.Payer, line.Cents).Scan(&valid)
+			if err != nil {
+				return pay, rec, err
+			}
+			if !valid {
+				return pay, rec, pending()
+			}
+		}
+	}
+	return pay, rec, nil
+}
+
+func (s *RegularStore) OriginalCommitment(ctx context.Context, id string) (p.Commitment, error) {
+	var v p.Commitment
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return v, err
+	}
+	if !f.ValidID(id) {
+		return v, pending()
+	}
+	err = tx.QueryRow(ctx, `SELECT c.id::text,a.member_id::text,c.result_id::text,c.revision::text,to_char(a.planned_date,'YYYY-MM-DD'),
+ coalesce(e.id::text,''),coalesce(to_char(e.income_date,'YYYY-MM-DD'),''),
+ CASE WHEN r.result_id IS NOT NULL THEN 'released' WHEN e.id IS NULL THEN 'pending' ELSE 'confirmed' END
+ FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
+ LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
+ LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
+ WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.Recognition, &v.IncomeDate, &v.Status)
+	return v, originalError(err)
+}
+
+func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id string, in p.RecognitionRequest) (p.Commitment, error) {
+	var empty p.Commitment
+	receipt, err := s.receipt(ctx, subject, key, "recognize", "recognition", struct {
+		ID      string
+		Request p.RecognitionRequest
+	}{id, in})
+	if err != nil {
+		return empty, err
+	}
+	v, err := s.OriginalCommitment(ctx, id)
+	if err != nil {
+		return empty, err
+	}
+	if v.Member != in.Member || v.Revision != in.Expected {
+		return empty, pending()
+	}
+	if receipt.original != "" {
+		if v.Recognition != receipt.original {
+			return empty, pending()
+		}
+		return v, nil
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return empty, err
+	}
+	a := anchor{result: v.Result, commitment: id}
+	var ledger, origin string
+	var version, order int64
+	err = tx.QueryRow(ctx, `SELECT ledger_id::text,period_id::text,ledger_version,opening_revision::text,planned_order FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, v.Revision).Scan(&ledger, &a.period, &version, &origin, &order)
+	if err != nil {
+		return empty, originalError(err)
+	}
+	l, err := s.lockLedger(ctx, ledger, 0)
+	if err != nil {
+		return empty, err
+	}
+	v, err = s.OriginalCommitment(ctx, id)
+	if err != nil {
+		return empty, err
+	}
+	if v.Status == "confirmed" {
+		if err = s.checkChain(ctx, l, nil); err != nil {
+			return empty, err
+		}
+		return v, s.saveReceipt(ctx, receipt, v.Recognition, v.Revision)
+	}
+	if v.Status != "pending" || !l.Pending || l.Version != version || l.Origin != origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && order <= l.LastOrder {
+		return empty, pending()
+	}
+	if err = s.checkChain(ctx, l, &a); err != nil {
+		return empty, err
+	}
+	pay, rec, err := s.matchPayment(ctx, l, a)
+	if err != nil {
+		return empty, err
+	}
+	original := f.NewID()
+	tag, err := tx.Exec(ctx, `INSERT INTO tax.ledger_entry(instance_id,ledger_id,sequence,id,commitment_id,income_date,income_order,event_id,line_id,payment_event,payment_revision,payment_request)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)
+	if err != nil {
+		return empty, err
+	}
+	if tag.RowsAffected() != 1 {
+		return empty, pending()
+	}
+	for _, line := range pay.Lines {
+		tag, err = tx.Exec(ctx, `INSERT INTO tax.payment_use(instance_id,recognition_id,line_id,reference,assignment_id,payer_id,cents)
+ VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, s.Instance, original, line.Line, line.Reference, line.Assignment, line.Payer, line.Cents)
+		if err != nil {
+			return empty, err
+		}
+		if tag.RowsAffected() != 1 {
+			return empty, pending()
+		}
+	}
+	v.Status, v.Recognition, v.IncomeDate = "confirmed", original, pay.PaidOn
+	return v, s.saveReceipt(ctx, receipt, original, v.Revision)
+}

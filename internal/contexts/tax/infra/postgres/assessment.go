@@ -37,7 +37,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessmen
 		return nil, e
 	}
 	var out p.Assessment
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND NOT EXISTS (SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision) WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -52,7 +52,7 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	var v p.Assessment
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision), &v)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4 AND NOT EXISTS (SELECT FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$4)", s.Instance, person, month+"-01", revision), &v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
@@ -87,7 +87,7 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	digest := sha256.Sum256(append([]byte(assignment+"/"+month+"/"), data...))
 	var saved []byte
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+",b.digest FROM tax.assessment b WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key), &out, &saved)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+",b.digest FROM tax.assessment b WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3 AND NOT EXISTS(SELECT FROM tax.regular_assessment WHERE instance_id=b.instance_id AND revision=b.revision)", s.Instance, subject, key), &out, &saved)
 	if e == nil {
 		if !bytes.Equal(saved, digest[:]) {
 			return p.Assessment{}, f.Fail(409, "STATUTORY_REQUEST", "原申请号已用于其他内容")
@@ -96,6 +96,15 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
+	}
+	var regular bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision)
+ WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) OR EXISTS(SELECT FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$4 AND request_id=$5)`, s.Instance, person, month+"-01", subject, key).Scan(&regular)
+	if e != nil {
+		return out, e
+	}
+	if regular {
+		return out, pending()
 	}
 	previous := ""
 	if head != nil {

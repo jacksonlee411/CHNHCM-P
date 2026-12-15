@@ -1,0 +1,210 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+// A RegularStore is constructed for one authorized operation. Each resolver
+// reuses the caller's transaction and guard. No domain opens its own pool.
+type RegularStore struct {
+	*Store
+	Payments      pay.EvidenceReader
+	Plan          func(context.Context, string, string) (p.Plan, error)
+	Employment    func(context.Context, string, string, f.Period) ([]p.SourceSlice, error)
+	Contributions func(context.Context, p.Plan) (ContributionBasis, error)
+	CheckSources  func(context.Context, string) error
+}
+
+type ContributionBasis struct {
+	Revision string
+	Expected []string
+	Proofs   []ContributionProof
+}
+
+type ContributionProof struct {
+	Person, Month, Account, Kind, Obligation, Revision, ProofRevision, Event, Line, SourceVersion, Status, PaidOn string
+	Paid, Limit                                                                                                   int64
+}
+
+type accountState struct {
+	d.Ledger
+	ID, Origin, Authority string
+	Confirmed             []anchor
+}
+type anchor struct {
+	id, result, period, commitment string
+	sequence                       int64
+}
+
+func pending() error {
+	return f.Fail(409, "M11_PENDING", "请核对扣缴原件、账户和实际所得")
+}
+func originalError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pending()
+	}
+	return err
+}
+
+func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64) (accountState, error) {
+	var l accountState
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return l, err
+	}
+	if !f.ValidID(id) || through < 0 {
+		return l, pending()
+	}
+	if err = dbtx.Lock(ctx, "tax/ledger/"+s.Instance+"/"+id); err != nil {
+		return l, err
+	}
+	l.ID = id
+	err = tx.QueryRow(ctx, `SELECT l.person_id::text,l.scope_id::text,w.authority_id::text,l.income_year::text,l.income_class,l.currency
+ FROM tax.ledger l JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(l.instance_id,l.scope_id)
+ WHERE l.instance_id=$1 AND l.id=$2`, s.Instance, id).Scan(&l.Person, &l.Withholding, &l.Authority, &l.Year, &l.IncomeClass, &l.Currency)
+	if err != nil {
+		return l, originalError(err)
+	}
+	// A zero opening needs its own verified record. A deleted or ambiguous
+	// opening must not expose an older revision as the current one.
+	rows, err := tx.Query(ctx, `SELECT o.revision::text,o.no_prior,coalesce(to_char(o.through_month,'YYYY-MM'),''),
+ (SELECT count(*) FROM tax.opening_month m WHERE (m.instance_id,m.revision)=(o.instance_id,o.revision))
+ FROM tax.opening o JOIN tax.source_record r USING(instance_id,revision)
+ WHERE o.instance_id=$1 AND o.ledger_id=$2 AND r.scope_id=$3 AND r.person_id=$4 AND r.action<>'delete'
+ AND NOT EXISTS (SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, id, l.Withholding, l.Person)
+	if err != nil {
+		return l, err
+	}
+	var zero bool
+	var count int
+	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
+		return 0, row.Scan(&l.Origin, &zero, &l.OpeningThrough, &count)
+	})
+	if errors.Is(err, pgx.ErrTooManyRows) {
+		return l, pending()
+	}
+	if err != nil {
+		return l, originalError(err)
+	}
+	if zero {
+		if count != 0 {
+			return l, pending()
+		}
+		l.NoPriorEvidence = l.Origin
+	} else {
+		if !f.ValidDate(l.OpeningThrough+"-01") || l.OpeningThrough[:4] != l.Year {
+			return l, pending()
+		}
+		months, _ := strconv.Atoi(l.OpeningThrough[5:])
+		if count != months {
+			return l, pending()
+		}
+		l.OpeningRevision = l.Origin
+		err = tx.QueryRow(ctx, `SELECT sum(income),sum(exempt),sum(expenses),sum(special),sum(additional),sum(other_amount),sum(relief),sum(withheld)
+ FROM tax.opening_month WHERE instance_id=$1 AND revision=$2 AND month BETWEEN $3 AND $4 HAVING count(*)=$5`, s.Instance, l.Origin, l.Year+"-01-01", l.OpeningThrough+"-01", months).Scan(totalFields(&l.Totals)...)
+		if err != nil {
+			return l, originalError(err)
+		}
+	}
+	l.Version = 1
+	rows, err = tx.Query(ctx, `SELECT e.id::text,c.result_id::text,a.period_id::text,c.id::text,e.sequence,
+ to_char(e.income_date,'YYYY-MM-DD'),e.income_order,a.opening_revision::text,a.ledger_version,
+ a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld
+ FROM tax.ledger_entry e JOIN tax.promise c ON (c.instance_id,c.id)=(e.instance_id,e.commitment_id)
+ JOIN tax.regular_assessment a ON (a.instance_id,a.revision,a.ledger_id)=(c.instance_id,c.revision,e.ledger_id)
+ WHERE e.instance_id=$1 AND e.ledger_id=$2 AND ($3::bigint=0 OR e.sequence<=$3) ORDER BY e.sequence`, s.Instance, id, through)
+	if err != nil {
+		return l, err
+	}
+	l.Confirmed, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (anchor, error) {
+		var v anchor
+		var origin, date string
+		var base, order int64
+		args := []any{&v.id, &v.result, &v.period, &v.commitment, &v.sequence, &date, &order, &origin, &base}
+		if err := r.Scan(append(args, totalFields(&l.Totals)...)...); err != nil {
+			return v, err
+		}
+		if base != l.Version || v.sequence != base+1 || origin != l.Origin || date < l.LastDate || date == l.LastDate && order <= l.LastOrder {
+			return v, pending()
+		}
+		l.Version, l.LastDate, l.LastOrder = v.sequence, date, order
+		return v, nil
+	})
+	if err != nil {
+		return l, err
+	}
+	if through != 0 && through != l.Version {
+		return l, pending()
+	}
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
+ WHERE c.instance_id=$1 AND a.ledger_id=$2 AND NOT EXISTS(SELECT FROM tax.ledger_entry e WHERE e.instance_id=c.instance_id AND e.commitment_id=c.id)
+ AND NOT EXISTS(SELECT FROM tax.promise_release r WHERE r.instance_id=c.instance_id AND r.commitment_id=c.id))`, s.Instance, id).Scan(&l.Pending)
+	return l, err
+}
+
+func totalFields(t *d.Totals) []any {
+	return []any{&t.Income, &t.Exempt, &t.Expenses, &t.Special, &t.Additional, &t.Other, &t.Relief, &t.Withheld}
+}
+
+// Lock every dependent payment period in one order. Do not cross accounts
+// merely because a person also had a different legal withholding agent.
+func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *anchor) error {
+	all := slices.Clone(l.Confirmed)
+	if current != nil {
+		all = append(all, *current)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	if s.Payments == nil || s.CheckSources == nil {
+		return pending()
+	}
+	for _, v := range all {
+		if err := s.CheckSources(ctx, v.result); err != nil {
+			return err
+		}
+	}
+	slices.SortFunc(all, func(a, b anchor) int { return strings.Compare(a.period, b.period) })
+	for _, v := range all {
+		if v.id == "" {
+			if _, err := s.Payments.PaymentEvidence(ctx, l.Person, v.period, v.result); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, _, err := s.matchPayment(ctx, l, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *RegularStore) LedgerAt(ctx context.Context, id string, through int64) (p.LedgerView, error) {
+	l, err := s.lockLedger(ctx, id, through)
+	if err != nil {
+		return p.LedgerView{}, err
+	}
+	out := p.LedgerView{ID: id, Person: l.Person, Scope: l.Withholding, Year: l.Year, Opening: l.Origin, Version: l.Version, LastDate: l.LastDate, Income: l.Income, Expenses: l.Expenses, Special: l.Special, Additional: l.Additional, Withheld: l.Withheld, Status: "confirmed"}
+	if l.Pending {
+		out.Status = "pending"
+	}
+	if err = s.checkChain(ctx, l, nil); err != nil {
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 409 {
+			return p.LedgerView{}, err
+		}
+		out.Status = "invalid"
+	}
+	return out, nil
+}

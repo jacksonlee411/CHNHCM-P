@@ -1,0 +1,126 @@
+package postgres
+
+import (
+	"context"
+	"math"
+	"time"
+
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+// The deduction registry includes explicit zero declarations. A payroll input
+// is never enough to infer either eligibility or the absence of deductions.
+func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	l := b.Account
+	type choice struct {
+		rev, category, item, beneficiary, scope, from, until string
+		cents, share                                         int64
+	}
+	rows, err := tx.Query(ctx, `SELECT r.revision::text,d.category,d.item,d.beneficiary,r.scope_id::text,
+ to_char(lower(r.period),'YYYY-MM-DD'),coalesce(to_char(upper(r.period),'YYYY-MM-DD'),''),d.monthly_cents,d.share_bps
+ FROM tax.source_record r JOIN tax.deduction d USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND r.person_id=$2 AND r.action<>'delete'
+ AND r.period && daterange($3::date,$4::date,'[]')
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
+ ORDER BY r.revision`, s.Instance, l.Person, l.Year+"-01-01", b.Input.Date)
+	if err != nil {
+		return err
+	}
+	choices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (choice, error) {
+		var v choice
+		return v, r.Scan(&v.rev, &v.category, &v.item, &v.beneficiary, &v.scope, &v.from, &v.until, &v.cents, &v.share)
+	})
+	if err != nil {
+		return err
+	}
+	current := false
+	type subject struct{ category, item, object, month string }
+	seen := map[subject]bool{}
+	selected := map[[2]string]string{}
+	date, _ := time.Parse(time.DateOnly, b.Input.Date)
+	for _, v := range choices {
+		if v.scope == l.Withholding && v.from <= b.Input.Date && (v.until == "" || v.until > b.Input.Date) {
+			current = true
+		}
+		if v.category == "none" {
+			if v.cents != 0 {
+				return pending()
+			}
+			continue
+		}
+		if v.category == "additional" && v.item == "majorMedical" {
+			return pending()
+		}
+		for m := time.Date(date.Year(), 1, 1, 0, 0, 0, 0, time.UTC); !m.After(date); m = m.AddDate(0, 1, 0) {
+			first := m.Format(time.DateOnly)
+			last := min(m.AddDate(0, 1, -1).Format(time.DateOnly), b.Input.Date)
+			if v.from > last || v.until != "" && v.until <= first {
+				continue
+			}
+			month := first[:7]
+			if v.category == "additional" {
+				k := [2]string{v.item, month}
+				if other := selected[k]; other != "" && other != v.scope {
+					return pending()
+				}
+				selected[k] = v.scope
+			}
+			if v.scope != l.Withholding || month <= l.OpeningThrough {
+				continue
+			}
+			k := subject{v.category, v.item, v.beneficiary, month}
+			if seen[k] {
+				return pending()
+			}
+			seen[k] = true
+			var used int64
+			var reserved bool
+			err = tx.QueryRow(ctx, `SELECT coalesce(sum(u.cents),0),coalesce(bool_or(u.assessment_revision IS NOT NULL AND e.id IS NULL),false)
+ FROM tax.deduction_use u JOIN tax.deduction d ON (d.instance_id,d.revision)=(u.instance_id,u.deduction_revision)
+ JOIN tax.source_record r ON (r.instance_id,r.revision)=(d.instance_id,d.revision)
+ LEFT JOIN tax.promise c ON (c.instance_id,c.revision)=(u.instance_id,u.assessment_revision)
+ LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
+ LEFT JOIN tax.promise_release z ON (z.instance_id,z.commitment_id)=(c.instance_id,c.id)
+ WHERE u.instance_id=$1 AND r.person_id=$2 AND d.category=$3 AND d.item=$4 AND d.beneficiary=$5 AND u.month=$6
+ AND ((u.opening_revision IS NOT NULL AND NOT EXISTS(SELECT FROM tax.source_record newer WHERE newer.instance_id=u.instance_id AND newer.previous=u.opening_revision))
+ OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, v.category, v.item, v.beneficiary, first).Scan(&used, &reserved)
+			if err != nil {
+				return err
+			}
+			if reserved || used > v.cents {
+				return pending()
+			}
+			if used == v.cents {
+				continue
+			}
+			amount := v.cents - used
+			var total *int64
+			switch v.category {
+			case "additional":
+				total = &b.Input.Additional
+			case "other":
+				total = &b.Input.Other
+			case "exempt":
+				total = &b.Input.Exempt
+			case "relief":
+				total = &b.Input.Relief
+			default:
+				return pending()
+			}
+			if amount > math.MaxInt64-*total {
+				return pending()
+			}
+			*total += amount
+			b.Deductions = append(b.Deductions, appliedDeduction{Revision: v.rev, Month: month, Category: v.category, Amount: amount, Share: v.share})
+		}
+	}
+	if !current {
+		return pending()
+	}
+	return nil
+}

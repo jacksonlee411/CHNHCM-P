@@ -1,0 +1,195 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"math"
+
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+var _ p.RegularService = (*RegularStore)(nil)
+
+func checkTransfers(lines []p.NetTransfer, net int64) error {
+	var sum int64
+	seen := map[[2]string]bool{}
+	for _, line := range lines {
+		k := [2]string{line.Assignment, line.Payer}
+		if !f.ValidID(line.Assignment) || !f.ValidID(line.Payer) || seen[k] || line.Cents <= 0 || line.Cents > math.MaxInt64-sum {
+			return pending()
+		}
+		sum += line.Cents
+		seen[k] = true
+	}
+	if sum != net || net <= 0 {
+		return pending()
+	}
+	return nil
+}
+
+func (s *RegularStore) Commit(ctx context.Context, in p.CommitRequest) (p.Commitment, error) {
+	var empty p.Commitment
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return empty, err
+	}
+	if err = checkTransfers(in.Transfers, in.Net); err != nil {
+		return empty, err
+	}
+	a, err := s.OriginalAssessment(ctx, in.ID)
+	if err != nil {
+		return empty, err
+	}
+	if a != in.AssessmentRef || !f.ValidID(in.Result) {
+		return empty, pending()
+	}
+	var ledger string
+	var original []byte
+	err = tx.QueryRow(ctx, `SELECT ledger_id::text,basis_digest FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, in.ID).Scan(&ledger, &original)
+	if err != nil {
+		return empty, originalError(err)
+	}
+	b, err := s.resolve(ctx, p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, Ledger: ledger, ExpectedVersion: a.Version})
+	if err != nil {
+		return empty, err
+	}
+	digest, err := b.digest()
+	if err != nil {
+		return empty, err
+	}
+	plan := b.Plan
+	if !bytes.Equal(original, digest) || in.Previous != plan.Previous || in.Person != plan.Person || in.Period != plan.Period ||
+		in.Gross != b.Output.Gross || in.Personal != plan.Personal || in.Net != in.Gross-in.Personal-a.Tax || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
+		return empty, pending()
+	}
+	id := f.NewID()
+	tag, err := tx.Exec(ctx, `INSERT INTO tax.promise(instance_id,id,revision,result_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, s.Instance, id, in.ID, in.Result)
+	if err != nil {
+		return empty, err
+	}
+	if tag.RowsAffected() != 1 {
+		return empty, pending()
+	}
+	for _, t := range in.Transfers {
+		_, err = tx.Exec(ctx, `INSERT INTO tax.promise_payee(instance_id,commitment_id,assignment_id,payer_id,cents) VALUES($1,$2,$3,$4,$5)`, s.Instance, id, t.Assignment, t.Payer, t.Cents)
+		if err != nil {
+			return empty, err
+		}
+	}
+	if err = s.commitEvent(ctx, plan.Person, plan.Month, in.Result, in.Previous, plan.Authority, a.ID, a.MonthTax, a.Tax); err != nil {
+		return empty, err
+	}
+	return s.OriginalCommitment(ctx, id)
+}
+
+func (s *RegularStore) commitEvent(ctx context.Context, person, month, result, previous, authority, revision string, amount, delta int64) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO tax.commitment(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents)
+ VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, s.Instance, person, month+"-01", result, previous, authority, revision, amount, delta)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return pending()
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tax.settlement_outbox(instance_id,result_id,source_revision) VALUES($1,$2,$3)`, s.Instance, result, revision)
+	return err
+}
+
+func (s *RegularStore) forResult(ctx context.Context, result string) (accountState, anchor, error) {
+	var l accountState
+	var a anchor
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return l, a, err
+	}
+	var id string
+	err = tx.QueryRow(ctx, `SELECT c.id::text,t.period_id::text,t.ledger_id::text FROM tax.promise c JOIN tax.regular_assessment t USING(instance_id,revision)
+ WHERE c.instance_id=$1 AND c.result_id=$2`, s.Instance, result).Scan(&a.commitment, &a.period, &id)
+	if err != nil {
+		return l, a, originalError(err)
+	}
+	a.result = result
+	l, err = s.lockLedger(ctx, id, 0)
+	return l, a, err
+}
+
+func (s *RegularStore) CheckAdoption(ctx context.Context, result string) error {
+	l, a, err := s.forResult(ctx, result)
+	if err != nil {
+		return err
+	}
+	for _, v := range l.Confirmed {
+		if v.result == result {
+			return s.checkChain(ctx, l, nil)
+		}
+	}
+	c, err := s.OriginalCommitment(ctx, a.commitment)
+	if err != nil {
+		return err
+	}
+	if c.Status != "pending" || !l.Pending {
+		return pending()
+	}
+	ref, err := s.OriginalAssessment(ctx, c.Revision)
+	if err != nil {
+		return err
+	}
+	if ref.Version != l.Version {
+		return pending()
+	}
+	return s.checkChain(ctx, l, &a)
+}
+
+// Payroll also holds its execution and publication guards. No new instruction
+// can be claimed while the payment-period lock is held.
+func (s *RegularStore) Reverse(ctx context.Context, result, successor string) error {
+	l, a, err := s.forResult(ctx, result)
+	if err != nil {
+		return err
+	}
+	if !l.Pending || !f.ValidID(successor) || s.Payments == nil {
+		return pending()
+	}
+	c, err := s.OriginalCommitment(ctx, a.commitment)
+	if err != nil {
+		return err
+	}
+	if c.Status != "pending" {
+		return pending()
+	}
+	if err = s.checkChain(ctx, l, &a); err != nil {
+		return err
+	}
+	status, err := s.Payments.PaymentEvidence(ctx, l.Person, a.period, result)
+	if err != nil {
+		return err
+	}
+	if status.Occupied || status.Result != result || status.Period != a.period || status.Person != l.Person {
+		return pending()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var month string
+	var amount, delta int64
+	err = tx.QueryRow(ctx, `SELECT to_char(month,'YYYY-MM'),amount_cents,delta_cents FROM tax.commitment
+ WHERE instance_id=$1 AND result_id=$2 AND entry_kind='adopted'`, s.Instance, result).Scan(&month, &amount, &delta)
+	if err != nil {
+		return originalError(err)
+	}
+	if delta < 0 || amount < delta {
+		return pending()
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tax.promise_release(instance_id,commitment_id,result_id) VALUES($1,$2,$3)`, s.Instance, c.ID, successor)
+	if err != nil {
+		return err
+	}
+	return s.commitEvent(ctx, l.Person, month, successor, result, l.Authority, c.Revision, amount-delta, -delta)
+}
