@@ -172,9 +172,9 @@ F 做独立 M11 样例时可注入具名合成证据，只在无真实支付消�
 
 ### 8.1 首次配置与现权
 
-**M10-BR-054、M11-BR-051。** F 在 M02 的 `organization/infra/postgres` 独立文件提供只读用途目录，由 `bootstrap/runtime.go` 接授权管理。X03 在请求事务内先校验当前 Guard、实例、管理动作和可管理范围。仅限已核管理员调用，传入各自获准的用途、实体 ID 集合和有效段。只允许具完整管理权者以 nil 列全量，非 nil 空集不查。不得将不同用途的 ID 合并后交叉放行。管理目录现有 `a.Targets(ctx, ids)` 缺少这些维度，另向 C 交专用回调，不在通用目录无条件追加。M02 在当前事务从本实例当前所知用途来源、声明及法律实体有效段求交，返回匹配的 `tax_principal`、`contribution_principal` 及稳定实体 ID、代码、名称。历史期取当期名称，不绑定服务器今天。按每一段选，整期要求全段覆盖，无实际声明、主体停用、重叠冲突或缺口不供新授权。用途目录不返回税号、人员和金额。实际读写另依任职和 BU、地点及实际期间复核 `CheckPurpose` 的声明和来源版，缺项拒绝。试非雇主仅扣缴、仅雇主、同 UUID 两用途、跨中途失效日、登记前后、换版和撤权后旧选项。
+**M10-BR-054、M11-BR-051。** F 在 M02 的 `organization/infra/postgres` 独立文件提供只读用途目录，由 `bootstrap/runtime.go` 接授权管理。X03 在请求事务内先校验当前 Guard、实例、管理动作和可管理范围。仅限已核管理员调用，传入各自获准的用途、实体 ID 集合和有效段。只允许已核根管理者以 nil 列对应维度全量，非 nil 空集不查。不得将不同用途的 ID 合并后交叉放行。管理目录现有 `a.Targets(ctx, ids)` 缺少这些维度，另向 C 交专用回调，不在通用目录无条件追加。M02 在当前事务从本实例当前所知用途来源、声明及法律实体有效段求交，返回匹配的 `tax_principal`、`contribution_principal` 及稳定实体 ID、代码、名称。历史期取当期名称，不绑定服务器今天。按每一段选，整期要求全段覆盖，无实际声明、主体停用、重叠冲突或缺口不供新授权。用途目录不返回税号、人员和金额。实际读写另依任职和 BU、地点及实际期间按 §8.8 复核与 `CheckPurpose` 一致的声明和来源版，缺项拒绝。试非雇主仅扣缴、仅雇主、同 UUID 两用途、跨中途失效日、登记前后、换版和撤权后旧选项。
 
-M11 在本实例首次登记同一法定扣缴主体时创建唯一稳定范围，后继登记沿用。E 持有两个实际账户。按 [C 的范围约定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)分别取 `tax_withholding` 或 `contribution_account` 及稳定 UUID。登记后各域 `ManagementTargets` 同事务只出最小目录。授权键含 kind，不能凭相同 UUID 转授。指定人策略必须有有效 `statutoryPersonId`，仅显式带 `_all` 的策略覆盖该范围全部相关人员，配置主体和全范围策略禁传人员。空串、null、伪造组合拒绝。已有个人业务调用传基础 kind、真实人员、原号与修订、来源版、业务日和作用段，逐段逐侧调 `StatutoryAccess`。税务配置用 tax.setup.read/setup，个人用 tax.read 加 identity、opening、evaluate、recognize 或 correct 对应动作，字段按 taxSetup、taxBasis、taxOpening 及实际变化判。M10 在全部实际归属按 §8.5 分动作核 payroll.read、run、seal 或另授 reverse，累计分 accumulator.read、configure、opening、correct。禁止跨权拼接。旧税费动作不自动扩权。
+M11 在本实例首次登记同一法定扣缴主体时创建唯一稳定范围，后继登记沿用。E 持有两个实际账户。按 [C 的范围约定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)分别取 `tax_withholding` 或 `contribution_account` 及稳定 UUID。登记后各域仍经 §8.5 的 `StatutoryTargets` 同事务只出实际期间的最小目录。授权键含 kind，不能凭相同 UUID 转授。指定人策略必须有有效 `statutoryPersonId`，仅显式带 `_all` 的策略覆盖该范围全部相关人员，配置主体和全范围策略禁传人员。空串、null、伪造组合拒绝。已有个人业务调用传基础 kind、真实人员、原号与修订、来源版、业务日和作用段，逐段逐侧调 `StatutoryAccess`。税务配置用 tax.setup.read/setup，个人用 tax.read 加 identity、opening、evaluate、recognize 或 correct 对应动作，字段按 taxSetup、taxBasis、taxOpening 及实际变化判。M10 在全部实际归属按 §8.5 分动作核 payroll.read、run、seal 或另授 reverse，累计分 accumulator.read、configure、opening、correct。禁止跨权拼接。旧税费动作不自动扩权。
 
 ### 8.2 新候选与前版
 
@@ -218,10 +218,12 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 
 ### 8.7 追收与渠道撤回的两序
 
-[M14 的原追收](../../../internal/contexts/payment/infra/postgres/recovery.go)仍按超额上限判断，正常足额到账后 return 冲突。另按[原单提交的最小路径](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739299800)处理模拟渠道撤回。仅在 D 核准范围内启用。LOCAL_TEST 独立原件引用原事件、到账回执、请求及行，携撤回事件号、业务日、撤回分额。沿既有 query 在人期锁内核已实际到账、正分额且累计撤回与已追收不超过到账，事件与行唯一，同号异载冲突。原件与查询观察分别保留。不得借普通 query 的请求正文提交撤回事实。原业务号重送只读首次回执，新查询重复读取同一撤回零新增。出现撤回的请求不再可作为足额证明。保留原到账、撤回和追收各自明细，待核中不再接受重叠追收或新付。
+[M14 的原追收](../../../internal/contexts/payment/infra/postgres/recovery.go)仍按超额上限判断，正常足额到账后 return 冲突。另按[原单提交的最小路径](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739299800)处理模拟渠道撤回。仅在 [D 核准范围](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)内启用。LOCAL_TEST 独立原件引用原事件、到账回执、请求及行，携撤回事件号、业务日、撤回分额。沿既有 query 在人期锁内核已实际到账、正分额且累计撤回与已追收不超过到账，事件与行唯一，同号异载冲突。原件与查询观察分别保留。不得借普通 query 的请求正文提交撤回事实。原业务号重送只读首次回执，新查询重复读取同一撤回零新增。出现撤回的请求不再可作为足额证明。保留原到账、撤回和追收各自明细，待核中不再接受重叠追收或新付。
 
 以渠道撤回实际进入本实例的受保护事务为序。同锁导入或查询已取得的撤回，即使尚未展示也阻止确认。先确认再取得撤回，保留原锚点，按 §8.3 全链传播待核。尚未取得的渠道回执不作已知。分别验原追收零余额拒绝、两序、隔代、无关账、超撤、重复、查询中断及复查。原证据失效不能释放已消费的事件或扣缴原行。
 
 ### 8.8 办理用途复核
 
-[内部用途复核](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739273774)限定于本批办理，须 D 核准。配置、个人命令或授权的工资消费逐件核准后，组合根传本次已核 Guard、交易上下文、必要主体及实际段给 M02 只读适配。仅接受调用域获准用途与主体匹配的请求，不能用目录权限调个人办理。取实例、主体和对应作用段的来源保护，复用 `resolvePurposeTargets` 与 `activePurposeTarget` 的声明、实体、BU、地点校验。逐段比较实体和用途来源版、声明、绑定修订，屏蔽名称并仅给办理域必要版本。不得将去名称的引用直接与含名称的原件比较。原 CheckPurpose 对外权限不改。缺授权、缺用途、真实段有缺口、必要绑定失效或来源冲突拒整笔。分别验证仅配置权、只读不可写、同账号无关锁和转入前旧主体不能越权。
+[内部用途复核](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739273774)限定于 [D 核准的本批办理](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)。配置、个人命令或授权的工资消费逐件核准后，组合根传本次已核 Guard、交易上下文、必要主体及实际段给 M02 只读适配。仅接受调用域获准用途与主体匹配的请求，不能用目录权限调个人办理。取实例、主体和对应作用段的来源保护，复用 `resolvePurposeTargets` 与 `activePurposeTarget` 的声明、实体、BU、地点校验。逐段比较实体和用途来源版、声明、绑定修订，屏蔽名称并仅给办理域必要版本。不得将去名称的引用直接与含名称的原件比较。原 CheckPurpose 对外权限不改。缺授权、缺用途、真实段有缺口、必要绑定失效或来源冲突拒整笔。分别验证仅配置权、只读不可写、同账号无关锁和转入前旧主体不能越权。
+
+办理域在锁定的事务中按实际动作及归属完成 X03 校验后，调用 `CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption, error)`。限内部组合根接线。办理域从获准对象解析 entity、Role、BU、Location 及 Period，禁止接受页面自报归属。按实际作用段取 Expected 及去名称的 Adopted，初次可无 Adopted。守卫实例不符、事务缺失、未接线一律拒绝。目录和办理不共享权限结论。
