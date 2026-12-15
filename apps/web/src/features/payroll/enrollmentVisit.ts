@@ -3,7 +3,7 @@ import type { Source, SourceRef } from './sourceRequests';
 import { readSource } from './sourceRequests';
 
 type Principal = Models['Principal'];
-type Visit = { index: number; term: string; row?: string; enrollment?: SourceRef };
+type Visit = { index: number; queries: Map<string, string>; row?: string; enrollment?: SourceRef };
 const trips = new WeakMap<Principal, Map<string, Visit>>();
 
 export function enrollmentVisit(session: Principal, key?: string) {
@@ -18,6 +18,7 @@ export function rememberEnrollment(session: Principal, key: string, visit: Visit
 }
 
 export function clearEnrollments(session: Principal) {
+  trips.get(session)?.forEach(point => point.queries.clear());
   trips.delete(session);
 }
 

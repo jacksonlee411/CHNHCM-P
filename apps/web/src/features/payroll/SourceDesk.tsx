@@ -50,7 +50,9 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const origin = enrollmentVisit(session, parentKey);
   const enrollment = target.enrollment;
   const steps = origin ? window.history.state?.idx - origin.index : 0;
-  const queries = useRef(new Map<string, string>(restore && state?.sourceQuery ? [[state.sourceQuery, restore.term]] : []));
+  // Earlier pages have their own opaque query keys. Keep the in-memory
+  // lookup across the trip to a proof, including Back through older pages.
+  const queries = useRef(restore?.queries ?? new Map<string, string>());
   const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
@@ -192,7 +194,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
         })} state={{ enrollmentKey: key }} onClick={e => {
           if (!e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey)
             rememberEnrollment(session, key, {
-              index: window.history.state?.idx, term, row: opener.current, enrollment: target.ref,
+              index: window.history.state?.idx, queries: queries.current, row: opener.current, enrollment: target.ref,
             });
         }}>参缴证明</Button>}
     </>}

@@ -95,12 +95,16 @@ export function useVerifiedPicks(
       const query = origins.get(selected);
       const purpose = multiple ? name.split('/')[0] : name;
       if (!query || query.purpose !== purpose) throw Error('请重新选择办理对象。');
-      const result = await readChoices(domain, query);
+      const result = await readChoices(domain, query).catch(error => {
+        if (multiple && error instanceof ApiError && [403, 404].includes(error.status))
+          throw new ApiError('SELECTION_UNAVAILABLE', '原选择不再可用，请重新选择。', error.status, name);
+        throw error;
+      });
       const matches = result.items.filter(row => row.id === selected.id && row.kind === purpose);
       const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId',
         'periodId', 'proposalId', 'proposalRevision', 'memberId', 'payerId'] as const;
       if (query.page !== result.page || matches.length !== 1 || fields.some(field => matches[0][field] !== selected[field]))
-        throw new ApiError('SELECTION_UNAVAILABLE', '原选择已变化或不再可用，请重新选择。', 404);
+        throw new ApiError('SELECTION_UNAVAILABLE', '原选择已变化或不再可用，请重新选择。', 404, name);
       return [name, selectedChoice(matches[0], query)] as const;
     }));
     return Object.fromEntries(results);

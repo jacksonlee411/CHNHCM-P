@@ -66,6 +66,10 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
     {lookup.panel(receipt => <VerifiedBatch receipt={receipt} />)}
     <UnsavedChangesDialog {...exit.dialog} pending={locked} />
   </>;
+  const lost = checked.code === 'SELECTION_UNAVAILABLE' && checked.field
+    ? /^(definition|assignment)\/(\d+)$/.exec(checked.field) : null;
+  const index = lost ? Number(lost[2]) : -1;
+  const definition = lost?.[1] === 'definition';
   const criteria = { businessAt: day, payerId: party.payerId };
   return <>
     <Stack direction="row" flexWrap="wrap">
@@ -73,8 +77,14 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       <Button disabled={command.busy} onClick={() => exit.request(() => finish())}>取消编辑</Button>
     </Stack>
     {permitted && <PendingActions command={command} allowed={ready && assignmentsAllowed} label="工资期初" />}
-    {permitted && checked.error && <Alert severity="warning" action={<Button onClick={checked.invalidate}>重新核对</Button>}>
-      原选择已变化或暂时无法读取。
+    {permitted && checked.error && <Alert severity="warning" action={<>
+      <Button onClick={checked.invalidate}>重新核对</Button>
+      {lost && rows[index] && !locked && <Button onClick={() => set(index,
+        definition ? { definition: undefined } : { assignment: undefined })}>
+        重新选择第 {index + 1} 行{definition ? '指标' : '任职'}
+      </Button>}
+    </>}>
+      {lost ? '原选择已变化或不再可用。' : '暂时无法核对原选择。'}
     </Alert>}
     {ready && !assignmentsAllowed && <Alert severity="warning">所选任职不可登记期初，请重新选择。</Alert>}
     {ready && error && <Alert severity="error">{error}</Alert>}

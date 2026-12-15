@@ -2892,6 +2892,10 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
     const n = Number(q.get('page'));
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': { allowed: canRead } } } });
     if (path === 'enrollments') {
+      if (q.get('history') === 'true') {
+        expect([q.get('q'), q.get('businessAt')]).toEqual([query, day]);
+        requests.push('history-' + n);
+      }
       if (n === 2) {
         expect([q.get('q'), q.get('businessAt'), q.get('history')]).toEqual([query, day, 'true']);
         requests.push(path);
@@ -2939,6 +2943,18 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText(/其他登记事件/)).toHaveCount(0);
   await page.goBack();
   await expect(proof).toBeFocused();
+  await page.goBack();
+  await expect(linkRow).toBeFocused();
+  const firstReads = requests.filter(v => v === 'history-1').length;
+  await page.goBack();
+  await expect(button(page, '下一页')).toBeEnabled();
+  await expect(page.getByLabel('查找记录')).toHaveValue(query);
+  await expect(page.getByLabel(/^查询日期/)).toHaveValue(day);
+  expect(requests.filter(v => v === 'history-1').length).toBeGreaterThan(firstReads);
+  expect(decodeURIComponent(page.url())).not.toContain(query);
+  await page.goForward();
+  await expect(linkRow).toBeFocused();
+  await linkRow.press('Enter');
   await proof.press('Enter');
   await match.press('Enter');
   await expect(page.getByText('800.00元', { exact: true })).toBeVisible();
@@ -2962,3 +2978,83 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
 const proofVisitTitle = '040 模拟参缴登记历史第二页按原修订查看证明、两种返回与撤权';
 test(proofVisitTitle, proofVisit);
 native200Test(proofVisitTitle + ' 原生 200%', proofVisit);
+
+async function openingReplacement({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(90_000);
+  const [payerId, personId, first, second, d1, d2, b1, job] = Array.from({ length: 8 }, () => randomUUID());
+  const yes = { allowed: true };
+  let failed = false, revised = false, withdrawn = false, writes = 0;
+  await page.route('**/api/v1/payroll/**', async route => {
+    const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (r.method() !== 'GET') { writes++; return route.abort(); }
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: {
+      'payroll.read': yes, 'payroll.accumulator.read': yes, 'payroll.accumulator.opening': yes,
+    } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose')!;
+      if (kind === 'definition' && failed) return route.fulfill({ status: 503, json: {} });
+      if (kind === 'assignment' && withdrawn) return route.fulfill({ status: 403, json: {} });
+      const items = kind === 'payer' ? [{ kind, id: payerId, label: '责任甲' }] : kind === 'person' ?
+        [{ kind, id: personId, payerId, label: '甲员工', capabilities: { opening: yes } }] : kind === 'definition' ?
+        [{ kind, id: first, payerId, label: revised ? '更正指标' : '旧指标', revision: revised ? d2 : d1 },
+          { kind, id: second, payerId, label: '保留指标', revision: b1 }] : kind === 'assignment' ?
+        [{ kind, id: job, personId, payerId, label: '任职甲', capabilities: { opening: yes } }] : [];
+      return route.fulfill({ json: { page: 1, hasMore: false, items } });
+    }
+    if (path === 'opening-balances') return route.fulfill({ json: { page: 1, hasMore: false, items: [] } });
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/payroll/balances');
+  await page.getByLabel(/^业务日期/).fill('2025-08-23');
+  await button(page, '责任甲').click();
+  await button(page, '甲员工').click();
+  await button(page, '登记工资期初').click();
+  const source = page.getByLabel(/^外部业务批号/), amount = page.getByLabel(/^期初金额（元）/);
+  await source.fill('OPEN-2');
+  await button(page, '旧指标').click();
+  await expect(button(page, '更换指标')).toHaveCount(1);
+  await button(page, '添加期初行').click();
+  await button(page, '保留指标').click();
+  await expect(button(page, '更换指标')).toHaveCount(2);
+  await button(page, '任职甲 · ' + job).nth(1).click();
+  await expect(button(page, '清除任职')).toBeVisible();
+  await amount.first().fill('11');
+  await amount.last().fill('22');
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  failed = true;
+  await refresh();
+  await expect(button(page, '重新核对')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^重新选择第/ })).toHaveCount(0);
+  failed = false;
+  await button(page, '重新核对').press('Enter');
+  await expect(amount.first()).toHaveValue('11');
+  revised = true;
+  await refresh();
+  const replace = button(page, '重新选择第 1 行指标');
+  await expect(replace).toBeVisible();
+  await expect(button(page, '保存期初')).toHaveCount(0);
+  await replace.press('Enter');
+  await button(page, '更正指标').press('Enter');
+  await expect(page.getByText(new RegExp(d2))).toBeVisible();
+  withdrawn = true;
+  await refresh();
+  await button(page, '重新选择第 2 行任职').press('Enter');
+  await expect(page.getByText(new RegExp(b1))).toBeVisible();
+  await expect(page.getByText(new RegExp(d2))).toBeVisible();
+  await expect(page.getByText(new RegExp(d1 + '|' + job))).toHaveCount(0);
+  await expect(source).toHaveValue('OPEN-2');
+  await expect(amount.first()).toHaveValue('11');
+  await expect(amount.last()).toHaveValue('22');
+  await amount.last().focus();
+  await captureSimulation(page, info, '期初逐行重选');
+  await button(page, '取消编辑').press('Enter');
+  await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(amount.first()).toHaveValue('11');
+  expect(writes).toBe(0);
+}
+
+const replacementTitle = '040 模拟工资期初多行换版、单撤任职、临时故障和草稿保留';
+test(replacementTitle, openingReplacement);
+native200Test(replacementTitle + ' 原生 200%', openingReplacement);
