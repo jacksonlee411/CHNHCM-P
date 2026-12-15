@@ -60,3 +60,12 @@ review199 负责一稿、三稿及整版确认，plan_delta 负责二稿和一�
 ## 5 联验边界
 
 [F 的 M02 判别器及真实组合](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7750336994)另按实际接版验证。此处不把 F 的旧联验或旧 CI 计作本次结果。页面、共享生成、原月投影、后续兼岗办理及固定验收环境不在本次提交中。
+
+## 6 全退与共享政策的增量独评
+
+旧头 30175c5c 的[远程结果](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752465049)仅覆盖追加前。F 用六月已有兼岗，七月一日依次结束兼岗和主岗，实测[历史封存台未能识别全退](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751603630)。此前用例主要覆盖任职变动后仍有岗，漏掉现版零岗时计算提前退出。D [授权同单修正](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751699954)。
+
+1. 全退方案按[一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751705658)和[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751765613)。review199 首查 1 重 2 普，plan_delta 逆查、review199 整核均无新增。原采用才准进入空月取证。先核原件和任职并集，再看是否确无其他任职、登记和政策能否复核、证明和实际分配是否可信。空列表本身不能证明全退。
+2. 实施在上次第十四轮后因全退漏验重新计数。第十五轮 plan_delta 查 872659fe，3 重 2 普。补原版独有任职、零岗下的原申报年度和现件复核，逐项注入头、安置、登记、政策、证明及后置错误。f0fa86ed、e2e4332f、1dd8ccf3 后独立核销。第十六轮 review199 在 1dd8ccf3 逆查，0 重 1 普。9a843c3c 加同月真实再聘和伪空后 plan_delta 核销。
+3. [共享政策专项](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752059998)单列方案。原先只核首查谓词和政策表相容，复取时未核所选号版和实际险种。[一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752086092) review199 查目录 1 重 3 普、采用与当前计算 1 重 1 普，合计去重 1 重 3 普。[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752143994)经 plan_delta 逆查和同稿整核均零新增，四项独销。D [核收](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752396605)。
+4. 第十七轮 plan_delta 查 4c1c714f。两组共 1 重，替换稳定号仍可能可办。b2dd1e16 同次对所选号、实际头和明细。第十八轮 review199 逆查销前项，目录 1 重 1 普，采用及当前计算 0 重 1 普。44d80cd1 补政策查询、扫描、用途的混合错首码。63ac17da 补等锁后重验五项及 H1 换 H2。第十九轮 plan_delta 正查全销，第二十轮 review199 在同一 63ac17da 逆核，均无新增。目录连续 2 轮、采用与当前计算连续 3 轮无重大。第十七至二十轮含全退路径。新根中的 M02 用途、X03 决策按受控返回，真实联验另列。
