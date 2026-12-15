@@ -60,12 +60,19 @@ func (s *RegularStore) Maintain(ctx context.Context, auth SourceAccess, subject,
 		if err != nil {
 			return zero, err
 		}
+		// The digest still covers Expected. For a receipt use only the
+		// two stored originals and their current permissions. Never resolve
+		// a prospective source again on this path.
+		if original.Previous != in.Expected || original.Action != in.Action {
+			return zero, pending()
+		}
+		replay := p.SourceCommand{Action: in.Action}
 		if prev != nil {
-			if _, err = auth(ctx, kind, in, prev); err != nil {
+			if _, err = auth(ctx, kind, replay, prev); err != nil {
 				return zero, err
 			}
 		}
-		if _, err = auth(ctx, kind, in, &original); err != nil {
+		if _, err = auth(ctx, kind, replay, &original); err != nil {
 			return zero, err
 		}
 		return original, nil
