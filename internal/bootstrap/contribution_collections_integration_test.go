@@ -131,6 +131,11 @@ func TestContributionCollections135(t *testing.T) {
 		}
 		in := p.AssessmentQuery{Person: v.person, Month: month, Account: target.Account, ID: target.ID, Revision: target.Revision, IncludePayrollCollections: true}
 		call := func(g a.Guard, req p.AssessmentQuery, probe *collectionProbe135) (p.ContributionView, error) {
+			aux := func() [3]int {
+				scalar := c.h.f.scalar
+				return [3]int{scalar("SELECT count(*) FROM contribution.deduction"), scalar("SELECT count(*) FROM contribution.regular_adoption"), scalar("SELECT count(*) FROM contribution.adoption_line")}
+			}
+			extras := aux()
 			before := c.counts()
 			var out p.ContributionView
 			e := c.tx(func(ctx context.Context) error {
@@ -142,7 +147,7 @@ func TestContributionCollections135(t *testing.T) {
 				out, e = c.s.Assessment(dbtx.With(ctx, probe), g, req)
 				return e
 			})
-			if before != c.counts() {
+			if before != c.counts() || extras != aux() {
 				t.Fatal("read touched ledger")
 			}
 			return out, e
@@ -374,6 +379,27 @@ func TestContributionCollections135(t *testing.T) {
 				}
 			}
 			t.Logf("replacement=%s event=%s", replacement.Result, latest.EventID)
+			for _, prior := range v.regs {
+				if prior.Enrollment.Kind != "housing" {
+					continue
+				}
+				proposed := prior.SourceValue
+				reg := *proposed.Enrollment
+				reg.Declared = new(int64(1100000))
+				proposed.Enrollment = &reg
+				update := c.save("enrollment", proposed, prior)
+				probe := new(collectionProbe135)
+				hidden, err := call(collectionGuard135{contributionGuard: c.g, denied: update.Revision}, in, probe)
+				if err != nil || probe.hit || hidden.PayrollCollections != nil || len(hidden.Items) != 1 {
+					t.Fatal("current registration disclosed", err)
+				}
+				after := visible(3)
+				if after[2].EventID != latest.EventID || after[2].Status != "invalid" {
+					t.Fatal("restored registration", after)
+				}
+				t.Logf("unassessed registration=%s old=%s", update.Revision, prior.Revision)
+			}
+
 		}
 	}
 }

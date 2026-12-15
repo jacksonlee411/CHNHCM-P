@@ -82,7 +82,30 @@ func (s *Store) assessmentCollections(ctx context.Context, g access.Guard, in p.
 	if err = s.verifyCollectionScopes(ctx, matrix); err != nil {
 		return zero, collectionFailure(err)
 	}
-	allowed, err := s.readCollectionScopes(ctx, g, matrix.scopes)
+	// CheckAdoption also evaluates a corrected, not yet reassessed
+	// declaration. Check that whole period even if there are no events.
+	regs, err := s.applicable(ctx, head.Authority, head.Person, period)
+	if err != nil {
+		return zero, collectionFailure(err)
+	}
+	scopes := slices.Clone(matrix.scopes)
+	for _, reg := range regs {
+		if err = s.matchRecord(ctx, reg); err != nil {
+			return zero, collectionFailure(err)
+		}
+		if reg.Authority != head.Authority || reg.person != in.Person || reg.Action == "delete" {
+			return zero, verificationFailure{}
+		}
+		current, e := s.capabilityRecord(ctx, "enrollment", reg.ID)
+		if e != nil {
+			return zero, collectionFailure(e)
+		}
+		if current.Revision != reg.Revision {
+			return zero, verificationFailure{}
+		}
+		scopes = append(scopes, reg.scope())
+	}
+	allowed, err := s.readCollectionScopes(ctx, g, scopes)
 	if err != nil {
 		return zero, err
 	}
@@ -92,7 +115,7 @@ func (s *Store) assessmentCollections(ctx context.Context, g access.Guard, in p.
 			return zero, collectionFailure(err)
 		}
 		// A late change never converts an in-flight group into a fresh omission.
-		allowed, err = s.readCollectionScopes(ctx, g, matrix.scopes)
+		allowed, err = s.readCollectionScopes(ctx, g, scopes)
 		if err != nil {
 			return zero, err
 		}
