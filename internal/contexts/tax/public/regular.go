@@ -85,6 +85,7 @@ type SourceSlice struct {
 type RegularService interface {
 	Assess(context.Context, string, string, string, EvaluateRequest) (AssessmentRef, error)
 	OriginalAssessment(context.Context, string) (AssessmentRef, error)
+	ProposalAssessments(context.Context, string, string, string) ([]AssessmentRef, error)
 	PayrollAssessment(context.Context, string, bool) (Assessment, error)
 	Commit(context.Context, CommitRequest) (Commitment, error)
 	OriginalCommitment(context.Context, string) (Commitment, error)

@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"bytes"
 	paybank "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	"context"
@@ -244,6 +245,57 @@ func TestRegularPayrollJoint(t *testing.T) {
 		manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
 	}
 	balanceUser := credentials(reverseClerk)
+	mux := bootstrap.RegularTestMux(db.runtime)
+	httpPay := func(b *browser, path, key string, in, out any, expect int) {
+		t.Helper()
+		var body bytes.Buffer
+		method := "GET"
+		if in != nil {
+			method = "POST"
+			must(t, json.NewEncoder(&body).Encode(in))
+		}
+		req := httptest.NewRequest(method, "/api/v1/payroll/"+path, &body)
+		for _, cookie := range b.client.Jar.Cookies(origin) {
+			req.AddCookie(cookie)
+		}
+		req.Header.Set("X-CHNHCM-Request-ID", id())
+		req.Header.Set("X-CSRF-Token", b.csrf)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", key)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != expect {
+			t.Fatalf("payroll %s got %d want %d: %.175s", path, rec.Code, expect, rec.Body.String())
+		}
+		if out != nil {
+			must(t, json.Unmarshal(rec.Body.Bytes(), out))
+		}
+	}
+	checkReceipt := func(b *browser, key, action, kind, want, rev string) {
+		t.Helper()
+		var r p.RegularReceipt
+		httpPay(b, "command-receipts/"+key, "", nil, &r, 200)
+		if r.Request != key || r.Action != action || r.Original.Kind != kind || r.Original.ID != want || r.Original.Revision != rev {
+			t.Fatal("bad receipt", r)
+		}
+	}
+	choice := func(b *browser, kind, query, want string) p.RegularChoice {
+		t.Helper()
+		var rows p.RegularPage[p.RegularChoice]
+		httpPay(b, "choices?purpose="+kind+"&"+query, "", nil, &rows, 200)
+		for _, item := range rows.Items {
+			if item.Kind == kind && item.ID == want {
+				return item
+			}
+		}
+		t.Fatal("missing payroll choice", kind, want, rows)
+		return p.RegularChoice{}
+	}
+	var workspace struct{ Capabilities map[string]p.Capability }
+	httpPay(reverseClerk, "workspace", "", nil, &workspace, 200)
+	if !workspace.Capabilities["payroll.reverse"].Allowed || !workspace.Capabilities["payroll.accumulator.opening"].Allowed || workspace.Capabilities["payroll.seal"].Allowed {
+		t.Fatal("workspace", workspace)
+	}
 	defs := map[string]p.BalanceDefinition{}
 	for _, stage := range []string{"gross", "tax", "personal", "net"} {
 		c := p.BalanceDefinitionCommand{Action: "create", BalanceValue: p.BalanceValue{Period: f.Period{From: "1900-01-01"}, Code: stage, Name: "合成工资累计 " + stage, Currency: "CNY", Dimension: "person", Stage: stage, Members: []p.BalanceMember{{Member: strings.ToUpper(stage), Sign: 1}}}}
@@ -258,10 +310,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if !slices.Equal(d.Members, c.Members) || !slices.Equal(again.Members, c.Members) || d.Revision != again.Revision {
 			t.Fatal("definition duplicate")
 		}
+		checkReceipt(reverseClerk, key, "create", "balanceDefinition", d.ID, d.Revision)
 		defs[stage] = d
 		t.Log("definition", stage, d.ID, d.Revision)
 	}
-	mux := bootstrap.RegularTestMux(db.runtime)
+
 	checkRead := func(b *browser, domain, month, rev string, status int, want string) {
 		t.Helper()
 		path := "/api/v1/" + domain + "/assignments/" + x.id + "/assessment?month=" + month
@@ -359,6 +412,16 @@ func TestRegularPayrollJoint(t *testing.T) {
 				t.Log("blocked", stage, kind, original, offset, baseline)
 			}
 		}
+		query := "businessAt=" + tc.paid + "&assignmentId=" + x.id + "&periodId=" + period
+		for _, trial := range []planBody{trial1, trial2} {
+			item := choice(x.b, "trial", query, trial["id"].(string))
+			if !item.Capabilities["propose"].Allowed || item.Period != period {
+				t.Fatal("trial capability", item)
+			}
+		}
+		if n == 3 {
+			choice(x.b, "additional", query, adds[0])
+		}
 		proposeKey := id()
 		propose := func() (p.Proposal, error) {
 			return store.Propose(db.ctx, cred, x.id, proposeKey, p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
@@ -367,6 +430,13 @@ func TestRegularPayrollJoint(t *testing.T) {
 		proposal, e := propose()
 		must(t, e)
 		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
+		checkReceipt(x.b, proposeKey, "create", "proposal", proposal.ID, proposal.Revision)
+		httpPay(reverseClerk, "command-receipts/"+proposeKey, "", nil, nil, 404)
+		var replayProposal p.Proposal
+		httpPay(x.b, "assignments/"+x.id+"/income-proposals", proposeKey, proposal.ProposalCommand, &replayProposal, 200)
+		if replayProposal.ID != proposal.ID {
+			t.Fatal("different proposal on retry")
+		}
 		if proposal.Gross != tc.gross || proposal.Personal != tc.personal {
 			t.Fatal("wrong proposal totals")
 		}
@@ -394,6 +464,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
 		}
+		choice(x.b, "proposal", query, proposal.ID)
+		selected := choice(x.b, "assessment", query+"&proposalId="+proposal.ID+"&proposalRevision="+proposal.Revision, ref.ID)
+		if selected.Member != ref.Member || !selected.Capabilities["prepare"].Allowed {
+			t.Fatal("assessment member", selected)
+		}
 		prepareKey := id()
 		prepare := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "prepare", prepareKey, p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
@@ -402,6 +477,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		candidate, e := prepare()
 		must(t, e)
 		t.Log("candidate", candidate.ID, candidate.NetCents)
+		checkReceipt(x.b, prepareKey, "prepare", "candidate", candidate.ID, candidate.ID)
 		key := id()
 		seal := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
@@ -421,6 +497,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		must(t, e)
 		replay, e := seal()
 		must(t, e)
+		checkReceipt(x.b, key, "confirm", "result", v.ID, v.ID)
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
 		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
@@ -476,6 +553,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 			}
 			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
 			x.b.call("POST", "/api/v1/payment/results/"+offset.ID, planBody{"action": "prepare"}, id(), 409)
+			checkReceipt(reverseClerk, reverseKey, "reverse", "result", offset.ID, offset.ID)
 			t.Log("reverse", offset.ID, reverseKey, offset.GrossCents, offset.NetCents)
 			prior = offset.ID
 			continue
@@ -632,6 +710,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 	checkTotal("2025-07", "net", 0, 3792100, true)
 	checkTotal("2025-07", "tax", 0, 97900, true)
 	checkTotal("2025-07", "personal", 0, 310000, true)
+	balanceDay := "businessAt=2025-01-01"
+	choice(reverseClerk, "payer", balanceDay, entity)
+	choice(reverseClerk, "person", balanceDay+"&payerId="+entity, person)
+	choice(reverseClerk, "assignment", balanceDay+"&payerId="+entity+"&personId="+person, x.id)
+	choice(reverseClerk, "definition", balanceDay+"&payerId="+entity, defs["gross"].ID)
 	var last p.OpeningBalance
 	for i := 1; i <= 6; i++ {
 		month := fmt.Sprintf("2025-%02d", i)
@@ -649,6 +732,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if db.scalar("SELECT count(*) FROM payroll.balance_attribution WHERE batch_id=$1 AND assignment_id=$2 AND group_id=$3 AND period=daterange($4::date,($4::date+interval '1 month')::date,'[)')", last.ID, x.id, x.group["id"], month+"-01") != 1 {
 			t.Fatal("opening lost its original assignment", month)
 		}
+		checkReceipt(reverseClerk, key, "opening", "openingBalance", last.ID, last.ID)
 		t.Log("opening", month, last.ID, key, cmd.Source)
 		cmd.Source = id()
 		if _, e = store.OpenBalance(db.ctx, balanceUser, id(), cmd); e == nil {

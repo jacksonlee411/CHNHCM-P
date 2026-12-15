@@ -49,6 +49,16 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 			respond(w, http.StatusOK, v, e)
 		})
 	}
+	get("workspace", "", "", func(r *http.Request, _ url.Values) (any, error) {
+		caps, e := s.RegularWorkspace(r.Context(), credentials(r))
+		return map[string]any{"capabilities": caps}, e
+	})
+	get("choices", "purpose businessAt", "accountId personId assignmentId q page periodId payerId proposalId proposalRevision", func(r *http.Request, q url.Values) (any, error) {
+		if q.Has("accountId") {
+			return nil, badLocation()
+		}
+		return s.RegularChoices(r.Context(), credentials(r), p.RegularBrowse{Purpose: q.Get("purpose"), Day: q.Get("businessAt"), Person: q.Get("personId"), Payer: q.Get("payerId"), Assignment: q.Get("assignmentId"), Period: q.Get("periodId"), Proposal: q.Get("proposalId"), Revision: q.Get("proposalRevision"), Search: q.Get("q"), Page: queryPage(q)})
+	})
 	get("command-receipts/{requestId}", "", "", func(r *http.Request, _ url.Values) (any, error) {
 		return s.RegularReceipt(r.Context(), credentials(r), r.PathValue("requestId"))
 	})

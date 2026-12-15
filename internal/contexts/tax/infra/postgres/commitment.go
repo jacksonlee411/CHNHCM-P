@@ -231,3 +231,27 @@ func (s *RegularStore) PayrollAssessment(ctx context.Context, id string, current
 	err = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND revision=$2", s.Instance, id), &out)
 	return out, originalError(err)
 }
+
+// ProposalAssessments is a protected M10 selector, not a general tax search.
+// The caller authorizes the exact payroll proposal and all of its members.
+func (s *RegularStore) ProposalAssessments(ctx context.Context, proposal, revision, assignment string) ([]p.AssessmentRef, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT r.revision::text,r.member_id::text FROM tax.regular_assessment r JOIN tax.assessment b USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND r.proposal_id=$2 AND r.proposal_revision=$3 AND b.assignment_id=$4 ORDER BY b.ordinal DESC`, s.Instance, proposal, revision, assignment)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var refs []p.AssessmentRef
+	for rows.Next() {
+		var v p.AssessmentRef
+		if err = rows.Scan(&v.ID, &v.Member); err != nil {
+			return nil, err
+		}
+		refs = append(refs, v)
+	}
+	return refs, rows.Err()
+}
