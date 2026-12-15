@@ -84,7 +84,7 @@ function Visit({ session }: { session: Operator }) {
     {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
-    {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} enabled={!!workspace.data} /></ObjectForm>}
+    {browse && <ObjectForm><AssessmentVersions assignmentId={assignmentId} month={month} enabled={!!workspace.data && !!(view.data || view.error)} /></ObjectForm>}
     {view.data && (revision || view.data.record || rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;
 }
