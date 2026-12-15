@@ -550,7 +550,7 @@ test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效'
 });
 
 test('040 模拟工资期初整批更正、回执重读、历史回程、单撤人期与换人清页', async ({ page }) => {
-  const [payerId, personId, other, id, next, external, definition] = Array.from({ length: 6 }, () => randomUUID());
+  const [payerId, personId, other, id, next, external, definition] = Array.from({ length: 7 }, () => randomUUID());
   const yes = { allowed: true };
   const posts: { body: Record<string, unknown>; key: string }[] = [];
   let recorded = false, unavailable = false, canOpen = true;
