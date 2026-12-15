@@ -4,7 +4,7 @@ import { request } from './dated-object-support';
 import { signIn } from './hire-fixture';
 import { button, day, focusTab, interruptReturn, month, nativeTab, ruleClerk } from './payroll043-support';
 import { select } from './payroll043-cases';
-import type { Route } from '@playwright/test';
+import type { Locator, Route } from '@playwright/test';
 import { declarePayer, payrollMenu } from './payroll225-support';
 import { entry, postAwardFixture } from './compensation214-support';
 import { visiblePageFocus } from './payroll-paging043';
@@ -174,10 +174,19 @@ export async function payerHistory(page: Page, admin: Page) {
     expect(await page.evaluate(() => window.history.state?.detailOpener)).toBe('effective-payer-source');
     await expect(section(page, '办理结果')).toContainText(key);
   }
+  async function checkReturnFocus(control: Locator) {
+    await visiblePageFocus(control);
+    // Intersection alone cannot exclude an overlapping toolbar.
+    const hit = await control.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    });
+    expect(hit).toBe(true);
+  }
   await openSource();
   await returnToReceipt();
   await expect(section(page, '有效设置')).toContainText(successor.body.revision);
-  await visiblePageFocus(source);
+  await checkReturnFocus(source);
 
   // A deliberate keyboard move during the second read takes precedence.
   await openSource();
@@ -198,7 +207,7 @@ export async function payerHistory(page: Page, admin: Page) {
     resume();
     await expect(section(page, '有效设置')).toContainText(successor.body.revision);
     await expect(source).toBeVisible();
-    await visiblePageFocus(back);
+    await checkReturnFocus(back);
     console.info('044 原件返回两次，来源链接归焦在屏，迟到有效设置保留 Shift+Tab 所选返回按钮及可见位置');
   } finally { resume(); await page.unroute(effective, hold); }
   // Add only to this smoke account's own definition and grants.
