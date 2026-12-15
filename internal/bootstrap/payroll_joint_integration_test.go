@@ -1426,6 +1426,18 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					t.Fatal("reversal projected as legacy")
 				}
 			}
+			if n == 0 && sample == jointStandard {
+				baseline := readCounts()
+				for _, m := range []string{"2025-07", "2025-08"} {
+					key := id()
+					entry, err := store.OpenBalance(db.ctx, balanceUser, key, p.OpeningBalanceCommand{Person: person, Payer: entity, Month: m, Action: "opening", Source: id(), Lines: []p.OpeningBalanceLine{{Revision: defs["gross"].Revision, Member: "GROSS", SourceLine: "POST-REVERSE", Amount: 800000}}})
+					var fault *f.Fault
+					if !errors.As(err, &fault) || fault.Code != "M10_CONFLICT" || !reflect.DeepEqual(entry, p.OpeningBalance{}) || readCounts() != baseline {
+						t.Fatal("reversal erased boundary", m, err)
+					}
+					t.Log("opening rejected after full reversal", m, key, v.ID)
+				}
+			}
 			t.Log("reverse", offset.ID, reverseKey, offset.GrossCents, offset.NetCents)
 			prior = offset.ID
 			continue
@@ -2109,8 +2121,11 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	choice(reverseClerk, "person", balanceDay+"&payerId="+entity, person)
 	choice(reverseClerk, "assignment", balanceDay+"&payerId="+entity+"&personId="+person, x.id)
 	choice(reverseClerk, "definition", balanceDay+"&payerId="+entity, defs["gross"].ID)
-	var last p.OpeningBalance
-	for i := 1; i <= 6; i++ {
+	var last, june p.OpeningBalance
+	for _, i := range []int{1, 3, 4, 5, 6, 2} {
+		if i == 2 {
+			checkTotal("2025-01", "gross", 0, 8200000, false)
+		}
 		month := fmt.Sprintf("2025-%02d", i)
 		cmd := p.OpeningBalanceCommand{Person: person, Payer: entity, Month: month, Action: "opening", Source: id(), Lines: []p.OpeningBalanceLine{{Revision: defs["gross"].Revision, Member: "GROSS", SourceLine: "PAY06-" + month, Amount: 800000}}}
 		key := id()
@@ -2127,6 +2142,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			t.Fatal("opening lost its original assignment", month)
 		}
 		checkReceipt(reverseClerk, key, "opening", "openingBalance", last.ID, last.ID)
+		if i == 6 {
+			june = last
+		}
 		t.Log("opening", month, last.ID, key, cmd.Source)
 		cmd.Source = id()
 		if _, e = store.OpenBalance(db.ctx, balanceUser, id(), cmd); e == nil {
@@ -2135,8 +2153,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	}
 	checkTotal("2025-01", "gross", cutoff, 4200000, false)
 	seq := checkTotal("2025-01", "gross", 0, 9000000, true)
-	changed := last.OpeningBalanceCommand
-	changed.Previous, changed.Action, changed.Source = last.ID, "correct", id()
+	changed := june.OpeningBalanceCommand
+	changed.Previous, changed.Action, changed.Source = june.ID, "correct", id()
 	changed.Lines[0].Amount = 800001
 	corrected, e := store.OpenBalance(db.ctx, balanceUser, id(), changed)
 	must(t, e)
