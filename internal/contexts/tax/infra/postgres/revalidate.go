@@ -76,7 +76,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 		return pending()
 	}
 	for _, rev := range applied {
-		if err = s.verifyDeclaration(ctx, rev); err != nil {
+		if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
 			return err
 		}
 		if _, found := slices.BinarySearch(wanted, rev); !found {

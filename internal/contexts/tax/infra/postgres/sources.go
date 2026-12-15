@@ -237,7 +237,7 @@ func (s *RegularStore) saveValue(ctx context.Context, kind, rev, scope string, a
 		_, err = tx.Exec(ctx, `INSERT INTO tax.deduction(instance_id,revision,category,item,beneficiary,proof_id,proof_revision,share_bps,monthly_cents)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, rev, a.Category, a.Item, a.Beneficiary, a.Proof, a.Revision, a.Share, *a.Amount)
 		if err == nil {
-			err = s.verifyDeclaration(ctx, rev)
+			err = s.verifyDeclaration(ctx, rev, "")
 		}
 	case "opening":
 		v.Authority = a.Authority
@@ -330,7 +330,7 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 			if !f.ValidID(use.Revision) || use.Amount <= 0 || use.Amount > remaining || use.Share <= 0 || use.Share > 10000 {
 				return pending()
 			}
-			if err := s.verifyDeclaration(ctx, use.Revision); err != nil {
+			if err := s.verifyDeclaration(ctx, use.Revision, ""); err != nil {
 				return err
 			}
 			tag, err := tx.Exec(ctx, `INSERT INTO tax.deduction_use(instance_id,revision,opening_revision,deduction_revision,month,cents,share_bps)
@@ -359,6 +359,10 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 	}
 	l := accountState{}
 	l.Person, l.Year, l.Withholding, l.Authority = v.Person, year, scope, v.Authority
+	l.Origin = rev
+	if err = s.checkOpeningUses(ctx, l); err != nil {
+		return err
+	}
 	choices, err := s.deductionChoices(ctx, l)
 	if err != nil {
 		return err

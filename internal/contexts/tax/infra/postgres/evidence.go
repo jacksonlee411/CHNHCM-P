@@ -54,7 +54,7 @@ func (e deductionEvidence) eligible() bool {
 
 // Called with the person's deduction lock held. A proof remains readable
 // after replacement, but cannot be adopted by another transaction.
-func (s *RegularStore) verifyDeclaration(ctx context.Context, rev string) error {
+func (s *RegularStore) verifyDeclaration(ctx context.Context, rev, cutoff string) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -66,11 +66,53 @@ func (s *RegularStore) verifyDeclaration(ctx context.Context, rev string) error 
  LEFT JOIN tax.deduction_evidence p ON p.instance_id=d.instance_id AND p.proof_id=d.proof_id AND p.revision=d.proof_revision
  AND p.verified AND p.person_id=r.person_id AND p.category=d.category AND p.item=d.item AND p.beneficiary=d.beneficiary
  AND p.period @> r.period AND p.share_bps=d.share_bps AND isfinite(p.issued_at) AND p.issued_at<=p.recorded_at
+ AND ($3::text='' OR (p.issued_at AT TIME ZONE 'Asia/Shanghai')::date<=nullif($3,'')::date)
  AND NOT EXISTS(SELECT FROM tax.deduction_evidence n WHERE n.instance_id=p.instance_id AND n.proof_id=p.proof_id
  AND (n.ordinal>p.ordinal OR n.person_id<>p.person_id OR n.item<>p.item OR n.beneficiary<>p.beneficiary OR n.category<>p.category))
- WHERE r.instance_id=$1 AND r.revision=$2 AND r.action<>'delete'`, s.Instance, rev).Scan(&e.category, &e.item, &e.person, &e.beneficiary, &e.share, &e.monthly, &e.ceiling, &e.enjoyed)
+ WHERE r.instance_id=$1 AND r.revision=$2 AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, rev, cutoff).Scan(&e.category, &e.item, &e.person, &e.beneficiary, &e.share, &e.monthly, &e.ceiling, &e.enjoyed)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !e.eligible() {
 		return pending()
 	}
 	return err
+}
+
+// Never silently replace an opening's proof by a later declaration. Its
+// sources, share and allocation must still justify the original monthly sum.
+func (s *RegularStore) checkOpeningUses(ctx context.Context, l accountState) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT u.deduction_revision::text,
+ r.scope_id=$3 AND r.person_id=$4 AND d.category='additional' AND d.share_bps=u.share_bps
+ AND d.monthly_cents>=u.cents AND r.period @> u.month AND m.additional=sum(u.cents) OVER(PARTITION BY u.month),
+ to_char(u.month+interval '1 month - 1 day','YYYY-MM-DD')
+ FROM tax.deduction_use u JOIN tax.deduction d ON (d.instance_id,d.revision)=(u.instance_id,u.deduction_revision)
+ JOIN tax.source_record r ON (r.instance_id,r.revision)=(d.instance_id,d.revision)
+ JOIN tax.opening_month m ON (m.instance_id,m.revision,m.month)=(u.instance_id,u.opening_revision,u.month)
+ WHERE u.instance_id=$1 AND u.opening_revision=$2`, s.Instance, l.Origin, l.Withholding, l.Person)
+	if err != nil {
+		return err
+	}
+	type basis struct {
+		revision, date string
+		valid          bool
+	}
+	uses, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (basis, error) {
+		var b basis
+		return b, r.Scan(&b.revision, &b.valid, &b.date)
+	})
+	if err != nil {
+		return err
+	}
+	for _, u := range uses {
+		if !u.valid {
+			return pending()
+		}
+		if err = s.verifyDeclaration(ctx, u.revision, u.date); err != nil {
+			return err
+		}
+	}
+	return nil
 }

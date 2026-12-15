@@ -50,7 +50,7 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 			}
 		}
 		if v.scope == l.Withholding {
-			if err = s.verifyDeclaration(ctx, v.rev); err != nil {
+			if err = s.verifyDeclaration(ctx, v.rev, b.Input.Date); err != nil {
 				return err
 			}
 			b.Declarations = append(b.Declarations, v.rev)
@@ -78,7 +78,9 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 				}
 				selected[k] = v.scope
 			}
-			if v.scope != l.Withholding || month <= l.OpeningThrough {
+			// Itemized opening uses participate in the same monthly difference. Other
+			// opening totals cannot prove the unused amount of a specific item.
+			if v.scope != l.Withholding || month <= l.OpeningThrough && v.category != "additional" {
 				continue
 			}
 			k := subject{v.category, v.item, v.beneficiary, month}
