@@ -135,7 +135,7 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 
 func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []string, month string) error {
 	for _, id := range members {
-		if err = s.requirePeriodRun(ctx, u, id, month); err != nil {
+		if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
 			return err
 		}
 		_, rights, err := s.assignmentRights(ctx, u, id, false)
