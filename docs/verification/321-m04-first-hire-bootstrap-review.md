@@ -41,3 +41,15 @@
 | 3，abcfd7a8 | 重大 0，普通 0。对照 00035、[规则存储](../../internal/contexts/staffing/infra/postgres/hire_rule.go)和 TestHire400CustomerRule，重审期间边界、原件归属、冲突回滚、重送、撤权重启及两例首聘与个人职级交接。 | 无整改项。 | 2 |
 
 方案通过。[F 负责专用升级器保护](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719024426)。旧版严格解码拒绝新字段，禁止去掉标记重试。实施与同版实库验证另计。
+
+## 6 完整初始化与中断重试方案
+
+2026-12-15，[D 核定原实例及中断验证](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719104819)后，E 按 [F 升级器 5007e3c2](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719290197) 和 [E 命令 2b9b47f8](https://github.com/jacksonlee411/CHNHCM-P/commit/2b9b47f8933b34502191e0a466312d5f98d7ac5f) 核实前置。独立评审代理 `review185` 未参与编写、实施或整改，对 `a8e110c8` 的 401、403 整版重新计轮。第 5 节首败及整改保留。
+
+| 轮次 | 核查与证据 | 重大 | 普通 | 连续无重大 |
+| --- | --- | --- | --- | --- |
+| 1 | 对照同版命令、升级器入口及 Initialize，核实例和原声明、00001 至 00133 完整账本、只写规则与输入隔离。 | 0 | 0 | 1 |
+| 2 | 对照 RequireInitializedOperator、企业及账号摘要与凭据轮换处理，核管理交接、缺项、错配、夹具及 c337c599 旧版拒绝与禁止降级。 | 0 | 0 | 2 |
+| 3 | 对照 00035、规则存储和 TestFirstBusinessEmptyInstance、TestHire400CustomerRule 的源码，核重入、冲突、原件保留、两类中断和首聘交接。 | 0 | 0 | 3 |
+
+方案通过。实测须在重试前分别核实提交前中断无新增、提交后回执中断已保留一份，再核重试后的原件。此处未计入实库、页面或实施后整版结论。
