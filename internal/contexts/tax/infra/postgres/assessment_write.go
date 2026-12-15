@@ -21,7 +21,10 @@ func (s *RegularStore) OriginalAssessment(ctx context.Context, id string) (p.Ass
  b.assignment_id::text,a.ledger_version,a.current_tax,b.amount_cents
  FROM tax.regular_assessment a JOIN tax.assessment b USING(instance_id,revision)
  WHERE a.instance_id=$1 AND a.revision=$2`, s.Instance, id).Scan(&v.ID, &v.Proposal, &v.ProposalRevision, &v.Member, &v.Assignment, &v.Version, &v.Tax, &v.MonthTax)
-	return v, originalError(err)
+	if err != nil {
+		return p.AssessmentRef{}, originalError(err)
+	}
+	return v, nil
 }
 
 func (s *RegularStore) Assess(ctx context.Context, subject, operator, key string, in p.EvaluateRequest) (p.AssessmentRef, error) {
@@ -85,7 +88,10 @@ func (s *RegularStore) Assess(ctx context.Context, subject, operator, key string
 	if err = s.saveDetails(ctx, v.ID, b); err != nil {
 		return p.AssessmentRef{}, err
 	}
-	return v, s.saveReceipt(ctx, r, v.ID, v.ID)
+	if err = s.saveReceipt(ctx, r, v.ID, v.ID); err != nil {
+		return p.AssessmentRef{}, err
+	}
+	return v, nil
 }
 
 func (s *RegularStore) saveDetails(ctx context.Context, revision string, b assessmentBasis) error {

@@ -16,6 +16,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func taxValue[T any](x T) *T { return &x }
@@ -43,6 +44,24 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 		var fault *f.Fault
 		if !errors.As(e, &fault) || fault.Status != 409 {
 			t.Fatalf("expected conflict, got %v", e)
+		}
+	}
+	// Fail the final insert after the business operation has produced its
+	// return value, and require both the transaction and Go result to be empty.
+	failReceipt := func(run func(context.Context) error) {
+		t.Helper()
+		counts := func() [6]int {
+			return [6]int{h.scalar("SELECT count(*) FROM tax.assessment"), h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry"), h.scalar("SELECT count(*) FROM tax.payment_use")}
+		}
+		before := counts()
+		h.exec(`CREATE FUNCTION tax.fail_fixture_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'fixture receipt rejected'; END $$;
+ CREATE TRIGGER fail_receipt BEFORE INSERT ON tax.command_receipt FOR EACH ROW EXECUTE FUNCTION tax.fail_fixture_receipt()`)
+		err := app(run)
+		h.exec(`DROP TRIGGER fail_receipt ON tax.command_receipt; DROP FUNCTION tax.fail_fixture_receipt()`)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Message != "fixture receipt rejected" || before != counts() {
+			t.Fatal("receipt failure did not roll back", err)
 		}
 	}
 	payStore := &paydb.Store{Instance: h.instance}
@@ -472,6 +491,15 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 			}
 		}
 		key := next()
+		if i == 0 {
+			failReceipt(func(ctx context.Context) error {
+				got, e := s.Assess(ctx, subject, "test", key, input)
+				if got != (tax.AssessmentRef{}) {
+					t.Fatal("failed receipt exposed an assessment")
+				}
+				return e
+			})
+		}
 		must(t, assess(key))
 		must(t, assess(key))
 		if ref.Tax != tc.tax {
@@ -660,9 +688,24 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 			t.Fatal(err)
 		}
 		ledger(v, tc.prior, "pending")
+		if i == 0 {
+			failReceipt(recognize)
+			if confirmation != (tax.Commitment{}) {
+				t.Fatal("failed receipt exposed new recognition")
+			}
+		}
 		must(t, app(recognize))
 		expectConflict(app(func(ctx context.Context) error { return s.Reverse(ctx, result, next()) }))
 		anchor := confirmation.Recognition
+		if i == 0 {
+			originalKey := confirmKey
+			confirmKey = next()
+			failReceipt(recognize)
+			if confirmation != (tax.Commitment{}) {
+				t.Fatal("failed receipt exposed original recognition")
+			}
+			confirmKey = originalKey
+		}
 		must(t, app(recognize))
 		if anchor == "" || anchor != confirmation.Recognition {
 			t.Fatal("changed recognition anchor")

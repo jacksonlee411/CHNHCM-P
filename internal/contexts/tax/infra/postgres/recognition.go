@@ -160,7 +160,10 @@ func (s *RegularStore) OriginalCommitment(ctx context.Context, id string) (p.Com
  LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
  LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
  WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.Recognition, &v.IncomeDate, &v.Status)
-	return v, originalError(err)
+	if err != nil {
+		return p.Commitment{}, originalError(err)
+	}
+	return v, nil
 }
 
 func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id string, in p.RecognitionRequest) (p.Commitment, error) {
@@ -208,7 +211,10 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 		if err = s.checkChain(ctx, l, nil); err != nil {
 			return empty, err
 		}
-		return v, s.saveReceipt(ctx, receipt, v.Recognition, v.Revision)
+		if err = s.saveReceipt(ctx, receipt, v.Recognition, v.Revision); err != nil {
+			return p.Commitment{}, err
+		}
+		return v, nil
 	}
 	if v.Status != "pending" || !l.Pending || l.Version != version || l.Origin != origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && order <= l.LastOrder {
 		return empty, pending()
@@ -240,5 +246,8 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 		}
 	}
 	v.Status, v.Recognition, v.IncomeDate = "confirmed", original, pay.PaidOn
-	return v, s.saveReceipt(ctx, receipt, original, v.Revision)
+	if err = s.saveReceipt(ctx, receipt, original, v.Revision); err != nil {
+		return p.Commitment{}, err
+	}
+	return v, nil
 }

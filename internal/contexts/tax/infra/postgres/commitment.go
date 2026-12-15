@@ -245,7 +245,10 @@ func (s *RegularStore) PayrollAssessment(ctx context.Context, id string, current
 		return out, err
 	}
 	err = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND revision=$2", s.Instance, id), &out)
-	return out, originalError(err)
+	if err != nil {
+		return p.Assessment{}, originalError(err)
+	}
+	return out, nil
 }
 
 // ProposalAssessments is a protected M10 selector, not a general tax search.
@@ -269,5 +272,8 @@ func (s *RegularStore) ProposalAssessments(ctx context.Context, proposal, revisi
 		}
 		refs = append(refs, v)
 	}
-	return refs, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return refs, nil
 }
