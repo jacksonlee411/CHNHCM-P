@@ -161,3 +161,70 @@ func TestPayrollCalendarRetainedExclusion321(t *testing.T) {
 	}
 	t.Log("原组、定义变化、保留排除后日历", group["revision"], changed["revision"], newCal["revision"])
 }
+
+// Both groups share the definition. The second joins after the first revision,
+// so the calendar owner can read only the first half of the processing list.
+func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "321 主体和日历的部分规则读")
+	x.permitPayroll()
+	const first, change = "2026-11-01", "2026-11-16"
+	left := x.payGroup("PART-L", "CALENDAR", 10)
+	def := left["definitionId"]
+	right := x.b.call("POST", payrollAPI+"/groups", planBody{"code": "PART-R", "name": "同定义下半月组", "from": change, "definitionId": def, "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 10}, f.NewID(), 200)
+	m := newQueryManager(x.f, x.sample.bu)
+	for _, g := range []struct {
+		subject string
+		groups  []planBody
+	}{{x.b.subject, []planBody{left}}, {m.account, []planBody{left, right}}} {
+		grantCalculationRole(m, g.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, g.groups...)
+		grantCalculationRole(m, g.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, g.groups...)
+	}
+	path := payrollAPI + "/payers/" + x.sample.entity + "/eligibility-override"
+	prior := m.clerk.call("POST", path, planBody{"eligibilityOverride": true}, f.NewID(), 200)
+	if prior["from"] != "1900-01-01" {
+		t.Fatal(prior)
+	}
+	head := m.clerk.call("POST", path, planBody{"from": change, "eligibilityOverride": false, "expectedRevision": prior["revision"]}, f.NewID(), 200)
+	context := path + "/maintenance-context?from=1900-01-01&action=save"
+	v := x.b.call("GET", context, nil, "", 200)
+	if v["allowed"] != false || v["expectedRevision"] != nil || v["target"].(planBody)["revision"] != prior["revision"] {
+		t.Fatal(v)
+	}
+	correction := planBody{"from": "1900-01-01", "eligibilityOverride": false, "expectedRevision": head["revision"]}
+	x.b.call("POST", path, correction, f.NewID(), 403)
+	result := m.clerk.call("POST", path, correction, f.NewID(), 200)
+	if result["sourceRevision"] != prior["revision"] || result["previousRevision"] != head["revision"] {
+		t.Fatal(result)
+	}
+	history := x.b.call("GET", path+"/changes", nil, "", 200)["items"].([]any)
+	if len(history) != 2 || history[0].(planBody)["sourceRevision"] != prior["revision"] || history[0].(planBody)["previousRevision"] != nil || history[1].(planBody)["revision"] != prior["revision"] {
+		t.Fatal(history)
+	}
+	shared, only := fixed321("ALL", "100"), fixed321("EARLY", "50")
+	v1 := m.clerk.call("POST", ruleAPI, planBody{"action": "create", "definitionId": def, "from": first, "elements": []planBody{shared, only}}, f.NewID(), 200)
+	m.clerk.call("POST", ruleAPI, planBody{"action": "insert", "definitionId": def, "id": v1["id"], "expectedRevision": v1["revision"], "from": change, "elements": []planBody{shared}}, f.NewID(), 200)
+	const cal = payrollAPI + "/member-calendars"
+	route := cal + "/exclusion-candidates?groupId=" + left["id"].(string) + "&month=2026-11"
+	choices := x.b.call("GET", route, nil, "", 200)["items"].([]any)
+	if len(choices) != 2 {
+		t.Fatal(choices)
+	}
+	for _, choice := range choices {
+		item := choice.(planBody)
+		if item["revision"] != v1["revision"] || item["until"] != change || item["editable"] != (item["id"] == only["id"]) {
+			t.Fatal(choice)
+		}
+	}
+	save := func(id any, status int) planBody {
+		return x.b.call("POST", cal, planBody{"groupId": left["id"], "month": "2026-11", "payDate": "", "excludedElements": []any{id}}, f.NewID(), status)
+	}
+	save(shared["id"], 403)
+	if x.f.scalar("SELECT count(*) FROM payroll.calendar_revision") != 0 || x.f.scalar("SELECT count(*) FROM payroll.setup_receipt WHERE operation='calendar'") != 0 {
+		t.Fatal("缺下半月规则读不得新增日历或回执")
+	}
+	allowed := save(only["id"], 200)
+	if !reflect.DeepEqual(allowed["excludedElements"], []any{only["id"]}) {
+		t.Fatal(allowed)
+	}
+	t.Log("首次默认、不可见头、可见更正、同号受限、另项排除", prior["revision"], head["revision"], result["revision"], shared["id"], allowed["revision"])
+}
