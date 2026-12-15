@@ -87,12 +87,18 @@ type ContributionView struct {
 	Items        []ContributionItem    `json:"items"`
 }
 type ContributionItem struct {
-	ID       string `json:"id"`
-	Revision string `json:"revision"`
-	Previous string `json:"previous,omitempty"`
-	Account  string `json:"accountId"`
-	Kind     string `json:"kind"`
-	Status   string `json:"status"`
+	ReviewRequired    bool   `json:"reviewRequired"`
+	AccountVersion    string `json:"accountVersion"`
+	EnrollmentVersion string `json:"enrollmentVersion"`
+	PolicyVersion     string `json:"policyVersion,omitempty"`
+	BaseVersion       string `json:"baseVersion,omitempty"`
+	BaseCents         *int64 `json:"baseCents,omitempty"`
+	ID                string `json:"id"`
+	Revision          string `json:"revision"`
+	Previous          string `json:"previous,omitempty"`
+	Account           string `json:"accountId"`
+	Kind              string `json:"kind"`
+	Status            string `json:"status"`
 	foundation.Period
 	EmployeeCents      int64       `json:"employeeCents"`
 	PayrollCents       int64       `json:"payrollCents"`
@@ -118,4 +124,16 @@ type OperatorService[G any] interface {
 	IsRegular(ctx context.Context, person, month, revision string) (bool, error)
 	Assessment(context.Context, G, AssessmentQuery) (ContributionView, error)
 	Determine(context.Context, G, DetermineRequest) (ContributionView, error)
+}
+
+// Movement is a confirmed external receipt or a pre-existing reservation
+// from an authorized consumer. A release must name the exact original.
+// Payroll never records trial calculations through this port.
+type Movement struct {
+	Person, Month, Obligation, Revision string
+	Kind, Event, Line, Original         string
+	Cents                               int64
+}
+type Collections interface {
+	RecordMovement(context.Context, Movement) (Allocation, error)
 }

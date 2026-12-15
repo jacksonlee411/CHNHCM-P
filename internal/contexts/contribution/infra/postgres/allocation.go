@@ -69,9 +69,15 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	for i := range q.Lines {
 		l := &q.Lines[i]
 		current := a.quote.Lines[i]
-		l.Proof = current.Proof
+		l.Status, l.Proof = current.Status, current.Proof
 		l.PayrollCents, l.CollectedCents, l.ReservedCents = current.PayrollCents, current.CollectedCents, current.ReservedCents
 		l.AvailableCents, l.ExcessCents = current.AvailableCents, current.ExcessCents
+	}
+	if e = s.retained(ctx, head.Person, a.personVersion); e != nil {
+		return zero, e
+	}
+	if in.Purpose == "tax" {
+		q = taxEvidence(q)
 	}
 	return q, nil
 }
@@ -147,6 +153,9 @@ func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.Alloc
 	out := p.AllocationResult{Result: in.Result, Previous: last, Proposal: in.Proposal, ProposalVersion: in.ProposalVersion, Assignment: in.Assignment, PayLine: in.PayLine, MonthCents: in.MonthCents, Quote: current}
 	prior := map[string]p.Allocation{}
 	if last != "" {
+		if e = s.CheckAdoption(ctx, last); e != nil {
+			return zero, e
+		}
 		prev, e := s.Adoption(ctx, last)
 		if e != nil {
 			return zero, e
@@ -191,6 +200,9 @@ func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.Alloc
 	}
 	if out.DeltaCents != in.DeltaCents {
 		return zero, conflict()
+	}
+	if e = s.retained(ctx, b.Person, ""); e != nil {
+		return zero, e
 	}
 	if e = s.insertAdoption(ctx, out, false); e != nil {
 		return zero, e
@@ -274,6 +286,9 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
 	}
 	for i := range out.Quote.Lines {
 		l := &out.Quote.Lines[i]
+		if e = s.restoreEligibility(ctx, l); e != nil {
+			return zero, e
+		}
 		var alloc p.Allocation
 		var proof string
 		e = tx.QueryRow(ctx, `SELECT coalesce(a.proof_version::text,''),a.payroll_cents,a.collected_cents,a.reserved_cents,
@@ -371,4 +386,15 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 		return zero, e
 	}
 	return reverse, nil
+}
+
+// Tax consumes employee obligations and their own evidence. A tax projection
+// cannot be used as a payroll reservation or reveal employer costs.
+func taxEvidence(q p.QuoteResult) p.QuoteResult {
+	b := q.Obligation
+	out := p.QuoteResult{Obligation: p.Obligation{Person: b.Person, Month: b.Month, Authority: b.Authority, Revision: b.Revision, Region: b.Region, AmountCents: b.AmountCents}}
+	for _, l := range q.Lines {
+		out.Lines = append(out.Lines, p.ObligationLine{ID: l.ID, Revision: l.Revision, Account: l.Account, AccountVersion: l.AccountVersion, Kind: l.Kind, Period: l.Period, Status: l.Status, EmployeeCents: l.EmployeeCents, Proof: l.Proof})
+	}
+	return out
 }

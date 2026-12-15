@@ -4,9 +4,13 @@ package bootstrap_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -49,6 +53,7 @@ type contributor struct {
 	results              map[string]p.AllocationResult
 }
 type contributionCase struct {
+	bu                 string
 	t                  *testing.T
 	h                  *legal206
 	s                  *contrib.Store
@@ -117,17 +122,18 @@ func newContributionCase(t *testing.T) *contributionCase {
 			out.Period = in.Period
 			return []org.LegalAdoption{out}, nil
 		}}
-	c := &contributionCase{t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
+	s.Principal = s.Purpose
+	c := &contributionCase{bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
 		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)
-		hire := b.call("POST", "/api/v1/hires", M{"person": v.person, "employer": entity, "department": dep, "job": job, "arrival": entry, "notice": "原单位持续任职"}, id(), 200)
+		hire := b.call("POST", "/api/v1/hires", M{"person": v.person, "employer": entity, "bu": bu, "department": dep, "job": job, "arrival": entry, "notice": "原单位持续任职"}, id(), 200)
 		v.main = hire["assignment"].(string)
 		v.jobs = []string{v.main}
 		if i == 0 {
 			base := "/api/v1/assignments/" + v.main
 			head := b.call("GET", base+"?businessAt=2025-07-01", nil, "", 200)
-			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
+			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
 			v.jobs = append(v.jobs, second["assignment"].(string))
 		}
 		c.run(func(ctx context.Context) error {
@@ -156,6 +162,15 @@ func newContributionCase(t *testing.T) *contributionCase {
 }
 func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source) p.Source {
 	c.t.Helper()
+	if kind == "account" || kind == "policy" {
+		c.run(func(ctx context.Context) error {
+			refs, e := c.s.Principal(ctx, c.g, c.entity, org.PurposeCheck{Role: "contribution", Period: value.Period})
+			if e == nil {
+				value.PurposeVersion = refs[0].PurposeVersion
+			}
+			return e
+		})
+	}
 	cmd := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value}
 	if prev.ID != "" {
 		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
@@ -208,6 +223,14 @@ func (c *contributionCase) setup(revised bool) {
 		account := c.accounts[scheme]
 		c.policies[item.kind] = c.save("policy", p.SourceValue{Authority: c.entity, Period: period, Policy: &p.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "413 上海缴费政策 " + day, Lower: &lower, Upper: &upper, Employee: &item.employee, Employer: &item.employer}}, c.policies[item.kind])
 		if revised {
+			if item.kind != "injury" && item.kind != "housing" {
+				person := c.people[1]
+				in := p.DetermineRequest{Assignment: person.main, Month: "2025-07", Expected: person.original["2025-07"].Obligation.Revision, RequestID: f.NewID()}
+				for _, reg := range person.regs {
+					in.Enrollments = append(in.Enrollments, reg.Revision)
+				}
+				c.refused(func(ctx context.Context) error { _, e := c.s.Determine(ctx, c.g, in); return e })
+			}
 			continue
 		}
 		for i, v := range c.people {
@@ -461,10 +484,50 @@ func TestContributionRegular135(t *testing.T) {
 				stale := apply135(mixed)
 				c.refused(func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, stale); return e })
 			}
+			c.run(func(ctx context.Context) error {
+				tax, e := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Purpose: "tax", Assignments: v.jobs})
+				if e != nil {
+					return e
+				}
+				if tax.Obligation.Operator != "" || tax.Obligation.EmployerCents != 0 || len(tax.Lines) != 5 {
+					t.Fatal("unsafe tax projection")
+				}
+				for _, l := range tax.Lines {
+					if l.EmployerCents != 0 || l.AvailableCents != 0 || l.BaseCents != 0 || l.Revision == "" {
+						t.Fatal("unsafe tax row")
+					}
+				}
+				return nil
+			})
 			ready := c.quote(v, month)
 			saved := c.collect(v, month, ready)
 			v.results[month] = saved
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
+			if i == 1 && month == "2025-08" {
+				c.evidence(v, month, "pension", 59200, pension)
+				c.run(func(ctx context.Context) error {
+					fresh, err := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
+					if err != nil {
+						return err
+					}
+					for _, line := range fresh.Items {
+						if line.ReviewRequired != (line.Kind == "pension") || line.AvailableCents != 0 {
+							t.Fatal("changed proof not isolated", line.Kind)
+						}
+					}
+					return nil
+				})
+				after := apply135(c.quote(v, month))
+				after.Previous = saved.Result
+				after.DeltaCents = 0
+				for _, l := range saved.Lines {
+					after.Prior = append(after.Prior, l.ID)
+				}
+				c.refused(func(ctx context.Context) error { _, err := c.s.ReserveAndApply(ctx, after); return err })
+				if c.h.f.scalar("SELECT count(*) FROM contribution.regular_adoption WHERE result_id=$1", after.Result) != 0 {
+					t.Fatal("new proof validated obsolete adoption")
+				}
+			}
 			if i == 0 && month == "2025-08" {
 				c.carry(v, month, saved)
 			}
@@ -480,11 +543,26 @@ func TestContributionRegular135(t *testing.T) {
 			original := v.original[month]
 			old := original.Obligation
 			c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, v.results[month].Result) })
+			c.run(func(ctx context.Context) error {
+				view, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
+				if e != nil {
+					return e
+				}
+				for _, l := range view.Items {
+					if !l.ReviewRequired || l.AvailableCents != 0 || l.PolicyVersion == "" || l.AccountVersion == "" || l.BaseVersion == "" {
+						t.Fatal("stale monthly view")
+					}
+				}
+				return nil
+			})
 			next := c.determine(v, month, old.Revision)
 			var personal, unit int64
 			for _, l := range next.Items {
 				personal += l.DeltaCents
 				unit += *l.EmployerDeltaCents
+				if l.ReviewRequired || l.PolicyVersion != c.policies[l.Kind].Revision {
+					t.Fatal("wrong adopted source")
+				}
 				if l.Kind == "housing" && (l.DeltaCents != 0 || *l.EmployerDeltaCents != 0) {
 					t.Fatal("housing affected by social policy")
 				}
@@ -515,4 +593,275 @@ func TestContributionRegular135(t *testing.T) {
 	if c.h.f.scalar("SELECT count(*) FROM contribution.collection") != before {
 		t.Fatal("reassessment collected payroll")
 	}
+}
+
+// The verified housing contribution is five times the independent 100-unit
+// vectors. The domain tests also exercise the unscaled cent amounts.
+func TestContributionBalance135(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	v := c.people[0]
+	month := "2025-07"
+	original := c.determine(v, month, "")
+	housing := func() p.ObligationLine {
+		for _, l := range c.quote(v, month).Lines {
+			if l.Kind == "housing" {
+				return l
+			}
+		}
+		t.Fatal("missing housing")
+		return p.ObligationLine{}
+	}
+	first := housing()
+	if first.EmployeeCents != 50000 {
+		t.Fatal(first.EmployeeCents)
+	}
+	replace := func(declared int64, prev string) p.ContributionView {
+		old := v.regs[4]
+		val := old.SourceValue
+		copy := *val.Enrollment
+		copy.Declared = &declared
+		copy.IncomeSource = f.NewID()
+		val.Enrollment = &copy
+		v.regs[4] = c.save("enrollment", val, old)
+		return c.determine(v, month, prev)
+	}
+	move := func(l p.ObligationLine, kind string, cents int64, prior string) p.Movement {
+		return p.Movement{Person: v.person, Month: month, Obligation: l.ID, Revision: l.Revision, Kind: kind, Cents: cents, Original: prior, Event: f.NewID(), Line: f.NewID()}
+	}
+	post := func(in p.Movement) p.Allocation {
+		var result p.Allocation
+		c.run(func(ctx context.Context) error { var e error; result, e = c.s.RecordMovement(ctx, in); return e })
+		return result
+	}
+	reject := func(in p.Movement) {
+		c.refused(func(ctx context.Context) error { _, e := c.s.RecordMovement(ctx, in); return e })
+	}
+	payment := move(first, "other", 20000, "")
+	paid := post(payment)
+	if post(payment).ID != paid.ID {
+		t.Fatal("duplicate receipt")
+	}
+	payment.Cents++
+	reject(payment)
+	hold := post(move(first, "reservation", 25000, ""))
+	lower := replace(700000, original.Revision)
+	assertFrozen := func(view p.ContributionView) {
+		t.Helper()
+		for _, line := range view.Items {
+			if line.Kind == "housing" && (!line.ReviewRequired || line.AvailableCents != 0) {
+				t.Fatal("disputed reservation available")
+			}
+		}
+	}
+	assertFrozen(lower)
+	l := housing()
+	if l.AvailableCents != 0 || l.ExcessCents != 0 || l.EmployeeCents != 35000 || l.ReservedCents != 25000 || l.CollectedCents != 20000 {
+		t.Fatal("wrong disputed hold")
+	}
+	if c.h.f.scalar("SELECT count(*) FROM contribution.reservation_review WHERE reservation_id=$1 AND revision=$2", hold.ID, l.Revision) != 1 {
+		t.Fatal("missing review")
+	}
+	reject(move(l, "reservation", 1, ""))
+	reject(move(l, "reservation", -25000, hold.ID))
+	again := replace(1200000, lower.Revision)
+	assertFrozen(again)
+	if l = housing(); l.AvailableCents != 0 || l.Status != "pending" {
+		t.Fatal("raise cleared frozen reservation")
+	}
+	reject(move(l, "other", 1, ""))
+	lower = replace(700000, again.Revision)
+	assertFrozen(lower)
+	post(move(first, "reservation", -25000, hold.ID))
+	c.run(func(ctx context.Context) error {
+		current, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
+		if e != nil {
+			return e
+		}
+		for _, line := range current.Items {
+			if line.Kind == "housing" && (line.ReviewRequired || line.AvailableCents != 15000) {
+				t.Fatal("stale freeze after release")
+			}
+		}
+		original, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: again.Revision})
+		if e == nil {
+			assertFrozen(original)
+		}
+		return e
+	})
+	reject(move(first, "reservation", -25000, hold.ID))
+	if housing().AvailableCents != 15000 {
+		t.Fatal("release did not restore available amount")
+	}
+	raised := replace(1200000, lower.Revision)
+	l = housing()
+	if l.AvailableCents != 40000 {
+		t.Fatal("arrears mismatch")
+	}
+	reject(move(first, "other", 1, ""))
+	next := post(move(l, "reservation", 15000, ""))
+	if housing().AvailableCents != 25000 {
+		t.Fatal("occupancy missing")
+	}
+	reject(move(l, "other", 25001, ""))
+	post(move(l, "reservation", -15000, next.ID))
+	post(move(l, "other", 40000, ""))
+	replace(1100000, raised.Revision)
+	if l = housing(); l.AvailableCents != 0 || l.ExcessCents != 5000 {
+		t.Fatal("overpayment not recognized")
+	}
+	t.Logf("collection=%s reservation=%s balance revision=%s", paid.ID, hold.ID, l.Revision)
+	// An assessment can be frozen at determination, then used for payroll
+	// after full release. Both the earlier and the later snapshots must survive.
+	month = "2025-08"
+	firstView := c.determine(v, month, "")
+	first = housing()
+	locked := post(move(first, "reservation", 45000, ""))
+	frozen := replace(700000, firstView.Revision)
+	assertFrozen(frozen)
+	post(move(first, "reservation", -45000, locked.ID))
+	for _, line := range c.quote(v, month).Lines {
+		if line.EmployeeCents > 0 {
+			c.evidence(v, month, line.Kind, line.EmployeeCents, p.Source{})
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		current, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Person: v.person, Account: first.Account, Month: month})
+		if e == nil && (len(current.Items) != 1 || current.Items[0].ReviewRequired || current.Items[0].AvailableCents != 35000) {
+			t.Fatal("single account release")
+		}
+		return e
+	})
+	saved := c.collect(v, month, c.quote(v, month))
+	c.run(func(ctx context.Context) error {
+		snapshot, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: frozen.Revision})
+		if e == nil {
+			assertFrozen(snapshot)
+		}
+		return e
+	})
+	reverse := p.ReverseRequest{Person: v.person, Month: month, Revision: frozen.Revision, Original: saved.Result, Result: f.NewID(), DeltaCents: -saved.DeltaCents, Lines: saved.Lines}
+	var undone p.AllocationResult
+	undo := func(ctx context.Context) error { var e error; undone, e = c.s.Reverse(ctx, reverse); return e }
+	c.run(undo)
+	if undone.MonthCents != 0 || len(undone.Lines) != 4 {
+		t.Fatal("incorrect reversal")
+	}
+	for i, line := range undone.Lines {
+		if line.Original != saved.Lines[i].ID || line.Cents != -saved.Lines[i].Cents {
+			t.Fatal("wrong reversal line")
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		replay, e := c.s.Adoption(ctx, reverse.Result)
+		if e == nil && !reflect.DeepEqual(replay, undone) {
+			t.Fatal("reversal changed")
+		}
+		return e
+	})
+	reverse.Result = f.NewID()
+	c.refused(undo)
+	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
+	if housing().AvailableCents != 35000 {
+		t.Fatal("reversal not restored")
+	}
+	t.Logf("released=%s frozen=%s result=%s", locked.ID, frozen.Revision, saved.Result)
+
+}
+
+func TestContributionHistory135(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	u, v := c.people[0], c.people[1]
+	c.determine(u, "2025-07", "")
+	proof := c.evidence(v, "2025-07", "pension", 59200, p.Source{})
+	deleteSource := func(kind string, r p.Source) func(context.Context) error {
+		in := p.SourceCommand{Action: "delete", RequestID: f.NewID(), ID: r.ID, Expected: r.Revision}
+		return func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, kind, in); return e }
+	}
+	c.refused(deleteSource("enrollment", v.regs[0]))
+	c.run(deleteSource("proof", proof))
+	c.run(deleteSource("enrollment", v.regs[0]))
+	c.refused(deleteSource("enrollment", u.regs[0]))
+	c.run(func(ctx context.Context) error {
+		history, e := c.s.Sources(ctx, c.g, "proof", p.Browse{Page: 1, History: true})
+		if e != nil {
+			return e
+		}
+		if len(history.Items) != 2 || history.Items[0].Action != "delete" || history.Items[0].Subject != c.g.user.ID || history.Items[0].Previous != proof.Revision || history.Items[0].RecordedAt == "" {
+			t.Fatal("no deletion history")
+		}
+		_, e = c.s.Source(ctx, c.g, "proof", proof.ID, proof.Revision)
+		return e
+	})
+	// A secondary post that only started in July cannot establish the full
+	// previous-year basis for a bearing assignment.
+	late := u.regs[0]
+	change := *late.Enrollment
+	change.Assignment = u.jobs[1]
+	c.run(func(ctx context.Context) error {
+		jobs, e := c.s.Posts.StatutoryPeriods(ctx, u.person, late.Period)
+		for _, job := range jobs {
+			if job.Assignment == change.Assignment {
+				change.AssignmentSource = job.Source
+			}
+		}
+		return e
+	})
+	proposed := late.SourceValue
+	proposed.Enrollment = &change
+	c.refused(func(ctx context.Context) error {
+		_, e := c.s.Maintain(ctx, c.g, "enrollment", p.SourceCommand{Action: "correct", RequestID: f.NewID(), ID: late.ID, Expected: late.Revision, SourceValue: proposed})
+		return e
+	})
+
+	// Confirm the reader reached the real staffing advisory lock, then let
+	// ordinary retention lapse while it is blocked.
+	db := c.h.f
+	locker, e := db.admin.Begin(db.ctx)
+	must(t, e)
+	defer locker.Rollback(db.ctx)
+	key, _ := json.Marshal([]string{"staffing.hire.person", db.instance, u.person})
+	sum := sha256.Sum256(key)
+	_, e = locker.Exec(db.ctx, "SELECT pg_advisory_xact_lock($1)", int64(binary.BigEndian.Uint64(sum[:8])))
+	must(t, e)
+	var pid int
+	must(t, locker.QueryRow(db.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	db.exec("UPDATE personnel.person SET ordinary_until=clock_timestamp()+interval '2 seconds' WHERE instance_id=$1 AND person_id=$2", db.instance, u.person)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.tx(func(ctx context.Context) error {
+			in := p.DetermineRequest{RequestID: f.NewID(), Month: "2025-08", Assignment: u.main}
+			for _, r := range u.regs {
+				in.Enrollments = append(in.Enrollments, r.Revision)
+			}
+			_, err := c.s.Determine(ctx, c.g, in)
+			return err
+		})
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for db.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", pid) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no waiting determination")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for db.scalar("SELECT count(*) FROM personnel.person WHERE person_id=$1 AND ordinary_until>clock_timestamp()", u.person) > 0 {
+		time.Sleep(25 * time.Millisecond)
+	}
+	must(t, locker.Rollback(db.ctx))
+	var fault *f.Fault
+	if err := <-done; !errors.As(err, &fault) || fault.Status != 404 {
+		t.Fatal("retention not rechecked", err)
+	}
+	if db.scalar("SELECT count(*) FROM contribution.obligation WHERE person_id=$1", u.person) != 1 {
+		t.Fatal("new assessment after expiry")
+	}
+	c.run(func(ctx context.Context) error {
+		history, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: u.main, Month: "2025-07"})
+		if e == nil && !history.Items[0].ReviewRequired {
+			t.Fatal("expired person still available")
+		}
+		return e
+	})
 }

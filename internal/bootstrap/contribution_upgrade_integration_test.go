@@ -6,6 +6,7 @@ package bootstrap_test
 func removeEmptyContributionFixture(f *fixture) {
 	f.t.Helper()
 	if f.scalar(`SELECT (SELECT count(*) FROM contribution.source_record) +
+(SELECT count(*) FROM contribution.source_purpose_use) +
 (SELECT count(*) FROM contribution.policy) +
 (SELECT count(*) FROM contribution.agency_account) +
 (SELECT count(*) FROM contribution.enrollment) +
@@ -33,6 +34,7 @@ contribution.command_receipt,
 contribution.proof,
 contribution.enrollment,
 contribution.agency_account,
+contribution.source_purpose_use,
 contribution.policy,
 contribution.source_record;
  DELETE FROM public.goose_db_version WHERE version_id=135`)

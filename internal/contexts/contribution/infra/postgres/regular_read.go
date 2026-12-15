@@ -8,6 +8,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -31,8 +32,11 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		if errors.Is(e, pgx.ErrNoRows) {
 			return unknown, nil
 		}
-		if e != nil {
+		if errors.Is(e, pgx.ErrTooManyRows) {
 			return p.Proof{}, conflict()
+		}
+		if e != nil {
+			return p.Proof{}, e
 		}
 	}
 	if rev == "" {
@@ -71,7 +75,20 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
 	if l.Proof, e = s.proof(ctx, *l, "", true); e != nil {
 		return e
 	}
-	return balance(l)
+	if e = balance(l); e != nil {
+		return e
+	}
+	if l.ReservedCents > 0 {
+		frozen, err := s.heldForReview(ctx, l.ID)
+		if err != nil {
+			return err
+		}
+		if frozen || l.ReservedCents > max(l.EmployeeCents-l.PayrollCents-l.CollectedCents, 0) {
+			l.Status = "pending"
+			l.AvailableCents = 0
+		}
+	}
+	return nil
 }
 func (s *Store) OriginalQuote(ctx context.Context, person, month, revision string) (p.QuoteResult, error) {
 	var zero p.QuoteResult
@@ -90,7 +107,8 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 	rows, e := tx.Query(ctx, `SELECT a.id::text,l.revision::text,coalesce(l.previous::text,''),a.kind,a.account_id::text,e.account_version::text,
  er.id::text,e.revision::text,pr.id::text,t.revision::text,l.base_version::text,e.assignment_id::text,e.eligibility,
  e.declared_cents,l.base_cents,l.employee_cents,l.employer_cents,l.delta_cents,l.employer_delta_cents,
- t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,'')
+ t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,''),
+ EXISTS(SELECT FROM contribution.reservation_review v WHERE v.instance_id=l.instance_id AND v.revision=l.revision)
  FROM contribution.obligation_line l JOIN contribution.obligation_account a ON a.instance_id=l.instance_id AND a.id=l.obligation_id
  JOIN contribution.enrollment e ON e.instance_id=l.instance_id AND e.revision=l.enrollment_version
  JOIN contribution.source_record er ON er.instance_id=e.instance_id AND er.revision=e.revision
@@ -103,10 +121,14 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 		return zero, e
 	}
 	lines, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.ObligationLine, error) {
+		var disputed bool
 		l := p.ObligationLine{Period: period}
 		err := row.Scan(&l.ID, &l.Revision, &l.Previous, &l.Kind, &l.Account, &l.AccountVersion, &l.Enrollment, &l.EnrollmentVersion, &l.Policy, &l.PolicyVersion,
 			&l.BaseVersion, &l.Assignment, &l.Status, &l.DeclaredCents, &l.BaseCents, &l.EmployeeCents, &l.EmployerCents, &l.DeltaCents, &l.EmployerDeltaCents,
-			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision)
+			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision, &disputed)
+		if disputed {
+			l.Status = "pending"
+		}
 		return l, err
 	})
 	if e != nil {
@@ -130,6 +152,9 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 		}
 		if e = balance(l); e != nil {
 			return zero, e
+		}
+		if l.Status == "pending" {
+			l.AvailableCents = 0
 		}
 	}
 	if amount != head.AmountCents || other != head.EmployerCents {
@@ -158,11 +183,12 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 		if e != nil {
 			return zero, e
 		}
-		item := p.ContributionItem{ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
+		item := p.ContributionItem{ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
 			EmployeeCents: l.EmployeeCents, PayrollCents: l.PayrollCents, CollectedCents: l.CollectedCents, ReservedCents: l.ReservedCents,
 			AvailableCents: l.AvailableCents, ExcessCents: l.ExcessCents, DeltaCents: l.DeltaCents,
 			Proofs: []p.ProofView{{ID: l.Proof.ID, Revision: l.Proof.Revision, Status: l.Proof.Status, PaidOn: l.Proof.PaidOn, AmountCents: l.Proof.AmountCents}}}
 		if employer {
+			item.PolicyVersion, item.BaseVersion, item.BaseCents = l.PolicyVersion, l.BaseVersion, &l.BaseCents
 			item.EmployerCents = &l.EmployerCents
 			item.EmployerDeltaCents = &l.EmployerDeltaCents
 		}
@@ -189,15 +215,18 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		}
 		var person, month string
 		e = tx.QueryRow(ctx, `SELECT person_id::text,to_char(month,'YYYY-MM') FROM contribution.obligation WHERE instance_id=$1 AND revision=$2 AND subject_id=$3`, s.Instance, r.Original.Revision, g.Principal().ID).Scan(&person, &month)
-		if e != nil {
+		if errors.Is(e, pgx.ErrNoRows) {
 			return missing()
+		}
+		if e != nil {
+			return e
 		}
 		q, e := s.OriginalQuote(ctx, person, month, r.Original.Revision)
 		if e != nil {
 			return e
 		}
 		if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
-			return missing()
+			return sourceFailure(e, missing())
 		}
 		return nil
 	}
@@ -206,7 +235,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		return e
 	}
 	if _, e = s.check(ctx, g, v.scope(), sourceAction(v.kind)); e != nil {
-		return missing()
+		return sourceFailure(e, missing())
 	}
 	if v.Previous != "" {
 		old, e := s.record(ctx, v.kind, v.ID, v.Previous)
@@ -214,8 +243,82 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 			return e
 		}
 		if _, e = s.check(ctx, g, old.scope(), sourceAction(v.kind)); e != nil {
-			return missing()
+			return sourceFailure(e, missing())
 		}
+	}
+	return nil
+}
+
+// A disputed reservation belongs to the assessment snapshot. Current
+// balances and a later payroll adoption have their own movement snapshot.
+func (s *Store) restoreEligibility(ctx context.Context, l *p.ObligationLine) error {
+	if l.Status == "pending" {
+		original, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
+		if err != nil {
+			return err
+		}
+		l.Status = original.Enrollment.Eligibility
+	}
+	return nil
+}
+
+// A single-account read must not consult the state of another account. Keep
+// original amounts and versions, but suppress availability if they are stale.
+func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation, l *p.ObligationLine) error {
+	mark := func(e error) error {
+		if e != nil {
+			var fault *f.Fault
+			if !errors.As(e, &fault) || fault.Status < 400 || fault.Status > 409 {
+				return e
+			}
+		}
+		l.Status = "pending"
+		l.AvailableCents = 0
+		return nil
+	}
+	if e := s.restoreEligibility(ctx, l); e != nil {
+		return e
+	}
+	if e := s.live(ctx, l); e != nil {
+		return mark(e)
+	}
+	if l.PayrollCents > 0 {
+		// Compare the proof used by a still-active payroll allocation on this
+		// revision. A later assessment has its own source snapshot.
+		tx, err := dbtx.Require(ctx)
+		if err != nil {
+			return err
+		}
+		var changed bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.adoption_line a
+ JOIN contribution.collection c ON c.instance_id=a.instance_id AND c.id=a.allocation_id AND c.obligation_id=a.obligation_id
+ WHERE a.instance_id=$1 AND a.obligation_id=$2 AND a.revision=$3 AND c.original_id IS NULL AND NOT a.carried
+ AND a.proof_version IS DISTINCT FROM nullif($4,'')::uuid
+ AND NOT EXISTS(SELECT FROM contribution.collection n WHERE n.instance_id=c.instance_id AND n.original_id=c.id))`,
+			s.Instance, l.ID, l.Revision, l.Proof.Revision).Scan(&changed)
+		if err != nil || changed {
+			return mark(err)
+		}
+	}
+	acct, e := s.record(ctx, "account", l.Account, "")
+	if e != nil || acct.Revision != l.AccountVersion {
+		return mark(e)
+	}
+	reg, e := s.record(ctx, "enrollment", l.Enrollment, "")
+	if e != nil || reg.Revision != l.EnrollmentVersion {
+		return mark(e)
+	}
+	rule, e := s.applicablePolicy(ctx, b.Authority, b.Region, l.Kind, l.Period)
+	if e != nil || rule.Revision != l.PolicyVersion {
+		return mark(e)
+	}
+	version, uses, e := s.employments(ctx, g, b.Authority, acct.Account.Employer, b.Person, b.Assignment, l.Period)
+	if e != nil {
+		return mark(e)
+	}
+	same, e := s.sameSources(ctx, assessment{personVersion: version, uses: uses}, p.QuoteResult{Obligation: b})
+	if e != nil || !same {
+		return mark(e)
 	}
 	return nil
 }

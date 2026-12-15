@@ -16,6 +16,7 @@ type SourceCommand struct {
 }
 
 type SourceValue struct {
+	PurposeVersion string `json:"purposeVersion,omitempty"`
 	foundation.Period
 	Authority  string           `json:"authorityId,omitempty"`
 	Policy     *PolicyInput     `json:"policy,omitempty"`
@@ -65,6 +66,7 @@ type ProofInput struct {
 	Amount            *int64 `json:"amountCents"`
 }
 type Source struct {
+	Subject      string                `json:"subjectId"`
 	ID           string                `json:"id"`
 	Revision     string                `json:"revision"`
 	Previous     string                `json:"previous,omitempty"`
@@ -84,17 +86,20 @@ type Receipt struct {
 	Original  OriginalRef `json:"original"`
 }
 type Choice struct {
-	ID            string `json:"id"`
-	Kind          string `json:"kind"`
-	Label         string `json:"label,omitempty"`
-	Code          string `json:"code,omitempty"`
-	Revision      string `json:"revision,omitempty"`
-	SourceVersion string `json:"sourceVersion,omitempty"`
-	Person        string `json:"personId,omitempty"`
-	Account       string `json:"accountId,omitempty"`
-	Assignment    string `json:"assignmentId,omitempty"`
+	Capabilities  map[string]Capability `json:"capabilities,omitempty"`
+	Authority     string                `json:"authorityId,omitempty"`
+	ID            string                `json:"id"`
+	Kind          string                `json:"kind"`
+	Label         string                `json:"label,omitempty"`
+	Code          string                `json:"code,omitempty"`
+	Revision      string                `json:"revision,omitempty"`
+	SourceVersion string                `json:"sourceVersion,omitempty"`
+	Person        string                `json:"personId,omitempty"`
+	Account       string                `json:"accountId,omitempty"`
+	Assignment    string                `json:"assignmentId,omitempty"`
 }
 type Browse struct {
+	History                                                  bool
 	Purpose, BusinessAt, Account, Person, Assignment, Search string
 	Page                                                     int
 }

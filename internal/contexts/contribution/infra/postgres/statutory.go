@@ -24,6 +24,7 @@ type Store struct {
 	People       people.StatutoryIdentities
 	Posts        st.StatutorySources
 	Purpose      func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	Principal    func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
 	EnterpriseID func(context.Context) (string, error)
 	guard        access.Guard
 }

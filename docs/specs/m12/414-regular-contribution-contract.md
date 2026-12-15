@@ -2,7 +2,7 @@
 
 [登记表](../../governance/registry.json) · [413 业务规则及独立预期](413-regular-contribution-rules.md) · [责任与顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189) · [321 第三批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan)
 
-E 范围 2 在 08003ea6 增量交付 M01、M04、M12，接 C 的 [X03 判定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)，给 F 的 [523 与生成约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407)及 [A 的工作台](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739121904)。下文为待评方案。三域联合封存、旧入口切换及真实授权未齐时，独立端口只供隔离验证。未启用的命令拒绝，不回退给定金额。
+E 范围 2 在 08003ea6 增量交付 M01、M04、M12，接 C 的 [X03 判定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)，给 F 的 [523 与生成约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407)及 [A 的工作台](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739121904)。[四轮方案独评](../../verification/321-regular-contribution-plan-review.md)已由 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739727622)。三域联合封存、旧入口切换及真实授权未齐时，独立端口只供隔离验证。未启用的命令拒绝，不回退给定金额。
 
 ## 1 人和原件
 

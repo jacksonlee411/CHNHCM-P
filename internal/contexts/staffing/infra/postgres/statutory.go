@@ -19,14 +19,14 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 	if err != nil {
 		return nil, err
 	}
-	if !f.ValidID(s.Instance) || !f.ValidID(person) || !period.Valid() || period.Until == "" {
+	if !f.ValidID(s.Instance) || !f.ValidID(person) || !period.Valid() || period.Until == "" && period.From != "9999-12-31" {
 		return nil, f.Fail(400, "STATUTORY_PERIOD", "人员或任职期间无效")
 	}
 	if err = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); err != nil {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `SELECT id::text,coalesce(bu_id::text,'') FROM staffing.assignment
- WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
+ WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 			return nil, assignmentConflict()
 		}
 		if err != nil {
-			return nil, payPeriodError(err)
+			return nil, err
 		}
 		if a.Person != person || a.Assignment != v.Assignment || a.SourceVersion == "" {
 			return nil, assignmentConflict()
@@ -57,10 +57,12 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 		v.TermFrom, v.TermUntil = a.From, a.Until
 		first, last := max(period.From, a.From), period.Until
 		if a.Until != "" {
-			last = min(last, a.Until)
+			if last == "" || a.Until < last {
+				last = a.Until
+			}
 		}
-		rows, err = tx.Query(ctx, `SELECT lower(span)::text,upper(span)::text,coalesce(location_id::text,'')
- FROM (SELECT period * daterange($4::date,$5::date,'[)') span,location_id
+		rows, err = tx.Query(ctx, `SELECT lower(span)::text,coalesce(upper(span)::text,''),coalesce(location_id::text,'')
+ FROM (SELECT period * daterange($4::date,nullif($5,'')::date,'[)') span,location_id
  FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3) seg
  WHERE NOT isempty(span) ORDER BY lower(span)`, s.Instance, v.Assignment, v.Source, first, last)
 		if err != nil {
@@ -75,7 +77,7 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 			return nil, err
 		}
 		for _, item := range parts {
-			if item.From != first || !item.Period.Valid() || item.Until == "" {
+			if item.From != first || !item.Period.Valid() || item.Until == "" && last != "" {
 				return nil, assignmentConflict()
 			}
 			first = item.Until
@@ -95,13 +97,13 @@ func (s *Store) StatutoryCandidates(ctx context.Context, employer string, period
 	if e != nil {
 		return nil, e
 	}
-	if !f.ValidID(s.Instance) || !f.ValidID(employer) || !period.Valid() || period.Until == "" {
+	if !f.ValidID(s.Instance) || !f.ValidID(employer) || !period.Valid() || period.Until == "" && period.From != "9999-12-31" {
 		return nil, f.Fail(400, "STATUTORY_PERIOD", "单位或任职期间无效")
 	}
 	rows, e := tx.Query(ctx, `SELECT DISTINCT e.person_id::text FROM staffing.employment e
  JOIN staffing.assignment a ON a.instance_id=e.instance_id AND a.employment_id=e.id AND a.person_id=e.person_id
- WHERE e.instance_id=$1 AND e.employer_id=$2 AND e.period && daterange($3::date,$4::date,'[)')
- AND a.period && daterange($3::date,$4::date,'[)') ORDER BY 1`, s.Instance, employer, period.From, period.Until)
+ WHERE e.instance_id=$1 AND e.employer_id=$2 AND e.period && daterange($3::date,nullif($4,'')::date,'[)')
+ AND a.period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY 1`, s.Instance, employer, period.From, period.Until)
 	if e != nil {
 		return nil, e
 	}

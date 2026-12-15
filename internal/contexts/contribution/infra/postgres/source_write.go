@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -24,6 +25,9 @@ func nonempty(v ...string) bool {
 	return true
 }
 func (r record) validate() error {
+	if sourceAction(r.kind) == "setup" && !ids(r.PurposeVersion) || sourceAction(r.kind) != "setup" && r.PurposeVersion != "" {
+		return invalid()
+	}
 	if !ids(r.Authority) || !r.Period.Valid() {
 		return invalid()
 	}
@@ -97,7 +101,7 @@ func (s *Store) purposes(ctx context.Context, g access.Guard, authority string, 
 	}
 	refs, e := s.Purpose(ctx, g, authority, org.PurposeCheck{Period: period, BU: bu, Location: location, Role: "contribution"})
 	if e != nil {
-		return nil, conflict()
+		return nil, sourceFailure(e, conflict())
 	}
 	cursor := period.From
 	for _, v := range refs {
@@ -116,12 +120,15 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 		return "", nil, missing()
 	}
 	who, e := s.People.StatutoryPerson(ctx, person)
-	if e != nil || who.ID != person || !ids(who.SourceVersion) {
+	if e != nil {
+		return "", nil, sourceFailure(e, missing())
+	}
+	if who.ID != person || !ids(who.SourceVersion) {
 		return "", nil, missing()
 	}
 	posts, e := s.Posts.StatutoryPeriods(ctx, person, period)
 	if e != nil {
-		return "", nil, conflict()
+		return "", nil, sourceFailure(e, conflict())
 	}
 	cursor := map[string]string{}
 	var uses []use
@@ -155,17 +162,24 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 			return "", nil, conflict()
 		}
 	}
+	if e = s.retained(ctx, person, who.SourceVersion); e != nil {
+		return "", nil, e
+	}
 	return who.SourceVersion, uses, nil
 }
 func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) error {
 	if r.Account != nil || r.Policy != nil {
-		_, e := s.purposes(ctx, g, r.Authority, r.Period, "", "")
+		var e error
+		r.adopted, e = s.principalUses(ctx, g, r.Authority, r.Period, r.PurposeVersion)
 		return e
 	}
 	v := r.Enrollment
 	if r.Proof != nil {
 		reg, e := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
-		if e != nil || reg.Revision != r.Proof.EnrollmentVersion || !covers(reg.Period, r.Period) || reg.Authority != r.Authority {
+		if e != nil {
+			return sourceFailure(e, missing())
+		}
+		if reg.Revision != r.Proof.EnrollmentVersion || !covers(reg.Period, r.Period) || reg.Authority != r.Authority {
 			return missing()
 		}
 		v = reg.Enrollment
@@ -177,7 +191,10 @@ func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) e
 		}
 	}
 	account, e := s.record(ctx, "account", v.Account, "")
-	if e != nil || account.Revision != v.AccountVersion || account.Authority != r.Authority ||
+	if e != nil {
+		return sourceFailure(e, missing())
+	}
+	if account.Revision != v.AccountVersion || account.Authority != r.Authority ||
 		!covers(account.Period, r.Period) || (account.Account.Scheme == "housing") != (v.Kind == d.Housing) {
 		return missing()
 	}
@@ -189,7 +206,7 @@ func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) e
 		if u.post.Assignment != v.Assignment {
 			continue
 		}
-		if u.post.Source != v.AssignmentSource || r.employment != "" && u.post.Employment != r.employment {
+		if !supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Source != v.AssignmentSource || r.employment != "" && u.post.Employment != r.employment {
 			return conflict()
 		}
 		r.employment = u.post.Employment
@@ -270,8 +287,8 @@ func (s *Store) canRemove(ctx context.Context, r record) error {
 	}
 	var used bool
 	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.source_record a WHERE instance_id=$1 AND id=$2 AND (
- EXISTS(SELECT FROM contribution.enrollment e WHERE e.instance_id=a.instance_id AND e.account_id=a.id)
- OR EXISTS(SELECT FROM contribution.proof q WHERE q.instance_id=a.instance_id AND q.enrollment_id=a.id)
+ EXISTS(SELECT FROM contribution.enrollment e JOIN contribution.source_record r USING(instance_id,revision) WHERE e.instance_id=a.instance_id AND e.account_id=a.id AND `+currentRecord+`)
+ OR EXISTS(SELECT FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision) WHERE q.instance_id=a.instance_id AND q.enrollment_id=a.id AND `+currentRecord+`)
  OR EXISTS(SELECT FROM contribution.obligation_line l WHERE l.instance_id=a.instance_id AND a.revision IN(l.policy_version,l.enrollment_version,l.proof_version))
  OR EXISTS(SELECT FROM contribution.adoption_line l WHERE l.instance_id=a.instance_id AND l.proof_version=a.revision)))`, s.Instance, r.ID).Scan(&used)
 	if e != nil {
@@ -334,12 +351,20 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 	if _, e = s.check(ctx, g, r.scope(), action); e != nil {
 		return zero, e
 	}
+	if kind == "account" {
+		if e = s.accountLock(ctx, r.ID, true); e != nil {
+			return zero, e
+		}
+	}
 	if e = s.sourceLock(ctx, r.Authority, true); e != nil {
 		return zero, e
 	}
 	if in.Action != "create" {
 		head, err := s.record(ctx, kind, in.ID, "")
-		if err != nil || head.Revision != in.Expected {
+		if err != nil {
+			return zero, sourceFailure(err, conflict())
+		}
+		if head.Revision != in.Expected {
 			return zero, conflict()
 		}
 		if in.Action == "correct" && (!sameIdentity(old, r) || reflect.DeepEqual(old.SourceValue, r.SourceValue)) {
@@ -355,6 +380,11 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 	}
 	if e != nil {
 		return zero, e
+	}
+	if r.person != "" && in.Action != "delete" {
+		if e = s.retained(ctx, r.person, ""); e != nil {
+			return zero, e
+		}
 	}
 	if e = s.insertRecord(ctx, r, g.Principal().ID); e != nil {
 		return zero, e
@@ -374,6 +404,13 @@ func (s *Store) insertRecord(ctx context.Context, r record, subject string) erro
 	if e != nil || r.Action == "delete" {
 		return e
 	}
+	for _, ref := range r.adopted {
+		_, e = tx.Exec(ctx, `INSERT INTO contribution.source_purpose_use(instance_id,revision,period,entity_version,entity_revision,purpose_version,declaration_revision)
+      VALUES($1,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5,$6,$7,$8)`, s.Instance, r.Revision, ref.From, ref.Until, ref.EntityVersion, ref.EntityRevision, ref.PurposeVersion, ref.Declaration)
+		if e != nil {
+			return e
+		}
+	}
 	switch r.kind {
 	case "account":
 		v := r.Account
@@ -389,4 +426,33 @@ func (s *Store) insertRecord(ctx context.Context, r record, subject string) erro
 		_, e = tx.Exec(ctx, "INSERT INTO contribution.proof VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", s.Instance, r.Revision, v.Enrollment, v.EnrollmentVersion, v.Origin, v.Event, v.Line, v.Version, v.Status, v.BusinessDay, *v.Amount)
 	}
 	return e
+}
+
+// The supported annual basis is the previous full calendar year with this
+// employer on the bearing assignment. A new concurrent job does not reset it.
+func supportsDeclaredYear(post st.StatutoryPeriod, year int) bool {
+	return year == 2024 && f.ValidDate(post.TermFrom) && post.TermFrom <= "2024-01-01" && (post.TermUntil == "" || post.TermUntil >= "2025-01-01")
+}
+
+// Domain recognitions may carry private details. Propagate infrastructure
+// errors unchanged so the transaction owner can handle serialization faults.
+func sourceFailure(e, masked error) error {
+	var fault *f.Fault
+	if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+		return masked
+	}
+	return e
+}
+func (s *Store) retained(ctx context.Context, person, expected string) error {
+	if s.People == nil {
+		return missing()
+	}
+	who, e := s.People.StatutoryPerson(ctx, person)
+	if e != nil {
+		return sourceFailure(e, missing())
+	}
+	if who.ID != person || !ids(who.SourceVersion) || expected != "" && expected != who.SourceVersion {
+		return missing()
+	}
+	return nil
 }

@@ -9,6 +9,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,7 @@ func sourceAction(kind string) string {
 const currentRecord = `r.operation<>'delete' AND NOT EXISTS(SELECT FROM contribution.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`
 
 type record struct {
+	adopted []org.LegalAdoption
 	p.Source
 	kind, employment, person, account string
 }
@@ -40,7 +42,14 @@ func (r record) scope() scope {
 	if r.person != "" {
 		owner = r.account
 	}
-	return scope{owner, r.person, r.ID, r.Revision, r.Revision, r.Period}
+	version := r.PurposeVersion
+	if r.Enrollment != nil {
+		version = r.Enrollment.AssignmentSource
+	}
+	if r.Proof != nil {
+		version = r.Proof.EnrollmentVersion
+	}
+	return scope{owner, r.person, r.ID, r.Revision, version, r.Period}
 }
 func (r record) policy() d.Policy {
 	v := r.Policy
@@ -57,11 +66,11 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		return r, e
 	}
 	r.kind = kind
-	e = tx.QueryRow(ctx, `SELECT id::text,revision::text,coalesce(previous::text,''),operation,authority_id::text,
+	e = tx.QueryRow(ctx, `SELECT id::text,revision::text,coalesce(previous::text,''),operation,subject_id::text,authority_id::text,
  lower(period)::text,coalesce(upper(period)::text,''),to_jsonb(recorded_at)#>>'{}'
  FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
  AND ($3::text='' OR id=nullif($3,'')::uuid)
- AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Authority, &r.From, &r.Until, &r.RecordedAt)
+ AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Subject, &r.Authority, &r.From, &r.Until, &r.RecordedAt)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return record{}, missing()
 	}
@@ -71,6 +80,13 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 	version := r.Revision
 	if r.Action == "delete" {
 		version = r.Previous
+	}
+	if sourceAction(kind) == "setup" {
+		r.adopted, e = s.configurationUses(ctx, version, r.Period)
+		if e != nil {
+			return record{}, e
+		}
+		r.PurposeVersion = r.adopted[0].PurposeVersion
 	}
 	row := func(q string) pgx.Row { return tx.QueryRow(ctx, q, s.Instance, version) }
 	switch kind {
@@ -121,18 +137,38 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 		return p.Source{}, e
 	}
 	can := write.Allowed && current.Revision == r.Revision
-	r.Capabilities = map[string]p.Capability{"correct": {Allowed: can}, "delete": {Allowed: can}}
+	remove := can
+	if can {
+		var fault *f.Fault
+		if err := s.canRemove(ctx, r); err != nil {
+			if !errors.As(err, &fault) || fault.Status != 409 {
+				return p.Source{}, err
+			}
+			remove = false
+		}
+	}
+	r.Capabilities = map[string]p.Capability{"correct": {Allowed: can}, "delete": {Allowed: remove}}
 	return r.Source, nil
 }
 
 func (s *Store) StatutoryTargets(ctx context.Context, kind string, list []string, period f.Period) ([]access.Target, error) {
 	start, e := time.Parse(time.DateOnly, period.From)
-	if kind != "contribution_account" || e != nil || period.Until != start.AddDate(0, 0, 1).Format(time.DateOnly) || !ids(list...) {
+	if kind != "contribution_account" || e != nil || period != daySpan(start) || !ids(list...) {
 		return nil, invalid()
 	}
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return nil, e
+	}
+	if list != nil {
+		list = slices.Clone(list)
+		slices.Sort(list)
+		list = slices.Compact(list)
+		for _, id := range list {
+			if e = s.accountLock(ctx, id, false); e != nil {
+				return nil, e
+			}
+		}
 	}
 	rows, e := tx.Query(ctx, `SELECT r.id::text,a.code,a.name FROM contribution.source_record r JOIN contribution.agency_account a USING(instance_id,revision)
  WHERE r.instance_id=$1 AND ($2::uuid[] IS NULL OR r.id=ANY($2)) AND r.period @> $3::date AND `+currentRecord+` ORDER BY a.code,r.id`, s.Instance, list, period.From)
@@ -144,4 +180,19 @@ func (s *Store) StatutoryTargets(ctx context.Context, kind string, list []string
 		err := row.Scan(&v.ID, &v.Code, &v.Name)
 		return v, err
 	})
+}
+
+// Bind the administration check to the selected identity through commit.
+// Nil lists are discovery, explicit keys are publication or first issue.
+func (s *Store) accountLock(ctx context.Context, id string, write bool) error {
+	key := "contribution/account/" + s.Instance + "/" + id
+	if write {
+		return dbtx.Lock(ctx, key)
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return e
+	}
+	_, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", key)
+	return e
 }

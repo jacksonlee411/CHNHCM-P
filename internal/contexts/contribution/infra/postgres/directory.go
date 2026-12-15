@@ -32,6 +32,29 @@ func (s *Store) Workspace(ctx context.Context, g access.Guard) (map[string]p.Cap
 	if !caps["contribution.setup.read"].Allowed && !caps["contribution.read"].Allowed {
 		return nil, missing()
 	}
+	// Navigation only. Actual candidates and submitted records are checked
+	// by exact target, person, period and current authority.
+	grants := g.Grants()
+	for _, write := range grants {
+		var read string
+		switch write.Action {
+		case "contribution.setup":
+			read = "contribution.setup.read"
+		case "contribution.enroll":
+			read = "contribution.read"
+		default:
+			continue
+		}
+		if !caps[read].Allowed || !ids(write.StatutoryTargetID) {
+			continue
+		}
+		if slices.ContainsFunc(grants, func(v access.Grant) bool {
+			return v.Action == read && v.StatutoryTargetID == write.StatutoryTargetID &&
+				(v.StatutoryPersonID == "" || write.StatutoryPersonID == "" || write.StatutoryPersonID == v.StatutoryPersonID)
+		}) {
+			caps[write.Action] = p.Capability{Allowed: true}
+		}
+	}
 	return caps, nil
 }
 func validBrowse(in p.Browse) bool {
@@ -60,7 +83,7 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 	}
 	tx, _ := dbtx.Require(ctx)
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
- AND ($3::text='' OR r.period @> nullif($3,'')::date) AND `+currentRecord+` ORDER BY lower(period),id`, s.Instance, kind, in.BusinessAt)
+ AND ($3::text='' OR r.period @> nullif($3,'')::date) AND ($4 OR (`+currentRecord+`)) ORDER BY lower(period),id,r.recorded_at DESC,r.revision`, s.Instance, kind, in.BusinessAt, in.History)
 	if e != nil {
 		return nil, e
 	}
@@ -120,13 +143,13 @@ func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.B
 func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Page[p.Choice], error) {
 	var zero p.Page[p.Choice]
 	day, e := time.Parse(time.DateOnly, in.BusinessAt)
-	if e != nil || !validBrowse(in) {
+	if e != nil || !validBrowse(in) || in.History {
 		return zero, invalid()
 	}
 	if _, e = s.enterprise(ctx, g); e != nil {
 		return zero, e
 	}
-	span := f.Period{From: in.BusinessAt, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	span := daySpan(day)
 	var list []p.Choice
 	switch in.Purpose {
 	case "principal":
@@ -145,9 +168,12 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				}
 				return zero, err
 			}
-			refs, err := s.purposes(ctx, g, owner, span, "", "")
+			refs, err := s.principalUses(ctx, g, owner, span, "")
 			if err != nil {
-				continue
+				if unavailable(sourceFailure(err, missing())) {
+					continue
+				}
+				return zero, err
 			}
 			fact.version = refs[0].PurposeVersion
 			if _, err = s.check(ctx, g, fact, ""); err != nil {
@@ -157,7 +183,11 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				return zero, err
 			}
 			if matches(in.Search, owner) {
-				list = append(list, p.Choice{Kind: in.Purpose, ID: owner, SourceVersion: fact.version})
+				write, err := s.authorize(ctx, g, fact, "setup")
+				if err != nil {
+					return zero, err
+				}
+				list = append(list, p.Choice{Kind: in.Purpose, ID: owner, SourceVersion: fact.version, Authority: owner, Capabilities: createCap(write.Allowed)})
 			}
 		}
 	case "account":
@@ -188,11 +218,14 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Search = ""
 			probe.Purpose = "person"
 			people, err := s.personChoices(ctx, g, probe, span, true)
+			if unavailable(err) {
+				continue
+			}
 			if err != nil {
 				return zero, err
 			}
 			if len(people) > 0 && matches(in.Search, key) {
-				list = append(list, p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Authority})
+				list = append(list, p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Revision, Authority: account.Authority})
 			}
 		}
 	case "person", "assignment":
@@ -209,10 +242,28 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			return zero, e
 		}
 		for _, r := range rows {
-			list = append(list, p.Choice{ID: r.ID, Kind: in.Purpose, Label: r.Enrollment.Kind, Person: r.person, Account: r.account, Assignment: r.Enrollment.Assignment, Revision: r.Revision, SourceVersion: r.Enrollment.AssignmentSource})
+			write, err := s.authorize(ctx, g, r.scope(), "enroll")
+			if err != nil {
+				return zero, err
+			}
+			allowed := write.Allowed && r.Enrollment.Kind != "injury" && r.Enrollment.Eligibility == "enrolled" && r.Action != "delete"
+			list = append(list, p.Choice{ID: r.ID, Kind: in.Purpose, Authority: r.Authority, Capabilities: createCap(allowed), Label: r.Enrollment.Kind, Person: r.person, Account: r.account, Assignment: r.Enrollment.Assignment, Revision: r.Revision, SourceVersion: r.Enrollment.AssignmentSource})
 		}
 	default:
 		return zero, invalid()
+	}
+	if in.Purpose == "person" || in.Purpose == "assignment" {
+		retained := list[:0]
+		for _, v := range list {
+			if err := s.retained(ctx, v.Person, ""); err != nil {
+				if unavailable(err) {
+					continue
+				}
+				return zero, err
+			}
+			retained = append(retained, v)
+		}
+		list = retained
 	}
 	return page(list, in.Page), nil
 }
@@ -224,6 +275,13 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 	}
 	if !ids(in.Account) {
 		return nil, invalid()
+	}
+	if !slices.ContainsFunc(g.Grants(), func(grant access.Grant) bool {
+		return grant.Action == "contribution.read" && grant.StatutoryTargetID == in.Account &&
+			((grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "") ||
+				(grant.ScopeKind == "contribution_account" && ids(grant.StatutoryPersonID) && (in.Person == "" || grant.StatutoryPersonID == in.Person)))
+	}) {
+		return nil, missing()
 	}
 	account, e := s.record(ctx, "account", in.Account, "")
 	if e != nil {
@@ -268,10 +326,16 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 			continue
 		}
 		if _, _, err = s.employments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span); err != nil {
+			if !unavailable(sourceFailure(err, missing())) {
+				return nil, err
+			}
 			continue
 		}
 		who, err := s.People.StatutoryPerson(ctx, person)
 		if err != nil {
+			if !unavailable(sourceFailure(err, missing())) {
+				return nil, err
+			}
 			continue
 		}
 		for _, post := range posts {
@@ -288,9 +352,21 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 			if !matches(in.Search, who.ID, who.Name, who.Number, post.Assignment) {
 				continue
 			}
-			v := p.Choice{ID: person, Kind: in.Purpose, Label: who.Name, Code: who.Number, Person: person, Account: account.ID, SourceVersion: who.SourceVersion}
+			write, err := s.authorize(ctx, g, fact, "enroll")
+			if err != nil {
+				return nil, err
+			}
+			v := p.Choice{ID: person, Kind: in.Purpose, Authority: account.Authority, Capabilities: createCap(write.Allowed), Label: who.Name, Code: who.Number, Person: person, Account: account.ID, SourceVersion: who.SourceVersion}
 			if in.Purpose == "assignment" {
 				v.ID, v.Assignment, v.SourceVersion = post.Assignment, post.Assignment, post.Source
+				allowed, err := s.canDetermine(ctx, g, v, in.BusinessAt[:7])
+				if err != nil {
+					return nil, err
+				}
+				v.Capabilities["determine"] = p.Capability{Allowed: allowed}
+				if !supportsDeclaredYear(post, 2024) {
+					v.Capabilities["create"] = p.Capability{}
+				}
 			}
 			list = append(list, v)
 			if one {
@@ -302,4 +378,53 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		}
 	}
 	return list, nil
+}
+
+func daySpan(day time.Time) f.Period {
+	p := f.Period{From: day.Format(time.DateOnly)}
+	if p.From != "9999-12-31" {
+		p.Until = day.AddDate(0, 0, 1).Format(time.DateOnly)
+	}
+	return p
+}
+
+func createCap(allowed bool) map[string]p.Capability {
+	return map[string]p.Capability{"create": {Allowed: allowed}}
+}
+
+func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, month string) (bool, error) {
+	period, e := monthPeriod(month)
+	if e != nil || month < "2025-07" || month > "2025-08" {
+		return false, nil
+	}
+	regs, e := s.applicable(ctx, v.Authority, v.Person, period)
+	if e != nil {
+		return false, capabilityError(e)
+	}
+	selected := false
+	for _, r := range regs {
+		if r.Enrollment.Assignment != v.Assignment || r.Enrollment.AssignmentSource != v.SourceVersion {
+			return false, nil
+		}
+		selected = selected || r.account == v.Account
+		if _, err := s.check(ctx, g, r.scope(), "determine"); err != nil {
+			return false, capabilityError(err)
+		}
+	}
+	if !selected {
+		return false, nil
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return false, e
+	}
+	var existing bool
+	e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
+	return !existing, e
+}
+func capabilityError(e error) error {
+	if unavailable(sourceFailure(e, missing())) {
+		return nil
+	}
+	return e
 }

@@ -13,6 +13,7 @@
 !/specs/m07/
 !/specs/m09/
 !/specs/m10/
+!/specs/m12/
 !/specs/x03/
 !/specs/x06/
 !/adr/002-technology-stack.md
@@ -104,6 +105,8 @@
 !/specs/m10/325-regular-net-pay-integration-contract.md
 !/specs/m10/522-regular-net-pay-rules.md
 !/specs/m10/523-regular-net-pay-contract.md
+!/specs/m12/413-regular-contribution-rules.md
+!/specs/m12/414-regular-contribution-contract.md
 !/specs/x03/519-payroll-group-access-contract.md
 !/specs/x03/520-payroll-input-access-contract.md
 !/specs/x06/039-hr-service-attribution-report.md
