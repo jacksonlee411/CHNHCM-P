@@ -7744,6 +7744,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description forecastProposal 以 assignmentId、periodId、businessAt（拟发日）取获权清单，只可另传 page，每页 20 件。 */
         get: operations["readPayrollChoices"];
         put?: never;
         post?: never;
@@ -8368,6 +8369,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 预测只传 proposalId 与 proposalRevision 一对或单个 candidateId，不能指定 throughSequence。toMonth 为原件所属月。顶层仅含已入账结果。 */
         get: operations["readPayrollBalance"];
         put?: never;
         post?: never;
@@ -10080,6 +10082,11 @@ export interface components {
             proposalRevision?: string;
             /** Format: uuid */
             memberId?: string;
+            /** Format: date */
+            plannedPaymentDate?: string;
+            plannedOrder?: number;
+            /** Format: date-time */
+            recordedAt?: string;
         };
         RegularChoices: {
             items: components["schemas"]["RegularChoice"][];
@@ -10762,6 +10769,46 @@ export interface components {
             posted: boolean;
             totals?: components["schemas"]["PayrollBalanceTotal"][];
             lines: components["schemas"]["PayrollBalanceLine"][];
+            forecast?: components["schemas"]["PayrollBalanceForecast"];
+        };
+        /** @description 清单为 proposal 和 awaitingAssessment，候选为 candidate 和 awaitingSeal 并附 candidateId。 */
+        PayrollBalanceForecast: {
+            /** Format: uuid */
+            proposalId: string;
+            /** Format: uuid */
+            proposalRevision: string;
+            /** Format: uuid */
+            candidateId?: string;
+            /** @enum {string} */
+            mode: "proposal" | "candidate";
+            /** @enum {string} */
+            condition: "awaitingAssessment" | "awaitingSeal";
+            rows: components["schemas"]["PayrollForecastRow"][];
+        };
+        /** @description 仅有已入账原行时返回 postedCents。reached 为真时返回 currentCents、projectedCents 和 projectedMissingMonths，为假时仅以 unavailableReason 说明。实零保留，缺月按升序列示。 */
+        PayrollForecastRow: {
+            /** Format: uuid */
+            definitionId: string;
+            /** Format: uuid */
+            definitionRevision: string;
+            code: string;
+            /** @enum {string} */
+            dimension: "person" | "assignment";
+            /** @enum {string} */
+            stage: "gross" | "personal" | "tax" | "net";
+            /** Format: uuid */
+            assignmentId?: string;
+            reached: boolean;
+            /** @enum {string} */
+            unavailableReason?: "notReached" | "noMember";
+            /** Format: int64 */
+            postedCents?: number;
+            postedMissingMonths: string[];
+            /** Format: int64 */
+            currentCents?: number;
+            /** Format: int64 */
+            projectedCents?: number;
+            projectedMissingMonths?: string[];
         };
         OpeningBalancePage: {
             items: components["schemas"]["OpeningBalance"][];
@@ -40482,6 +40529,9 @@ export interface operations {
                 assignmentId?: string;
                 code?: string;
                 throughSequence?: number;
+                proposalId?: string;
+                proposalRevision?: string;
+                candidateId?: string;
             };
             header?: never;
             path?: never;
