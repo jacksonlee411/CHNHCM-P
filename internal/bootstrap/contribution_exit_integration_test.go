@@ -194,7 +194,7 @@ func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe fu
 				if e != nil {
 					return e
 				}
-				ctx = dbtx.With(ctx, exitDamage135{tx, kind, &hit, cause, probe})
+				ctx = dbtx.With(ctx, exitDamage135{Tx: tx, kind: kind, hit: &hit, cause: cause, posts: probe})
 			}
 			if kind == "collection" {
 				tx, e := dbtx.Require(ctx)
@@ -227,7 +227,7 @@ type exitRow135 struct {
 
 func (tx exitDamage135) QueryRow(ctx context.Context, q string, args ...any) pgx.Row {
 	row := tx.Tx.QueryRow(ctx, q, args...)
-	if tx.kind == "missing-head" && strings.Contains(q, "FOR SHARE OF h") ||
+	if tx.kind == "missing-head" && tx.posts.calls == 1 && strings.Contains(q, "FOR SHARE OF h") ||
 		tx.kind == "misdirected" && strings.Contains(q, "FROM contribution.enrollment WHERE") ||
 		tx.kind == "proof" && tx.posts.years == 1 && strings.Contains(q, "FROM contribution.proof q JOIN contribution.enrollment") {
 		return exitRow135{row, tx}
