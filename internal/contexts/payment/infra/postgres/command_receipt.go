@@ -45,6 +45,10 @@ const receiptOriginal = `SELECT c.digest,c.attempt_id::text,c.line_count,c.histo
  (m.observation_id IS NOT NULL AND NOT EXISTS(SELECT FROM payment.observation o
  LEFT JOIN payment.reversal_observation ro ON (ro.instance_id,ro.observation_id)=(o.instance_id,o.id)
  WHERE o.instance_id=m.instance_id AND o.id=m.observation_id AND o.attempt_id=a.id
+ AND ((o.kind IN ('unknown','query') AND o.channel_reply IS NULL)
+   OR (o.kind IN ('accepted','credit') AND EXISTS(SELECT FROM payment.channel_reply b
+     WHERE b.instance_id=o.instance_id AND b.id=o.channel_reply AND b.attempt_id=a.id
+     AND b.kind=o.kind AND b.cents=o.cents AND b.line_id IS NOT DISTINCT FROM o.line_id)))
  AND (ro.reversal_id IS NULL OR (o.kind='query' AND o.channel_reply IS NULL AND EXISTS(
  SELECT FROM payment.local_reversal x
  JOIN payment.local_credit_line cl ON (cl.instance_id,cl.event_id,cl.attempt_id,cl.line_id,cl.reference)=
@@ -192,13 +196,13 @@ func matchReceipt(key string, digest []byte, v p.Attempt, replies []reply) (p.Co
 				credited[o.Line] += o.Cents
 			}
 		case "return":
-			if !f.ValidID(o.Result) || o.Cents <= 0 || o.Cents > lines[o.Line].Cents-returned[o.Line] {
+			if o.Reference == "" || strings.TrimSpace(o.Reference) != o.Reference || len(o.Reference) > 160 || !f.ValidID(o.Result) || o.Cents <= 0 || o.Cents > lines[o.Line].Cents-returned[o.Line] {
 				return empty, receiptFailure()
 			}
 			returned[o.Line] += o.Cents
 		case "reversal":
 			credit, ok := events[o.Line]
-			if !ok || o.ReversalEvent == "" || o.PaymentEvent != credit.PaymentEvent || o.Reference != credit.Reference ||
+			if !ok || credit.Cents != lines[o.Line].Cents || o.ReversalEvent == "" || o.PaymentEvent != credit.PaymentEvent || o.Reference != credit.Reference ||
 				!f.ValidDate(o.ReversedOn) || o.ReversedOn < credit.PaidOn || o.Cents <= 0 || o.Cents > credit.Cents-reversed[o.Line] {
 				return empty, receiptFailure()
 			}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payment/public"
@@ -87,7 +88,9 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		apply(after, replies, result, unknown, 503)
 		row := obs("credit")
 		row.Line, row.Cents, row.Reference = second, cash.cents, cash.reference
-		row.PaymentEvent, row.PaidOn = "paid", "2025-08-25"
+		if cash.cents == 100 {
+			row.PaymentEvent, row.PaidOn = "paid", "2025-08-25"
+		}
 		after.Lines = slices.Clone(original.Lines)
 		after.Lines[1].Credited = cash.cents
 		after.Status = "PARTIAL"
@@ -95,6 +98,9 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		apply(after, replies, result, credit, 200)
 		apply(after, replies, result, query, 200)
 		apply(after, nil, result, credit, 503)
+		if cash.cents != 100 {
+			continue
+		}
 		rev := obs("reversal")
 		rev.Line, rev.Cents, rev.ReversalEvent, rev.Reference = second, 1, "cancel", row.Reference
 		rev.PaymentEvent, rev.ReversedOn = row.PaymentEvent, "2025-08-26"
@@ -122,6 +128,12 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		after.Lines[1].Returned = 1
 		apply(after, replies, result, credit, 200)
 		apply(after, replies, result, p.Command{Action: "prepare"}, 200)
+		for _, ref := range []string{"", " ", " return", strings.Repeat("a", 161)} {
+			bad := after
+			bad.History = slices.Clone(after.History)
+			bad.History[1].Reference = ref
+			apply(bad, replies, result, credit, 503)
+		}
 		for _, path := range []string{result, recovery.Result} {
 			apply(after, replies, path, p.Command{Action: "return", Request: req, Line: second, Reference: "return", Amount: "0.01"}, 404)
 		}
