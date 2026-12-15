@@ -36,6 +36,7 @@ type manager struct {
 	hasPaySource                        bool
 	proxyDays                           int
 	checking                            bool
+	showStatutoryLabels                 bool
 	authorityUntil                      time.Time
 	caps                                []app.ManagementCeiling
 	versions                            map[definitionKey]access.Definition
@@ -306,6 +307,9 @@ func (m *manager) prepare() error {
 	if err := m.loadHireScopes(); err != nil {
 		return err
 	}
+	if err := m.loadStatutoryScopes(); err != nil {
+		return err
+	}
 	return m.loadRoleDates()
 }
 func (m *manager) directory() error {
@@ -348,6 +352,10 @@ func (m *manager) directory() error {
 	ordinaryPeople := make(map[string]bool)
 	enrollmentPeople := make(map[string]bool)
 	for _, d := range m.versions {
+		if m.root && d.StatutoryPersonID != "" {
+			personIDs = append(personIDs, string(d.StatutoryPersonID))
+			ordinaryPeople[string(d.StatutoryPersonID)] = true
+		}
 		if m.root && d.TargetKind == access.DirectHireScope && d.HirePersonID != "" {
 			personIDs = append(personIDs, d.HirePersonID)
 			ordinaryPeople[d.HirePersonID] = true
@@ -382,6 +390,11 @@ func (m *manager) directory() error {
 	if err != nil {
 		return err
 	}
+	statutory, err := m.statutoryLabels()
+	if err != nil {
+		return err
+	}
+	targets = append(targets, statutory...)
 	targets = m.hireLabels(append(targets, sourceAssignments...))
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
@@ -421,6 +434,9 @@ func (m *manager) definitionVisible(v access.Definition, right string) bool {
 	return m.definitionVisibleForOwner(v, right, "")
 }
 func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner string) bool {
+	if !m.root && (app.StatutoryScope(v.TargetKind) || slices.ContainsFunc(v.Actions, app.IsRegularDuty)) {
+		return false
+	}
 	if !m.published[definitionKey{v.Kind, v.ID}] {
 		return false
 	}

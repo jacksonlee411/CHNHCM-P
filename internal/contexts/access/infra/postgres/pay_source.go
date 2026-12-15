@@ -56,6 +56,9 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 }
 
 func sameSourceDuty(a, b access.Definition, actions, otherActions []string) bool {
+	if app.StatutoryScope(a.TargetKind) || app.StatutoryScope(b.TargetKind) || slices.ContainsFunc(actions, app.IsRegularDuty) || slices.ContainsFunc(otherActions, app.IsRegularDuty) {
+		return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID && a.StatutoryPersonID == b.StatutoryPersonID && slices.Equal(actions, otherActions) && (!app.StatutoryScope(a.TargetKind) || a.ID == b.ID)
+	}
 	if app.FirstBusiness(a.TargetKind, actions) || app.FirstBusiness(b.TargetKind, otherActions) {
 		if a.TargetKind != b.TargetKind || a.TargetID != b.TargetID {
 			return false

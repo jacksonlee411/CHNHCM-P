@@ -329,3 +329,25 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 第 5 轮 review183 未参与编写，按 53ed6e3d..0f3c92c1 及 71e77b55 累计 49 个文件核双规格、空库、升级、管理目录、时效重验、接线、委派、撤权、原件和浏览器证据。首次重大 0、普通 1。520 §7.2 将人员与名录入口锁序混写，71e77b55 据实分述，独立复核关闭，连续无重大 1 轮。M01 隔离库补验地址类型依赖、修订采用、维护及否决、登记、留存与字段、并发、客户隔离、原号及查询失效、只授姓名登记共 9 项，297.423 秒通过。[E 核消费端](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7721732594) 无需调整接口，独立人员入口的锁范围不能外推至整个首聘事务。
 
 [浏览器 11/16](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471018) 在业务单元更名前等待“更正记录”超时，部门通过。截图显示超时时详情可见、菜单关闭，无法还原点击顺序。d208bd03 按 [D 派工](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721805235) 补目标详情原号、一级标题的编码与名称检查，再开菜单。延迟业务单元和部门的真实详情响应，两者在放行前均没有目标标题和更多按钮，原样放行后均可打开目标更正表单。未复现远端瞬时关闭。原文件保留 120 秒、零重试、主动查询与返回焦点等断言，[两个入口均过](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721919884)。首次全量最终 DB/API 15 片成功、3 片失败，浏览器 14 片成功、2 片失败。后继整版独评、最终树预检与远程派发和沿用证据归 [#183](https://github.com/jacksonlee411/CHNHCM-P/issues/183)。
+
+<a id="x03-regular-evidence"></a>
+
+## 10. 321 第三批范围 1 · X03 授权与原址
+
+[业务规则和独立预期](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3) · [技术合同](../specs/x03/520-payroll-input-access-contract.md#x03-net-pay-contract) · [原单](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [C 与 F 切换](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。2026-12-15，X1 Carbon，wt-dev-c，从已验 08003ea6 起。前两批证据仍指原版本。
+
+### 10.1 方案独立评审
+
+[项目独立评审者的四轮记录](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739394760)，评审者未参与编写、实施或整改。[D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)后开始实施，实施后重新计数。
+
+| 轮次及版本 | 首见重大 / 普通 | 独立核销与连续无重大轮数 |
+|---|---|---|
+| 1 · 884e101f | 2 / 2 | [根管理锁、真实人员、管理回执、双账户](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739229123)在 1e41e17a 核销。连续 0 |
+| 2 · 1e41e17a | 0 / 1 | 5dea58dd 区分福利与参缴单位金额，核销。连续 1 |
+| 3 · 915cebd4 | 0 / 0 | 日期目录、不可变明细、根管理两次取锁、账户、来源、代理和回执重查。v2 连续 1 |
+| 4 · 915cebd4 | 0 / 0 | 逆向查 G2、U1-H、必要版本先停、代理到期、同键与旧号。v2 连续 2，同一候选整版通过 |
+
+### 10.2 兼容提供方
+
+- [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739685801)和[同案复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739845971)。在隔离库给后任管理员国家读，真实交接后发放企业用途核查。915cebd4 加测试时，无关角色、范围、字段三锁均见等待。c5de3e02 时三次均在释放前完成，必要三锁仍观察到等待。00129 起至 00134 各版两次升级，原 54 行一致，缺列及禁用触发器拒绝。实跑 23:08:58–23:09:52、23:13:57 起四案 263.544 秒。
+- [sqlc 解析首败及复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739976106)。静态目录未应用函数更名，4460ecf6 按前版声明修正。[04fd3471 生成交接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740123108)按 D 分工仅补两份相同模型。
