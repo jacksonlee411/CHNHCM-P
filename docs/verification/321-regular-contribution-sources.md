@@ -69,3 +69,43 @@ review199 负责一稿、三稿及整版确认，plan_delta 负责二稿和一�
 2. 实施在上次第十四轮后因全退漏验重新计数。第十五轮 plan_delta 查 872659fe，3 重 2 普。补原版独有任职、零岗下的原申报年度和现件复核，逐项注入头、安置、登记、政策、证明及后置错误。f0fa86ed、e2e4332f、1dd8ccf3 后独立核销。第十六轮 review199 在 1dd8ccf3 逆查，0 重 1 普。9a843c3c 加同月真实再聘和伪空后 plan_delta 核销。
 3. [共享政策专项](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752059998)单列方案。原先只核首查谓词和政策表相容，复取时未核所选号版和实际险种。[一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752086092) review199 查目录 1 重 3 普、采用与当前计算 1 重 1 普，合计去重 1 重 3 普。[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752143994)经 plan_delta 逆查和同稿整核均零新增，四项独销。D [核收](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752396605)。
 4. 第十七轮 plan_delta 查 4c1c714f。两组共 1 重，替换稳定号仍可能可办。b2dd1e16 同次对所选号、实际头和明细。第十八轮 review199 逆查销前项，目录 1 重 1 普，采用及当前计算 0 重 1 普。44d80cd1 补政策查询、扫描、用途的混合错首码。63ac17da 补等锁后重验五项及 H1 换 H2。第十九轮 plan_delta 正查全销，第二十轮 review199 在同一 63ac17da 逆核，均无新增。目录连续 2 轮、采用与当前计算连续 3 轮无重大。第十七至二十轮含全退路径。新根中的 M02 用途、X03 决策按受控返回，真实联验另列。
+
+## 7 原回执和原采用专项
+
+[总定界](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753066245)与[晚错复核要求](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753401508)。以下均由 E 实施整改，plan_delta 和 review199 为未参与实现的独立评审者。轮次按范围计，后续复核逐项销此前问题。原月字段、获权扣收附组、M04 工资原段与 F 的消费端独立交付。
+
+### 7.1 原回执
+
+[一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751712115)经 plan_delta 首查 1 重 1 普，补直接前件逐行核对和不同主体同 UUID 的行为。[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751744698) plan_delta 逆查、review199 整核各零，连续 2，[分项](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751806722)。[原月实施第五轮后专项](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751699954)先在无月头验证两入口，再分交共用修复和原月。
+
+| 实施轮次和受评版 | 独立发现和复核 | 整改及连续无重大轮数 |
+| --- | --- | --- |
+| 6 plan_delta 5b4555e9 | 3 重 1 普。回实01 同经办另一修订与删除前件，02 错义务行或登记，03 同码、混合及后投影处理，04 异经办与单行反例不足 | fc48163f 核真实请求及每项原件，补两入口。0 |
+| 7 review199 fc48163f | 01、02 销。03 守卫裸缺行仍可能误判。新 05 重送差额和配置值、先解释后核证，1 重 | 64ef7ef6 先验原快照及各类明细，缺行就地判别。0 |
+| 8 plan_delta 64ef7ef6 | 03、05 销。新 06 缺明细可误成交半页或可办性改变，1 重。04 仍缺对外消息断言 | 1cb33408 区分原件缺项、目录和能力故障，核消息和字段。0 |
+| 9 review199 1cb33408 | 04 销。06 原件和可选能力混查，原用途缺段未分流 | 18a18798 原动作只核必要登记与读写权。0 |
+| 10 plan_delta 18a18798 | 06 只在重送能力探测时丢登记头仍交值 | 7fad3c4f 独核当前头和确切登记，补仅第二次缺件。0 |
+| 11 review199 7fad3c4f、12 plan_delta 63b07b75 | 01–06 全销。分别逆查原动作、真正删除、同号不同主体和晚到失权，整核回执键、原五项、重核前件、能力与保因 | 各零，连续 1、2。3d5592a5 和 4ac76955 同版复核维持结论 |
+
+### 7.2 原采用、实际报价和执行
+
+[一稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752754229) review199 方案 R1 三重，[二稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752821575) plan_delta R2 核销首次取件、现证全字段与反向伪空，另报实际执行末取一重。[三稿](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752854978)按反向前已扣足和剩余有效行独验，review199 R3 正查、R4 反查整核均零，连续 2。实施自新一轮开始。[实序和轮前专项缺口](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753431034)按实际时间登记。第五轮后新增漏项未先补报，07:27 已开始第六轮，不把其后专项记成轮前完成。
+
+| 实施轮次和受评版 | 独立发现和复核 | 整改及连续无重大轮数 |
+| --- | --- | --- |
+| 1 plan_delta bebfeb00 | 3 重。证实01 原政策、费率、零额原字段及换登记，02 混合与多因空行，03 全反后串人及后件 | 7f39cf7f、b97b4f16、2c2e099e 补两条链和逐行比对。0 |
+| 2 review199 7fad3c4f | 03 销。01 同版错申报、02 余额错误延续。新 04 原核定头前版或用途错投，1 重 | f2b65b5d、63b07b75 同核采用头及当次现登记。0 |
+| 3 plan_delta 63b07b75 | 01 原行整改通过。02 当前头和用途晚错、04 最新头和持久人版仍有遗漏 | 289e200e 锁下独验最新头和人员版，成功完成查证才判变。0 |
+| 4 review199 289e200e | 02 既有反例销。04 末次原件头与首次锁定头可能不同 | 4dba150b、b633ba98 两处比整头，补仅第二次错投。0 |
+| 5 plan_delta 0cc707d6 | 04 销。01 首次公开工资及税务报价未过内部末次取件校验，换版原行未核实际政策号 | acb0b0b2、5eaf7f7a 前移至裁税前核证、余额和申报费率。0 |
+| 6 review199 5eaf7f7a | 01 首次真实旧证替换已拒，仍漏成功投空修订和未释冻结误报。实扣、外收和占用相等不能证明没有冻结 | 3d5592a5 核真实现证及未释放原号。原收 200、占 250，降至 350 再至 600 时仍不可用。0 |
+| 7 plan_delta 3d5592a5 | 01 销。02 冻结首查、锁及写入的混合原因可能向外露出第一条私因 | 4a4a9e36 统一五入口故障出口，补冻结首查的混合注入。0 |
+| 8 plan_delta 4a4a9e36、9 review199 4ac76955 | 01–04 全销。正查首次、前后件与末取的原号、工资和税务报价、两种反向和保因。逆查从 08003ea6、30175c5c、42f39992 到整版，含目录、全退、回执及早拒和晚错 | 各零，连续 1、2。锁和写入混合错仅静核，故障取件、正常调用及事务回滚另按实测计 |
+
+### 7.3 受控投影首败和中间复验
+
+P53 北京时间 2026-12-16 07:05:43 实接。一次性 PostgreSQL 18.6，串行独立数据库。原件投影异常只改受控事务的读取结果。未观察到正常操作可写出同样错号。M02、X03 在常规根为受控接口，Authorized 单独走真实授权。保留以下首败，旧头远程结果不转作新头证据。
+
+- [回执旧头与带月对照](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752950801)。30175c5c 及 c3792cc9 同一测试，18 项各 16 败。12 次错误给值，4 次缺项给冲突，混合两项过。原号恢复均无增。旧头末件 49e2a890-67c3-4ae1-bb6c-23c10d99f76e。fc48163f 回执 33 子项及真实 X03 通过，[原号及时间](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753133103)。
+- [原采用同例](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753025040)。30175c5c、42f39992 分别在 353ffc31-925e-476f-9114-c69d9e6abc87、387c7d9b-76db-43be-bbf2-214f1ba1ba48 上仅换分配或证明均错给有效。无注入同额换证能正确识别已变。42f39992 全退、政策与换账户三根 141.728 秒通过。
+- [修正到首轮合测](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7753371569)。7f39cf7f 的五根分别用时 134.402 和 112.301 秒。63b07b75 追加两人各全额反向及登记头伪空，两根 93.209 秒。0cc707d6 七月结果 47e902db-e129-441e-9988-18c0fd999898 在原分配损坏时已先拒，旧测试仍等一次空月核验。4ac76955 拆为早拒零次、先核空月再注入对账故障一次，保留混合原因为判据。
