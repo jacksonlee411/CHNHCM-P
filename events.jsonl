@@ -119,3 +119,4 @@
 {"number":"00132","branch":"wt-dev-e","name":"benefit_request_recovery","purpose":"321 第2批 #159 福利未明申请按本人和操作封闭未提交终态，人员检索引用按会话隔离","depends_on":["00128"],"status":"merged","main":"a3c7c20eb444aa3bd351d3498cf84d6b0cab03d8","blob":"ad117186520d0205d86c15f7fa918c513d0fdaf5"}
 {"number":"00133","branch":"wt-dev-f","name":"access_first_business","purpose":"321 第二批 #183 X03 首次办理授权、人员用途与留存政策","depends_on":["00132"],"status":"reserved","main":"361731407e0d80efa022becf6e4a37dc6911b3ee"}
 {"number":"00134","branch":"wt-dev-c","name":"access_regular_payroll_scopes","purpose":"CHNHCM-321 #198 常规净薪的扣缴、参缴及工资动作授权和不可变目标配对","depends_on":["00133"],"status":"reserved","main":"08003ea66984a0b93be3ef13b5a2e5ccec6af76e"}
+{"number":"00135","branch":"wt-dev-e","name":"contribution_regular_obligations","purpose":"CHNHCM-321 #199 上海常规参缴政策、经办账户、个人参加、证明、原期基数、义务明细、扣收分配与回执","depends_on":["00134"],"status":"reserved","main":"08003ea66984a0b93be3ef13b5a2e5ccec6af76e"}
