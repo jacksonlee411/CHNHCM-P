@@ -72,7 +72,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       matchesAttempt: receipt => latest.current.matchesAttempt?.(receipt) !== false,
       recovered: receipt => { if (alive) latest.current.saved(receipt); },
       send: (body, id) => latest.current.send(body, id),
-      lookup: async id => {
+      lookup: async (id, selected) => {
         const same = current();
         try {
           const lookup = latest.current.lookupReceipt;
@@ -80,7 +80,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         } catch (e) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.
-          if (same() && denied(e)) {
+          if (same() && (!selected || selected()) && denied(e)) {
             if (e instanceof ApiError && e.status !== 404) request.flow.clearPayload();
             latest.current.invalidate();
           }

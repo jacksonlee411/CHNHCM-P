@@ -15,7 +15,7 @@ type Ports<C> = {
   current: () => () => boolean;
   changed: () => void;
   send: (command: C, id: string) => Promise<Receipt>;
-  lookup: (id: string) => Promise<Receipt>;
+  lookup: (id: string, selected?: () => boolean) => Promise<Receipt>;
   definitive: (reason: unknown) => boolean;
   matchesAttempt?: (receipt: Receipt) => boolean;
   recovered?: (receipt: Receipt) => void;
@@ -42,9 +42,9 @@ export function regularSubmission<C>(
     if (!receiptMatches(domain, id, receipt, expected) || (expected === target && ports.matchesAttempt?.(receipt) === false)) throw new SubmissionError('无法核对原请求和保存结果');
     return { submissionId: id, outcome: 'accepted', receipt };
   };
-  const lookup = async (reference: Pending, expected: ReceiptTarget) => {
+  const lookup = async (reference: Pending, expected: ReceiptTarget, selected?: () => boolean) => {
     if (!ownedReference(reference, owner)) throw new SubmissionError('请按原身份查看保存结果');
-    return checked(reference.submissionId, await ports.lookup(reference.submissionId), expected);
+    return checked(reference.submissionId, await ports.lookup(reference.submissionId, selected), expected);
   };
   const flow = new SubmissionFlow<C, Accepted, Accepted>({
     owner, channel, current, changed, uuid: () => crypto.randomUUID(),
@@ -61,7 +61,7 @@ export function regularSubmission<C>(
     try {
       const same = current();
       const own = reference.submissionId === flow.submittedId;
-      const result = await lookup(reference, own ? target : { action: target.action, kind: target.kind });
+      const result = await lookup(reference, own ? target : { action: target.action, kind: target.kind }, selected);
       if (!same() || !selected() || !channel.has(reference)) return;
       channel.forget(reference);
       if (own) flow.resolved(reference, result);
