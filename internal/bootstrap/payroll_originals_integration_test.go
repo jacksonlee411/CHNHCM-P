@@ -23,7 +23,7 @@ func TestPayrollSealedMappingSourceRevision(t *testing.T) {
 	confirm := func() planBody {
 		t.Helper()
 		candidate := x.b.call("POST", root+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
-		return x.b.call("POST", root+"/confirm", planBody{"periodId": period, "candidateId": candidate["id"]}, f.NewID(), 200)
+		return x.importPriorPublication(candidate["id"].(string))
 	}
 	publish := func(result planBody) planBody {
 		t.Helper()
@@ -92,7 +92,7 @@ func TestPayrollStatutorySourceConfirmationTime(t *testing.T) {
 	x.assess226(month, "8000", "0")
 	root := x.term + "/settlement"
 	candidate := x.b.call("POST", root+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
-	seal := x.b.call("POST", root+"/confirm", planBody{"periodId": period, "candidateId": candidate["id"]}, f.NewID(), 200)
+	seal := x.importPriorPublication(candidate["id"].(string))
 	for _, source := range []struct{ kind, table string }{
 		{"tax", "tax.assessment"}, {"contribution", "contribution.obligation"},
 	} {

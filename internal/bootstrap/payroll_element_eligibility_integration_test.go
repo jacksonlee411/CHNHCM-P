@@ -138,8 +138,8 @@ func TestPayrollElementEligibility228(t *testing.T) {
 	candidate := bob.b.call("POST", settlement+"/prepare", planBody{"periodId": may}, f.NewID(), 200)
 	candidateID := candidate["id"].(string)
 	viewPath := settlement + "?periodId=" + may
-	if row := settlementRow(bob.b, viewPath, "candidates", candidateID); row["canConfirm"] != true {
-		t.Fatal("原资格和分配完整时可确认", row)
+	if row := settlementRow(bob.b, viewPath, "candidates", candidateID); row["canConfirm"] == true || row["needsRecalculation"] == true || row["canCancel"] != true {
+		t.Fatal("原资格和分配完整，旧候选仅可取消", row)
 	}
 	bob.b.call("POST", "/api/v1/compensation/assignments/"+bob.id+"/allowances", planBody{"planId": plan["objectId"], "componentId": transport["id"], "planRevision": plan["revision"], "allowanceId": bobGrant["allowanceId"], "expectedVersion": bobGrant["revision"], "payAssignment": bob.id, "from": "2027-05-01", "mode": "FIXED", "withdraw": true}, f.NewID(), 200)
 	if row := settlementRow(bob.b, viewPath, "candidates", candidateID); row["canConfirm"] == true || row["needsRecalculation"] != true {
@@ -305,9 +305,9 @@ func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
 	cmd := planBody{"periodId": period}
 	candidate := x.b.call("POST", root+"prepare", cmd, f.NewID(), 200)
 	legacy := x.importCandidate(candidate["id"].(string), func(trial *p.Trial) { trial.Eligibility = nil })
-	seal := x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": legacy.ID}, f.NewID(), 200)
+	seal := x.importPriorPublication(legacy.ID)
 	if seal["candidateId"] != legacy.ID || seal["trials"].([]any)[0].(planBody)["eligibility"] != nil {
-		t.Fatal("旧候选确认时改变了原依据", seal)
+		t.Fatal("历史封存改变了原依据", seal)
 	}
 	before := x.financialCounts()
 	x.b.call("POST", root+"prepare", cmd, f.NewID(), 409)
@@ -334,7 +334,8 @@ func TestEligibilityCoverageAndLegacySettlement228(t *testing.T) {
 	key := f.NewID()
 	ledger, rows := x.financialCounts(), trialRows321(x)
 	blocked := x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": salary["id"]}, key, 409)
-	if blocked["message"] != "工资、日历或来源已变化，请重新核算" || ledger != x.financialCounts() || rows != trialRows321(x) ||
+	stale := settlementRow(x.b, root[:len(root)-1]+"?periodId="+period, "candidates", salary["id"].(string))
+	if stale["needsRecalculation"] != true || stale["canConfirm"] == true || blocked["message"] != "请核对整期任职、计薪原件与本次发放范围" || ledger != x.financialCounts() || rows != trialRows321(x) ||
 		x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", key) != 0 {
 		t.Fatal("月薪新确认零仍须重核", blocked["message"])
 	}
@@ -635,10 +636,10 @@ func checkAllowanceInLaterMonth228(t *testing.T, excluded bool) {
 		line := raw.(planBody)
 		t.Log("原行、项目、显示金额、原采用", line["originalLine"], line["resultItem"], line["displayAmount"], line["adoptionId"])
 	}
-	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true || row["needsRecalculation"] == true {
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] == true || row["needsRecalculation"] == true || row["canCancel"] != true {
 		t.Fatal("次月重新下发不应阻断本月工资依据", row)
 	}
-	sealed := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
+	sealed := x.importPriorPublication(id)
 	frozen := sealed["trials"].([]any)[0].(planBody)
 	if frozen["id"] != first["id"] || !reflect.DeepEqual(frozen["eligibility"], first["eligibility"]) || !reflect.DeepEqual(frozen["lines"], first["lines"]) || !reflect.DeepEqual(frozen["allowanceVersions"], first["allowanceVersions"]) {
 		t.Fatal("确认应沿用原试算、应得行、资格与原采用", frozen)
@@ -725,10 +726,10 @@ func TestExcludedOriginalBeforeAdoption228(t *testing.T) {
 		t.Fatal("补齐三月映射后同一原下发应有一次采用", n)
 	}
 	id := candidate["id"].(string)
-	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", id); view["canConfirm"] != true {
-		t.Fatal("当期排除依据未变应可确认", view)
+	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", id); view["canConfirm"] == true || view["needsRecalculation"] == true || view["canCancel"] != true {
+		t.Fatal("当期排除依据未变，旧件不应要求重算", view)
 	}
-	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
+	seal := x.importPriorPublication(id)
 	frozen := seal["trials"].([]any)[0].(planBody)
 	if frozen["id"] != original["id"] || frozen["gross"] != "8000.00" || !reflect.DeepEqual(frozen["eligibility"], original["eligibility"]) {
 		t.Fatal("确认应保留未采用时的四月原件", frozen)
@@ -769,10 +770,10 @@ func TestPriorGrantKeepsOriginalAllowanceLines228(t *testing.T) {
 	if fresh := x.run(period, f.NewID()); fresh["gross"] != "8420.00" {
 		t.Fatal("补三月分配后四月原额", fresh["gross"])
 	}
-	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", legacy.ID); view["canConfirm"] != true {
-		t.Fatal("可沿原行确认", view)
+	if view := settlementRow(x.b, path+"?periodId="+period, "candidates", legacy.ID); view["canConfirm"] == true || view["needsRecalculation"] == true || view["canCancel"] != true {
+		t.Fatal("原行未变且旧候选只可取消", view)
 	}
-	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": legacy.ID}, f.NewID(), 200)
+	seal := x.importPriorPublication(legacy.ID)
 	sealed := seal["trials"].([]any)[0].(planBody)
 	if sealed["id"] != trialID || sealed["gross"] != "8420.00" || !reflect.DeepEqual(sealed["lines"], original["lines"]) || !reflect.DeepEqual(sealed["eligibility"], original["eligibility"]) {
 		t.Fatal("须保留原号、原行顺序、原资格与各自采用", sealed["id"], sealed["lines"])
@@ -813,10 +814,10 @@ func TestUnrelatedPlanKeepsOriginalEligibility228(t *testing.T) {
 		t.Fatal("五月才生效的同名项目须保留四月资格、采用和名称", now, fresh["gross"])
 	}
 	id := candidate["id"].(string)
-	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] != true {
-		t.Fatal("四月原候选仍可确认", row)
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", id); row["canConfirm"] == true || row["needsRecalculation"] == true || row["canCancel"] != true {
+		t.Fatal("四月原候选不可新确认，来源未变", row)
 	}
-	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": id}, f.NewID(), 200)
+	seal := x.importPriorPublication(id)
 	frozen := seal["trials"].([]any)[0].(planBody)
 	if frozen["id"] != before["id"] || !reflect.DeepEqual(frozen["eligibility"], before["eligibility"]) || !reflect.DeepEqual(frozen["lines"], before["lines"]) {
 		t.Fatal("封存保留当时的显示名、资格、原采用和工资行", frozen["eligibility"])
@@ -899,10 +900,10 @@ func TestPlanNatureChangesUnassignedPeriod228(t *testing.T) {
 	if stored["status"] != "READY" || !reflect.DeepEqual(stored["eligibility"], nextTrial["eligibility"]) {
 		t.Fatal("另一用途映射不影响已采用的津贴依据", stored["status"])
 	}
-	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", next["id"].(string)); row["canConfirm"] != true {
-		t.Fatal("仅配置另一用途，候选应可确认", row["needsRecalculation"])
+	if row := settlementRow(x.b, path+"?periodId="+period, "candidates", next["id"].(string)); row["canConfirm"] == true || row["needsRecalculation"] == true || row["canCancel"] != true {
+		t.Fatal("仅配置另一用途不应要求重算或开放旧件确认", row["needsRecalculation"])
 	}
-	seal := x.b.call("POST", path+"/confirm", planBody{"periodId": period, "candidateId": next["id"]}, f.NewID(), 200)
+	seal := x.importPriorPublication(next["id"].(string))
 	sealed := seal["trials"].([]any)[0].(planBody)
 	if sealed["id"] != nextTrial["id"] || !reflect.DeepEqual(sealed["eligibility"], nextTrial["eligibility"]) || !reflect.DeepEqual(sealed["lines"], nextTrial["lines"]) {
 		t.Fatal("用原号封存月内两段依据及原工资行", sealed["id"])

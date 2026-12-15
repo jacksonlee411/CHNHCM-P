@@ -28,7 +28,7 @@ func TestPayrollCalendarAcrossEntries036(t *testing.T) {
 	x.assess226("2027-04", "2666.67", "0")
 	settlement := x.term + "/settlement"
 	candidate := x.b.call("POST", settlement+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
-	sealed := x.b.call("POST", settlement+"/confirm", planBody{"periodId": period, "candidateId": candidate["id"]}, f.NewID(), 200)
+	sealed := x.importPriorPublication(candidate["id"].(string))
 	trial := x.run(period, f.NewID())
 	if trial["absenceRevision"] != absence["revision"] || trial["gross"] != "2666.67" {
 		t.Fatal("缺勤采用或原金额不符", trial)
