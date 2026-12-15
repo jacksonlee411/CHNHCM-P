@@ -13929,6 +13929,16 @@ export interface components {
             /** @description assignment_population 逐份选择部门及实际职级，payroll_attribution 逐份选择薪资责任主体、工资定义及工资组，hr_service 逐份选择服务范围及是否含子范围。 */
             targetKind?: string;
             /**
+             * Format: date
+             * @description 税费授权选择主体或账户的业务日
+             */
+            statutoryAt?: string;
+            /**
+             * Format: uuid
+             * @description 税费指定人员范围必填。配置主体和显式全范围不得提供
+             */
+            statutoryPersonId?: string;
+            /**
              * Format: uuid
              * @description 直接首聘范围指定的人员
              */
@@ -14006,8 +14016,13 @@ export interface components {
             from?: string;
             /** Format: date-time */
             until?: string;
+            /**
+             * Format: date
+             * @description 税费目录按该业务日核对实际有效对象
+             */
+            statutoryAt?: string;
             /** @enum {string} */
-            dimension: "departments" | "grades" | "plans" | "payers" | "definitions" | "groups" | "selection" | "hr_service_area" | "hr_service_tree" | "hr_service_subarea";
+            dimension: "departments" | "grades" | "plans" | "payers" | "definitions" | "groups" | "selection" | "hr_service_area" | "hr_service_tree" | "hr_service_subarea" | "tax_principal" | "contribution_principal" | "tax_withholding" | "contribution_account";
             payrollDraft?: components["schemas"]["AccessPayrollScope"];
             draft?: components["schemas"]["AccessPayScope"];
             page: number;

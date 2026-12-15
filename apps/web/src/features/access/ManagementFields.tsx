@@ -1,6 +1,7 @@
 import { PayrollScopeFields, emptyPayrollScope } from './PayrollScopeFields';
 import { HRServiceScopeFields } from './HRServiceScopeFields';
 import {PayScopeFields,emptyPayScope} from './PayScopeFields';
+import StatutoryFields from './StatutoryFields';
 import QueryTargetPicker from './QueryTargetPicker';
 import {
   Box,
@@ -13,7 +14,7 @@ import { DateField, ObjectDetailField, ObjectTextField, recordedTime } from '@ch
 import {
   fieldName,
   label,
-  targetName,
+  targetName, scopeName, isStatutory, statutoryKinds,
   managementRightName,
   versionName,
   version,
@@ -128,11 +129,13 @@ export function versionOptions(
 }
 const choices = (ids: string[], name = label) => ids.map((id) => ({ id, name: name(id) }));
 function TargetField({
+  csrf,
   view,
   d,
   change,
 }: {
   view: View;
+  csrf: string;
   d: Definition;
   change: (v: Definition) => void;
 }) {
@@ -143,7 +146,7 @@ function TargetField({
     .map(t => ({id: t.id, name: targetName(view, t.id, kind)}));
   const selectPerson = d.targetKind === 'person' || selectEnrollmentPerson;
   const selectAssignment = d.targetKind === sourceScope;
-  const targets = (view.targets ?? []).filter(t => !['person', sourceScope, benefitEnrollmentScope, 'direct_hire'].includes(t.kind));
+  const targets = (view.targets ?? []).filter(t => !isStatutory(t.kind) && !['person', sourceScope, benefitEnrollmentScope, 'direct_hire'].includes(t.kind));
   const personSearch = selectEnrollmentPerson ? 'benefit-enrollment-person-search' : 'person-search';
   const optionId = (kind?: string, id?: string) => {
     if (isSelectionScope(kind)) return kind;
@@ -151,10 +154,10 @@ function TargetField({
     return id;
   };
   return (<>
-    <Pick title="业务目标" required value={direct ? 'direct-hire' : selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
+    <Pick title="业务目标" required value={isStatutory(d.targetKind) ? d.targetKind : direct ? 'direct-hire' : selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
       options={[...targets.map(t => ({
         id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) || t.kind === 'instance' ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
-      })), ...(targets.some(t => t.kind === 'instance') ? [{id:'direct-hire', name:label('direct_hire')}] : []),
+      })), ...(targets.some(t => t.kind === 'instance') ? [{id:'direct-hire', name:label('direct_hire')}, ...choices(Object.keys(statutoryKinds))] : []),
       {id: 'person-search', name: '指定人员'}, {id: 'benefit-enrollment-person-search', name: label(benefitEnrollmentScope)},
       {id: 'source-assignment-search', name: label(sourceScope)}]}
       change={id => {
@@ -164,9 +167,10 @@ function TargetField({
           'benefit-enrollment-person-search': benefitEnrollmentScope,
           'source-assignment-search': sourceScope,
         };
-        const kind = searchKinds[id] ?? target?.kind;
-        change({...d, targetId: target?.id, targetKind: kind, hirePersonId: undefined, hireEmployerId: undefined, hireDepartmentId: undefined});
+        const kind = isStatutory(id) ? id : searchKinds[id] ?? target?.kind;
+        change({...d, targetId: target?.id, targetKind: kind, statutoryAt: undefined, statutoryPersonId: undefined, hirePersonId: undefined, hireEmployerId: undefined, hireDepartmentId: undefined});
       }}/>
+    {isStatutory(d.targetKind) && <StatutoryFields key={d.targetKind} csrf={csrf} d={d} view={view} kind={d.targetKind} change={change}/>}
     {direct && <>
       <QueryTargetPicker role="person-scope" value={d.hirePersonId} title="首聘人员"
         selectedLabel={d.hirePersonId ? targetName(view, d.hirePersonId, 'person') : undefined}
@@ -213,11 +217,13 @@ function FieldPolicy({
   );
 }
 function PolicyChoice({
+  csrf,
   kind,
   v,
   d,
   set,
 }: {
+  csrf: string;
   kind: 'scope' | 'fields';
   v: View;
   d: Command;
@@ -254,7 +260,7 @@ function PolicyChoice({
             onChange={(e) => update({ ...newPolicy, name: e.target.value })}
           />
           {kind === 'scope' ? (
-            <TargetField view={v} d={newPolicy} change={(p) => update(p)} />
+            <TargetField csrf={csrf} view={v} d={newPolicy} change={(p) => update(p)} />
           ) : (
             <FieldPolicy view={v} d={newPolicy} change={(p) => update(p)} />
           )}
@@ -368,17 +374,17 @@ export function ManagementFields({
           onChange={(e) => change({ ...def, name: e.target.value })}
         />
         {def.kind === 'scope' ? (
-          <TargetField view={v} d={def} change={change} />
+          <TargetField csrf={csrf} view={v} d={def} change={change} />
         ) : def.kind === 'fields' ? (
           <FieldPolicy view={v} d={def} change={change} />
         ) : (
           <>
             <div className="object-detail-columns security-policy-fields">
               <div>
-                <PolicyChoice kind="scope" v={v} d={d} set={set} />
+                <PolicyChoice csrf={csrf} kind="scope" v={v} d={d} set={set} />
               </div>
               <div>
-                <PolicyChoice kind="fields" v={v} d={d} set={set} />
+                <PolicyChoice csrf={csrf} kind="fields" v={v} d={d} set={set} />
               </div>
             </div>
             <h2 className="object-section-title">业务动作</h2>
@@ -473,10 +479,7 @@ export function ManagementFields({
               <>
                 <ObjectDetailField label="范围策略">{version(v,'scope',bound?.scope)?.name}</ObjectDetailField>
                 <ObjectDetailField label="业务目标">
-                  {targetName(
-                    v,
-                    version(v, 'scope', bound?.scope)?.targetId ?? '', version(v, 'scope', bound?.scope)?.targetKind,
-                  )}
+                  {scopeName(v, version(v, 'scope', bound?.scope))}
                 </ObjectDetailField>
                 <ObjectDetailField label="字段策略">{version(v,'fields',bound?.fields)?.name}</ObjectDetailField>
                 {!population && !selected.payDuty && op === 'grant.issue' && purposes.length === 1 && ['directory','employment','basepay'].includes(purposes[0]) && d.role && d.scope && d.fields && (

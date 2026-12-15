@@ -36,6 +36,7 @@ type manager struct {
 	hasPaySource                        bool
 	proxyDays                           int
 	checking                            bool
+	showStatutoryLabels                 bool
 	authorityUntil                      time.Time
 	caps                                []app.ManagementCeiling
 	versions                            map[definitionKey]access.Definition
@@ -81,6 +82,31 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 			return nil, nil, err
 		}
 	}
+	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: actor}
+	loadRoot := func() error {
+		e := tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if m.protected != "" {
+			enterprise, e := s.EnterpriseID(m.ctx)
+			if e != nil {
+				return e
+			}
+			m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
+			if e != nil {
+				return e
+			}
+		}
+		m.root = m.isAdministrator(m.actor)
+		return nil
+	}
+	rootIssue := cmd != nil && cmd.Operation == "grant.issue" && cmd.Source == "duty"
+	if rootIssue {
+		if err := loadRoot(); err != nil {
+			return nil, nil, err
+		}
+	}
 	if cmd != nil {
 		target := cmd.Subject
 		var retireKind, retireID string
@@ -109,7 +135,14 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 				return nil, nil, managementDenied()
 			}
 		}
-		if e := lockManagement(ctx, tx, s.Instance, actor, target, binding, retireKind, retireID, true); e != nil {
+		mode := lockDelegation
+		if m.root && rootIssue {
+			if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
+				return nil, nil, err
+			}
+			mode = lockRootDuty
+		}
+		if e := lockManagement(ctx, tx, s.Instance, actor, target, binding, retireKind, retireID, mode); e != nil {
 			if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, errMissingPolicyVersion) {
 				return nil, nil, managementDenied()
 			}
@@ -120,22 +153,15 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 	if e != nil {
 		return nil, nil, e
 	}
-	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: g.Principal().ID}
-	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
-	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		return nil, nil, e
+	if actor != "" && actor != g.Principal().ID {
+		return nil, nil, managementDenied()
 	}
-	if m.protected != "" {
-		enterprise, e := s.EnterpriseID(m.ctx)
-		if e != nil {
-			return nil, nil, e
-		}
-		m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
-		if e != nil {
-			return nil, nil, e
+	m.actor = g.Principal().ID
+	if !rootIssue {
+		if err := loadRoot(); err != nil {
+			return nil, nil, err
 		}
 	}
-	m.root = m.isAdministrator(m.actor)
 	if !m.root {
 		caps, err := m.ceilings(m.actor)
 		if err != nil {
@@ -281,6 +307,9 @@ func (m *manager) prepare() error {
 	if err := m.loadHireScopes(); err != nil {
 		return err
 	}
+	if err := m.loadStatutoryScopes(); err != nil {
+		return err
+	}
 	return m.loadRoleDates()
 }
 func (m *manager) directory() error {
@@ -323,6 +352,10 @@ func (m *manager) directory() error {
 	ordinaryPeople := make(map[string]bool)
 	enrollmentPeople := make(map[string]bool)
 	for _, d := range m.versions {
+		if m.root && d.StatutoryPersonID != "" {
+			personIDs = append(personIDs, string(d.StatutoryPersonID))
+			ordinaryPeople[string(d.StatutoryPersonID)] = true
+		}
 		if m.root && d.TargetKind == access.DirectHireScope && d.HirePersonID != "" {
 			personIDs = append(personIDs, d.HirePersonID)
 			ordinaryPeople[d.HirePersonID] = true
@@ -357,6 +390,11 @@ func (m *manager) directory() error {
 	if err != nil {
 		return err
 	}
+	statutory, err := m.statutoryLabels()
+	if err != nil {
+		return err
+	}
+	targets = append(targets, statutory...)
 	targets = m.hireLabels(append(targets, sourceAssignments...))
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
@@ -396,6 +434,9 @@ func (m *manager) definitionVisible(v access.Definition, right string) bool {
 	return m.definitionVisibleForOwner(v, right, "")
 }
 func (m *manager) definitionVisibleForOwner(v access.Definition, right, owner string) bool {
+	if !m.root && (app.StatutoryScope(v.TargetKind) || slices.ContainsFunc(v.Actions, app.IsRegularDuty)) {
+		return false
+	}
 	if !m.published[definitionKey{v.Kind, v.ID}] {
 		return false
 	}

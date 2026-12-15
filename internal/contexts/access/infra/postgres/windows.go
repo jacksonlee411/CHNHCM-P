@@ -113,7 +113,33 @@ func (g *guard) Grants() []access.Grant {
 	g.refresh()
 	used := append([]access.Grant{}, g.grants...)
 	g.retainProjection(used)
-	return used
+	// Do not share a mutable caller projection with either the current
+	// permissions or the commit-time evidence retained above.
+	out := slices.Clone(used)
+	for i := range out {
+		p := &out[i]
+		p.ReadFields = slices.Clone(p.ReadFields)
+		p.WriteFields = slices.Clone(p.WriteFields)
+		if p.Attribution != nil {
+			v := *p.Attribution
+			v.Payer.Ancestors = slices.Clone(v.Payer.Ancestors)
+			v.Definition.Ancestors = slices.Clone(v.Definition.Ancestors)
+			v.Groups = slices.Clone(v.Groups)
+			for i := range v.Groups {
+				v.Groups[i].Ancestors = slices.Clone(v.Groups[i].Ancestors)
+			}
+			p.Attribution = &v
+		}
+		if p.HRService != nil {
+			v := *p.HRService
+			if v.Subarea != nil {
+				u := *v.Subarea
+				v.Subarea = &u
+			}
+			p.HRService = &v
+		}
+	}
+	return out
 }
 
 // A caller that compiles predicates from an entire projection may have used any

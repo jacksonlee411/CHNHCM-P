@@ -26,6 +26,7 @@ import (
 )
 
 type Store struct {
+	StatutoryTargets   func(context.Context, string, []string, foundation.Period) ([]access.Target, error)
 	HRServiceDirectory access.HRServiceDirectory
 	PayrollDirectory   access.PayrollDirectory
 	PayDirectories     map[string]access.ScopeDirectory
@@ -151,10 +152,11 @@ type grantProjection uint8
 const (
 	noObjectGrants grantProjection = iota
 	personnelObjectGrants
+	statutoryObjectGrants
 	allObjectGrants
 )
 
-func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, projection grantProjection) (access.Guard, error) {
+func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, projection grantProjection, actions ...string) (access.Guard, error) {
 	if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
 		return nil, err
 	}
@@ -180,6 +182,8 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	switch projection {
 	case allObjectGrants:
 		rows, err = q.ReadGrants(ctx, generated.ReadGrantsParams{InstanceID: s.Instance, PrincipalID: id})
+	case statutoryObjectGrants:
+		rows, err = readStatutoryGrants(ctx, tx, s.Instance, id, actions)
 	case personnelObjectGrants:
 		rows, err = readPersonnelGrants(ctx, tx, s.Instance, id)
 	}
@@ -238,6 +242,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 			g.windows = append(g.windows, w)
 		}
 	}
+	if err = g.loadRegularBindings(ctx); err != nil {
+		return nil, err
+	}
 	if err = g.loadHireTargets(ctx); err != nil {
 		return nil, err
 	}
@@ -269,7 +276,7 @@ func matchesIntent(grant access.Grant, in access.Intent) bool {
 // The same scope validation is used by commands and batched reads. A batch may
 // reuse the formatted day and validation of an identical adjacent scope fact.
 func validIntentScope(in access.Intent, day string) bool {
-	if access.PayrollAccessIntent(in) || access.BenefitEnrollmentIntent(in) || in.PaySource != nil ||
+	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || access.PayrollAccessIntent(in) || access.BenefitEnrollmentIntent(in) || in.PaySource != nil ||
 		in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
 		return false
 	}
@@ -422,6 +429,12 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if app.StatutoryIntent(in) {
+		return app.DecideStatutory(g.grants, g.p.InstanceID, g.sourceEnterprise, in)
+	}
+	if app.IsGroupDuty(in.Action) {
+		return g.regularGroupDecision(in)
+	}
 	if access.BenefitEnrollmentIntent(in) {
 		return app.DecideBenefitEnrollment(g.grants, g.p.InstanceID, g.sourceEnterprise, in)
 	}
@@ -532,7 +545,7 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	g.refresh()
 	payrollAccess := access.PayrollAccessIntent(in)
 	benefitEnrollment := access.BenefitEnrollmentIntent(in)
-	if payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
+	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
 		if g.sourceEnterprise == "" {
 			if g.store.EnterpriseID == nil {
 				return access.Decision{}, nil
@@ -545,6 +558,17 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		}
 		if g.sourceEnterprise != in.EnterpriseID {
 			return access.Decision{}, nil
+		}
+	}
+	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) {
+		in.Fields = slices.Clone(in.Fields)
+		if in.Statutory != nil {
+			fact := *in.Statutory
+			in.Statutory = &fact
+		}
+		if in.Attribution != nil {
+			a := *in.Attribution
+			in.Attribution = &a
 		}
 	}
 	if payrollAccess {
@@ -588,7 +612,12 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		d.ReadFields, d.WriteFields = nil, nil
 	}
 	if d.Allowed && !g.boundary.IsZero() {
-		g.checks = append(g.checks, func(current *guard) bool { return coversDecision(current.evaluate(in), d) })
+		used := d
+		if app.IsRegularDuty(in.Action) {
+			used.ReadFields = slices.Clone(d.ReadFields)
+			used.WriteFields = slices.Clone(d.WriteFields)
+		}
+		g.checks = append(g.checks, func(current *guard) bool { return coversDecision(current.evaluate(in), used) })
 	}
 	return d, nil
 }

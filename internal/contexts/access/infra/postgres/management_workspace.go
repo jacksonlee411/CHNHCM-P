@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
@@ -89,7 +90,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 
 func (m *manager) targetLabel(id string) string {
 	for _, t := range m.targets {
-		if t.ID == id && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" && t.Kind != access.HRServiceScopeKind {
+		if t.ID == id && !app.StatutoryScope(t.Kind) && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" && t.Kind != access.HRServiceScopeKind {
 			return strings.TrimSpace(strings.TrimSpace(t.Code) + " " + t.Name)
 		}
 	}
@@ -99,6 +100,35 @@ func (m *manager) targetLabel(id string) string {
 	return "原范围未登记"
 }
 func (m *manager) scopeLabel(s access.Definition) string {
+	if kind := app.StatutoryBase(s.TargetKind); kind != "" {
+		const unavailable = "原税费范围当前不可用"
+		if !m.root || s.TargetID == "" {
+			return unavailable
+		}
+		target, person := "", ""
+		for _, t := range m.targets {
+			if t.Kind == s.TargetKind && t.ID == s.ID {
+				target = strings.TrimSpace(t.Code + " " + t.Name)
+			}
+			if t.Kind == "person" && t.ID == string(s.StatutoryPersonID) {
+				person = strings.TrimSpace(t.Code + " " + t.Name)
+			}
+		}
+		if target == "" {
+			return unavailable
+		}
+		label := map[string]string{"tax_principal": "扣缴配置主体", "contribution_principal": "参缴配置主体", "tax_withholding": "扣缴范围", "contribution_account": "参缴账户"}[kind]
+		parts := []string{label, target}
+		if app.StatutoryPerson(s.TargetKind) {
+			if person == "" {
+				return unavailable
+			}
+			parts = append(parts, "指定人员", person)
+		} else if strings.HasSuffix(s.TargetKind, "_all") {
+			parts = append(parts, "范围内全部人员")
+		}
+		return strings.Join(append(parts, string(s.StatutoryAt)), " · ")
+	}
 	if s.TargetKind == "person" && !m.hasTarget("person", s.TargetID) {
 		return "原人员范围当前不可用"
 	}
@@ -405,6 +435,13 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 	if !q.Choices {
 		used := map[string]bool{}
 		for _, d := range v.Versions {
+			if app.StatutoryScope(d.TargetKind) {
+				used[d.ID] = true
+				if d.StatutoryPersonID != "" {
+					used[string(d.StatutoryPersonID)] = true
+				}
+				continue
+			}
 			if d.TargetID != "" {
 				used[d.TargetID] = true
 			}

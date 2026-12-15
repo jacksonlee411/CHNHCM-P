@@ -201,3 +201,62 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 **X03-BR-020 部署边界。** [E 接脚本，F 接共享升级器](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719024426)。仅配置客户首聘规则时，initialize 入口显式给 FirstHireRuleOnly=true，同时给 CHNHCM_INSTANCE_ID 和原 Instance、EnterpriseCode、EnterpriseName、Start（原可省）、Login（原 admin）、Password 及 FirstHireRule。规则 Version、From 必填，Until 可省。与既有初始化共用事务锁，校验声明和原初始化身份。无企业或原账号须整笔回滚，错实例、非原声明、只读身份、夹具、历史样本版、空规则、不合法期间、同版异期均拒绝。跳过根管理员、目录及授权初始化，仅调用 M04 原正式规则端口，同版同期间重入只保留一份。原 up 不带此标志。回查角色、账号、目录和规则件数，核未经管理初始化的旧实例不补管理资格。M04 的版本、期间判定及脚本由 E 接验。
 
 **X03-BR-018、019 补充。** 企业原 legalentity.read、grade.read 仅名称或名称加编码、legalpurpose.check 仅规则的既有委派沿旧上限，新增能力不得经委派授予。新政策三组证据天数按 validUntil 前一微秒所在北京时间自然日推算，超出 9999-12-31 拒绝整版。登记、核身及直接首聘的角色不得换目的，已用的核身和首聘目标即使已全部撤权也不允许替换。旧范围引用须重新查验，失效人员在管理页及选择数据中不得暴露原人员编号。
+
+<a id="x03-net-pay-contract"></a>
+
+## 8 一地常规净薪与累计的授权 · 321 第 3 批 C
+
+与 [032 §9](032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3)成对受评，基线 `08003ea6`。前七节的采纳和证据仍限原批次。[C 首件](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7738991494) · [显式范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985) · [D 的设计边界](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739033469)。范围 1 由 C 交 X03 兼容判定、管理和联验。[D 已核收本节设计及独立预期](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)，[实施与验证记录](../../verification/520-payroll-input-access.md#x03-regular-evidence)按实测另列。
+
+### 8.1 授权管理
+
+对应 [X03-BR-022](032-cross-module-responsibility-scope-matrix.md#x03-br-022)。
+
+1. 复用 `/api/v1/access/{area}`、`query-targets`、`commands` 及 `submissions/{id}`。F 单写 OpenAPI、客户端及生成类型，在 AccessDefinition 增可选 UUID `statutoryPersonId`。C 在 access/public.Definition 同名 JSON 字段接入，省略兼容既有操作。创建及换版均检查原始 JSON 中的显式空串、null、无关字段及非法 UUID，拒绝整笔。旧客户端不认识新字段时不能重发一个缺人的新策略，已发策略按不可变版本引用。受影响人员一律用 X03 的人员目录核实，不用当前登录账号代替。
+2. [v2](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739301138) 替代首件拟扩 a.Targets 的方案。F 在 runtime.go 接独立的 access/infra/postgres.Store.StatutoryTargets 回调。[D 指定 F](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)新增 M02 最小只读用途目录。按 2025 实际适用段核非雇主有用途、雇主无用途、同一主体多用途、部分覆盖、换版和撤权，不能只筛今天。M02 的实际扣缴和参缴用途法律实体分别给 `tax_principal`、`contribution_principal`，不能从雇主或付款方推断。M11 登记后由 F 提供 `tax_withholding` 稳定扣缴范围，M12 由 E 提供 `contribution_account` 稳定账户。回调签名 `func(ctx context.Context, kind string, ids []string, period foundation.Period) ([]access.Target,error)`，由 F/E 在本实例、同事务按单日有效段取 kind、ID、编码、简称，X03 将 _all 映射到原 kind。先核根管理员、实例和实际管理权限，再传 nil 取该类候选目录，空切片不查。同 UUID 不同 kind 分开。发布与发放复核目标和人员，目录缺失时无新授，旧号按原配对及现权判定，保留撤销。首次无个人行时，F/E 对 choices 先从 M04 实际任职版取各段责任主体，核 M02 对应声明和适用段，再与 M11 登记版或 M12 账户版求交。仅返回该人员、范围和用途都可读的候选。保存同事务重取，上述关联必须覆盖整段。指定及全员共测无个人行可首建、跨主体真实人员、同主体错人、仅一账户、部分期间和中途换版。原件读按原关系，改写再核新段。业务保存仍逐作用段核用途、BU、地点和声明版，目录不授业务权。
+
+   POST `/api/v1/access/scope-candidates` 的 AccessScopeSearch.dimension 增四种原 kind，发布前 subject、role 固定空串，不接受其他授权草稿。F 给该结构和 AccessDefinition 各增可选 date 字段 statutoryAt，仅税费范围必填。C 按所选业务日期 d 取 [d,d+1)，最大日用开放终点。按可见名称、编码筛选后分页，改日期清目标，防迟到覆盖。发布、角色引用、发放在同事务用原日和单个目标 ID 重验，授予时刻另判。未接目录时隐藏候选且拒绝发放。
+3. 个人策略要求目录原 kind 和 targetId、非空 statutoryPersonId。全范围须显式用 `tax_withholding_all` 或 `contribution_account_all`、同一目标 ID，且省略人员。配置主体、工资及其他策略禁带人员扩展字段。前端在既有角色的范围表单按类型和稳定 ID 区分选项，指定人员沿直接首聘的人员搜索，变目标清旧选。全员单列、无默认。编辑带原值，展示实际名称和“指定人员”或“范围内全部人员”。不显示内部标识。按 [012](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) 与 028 保护草稿、取消、失权清屏、保存定位和返回，角色按原生效记录维护。误增删除保留日志。既有按份撤销不删除历史。
+4. C 已领 [00134](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739490104)，经 upgrader 接续 00133。扩 `access.policy_version` 的范围约束和 `access.valid_permission`，新动作或新范围不匹配时必拒，其他组合委托前版。所有税费范围的 scope_id 为策略版本 ID，不可变明细按实例、范围版本唯一，外键回 scope，具名列记原 kind、业务日期、真实目标 ID、按指定状态约束的人员 ID。明细与范围种类须一致，重读时还原真实目标，原授予和当前角色范围版本均核。禁止缺行回退全员。发放与读路径均校验首授范围、当前角色配置、动作、字段、来源、期限，已用角色不可跨新旧用途、换受管目标或由指定变全员。每份独立授权，不扩既有委派。管理界面仅根管理员可见新目标和配对，账号管理、历史授权、版本选择、迟到回包同样裁剪。旧库和新库、重复升级、失败回滚、旧授予原值及历史从原路径复验。
+
+### 8.2 判定与实际调用
+
+对应 [X03-BR-023](032-cross-module-responsibility-scope-matrix.md#x03-br-023)。
+
+在 [access/public](../../../internal/contexts/access/public/contracts.go) 扩展同一个 Guard 的 Intent。业务入口不得从 JSON 转交下列事实。C 的接口不接收工资金额、税率或外部凭据。
+
+```go
+type StatutoryFact struct {
+    InstanceID, EnterpriseID, ScopeKind, ScopeID, PersonID string
+    RecordID, Revision, SourceVersion, BusinessAt string
+    Period foundation.Period
+}
+func StatutoryEntry(ctx context.Context, guard Guard, enterpriseID, action string) (bool, error)
+func StatutoryAccess(ctx context.Context, guard Guard, action string, fact StatutoryFact, changedFields []string) (Decision, error)
+```
+
+Entry 只给 tax.read、contribution.read、tax.setup.read、contribution.setup.read 导航，不证明原件存在。F 在各域 workspace 独立给出入口，choices 按实际目标及用途另核，均不借工资或人事读权。Access 先核守卫实例、企业与各 UUID。ScopeKind 只取四种目录原 kind。个人类即使全员授权也必带真实人员。配置类不得夹带人员。原号和修订须成对，只有无原件的候选或首次新建可以均无，不能据此返回存量原件。SourceVersion 为原采用或新稿所据的来源修订 UUID，每个作用段都给出有效 `[From,Until)`（末日可空）及 YYYY-MM-DD 业务取值日。所得日与义务所属期分别解析，不把拟支付日当成实付日。调用方负责验证其业务日期关系、期间完整覆盖、原归属和证据用途。事实缺失返回不允许，技术错误原样上交并终止事务。通用 Intent、批量读、无事实或跨企业请求均不得绕过专用判定。
+
+| 所属范围 | 单独查询权限和可读字段 | 分别签发的操作及字段 |
+|---|---|---|
+| tax_principal、contribution_principal | `tax.setup.read` 读 taxSetup，`contribution.setup.read` 读 contributionSetup | `tax.setup`、`contribution.setup` 分别写本主体配置字段，首次无原件按真实主体和用途版本判 |
+| tax_withholding × 人员 | `tax.read` 读 taxBasis，含本税账的期初与引用依据 | `tax.identity` 写 taxBasis，`tax.opening` 写 taxOpening，`tax.correct` 按实际改动写其中一项或两项。`tax.evaluate` 与 `tax.recognize` 只办动作 |
+| contribution_account × 人员 | `contribution.read` 读 contributionBasis，可加 contributionEmployerAmount | `contribution.enroll` 写 contributionBasis，含个人缴付证明。`contribution.determine`、`contribution.reassess` 只办动作，涉及单位份额另核 contributionEmployerAmount 读 |
+| payroll_attribution | 原 `payroll.read`，累计另验 `payroll.accumulator.read`，均读 amount | `payroll.reverse`、`payroll.accumulator.configure`、`payroll.accumulator.opening`、`payroll.accumulator.correct` 按组单授，沿 seal 的 amount 读、无字段写，输入限该动作定义的配置或金额，不能改原工资 |
+
+M12 的 contributionEmployerAmount 只在 contribution.read 且同份含 contributionBasis 时可选，管理页字段选择、角色、授予详情均显示「参缴单位承担金额」。M13 employerAmount 保留「福利单位承担金额」和 00131 既有保护。跨域混选、单位独读、用福利读查参缴或反向查均须拒绝，升级后旧名、旧号和旧授予原值不变。税费读角色无写字段，办理角色仅授表中写字段，纯动作读写字段均空。Go 要求同一写动作一次所需全部字段被一份授权覆盖。原值未传且原样保留不算修改，清空计入实改，缺必填、伪造字段、无字段却调用写字段动作一律拒绝。调用域分别核对应读及办理，原件、原作用段及新稿逐项相交。X03 对办理时用过的事实和字段取快照，后续不能改指新对象。
+
+- F 按 [519 §1](519-payroll-group-access-contract.md#x03-payroll-group-intents) 对 `payroll-target` 传实际 PayrollAttribution，逐段含无行、零行、旧组、新组、原成员和追加涉及成员。试算与拟发核 read、run，准备再核 seal，保留 requirePreparation 的任职历史及来源前置，confirm/cancel 仍经 authorizeSettlementCommand。反向核读和 reverse，不能用 seal 代替。累计写另判累计读和原工资读。存量企业职责仅旧动作旧边界。旧 tax.assess、contribution.assess 不授新读写，旧给定金额写口按 F 同版切换，旧原件走原合同。
+- F 在税务评估、承诺、所得确认及重演核确切人员、范围、登记版和原清单。E 从参缴义务、关系、险种、缴费期、承担岗和证明取每份账户事实，U1 的社保 U1-S、公积金 U1-H 分别核。跨账户换版两侧都判。封存的内部用途只供 M11、M12 同事务使用，普通工资经办不因此获原账或外部办理权。用途、标识、金额及服务端原件必须匹配。F/E 仍负责原表和事务，A 只显示获准投影。
+
+### 8.3 事务、恢复和联验
+
+对应 [X03-BR-024](032-cross-module-responsibility-scope-matrix.md#x03-br-024)。
+
+1. 按 [D 同因排查](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739276267)，管理命令沿角色日程锁、主体有序锁、必要版本锁和原提交回执。业务事务沿 Guard、Bind 和最终 ValidateUse，原子提交前复核每项动作、窗口和字段。管理变更与业务共用主体守卫。锁后取时钟，代理截止即失效，等待后回滚全部业务写入。会话活动更新后不再取业务锁。授权配置的截止与追溯业务日分开。
+
+   同因排查覆盖代理、非根、委派、角色增改删、版本发布与停用、撤回、管理回执重投和恢复。代理与非根分配不走本职优化，保留委派依据与期限。改停须保留在用引用、实际停用版本排他锁及跨日重验，撤回按原授权和管理权核，恢复核旧新管理员，皆不套根首授优化。回执重投仍经同一管理命令锁序。以相同角色范围字段被锁、停版在前或在后、撤销和同号重发作对照，分别记录首败与实际阻塞对象。
+2. 在同一主体持有不相干国家角色时，分别锁该角色、范围和字段版本，重验第 7 节人员登记与核身读。另持有无关账号策略锁验首授和办理，持相关范围锁验相反结果。管理首授在 lockManager 互斥及角色日程保护内，由已验会话身份与 management_root、初始化摘要核定根管理员，不能凭登录名或请求认定。保留发放人与目标的有序主体排他锁。根管理员 grant.issue 不依赖自身业务授予或委派，lockManagement 不扫该人的业务版本，按 kind、ID 有序锁定提交与生效日实际发放的角色配置、范围和字段版本并核一致，再按 noObjectGrants 验会话、管理权、目标及期限和提交终检。该限定同时覆盖 management.go 首次取锁与 assignment.go 的 changeAssignment 二次取锁，仅在已核根管理的本职首授内部传递，公开底层调用保持原锁。身份不符不得走简化分支。委派仍按原上限与必要锁。以发放人自己另兼国家职责，分别锁不相交的角色、范围、字段，首授须在释放前完成。改锁任一必要版本，首授必须等待，锁后失权拒绝。通用 Guard 当前经 ReadGrants 锁本主体全部版本，不把人员专项结论外推给工资。新增税费单域入口由 F 在组合根给同事务绑定 access/infra/postgres.Store.StatutoryGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, actions []string) (access.Guard,error)，只接受本节税费动作的非空清单，先按用途和需要的动作限定授权，再按稳定次序共享锁定关联版本。多域联合入口取齐实际需要，保留原主体、原范围、所有有效时段及终检，不能用无锁快照避开竞争。
+3. 列表先逐行授权再计数和聚合，详情、导出、历史、差额、链接目标、错误和回执重判。按 032 §9.4 同时裁掉能推回受限值的合计、净额、税、累计及标识。只给工资扣项不附来源。三域受限与不存在的原件或业务回执统一 404，已可见而缺动作 403，参数非法 400，获权后版本过期或同号异载 409。管理分别用 ACCESS_DENIED、ACCESS_INPUT、ACCESS_CONFLICT，工资拒绝用 M10_FORBIDDEN。拒绝不回敏感值。敏感响应禁共享缓存，失权重读、清返回栈受限内容，迟到响应不得恢复。
+4. X03 管理 submissions 沿 canReadResult 验当前管理权，失权 403，未找到 404。已撤个人业务权仍允许获权管理员查原发放回执，grant.issue 原键同载只回原结果，不恢复授权，异载拒绝。M10/M11/M12 的 command-receipts 命令回执 GET 按原实例、主体、请求、原动作和原件读权判定，不重办。POST 同键先判现权，再按原动作、对象、版本和载荷查回；相同返回原回执，异载冲突，不得先按当前头误拒成功重送。未提交保持待核。只撤办理后原件 GET 仍可读，动作回执不可见，重送拒绝。撤读后旧号和旧页不泄露。已提交记录不能改归属。两种先后顺序和断联、重复、故障回滚均核三域、回执和事件净增。
+5. 隔离库先按 032 §8 验首授权至原毛薪 8,561 元，再用 2025 年独立样本。分别撤试算、封存、反向、税评估、确认和单账户核定，复测错人、同号异类、双岗、撤一份留另一份、授权到期、跨组与单位金额反推。首笔 R07 预期 18,046.50 元，R08A 净增 1,828 元。须同版真实端口，夹具与菜单分列。管理页同构建对照直接首聘范围、按组授权，测 1440×900、原生 200%、键盘、取消和原行返回。C 在 D 窗口按 003 另验 4380，备份、旧构建、原卷、恢复和旧号回查单记，未实测不作已交结论。

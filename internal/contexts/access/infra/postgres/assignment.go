@@ -75,13 +75,17 @@ func ChangeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.
 }
 
 func changeAssignment(ctx context.Context, tx pgx.Tx, instance string, c access.AssignmentChange) (int64, error) {
+	return changeAssignmentLocked(ctx, tx, instance, c, lockBusiness)
+}
+
+func changeAssignmentLocked(ctx context.Context, tx pgx.Tx, instance string, c access.AssignmentChange, mode managementLockMode) (int64, error) {
 	if !foundation.ValidID(c.RequestID) || !foundation.ValidID(c.ID) {
 		return 0, errors.New("missing assignment identity")
 	}
 	if c.StartsOnIssue && (c.Operation != "issue" || directedFamily(c.Purpose) && c.PayScope == nil && !foundation.ValidID(c.QueryTarget)) {
 		return 0, errors.New("an immediate start requires a new assignment and a valid directed target when applicable")
 	}
-	if err := LockManagement(ctx, tx, instance, c.Actor, c.Subject, c.Binding, "", ""); err != nil {
+	if err := lockManagement(ctx, tx, instance, c.Actor, c.Subject, c.Binding, "", "", mode); err != nil {
 		return 0, err
 	}
 	payload, err := json.Marshal(c)
