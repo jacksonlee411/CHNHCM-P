@@ -42,9 +42,6 @@ func (s *Store) currentOpeningScope(ctx context.Context, u *unit, person, payer,
 		if post.Person != person || !post.Overlaps(span) || post.Source == "" {
 			return nil, missing()
 		}
-		if post.Employer != payer {
-			continue
-		}
 		active, e := s.activeWindows(ctx, u, post.Assignment, post.Period)
 		if e != nil {
 			return nil, e
@@ -54,17 +51,19 @@ func (s *Store) currentOpeningScope(ctx context.Context, u *unit, person, payer,
 			if e != nil {
 				return nil, e
 			}
-			related := false
+			// An employer does not identify a payroll payer. Only retain
+			// shares on days that actually involve the requested payer.
 			for _, part := range parts {
+				if !slices.ContainsFunc(parts, func(other memberWindow) bool {
+					return other.basis.Group.Employer == payer && other.span.Overlaps(part.span)
+				}) {
+					continue
+				}
 				v := memberSegment(part.span, &part.basis)
 				if !f.ValidID(v.Membership) || !f.ValidID(v.GroupRevision) || !f.ValidID(v.DefinitionRevision) {
 					return nil, missing()
 				}
-				related = related || v.Payer == payer
 				scope = append(scope, openingShare{post.Assignment, post.Source, v})
-			}
-			if !related {
-				return nil, missing()
 			}
 		}
 	}

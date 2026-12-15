@@ -533,6 +533,19 @@ func TestRegularPayrollJoint(t *testing.T) {
 			}
 			x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
 		}
+		if i == 0 {
+			for _, lockKey := range []string{"payroll/config/" + db.instance, "base-pay/term/" + db.instance + "/" + side.id} {
+				held, err := db.admin.Begin(db.ctx)
+				must(t, err)
+				must(t, dbtx.Lock(dbtx.With(db.ctx, held), lockKey))
+				err = recognize()
+				must(t, held.Rollback(db.ctx))
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Status != 409 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != 0 {
+					t.Fatal("raced source update", err)
+				}
+			}
+		}
 		must(t, recognize())
 		anchor := confirmation.Recognition
 		must(t, recognize())

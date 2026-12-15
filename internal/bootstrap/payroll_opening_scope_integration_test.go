@@ -21,7 +21,7 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 	g1, g2, sideGroup := x.payGroup("ORIG", "CALENDAR", 10), x.payGroup("NOW", "CALENDAR", 10), x.payGroup("SIDE", "CALENDAR", 10)
 	member := x.membership(g1, from, "期初原组", "")
 	side := x.secondPost(from)
-	side.membership(sideGroup, from, "无金额兼岗", "")
+	sideMember := side.membership(sideGroup, from, "无金额兼岗", "")
 	db := x.f
 	ctx := db.ctx
 	m := x.newPeriodClerk()
@@ -42,7 +42,7 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 			roles[action] = m.payrollRole("期初 "+action, action)
 		}
 		role := roles[action]
-		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: x.sample.entity}, Definition: a.ScopeValue{ID: group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: group["id"].(string)}}}
+		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: group["employerId"].(string)}, Definition: a.ScopeValue{ID: group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: group["id"].(string)}}}
 		grants[group["id"].(string)+action] = m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)["target"].(string)
 	}
 	revoke := func(group planBody, action string) { m.revoke(grants[group["id"].(string)+action]) }
@@ -138,4 +138,37 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 		t.Fatal("duplicate batch")
 	}
 	t.Log("opening", original.ID, key, "correction", saved.ID, changeKey, "groups", g1["id"], g2["id"], sideGroup["id"])
+
+	// Both employment records have the same employer. The side post now
+	// belongs wholly to a different payroll payer, with its own opening.
+	h := &legal206{x.t, x.f, x.b, map[string]string{"CN": geoCountry203(t, x.f, "CN")}}
+	other := h.create("OTHER-138", "CN", "legal_person")["id"].(string)
+	x.declare226(other, "payroll")
+	g3 := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2026-11-01", "code": "OTHER-138", "name": "另一付款方", "employerId": other, "basis": "CALENDAR", "payDay": 15}, id(), 200)
+	side.membership(g3, from, "独立付款方", sideMember["revision"].(string))
+	for _, act := range []string{"payroll.read", read, "payroll.accumulator.opening"} {
+		issue(g3, act)
+	}
+	cmd.Payer, cmd.Source = other, id()
+	cmd.Lines[0].Amount = 200000
+	second, e := store.OpenBalance(ctx, user, id(), cmd)
+	must(t, e)
+	if db.scalar("SELECT count(*) FROM payroll.balance_attribution WHERE batch_id=$1", second.ID) != 1 || db.scalar("SELECT count(*) FROM payroll.balance_attribution WHERE batch_id=$1 AND assignment_id=$2 AND payer_id=$3", second.ID, side.id, other) != 1 {
+		t.Fatal("wrong payer or assignment")
+	}
+	q.Payer, q.Sequence = other, 0
+	balance, e := store.PayrollBalance(ctx, user, q)
+	must(t, e)
+	if len(balance.Totals) != 1 || balance.Totals[0].Amount != 200000 {
+		t.Fatal("second payer amount")
+	}
+	revoke(g3, read)
+	issue(g1, "payroll.read")
+	q.Payer = x.sample.entity
+	balance, e = store.PayrollBalance(ctx, user, q)
+	must(t, e)
+	if len(balance.Totals) != 1 || balance.Totals[0].Amount != 800001 {
+		t.Fatal("other payer leaked")
+	}
+	t.Log("separate payer", other, second.ID)
 }

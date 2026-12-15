@@ -95,6 +95,9 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 		return tax.Plan{}, err
 	}
 	u := &unit{tx: tx}
+	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
+		return tax.Plan{}, err
+	}
 	for _, trial := range v.Original {
 		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
 			return tax.Plan{}, err
@@ -215,15 +218,19 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if err != nil {
 		return b, q, err
 	}
-	if s.BalancePosts != nil {
-		spans, e := s.BalancePosts.StatutoryPeriods(ctx, v.Person, monthPeriod(v.Month))
-		if e != nil {
-			return b, q, e
-		}
-		for _, span := range spans {
-			if span.Person != v.Person || !slices.Contains(members, span.Assignment) {
-				return b, q, notRegular()
-			}
+	if s.BalancePosts == nil {
+		return b, q, notRegular()
+	}
+	spans, e := s.BalancePosts.StatutoryPeriods(ctx, v.Person, monthPeriod(v.Month))
+	if e != nil {
+		return b, q, e
+	}
+	if len(spans) == 0 {
+		return b, q, notRegular()
+	}
+	for _, span := range spans {
+		if span.Person != v.Person || !slices.Contains(members, span.Assignment) {
+			return b, q, notRegular()
 		}
 	}
 	if !slices.Contains(members, v.Assignment) || len(members) != len(v.Trials) {
@@ -425,6 +432,9 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 		return err
 	}
 	u := &unit{tx: tx}
+	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
+		return err
+	}
 	for _, trial := range v.Original {
 		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
 			return err

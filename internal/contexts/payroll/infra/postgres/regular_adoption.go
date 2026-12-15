@@ -10,6 +10,31 @@ import (
 	"time"
 )
 
+// A ledger or payment consumer can already hold a downstream lock. Do not
+// wait behind an earlier payroll writer in that case. Acquire the same keys
+// as configuration and term writers before observing any mutable source.
+func (s *Store) protectEarnings(ctx context.Context, u *unit, trials []p.Trial) error {
+	ids := make([]string, 0, len(trials))
+	for _, trial := range trials {
+		ids = append(ids, trial.Assignment)
+	}
+	slices.Sort(ids)
+	keys := []string{"payroll/config/" + s.Instance}
+	for _, id := range slices.Compact(ids) {
+		keys = append(keys, "base-pay/term/"+s.Instance+"/"+id)
+	}
+	for _, key := range keys {
+		var acquired bool
+		if err := u.tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1,0))", key).Scan(&acquired); err != nil {
+			return err
+		}
+		if !acquired {
+			return conflict("工资依据正在变更，请稍后重试")
+		}
+	}
+	return nil
+}
+
 // Later independent ADDs in the same period do not invalidate a sealed
 // installment. Check each source actually used, without requiring source
 // browsing permissions or replaying a different installment as the original.
