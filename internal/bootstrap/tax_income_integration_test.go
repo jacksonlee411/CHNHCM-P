@@ -197,6 +197,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 						return rollback
 					}
 					m := *opening
+					m.Origin = "TAX06-CORRECTED"
 					m.Months = append([]tax.OpeningMonth(nil), opening.Months...)
 					if already > 0 {
 						m.Months[5].Additional = taxValue(already)
@@ -229,6 +230,13 @@ func TestRegularIncomeLedger(t *testing.T) {
 						}
 						_, e = s.Assess(ctx, subject, "test", next(), input)
 						expectConflict(e)
+						prior, e := s.LedgerAt(ctx, origin.Ledger, 0)
+						if e != nil {
+							return e
+						}
+						if prior.Status != "invalid" || prior.Version != 1 || prior.Withheld != 26100 || prior.Additional != already {
+							return fmt.Errorf("invalid opening lost original %+v", prior)
+						}
 					}
 					return rollback
 				})

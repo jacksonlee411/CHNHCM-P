@@ -117,9 +117,6 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 		if count != months {
 			return l, pending()
 		}
-		if err = s.checkOpeningUses(ctx, l); err != nil {
-			return l, err
-		}
 		l.OpeningRevision = l.Origin
 		err = tx.QueryRow(ctx, `SELECT sum(income),sum(exempt),sum(expenses),sum(special),sum(additional),sum(other_amount),sum(relief),sum(withheld)
  FROM tax.opening_month WHERE instance_id=$1 AND revision=$2 AND month BETWEEN $3 AND $4 HAVING count(*)=$5`, s.Instance, l.Origin, l.Year+"-01-01", l.OpeningThrough+"-01", months).Scan(totalFields(&l.Totals)...)
@@ -170,6 +167,9 @@ func totalFields(t *d.Totals) []any {
 // Lock every dependent payment period in one order. Do not cross accounts
 // merely because a person also had a different legal withholding agent.
 func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *anchor) error {
+	if err := s.checkOpeningUses(ctx, l); err != nil {
+		return err
+	}
 	all := slices.Clone(l.Confirmed)
 	if current != nil {
 		all = append(all, *current)
