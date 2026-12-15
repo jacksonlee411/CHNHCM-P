@@ -829,7 +829,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByLabel('查找评估原版')).toHaveCount(0);
   await expect(page.getByText('51.00 元', { exact: true })).toHaveCount(0);
   workspaceDown = false;
-  await button(page, '重新读取').click();
+  await page.locator('.object-page').getByRole('button', { name: '重新读取', exact: true }).click();
   await expect(page.getByLabel('查找评估原版')).toBeVisible();
   await button(page, '返回税务评估').click();
   await expect(enter).toBeFocused();
