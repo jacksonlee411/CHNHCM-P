@@ -227,3 +227,9 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 [内部用途复核](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739273774)限定于 [D 核准的本批办理](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)。配置、个人命令或授权的工资消费逐件核准后，组合根传本次已核 Guard、交易上下文、必要主体及实际段给 M02 只读适配。仅接受调用域获准用途与主体匹配的请求，不能用目录权限调个人办理。取实例、主体和对应作用段的来源保护，复用 `resolvePurposeTargets` 与 `activePurposeTarget` 的声明、实体、BU、地点校验。逐段比较实体和用途来源版、声明、绑定修订，屏蔽名称并仅给办理域必要版本。不得将去名称的引用直接与含名称的原件比较。原 CheckPurpose 对外权限不改。缺授权、缺用途、真实段有缺口、必要绑定失效或来源冲突拒整笔。分别验证仅配置权、只读不可写、同账号无关锁和转入前旧主体不能越权。
 
 办理域在锁定的事务中按实际动作及归属完成 X03 校验后，调用 `CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption, error)`。限内部组合根接线。办理域从获准对象解析 entity、Role、BU、Location 及 Period，禁止接受页面自报归属。按实际作用段取 Expected 及去名称的 Adopted，初次可无 Adopted。守卫实例不符、事务缺失、未接线一律拒绝。目录和办理不共享权限结论。
+
+### 8.9 原件分类和按结果复核
+
+[与 E 核定的 M12 采用](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739418586)按工资结果查。M12 锁序阶段以 Adoption(ctx,result) 取本次和结转的义务、证明、原分配与使用版，CheckAdoption(ctx,result) 在调用事务复查当前来源、证明、分配及未决，供所得确认、后继及执行。R08 与 R08A 可共用义务版，不能凭版本相同推定本次新增实扣。候选未产生正式采用，仍锁后取 Quote 全量比较。M11 同样核清单、成员和采用号的关联。任一原件失效，新的发布、付款及成本办理均零增。已产生的回执、退回与原账仍按权复读。
+
+旧按岗 GET 先由所属域按不可变业务标识分流。旧权限只读获准旧原件，不能直返普通新件的 Current 或 Original，也不能在常规头不可读时降级到旧头。普通新件由各域按本次真实人员、原版、作用段和 X03 读权投影。无逐项历史依据不得新开零余额。测试同人月多次、同汇总不同证明、撤权后旧链接、仅持旧 assess 的账号、单发及既有回执。
