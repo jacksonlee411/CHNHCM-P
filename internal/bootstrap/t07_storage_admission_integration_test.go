@@ -574,6 +574,22 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"ordinary_statutory_kind", replaceStatutoryKind("text"), originalKind},
 		{"wrong_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS ('role'::text) STORED"), originalKind},
 		{"null_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS (NULL::text) STORED"), originalKind},
+		{"wrong_statutory_policy_check", `ALTER TABLE access.policy_version DROP CONSTRAINT statutory_scope_key;
+ ALTER TABLE access.policy_version ADD CONSTRAINT statutory_scope_key CHECK (true)`,
+			`ALTER TABLE access.policy_version DROP CONSTRAINT statutory_scope_key;
+ ALTER TABLE access.policy_version ADD CONSTRAINT statutory_scope_key CHECK (scope_kind NOT IN ('tax_principal','contribution_principal','tax_withholding','tax_withholding_all','contribution_account','contribution_account_all') OR scope_id=version_id)`},
+		{"wrong_statutory_person_check", `ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_check CHECK (true)`,
+			`ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_check CHECK ((target_kind IN ('tax_withholding','contribution_account'))=(person_id IS NOT NULL))`},
+		{"wrong_statutory_target_check", `ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_target_kind_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_target_kind_check CHECK (true)`,
+			`ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_target_kind_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_target_kind_check CHECK (target_kind IN ('tax_principal','contribution_principal','tax_withholding','tax_withholding_all','contribution_account','contribution_account_all'))`},
+		{"wrong_statutory_date_check", `ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_business_at_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_business_at_check CHECK (true)`,
+			`ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_business_at_check;
+ ALTER TABLE access.statutory_scope ADD CONSTRAINT statutory_scope_business_at_check CHECK (business_at BETWEEN DATE '0001-01-01' AND DATE '9999-12-31')`},
 		{"missing_statutory_guard", "ALTER TABLE access.statutory_scope DISABLE TRIGGER immutable_statutory_scope", "ALTER TABLE access.statutory_scope ENABLE TRIGGER immutable_statutory_scope"},
 		{"missing_statutory_column", "ALTER TABLE access.statutory_scope RENAME COLUMN person_id TO original_person_id", "ALTER TABLE access.statutory_scope RENAME COLUMN original_person_id TO person_id"},
 		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},

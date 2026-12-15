@@ -221,22 +221,25 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		must(t, g.ValidateUse())
 	}
 	test(false, true, true)
-	// Simulate a broken schema after startup, confined to this transaction.
-	// The same grant must never resolve to whichever pair happens to scan last.
-	damaged, e := m.admin.Begin(m.ctx)
-	must(t, e)
-	defer damaged.Rollback(m.ctx)
-	_, e = damaged.Exec(m.ctx, "ALTER TABLE access.statutory_scope DROP COLUMN kind, ADD COLUMN kind text")
-	must(t, e)
-	unpaired, e := svc.StatutoryGuard(m.ctx, damaged, c, []string{"tax.read"})
-	must(t, e)
-	decision, e := a.StatutoryAccess(m.ctx, unpaired, "tax.read", fact, nil)
-	must(t, e)
-	if decision.Allowed {
-		t.Fatal("null scope reference allowed after startup")
+	// In this disposable fixture only, simulate a lost discriminator after
+	// startup. Neither the role editor nor the guard may still use the pair.
+	m.exec(`ALTER TABLE access.statutory_scope DROP COLUMN kind;
+ ALTER TABLE access.statutory_scope ADD COLUMN kind text,
+ ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version`)
+	broken := viewMgmt(t, m.root, "roles?choices=1")
+	for _, d := range broken.Versions {
+		if d.Kind == "scope" && (d.TargetKind == "tax_withholding" || d.TargetKind == "contribution_account_all") &&
+			(d.TargetID != "" || d.StatutoryPersonID != "" || d.StatutoryAt != "") {
+			t.Fatal("unpaired scope projected into management")
+		}
 	}
-	must(t, damaged.Rollback(m.ctx))
-	damaged, e = m.admin.Begin(m.ctx)
+	test(true, false, false)
+	m.exec(`ALTER TABLE access.statutory_scope DROP COLUMN kind;
+ ALTER TABLE access.statutory_scope ADD COLUMN kind text GENERATED ALWAYS AS ('scope'::text) STORED,
+ ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version`)
+	must(t, m.runtime.Ready(m.ctx))
+	// The same grant must never resolve to whichever pair scans last.
+	damaged, e := m.admin.Begin(m.ctx)
 	must(t, e)
 	defer damaged.Rollback(m.ctx)
 	_, e = damaged.Exec(m.ctx, "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_pkey")
