@@ -102,6 +102,20 @@ A 从 ce09e412 依 [授权](https://github.com/jacksonlee411/CHNHCM-P/issues/200
 
 独立静态核销分三次。15db3ba7a 关闭 2、3。a312f0f2 关闭 4、5，1 尚有切换确认记录时替用另一候选、回执错报入口岗两个反例。88fa9dde 关闭 1。三版分别通过全前端类型和 35 项单测。模拟补第三岗、入口岗错误、原岗合法，以及多行明选和同号查回。真实接口、权限和事务另验。
 
+### 2.8 范围 5 评估期初修订的方案差异复评
+
+[D 交接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7746454093) · [F 的五字段与历史边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746557001) · [A 独立预期](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746086939)
+
+按 003 §4.4.2，由未参与本次编写、实施及整改的独立评审代理逐轮重新推演 040 §4.3.1 与 041 §4.2.1。只复评工作台选账与首评请求，原实施预查不计轮。
+
+| 轮次和候选 | 核查与首次发现 | 复核与连续无重大 |
+| --- | --- | --- |
+| 1，c38e1c49a | 9546b8c3 起核同额同账序、无前额期初、两事务先后、原号及承诺。零重一普，041 §4.2 表中“评估只引用拟发清单”易误读，漏交账和期初 | 07e6ca26c 明确限制拟发收入来源并列账、账序和修订，独立定向核销。连续 1 |
+| 2，07e6ca26c | 跨岗返回、迟回应答、手动按原号重送、异载、重选、撤动作保留原件读和撤读。零重零普 | 连续 2，F 新交接另验 |
+| 3，01bfb83ea | 核原始 UUID 和正账序、400/409、回执裁剪、旧四字段不可新办与已承诺后续，新增细化不改前两轮结论。零重零普 | 连续 3，方案通过 |
+
+01bfb83ea 同版自 9546b8c3 累计确认。对照 321、325 和 F b7232e77 的 522、523。拒绝承诺不新增实扣和应付，合法追加仍为 J1 新付 1828 元、原两账户个人新增实扣零。实付原行和两个账户沿用原方案三轮，不加轮。F b7232e77 生成仍为四字段，后续五字段交接、实测和实施后评审独立记录。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
