@@ -173,7 +173,22 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
 	taxes := &taxdb.Store{Instance: instance}
-	contributions := &contribdb.Store{Instance: instance}
+	contributions := &contribdb.Store{
+		Instance: instance, People: persondb.StatutoryIdentities{Instance: instance},
+		Posts: st, Purpose: o.CheckStatutoryPurpose, EnterpriseID: o.ManagementEnterpriseID,
+	}
+	a.StatutoryTargets = func(ctx context.Context, kind string, ids []string, period foundation.Period) ([]access.Target, error) {
+		switch kind {
+		case "tax_principal", "contribution_principal":
+			return o.StatutoryTargets(ctx, kind, ids, period)
+		case "tax_withholding":
+			return taxes.StatutoryTargets(ctx, kind, ids, period)
+		case "contribution_account":
+			return contributions.StatutoryTargets(ctx, kind, ids, period)
+		default:
+			return nil, foundation.Fail(400, "STATUTORY_TARGET", "请选择有效的税费范围")
+		}
+	}
 	times := &workdb.Store{Instance: instance}
 	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
 	wirePayrollInputAccess(payroll)
