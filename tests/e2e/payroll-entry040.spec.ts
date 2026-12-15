@@ -1704,3 +1704,122 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
 const forecastTitle = '040 模拟清单与候选累计预测，逐件授权、缺月、切窗与原行返回';
 test(forecastTitle, forecastMenu);
 native200Test(forecastTitle + ' 原生 200%', forecastMenu);
+
+async function forecastPages({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(90_000);
+  const [personId, assignmentId, periodId] = Array.from({ length: 3 }, () => randomUUID());
+  const day = '2025-08-29', month = day.slice(0, 7), yes = { allowed: true };
+  const make = () => ({ kind: 'forecastProposal', id: randomUUID(), revision: randomUUID(),
+    personId, periodId, assignmentId, plannedPaymentDate: day, plannedOrder: 2,
+    recordedAt: day + 'T01:20:00Z', capabilities: { forecast: yes } });
+  const all = Array.from({ length: 21 }, make);
+  const original = all[20], hidden = all[19], extra = make();
+  let visible = all;
+  let error = 0;
+  const requests: number[] = [];
+  const writes: string[] = [];
+  const release = Promise.withResolvers<void>();
+  let entered = false, done = false;
+  let delay = false;
+  await page.route('**/api/v1/payroll/**', async route => {
+    const request = route.request(), url = new URL(request.url()), q = url.searchParams;
+    const path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (request.method() !== 'GET') { writes.push(path); return route.abort(); }
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: {
+      'payroll.read': yes, 'payroll.run': yes, 'payroll.accumulator.read': yes,
+    } } });
+    if (path === 'assignments/' + assignmentId + '/settlement')
+      return route.fulfill({ json: { month, canSeal: false, results: [], candidates: [] } });
+    if (path !== 'choices' || q.get('purpose') !== 'forecastProposal' || q.get('periodId') !== periodId ||
+      q.get('assignmentId') !== assignmentId || q.get('businessAt') !== day)
+      return route.fulfill({ status: 404, json: { message: '无此原件。' } });
+    const number = Number(q.get('page'));
+    requests.push(number);
+    if (error) return route.fulfill({ status: error, json: { message: '无法读取所选清单。' } });
+    const end = number * 20;
+    const items = visible.slice(end - 20, end);
+    const held = delay && number === 2;
+    if (held) {
+      delay = false;
+      entered = true;
+      await release.promise;
+    }
+    await route.fulfill({ json: { page: number, hasMore: visible.length > end, items } });
+    if (held) done = true;
+  });
+  await signIn(page);
+  await page.goto('/payroll/settlement?' + new URLSearchParams({ assignment: assignmentId, period: periodId, month, task: 'proposal' }));
+  await link(page, '查已存清单').press('Enter');
+  const input = page.getByLabel(/^拟发日/);
+  const links = link(page, '按清单查累计预测');
+  const next = button(page, '下一页');
+  const back = button(page, '上一页');
+  const check = async (rows: typeof all, number: number) => {
+    await expect(links).toHaveCount(rows.length);
+    expect(await links.evaluateAll(elements => elements.map(element => {
+      const search = new URL((element as HTMLAnchorElement).href).searchParams;
+      return [search.get('proposal'), search.get('revision'), search.get('order'), search.get('page')];
+    }))).toEqual(rows.map(row => [row.id, row.revision, '2', String(number)]));
+  };
+  await input.fill(day);
+  await check(all.slice(0, 20), 1);
+  await expect(next).toBeEnabled();
+  await next.press('Enter');
+  await check([original], 2);
+  await expect(next).toBeDisabled();
+  await links.press('Enter');
+  await expect(page.getByText(original.revision, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(original.revision, { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(links).toBeFocused();
+  await expect(input).toHaveValue(day);
+  await check([original], 2);
+  await links.press('Enter');
+  await expect(page.getByText(original.revision, { exact: true })).toBeVisible();
+  // The old last row of page 1 is now hidden. The chosen original moved to page 1.
+  visible = all.filter(row => row !== hidden);
+  await page.reload();
+  await expect(page.getByText('预测依据不可用，请返回重新选择。')).toBeVisible();
+  await expect(page.getByText(original.revision, { exact: true })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator('#proposals-title')).toBeFocused();
+  await expect(page.getByText('没有可选记录。')).toBeVisible();
+  await check([], 2);
+  await back.press('Enter');
+  await check(visible, 1);
+  await expect(page.getByText(hidden.id, { exact: true })).toHaveCount(0);
+  await expect(next).toHaveCount(0);
+  visible = [...visible, extra];
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refresh();
+  await expect(next).toBeEnabled();
+  delay = true;
+  await next.press('Enter');
+  try {
+    await expect.poll(() => entered).toBe(true);
+    await input.fill('');
+  } finally { release.resolve(); }
+  await expect.poll(() => done).toBe(true);
+  await expect(links).toHaveCount(0);
+  await expect(page.getByText(extra.id, { exact: true })).toHaveCount(0);
+  await input.fill(day);
+  await next.press('Enter');
+  await check([extra], 2);
+  for (const status of [503, 403]) {
+    error = status;
+    await refresh();
+    await expect(page.locator('#proposals-unavailable')).toBeVisible();
+    await expect(links).toHaveCount(0);
+    await expect(page.getByText('没有可选记录。')).toHaveCount(0);
+    error = 0;
+    await button(page, '重新查询').press('Enter');
+    await check([extra], 2);
+  }
+  expect(requests).toContain(2);
+  expect(writes).toHaveLength(0);
+}
+
+const forecastPagesTitle = '040 模拟同日同序二十一件，页界撤读、空页、原号刷新与迟回';
+test(forecastPagesTitle, forecastPages);
+native200Test(forecastPagesTitle + ' 原生 200%', forecastPages);
