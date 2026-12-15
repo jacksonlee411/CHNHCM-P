@@ -201,6 +201,7 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 		t.Fatal(history)
 	}
 	shared, only := fixed321("ALL", "100"), fixed321("EARLY", "50")
+	shared["name"], only["name"] = "岗位津贴", "岗位津贴"
 	v1 := m.clerk.call("POST", ruleAPI, planBody{"action": "create", "definitionId": def, "from": first, "elements": []planBody{shared, only}}, f.NewID(), 200)
 	m.clerk.call("POST", ruleAPI, planBody{"action": "insert", "definitionId": def, "id": v1["id"], "expectedRevision": v1["revision"], "from": change, "elements": []planBody{shared}}, f.NewID(), 200)
 	const cal = payrollAPI + "/member-calendars"
@@ -209,13 +210,19 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 	if len(choices) != 2 {
 		t.Fatal(choices)
 	}
+	want := map[string]string{shared["id"].(string): "ALL", only["id"].(string): "EARLY"}
 	for _, choice := range choices {
 		item := choice.(planBody)
-		if item["revision"] != v1["revision"] || item["until"] != change || item["editable"] != (item["id"] == only["id"]) {
+		id := item["id"].(string)
+		code, ok := want[id]
+		if !ok || item["code"] != code || item["name"] != "岗位津贴" ||
+			item["revision"] != v1["revision"] || item["from"] != first || item["until"] != change || item["editable"] != (item["id"] == only["id"]) {
 			t.Fatal(choice)
 		}
+		delete(want, id)
 	}
 	save := func(id any, status int) planBody {
+		t.Helper()
 		return x.b.call("POST", cal, planBody{"groupId": left["id"], "month": "2026-11", "payDate": "", "excludedElements": []any{id}}, f.NewID(), status)
 	}
 	save(shared["id"], 403)
@@ -226,5 +233,34 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 	if !reflect.DeepEqual(allowed["excludedElements"], []any{only["id"]}) {
 		t.Fatal(allowed)
 	}
-	t.Log("首次默认、不可见头、可见更正、同号受限、另项排除", prior["revision"], head["revision"], result["revision"], shared["id"], allowed["revision"])
+	t.Log("首次默认、不可见头、可见更正、同号受限、同名另号排除", prior["revision"], head["revision"], result["revision"], shared["id"], only["id"], allowed["revision"])
+	// A deleted calendar is still the optimistic head and retains the original
+	// exclusion. A lost response can be recovered even after re-creation.
+	key := f.NewID()
+	remove := planBody{"groupId": left["id"], "month": "2026-11", "expectedVersion": allowed["revision"], "delete": true}
+	gone := x.b.call("POST", cal, remove, key, 200)
+	after := x.b.call("GET", route, nil, "", 200)
+	if gone["deleted"] != true || gone["revision"] == allowed["revision"] ||
+		after["expectedVersion"] != gone["revision"] || !reflect.DeepEqual(after["excludedElements"], allowed["excludedElements"]) {
+		t.Fatal(gone, after)
+	}
+	receipt := payrollAPI + "/setup-receipts/" + key
+	original := x.b.call("GET", receipt, nil, "", 200)
+	if original["operation"] != "calendar" || original["target"] != allowed["id"] || original["revision"] != gone["revision"] {
+		t.Fatal(original)
+	}
+	rebuild := planBody{"groupId": left["id"], "month": "2026-11", "expectedVersion": allowed["revision"]}
+	x.b.call("POST", cal, rebuild, f.NewID(), 409)
+	rebuild["expectedVersion"] = after["expectedVersion"]
+	rebuilt := x.b.call("POST", cal, rebuild, f.NewID(), 200)
+	if rebuilt["deleted"] == true || rebuilt["id"] != allowed["id"] || rebuilt["revision"] == gone["revision"] ||
+		!reflect.DeepEqual(rebuilt["excludedElements"], allowed["excludedElements"]) {
+		t.Fatal(rebuilt)
+	}
+	if got := x.b.call("GET", receipt, nil, "", 200); !reflect.DeepEqual(got, original) ||
+		x.f.scalar("SELECT count(*) FROM payroll.calendar_revision") != 3 ||
+		x.f.scalar("SELECT count(*) FROM payroll.setup_receipt WHERE operation='calendar'") != 3 {
+		t.Fatal(got)
+	}
+	t.Log("按删除回执找回、沿用原排除重建", gone["revision"], rebuilt["revision"])
 }
