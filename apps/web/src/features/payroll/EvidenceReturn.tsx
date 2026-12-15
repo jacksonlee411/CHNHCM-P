@@ -5,7 +5,11 @@ import type { Models } from '@chnhcm/api-client';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { waitForFocus } from './sourceLocation';
 
+import type { LedgerPosition } from './TaxLedger';
+import type { Picks } from './sourceSelection';
+
 type Point = {
+  ledger?: { day: string; selection: Picks; position: LedgerPosition };
   ticket?: Ticket; scrollTop?: number; expanded?: number[];
   reference: string; recognition?: RecognitionTarget; search?: string; page?: number; receipt?: Models['CommandReceipt'];
 };
@@ -40,20 +44,21 @@ function clearForecastOrigin() {
   }
 }
 
-export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
+export function useOriginalVisit(session: Models['Principal'], enabled = true): EvidenceReturn {
   const route = useLocation();
   const navigation = useNavigationType();
-  const [point, remember] = useState(() => navigation === 'POP' ?
+  const [point, remember] = useState(() => enabled && navigation === 'POP' ?
     visits.get(session)?.get(route.key) ?? forecastReturn(route.pathname, route.search) : undefined);
   const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   useLayoutEffect(() => {
     // The same entry can be revisited via Back, Forward, Back.
-    if (!point?.ticket) visits.get(session)?.delete(route.key);
+    if (!enabled) return;
+    if (!point?.ticket && !point?.ledger) visits.get(session)?.delete(route.key);
     if (!point?.reference) return;
     const attempt = waitForFocus();
     intent.current = attempt;
     return () => { attempt.release(); intent.current = undefined; };
-  }, [route.key, session]);
+  }, [route.key, session, enabled]);
   return {
     point,
     leaving(event, next) {
@@ -66,6 +71,11 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
     restore(target) {
       if (!target || !intent.current) return;
       intent.current.focus(target, () => {
+        if (point?.ledger && target.id === 'tax-opening-link' && point.scrollTop != null) {
+          const body = document.querySelector<HTMLElement>('.object-page [data-page-scroll]');
+          if (body) body.scrollTop = point.scrollTop;
+          return;
+        }
         if (!point?.ticket || !target.hasAttribute('data-forecast')) return;
         const area = target.closest('[data-forecast-area]');
         area?.querySelectorAll('details').forEach((item, index) => { item.open = !!point.expanded?.includes(index); });

@@ -1027,13 +1027,29 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
   } finally { await second.close(); }
 });
 
-test('040 模拟税务累计账按原账序核对，拒绝错版、失效和撤读不复原', async ({ page }) => {
+async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(90_000);
   const [scopeId, personId, id, openingRevision] = Array.from({ length: 4 }, () => randomUUID());
+  const amounts = (incomeCents: number, expensesCents: number, specialCents: number, withheldCents: number) => ({
+    incomeCents, expensesCents, specialCents, withheldCents, additionalCents: 0, exemptCents: 0, reliefCents: 0, otherCents: 0,
+  });
+  const openingTotals = amounts(4800000, 3000000, 930000, 26100);
+  const lines = [
+    { sequence: 2, incomeDate: '2025-07-25', recordedAt: '2025-12-31T15:59:59.123456Z',
+      current: amounts(2000000, 500000, 155000, 40350), cumulative: amounts(6800000, 3500000, 1085000, 66450) },
+    { sequence: 3, incomeDate: '2025-08-25', recordedAt: '2025-12-31T16:00:00.654321Z',
+      current: amounts(2000000, 500000, 155000, 40350), cumulative: amounts(8800000, 4000000, 1240000, 106800) },
+    { sequence: 4, incomeDate: '2025-08-29', recordedAt: '2026-01-01T01:00:00Z',
+      current: amounts(200000, 0, 0, 17200), cumulative: amounts(9000000, 4000000, 1240000, 124000) },
+  ].map(line => ({ ...line, incomeOrder: 1, recognitionId: randomUUID(), commitmentId: randomUUID(), assessmentRevision: randomUUID() }));
   const queries: (string | null)[] = [];
-  let read = true;
+  const writes: string[] = [];
+  let read = true, wrongSequence = true, conflict = false, changed = false;
+  let delay = false, waiting = false, finished = false;
+  const hold = Promise.withResolvers<void>();
   await page.route('**/api/v1/tax/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/tax/'.length);
-    if (req.method() !== 'GET') return route.abort();
+    if (req.method() !== 'GET') { writes.push(path); return route.abort(); }
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': { allowed: true } } } });
     if (!read) return route.fulfill({ status: 404, json: { message: '当前不可查看。' } });
     if (path === 'choices') {
@@ -1043,16 +1059,27 @@ test('040 模拟税务累计账按原账序核对，拒绝错版、失效和撤�
         kind === 'ledger' ? [{ kind, id, personId, accountId: scopeId, revision: openingRevision, label: '甲税账' }] : [];
       return route.fulfill({ json: { items, page: 1, hasMore: false } });
     }
+    if (path === 'opening-balances') return route.fulfill({ json: { page: 1, items: [], hasMore: false } });
     if (path !== 'ledgers/' + id) return route.fallback();
     const q = url.searchParams.get('throughSequence');
     queries.push(q);
-    const old = q === '1';
-    return route.fulfill({ json: {
-      id, scopeId, personId, openingRevision, year: '2025', throughSequence: old ? 1 : 3,
-      status: q === '3' ? 'invalid' : old ? 'confirmed' : 'pending',
-      incomeCents: old ? 4800000 : 8800000, expensesCents: old ? 3000000 : 4000000,
-      specialCents: old ? 930000 : 1240000, additionalCents: 0, withheldCents: old ? 26100 : 106800,
+    if (conflict) return route.fulfill({ status: 409, json: { message: '依据核对中，请重试。' } });
+    const throughSequence = !q || (q === '2' && wrongSequence) ? 3 : Number(q);
+    const entries = lines.slice(0, throughSequence - 1);
+    const last = entries.at(-1);
+    const paused = delay;
+    if (paused) {
+      delay = false;
+      waiting = true;
+      await hold.promise;
+    }
+    await route.fulfill({ json: {
+      id, scopeId, personId, openingRevision: changed ? randomUUID() : openingRevision,
+      year: '2025', throughSequence, openingTotals, entries,
+      status: q === '3' ? 'invalid' : q ? 'confirmed' : 'pending',
+      incomeDate: last?.incomeDate, ...(last?.cumulative ?? openingTotals),
     } });
+    if (paused) finished = true;
   });
   await signIn(page);
   await page.goto('/tax/ledgers');
@@ -1078,6 +1105,69 @@ test('040 模拟税务累计账按原账序核对，拒绝错版、失效和撤�
   await expect(page.getByText('1,068.00 元', { exact: true })).toHaveCount(0);
   await select('3');
   await expect(page.getByText('已失效，请核对')).toBeVisible();
+  await expect(page.getByText('本段已失效，以下金额和原件仅供历史核对。')).toBeVisible();
+  wrongSequence = false;
+  const trigger = (n: number, open = false) => button(page, (open ? '收起' : '展开') + '账序 ' + n + ' 的所得依据');
+  await select('4');
+  await trigger(4).press('Enter');
+  await expect(trigger(4, true)).toBeFocused();
+  await expect(trigger(4, true)).toHaveAttribute('aria-expanded', 'true');
+  const line = page.locator('section').filter({ has: trigger(4, true) });
+  for (const value of [lines[2].recognitionId, lines[2].commitmentId, lines[2].assessmentRevision, '2,000.00 元', '1,240.00 元'])
+    await expect(line.getByText(value, { exact: true })).toBeVisible();
+  await expect(line.getByText('172.00 元', { exact: true })).toHaveCount(2);
+  const across = page.locator('time[datetime="' + lines[1].recordedAt + '"]');
+  await expect(across).toContainText('2026-01-01 00:00:00');
+  await expect(page.getByText('2025-08-25', { exact: true })).toBeVisible();
+  await across.scrollIntoViewIfNeeded();
+  await captureSimulation(page, info, '税务流水');
+  await trigger(4, true).press('Enter');
+  await expect(trigger(4)).toBeFocused();
+  await expect(page.getByText(lines[2].recognitionId)).toHaveCount(0);
+  await select('2');
+  await expect(trigger(3)).toHaveCount(0);
+  await trigger(2).press('Enter');
+  const july = page.getByText(lines[0].recognitionId, { exact: true });
+  await expect(july).toBeVisible();
+  await expect(across).toHaveCount(0);
+  const toOpening = link(page, '个税期初');
+  for (const pop of [false, true]) {
+    const before = queries.length;
+    await toOpening.press('Enter');
+    const back = button(page, '返回税务累计账');
+    await expect(back).toBeVisible();
+    if (pop) await page.goBack();
+    else await back.press('Enter');
+    await expect(july).toBeVisible();
+    await expect(input).toHaveValue('2');
+    await expect(toOpening).toBeFocused();
+    expect(queries.length).toBeGreaterThan(before);
+    expect(queries.at(-1)).toBe('2');
+  }
+  await toOpening.press('Enter');
+  await expect(button(page, '返回税务累计账')).toBeVisible();
+  delay = true;
+  await page.goBack();
+  try {
+    await expect.poll(() => waiting).toBe(true);
+    await page.getByLabel(/^业务日期/).focus();
+  } finally { hold.resolve(); }
+  await expect.poll(() => finished).toBe(true);
+  await expect(july).toBeVisible();
+  await expect(page.getByLabel(/^业务日期/)).toBeFocused();
+  conflict = true;
+  await select('4');
+  await expect(page.locator('#tax-ledger-error')).toBeVisible();
+  await expect(july).toHaveCount(0);
+  await expect(trigger(2)).toHaveCount(0);
+  conflict = false;
+  await page.locator('#tax-ledger-error').getByRole('button').press('Enter');
+  await expect(trigger(4)).toBeVisible();
+  changed = true;
+  await select('1');
+  await expect(page.getByText(/年度或账序/)).toBeVisible();
+  await expect(original).toHaveCount(0);
+  changed = false;
   await button(page, '查看当前账').click();
   await expect(current).toBeVisible();
   expect(queries.at(-1)).toBeNull();
@@ -1086,7 +1176,12 @@ test('040 模拟税务累计账按原账序核对，拒绝错版、失效和撤�
   await expect(page.getByText(/原选择已变化或不再可查看/)).toBeVisible();
   await expect(current).toHaveCount(0);
   await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
-});
+  expect(writes).toHaveLength(0);
+}
+
+const ledgerTitle = '040 模拟税务累计账按原账序核对，拒绝错版、失效和撤读不复原';
+test(ledgerTitle, ledgerFlow);
+native200Test(ledgerTitle + ' 原生 200%', ledgerFlow);
 
 // 040 §4.3–4.4 的独立预期。原号由各自场景提供，页面读数须与固定预期相符。
 type PayCase = 'R07' | 'R08' | 'R08A';

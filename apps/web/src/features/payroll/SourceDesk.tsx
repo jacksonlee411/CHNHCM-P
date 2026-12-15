@@ -46,7 +46,10 @@ export function SourceDesk({ session, page, back }: Props) {
   const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
-  const listState = searchKey ? { sourceQuery: searchKey } : undefined;
+  const ledgerIndex = page === 'openings' ? state?.ledgerIndex : undefined;
+  const distance = window.history.state?.idx - ledgerIndex;
+  const ledgerReturn = Number.isSafeInteger(ledgerIndex) && ledgerIndex >= 0 && Number.isSafeInteger(distance) && distance > 0;
+  const listState = ledgerReturn ? { ledgerIndex, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
@@ -129,7 +132,7 @@ export function SourceDesk({ session, page, back }: Props) {
     const id = crypto.randomUUID();
     if (q) queries.current.set(id, q);
     paging.current = { id, queryText, date };
-    navigate(next, { state: { sourceQuery: id } });
+    navigate(next, { state: { ...listState, sourceQuery: id } });
   }
 
   if (edit) return <SourceEditor session={session} page={page} title={title} edit={edit}
@@ -138,6 +141,8 @@ export function SourceDesk({ session, page, back }: Props) {
   return <RecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
+      {ledgerReturn && !target.ref && !target.invalid &&
+        <Button onClick={() => history(-distance)}>返回税务累计账</Button>}
       {(target.ref || target.invalid) && (back && state?.fromObligationProof ?
         <Button onClick={() => history(-1)}>返回参缴义务</Button> :
         <Button component={Link} state={back ? undefined : listState} to={back ?? ('?' + target.list)}>{back ? '返回参缴义务' : '返回列表'}</Button>)}

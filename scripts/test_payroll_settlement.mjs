@@ -753,3 +753,89 @@ test('预测链接支持复制及新标签，混件、重复条件、账序或�
   for (const tail of ['&task=prepare&list=1', '&task=proposal&list=0', '&task=proposal&list=1&list=1', '&list=1'])
     assert.equal(parse(desk + tail).invalidTarget, true);
 });
+
+import { matchesLedger } from '../apps/web/src/features/payroll/ledgerModel.ts';
+
+function ledgerFixture() {
+  const amounts = (incomeCents, expensesCents, specialCents, withheldCents) => ({
+    incomeCents, expensesCents, specialCents, additionalCents: 0, withheldCents,
+    exemptCents: 0, otherCents: 0, reliefCents: 0,
+  });
+  const [id, scopeId, personId, openingRevision] = Array.from({ length: 4 }, () => crypto.randomUUID());
+  const identity = { id, scopeId, personId, year: '2025' };
+  const entry = (sequence, incomeDate, incomeOrder, current, cumulative) => ({
+    sequence, recognitionId: crypto.randomUUID(), commitmentId: crypto.randomUUID(),
+    assessmentRevision: crypto.randomUUID(), recordedAt: '2025-12-31T16:00:00.654321Z',
+    incomeDate, incomeOrder, current, cumulative,
+  });
+  const first = entry(2, '2025-07-25', 1, amounts(2000000, 500000, 155000, 40350),
+    amounts(6800000, 3500000, 1085000, 66450));
+  const second = entry(3, '2025-08-25', 1, amounts(2000000, 500000, 155000, 40350),
+    amounts(8800000, 4000000, 1240000, 106800));
+  const third = entry(4, '2025-08-29', 1, amounts(200000, 0, 0, 17200),
+    amounts(9000000, 4000000, 1240000, 124000));
+  const openingTotals = amounts(4800000, 3000000, 930000, 26100);
+  return {
+    query: { ...identity, opening: openingRevision },
+    value: { ...identity, openingRevision, openingTotals, status: 'confirmed', entries: [first, second, third],
+      throughSequence: 4, incomeDate: third.incomeDate, ...third.cumulative },
+  };
+}
+
+test('税账以原期初和原确认序列为准，指定前缀不见后件和待确认状态', () => {
+  const { query, value } = ledgerFixture();
+  assert.ok(matchesLedger(value, query));
+  const { incomeDate, ...base } = value;
+  const opening = { ...base, ...value.openingTotals, entries: [], throughSequence: 1 };
+  assert.ok(matchesLedger(opening, { ...query, throughSequence: 1 }));
+  assert.equal(matchesLedger({ ...opening, incomeDate }, query), false);
+  const first = value.entries[0];
+  const old = { ...value, ...first.cumulative, incomeDate: first.incomeDate, entries: [first], throughSequence: 2 };
+  const q = { ...query, throughSequence: 2 };
+  assert.ok(matchesLedger(old, q));
+  assert.ok(matchesLedger({ ...old, status: 'invalid' }, q));
+  assert.ok(matchesLedger({ ...old, status: 'pending' }, query));
+  assert.equal(matchesLedger({ ...old, status: 'pending' }, q), false);
+  assert.equal(matchesLedger({ ...old, incomeDate }, q), false);
+  for (const change of [{ throughSequence: 3 }, { personId: crypto.randomUUID() }, { id: crypto.randomUUID() },
+    { scopeId: crypto.randomUUID() }, { year: '2026' }, { opening: undefined }, { opening: crypto.randomUUID() }]) {
+    assert.equal(matchesLedger(old, { ...q, ...change }), false);
+  }
+});
+
+test('税账同日异序和跨年记账均可读，拒绝断序、串件、无效时刻和捏造的日期', () => {
+  const { query, value } = ledgerFixture();
+  const [a, b, c] = value.entries;
+  const withMiddle = change => ({ ...value, entries: [a, { ...b, ...change }, c] });
+  assert.ok(matchesLedger(withMiddle({ incomeDate: a.incomeDate, incomeOrder: 3 }), query));
+  for (const change of [{ incomeDate: a.incomeDate }, { incomeOrder: 0 }, { sequence: 2 }, { sequence: 7 },
+    { incomeDate: '2025-02-29' }, { incomeDate: '2024-12-31' }, { incomeDate: '2025-09-01' },
+    { recognitionId: a.recognitionId }, { commitmentId: c.commitmentId }, { assessmentRevision: a.assessmentRevision },
+    { recognitionId: 'x' }, { recordedAt: '2025-08-29' }, { recordedAt: '2025-02-29T00:00:00Z' },
+    { recordedAt: '2025-08-29T24:00:00Z' }, { recordedAt: undefined }]) {
+    assert.equal(matchesLedger(withMiddle(change), query), false, JSON.stringify(change));
+  }
+  for (const change of [{ status: 'other' }, { entries: [a, c] }, { entries: undefined }, { entries: [a, null, c] }])
+    assert.equal(matchesLedger({ ...value, ...change }, query), false);
+});
+
+test('期初、逐笔和累计八项分额均必需，零不缺省，实际预扣不被理论税替代', () => {
+  const { query, value } = ledgerFixture();
+  const end = value.entries[2];
+  end.current.withheldCents = 0;
+  end.current.additionalCents = end.cumulative.additionalCents = value.additionalCents = 300000;
+  value.withheldCents = end.cumulative.withheldCents = 106800;
+  assert.ok(matchesLedger(value, query));
+  assert.equal(matchesLedger({ ...value, withheldCents: 103800 }, query), false);
+  for (const key of Object.keys(value.openingTotals)) {
+    for (const amounts of [value, value.openingTotals, value.entries[0].current, value.entries[0].cumulative]) {
+      const original = amounts[key];
+      for (const missing of [undefined, null, '0', 1.5, 2 ** 53]) {
+        amounts[key] = missing;
+        assert.equal(matchesLedger(value, query), false, key);
+      }
+      amounts[key] = original;
+    }
+    assert.equal(matchesLedger({ ...value, [key]: value[key] + 1 }, query), false);
+  }
+});

@@ -50,6 +50,11 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
   };
 }
 
+function LedgerRoute({ session }: { session: Models['Principal'] }) {
+  const route = useLocation();
+  return <RegularInquiry key={route.key} session={session} page="ledgers" />;
+}
+
 function BalanceRoute({ session }: { session: Models['Principal'] }) {
   const route = useLocation();
   return new URLSearchParams(route.search).has('forecast') ? <ForecastDesk key={route.key} session={session} /> :
@@ -63,7 +68,8 @@ export function regularRoutes(session: Models['Principal']) {
       <Route key={page} path={sourceRoutes[page]} element={<SourceDesk key={prefix + page} session={session} page={page} />} />),
     ...inquiries.map(page =>
       <Route key={page} path={regularMenu[page].path} element={page === 'balances' ?
-        <BalanceRoute key={prefix + page} session={session} /> :
+        <BalanceRoute key={prefix + page} session={session} /> : page === 'ledgers' ?
+        <LedgerRoute key={prefix + page} session={session} /> :
         <RegularInquiry key={prefix + page} session={session} page={page} />} />),
   ];
 }
