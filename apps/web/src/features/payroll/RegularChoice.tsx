@@ -10,7 +10,8 @@ export function choiceLabel(item: Models['RegularChoice']) {
   const label = item.kind === 'enrollment' && item.label && Object.hasOwn(insurance, item.label)
     ? insurance[item.label] : item.label;
   const text = [label, item.code].filter(Boolean).join(' · ');
-  return text && ['assignment', 'enrollment'].includes(item.kind) ? text + ' · ' + item.id : text || item.id;
+  const showId = ['assignment', 'enrollment', 'proposal', 'assessment'].includes(item.kind);
+  return text && showId && !text.includes(item.id) ? text + ' · ' + item.id : text || item.id;
 }
 
 type Props = {

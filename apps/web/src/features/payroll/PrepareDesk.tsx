@@ -88,7 +88,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
           ...scope, businessAt: day, purpose: 'assessment', proposalId: original.id, proposalRevision: original.revision,
         }} select={pick} />}
         {a && body && <>
-          <ObjectDetailField label="评估修订">{choiceLabel(a)} · {a.id}</ObjectDetailField>
+          <ObjectDetailField label="评估修订">{choiceLabel(a)}</ObjectDetailField>
           <ObjectDetailField label="所得成员">{a.memberId}</ObjectDetailField>
         </>}
         {assessment && <Button onClick={() => pick(undefined)}>更换评估修订</Button>}

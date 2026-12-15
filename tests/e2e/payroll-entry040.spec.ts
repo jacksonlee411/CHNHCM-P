@@ -672,7 +672,9 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
         kind === 'person' ? [{ ...base, id: personId, label: '个税甲' }] :
         kind === 'assignment' ? [{ ...base, id: assignmentId, assignmentId, label: '任职甲' }] :
         kind === 'ledger' ? [{ ...base, id: ledgerId, revision: choiceOpening, label: '年度账甲' }] :
-        kind === 'proposal' ? [{ ...base, id: proposalId, revision: proposalRevision, assignmentId, label: '清单甲' }] :
+        kind === 'proposal' ? [other, proposalId].map(id => ({
+          ...base, id, revision: id === other ? other : proposalRevision, assignmentId, label: due,
+        })) :
         kind === 'assessment' && writes.length && q.get('page') === '2' ? [other, revision].map((id, i) => ({
           ...base, id, revision: id, assignmentId, sourceVersion: i ? proposalRevision : other, label: '评估第' + (i + 1) + '笔',
         })) : [];
@@ -712,7 +714,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel(/^拟发日/)).toHaveValue(due);
-  for (const name of ['扣缴甲', '个税甲', '年度账甲', '清单甲']) await button(page, name).click();
+  for (const name of ['扣缴甲', '个税甲', '年度账甲', due + ' · ' + proposalId]) await button(page, name).click();
   // Same ledger and sequence. The independently read opening differs
   // from the chosen revision, so no evaluation can be submitted.
   await expect(page.locator('#settlement-read-error')).toContainText('请核对拟发清单、扣缴范围和税务累计账');
@@ -721,7 +723,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   choiceOpening = openingRevision;
   await button(page, '更换税务累计账').click();
   await button(page, '放弃修改').click();
-  for (const name of ['年度账甲', '清单甲']) await button(page, name).click();
+  for (const name of ['年度账甲', due + ' · ' + proposalId]) await button(page, name).click();
   await expect(button(page, '评估个税')).toBeVisible();
   await page.getByLabel(/^拟发日/).fill('2025-08-04');
   await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
@@ -960,7 +962,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
   const second = await page.context().newPage();
   try {
     await start(second, b, '2025-07-26');
-    for (const name of ['甲人员', '甲税账', '乙岗清单', '评估个税']) await button(second, name).click();
+    for (const name of ['甲人员', '甲税账', '乙岗清单 · ' + proposalId, '评估个税']) await button(second, name).click();
     await expect(button(second, '按原请求重试评估个税')).toBeVisible();
     await second.reload();
     await expect(second.locator('#settlement-read-error')).toBeVisible();
