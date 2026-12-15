@@ -177,16 +177,8 @@ func (s *Store) openingChanges(ctx context.Context, u *unit, v *p.OpeningBalance
 		for _, l := range old.Lines {
 			prior[openingIndex(l)] = l.Amount
 		}
-	} else {
-		var clash bool
-		e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_batch b WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3
- AND ((b.kind='seal' AND b.month<=$4) OR (b.kind='opening' AND b.month=$4)))`, s.Instance, v.Person, v.Payer, v.Month+"-01").Scan(&clash)
-		if e != nil {
-			return e
-		}
-		if clash {
-			return balanceConflict()
-		}
+	} else if err := s.checkBalanceHandoff(ctx, u, v.Person, v.Payer, v.Month, true); err != nil {
+		return err
 	}
 	signed := slices.Clone(v.Lines)
 	type dimension struct{ rev, post string }

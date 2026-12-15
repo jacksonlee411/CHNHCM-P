@@ -154,13 +154,21 @@ func balanceIncrements(v, head p.Settlement, plan proposalState) (map[string][]p
 	}
 	return lines, nil
 }
-func (s *Store) checkBalanceOpening(ctx context.Context, u *unit, person, payer, month string) error {
-	var opening bool
-	e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3 AND month=$4 AND kind='opening')`, s.Instance, person, payer, month+"-01").Scan(&opening)
-	if e != nil {
-		return e
+
+// Both writers call this in a separate statement after taking the balance
+// lock. Include the existing limits even on a formerly overlapping ledger.
+// Corrections and reversals do not move the boundaries.
+func (s *Store) checkBalanceHandoff(ctx context.Context, u *unit, person, payer, month string, opening bool) error {
+	var clash bool
+	err := u.tx.QueryRow(ctx, `SELECT coalesce(
+ greatest(max(month) FILTER (WHERE kind='opening'),CASE WHEN $5 THEN $4::date END)
+ >= least(min(month) FILTER (WHERE kind='seal'),CASE WHEN NOT $5 THEN $4::date END),false)
+ OR ($5 AND count(*) FILTER (WHERE kind='opening' AND month=$4::date)>0)
+ FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3`, s.Instance, person, payer, month+"-01", opening).Scan(&clash)
+	if err != nil {
+		return err
 	}
-	if opening {
+	if clash {
 		return balanceConflict()
 	}
 	return nil
@@ -179,7 +187,7 @@ func (s *Store) postBalances(ctx context.Context, u *unit, v, head p.Settlement,
 		if e != nil {
 			return e
 		}
-		if e = s.checkBalanceOpening(ctx, u, v.Person, payer, v.Month); e != nil {
+		if e = s.checkBalanceHandoff(ctx, u, v.Person, payer, v.Month, false); e != nil {
 			return e
 		}
 		b := p.OpeningBalance{ID: f.NewID(), Sequence: seq + 1, OpeningBalanceCommand: p.OpeningBalanceCommand{Action: "seal", Person: v.Person, Payer: payer, Month: v.Month, Source: v.ID}}

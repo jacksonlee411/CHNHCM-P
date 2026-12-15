@@ -115,9 +115,7 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 			if err != nil {
 				return nil, err
 			}
-			for payer := range basis.posts {
-				payers[payer] = true
-			}
+			basis.includePayers(payers, head)
 			verified[key] = basis.plan
 		}
 		out = append(out, p.RegularChoice{ID: plan.ID, Revision: plan.Revision, Kind: q.Purpose, Assignment: plan.Assignment, Person: plan.Person, Period: plan.Period, PlannedDate: plan.PlannedDate, Order: plan.Order, RecordedAt: plan.RecordedAt, Capabilities: choiceAction("forecast", true)})
@@ -171,9 +169,6 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 		if _, err = s.currentOpeningScope(ctx, u, v.Person, payer, v.Month, ""); err != nil {
 			return err
 		}
-		if err = s.checkBalanceOpening(ctx, u, v.Person, payer, v.Month); err != nil {
-			return err
-		}
 		var seq int64
 		if err = u.tx.QueryRow(ctx, "SELECT coalesce(max(sequence),0) FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3", s.Instance, v.Person, payer).Scan(&seq); err != nil {
 			return err
@@ -184,7 +179,19 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 			}
 		}
 	}
-	return nil
+	payers := map[string]bool{}
+	for _, n := range v.Net {
+		payers[n.Payer] = true
+	}
+	for _, m := range plan.Members {
+		payers[m.Payer] = true
+	}
+	for payer := range payers {
+		if len(posts[payer]) == 0 {
+			return balanceConflict()
+		}
+	}
+	return s.checkForecastHandoff(ctx, u, v.Person, v.Month, payers)
 }
 
 // A new payer may have a current assignment without any wage source.

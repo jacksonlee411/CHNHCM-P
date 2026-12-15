@@ -342,10 +342,15 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	revPass := id()
 	manager.account = m.create("payroll-reversal", x.sample.bu, revPass)
 	reverseClerk := m.login("payroll-reversal", revPass)
+	var exitGrant string
+	var exitRole a.Definition
 	for _, purpose := range []string{"employment", "basepay.history"} {
 		r := manager.role(purpose, "enterprise", enterprise)
 		for _, post := range posts {
-			manager.grant(r, post, "duty", nil)
+			issued := manager.grant(r, post, "duty", nil)
+			if purpose == "basepay.history" && post == x.id {
+				exitGrant, exitRole = issued, r
+			}
 		}
 	}
 	for _, action := range []string{"payroll.read", "payroll.reverse", "payroll.accumulator.read", "payroll.accumulator.configure", "payroll.accumulator.opening", "payroll.accumulator.correct"} {
@@ -1860,6 +1865,41 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			inject = true
 			reject(503, 1)
+			inject = false
+			// Revoke only the real primary post history grant of the second reader.
+			checkExitReader := func(revoked bool) {
+				t.Helper()
+				probe = nil
+				v, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
+				path := x.term + "/settlement?periodId=" + period
+				if revoked {
+					var fault *f.Fault
+					if !errors.As(err, &fault) || fault.Status != 403 || !reflect.DeepEqual(v, p.SettlementView{}) || probe != nil {
+						t.Fatal("revoked exit reader", err, probe)
+					}
+					raw := reverseClerk.call("GET", path, nil, "", 403)
+					if raw["results"] != nil || raw["needsReview"] != nil || probe != nil {
+						t.Fatal("exit leak", raw)
+					}
+				} else {
+					must(t, err)
+					if !v.NeedsReview || v.CanPublish || len(v.Results) == 0 || v.Results[0].ID != prior || v.Results[0].CanPublish || probe == nil || probe.calls != 1 {
+						t.Fatal("restored exit reader", v, probe)
+					}
+					probe = nil
+					raw := reverseClerk.call("GET", path, nil, "", 200)
+					if raw["needsReview"] != true || raw["canPublish"] != false || probe == nil || probe.calls != 1 {
+						t.Fatal("exit history", raw)
+					}
+				}
+				assertPaymentUnchanged(t, db, before)
+				t.Log("exit reader", prior, exitGrant, "revoked", revoked)
+			}
+			checkExitReader(false)
+			manager.revoke(exitGrant)
+			checkExitReader(true)
+			exitGrant = manager.grant(exitRole, x.id, "duty", nil)
+			checkExitReader(false)
 			return
 		}
 		if i != 2 {

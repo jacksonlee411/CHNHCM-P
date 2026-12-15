@@ -22,6 +22,18 @@ type forecastBasis struct {
 	increments map[string][]p.OpeningBalanceLine
 }
 
+func (b forecastBasis) includePayers(payers map[string]bool, head p.Settlement) {
+	for payer := range b.posts {
+		payers[payer] = payers[payer] || len(b.increments[payer]) != 0
+	}
+	for _, n := range head.Net {
+		payers[n.Payer] = true
+	}
+	for _, m := range b.plan.Members {
+		payers[m.Payer] = true
+	}
+}
+
 func forecastPosts(trials []p.Trial) (map[string][]string, error) {
 	posts := map[string][]string{}
 	for _, t := range trials {
@@ -195,8 +207,17 @@ func (s *Store) forecastPrefixes(ctx context.Context, u *unit, person, month str
 				return err
 			}
 		}
-		if err = s.checkBalanceOpening(ctx, u, person, payer, month); err != nil {
-			return err
+	}
+	return s.checkForecastHandoff(ctx, u, person, month, payers)
+}
+
+// The keys are the complete authorization scope. Only true values post.
+func (s *Store) checkForecastHandoff(ctx context.Context, u *unit, person, month string, payers map[string]bool) error {
+	for _, payer := range slices.Sorted(maps.Keys(payers)) {
+		if payers[payer] {
+			if err := s.checkBalanceHandoff(ctx, u, person, payer, month, false); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -260,9 +281,7 @@ func (s *Store) forecastOriginal(ctx context.Context, u *unit, q p.BalanceQuery)
 		return out, err
 	}
 	payers := map[string]bool{}
-	for payer := range out.posts {
-		payers[payer] = true
-	}
+	out.includePayers(payers, head)
 	return out, s.forecastPrefixes(ctx, u, v.Person, v.Month, payers)
 }
 
