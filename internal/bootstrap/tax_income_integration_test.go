@@ -168,6 +168,76 @@ func TestRegularIncomeLedger(t *testing.T) {
 				return e
 			})
 		}
+		if i == 0 {
+			must(t, admin(func(ctx context.Context) error {
+				if e := dbtx.Lock(ctx, "tax/deductions/"+h.instance+"/"+person); e != nil {
+					return e
+				}
+				tx, _ := dbtx.Require(ctx)
+				_, e := tx.Exec(ctx, `INSERT INTO tax.deduction_evidence(instance_id,proof_id,revision,person_id,category,item,beneficiary,period,share_bps,ceiling,enjoyed,verified,issued_at)
+ SELECT $1,proof,'1',$2,'additional','elderCare','PARENT','[2025-06-01,2025-07-01)',10000,300000,0,true,issued
+ FROM (VALUES ('JUNE','2025-06-28 08:00+08'::timestamptz),('JUNE2','2025-06-29 08:00+08'),('LATE','2025-07-25 16:00+00')) v(proof,issued)`, h.instance, person)
+				return e
+			}))
+			rollback := errors.New("discard opening branch")
+			for _, already := range []int64{0, 100000, 300000, -1} {
+				err := app(func(ctx context.Context) error {
+					d := &tax.Deduction{Category: "additional", Item: "elderCare", Beneficiary: "PARENT", Proof: "JUNE", Revision: "1", Share: 10000, Amount: taxValue(int64(300000))}
+					if already < 0 {
+						d.Proof = "LATE"
+					}
+					v := tax.SourceValue{Authority: authority, Scope: registration.Scope, Person: person, Period: f.Period{From: "2025-06-01", Until: "2025-07-01"}, Deduction: d}
+					dec, e := s.Maintain(ctx, permit, subject, next(), "deduction", tax.SourceCommand{Action: "create", SourceValue: v})
+					if e != nil {
+						return e
+					}
+					if already < 0 {
+						_, e = s.Assess(ctx, subject, "test", next(), input)
+						expectConflict(e)
+						return rollback
+					}
+					m := *opening
+					m.Months = append([]tax.OpeningMonth(nil), opening.Months...)
+					if already > 0 {
+						m.Months[5].Additional = taxValue(already)
+						m.Months[5].Uses = []tax.DeductionUse{{Revision: dec.Revision, Share: 10000, Amount: already}}
+					}
+					prev := origin.SourceValue
+					prev.Opening = &m
+					_, e = s.Maintain(ctx, permit, subject, next(), "opening", tax.SourceCommand{Action: "correct", Expected: origin.Revision, ID: origin.ID, SourceValue: prev})
+					if e != nil {
+						return e
+					}
+					ref, e := s.Assess(ctx, subject, "test", next(), input)
+					if e != nil {
+						return e
+					}
+					tx, _ := dbtx.Require(ctx)
+					var added int64
+					if e = tx.QueryRow(ctx, "SELECT coalesce(sum(cents),0) FROM tax.deduction_use WHERE instance_id=$1 AND assessment_revision=$2", h.instance, ref.ID).Scan(&added); e != nil {
+						return e
+					}
+					if added != 300000-already || ref.Tax != 31350 {
+						return fmt.Errorf("opening benefit already %d, added %d, tax %d", already, added, ref.Tax)
+					}
+					t.Log("opening benefit", ref.ID, already, added, ref.Tax)
+					if already > 0 {
+						d.Proof = "JUNE2"
+						_, e = s.Maintain(ctx, permit, subject, next(), "deduction", tax.SourceCommand{Action: "correct", ID: dec.ID, Expected: dec.Revision, SourceValue: v})
+						if e != nil {
+							return e
+						}
+						_, e = s.Assess(ctx, subject, "test", next(), input)
+						expectConflict(e)
+					}
+					return rollback
+				})
+				if !errors.Is(err, rollback) {
+					t.Fatal(err)
+				}
+				ledger(1, 26100, "confirmed")
+			}
+		}
 		if i == 2 {
 			// Starting at the same confirmed R08, roll back each branch,
 			// including its command receipts. No guessed policy or rate.
