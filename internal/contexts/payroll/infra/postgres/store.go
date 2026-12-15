@@ -23,6 +23,10 @@ import (
 )
 
 type Store struct {
+	BalancePosts interface {
+		st.StatutorySources
+		st.StatutoryCandidates
+	}
 	CostOccupied         func(context.Context, p.Settlement) (bool, error)
 	RegularObligations   func(context.Context, string, string, string) (bool, error)
 	RegularContributions func(a.Guard) contrib.RegularService
@@ -112,7 +116,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
 			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
 			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure, "once-input": true, "calculation-rules": true, "calculation-rules-write": true}
-		if action == "settlement" {
+		if action == "settlement" || action == "accumulator-definition" {
 			permitted[action] = u.access.Read
 		}
 		if !permitted[action] {
@@ -120,7 +124,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		}
 		// All payroll commands take locks in configuration -> term order. Readers share the configuration lock.
 		lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
-		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
+		if slices.Contains([]string{"accumulator-definition", "configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
 			lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
 		}
 		if _, e = tx.Exec(ctx, lock, "payroll/config/"+s.Instance); e != nil {

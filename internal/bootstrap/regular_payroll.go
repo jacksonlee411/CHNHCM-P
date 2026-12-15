@@ -39,6 +39,7 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 }
 
 func (r regularServices) wire() {
+	r.payroll.BalancePosts = r.directory.Posts
 	r.payroll.RegularTax = func(ctx context.Context, g a.Guard) (t.RegularService, error) {
 		return r.taxOperator(ctx, g)
 	}

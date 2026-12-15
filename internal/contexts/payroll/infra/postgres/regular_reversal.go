@@ -131,5 +131,8 @@ func (s *Store) reverseOriginal(ctx context.Context, u *unit, v p.Settlement) (p
 	if _, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_reversal(instance_id,original_id,successor_id,subject_id) VALUES($1,$2,$3,$4)`, s.Instance, v.ID, out.ID, u.subject); err != nil {
 		return out, err
 	}
+	if err = s.reverseBalances(ctx, u, v, out.ID); err != nil {
+		return out, err
+	}
 	return out, s.publishSettlement(ctx, u, out)
 }
