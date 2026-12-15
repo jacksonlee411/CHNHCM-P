@@ -386,7 +386,7 @@ func decodeWithLimit(r *http.Request, out any, limit int64) ([]byte, error) {
 	if strings.HasPrefix(reflect.TypeOf(out).Elem().Name(), "Department") {
 		shapeCode = "M02_INVALID_INPUT"
 	}
-	if !strictShape(data, regularCommandShape(data, reflect.TypeOf(out).Elem())) {
+	if !strictShape(data, reflect.TypeOf(out).Elem()) {
 		return nil, foundation.Fail(400, shapeCode, "请求内容不完整或格式有误")
 	}
 	d = json.NewDecoder(bytes.NewReader(data))

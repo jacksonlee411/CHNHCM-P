@@ -28,10 +28,6 @@ type statutorySession struct {
 	key string
 }
 
-func badLocation() error {
-	return f.Fail(400, "STATUTORY_LOCATION", "请核对办理原件和所选期间")
-}
-
 func regularQuery(r *http.Request, parameters string) (url.Values, error) {
 	values, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
@@ -103,9 +99,12 @@ func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http
 				return e
 			}
 			ctx := dbtx.With(g.Bind(r.Context()), tx)
-			u := statutorySession{g: g, q: q, key: r.Header.Get("Idempotency-Key")}
-			if r.Method == http.MethodPost && !f.ValidID(u.key) {
-				return badLocation()
+			u := statutorySession{g: g, q: q}
+			if r.Method == http.MethodPost {
+				u.key, e = regularRequestKey(r)
+				if e != nil {
+					return e
+				}
 			}
 			if domain == "tax" || domain == "taxLinks" {
 				u.tax, e = reg.taxOperator(ctx, g)
@@ -193,17 +192,16 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 			})
 			route("POST", path, "", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
 				if domain == "tax" {
-					var cmd t.SourceCommand
-					if _, err := decode(r, &cmd); err != nil {
+					cmd, err := decodeTaxSource(r, kind)
+					if err != nil {
 						return nil, err
 					}
 					return u.tax.Change(ctx, kind, u.key, cmd)
 				}
-				var cmd c.SourceCommand
-				if _, err := decode(r, &cmd); err != nil {
+				cmd, err := decodeContributionSource(r, kind)
+				if err != nil {
 					return nil, err
 				}
-				cmd.RequestID = u.key
 				return u.social.Maintain(ctx, u.g, kind, cmd)
 			})
 		}

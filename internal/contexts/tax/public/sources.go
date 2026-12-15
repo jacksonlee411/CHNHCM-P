@@ -3,13 +3,13 @@ package public
 import f "chnhcm.local/chnhcm/internal/foundation"
 
 type SourceCommand struct {
-	Action      string `json:"action"`
-	ID          string `json:"id,omitempty"`
-	Expected    string `json:"expectedRevision,omitempty"`
-	SourceValue `json:",inline"`
+	Action   string `json:"action"`
+	ID       string `json:"id,omitempty"`
+	Expected string `json:"expectedRevision,omitempty"`
+	SourceValue
 }
 type SourceValue struct {
-	f.Period       `json:",inline"`
+	f.Period
 	PurposeVersion string        `json:"purposeVersion,omitempty"`
 	Authority      string        `json:"authorityId,omitempty"`
 	Scope          string        `json:"scopeId,omitempty"`

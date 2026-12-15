@@ -7,21 +7,25 @@ import (
 	"strings"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 // These handlers delegate both the command and its replay to the same
 // payroll transaction. GET never reconstructs a command from browser state.
 func payrollCommand[T, R any](execute func(*http.Request, string, T) (R, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		key := r.Header.Get("Idempotency-Key")
-		if !f.ValidID(key) || r.URL.RawQuery != "" {
+		key, err := regularCommandKey(r)
+		if err != nil {
 			writeError(w, badLocation())
 			return
 		}
 		var in T
-		if _, e := decode(r, &in); e != nil {
-			writeError(w, e)
+		if cmd, ok := any(&in).(*p.BalanceDefinitionCommand); ok {
+			*cmd, err = decodeBalanceDefinition(r)
+		} else {
+			_, err = decode(r, &in)
+		}
+		if err != nil {
+			writeError(w, err)
 			return
 		}
 		v, e := execute(r, key, in)
