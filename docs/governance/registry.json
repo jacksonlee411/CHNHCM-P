@@ -39279,6 +39279,63 @@
         ]
       },
       {
+        "path": "docs/verification/045-first-payroll-menus.md",
+        "related_documents": [
+          "CHNHCM-044",
+          "CHNHCM-045",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-043"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "53ed6e3de01d69b5698b618c6853fe62563929d0",
+        "working_tree": "clean",
+        "change_description": "主体资格覆盖、日历排除与首次工资联验。",
+        "environment": "X1 Carbon 独立空库 a184-menus、真实 PostgreSQL、固定 Go 服务与 Chromium 双档。",
+        "scope": "双档工资菜单、归组、一次输入、三次试算及原号，跨段、撤权、恢复和回程。",
+        "purpose": "acceptance",
+        "conclusion": "六份原试算查回一致。取消失焦两次整改及复验通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "主体放弃草稿后失焦",
+            "result": "failed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "同日放弃恢复焦点",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "换日冲突后回到标题",
+            "result": "failed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "换日、迟到与并发后回程",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "日历跨段、删除与重建",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "两档三次试算、归组采用与重启查回",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          }
+        ],
+        "limitations": [
+          "首聘和定薪为正式接口准备。C 整批验收及原址复验另计。"
+        ]
+      },
+      {
         "path": "docs/verification/044-first-payroll-plan-review.md",
         "related_documents": [
           "CHNHCM-044",
