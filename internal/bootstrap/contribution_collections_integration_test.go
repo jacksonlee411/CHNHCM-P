@@ -19,13 +19,17 @@ import (
 
 type collectionGuard135 struct {
 	*contributionGuard
-	denied  string
-	onEvent *bool
-	late    error
+	denied    string
+	onEvent   *bool
+	afterRead *bool
+	late      error
 }
 
 func (g collectionGuard135) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
-	if in.Statutory != nil && in.Statutory.Revision == g.denied {
+	if in.Statutory != nil && in.Statutory.Revision == g.denied && (g.onEvent == nil || *g.onEvent) {
+		if g.afterRead != nil {
+			*g.afterRead = true
+		}
 		return a.Decision{}, nil
 	}
 	return g.contributionGuard.Decide(ctx, in)
@@ -235,6 +239,7 @@ func TestContributionCollections135(t *testing.T) {
 				}
 			}
 			originalQuery := p.AssessmentQuery{Person: c.people[1].person, Month: month, Account: otherLine.Account, ID: otherLine.ID, Revision: otherLine.Revision, IncludePayrollCollections: true}
+			var shortened p.Source
 			for _, r := range c.people[1].regs {
 				if r.Enrollment.Kind != "housing" {
 					continue
@@ -242,6 +247,7 @@ func TestContributionCollections135(t *testing.T) {
 				shorter := r.SourceValue
 				shorter.From = "2025-08-01"
 				short := c.save("enrollment", shorter, r)
+				shortened = short
 				t.Logf("shortened declaration=%s -> %s", r.Revision, short.Revision)
 			}
 			for _, deny := range []bool{true, false} {
@@ -254,6 +260,18 @@ func TestContributionCollections135(t *testing.T) {
 				if err != nil || len(got.Items) != 1 || got.Items[0].ID != otherLine.ID || deny && (probe.hit || got.PayrollCollections != nil) || !deny && (!probe.hit || got.PayrollCollections == nil || len(*got.PayrollCollections) != 0) {
 					t.Fatal("shortened declaration", deny, err)
 				}
+			}
+			partial := shortened.SourceValue
+			partial.From = "2025-07-15"
+			current := c.save("enrollment", partial, shortened)
+			partialProbe := new(collectionProbe135)
+			denied, partialErr := call(collectionGuard135{contributionGuard: c.g, denied: current.Revision}, originalQuery, partialProbe)
+			if partialErr != nil || partialProbe.hit || denied.PayrollCollections != nil || len(denied.Items) != 1 {
+				t.Fatal("partial July authority", partialErr)
+			}
+			restored, partialErr := call(c.g, originalQuery, partialProbe)
+			if partialErr != nil || !partialProbe.hit || restored.PayrollCollections == nil || len(*restored.PayrollCollections) != 0 || len(restored.Items) != 1 || restored.Items[0].Revision != otherLine.Revision {
+				t.Fatal("partial July restoration", partialErr)
 			}
 			stop := errors.New("rollback synthetic cross-person link")
 			err := c.tx(func(ctx context.Context) error {
@@ -454,6 +472,13 @@ func TestContributionCollections135(t *testing.T) {
 				hidden, err = call(collectionGuard135{contributionGuard: c.g, denied: update.Revision}, in, probe)
 				if err != nil || probe.hit || hidden.PayrollCollections != nil || len(hidden.Items) != 1 {
 					t.Fatal("intermediate registration disclosed", err)
+				}
+				lateProbe := new(collectionProbe135)
+				lateDenied := false
+				valueLate, lateErr := call(collectionGuard135{contributionGuard: c.g, denied: update.Revision, onEvent: &lateProbe.hit, afterRead: &lateDenied}, in, lateProbe)
+				var lateFault *f.Fault
+				if !lateProbe.hit || !lateDenied || !reflect.ValueOf(valueLate).IsZero() || !errors.As(lateErr, &lateFault) || lateFault.Status != 404 {
+					t.Fatal("late intermediate registration", lateErr)
 				}
 				restored := visible(3)
 				if restored[2].EventID != latest.EventID || restored[2].Status != "invalid" {
