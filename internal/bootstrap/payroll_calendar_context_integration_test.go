@@ -78,7 +78,7 @@ func TestPayrollCalendarChoices321(t *testing.T) {
 	if v := get(); len(v["items"].([]any)) != 2 {
 		t.Fatal(v)
 	}
-	u.clerk.revoke(read)
+	u.clerk.cmd(u.clerk.root, a.ManagementCommand{Operation: "grant.revoke", Subject: u.b.subject, ID: read, Revision: 1}, 200)
 	save(saved, []any{}, f.NewID(), 403)
 	if counts() != after {
 		t.Fatal(counts(), after)
@@ -130,7 +130,7 @@ func TestPayrollCalendarRetainedExclusion321(t *testing.T) {
 	meal, extra := fixed321("KEEP", "100"), fixed321("ADD", "50")
 	create(group, meal)
 	cal := x.b.call("POST", path, planBody{"groupId": group["id"], "month": "2027-04", "payDate": "", "excludedElements": []any{meal["id"]}}, f.NewID(), 200)
-	m.revoke(write)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: x.b.subject, ID: write, Revision: 1}, 200)
 	if v := get()["items"].([]any); len(v) != 1 || v[0].(planBody)["editable"] != false {
 		t.Fatal(v)
 	}
