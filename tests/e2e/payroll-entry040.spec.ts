@@ -1230,20 +1230,31 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(pay).toHaveCount(0);
   expect(writes).toHaveLength(0);
 
-  // From an exact candidate URL the selected record leaves the pending
-  // collection in both cases. Another candidate must never take its place.
+  // Exercise both an exact candidate URL and the single pending row.
+  // Another candidate must never silently take the place of either one.
   const confirm = randomUUID(), cancel = randomUUID(), result = randomUUID();
   const status = new Map([[confirm, 'PENDING'], [cancel, 'PENDING']]);
   const commands: { action: string; key: string; candidateId: string; periodId: string }[] = [];
   const reads: string[] = [];
   const closedResult = { ...projected(r), id: result, candidateId: confirm };
+  const foreign = randomUUID(), nextCandidate = randomUUID();
+  const owners: string[] = [];
   const path = '/api/v1/payroll/assignments/' + assignment + '/settlement';
   await page.route('**/api/v1/payroll/**', route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.endsWith('/workspace')) return route.fulfill({ json: { capabilities: {
       'payroll.read': { allowed: true }, 'payroll.seal': { allowed: true },
     } } });
-    if (url.pathname === path && req.method() === 'GET') {
+    if (req.method() === 'GET' && url.pathname.endsWith('/income-proposals/' + r.proposal)) {
+      const owner = url.pathname.split('/')[5];
+      owners.push(owner);
+      if (owner !== secondAssignment || url.searchParams.get('revision') !== r.revision)
+        return route.fulfill({ status: 404, json: {} });
+      return route.fulfill({ json: {
+        id: r.proposal, revision: r.revision, assignmentId: owner, personId, periodId: august,
+      } });
+    }
+    if ([path, path.replace(assignment, secondAssignment)].includes(url.pathname) && req.method() === 'GET') {
       return route.fulfill({ json: {
         month: r.month, canSeal: true, results: status.get(confirm) === 'CONFIRMED' ? [closedResult] : [],
         candidates: [...status].map(([id, state]) => ({
@@ -1260,6 +1271,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
       }
       if (action === 'cancel' && candidateId === cancel) {
         status.set(cancel, 'CANCELLED');
+        status.set(nextCandidate, 'PENDING');
         return route.abort('failed');
       }
     }
@@ -1267,7 +1279,8 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
       reads.push(commands[1].key);
       if (reads.length === 1) return route.fulfill({ status: 503, json: { message: '暂不可查' } });
       return route.fulfill({ json: {
-        requestId: commands[1].key, assignmentId: assignment, periodId: august, personId, action: 'cancel',
+        requestId: commands[1].key, assignmentId: reads.length === 2 ? foreign : secondAssignment,
+        periodId: august, personId, month: r.month, action: 'cancel', proposalId: r.proposal, proposalRevision: r.revision,
         original: { kind: 'candidate', id: cancel, revision: cancel },
       } });
     }
@@ -1280,17 +1293,27 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText('已确认封存 · ' + result)).toBeVisible();
   await expect(button(page, '确认封存')).toHaveCount(0);
   await expect(page.getByLabel('选择候选')).toHaveValue('');
-  await page.getByLabel('选择候选').selectOption(cancel);
+  await button(page, '返回本期工资').click();
+  await expect(page.getByLabel('选择候选')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('candidate')).toBeNull();
   await button(page, '取消候选').press('Enter');
   await expect.poll(() => reads.length).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByText('所选候选已取消。')).toBeVisible();
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  await expect(button(page, '取消候选')).toHaveCount(0);
+  await button(page, '查看保存结果').press('Enter');
+  await expect.poll(() => owners).toEqual([foreign]);
+  await expect(page.getByText('已取消候选 · ' + cancel)).toHaveCount(0);
   await button(page, '查看保存结果').press('Enter');
   await expect(page.getByText('已取消候选 · ' + cancel)).toBeVisible();
   expect(commands.map(c => [c.action, c.periodId, c.candidateId])).toEqual([
     ['confirm', august, confirm], ['cancel', august, cancel],
   ]);
-  expect(reads).toEqual([commands[1].key, commands[1].key]);
+  expect(reads).toEqual([commands[1].key, commands[1].key, commands[1].key]);
+  expect(owners).toEqual([foreign, secondAssignment]);
+  await expect(button(page, '取消候选')).toHaveCount(0);
+  await expect(page.getByLabel('选择候选')).toHaveValue('');
   await button(page, '返回本期工资').click();
   await expect(page.getByLabel('选择确认记录')).toHaveValue(result);
 }

@@ -13,6 +13,8 @@ type CommandProps<C> = {
   session: Models['Principal'];
   domain: PayDomain;
   target: ReceiptTarget;
+  lookupReceipt?: (id: string) => Promise<Receipt>;
+  readDenied?: boolean;
   matchesAttempt?: (receipt: Receipt) => boolean;
   restored?: (receipt: Receipt) => void;
   completedRequest?: string;
@@ -34,7 +36,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const blocked = useSessionRecovery();
   const route = useLocation();
   const [epoch, restart] = useState(0);
-  const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key, props.completedRequest]);
+  const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key, props.completedRequest, props.readDenied]);
   const active = useRef<ReturnType<typeof regularSubmission<C>> | undefined>(undefined);
   const latest = useRef(props);
   const [error, setError] = useState('');
@@ -71,7 +73,8 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       lookup: async id => {
         const same = current();
         try {
-          return await readRegularReceipt(domain, id);
+          const lookup = latest.current.lookupReceipt;
+          return await (lookup ? lookup(id) : readRegularReceipt(domain, id));
         } catch (e) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.

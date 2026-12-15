@@ -234,12 +234,19 @@ function Settlements({ session }: { session: Operator }) {
     'fresh',
   );
   const cmd = useSettlementCommand(session, view.invalidate, view);
-  const selected = params.get('candidate');
+  // Remember even an implicitly selected single row. A later read may
+  // contain a different sole pending row after another operator’s changes.
+  const chosen = useRef<{ key: string; id: string } | undefined>(undefined);
+  const selected = params.get('candidate') ?? (chosen.current?.key === location.key ? chosen.current.id : null);
   const deskMonth = view.data?.month ?? '';
   const pending = (view.data?.candidates || []).filter(c => c.state === 'PENDING');
   const candidate = selectSettlement(pending, selected, periodId, deskMonth);
   const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
+  useLayoutEffect(() => {
+    if (chosen.current?.key !== location.key) chosen.current = undefined;
+    if (!selected && candidate && !monthMismatch) chosen.current = { key: location.key, id: candidate.id };
+  }, [location.key, selected, candidate, monthMismatch]);
   const missing = !!view.data && ((!!selected && !candidate) || (!!resultId && !result));
   const closed = selected && !candidate && !monthMismatch && (!resultId || result)
     ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
