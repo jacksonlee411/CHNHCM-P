@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import {
@@ -42,7 +42,7 @@ export function SourceDesk({ session, page, back }: Props) {
   const [queryText, search] = useState('');
   // Only an opaque lookup key travels with the navigation. A search may contain a name.
   const queries = useRef(new Map<string, string>());
-  const drafts = useRef(new Map<string, { queryText: string; date: string }>());
+  const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
   const listState = searchKey ? { sourceQuery: searchKey } : undefined;
@@ -60,8 +60,7 @@ export function SourceDesk({ session, page, back }: Props) {
     () => readSource(page, target.ref!), 'fresh');
   const record = detail.data;
   const denied = [401, 403, 404].includes(access.status ?? 0) || (!!access.data && !allowed);
-  const refused = denied || [rows, detail].some(v => v.status === 401 || v.status === 403);
-  const returning = useRef(false);
+  const refused = denied || [rows, detail].some(v => v.status === 401 || v.status === 403 || v.status === 404);
   const error = target.invalid ? '链接中的记录号、修订或查询条件不完整，请返回列表。'
     : denied ? '当前不可查看此记录。' : access.error || rows.error || detail.error;
   const retry = () => { access.invalidate(); detail.invalidate(); rows.invalidate(); };
@@ -92,19 +91,17 @@ export function SourceDesk({ session, page, back }: Props) {
     focus.current?.release();
   }, [key, edit, ready, error]);
   useLayoutEffect(() => {
-    const draft = returning.current || target.ref ? undefined :
-      drafts.current.get(key) ?? (searchKey ? drafts.current.get(searchKey) : undefined);
-    returning.current = !!target.ref;
+    // A page button carries unapplied typing once. History and detail
+    // returns always reconstruct the query that produced the visible rows.
+    const draft = paging.current?.id === searchKey ? paging.current : undefined;
+    paging.current = undefined;
     setDate(draft?.date ?? day);
     search(draft?.queryText ?? term);
   }, [key, day, searchKey, term]);
-  useEffect(() => {
-    if (!target.ref && allowed && !refused) drafts.current.set(key, { queryText, date });
-  }, [queryText, date, key, allowed]);
   useLayoutEffect(() => {
     if (!refused) return;
     queries.current.clear();
-    drafts.current.clear();
+    paging.current = undefined;
     search('');
     setDate(day);
     opener.current = undefined;
@@ -113,7 +110,7 @@ export function SourceDesk({ session, page, back }: Props) {
     if (edit && permit === false) setEdit(undefined);
   }, [edit, permit]);
   useLayoutEffect(() => {
-    const clear = () => { setEdit(undefined); queries.current.clear(); drafts.current.clear(); search(''); };
+    const clear = () => { setEdit(undefined); queries.current.clear(); paging.current = undefined; search(''); };
     window.addEventListener('chnhcm-session-invalidated', clear);
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
@@ -130,7 +127,7 @@ export function SourceDesk({ session, page, back }: Props) {
     opener.current = undefined;
     const id = crypto.randomUUID();
     if (q) queries.current.set(id, q);
-    drafts.current.set(id, { queryText, date });
+    paging.current = { id, queryText, date };
     navigate(next, { state: { sourceQuery: id } });
   }
 
