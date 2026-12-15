@@ -1,7 +1,7 @@
 import { readableBasis } from '../apps/web/src/features/payroll/statutoryOriginal.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
+import { amountInput, cents, yuan, hundredths } from '../apps/web/src/features/payroll/settlementAmount.ts';
 import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payroll/regularReceipt.ts';
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
 import { regularMenu, regularEntries } from '../apps/web/src/features/payroll/regularMenu.ts';
@@ -263,4 +263,15 @@ test('旧候选丢包后重读失败不换请求号，其他请求完成不清�
   assert.notEqual(next.key, first.key);
   first.settle();
   assert.equal((await keys.identify('prepare-P1')).key, next.key);
+});
+
+test('元、百分数按十进制精确往返，缺值不补零，超精度不舍入', () => {
+  for (const n of [0, -1, 20, 100, 101, 155000, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]) {
+    assert.equal(hundredths(amountInput(n), '金额'), n);
+  }
+  assert.equal(hundredths(' 0.2 ', '比例'), 20);
+  assert.equal(hundredths('5', '比例'), 500);
+  for (const text of ['', '  ', '1.004', '90071992547409.92', '1e3', '--20', '1.']) {
+    assert.throws(() => hundredths(text, '金额'), /金额/);
+  }
 });
