@@ -596,7 +596,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,136)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,137)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,136)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,135)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
@@ -1114,7 +1115,29 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (136,'payment.local_credit','instance_id:uuid event_id:text revision:text attempt_id:uuid person_id:uuid paid_on:date recorded_at:timestamptz'),
             (136,'payment.local_credit_line','instance_id:uuid event_id:text attempt_id:uuid line_id:uuid assignment_id:uuid payer_id:uuid cents:bigint reference:text'),
             (136,'payment.local_reversal','instance_id:uuid reversal_id:text event_id:text attempt_id:uuid line_id:uuid reference:text reversed_on:date cents:bigint recorded_at:timestamptz'),
-            (136,'payment.reversal_observation','instance_id:uuid reversal_id:text observation_id:uuid')
+            (136,'payment.reversal_observation','instance_id:uuid reversal_id:text observation_id:uuid'),
+            (137,'tax.withholding_scope','instance_id:uuid id:uuid authority_id:uuid'),
+            (137,'tax.source_record','instance_id:uuid id:uuid revision:uuid previous:uuid? kind:text action:text scope_id:uuid person_id:uuid? period:daterange recorded_at:timestamptz operator_id:uuid ordinal:bigint'),
+            (137,'tax.withholding_registration','instance_id:uuid revision:uuid region:text registration_no:text purpose_version:uuid declaration_revision:uuid'),
+            (137,'tax.tax_identity','instance_id:uuid revision:uuid assignment_id:uuid assignment_source:uuid registration_revision:uuid residence:text expense_method:text evidence:text'),
+            (137,'tax.tax_policy','instance_id:uuid revision:uuid region:text published:date reference:text monthly_expense:bigint'),
+            (137,'tax.rate_bracket','instance_id:uuid revision:uuid position:integer ceiling:bigint rate_bps:bigint quick:bigint'),
+            (137,'tax.deduction','instance_id:uuid revision:uuid category:text item:text beneficiary:text proof_id:text proof_revision:text share_bps:integer monthly_cents:bigint'),
+            (137,'tax.ledger','instance_id:uuid id:uuid person_id:uuid scope_id:uuid income_year:integer income_class:text currency:text'),
+            (137,'tax.opening','instance_id:uuid revision:uuid ledger_id:uuid origin:text no_prior:boolean through_month:date?'),
+            (137,'tax.opening_month','instance_id:uuid revision:uuid month:date source_line:text employed:boolean income:bigint exempt:bigint expenses:bigint special:bigint additional:bigint other_amount:bigint relief:bigint withheld:bigint'),
+            (137,'tax.regular_assessment','instance_id:uuid revision:uuid ledger_id:uuid ledger_version:bigint opening_revision:uuid identity_revision:uuid registration_revision:uuid policy_revision:uuid proposal_id:uuid proposal_revision:uuid contribution_revision:uuid period_id:uuid previous_result:uuid? member_id:uuid planned_date:date planned_order:bigint basis_digest:bytea current_gross:bigint current_personal:bigint current_tax:bigint current_net:bigint income:bigint exempt:bigint expenses:bigint special:bigint additional:bigint other_amount:bigint relief:bigint withheld:bigint taxable:bigint theoretical:bigint difference:bigint deducted:bigint floor_cents:bigint ceiling:bigint rate_bps:bigint quick:bigint'),
+            (137,'tax.income_line','instance_id:uuid revision:uuid source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.applied_proof','instance_id:uuid revision:uuid obligation_id:uuid obligation_revision:uuid account_id:uuid kind:text month:date proof_revision:uuid event_id:text line_id:text source_version:text paid_on:date? status:text paid:bigint ceiling:bigint'),
+            (137,'tax.promise','instance_id:uuid id:uuid revision:uuid result_id:uuid recorded_at:timestamptz'),
+            (137,'tax.promise_payee','instance_id:uuid commitment_id:uuid assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.income_evidence','instance_id:uuid event_id:text line_id:text revision:text person_id:uuid authority_id:uuid result_id:uuid payment_event:text paid_on:date gross:bigint personal:bigint withheld:bigint net:bigint recorded_at:timestamptz'),
+            (137,'tax.ledger_entry','instance_id:uuid ledger_id:uuid sequence:bigint id:uuid commitment_id:uuid income_date:date income_order:bigint event_id:text line_id:text payment_event:text payment_revision:text payment_request:uuid recorded_at:timestamptz'),
+            (137,'tax.payment_use','instance_id:uuid recognition_id:uuid line_id:uuid reference:text assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.promise_release','instance_id:uuid commitment_id:uuid result_id:uuid recorded_at:timestamptz'),
+            (137,'tax.command_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea action:text kind:text original_id:uuid revision:uuid recorded_at:timestamptz'),
+            (137,'tax.deduction_use','instance_id:uuid revision:uuid deduction_revision:uuid month:date opening_revision:uuid? assessment_revision:uuid? cents:bigint share_bps:integer'),
+            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange purpose_version:uuid declaration_revision:uuid')
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
@@ -1134,7 +1157,48 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (136,'payment.local_credit_line','u','instance_id,event_id,attempt_id,line_id,reference'),
             (136,'payment.local_reversal','p','instance_id,reversal_id'),
             (136,'payment.reversal_observation','p','instance_id,reversal_id'),
-            (136,'payment.reversal_observation','u','instance_id,observation_id')
+            (136,'payment.reversal_observation','u','instance_id,observation_id'),
+            (137,'tax.withholding_scope','p','instance_id,id'),
+            (137,'tax.withholding_scope','u','instance_id,authority_id'),
+            (137,'tax.source_record','p','instance_id,revision'),
+            (137,'tax.source_record','u','instance_id,id,revision'),
+            (137,'tax.withholding_registration','p','instance_id,revision'),
+            (137,'tax.tax_identity','p','instance_id,revision'),
+            (137,'tax.tax_policy','p','instance_id,revision'),
+            (137,'tax.rate_bracket','p','instance_id,revision,position'),
+            (137,'tax.deduction','p','instance_id,revision'),
+            (137,'tax.ledger','p','instance_id,id'),
+            (137,'tax.ledger','u','instance_id,person_id,scope_id,income_year,income_class,currency'),
+            (137,'tax.opening','p','instance_id,revision'),
+            (137,'tax.opening','u','instance_id,ledger_id,origin'),
+            (137,'tax.opening_month','p','instance_id,revision,month'),
+            (137,'tax.opening_month','u','instance_id,revision,source_line'),
+            (137,'tax.regular_assessment','p','instance_id,revision'),
+            (137,'tax.regular_assessment','u','instance_id,member_id'),
+            (137,'tax.income_line','p','instance_id,revision,source_id'),
+            (137,'tax.applied_proof','p','instance_id,revision,obligation_id'),
+            (137,'tax.applied_proof','u','instance_id,revision,kind,month'),
+            (137,'tax.applied_proof','u','instance_id,revision,event_id,line_id'),
+            (137,'tax.promise','p','instance_id,id'),
+            (137,'tax.promise','u','instance_id,result_id'),
+            (137,'tax.promise','u','instance_id,revision'),
+            (137,'tax.promise_payee','p','instance_id,commitment_id,assignment_id,payer_id'),
+            (137,'tax.income_evidence','p','instance_id,event_id,line_id'),
+            (137,'tax.income_evidence','u','instance_id,result_id'),
+            (137,'tax.ledger_entry','p','instance_id,ledger_id,sequence'),
+            (137,'tax.ledger_entry','u','instance_id,id'),
+            (137,'tax.ledger_entry','u','instance_id,commitment_id'),
+            (137,'tax.ledger_entry','u','instance_id,ledger_id,income_date,income_order'),
+            (137,'tax.ledger_entry','u','instance_id,event_id,line_id'),
+            (137,'tax.ledger_entry','u','instance_id,payment_event'),
+            (137,'tax.ledger_entry','u','instance_id,payment_request'),
+            (137,'tax.payment_use','p','instance_id,line_id'),
+            (137,'tax.payment_use','u','instance_id,reference'),
+            (137,'tax.promise_release','p','instance_id,commitment_id'),
+            (137,'tax.promise_release','u','instance_id,result_id'),
+            (137,'tax.command_receipt','p','instance_id,subject_id,request_id'),
+            (137,'tax.deduction_use','p','instance_id,revision,deduction_revision,month'),
+            (137,'tax.assignment_use','p','instance_id,revision,assignment_id,period')
           ) k(version,rel,kind,cols)
           WHERE k.version=ANY(versions) AND NOT EXISTS (
             SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
@@ -1143,6 +1207,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND i.indisvalid AND i.indisready AND i.indisunique AND NOT i.indnullsnotdistinct
               AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND (137=ANY(versions))=EXISTS (SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('tax.source_record') AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,id,previous')
           AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
             FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
