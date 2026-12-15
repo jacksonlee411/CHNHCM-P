@@ -175,7 +175,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	taxes := &taxdb.Store{Instance: instance}
 	contributions := &contribdb.Store{
 		Instance: instance, People: persondb.StatutoryIdentities{Instance: instance},
-		Posts: st, Purpose: o.CheckStatutoryPurpose, EnterpriseID: o.ManagementEnterpriseID,
+		Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal, EnterpriseID: o.ManagementEnterpriseID,
 	}
 	a.StatutoryTargets = func(ctx context.Context, kind string, ids []string, period foundation.Period) ([]access.Target, error) {
 		switch kind {
@@ -1209,7 +1209,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             OR (spec.version=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
               WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
                 AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'?'))
-                AND attnotnull=(right(col.def,1)<>'?')))))
+                AND attnotnull=(right(col.def,1)<>'?') AND attgenerated='' AND attidentity=CASE WHEN spec.rel='tax.source_record' AND attname='ordinal' THEN 'a'::"char" ELSE ''::"char" END
+                AND atthasdef=(attname='recorded_at')
+                AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
+                  WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
           AND NOT EXISTS (SELECT FROM (VALUES
             (136,'payment.local_credit','p','instance_id,event_id'),
             (136,'payment.local_credit','u','instance_id,attempt_id'),
