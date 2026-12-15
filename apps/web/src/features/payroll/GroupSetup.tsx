@@ -181,11 +181,15 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     if (exclusions.read.status === 403) setup.invalidate();
   }, [exclusions.read.status, setup.invalidate]);
   useLayoutEffect(() => {
-    if (!calendarDraft || !exclusions.hidden || busy) return;
+    if (!calendarDraft || !exclusions.hidden) return;
+    // Invalidate a write even while it is in flight. Its request locator
+    // survives, but a late failure must never reattach the hidden payload.
+    writeGeneration.current++;
     setUncertain(undefined);
     edit({ kind: 'calendar', input: { ...calendarDraft, excludedElements: exclusions.restored } });
-    setNotice('已恢复不可见项目的原排除选择，其他修改仍保留。');
-  }, [calendarDraft, exclusions.hidden, exclusions.restored, busy]);
+    setNotice('已恢复不可见项目的原排除选择，其他修改仍保留。' +
+      (busy || uncertain ? '请退出编辑后按原请求号查回办理结果。' : ''));
+  }, [calendarDraft, exclusions.hidden, exclusions.restored, busy, uncertain]);
   const calendarSource = calendarDraft && calendarHeads.find(c =>
     c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
   const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
