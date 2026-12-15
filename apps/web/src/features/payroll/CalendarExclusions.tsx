@@ -31,7 +31,7 @@ export function useCalendarExclusions(input?: CalendarInput) {
   const lost = !!current && excludedElements !== undefined && [...new Set([...selected, ...initial])]
     .some(id => selected.includes(id) !== initial.includes(id) && !editable(id));
   const blocked = stale || (excludedElements !== undefined && (!current || lost));
-  return { read, current, initial, selected, segments, editable, stale, lost, blocked };
+  return { modified: excludedElements !== undefined, read, current, initial, selected, segments, editable, stale, lost, blocked };
 }
 
 export function CalendarExclusions({ context, update }: {
@@ -45,6 +45,7 @@ export function CalendarExclusions({ context, update }: {
       : read.error ? <Alert severity="warning">
           暂时无法读取排除项目，未更改的排除项将保留。
           <Button onClick={read.invalidate}>重新读取</Button>
+          {context.modified && <Button onClick={() => update(undefined)}>恢复排除原值</Button>}
         </Alert>
       : !current ? <Typography role="status">正在读取本期项目…</Typography>
       : <>

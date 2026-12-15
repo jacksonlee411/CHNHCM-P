@@ -16,6 +16,7 @@ import { optionText, PayerChanges, payerLink, PayerOriginal } from './PayerHisto
 const endpoint = '/api/v1/payroll/payers/{payer}/eligibility-override';
 const title = '主体资格覆盖';
 type Action = 'save' | 'delete';
+type Submission = { key: string; body: Models['PayrollPayerCalculationCommand'] };
 type Draft = {
   action: Action;
   from: string;
@@ -49,7 +50,11 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const query = { businessAt, search, page, pageSize: 20 };
   const choices = useRead(!history && businessAt ? JSON.stringify(query) : undefined,
     () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', { params: { query } }).then(unwrap), 'fresh');
-  const selected = choices.data?.items.find(item => item.payerId === payer);
+  const identity = useRead(!history && payer && businessAt ? JSON.stringify([businessAt, payer]) : undefined,
+    () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', {
+      params: { query: { businessAt, payerId: payer } },
+    }).then(unwrap), 'fresh');
+  const selected = identity.data?.items.find(item => item.payerId === payer);
   const current = useRead(!history && payer && businessAt ? JSON.stringify([payer, businessAt]) : undefined,
     () => api.GET(endpoint, { params: { path: { payer }, query: { businessAt } } }).then(unwrap), 'fresh');
   const changes = useRead(!history && payer ? payer : undefined,
@@ -63,11 +68,14 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
       params: { path: { payer, revision } },
     }).then(unwrap), 'fresh');
   const original = receipt.data?.result ?? exact.data;
-  const { pending, saveLocator, clearLocator, storageWarning, retryStorage } = usePayrollRequests(session, 'payer');
+  const effective = useRead(receipt.data ? JSON.stringify([payer, receipt.data.result.from]) : undefined,
+    () => api.GET(endpoint, { params: { path: { payer }, query: { businessAt: receipt.data!.result.from } } }).then(unwrap), 'fresh');
+  const { pending, saveLocator, clearLocator, storageWarning, retryStorage } = usePayrollRequests(session, `payer/${payer}`);
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [unknown, setUnknown] = useState('');
+  const [unknown, setUnknown] = useState<Submission>();
+  const attempt = useRef(0);
   const mounted = useRef(false);
   const committed = useRef(false);
   const openingControl = useRef('');
@@ -84,7 +92,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     (basis && (basis.target !== target?.revision || basis.head !== permit.expectedRevision)) ||
     (draft.action === 'delete' && (draft.source !== target?.revision || draft.from !== target?.from))));
   const value = draft?.value ?? target?.eligibilityOverride;
-  const allowed = !!(visible && draft && permit?.allowed && target && !changed && !unknown &&
+  const allowed = !!(visible && draft && basis && permit?.allowed && target && !changed &&
     (draft.action === 'delete' || (value !== undefined && permit.allowedValues?.includes(value))));
   const dirty = !!draft && (draft.from !== draft.initialDate || draft.value !== undefined || draft.action === 'delete');
   const exit = useDraftExit(dirty || busy, () => committed.current, () => setDraft(undefined));
@@ -97,16 +105,25 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     if (receipt.data && requestId) clearLocator(requestId);
   }, [receipt.data, requestId, clearLocator]);
   useLayoutEffect(() => {
-    if (current.status === 403 || current.status === 404 || choices.status === 403 ||
-        choices.status === 404 || (choices.data && !selected)) {
+    if (current.status === 403 || current.status === 404 || identity.status === 403 ||
+        identity.status === 404 || (identity.data && !selected)) {
+      attempt.current++;
       setDraft(undefined);
       setError('');
-      setUnknown('');
+      setUnknown(undefined);
+      return;
+    }
+    if (draft && (approval.status === 403 || approval.status === 404)) {
+      // Keep only the editable date when the new date has no readable target.
+      attempt.current++;
+      setUnknown(undefined);
+      if (draft.action === 'delete') setDraft(undefined);
+      else if (basis || draft.value !== undefined) setDraft({ ...draft, value: undefined, basis: undefined });
       return;
     }
     if (!draft || !permit?.allowed || !target || basis) return;
     setDraft({ ...draft, basis: { target: target.revision, head: permit.expectedRevision } });
-  }, [current.status, choices.status, choices.data, selected, draft, permit, target, basis]);
+  }, [current.status, identity.status, identity.data, approval.status, selected, draft, permit, target, basis]);
   useLayoutEffect(() => {
     if (!focus.current) return;
     const control = document.getElementById(focus.current);
@@ -119,7 +136,8 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const next = (patch: Record<string, string>) => payerLink(params, {
     payer: '', request: '', revision: '', payerPage: '', ...patch,
   });
-  const pager = usePayrollPager(page, choices.data, n => navigate(next({ payerPage: String(n) })),
+  const replace = (to: string) => navigate(to, { state: location.state, replace: true });
+  const pager = usePayrollPager(page, choices.data, n => replace(next({ payerPage: String(n) })),
     'payer-title', !!choices.error, !history && !draft && !!businessAt);
   function begin(action: Action) {
     if (!row) return;
@@ -128,36 +146,47 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     committed.current = false;
     openingControl.current = 'payer-' + action;
     focus.current = action === 'delete' ? 'payer-confirm' : 'payer-date';
-    setDraft({ action, from, initialDate: from, source: row.revision });
+    const context = action === 'delete' ? deleting.data : saving.data;
+    setDraft({ action, from, initialDate: from, source: row.revision,
+      basis: context && from === (action === 'delete' ? row.from : businessAt)
+        ? { target: context.target.revision, head: context.expectedRevision } : undefined,
+    });
   }
-  async function submit() {
-    if (!draft || !permit || !allowed || busy) return;
-    const body: Models['PayrollPayerCalculationCommand'] = {
+  async function submit(lookup = false) {
+    if (!draft || busy || (lookup ? !unknown : !allowed)) return;
+    const body: Submission['body'] = unknown?.body ?? {
       from: draft.from,
-      expectedRevision: permit.expectedRevision,
+      expectedRevision: basis?.head,
       ...(draft.action === 'delete' ? { delete: true } : { eligibilityOverride: value }),
     };
-    const key = crypto.randomUUID(), same = sessionGuard();
-    if (!saveLocator(key)) {
+    const key = unknown?.key ?? crypto.randomUUID(), same = sessionGuard();
+    const generation = ++attempt.current;
+    if (!lookup && !saveLocator(key)) {
       setError('无法保留请求号，本次未提交。请检查浏览器存储后重试。');
       return;
     }
     setError('');
     setBusy(true);
     try {
-      const result = unwrap(await api.POST(endpoint, {
+      if (lookup) unwrap(await api.GET('/api/v1/payroll/payers/{payer}/eligibility-override/receipts/{requestId}', {
+        params: { path: { payer, requestId: key } },
+      }));
+      else unwrap(await api.POST(endpoint, {
         params: { path: { payer }, header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } }, body,
       }));
-      if (!same() || !mounted.current) return;
+      if (!same() || !mounted.current || generation !== attempt.current) return;
       committed.current = true;
-      clearLocator(key);
       rememberPayrollOpener('payer-title');
       setDraft(undefined);
-      navigate(payerLink(params, { revision: result.revision!, request: '' }), { state: { payerBack: true } });
+      navigate(past(key), { state: { payerBack: true } });
     } catch (e) {
-      if (!same() || !mounted.current) return;
+      if (!same() || !mounted.current || generation !== attempt.current) return;
+      if (lookup) {
+        setError('暂未查回该请求。请核对权限后再次查回或按原请求重试。');
+        return;
+      }
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
-        clearLocator(key);
+        if (!unknown) clearLocator(key);
         setError(message(e));
         if ([403, 404, 409].includes(e.status)) {
           current.invalidate();
@@ -165,7 +194,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
           approval.invalidate();
         }
       } else {
-        setUnknown(key);
+        setUnknown({ key, body });
         setError('办理结果尚未确认，请按原请求号查回。');
       }
     } finally {
@@ -173,10 +202,10 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     }
   }
 
-  const reads = history ? [exact, receipt] : [choices, current, changes, saving, deleting];
+  const reads = history ? [exact, receipt, effective] : [choices, identity, current, changes, saving, deleting];
   const interrupted = reads.filter(interruptedRead);
   const ready = history ? !!(original || exact.error || receipt.error || !payer)
-    : !!(!businessAt || choices.error || (choices.data && (!payer || current.error || current.data && (changes.error || changes.data))));
+    : !!(!businessAt || choices.error || (choices.data && (!payer || (identity.error || identity.data) && (current.error || current.data) && (changes.error || changes.data))));
   return <RecordPage bodyLabel={title + '正文'} busy={busy} ready={ready}
     identity={<Typography tabIndex={-1} id="payer-title" component="h1" className="record-control-name">{title}</Typography>}
     navigation={<Button disabled={busy} onClick={() => location.state?.payerBack ? navigate(-1) :
@@ -185,10 +214,11 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     </Button>}
     actions={draft ? <>
       {allowed && <Button key="commit" id="payer-confirm" variant="contained" type="submit" form="payer-editor" disabled={busy}>
-        {draft.action === 'delete' ? '确认删除' : '保存'}
+        {unknown ? '按原请求重试' : draft.action === 'delete' ? '确认删除' : '保存'}
       </Button>}
       <Button disabled={busy} onClick={() => exit.request(() => {
         focus.current = openingControl.current;
+        setUnknown(undefined);
         setError('');
         setDraft(undefined);
       })}>取消编辑</Button>
@@ -205,19 +235,25 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
         读取失败。<Button onClick={() => interrupted.forEach(item => item.invalidate())}>重新读取</Button>
       </Alert>}
       {history ? <>
+        {receipt.data && <ObjectDetailSection title="办理结果">
+          <ObjectDetailField label="主体设置请求号">{receipt.data.requestId}</ObjectDetailField>
+          <ObjectDetailField label="核对生效日">{receipt.data.result.from}</ObjectDetailField>
+        </ObjectDetailSection>}
         {original && <PayerOriginal row={original} params={params} />}
+        {effective.data && <PayerOriginal row={effective.data} params={params} current />}
+        {effective.error && !interruptedRead(effective) && <Alert severity="info">当前无法读取当日有效设置。</Alert>}
         {ready && !original && <Alert severity="warning">该原件暂时无法查回。
           <Button onClick={requestId ? receipt.invalidate : exact.invalidate}>重新查回</Button>
         </Alert>}
       </> : <>
-        {!draft && <form onSubmit={e => { e.preventDefault(); navigate(next({ payerSearch: filter.trim() })); }}>
+        {!draft && <form onSubmit={e => { e.preventDefault(); replace(next({ payerSearch: filter.trim() })); }}>
           <ObjectDetailSection title="薪资责任主体">
             <Field type="date" required label="查询业务日" value={businessAt}
-              onChange={e => navigate(next({ businessAt: e.target.value }))} />
+              onChange={e => replace(next({ businessAt: e.target.value }))} />
             <Field label="主体名称" value={filter} onChange={e => setFilter(e.target.value)} />
             <Button type="submit">查询</Button>
-            {choices.data && (choices.data.total > 0 ? <Field select label="选择薪资责任主体" value={selected?.payerId ?? ''}
-              onChange={e => navigate(payerLink(params, { payer: e.target.value, businessAt }))}>
+            {choices.data && (choices.data.total > 0 ? <Field select label="选择薪资责任主体" value={choices.data.items.find(item => item.payerId === payer)?.payerId ?? ''}
+              onChange={e => replace(payerLink(params, { payer: e.target.value, businessAt }))}>
               {choices.data.items.map(c => <MenuItem key={c.payerId} value={c.payerId}>{c.name} · {c.payerId}</MenuItem>)}
             </Field> : <Typography>当日没有可选主体，可更换查询业务日。</Typography>)}
             {pager}
@@ -247,9 +283,10 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
               <Alert severity="info">当前日期或操作不可办理。</Alert>}
           </ObjectDetailSection>
         </form>}
-        {row && !draft && changes.data && <PayerChanges items={changes.data.items} params={params} />}
-        {row && !draft && changes.error && !interruptedRead(changes) && <Alert severity="info">暂无可读的变更日志。</Alert>}
-        {row && <Stack spacing={1}>
+        {payer && !draft && changes.data && <PayerChanges items={changes.data.items} params={params} />}
+        {payer && !draft && changes.error && !interruptedRead(changes) && <Alert severity="info">暂无可读的变更日志。</Alert>}
+        {unknown && <Button disabled={busy} onClick={() => void submit(true)}>按原请求号查回 {unknown.key}</Button>}
+        {payer && !draft && <Stack spacing={1}>
           {pending.map(key => <Link key={key} to={past(key)} id={'payer-request-' + key} state={{ payerBack: true }}
             onClick={rememberDetailOpener}>按原请求号查回 {key}</Link>)}
           {!draft && <details><summary>凭请求号查回</summary>

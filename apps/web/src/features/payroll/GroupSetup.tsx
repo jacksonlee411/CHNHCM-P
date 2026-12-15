@@ -99,6 +99,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const receipts = usePayrollRequests(session, 'calendar');
   const [uncertain, setUncertain] = useState<{ key: string; input: CalendarInput }>();
   const [original, setOriginal] = useState('');
+  const [checkedDeletion, setCheckedDeletion] = useState('');
+  const writeGeneration = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -117,7 +119,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     submitted.current = true;
     if (location.state?.payrollReturn) navigate(-1);
   };
-  const exit = useDraftExit(!!draft && draftValues(draft) !== draftValues(baseline.current), () => submitted.current, reset);
+  const exit = useDraftExit(busy || !!draft && draftValues(draft) !== draftValues(baseline.current),
+    () => submitted.current, reset);
   const begin = (v: Draft, id: string) => {
     baseline.current = v;
     setDraft(v);
@@ -140,6 +143,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   }, [draft, notice]);
   useEffect(() => {
     if (setup.status === 403 || setup.status === 404) {
+      writeGeneration.current++;
       reset();
       setSelected('');
       setNotice('');
@@ -151,6 +155,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     if (!data || index !== 1) return;
     const groupId = uncertain?.input.groupId || (draft?.kind === 'calendar' && draft.input.groupId);
     if (groupId && !data.calendarGroups.includes(groupId)) {
+      writeGeneration.current++;
       reset();
       setUncertain(undefined);
       setSelected('');
@@ -167,6 +172,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const calendarHeads = firstPer(data?.calendars || [], (v) => v.id);
   const calendars = calendarHeads.filter((c) => !c.deleted);
   const cal = calendars.find((c) => c.id === selected);
+  const pendingDelete = cal && receipts.pending.find(key => receipts.deletions.get(key) === cal.revision);
   const calendarDraft = draft?.kind === 'calendar' ? draft.input : undefined;
   const exclusions = useCalendarExclusions(calendarDraft);
   const calendarSource = calendarDraft && calendarHeads.find(c =>
@@ -217,7 +223,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     expectedVersion: cal?.revision,
   });
   const open = (type: 'new' | 'edit' | 'add') => {
-    if (!data) return;
+    if (!data || busy || uncertain) return;
     if (index === 0)
       begin(
         {
@@ -280,12 +286,15 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   };
   const save = async (v: Draft, key: string) => {
     if (busy) return;
-    if (v.kind === 'calendar' && !receipts.saveLocator(key)) {
-      setError('无法在本机记录请求号，本次未提交。请检查浏览器存储后重试。');
+    if (v.kind === 'calendar' && !receipts.saveLocator(key, v.input.delete ? v.input.expectedVersion : undefined)) {
+      setError('未提交。请先查回待确认的请求，或检查浏览器存储。');
       return;
     }
     const params = { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } };
     const same = sessionGuard();
+    submitted.current = false;
+    const attempt = ++writeGeneration.current;
+    const retry = uncertain?.key === key || receipts.pending.includes(key);
     setBusy(true);
     setError('');
     try {
@@ -298,7 +307,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       }
       if (v.kind === 'calendar') {
         const r = unwrap(await api.POST('/api/v1/payroll/member-calendars', { params, body: v.input }));
-        if (!alive.current || !same()) return;
+        if (!alive.current || !same() || attempt !== writeGeneration.current) return;
         receipts.clearLocator(key);
         setUncertain(undefined);
         if (r.unchanged) {
@@ -326,7 +335,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       setup.invalidate();
       if (location.state?.payrollReturn) navigate(-1);
     } catch (e) {
-      if (!alive.current || !same()) return;
+      if (!alive.current || !same() || attempt !== writeGeneration.current) return;
       if (v.kind === 'calendar') {
         if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) {
           setUncertain({ key, input: v.input });
@@ -334,10 +343,14 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
           return;
         }
         // A refusal on a retry cannot disprove a prior commit whose response was lost.
-        if (!uncertain) receipts.clearLocator(key);
-        if (e.status === 403 || e.status === 404) setUncertain(undefined);
+        if (!retry) receipts.clearLocator(key);
+        setUncertain(undefined);
+        setCheckedDeletion('');
+        setError(message(e));
+        setup.invalidate();
+        exclusions.read.invalidate();
+        return;
       }
-      if (v.kind === 'calendar' && e instanceof ApiError && e.status === 409) setup.invalidate();
       setError(message(e));
       if (e instanceof ApiError) {
         if (e.status === 403 || e.status === 404) {
@@ -391,22 +404,22 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
               </Button>
             )}
             {canCreate && !uncertain && (
-              <Button key="new" id="new" variant="contained" onClick={() => open('new')}>
+              <Button disabled={busy} key="new" id="new" variant="contained" onClick={() => open('new')}>
                 {index === 0 ? '新建薪资组' : index === 1 ? '新建日历' : member ? '新增归组' : '登记归组'}
               </Button>
             )}
             {existing && !uncertain && (
-              <Button id="edit" onClick={() => open('edit')}>
+              <Button disabled={busy} id="edit" onClick={() => open('edit')}>
                 更正
               </Button>
             )}
             {existing && group && index === 0 && (
-              <Button id="add" onClick={() => open('add')}>
+              <Button disabled={busy} id="add" onClick={() => open('add')}>
                 新增生效记录
               </Button>
             )}
-            {existing && index !== 2 && !uncertain && (
-              <Button
+            {existing && index !== 2 && !uncertain && !(index === 1 && pendingDelete) && (
+              <Button disabled={busy}
                 onClick={() => {
                   if (index === 0 && group)
                     void save(
@@ -432,9 +445,11 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         {(error || setup.error) && <Alert severity="error">{error || setup.error}</Alert>}
         {notice && <Typography role="status">{notice}</Typography>}
         {index === 1 && data && (!draft || !!uncertain) && <>
-          <CalendarReceipts requests={receipts} busy={busy} received={(key, change) => {
+          <CalendarReceipts requests={receipts} busy={busy} active={uncertain?.key}
+            missed={setCheckedDeletion} received={(key, change) => {
+            if (busy || uncertain && key !== uncertain.key) return;
             receipts.clearLocator(key);
-            if (uncertain && key !== uncertain.key) return;
+            setCheckedDeletion('');
             setUncertain(undefined);
             submitted.current = true;
             reset();
@@ -443,9 +458,19 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
             setOriginal(change.revision);
             setup.invalidate();
           }} />
-          {uncertain && <Button disabled={busy} onClick={() => void save({ kind: 'calendar', input: uncertain.input }, uncertain.key)}>
-            按原请求重试
-          </Button>}
+          {uncertain && <>
+            <Button disabled={busy || exclusions.blocked || staleCalendar || !!uncertain.input.delete && checkedDeletion !== uncertain.key}
+              onClick={() => void save({ kind: 'calendar', input: uncertain.input }, uncertain.key)}>按原请求重试</Button>
+            {uncertain.input.delete && <Button disabled={busy} onClick={() => {
+              setUncertain(undefined);
+              setError('');
+              setup.invalidate();
+            }}>保留请求号并重新核对</Button>}
+          </>}
+          {!uncertain && existing && pendingDelete && checkedDeletion === pendingDelete &&
+            <Button disabled={busy} onClick={() => void save(
+              { kind: 'calendar', input: { ...calendarInput(), delete: true } }, pendingDelete,
+            )}>按原请求重试删除</Button>}
         </>}
         {data && (
           <ObjectForm>
@@ -477,6 +502,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                     value={draft.input}
                     groups={groups.filter((g) => data.calendarGroups.includes(g.id!))}
                     update={(input) => {
+                      const switched = input.groupId !== draft.input.groupId || input.month !== draft.input.month;
                       const previous = calendarHeads.find(
                         (c) => c.groupId === input.groupId && c.month === input.month,
                       );
@@ -484,10 +510,9 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         kind: 'calendar',
                         input: {
                           ...input,
-                          excludedElements: input.groupId === draft.input.groupId && input.month === draft.input.month
-                            ? input.excludedElements : undefined,
+                          excludedElements: switched ? undefined : input.excludedElements,
                           expectedVersion:
-                            trigger.current === 'new'
+                            switched && trigger.current === 'new'
                               ? previous?.deleted
                                 ? previous.revision
                                 : undefined
@@ -547,7 +572,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 {index === 1 && (
                   <ObjectDetailSection title="已发布日历">
                     {calendars.map((c) => (
-                      <Button key={c.id} onClick={() => setSelected(c.id)}>
+                      <Button key={c.id} disabled={busy || !!uncertain} onClick={() => setSelected(c.id)}>
                         {groups.find((g) => g.id === c.groupId)?.name} · {c.month}
                       </Button>
                     ))}

@@ -358,7 +358,7 @@ function ProcessingLists({ session, navigateQuery: queryRules }: RulePageProps) 
         {receipt.error && <Alert id="payroll-read-error" tabIndex={-1} severity="info">该请求暂时无法查回，结果仍待确认。<Button onClick={receipt.invalidate}>重新查回</Button></Alert>}
       </> : <>
         {!editor && <Link id="rule-payer" state={{ payerBack: true }} onClick={rememberDetailOpener}
-          to={link(params, { section: 'payer', businessAt })}>主体资格覆盖</Link>}
+          to={link(params, { section: 'payer', businessAt, revision: '', request: '' })}>主体资格覆盖</Link>}
         {!editor && <form onSubmit={e => { e.preventDefault(); queryRules(searchLink({ search })); }}>
           <ObjectDetailSection title="工资定义">
             <Field type="date" required label="查询业务日" value={businessAt}
