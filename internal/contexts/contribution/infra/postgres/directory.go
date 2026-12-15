@@ -1,0 +1,305 @@
+package postgres
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+var _ p.SourceService[access.Guard] = (*Store)(nil)
+
+func (s *Store) Workspace(ctx context.Context, g access.Guard) (map[string]p.Capability, error) {
+	enterprise, e := s.enterprise(ctx, g)
+	if e != nil {
+		return nil, e
+	}
+	caps := map[string]p.Capability{}
+	for _, action := range []string{"contribution.setup.read", "contribution.read"} {
+		allowed, e := access.StatutoryEntry(ctx, g, enterprise, action)
+		if e != nil {
+			return nil, e
+		}
+		caps[action] = p.Capability{Allowed: allowed}
+	}
+	if !caps["contribution.setup.read"].Allowed && !caps["contribution.read"].Allowed {
+		return nil, missing()
+	}
+	return caps, nil
+}
+func validBrowse(in p.Browse) bool {
+	for _, id := range []string{in.Person, in.Account, in.Assignment} {
+		if id != "" && !ids(id) {
+			return false
+		}
+	}
+	return in.Page >= 1 && in.Page <= 1000000 && len(in.Search) <= 200 && (in.BusinessAt == "" || f.ValidDate(in.BusinessAt))
+}
+func page[T any](rows []T, n int) p.Page[T] {
+	start, end := min(len(rows), (n-1)*20), min(len(rows), n*20)
+	return p.Page[T]{Items: append([]T{}, rows[start:end]...), Page: n, HasMore: end < len(rows)}
+}
+func matches(search string, fields ...string) bool {
+	q := strings.ToLower(strings.TrimSpace(search))
+	return slices.ContainsFunc(fields, func(v string) bool { return strings.Contains(strings.ToLower(v), q) })
+}
+
+func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.Browse) ([]record, error) {
+	if !category(kind) || !validBrowse(in) {
+		return nil, invalid()
+	}
+	if _, e := s.enterprise(ctx, g); e != nil {
+		return nil, e
+	}
+	tx, _ := dbtx.Require(ctx)
+	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
+ AND ($3::text='' OR r.period @> nullif($3,'')::date) AND `+currentRecord+` ORDER BY lower(period),id`, s.Instance, kind, in.BusinessAt)
+	if e != nil {
+		return nil, e
+	}
+	revs, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
+		return nil, e
+	}
+	var list []record
+	for _, rev := range revs {
+		r, e := s.record(ctx, kind, "", rev)
+		if e != nil {
+			return nil, e
+		}
+		if in.Person != "" && in.Person != r.person || in.Account != "" && in.Account != r.account && in.Account != r.ID {
+			continue
+		}
+		if in.Assignment != "" && (r.Enrollment == nil || r.Enrollment.Assignment != in.Assignment) {
+			continue
+		}
+		v, e := s.sourceView(ctx, g, r)
+		if unavailable(e) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		fields := []string{r.ID, r.Revision, r.Authority, r.person, r.account}
+		switch kind {
+		case "policy":
+			fields = append(fields, r.Policy.Kind, r.Policy.Reference)
+		case "account":
+			fields = append(fields, r.Account.Code, r.Account.Name)
+		case "enrollment":
+			fields = append(fields, r.Enrollment.Kind, r.Enrollment.Assignment)
+		case "proof":
+			fields = append(fields, r.Proof.Event, r.Proof.Line)
+		}
+		if matches(in.Search, fields...) {
+			r.Source = v
+			list = append(list, r)
+		}
+	}
+	return list, nil
+}
+
+func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.Browse) (p.Page[p.Source], error) {
+	records, e := s.visible(ctx, g, kind, in)
+	if e != nil {
+		return p.Page[p.Source]{}, e
+	}
+	var list []p.Source
+	for _, r := range records {
+		list = append(list, r.Source)
+	}
+	return page(list, in.Page), nil
+}
+func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Page[p.Choice], error) {
+	var zero p.Page[p.Choice]
+	day, e := time.Parse(time.DateOnly, in.BusinessAt)
+	if e != nil || !validBrowse(in) {
+		return zero, invalid()
+	}
+	if _, e = s.enterprise(ctx, g); e != nil {
+		return zero, e
+	}
+	span := f.Period{From: in.BusinessAt, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	var list []p.Choice
+	switch in.Purpose {
+	case "principal":
+		var owners []string
+		for _, grant := range g.Grants() {
+			if grant.Action == "contribution.setup.read" && grant.ScopeKind == "contribution_principal" && ids(grant.StatutoryTargetID) {
+				owners = append(owners, grant.StatutoryTargetID)
+			}
+		}
+		slices.Sort(owners)
+		for _, owner := range slices.Compact(owners) {
+			fact := scope{owner: owner, version: owner, period: span}
+			if _, err := s.check(ctx, g, fact, ""); err != nil {
+				if unavailable(err) {
+					continue
+				}
+				return zero, err
+			}
+			refs, err := s.purposes(ctx, g, owner, span, "", "")
+			if err != nil {
+				continue
+			}
+			fact.version = refs[0].PurposeVersion
+			if _, err = s.check(ctx, g, fact, ""); err != nil {
+				if unavailable(err) {
+					continue
+				}
+				return zero, err
+			}
+			if matches(in.Search, owner) {
+				list = append(list, p.Choice{Kind: in.Purpose, ID: owner, SourceVersion: fact.version})
+			}
+		}
+	case "account":
+		// A personal grant may identify its account without reading configuration.
+		var accounts []string
+		for _, grant := range g.Grants() {
+			if grant.Action == "contribution.read" && ids(grant.StatutoryTargetID) {
+				accounts = append(accounts, grant.StatutoryTargetID)
+			}
+		}
+		slices.Sort(accounts)
+		for _, key := range slices.Compact(accounts) {
+			if in.Account != "" && in.Account != key {
+				continue
+			}
+			account, err := s.record(ctx, "account", key, "")
+			if unavailable(err) {
+				continue
+			}
+			if err != nil {
+				return zero, err
+			}
+			if !covers(account.Period, span) {
+				continue
+			}
+			probe := in
+			probe.Account = key
+			probe.Search = ""
+			probe.Purpose = "person"
+			people, err := s.personChoices(ctx, g, probe, span, true)
+			if err != nil {
+				return zero, err
+			}
+			if len(people) > 0 && matches(in.Search, key) {
+				list = append(list, p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Authority})
+			}
+		}
+	case "person", "assignment":
+		list, e = s.personChoices(ctx, g, in, span, false)
+		if e != nil {
+			return zero, e
+		}
+	case "enrollment":
+		if !ids(in.Account, in.Person) {
+			return zero, invalid()
+		}
+		rows, e := s.visible(ctx, g, "enrollment", in)
+		if e != nil {
+			return zero, e
+		}
+		for _, r := range rows {
+			list = append(list, p.Choice{ID: r.ID, Kind: in.Purpose, Label: r.Enrollment.Kind, Person: r.person, Account: r.account, Assignment: r.Enrollment.Assignment, Revision: r.Revision, SourceVersion: r.Enrollment.AssignmentSource})
+		}
+	default:
+		return zero, invalid()
+	}
+	return page(list, in.Page), nil
+}
+
+func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, one bool) ([]p.Choice, error) {
+	candidates, ok := s.Posts.(st.StatutoryCandidates)
+	if !ok || s.People == nil {
+		return nil, missing()
+	}
+	if !ids(in.Account) {
+		return nil, invalid()
+	}
+	account, e := s.record(ctx, "account", in.Account, "")
+	if e != nil {
+		return nil, e
+	}
+	if !covers(account.Period, span) {
+		return nil, missing()
+	}
+	var people []string
+	for _, grant := range g.Grants() {
+		if grant.Action != "contribution.read" || grant.StatutoryTargetID != account.ID {
+			continue
+		}
+		if grant.ScopeKind == "contribution_account" && ids(grant.StatutoryPersonID) {
+			people = append(people, grant.StatutoryPersonID)
+		} else if grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "" {
+			people, e = candidates.StatutoryCandidates(ctx, account.Account.Employer, span)
+			if e != nil {
+				return nil, e
+			}
+			break
+		}
+	}
+	slices.Sort(people)
+	var list []p.Choice
+	for _, person := range slices.Compact(people) {
+		if in.Person != "" && in.Person != person {
+			continue
+		}
+		fact := scope{account.ID, person, account.ID, account.Revision, account.Revision, span}
+		if _, err := s.check(ctx, g, fact, ""); err != nil {
+			if unavailable(err) {
+				continue
+			}
+			return nil, err
+		}
+		posts, err := s.Posts.StatutoryPeriods(ctx, person, span)
+		if err != nil {
+			return nil, err
+		}
+		if len(posts) == 0 {
+			continue
+		}
+		if _, _, err = s.employments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span); err != nil {
+			continue
+		}
+		who, err := s.People.StatutoryPerson(ctx, person)
+		if err != nil {
+			continue
+		}
+		for _, post := range posts {
+			if in.Assignment != "" && in.Assignment != post.Assignment {
+				continue
+			}
+			fact.id, fact.revision, fact.version = post.Assignment, post.Source, post.Source
+			if _, err = s.check(ctx, g, fact, ""); err != nil {
+				if unavailable(err) {
+					continue
+				}
+				return nil, err
+			}
+			if !matches(in.Search, who.ID, who.Name, who.Number, post.Assignment) {
+				continue
+			}
+			v := p.Choice{ID: person, Kind: in.Purpose, Label: who.Name, Code: who.Number, Person: person, Account: account.ID, SourceVersion: who.SourceVersion}
+			if in.Purpose == "assignment" {
+				v.ID, v.Assignment, v.SourceVersion = post.Assignment, post.Assignment, post.Source
+			}
+			list = append(list, v)
+			if one {
+				return list, nil
+			}
+			if in.Purpose == "person" {
+				break
+			}
+		}
+	}
+	return list, nil
+}

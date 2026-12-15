@@ -65,7 +65,7 @@ type AllocationResult struct {
 	Lines                                                            []Allocation
 }
 
-type AssessmentQuery struct{ Assignment, Month, Revision, Account string }
+type AssessmentQuery struct{ Assignment, Month, Revision, Account, Person, ID string }
 type DetermineRequest struct {
 	Assignment  string   `json:"assignmentId"`
 	Month       string   `json:"month"`

@@ -327,16 +327,33 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 	if e != nil {
 		return zero, e
 	}
-	if !ids(in.Assignment) || in.Revision != "" && !ids(in.Revision) || in.Account != "" && !ids(in.Account) {
-		return zero, invalid()
-	}
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return zero, e
 	}
+	if in.Revision != "" && !ids(in.Revision) {
+		return zero, invalid()
+	}
 	var person, rev string
-	e = tx.QueryRow(ctx, `SELECT b.person_id::text,b.revision::text FROM contribution.obligation b JOIN contribution.regular_assessment r USING(instance_id,revision)
- WHERE b.instance_id=$1 AND b.assignment_id=$2 AND b.month=$3 AND ($4::text='' OR b.revision=nullif($4,'')::uuid) ORDER BY b.ordinal DESC LIMIT 1`, s.Instance, in.Assignment, period.From, in.Revision).Scan(&person, &rev)
+	if in.Account != "" {
+		if !ids(in.Account, in.Person) || in.ID != "" && !ids(in.ID) || in.Revision != "" && in.ID == "" || in.Assignment != "" && !ids(in.Assignment) {
+			return zero, invalid()
+		}
+		e = tx.QueryRow(ctx, `SELECT b.person_id::text,b.revision::text FROM contribution.obligation b
+         JOIN contribution.obligation_line l ON l.instance_id=b.instance_id AND l.summary_revision=b.revision
+         JOIN contribution.obligation_account a ON a.instance_id=l.instance_id AND a.id=l.obligation_id
+         WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3 AND a.account_id=$4
+         AND ($5::text='' OR l.obligation_id=nullif($5,'')::uuid)
+         AND ($6::text='' OR l.revision=nullif($6,'')::uuid)
+         AND ($7::text='' OR b.assignment_id=nullif($7,'')::uuid) ORDER BY b.ordinal DESC LIMIT 1`,
+			s.Instance, in.Person, period.From, in.Account, in.ID, in.Revision, in.Assignment).Scan(&person, &rev)
+	} else {
+		if !ids(in.Assignment) || in.ID != "" || in.Person != "" {
+			return zero, invalid()
+		}
+		e = tx.QueryRow(ctx, `SELECT b.person_id::text,b.revision::text FROM contribution.obligation b JOIN contribution.regular_assessment r USING(instance_id,revision)
+         WHERE b.instance_id=$1 AND b.assignment_id=$2 AND b.month=$3 AND ($4::text='' OR b.revision=nullif($4,'')::uuid) ORDER BY b.ordinal DESC LIMIT 1`, s.Instance, in.Assignment, period.From, in.Revision).Scan(&person, &rev)
+	}
 	if errors.Is(e, pgx.ErrNoRows) {
 		return zero, missing()
 	}
@@ -369,6 +386,9 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 				return zero, e
 			}
 		}
+	}
+	if in.ID != "" {
+		q.Lines = slices.DeleteFunc(q.Lines, func(l p.ObligationLine) bool { return l.ID != in.ID })
 	}
 	return s.view(ctx, g, q, in.Account, "")
 }

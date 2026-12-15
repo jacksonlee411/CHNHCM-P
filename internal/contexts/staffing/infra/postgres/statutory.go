@@ -87,3 +87,23 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 	}
 	return out, nil
 }
+
+var _ st.StatutoryCandidates = (*Store)(nil)
+
+func (s *Store) StatutoryCandidates(ctx context.Context, employer string, period f.Period) ([]string, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if !f.ValidID(s.Instance) || !f.ValidID(employer) || !period.Valid() || period.Until == "" {
+		return nil, f.Fail(400, "STATUTORY_PERIOD", "单位或任职期间无效")
+	}
+	rows, e := tx.Query(ctx, `SELECT DISTINCT e.person_id::text FROM staffing.employment e
+ JOIN staffing.assignment a ON a.instance_id=e.instance_id AND a.employment_id=e.id AND a.person_id=e.person_id
+ WHERE e.instance_id=$1 AND e.employer_id=$2 AND e.period && daterange($3::date,$4::date,'[)')
+ AND a.period && daterange($3::date,$4::date,'[)') ORDER BY 1`, s.Instance, employer, period.From, period.Until)
+	if e != nil {
+		return nil, e
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}

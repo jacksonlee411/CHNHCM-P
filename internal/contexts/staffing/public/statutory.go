@@ -18,3 +18,9 @@ type StatutoryPeriod struct {
 type StatutorySources interface {
 	StatutoryPeriods(ctx context.Context, person string, period foundation.Period) ([]StatutoryPeriod, error)
 }
+
+// StatutoryCandidates supplies internal owner keys only. The consumer must
+// verify access and current assignment sources before exposing any row.
+type StatutoryCandidates interface {
+	StatutoryCandidates(context.Context, string, foundation.Period) ([]string, error)
+}

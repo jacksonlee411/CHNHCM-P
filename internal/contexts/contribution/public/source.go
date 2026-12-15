@@ -95,8 +95,8 @@ type Choice struct {
 	Assignment    string `json:"assignmentId,omitempty"`
 }
 type Browse struct {
-	Purpose, BusinessAt, Account, Person, Search string
-	Page                                         int
+	Purpose, BusinessAt, Account, Person, Assignment, Search string
+	Page                                                     int
 }
 type Page[T any] struct {
 	Items   []T  `json:"items"`
