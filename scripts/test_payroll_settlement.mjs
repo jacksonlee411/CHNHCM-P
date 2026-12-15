@@ -863,3 +863,44 @@ test('付款待查只保留本次命令及原件标识，同付款方与同额�
   assert.equal(paymentRecorded(paymentReference(resultId, commandId, { action: 'prepare' }), result), true);
   for (const action of ['return', 'prepare', 'post']) assert.throws(() => paymentReference(resultId, commandId, { ...command, action }));
 });
+
+test('付款查回按原命令、结果、原请求与逐笔行核对，归属冲突和串号不销号', async () => {
+  const { paymentReference, matchesPaymentReceipt, matchesPaymentTarget, storedPayment } =
+    await import('../apps/web/src/features/payroll/paymentAttempt.ts');
+  const [resultId, commandId, requestId, lineId, periodId, other] = Array.from({ length: 6 }, () => crypto.randomUUID());
+  const receipt = { resultId, commandId, requestId };
+  const month = '2025-07';
+  const row = { id: requestId, resultId, lines: [{ id: other }, { id: lineId }] };
+  const desk = { resultId, month, periodId, records: [row] };
+  for (const action of ['prepare', 'unknown', 'query', 'accepted', 'credit']) {
+    const command = { action, ...(action !== 'prepare' && { requestId }), ...(action === 'credit' && { lineId }) };
+    const ref = paymentReference(resultId, commandId, command);
+    const hit = { ...receipt, ...(action === 'credit' && { lineId }) };
+    assert.equal(matchesPaymentReceipt(ref, hit), true);
+    for (const diff of [{ commandId: other }, { resultId: other }, { requestId: 'x' }, { lineId: other }])
+      assert.equal(matchesPaymentReceipt(ref, { ...hit, ...diff }), false);
+    if (action !== 'prepare') assert.equal(matchesPaymentReceipt(ref, { ...hit, requestId: other }), false);
+    if (action === 'credit') assert.equal(matchesPaymentReceipt(ref, receipt), false);
+    const target = action === 'prepare' ? { ...desk, records: [] } : desk;
+    assert.equal(matchesPaymentTarget(ref, target, periodId, month), true);
+    const conflict = storedPayment(resultId, JSON.stringify({ ...ref, conflict: true }));
+    assert.equal(matchesPaymentReceipt(conflict, hit), false);
+    assert.equal(matchesPaymentTarget(conflict, target, periodId, month), false);
+    for (const diff of [{ resultId: other }, { periodId: other }, { month: '2025-08' }, { records: [row, row] },
+      { records: [{ ...row, id: other }] }])
+      assert.equal(matchesPaymentTarget(ref, { ...target, ...diff }, periodId, month), false);
+    assert.throws(() => storedPayment(resultId, JSON.stringify({ ...ref, conflict: 'false' })));
+  }
+});
+
+test('初次明确业务拒绝可更正，重用和未明后再拒都须保留原号', async () => {
+  const { paymentDisposition } = await import('../apps/web/src/features/payroll/paymentAttempt.ts');
+  for (const retry of [false, true]) {
+    const classify = (code, status = 409) => paymentDisposition({ status, code }, retry);
+    assert.equal(classify('M14_PAYMENT'), retry ? 'unknown' : 'rejected');
+    assert.equal(classify('COMMAND_REUSE'), 'conflict');
+    assert.equal(classify('SERVICE_ERROR'), 'unknown');
+    assert.equal(classify('M14_PAYMENT', 503), 'unknown');
+    assert.equal(classify('SERVICE_ERROR', 404), 'unknown');
+  }
+});

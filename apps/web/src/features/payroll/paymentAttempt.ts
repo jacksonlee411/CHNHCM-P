@@ -26,6 +26,30 @@ export function storedPayment(resultId: string, raw: string) {
   const parsed = JSON.parse(raw);
   if (parsed.resultId !== resultId) throw Error('原付款结果不一致。');
   const ref = paymentReference(resultId, parsed.commandId, parsed);
+  if (Object.keys(parsed).some(k => !(Object.hasOwn(ref, k) || k === 'conflict')) ||
+      (parsed.conflict !== undefined && parsed.conflict !== true)) throw Error('无法核对原付款命令。');
   if (parsed.conflict === true) ref.conflict = true;
   return ref;
+}
+
+// Only matched, original identifiers prove a recorded command. A receipt
+// contains neither the submitted amount nor the bank's current observation.
+export function matchesPaymentReceipt(ref: PaymentReference, receipt: Models['PaymentCommandReceipt']) {
+  return !ref.conflict && receipt?.commandId === ref.commandId && receipt.resultId === ref.resultId &&
+    id(receipt.requestId) && (!ref.requestId || receipt.requestId === ref.requestId) &&
+    receipt.lineId === ref.lineId;
+}
+
+export function matchesPaymentTarget(ref: PaymentReference, desk: Models['BankHistory'], periodId: string, month: string) {
+  return !ref.conflict && desk?.resultId === ref.resultId && desk.periodId === periodId && desk.month === month &&
+    Array.isArray(desk.records) && (ref.action === 'prepare' ? !desk.records.length :
+      desk.records.length === 1 && paymentRecorded(ref, desk.records[0]));
+}
+
+export function paymentDisposition(error: { status: number; code: string }, retry: boolean) {
+  if (error.code === 'COMMAND_REUSE') return 'conflict';
+  if (error.status === 409 && error.code === 'M14_PAYMENT') return retry ? 'unknown' : 'rejected';
+  if (!retry && error.code !== 'SERVICE_ERROR' && [400, 401, 403, 404, 422].includes(error.status))
+    return 'rejected';
+  return 'unknown';
 }
