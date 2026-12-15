@@ -32,7 +32,10 @@ import (
 )
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
-func TestRegularPayrollJoint(t *testing.T) {
+func TestRegularPayrollJoint(t *testing.T)         { runRegularPayrollJoint(t, false) }
+func TestRegularPayrollUnpaidPension(t *testing.T) { runRegularPayrollJoint(t, true) }
+
+func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 	x := jointPayroll(t)
 	const month = "2025-07"
 	const day = month + "-01"
@@ -171,7 +174,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 			enrollments = append(enrollments, reg.Revision)
 			if item.employee > 0 {
 				for _, proofMonth := range []string{month, "2025-08"} {
-					save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: "paid", BusinessDay: proofMonth + "-23", Amount: new(int64(item.employee * 100))}})
+					status, paid := "paid", int64(item.employee*100)
+					if unpaidPension && item.kind == "pension" && proofMonth == month {
+						status, paid = "unpaid", 0
+					}
+					save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofMonth + "-23", Amount: &paid}})
 				}
 			}
 		}
@@ -350,6 +357,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
 		tc := cases[i]
+		if unpaidPension {
+			tc.name, tc.tax, tc.net, tc.withheld = "R07-PENSION-UNPAID", 42750, 1802250, 68850
+		}
 		month := tc.paid[:7]
 		t.Log(tc.name)
 		if n == 0 || n == 2 {
@@ -662,6 +672,32 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
 		}
+		if unpaidPension {
+			if db.scalar(`SELECT count(*) FROM tax.applied_proof a
+ JOIN payroll.regular_allocation x ON (x.instance_id,x.obligation_id,x.obligation_revision)=(a.instance_id,a.obligation_id,a.obligation_revision)
+ JOIN contribution.collection l ON (l.instance_id,l.id,l.movement_id)=(x.instance_id,x.allocation_id,x.result_id)
+ WHERE a.revision=$1 AND x.result_id=$2 AND a.kind='pension' AND a.status='unpaid' AND a.paid=0 AND a.paid_on IS NULL
+ AND a.ceiling=80000 AND x.cents=80000 AND NOT x.carried AND l.cents=80000 AND l.source_kind='payroll'`, ref.ID, v.ID) != 1 ||
+				db.scalar("SELECT sum(paid) FROM tax.applied_proof WHERE revision=$1", ref.ID) != 75000 ||
+				db.scalar("SELECT taxable FROM tax.regular_assessment WHERE revision=$1", ref.ID) != 2295000 {
+				t.Fatal("payroll collection mistaken for institutional payment")
+			}
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				adoption, err := social.WithGuard(g).Adoption(ctx, v.ID)
+				if err != nil {
+					return err
+				}
+				if adoption.Assignment != x.id || adoption.DeltaCents != 155000 || len(adoption.Lines) != 4 {
+					return errors.New("wrong debit owner or collection")
+				}
+				for _, l := range adoption.Lines {
+					if l.Cents == 80000 {
+						t.Log("unpaid pension", l.Obligation, l.Revision, l.ID, adoption.Assignment, v.ID)
+					}
+				}
+				return nil
+			}))
+		}
 		if i > 0 {
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				adoption, err := social.WithGuard(g).Adoption(ctx, v.ID)
@@ -750,6 +786,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 		bank := &paybank.Store{Instance: db.instance}
 		actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-" + tc.name, Revision: "1", PaidOn: tc.paid}
 		expected := map[string]int64{x.id: 1004650, side.id: 800000}
+		if unpaidPension {
+			expected[x.id] = 1002250
+		}
 		if i == 2 {
 			expected = map[string]int64{x.id: 182800}
 		}
@@ -832,6 +871,14 @@ func TestRegularPayrollJoint(t *testing.T) {
 		prior = v.ID
 		total += v.NetDelta
 		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
+		if unpaidPension {
+			v, err := store.PayrollBalance(db.ctx, balanceUser, p.BalanceQuery{Person: person, Payer: entity, From: month, To: month, Code: "net"})
+			must(t, err)
+			if len(v.Totals) != 1 || !v.Complete || v.Totals[0].Amount != 1802250 || total != 1802250 {
+				t.Fatal("wrong unpaid pension net")
+			}
+			return
+		}
 		if i != 2 {
 			continue
 		}
