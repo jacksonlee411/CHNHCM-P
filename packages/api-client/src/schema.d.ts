@@ -10026,7 +10026,7 @@ export interface components {
             purposeVersion?: string;
             policy?: components["schemas"]["ContributionPolicyInput"];
             account?: components["schemas"]["ContributionAccountInput"];
-            enrollment?: components["schemas"]["ContributionEnrollmentInput"];
+            enrollment?: components["schemas"]["ContributionEnrollment"];
             proof?: components["schemas"]["ContributionProofInput"];
         };
         ContributionSourcePage: {
@@ -10059,6 +10059,25 @@ export interface components {
             unitBps: number;
         };
         ContributionEnrollmentInput: {
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            accountVersion: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            kind: string;
+            eligibility: string;
+            /** @description 首次登记省略，更正仅可省略或沿用原号。 */
+            incomeSource?: string;
+            incomeYear: number;
+            /** Format: int64 */
+            declaredCents: number;
+        };
+        ContributionEnrollment: {
             /** Format: uuid */
             accountId: string;
             /** Format: uuid */
