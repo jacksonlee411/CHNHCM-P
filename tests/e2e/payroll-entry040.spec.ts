@@ -2924,8 +2924,14 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   await expect(button(page, '返回当前资料')).toBeVisible();
   await button(page, '下一页').press('Enter');
   const linkRow = page.getByRole('link', { name: new RegExp(personId) });
-  await linkRow.press('Enter');
   const proof = link(page, '参缴证明'), back = button(page, '返回参保与缴存登记');
+  async function openRegistration() {
+    await linkRow.press('Enter');
+    // The list has a link with the same name, without the selected original.
+    await expect(link(page, '返回列表')).toBeVisible();
+    await expect(proof).toHaveAttribute('href', new RegExp('enrollment=' + id + '&enrollmentVersion=' + revision));
+  }
+  await openRegistration();
   const match = page.getByRole('link', { name: /已核事件/ });
   const opened = page.context().waitForEvent('page');
   await proof.click({ modifiers: ['ControlOrMeta'] });
@@ -2954,7 +2960,8 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   expect(decodeURIComponent(page.url())).not.toContain(query);
   await page.goForward();
   await expect(linkRow).toBeFocused();
-  await linkRow.press('Enter');
+  await captureSimulation(page, info, '参缴登记连续后退与前进');
+  await openRegistration();
   await proof.press('Enter');
   await match.press('Enter');
   await expect(page.getByText('800.00元', { exact: true })).toBeVisible();
@@ -2965,7 +2972,7 @@ async function proofVisit({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByLabel('查找记录')).toHaveValue(query);
   expect(decodeURIComponent(page.url())).not.toContain(query);
   expect(requests.filter(s => s === 'enrollments').length).toBeGreaterThanOrEqual(2);
-  await linkRow.press('Enter');
+  await openRegistration();
   await proof.press('Enter');
   await expect(match).toBeVisible();
   canRead = false;
