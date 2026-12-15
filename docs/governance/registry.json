@@ -153,7 +153,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4 节第二批空库首办、最小授予与工资试算验收。方案通过，实施后另评。",
+        "scope": "第 4 节第二批空库首办、最小授予与工资试算验收。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -184,7 +184,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 3 节空库首办的接口归属、版本证据和原址核验。方案通过，实施后另评。",
+        "scope": "第 3 节空库首办的接口归属、版本证据和原址核验。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -321,7 +321,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4.2 节在用库、默认入口和固定地址切换及恢复。方案通过，实施后另评。",
+        "scope": "第 4.2 节在用库、默认入口和固定地址切换及恢复。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -369,7 +369,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2.1、5 节 D 的常设委托、专项操作、派工和交付依据。方案通过，实施后另评。",
+        "scope": "第 2.1、5 节 D 的常设委托、专项操作、派工和交付依据。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -821,7 +821,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2、11 节验收地址切换、历史环境恢复与 4388 保留及处置责任。方案通过，实施后另评。",
+        "scope": "第 2、11 节验收地址切换、历史环境恢复与 4388 保留及处置责任。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -5947,7 +5947,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4 节第二批首次业务初始化与授权分工、依赖和接验。方案通过，实施后另评。",
+        "scope": "第 4 节第二批首次业务初始化与授权分工、依赖和接验。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
       },
@@ -6154,15 +6154,15 @@
           "CHNHCM-017"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-15",
-        "base_commit": "0e54270ca36b9380aaccea697544ab0dabab3141",
-        "working_tree": "dirty",
-        "change_description": "在主线基线修订 D 常设授权、验收环境操作、第二批专项分工和联验两份规格，同步技能、入口及登记。",
+        "base_commit": "50fcf9cc84d6f9296348ff0b211318946ca975f5",
+        "working_tree": "clean",
+        "change_description": "以实施后第二、三轮受评候选为基线，核常设授权、第二批联验规格、登记及引用。受评后仅补录报告、登记和生成目录。",
         "environment": "D 固定工作树，独立项目评审者只读核查，GitHub 原单留证。",
         "scope": "项目授权、专项操作边界、第二批持久库初始化与最小业务授权的职责及联验出口。",
         "purpose": "governance",
-        "conclusion": "方案首轮重大一项、普通两项已独立复核关闭，第二、三轮无重大。实施后另评。",
+        "conclusion": "方案和实施后各三轮独评通过。两项重大和三项普通均修正并独立复核。D 按效率和质量直接决定项目授权。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6176,8 +6176,18 @@
             "evidence": "docs/verification/005-standing-delegation.md"
           },
           {
-            "check": "实施后整版独评",
-            "result": "not_run",
+            "check": "实施后首轮用人单位、薪资责任主体与付款人的区分及 017 登记",
+            "result": "failed",
+            "evidence": "docs/verification/005-standing-delegation.md"
+          },
+          {
+            "check": "修订复核及实施后第二、三轮整版独评",
+            "result": "passed",
+            "evidence": "docs/verification/005-standing-delegation.md"
+          },
+          {
+            "check": "两版 make ci-ready 文档范围、登记与链接检查、git diff --check",
+            "result": "passed",
             "evidence": "docs/verification/005-standing-delegation.md"
           }
         ],
