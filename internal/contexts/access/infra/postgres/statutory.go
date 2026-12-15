@@ -36,7 +36,7 @@ func (g *guard) loadRegularBindings(ctx context.Context) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := g.tx.Query(ctx, `SELECT i.grant_id,s.scope_kind,s.scope_id,r.actions,CASE WHEN t.kind='scope' AND t.target_kind=s.scope_kind THEN t.target_id END,t.person_id
+	rows, err := g.tx.Query(ctx, `SELECT i.grant_id,s.scope_kind,s.scope_id,r.actions,CASE WHEN s.scope_id=s.version_id AND t.kind='scope' AND t.target_kind=s.scope_kind THEN t.target_id END,t.person_id
  FROM access.grant_revision i
  JOIN access.policy_version s ON (s.instance_id,s.kind,s.version_id)=(i.instance_id,'scope',i.scope_id)
  JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(i.instance_id,'role',i.role_id)

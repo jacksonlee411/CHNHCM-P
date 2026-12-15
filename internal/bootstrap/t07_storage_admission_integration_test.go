@@ -571,6 +571,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version;
  DROP TABLE access.wrong_policy_version`},
 		{"unvalidated_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version NOT VALID", "ALTER TABLE access.statutory_scope VALIDATE CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey"},
+		{"required_statutory_person", "ALTER TABLE access.statutory_scope ALTER COLUMN person_id SET NOT NULL", "ALTER TABLE access.statutory_scope ALTER COLUMN person_id DROP NOT NULL"},
+		{"nullable_statutory_target", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id DROP NOT NULL", "ALTER TABLE access.statutory_scope ALTER COLUMN target_id SET NOT NULL"},
+		{"generated_statutory_target", `ALTER TABLE access.statutory_scope DROP COLUMN target_id;
+ ALTER TABLE access.statutory_scope ADD COLUMN target_id uuid GENERATED ALWAYS AS (version_id) STORED NOT NULL`,
+			`ALTER TABLE access.statutory_scope DROP COLUMN target_id;
+ ALTER TABLE access.statutory_scope ADD COLUMN target_id uuid NOT NULL`},
 		{"ordinary_statutory_kind", replaceStatutoryKind("text"), originalKind},
 		{"wrong_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS ('role'::text) STORED"), originalKind},
 		{"null_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS (NULL::text) STORED"), originalKind},
