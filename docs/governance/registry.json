@@ -368,10 +368,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-15",
-        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2.1、5 节 D 的常设委托、专项操作、派工和交付依据。方案和实施后独评各三轮。",
+        "reviewer": "独立项目评审代理 review，未参与本次编写、实施或整改",
+        "scope": "第 2.1 节 321 薪酬专项的适用条件、交接入口及长期分工边界。此前常设委托见 docs/verification/005-standing-delegation.md。",
         "result": "accepted",
-        "evidence": "docs/verification/005-standing-delegation.md"
+        "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5949,10 +5949,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-15",
-        "reviewer": "独立项目评审者 review_sync193，未参与本次文档编写或整改",
-        "scope": "第 2.1 节第 2 批独立库联验、4380 原号复验及总单核收进展。",
+        "reviewer": "独立项目评审代理 review，未参与本次编写、实施或整改",
+        "scope": "第 3 节第三批样本、第 3.1 节第八批责任及第 4 节后续八批分工、效率改进、主机调度和第三批计划。第 2.1 节交接审阅见 docs/verification/321-batch2-4380-handoff.md。 本次另核第 4 节派工、接验模板与主线衔接。",
         "result": "accepted",
-        "evidence": "docs/verification/321-batch2-4380-handoff.md"
+        "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -7007,6 +7007,59 @@
         ],
         "limitations": [
           "本次只验证评审制度和使用入口。产品实施、原址验收和远程检查按对应候选另记。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-payroll-delivery-plan-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-005"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "1aa6cf4a222f9f27bcd42d6a2561a8638980b6f7",
+        "working_tree": "dirty",
+        "change_description": "修订 321 第 3、3.1、4 节及审阅登记，增加本次评审记录，更新目录。 另接入 005 专项分工和派工接验模板。",
+        "environment": "X1 Carbon 的 D 固定树，按结案调查、项目现行合同及原工单做文档审阅和复算。",
+        "scope": "按结案发现安排第三至十批实施和交接，核对 521–523 已采纳内容及第三批新阶段。 核对专项分工的启用、接验与回交。",
+        "purpose": "review",
+        "conclusion": "321 改进方案、005 专项分工及原单模板实施后独评通过。预检初次遇换版，固定版本复验通过。D、B 职责不变，未启动第三批产品实施。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "分工、效率与第三批实施方案整版独评",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          },
+          {
+            "check": "实施权重、三机分工、批次原号、金额与时间复算，文档和空白检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          },
+          {
+            "check": "修订后的路线图、登记、目录和配套材料整版独评及定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          },
+          {
+            "check": "专项分工、派工与接验模板方案独评",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          },
+          {
+            "check": "首次本地预检期间候选变化",
+            "result": "failed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          },
+          {
+            "check": "稳定版本文档预检和专项分工、模板及交接记录的三轮实施后独评",
+            "result": "passed",
+            "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "调查原表和 P53 原稿另由原保管者保存。权重只供排程，未测主机性能、产品执行或实际工时。"
         ]
       },
       {
