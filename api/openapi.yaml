@@ -18615,6 +18615,8 @@ components:
         personId: {type: string, format: uuid}
         accountId: {type: string, format: uuid}
         assignmentId: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        authorityId: {type: string, format: uuid}
     RegularChoices:
       type: object
       additionalProperties: false
@@ -18753,7 +18755,7 @@ components:
     ContributionProofView:
       type: object
       additionalProperties: false
-      required: [id, revision, status, amountCents]
+      required: [status, amountCents]
       properties:
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}

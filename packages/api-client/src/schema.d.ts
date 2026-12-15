@@ -9950,6 +9950,9 @@ export interface components {
             accountId?: string;
             /** Format: uuid */
             assignmentId?: string;
+            capabilities?: components["schemas"]["RegularCapabilities"];
+            /** Format: uuid */
+            authorityId?: string;
         };
         RegularChoices: {
             items: components["schemas"]["RegularChoice"][];
@@ -10096,9 +10099,9 @@ export interface components {
         };
         ContributionProofView: {
             /** Format: uuid */
-            id: string;
+            id?: string;
             /** Format: uuid */
-            revision: string;
+            revision?: string;
             status: string;
             /** Format: date */
             paidOn?: string;
