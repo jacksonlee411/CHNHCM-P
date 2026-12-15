@@ -198,11 +198,24 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 			match = append(match, r)
 		}
 	}
-	// CurrentDepartment belongs to the day M04 looked it up, which may
-	// differ from both the business day and the start of this transaction.
+	return g.authorizeEmployment(match, t, capability), nil
+}
+
+// The integration build can advance the department calendar independently
+// of session and grant expiry. Production always uses the database instant.
+func (g *guard) departmentDay(now time.Time) string {
+	if g.departmentCalendar != nil {
+		return g.departmentCalendar(now)
+	}
+	return now.In(foundation.Shanghai).Format(time.DateOnly)
+}
+
+func (g *guard) authorizeEmployment(match []queryRule, t access.QueryTerm, capability bool) bool {
 	concrete := !(capability && t == (access.QueryTerm{}))
 	department := concrete && slices.ContainsFunc(match, func(r queryRule) bool { return r.scope == "department" })
-	live := func(now time.Time) bool {
+	// The first decision is based on the fact supplied by M04. The guard
+	// may have been opened before midnight and obtained that fact afterwards.
+	allowed := func(now time.Time, final bool) bool {
 		return slices.ContainsFunc(match, func(r queryRule) bool {
 			if !r.live(now) {
 				return false
@@ -210,21 +223,16 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 			if !concrete || r.scope != "department" {
 				return true
 			}
-			return t.Assignment != "" && t.CurrentDepartment != "" && t.CurrentDay != "" &&
-				now.In(foundation.Shanghai).Format(time.DateOnly) == t.CurrentDay
+			return t.Assignment != "" && t.CurrentDepartment != "" && foundation.ValidDate(t.CurrentDay) && (!final || g.departmentDay(now) == t.CurrentDay)
 		})
 	}
-	allowed := slices.ContainsFunc(match, func(r queryRule) bool {
-		return r.live(g.now) && (!concrete || r.scope != "department" || (t.Assignment != "" && t.CurrentDepartment != "" && foundation.ValidDate(t.CurrentDay)))
-	})
-	if allowed {
-		if department {
-			g.queryChecks = append(g.queryChecks, live)
-		} else {
-			g.rememberQuery(match, live)
-		}
+	if !allowed(g.now, false) {
+		return false
 	}
-	return allowed, nil
+	if department || hasQueryWindow(match) {
+		g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return allowed(now, true) })
+	}
+	return true
 }
 
 func directoryGrants(rules []queryRule, now time.Time) []access.PersonGrant {

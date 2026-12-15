@@ -50,6 +50,7 @@ type guard struct {
 	query                []queryRule
 	queryChecks          []func(time.Time) bool
 	managementDayChecked bool
+	departmentCalendar   func(time.Time) string
 	departmentPaths      map[[2]string][]string
 	sessionUntil         time.Time
 	policyVersion        int64

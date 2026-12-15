@@ -2325,7 +2325,7 @@ for (const zoom of [1, 2]) {
 }
 
 for (const scale of [1, 2]) {
-  test('520 首次办理按职务直接首聘授权 ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+  for (const additional of [false, true]) test((additional ? '520 按职务兼岗授权 ' : '520 首次办理按职务直接首聘授权 ') + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
     test.setTimeout(150000);
     requireTemporaryProfile();
     const width = scale === 2 ? 1280 : 1440;
@@ -2345,22 +2345,24 @@ for (const scale of [1, 2]) {
       expect(other.status).toBe(200);
       const user = 'hire-' + tag;
       const account = await createSecurityAccount(page, user);
-      const role = '按职务首聘 ' + tag;
+      const role = (additional ? '按职务兼岗 ' : '按职务首聘 ') + tag;
+      const scope = additional ? '按职务兼岗' : '按职务直接首聘';
+      const department = additional ? '兼岗授权部门' : '首聘部门';
       await menu(page, '角色', 'roles');
       await click(page, '新建角色');
       await page.getByLabel('角色名称').fill(role);
-      await page.getByRole('checkbox', {name: /按职务直接首聘$/}).check();
+      await page.getByRole('checkbox', {name: additional ? /按职务新增兼岗$/ : /按职务直接首聘$/}).check();
       await page.getByLabel('范围策略').first().selectOption({label:'新建范围策略'});
       const target = page.getByLabel('业务目标');
       await target.selectOption({label:'指定人员'});
       await expect(page.getByLabel('范围内人员')).toBeVisible();
       await target.selectOption({label:'国家/地区目录'});
       await expect(page.getByLabel('范围内人员')).toHaveCount(0);
-      await target.selectOption({label:'按职务直接首聘'});
+      await target.selectOption({label:scope});
       const search = page.getByLabel('姓名或人员编号', {exact:true});
       await search.fill(name);
       await search.press('Tab');
-      const selected = page.getByRole('combobox', {name:/^首聘人员/});
+      const selected = page.getByRole('combobox', {name:additional ? /^兼岗人员/ : /^首聘人员/});
       await expect(selected).toBeFocused();
       const matches = selected.getByRole('option').filter({hasText:name});
       await expect(matches).toHaveCount(2);
@@ -2368,19 +2370,19 @@ for (const scale of [1, 2]) {
       expect(new Set(labels).size).toBe(2);
       await selected.selectOption(sample.id);
       await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
-      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
-      await target.selectOption({label:'指定人员'});
-      await target.selectOption({label:'按职务直接首聘'});
+      await page.getByLabel(department).selectOption(sample.departmentId);
+      await target.selectOption({label:additional ? '按职务直接首聘' : '指定人员'});
+      await target.selectOption({label:scope});
       await expect(selected).toHaveValue('');
-      await expect(page.getByLabel('首聘部门')).toHaveValue('');
+      await expect(page.getByLabel(department)).toHaveValue('');
       await expect(page.getByRole('combobox', {name:/^用人单位/})).toHaveValue('');
       await search.fill(name);
       await selected.selectOption(sample.id);
       await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
-      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
+      await page.getByLabel(department).selectOption(sample.departmentId);
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
       const read = page.getByRole('group', {name:'可读字段', exact:true});
-      for (const label of ['任职安排','任职依据']) await read.getByRole('checkbox',{name:label,exact:true}).check();
+      for (const label of (additional ? ['任职安排','任职依据','部门','职务'] : ['任职安排','任职依据'])) await read.getByRole('checkbox',{name:label,exact:true}).check();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await save(page);
       await expect(page.getByRole('heading', {name:role,exact:true})).toBeVisible();
@@ -2399,7 +2401,7 @@ for (const scale of [1, 2]) {
       await expect(row).toContainText('已撤销');
       const stored = await request(page,'GET','/api/v1/access/grants?subject='+account);
       expect(stored.body.grants).toMatchObject([{state:'revoked',source:'duty'}]);
-      console.log('520 直接首聘授权',stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
+      console.log('520',scope,stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
     } finally {
       await session.close();
     }

@@ -15,6 +15,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	compdb "chnhcm.local/chnhcm/internal/contexts/compensation/infra/postgres"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type queryManager struct {
@@ -191,6 +192,20 @@ func checkDirectedSalary(x assignmentFixture, main, secondary, original, receipt
 	return m
 }
 
+// Only the two simulated employment timelines use this paired clock.
+// Existing real-day reads exercise the default database-day guard.
+func pairDepartmentClock(store *compdb.Store) func() {
+	originalGuard, originalClock := store.Guard, store.Clock
+	store.Guard = func(ctx context.Context, tx pgx.Tx, c foundation.Credentials) (access.Guard, error) {
+		g, err := originalGuard(ctx, tx, c)
+		if err == nil && store.Clock != nil {
+			accessdb.SetIntegrationDepartmentDay(g, store.Clock())
+		}
+		return g, err
+	}
+	return func() { store.Guard, store.Clock = originalGuard, originalClock }
+}
+
 // Grant the active term, publish the departure, then read the same historical
 // salary on either side of the first inactive service day.
 func (m *queryManager) checkDepartedAssignment(x assignmentFixture, term, path, firstInactive string, depart func() planBody) planBody {
@@ -203,8 +218,7 @@ func (m *queryManager) checkDepartedAssignment(x assignmentFixture, term, path, 
 	departmentOnly.grant(m.role("basepay", "department", x.dep), term, "duty", nil)
 	receipt := depart()
 	clock := m.runtime.Compensation.(*compdb.Store)
-	current := clock.Clock
-	defer func() { clock.Clock = current }()
+	defer pairDepartmentClock(clock)()
 	after, err := time.ParseInLocation(time.DateOnly, firstInactive, foundation.Shanghai)
 	must(m.t, err)
 	clock.Clock = func() time.Time { return after.AddDate(0, 0, -1) }
