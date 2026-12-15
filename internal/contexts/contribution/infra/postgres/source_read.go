@@ -155,6 +155,18 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 			remove = false
 		}
 	}
+	if can && r.Proof != nil {
+		// A new correction has to adopt the current registration. Reading
+		// this proof or removing an unused one does not require that grant.
+		reg, err := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
+		if err == nil {
+			_, err = s.check(ctx, g, reg.scope(), "enroll")
+		}
+		if err != nil && !unavailable(err) {
+			return p.Source{}, err
+		}
+		can = err == nil && covers(reg.Period, r.Period)
+	}
 	r.Capabilities = map[string]p.Capability{"correct": {Allowed: can}, "delete": {Allowed: remove}}
 	return r.Source, nil
 }

@@ -32,6 +32,7 @@ type contributionGuard struct {
 	user               access.Principal
 	hidden, noEmployer string
 	blockedRevision    string
+	blockedErr         error
 	injected           error
 }
 
@@ -45,8 +46,8 @@ func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.
 		return access.Decision{}, nil
 	}
 	if g.blockedRevision != "" && in.Statutory.Revision == g.blockedRevision &&
-		(in.Action == "contribution.determine" || in.Action == "contribution.reassess") {
-		return access.Decision{}, nil
+		(in.Action == "contribution.determine" || in.Action == "contribution.reassess" || in.Action == "contribution.enroll") {
+		return access.Decision{}, g.blockedErr
 	}
 	fields := []string{"contributionBasis", "contributionSetup"}
 	if in.Statutory.ScopeID != g.noEmployer {
@@ -973,8 +974,27 @@ func TestContributionBalance135(t *testing.T) {
 		t.Fatal("retained old declaration as new source")
 	}
 	prior := c.determine(other, month, "")
+	var proofID p.Source
+	var receipts []p.SourceCommand
 	for _, l := range c.quote(other, month).Lines {
-		if l.EmployeeCents > 0 {
+		if l.Kind == "housing" {
+			reg := other.regs[4]
+			proof := p.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: f.NewID(), Line: l.Kind, Version: f.NewID(), Status: "paid", BusinessDay: month + "-23", Amount: new(int64(50000))}
+			for _, action := range []string{"create", "correct"} {
+				v := proof
+				v.Version = f.NewID()
+				cmd := p.SourceCommand{Action: action, RequestID: f.NewID(), SourceValue: p.SourceValue{Authority: c.entity, Period: l.Period, Proof: &v}}
+				if action == "correct" {
+					cmd.ID, cmd.Expected = proofID.ID, proofID.Revision
+				}
+				c.run(func(ctx context.Context) error {
+					var err error
+					proofID, err = c.s.Maintain(ctx, c.g, "proof", cmd)
+					return err
+				})
+				receipts = append(receipts, cmd)
+			}
+		} else if l.EmployeeCents > 0 {
 			c.evidence(other, month, l.Kind, l.EmployeeCents, p.Source{})
 		}
 		if l.Kind == "housing" {
@@ -985,6 +1005,9 @@ func TestContributionBalance135(t *testing.T) {
 	originalResult := c.collect(other, month, c.quote(other, month))
 	v = other
 	assessment := replace(1100000, prior.Revision)
+	for _, cmd := range receipts {
+		c.proofScope(cmd, other.regs[4].Revision)
+	}
 	if l := housing(); l.DeltaCents != 5000 || l.EmployerDeltaCents != 5000 || l.Proof.AmountCents != 50000 || l.PayrollCents != 50000 || l.AvailableCents != 5000 {
 		t.Fatal("basis correction replaced payment")
 	}
@@ -997,6 +1020,50 @@ func TestContributionBalance135(t *testing.T) {
 		return err
 	})
 	t.Logf("basis after payroll result=%s assessment=%s oldSource=%s issuedSource=%s", originalResult.Result, assessment.Revision, newBasis.IncomeSource, other.regs[4].Enrollment.IncomeSource)
+}
+
+func (c *contributionCase) proofScope(cmd p.SourceCommand, current string) {
+	c.t.Helper()
+	defer func() { c.g.blockedRevision = ""; c.g.blockedErr = nil }()
+	again := func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "proof", cmd); return e }
+	var original p.Receipt
+	read := func(ctx context.Context) error {
+		var e error
+		original, e = c.s.CommandReceipt(ctx, c.g, cmd.RequestID)
+		return e
+	}
+	c.g.blockedRevision = current
+	c.run(read)
+	c.run(again)
+	ref := original.Original
+	c.run(func(ctx context.Context) error {
+		got, e := c.s.Source(ctx, c.g, "proof", ref.ID, ref.Revision)
+		if e == nil && (got.Revision != ref.Revision || got.Capabilities["correct"].Allowed) {
+			c.t.Fatal("correction without current enrollment rights")
+		}
+		return e
+	})
+	before := c.counts()
+	c.g.blockedRevision = cmd.Proof.EnrollmentVersion
+	for _, op := range []func(context.Context) error{again, read} {
+		var fault *f.Fault
+		if e := c.tx(op); !errors.As(e, &fault) || fault.Status != 404 || c.counts() != before {
+			c.t.Fatal("proof registration bypass", cmd.Action, cmd.RequestID, ref.Revision, e, before, c.counts())
+		}
+		c.g.blockedErr = &pgconn.PgError{Code: "40001"}
+		if e := c.tx(op); !errors.Is(e, c.g.blockedErr) {
+			c.t.Fatal("masked failure", e)
+		}
+		c.g.blockedErr = nil
+	}
+	c.run(func(ctx context.Context) error {
+		got, e := c.s.Source(ctx, c.g, "proof", ref.ID, ref.Revision)
+		if e == nil && (got.Revision != ref.Revision || got.Capabilities["correct"].Allowed != (cmd.Action == "correct")) {
+			c.t.Fatal("proof access", got.Revision)
+		}
+		return e
+	})
+	c.t.Logf("proof %s request=%s original=%s old=%s new=%s", cmd.Action, cmd.RequestID, ref.Revision, cmd.Proof.EnrollmentVersion, current)
 }
 
 // The two postings surrounding a zero-increment reversal are separate
