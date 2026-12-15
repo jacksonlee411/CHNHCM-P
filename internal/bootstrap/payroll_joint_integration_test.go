@@ -212,17 +212,21 @@ func TestRegularPayrollJoint(t *testing.T) {
 	var calendar planBody
 	var prior string
 	var total int64
-	for i, tc := range []struct {
+	cases := []struct {
 		name, paid                                string
 		gross, personal, tax, net, withheld, unit int64
 	}{
 		{"R07", "2025-07-25", 2000000, 155000, 40350, 1804650, 66450, 307000},
 		{"R08", "2025-08-25", 2000000, 155000, 40350, 1804650, 106800, 307000},
 		{"R08A", "2025-08-29", 200000, 0, 17200, 182800, 124000, 0},
-	} {
+	}
+	grantCalculationRole(manager, x.b.subject, "payroll.reverse", []string{"amount"}, nil, x.group)
+	var adds []string
+	for n, i := range []int{0, 0, 1, 2, 2} {
+		tc := cases[i]
 		month := tc.paid[:7]
 		t.Log(tc.name)
-		if i != 2 {
+		if n == 0 || n == 2 {
 			calendar = x.memberCalendar(x.group, month, "", "", "")
 			prior = ""
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
@@ -233,8 +237,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 
 		}
 		period := calendar["periodId"].(string)
-		var adds []string
-		if i == 2 {
+		if n == 3 {
 			target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2025-08-28"}
 			added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": id(), "target": target, "directive": "ADD", "value": planBody{"amount": "2000"}}, id(), 200)
 			adds = []string{added["id"].(string)}
@@ -268,7 +271,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		seal := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
 		}
-		if i == 0 {
+		if n == 0 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
 			if _, e = seal(); e == nil {
 				t.Fatal("outbox failure committed")
@@ -283,8 +286,34 @@ func TestRegularPayrollJoint(t *testing.T) {
 		replay, e := seal()
 		must(t, e)
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
-		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(i+1) || db.scalar("SELECT count(*) FROM tax.promise") != i+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
+		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
+		}
+		reverseKey := id()
+		reverse := func(k string) (p.Settlement, error) {
+			return store.ReverseResult(db.ctx, cred, v.ID, k, p.ReverseCommand{Assignment: x.id, Period: period})
+		}
+		if n == 0 || n == 3 {
+			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
+			if _, err := reverse(reverseKey); err == nil {
+				t.Fatal("injected reversal committed")
+			}
+			db.exec("DROP TRIGGER inject_failure ON payroll.settlement_outbox")
+			offset, err := reverse(reverseKey)
+			must(t, err)
+			again, err := reverse(reverseKey)
+			must(t, err)
+			if offset.Regular == nil || offset.Regular.Reverses != v.ID || offset.ID != again.ID || offset.Previous != v.ID || offset.GrossDelta != -tc.gross || offset.NetDelta != -tc.net || offset.Regular.Current.Tax != -tc.tax || offset.Regular.Current.Personal != -tc.personal {
+				t.Fatal("wrong reversal", offset.Regular)
+			}
+			if _, err = reverse(id()); err == nil {
+				t.Fatal("duplicate reversal")
+			}
+			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
+			x.b.call("POST", "/api/v1/payment/results/"+offset.ID, planBody{"action": "prepare"}, id(), 409)
+			t.Log("reverse", offset.ID, reverseKey, offset.GrossCents, offset.NetCents)
+			prior = offset.ID
+			continue
 		}
 		var promise string
 		must(t, db.admin.QueryRow(db.ctx, "SELECT commitment_id::text FROM payroll.regular_seal WHERE result_id=$1", v.ID).Scan(&promise))
@@ -303,6 +332,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 		path := "/api/v1/payment/results/" + v.ID
 		payKey, costKey := id(), id()
 		attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
+		if _, err := reverse(reverseKey); err == nil {
+			t.Fatal("overrode occupied payment")
+		}
 		bank := &paybank.Store{Instance: db.instance}
 		actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-" + tc.name, Revision: "1", PaidOn: tc.paid}
 		expected := map[string]int64{x.id: 1004650, side.id: 800000}

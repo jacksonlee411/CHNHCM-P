@@ -239,7 +239,19 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 		return b, q, notRegular()
 	}
 	v.Original = original.Trials
-	b, err = s.issue(ctx, u, original, head, v.Additional)
+	prior := head
+	if head.ID != "" && head.GrossCents == 0 {
+		var offset bool
+		if err = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.regular_reversal WHERE instance_id=$1 AND successor_id=$2)", s.Instance, head.ID).Scan(&offset); err != nil {
+			return b, q, err
+		}
+		if !offset {
+			return b, q, notRegular()
+		}
+		prior = p.Settlement{}
+		original.Previous = ""
+	}
+	b, err = s.issue(ctx, u, original, prior, v.Additional)
 	if err != nil {
 		return b, q, err
 	}
@@ -256,7 +268,7 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if err != nil {
 		return b, q, err
 	}
-	if v.Previous != "" && (head.Contribution.Revision != q.Obligation.Revision || head.Tax.Authority != v.Authority) {
+	if prior.ID != "" && (head.Contribution.Revision != q.Obligation.Revision || head.Tax.Authority != v.Authority) {
 		return b, q, notRegular()
 	}
 	personal := q.Obligation.AmountCents - head.Contribution.Amount

@@ -198,8 +198,30 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 // amounts. Project the separate regular links only after payroll access.
 func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement) (bool, error) {
 	c, err := s.regularLink(ctx, u, v.Candidate)
-	if err != nil || c.proposal == "" {
+	if err != nil {
 		return false, err
+	}
+	var reversed string
+	if c.proposal == "" && v.Previous != "" && v.GrossDelta < 0 {
+		var original string
+		err = u.tx.QueryRow(ctx, `SELECT r.original_id::text,s.candidate_id::text FROM payroll.regular_reversal r JOIN payroll.sealed_result s ON (s.instance_id,s.id)=(r.instance_id,r.original_id)
+ WHERE r.instance_id=$1 AND r.successor_id=$2`, s.Instance, v.ID).Scan(&reversed, &original)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		c, err = s.regularLink(ctx, u, original)
+		if err != nil {
+			return false, err
+		}
+		if c.proposal == "" || reversed != v.Previous {
+			return false, notRegular()
+		}
+	}
+	if c.proposal == "" {
+		return false, nil
 	}
 	plan, err := s.proposal(ctx, c.proposal, c.revision)
 	if err != nil {
@@ -211,7 +233,12 @@ func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement)
 	ref := &p.RegularSettlement{Proposal: c.proposal, Revision: c.revision, PlannedDate: plan.PlannedDate, Capabilities: map[string]p.Capability{
 		"confirm": {Allowed: v.CanConfirm}, "cancel": {Allowed: v.CanCancel}, "publish": {Allowed: v.CanPublish},
 	}}
-	ref.Current = p.RegularAmounts{Gross: v.GrossDelta, Personal: plan.Personal, Tax: v.GrossDelta - plan.Personal - v.NetDelta, Net: v.NetDelta}
+	personal := plan.Personal
+	if reversed != "" {
+		personal = -personal
+		ref.Reverses = reversed
+	}
+	ref.Current = p.RegularAmounts{Gross: v.GrossDelta, Personal: personal, Tax: v.GrossDelta - personal - v.NetDelta, Net: v.NetDelta}
 	ref.Month = p.RegularAmounts{Gross: v.GrossCents, Personal: v.GrossCents - v.NetCents - v.Tax.Amount, Tax: v.Tax.Amount, Net: v.NetCents}
 	v.Regular = ref
 	// Wage read access does not confer either set of statutory source rights.

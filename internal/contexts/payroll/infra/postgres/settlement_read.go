@@ -279,7 +279,7 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if !f.ValidID(id) {
 		return v, missing()
 	}
-	if action != "payroll.publish" {
+	if action != "payroll.publish" && action != "payroll.reverse" {
 		if e = u.requireSettlement(ctx, action); e != nil {
 			return v, e
 		}
@@ -294,8 +294,8 @@ func (s *Store) authorizedResult(ctx context.Context, u *unit, id, action string
 	if e = s.authorizeSettlement(ctx, u, v, false, false); e != nil {
 		return v, e
 	}
-	if action == "payroll.publish" {
-		if e = s.requireSettlementScope(ctx, u, "publish", v); e != nil {
+	if action == "payroll.publish" || action == "payroll.reverse" {
+		if e = s.requireSettlementScope(ctx, u, action[len("payroll."):], v); e != nil {
 			return v, e
 		}
 	}

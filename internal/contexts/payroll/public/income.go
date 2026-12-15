@@ -28,3 +28,8 @@ type Proposals interface {
 	Propose(context.Context, f.Credentials, string, string, ProposalCommand) (Proposal, error)
 	OriginalProposal(context.Context, f.Credentials, string, string, string) (Proposal, error)
 }
+
+type ReverseCommand struct {
+	Assignment string `json:"assignmentId"`
+	Period     string `json:"periodId"`
+}
