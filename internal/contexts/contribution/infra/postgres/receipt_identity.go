@@ -100,6 +100,8 @@ func (s *Store) matchAssessment(ctx context.Context, q p.QuoteResult) error {
  JOIN contribution.obligation_account a ON (a.instance_id,a.id)=(item.instance_id,item.obligation_id)
  JOIN contribution.enrollment e ON (e.instance_id,e.revision)=(item.instance_id,item.enrollment_version)
  JOIN contribution.source_record src ON (src.instance_id,src.revision)=(e.instance_id,e.revision)
+ JOIN contribution.policy t ON (t.instance_id,t.revision)=(item.instance_id,item.policy_version)
+ JOIN contribution.source_record pol ON (pol.instance_id,pol.revision)=(t.instance_id,t.revision)
  WHERE item.instance_id=$1 AND item.summary_revision=$2 AND item.obligation_id=$3 AND item.revision=$4
  AND coalesce(item.previous::text,'')=$5 AND a.kind=$6 AND a.account_id=$7 AND a.authority_id=$8 AND a.person_id=$9 AND a.month=$10
  AND src.id=$11 AND e.revision=$12 AND e.assignment_id=$13 AND e.account_version=$14
@@ -107,8 +109,9 @@ func (s *Store) matchAssessment(ctx context.Context, q p.QuoteResult) error {
  AND item.employee_cents=$18 AND item.employer_cents=$19 AND item.base_cents=$20
  AND item.delta_cents=$21 AND item.employer_delta_cents=$22 AND item.payroll_cents=$23 AND item.collected_cents=$24 AND item.reserved_cents=$25
  AND CASE WHEN EXISTS(SELECT FROM contribution.reservation_review x WHERE x.instance_id=item.instance_id AND x.revision=item.revision)
- THEN 'pending' ELSE e.eligibility END=$26)`,
-			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents, l.DeltaCents, l.EmployerDeltaCents, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.Status).Scan(&ok)
+ THEN 'pending' ELSE e.eligibility END=$26
+ AND pol.id=$27 AND e.declared_cents=$28 AND t.employee_bps=$29 AND t.employer_bps=$30)`,
+			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents, l.DeltaCents, l.EmployerDeltaCents, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.Status, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS).Scan(&ok)
 		if err != nil {
 			return dependencyFailure(err)
 		}
