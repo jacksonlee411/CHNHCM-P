@@ -182,7 +182,7 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 	}
 	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{
 		Assignment: id, Person: out.Person, Employer: out.Employer,
-		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment,
+		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true,
 	})
 	if err != nil {
 		return

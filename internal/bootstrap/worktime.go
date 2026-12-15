@@ -147,7 +147,7 @@ func (api *API) withLegacyPost(ctx context.Context, u assignmentSession, r *http
 	}
 	if !write {
 		post := u.post
-		rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
+		rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true})
 		if err != nil {
 			return nil, err
 		}

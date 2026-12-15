@@ -42,7 +42,7 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	if officer {
 		return true, nil
 	}
-	rights, err := s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: b.Assignment, Person: person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
+	rights, err := s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: b.Assignment, Person: person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true})
 	return rights.CanRead("read") && rights.CanRead("history"), err
 }
 
