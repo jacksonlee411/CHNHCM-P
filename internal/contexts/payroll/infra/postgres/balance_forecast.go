@@ -56,11 +56,12 @@ func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month
 	if err = s.forecastAccess(ctx, u, head); err != nil {
 		return zero, err
 	}
+	u.forecasting = true
 	members, err := s.settlementMembers(ctx, u, person, p.PayPeriod{ID: period, Month: month}, true)
 	if err != nil {
 		return zero, err
 	}
-	if err = s.currentForecastAccess(ctx, u, members, month); err != nil {
+	if err = s.currentForecastAccess(ctx, u, members, person, month); err != nil {
 		return zero, err
 	}
 	return head, nil
@@ -109,7 +110,7 @@ func (s *Store) forecastPlan(ctx context.Context, u *unit, plan proposalState, h
 		return out, err
 	}
 	for _, payer := range slices.Sorted(maps.Keys(posts)) {
-		if err = s.currentForecastScope(ctx, u, plan.Person, payer, plan.Month); err != nil {
+		if _, err = s.currentOpeningScope(ctx, u, plan.Person, payer, plan.Month, ""); err != nil {
 			return out, err
 		}
 	}

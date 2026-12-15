@@ -158,6 +158,22 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	for _, id := range byPerson {
 		post := posts[id]
 		post.active, err = s.activeWindows(ctx, u, id, period)
+		if err != nil && u.forecasting {
+			// An unreadable old assignment must not turn into a current
+			// contributor. Confirm absence from the unfiltered M04 period.
+			fault, ok := err.(*f.Fault)
+			if !ok || fault.Status != 404 || fault.Code != "ASSIGNMENT_UNAVAILABLE" {
+				return nil, rightsFailure(err)
+			}
+			ids, e := s.forecastRoster(ctx, person, calendar.Month)
+			if e != nil {
+				return nil, e
+			}
+			if slices.Contains(ids, id) {
+				return nil, forbidden()
+			}
+			err = nil
+		}
 		if hidden(err) {
 			post.current = !post.historyOnly
 			posts[id] = post

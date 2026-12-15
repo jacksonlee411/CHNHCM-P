@@ -29,7 +29,7 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 				return err
 			}
 			basis, err = s.forecastOriginal(ctx, u, q)
-			if hidden(err) {
+			if IsResultHidden(err) {
 				return missing()
 			}
 

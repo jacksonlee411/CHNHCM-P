@@ -63,6 +63,7 @@ type unit struct {
 	tx                         pgx.Tx
 	worktime                   map[worktimeKey]WorktimeObservation
 	selection                  *candidateSelection
+	forecasting                bool
 	benefits                   map[benefitKey][]p.BenefitDeduction
 	access                     p.Access
 	subject, enterprise, today string

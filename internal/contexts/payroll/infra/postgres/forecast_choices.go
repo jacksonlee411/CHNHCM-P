@@ -41,7 +41,7 @@ func payerCheckAccess(ctx context.Context, u *unit) error {
 // Store, session and guard errors fail the whole request.
 func unavailablePlan(err error) bool {
 	switch localCode(err) {
-	case "M10_UNAVAILABLE", "M10_CONFLICT", "M10_INPUT", "M10_INCOME_CHANGED":
+	case "ASSIGNMENT_UNAVAILABLE", "M10_UNAVAILABLE", "M10_CONFLICT", "M10_INPUT", "M10_INCOME_CHANGED":
 		return true
 	}
 	return false
@@ -160,7 +160,7 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 	if err != nil {
 		return err
 	}
-	if err = s.currentForecastAccess(ctx, u, members, v.Month); err != nil {
+	if err = s.currentForecastAccess(ctx, u, members, v.Person, v.Month); err != nil {
 		return err
 	}
 	posts, err := forecastPosts(plan.Original)
@@ -168,7 +168,7 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 		return err
 	}
 	for payer := range posts {
-		if err = s.currentForecastScope(ctx, u, v.Person, payer, v.Month); err != nil {
+		if _, err = s.currentOpeningScope(ctx, u, v.Person, payer, v.Month, ""); err != nil {
 			return err
 		}
 		if err = s.checkBalanceOpening(ctx, u, v.Person, payer, v.Month); err != nil {
@@ -187,23 +187,36 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 	return nil
 }
 
-// Permission follows all current payer shares, including posts without
-// wages. The result rows still come exclusively from the original trials.
-// forecastHead and forecastEntry already checked contributing assignments.
-func (s *Store) currentForecastScope(ctx context.Context, u *unit, person, payer, month string) error {
-	scope, err := s.currentOpeningScope(ctx, u, person, payer, month, "")
+// A new payer may have a current assignment without any wage source.
+// Read the unfiltered person-period first. Never use this set as result rows.
+func (s *Store) forecastRoster(ctx context.Context, person, month string) ([]string, error) {
+	if s.BalancePosts == nil {
+		return nil, missing()
+	}
+	span := monthPeriod(month)
+	posts, err := s.BalancePosts.StatutoryPeriods(ctx, person, span)
+	if err != nil {
+		return nil, rightsFailure(err)
+	}
+	ids := make([]string, 0, len(posts))
+	for _, post := range posts {
+		if post.Person != person || !post.Overlaps(span) || post.Source == "" || post.Assignment == "" {
+			return nil, missing()
+		}
+		ids = append(ids, post.Assignment)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids), nil
+}
+
+func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []string, person, month string) error {
+	roster, err := s.forecastRoster(ctx, person, month)
 	if err != nil {
 		return err
 	}
-	ids := scope.assignments()
-	if u.selection != nil {
-		paid := contributingAssignments(u.selection.posts)
-		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(paid, id) })
-	}
-	return s.currentForecastAccess(ctx, u, ids, month)
-}
-
-func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []string, month string) error {
+	members = append(roster, members...)
+	slices.Sort(members)
+	members = slices.Compact(members)
 	for _, id := range members {
 		if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
 			return err
