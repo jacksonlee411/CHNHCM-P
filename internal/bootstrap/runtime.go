@@ -1075,7 +1075,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             OR (135=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
               WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
                 AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'!'))
-                AND attnotnull=(right(col.def,1)='!')))))
+                AND attnotnull=(right(col.def,1)='!') AND attgenerated='' AND attidentity=''
+                AND atthasdef=(attname='recorded_at')
+                AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
+                  WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
           AND NOT EXISTS (SELECT FROM (VALUES
             ('source_record','instance_id,id,previous','source_record','instance_id,id,revision'),
             ('source_purpose_use','instance_id,revision','source_record','instance_id,revision'),
