@@ -16,7 +16,8 @@ import {
   settlementLink,
   type Operator,
 } from './SettlementForm';
-import { readableBasis, selectSettlement } from './settlementTarget';
+import { selectSettlement } from './settlementTarget';
+import { readableBasis } from './statutoryOriginal';
 import { TimeRecord } from './TimeRecord';
 import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';

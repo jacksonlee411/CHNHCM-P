@@ -1,3 +1,4 @@
+import { readableBasis } from '../apps/web/src/features/payroll/statutoryOriginal.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
@@ -5,7 +6,7 @@ import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payrol
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
 import { regularMenu, regularEntries } from '../apps/web/src/features/payroll/regularMenu.ts';
 import { SettlementKeys } from '../apps/web/src/features/payroll/settlementKeys.ts';
-import { paymentLineFor, settlementTarget, selectSettlement, readableBasis } from '../apps/web/src/features/payroll/settlementTarget.ts';
+import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
 const desk = common + '&period=G1-08';
