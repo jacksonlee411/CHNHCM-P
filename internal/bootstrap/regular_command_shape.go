@@ -57,15 +57,6 @@ func regularInput(r *http.Request, required, optional string) (map[string]any, [
 	if err = commandShape(raw, strings.Fields(required+" "+optional), strings.Fields(required)); err != nil {
 		return nil, nil, err
 	}
-	for key, value := range input {
-		switch key {
-		case "id", "expectedRevision", "authorityId", "scopeId", "personId", "purposeVersion":
-			id, _ := value.(string)
-			if !f.ValidID(id) {
-				return nil, nil, invalidRegularCommand()
-			}
-		}
-	}
 	if !completeInput(input) {
 		return nil, nil, invalidRegularCommand()
 	}
@@ -77,7 +68,7 @@ func completeInput(value any) bool {
 	case nil:
 		return false
 	case string:
-		return strings.TrimSpace(v) != ""
+		return strings.TrimSpace(v) != "" && !strings.ContainsRune(v, 0)
 	case []any:
 		for _, item := range v {
 			if !completeInput(item) {
@@ -85,7 +76,24 @@ func completeInput(value any) bool {
 			}
 		}
 	case map[string]any:
-		for _, item := range v {
+		for key, item := range v {
+			value, _ := item.(string)
+			switch key {
+			case "id", "expectedRevision", "authorityId", "scopeId", "personId", "purposeVersion",
+				"registrationRevision", "assignmentId", "revision", "employerPurposeVersion", "employerId",
+				"accountId", "accountVersion", "assignmentSource", "enrollmentId", "enrollmentVersion":
+				if !f.ValidID(value) {
+					return false
+				}
+			case "from", "until", "published", "businessDay":
+				if !f.ValidDate(value) {
+					return false
+				}
+			case "month", "throughMonth":
+				if !f.ValidDate(value + "-01") {
+					return false
+				}
+			}
 			if !completeInput(item) {
 				return false
 			}

@@ -18,13 +18,13 @@ import (
 // decoded value must still have exactly the domain's original digest input.
 func TestRegularSourceCommandShape(t *testing.T) {
 	const id = "0e89b04a-5ee7-41d9-84c0-a5fe327d9364"
-	const dates = `"from":"2025-07-01","until":"2025-08-01"`
+	const dates = `"from":"2025-01-01","until":"2025-08-01"`
 	const authority = `"authorityId":"@"`
 	const setup = authority + `,"purposeVersion":"@"`
 	const personal = `"scopeId":"@","personId":"@"`
 	const origin = `"id":"@","expectedRevision":"@"`
 	cases := []struct{ domain, kind, header, details string }{
-		{"payroll", "members", `"code":"net","name":"累计","dimension":"person","currency":"CNY","stage":"net"`, `[{"member":"GROSS","sign":1}]`},
+		{"payroll", "members", `"code":"net","name":"累计","dimension":"person","currency":"CNY","stage":"net"`, `[{"member":"NET","sign":1}]`},
 		{"tax", "registration", setup, `{"region":"SH","registrationNo":"T1"}`},
 		{"tax", "identity", personal, `{"assignmentId":"@","registrationRevision":"@","residence":"resident","expenseMethod":"monthly","evidence":"合成身份"}`},
 		{"tax", "policy", setup + `,"scopeId":"@"`, `{"region":"SH","reference":"合成","published":"2025-01-01","monthlyExpenseCents":500000,"brackets":[{"upperCents":0,"rateBps":300,"quickCents":0}]}`},
@@ -43,7 +43,12 @@ func TestRegularSourceCommandShape(t *testing.T) {
 				check := func(body string, pass bool, headers ...string) {
 					t.Helper()
 					body = strings.ReplaceAll(body, "@", id)
-					r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+					path := "/"
+					if strings.HasPrefix(body, "?") {
+						path += "?requestId=" + key
+						body = body[1:]
+					}
+					r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 					r.Header.Set("Content-Type", "application/json")
 					if headers == nil {
 						headers = []string{key}
@@ -82,6 +87,7 @@ func TestRegularSourceCommandShape(t *testing.T) {
 				}
 				body += "}"
 				check(body, true)
+				check("?"+body, false)
 				check(body, false, key, key)
 				check(body, false, key+", "+key)
 				check(body, false, key, f.NewID())
@@ -97,8 +103,22 @@ func TestRegularSourceCommandShape(t *testing.T) {
 					check(body[:len(body)-1]+`,"`+tc.kind+`":`+tc.details+`}`, false)
 					return
 				}
+				check(strings.Replace(body, `"from":"2025-01-01"`, `"from":"2025-02-30"`, 1), false)
+				check(strings.Replace(body, `"until":"2025-08-01"`, `"until":"2025-1-1"`, 1), false)
+				for _, field := range []string{"registrationRevision", "assignmentId", "accountVersion", "enrollmentVersion", "assignmentSource", "employerPurposeVersion", "businessDay", "published", "month", "throughMonth"} {
+					prefix := `"` + field + `":"`
+					if strings.Contains(body, prefix) {
+						check(strings.Replace(body, prefix, prefix+"!", 1), false)
+					}
+				}
+				for _, field := range []string{"name", "registrationNo", "reference", "lineId", "evidence", "origin", "beneficiary"} {
+					prefix := `"` + field + `":"`
+					if strings.Contains(body, prefix) {
+						check(strings.Replace(body, prefix, prefix+`bad\u0000`, 1), false)
+					}
+				}
 				check(strings.Replace(body, `"from"`, `"From"`, 1), false)
-				check(strings.Replace(body, `"from":"2025-07-01",`, "", 1), false)
+				check(strings.Replace(body, `"from":"2025-01-01",`, "", 1), false)
 				check(strings.Replace(body, tc.details, `null`, 1), false)
 				check(strings.Replace(body, tc.details, `{}`, 1), false)
 				if strings.HasPrefix(tc.details, "{") {
