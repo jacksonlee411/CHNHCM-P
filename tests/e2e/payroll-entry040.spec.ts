@@ -486,3 +486,159 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   await expect(page.getByText('当前不可查看。')).toBeVisible();
   await expect(page.getByText(taxLine, { exact: true })).toHaveCount(0);
 });
+
+test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效', async ({ page }) => {
+  const [assignment, other, person, period, wrongPeriod, t1, t2] = Array.from({ length: 7 }, () => randomUUID());
+  const allowed = { allowed: true };
+  let stale = false;
+  const posts: { key: string; body: { periodId: string; plannedPaymentDate: string; trialIds: string[] } }[] = [];
+  const originals = new Map<string, unknown>();
+  await page.route('**/api/v1/payroll/**', async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (path === 'workspace') return route.fulfill({ json: {
+      capabilities: { 'payroll.read': allowed, 'payroll.run': allowed },
+    } });
+    if (path === 'assignments/' + assignment + '/settlement') return route.fulfill({
+      json: { month: '2025-07', results: [], candidates: [], canSeal: false },
+    });
+    if (path === 'choices' && url.searchParams.get('purpose') === 'trial') {
+      expect(url.searchParams.get('periodId')).toBe(period);
+      expect(url.searchParams.get('assignmentId')).toBe(assignment);
+      return route.fulfill({ json: { page: 1, hasMore: false,
+        items: [assignment, other].map((assignmentId, i) => ({
+          id: i ? t2 : t1, assignmentId, personId: person, periodId: i && stale ? wrongPeriod : period,
+          sourceVersion: period, kind: 'trial', label: i ? '兼岗试算' : '主岗试算', capabilities: { propose: allowed },
+        })) } });
+    }
+    if (path === 'assignments/' + assignment + '/income-proposals' && req.method() === 'POST') {
+      const body = req.postDataJSON();
+      posts.push({ key: req.headers()['idempotency-key'], body });
+      const id = randomUUID(), revision = randomUUID();
+      const data = { ...body, assignmentId: assignment, personId: person, id, revision, grossCents: 2000000,
+        personalCents: 155000, recordedAt: '2025-07-31T19:21:43Z' };
+      originals.set(id, data);
+      return route.fulfill({ json: data });
+    }
+    const id = path.split('/').at(-1)!;
+    if (originals.has(id)) return route.fulfill({ json: originals.get(id) });
+    return route.fallback();
+  });
+  await signIn(page);
+  const url = '/payroll/settlement?' + new URLSearchParams({ task: 'proposal', assignment, period, month: '2025-07' });
+  await page.goto(url);
+  const submit = button(page, '建立拟发清单');
+  for (const order of [1, 2]) {
+    await page.getByLabel(/^拟发日/).fill('2025-08-05');
+    await page.getByLabel(/^拟发顺序/).fill(String(order));
+    const selects = page.getByRole('combobox', { name: '原试算' });
+    await expect(selects).toHaveCount(2);
+    await selects.first().selectOption(t1);
+    await expect(submit).toHaveCount(0);
+    await selects.last().selectOption(t2);
+    await submit.click();
+    await expect.poll(() => posts.length).toBe(order);
+    await expect(page.getByText([...originals.keys()].at(-1)!, { exact: true })).toBeVisible();
+    expect(posts.at(-1)!.body.periodId).toBe(period);
+    expect(posts.at(-1)!.body.trialIds).toEqual([t1, t2]);
+  }
+  expect(posts[0].key).not.toBe(posts[1].key);
+  stale = true;
+  await page.getByLabel(/^拟发日/).fill('2025-08-07');
+  await expect(page.getByText('无法核对原工资期、任职与清单，请重新查询。')).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  expect(posts).toHaveLength(2);
+});
+
+test('040 模拟工资期初整批更正、回执重读、历史回程、单撤人期与换人清页', async ({ page }) => {
+  const [payerId, personId, other, id, next, external, definition] = Array.from({ length: 6 }, () => randomUUID());
+  const yes = { allowed: true };
+  const posts: { body: Record<string, unknown>; key: string }[] = [];
+  let recorded = false, unavailable = false, canOpen = true;
+  const month = '2025-08';
+  function batch(changed = false) {
+    return {
+      payerId, personId, month, sourceId: external, action: changed ? 'correct' : 'opening',
+      id: changed ? next : id, ...(changed && { previous: id }), throughSequence: changed ? 20 : 19,
+      capabilities: recorded || changed ? {} : { correct: yes }, recordedAt: '2025-08-04T16:05:11Z',
+      lines: [{ sourceLine: 'L1', definitionRevision: definition, amountCents: changed ? 23400 : 11500, member: 'GROSS' }],
+    };
+  }
+  await page.route('**/api/v1/payroll/**', async route => {
+    const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: {
+      'payroll.read': yes, 'payroll.accumulator.read': yes, 'payroll.accumulator.opening': yes, 'payroll.accumulator.correct': yes,
+    } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose')!;
+      if (kind !== 'payer' && url.searchParams.get('businessAt') !== month + '-01') return route.fulfill({ status: 400, json: {} });
+      const choices = kind === 'payer' ? [{ id: payerId, kind, label: '责任甲' }] : kind === 'person' ?
+        [personId, other].map((id, i) => ({ kind, id, payerId, label: i ? '乙员工' : '甲员工',
+          capabilities: i || !canOpen ? {} : { opening: yes } })) : [];
+      return route.fulfill({ json: { page: 1, hasMore: false, items: choices } });
+    }
+    if (path === 'opening-balances' && r.method() === 'GET') {
+      const history = url.searchParams.get('history') === 'true', p = Number(url.searchParams.get('page'));
+      const current = url.searchParams.get('personId');
+      const items = current === personId && (history ? p === 2 : p === 1) ? [batch(!history && recorded)] : [];
+      return route.fulfill({ json: { page: p, hasMore: history && p === 1, items } });
+    }
+    if (path === 'opening-balances' && r.method() === 'POST') {
+      posts.push({ body: r.postDataJSON(), key: r.headers()['idempotency-key'] });
+      recorded = unavailable = true;
+      return route.abort('failed');
+    }
+    if (path === 'command-receipts/' + posts[0]?.key) return route.fulfill({ json: {
+      requestId: posts[0].key, action: 'correct', personId, month, payerId,
+      original: { kind: 'openingBalance', id: next, revision: next },
+    } });
+    if (path === 'opening-balances/' + id) return route.fulfill({ json: batch() });
+    if (path === 'opening-balances/' + next) return unavailable ?
+      route.fulfill({ status: 503, json: { message: '暂不可读' } }) : route.fulfill({ json: batch(true) });
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/payroll/balances');
+  await page.getByLabel(/^业务日期/).fill(month + '-23');
+  await button(page, '责任甲').click();
+  await button(page, '甲员工').click();
+  const register = button(page, '登记工资期初');
+  await expect(register).toBeVisible();
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  canOpen = false;
+  await refresh();
+  await expect(button(page, '查看期初历史')).toBeVisible();
+  await expect(register).toHaveCount(0);
+  const origin = page.getByRole('link', { name: new RegExp(id) });
+  await origin.press('Enter');
+  await expect(page).toHaveURL(new RegExp('batch=' + id));
+  await button(page, '更正工资期初').click();
+  const amount = page.getByLabel(/^期初金额（元）/);
+  await expect(amount).toHaveValue('115.00');
+  await amount.fill('234');
+  await button(page, '取消编辑').click();
+  await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(amount).toHaveValue('234');
+  await button(page, '保存期初').click();
+  await expect(page.getByText(/已收到回执，当前无法核对对应期初/)).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0].body).toMatchObject({ previous: id, action: 'correct', sourceId: external, month, payerId, personId,
+    lines: [{ sourceLine: 'L1', definitionRevision: definition, amountCents: 23400, member: 'GROSS' }] });
+  await refresh();
+  await expect(button(page, '重读原件')).toBeVisible();
+  unavailable = false;
+  await button(page, '重读原件').click();
+  await expect(page.getByText(next, { exact: true })).toBeVisible();
+  await button(page, '返回期初批次').click();
+  await button(page, '查看期初历史').click();
+  await button(page, '期初下一页').click();
+  await origin.press('Enter');
+  await page.goBack();
+  await expect(origin).toBeFocused();
+  await button(page, '更换人员').click();
+  await button(page, '乙员工').click();
+  await expect(button(page, '查看期初历史')).toBeVisible();
+  await expect(button(page, '期初上一页')).toHaveCount(0);
+  await expect(register).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+});
