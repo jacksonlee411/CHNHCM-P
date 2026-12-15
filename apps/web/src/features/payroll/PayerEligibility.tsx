@@ -48,9 +48,9 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const search = params.get('payerSearch') ?? '';
   const [filter, setFilter] = useState(search);
   const navigation = useNavigationType();
-  const [refresh, setRefresh] = useState(0);
+  const picking = useRef('');
   const query = { businessAt, search, page, pageSize: 20 };
-  const choices = useRead(!history && businessAt ? JSON.stringify([query, refresh]) : undefined,
+  const choices = useRead(!history && businessAt ? JSON.stringify([query, location.key]) : undefined,
     () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', { params: { query } }).then(unwrap), 'fresh');
   const identity = useRead(!history && payer && businessAt ? JSON.stringify([businessAt, payer]) : undefined,
     () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', {
@@ -164,6 +164,18 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const replace = (to: string) => navigate(to, { state: location.state, replace: true });
   const pager = usePayrollPager(page, choices.data, n => replace(next({ payerPage: String(n) })),
     'payer-title', !!choices.error, !history && !draft && !!businessAt);
+  useLayoutEffect(() => {
+    if (!picking.current || (!choices.data && !choices.error)) return;
+    const picked = picking.current;
+    picking.current = '';
+    if (draft || picked !== payer || document.activeElement !== document.body) return;
+    const control = document.getElementById(choices.error ? 'payroll-read-error' : 'payer-choice')
+      ?? document.getElementById('payer-title');
+    control?.focus();
+    requestAnimationFrame(() => {
+      if (control && document.activeElement === control) control.scrollIntoView({ block: 'nearest' });
+    });
+  }, [payer, choices.data, choices.error, draft]);
   function begin(action: Action) {
     if (!row) return;
     const from = action === 'delete' ? row.from : saving.data?.defaultEffectiveDate ?? businessAt;
@@ -289,9 +301,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
       </> : <>
         {!draft && <form onSubmit={e => {
           e.preventDefault();
-          const term = filter.trim();
-          if (term === search && page === 1) setRefresh(value => value + 1);
-          replace(next({ payerSearch: term }));
+          replace(next({ payerSearch: filter.trim() }));
         }}>
           <ObjectDetailSection title="薪资责任主体">
             <Field type="date" required label="查询业务日" value={businessAt}
@@ -301,8 +311,11 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
             {filter.trim() !== search && <Typography role="status">
               名称尚未应用。{search ? '当前查询名称为“' + search + '”。' : '当前查询不限名称。'}
             </Typography>}
-            {choices.data && (choices.data.total > 0 ? <Field select label="选择薪资责任主体" value={choices.data.items.find(item => item.payerId === payer)?.payerId ?? ''}
-              onChange={e => replace(payerLink(params, { payer: e.target.value, businessAt }))}>
+            {choices.data && (choices.data.total > 0 ? <Field select id="payer-choice" label="选择薪资责任主体" value={choices.data.items.find(item => item.payerId === payer)?.payerId ?? ''}
+              onChange={e => {
+                picking.current = e.target.value;
+                replace(payerLink(params, { payer: e.target.value, businessAt }));
+              }}>
               {choices.data.items.map(c => <MenuItem key={c.payerId} value={c.payerId}>{c.name} · {c.payerId}</MenuItem>)}
             </Field> : <Typography>当日没有可选主体，可更换查询业务日。</Typography>)}
             {pager}

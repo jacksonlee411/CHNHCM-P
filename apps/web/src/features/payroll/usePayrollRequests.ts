@@ -107,7 +107,10 @@ export function usePayrollRequests(session: Models['Principal'], kind: 'input' |
     }
   }, [scope]);
   useLayoutEffect(() => {
-    // A failed local cleanup belongs to the previous request scope only.
+    // A new scope cannot inherit another payer's pending requests, even
+    // when reading its own storage fails. Same-scope refreshes keep them.
+    setRequests([]);
+    setDeletions(new Map());
     setCleanup([]);
     function changed(event: StorageEvent) {
       if (event.key === null || event.key === scope || event.key.startsWith(scope + '/')) refresh();
