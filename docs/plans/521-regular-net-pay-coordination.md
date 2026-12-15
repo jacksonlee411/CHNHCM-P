@@ -2,6 +2,8 @@
 
 [D 采纳的原案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7655192747)以 `945ea04f` 为准。2026-12-15 已[正式启动](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7738389156)并[切换 C/F 职责](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。下文原案中的待开工、第二批优先和仅方案限制已结束。交接及实施顺序按 [321 §4.3](../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan)执行。基线 `08003ea6` 的新增条款另行独评，产品验收看原单。
 
+§3 原稿中的 U1 现仅是合成别名组。[按 D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)，社保 U1-S 和公积金 U1-H 使用两个独立账户，分别授权、扣收和举证。按 [522 §6.2](../specs/m10/522-regular-net-pay-rules.md#62-缴付到账与所得)与 523 §8 验证。
+
 ## 1 交付范围与决定人
 
 [D 已同意按本分工与共同算例继续设计](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654330119)。本提案供 D 在 [#169](https://github.com/jacksonlee411/CHNHCM-P/issues/169) 核定。设计起点为 `main@543d7c821e23e633f1e70d0976ef9d20187579d4`。沿用 [321 第 3 批](321-mainland-payroll-peoplesoft-roadmap.md#batches) 的范围、[320 对标方法](../adr/320-mainland-payroll-peoplesoft-benchmark.md#before-design) 和[登记表](../governance/registry.json)。F 先交此表，再交 [522 业务规则](../specs/m10/522-regular-net-pay-rules.md#rules)与 [523 技术规格](../specs/m10/523-regular-net-pay-contract.md#rules)。D 持有联合场景及联合技术规格，另行裁定样本、派工与合入。正式实施须待用户通知、D 在原单转达。本表不派工，不分配迁移号。
