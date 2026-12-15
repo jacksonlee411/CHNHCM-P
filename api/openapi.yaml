@@ -16159,7 +16159,7 @@ paths:
       operationId: readContributionChoices
       security: [{session: []}]
       parameters:
-      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: purpose, required: true, schema: {type: string, enum: [principal, employer, account, person, assignment, enrollment]}}
       - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
       - {in: query, name: accountId, schema: {type: string, format: uuid}}
       - {in: query, name: personId, schema: {type: string, format: uuid}}
@@ -18706,9 +18706,10 @@ components:
     ContributionAccountInput:
       type: object
       additionalProperties: false
-      required: [employerId, region, scheme, code, name, unitBps]
+      required: [employerId, employerPurposeVersion, region, scheme, code, name, unitBps]
       properties:
         employerId: {type: string, format: uuid}
+        employerPurposeVersion: {type: string, format: uuid}
         region: {type: string}
         scheme: {type: string}
         code: {type: string}
