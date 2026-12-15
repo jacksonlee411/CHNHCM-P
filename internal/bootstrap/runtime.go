@@ -1078,6 +1078,45 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'!'))
                 AND attnotnull=(right(col.def,1)='!')))))
           AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','instance_id,id,previous','source_record','instance_id,id,revision'),
+            ('policy','instance_id,revision','source_record','instance_id,revision'),
+            ('agency_account','instance_id,revision','source_record','instance_id,revision'),
+            ('enrollment','instance_id,revision','source_record','instance_id,revision'),
+            ('enrollment','instance_id,account_id,account_version','source_record','instance_id,id,revision'),
+            ('proof','instance_id,revision','source_record','instance_id,revision'),
+            ('proof','instance_id,enrollment_id,enrollment_version','source_record','instance_id,id,revision'),
+            ('regular_assessment','instance_id,revision','obligation','instance_id,revision'),
+            ('assignment_use','instance_id,revision','regular_assessment','instance_id,revision'),
+            ('obligation_line','instance_id,obligation_id,previous','obligation_line','instance_id,obligation_id,revision'),
+            ('obligation_line','instance_id,summary_revision','regular_assessment','instance_id,revision'),
+            ('obligation_line','instance_id,obligation_id','obligation_account','instance_id,id'),
+            ('obligation_line','instance_id,enrollment_version','enrollment','instance_id,revision'),
+            ('obligation_line','instance_id,policy_version','policy','instance_id,revision'),
+            ('obligation_line','instance_id,proof_version','proof','instance_id,revision'),
+            ('collection','instance_id,obligation_id,revision','obligation_line','instance_id,obligation_id,revision'),
+            ('collection','instance_id,obligation_id,original_id','collection','instance_id,obligation_id,id'),
+            ('reservation_review','instance_id,reservation_id','collection','instance_id,id'),
+            ('reservation_review','instance_id,revision','obligation_line','instance_id,revision'),
+            ('regular_adoption','instance_id,result_id','settlement_outbox','instance_id,result_id'),
+            ('regular_adoption','instance_id,revision','regular_assessment','instance_id,revision'),
+            ('adoption_line','instance_id,result_id','regular_adoption','instance_id,result_id'),
+            ('adoption_line','instance_id,obligation_id,revision','obligation_line','instance_id,obligation_id,revision'),
+            ('adoption_line','instance_id,obligation_id,allocation_id','collection','instance_id,obligation_id,id'),
+            ('adoption_line','instance_id,proof_version','proof','instance_id,revision')
+          ) fk(rel,cols,ref,targets)
+          WHERE 135=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('contribution.'||fk.rel)
+              AND c.confrelid=to_regclass('contribution.'||fk.ref)
+              AND c.contype='f' AND c.convalidated AND NOT c.condeferrable
+              AND c.confdeltype='a' AND c.confupdtype='a' AND c.confmatchtype='s'
+              AND i.indrelid=c.confrelid AND i.indisvalid AND i.indisready AND i.indisunique
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.cols
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.confkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.targets
+              AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
+          AND NOT EXISTS (SELECT FROM (VALUES
             ('source_record','p','instance_id,revision',false),
             ('source_record','u','instance_id,id,revision',false),
             ('source_record','u','instance_id,id,previous',true),
