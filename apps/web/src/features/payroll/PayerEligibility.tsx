@@ -124,13 +124,17 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     if (!draft || !permit?.allowed || !target || basis) return;
     setDraft({ ...draft, basis: { target: target.revision, head: permit.expectedRevision } });
   }, [current.status, identity.status, identity.data, approval.status, selected, draft, permit, target, basis]);
-  useLayoutEffect(() => {
-    if (!focus.current) return;
-    const control = document.getElementById(focus.current);
-    if (control) {
-      control.focus();
-      focus.current = '';
-    }
+  // Return after the discard dialog releases its focus trap. A withdrawn
+  // permission may have removed the original action while we were editing.
+  useEffect(() => {
+    const id = focus.current;
+    if (!id) return;
+    const control = document.getElementById(id);
+    if (draft && !control) return;
+    focus.current = '';
+    const active = document.activeElement;
+    if (!draft && active && active !== document.body && !active.closest('[role="dialog"]')) return;
+    (control ?? document.getElementById('payer-title'))?.focus();
   });
   const past = (request: string) => payerLink(params, { request, revision: '' });
   const next = (patch: Record<string, string>) => payerLink(params, {

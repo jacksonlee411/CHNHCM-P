@@ -134,10 +134,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     setDraft(v);
     requestKey.current = crypto.randomUUID();
   };
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (draft) return;
     if (returnFocus.current) {
       returnFocus.current = false;
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest('[role="dialog"]')) return;
       (document.getElementById(trigger.current) || head.current)?.focus();
     } else if (notice) head.current?.focus();
   }, [draft, notice]);
