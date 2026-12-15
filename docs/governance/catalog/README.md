@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（143）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（155）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（30）](#evidence-governance)
+[业务验收（143）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（155）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（26）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -703,6 +703,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 321、322、323、003、005、017 | [CHNHCM-005 项目常设授权与第二批收尾分工核查](../../verification/005-standing-delegation.md) | 2026-12-15 定稿 | 方案和实施后各三轮独评通过。两项重大和三项普通均修正并独立复核。D 按效率和质量直接决定项目授权。 | 本仓报告 |
 | 003、005、017、025 | [CHNHCM-003 未上线阶段最新功能与手工验收规则核查](../../verification/003-latest-feature-acceptance.md) | 2026-12-15 定稿 | 方案和实施后各三轮独评通过。建库与切换授权、实际挂载核对两项普通问题已分别修正并独立复核。 | 本仓报告 |
 | 003、005、321 | [CHNHCM-003 薪酬评审范围与整版确认核查](../../verification/003-payroll-review-scope.md) | 2026-12-13 定稿 | 方案和实施后独评各三轮通过。方案两项普通和实施后一项普通均已独立复核关闭。第二批保持整版计数，第三批起新阶段按范围评审。 | 本仓报告 |
 | 005、514、223 | [CHNHCM-005 授权与跨对象标准化分工复核](../../verification/005-x03-and-standardization-handoff.md) | 2026-12-09 定稿 | A、F 完成双向交接。E 独立评审三轮，旧标题书签的一个普通问题已复核关闭，连续三轮无重大。005 和 514 登记长期分工。 | 本仓报告 |
