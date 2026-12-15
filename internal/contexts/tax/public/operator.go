@@ -29,9 +29,11 @@ type OriginalRef struct {
 	Revision string `json:"revision"`
 }
 type Receipt struct {
-	RequestID string      `json:"requestId"`
-	Action    string      `json:"action"`
-	Original  OriginalRef `json:"original"`
+	Assignment string      `json:"assignmentId,omitempty"`
+	Month      string      `json:"month,omitempty"`
+	RequestID  string      `json:"requestId"`
+	Action     string      `json:"action"`
+	Original   OriginalRef `json:"original"`
 }
 
 type CommitmentView struct {

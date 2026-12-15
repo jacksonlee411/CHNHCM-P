@@ -119,6 +119,11 @@ func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) 
 		if err = op.allowAssessment(ctx, r.Original.Revision, action); err != nil {
 			return p.Receipt{}, err
 		}
+		err = tx.QueryRow(ctx, `SELECT assignment_id::text,to_char(month,'YYYY-MM') FROM tax.assessment
+ WHERE instance_id=$1 AND revision=$2`, op.Instance, r.Original.Revision).Scan(&r.Assignment, &r.Month)
+		if err != nil {
+			return p.Receipt{}, originalError(err)
+		}
 	case "registration", "policy", "opening", "identity", "deduction":
 		v, err := op.Source(ctx, r.Original.Kind, r.Original.ID, r.Original.Revision)
 		if err != nil {
