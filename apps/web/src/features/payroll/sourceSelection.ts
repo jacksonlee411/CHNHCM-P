@@ -41,7 +41,7 @@ export function choiceValues(picks: Picks): Values {
   return {
     authorityId: principal?.id ?? account?.authorityId ?? withholding?.authorityId ?? '',
     purposeVersion: principal?.sourceVersion ?? '',
-    scopeId: withholding?.id ?? '', employerId: employer?.id ?? '',
+    scopeId: withholding?.id ?? '', employerId: employer?.id ?? '', employerPurposeVersion: employer?.sourceVersion ?? '',
     personId: person?.id ?? '', assignmentId: assignment?.id ?? '',
     assignmentSource: assignment?.sourceVersion ?? '',
     accountId: account?.id ?? '', accountVersion: account?.revision ?? '',
@@ -52,6 +52,13 @@ export function choiceValues(picks: Picks): Values {
 
 export function canCreateSource(page: SourcePage, picks: Picks) {
   if (!stages[page].every(([purpose]) => picks[purpose]?.kind === purpose && picks[purpose]?.id)) return false;
+  if ((picks.principal && !picks.principal.sourceVersion) || (picks.employer && !picks.employer.sourceVersion)) return false;
+  if (picks.account && (!picks.account.authorityId || !picks.account.revision)) return false;
+  if (picks.enrollment && (!picks.enrollment.revision || picks.enrollment.personId !== picks.person?.id ||
+      picks.enrollment.accountId !== picks.account?.id)) return false;
+  if (picks.assignment && (!picks.assignment.sourceVersion || picks.assignment.personId !== picks.person?.id)) return false;
+  if (page === 'enrollments' && picks.assignment?.accountId !== picks.account?.id) return false;
+  if (page === 'identities' && !picks.registration?.revision) return false;
   const owner = {
     accounts: 'principal', contributionPolicies: 'principal', enrollments: 'assignment', proofs: 'enrollment',
     registrations: 'principal', taxPolicies: 'principal', identities: 'assignment', deductions: 'person', openings: 'person',

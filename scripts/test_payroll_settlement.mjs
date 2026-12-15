@@ -279,7 +279,7 @@ test('元、百分数按十进制精确往返，缺值不补零，超精度不�
 import { sourceDraft, sourceCommand } from '../apps/web/src/features/payroll/sourceFields.ts';
 
 test('更正保留来源及原修订，删除只传原号，不把字段或期初金额写进删除命令', () => {
-  const account = { employerId: 'payer', scheme: 'social', unitBps: 20, region: 'SH', code: 'A', name: '账户' };
+  const account = { employerId: 'payer', employerPurposeVersion: 'e1', scheme: 'social', unitBps: 20, region: 'SH', code: 'A', name: '账户' };
   const original = { id: 'a', revision: 'v1', authorityId: 'p', purposeVersion: 'v9', from: '2025-07-01', account };
   const draft = sourceDraft('accounts', original);
   assert.equal(draft.values.unitBps, '0.20');
@@ -370,7 +370,16 @@ test('获权选择逐级失效，参缴声明与雇主分开，拒绝缺少明�
   assert.equal(account.employerId, employer.id);
   assert.equal(account.authorityId, principal.id);
   assert.equal(account.purposeVersion, principal.sourceVersion);
-  const picks = { account: make('account', '社保'), person: make('person', '甲'), assignment: make('assignment', '主岗') };
+  assert.equal(account.employerPurposeVersion, employer.sourceVersion);
+  const same = { ...employer, id: principal.id };
+  assert.equal(choiceValues({ principal, employer: same }).employerPurposeVersion, employer.sourceVersion);
+  assert.equal(canCreateSource('accounts', { principal, employer: { ...same, sourceVersion: undefined } }), false);
+  const picks = {
+    account: { ...make('account', '社保'), revision: 'v1', authorityId: 'A' },
+    person: make('person', '甲'), assignment: { ...make('assignment', '主岗'), personId: '甲', accountId: '社保' },
+  };
+  assert.equal(canCreateSource('enrollments', { ...picks, person: make('person', '乙') }), false);
+  assert.equal(canCreateSource('enrollments', { ...picks, account: { ...picks.account, revision: undefined } }), false);
   assert.equal(canCreateSource('enrollments', picks), true);
   assert.deepEqual(changePick(stages.enrollments, picks, 'account', make('account', '公积金')), { account: make('account', '公积金') });
   assert.deepEqual(changePick(stages.enrollments, picks, 'person', make('person', '乙')), { account: picks.account, person: make('person', '乙') });

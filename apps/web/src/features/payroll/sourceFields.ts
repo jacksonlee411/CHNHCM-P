@@ -9,7 +9,7 @@ const insurance = { pension: '养老保险', medical: '医疗保险', unemployme
 const publication: Fields = [['reference', '文件编号'], ['published', '发布日期', 'day']];
 export const sourceFields: Record<SourcePage, Fields> = {
   accounts: [
-    ['employerId', '用人单位', 'reference'], ['region', '参缴地', place], ['scheme', '账户类别', { social: '社会保险', housing: '住房公积金' }],
+    ['employerId', '用人单位', 'reference'], ['employerPurposeVersion', '用人单位用途版本', 'reference'], ['region', '参缴地', place], ['scheme', '账户类别', { social: '社会保险', housing: '住房公积金' }],
     ['code', '账户代码'], ['name', '账户名称'], ['unitBps', '单位比例', 'rate'],
   ],
   contributionPolicies: [
@@ -21,7 +21,7 @@ export const sourceFields: Record<SourcePage, Fields> = {
     ['accountId', '经办账户', 'reference'], ['accountVersion', '账户修订', 'reference'],
     ['personId', '人员', 'reference'], ['assignmentId', '任职', 'reference'], ['assignmentSource', '任职版本', 'reference'],
     ['kind', '险种或缴存项目', insurance], ['eligibility', '参缴资格', { enrolled: '参缴', exempt: '免缴' }],
-    ['incomeSource', '收入来源记录'], ['incomeYear', '收入年度', 'year'], ['declaredCents', '申报基数', 'money'],
+    ['incomeSource', '收入来源记录', 'reference'], ['incomeYear', '收入年度', 'year'], ['declaredCents', '申报基数', 'money'],
   ],
   proofs: [
     ['enrollmentId', '参缴登记', 'reference'], ['enrollmentVersion', '登记修订', 'reference'],
@@ -116,6 +116,7 @@ export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Sou
     return { ...ref, action: 'delete' };
   }
   const detail = serialize(values, sourceFields[page]);
+  if (page === 'enrollments' && !detail.incomeSource) delete detail.incomeSource;
   if (page === 'taxPolicies') detail.brackets = lines.map(l => serialize(l.values, bracketFields));
   if (page === 'openings') {
     detail.months = detail.noPrior ? [] : lines.map(l => ({
