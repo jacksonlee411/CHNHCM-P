@@ -65,7 +65,7 @@ func VerificationFailure(err error) error {
 	status := 503
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
 		if fault, ok := cause.(*f.Fault); ok {
-			if fault.Status >= 400 && fault.Status < 500 && fault.Status != 401 {
+			if fault.Status == 409 {
 				status = 409
 			}
 			break

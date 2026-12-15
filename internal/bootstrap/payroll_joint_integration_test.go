@@ -1607,13 +1607,20 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 						{"statutory", ledgerPath, 1},
 						{"statutory", commitmentPath, 0},
 						{"statutory", incomePath, 0},
+						{"statutory", commitmentPath + "/recognitions", 0},
 					} {
 						hits := 0
+						action := "tax.read"
+						var key string
+						var body any
+						if strings.HasSuffix(test.path, "/recognitions") {
+							action, key, body = "tax.recognize", id(), reqIncome
+						}
 						mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
-							return &failedTaxRead{Guard: g, kind: test.kind, after: test.after, hits: &hits, cause: cause}
+							return &failedTaxRead{Guard: g, action: action, kind: test.kind, after: test.after, hits: &hits, cause: cause}
 						})
 						var fault f.Fault
-						raw := httpRegular(clerk, test.path, "", nil, &fault, 503)
+						raw := httpRegular(clerk, test.path, key, body, &fault, 503)
 						if hits <= test.after || fault.Code != "M11_VERIFICATION" {
 							t.Fatal(test, hits, fault)
 						}
@@ -1718,36 +1725,67 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
 				x.b.call("POST", path+quit.action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "追溯退出", "expectedSourceVersion": version}, id(), 200)
 			}
-			current, e := store.SettlementView(db.ctx, cred, x.id, period)
-			must(t, e)
-			if !current.NeedsReview || current.CanPublish || len(current.Results) == 0 || current.Results[0].CanPublish {
-				t.Fatal("empty roster", current)
-			}
+			before := paymentFacts(db)
+			// Record the unmodified M04 and M12 results separately from
+			// the controlled, fully verified source-change path below.
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				roster, err := store.BalancePosts.StatutoryPeriods(ctx, person, f.Period{From: "2025-07-01", Until: "2025-08-01"})
+				if err != nil || len(roster) != 0 {
+					return fmt.Errorf("post exit count %d: %v", len(roster), err)
+				}
+				err = social.WithGuard(g).CheckAdoption(ctx, prior)
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_CHANGED" {
+					return fmt.Errorf("expected unresolved original: %v", err)
+				}
+				t.Log("M04 active", len(roster), "M12", fault.Code, prior, ledger.Ledger)
+				return nil
+			}))
 			original := store.RegularTax
 			defer func() { store.RegularTax = original }()
 			failure := errors.New("private payment after exit")
 			var probe *evidenceProbe
+			var verified, inject bool
 			store.RegularTax = func(ctx context.Context, g a.Guard) (tax.RegularService, error) {
-				svc, e := original(ctx, g)
-				if e != nil {
-					return nil, e
+				svc, err := original(ctx, g)
+				if err != nil {
+					return nil, err
 				}
 				op := svc.(*taxdb.Operator)
-				probe = &evidenceProbe{EvidenceReader: op.Payments, failure: failure}
+				if verified {
+					op.CheckSources = func(context.Context, string) error { return tax.AdoptionChanged() }
+				}
+				probe = &evidenceProbe{EvidenceReader: op.Payments}
+				if inject {
+					probe.failure = failure
+				}
 				op.Payments = probe
 				return op, nil
 			}
-			before := paymentFacts(db)
-			view, e := store.SettlementView(db.ctx, cred, x.id, period)
-			if !errors.Is(e, failure) || probe == nil || probe.calls == 0 || !reflect.DeepEqual(view, p.SettlementView{}) {
-				t.Fatal("empty roster hid payment failure", e, view)
+			reject := func(status, hits int) {
+				t.Helper()
+				probe = nil
+				view, err := store.SettlementView(db.ctx, cred, x.id, period)
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Code != "M11_VERIFICATION" || fault.Status != status || errors.Is(err, failure) != inject || probe == nil || probe.calls != hits || !reflect.DeepEqual(view, p.SettlementView{}) {
+					t.Fatal("empty roster hid failure", err, view, probe)
+				}
+				raw := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", status)
+				if raw["code"] != "M11_VERIFICATION" || raw["results"] != nil || raw["needsReview"] != nil || probe.calls != hits {
+					t.Fatal("empty roster leaked", raw)
+				}
+				assertPaymentUnchanged(t, db, before)
+				t.Log("all posts ended", period, prior, "controlled", verified, "payment calls", probe.calls, "status", status)
 			}
-			raw := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 503)
-			if raw["code"] != "M11_VERIFICATION" || raw["results"] != nil || raw["needsReview"] != nil {
-				t.Fatal("empty roster leaked", raw)
+			reject(409, 0)
+			verified = true
+			current, e := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, e)
+			if !current.NeedsReview || current.CanPublish || len(current.Results) == 0 || current.Results[0].ID != prior || current.Results[0].CanPublish || probe.calls != 1 {
+				t.Fatal("empty roster", current)
 			}
-			assertPaymentUnchanged(t, db, before)
-			t.Log("all original posts ended", period, current.Results[0].ID)
+			inject = true
+			reject(503, 1)
 			return
 		}
 		if i != 2 {

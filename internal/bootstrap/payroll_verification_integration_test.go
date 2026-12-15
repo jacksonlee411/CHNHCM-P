@@ -292,11 +292,12 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 type missingTaxEvidence struct {
 	pgx.Tx
 	before, after string
+	target        string
 	hits          int
 }
 
 func (s *missingTaxEvidence) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if strings.Contains(sql, s.before) {
+	if strings.Contains(sql, s.before) && (s.target == "" || len(args) > 1 && args[1] == s.target) {
 		s.hits++
 		sql = strings.Replace(sql, s.before, s.after, 1)
 	}
@@ -384,15 +385,15 @@ func (x *payrollCase) checkBrokenPayRights(store *paydb.Store, http jointTaxHTTP
 
 type failedTaxRead struct {
 	a.Guard
-	kind  string
-	after int
-	hits  *int
-	cause error
+	kind, action string
+	after        int
+	hits         *int
+	cause        error
 }
 
 func (g *failedTaxRead) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
 	d, err := g.Guard.Decide(ctx, in)
-	if err == nil && d.Allowed && in.Action == "tax.read" && in.Kind == g.kind {
+	if err == nil && d.Allowed && in.Action == g.action && in.Kind == g.kind {
 		*g.hits++
 		if *g.hits > g.after {
 			return a.Decision{}, g.cause
@@ -415,7 +416,7 @@ func checkEarlyRecord(t *testing.T, with jointTaxSession, promise, result string
 				if e != nil {
 					return e
 				}
-				probe := &missingTaxEvidence{Tx: tx, before: field.before, after: field.after}
+				probe := &missingTaxEvidence{Tx: tx, before: field.before, after: field.after, target: result}
 				ctx = dbtx.With(ctx, probe)
 				if changed {
 					original := op.CheckSources
