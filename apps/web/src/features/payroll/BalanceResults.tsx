@@ -10,8 +10,8 @@ type Search = {
   assignmentId?: string; code?: string; throughSequence?: number;
 };
 
-export function BalanceResults({ personId, payerId, assignmentId, month }: {
-  personId: string; payerId: string; assignmentId?: string; month: string;
+export function BalanceResults({ personId, payerId, assignmentId, month, paused }: {
+  personId: string; payerId: string; assignmentId?: string; month: string; paused?: boolean;
 }) {
   const [from, setFrom] = useState(month);
   const [through, setThrough] = useState(month);
@@ -19,15 +19,16 @@ export function BalanceResults({ personId, payerId, assignmentId, month }: {
   const [sequence, setSequence] = useState('');
   const [problem, setProblem] = useState('');
   const [query, apply] = useState<Search>();
-  const view = useRead(query && JSON.stringify(query), async () => {
+  const view = useRead(!paused && query ? JSON.stringify(query) : undefined, async () => {
     if (!query) throw Error('请先选择期间');
     const result = unwrap(await api.GET('/api/v1/payroll/balances', { params: { query } }));
     if (result.personId !== personId || result.payerId !== payerId ||
         result.fromMonth !== query.fromMonth || result.toMonth !== query.toMonth ||
         (query.throughSequence != null && query.throughSequence !== result.throughSequence) ||
         !Number.isSafeInteger(result.throughSequence) || !Array.isArray(result.lines) ||
-        result.lines.some(line => (assignmentId && line.assignmentId !== assignmentId) ||
-          (query.code && line.code !== query.code) || !Number.isSafeInteger(line.throughSequence))) {
+        result.lines.some(line => (assignmentId && line.assignmentId !== assignmentId) || line.month < query.fromMonth || line.month > query.toMonth ||
+          (query.code && line.code !== query.code) || !Number.isSafeInteger(line.throughSequence) || line.throughSequence > result.throughSequence) ||
+        result.totals?.some(total => (assignmentId && total.assignmentId !== assignmentId) || (query.code && total.code !== query.code))) {
       throw Error('无法核对工资累计的人员、期间或来源，请重新查询。');
     }
     return result;
@@ -46,6 +47,7 @@ export function BalanceResults({ personId, payerId, assignmentId, month }: {
     view.invalidate();
   }
 
+  if (paused) return null;
   return <>
     <form onSubmit={e => { e.preventDefault(); search(); }}>
       <ObjectDetailSection title="查询区间">

@@ -5,7 +5,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
-import { BalanceResults } from './BalanceResults';
+import { BalanceDesk, OpeningLookup } from './BalanceDesk';
 import { ContributionItems } from './ContributionItems';
 import { checkAccount } from './contributionTarget';
 import { regularMenu } from './regularMenu';
@@ -34,6 +34,7 @@ export function RegularInquiry({ session, page }: Props) {
   const location = useLocation();
   const [day, date] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
   const evidence = useEvidenceReturn();
+  const [editing, edit] = useState(false);
   const [selection, update] = useState<Picks>({});
   function pick(next: Picks) { evidence.clear(); update(next); }
   const proof = page === 'obligations' && !!location.search;
@@ -45,12 +46,13 @@ export function RegularInquiry({ session, page }: Props) {
   const denied = !!access.error || (!!access.data && !allowed);
   useLayoutEffect(() => {
     if (!location.search && (denied || checked.error)) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
-    if (denied) {
+    if (denied || (page === 'balances' && checked.unavailable)) {
+      edit(false);
       update({});
       if (location.search) evidence.restrict();
       else evidence.clear();
     }
-  }, [denied, checked.error, location.key]);
+  }, [denied, checked.unavailable, checked.error, location.key]);
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof ? '链接中的条件无法核对，请从菜单重新进入。'
     : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
@@ -60,22 +62,29 @@ export function RegularInquiry({ session, page }: Props) {
     notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
     {!payment && !proof && <EvidenceContext.Provider value={evidence}><ObjectForm>
-      {allowed && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
+      {page === 'balances' && allowed && !editing && <>
+        <OpeningLookup action="opening" session={session} invalidate={access.invalidate} />
+        <OpeningLookup action="correct" session={session} invalidate={access.invalidate} />
+      </>}
+      {allowed && !editing && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
         <Button onClick={checked.invalidate}>重新读取</Button>
         <Button onClick={() => pick({})}>重新选择</Button>
       </>}>{checked.error}</Alert>}
       {allowed && checked.data && <>
-      <ObjectDetailSection title="查询条件">
+      {!editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={day} picks={picks} change={pick} />
-      </ObjectDetailSection>
-      {picks.person && picks.payer && page === 'balances' && <BalanceResults
-        key={JSON.stringify([day, picks])} personId={picks.person.id} payerId={picks.payer.id} month={day.slice(0, 7)} />}
+      </ObjectDetailSection>}
       {picks.person && picks.account && page === 'obligations' && <AccountObligations
         key={JSON.stringify([day, picks])} accountId={picks.account.id} personId={picks.person.id} month={day.slice(0, 7)} />}
       {picks.ledger && picks.withholding && picks.person && page === 'ledgers' && <TaxLedger
         key={JSON.stringify([day, picks])} id={picks.ledger.id} scopeId={picks.withholding.id} personId={picks.person.id} />}
       </>}
+      {page === 'balances' && selection.payer && selection.person && !denied && !checked.unavailable &&
+        <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit}
+          day={day} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
+          capabilities={allowed && picks.person && picks.payer ? access.data?.capabilities : undefined}
+          retry={() => { checked.invalidate(); access.invalidate(); }} selectionError={checked.error} />}
       {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
         paused={!allowed || !picks.commitment} id={selection.commitment.id} session={session} />}
     </ObjectForm></EvidenceContext.Provider>}

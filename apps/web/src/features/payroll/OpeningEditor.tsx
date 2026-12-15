@@ -1,0 +1,97 @@
+import { useRef, useState } from 'react';
+import { Alert, Button, MenuItem, Stack } from '@mui/material';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { ObjectDetailField, ObjectDetailSection, ObjectTextField, UnsavedChangesDialog } from '@chnhcm/ui';
+import { message } from '../../shared/useRead';
+import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { RegularChoice, choiceLabel } from './RegularChoice';
+import { useVerifiedPicks } from './regularReads';
+import { useRegularCommand } from './useRegularCommand';
+import { PendingActions } from './PendingActions';
+import { checkedOpening, emptyLine, initialLines, openingCommand, type Opening, type Party, type Input } from './openingModel';
+
+type Props = {
+  day: string; party: Party; session: Models['Principal']; prior?: Opening;
+  permitted?: boolean; invalidate: () => void; finish: (id?: string) => void;
+};
+const members = { GROSS: '毛薪', PERSONAL: '个人扣减', TAX: '个税', NET: '净额' };
+export function OpeningEditor({ party, session, day, prior, permitted, invalidate, finish }: Props) {
+  const [initial] = useState(() => initialLines(prior));
+  const [rows, change] = useState(initial);
+  const [source, setSource] = useState(prior?.sourceId ?? '');
+  const [error, fail] = useState('');
+  const done = useRef(false);
+  const action = prior ? 'correct' : 'opening';
+  const picks = Object.fromEntries(rows.flatMap((row, i) => [
+    ['definition/' + i, row.definition], ['assignment/' + i, row.assignment],
+  ]));
+  const checked = useVerifiedPicks('payroll', picks, permitted, true);
+  const ready = checked.unavailable ? false : permitted && checked.data ? true : permitted === false ? false : undefined;
+  const command = useRegularCommand<Models['OpeningBalanceCommand']>({
+    session, domain: 'payroll', target: { ...party, kind: 'openingBalance', action },
+    permitted: ready, invalidate,
+    send: async (body, requestId) => {
+      const header = { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': requestId };
+      const saved = checkedOpening(unwrap(await api.POST('/api/v1/payroll/opening-balances', { params: { header }, body })), body);
+      return { requestId, action: saved.action, original: { kind: 'openingBalance', id: saved.id, revision: saved.id },
+        personId: saved.personId, payerId: saved.payerId, month: saved.month };
+    },
+    saved: receipt => { done.current = true; finish(receipt.original.id); },
+  });
+  const locked = command.busy || command.pending.length > 0;
+  const changed = source !== (prior?.sourceId ?? '') || JSON.stringify(rows) !== JSON.stringify(initial);
+  const exit = useDraftExit(changed || locked, () => done.current, () => { done.current = true; });
+  const set = (i: number, patch: Partial<Input>) => {
+    fail('');
+    change(rows.map((v, n) => n === i ? { ...v, ...patch } : v));
+  };
+  function submit() {
+    if (!ready || locked || !changed) return;
+    fail('');
+    try { void command.submit(openingCommand(party, source, rows, prior)); }
+    catch (e) { fail(message(e)); }
+  }
+  const criteria = { businessAt: day, payerId: party.payerId };
+  return <>
+    <Stack direction="row" flexWrap="wrap">
+      {ready && !locked && <Button form="opening-form" type="submit" variant="contained" disabled={!changed}>保存期初</Button>}
+      <Button disabled={command.busy} onClick={() => exit.request(() => finish())}>取消编辑</Button>
+    </Stack>
+    {permitted && <PendingActions command={command} allowed={ready} label="工资期初" />}
+    {permitted && command.recovered && <Alert severity="success">原请求已保存。请按批次号 {command.recovered.original.id} 查看，当前编辑未替换。</Alert>}
+    {permitted && checked.error && <Alert severity="warning" action={<Button onClick={checked.invalidate}>重新核对</Button>}>
+      原选择已变化或暂时无法读取。
+    </Alert>}
+    {ready && error && <Alert severity="error">{error}</Alert>}
+    {ready && !locked && <form id="opening-form" onSubmit={e => { e.preventDefault(); submit(); }}>
+      <ObjectDetailSection title={party.month + (prior ? ' 更正工资期初' : ' 登记工资期初')}>
+        {prior && <ObjectDetailField label="被更正批次">{prior.id}</ObjectDetailField>}
+        <ObjectTextField required label="外部业务批号" value={source} onChange={e => setSource(e.target.value)} />
+      </ObjectDetailSection>
+      {rows.map((row, i) => <ObjectDetailSection key={i} title={'期初行 ' + (i + 1)}>
+        {row.definition || row.definitionRevision
+          ? <ObjectDetailField label="累计指标修订">
+              {row.definition ? choiceLabel(row.definition) + ' · ' + row.definition.revision : row.definitionRevision}
+              <Button onClick={() => set(i, { definition: undefined, definitionRevision: undefined })}>更换指标</Button>
+            </ObjectDetailField>
+          : <RegularChoice domain="payroll" criteria={{ ...criteria, purpose: 'definition' }}
+              label="累计指标" select={definition => set(i, { definition })} />}
+        {row.assignment || row.assignmentId
+          ? <ObjectDetailField label="任职">
+              {row.assignment ? choiceLabel(row.assignment) : row.assignmentId}
+              <Button onClick={() => set(i, { assignment: undefined, assignmentId: undefined })}>清除任职</Button>
+            </ObjectDetailField>
+          : <RegularChoice domain="payroll" criteria={{ ...criteria, personId: party.personId, purpose: 'assignment' }}
+              label="任职（按任职累计时选择）" select={assignment => set(i, { assignment })} />}
+        <ObjectTextField select required label="成员" value={row.member} onChange={e => set(i, { member: e.target.value })}>
+          {Object.entries(members).map(([code, name]) => <MenuItem key={code} value={code}>{name}</MenuItem>)}
+        </ObjectTextField>
+        <ObjectTextField required label="外部原行号" value={row.sourceLine} onChange={e => set(i, { sourceLine: e.target.value })} />
+        <ObjectTextField required label="期初金额（元）" value={row.amount} onChange={e => set(i, { amount: e.target.value })} />
+        <Button onClick={() => change(rows.filter((_, n) => n !== i))}>移除期初行 {i + 1}</Button>
+      </ObjectDetailSection>)}
+      <Button onClick={() => change([...rows, emptyLine()])}>添加期初行</Button>
+    </form>}
+    <UnsavedChangesDialog {...exit.dialog} pending={locked} />
+  </>;
+}

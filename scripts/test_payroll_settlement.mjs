@@ -478,3 +478,32 @@ test('准备候选只带所选拟发修订和独立评估成员号，换期换�
     { periodId: 'M8' }, { proposalRevision: 'P-2' }, { assignmentId: 'K' }, { proposalId: 'Q' }])
     assert.equal(proposalMember({ ...selected, ...mismatch }, v), undefined);
 });
+
+import { initialLines, openingCommand, checkedOpening } from '../apps/web/src/features/payroll/openingModel.ts';
+
+test('期初更正提交整批原值与新业务批号，不能串人期、替换原行或按展示顺序对账', () => {
+  const party = { month: '2025-06', payerId: 'T1', personId: 'A' };
+  const batch = { ...party, id: 'B1', action: 'opening', sourceId: 'S1', throughSequence: 1, lines: [
+    { sourceLine: 'L1', definitionRevision: 'v1', assignmentId: 'J1', amountCents: 30, member: 'GROSS' },
+    { sourceLine: 'L2', definitionRevision: 'v1', assignmentId: 'J2', amountCents: 30, member: 'GROSS' },
+  ] };
+  const inputs = initialLines(batch);
+  inputs[1].amount = '32.12';
+  const body = openingCommand(party, 'S2', inputs, batch);
+  assert.equal(body.previous, 'B1');
+  assert.equal(body.sourceId, 'S2');
+  assert.equal(body.action, 'correct');
+  assert.deepEqual(body.lines, [batch.lines[0], { ...batch.lines[1], amountCents: 3212 }]);
+  const saved = { ...body, id: 'B2', throughSequence: 2, lines: [...body.lines].reverse() };
+  assert.equal(checkedOpening(saved, body), saved);
+  for (const mismatch of [{ month: '2025-07' }, { payerId: 'T2' }, { personId: 'B' }]) {
+    assert.throws(() => openingCommand({ ...party, ...mismatch }, 'S2', inputs, batch));
+    assert.throws(() => checkedOpening({ ...saved, ...mismatch }, body));
+  }
+  for (const mismatch of [{ previous: 'B0' }, { sourceId: 'S1' }, { lines: batch.lines },
+    { lines: [body.lines[1], body.lines[1]] }, { lines: [body.lines[0]] }])
+    assert.throws(() => checkedOpening({ ...saved, ...mismatch }, body));
+  const row = { definition: { id: 'D', revision: 'v1', kind: 'definition' }, sourceLine: 'A', amount: '-0.23', member: 'NET' };
+  assert.equal(openingCommand(party, 'S3', [row]).lines[0].amountCents, -23);
+  assert.throws(() => openingCommand(party, 'S3', [{ ...row, assignment: { kind: 'assignment', personId: 'B' } }]));
+});

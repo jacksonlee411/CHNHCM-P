@@ -65,6 +65,7 @@ export function useVerifiedPicks(
   domain: PayDomain,
   picks: Record<string, Choice | undefined>,
   permitted?: boolean,
+  multiple = false,
 ) {
   const entries = Object.entries(picks).filter((pair): pair is [string, Choice] => !!pair[1]);
   const key = permitted && entries.length ? JSON.stringify([domain, entries.map(([key, choice]) =>
@@ -72,9 +73,10 @@ export function useVerifiedPicks(
   const checked = useRead(key, async () => {
     const results = await Promise.all(entries.map(async ([name, selected]) => {
       const query = origins.get(selected);
-      if (!query || query.purpose !== name) throw Error('请重新选择办理对象。');
+      const purpose = multiple ? name.split('/')[0] : name;
+      if (!query || query.purpose !== purpose) throw Error('请重新选择办理对象。');
       const result = await readChoices(domain, query);
-      const matches = result.items.filter(row => row.id === selected.id && row.kind === name);
+      const matches = result.items.filter(row => row.id === selected.id && row.kind === purpose);
       const fields = ['sourceVersion', 'revision', 'authorityId', 'personId', 'accountId', 'assignmentId',
         'periodId', 'proposalId', 'proposalRevision', 'memberId', 'payerId'] as const;
       if (query.page !== result.page || matches.length !== 1 || fields.some(field => matches[0][field] !== selected[field]))
