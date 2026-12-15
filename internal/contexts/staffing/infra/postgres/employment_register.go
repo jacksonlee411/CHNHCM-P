@@ -184,7 +184,8 @@ func (s *Store) ListRegister(ctx context.Context, c f.Credentials, q h.RegisterQ
 						continue
 					}
 					granted = true
-					history, e := visible("history")
+					history, e := u.originalHistory(ctx, h.Action{Kind: r.Kind, ID: r.ID, Revision: r.Revision,
+						Assignment: r.Assignment, Person: r.Person, Employer: r.employer, Department: side.id, RecordNumber: r.RecordNumber})
 					if e != nil {
 						return e
 					}
