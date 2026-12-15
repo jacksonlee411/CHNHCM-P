@@ -311,12 +311,12 @@ func (r brokenAdoptionRow135) Scan(dst ...any) error {
 	if err := r.Row.Scan(dst...); err != nil {
 		return err
 	}
-	if !r.owner.hit && *dst[4].(*string) != "" {
+	if !r.owner.hit && *dst[4].(*string) != "" && (r.owner.missing != "negative" || *dst[7].(*int64) < 0) {
 		r.owner.hit = true
 		switch r.owner.missing {
 		case "proof":
 			*dst[0].(*string) = ""
-		case "allocation":
+		case "allocation", "negative":
 			*dst[4].(*string) = ""
 		case "revision":
 			*dst[5].(*string) = f.NewID()
@@ -392,6 +392,20 @@ func (c *contributionCase) renewedProof135(v *contributor) {
 	}
 	c.changed135(original.Result)
 	c.changed135(req.Result)
+	for _, id := range []string{original.Result, req.Result} {
+		var probe *brokenAdoptionTx135
+		err := c.tx(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe = &brokenAdoptionTx135{Tx: tx, missing: "negative"}
+			return c.s.CheckAdoption(dbtx.With(ctx, probe), id)
+		})
+		if probe == nil || !probe.hit || err == nil || p.IsAdoptionChanged(err) {
+			t.Fatal("missing negative allocation", id, err)
+		}
+	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, current.Result) })
 	t.Logf("release=%s reversal=%s proof=%s renewal=%s", original.Result, req.Result, updated.Revision, current.Result)
 }
