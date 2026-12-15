@@ -131,7 +131,7 @@ func visibleSourceChange(changed bool, err error) (needsReview, sourcesVisible b
 		return true, true, nil
 	}
 	switch localCode(err) {
-	case "M10_UNAVAILABLE", "M10_FORBIDDEN":
+	case "M10_UNAVAILABLE", "M10_FORBIDDEN", "ASSIGNMENT_UNAVAILABLE":
 		return false, false, nil
 	case "M10_CONFLICT", "M10_INPUT":
 		return true, true, nil

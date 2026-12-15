@@ -43,6 +43,11 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		}
 	}
 	apply(original, nil, result, p.Command{Action: "prepare"}, 200)
+	for _, state := range []string{"", "CREDITED", "UNKNOWN"} {
+		bad := original
+		bad.Status = state
+		apply(bad, nil, result, p.Command{Action: "prepare"}, 503)
+	}
 	apply(original, nil, result, p.Command{Action: "prepare", Request: req}, 404)
 	apply(original, nil, f.NewID(), p.Command{Action: "prepare"}, 404)
 	unknown := p.Command{Action: "unknown", Request: req}
@@ -50,6 +55,15 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 	original.History = []p.Observation{obs("unknown")}
 	original.Status = "UNKNOWN"
 	apply(original, nil, result, unknown, 200)
+	held := []reply{{"credit", first, "one", 60}, {"credit", first, "two", 40}}
+	firstCmd := p.Command{Action: "credit", Request: req, Line: first, Reference: "one", Amount: "0.6"}
+	apply(original, held, result, firstCmd, 200)
+	held[1].cents = 60
+	apply(original, held, result, firstCmd, 503)
+	held[1].line = second
+	apply(original, held, result, firstCmd, 200)
+	held[1].reference = held[0].reference
+	apply(original, held, result, firstCmd, 503)
 	apply(original, nil, result, query, 503)
 	r := reply{kind: "accepted", reference: " 银行 A "}
 	accepted := p.Command{Action: "accepted", Request: req, Reference: r.reference}
@@ -73,6 +87,7 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		apply(after, replies, result, unknown, 503)
 		row := obs("credit")
 		row.Line, row.Cents, row.Reference = second, cash.cents, cash.reference
+		row.PaymentEvent, row.PaidOn = "paid", "2025-08-25"
 		after.Lines = slices.Clone(original.Lines)
 		after.Lines[1].Credited = cash.cents
 		after.Status = "PARTIAL"
@@ -82,11 +97,24 @@ func TestCommandReceiptExactOriginal(t *testing.T) {
 		apply(after, nil, result, credit, 503)
 		rev := obs("reversal")
 		rev.Line, rev.Cents, rev.ReversalEvent, rev.Reference = second, 1, "cancel", row.Reference
+		rev.PaymentEvent, rev.ReversedOn = row.PaymentEvent, "2025-08-26"
 		after.History = []p.Observation{row, rev}
 		after.Status = "REVIEW"
 		apply(after, replies, result, query, 503)
 		after.History = append(after.History, obs("query"))
 		apply(after, replies, result, query, 200)
+		for _, change := range []func(*p.Observation){
+			func(v *p.Observation) { v.PaymentEvent = "other" },
+			func(v *p.Observation) { v.Line = first },
+			func(v *p.Observation) { v.Reference = "other" },
+			func(v *p.Observation) { v.Cents = cash.cents + 1 },
+			func(v *p.Observation) { v.ReversedOn = "2025-08-24" },
+		} {
+			bad := after
+			bad.History = slices.Clone(after.History)
+			change(&bad.History[1])
+			apply(bad, replies, result, query, 503)
+		}
 		recovery := obs("return")
 		recovery.Line, recovery.Cents, recovery.Result, recovery.Reference = second, 1, f.NewID(), "return"
 		after.History = []p.Observation{row, recovery}

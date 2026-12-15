@@ -51,6 +51,12 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	if e != nil {
 		return v, e
 	}
+	return summarizeAttempt(v), nil
+}
+
+// Compute both current and historical status from each snapshot's own
+// immutable observations, starting with the original uncredited lines.
+func summarizeAttempt(v p.Attempt) p.Attempt {
 	v.Channel = "LOCAL_TEST"
 	v.Status = "PREPARED"
 	accepted, reversed := false, false
@@ -94,7 +100,7 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	case credited > 0:
 		v.Status = "PARTIAL"
 	}
-	return v, nil
+	return v
 }
 func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.Attempt, error) {
 	tx, e := dbtx.Require(ctx)

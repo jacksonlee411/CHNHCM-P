@@ -13,7 +13,21 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func receiptMissing() error { return f.Fail(404, "M14_ORIGINAL", "未找到可见的付款命令") }
+type unboundCommand struct{}
+
+func (unboundCommand) Error() string { return "M14_ORIGINAL" }
+func (e unboundCommand) Unwrap() error {
+	return f.Fail(404, e.Error(), "未找到可见的付款命令")
+}
+func receiptMissing() error { return unboundCommand{} }
+func IsCommandUnbound(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if _, ok := err.(unboundCommand); ok {
+			return true
+		}
+	}
+	return false
+}
 func receiptFailure() error { return f.Fail(503, "M14_VERIFICATION", "付款原件暂时无法核实") }
 
 // Bind the path and owner before inspecting the snapshot. In particular a
@@ -29,9 +43,19 @@ const receiptOriginal = `SELECT c.digest,c.attempt_id::text,c.line_count,c.histo
  WHERE (m.instance_id,m.subject_id,m.request_id)=(c.instance_id,c.subject_id,c.request_id)
  AND (m.attempt_id<>a.id OR m.member_count<>c.history_count OR
  (m.observation_id IS NOT NULL AND NOT EXISTS(SELECT FROM payment.observation o
- WHERE o.instance_id=m.instance_id AND o.id=m.observation_id AND o.attempt_id=a.id)) OR
+ LEFT JOIN payment.reversal_observation ro ON (ro.instance_id,ro.observation_id)=(o.instance_id,o.id)
+ WHERE o.instance_id=m.instance_id AND o.id=m.observation_id AND o.attempt_id=a.id
+ AND (ro.reversal_id IS NULL OR (o.kind='query' AND o.channel_reply IS NULL AND EXISTS(
+ SELECT FROM payment.local_reversal x
+ JOIN payment.local_credit_line cl ON (cl.instance_id,cl.event_id,cl.attempt_id,cl.line_id,cl.reference)=
+ (x.instance_id,x.event_id,x.attempt_id,x.line_id,x.reference)
+ JOIN payment.local_credit ca ON (ca.instance_id,ca.event_id,ca.attempt_id)=(x.instance_id,x.event_id,x.attempt_id)
+ JOIN payment.attempt_line l ON (l.instance_id,l.id,l.line_id)=(cl.instance_id,cl.attempt_id,cl.line_id)
+ WHERE x.instance_id=ro.instance_id AND x.reversal_id=ro.reversal_id AND x.attempt_id=a.id
+ AND x.line_id=o.line_id AND x.cents=o.cents AND ca.person_id=a.person_id AND x.reversed_on>=ca.paid_on
+ AND (l.assignment_id,l.payer_id,l.cents)=(cl.assignment_id,cl.payer_id,cl.cents)))))) OR
  (m.recovery_id IS NOT NULL AND NOT EXISTS(SELECT FROM payment.payroll_recovery r
- WHERE r.instance_id=m.instance_id AND r.id=m.recovery_id AND r.attempt_id=a.id))))
+ WHERE r.instance_id=m.instance_id AND r.id=m.recovery_id AND r.attempt_id=a.id AND r.person_id=a.person_id AND r.period_id=a.period_id))))
  FROM payment.command_receipt c JOIN payment.attempt a ON (a.instance_id,a.id)=(c.instance_id,c.attempt_id)
  WHERE c.instance_id=$1 AND c.subject_id=$2 AND c.request_id=$3
  AND a.person_id=$4 AND a.period_id=$5 AND a.result_id=$6`
@@ -113,9 +137,11 @@ func matchReceipt(key string, digest []byte, v p.Attempt, replies []reply) (p.Co
 		}
 		lines[l.ID] = l
 	}
+	totals := map[string]int64{}
+	refs := map[string]bool{}
 	stored := map[reply]bool{}
 	for _, r := range replies {
-		if len(r.reference) > 160 || strings.TrimSpace(r.reference) == "" || stored[r] {
+		if len(r.reference) > 160 || strings.TrimSpace(r.reference) == "" || refs[r.reference] {
 			return empty, receiptFailure()
 		}
 		switch r.kind {
@@ -124,17 +150,26 @@ func matchReceipt(key string, digest []byte, v p.Attempt, replies []reply) (p.Co
 				return empty, receiptFailure()
 			}
 		case "credit":
-			if r.cents <= 0 || r.cents > lines[r.line].Cents || len(amountTexts(r.cents)) == 0 {
+			if r.cents <= 0 || r.cents > lines[r.line].Cents-totals[r.line] || len(amountTexts(r.cents)) == 0 {
 				return empty, receiptFailure()
 			}
 		default:
 			return empty, receiptFailure()
 		}
+		refs[r.reference] = true
+		totals[r.line] += r.cents
 		stored[r] = true
 	}
 	observed := map[reply]bool{}
 	members := map[string]bool{}
 	credited, returned := map[string]int64{}, map[string]int64{}
+	reversed := map[string]int64{}
+	events := map[string]p.Observation{}
+	for _, o := range v.History {
+		if o.Kind == "credit" && o.PaymentEvent != "" && f.ValidDate(o.PaidOn) {
+			events[o.Line] = o
+		}
+	}
 	for _, o := range v.History {
 		if !f.ValidID(o.ID) || members[o.ID] || o.RecordedAt == "" {
 			return empty, receiptFailure()
@@ -162,18 +197,26 @@ func matchReceipt(key string, digest []byte, v p.Attempt, replies []reply) (p.Co
 			}
 			returned[o.Line] += o.Cents
 		case "reversal":
-			if o.ReversalEvent == "" || o.Cents <= 0 || o.Cents > lines[o.Line].Cents {
+			credit, ok := events[o.Line]
+			if !ok || o.ReversalEvent == "" || o.PaymentEvent != credit.PaymentEvent || o.Reference != credit.Reference ||
+				!f.ValidDate(o.ReversedOn) || o.ReversedOn < credit.PaidOn || o.Cents <= 0 || o.Cents > credit.Cents-reversed[o.Line] {
 				return empty, receiptFailure()
 			}
+			reversed[o.Line] += o.Cents
 		default:
 			return empty, receiptFailure()
 		}
 		observed[r] = true
 	}
+	projection := p.Attempt{History: v.History}
 	for id, l := range lines {
-		if credited[id] != l.Credited || returned[id] != l.Returned || l.Returned > l.Credited {
+		if credited[id] != l.Credited || returned[id] != l.Returned || l.Returned > l.Credited-reversed[id] {
 			return empty, receiptFailure()
 		}
+		projection.Lines = append(projection.Lines, p.Line{ID: l.ID, Payee: l.Payee})
+	}
+	if summarizeAttempt(projection).Status != v.Status {
+		return empty, receiptFailure()
 	}
 	matches := 0
 	var line string

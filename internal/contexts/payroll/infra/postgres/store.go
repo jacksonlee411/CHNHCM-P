@@ -82,6 +82,16 @@ func localCode(err error) string {
 	return ""
 }
 
+// IsResultHidden classifies the original wage authorization, before
+// WithResult enters its downstream callback.
+func IsResultHidden(err error) bool {
+	switch localCode(err) {
+	case "M10_FORBIDDEN", "M10_UNAVAILABLE", "ASSIGNMENT_UNAVAILABLE":
+		return true
+	}
+	return false
+}
+
 func missing() error {
 	return localDecision{f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用")}
 }
@@ -194,6 +204,10 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 	}
 	out, err = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
+		// Only the assignment lookup owns the protected absence signal.
+		if fault, ok := err.(*f.Fault); ok && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE" {
+			err = localDecision{fault}
+		}
 		return
 	}
 	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{

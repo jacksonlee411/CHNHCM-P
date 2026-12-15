@@ -2,7 +2,9 @@ package bootstrap
 
 import (
 	cost "chnhcm.local/chnhcm/internal/contexts/cost/public"
+	bankdb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
@@ -98,20 +100,31 @@ func (api *API) paymentReceipt(r *http.Request) (pay.CommandReceipt, error) {
 	if !f.ValidID(id) || !f.ValidID(key) || r.URL.RawQuery != "" || r.URL.ForceQuery || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 		return out, f.Fail(400, "M14_REQUEST", "请核对结果及付款命令号")
 	}
+	entered := false
+	var lookupErr error
 	err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), id, "payment.reconcile", false, func(ctx context.Context, subject string, v p.Settlement, _ bool, _ func() error) error {
-		var e error
-		out, e = api.Runtime.settlement.payments.ReadCommandReceipt(ctx, subject, key, pay.Source{Person: v.Person, Period: v.Period, Result: v.ID})
-		return e
+		entered = true
+		out, lookupErr = api.Runtime.settlement.payments.ReadCommandReceipt(ctx, subject, key, pay.Source{Person: v.Person, Period: v.Period, Result: v.ID})
+		return lookupErr
 	})
 	if err != nil {
-		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
-			if fault, ok := cause.(*f.Fault); ok && (fault.Status == 403 || fault.Status == 404) {
-				return pay.CommandReceipt{}, f.Fail(404, "M14_ORIGINAL", "未找到可见的付款命令")
-			}
-		}
-		return pay.CommandReceipt{}, err
+		return pay.CommandReceipt{}, paymentReceiptError(err, entered, lookupErr)
 	}
 	return out, nil
+}
+
+func paymentReceiptError(err error, entered bool, lookupErr error) error {
+	if !entered && paydb.IsResultHidden(err) || entered && bankdb.IsCommandUnbound(lookupErr) && bankdb.IsCommandUnbound(err) {
+		return f.Fail(404, "M14_ORIGINAL", "未找到可见的付款命令")
+	}
+	if lookupErr == nil {
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			if fault, ok := cause.(*f.Fault); ok && fault.Status == 401 && fault.Code == "AUTH_REQUIRED" {
+				return f.Fail(401, "AUTH_REQUIRED", "请登录后继续")
+			}
+		}
+	}
+	return f.Fail(503, "M14_VERIFICATION", "付款原件暂时无法核实")
 }
 
 func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
