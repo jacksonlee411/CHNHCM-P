@@ -6409,14 +6409,14 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-15",
+        "date": "2026-12-16",
         "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
         "working_tree": "clean",
         "change_description": "E 的 321 第三批适期人事和参缴实施后独评、隔离实库及真实授权复验。",
         "environment": "ThinkPad P53，固定 wt-dev-e，测试独占 PostgreSQL 18.6 临时实例。",
         "scope": "范围 2，M01、M04、M12，含 C 的授权与 F 的组织用途接入。",
         "purpose": "acceptance",
-        "conclusion": "实施后第一轮独立核查发现八重四普，尚在整改。",
+        "conclusion": "实施两轮十三重七普已独立核销。分用途及反向续办待实库复验，尚未通过实施阶段。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6448,6 +6448,21 @@
             "check": "1a61195a 真实授权及撤权两序",
             "result": "passed",
             "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "bc72abaf 首轮分次独立核销完毕",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "bc72abaf 实施后第二轮五重三普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "e8e1a69b 第二轮分次独立核销完毕",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
           }
         ],
         "limitations": [
@@ -6465,14 +6480,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-15",
+        "date": "2026-12-16",
         "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
         "working_tree": "clean",
         "change_description": "E 对 321 第三批适期人事、参缴义务、工资扣收及两期调基的双规格独评。",
         "environment": "ThinkPad P53 固定 wt-dev-e，独立评审代理 review199。",
         "scope": "范围 2 的 413、414 及 C、F 公开交接，账户和字段分权，旧权隔离、余额与证明采用。",
         "purpose": "review",
-        "conclusion": "方案四轮，五重六普均独立核销，末两轮无重大，1cbe17af 整版通过。实施后另评。",
+        "conclusion": "初案四轮，主体选择和申报增量再评三轮。七轮六重九普均独立核销，末两轮无重大，528e3c90 整版通过。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6502,6 +6517,31 @@
           },
           {
             "check": "1cbe17af 第三轮定向复核、第四轮及整版检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "0e348b34 第五轮一重一普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "e533411c 第五轮定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "392061b5 第六轮两普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "50c3b030 第六轮定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "528e3c90 第七轮及增量后整版确认",
             "result": "passed",
             "evidence": "docs/verification/321-regular-contribution-plan-review.md"
           }
