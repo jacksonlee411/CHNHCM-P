@@ -1228,12 +1228,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.regular_reversal','instance_id:uuid original_id:uuid successor_id:uuid subject_id:uuid recorded_at:timestamptz'),
             (138,'payroll.regular_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea kind:text action:text original_id:uuid revision:uuid recorded_at:timestamptz'),
             (138,'payroll.balance_definition','instance_id:uuid id:uuid revision:uuid previous:uuid? operation:text period:daterange code:text name:text dimension:text currency:text stage:text subject_id:uuid recorded_at:timestamptz'),
-            (138,'payroll.balance_member','instance_id:uuid revision:uuid member:text sign:integer'),
+            (138,'payroll.balance_member','instance_id:uuid revision:uuid member:text sign:integer position:integer'),
             (138,'payroll.balance_batch','instance_id:uuid id:uuid person_id:uuid payer_id:uuid month:date sequence:bigint kind:text source_id:uuid previous:uuid? subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_attribution','instance_id:uuid batch_id:uuid assignment_id:uuid assignment_source:text period:daterange payer_id:uuid definition_id:uuid definition_revision:uuid group_id:uuid group_revision:uuid membership_revision:uuid percent:numeric'),
             (138,'payroll.balance_entry','instance_id:uuid batch_id:uuid position:integer definition_revision:uuid assignment_id:uuid? source_line:text member:text cents:bigint')
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution') AND r.oid IS NOT NULL AND
+              (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
+                OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
               (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR has_any_column_privilege('chnhcm_app',r.oid,'INSERT,UPDATE')
                 OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
@@ -1328,10 +1332,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.regular_receipt','p','instance_id,subject_id,request_id'),
             (138,'payroll.balance_definition','p','instance_id,revision'),
             (138,'payroll.balance_definition','u','instance_id,id,revision'),
+            (138,'payroll.balance_member','u','instance_id,revision,position'),
             (138,'payroll.balance_member','p','instance_id,revision,member'),
             (138,'payroll.balance_batch','p','instance_id,id'),
             (138,'payroll.balance_batch','u','instance_id,person_id,payer_id,sequence'),
             (138,'payroll.balance_batch','u','instance_id,payer_id,source_id'),
+            (138,'payroll.balance_attribution','p','instance_id,batch_id,assignment_id,period,group_id,membership_revision'),
             (138,'payroll.balance_entry','p','instance_id,batch_id,position'),
             (138,'payroll.balance_entry','u','instance_id,batch_id,definition_revision,source_line,member')
           ) k(version,rel,kind,cols)
@@ -1403,6 +1409,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.balance_definition','instance_id,id,previous','payroll.balance_definition','instance_id,id,revision'),
             (138,'payroll.balance_member','instance_id,revision','payroll.balance_definition','instance_id,revision'),
             (138,'payroll.balance_batch','instance_id,previous','payroll.balance_batch','instance_id,id'),
+            (138,'payroll.balance_attribution','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
             (138,'payroll.balance_entry','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
             (138,'payroll.balance_entry','instance_id,definition_revision','payroll.balance_definition','instance_id,revision')
           ) fk(version,rel,cols,ref,targets)
@@ -1417,6 +1424,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.confkey) WITH ORDINALITY x(att,n)
                    JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.targets
               AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
+          AND (138=ANY(versions))=EXISTS (SELECT FROM pg_constraint
+            WHERE conrelid=to_regclass('payroll.balance_member') AND contype='c' AND convalidated
+              AND pg_get_expr(conbin,conrelid) IN ('("position" > 0)','(position > 0)'))
           AND (137=ANY(versions))=EXISTS (SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
             WHERE c.conrelid=to_regclass('tax.source_record') AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
               AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct

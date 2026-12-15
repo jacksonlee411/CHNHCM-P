@@ -17,11 +17,13 @@ func removeEmptyIncomeFixture(f *fixture) {
 (SELECT count(*) FROM payroll.balance_definition) +
 (SELECT count(*) FROM payroll.balance_member) +
 (SELECT count(*) FROM payroll.balance_batch) +
+(SELECT count(*) FROM payroll.balance_attribution) +
 (SELECT count(*) FROM payroll.balance_entry)`) != 0 {
 		f.t.Fatal("regular payroll fixture contains originals")
 	}
 	f.exec(`DROP TABLE payroll.personal_cost_entry,
 payroll.balance_entry,
+payroll.balance_attribution,
 payroll.balance_batch,
 payroll.balance_member,
 payroll.balance_definition,

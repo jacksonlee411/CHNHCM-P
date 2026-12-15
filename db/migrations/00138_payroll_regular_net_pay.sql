@@ -93,7 +93,9 @@ CREATE TABLE payroll.balance_definition (
 );
 CREATE TABLE payroll.balance_member (
     instance_id uuid NOT NULL, revision uuid NOT NULL, member text NOT NULL, sign integer NOT NULL CHECK(sign IN (-1,1)),
+    position integer NOT NULL CONSTRAINT balance_member_positive CHECK(position>0),
     PRIMARY KEY(instance_id,revision,member),
+    CONSTRAINT balance_member_order UNIQUE(instance_id,revision,position),
     FOREIGN KEY(instance_id,revision) REFERENCES payroll.balance_definition
 );
 CREATE TABLE payroll.balance_batch (
@@ -104,6 +106,16 @@ CREATE TABLE payroll.balance_batch (
     PRIMARY KEY(instance_id,id), UNIQUE(instance_id,person_id,payer_id,sequence),
     UNIQUE(instance_id,payer_id,source_id),
     FOREIGN KEY(instance_id,previous) REFERENCES payroll.balance_batch
+);
+CREATE TABLE payroll.balance_attribution (
+    instance_id uuid NOT NULL, batch_id uuid NOT NULL, assignment_id uuid NOT NULL,
+    assignment_source text NOT NULL CHECK(assignment_source<>''), period daterange NOT NULL,
+    payer_id uuid NOT NULL, definition_id uuid NOT NULL, definition_revision uuid NOT NULL,
+    group_id uuid NOT NULL, group_revision uuid NOT NULL, membership_revision uuid NOT NULL,
+    percent numeric NOT NULL CHECK(percent>0 AND percent<=100),
+    CHECK(NOT isempty(period) AND NOT lower_inf(period) AND NOT upper_inf(period)),
+    PRIMARY KEY(instance_id,batch_id,assignment_id,period,group_id,membership_revision),
+    CONSTRAINT balance_attribution_batch FOREIGN KEY(instance_id,batch_id) REFERENCES payroll.balance_batch
 );
 CREATE TABLE payroll.balance_entry (
     instance_id uuid NOT NULL, batch_id uuid NOT NULL, position integer NOT NULL CHECK(position>0),
@@ -135,6 +147,8 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.balance_member 
 GRANT SELECT,INSERT ON payroll.balance_member TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.balance_batch FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON payroll.balance_batch TO chnhcm_app;
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.balance_attribution FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT,INSERT ON payroll.balance_attribution TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON payroll.balance_entry FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON payroll.balance_entry TO chnhcm_app;
 
