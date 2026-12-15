@@ -196,6 +196,7 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 // Only a requested preview or recognition receives the exact evidence
 // already checked under the payment lock. No second read or cached ledger.
 type paymentCheck struct {
+	occupied   bool
 	commitment string
 	payment    d.Payment
 	record     d.WithholdingRecord
@@ -244,14 +245,6 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 			return pending()
 		}
 		capture := selected != nil && v.commitment == selected.commitment
-		// Verify every completed transfer, even without a registration
-		// or when no preview was requested by the settlement desk.
-		if v.id == "" && !ev.Complete {
-			if ev.Reversed && !keepChecking(adoptionChanged()) {
-				return adoptionChanged()
-			}
-			continue
-		}
 		observed, record, err := s.matchPayment(ctx, l, v, ev)
 		if err != nil {
 			if !keepChecking(err) {
@@ -260,6 +253,7 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 			continue
 		}
 		if capture {
+			selected.occupied = ev.Occupied
 			selected.payment, selected.record = observed, record
 		}
 	}

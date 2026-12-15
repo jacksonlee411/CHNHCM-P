@@ -41,7 +41,7 @@ func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) er
 func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
 	var membershipChanged bool
 	if !v.BonusOnly {
-		current, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false)
+		current, err := s.currentSettlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false)
 		if err != nil {
 			return false, err
 		}

@@ -117,7 +117,7 @@ func (op *Operator) Recognize(ctx context.Context, id, key string, in p.Recognit
 func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p.LedgerView, error) {
 	ok, err := a.StatutoryEntry(ctx, op.guard, op.enterprise, "tax.read")
 	if err != nil {
-		return p.LedgerView{}, err
+		return p.LedgerView{}, VerificationFailure(err)
 	}
 	if !ok {
 		return p.LedgerView{}, denied()

@@ -381,3 +381,60 @@ func (x *payrollCase) checkBrokenPayRights(store *paydb.Store, http jointTaxHTTP
 		}
 	}
 }
+
+type failedTaxRead struct {
+	a.Guard
+	kind  string
+	after int
+	hits  *int
+	cause error
+}
+
+func (g *failedTaxRead) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
+	d, err := g.Guard.Decide(ctx, in)
+	if err == nil && d.Allowed && in.Action == "tax.read" && in.Kind == g.kind {
+		*g.hits++
+		if *g.hits > g.after {
+			return a.Decision{}, g.cause
+		}
+	}
+	return d, err
+}
+
+// A registered declaration may precede settlement at the bank. The
+// independent registration must still match the promised result.
+func checkEarlyRecord(t *testing.T, with jointTaxSession, promise, result string) {
+	t.Helper()
+	for _, field := range []struct{ before, after string }{
+		{"to_char(paid_on,'YYYY-MM-DD'),gross,personal,withheld,net FROM tax.income_evidence", "to_char(paid_on+1,'YYYY-MM-DD'),gross,personal,withheld,net FROM tax.income_evidence"},
+		{"gross,personal,withheld,net FROM tax.income_evidence", "gross,personal,withheld+1,net FROM tax.income_evidence"},
+	} {
+		for _, changed := range []bool{false, true} {
+			must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				probe := &missingTaxEvidence{Tx: tx, before: field.before, after: field.after}
+				ctx = dbtx.With(ctx, probe)
+				if changed {
+					original := op.CheckSources
+					op.CheckSources = func(ctx context.Context, id string) error {
+						if err := original(ctx, id); err != nil {
+							return err
+						}
+						return tax.AdoptionChanged()
+					}
+				}
+				v, e := op.CommitmentAt(ctx, promise, false, nil)
+				if e == nil || tax.IsAdoptionChanged(e) || probe.hits != 1 || !reflect.DeepEqual(v, tax.CommitmentView{}) {
+					return fmt.Errorf("invalid pre-registration: %v %+v", e, v)
+				}
+				if e = op.CheckAdoption(ctx, result); e == nil || tax.IsAdoptionChanged(e) || probe.hits != 2 {
+					return fmt.Errorf("invalid registration at settlement: %v", e)
+				}
+				return nil
+			}))
+		}
+	}
+}

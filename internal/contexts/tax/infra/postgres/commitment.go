@@ -165,14 +165,13 @@ func (s *RegularStore) Reverse(ctx context.Context, result, successor string) er
 	if c.Status != "pending" {
 		return pending()
 	}
-	if err = s.checkChain(ctx, l, &a); err != nil {
+	// The verified observation already holds the payment lock and
+	// matches person, period and result. Do not ask the provider twice.
+	check := paymentCheck{commitment: a.commitment, occupied: true}
+	if err = s.verifyChain(ctx, l, &a, false, &check); err != nil {
 		return err
 	}
-	status, err := s.Payments.PaymentEvidence(ctx, l.Person, a.period, result)
-	if err != nil {
-		return err
-	}
-	if status.Occupied || status.Result != result || status.Period != a.period || status.Person != l.Person {
+	if check.occupied {
 		return pending()
 	}
 	tx, err := dbtx.Require(ctx)

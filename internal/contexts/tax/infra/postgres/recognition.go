@@ -115,15 +115,28 @@ func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a ancho
 	err = tx.QueryRow(ctx, `SELECT person_id::text,authority_id::text,result_id::text,event_id,line_id,revision,payment_event,
  to_char(paid_on,'YYYY-MM-DD'),gross,personal,withheld,net FROM tax.income_evidence WHERE instance_id=$1 AND result_id=$2`, s.Instance, a.result).Scan(
 		&rec.Person, &rec.Authority, &rec.Result, &rec.Event, &rec.Line, &rec.Revision, &rec.PaymentEvent, &rec.PaidOn, &rec.Gross, &rec.Personal, &rec.Tax, &rec.Net)
-	if a.id == "" && errors.Is(err, pgx.ErrNoRows) {
-		// A valid transfer alone is not a recognition. Do not expose a
-		// matched payment to a pending preview without a second original.
-		return d.Payment{}, d.WithholdingRecord{}, v.CheckPayment(pay)
-	}
-	if err != nil {
+	missing := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && (!missing || a.id != "") {
 		return pay, rec, originalError(err)
 	}
-	if a.id != "" {
+	if a.id == "" {
+		// Registration can precede the first credit. Verify each original
+		// as soon as it exists. Only a matched pair is ready to recognize.
+		if !missing {
+			if err = v.CheckRecord(rec); err != nil {
+				return pay, rec, err
+			}
+		}
+		if ev.Reversed {
+			return pay, rec, adoptionChanged()
+		}
+		if !pay.Complete {
+			return d.Payment{}, d.WithholdingRecord{}, nil
+		}
+		if missing {
+			return d.Payment{}, d.WithholdingRecord{}, v.CheckPayment(pay)
+		}
+	} else {
 		// Reversal no longer projects a live cleared payment. The original
 		// recognition must still be proved from the adopted tax records.
 		original := d.Payment{Person: l.Person, Period: a.period, Result: a.result, Complete: true}

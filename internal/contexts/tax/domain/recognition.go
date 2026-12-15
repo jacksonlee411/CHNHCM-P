@@ -34,13 +34,24 @@ type Promise struct {
 // CheckRecognition joins two independently supplied originals to a single
 // promised member. A later reversal makes the same check fail on re-read.
 func (promise Promise) CheckRecognition(pay Payment, record WithholdingRecord) error {
-	if record.Event == "" || record.Line == "" || record.Revision == "" || pay.Event != record.PaymentEvent ||
+	if err := promise.CheckRecord(record); err != nil {
+		return err
+	}
+	if pay.Event != record.PaymentEvent {
+		return unavailable()
+	}
+	return promise.CheckPayment(pay)
+}
+
+// CheckRecord validates a withholding original independently of the bank.
+func (promise Promise) CheckRecord(record WithholdingRecord) error {
+	if record.Event == "" || record.Line == "" || record.Revision == "" || record.PaymentEvent == "" ||
 		record.Person != promise.Person || promise.Authority != record.Authority || record.Result != promise.Result ||
 		record.PaidOn != promise.PlannedDate || promise.Gross != record.Gross || promise.Personal != record.Personal ||
 		promise.Tax != record.Tax || promise.Net != record.Net {
 		return unavailable()
 	}
-	return promise.CheckPayment(pay)
+	return nil
 }
 
 // CheckPayment also applies when the withholding record has yet to arrive.

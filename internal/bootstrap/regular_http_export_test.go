@@ -3,8 +3,10 @@
 package bootstrap
 
 import (
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 )
 
@@ -33,4 +35,29 @@ func RegularEntryForTest(ctx context.Context, rt *Runtime, cred f.Credentials, d
 		v[k] = c.Allowed
 	}
 	return v, nil
+}
+
+// Decorate a private copy of the two session factories. No test modifies
+// the ordinary mux, account policy or retained Runtime.
+func RegularGuardTestMux(rt *Runtime, decorate func(a.Guard) a.Guard) http.Handler {
+	reg := rt.regular
+	original := reg.guard
+	reg.guard = func(ctx context.Context, tx pgx.Tx, cred f.Credentials, actions []string) (a.Guard, error) {
+		g, err := original(ctx, tx, cred, actions)
+		if err != nil {
+			return nil, err
+		}
+		return decorate(g), nil
+	}
+	payroll := *reg.payroll
+	regular := payroll.Guard
+	payroll.Guard = func(ctx context.Context, tx pgx.Tx, cred f.Credentials) (a.Guard, error) {
+		g, err := regular(ctx, tx, cred)
+		if err != nil {
+			return nil, err
+		}
+		return decorate(g), nil
+	}
+	reg.payroll = &payroll
+	return RegularTestMux(&Runtime{regular: reg, Pool: rt.Pool, Instance: rt.Instance})
 }

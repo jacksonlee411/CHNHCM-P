@@ -38,7 +38,7 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 		slices.Sort(ids)
 		owners, err := op.directory.Principals(ctx, "tax_principal", slices.Compact(ids), day)
 		if err != nil {
-			return empty, err
+			return empty, VerificationFailure(err)
 		}
 		for _, o := range owners {
 			uses, e := op.principalUses(ctx, o.ID, day, "")
@@ -229,7 +229,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 			}
 			plans, e := op.directory.Proposals(ctx, person, owner, q.Assignment, q.BusinessAt)
 			if e != nil {
-				return nil, e
+				return nil, VerificationFailure(e)
 			}
 			for _, v := range plans {
 				if !slices.ContainsFunc(spans, func(x p.SourceSlice) bool { return x.Assignment == v.Assignment }) {

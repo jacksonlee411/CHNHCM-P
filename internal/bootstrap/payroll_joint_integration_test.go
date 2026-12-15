@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
@@ -95,7 +96,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	posts := []string{x.id}
 	var side *payrollCase
 	sideFrom := day
-	if sample == jointSelection {
+	if sample == jointSelection || unpaidPension {
 		sideFrom = "2025-06-01"
 	}
 	if !single {
@@ -1397,6 +1398,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			return register(ctx)
 		}))
+		if sample == jointStandard && i == 1 {
+			checkEarlyRecord(t, with, promise, v.ID)
+		}
 		for _, line := range actual.Lines {
 			if err := recognize(); err == nil {
 				t.Fatal("recognized before all lines cleared")
@@ -1589,6 +1593,38 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			history()
 			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
 			checkIncome(reverseClerk, incomePath, "confirmed", false, false)
+			func() {
+				defer func(original http.Handler) { mux = original }(mux)
+				private := f.Fail(403, "PRIVATE_TAX_GRANT", "私有税务授权错误")
+				other := errors.New("private-tax-grant")
+				for _, cause := range []error{private, errors.Join(private, other), errors.Join(other, private)} {
+					for _, test := range []struct {
+						kind, path string
+						after      int
+					}{
+						{"statutory-entry", ledgerPath, 0},
+						{"statutory-entry", chooser, 0},
+						{"statutory", ledgerPath, 1},
+						{"statutory", commitmentPath, 0},
+						{"statutory", incomePath, 0},
+					} {
+						hits := 0
+						mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
+							return &failedTaxRead{Guard: g, kind: test.kind, after: test.after, hits: &hits, cause: cause}
+						})
+						var fault f.Fault
+						raw := httpRegular(clerk, test.path, "", nil, &fault, 503)
+						if hits <= test.after || fault.Code != "M11_VERIFICATION" {
+							t.Fatal(test, hits, fault)
+						}
+						for _, field := range []string{private.Code, "私有税务授权错误", other.Error(), anchor, ledger.Ledger, promise, "capabilities", "withheldCents", "netCents"} {
+							if bytes.Contains(raw, []byte(field)) {
+								t.Fatal("exposed", field)
+							}
+						}
+					}
+				}
+			}()
 			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
 			x.checkMonthlyFailures(social, with, httpRegular, clerk, period, ledger.Ledger, chooser, promise, anchor, reqIncome)
 			history()
@@ -1677,6 +1713,41 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}))
 			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
 			t.Log("calendar changed", calendar["revision"], corrected["revision"], "original ledger", ledger.Ledger)
+			for _, quit := range []struct{ post, action string }{{side.id, "/end"}, {x.id, "/leave"}} {
+				path := "/api/v1/assignments/" + quit.post
+				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
+				x.b.call("POST", path+quit.action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "追溯退出", "expectedSourceVersion": version}, id(), 200)
+			}
+			current, e := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, e)
+			if !current.NeedsReview || current.CanPublish || len(current.Results) == 0 || current.Results[0].CanPublish {
+				t.Fatal("empty roster", current)
+			}
+			original := store.RegularTax
+			defer func() { store.RegularTax = original }()
+			failure := errors.New("private payment after exit")
+			var probe *evidenceProbe
+			store.RegularTax = func(ctx context.Context, g a.Guard) (tax.RegularService, error) {
+				svc, e := original(ctx, g)
+				if e != nil {
+					return nil, e
+				}
+				op := svc.(*taxdb.Operator)
+				probe = &evidenceProbe{EvidenceReader: op.Payments, failure: failure}
+				op.Payments = probe
+				return op, nil
+			}
+			before := paymentFacts(db)
+			view, e := store.SettlementView(db.ctx, cred, x.id, period)
+			if !errors.Is(e, failure) || probe == nil || probe.calls == 0 || !reflect.DeepEqual(view, p.SettlementView{}) {
+				t.Fatal("empty roster hid payment failure", e, view)
+			}
+			raw := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 503)
+			if raw["code"] != "M11_VERIFICATION" || raw["results"] != nil || raw["needsReview"] != nil {
+				t.Fatal("empty roster leaked", raw)
+			}
+			assertPaymentUnchanged(t, db, before)
+			t.Log("all original posts ended", period, current.Results[0].ID)
 			return
 		}
 		if i != 2 {

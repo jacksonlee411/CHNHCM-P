@@ -32,14 +32,21 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	return nil
 }
 func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
+	required, e := s.currentSettlementMembers(ctx, u, person, calendar, lock)
+	if e == nil && len(required) == 0 {
+		return nil, conflict("工资期没有有效任职和已确认待遇")
+	}
+	return required, e
+}
+
+// An empty roster blocks new wages. Reading an existing result still has to
+// verify its adopted tax, contribution and payment originals.
+func (s *Store) currentSettlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
 	posts, e := s.periodCandidates(ctx, u, calendar, person, lock)
 	if e != nil {
 		return nil, e
 	}
 	required := contributingAssignments(posts)
-	if len(required) == 0 {
-		return nil, conflict("工资期没有有效任职和已确认待遇")
-	}
 	for _, id := range required {
 		if _, _, err := s.assignmentRights(ctx, u, id, false); err != nil {
 			return nil, err

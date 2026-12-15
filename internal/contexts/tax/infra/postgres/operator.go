@@ -47,7 +47,7 @@ func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Ope
 	}
 	ent, err := d.EnterpriseID(ctx)
 	if err != nil {
-		return nil, err
+		return nil, VerificationFailure(err)
 	}
 	if !f.ValidID(ent) {
 		return nil, denied()
@@ -86,7 +86,7 @@ func (op *Operator) Workspace(ctx context.Context) (map[string]p.Capability, err
 	for _, read := range []string{"tax.read", "tax.setup.read"} {
 		ok, err := a.StatutoryEntry(ctx, op.guard, op.enterprise, read)
 		if err != nil {
-			return nil, err
+			return nil, VerificationFailure(err)
 		}
 		caps[read] = p.Capability{Allowed: ok}
 	}
@@ -149,7 +149,7 @@ func (op *Operator) permit(ctx context.Context, v p.Source, source, action strin
 	}
 	d, err := a.StatutoryAccess(ctx, op.guard, read, fact, nil)
 	if err != nil {
-		return err
+		return VerificationFailure(err)
 	}
 	if !d.Allowed || !slices.Contains(d.ReadFields, field) {
 		return denied()
@@ -157,7 +157,7 @@ func (op *Operator) permit(ctx context.Context, v p.Source, source, action strin
 	if action != "" {
 		d, err = a.StatutoryAccess(ctx, op.guard, action, fact, fields)
 		if err != nil {
-			return err
+			return VerificationFailure(err)
 		}
 		if !d.Allowed || !slices.Equal(d.WriteFields, fields) {
 			return denied()
