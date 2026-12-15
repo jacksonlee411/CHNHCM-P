@@ -81,6 +81,31 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 			return nil, nil, err
 		}
 	}
+	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: actor}
+	loadRoot := func() error {
+		e := tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if m.protected != "" {
+			enterprise, e := s.EnterpriseID(m.ctx)
+			if e != nil {
+				return e
+			}
+			m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
+			if e != nil {
+				return e
+			}
+		}
+		m.root = m.isAdministrator(m.actor)
+		return nil
+	}
+	rootIssue := cmd != nil && cmd.Operation == "grant.issue" && cmd.Source == "duty"
+	if rootIssue {
+		if err := loadRoot(); err != nil {
+			return nil, nil, err
+		}
+	}
 	if cmd != nil {
 		target := cmd.Subject
 		var retireKind, retireID string
@@ -109,7 +134,14 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 				return nil, nil, managementDenied()
 			}
 		}
-		if e := lockManagement(ctx, tx, s.Instance, actor, target, binding, retireKind, retireID, true); e != nil {
+		mode := lockDelegation
+		if m.root && rootIssue {
+			if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
+				return nil, nil, err
+			}
+			mode = lockRootDuty
+		}
+		if e := lockManagement(ctx, tx, s.Instance, actor, target, binding, retireKind, retireID, mode); e != nil {
 			if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, errMissingPolicyVersion) {
 				return nil, nil, managementDenied()
 			}
@@ -120,22 +152,15 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 	if e != nil {
 		return nil, nil, e
 	}
-	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: g.Principal().ID}
-	e = tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
-	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		return nil, nil, e
+	if actor != "" && actor != g.Principal().ID {
+		return nil, nil, managementDenied()
 	}
-	if m.protected != "" {
-		enterprise, e := s.EnterpriseID(m.ctx)
-		if e != nil {
-			return nil, nil, e
-		}
-		m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
-		if e != nil {
-			return nil, nil, e
+	m.actor = g.Principal().ID
+	if !rootIssue {
+		if err := loadRoot(); err != nil {
+			return nil, nil, err
 		}
 	}
-	m.root = m.isAdministrator(m.actor)
 	if !m.root {
 		caps, err := m.ceilings(m.actor)
 		if err != nil {
