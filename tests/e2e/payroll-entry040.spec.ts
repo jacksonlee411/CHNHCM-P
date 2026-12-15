@@ -1,51 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
-import { entry, postAwardFixture, preparePay } from './compensation214-support';
-import { deskRow, readySingleCalendar, seedAward } from './payroll225-support';
+import { postAwardFixture } from './compensation214-support';
+import { deskRow } from './payroll225-support';
 import { settlementOperators } from './payroll226-operators';
 import { request } from './dated-object-support';
+import { database } from './community-list-support.mjs';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
-const month = '2027-04';
+import { prepareLegacyAssessments, month } from './payroll-history-support';
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const oldTaxPath = (assignment: string) => '/api/v1/tax/assignments/' + assignment + '/assessment';
-
-async function samplePayroll(manager: Page, tag: string) {
-  const name = '工资查回' + tag;
-  const sample = await preparePay(manager, { name, minimum: '2000', guidance: '8000', deferRateChange: true });
-  await seedAward(manager, sample.assignment, sample.planId, month + '-01', '8000');
-  await postAwardFixture(manager, 'payroll/mappings', {
-    componentId: sample.componentId, purpose: 'BASE_PAY', item: 'BASIC',
-    from: entry, frequency: 'MONTH', factor: 1, expectedRevision: '',
-  });
-  await readySingleCalendar(manager, sample, month, true);
-  return { ...sample, name };
-}
-
-// This is a historical given-amount fixture, never the new assessment workflow.
-async function seedLegacyTax(manager: Page, assignment: string, employer: string) {
-  const purpose = 'legal-entities/' + employer + '/purposes';
-  const existing = await request(manager, 'GET', '/api/v1/' + purpose);
-  await postAwardFixture(manager, purpose, {
-    expectedVersion: existing.body.version,
-    row: { id: randomUUID(), role: 'withholding', kind: 'declaration', from: entry, basis: '历史扣缴登记' },
-  });
-  return postAwardFixture(manager, 'tax/assignments/' + assignment + '/assessment?month=' + month, {
-    authorityId: employer, region: '历史税区', basisKind: 'SYNTHETIC', evidence: '四月历史依据',
-    amount: '25.50', gross: '8000',
-  });
-}
 
 async function checkReturn(page: Page, name: string, assignment: string) {
   await deskRow(page, name, assignment, month);
   const row = new URL(page.url());
   const control = link(page, '工资封存与更正');
   await control.press('Enter');
-  const desk = page.url();
   const source = link(page, '税务评估');
   await expect(source).toBeVisible();
+  const desk = page.url();
   const assessment = new URL((await source.getAttribute('href'))!, desk);
   expect(assessment.searchParams.get('assignment')).toBe(assignment);
   const returnDesk = button(page, '返回工资封存与更正');
@@ -57,18 +32,22 @@ async function checkReturn(page: Page, name: string, assignment: string) {
   await expect(source).toBeFocused();
   await source.press('Enter');
   await expect(page.getByText('税区', { exact: true })).toBeVisible();
-  await expect(page.getByText('25.50 元', { exact: true })).toBeVisible();
+  await expect(page.getByText('0.00 元', { exact: true })).toBeVisible();
   await button(page, '更正税务评估').press('Enter');
   const evidence = page.getByLabel('核准依据');
-  await expect(evidence).toHaveValue('四月历史依据');
+  await expect(evidence).toHaveValue('四月更正版');
   await evidence.fill('四月核对草稿');
-  await returnDesk.press('Enter');
+  await button(page, '取消编辑').press('Enter');
   const dialog = page.getByRole('dialog', { name: '尚有未保存修改' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(evidence).toHaveValue('四月核对草稿');
-  await evidence.fill('四月历史依据');
+  await returnDesk.press('Enter');
+  await expect(dialog).toBeVisible();
+  await button(page, '继续编辑').press('Enter');
+  await expect(evidence).toHaveValue('四月核对草稿');
+  await evidence.fill('四月更正版');
   await returnDesk.press('Enter');
   await expect(source).toBeFocused();
   await expect(source).toBeInViewport();
@@ -126,6 +105,8 @@ async function checkBookmarks(page: Page, desk: string, assessment: URL, assignm
   assessment.searchParams.set('revision', revision);
   await page.goto(assessment.href);
   await expect(page.getByText(revision, { exact: true })).toBeVisible();
+  await expect(page.getByText(/四月首版/)).toBeVisible();
+  await expect(page.getByText(/四月更正版/)).toHaveCount(0);
   await expect(button(page, '更正税务评估')).toHaveCount(0);
   expect(reads.every(method => method === 'GET')).toBe(true);
 }
@@ -134,11 +115,11 @@ for (const zoomed of [false, true]) {
   test('040 工资菜单查历史税区、迟到回包、原岗返回及撤读 ' + (zoomed ? '原生 200%' : '1440×900'),
     async ({ page: manager }, info) => {
       test.setTimeout(240_000);
-      await signIn(manager);
       const tag = randomUUID().slice(0, 8);
-      const sample = await samplePayroll(manager, tag);
-      const { assignment, name, employerId } = sample;
-      const { revision } = await seedLegacyTax(manager, assignment, employerId);
+      const name = '工资查回' + tag;
+      const { sample, tax, contribution } = await prepareLegacyAssessments(manager, name);
+      const { assignment } = sample;
+      const { revision } = tax.first;
       const width = zoomed ? 1280 : 1440;
       const native = await nativeZoomBrowser(true, width);
       const page = native.page;
@@ -151,6 +132,14 @@ for (const zoomed of [false, true]) {
         expect(viewport).toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
         const { desk, assessment } = await checkReturn(page, name, assignment);
         await checkBookmarks(page, desk, assessment, assignment, revision);
+        const contributionOriginal = new URL(assessment);
+        contributionOriginal.searchParams.set('task', 'contribution');
+        contributionOriginal.searchParams.set('revision', contribution.first.revision);
+        await page.goto(contributionOriginal.href);
+        await expect(page.getByText(contribution.first.revision, { exact: true })).toBeVisible();
+        await expect(page.getByText('参缴地', { exact: true })).toBeVisible();
+        await expect(page.getByText('税区', { exact: true })).toHaveCount(0);
+        await expect(page.getByText('0.00 元', { exact: true })).toHaveCount(2);
         await button(page, '退出').click();
         await expect(page.getByLabel('登录名')).toBeVisible();
         const grants = new Map<string, string>();
@@ -179,12 +168,125 @@ for (const zoomed of [false, true]) {
         expect(await denied.text()).not.toContain(revision);
         await expect(page.locator('#settlement-read-error')).toBeVisible();
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
-        await expect(page.getByText('25.50 元', { exact: true })).toHaveCount(0);
+        await expect(page.getByText('0.00 元', { exact: true })).toHaveCount(0);
         await page.reload();
         await expect(page.locator('#settlement-read-error')).toBeVisible();
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
+        await other.close();
+        const delayed = await revokeBeforeReply(manager, page, sample, tag);
         await info.attach('040 工资原件和撤读', { contentType: 'application/json',
-          body: JSON.stringify({ viewport, assignment, revision, denied: denied.status(), period: assessment.searchParams.get('period') }) });
+          body: JSON.stringify({ viewport, delayed, assignment, revision, next: tax.current.revision, contribution: contribution.first.revision, denied: denied.status(), period: assessment.searchParams.get('period') }) });
       } finally { await native.close(); }
     });
+}
+
+// Exercise a real preparation that has already committed by the time the
+// operator loses read access. Only the delivery of the response is delayed.
+async function revokeBeforeReply(manager: Page, actor: Page, sample: {id: string; name: string; assignment: string}, tag: string) {
+  const grants: string[] = [];
+  const users = await settlementOperators(manager, sample, tag, ['payroll'], async (key, work) => {
+    const value = await work();
+    if (key.startsWith('grant-') && typeof value === 'string') grants.push(value);
+    return value;
+  });
+  await actor.context().clearCookies();
+  await signIn(actor, users.payroll!);
+  const { subjectId: subject, instanceId } = (await request(actor, 'GET', '/api/v1/session')).body;
+  await deskRow(actor, sample.name, sample.assignment, month);
+  await link(actor, '工资封存与更正').press('Enter');
+  const prepare = button(actor, '准备正式封存');
+  await expect(prepare).toBeVisible();
+  const desk = '/api/v1/payroll/assignments/' + sample.assignment + '/settlement';
+  const periodId = new URL(actor.url()).searchParams.get('period')!;
+  const source = desk + '?periodId=' + periodId;
+  for (const id of [instanceId, subject, sample.id, sample.assignment, periodId]) expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  const sql = database();
+  const counts = () => sql(
+    "SELECT (SELECT count(*) FROM payroll.settlement_candidate WHERE instance_id='" + instanceId +
+      "' AND person_id='" + sample.id + "' AND period_id='" + periodId + "')," +
+      "(SELECT count(*) FROM payroll.trial WHERE instance_id='" + instanceId +
+      "' AND assignment_id='" + sample.assignment + "' AND period_id='" + periodId + "')," +
+      "(SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id='" + instanceId +
+      "' AND subject_id='" + subject + "')");
+  expect(counts()).toBe('0|0|0');
+  const lost = Promise.withResolvers<{id: string; key: string}>();
+  await actor.route(url => url.pathname === desk + '/prepare', async route => {
+    try {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      const { id } = await response.json();
+      const key = await route.request().headerValue('idempotency-key');
+      expect(key).toBeTruthy();
+      lost.resolve({ id, key: key! });
+      await route.abort('failed');
+    } catch (error) { lost.reject(error); throw error; }
+  }, { times: 1 });
+  await prepare.press('Enter');
+  const committed = await lost.promise;
+  await expect(actor.locator('#settlement-read-error')).toBeVisible();
+  const firstCounts = counts();
+  expect(firstCounts).toBe('1|1|1');
+  await actor.route(url => url.pathname === desk, route => route.fulfill({
+    status: 503, json: { code: 'UNAVAILABLE', message: '本次重读不可用' },
+  }), { times: 1 });
+  const refresh = () => actor.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refresh();
+  await expect(actor.getByText('本次重读不可用', { exact: true })).toBeVisible();
+  await refresh();
+  await expect(prepare).toBeEnabled();
+  const arrived = Promise.withResolvers<{ id: string; key: string }>();
+  const resume = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  await actor.route(url => url.pathname === desk + '/prepare', async route => {
+    try {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      const { id } = await response.json();
+      const key = await route.request().headerValue('idempotency-key');
+      expect(key).toBeTruthy();
+      arrived.resolve({ id, key: key! });
+      await resume.promise;
+      await route.fulfill({ response });
+    } catch (error) {
+      arrived.reject(error);
+      throw error;
+    } finally { finished.resolve(); }
+  }, { times: 1 });
+  let original;
+  try {
+    await prepare.press('Enter');
+    original = await arrived.promise;
+    expect(original).toEqual(committed);
+    const before = await request(manager, 'GET', source);
+    expect(before.status).toBe(200);
+    expect(before.body.candidates.map((c: {id: string}) => c.id)).toEqual([original.id]);
+    const other = await actor.context().newPage();
+    await other.bringToFront();
+    await expect.poll(() => actor.evaluate(() => document.hasFocus())).toBe(false);
+    for (const id of grants) {
+      await postAwardFixture(manager, 'access/commands', {
+        instanceId, requestId: randomUUID(), operation: 'grant.revoke', subject, id, revision: 1,
+      });
+    }
+    const [refused] = await Promise.all([
+      actor.waitForResponse(r => new URL(r.url()).pathname === desk && [403, 404].includes(r.status())),
+      actor.bringToFront(),
+    ]);
+    expect(await refused.text()).not.toContain(original.id);
+    await expect(actor.locator('#settlement-read-error')).toBeVisible();
+    await other.close();
+  } finally { resume.resolve(); }
+  await finished.promise;
+  await expect(actor.locator('.object-page[aria-busy="false"]')).toBeVisible();
+  await expect(actor.locator('#settlement-read-error')).toBeVisible();
+  await expect(actor.getByText('已形成待确认的工资候选')).toHaveCount(0);
+  expect(new URL(actor.url()).searchParams.has('candidate')).toBe(false);
+  await expect(prepare).toHaveCount(0);
+  await expect(actor.getByText(original.id, {exact: true})).toHaveCount(0);
+  const replay = await request(actor, 'POST', desk + '/prepare', { periodId }, original.key);
+  expect([403, 404]).toContain(replay.status);
+  const after = await request(manager, 'GET', source);
+  expect(after.body.candidates.map((c: {id: string}) => c.id)).toEqual([original.id]);
+  expect(counts()).toBe(firstCounts);
+  return { firstCounts, afterReplay: counts(), candidate: original.id, request: original.key, replay: replay.status };
 }

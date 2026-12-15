@@ -36,17 +36,18 @@ const observation: Record<string, string> = {
 };
 
 export function Fulfillment({ session }: { session: Operator }) {
-  const { resultId, task, month } = useSettlementLocation(),
+  const { resultId, task, assignmentId, periodId, month } = useSettlementLocation(),
     path = { resultId },
+    query = { assignmentId, periodId, month },
     payment = task === 'payment';
   const payments = useRead(
     payment ? resultId : undefined,
-    () => api.GET(bank, { params: { path } }).then(unwrap),
+    () => api.GET(bank, { params: { path, query } }).then(unwrap),
     'fresh',
   );
   const journals = useRead(
     payment ? undefined : resultId,
-    () => api.GET(journal, { params: { path } }).then(unwrap),
+    () => api.GET(journal, { params: { path, query } }).then(unwrap),
     'fresh',
   );
   const cmd = useSettlementCommand(session, () => {
@@ -69,7 +70,9 @@ export function Fulfillment({ session }: { session: Operator }) {
   const request = attempts.length === 1 && attempts[0].resultId === resultId ? attempts[0] : undefined;
   const vouchers = journals.data?.records?.filter(v => v.resultId === resultId) ?? [];
   const voucher = vouchers.length === 1 ? vouchers[0] : undefined;
-  const ambiguous = (attempts.length > 0 && !request) || vouchers.length > 1 ||
+  const record = payments.data;
+  const wrongTarget = record && (record.resultId !== resultId || record.periodId !== periodId || record.month !== month);
+  const ambiguous = wrongTarget || (attempts.length > 0 && !request) || vouchers.length > 1 ||
     (!!voucher && voucher.businessMonth !== month);
   const ready = !!(payments.data || journals.data) && !ambiguous;
   const denied = [payments.status, journals.status].some(status => status && [401, 403, 404].includes(status));
@@ -143,8 +146,8 @@ export function Fulfillment({ session }: { session: Operator }) {
         JSON.stringify(payment ? bankBody : costBody),
         (header) =>
           payment
-            ? api.POST(bank, { params: { path, header }, body: bankBody }).then(unwrap)
-            : api.POST(journal, { params: { path, header }, body: costBody }).then(unwrap),
+            ? api.POST(bank, { params: { path, query, header }, body: bankBody }).then(unwrap)
+            : api.POST(journal, { params: { path, query, header }, body: costBody }).then(unwrap),
         '已完成' + label,
       )
     )
