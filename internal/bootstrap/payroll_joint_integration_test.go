@@ -207,7 +207,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	grantCalculationRole(manager, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
 	element := id()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
-		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "0"},
+		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
 	}}, id(), 200)
 	var calendar planBody
 	var prior string

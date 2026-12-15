@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
@@ -33,7 +34,7 @@ func notRegular() error { return conflict("请核对整期任职、计薪原件�
 
 func supportedDecisions(trial p.Trial) bool {
 	for _, v := range trial.CalculationDecisions {
-		if v.AdoptedAmountAffected || v.Input != "" || v.InputRevision != "" || v.Outcome != "INELIGIBLE" || !v.Period.Valid() ||
+		if v.AdoptedAmountAffected || v.Input != "" || v.InputRevision != "" || (v.Outcome != "INELIGIBLE" && v.Outcome != "GENERATION_EXCLUDED") || !v.Period.Valid() ||
 			!f.ValidID(v.Element) || !f.ValidID(v.ProgramRevision) || !f.ValidID(v.CalendarRevision) || !f.ValidID(v.Group) {
 			return false
 		}
@@ -176,6 +177,19 @@ func (s *Store) issue(ctx context.Context, u *unit, v, prior p.Settlement, addit
 			return out, notRegular()
 		}
 		seen[t.Assignment] = true
+		// A positive one-off amount may be due outside the element's automatic
+		// months. A skipped unsupported rule is still an unsupported source.
+		for _, decision := range t.CalculationDecisions {
+			rules, err := s.originalCalculationRules(ctx, u, decision.ProgramRevision)
+			if err != nil {
+				return out, err
+			}
+			rule, ok := rules[decision.Element]
+			date, err := time.Parse("2006-01", t.Month)
+			if err != nil || !ok || rule.Method != d.FixedAmount || rule.item.SourceComponent != "" || rule.item.Code != decision.ResultItem || (decision.Outcome == "GENERATION_EXCLUDED" && rule.AppliesIn(int(date.Month()))) {
+				return out, notRegular()
+			}
+		}
 		if err := s.verifyBenefitOriginals(ctx, t); err != nil {
 			return out, err
 		}
