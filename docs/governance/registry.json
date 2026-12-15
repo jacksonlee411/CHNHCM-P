@@ -6399,6 +6399,57 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/321-regular-contribution-retest.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-413",
+          "CHNHCM-414",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-16",
+        "base_commit": "d4cce654c59aac0d3598e7339ebd977f5d9e810e",
+        "working_tree": "clean",
+        "change_description": "E 的范围 2 回溯及第五、六轮实施独评，分开核对认证、授权、业务和数据库错误。",
+        "environment": "ThinkPad P53，固定 wt-dev-e，测试独占 PostgreSQL 18.6 临时实例。",
+        "scope": "M01/M04 适期事实及 M12 原件、回执、重送、扣收和余额。",
+        "purpose": "retest",
+        "conclusion": "原头中途 401 误报 404，原件读失败带值。修复、独核及实库复验通过，末两轮无重大。工作台和后续会话守卫另验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "fca3d944 中途认证及已失败事务重读原件",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "5c27af13 认证与失败零值首轮复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "5c27af13 独立计数后的重送最后投影及范围变更",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "916c4742 两连接序列化及授权、常规、余额、历史四根复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "d4cce654 回滚状态、原成功件及累计静态确认",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          }
+        ],
+        "limitations": [
+          "故障切点使用替身守卫，数据库错误在隔离实库验证。F 的工作台路由、后续会话与兼岗增量另验。"
+        ]
+      },
+      {
         "path": "docs/verification/321-regular-contribution-implementation.md",
         "related_documents": [
           "CHNHCM-321",
@@ -6502,7 +6553,8 @@
         ],
         "limitations": [
           "工资和所得联合封存含夹具。最新联合版、关闭夹具后的普通兼岗及菜单浏览器另验。"
-        ]
+        ],
+        "follow_up": "docs/verification/321-regular-contribution-retest.md"
       },
       {
         "path": "docs/verification/321-regular-contribution-plan-review.md",
