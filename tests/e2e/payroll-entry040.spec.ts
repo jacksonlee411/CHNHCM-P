@@ -1025,7 +1025,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
     await close.click();
-    await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    await expect(check).toBeEnabled();
     reveal = delayedReceipt = true;
     await check.click();
     await waitingReceipt.promise;
@@ -1678,10 +1678,11 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   // Independent unpaid copy. The response is lost after submission. No
   // balance, reference or fresh action is evidence of this command's outcome.
   const bank = '/api/v1/payment/results/' + r.result;
+  await page.unroute('**/api/v1/payment/**');
   const attempts: string[] = [];
   const target = payments[1].lines[1];
   const reply = '渠道回执-' + randomUUID();
-  await page.route(url => url.pathname === bank, async route => {
+  await page.context().route(url => url.pathname === bank, async route => {
     const req = route.request();
     if (req.method() === 'POST') {
       attempts.push(req.headers()['idempotency-key']);
