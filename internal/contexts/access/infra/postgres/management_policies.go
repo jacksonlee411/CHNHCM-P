@@ -394,7 +394,11 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 		change.StartsOnIssue = in.From == nil
 		change.Source, change.ValidFrom, change.ValidUntil, change.Purpose = g.Source, g.From, g.Until, g.Purpose
 	}
-	_, e = ChangeAssignment(m.ctx, m.tx, m.instance, change)
+	if m.root && op == "issue" && change.Source == "duty" {
+		_, e = changeAssignmentLocked(m.ctx, m.tx, m.instance, change, lockRootDuty)
+	} else {
+		_, e = ChangeAssignment(m.ctx, m.tx, m.instance, change)
+	}
 	return g.ID, e
 }
 func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAccount) (string, error) {

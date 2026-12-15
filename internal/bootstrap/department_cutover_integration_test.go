@@ -15,6 +15,7 @@ import (
 
 func restoreDepartmentManagementPredecessor(f *fixture) {
 	f.t.Helper()
+	removeEmptyRegularPayrollFixture(f)
 	// The isolated fixture was initialized after 00133. Only roll back
 	// its empty structures: a ledger containing 00133 must include 00115.
 	if f.scalar(`SELECT (SELECT count(*) FROM access.direct_hire_scope)

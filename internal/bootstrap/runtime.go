@@ -596,7 +596,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,133)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,134)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
           OR ($1 AND versions[1:114]=ARRAY(SELECT generate_series(1,114)::bigint)
@@ -1047,6 +1048,17 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (127=ANY(versions))=(to_regprocedure('access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (130=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_enrollment_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
+          AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
+            AND conname='statutory_scope_key' AND contype='c' AND convalidated)
+          AND (134=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.statutory_scope')
+            AND tgname='immutable_statutory_scope' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+            AND tgfoid=to_regprocedure('access.protect_security_event()'))
+          AND NOT EXISTS (SELECT FROM (VALUES ('instance_id','uuid',true),('version_id','uuid',true),('kind','text',false),
+            ('target_kind','text',true),('target_id','uuid',true),('business_at','date',true),('person_id','uuid',false)) v(n,typ,required)
+            WHERE (134=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.statutory_scope')
+              AND attname=v.n AND atttypid=to_regtype(v.typ) AND NOT attisdropped AND (NOT v.required OR attnotnull)))
           AND (133=ANY(versions))=(to_regprocedure('access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM (VALUES ('direct_hire_scope','immutable_direct_hire'),('person_policy_revision','immutable_person_policy')) v(rel,trig)
             WHERE (133=ANY(versions))<>(to_regclass('access.'||v.rel) IS NOT NULL)
@@ -1062,7 +1074,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 || '''payroll_attribution'', ''assignment_population'', ''hr_service'', ''compplan'', ''graderate'', ''grade'''
                 || CASE WHEN 127=ANY(versions) THEN ', ''payroll_source_assignment''' ELSE '' END
                 || CASE WHEN 130=ANY(versions) THEN ', ''benefit_enrollment_person''' ELSE '' END
-                || CASE WHEN 133=ANY(versions) THEN ', ''direct_hire''' ELSE '' END || ']))'))
+                || CASE WHEN 133=ANY(versions) THEN ', ''direct_hire''' ELSE '' END
+                || CASE WHEN 134=ANY(versions) THEN ', ''tax_principal'', ''contribution_principal'', ''tax_withholding'', ''tax_withholding_all'', ''contribution_account'', ''contribution_account_all''' ELSE '' END || ']))'))
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

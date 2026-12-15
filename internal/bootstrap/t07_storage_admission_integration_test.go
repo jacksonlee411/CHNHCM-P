@@ -20,6 +20,7 @@ func restoreGrantPredecessor(f *fixture) {
 	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('access.bound_permission')") == 0 {
 		return
 	}
+	removeEmptyRegularPayrollFixture(f)
 	// T07 reconstructs the prefix twice. On the second pass 00133 has
 	// copied the fixture policy. Only that reproducible legacy copy may
 	// be removed, never a policy command or a direct-hire original.
@@ -551,6 +552,8 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_issued_roster", `ALTER TABLE staffing.appointment_member RENAME TO missing_roster`, `ALTER TABLE staffing.missing_roster RENAME TO appointment_member`},
 		{"unsealed_action_evidence", `ALTER TABLE staffing.action_placement DISABLE TRIGGER seal_original`, `ALTER TABLE staffing.action_placement ENABLE TRIGGER seal_original`},
 		{"missing_subject_grant_reader", `ALTER FUNCTION access.read_subject_grants(uuid,uuid) RENAME TO missing_subject_reader`, `ALTER FUNCTION access.missing_subject_reader(uuid,uuid) RENAME TO read_subject_grants`},
+		{"missing_statutory_guard", "ALTER TABLE access.statutory_scope DISABLE TRIGGER immutable_statutory_scope", "ALTER TABLE access.statutory_scope ENABLE TRIGGER immutable_statutory_scope"},
+		{"missing_statutory_column", "ALTER TABLE access.statutory_scope RENAME COLUMN person_id TO original_person_id", "ALTER TABLE access.statutory_scope RENAME COLUMN original_person_id TO person_id"},
 		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
 		{"missing_award_offer_source", `ALTER TABLE compensation.award_accepted_offer_source RENAME TO hidden_offer_source`, `ALTER TABLE compensation.hidden_offer_source RENAME TO award_accepted_offer_source`},
 		{"mutable_award_offer_confirmation", `ALTER TABLE compensation.award_offer_confirmation DISABLE TRIGGER immutable_offer_confirmation`, `ALTER TABLE compensation.award_offer_confirmation ENABLE TRIGGER immutable_offer_confirmation`},
