@@ -143,10 +143,18 @@ func validateSession(session generated.ReadSessionRow, c access.Credentials, now
 	return csrf, nil
 }
 func (s *Store) Guard(ctx context.Context, tx pgx.Tx, c access.Credentials) (access.Guard, error) {
-	return s.authenticatedGuard(ctx, tx, c, true)
+	return s.authenticatedGuard(ctx, tx, c, allObjectGrants)
 }
 
-func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, objectGrants bool) (access.Guard, error) {
+type grantProjection uint8
+
+const (
+	noObjectGrants grantProjection = iota
+	personnelObjectGrants
+	allObjectGrants
+)
+
+func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Credentials, projection grantProjection) (access.Guard, error) {
 	if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
 		return nil, err
 	}
@@ -169,11 +177,14 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		return nil, err
 	}
 	var rows []generated.ReadGrantsRow
-	if objectGrants {
+	switch projection {
+	case allObjectGrants:
 		rows, err = q.ReadGrants(ctx, generated.ReadGrantsParams{InstanceID: s.Instance, PrincipalID: id})
-		if err != nil {
-			return nil, err
-		}
+	case personnelObjectGrants:
+		rows, err = readPersonnelGrants(ctx, tx, s.Instance, id)
+	}
+	if err != nil {
+		return nil, err
 	}
 	session, err := q.ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
 	if errors.Is(err, pgx.ErrNoRows) {

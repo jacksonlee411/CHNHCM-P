@@ -21,7 +21,11 @@ func (s *Store) PersonnelDirectory(ctx context.Context, tx pgx.Tx, c foundation.
 }
 func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentials, directoryOnly bool) (access.PersonAccess, access.PersonnelGuard, error) {
 	var a access.PersonAccess
-	g, e := s.authenticatedGuard(ctx, tx, c, !directoryOnly)
+	projection := personnelObjectGrants
+	if directoryOnly {
+		projection = noObjectGrants
+	}
+	g, e := s.authenticatedGuard(ctx, tx, c, projection)
 	if e != nil {
 		return a, nil, e
 	}

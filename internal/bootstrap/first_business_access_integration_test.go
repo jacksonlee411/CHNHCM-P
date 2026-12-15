@@ -24,6 +24,7 @@ import (
 	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func firstRole(scope a.Definition, action, read, write string) a.ManagementCommand {
@@ -491,6 +492,34 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 		}))
 	}
 	check(true, true)
+	// Same subject and purpose, different actions. A standalone personnel
+	// read must lock the identity grant, but not the direct hire grant.
+	identityGrant := firstIssue(m.managementFixture, m.account, personal, nil)
+	must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+		auth, guard, err := store.Personnel(f.ctx, tx, cred)
+		if err != nil {
+			return err
+		}
+		if !auth.Allows(a.CheckHireIdentity, p, "name", "document") || auth.Allows(a.CheckHireIdentity, other, "name", "document") {
+			t.Fatal("wrong person for identity check")
+		}
+		tryLock := func(id, kind string) error {
+			var version string
+			return f.admin.QueryRow(f.ctx, `SELECT v.version_id FROM access.grant_revision r
+				JOIN access.policy_version v ON v.instance_id=r.instance_id AND v.kind=$3
+				AND v.version_id=CASE v.kind WHEN 'role' THEN r.role_id WHEN 'scope' THEN r.scope_id ELSE r.fields_id END
+				WHERE r.instance_id=$1 AND r.grant_id=$2 AND r.revision=1 FOR UPDATE OF v NOWAIT`, f.instance, id, kind).Scan(&version)
+		}
+		for _, kind := range []string{"role", "scope", "fields"} {
+			must(t, tryLock(grant, kind))
+			var pg *pgconn.PgError
+			if err := tryLock(identityGrant, kind); !errors.As(err, &pg) || pg.Code != "55P03" {
+				t.Fatalf("identity %s lock missing: %v", kind, err)
+			}
+		}
+		return guard.RecordSessionActivity(f.ctx)
+	}))
+	firstRevoke(m.managementFixture, m.account, identityGrant)
 	firstRevoke(m.managementFixture, m.account, grant)
 	check(false, true)
 	firstRevoke(m.managementFixture, m.account, history)
