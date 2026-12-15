@@ -132,6 +132,25 @@ fe271bb50 由 01bfb83ea 累计整版确认通过。对照 F 2f66beb0 的 522、5
 
 [D 字段裁定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747687865) 后，fe271bb50 至 58ecbf3fe 定向独核零重零普，不加轮。040、041 §4.5 对照 F d7589758 和本支 58369044b 的动态能力表。核同人两件不同权、缺岗、仅缺封存权、选后撤权及旧版缺键。原方案整版结论保持。单取两件独立重生一致，尚不能据类型证明真实逐件授权。
 
+### 2.10 预测入口与期初冲突预查
+
+[工作台预查与暂停原头](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7747996455) · [F 的跨岗原件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7748009622) · [D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748064376)
+
+A6 从 4c32ad35a、8285986bd 和 3cd107abb 的步骤查 040、041，F 7a6c1582 仅作对照。三重五普。c1ba33eb4 核销五项，eb5eee826 原反例均闭，扩查两项普通。46be08fc7 余一项覆盖，47b2efb80 再独核，八项静态关闭。未计实施后正式轮。
+
+| 编号与首判 | 发现与扩查 | 整改与独立复核 |
+| --- | --- | --- |
+| A6-1 重大 | 候选按人期列出，J2 进入 J1 的拟发件会误显示来源岗 | c1ba33eb4 入口岗只定位工作台及回程。预测按候选号，任职筛选须明选。原岗和完整岗组由 F 核 |
+| A6-2 重大 | 任职搜索 403 仅报局部错误，已选项复读失败仍留预测依据 | c1ba33eb4 搜索和已选项拒读均使本次预测失效，清原号与合计 |
+| A6-3 重大 | 前进后退、刷新或缓存淘汰后，唯一新件可能顶替原件。改日、翻页、拒读后仍可能恢复旧定位 | c1ba33eb4 保留访问定位。eb5eee826 固定来源历史项的原候选号，46be08fc7 同时清内存和旧定位，不恢复清单旧行 |
+| A6-4 普通 | 期初冲突以外的首次明确失败允许旧选择新办 | c1ba33eb4 明确失败均要求重选，结果未明继续沿原号 |
+| A6-5 普通 | 回程暂不可读丢日期、页码，已保存清单缺错误焦点，候选拒读缺重试 | c1ba33eb4 保留合法条件，定位原件或错误，eb5eee826 补候选回程重读工作区与工作台 |
+| A6-6 普通 | 复制预测或已存清单链接丢选择 | c1ba33eb4 受控链接只传条件与原号，重入复判，无原标签来路退本域列表 |
+| A6-7 普通 | 覆盖互相矛盾、缺月与金额或顶层状态不符、同任职缺对应月份原行 | c1ba33eb4、eb5eee826、46be08fc7、47b2efb80 逐步拒绝矛盾组合并修正模拟数据。保留跨版改码、无分录、未到节点和实零 |
+| A6-8 普通 | 拟发顺序填回初值仍拦截 | c1ba33eb4 按字段和实际选择判脏 |
+
+首次前端类型检查缺 RecordPage 的 actions 属性，8285986bd 显式无动作后通过。3cd107abb 文档检查通过。47b2efb80 的 39 项前端单测通过，覆盖选择、拒绝、账序、人员、维度及合法链接。预测模拟、真实联验和正式独评分列。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
