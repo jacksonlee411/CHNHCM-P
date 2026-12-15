@@ -127,6 +127,15 @@ func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) 
 		if v.Action != r.Action {
 			return p.Receipt{}, pending()
 		}
+		if r.Action == "correct" {
+			before, e := op.Source(ctx, r.Original.Kind, r.Original.ID, v.Previous)
+			if e != nil {
+				return p.Receipt{}, e
+			}
+			if e = op.priorAccess(ctx, before, r.Action); e != nil {
+				return p.Receipt{}, e
+			}
+		}
 		if err = op.priorAccess(ctx, v, r.Action); err != nil {
 			return p.Receipt{}, err
 		}
