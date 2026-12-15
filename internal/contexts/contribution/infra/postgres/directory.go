@@ -256,8 +256,19 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 		if e != nil {
 			return zero, e
 		}
+		month, err := monthPeriod(in.BusinessAt[:7])
+		if err != nil {
+			return page(list, in.Page), nil
+		}
 		for _, r := range rows {
-			if err := s.validateParent(ctx, g, &r); err != nil {
+			if !covers(r.Period, month) {
+				continue
+			}
+			// The source itself requires its original scope. The evidence being
+			// prepared uses only this contribution month, not later months.
+			selected := r
+			selected.Period = month
+			if err := s.validateParent(ctx, g, &selected); err != nil {
 				if e := capabilityError(err); e != nil {
 					return zero, e
 				}
