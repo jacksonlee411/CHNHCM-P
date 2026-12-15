@@ -23,27 +23,29 @@ import (
 )
 
 type Store struct {
-	Tax                tax.Service
-	Contributions      contrib.Service
-	Times              work.SourceRevisions
-	Pool               *pgxpool.Pool
-	Instance           string
-	Guard              func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes           org.LegalPurposes
-	Payers             a.PayrollPayerDirectory
-	Enterprise         org.EnterpriseFloor
-	PayAccess          a.BasePayAuthorizer
-	Assignments        st.PayAssignments
-	PayPeople          st.PayPersonMatcher
-	PayPeriods         st.PayPeriodMatcher
-	Feed               c.DeliveryFeed
-	InputPolicy        InputPolicy
-	RuleEntry          func(context.Context, a.Guard, string) (bool, error)
-	CalculationPolicy  CalculationPolicy
-	TimeSourcePolicy   TimeSourcePolicy
-	Benefits           b.PersonalCosts
-	BenefitAssignments b.PersonalCostAssignments
-	People             func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	RegularContributions func(a.Guard) contrib.RegularService
+	RegularTax           func(context.Context, a.Guard) (tax.RegularService, error)
+	Tax                  tax.Service
+	Contributions        contrib.Service
+	Times                work.SourceRevisions
+	Pool                 *pgxpool.Pool
+	Instance             string
+	Guard                func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes             org.LegalPurposes
+	Payers               a.PayrollPayerDirectory
+	Enterprise           org.EnterpriseFloor
+	PayAccess            a.BasePayAuthorizer
+	Assignments          st.PayAssignments
+	PayPeople            st.PayPersonMatcher
+	PayPeriods           st.PayPeriodMatcher
+	Feed                 c.DeliveryFeed
+	InputPolicy          InputPolicy
+	RuleEntry            func(context.Context, a.Guard, string) (bool, error)
+	CalculationPolicy    CalculationPolicy
+	TimeSourcePolicy     TimeSourcePolicy
+	Benefits             b.PersonalCosts
+	BenefitAssignments   b.PersonalCostAssignments
+	People               func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog

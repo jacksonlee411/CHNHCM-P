@@ -1,0 +1,334 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"slices"
+
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+var _ p.Proposals = (*Store)(nil)
+
+type proposalState struct {
+	p.Proposal
+	Month, Authority, Contribution string
+	Original                       []p.Trial
+	Members                        []incomeSource
+	MemberIDs                      []string
+}
+
+func (s *Store) proposal(ctx context.Context, id, revision string) (proposalState, error) {
+	var v proposalState
+	if !f.ValidID(id) || !f.ValidID(revision) {
+		return v, missing()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return v, err
+	}
+	err = tx.QueryRow(ctx, `SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,q.period_id::text,to_char(m.month,'YYYY-MM'),
+ q.authority_id::text,coalesce(q.previous_result::text,''),to_char(q.planned_date,'YYYY-MM-DD'),q.planned_order,
+ q.contribution_revision::text,q.gross,q.personal,to_jsonb(q.recorded_at)#>>'{}'
+ FROM payroll.income_proposal q JOIN payroll.pay_period m ON (m.instance_id,m.id)=(q.instance_id,q.period_id)
+ WHERE q.instance_id=$1 AND q.id=$2 AND q.revision=$3`, s.Instance, id, revision).Scan(&v.ID, &v.Revision, &v.Person, &v.Assignment, &v.Period, &v.Month, &v.Authority, &v.Previous, &v.PlannedDate, &v.Order, &v.Contribution, &v.Gross, &v.Personal, &v.RecordedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, missing()
+	}
+	if err != nil {
+		return v, err
+	}
+	rows, err := tx.Query(ctx, `SELECT payroll.trial_original_result(t.instance_id,t.id),t.status,t.period_id::text
+ FROM payroll.income_trial i JOIN payroll.trial t ON (i.instance_id,i.trial_id,i.assignment_id)=(t.instance_id,t.id,t.assignment_id)
+ WHERE i.instance_id=$1 AND i.proposal_id=$2 ORDER BY i.position`, s.Instance, id)
+	if err != nil {
+		return v, err
+	}
+	v.Original, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.Trial, error) {
+		var trial p.Trial
+		e := row.Scan(&trial, &trial.Status, &trial.PeriodID)
+		v.Trials = append(v.Trials, trial.ID)
+		return trial, e
+	})
+	if err != nil {
+		return v, err
+	}
+	rows, err = tx.Query(ctx, `SELECT id::text,trial_id::text,line_number,kind,source_id::text,source_revision::text,assignment_id::text,payer_id::text,
+ to_char(lower(period),'YYYY-MM-DD'),to_char(upper(period),'YYYY-MM-DD'),item,cents
+ FROM payroll.income_member WHERE instance_id=$1 AND proposal_id=$2 ORDER BY assignment_id,line_number`, s.Instance, id)
+	if err != nil {
+		return v, err
+	}
+	v.Members, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (incomeSource, error) {
+		var member string
+		var m incomeSource
+		e := row.Scan(&member, &m.Trial, &m.Number, &m.Kind, &m.ID, &m.Revision, &m.Assignment, &m.Payer, &m.Period.From, &m.Period.Until, &m.Item, &m.Cents)
+		v.MemberIDs = append(v.MemberIDs, member)
+		if m.Kind == "add" {
+			v.Additional = append(v.Additional, m.ID)
+		}
+		return m, e
+	})
+	if err == nil && (len(v.Original) == 0 || len(v.Members) == 0) {
+		return v, notRegular()
+	}
+	return v, err
+}
+
+// ProtectedIncome is an internal port for M11. The caller authorizes the
+// resolved person and withholding scope before exposing any information.
+func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.Plan, error) {
+	v, err := s.proposal(ctx, id, revision)
+	if err != nil {
+		return tax.Plan{}, err
+	}
+	out := tax.Plan{ID: v.ID, Revision: v.Revision, Person: v.Person, Period: v.Period, Month: v.Month, PlannedDate: v.PlannedDate, Order: v.Order, Authority: v.Authority,
+		Assignment: v.Assignment, ContributionRevision: v.Contribution, Previous: v.Previous, Personal: v.Personal}
+	for _, t := range v.Original {
+		if t.Status != "READY" || t.Person != v.Person || t.PeriodID != v.Period || !supportedDecisions(t) {
+			return tax.Plan{}, notRegular()
+		}
+		out.Assignments = append(out.Assignments, t.Assignment)
+	}
+	left := v.Gross
+	for i, line := range v.Members {
+		if line.Kind == "benefit" {
+			continue
+		}
+		if line.Cents > left {
+			return tax.Plan{}, notRegular()
+		}
+		left -= line.Cents
+		out.Lines = append(out.Lines, tax.PlanLine{ID: v.MemberIDs[i], Revision: line.Revision, Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents})
+	}
+	if left != 0 {
+		return tax.Plan{}, notRegular()
+	}
+	return out, nil
+}
+
+func (s *Store) proposalRead(ctx context.Context, u *unit, assignment, id, rev string) (p.Proposal, error) {
+	v, err := s.proposal(ctx, id, rev)
+	if err != nil {
+		return p.Proposal{}, err
+	}
+	if v.Assignment != assignment {
+		return p.Proposal{}, missing()
+	}
+	snap := p.Settlement{Person: v.Person, Period: v.Period, Month: v.Month, Previous: v.Previous, Trials: v.Original}
+	if err = s.authorizeSettlement(ctx, u, snap, u.action != "read", u.action != "read"); err != nil {
+		return p.Proposal{}, err
+	}
+	return v.Proposal, nil
+}
+func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string) (out p.Proposal, err error) {
+	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+		var e error
+		out, e = s.proposalRead(ctx, u, assignment, id, rev)
+		return e
+	})
+	return
+}
+
+func (s *Store) saveProposal(ctx context.Context, u *unit, v proposalState) error {
+	_, err := u.tx.Exec(ctx, `INSERT INTO payroll.income_proposal(instance_id,id,revision,person_id,period_id,assignment_id,authority_id,previous_result,
+ planned_date,planned_order,contribution_revision,gross,personal,subject_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9,$10,$11,$12,$13,$14)`, s.Instance, v.ID, v.Revision, v.Person, v.Period, v.Assignment, v.Authority, v.Previous, v.PlannedDate, v.Order, v.Contribution, v.Gross, v.Personal, u.subject)
+	if err != nil {
+		return err
+	}
+	for i, t := range v.Original {
+		if _, err = u.tx.Exec(ctx, `INSERT INTO payroll.income_trial(instance_id,proposal_id,position,assignment_id,trial_id)
+ VALUES($1,$2,$3,$4,$5)`, s.Instance, v.ID, i+1, t.Assignment, t.ID); err != nil {
+			return err
+		}
+	}
+	for _, m := range v.Members {
+		_, err = u.tx.Exec(ctx, `INSERT INTO payroll.income_member(instance_id,id,proposal_id,trial_id,line_number,kind,source_id,source_revision,assignment_id,payer_id,period,item,cents)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,daterange($11::date,$12::date,'[)'),$13,$14)`, s.Instance, f.NewID(), v.ID, m.Trial, m.Number, m.Kind, m.ID, m.Revision, m.Assignment, m.Payer, m.Period.From, m.Period.Until, m.Item, m.Cents)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, head p.Settlement) (issueBasis, contrib.QuoteResult, error) {
+	var b issueBasis
+	var q contrib.QuoteResult
+	if s.RegularContributions == nil || v.Previous != head.ID {
+		return b, q, notRegular()
+	}
+	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, true)
+	if err != nil {
+		return b, q, err
+	}
+	if !slices.Contains(members, v.Assignment) || len(members) != len(v.Trials) {
+		return b, q, notRegular()
+	}
+	if err = s.requirePreparation(ctx, u, v.Month, head, members, nil, false); err != nil {
+		return b, q, err
+	}
+	ids := slices.Clone(v.Trials)
+	slices.Sort(ids)
+	if len(slices.Compact(ids)) != len(v.Trials) {
+		return b, q, notRegular()
+	}
+	trials := map[string]p.Trial{}
+	for _, id := range ids {
+		if !f.ValidID(id) {
+			return b, q, notRegular()
+		}
+		var t p.Trial
+		err = u.tx.QueryRow(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial
+ WHERE instance_id=$1 AND id=$2 AND period_id=$3 AND assignment_id=ANY($4::uuid[]) FOR SHARE`, s.Instance, id, v.Period, members).Scan(&t, &t.Status, &t.PeriodID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return b, q, notRegular()
+		}
+		if err != nil {
+			return b, q, err
+		}
+		if t.Status != "READY" || t.ID != id || trials[t.Assignment].ID != "" {
+			return b, q, notRegular()
+		}
+		trials[t.Assignment] = t
+	}
+	original := p.Settlement{Person: v.Person, Period: v.Period, Month: v.Month, Previous: head.ID}
+	current := original
+	for _, id := range members {
+		t := trials[id]
+		if t.ID == "" || t.Person != v.Person {
+			return b, q, notRegular()
+		}
+		original.Trials = append(original.Trials, t)
+		if err = s.requirePeriodRun(ctx, u, id, v.Month); err != nil {
+			return b, q, err
+		}
+		check, issue, e := s.calculate(ctx, u, id, v.Period, f.NewID(), false)
+		if e != nil {
+			return b, q, e
+		}
+		if issue != nil {
+			return b, q, issue
+		}
+		current.Trials = append(current.Trials, check)
+	}
+	if err = s.authorizeSettlement(ctx, u, original, true, true); err != nil {
+		return b, q, err
+	}
+	same, err := s.sameSettlementBasis(ctx, original, current)
+	if err != nil {
+		return b, q, err
+	}
+	if !same {
+		return b, q, notRegular()
+	}
+	v.Original = original.Trials
+	b, err = s.issue(ctx, u, original, head, v.Additional)
+	if err != nil {
+		return b, q, err
+	}
+	if !slices.ContainsFunc(b.Current, func(t p.Trial) bool { return t.Assignment == v.Assignment }) {
+		return b, q, notRegular()
+	}
+	for _, t := range v.Original {
+		if !f.ValidID(t.Employer) || v.Authority != "" && v.Authority != t.Employer {
+			return b, q, notRegular()
+		}
+		v.Authority = t.Employer
+	}
+	q, err = s.RegularContributions(u.guard).Quote(ctx, contrib.QuoteRequest{Purpose: "payroll", Person: v.Person, Month: v.Month, Assignments: members, Expected: v.Contribution})
+	if err != nil {
+		return b, q, err
+	}
+	if v.Previous != "" && (head.Contribution.Revision != q.Obligation.Revision || head.Tax.Authority != v.Authority) {
+		return b, q, notRegular()
+	}
+	personal := q.Obligation.AmountCents - head.Contribution.Amount
+	if personal < 0 || personal >= b.Gross-b.Benefit {
+		return b, q, notRegular()
+	}
+	if v.Contribution != "" && (v.Gross != b.Gross || v.Personal != personal+b.Benefit || !slices.Equal(v.Members, b.Sources)) {
+		return b, q, notRegular()
+	}
+	v.Gross, v.Personal, v.Contribution, v.Members = b.Gross, personal+b.Benefit, q.Obligation.Revision, b.Sources
+	return b, q, s.recheckCostAssignments(ctx, u)
+}
+
+func (s *Store) Propose(ctx context.Context, cred f.Credentials, assignment, key string, in p.ProposalCommand) (out p.Proposal, err error) {
+	if !f.ValidID(key) || !f.ValidID(assignment) || !f.ValidID(in.Period) || !f.ValidDate(in.PlannedDate) || in.Order < 1 || len(in.Trials) == 0 || in.Previous != "" && !f.ValidID(in.Previous) {
+		return out, notRegular()
+	}
+	raw, e := json.Marshal(in)
+	if e != nil {
+		return out, e
+	}
+	digest := sha256.Sum256(append([]byte("proposal/"+assignment+"/"), raw...))
+	err = s.within(ctx, cred, "settlement", func(ctx context.Context, u *unit) error {
+		term, _, e := s.assignmentRights(ctx, u, assignment, true)
+		if e != nil {
+			return e
+		}
+		month, e := s.periodMonth(ctx, u, in.Period)
+		if e != nil {
+			return e
+		}
+		if e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+term.Person+"/"+in.Period); e != nil {
+			return e
+		}
+		if e = s.lockRegularRequest(ctx, u, key); e != nil {
+			return e
+		}
+		var id, rev string
+		var saved []byte
+		e = u.tx.QueryRow(ctx, `SELECT original_id::text,revision::text,digest FROM payroll.regular_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key).Scan(&id, &rev, &saved)
+		if errors.Is(e, pgx.ErrNoRows) {
+			head, e := s.settlementHead(ctx, u, term.Person, in.Period)
+			if e != nil {
+				return e
+			}
+			v := proposalState{Proposal: p.Proposal{ID: f.NewID(), Revision: f.NewID(), Person: term.Person, Assignment: assignment, ProposalCommand: in}, Month: month}
+			if _, _, e = s.proposeBasis(ctx, u, &v, head); e != nil {
+				return e
+			}
+			if e = s.saveProposal(ctx, u, v); e != nil {
+				return e
+			}
+			id, rev = v.ID, v.Revision
+			_, e = u.tx.Exec(ctx, `INSERT INTO payroll.regular_receipt(instance_id,subject_id,request_id,digest,kind,action,original_id,revision)
+ VALUES($1,$2,$3,$4,'proposal','create',$5,$6)`, s.Instance, u.subject, key, digest[:], id, rev)
+			if e != nil {
+				return e
+			}
+		} else if e != nil {
+			return e
+		} else if !bytes.Equal(saved, digest[:]) {
+			return notRegular()
+		}
+		out, e = s.proposalRead(ctx, u, assignment, id, rev)
+		return e
+	})
+	return
+}
+func (s *Store) lockRegularRequest(ctx context.Context, u *unit, key string) error {
+	if err := dbtx.Lock(ctx, "payroll/regular/"+s.Instance+"/"+u.subject+"/"+key); err != nil {
+		return err
+	}
+	var exists bool
+	err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.settlement_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return notRegular()
+	}
+	return nil
+}
