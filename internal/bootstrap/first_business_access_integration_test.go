@@ -19,6 +19,7 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -157,6 +158,75 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 		}
 	}
 	admin := pool.Config().ConnString()
+	// An older installation with enterprise and original operator only.
+	rule := bootstrap.InitInput{Instance: foundation.NewID(), EnterpriseCode: "RULE", EnterpriseName: "规则原企业", Login: "admin", Password: foundation.NewID(), FirstHireRuleOnly: true, FirstHireRule: &bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2026-12-15"}}
+	install := func(in bootstrap.InitInput, want bool) {
+		t.Helper()
+		data, e := json.Marshal(in)
+		must(t, e)
+		cmd := exec.CommandContext(ctx, bin, "-mode", "initialize")
+		cmd.Env = []string{"CHNHCM_ADMIN_DATABASE_URL=" + admin, "CHNHCM_INSTANCE_ID=" + rule.Instance}
+		cmd.Stdin = bytes.NewReader(data)
+		if e = cmd.Run(); (e == nil) != want {
+			t.Fatalf("rule install success=%v want %v", e == nil, want)
+		}
+	}
+	install(rule, false)
+	if m.scalar("SELECT count(*) FROM organization.enterprise WHERE instance_id=$1", rule.Instance) != 0 {
+		t.Fatal("rule initialization created enterprise")
+	}
+	var original string
+	must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var e error
+		original, e = orgdb.Initialize(ctx, tx, rule.Instance, rule.EnterpriseCode, rule.EnterpriseName, "")
+		return e
+	}))
+	install(rule, false)
+	if m.scalar("SELECT count(*) FROM access.principal WHERE instance_id=$1", rule.Instance) != 0 {
+		t.Fatal("rule initialization created account")
+	}
+	must(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, _, e := accessdb.Initialize(ctx, tx, rule.Instance, original, rule.Login, rule.Password, false, false)
+		return e
+	}))
+	for _, change := range []func(*bootstrap.InitInput){
+		func(i *bootstrap.InitInput) { i.Instance = init.Instance },
+		func(i *bootstrap.InitInput) { i.EnterpriseName = "错误企业" },
+		func(i *bootstrap.InitInput) { i.Password = foundation.NewID() },
+		func(i *bootstrap.InitInput) { i.Login = "reader" },
+		func(i *bootstrap.InitInput) { i.ReadOnly = true },
+		func(i *bootstrap.InitInput) { i.EmploymentFixture = true },
+		func(i *bootstrap.InitInput) { i.NewAccountFixture = &bootstrap.NewAccountFixture{} },
+		func(i *bootstrap.InitInput) { i.FirstHireRule = nil },
+		func(i *bootstrap.InitInput) { i.FirstHireRule.HistoricalFixtureFrom = "2026-01-01" },
+		func(i *bootstrap.InitInput) {
+			i.FirstHireRule.Version = "T02-employee-historical-fixture"
+			i.FirstHireRule.Until = "2027-01-01"
+		},
+		func(i *bootstrap.InitInput) { i.FirstHireRule.From = "" },
+		func(i *bootstrap.InitInput) { i.FirstHireRule.Until = i.FirstHireRule.From },
+	} {
+		v := rule
+		cfg := *rule.FirstHireRule
+		v.FirstHireRule = &cfg
+		change(&v)
+		install(v, false)
+	}
+	if m.scalar("SELECT count(*) FROM staffing.hire_rule_source") != 0 {
+		t.Fatal("refusal installed a rule")
+	}
+	install(rule, true)
+	install(rule, true)
+	rule.FirstHireRule.From = "2026-12-14"
+	install(rule, false)
+	if m.scalar("SELECT count(*) FROM staffing.hire_rule_source WHERE instance_id=$1 AND lower(period)='2026-12-15'", rule.Instance) != 1 ||
+		m.scalar("SELECT count(*) FROM access.principal WHERE instance_id=$1", rule.Instance) != 1 ||
+		m.scalar("SELECT count(*) FROM access.management_root WHERE instance_id=$1", rule.Instance) != 0 ||
+		m.scalar("SELECT count(*) FROM access.grant_assignment WHERE instance_id=$1", rule.Instance) != 0 ||
+		m.scalar("SELECT count(*) FROM personnel.address_type WHERE instance_id=$1", rule.Instance) != 0 {
+		t.Fatal("rule-only command changed unrelated state")
+	}
+
 	run(policy, dsn.String(), false)
 	bad := policy
 	bad.InstanceID = foundation.NewID()

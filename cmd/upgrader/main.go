@@ -184,6 +184,9 @@ func main() {
 		d := json.NewDecoder(os.Stdin)
 		d.DisallowUnknownFields()
 		if err = d.Decode(&in); err == nil {
+			if in.FirstHireRuleOnly && (in.Instance == "" || in.Instance != os.Getenv("CHNHCM_INSTANCE_ID") || d.Decode(new(any)) != io.EOF) {
+				fail("expected one first hire rule declaration for the selected instance")
+			}
 			if (in.DevelopmentFixture || in.NewAccountFixture != nil) && (os.Getenv("CHNHCM_INSECURE_LOCAL") != "1" || os.Getenv("CHNHCM_TEMPORARY") != "true") {
 				fail("development fixtures require an explicit temporary local instance")
 			}

@@ -394,6 +394,7 @@ type NewAccountFixture struct {
 }
 
 type InitInput struct {
+	FirstHireRuleOnly                                                bool
 	NewAccountFixture                                                *NewAccountFixture
 	EmploymentFixture                                                bool
 	FirstHireRule                                                    *FirstHireRuleInput
@@ -413,6 +414,14 @@ func Initialize(ctx context.Context, pool *pgxpool.Pool, in InitInput) error {
 	if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(484820101)"); e != nil {
 		return e
 	}
+	if in.FirstHireRuleOnly {
+		cfg := in.FirstHireRule
+		if cfg == nil || cfg.Version == "" || cfg.From == "" || cfg.Version == staffingdb.HistoricalFixtureRule || cfg.HistoricalFixtureFrom != "" ||
+			in.Login != "admin" || in.ReadOnly || in.DevelopmentFixture || in.NewAccountFixture != nil || in.PersonnelProfile != "" ||
+			in.EmploymentFixture || in.HireIdentityFixture || in.PersonalProfileFixture || in.SensitiveProfileFixture {
+			return errors.New("expected the original operator declaration and a formal first hire rule only")
+		}
+	}
 	ent, e := orgdb.Initialize(ctx, tx, in.Instance, in.EnterpriseCode, in.EnterpriseName, in.Start)
 	if e != nil {
 		return e
@@ -420,6 +429,18 @@ func Initialize(ctx context.Context, pool *pgxpool.Pool, in InitInput) error {
 	subject, created, e := accessdb.Initialize(ctx, tx, in.Instance, ent, in.Login, in.Password, in.ReadOnly, in.DevelopmentFixture)
 	if e != nil {
 		return e
+	}
+	if in.FirstHireRuleOnly {
+		// The original principal digest binds the enterprise ID. A new
+		// enterprise cannot match it. Roll back any attempted bootstrap.
+		if created {
+			return errors.New("first hire rule requires an initialized enterprise and account")
+		}
+		cfg := in.FirstHireRule
+		if e = staffingdb.InitializeFirstHireRule(ctx, tx, in.Instance, subject, cfg.Version, foundation.Period{From: cfg.From, Until: cfg.Until}); e != nil {
+			return e
+		}
+		return tx.Commit(ctx)
 	}
 	if strings.ToLower(strings.TrimSpace(in.Login)) == "admin" {
 		// Historical upgrade fixtures also call Initialize on pre-management schemas.
