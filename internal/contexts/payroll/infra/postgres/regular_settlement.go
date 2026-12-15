@@ -157,11 +157,7 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 		if prior.Result != v.Previous || prior.MonthCents != head.Contribution.Amount {
 			return v, notRegular()
 		}
-		for _, line := range prior.Lines {
-			if line.Cents > 0 {
-				apply.Prior = append(apply.Prior, line.ID)
-			}
-		}
+		apply.Prior = prior.PriorIDs()
 	}
 	adoption, err := social.ReserveAndApply(ctx, apply)
 	if err != nil {

@@ -67,7 +67,7 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 			return out, conflict()
 		}
 		for _, line := range prev.Lines {
-			if line.Cents > 0 {
+			if line.Original == "" && line.Cents > 0 {
 				if _, ok := carried[line.Obligation]; ok {
 					return out, conflict()
 				}
