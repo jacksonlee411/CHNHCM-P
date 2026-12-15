@@ -113,3 +113,10 @@ func (a Account) Balance() (Balance, error) {
 	b.Available = max(b.Outstanding-a.Reserved, 0)
 	return b, nil
 }
+
+// SameSchedule checks a social insurance release as a whole; housing has
+// its own release and must never be used to fill a missing social policy.
+func (p Policy) SameSchedule(other Policy) bool {
+	return p.Kind != Housing && other.Kind != Housing && p.Region == other.Region && p.Published == other.Published &&
+		p.Lower == other.Lower && p.Upper == other.Upper && p.Period == other.Period
+}

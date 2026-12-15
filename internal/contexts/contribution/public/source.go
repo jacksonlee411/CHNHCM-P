@@ -65,6 +65,7 @@ type ProofInput struct {
 	Amount            *int64 `json:"amountCents"`
 }
 type Source struct {
+	Subject      string                `json:"subjectId"`
 	ID           string                `json:"id"`
 	Revision     string                `json:"revision"`
 	Previous     string                `json:"previous,omitempty"`
@@ -95,6 +96,7 @@ type Choice struct {
 	Assignment    string `json:"assignmentId,omitempty"`
 }
 type Browse struct {
+	History                                                  bool
 	Purpose, BusinessAt, Account, Person, Assignment, Search string
 	Page                                                     int
 }

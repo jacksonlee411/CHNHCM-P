@@ -8,6 +8,7 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -158,11 +159,12 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 		if e != nil {
 			return zero, e
 		}
-		item := p.ContributionItem{ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
+		item := p.ContributionItem{ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
 			EmployeeCents: l.EmployeeCents, PayrollCents: l.PayrollCents, CollectedCents: l.CollectedCents, ReservedCents: l.ReservedCents,
 			AvailableCents: l.AvailableCents, ExcessCents: l.ExcessCents, DeltaCents: l.DeltaCents,
 			Proofs: []p.ProofView{{ID: l.Proof.ID, Revision: l.Proof.Revision, Status: l.Proof.Status, PaidOn: l.Proof.PaidOn, AmountCents: l.Proof.AmountCents}}}
 		if employer {
+			item.PolicyVersion, item.BaseVersion, item.BaseCents = l.PolicyVersion, l.BaseVersion, &l.BaseCents
 			item.EmployerCents = &l.EmployerCents
 			item.EmployerDeltaCents = &l.EmployerDeltaCents
 		}
@@ -216,6 +218,49 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		if _, e = s.check(ctx, g, old.scope(), sourceAction(v.kind)); e != nil {
 			return missing()
 		}
+	}
+	return nil
+}
+
+// A single-account read must not consult the state of another account. Keep
+// original amounts and versions, but suppress availability if they are stale.
+func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation, l *p.ObligationLine) error {
+	mark := func(e error) error {
+		if e != nil {
+			var fault *f.Fault
+			if !errors.As(e, &fault) || fault.Status < 400 || fault.Status > 409 {
+				return e
+			}
+		}
+		l.Status = "pending"
+		l.AvailableCents = 0
+		return nil
+	}
+	if e := s.live(ctx, l); e != nil {
+		return mark(e)
+	}
+	if frozen, e := s.heldForReview(ctx, l.ID); e != nil || frozen {
+		return mark(e)
+	}
+	acct, e := s.record(ctx, "account", l.Account, "")
+	if e != nil || acct.Revision != l.AccountVersion {
+		return mark(e)
+	}
+	reg, e := s.record(ctx, "enrollment", l.Enrollment, "")
+	if e != nil || reg.Revision != l.EnrollmentVersion {
+		return mark(e)
+	}
+	rule, e := s.applicablePolicy(ctx, b.Authority, b.Region, l.Kind, l.Period)
+	if e != nil || rule.Revision != l.PolicyVersion {
+		return mark(e)
+	}
+	version, uses, e := s.employments(ctx, g, b.Authority, acct.Account.Employer, b.Person, b.Assignment, l.Period)
+	if e != nil {
+		return mark(e)
+	}
+	same, e := s.sameSources(ctx, assessment{personVersion: version, uses: uses}, p.QuoteResult{Obligation: b})
+	if e != nil || !same {
+		return mark(e)
 	}
 	return nil
 }

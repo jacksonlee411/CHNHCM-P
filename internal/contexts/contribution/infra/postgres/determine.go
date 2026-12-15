@@ -83,6 +83,7 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 	}
 	b.AmountCents, b.EmployerCents, b.AuthorityRevisions = 0, 0, nil
 	var employer string
+	var social *d.Policy
 	for i, reg := range regs {
 		v := reg.Enrollment
 		account, e := s.record(ctx, "account", v.Account, "")
@@ -104,7 +105,7 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 			return a, conflict()
 		}
 		for _, u := range a.uses {
-			if u.post.Assignment == b.Assignment && (u.post.Employment != reg.employment || u.post.Source != v.AssignmentSource) {
+			if u.post.Assignment == b.Assignment && (!supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment || u.post.Source != v.AssignmentSource) {
 				return a, conflict()
 			}
 		}
@@ -113,6 +114,12 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 			return a, e
 		}
 		rule := policy.policy()
+		if rule.Kind != d.Housing {
+			if social != nil && !social.SameSchedule(rule) {
+				return a, conflict()
+			}
+			social = &rule
+		}
 		amounts, e := rule.Evaluate(b.Month, *v.Declared, v.Eligibility)
 		if e != nil {
 			return a, e
@@ -267,11 +274,11 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 			return zero, missing()
 		}
 	}
-	if e = s.sourceLock(ctx, b.Authority, false); e != nil {
-		return zero, e
-	}
 	head, e := s.Current(ctx, b.Person, b.Month)
 	if e != nil {
+		return zero, e
+	}
+	if e = s.sourceLock(ctx, b.Authority, false); e != nil {
 		return zero, e
 	}
 	var old *p.QuoteResult
@@ -308,6 +315,9 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 	}
 	v, e := s.view(ctx, g, a.quote, "", action)
 	if e != nil {
+		return zero, e
+	}
+	if e = s.retained(ctx, b.Person, a.personVersion); e != nil {
 		return zero, e
 	}
 	if e = s.insertAssessment(ctx, a, g.Principal().ID, in.RequestID, digest); e != nil {
@@ -368,11 +378,11 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 		if _, e = s.view(ctx, g, q, in.Account, ""); e != nil {
 			return zero, e
 		}
-		if e = s.sourceLock(ctx, q.Obligation.Authority, false); e != nil {
-			return zero, e
-		}
 		head, e := s.Current(ctx, person, in.Month)
 		if e != nil {
+			return zero, e
+		}
+		if e = s.sourceLock(ctx, q.Obligation.Authority, false); e != nil {
 			return zero, e
 		}
 		if head == nil || head.Revision != rev {
@@ -382,7 +392,7 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 			if in.Account != "" && q.Lines[i].Account != in.Account {
 				continue
 			}
-			if e = s.live(ctx, &q.Lines[i]); e != nil {
+			if e = s.currentLine(ctx, g, q.Obligation, &q.Lines[i]); e != nil {
 				return zero, e
 			}
 		}

@@ -87,12 +87,18 @@ type ContributionView struct {
 	Items        []ContributionItem    `json:"items"`
 }
 type ContributionItem struct {
-	ID       string `json:"id"`
-	Revision string `json:"revision"`
-	Previous string `json:"previous,omitempty"`
-	Account  string `json:"accountId"`
-	Kind     string `json:"kind"`
-	Status   string `json:"status"`
+	ReviewRequired    bool   `json:"reviewRequired"`
+	AccountVersion    string `json:"accountVersion"`
+	EnrollmentVersion string `json:"enrollmentVersion"`
+	PolicyVersion     string `json:"policyVersion,omitempty"`
+	BaseVersion       string `json:"baseVersion,omitempty"`
+	BaseCents         *int64 `json:"baseCents,omitempty"`
+	ID                string `json:"id"`
+	Revision          string `json:"revision"`
+	Previous          string `json:"previous,omitempty"`
+	Account           string `json:"accountId"`
+	Kind              string `json:"kind"`
+	Status            string `json:"status"`
 	foundation.Period
 	EmployeeCents      int64       `json:"employeeCents"`
 	PayrollCents       int64       `json:"payrollCents"`
