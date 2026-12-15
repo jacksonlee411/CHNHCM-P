@@ -1,0 +1,270 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	people "chnhcm.local/chnhcm/internal/contexts/personnel/public"
+	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+type jointTaxSession func(func(context.Context, a.Guard, *taxdb.Operator) error) error
+type jointTaxHTTP func(*browser, string, string, any, any, int) []byte
+
+type evidenceProbe struct {
+	pay.EvidenceReader
+	failure error
+	calls   int
+}
+
+func (v *evidenceProbe) PaymentEvidence(ctx context.Context, person, period, result string) (pay.Evidence, error) {
+	v.calls++
+	ev, err := v.EvidenceReader.PaymentEvidence(ctx, person, period, result)
+	if err != nil {
+		return pay.Evidence{}, err
+	}
+	if v.failure != nil {
+		return pay.Evidence{}, v.failure
+	}
+	return ev, nil
+}
+
+func checkUnregisteredIncome(t *testing.T, with jointTaxSession, id string) {
+	t.Helper()
+	unavailable := errors.New("unavailable payment")
+	for _, changed := range []bool{false, true} {
+		for _, failure := range []error{nil, unavailable} {
+			must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+				read := &evidenceProbe{EvidenceReader: op.Payments, failure: failure}
+				op.Payments = read
+				original := op.CheckSources
+				op.CheckSources = func(ctx context.Context, result string) error {
+					if e := original(ctx, result); e != nil {
+						return e
+					}
+					if changed {
+						return tax.AdoptionChanged()
+					}
+					return nil
+				}
+				v, e := op.CommitmentAt(ctx, id, false, nil)
+				if read.calls != 1 {
+					return fmt.Errorf("payment not independently checked %d: %v", read.calls, e)
+				}
+				if failure != nil {
+					if !errors.Is(e, failure) || !reflect.DeepEqual(v, tax.CommitmentView{}) {
+						return fmt.Errorf("payment failure leaked %+v: %v", v, e)
+					}
+					return nil
+				}
+				want := "pending"
+				if changed {
+					want = "invalid"
+				}
+				if e != nil || v.Preview.Status != want || v.Capabilities["recognize"].Allowed {
+					return fmt.Errorf("missing withholding %s %+v: %v", want, v, e)
+				}
+				return nil
+			}))
+		}
+	}
+}
+
+type monthlyPosts struct {
+	*staffdb.Store
+	failure error
+	calls   int
+}
+
+func (s *monthlyPosts) StatutoryPeriods(ctx context.Context, id string, period f.Period) ([]st.StatutoryPeriod, error) {
+	rows, e := s.Store.StatutoryPeriods(ctx, id, period)
+	if e == nil && period == (f.Period{From: "2025-07-01", Until: "2025-08-01"}) {
+		s.calls++
+		return nil, s.failure
+	}
+	return rows, e
+}
+
+type monthlyIdentity struct {
+	people.StatutoryIdentities
+	failure error
+	calls   int
+}
+
+func (s *monthlyIdentity) StatutoryPerson(ctx context.Context, id string) (people.Summary, error) {
+	v, e := s.StatutoryIdentities.StatutoryPerson(ctx, id)
+	if e != nil {
+		return v, e
+	}
+	s.calls++
+	return people.Summary{}, s.failure
+}
+
+type monthlyQuery struct {
+	pgx.Tx
+	clause  string
+	failure error
+	calls   int
+}
+
+func (s *monthlyQuery) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, s.clause) {
+		s.calls++
+		return nil, s.failure
+	}
+	return s.Tx.Query(ctx, sql, args...)
+}
+
+func checkAdoptedOriginals(t *testing.T, with jointTaxSession, ledger, promise string) {
+	t.Helper()
+	for _, clause := range []string{"FROM contribution.proof q JOIN", "FROM contribution.adoption_line a LEFT JOIN"} {
+		for _, changed := range []bool{false, true} {
+			must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				failure := f.Fail(409, "CONTRIBUTION_CHANGED", "private-month")
+				q := &monthlyQuery{Tx: tx, clause: clause, failure: failure}
+				ctx = dbtx.With(ctx, q)
+				original := op.Principal
+				count := 0
+				op.Principal = func(ctx context.Context, owner string, period f.Period, expected string) ([]tax.PrincipalUse, error) {
+					uses, e := original(ctx, owner, period, expected)
+					if changed && e == nil {
+						for i := range uses {
+							uses[i].PurposeVersion = ledger
+						}
+						count++
+					}
+					return uses, e
+				}
+				v, e := op.ReadLedger(ctx, ledger, 0)
+				if !errors.Is(e, failure) || q.calls == 0 || changed && count == 0 || !reflect.DeepEqual(v, tax.LedgerView{}) {
+					return fmt.Errorf("original %s, changed %v, hits %d: %v %+v", clause, changed, q.calls, e, v)
+				}
+				q.calls = 0
+				preview, e := op.CommitmentAt(ctx, promise, false, nil)
+				if !errors.Is(e, failure) || q.calls == 0 || !reflect.DeepEqual(preview, tax.CommitmentView{}) {
+					return fmt.Errorf("promise %s, hits %d: %v %+v", clause, q.calls, e, preview)
+				}
+				return nil
+			}))
+		}
+	}
+}
+
+type refusedOriginal struct{ failure error }
+
+func (v refusedOriginal) Scan(...any) error { return v.failure }
+func (s *monthlyQuery) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, s.clause) {
+		s.calls++
+		return refusedOriginal{s.failure}
+	}
+	return s.Tx.QueryRow(ctx, sql, args...)
+}
+
+func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTaxSession, http jointTaxHTTP, clerk *browser, period, ledger, chooser, promise, recognition string, req tax.RecognitionRequest) {
+	t := x.t
+	t.Helper()
+	original := *social
+	defer func() { *social = original }()
+	posts := original.Posts.(*staffdb.Store)
+	before := paymentFacts(x.f)
+	private := "PRIVATE-L10-DEPENDENCY"
+	mixed := errors.Join(f.Fail(409, "CONTRIBUTION_CHANGED", private), errors.New("unavailable"))
+	for _, test := range []struct {
+		stage string
+		cause error
+	}{
+		{"post", f.Fail(409, "ASSIGNMENT_CHANGED", private)},
+		{"post", f.Fail(409, "CONTRIBUTION_CHANGED", private)},
+		{"post", f.Fail(404, "UNKNOWN", private)},
+		{"post", mixed},
+		{"person", f.Fail(403, "UNKNOWN", private)},
+		{"purpose", f.Fail(409, "M02_PURPOSE_UNAVAILABLE", private)},
+		{"purpose", errors.Join(org.StatutoryPurposeInapplicable(), errors.New(private))},
+		{"purpose", errors.Join(errors.New(private), org.StatutoryPurposeInapplicable())},
+	} {
+		*social = original
+		identity := &monthlyIdentity{StatutoryIdentities: original.People, failure: test.cause}
+		periods := &monthlyPosts{Store: posts, failure: test.cause}
+		calls := 0
+		switch test.stage {
+		case "person":
+			social.People = identity
+		case "post":
+			social.Posts = periods
+		case "purpose":
+			social.Purpose = func(ctx context.Context, g a.Guard, owner string, q org.PurposeCheck) ([]org.LegalAdoption, error) {
+				refs, e := original.Purpose(ctx, g, owner, q)
+				if e == nil && q.Period == (f.Period{From: "2025-07-01", Until: "2025-08-01"}) {
+					calls++
+					return nil, test.cause
+				}
+				return refs, e
+			}
+		}
+		hits := func() int { return identity.calls + periods.calls + calls }
+		must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+			normal := op.Employment
+			annual := false
+			op.Employment = func(ctx context.Context, id, owner string, p f.Period) ([]tax.SourceSlice, error) {
+				spans, e := normal(ctx, id, owner, p)
+				if e == nil && p.From == "2025-01-01" && len(spans) > 0 {
+					annual = true
+				}
+				return spans, e
+			}
+			v, e := op.ReadLedger(ctx, ledger, 0)
+			if !annual || hits() == 0 || e == nil || tax.IsAdoptionChanged(e) || !reflect.DeepEqual(v, tax.LedgerView{}) {
+				return fmt.Errorf("%s annual=%v hits=%d: %v %+v", test.stage, annual, hits(), e, v)
+			}
+			return nil
+		}))
+		for _, path := range []string{"tax/ledgers/" + ledger, chooser, "tax/commitments/" + promise, "tax/recognitions/" + recognition, "tax/commitments/" + promise + "/recognitions"} {
+			n := hits()
+			var key string
+			var body any
+			if strings.HasSuffix(path, "/recognitions") {
+				key = f.NewID()
+				body = req
+			}
+			var fault f.Fault
+			raw := http(clerk, path, key, body, &fault, 503)
+			if hits() <= n || fault.Code != "M11_VERIFICATION" {
+				t.Fatal(test.stage, path, fault, hits())
+			}
+			for _, field := range []string{private, ledger, promise, "withheldCents", "capabilities", "grossCents", "netCents", "invalid"} {
+				if bytes.Contains(raw, []byte(field)) {
+					t.Fatal(test.stage, path, field)
+				}
+			}
+		}
+		n := hits()
+		issue := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 503)
+		if hits() <= n || issue["code"] != "M11_VERIFICATION" || issue["results"] != nil || issue["needsReview"] != nil || strings.Contains(fmt.Sprint(issue), private) {
+			t.Fatal(test.stage, "desk", issue)
+		}
+		assertPaymentUnchanged(t, x.f, before)
+		t.Log("L10", test.stage, test.cause, hits(), issue["code"], ledger, promise, recognition)
+	}
+}

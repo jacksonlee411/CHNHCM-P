@@ -1244,6 +1244,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		if err := recognize(); err == nil {
 			t.Fatal("recognized before actual payment")
 		}
+		if sample == jointStandard && n == 1 {
+			checkUnregisteredIncome(t, with, promise)
+		}
 		path := "/api/v1/payment/results/" + v.ID
 		payKey, costKey := id(), id()
 		attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
@@ -1466,6 +1469,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			history()
 			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
 			checkIncome(reverseClerk, incomePath, "confirmed", false, false)
+			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
+			x.checkMonthlyFailures(social, with, httpRegular, clerk, period, ledger.Ledger, chooser, promise, anchor, reqIncome)
+			history()
 			desk, e := store.SettlementView(db.ctx, cred, x.id, period)
 			must(t, e)
 			if desk.NeedsReview || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].NetDelta != tc.net {
