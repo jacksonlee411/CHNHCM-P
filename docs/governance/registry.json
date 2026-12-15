@@ -7016,7 +7016,7 @@
           "CHNHCM-017"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-15",
         "base_commit": "46e28326d1b2b075233b28d7c05e0208c8f7bd09",
         "working_tree": "dirty",
@@ -7039,6 +7039,11 @@
           },
           {
             "check": "两段复启命令的只读解析、登记及实存构建核对，首版文档检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch2-4380-handoff.md"
+          },
+          {
+            "check": "017、321 交接文档实施后三轮整版独评及第三轮受评树的文档预检",
             "result": "passed",
             "evidence": "docs/verification/321-batch2-4380-handoff.md"
           }
