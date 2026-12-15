@@ -107,6 +107,8 @@ export function usePayrollRequests(session: Models['Principal'], kind: 'input' |
     }
   }, [scope]);
   useLayoutEffect(() => {
+    // A failed local cleanup belongs to the previous request scope only.
+    setCleanup([]);
     function changed(event: StorageEvent) {
       if (event.key === null || event.key === scope || event.key.startsWith(scope + '/')) refresh();
     }

@@ -100,7 +100,12 @@ type RulePageProps = { session: Session; navigateQuery: (url: string) => void };
 export function CalculationRules(props: RulePageProps) {
   const [params] = useSearchParams();
   const location = useLocation();
-  if (params.get('section') === 'payer') return <PayerEligibility key={location.key} session={props.session} />;
+  if (params.get('section') === 'payer') {
+    const history = params.get('request') || params.get('revision');
+    // Keep the search field and pending keyboard turn mounted across page changes.
+    const key = history ? location.key : JSON.stringify([props.session.instanceId, props.session.subjectId]);
+    return <PayerEligibility key={key} session={props.session} />;
+  }
   return <ProcessingLists {...props} />;
 }
 

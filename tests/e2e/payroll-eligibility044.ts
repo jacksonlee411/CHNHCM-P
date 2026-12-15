@@ -4,7 +4,10 @@ import { request } from './dated-object-support';
 import { signIn } from './hire-fixture';
 import { button, day, focusTab, interruptReturn, month, nativeTab, ruleClerk } from './payroll043-support';
 import { select } from './payroll043-cases';
-import { payrollMenu } from './payroll225-support';
+import type { Route } from '@playwright/test';
+import { declarePayer, payrollMenu } from './payroll225-support';
+import { entry, postAwardFixture } from './compensation214-support';
+import { visiblePageFocus } from './payroll-paging043';
 
 // Isolated browser regression only. The initial empty installation has its
 // own acceptance run with customer permissions and the country importer.
@@ -22,7 +25,7 @@ async function setup(admin: Page) {
   const x = await ruleClerk(admin, { employerId: payer }, tag);
   const revokeRead = await x.read();
   await x.maintain();
-  return { ...x, payer, revokeRead };
+  return { ...x, payer, revokeRead, tag, country: cn.id };
 }
 
 const section = (page: Page, name: string) =>
@@ -152,6 +155,100 @@ export async function payerHistory(page: Page, admin: Page) {
   await button(page, '返回主体资格覆盖').press('Enter');
   await expect(source).toBeFocused();
   await expect(source).toBeInViewport();
+  // Add only to this smoke account's own definition and grants.
+  for (let i = 1; i <= 20; i++) {
+    const code = 'P' + x.tag + i;
+    const created = await request(admin, 'POST', '/api/v1/legal-entities', {
+      code, name: '春禾' + x.tag + i, effectiveDate: '2026-10-01', countryRegionId: x.country,
+      subjectType: 'legal_person', operationType: 'CREATE', operationReason: 'NEW_LEGAL_ENTITY',
+    }, randomUUID());
+    expect(created.status).toBe(201);
+    const employerId = created.body.legalEntityId;
+    await declarePayer(admin, employerId);
+    const group = await postAwardFixture(admin, 'payroll/groups', {
+      code, name: '主体组' + code, employerId, definitionId: x.definition.id, from: entry, basis: 'CALENDAR', payDay: 10,
+    });
+    const { target: role } = await x.command('role.add', {
+      version: { kind: 'role', name: '主体查阅' + code, effectiveOn: '1900-01-01', actions: ['payroll.rule.read'] },
+      newScope: { kind: 'scope', name: '计薪归属', targetKind: 'payroll_attribution', targetId: x.instanceId },
+      newFields: { kind: 'fields', name: '规则字段', readFields: ['payrollRule'], writeFields: [] },
+    });
+    await x.command('grant.issue', { subject: x.subject, role, source: 'duty', configId: role,
+      attribution: { payer: { id: employerId }, definition: { id: x.definition.id }, groups: [{ id: group.id }] } });
+  }
+  await payerPages(page, '春禾' + x.tag, x.payer, rebuilt);
+}
+
+// Use the same keyboard path against the isolated smoke sample and ordinary grants.
+export async function payerPages(page: Page, term: string, payer: string, revision: string) {
+  await payrollMenu(page, '计薪规则');
+  await page.getByLabel('查询业务日').fill(day);
+  await page.getByRole('link', { name: '主体资格覆盖', exact: true }).press('Enter');
+  const field = page.getByLabel('主体名称', { exact: true });
+  const query = button(page, '查询');
+  const status = (n: number) => page.getByText('第 ' + n + ' 页 · 共 21 条', { exact: true });
+  const path = '/api/v1/payroll/payers/eligibility-override/candidates';
+  const search = async (value: string) => {
+    await field.fill(value);
+    const [reply] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.pathname === path && url.searchParams.get('search') === value;
+      }),
+      query.press('Enter'),
+    ]);
+    expect(reply.status()).toBe(200);
+    return reply.json();
+  };
+  expect((await search(term)).total).toBe(21);
+  await expect(status(1)).toBeVisible();
+  const draft = term + '未应用';
+  await field.fill(draft);
+  const interrupted = await interruptReturn(page, u => u.pathname === path && u.searchParams.get('page') === '2',
+    () => button(page, '下一页').press('Enter'));
+  await expect(status(1)).toHaveCount(0);
+  await expect(field).toHaveValue(draft);
+  expect(new URL(interrupted.url).searchParams.get('search')).toBe(term);
+  const last = await (await interrupted.recover()).json();
+  expect(last.items).toHaveLength(1);
+  await expect(status(2)).toBeVisible();
+  await visiblePageFocus(page.locator('#payer-title'));
+  await button(page, '上一页').press('Enter');
+  await visiblePageFocus(status(1));
+  await button(page, '下一页').press('Enter');
+  await visiblePageFocus(status(2));
+  await expect(field).toHaveValue(draft);
+  const pattern = (u: URL) => u.pathname === path && u.searchParams.get('page') === '1';
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const hold = async (route: Route) => {
+    const reply = await route.fetch();
+    await gate;
+    await route.fulfill({ response: reply });
+  };
+  await page.route(pattern, hold);
+  try {
+    await button(page, '上一页').press('Enter');
+    await expect(page.getByText('正在读取第 1 页…', { exact: true })).toBeVisible();
+    await field.fill(draft + '甲');
+    resume();
+    await expect(status(1)).toBeVisible();
+    await visiblePageFocus(field);
+    await expect(field).toHaveValue(draft + '甲');
+  } finally { resume(); await page.unroute(pattern, hold); }
+  await select(page, '选择薪资责任主体', new RegExp(payer));
+  await expect(field).toHaveValue(draft + '甲');
+  const opener = page.locator('#payer-change-' + revision);
+  await opener.press('Enter');
+  await expect(section(page, '登记原件')).toContainText(revision);
+  await button(page, '返回主体资格覆盖').press('Enter');
+  await visiblePageFocus(opener);
+  await expect(field).toHaveValue(term);
+  expect((await search(draft)).total).toBe(0);
+  await expect(page.getByText(/当日没有可选主体/)).toBeVisible();
+  await visiblePageFocus(query);
+  expect((await search(draft)).total).toBe(0);
+  await visiblePageFocus(query);
 }
 
 export async function calendarMenu(page: Page, code: string, id: string) {

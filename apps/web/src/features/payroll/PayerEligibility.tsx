@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField as Field,
@@ -47,8 +47,10 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const page = Math.max(1, Number.parseInt(params.get('payerPage') ?? '1', 10) || 1);
   const search = params.get('payerSearch') ?? '';
   const [filter, setFilter] = useState(search);
+  const navigation = useNavigationType();
+  const [refresh, setRefresh] = useState(0);
   const query = { businessAt, search, page, pageSize: 20 };
-  const choices = useRead(!history && businessAt ? JSON.stringify(query) : undefined,
+  const choices = useRead(!history && businessAt ? JSON.stringify([query, refresh]) : undefined,
     () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', { params: { query } }).then(unwrap), 'fresh');
   const identity = useRead(!history && payer && businessAt ? JSON.stringify([businessAt, payer]) : undefined,
     () => api.GET('/api/v1/payroll/payers/eligibility-override/candidates', {
@@ -101,6 +103,22 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // List navigation keeps the filter draft, never another payer's edit or receipt.
+  useLayoutEffect(() => {
+    attempt.current++;
+    setDraft(undefined);
+    setUnknown(undefined);
+    setBusy(false);
+    setError('');
+    focus.current = '';
+    committed.current = false;
+  }, [payer, businessAt, setError]);
+  useLayoutEffect(() => {
+    if (navigation !== 'REPLACE') setFilter(search);
+  }, [location.key, navigation, search]);
+  useLayoutEffect(() => {
+    if (choices.status === 403 || choices.status === 404) setFilter('');
+  }, [choices.status]);
   useEffect(() => {
     if (receipt.data && requestId) clearLocator(requestId);
   }, [receipt.data, requestId, clearLocator]);
@@ -149,6 +167,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   function begin(action: Action) {
     if (!row) return;
     const from = action === 'delete' ? row.from : saving.data?.defaultEffectiveDate ?? businessAt;
+    setFilter(search);
     setError('');
     committed.current = false;
     openingControl.current = 'payer-' + action;
@@ -268,12 +287,20 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
           <Button onClick={requestId ? receipt.invalidate : exact.invalidate}>重新查回</Button>
         </Alert>}
       </> : <>
-        {!draft && <form onSubmit={e => { e.preventDefault(); replace(next({ payerSearch: filter.trim() })); }}>
+        {!draft && <form onSubmit={e => {
+          e.preventDefault();
+          const term = filter.trim();
+          if (term === search && page === 1) setRefresh(value => value + 1);
+          replace(next({ payerSearch: term }));
+        }}>
           <ObjectDetailSection title="薪资责任主体">
             <Field type="date" required label="查询业务日" value={businessAt}
               onChange={e => replace(next({ businessAt: e.target.value }))} />
             <Field label="主体名称" value={filter} onChange={e => setFilter(e.target.value)} />
             <Button type="submit">查询</Button>
+            {filter.trim() !== search && <Typography role="status">
+              名称尚未应用。{search ? '当前查询名称为“' + search + '”。' : '当前查询不限名称。'}
+            </Typography>}
             {choices.data && (choices.data.total > 0 ? <Field select label="选择薪资责任主体" value={choices.data.items.find(item => item.payerId === payer)?.payerId ?? ''}
               onChange={e => replace(payerLink(params, { payer: e.target.value, businessAt }))}>
               {choices.data.items.map(c => <MenuItem key={c.payerId} value={c.payerId}>{c.name} · {c.payerId}</MenuItem>)}
@@ -308,7 +335,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
         {payer && !draft && changes.data && <PayerChanges items={changes.data.items} params={params} />}
         {payer && !draft && changes.error && !interruptedRead(changes) && <Alert severity="info">暂无可读的变更日志。</Alert>}
         {unknown && <Button disabled={busy} onClick={() => void submit(true)}>按原请求号查回 {unknown.key}</Button>}
-        {payer && !draft && <Stack spacing={1}>
+        {payer && !draft && <Stack key={payer} spacing={1}>
           {pending.map(key => <Link key={key} to={past(key)} id={'payer-request-' + key} state={{ payerBack: true, focusResult: true }}
             onClick={rememberDetailOpener}>按原请求号查回 {key}</Link>)}
           {!draft && <details><summary>凭请求号查回</summary>
