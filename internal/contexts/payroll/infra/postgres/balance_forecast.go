@@ -44,9 +44,6 @@ func forecastPosts(trials []p.Trial) (map[string][]string, error) {
 
 func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month string) (p.Settlement, error) {
 	var zero p.Settlement
-	if !u.access.Run {
-		return zero, forbidden()
-	}
 	if err := dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+person+"/"+period); err != nil {
 		return zero, err
 	}

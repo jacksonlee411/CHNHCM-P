@@ -25,7 +25,14 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		var basis forecastBasis
 		if predict {
 			var err error
+			if err = forecastPrerequisites(ctx, u); err != nil {
+				return err
+			}
 			basis, err = s.forecastOriginal(ctx, u, q)
+			if hidden(err) {
+				return missing()
+			}
+
 			if err != nil {
 				return err
 			}
@@ -69,7 +76,7 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		if e != nil {
 			return e
 		}
-		out = p.PayrollBalance{Person: q.Person, Payer: q.Payer, From: q.From, To: q.To, Sequence: q.Sequence, Posted: len(lines) > 0, Lines: lines}
+		out = p.PayrollBalance{Person: q.Person, Payer: q.Payer, From: q.From, To: q.To, Sequence: q.Sequence, Posted: len(lines) > 0, Lines: lines, Totals: []p.PayrollBalanceTotal{}}
 		if e = balanceTotals(&out, months); e != nil || !predict {
 			return e
 		}

@@ -4,20 +4,44 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
 
+// Check the shared prerequisites of every payroll computation before
+// looking up an original, including the two grants for payer evidence.
+func forecastPrerequisites(ctx context.Context, u *unit) error {
+	if !u.access.Run {
+		return forbidden()
+	}
+	if err := a.RequireRule(ctx, u.guard, u.enterprise, "legalpurpose.check"); err != nil {
+		return err
+	}
+	d, err := u.guard.Decide(ctx, a.Intent{Kind: "legalentity", EnterpriseID: u.enterprise, Action: "legalentity.read"})
+	if err != nil {
+		return err
+	}
+	if !d.Allowed || !slices.Contains(d.ReadFields, "name") {
+		return forbidden()
+	}
+	return nil
+}
+
 // Only a domain rejection of the selected original is local to that row.
 // Store, session and guard errors fail the whole request.
 func unavailablePlan(err error) bool {
 	var fault *f.Fault
-	return errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409 || fault.Status == 422)
+	return errors.As(err, &fault) && (fault.Status == 404 || fault.Status == 409 || fault.Status == 422)
 }
 
 func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([]p.RegularChoice, error) {
+	if err := forecastPrerequisites(ctx, u); err != nil {
+		return nil, err
+	}
 	term, _, err := s.assignmentRights(ctx, u, q.Assignment, false)
 	if err != nil {
 		return nil, err
@@ -56,6 +80,10 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
  ORDER BY id FOR SHARE OF t`, s.Instance, ids); err != nil {
 		return nil, err
 	}
+	// The union of trial rows is locked above. Identical references share
+	// a recomputation only inside this transaction. Each original still has
+	// to match every amount and member of the independently verified plan.
+	verified := map[string]proposalState{}
 	var out []p.RegularChoice
 	payers := map[string]bool{}
 	for _, r := range refs {
@@ -66,15 +94,19 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 		if err != nil {
 			return nil, err
 		}
-		basis, err := s.forecastPlan(ctx, u, plan, head, regularCandidate{}, "")
-		if unavailablePlan(err) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		for payer := range basis.posts {
-			payers[payer] = true
+		key := strings.Join(plan.Trials, "/")
+		if prior, ok := verified[key]; !ok || !sameForecastSources(prior, plan) {
+			basis, err := s.forecastPlan(ctx, u, plan, head, regularCandidate{}, "")
+			if unavailablePlan(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			for payer := range basis.posts {
+				payers[payer] = true
+			}
+			verified[key] = basis.plan
 		}
 		out = append(out, p.RegularChoice{ID: plan.ID, Revision: plan.Revision, Kind: q.Purpose, Assignment: plan.Assignment, Person: plan.Person, Period: plan.Period, PlannedDate: plan.PlannedDate, Order: plan.Order, RecordedAt: plan.RecordedAt, Capabilities: choiceAction("forecast", true)})
 	}
@@ -84,11 +116,18 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 	return out, nil
 }
 
+func sameForecastSources(a, b proposalState) bool {
+	return a.Person == b.Person && a.Period == b.Period && a.Month == b.Month && a.Assignment == b.Assignment &&
+		a.Authority == b.Authority && a.Previous == b.Previous && a.PlannedDate == b.PlannedDate && a.Order == b.Order &&
+		a.Contribution == b.Contribution && a.ContributionAssignment == b.ContributionAssignment && a.Gross == b.Gross && a.Personal == b.Personal &&
+		slices.Equal(a.Trials, b.Trials) && slices.Equal(a.Additional, b.Additional) && slices.Equal(a.Members, b.Members)
+}
+
 // This is an access hint on a readable pending candidate. It neither
 // reassesses the tax ledger nor reserves a sequence or the right to seal.
 func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan proposalState) error {
-	if !u.access.Run {
-		return forbidden()
+	if err := forecastPrerequisites(ctx, u); err != nil {
+		return err
 	}
 	if err := s.forecastAccess(ctx, u, v); err != nil {
 		return err
