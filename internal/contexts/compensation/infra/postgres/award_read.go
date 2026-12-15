@@ -184,24 +184,58 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	out.Operator, out.OperatorIdentified = op.actor, op.identified
 	return out, nil
 }
-func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, id, rev string) (v c.PayAward, err error) {
-	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
-		var e error
-		v, e = s.readOriginal(ctx, u, id, rev, false)
-		return e
-	})
-	return
-}
-func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, key string) (v c.AwardReceipt, err error) {
-	if !foundation.ValidID(key) {
-		return v, unavailable()
+
+// Only the original and receipt lookups are side-effect-free throughout.
+// Complete the activity transaction once and discard each failed projection,
+// including failures from final authorization or transaction completion.
+func readAwardSnapshot[T any](ctx context.Context, s *Store, cred foundation.Credentials, read func(context.Context, *unit) (T, error)) (T, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var zero T
+	if err := s.recordReadActivity(ctx, cred); err != nil {
+		return zero, err
 	}
-	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
-		var e error
-		v, e = s.readAwardReceipt(ctx, u, key)
-		return e
+	return retryAwardSnapshot(ctx, func() (T, error) {
+		var result T
+		err := s.withActivity(ctx, cred, false, false, func(bound context.Context, u *unit) error {
+			var err error
+			result, err = read(bound, u)
+			return err
+		})
+		return result, err
 	})
-	return
+}
+
+func retryAwardSnapshot[T any](ctx context.Context, attempt func() (T, error)) (T, error) {
+	var zero T
+	for range 2 {
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
+		value, err := attempt()
+		if err == nil {
+			return value, nil
+		}
+		var pg *pgconn.PgError
+		if !errors.Is(err, access.ErrSessionSnapshotStale) && !(errors.As(err, &pg) && pg.Code == "40001") {
+			return zero, err
+		}
+	}
+	return zero, d.Conflict()
+}
+
+func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, id, rev string) (c.PayAward, error) {
+	return readAwardSnapshot(ctx, s, cred, func(ctx context.Context, u *unit) (c.PayAward, error) {
+		return s.readOriginal(ctx, u, id, rev, false)
+	})
+}
+func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, key string) (c.AwardReceipt, error) {
+	if !foundation.ValidID(key) {
+		return c.AwardReceipt{}, unavailable()
+	}
+	return readAwardSnapshot(ctx, s, cred, func(ctx context.Context, u *unit) (c.AwardReceipt, error) {
+		return s.readAwardReceipt(ctx, u, key)
+	})
 }
 func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id string, query c.PayQuery) (out c.PayDetail, err error) {
 	if !foundation.ValidID(id) {

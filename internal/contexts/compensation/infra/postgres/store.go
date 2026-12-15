@@ -57,20 +57,25 @@ type unit struct {
 func (s *Store) within(ctx context.Context, credentials foundation.Credentials, write bool, fn func(context.Context, *unit) error) error {
 	return s.withActivity(ctx, credentials, write, true, fn)
 }
+
+// Touch before taking a consistent snapshot. Parallel menu and detail reads
+// must not update the same session row in repeatable read.
+func (s *Store) recordReadActivity(ctx context.Context, credentials foundation.Credentials) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		g, err := s.Guard(ctx, tx, credentials)
+		if err != nil {
+			return err
+		}
+		return g.RecordSessionActivity(ctx)
+	})
+}
+
 func (s *Store) withActivity(ctx context.Context, credentials foundation.Credentials, write, active bool, fn func(context.Context, *unit) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	opts := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
 	if !write && active {
-		// Touch the session before starting a consistent snapshot. Parallel menu
-		// and detail reads must not update the same row in repeatable read.
-		if err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			g, e := s.Guard(ctx, tx, credentials)
-			if e != nil {
-				return e
-			}
-			return g.RecordSessionActivity(ctx)
-		}); err != nil {
+		if err := s.recordReadActivity(ctx, credentials); err != nil {
 			return err
 		}
 	}
