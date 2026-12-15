@@ -8249,6 +8249,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/assignments/{assignmentId}/income-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createIncomeProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/assignments/{assignmentId}/income-proposals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readIncomeProposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/results/{resultId}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reverseWageResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/balance-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBalanceDefinitions"];
+        put?: never;
+        post: operations["maintainBalanceDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/balance-definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readBalanceDefinition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["maintainOpeningBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/opening-balances/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readOpeningBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPayrollBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tax/assignments/{assignmentId}/assessment": {
         parameters: {
             query?: never;
@@ -9886,6 +10014,7 @@ export interface components {
             netCents: number;
             grossDeltaCents: number;
             netDeltaCents: number;
+            regular?: components["schemas"]["RegularSettlement"];
         };
         SettlementCommand: {
             bonusOnly?: boolean;
@@ -9893,6 +10022,14 @@ export interface components {
             periodId: string;
             /** Format: uuid */
             candidateId?: string;
+            /** Format: uuid */
+            proposalId?: string;
+            /** Format: uuid */
+            proposalRevision?: string;
+            /** Format: uuid */
+            assessmentRevision?: string;
+            /** Format: uuid */
+            memberId?: string;
         };
         Payslip: {
             /** Format: uuid */
@@ -10433,6 +10570,188 @@ export interface components {
             amountCents: number;
             /** Format: uuid */
             paymentLineId?: string;
+        };
+        IncomeProposalCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: date */
+            plannedPaymentDate: string;
+            /** Format: int64 */
+            plannedOrder: number;
+            /** Format: uuid */
+            previousResultId?: string;
+            additionalInputIds?: string[];
+            trialIds: string[];
+        };
+        IncomeProposal: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: date */
+            plannedPaymentDate: string;
+            /** Format: int64 */
+            plannedOrder: number;
+            /** Format: uuid */
+            previousResultId?: string;
+            additionalInputIds?: string[];
+            trialIds: string[];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: int64 */
+            grossCents: number;
+            /** Format: int64 */
+            personalCents: number;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        ReverseWageCommand: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            periodId: string;
+        };
+        RegularSettlement: {
+            /** Format: uuid */
+            proposalId: string;
+            /** Format: uuid */
+            proposalRevision: string;
+            /** Format: uuid */
+            assessmentRevision?: string;
+            /** Format: uuid */
+            memberId?: string;
+            /** Format: uuid */
+            commitmentId?: string;
+            /** Format: uuid */
+            reverses?: string;
+            /** Format: date */
+            plannedPaymentDate: string;
+            current: components["schemas"]["RegularAmounts"];
+            month: components["schemas"]["RegularAmounts"];
+            capabilities: components["schemas"]["RegularCapabilities"];
+        };
+        BalanceMember: {
+            member: string;
+            sign: number;
+        };
+        BalanceDefinitionCommand: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            expectedRevision?: string;
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            until?: string;
+            code?: string;
+            name?: string;
+            dimension?: string;
+            currency?: string;
+            stage?: string;
+            members?: components["schemas"]["BalanceMember"][];
+        };
+        BalanceDefinition: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            revision: string;
+            /** @enum {string} */
+            action: "create" | "correct" | "delete";
+            /** Format: date-time */
+            recordedAt: string;
+            capabilities: components["schemas"]["RegularCapabilities"];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until?: string;
+            code: string;
+            name: string;
+            dimension: string;
+            currency: string;
+            stage: string;
+            members: components["schemas"]["BalanceMember"][];
+        };
+        BalanceDefinitionPage: {
+            items: components["schemas"]["BalanceDefinition"][];
+            page: number;
+            hasMore: boolean;
+        };
+        OpeningBalanceLine: {
+            /** Format: uuid */
+            definitionRevision: string;
+            /** Format: uuid */
+            assignmentId?: string;
+            sourceLine: string;
+            member: string;
+            /** Format: int64 */
+            amountCents: number;
+        };
+        OpeningBalanceCommand: {
+            action: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            payerId: string;
+            month: string;
+            /** Format: uuid */
+            sourceId: string;
+            /** Format: uuid */
+            previous?: string;
+            lines: components["schemas"]["OpeningBalanceLine"][];
+        };
+        OpeningBalance: {
+            /** Format: uuid */
+            id: string;
+            action: string;
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            payerId: string;
+            month: string;
+            /** Format: uuid */
+            sourceId: string;
+            /** Format: uuid */
+            previous?: string;
+            lines: components["schemas"]["OpeningBalanceLine"][];
+            /** Format: int64 */
+            throughSequence: number;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        PayrollBalanceLine: {
+            /** Format: uuid */
+            assignmentId?: string;
+            month: string;
+            code: string;
+            /** Format: uuid */
+            definitionRevision: string;
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: uuid */
+            sourceId: string;
+            sourceLine: string;
+            member: string;
+            /** Format: int64 */
+            throughSequence: number;
+        };
+        PayrollBalance: {
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            payerId: string;
+            fromMonth: string;
+            toMonth: string;
+            /** Format: int64 */
+            throughSequence: number;
+            complete: boolean;
+            posted: boolean;
+            lines: components["schemas"]["PayrollBalanceLine"][];
         };
         BankCommand: {
             action: string;
@@ -39797,6 +40116,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxCommitment"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createIncomeProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeProposalCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomeProposal"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readIncomeProposal: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                assignmentId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncomeProposal"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reverseWageResult: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                resultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseWageCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WageSettlement"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBalanceDefinitions: {
+        parameters: {
+            query: {
+                businessAt: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceDefinitionPage"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainBalanceDefinition: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BalanceDefinitionCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceDefinition"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readBalanceDefinition: {
+        parameters: {
+            query: {
+                revision: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceDefinition"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    maintainOpeningBalance: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningBalanceCommand"];
+            };
+        };
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalance"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readOpeningBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalance"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readPayrollBalance: {
+        parameters: {
+            query: {
+                personId: string;
+                payerId: string;
+                fromMonth: string;
+                toMonth: string;
+                assignmentId?: string;
+                code?: string;
+                throughSequence?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBalance"];
                 };
             };
             /** @description 输入无效、原件受限或版本冲突 */
