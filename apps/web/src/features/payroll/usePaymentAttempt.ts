@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { paymentRecorded, paymentReference, storedPayment, type PaymentReference } from './paymentAttempt';
 
@@ -9,8 +10,12 @@ const unknown = '付款办理结果尚未确认，请保留原命令号，暂勿
 
 // Scope the local exclusion to this principal and wage result. All business
 // decisions, including authorization and idempotency, remain on the server.
-export function usePaymentAttempt(owner: Models['Principal'], resultId: string, invalidate: () => void) {
+export function usePaymentAttempt(owner: Models['Principal'], resultId: string, view: { key?: string; invalidate: () => void }) {
   const key = JSON.stringify(['payment-attempt', owner.instanceId, owner.subjectId, resultId]);
+  const { invalidate } = view;
+  const route = useLocation();
+  const cycle = useRef(0);
+  useLayoutEffect(() => { cycle.current++; }, [view.key, route.key]);
   const alive = useRef(false);
   function read(): State {
     if (!resultId) return {};
@@ -36,8 +41,9 @@ export function usePaymentAttempt(owner: Models['Principal'], resultId: string, 
 
   async function send(body: Command, commandId: string, post: () => Promise<Attempt>) {
     const same = sessionGuard();
+    const origin = cycle.current;
     return navigator.locks.request(key, { ifAvailable: true }, async lock => {
-      if (!lock || !alive.current || !same()) throw Error('请稍后重新核对本次付款。');
+      if (!lock || !alive.current || !same() || cycle.current !== origin) throw Error('请稍后重新核对本次付款。');
       const prior = read();
       if (prior.ref || prior.unavailable) {
         set(prior);
@@ -75,7 +81,10 @@ export function usePaymentAttempt(owner: Models['Principal'], resultId: string, 
         if (!terminal) throw Error(unknown);
         throw error;
       } finally {
-        if (alive.current && same()) {
+        // A focus/menu refresh may already have read a pre-commit balance.
+        // Only this original read may consume the write response. A later
+        // visit has to check the retained command independently.
+        if (alive.current && same() && cycle.current === origin) {
           if (terminal && localStorage.getItem(key) === raw) {
             localStorage.removeItem(key);
             set(read());

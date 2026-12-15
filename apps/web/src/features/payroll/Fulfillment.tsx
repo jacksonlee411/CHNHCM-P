@@ -46,7 +46,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     payment ? JSON.stringify([path, query]) : undefined,
     () => api.GET(bank, { params: { path, query } }).then(unwrap),
   );
-  const attempt = usePaymentAttempt(session, payment ? resultId : '', payments.invalidate);
+  const attempt = usePaymentAttempt(session, payment ? resultId : '', payments);
   const journals = useRead(
     payment ? undefined : resultId,
     () => api.GET(journal, { params: { path, query } }).then(unwrap),
