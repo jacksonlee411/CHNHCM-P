@@ -194,4 +194,8 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 {"instanceId":"实例 UUID","requestId":"申请 UUID","expectedVersion":"","operation":"set","registration":true,"hireCheck":true,"validUntil":"2027-05-01T00:00:00+08:00","ordinaryDays":30,"evidenceDays":60,"materialDays":10,"materialEvidenceDays":20,"contactDays":15,"contactEvidenceDays":45}
 ```
 
-执行 `python3 scripts/local-bu.py personnel-policy`，由标准输入送入上例。成功返回申请号作为版本。续订、恢复时带上一版 expectedVersion，终止只送 instanceId、requestId、expectedVersion 及 operation 值 stop。原申请重送使用原报文。对已授国家新建的普通账号执行 `python3 scripts/local-bu.py country-catalog`，由受控输入提供仅含 instanceId、login、password 的 JSON。禁止在命令行、文件或日志记录口令。用另授的读权复查件数。
+执行 `python3 scripts/local-bu.py personnel-policy`，由标准输入送入上例。成功返回申请号作为版本。续订、恢复时带上一版 expectedVersion，终止只送 instanceId、requestId、expectedVersion 及 operation 值 stop。原申请重送使用原报文。对同时获授国家读取、历史读取及新建的普通账号执行 `python3 scripts/local-bu.py country-catalog`，由受控输入提供仅含 instanceId、login、password 的 JSON。禁止在命令行、文件或日志记录口令。用另授的读权复查件数。
+
+**X03-BR-020 部署边界。** [E 接脚本，F 接共享升级器](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719024426)。仅配置客户首聘规则时，initialize 入口显式给 FirstHireRuleOnly=true，同时给 CHNHCM_INSTANCE_ID 和原 Instance、EnterpriseCode、EnterpriseName、Start（原可省）、Login（原 admin）、Password 及 FirstHireRule。规则 Version、From 必填，Until 可省。与既有初始化共用事务锁，校验声明和原初始化身份。无企业或原账号须整笔回滚，错实例、非原声明、只读身份、夹具、历史样本版、空规则、不合法期间、同版异期均拒绝。跳过根管理员、目录及授权初始化，仅调用 M04 原正式规则端口，同版同期间重入只保留一份。原 up 不带此标志。回查角色、账号、目录和规则件数，核未经管理初始化的旧实例不补管理资格。M04 的版本、期间判定及脚本由 E 接验。
+
+**X03-BR-018、019 补充。** 企业原 legalentity.read、grade.read 仅名称或名称加编码、legalpurpose.check 仅规则的既有委派沿旧上限，新增能力不得经委派授予。新政策三组证据天数按 validUntil 前一微秒所在北京时间自然日推算，超出 9999-12-31 拒绝整版。登记、核身及直接首聘的角色不得换目的，已用的核身和首聘目标即使已全部撤权也不允许替换。旧范围引用须重新查验，失效人员在管理页及选择数据中不得暴露原人员编号。
