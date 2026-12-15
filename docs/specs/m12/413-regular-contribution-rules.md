@@ -8,7 +8,7 @@ E 承接[范围 2](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecom
 
 ## 2 设计前对照
 
-2026-12-15，P53 复查 CubeBox 008 于 2026-10-08 留存的中文 9.1 菜单目标帧。下表给出提取件摘要前 12 位。另见 [X1 实查](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654197129)和[任职原件](../../verification/320-mainland-payroll-review.md#native)。本次未在 9.1 保存或运行。当天重查 [Oracle HCM 目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html)为 9.2 Image 56，对照[设置](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/setting-public-housing-fund-social-insurance-data1.html)与[个人覆盖](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/overriding-employee-phf-si-deduction-information.html)。新版英文选项的官方中文待查。产品选用[现有术语](../../architecture/target/17-terminology-glossary.md#term-m12-agencyaccount)，未采用客户定制计算。
+2026-12-15，P53 复查 CubeBox 008 于 2026-10-08 留存的中文 9.1 菜单目标帧。下表给出提取件摘要前 12 位。另见 [X1 实查](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654197129)和[任职原件](../../verification/320-mainland-payroll-review.md#native)。本次未在 9.1 保存或运行。X1 已有工资明细从 6,136.36 扣个人住房 400、医疗 40、养老 160、失业 10 和税 463.95 得 5,062.41，五项单位费用不再扣。该历史结果只验证分列。当天重查 [Oracle HCM 目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html)为 9.2 Image 56，对照[设置](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/setting-public-housing-fund-social-insurance-data1.html)与[个人覆盖](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/overriding-employee-phf-si-deduction-information.html)。新版英文选项的官方中文待查。产品选用[现有术语](../../architecture/target/17-terminology-glossary.md#term-m12-agencyaccount)，未采用客户定制计算。
 
 | 原件及来源 | 可证的办理 | 项目采用 | 差异和复验 |
 | --- | --- | --- | --- |
@@ -18,19 +18,19 @@ E 承接[范围 2](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecom
 | CN-014 Payee PHF/SI Setup CHN | 9.2 可选 Use Probation Processing，试用期暂存 CN AC PHFSI PROBN，期满合扣。旧机未证 | BR-002 不采用无当地依据的递延 | 改试用标记养老仍为 800，明确免缴才为零且无递延 |
 | CN92-001 GPCN_CONT_COUNTRY、GPCN_CONT_COMPANY，双方 Setup | 管理员按地区、个人条件配置层级、基数方法、上下限和比例，9.1 未核完整层级 | BR-003 先法定适用，再单位核定选择，再适用个人原件 | 一类无浮动仅本合成单位，不取其他单位费率 |
 | CN92-002 GPCN_CONT_A_LOC、GPCN_TAX_A_LOC、GPCN_CONT_A_SAL | 9.2 分别映射地区和年度工资参数，旧机仅见登记 | BR-003 地点供选择，分存参缴地与税区 | 改税区不能改既有社保 |
-| CN92-003 GPCN_CONT_EE，Account Status、Override Base / Amount Value | 9.2 可覆盖地区、算法、基数或金额。旧机仅证上述选项，已有参加行由 D 补核 | BR-002、003 采用有据个人登记和收入基数，不开放任填应缴额 | 更正后按法定条件重取，旧采用仍回原选择 |
+| CN92-003 GPCN_CONT_EE，Account Status、Override Base / Amount Value | 9.2 可覆盖地区、算法、基数或金额。旧机仅证上述选项，[X1 补查十例](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739320886)只有默认当日及未勾选项，仍未证已选参加行 | BR-002、003 采用有据个人登记和收入基数，不开放任填应缴额 | 更正后按法定条件重取，旧采用仍回原选择 |
 
 ## 3 经办与规则
 
 <a id="m12-br-001"></a>
 
-### M12-BR-001 确认同人和任职
+### 3.1 M12-BR-001 确认同人和任职
 
-人员登记与[直接入职](../m04/401-direct-hire-requirements.md)沿原岗办理。人事经办人保证任职实际生效。参缴经办人从「参缴 → 参保与缴存登记」按获权账户和缴费月选人。系统取该单位全部适期关系、主兼岗和作用段，按人的稳定身份归集。工资组按各自日历采用，所得所属的在职月份取相应主体下各段并集。同人换工号不重建义务。任期不交、撤销、漏岗、在岗不完整或主体不明时不得按完整月放行。月中真实变动无法确定基数或承担处时待核。
+人员登记与[直接入职](../m04/401-direct-hire-requirements.md)沿原岗办理。人事经办人保证任职实际生效。参缴经办人从「参缴 → 参保与缴存登记」按获权账户和缴费月选人。系统取该单位全部适期关系、主兼岗和作用段，按人的稳定身份归集。薪资组按各自日历采用，所得所属的在职月份取相应主体下各段并集。同人换工号不重建义务。任期不交、撤销、漏岗、在岗不完整或主体不明时不得按完整月放行。月中真实变动无法确定基数或承担处时待核。
 
 <a id="m12-br-002"></a>
 
-### M12-BR-002 经办账户、参加与现权
+### 3.2 M12-BR-002 经办账户、参加与现权
 
 配置员从「参缴 → 经办账户 / 参缴规则」选择具备参缴用途的真实法律实体。分账户登记属地、类别、登记身份、有效段和单位选值。首建不要求先有账户。按[授权分工](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)由 F 提供 M02 目录。经办人按真实人和关系、账户、险种、期间登记参加状态、基数依据和承担岗。明确免缴须有适用原事实。未登记或资格不明待补，个人工伤为明确零。单位责任与个人份额分别判断。仅限各自获权范围，独立入口无需工资或人事目录通读权。
 
@@ -38,7 +38,7 @@ E 承接[范围 2](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecom
 
 <a id="m12-br-003"></a>
 
-### M12-BR-003 分险种取原期政策
+### 3.3 M12-BR-003 分险种取原期政策
 
 在「参缴 → 参缴义务」选人、原月和实际登记核定。取当时已知、覆盖原月的政策，保留公布日、生效日、版本和上下限。只发布政策不生成应收。年度申报工资留原值，按险种独立限幅。比例以基点保存。双方按月分别乘基数再汇总。以主管部门文件和本单位核定选择为前置，不用系统日期替代政策日期。
 
@@ -49,17 +49,19 @@ E 承接[范围 2](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecom
 
 <a id="m12-br-004"></a>
 
-### M12-BR-004 证明和工资扣收
+### 3.4 M12-BR-004 证明和工资扣收
 
 每月 23 日的合成缴付凭据独立于工资，逐人、账户、险种、原月记来源事件、行、修订、日期和个人缴付额。已缴、已知未缴、未知分别处理。M11 依[财税〔2006〕10 号](https://fgk.chinatax.gov.cn/zcfgk/c102416/c5203070/content.html)另核实际缴付、限额和已采用额。缺证不按零确认，已知未缴的养老不计该项扣除。M12 不据工资或证明产生机构资金流水。
 
-试算和准备只查余额。正式封存时 M10 按指定承担行向 M12 申请一次扣收。可用额为最新个人应缴扣除有效工资实扣、其他实收和有效占用后的正值，超收另列待退抵。单位份额不扣工资。未足保留应收，不自动少扣或垫付。工资取消不动账。追加只取差，反向须有 M10、M11 和履行域的共同许可，仅核销本次真实增量。已经履行的原账转待核。
+试算和准备只查余额。正式封存时 M10 按指定承担行向 M12 申请一次扣收。个人余额为最新应缴减工资及其他净实收。只有净实收超过应缴才列待退抵。可用额再减有效占用，最低为零。更正使未消费占用超过余额时标记待核，冻结受影响占用并阻断封存，按原号核清后才释放。单位份额不扣工资。未足保留应收，不自动少扣或垫付。工资取消不动账。追加只取差，反向须有 M10、M11 和履行域的共同许可，仅核销本次真实增量。已经履行的原账转待核。
 
 <a id="m12-br-005"></a>
 
-### M12-BR-005 追溯和历史
+### 3.5 M12-BR-005 追溯和历史
 
-两人两期先封存并确认所得，后发布新标准。经办人从原月选原义务重核，逐险形成带原版的新判断。金额相同也能查到新依据和零差。只把带符号差额计入原义务，原分配留在原版。已扣、原工资、所得、实缴与成本采用不随重核改写。旧件按现权查回，不能供新扣。授权不足不返回原号、金额、派生差额、计数和链接。重复提交回原件，冲突或过期须重读。页面返回保留获权原行和筛选，撤权清空。
+两人两期先封存并确认所得，后发布新标准。经办人从原月选原义务重核，逐险形成带原版的新判断。金额相同也能查到新依据和零差。只把带符号差额计入原义务，原分配留在原版。已扣、原工资、所得、实缴与成本采用不随重核改写。旧件按现权查回，不能供新扣。缺分险种采用的旧人月不得以空账重开。工资结果逐次固定采用，R08A 沿用 R08 原扣，按各自结果查到本次扣收 0 和 1,550。只改缴付证明也须使旧候选失效，已封存的原件转待核，暂停后续新执行。授权不足不返回原号、金额、派生差额、计数和链接。重复提交回原件，冲突或过期须重读。页面返回保留获权原行和筛选，撤权清空。
+
+<a id="m12-ac-001"></a>
 
 ## 4 M12-AC-001 独立算例
 
@@ -74,6 +76,6 @@ E 承接[范围 2](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecom
 | 公积金 | 500／500 | 370／370 | 370／370 | 0／0 |
 | 合计 | 1,550／3,070 | 1,147／2,271.80 | 1,153.30／2,287.22 | 12.60／30.84 |
 
-甲每月养老 800 已在 1,550 内，三次实扣增量 1,550、1,550、0，净薪 18,046.50、18,046.50、1,828。未缴副本仍扣 800 一次，新增机构实缴零。乙六月底同单位收入、费用、专项、已扣税分别为 48,000、30,000、6,882、333.54。两月各税 175.59、净 10,677.41，原实扣各 1,147，重核后每月个人待补 6.30、单位差 15.42。两人的公积金分别重核均不动。
+甲 TAX06 截至六月底同单位收入 48,000、减除费用 30,000、专项 9,300、已扣税 261。甲每月养老 800 已在 1,550 内，三次实扣增量 1,550、1,550、0，净薪 18,046.50、18,046.50、1,828。未缴副本在七月移除全部个人专项缴付证明，四项正额均有明确未缴结论。专项可扣 0，应税累计 23,700，税 450、净 18,000。仍扣 1,550 含养老 800 一次，新增机构实缴零。另例仅养老未缴、其余 750 已证，税 427.50、净 18,022.50。未取得可扣判断时待核。乙六月底同单位收入、费用、专项、已扣税分别为 48,000、30,000、6,882、333.54。两月各税 175.59、净 10,677.41，原实扣各 1,147，重核后每月个人待补 6.30、单位差 15.42。两人的公积金分别重核均不动。
 
 换扣缴主体 T2 仅作[独立受控对照](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455)，另建八月任职、账户、权限和独立同额合规证明，禁复用 T1 行。追加税 60、净 1,940，差 112。实际换用人单位时若基数条件改变，按新证据重算，不强配此税例。
