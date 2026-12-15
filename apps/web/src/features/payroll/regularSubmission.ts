@@ -17,6 +17,7 @@ type Ports<C> = {
   send: (command: C, id: string) => Promise<Receipt>;
   lookup: (id: string) => Promise<Receipt>;
   definitive: (reason: unknown) => boolean;
+  recovered?: (receipt: Receipt) => void;
 };
 
 // Only identities are persisted. Isolate unrelated domains, operations and
@@ -70,8 +71,9 @@ export function regularSubmission<C>(
   }
 
   const unsubscribe = channel.subscribe(({ reference, result }) => {
-    if (receiptMatches(domain, reference.submissionId, result.receipt, target)) {
-      return flow.resolved(reference, result);
+    if (receiptMatches(domain, reference.submissionId, result.receipt, target) && flow.resolved(reference, result)) {
+      ports.recovered?.(result.receipt);
+      return true;
     }
   }, reference => {
     if (ownedReference(reference, owner) && flow.submittedId === reference.submissionId) flow.clearPayload();
