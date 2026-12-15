@@ -49,7 +49,7 @@ func (r record) validate() error {
 		return r.policy().Validate()
 	case "account":
 		v := r.Account
-		if v == nil || !ids(v.Employer) || v.Region != "SH" || !nonempty(v.Name, v.Code) || v.Unit == nil ||
+		if v == nil || !ids(v.Employer, v.EmployerPurposeVersion) || v.Region != "SH" || !nonempty(v.Name, v.Code) || v.Unit == nil ||
 			!(v.Scheme == "social" && *v.Unit == 20 || v.Scheme == "housing" && *v.Unit == 500) {
 			return invalid()
 		}
@@ -57,7 +57,7 @@ func (r record) validate() error {
 		v := r.Enrollment
 		kinds := d.Kinds()
 		if v == nil || !ids(v.Person, v.Assignment, v.AssignmentSource, v.Account, v.AccountVersion, v.IncomeSource) || v.IncomeYear != 2024 ||
-			!slices.Contains(kinds[:], v.Kind) || v.Declared == nil || *v.Declared < 0 || v.Eligibility != "exempt" && (v.Eligibility != "enrolled" || *v.Declared == 0) || r.Until == "" {
+			!slices.Contains(kinds[:], v.Kind) || v.Declared == nil || *v.Declared <= 0 || v.Eligibility != "enrolled" || r.Until == "" {
 			return invalid()
 		}
 	case "proof":
@@ -169,9 +169,7 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 }
 func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) error {
 	if r.Account != nil || r.Policy != nil {
-		var e error
-		r.adopted, e = s.principalUses(ctx, g, r.Authority, r.Period, r.PurposeVersion)
-		return e
+		return s.adoptConfiguration(ctx, g, r)
 	}
 	v := r.Enrollment
 	if r.Proof != nil {
@@ -323,7 +321,7 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		if e != nil {
 			return zero, e
 		}
-		if _, e = s.check(ctx, g, old.scope(), action); e != nil {
+		if e = s.checkSource(ctx, g, old, action); e != nil {
 			return zero, e
 		}
 		if in.Action == "delete" {
@@ -334,6 +332,20 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		}
 	} else {
 		r.ID = f.NewID()
+	}
+	// The authorized declaration is this enrollment revision, not an
+	// identifier supplied by the browser. Preserve the original value for
+	// comparison so omitting an unchanged identifier cannot mint a revision.
+	if kind == "enrollment" && r.Enrollment != nil && in.Action != "delete" {
+		v := *r.Enrollment
+		if v.IncomeSource != "" && (old.Enrollment == nil || old.Enrollment.IncomeSource != v.IncomeSource) {
+			return zero, invalid()
+		}
+		v.IncomeSource = r.Revision
+		if old.Enrollment != nil {
+			v.IncomeSource = old.Enrollment.IncomeSource
+		}
+		r.Enrollment = &v
 	}
 	if e = r.validate(); e != nil {
 		return zero, e
@@ -348,7 +360,7 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		}
 		r.person, r.account = reg.person, reg.account
 	}
-	if _, e = s.check(ctx, g, r.scope(), action); e != nil {
+	if e = s.checkSource(ctx, g, r, action); e != nil {
 		return zero, e
 	}
 	if kind == "account" {
@@ -374,6 +386,9 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 	if in.Action == "delete" {
 		e = s.canRemove(ctx, r)
 	} else {
+		if r.Enrollment != nil {
+			r.Enrollment.IncomeSource = r.Revision
+		}
 		if e = s.validateParent(ctx, g, &r); e == nil {
 			e = s.ensureUnique(ctx, r)
 		}
@@ -404,11 +419,16 @@ func (s *Store) insertRecord(ctx context.Context, r record, subject string) erro
 	if e != nil || r.Action == "delete" {
 		return e
 	}
-	for _, ref := range r.adopted {
-		_, e = tx.Exec(ctx, `INSERT INTO contribution.source_purpose_use(instance_id,revision,period,entity_version,entity_revision,purpose_version,declaration_revision)
-      VALUES($1,$2,daterange($3::date,nullif($4,'')::date,'[)'),$5,$6,$7,$8)`, s.Instance, r.Revision, ref.From, ref.Until, ref.EntityVersion, ref.EntityRevision, ref.PurposeVersion, ref.Declaration)
-		if e != nil {
-			return e
+	for _, adoption := range []struct {
+		role string
+		uses []org.LegalAdoption
+	}{{"contribution", r.adopted}, {"employer", r.employerUses}} {
+		for _, ref := range adoption.uses {
+			_, e = tx.Exec(ctx, `INSERT INTO contribution.source_purpose_use(instance_id,revision,purpose_role,period,entity_version,entity_revision,purpose_version,declaration_revision)
+      VALUES($1,$2,$3,daterange($4::date,nullif($5,'')::date,'[)'),$6,$7,$8,$9)`, s.Instance, r.Revision, adoption.role, ref.From, ref.Until, ref.EntityVersion, ref.EntityRevision, ref.PurposeVersion, ref.Declaration)
+			if e != nil {
+				return e
+			}
 		}
 	}
 	switch r.kind {

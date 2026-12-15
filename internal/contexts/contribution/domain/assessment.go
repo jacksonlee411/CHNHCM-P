@@ -77,9 +77,6 @@ func (p Policy) Evaluate(month string, declared int64, eligibility string) (Amou
 	if err != nil || month < "2025-07" || month > "2025-08" || !p.Includes(month+"-01") || !p.Includes(start.AddDate(0, 1, -1).Format(time.DateOnly)) {
 		return Amounts{}, invalid()
 	}
-	if eligibility == "exempt" {
-		return Amounts{}, nil
-	}
 	if eligibility != "enrolled" || declared <= 0 {
 		return Amounts{}, f.Fail(409, "CONTRIBUTION_ENROLLMENT", "参保资格或申报基数待核")
 	}
