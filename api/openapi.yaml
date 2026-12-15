@@ -19113,12 +19113,13 @@ components:
     TaxEvaluateRequest:
       type: object
       additionalProperties: false
-      required: [proposalId, proposalRevision, ledgerId, expectedVersion]
+      required: [proposalId, proposalRevision, ledgerId, expectedVersion, openingRevision]
       properties:
         proposalId: {type: string, format: uuid}
         proposalRevision: {type: string, format: uuid}
         ledgerId: {type: string, format: uuid}
-        expectedVersion: {type: integer, format: int64}
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        openingRevision: {type: string, format: uuid}
     TaxAssessmentRef:
       type: object
       additionalProperties: false
