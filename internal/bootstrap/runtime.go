@@ -1075,6 +1075,40 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
                 AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'!'))
                 AND attnotnull=(right(col.def,1)='!')))))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','p','instance_id,revision',false),
+            ('source_record','u','instance_id,id,revision',false),
+            ('source_record','u','instance_id,id,previous',true),
+            ('policy','p','instance_id,revision',false),
+            ('agency_account','p','instance_id,revision',false),
+            ('enrollment','p','instance_id,revision',false),
+            ('proof','p','instance_id,revision',false),
+            ('proof','u','instance_id,origin,event_id,line_id,source_version',false),
+            ('command_receipt','p','instance_id,subject_id,request_id',false),
+            ('regular_assessment','p','instance_id,revision',false),
+            ('assignment_use','p','instance_id,revision,assignment_id,period',false),
+            ('obligation_account','p','instance_id,id',false),
+            ('obligation_account','u','instance_id,authority_id,person_id,region,kind,month,currency',false),
+            ('obligation_line','p','instance_id,revision',false),
+            ('obligation_line','u','instance_id,base_version',false),
+            ('obligation_line','u','instance_id,summary_revision,obligation_id',false),
+            ('obligation_line','u','instance_id,obligation_id,revision',false),
+            ('obligation_line','u','instance_id,obligation_id,previous',true),
+            ('collection','p','instance_id,id',false),
+            ('collection','u','instance_id,obligation_id,id',false),
+            ('collection','u','instance_id,source_kind,movement_id,source_line,obligation_id',false),
+            ('collection','u','instance_id,original_id',false),
+            ('reservation_review','p','instance_id,reservation_id,revision',false),
+            ('regular_adoption','p','instance_id,result_id',false),
+            ('adoption_line','p','instance_id,result_id,obligation_id',false)
+          ) k(rel,kind,cols,nd)
+          WHERE 135=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('contribution.'||k.rel)
+              AND c.contype::text=k.kind AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct=k.nd
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
