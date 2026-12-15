@@ -149,7 +149,8 @@ export const targetName = (v: View, id: string, kind?: string) =>
   [...(kind ? [] : v.owners ?? []), ...(v.targets ?? []), ...(v.owners ?? [])]
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
-  (kind === 'direct_hire' ? '原首聘范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
+  (kind === 'direct_hire' ? '原首聘范围当前不可用' :
+    kind === 'person' && !id ? '原人员范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);

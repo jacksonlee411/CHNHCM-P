@@ -429,7 +429,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			}
 			_, scope, fields := m.binding(d.ID, d.Scope, d.Fields)
 			if m.rolePeriodOverlaps(d.EffectiveOn, end, nil, l.Until) && app.RootBusiness(scope, d, fields) {
-				return managementDenied()
+				return "", managementDenied()
 			}
 		}
 		if e := m.checkPaySourceSchedule(role, nil, l.Until); e != nil {

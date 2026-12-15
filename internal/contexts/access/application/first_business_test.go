@@ -31,6 +31,8 @@ func TestFirstBusinessPublication(t *testing.T) {
 		{"enterprise", "job.read job.history.read", "jobFamilyId jobFunctionId gradeIds status name effectiveDate", "", true},
 		{"enterprise", "job.record.add", "gradeIds", "gradeIds operationType effectiveDate", true},
 		{"enterprise", "grade.read grade.history.read", "status effectiveDate name", "", true},
+		{"enterprise", "grade.create", "", "code name effectiveDate operationType operationReason", true},
+		{"enterprise", "grade.create", "", "code name effectiveDate operationType operationReason description", false},
 		{"enterprise", "grade.create", "", "code name effectiveDate operationType status", false},
 		{"grade", "grade.create", "", "name", false},
 		{"enterprise", "graderate.create", "", "gradeId currency frequency unit precision effectiveDate form minimum maximum", true},
