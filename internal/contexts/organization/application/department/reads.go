@@ -506,6 +506,9 @@ func (s Service) List(ctx context.Context, c access.Credentials, in org.Departme
 		out.Items = memberSummaries(rows)
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentList{}, err
+	}
 	return
 }
 

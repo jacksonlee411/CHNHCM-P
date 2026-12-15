@@ -179,6 +179,9 @@ func (s Service) StartSelection(ctx context.Context, c access.Credentials, in or
 		out, e = bindDraftPage(ctx, u, page, pageIDs, can, draft)
 		return e
 	})
+	if err != nil {
+		return org.DepartmentSelectionPage{}, err
+	}
 	return
 }
 
@@ -234,6 +237,9 @@ func (s Service) ResolveSelection(ctx context.Context, c access.Credentials, in 
 		}
 		return e
 	})
+	if err != nil {
+		return org.DepartmentSelectionPage{}, err
+	}
 	return
 }
 
