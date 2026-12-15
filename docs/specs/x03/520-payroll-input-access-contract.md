@@ -165,18 +165,18 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 |---|---|
 | X03-BR-017 | 本实例 `country.read / history.read / create`。选用读 name、state、effectiveDate，按需 code，固定包写 code、name、nameEn、phoneCode、effectiveDate、operationType、operationReason。普通经办在本实例正式升级器 country-catalog 用本人登录凭据办理，不传跳过无权参数。 |
 | X03-BR-018 | 企业 `legalentity` 当前、历史读和新建。code、name、countryRegionId、subjectType、effectiveDate、operationType，读可含 status。企业 `legalpurpose`、`assignmentpolicy` 的 read、history.read、check 读 rule，maintain 读写 rule。核对另需相应对象可读。分别按 employer、payroll 完整期间核验。 |
-| X03-BR-018 | 企业 bu、jobfunction、jobfamily、grade、job 的 read、history.read、create。基本字段 code、name、effectiveDate、operationType，按实填 operationReason。职务另用 jobFunctionId、jobFamilyId、gradeIds，独立反例 job.record.add 写 effectiveDate、operationType、gradeIds。精确引用部门、职务及职级需当前和历史 name、status、effectiveDate，职务采用级别加 gradeIds。BU 状态由生效记录表达。首部门沿用 bu.reference.read、department.read、history.read、create，含 managementBuId。 |
+| X03-BR-018 | 企业 bu、jobfunction、jobfamily、grade、job 的 read、history.read、create。基本字段 code、name、effectiveDate、operationType，BU 和首部门新建必写 operationReason，职务按实填。职务另用 jobFunctionId、jobFamilyId、gradeIds，独立反例 job.record.add 写 effectiveDate、operationType、gradeIds。精确引用部门、职务及职级需当前和历史 name、status、effectiveDate，职务采用级别加 gradeIds。BU 状态由生效记录表达。首部门沿用 bu.reference.read、department.read、history.read、create，含 managementBuId。 |
 | X03-BR-020 | `registration.register` 仅企业，向 Personnel 按 registration 用途投影 register 的写字段 name 或同份 name、document。按人 `hire.check` 仅核 name、document，按需附 missing.document、missing.expiryDate、missing.inspection。人员明文查询仍用 directory.read 及独立按人授权。 |
-| X03-BR-020 | `direct_hire` 固定人、用人单位、部门。独立角色 `hire.submit` 和 `hire.history` 各含 arrangement、basis，分别只供 EmploymentAllowed 的 hire、history。能力查询仅可省略未选目标，正式办理三项必同份精确命中。原件路径另核实际任期 employment.directory、employment.read。 |
+| X03-BR-020 | `direct_hire` 固定人、用人单位、部门。独立动作 `hire.direct`（DirectHire）和 `hire.direct.history`（DirectHireHistory）各含 arrangement、basis。E 按服务端真实来源、按职务及首次入职判别，从菜单、候选、职级、预览到办理、重送、原件及历史均向 EmploymentAllowed 传相应用途。新动作兼容原已覆盖该业务的 hire、history 授予，反向不通。验同三项下按岗位、再聘、录用转入职、调动及其原件均不可借用。能力查询仅可省略未选目标，正式办理三项必同份精确命中。原件路径另核实际任期 employment.directory、employment.read。 |
 | X03-BR-021 | 企业 graderate.read、create 采用 gradeId、currency、frequency、unit、precision、effectiveDate、form、minimum、maximum，有指导值才要 guidance。grade.read 的 name 用于引用。graderate.reference 仅前五项，沿现有 compplan、basepay、具名对象原件和工资规则授权。主体开关核受影响的全部计薪归属，日历排除同时核按组日历及规则维护。 |
 
 ### 7.2 人员政策和事务
 
-**X03-BR-019。** 受控 `upgrader -mode personnel-policy` 仅部署侧，通过标准输入给本实例 UUID、申请 UUID、预期前版、登记和首聘核身用途、明确的 UTC 偏移截止时刻、人员 ordinaryDays/evidenceDays、材料 materialDays/materialEvidenceDays、联系方式 contactDays/contactEvidenceDays 及 allowPermanentDecision。每组正整数，证据天数不短于普通天数。样例 30/60、10/20、15/45 天且不允许永久保全，仅作验证。首次前版空，换版必须准确指向现行版，终止用独立 stop 命令。版本取本次申请号。锁实例后按实例及申请检查，同内容返回原版本，异内容、旧前版、错误实例、无效天数和首次即过期拒绝。不从环境猜期限。原有政策升级先留原值，变更与只追加的政策记录、数据库操作身份和时刻同事务。审计及当前政策各有具名列，受理版本不回写。终止使当前有效截止到达，不删历史，不覆盖人员已采用的期限。现有独立敏感用途不扩权。
+**X03-BR-019。** 受控 `upgrader -mode personnel-policy` 仅部署侧，通过标准输入给本实例 UUID、申请 UUID、预期前版、登记和首聘核身用途、明确的 UTC 偏移截止时刻、人员 ordinaryDays/evidenceDays、材料 materialDays/materialEvidenceDays、联系方式 contactDays/contactEvidenceDays。改号决定允许无截止日的 allowPermanentDecision 在新库为假，已有值随版原样保留，本命令不能设。保全资格沿 PersonAccess.EvidenceAllowed 按 hold.read、preservation、人、来源和字段判定，另核实际保全类别。登记、核身均不授保全和改号。每组正整数，证据天数不短于普通天数。样例 30/60、10/20、15/45 天，仅作验证。首次前版空，换版必须准确指向现行版，终止用独立 stop 命令。版本取本次申请号。锁实例后按实例及申请检查，同内容返回原版本，异内容、旧前版、错误实例、无效天数和首次即过期拒绝。不从环境猜期限。原有政策升级先留原值，变更与只追加的政策记录、数据库操作身份和时刻同事务。审计及当前政策各有具名列，受理版本不回写。终止使当前有效截止到达，不删历史，不覆盖人员已采用的期限。缺失、终止或到期时拒绝新登记与核身，M01 普通名录、原号、详情和普通历史关闭。验同号重送和查回的旧结果隐藏人员标识、姓名及号码，不重复登记。GrantPeople 仍按管理范围及原普通期限给姓名和现号。复配后验仅现权及原期限内可用。现有独立敏感用途不扩权。
 
 **X03-BR-017 至 021。** [00133 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/680d84c5d19240135e7a2e88432b7baad6fce3d3) 依赖 00132。仅 upgrader 迁移和检查安装前缀。复用 policy_version、grant_assignment、grant_revision 及按日角色，扩展合法组合检查。直接首聘范围版本用具名列或一对一明细存三项，范围身份固定，禁止角色后续换人、换部门、换单位或把核对改为办理。目录由本实例组织目标和 GrantPeople 提供，按当前用户授权缩窄，发布和授予时重查，未任职也可选。取消及普通查询不写事实。新增范围限根管理员，不透过管理委派扩大。既有实例来源、旧个人授予及其期限、否决、回执与撤权保持，不复制到另一套可改授予。
 
-`Personnel` 和 `PersonnelDirectory` 在业务事务中依序锁角色日程、主体策略、用途政策和授权版本，按数据库时钟返回 PersonAccess。授权须在开始时刻及之后、截止前，未撤且各版本可用。登记和核身沿每份投影核字段，目录仅投影获准识别。核身按同一人读取，不泄露档案。M04 在同一事务以实际三项核权。等待后到提交前重验使用过的限期判定，已过期回滚。旧页、重送、原号及历史按各入口当前权限投影。撤回一份不影响其他独立有效授予。
+`Personnel` 和 `PersonnelDirectory` 在业务事务中依序锁角色日程、主体策略、用途政策和授权版本，按数据库时钟返回 PersonAccess。授权须在开始时刻及之后、截止前，未撤且各版本可用。登记和核身沿每份投影核字段，目录仅投影获准识别。核身按同一人读取，不泄露档案。M04 在同一事务以实际三项核权。等待后到提交前重验使用过的限期判定，已过期回滚。M04 借用事务须把核身复核交给外层授权守卫。旧页、重送、原号及历史按各入口当前权限投影。撤回一份不影响其他独立有效授予。
 
 ### 7.3 页面与验收
 
