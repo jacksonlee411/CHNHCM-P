@@ -119,7 +119,7 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 	if err := guard.ValidateUse(); err != nil {
 		return nil, err
 	}
-	if (in.Role != "withholding" && in.Role != "contribution") || !in.Period.Valid() ||
+	if (in.Role != "withholding" && in.Role != "contribution" && !(principalOnly && in.Role == "employer")) || !in.Period.Valid() ||
 		!f.ValidID(entity) || in.BU != "" && !f.ValidID(in.BU) || in.Location != "" && !f.ValidID(in.Location) {
 		return nil, f.Fail(400, "M02_STATUTORY_TARGET", "税费主体、作用段或绑定无效")
 	}

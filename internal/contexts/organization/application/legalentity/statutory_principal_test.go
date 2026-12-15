@@ -8,7 +8,7 @@ import (
 
 func TestStatutoryPrincipalAndAssignmentDiffer(t *testing.T) {
 	period := f.Period{From: "2025-01-01", Until: "2026-01-01"}
-	for _, role := range []string{"withholding", "contribution"} {
+	for _, role := range []string{"withholding", "contribution", "employer"} {
 		in := org.PurposeCheck{Period: period, Role: role, Expected: "V1"}
 		entities := []ActiveRecord{{Period: period, Revision: "E1", Active: true}}
 		rows := []org.LegalPurpose{{Period: period, Role: role, Kind: "declaration", Revision: "D1", RequireBU: true, RequireLocation: true}}
@@ -37,5 +37,24 @@ func TestStatutoryPrincipalAndAssignmentDiffer(t *testing.T) {
 		if err != nil || len(got) != 1 || len(got[0].Bindings) != 2 {
 			t.Fatal(got, err)
 		}
+	}
+}
+
+func TestEmployerSelectionRequiresOwnDeclaration(t *testing.T) {
+	period := f.Period{From: "2025-01-01", Until: "2025-09-01"}
+	in := org.PurposeCheck{Period: period, Role: "employer"}
+	entities := []ActiveRecord{{Period: period, Revision: "E", Active: true}}
+	rows := []org.LegalPurpose{{Period: period, Role: "contribution", Kind: "declaration", Revision: "C"}}
+	if _, err := ResolveStatutoryPrincipal(in, "S", "V", entities, rows); err == nil {
+		t.Fatal("substituted a contribution declaration")
+	}
+	rows = append(rows, org.LegalPurpose{Period: period, Role: "employer", Kind: "declaration", Revision: "H"})
+	got, err := ResolveStatutoryPrincipal(in, "S", "V", entities, rows)
+	if err != nil || len(got) != 1 || got[0].Declaration != "H" {
+		t.Fatal(got, err)
+	}
+	in.Role = "payment"
+	if _, err = ResolveStatutoryPrincipal(in, "S", "V", entities, append(rows, org.LegalPurpose{Period: period, Role: "payment", Kind: "declaration", Revision: "P"})); err == nil {
+		t.Fatal("unrelated configuration purpose")
 	}
 }
