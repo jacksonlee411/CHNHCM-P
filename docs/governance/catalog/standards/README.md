@@ -53,6 +53,8 @@
 | [146 部门业务管理单元的继承与独立指定](../../../adr/146-department-management-unit-inheritance.md) | [146 部门管理单元](../../../adr/146-department-management-unit-inheritance.md#department-bu-inheritance) | — |
 | [147 大批计薪输入和并发去重业务规则](../../../specs/m10/147-payroll-bulk-input-verification-rules.md) | — | — |
 | [148 大批计薪输入容量和去重验证技术规格](../../../specs/m10/148-payroll-bulk-input-verification-design.md) | — | — |
+| [149 多期工资累计和参缴批量核对业务规则](../../../specs/m10/149-regular-pay-capacity-rules.md) | — | — |
+| [150 多期工资累计和参缴容量测量技术规格](../../../specs/m10/150-regular-pay-capacity-design.md) | — | — |
 | [201 国家/地区目录、行政区划目录与企业地点维护技术合同](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md) | [行政区划逐条更正与误停删除](../../../specs/m02/201-country-region-geo-area-and-location-maintenance-contract.md#m02-br-211) | — |
 | [202 配置与主数据默认生效日期](../../../adr/202-master-data-default-effective-date.md) | — | — |
 | [207 法律实体基础维护合同](../../../specs/m02/207-legal-entity-design.md) | [法律实体基础验收](../../../specs/m02/207-legal-entity-design.md#legal-entity-l1-acceptance) · [主体用途与真实采用](../../../specs/m02/207-legal-entity-design.md#legal-entity-purpose-handoff) | — |
@@ -75,6 +77,8 @@
 | [320 中国大陆薪酬与 PeopleSoft 的功能对标](../../../adr/320-mainland-payroll-peoplesoft-benchmark.md) | — | — |
 | [322 工资规则、一次输入与假勤联验业务规则](../../../specs/m10/322-payroll-input-batch2-business-scenarios.md) | — | — |
 | [323 工资规则、一次输入与假勤联验技术规格](../../../specs/m10/323-payroll-input-batch2-integration-contract.md) | — | — |
+| [324 一地常规净薪与累计联验业务规则](../../../specs/m10/324-regular-net-pay-joint-scenarios.md) | — | — |
+| [325 一地常规净薪与累计联验技术规格](../../../specs/m10/325-regular-net-pay-integration-contract.md) | — | — |
 | [401 直接入职业务规则与验收](../../../specs/m04/401-direct-hire-requirements.md) | [入职权限与入口](../../../specs/m04/401-direct-hire-requirements.md#m04-br-001) · [任用依据、工作关系和首任职](../../../specs/m04/401-direct-hire-requirements.md#m04-br-002) · [未来首次入职撤销及后继限制](../../../specs/m04/401-direct-hire-requirements.md#m04-br-007) · [入职材料、任职政策与名额](../../../specs/m04/401-direct-hire-requirements.md#m04-br-005) · [直接与未来入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-001) · [录用转入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-005) | — |
 | [402 入职准备与办理页面合同](../../../specs/m04/402-hire-interactions.md) | — | — |
 | [403 入职来源采用与事务技术合同](../../../specs/m04/403-hire-technical-contract.md) | — | — |

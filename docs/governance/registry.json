@@ -132,6 +132,64 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-149",
+      "title": "多期工资累计和参缴批量核对业务规则",
+      "path": "docs/specs/m10/149-regular-pay-capacity-rules.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M10",
+        "M11",
+        "M12",
+        "X03"
+      ],
+      "scope": "321 第三批 B 的两期累计、参缴明细和重送独立业务预期。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 independent_review，未参与编写或整改",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "result": "accepted",
+        "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-150",
+      "title": "多期工资累计和参缴容量测量技术规格",
+      "path": "docs/specs/m10/150-regular-pay-capacity-design.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M10",
+        "M11",
+        "M12",
+        "X03"
+      ],
+      "scope": "321 第三批 B 的专项分母、原件核对、计时、独占及恢复条件。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 independent_review，未参与编写或整改",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "result": "accepted",
+        "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-322",
       "title": "工资规则、一次输入与假勤联验业务规则",
       "path": "docs/specs/m10/322-payroll-input-batch2-business-scenarios.md",
@@ -187,6 +245,78 @@
         "scope": "第 3 节空库首办的接口归属、版本证据和原址核验。方案和实施后独评各三轮。",
         "result": "accepted",
         "evidence": "docs/verification/005-standing-delegation.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-324",
+      "title": "一地常规净薪与累计联验业务规则",
+      "path": "docs/specs/m10/324-regular-net-pay-joint-scenarios.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "321 第 3 批的跨域首办、两期及追加净薪、换主体与调基的业务出口和独立预期。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 joint_review，未参与编写、实施或整改",
+        "scope": "321 第三批联合场景与技术规格成对独评，七范围及最终候选 c5155fee。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch3-joint-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-325",
+      "title": "一地常规净薪与累计联验技术规格",
+      "path": "docs/specs/m10/325-regular-net-pay-integration-contract.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "321 第 3 批的提供与采用端口、证据身份、联合事务、接测及同版切换。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 joint_review，未参与编写、实施或整改",
+        "scope": "321 第三批联合场景与技术规格成对独评，七范围及最终候选 c5155fee。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch3-joint-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6213,6 +6343,52 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/321-batch3-joint-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-324",
+          "CHNHCM-325",
+          "CHNHCM-003",
+          "CHNHCM-320"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "c5155fee42f779d75b5651d046377301c12e8339",
+        "working_tree": "clean",
+        "change_description": "第三批两份联合规格的七个业务结果、三轮方案独评及同因核对。",
+        "environment": "X1 Carbon 固定 D 树，公开工单及中文 HR91DMO 既有记录。",
+        "scope": "324、325 全文和原单交接、目录及证据限制。",
+        "purpose": "review",
+        "conclusion": "联合方案三轮，首轮四项普通、第二轮一项普通均已独立核销，末两轮无重大，第三轮整版通过。产品、原址和容量未验。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "方案首轮的主体用途、参缴原版、失效成本及取整组",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "首轮定向复核及补项核对",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "第二轮配置主体与个人范围表述",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "第二轮修复复核、第三轮七范围及整版",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          }
+        ],
+        "limitations": [
+          "本次只核 D 的联合方案。X1 参缴未见有效行。产品实测、原址、容量与集成按各工单另记。"
+        ]
+      },
+      {
         "path": "docs/verification/005-standing-delegation.md",
         "related_documents": [
           "CHNHCM-321",
@@ -6365,6 +6541,93 @@
         "limitations": [
           "未确定独立延迟或吞吐达标线。首次计时与首窗竞争缺失的时点均不补造。",
           "验证仅对应各自实树、样本及现权，浏览器菜单和后续合并门禁另核。"
+        ]
+      },
+      {
+        "path": "docs/verification/149-150-regular-pay-capacity-document-review.md",
+        "related_documents": [
+          "CHNHCM-149",
+          "CHNHCM-150",
+          "CHNHCM-320",
+          "CHNHCM-321",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "2a42fd1886d8fe3f56b4ab3a50eedc70073ca13d",
+        "working_tree": "clean",
+        "change_description": "按 #201 的 D 核收要求，对 149、150 纯文档交付从第一轮另验。",
+        "environment": "Vivobook，B 独立交付树，原单采纳稿及同一候选的本地文档预检。",
+        "scope": "多期累计、参缴与联合重送三项的交付正文、对账预期、版本、登记和引用。",
+        "purpose": "governance",
+        "conclusion": "三范围文档实施后独评和整版确认通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮方案评审记录的税额和净薪表述易被误读，勘误后独立核销。",
+            "result": "failed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-document-review.md"
+          },
+          {
+            "check": "核受评正文与交接、分母及独立反例，检查登记和原证据。",
+            "result": "passed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-document-review.md"
+          },
+          {
+            "check": "本地 ci-ready 选择 docs，另查 Git 引用与完整差异。",
+            "result": "passed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-document-review.md"
+          },
+          {
+            "check": "产品与专项脚本、实库及容量计时。",
+            "result": "not_run",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-document-review.md"
+          }
+        ],
+        "limitations": [
+          "本次仅交文档。容量专项未排窗，产品联验与远程集成另记。"
+        ]
+      },
+      {
+        "path": "docs/verification/149-150-regular-pay-capacity-plan-review.md",
+        "related_documents": [
+          "CHNHCM-149",
+          "CHNHCM-150",
+          "CHNHCM-320",
+          "CHNHCM-321",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "e8a8bddfbf25152e4d767719d740b82d37c16945",
+        "working_tree": "clean",
+        "change_description": "记录 #201 方案三轮独立评审、当轮核销及三范围整版确认。",
+        "environment": "Vivobook 的 B 独立交付树，既有 9.1 取证、Image 56 手册与受派各支公开交接。",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "purpose": "review",
+        "conclusion": "三范围方案各三轮无重大，七项普通均独立核销，同版整验通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三轮各首见 3、2、2 项普通，覆盖前件、现权、停窗和采用原号等。",
+            "result": "failed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          },
+          {
+            "check": "逐项定向核销，三范围同版整验。",
+            "result": "passed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          },
+          {
+            "check": "专项数据、测量脚本、正式计时与产品验收。",
+            "result": "not_run",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "只评两份规格。数据和脚本另按 D 核定边界，正式计时待真实入口、排窗及原机独占。"
         ]
       },
       {
