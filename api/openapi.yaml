@@ -17041,6 +17041,22 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payment/results/{resultId}/command-receipts/{commandId}:
+    get:
+      operationId: readPaymentCommandReceipt
+      summary: 按本人原命令号查回付款请求引用
+      description: 仅定位原记录。无命中不证明未提交，命中不证明新载荷一致或已到账。
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: commandId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本人同结果原命令及付款请求引用
+          content: {application/json: {schema: {$ref: '#/components/schemas/PaymentCommandReceipt'}}}
+        default:
+          description: 原件不可见或无法核验
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payment/results/{resultId}:
     get:
       operationId: readBankReceipts
@@ -19496,6 +19512,15 @@ components:
         paidOn: {type: string, format: date}
         reversalEventId: {type: string}
         reversedOn: {type: string, format: date}
+    PaymentCommandReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, resultId, requestId]
+      properties:
+        commandId: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        lineId: {type: string, format: uuid, description: 仅逐行到账原命令返回对应付款行号}
     PaymentAttempt:
       type: object
       additionalProperties: false
