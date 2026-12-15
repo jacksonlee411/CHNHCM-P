@@ -49,6 +49,9 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 			respond(w, http.StatusOK, v, e)
 		})
 	}
+	get("command-receipts/{requestId}", "", "", func(r *http.Request, _ url.Values) (any, error) {
+		return s.RegularReceipt(r.Context(), credentials(r), r.PathValue("requestId"))
+	})
 	const proposals = "assignments/{assignmentId}/income-proposals"
 	mux.HandleFunc("POST "+prefix+proposals, payrollCommand(func(r *http.Request, key string, in p.ProposalCommand) (p.Proposal, error) {
 		return s.Propose(r.Context(), credentials(r), r.PathValue("assignmentId"), key, in)

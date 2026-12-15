@@ -88,3 +88,22 @@ type PayrollBalance struct {
 	Totals   []PayrollBalanceTotal `json:"totals"`
 	Lines    []PayrollBalanceLine  `json:"lines"`
 }
+
+type RegularOriginal struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Revision string `json:"revision"`
+}
+type RegularReceipt struct {
+	Request          string          `json:"requestId"`
+	Action           string          `json:"action"`
+	Original         RegularOriginal `json:"original"`
+	Assignment       string          `json:"assignmentId,omitempty"`
+	Person           string          `json:"personId,omitempty"`
+	Period           string          `json:"periodId,omitempty"`
+	Month            string          `json:"month,omitempty"`
+	Payer            string          `json:"payerId,omitempty"`
+	Proposal         string          `json:"proposalId,omitempty"`
+	ProposalRevision string          `json:"proposalRevision,omitempty"`
+	Result           string          `json:"resultId,omitempty"`
+}
