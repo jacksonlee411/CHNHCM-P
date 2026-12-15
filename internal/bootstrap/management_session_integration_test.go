@@ -98,16 +98,35 @@ func TestManagementGrantSessionFinish(t *testing.T) {
  AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, m.instance, m.root.subject).Scan(&id))
 		return tx, id
 	}
+	receipt := func(id string) string {
+		t.Helper()
+		var snapshot string
+		must(t, m.admin.QueryRow(m.ctx, `SELECT coalesce(string_agg(r::text,',' ORDER BY recorded_at),'') FROM access.management_receipt r WHERE instance_id=$1 AND request_id=$2`, m.instance, id).Scan(&snapshot))
+		return snapshot
+	}
+	originalReceipt := receipt(original.Request)
+	if originalReceipt == "" {
+		t.Fatal("missing original receipt")
+	}
 	// Fault injection only. Real logout cannot overtake a locked principal.
 	for _, action := range []string{"grant", "read", "receipt", "replay", "close"} {
-		for _, mode := range []string{"idle", "absolute", "revoked"} {
-			if action != "grant" && action != "read" && mode != "idle" {
+		for _, mode := range []string{"idle", "absolute", "revoked", "proxy"} {
+			if mode == "proxy" && action != "grant" || action != "grant" && action != "read" && mode != "idle" {
 				continue
 			}
 			before := m.scalar("SELECT count(*) FROM access.grant_assignment")
 			events := m.scalar("SELECT count(*) FROM access.security_event")
 			tx, session := lock()
 			cmd := issue()
+			want, expected := 401, ""
+			if action == "receipt" || action == "replay" {
+				cmd, expected = original, originalReceipt
+			}
+			if mode == "proxy" {
+				var expires time.Time
+				must(t, tx.QueryRow(m.ctx, "SELECT clock_timestamp()+interval '3 seconds'").Scan(&expires))
+				cmd.Source, cmd.Until, want = "proxy", &expires, 409
+			}
 			done := run(action, cmd)
 			sessionWaiter(t, m, tx.Conn().PgConn().PID(), "access.session")
 			statement := "UPDATE access.session SET idle_expires_at=clock_timestamp()"
@@ -118,16 +137,25 @@ func TestManagementGrantSessionFinish(t *testing.T) {
 				statement = "UPDATE access.session SET revoked_at=clock_timestamp()"
 			}
 			var last, idle time.Time
-			must(t, tx.QueryRow(m.ctx, statement+" WHERE session_id=$1 RETURNING last_seen_at,idle_expires_at", session).Scan(&last, &idle))
+			if mode == "proxy" {
+				// Keep the session healthy while the proxy itself expires.
+				_, e := tx.Exec(m.ctx, "SELECT pg_sleep(greatest(0,extract(epoch FROM ($1::timestamptz-clock_timestamp()))))", *cmd.Until)
+				must(t, e)
+				must(t, tx.QueryRow(m.ctx, "SELECT last_seen_at,idle_expires_at FROM access.session WHERE session_id=$1", session).Scan(&last, &idle))
+			} else {
+				must(t, tx.QueryRow(m.ctx, statement+" WHERE session_id=$1 RETURNING last_seen_at,idle_expires_at", session).Scan(&last, &idle))
+			}
 			must(t, tx.Commit(m.ctx))
 			t.Logf("%s %s last wait, request %s", action, mode, cmd.Request)
-			expect(done, 401)
+			expect(done, want)
 			if before != m.scalar("SELECT count(*) FROM access.grant_assignment") || events != m.scalar("SELECT count(*) FROM access.security_event") ||
-				m.scalar("SELECT count(*) FROM access.management_receipt WHERE request_id=$1", cmd.Request) != 0 ||
+				receipt(cmd.Request) != expected ||
 				m.scalar("SELECT count(*) FROM access.session WHERE session_id=$1 AND last_seen_at=$2 AND idle_expires_at=$3", session, last, idle) != 1 {
 				t.Fatal("failed management work left a durable change")
 			}
-			m.root = m.login("security", m.password)
+			if mode != "proxy" {
+				m.root = m.login("security", m.password)
+			}
 		}
 	}
 	if m.root.call("GET", "/api/v1/access/submissions/"+original.Request, nil, "", 200)["target"] != originalGrant {
