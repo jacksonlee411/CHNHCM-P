@@ -82,6 +82,7 @@ const (
 	jointZero
 	jointNewPayer
 	jointBenefit
+	jointHandoff
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
@@ -318,7 +319,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
 		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
 	}}, id(), 200)
-	forecast := sample == jointForecast || sample == jointForecastTime || sample == jointSelection || sample == jointDual || sample == jointZero || sample == jointNewPayer
+	forecast := sample >= jointHandoff || sample == jointForecast || sample == jointForecastTime || sample == jointSelection || sample == jointDual || sample == jointZero || sample == jointNewPayer
 	originalGrants := map[string]string{}
 	var fm *queryManager
 	var historyRole, employmentRole a.Definition
@@ -638,7 +639,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		readCounts := func() [5]int {
 			return [5]int{counts(), db.scalar("SELECT count(*) FROM payroll.trial"), db.scalar("SELECT count(*) FROM payroll.time_adoption"), db.scalar("SELECT coalesce(sum(received+adopted),0) FROM payroll.progress"), db.scalar("SELECT count(*) FROM payroll.inbox")}
 		}
-		if forecast && n == 0 && sample != jointSelection && sample != jointDual && sample != jointZero && sample != jointNewPayer {
+		if forecast && n == 0 && sample < jointHandoff && sample != jointSelection && sample != jointDual && sample != jointZero && sample != jointNewPayer {
 			if sample == jointForecastTime {
 				x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 1, "dates": []string{"2025-07-15"}}, id(), 200)
 				before := readCounts()
@@ -834,6 +835,20 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 			}
 			t.Fatal("missing pending original", candidate.ID)
+		}
+		if sample >= jointHandoff {
+			handoff321(x, sample, person, entity, period, candidate.ID, defs["gross"].Revision, cred, balanceUser, func() {
+				forecastAllowed(forecaster, false)
+				for _, path := range []string{proposalQuery, candidateQuery(), choiceQuery} {
+					raw := httpRegular(forecaster, "payroll/"+path, "", nil, nil, 409)
+					for _, field := range []string{"forecast", "items", "currentCents", "sequence", proposal.ID, candidate.ID} {
+						if bytes.Contains(raw, []byte(field)) {
+							t.Fatal("partial handoff", string(raw))
+						}
+					}
+				}
+			})
+			return
 		}
 		if sample == jointDual || sample == jointZero || sample == jointNewPayer {
 			forecastAllowed(forecaster, true)
