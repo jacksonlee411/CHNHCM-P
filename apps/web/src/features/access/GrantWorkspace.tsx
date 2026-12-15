@@ -27,7 +27,7 @@ import {
   accessPath,
   read,
   label,
-  targetName,
+  targetName, scopeName,
   managementRightName,
   version,
   versionName,
@@ -105,7 +105,7 @@ function GrantScope({ v, g }: { v: View; g: Grant }) {
     return g.payScope.planMode === 'none' ? '按部门匹配任职 · ' + summary : summary;
   }
   const scope = version(v, 'scope', g.scope);
-  const boundary = targetName(v, scope?.targetId ?? '', scope?.targetKind);
+  const boundary = scopeName(v, scope);
   if (g.targetLabel && (g.purpose === 'basepay' || g.purpose === 'employment')) {
     return <>
       指定任职 · {g.targetLabel}

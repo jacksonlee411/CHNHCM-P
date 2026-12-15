@@ -86,7 +86,7 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
+	return app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
 		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 
@@ -224,6 +224,22 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		old := m.roleRepresentative(d.DefinitionID)
 		if !m.definitionVisible(old, "role") {
 			return "", managementDenied()
+		}
+		// Pin the duty across gaps, including after the last revocation. All
+		// dated records remain attached to the same business role identity.
+		if op != "role.delete" {
+			next := m.versions[definitionKey{"scope", d.Scope}]
+			for _, prior := range dates {
+				source := m.versions[definitionKey{"scope", prior.Scope}]
+				if app.StatutoryScope(source.TargetKind) || app.StatutoryScope(next.TargetKind) || slices.ContainsFunc(prior.Actions, app.IsRegularDuty) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) {
+					if !m.definitionVisible(next, "role") || !m.definitionVisible(source, "role") {
+						return "", managementDenied()
+					}
+					if !sameSourceDuty(source, next, prior.Actions, d.Actions) {
+						return "", invalidManagement("扣缴、参缴和按组工资职责不可改作其他动作或范围，请另建角色")
+					}
+				}
+			}
 		}
 		// A role identity cannot be repurposed even between assignments.
 		if op != "role.delete" && (firstHireDuty(d) || firstHireDuty(old)) {

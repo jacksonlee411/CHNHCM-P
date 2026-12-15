@@ -78,8 +78,9 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	out.Rows = []access.ScopeValue{}
 	payroll := slices.Contains([]string{"payers", "definitions", "groups", "selection"}, q.Dimension)
 	service := slices.Contains([]string{"hr_service_area", "hr_service_tree", "hr_service_subarea"}, q.Dimension)
+	statutory := app.StatutoryScope(q.Dimension) || q.StatutoryAt != ""
 	pay := !payroll && !service
-	if !foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || pay != (q.Draft != nil) || payroll != (q.PayrollDraft != nil) || pay && scopeValues(q.Draft, q.Dimension) == nil || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
+	if !statutory && (!foundation.ValidID(q.Subject) || !foundation.ValidID(q.Role) || pay != (q.Draft != nil) || payroll != (q.PayrollDraft != nil) || pay && scopeValues(q.Draft, q.Dimension) == nil) || q.Page < 1 || q.Page > 100000 || utf8.RuneCountInString(q.Search) > 200 {
 		return out, invalidManagement("请核对角色、维度和页码")
 	}
 	tx, e := s.Pool.Begin(ctx)
@@ -90,6 +91,9 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	m, g, e := s.manager(ctx, tx, c, nil)
 	if e != nil {
 		return out, e
+	}
+	if statutory {
+		return m.statutoryCandidates(q, g)
 	}
 	m.checking = true
 	a, e := m.account(q.Subject)

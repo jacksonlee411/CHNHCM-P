@@ -206,7 +206,7 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 
 ## 8 一地常规净薪与累计的授权 · 321 第 3 批 C
 
-与 [032 §9](032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3)成对受评，基线 `08003ea6`。前七节的采纳和证据仍限原批次。[C 首件](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7738991494) · [显式范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985) · [D 的设计边界](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739033469)。范围 1 由 C 交 X03 兼容判定、管理和联验。下列为设计及独立预期，实施及领号待方案核收。
+与 [032 §9](032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3)成对受评，基线 `08003ea6`。前七节的采纳和证据仍限原批次。[C 首件](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7738991494) · [显式范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985) · [D 的设计边界](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739033469)。范围 1 由 C 交 X03 兼容判定、管理和联验。[D 已核收本节设计及独立预期](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)，[实施与验证记录](../../verification/520-payroll-input-access.md#x03-regular-evidence)按实测另列。
 
 ### 8.1 授权管理
 
@@ -217,7 +217,7 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 
    POST `/api/v1/access/scope-candidates` 的 AccessScopeSearch.dimension 增四种原 kind，发布前 subject、role 固定空串，不接受其他授权草稿。F 给该结构和 AccessDefinition 各增可选 date 字段 statutoryAt，仅税费范围必填。C 按所选业务日期 d 取 [d,d+1)，最大日用开放终点。按可见名称、编码筛选后分页，改日期清目标，防迟到覆盖。发布、角色引用、发放在同事务用原日和单个目标 ID 重验，授予时刻另判。未接目录时隐藏候选且拒绝发放。
 3. 个人策略要求目录原 kind 和 targetId、非空 statutoryPersonId。全范围须显式用 `tax_withholding_all` 或 `contribution_account_all`、同一目标 ID，且省略人员。配置主体、工资及其他策略禁带人员扩展字段。前端在既有角色的范围表单按类型和稳定 ID 区分选项，指定人员沿直接首聘的人员搜索，变目标清旧选。全员单列、无默认。编辑带原值，展示实际名称和“指定人员”或“范围内全部人员”。不显示内部标识。按 [012](../m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) 与 028 保护草稿、取消、失权清屏、保存定位和返回，角色按原生效记录维护。误增删除保留日志。既有按份撤销不删除历史。
-4. 拟由 C 领一笔接 00133 的 upgrader 迁移。扩 `access.policy_version` 的范围约束和 `access.valid_permission`，新动作或新范围不匹配时必拒，其他组合委托前版。所有税费范围的 scope_id 为策略版本 ID，不可变明细按实例、范围版本唯一，外键回 scope，具名列记原 kind、业务日期、真实目标 ID、按指定状态约束的人员 ID。明细与范围种类须一致，重读时还原真实目标，原授予和当前角色范围版本均核。禁止缺行回退全员。发放与读路径均校验首授范围、当前角色配置、动作、字段、来源、期限，已用角色不可跨新旧用途、换受管目标或由指定变全员。每份独立授权，不扩既有委派。管理界面仅根管理员可见新目标和配对，账号管理、历史授权、版本选择、迟到回包同样裁剪。旧库和新库、重复升级、失败回滚、旧授予原值及历史从原路径复验。
+4. C 已领 [00134](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739490104)，经 upgrader 接续 00133。扩 `access.policy_version` 的范围约束和 `access.valid_permission`，新动作或新范围不匹配时必拒，其他组合委托前版。所有税费范围的 scope_id 为策略版本 ID，不可变明细按实例、范围版本唯一，外键回 scope，具名列记原 kind、业务日期、真实目标 ID、按指定状态约束的人员 ID。明细与范围种类须一致，重读时还原真实目标，原授予和当前角色范围版本均核。禁止缺行回退全员。发放与读路径均校验首授范围、当前角色配置、动作、字段、来源、期限，已用角色不可跨新旧用途、换受管目标或由指定变全员。每份独立授权，不扩既有委派。管理界面仅根管理员可见新目标和配对，账号管理、历史授权、版本选择、迟到回包同样裁剪。旧库和新库、重复升级、失败回滚、旧授予原值及历史从原路径复验。
 
 ### 8.2 判定与实际调用
 
