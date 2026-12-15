@@ -450,6 +450,16 @@ func TestContributionRegular135(t *testing.T) {
 				proof := c.evidence(v, month, l.Kind, amount, p.Source{})
 				if l.Kind == "pension" {
 					pension = proof
+					for _, day := range []string{"1900-01-01", "9999-12-31", "2025-09-01"} {
+						bad := proof.SourceValue
+						row := *bad.Proof
+						row.BusinessDay, row.Version = day, f.NewID()
+						bad.Proof = &row
+						c.refused(func(ctx context.Context) error {
+							_, err := c.s.Maintain(ctx, c.g, "proof", p.SourceCommand{RequestID: f.NewID(), ID: proof.ID, Expected: proof.Revision, Action: "correct", SourceValue: bad})
+							return err
+						})
+					}
 				}
 			}
 			if i == 0 && month == "2025-07" {
@@ -458,7 +468,7 @@ func TestContributionRegular135(t *testing.T) {
 					if l.EmployeeCents == 0 {
 						continue
 					}
-					if l.Proof.Status != "unpaid" {
+					if l.Proof.Status != "unpaid" || l.Proof.BusinessDay != month+"-23" || l.Proof.PaidOn != "" || l.Proof.Origin != "synthetic" {
 						t.Fatal("explicitly unpaid proof missing")
 					}
 					if l.Kind == "pension" {
@@ -642,8 +652,45 @@ func TestContributionBalance135(t *testing.T) {
 	if post(payment).ID != paid.ID {
 		t.Fatal("duplicate receipt")
 	}
+	reuse := payment
+	reuse.Kind = "reservation"
+	reject(reuse)
 	payment.Cents++
 	reject(payment)
+	// Independent transactions race over one external line. The losing type
+	// cannot be used elsewhere even after reversal of the winner.
+	race := move(first, "other", 100, "")
+	type outcome struct {
+		request    p.Movement
+		allocation p.Allocation
+		err        error
+	}
+	done := make(chan outcome, 2)
+	for _, kind := range []string{"other", "reservation"} {
+		cmd := race
+		cmd.Kind = kind
+		go func() {
+			var a p.Allocation
+			e := c.tx(func(ctx context.Context) error { var e error; a, e = c.s.RecordMovement(ctx, cmd); return e })
+			done <- outcome{cmd, a, e}
+		}()
+	}
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	must(t, winner.err)
+	var collision *f.Fault
+	if !errors.As(loser.err, &collision) || collision.Status != 409 {
+		t.Fatal("duplicate external line", loser.err)
+	}
+	release := move(first, winner.request.Kind, -100, winner.allocation.ID)
+	released := post(release)
+	if post(release) != released {
+		t.Fatal("release replay")
+	}
+	reject(loser.request)
+
 	hold := post(move(first, "reservation", 25000, ""))
 	lower := replace(700000, original.Revision)
 	assertFrozen := func(view p.ContributionView) {
@@ -716,11 +763,21 @@ func TestContributionBalance135(t *testing.T) {
 	month = "2025-08"
 	firstView := c.determine(v, month, "")
 	first = housing()
+	reuse = move(first, "reservation", 100, "")
+	reuse.Event, reuse.Line = race.Event, race.Line
+	reject(reuse)
+	oldProof := c.evidence(v, month, "housing", first.EmployeeCents, p.Source{})
 	locked := post(move(first, "reservation", 45000, ""))
 	frozen := replace(700000, firstView.Revision)
 	assertFrozen(frozen)
 	post(move(first, "reservation", -45000, locked.ID))
 	for _, line := range c.quote(v, month).Lines {
+		if line.Kind == "housing" {
+			if line.Proof.Revision != oldProof.Revision || line.Proof.AmountCents != 55000 || line.EmployeeCents != 35000 {
+				t.Fatal("remittance changed on reassessment")
+			}
+			continue
+		}
 		if line.EmployeeCents > 0 {
 			c.evidence(v, month, line.Kind, line.EmployeeCents, p.Source{})
 		}
@@ -766,7 +823,14 @@ func TestContributionBalance135(t *testing.T) {
 		t.Fatal("reversal not restored")
 	}
 	t.Logf("released=%s frozen=%s result=%s", locked.ID, frozen.Revision, saved.Result)
-
+	other := c.people[1]
+	c.determine(other, month, "")
+	for _, l := range c.quote(other, month).Lines {
+		if l.Kind == "housing" {
+			reuse.Person, reuse.Obligation, reuse.Revision = other.person, l.ID, l.Revision
+			reject(reuse)
+		}
+	}
 }
 
 func TestContributionHistory135(t *testing.T) {
