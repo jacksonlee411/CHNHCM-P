@@ -12,7 +12,7 @@ type BalanceMember struct {
 	Sign   int64  `json:"sign"`
 }
 type BalanceValue struct {
-	f.Period
+	f.Period  `json:",inline"`
 	Code      string          `json:"code"`
 	Name      string          `json:"name"`
 	Dimension string          `json:"dimension"`
@@ -21,10 +21,10 @@ type BalanceValue struct {
 	Members   []BalanceMember `json:"members"`
 }
 type BalanceDefinitionCommand struct {
-	ID       string `json:"id,omitempty"`
-	Expected string `json:"expectedRevision,omitempty"`
-	Action   string `json:"action"`
-	BalanceValue
+	ID           string `json:"id,omitempty"`
+	Expected     string `json:"expectedRevision,omitempty"`
+	Action       string `json:"action"`
+	BalanceValue `json:",inline"`
 }
 type BalanceDefinition struct {
 	ID           string                `json:"id"`
