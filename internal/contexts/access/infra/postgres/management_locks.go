@@ -16,10 +16,18 @@ var errMissingPolicyVersion = errors.New("referenced policy version missing")
 // case checks delegation in this same transaction. The retired row alone
 // needs an exclusive version lock. All callers order keys the same way.
 func LockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string) error {
-	return lockManagement(ctx, tx, instance, actor, target, binding, retireKind, retireID, false)
+	return lockManagement(ctx, tx, instance, actor, target, binding, retireKind, retireID, lockBusiness)
 }
 
-func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, delegation bool) error {
+type managementLockMode uint8
+
+const (
+	lockBusiness managementLockMode = iota
+	lockDelegation
+	lockRootDuty
+)
+
+func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, mode managementLockMode) error {
 	subjects := []string{}
 	if actor != "" {
 		subjects = append(subjects, actor)
@@ -34,7 +42,13 @@ func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target stri
 		}
 	}
 	mandates := ""
-	if delegation {
+	// A verified root issuing a duty relies on its appointment, not on any
+	// business grants it may have held before handover. Keep both subject
+	// locks above and the requested and resolved version locks below.
+	if mode == lockRootDuty {
+		actor = ""
+	}
+	if mode == lockDelegation {
 		mandates = ` UNION SELECT ref.kind,ref.id FROM access.management_mandate m
   CROSS JOIN LATERAL (VALUES ('fields',m.fields_id),('role',m.role_id),('scope',m.scope_id)) ref(kind,id)
   WHERE m.instance_id=$1 AND m.principal_id=$2 AND m.revoked_at IS NULL`

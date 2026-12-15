@@ -199,3 +199,46 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 ### 8.3 具名环境内的显式办理
 
 **X03-BR-017、019 补充。** 按 [D 的显式命令安排](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718834852)，在本机明确选择自己的客户环境，两条命令均须核本实例。部署人员配置人员政策，获权业务经办单独装载国家包。未选环境、错实例、数据库停机、已撤销业务权均须明确失败，不改默认选择，不随启动追加业务权。
+
+<a id="x03-net-pay-batch3"></a>
+
+## 9 常规净薪的首次授权和逐份撤回 · 321 第 3 批 C
+
+[原单 #198](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [D 划分的范围 1](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627) · [520 §8 技术合同](520-payroll-input-access-contract.md#x03-net-pay-contract)。本节经[四轮独评](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739394760)，[D 已核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)。承接[已采纳的 522 §4.8 和 523 §6](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455)的 M10-BR-054、M10-AC-053。工资金额、所得确认和参缴义务分别由 M10、M11、M12 保存。
+
+### 9.1 谁能办、谁能查
+
+2026-12-15 从 [Oracle HCM 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html)查到 9.2 Update Image 56。下表复用 [HR91 许可实页](../../archive/plans/033-access-management-prototype-design.md#ps-local-review)、[X1 的 9.1 留存原件](../../verification/320-mainland-payroll-review.md#native)及 [008 索引](../../reference/320-mainland-payroll-coverage.csv)。本次核对登记、累加器和结果四份提取摘要，未登录改权或运行工资。原厂选项和本机已选值分开。[D 的 9.1 补查](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739320886)已核 CN AC SAL SUM YTD 按人、六个用户键空，历史收入及扣减 12/12、累计 20/20。个人参缴十例只见默认当日未勾选，已存有效行仍缺证。下列项目动作与字段均不据学习库推定为原厂权限，未见的官方中文名待核。
+
+| PeopleSoft 原件 | 实际办理和证据 | 项目采用 | 差异及独立预期 |
+|---|---|---|---|
+| PeopleTools → 安全性 → 许可权与角色，HR Administrator、HCCPCO1500，页面「已授权」「仅显示」及添加、更正。Image 56 [Understanding Security](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/understanding-security.html) 和 [HR Security](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/hr-security.html) | 9.1 角色有 41 份列表，Salary Change Requests 页面选项可查。9.2 分 Element-level 和 Payee-level，人员限制也用于搜索、提示和报表 | X03 分角色动作、实际对象和字段。角色页发布，授权页逐份授撤 | 查本岗不附赠另一岗或来源，撤办理保留获准读取。原厂页面勾选不能证明写入时仍有权 |
+| G09，工资结果 GP_RSLT_CAL_RUN 的 K6002/0、K6CM06M01 第二本日历，GP_ACCUMULATOR 的 CHN GROSS。[Defining Accumulators](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/defining-accumulators.html) | 留存净值 5,062.41 元，五项单位费用未作个人扣款。CHN GROSS 有 15 个成员。历史薪资年累计 6,136.36 元不能证明税账键。9.2 可选 Period、Based On 和 User Key Type，并可按任职区分 | 按原计薪归属和全部参与成员核累计，独立授予期初、更正 | 调组后旧号仍核原组。仅 G1 不从月计、年计或追加差额算出 G2 |
+| G11，税务登记 GPCN_TAX_REG，K6CHNBI，北京第 1/4 项。[Normal Tax Calculation](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/normal-tax-calculation.html) | 9.1 见登记，9.2 的年度累计涉及登记号和扣除项。未据旧税表算本期税 | M11 解析稳定扣缴范围、登记版、人员和所得日。税务读、评估和确认所得分开 | 只换登记号不转移读权，实际换主体 T2 须另授。工资扣税不附送税账 |
+| G12，参缴登记 GPCN_PHFSI_REG，同键北京工伤第 1/30 项，2005-07-19 起。[Payee PHF/SI Setup CHN](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll-for-china/overriding-employee-phf-si-deduction-information.html) | 9.2 GPCN_CONT_EE 可由福利管理员按个人覆盖，9.1 仅据单位登记。CubeBox K3–K5 原期缴费调整区分个人、单位与机构 | M12 按账户和人员核义务，个人与单位金额分开。工资实扣仅按封存用途采用 | 个人养老 800 元已含在 1,550 元内，双岗合计只扣一次。未缴时机构实缴零，工资经办不获单位原账 |
+
+<a id="x03-br-022"></a>
+
+### 9.2 X03-BR-022 首授和范围
+
+隔离空库沿第 8 节建立人员、任职及薪资组。部署政策、国家包和首聘规则单列。安全管理员从「设置 → 安全管理」建普通账号，在「角色」发布范围、字段和单动作角色，在「授权」选账号、本职或限时代理及期限。按 [028](028-local-account-and-authorization.md) 逐份生效、撤销及记日志。授权不增业务办理权给管理员。新税费及反向、累计职责只由实例根管理员发放，既有委派不扩大。取消草稿零新增，误增角色生效行按原角色维护合同删除，误授终止该份，历史不删除。
+
+在范围策略上选业务日期查当日可用对象，可选历史日。此日只用于辨认范围和复核选项，授权起止按实际授予，不替代业务办理逐段核验。先按实际责任主体分别授登记配置读和维护，普通配置员可建首份扣缴登记、参缴账户及适用政策，无须先有税账或义务。再按已经登记的扣缴范围或账户，明确选择「指定人员」及实际人员，或单独选择「范围内全部人员」。无默认全员。全员限所选登记范围或账户下该笔真实相关人员，不跨主体。没有个人登记或参加记录时，F/E 由 M04 有效任职、适用期内法定责任主体和本次登记或账户版本判定候选。只属于另一主体的人即使同在本实例也不能列出或办理。指定人员仍要满足相同资格。范围策略固定对象和人员，跨人、换范围要另授。配置读不含个人明细。目录只显示可授身份、编码、名称，不含证件、账号明文、金额。失效对象不能新授，旧授权仍可按原号撤回。实口未接的目录不开放。
+
+<a id="x03-br-023"></a>
+
+### 9.3 X03-BR-023 工资、税务和参缴分别办理
+
+| 经办人与普通入口 | 本次授权 | 可区别的结果 |
+|---|---|---|
+| 工资工作台，甲组读者 R、核算员 K、封存员 S、反向经办 V | 按责任主体、工资定义和组授金额读。试算及拟发另授试算。准备封存同时核试算、封存、任职和历史读。确认、取消沿原封存合同。反向单授且核原件和受影响归属。工资累计查询、配置、期初、更正各授 | K 无封存不能准备。S 无反向不能冲回。V 即使有权也受履行和已确认所得约束。发布、付款和成本办理不由上述授权取得 |
+| 税务入口，TR 与 T | 税务读限所选范围的登记依据、个人扣除、评估、承诺、确认和税账。维护个人身份与扣除、期初、评估、确认所得、更正各自另授 | 只读不能评估，已评估不能据此确认。确认仍须 M11 校验完整支付和扣缴凭据。不能沿凭据跳到无权付款原件 |
+| 参缴入口，UR 与 U | 参缴读限所选账户、人员的关系、险种、适用期、基数及个人义务，「参缴单位承担金额」另授。M13「福利单位承担金额」只管个人福利费用，两项互不授予。维护个人参缴、核定义务、调基重核各自另授 | 可读个人份额不返回单位额或两者合计。影响单位金额的核定与重核须有该字段读权。不能据参缴权查看工资或确认所得 |
+
+<a id="x03-br-024"></a>
+
+### 9.4 X03-BR-024 原号和撤回
+
+按 [D 的 SH 样本](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738876668)，其他前置齐备。R 仅 G1 可见 P1 原岗 12,000 元这类独立收入行，不见 J2 的 8,000 元、全人净薪 18,046.50 元、跨组税款、可反推的岗位净额、计数、原号和链接。全组授权后能查工资扣项，查 T1、社保账户 U1-S、公积金账户 U1-H 原件仍须各自读权。仅授 U1-S 可看该户获权个人行，不返 U1-H 原号、全月合计或可反推的差额。P2 与 P1 即使同在 G1、U1-S 也不共享指定人员权限。
+
+仅撤办理，已获权原件仍能读，旧表单、动作回执及成功重送须按现权重新判定。撤读后拒绝依赖该读取的动作，清除旧详情、差异、缓存和受限工具提示。另一份有效且完整的授予仍可使用。两次请求竞争时，以同事务授权和实际提交顺序核结果。撤权先完成则工资、税、参缴、成功回执和事件全部零增。业务先完成则保留原件和原采用，撤权后不可凭旧链接取回受限内容。

@@ -106,7 +106,7 @@ func RootBusiness(scope, role, fields access.Definition) bool {
 			return !slices.Equal(fields.Read, []string{"rule"})
 		}
 	}
-	return FirstBusiness(scope.TargetKind, role.Actions)
+	return StatutoryScope(scope.TargetKind) || slices.ContainsFunc(role.Actions, IsRegularDuty) || FirstBusiness(scope.TargetKind, role.Actions)
 }
 
 func firstPublication(actions []string, kind string, read, write []string) bool {

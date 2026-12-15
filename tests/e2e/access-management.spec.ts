@@ -30,6 +30,95 @@ async function menu(p: Page, name: string, part: string) {
 }
 
 for (const scale of [1, 2]) {
+  test(`520 常规净薪按组角色与税费指定人员草稿 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
+    test.setTimeout(120000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      await menu(page, '角色', 'roles');
+      const role = '按组反向 ' + randomUUID().slice(0, 8);
+      const newRole = async (name: string) => {
+        await click(page, '新建角色');
+        await page.getByLabel('角色名称').fill(name);
+        await page.getByLabel('范围策略').first().selectOption({ label: '新建范围策略' });
+      };
+      await newRole('参缴账户范围');
+      const target = page.getByLabel('业务目标');
+      await target.selectOption({ label: '按职务直接首聘' });
+      await expect(page.getByRole('combobox', {name: /^首聘人员/})).toBeVisible();
+      await target.selectOption({ label: '参缴账户 · 指定人员' });
+      const day = page.getByRole('textbox', {name: /^业务日期/});
+      const account = page.getByRole('combobox', {name: /^参缴账户/});
+      await expect(day).toHaveValue('');
+      // Simulate just the dated owner directory for a draft. No mocked save.
+      const accountId = randomUUID();
+      let release!: () => void;
+      const suspended = new Promise<void>(resolve => { release = resolve; });
+      await page.route('**/api/v1/access/scope-candidates', async route => {
+        const q = route.request().postDataJSON();
+        if (q.dimension !== 'contribution_account') return route.continue();
+        expect([q.subject, q.role]).toEqual(['', '']);
+        const old = q.statutoryAt === '2025-06-01';
+        if (old) await suspended;
+        await route.fulfill({json:{rows:[{id:accountId,code:'U1-S',name:old ? '旧账户' : '本期社保'}],
+          page:1,total:1,snapshot:'scope',allPlans:false}});
+      });
+      const earlier = page.waitForRequest(r => r.url().endsWith('/scope-candidates'));
+      await day.fill('2025-06-01');
+      await earlier;
+      const late = page.waitForResponse(r => r.url().endsWith('/scope-candidates') && r.request().postDataJSON().statutoryAt === '2025-06-01');
+      await day.fill('2025-07-01');
+      await expect(account).toContainText('本期社保');
+      release();
+      await late;
+      await expect(account).not.toContainText('旧账户');
+      await page.getByLabel('编码或名称').press('Tab');
+      await expect(account).toBeFocused();
+      await account.selectOption(accountId);
+      await expect(page.getByRole('combobox',{name:/^指定人员/})).toBeVisible();
+      await day.fill('2025-08-01');
+      await expect(account).toHaveValue('');
+      await expect(page.getByRole('combobox',{name:/^指定人员/})).toHaveCount(0);
+      await target.selectOption({ label: '参缴账户 · 范围内全部人员' });
+      await expect(day).toHaveValue('');
+      await day.fill('2025-07-01');
+      await account.selectOption(accountId);
+      await expect(page.getByRole('combobox',{name:/^指定人员/})).toHaveCount(0);
+      await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
+      const readable = page.getByRole('group', { name: '可读字段', exact: true });
+      for (const name of ['福利单位承担金额','参缴单位承担金额']) {
+        await expect(readable.getByRole('checkbox',{name,exact:true})).not.toBeChecked();
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await click(page,'取消');
+      await click(page,'放弃修改');
+      await expect(page).toHaveURL(/\/settings\/security\/roles\?versionKind=role$/);
+      await newRole(role);
+      await target.selectOption({label:'按计薪归属'});
+      await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
+      await readable.getByRole('checkbox',{name:'工资金额',exact:true}).check();
+      await page.getByRole('checkbox',{name:/反向处理工资$/}).check();
+      const saved = page.waitForResponse(r => r.url().endsWith('/access/commands'));
+      await save(page);
+      const response = await saved;
+      expect(response.status()).toBe(200);
+      await expect(page.getByRole('heading',{name:role,exact:true})).toBeVisible();
+      await expect(page.getByText('按计薪归属',{exact:true}).first()).toBeVisible();
+      console.log('520 按组角色', (await response.json()).target, '视口', pixels.join('/'));
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+for (const scale of [1, 2]) {
   test(`520 未归薪资组任职的来源授阅与撤权 ${scale === 2 ? '原生 200%' : '1440×900'}`, async () => {
     test.setTimeout(120000);
     requireTemporaryProfile();

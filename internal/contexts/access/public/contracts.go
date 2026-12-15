@@ -16,16 +16,18 @@ type Principal struct {
 	InstanceID string `json:"instanceId"`
 }
 type Grant struct {
-	ID          string
-	HRService   *HRServiceSelection
-	Attribution *PayrollScope
-	ScopeKind   string
-	ScopeID     string
-	Action      string
-	ReadFields  []string
-	WriteFields []string
+	StatutoryTargetID, StatutoryPersonID string
+	ID                                   string
+	HRService                            *HRServiceSelection
+	Attribution                          *PayrollScope
+	ScopeKind                            string
+	ScopeID                              string
+	Action                               string
+	ReadFields                           []string
+	WriteFields                          []string
 }
 type Intent struct {
+	Statutory                      *StatutoryFact
 	BenefitEnrollment              *BenefitEnrollmentUse
 	PaySource                      *PaySourceFact
 	PayrollRule                    *PayrollRuleFact
