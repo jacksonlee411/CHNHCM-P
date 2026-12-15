@@ -139,57 +139,83 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 	}
 	base := p.RegularChoice{Kind: q.Purpose, Assignment: q.Assignment, Person: term.Person, Period: q.Period, Source: q.Period}
 	var out []p.RegularChoice
-	switch q.Purpose {
-	case "trial":
-		for _, post := range members {
-			rows, e := u.tx.Query(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial
+	if q.Purpose != "trial" && q.Purpose != "additional" {
+		return s.prepareChoices(ctx, u, q, base, month, members)
+	}
+	head, e := s.settlementHead(ctx, u, base.Person, q.Period)
+	if e != nil {
+		return nil, e
+	}
+	if e = s.authorizeSettlement(ctx, u, head, true, true); e != nil {
+		return nil, e
+	}
+	if head.BonusOnly {
+		return nil, nil
+	}
+	first := head.ID == "" || head.GrossCents == 0
+	if first && q.Purpose == "additional" {
+		return nil, nil
+	}
+	adopted := map[string]string{}
+	for _, post := range members {
+		rows, e := u.tx.Query(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial
  WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND status='READY' ORDER BY recorded_at DESC,id`, s.Instance, post, q.Period)
-			if e != nil {
-				return nil, e
-			}
-			originals, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (p.Trial, error) {
-				var v p.Trial
-				return v, r.Scan(&v, &v.Status, &v.PeriodID)
-			})
-			if e != nil {
-				return nil, e
-			}
-			count := len(out)
-			for _, v := range originals {
-				if v.Person != term.Person || v.Assignment != post || !supportedDecisions(v) {
-					continue
-				}
-				if e = s.requireOriginal(ctx, u, v, true); hidden(e) {
-					continue
-				} else if e != nil {
-					return nil, e
-				}
-
-				if ok, err := s.trialEligible(ctx, u, v); err != nil {
-					return nil, err
-				} else if !ok {
-					continue
-				}
-				item := base
-				item.Assignment, item.ID = post, v.ID
-				item.Label, e = s.inputAssignmentName(ctx, u, post, q.Day)
-				if e != nil {
-					return nil, e
-				}
-				item.Capabilities = choiceAction("propose", true)
-				out = append(out, item)
-			}
-			if len(out) == count {
-				return nil, nil
-			}
+		if e != nil {
+			return nil, e
 		}
-	case "additional":
+		originals, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (p.Trial, error) {
+			var v p.Trial
+			return v, r.Scan(&v, &v.Status, &v.PeriodID)
+		})
+		if e != nil {
+			return nil, e
+		}
+		count := len(out)
+		for _, v := range originals {
+			if v.Person != term.Person || v.Assignment != post || !supportedDecisions(v) {
+				continue
+			}
+			if e = s.requireOriginal(ctx, u, v, true); hidden(e) {
+				continue
+			} else if e != nil {
+				return nil, e
+			}
+
+			sources, ok, err := s.trialEligible(ctx, u, v)
+			if err != nil {
+				return nil, err
+			}
+			if !ok || first && slices.ContainsFunc(sources, func(row incomeSource) bool { return row.Kind == "add" }) {
+				continue
+			}
+			if post == q.Assignment {
+				for _, row := range sources {
+					if row.Kind == "add" {
+						adopted[row.ID] = row.Revision
+					}
+				}
+			}
+			item := base
+			item.Assignment, item.ID = post, v.ID
+			item.Label, e = s.inputAssignmentName(ctx, u, post, q.Day)
+			if e != nil {
+				return nil, e
+			}
+			item.Capabilities = choiceAction("propose", true)
+			out = append(out, item)
+		}
+		if len(out) == count {
+			return nil, nil
+		}
+	}
+	if q.Purpose == "additional" {
+		out = nil
 		inputs, e := s.currentOnceInputs(ctx, u, q.Assignment, q.Period)
 		if e != nil {
 			return nil, e
 		}
 		for _, record := range inputs {
-			if record.Directive != "ADD" || record.Value == nil || record.Value.Amount == "" || record.Value.Units != "" || record.Value.Rate != "" {
+			if adopted[record.ID] != record.Revision || record.Directive != "ADD" || record.Value == nil || record.Value.Amount == "" || record.Value.Units != "" || record.Value.Rate != "" {
 				continue
 			}
 			record.scope, e = s.inputAttributions(ctx, u, record.Revision)
@@ -203,7 +229,7 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 			if e != nil {
 				return nil, e
 			}
-			if v.Target.Assignment != q.Assignment || v.Directive != "ADD" {
+			if v.Target.Assignment != q.Assignment || v.Directive != "ADD" || v.Value == nil || v.Value.Amount != record.Value.Amount {
 				continue
 			}
 			item := base
@@ -220,8 +246,6 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 			item.Capabilities = choiceAction("propose", true)
 			out = append(out, item)
 		}
-	default:
-		return s.prepareChoices(ctx, u, q, base, month, members)
 	}
 	return out, nil
 }
@@ -263,7 +287,7 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 				eligible = false
 				break
 			}
-			eligible, err = s.trialEligible(ctx, u, trial)
+			_, eligible, err = s.trialEligible(ctx, u, trial)
 			if err != nil {
 				return nil, err
 			}
@@ -406,16 +430,18 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 	return out, nil
 }
 
-func (s *Store) trialEligible(ctx context.Context, u *unit, v p.Trial) (bool, error) {
+func (s *Store) trialEligible(ctx context.Context, u *unit, v p.Trial) ([]incomeSource, bool, error) {
 	if v.Status != "READY" {
-		return false, nil
+		return nil, false, nil
 	}
 	if err := s.currentStatus(ctx, u, v.Assignment, &v); err != nil {
-		return settlementActionAvailable(err)
+		_, err = settlementActionAvailable(err)
+		return nil, false, err
 	}
 	if v.Status != "READY" {
-		return false, nil
+		return nil, false, nil
 	}
-	_, err := s.trialIncomeSources(ctx, u, v)
-	return settlementActionAvailable(err)
+	rows, err := s.trialIncomeSources(ctx, u, v)
+	ok, err := settlementActionAvailable(err)
+	return rows, ok, err
 }

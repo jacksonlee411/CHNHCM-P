@@ -211,6 +211,13 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				if err != nil {
 					return err
 				}
+				if link.proposal != "" {
+					plan, err := s.proposal(ctx, link.proposal, link.revision)
+					if err != nil {
+						return err
+					}
+					v.CanCancel = v.CanCancel && plan.Assignment == id
+				}
 				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly && !openOnlyBatch2(v, head)) {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
 					if e != nil {

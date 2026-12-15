@@ -506,6 +506,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 			if _, err := store.SettlementAction(db.ctx, balanceUser, side.id, "cancel", id(), cmd); err == nil {
 				t.Fatal("cancel on different post")
 			}
+			other, err := store.SettlementView(db.ctx, balanceUser, side.id, period)
+			must(t, err)
+			if slices.ContainsFunc(other.Candidates, func(row p.Settlement) bool { return row.ID == candidate.ID && (row.CanConfirm || row.CanCancel) }) {
+				t.Fatal("candidate on wrong post")
+			}
 			view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
 			must(t, err)
 			if !slices.ContainsFunc(view.Candidates, func(v p.Settlement) bool { return v.ID == candidate.ID && v.CanConfirm && v.CanCancel }) {
