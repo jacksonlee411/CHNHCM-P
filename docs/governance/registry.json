@@ -39295,9 +39295,9 @@
         "working_tree": "clean",
         "change_description": "主体资格覆盖、日历排除与首次工资联验。",
         "environment": "X1 Carbon 独立空库 a184-menus、真实 PostgreSQL、固定 Go 服务与 Chromium 双档。",
-        "scope": "双档工资菜单、归组、一次输入、三次试算及原号，跨段、撤权、恢复和回程。",
+        "scope": "双档工资菜单、归组、一次输入、三次试算及原号，跨段、撤权、恢复、回程和职级最小授权。",
         "purpose": "acceptance",
-        "conclusion": "六份原试算查回一致。取消失焦两次整改及复验通过。",
+        "conclusion": "六份原试算查回一致。取消失焦两次整改通过，原库双档核回执、保存中撤读、历史范围及职级读五写四。",
         "evidence_access": "repository",
         "results": [
           {
@@ -39327,6 +39327,26 @@
           },
           {
             "check": "两档三次试算、归组采用与重启查回",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "组号前缀重名与直接切页未确认失焦",
+            "result": "failed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "全名编号与原生切页、撤读后选择清理及保存中断",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "主体和日历原页查回失权及原键重试",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "职级读五写四和主体前序按原件范围裁剪",
             "result": "passed",
             "evidence": "docs/verification/045-first-payroll-menus.md"
           }
