@@ -34,11 +34,7 @@ func forecastPrerequisites(ctx context.Context, u *unit) error {
 // Only a domain rejection of the selected original is local to that row.
 // Store, session and guard errors fail the whole request.
 func unavailablePlan(err error) bool {
-	var fault *f.Fault
-	if !errors.As(err, &fault) {
-		return false
-	}
-	switch fault.Code {
+	switch localCode(err) {
 	case "M10_UNAVAILABLE", "M10_CONFLICT", "M10_INPUT", "M10_INCOME_CHANGED":
 		return true
 	}

@@ -68,12 +68,28 @@ type unit struct {
 	subject, enterprise, today string
 }
 
-func missing() error { return f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用") }
-func forbidden() error {
-	return f.Fail(403, "M10_FORBIDDEN", "当前权限不能查看或办理此项工资业务")
+// Distinguish a payroll rejection from an unrelated dependency using
+// the same HTTP status or code. Multiple causes are never a local decision.
+type localDecision struct{ *f.Fault }
+
+func (e localDecision) Unwrap() error { return e.Fault }
+func localCode(err error) string {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if v, ok := err.(localDecision); ok {
+			return v.Code
+		}
+	}
+	return ""
 }
-func invalid(msg string) error  { return f.Fail(422, "M10_INPUT", msg) }
-func conflict(msg string) error { return f.Fail(409, "M10_CONFLICT", msg) }
+
+func missing() error {
+	return localDecision{f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用")}
+}
+func forbidden() error {
+	return localDecision{f.Fail(403, "M10_FORBIDDEN", "当前权限不能查看或办理此项工资业务")}
+}
+func invalid(msg string) error  { return localDecision{f.Fail(422, "M10_INPUT", msg)} }
+func conflict(msg string) error { return localDecision{f.Fail(409, "M10_CONFLICT", msg)} }
 func hidden(err error) bool {
 	var v *f.Fault
 	return errors.As(err, &v) && (v.Status == 403 || v.Status == 404)

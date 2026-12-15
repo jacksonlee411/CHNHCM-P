@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	payment "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -78,7 +79,7 @@ func (s *RegularStore) saveReceipt(ctx context.Context, r request, id, revision 
 	return err
 }
 
-func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a anchor) (d.Payment, d.WithholdingRecord, error) {
+func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a anchor, ev payment.Evidence) (d.Payment, d.WithholdingRecord, error) {
 	var pay d.Payment
 	var rec d.WithholdingRecord
 	tx, err := dbtx.Require(ctx)
@@ -106,10 +107,6 @@ func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a ancho
 		return pay, rec, err
 	}
 	v.Transfers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[d.Transfer])
-	if err != nil {
-		return pay, rec, err
-	}
-	ev, err := s.Payments.PaymentEvidence(ctx, l.Person, a.period, a.result)
 	if err != nil {
 		return pay, rec, err
 	}
@@ -222,13 +219,14 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 	if v.Status != "pending" || !l.Pending || l.Version != version || l.Origin != origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && order <= l.LastOrder {
 		return empty, pending()
 	}
-	if err = s.checkChain(ctx, l, &a); err != nil {
+	check := paymentCheck{commitment: a.commitment}
+	if err = s.verifyChain(ctx, l, &a, false, &check); err != nil {
 		return empty, err
 	}
-	pay, rec, err := s.matchPayment(ctx, l, a)
-	if err != nil {
-		return empty, err
+	if !check.payment.Complete {
+		return empty, pending()
 	}
+	pay, rec := check.payment, check.record
 	original := f.NewID()
 	tag, err := tx.Exec(ctx, `INSERT INTO tax.ledger_entry(instance_id,ledger_id,sequence,id,commitment_id,income_date,income_order,event_id,line_id,payment_event,payment_revision,payment_request)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)

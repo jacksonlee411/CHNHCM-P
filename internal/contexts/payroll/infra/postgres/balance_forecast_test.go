@@ -3,11 +3,14 @@ package postgres
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"testing"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -92,9 +95,25 @@ func TestForecastFilterRequiresKnownRejection(t *testing.T) {
 			t.Fatal("lost row rejection", err)
 		}
 	}
-	for _, err := range []error{f.Fail(401, "EXPIRED", "会话截止"), forbidden(), f.Fail(409, "OTHER_CONFLICT", "守卫冲突"), f.Fail(409, "M10_INCOME_BUSY", "工资依据被占用"), f.Fail(409, "CONTRIBUTION_CHANGED", "未核实的冲突"), f.Fail(503, "DB", "依赖不可用")} {
+	for _, err := range []error{errors.Join(notRegular(), forbidden()), f.Fail(409, "M10_INCOME_CHANGED", "伪码"), f.Fail(401, "EXPIRED", "会话截止"), forbidden(), f.Fail(409, "OTHER_CONFLICT", "守卫冲突"), f.Fail(409, "M10_INCOME_BUSY", "工资依据被占用"), f.Fail(409, "CONTRIBUTION_CHANGED", "未核实的冲突"), f.Fail(503, "DB", "依赖不可用")} {
 		if unavailablePlan(err) {
 			t.Fatal("filtered dependency", err)
+		}
+	}
+}
+
+func TestSettlementVerificationNeedsUnambiguousChange(t *testing.T) {
+	for _, changed := range []error{tax.AdoptionChanged(), incomeSourceChanged()} {
+		wrapped := fmt.Errorf("source: %w", changed)
+		if review, visible, err := visibleSourceChange(false, wrapped); !review || !visible || err != nil {
+			t.Fatal("confirmed change", err)
+		}
+		for _, cause := range []error{f.Fail(409, "M10_INCOME_BUSY", "争锁"), f.Fail(409, "M11_ADOPTION_CHANGED", "伪码"), f.Fail(403, "OTHER", "依赖拒绝"), f.Fail(404, "OTHER", "缺件"), f.Fail(409, "CONTRIBUTION_CHANGED", "未核实")} {
+			for _, err := range []error{cause, errors.Join(wrapped, cause), errors.Join(cause, wrapped)} {
+				if review, visible, failure := visibleSourceChange(true, err); review || visible || !errors.Is(failure, err) || IsIncomeSourceChanged(err) || tax.IsAdoptionChanged(err) {
+					t.Fatal("unproven change", err)
+				}
+			}
 		}
 	}
 }

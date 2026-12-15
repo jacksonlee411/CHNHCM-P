@@ -117,9 +117,18 @@ func (s *RegularStore) CheckAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
+	return s.adoptionState(ctx, l, a, nil)
+}
+
+// The same check feeds the current settlement desk and the promise preview.
+// Even an invalid historical prefix must not mask a later verification error.
+func (s *RegularStore) adoptionState(ctx context.Context, l accountState, a anchor, selected *paymentCheck) error {
 	for _, v := range l.Confirmed {
-		if v.result == result {
-			return s.checkChain(ctx, l, nil)
+		if v.result == a.result {
+			if v.commitment != a.commitment || v.period != a.period {
+				return pending()
+			}
+			return s.verifyChain(ctx, l, nil, true, selected)
 		}
 	}
 	c, err := s.OriginalCommitment(ctx, a.commitment)
@@ -136,7 +145,7 @@ func (s *RegularStore) CheckAdoption(ctx context.Context, result string) error {
 	if ref.Version != l.Version {
 		return pending()
 	}
-	return s.checkChain(ctx, l, &a)
+	return s.verifyChain(ctx, l, &a, true, selected)
 }
 
 // Payroll also holds its execution and publication guards. No new instruction
@@ -225,7 +234,7 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 		return assessmentBasis{}, err
 	}
 	if !bytes.Equal(original, digest) || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
-		return assessmentBasis{}, pending()
+		return assessmentBasis{}, adoptionChanged()
 	}
 	return b, nil
 }

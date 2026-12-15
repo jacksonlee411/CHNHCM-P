@@ -56,7 +56,7 @@ func (op *Operator) priorAccess(ctx context.Context, orig p.Source, verb string)
 		}
 		return nil
 	}
-	if _, err := op.directory.People.StatutoryPerson(ctx, orig.Person); err != nil {
+	if _, err := op.person(ctx, orig.Person); err != nil {
 		return err
 	}
 	spans, err := op.sourceSlices(ctx, orig.Revision)
@@ -120,7 +120,7 @@ func (op *Operator) authorize(ctx context.Context, kind string, in p.SourceComma
 	if v.Authority != "" && owner != v.Authority {
 		return result, pending()
 	}
-	if _, err = op.directory.People.StatutoryPerson(ctx, v.Person); err != nil {
+	if _, err = op.person(ctx, v.Person); err != nil {
 		return result, err
 	}
 	spans, err := op.employment(ctx, v.Person, owner, v.Period)
@@ -168,6 +168,11 @@ func (op *Operator) original(ctx context.Context, kind, id, revision string) (p.
 			e := op.priorAccess(ctx, v, verb)
 			if e != nil && !unavailable(e) {
 				return p.Source{}, e
+			}
+			if e != nil {
+				if read := op.priorAccess(ctx, v, ""); read != nil {
+					return p.Source{}, read
+				}
 			}
 			v.Capabilities[verb] = p.Capability{Allowed: e == nil}
 		}

@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -89,6 +90,9 @@ func (s *RegularStore) comparePrincipal(ctx context.Context, authority, revision
 		expected = ""
 	}
 	got, err := s.Principal(ctx, authority, period, expected)
+	if history && org.IsStatutoryPurposeInapplicable(err) {
+		return adoptionChanged()
+	}
 	if err != nil {
 		return err
 	}

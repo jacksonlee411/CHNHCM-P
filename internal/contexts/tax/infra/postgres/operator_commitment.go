@@ -37,6 +37,9 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 		}
 	}
 	v, err := op.OriginalCommitment(ctx, id)
+	if decisionOf(err) == noBasis {
+		return out, missing
+	}
 	if err == nil {
 		err = op.allowAssessment(ctx, v.Revision, "")
 	}
@@ -97,23 +100,30 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 		setStatus("released")
 		return out, nil
 	}
-	if err = op.CheckAdoption(ctx, v.Result); err != nil {
-		if unavailable(err) {
-			setStatus("invalid")
-			return out, nil
-		}
+	transfers := make([]p.NetTransfer, len(payees))
+	for i, v := range payees {
+		transfers[i] = p.NetTransfer{Assignment: v.post, Payer: v.payer, Cents: v.amount}
+	}
+	if err = checkTransfers(transfers, preview.Net); err != nil {
 		return p.CommitmentView{}, err
 	}
-	a.id = v.Recognition
-	pay, _, err := op.matchPayment(ctx, l, a)
-	if err != nil {
-		if unavailable(err) || errors.Is(err, pgx.ErrNoRows) {
-			if v.Status == "confirmed" {
-				setStatus("invalid")
-			}
-			return out, nil
+	if a.commitment != id || recognition && v.Recognition == "" {
+		return p.CommitmentView{}, pending()
+	}
+	check := paymentCheck{commitment: id}
+	if state := op.adoptionState(ctx, l, a, &check); state != nil {
+		if !isAdoptionChange(state) {
+			return p.CommitmentView{}, state
 		}
-		return p.CommitmentView{}, err
+		setStatus("invalid")
+		return out, nil
+	}
+	pay := check.payment
+	if !pay.Complete {
+		if v.Status != "pending" {
+			return p.CommitmentView{}, pending()
+		}
+		return out, nil
 	}
 	if link {
 		preview.Event, preview.Request = pay.Event, pay.Request
@@ -135,8 +145,18 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 	if v.Status == "pending" {
 		preview.Status = "ready"
 		err = op.allowAssessment(ctx, v.Revision, "tax.recognize")
-		if err != nil && !unavailable(err) {
-			return p.CommitmentView{}, err
+		if err != nil {
+			if decisionOf(err) != deniedAccess {
+				return p.CommitmentView{}, err
+			}
+			// An action denial must not revive a person who left the
+			// retention window while this preview was being checked.
+			if e := op.allowAssessment(ctx, v.Revision, ""); e != nil {
+				if unavailable(e) {
+					return p.CommitmentView{}, missing
+				}
+				return p.CommitmentView{}, e
+			}
 		}
 		out.Capabilities["recognize"] = p.Capability{Allowed: err == nil}
 	}

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
@@ -99,8 +98,7 @@ func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) 
 	}
 	v, err := op.visibleReceipt(ctx, key)
 	if err != nil {
-		var fault *f.Fault
-		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409) {
+		if err == pgx.ErrNoRows || unavailable(err) || decisionOf(err) == noBasis {
 			return p.Receipt{}, f.Fail(404, "M11_RECEIPT", "未找到可见的请求回执")
 		}
 		return p.Receipt{}, err

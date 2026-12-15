@@ -907,7 +907,7 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 		for i := 0; i < 2; i++ {
 			if i == 1 {
 				s.Employment = func(context.Context, string, string, f.Period) ([]tax.SourceSlice, error) {
-					return nil, f.Fail(409, "M11_NO_EMPLOYMENT", "该主体任职全撤")
+					return nil, taxdb.NoEmployment()
 				}
 			}
 			view, e = s.LedgerAt(ctx, origin.Ledger, 2)
@@ -921,12 +921,12 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	must(t, app(func(ctx context.Context) error {
 		originalCheck := s.CheckSources
 		defer func() { s.CheckSources = originalCheck }()
-		for _, failure := range []error{f.Fail(409, "OTHER_CONFLICT", "合成未知冲突"), errors.New("source dependency unavailable"), nil} {
+		for _, failure := range []error{f.Fail(409, "M11_ADOPTION_CHANGED", "合成同名码"), errors.Join(tax.AdoptionChanged(), errors.New("第二原因")), f.Fail(409, "OTHER_CONFLICT", "合成未知冲突"), errors.New("source dependency unavailable"), nil} {
 			count := 0
 			s.CheckSources = func(context.Context, string) error {
 				count++
 				if count == 1 {
-					return f.Fail(409, "M11_ADOPTION_CHANGED", "合成原件已更正")
+					return tax.AdoptionChanged()
 				}
 				return failure
 			}

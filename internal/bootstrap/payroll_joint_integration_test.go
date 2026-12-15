@@ -1441,15 +1441,36 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				must(t, err)
 				defer tx.Rollback(db.ctx)
 				must(t, dbtx.Lock(dbtx.With(db.ctx, tx), "base-pay/term/"+db.instance+"/"+x.id))
-				for _, path := range []string{ledgerPath, chooser} {
+				for _, path := range []string{ledgerPath, chooser, commitmentPath, incomePath} {
 					var issue f.Fault
 					raw := httpRegular(clerk, path, "", nil, &issue, 409)
-					if issue.Code != "M10_INCOME_BUSY" || bytes.Contains(raw, []byte(anchor)) || bytes.Contains(raw, []byte("withheldCents")) {
-						t.Fatal("held term lock leaked ledger", string(raw))
+					if issue.Code != "M10_INCOME_BUSY" {
+						t.Fatal("wrong source conflict", path, string(raw))
 					}
+					for _, field := range []string{anchor, promise, ledger.Ledger, "withheldCents", "netCents", "grossCents", "capabilities", "invalid"} {
+						if bytes.Contains(raw, []byte(field)) {
+							t.Fatal("held term lock leaked tax data", path, string(raw))
+						}
+					}
+				}
+				view, e := store.SettlementView(db.ctx, cred, x.id, period)
+				var busy *f.Fault
+				if !errors.As(e, &busy) || busy.Code != "M10_INCOME_BUSY" || !reflect.DeepEqual(view, p.SettlementView{}) {
+					t.Fatal("busy settlement must not show amounts or review status", e, view)
+				}
+				body := x.b.call("GET", payrollAPI+"/assignments/"+x.id+"/settlement?periodId="+period, nil, "", 409)
+				if body["code"] != "M10_INCOME_BUSY" || body["needsReview"] != nil || body["results"] != nil || body["candidates"] != nil {
+					t.Fatal("busy settlement response", body)
 				}
 			}()
 			history()
+			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
+			checkIncome(reverseClerk, incomePath, "confirmed", false, false)
+			desk, e := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, e)
+			if desk.NeedsReview || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].NetDelta != tc.net {
+				t.Fatal("settlement retry", desk)
+			}
 			firstRevoke(m, manager.account, observerTax)
 			httpRegular(reverseClerk, ledgerPath, "", nil, nil, 403)
 			unknown := httpRegular(reverseClerk, "tax/commitments/"+id(), "", nil, nil, 404)

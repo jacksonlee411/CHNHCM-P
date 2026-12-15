@@ -2,6 +2,7 @@ package postgres
 
 import (
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
@@ -38,6 +39,7 @@ func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) er
 }
 
 func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settlement) (bool, error) {
+	var membershipChanged bool
 	if !v.BonusOnly {
 		current, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false)
 		if err != nil {
@@ -58,7 +60,7 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 					return false, forbidden()
 				}
 			}
-			return true, nil
+			membershipChanged = true
 		}
 	}
 	link, err := s.regularLink(ctx, u, v.Candidate)
@@ -66,7 +68,10 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 		return false, err
 	}
 	if link.proposal != "" && v.ID != v.Candidate {
-		return false, s.checkExecution(ctx, u, v)
+		return membershipChanged, s.checkExecution(ctx, u, v)
+	}
+	if membershipChanged {
+		return true, nil
 	}
 	for _, trial := range v.Trials {
 		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); err != nil {
@@ -119,11 +124,19 @@ func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, hea
 // A reader may still see the original after losing access to a current
 // source. Its current state can only be reported when those facts are visible.
 func visibleSourceChange(changed bool, err error) (needsReview, sourcesVisible bool, failure error) {
-	if hidden(err) {
-		return false, false, nil
+	if err == nil {
+		return changed, true, nil
 	}
-	available, err := settlementActionAvailable(err)
-	return changed || !available, true, err
+	if tax.IsAdoptionChanged(err) || IsIncomeSourceChanged(err) {
+		return true, true, nil
+	}
+	switch localCode(err) {
+	case "M10_UNAVAILABLE", "M10_FORBIDDEN":
+		return false, false, nil
+	case "M10_CONFLICT", "M10_INPUT":
+		return true, true, nil
+	}
+	return false, false, err
 }
 
 func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {

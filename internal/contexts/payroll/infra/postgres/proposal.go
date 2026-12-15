@@ -438,9 +438,6 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	if reversed {
-		return incomeSourceChanged()
-	}
 	v, err := s.proposal(ctx, id, revision)
 	if err != nil {
 		return err
@@ -454,8 +451,14 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	}
 	for _, trial := range v.Original {
 		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
-			return err
+			if !IsIncomeSourceChanged(err) {
+				return err
+			}
+			reversed = true
 		}
+	}
+	if reversed {
+		return incomeSourceChanged()
 	}
 	return nil
 }

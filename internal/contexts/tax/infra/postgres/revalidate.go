@@ -2,11 +2,9 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -43,8 +41,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	window.From = l.Year + "-01-01"
 	v.Slices, err = s.Employment(ctx, l.Person, l.Authority, window)
 	if err != nil {
-		var fault *f.Fault
-		if errors.As(err, &fault) && fault.Code == "M11_NO_EMPLOYMENT" {
+		if decisionOf(err) == noPost {
 			invalid = adoptionChanged()
 		} else {
 			return err
@@ -106,7 +103,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	}
 	// A historical prefix depends only on declarations actually adopted.
 	// A later election is checked on every new evaluation or commitment.
-	if history {
+	if history && a.id != "" {
 		for _, rev := range applied {
 			if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
 				if !isAdoptionChange(err) {
@@ -135,17 +132,20 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	// but the original adopted declarations must remain current.
 
 	if a.id == "" && !slices.Equal(applied, wanted) {
-		return adoptionChanged()
+		invalid = adoptionChanged()
 	}
 	for _, rev := range applied {
 		if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
-			return err
+			if !isAdoptionChange(err) {
+				return err
+			}
+			invalid = err
 		}
 		if _, found := slices.BinarySearch(wanted, rev); !found {
-			return adoptionChanged()
+			invalid = adoptionChanged()
 		}
 	}
-	return nil
+	return invalid
 }
 
 // Compare the expected net by assignment and payer. A correct total does

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -41,7 +42,7 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 		}
 		for _, o := range owners {
 			uses, e := op.principalUses(ctx, o.ID, day, "")
-			if unavailable(e) {
+			if org.IsStatutoryPurposeInapplicable(e) {
 				continue
 			}
 			if e != nil {
@@ -74,9 +75,6 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 		slices.Sort(scopes)
 		for _, scope := range slices.Compact(scopes) {
 			selected, e := op.scopeChoices(ctx, q, scope)
-			if unavailable(e) && q.Purpose != "ledger" {
-				continue
-			}
 			if e != nil {
 				return empty, e
 			}
@@ -86,16 +84,6 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 	list = slices.DeleteFunc(list, func(v p.Choice) bool { return !matches(q.Search, v.Label, v.Code, v.ID) })
 	slices.SortFunc(list, func(a, b p.Choice) int { return strings.Compare(a.Label+a.ID, b.Label+b.ID) })
 	return page(list, q.Page), nil
-}
-
-// A non-match is local to a ledger choice. Other conflicts, e.g.
-// concurrent writes and unclassified guard failures, abort the page.
-func skipTaxChoice(purpose string, err error) bool {
-	if purpose != "ledger" {
-		return unavailable(err)
-	}
-	var fault *f.Fault
-	return errors.As(err, &fault) && (fault.Code == "M11_NO_EMPLOYMENT" || fault.Code == "M11_ACCESS")
 }
 
 func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) ([]p.Choice, error) {
@@ -148,7 +136,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 	err = tx.QueryRow(ctx, `SELECT r.id::text,r.revision::text FROM tax.source_record r WHERE r.instance_id=$1 AND r.scope_id=$2
  AND r.kind='registration' AND r.action<>'delete' AND r.period @> $3::date
  AND NOT EXISTS(SELECT FROM tax.source_record newer WHERE newer.instance_id=r.instance_id AND newer.previous=r.revision)`, op.Instance, scope, q.BusinessAt).Scan(&id, &revision)
-	if q.Purpose == "ledger" && errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -157,7 +145,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 	day := oneDay(q.BusinessAt)
 	people, err := op.directory.Posts.StatutoryCandidates(ctx, owner, day)
 	if err != nil {
-		return nil, err
+		return nil, VerificationFailure(err)
 	}
 	var list []p.Choice
 	scopeCaps := map[string]p.Capability{}
@@ -169,13 +157,14 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		// and M02. A different person's missing purpose must not leak via a
 		// failed page. Matching entries still require their original spans.
 		basis := p.Source{Kind: "identity", ID: id, Revision: revision, SourceValue: p.SourceValue{Person: person, Scope: scope, Period: day}}
-		if e := op.permit(ctx, basis, revision, ""); skipTaxChoice(q.Purpose, e) {
+		if e := op.permit(ctx, basis, revision, ""); unavailable(e) {
 			continue
 		} else if e != nil {
 			return nil, e
 		}
-		spans, e := op.employment(ctx, person, owner, day)
-		if skipTaxChoice(q.Purpose, e) {
+		numbers := map[string]int{}
+		spans, e := op.employmentAt(ctx, person, owner, day, numbers)
+		if unavailable(e) {
 			continue
 		}
 		if e != nil {
@@ -184,12 +173,15 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		if q.Assignment != "" && !slices.ContainsFunc(spans, func(v p.SourceSlice) bool { return v.Assignment == q.Assignment }) {
 			continue
 		}
-		if e = op.allowSpans(ctx, scope, person, revision, "", spans); skipTaxChoice(q.Purpose, e) {
+		if e = op.allowSpans(ctx, scope, person, revision, "", spans); unavailable(e) {
 			continue
 		} else if e != nil {
 			return nil, e
 		}
-		who, e := op.directory.People.StatutoryPerson(ctx, person)
+		who, e := op.person(ctx, person)
+		if unavailable(e) {
+			continue
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -200,7 +192,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 				v.Kind = "opening"
 			}
 			e := op.permit(ctx, v, spans[0].Source, action)
-			if e != nil && !skipTaxChoice(q.Purpose, e) {
+			if e != nil && !unavailable(e) {
 				return nil, e
 			}
 			caps[key] = p.Capability{Allowed: e == nil}
@@ -222,17 +214,13 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		case "person":
 			list = append(list, base)
 		case "assignment":
-			posts, e := op.directory.Posts.StatutoryPeriods(ctx, person, day)
-			if e != nil {
-				return nil, e
-			}
-			for _, post := range posts {
+			for _, post := range spans {
 				if post.Employer != owner || q.Assignment != "" && post.Assignment != q.Assignment {
 					continue
 				}
 				v := base
 				v.ID, v.Assignment, v.SourceVersion = post.Assignment, post.Assignment, post.Source
-				v.Label = fmt.Sprintf("%s · 任职 %d", who.Name, post.RecordNumber)
+				v.Label = fmt.Sprintf("%s · 任职 %d", who.Name, numbers[post.Assignment])
 				list = append(list, v)
 			}
 		case "proposal":
@@ -299,10 +287,9 @@ func (op *Operator) ledgerChoices(ctx context.Context, tx pgx.Tx, base p.Choice,
 			err = op.allowAssessment(ctx, v.Revision, "")
 		} else {
 			var ledger p.LedgerView
-			ledger, err = op.ReadLedger(ctx, v.ID, 0)
+			ledger, err = op.readLedger(ctx, v.ID, 0)
 			if err != nil {
-				var fault *f.Fault
-				if errors.As(err, &fault) && fault.Code == "STATUTORY_ORIGINAL" {
+				if unavailable(err) {
 					continue
 				}
 				return nil, err

@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"context"
-	"errors"
 	"github.com/jackc/pgx/v5"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -35,18 +34,20 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 	}
 	base.CheckSources = func(ctx context.Context, result string) error {
 		err := r.payroll.CheckIncomeAdoption(ctx, result)
-		var fault *f.Fault
-		if err != nil && (!errors.As(err, &fault) || fault.Code != "M10_INCOME_CHANGED") {
-			return err
+		if err != nil && !paydb.IsIncomeSourceChanged(err) {
+			if paydb.IsIncomeBusy(err) {
+				return err
+			}
+			return taxdb.VerificationFailure(err)
 		}
 		socialErr := social.CheckAdoption(ctx, result)
 		// CONTRIBUTION_CHANGED currently also covers masked dependencies.
 		// Without an unambiguous change signal, do not return any ledger data.
 		if socialErr != nil {
-			return socialErr
+			return taxdb.VerificationFailure(socialErr)
 		}
 		if err != nil {
-			return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
+			return t.AdoptionChanged()
 		}
 		return nil
 	}

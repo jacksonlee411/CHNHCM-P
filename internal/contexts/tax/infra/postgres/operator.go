@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -58,16 +57,13 @@ func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Ope
 	base.Employment = op.employment
 	return op, nil
 }
-func denied() error { return f.Fail(403, "M11_ACCESS", "当前人员或扣缴范围不可用") }
-func unavailable(err error) bool {
-	var fault *f.Fault
-	return errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409)
-}
-
 func (op *Operator) principalUses(ctx context.Context, owner string, period f.Period, expected string) ([]p.PrincipalUse, error) {
 	spans, err := op.directory.Principal(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: period, Expected: expected})
-	if err != nil {
+	if org.IsStatutoryPurposeInapplicable(err) {
 		return nil, err
+	}
+	if err != nil {
+		return nil, VerificationFailure(err)
 	}
 	var out []p.PrincipalUse
 	for _, span := range spans {
@@ -181,7 +177,13 @@ func oneDay(day string) f.Period {
 // The employer of each segment is resolved by M04. Do not count months
 // worked under a different withholding relationship as months for this one.
 func (op *Operator) employment(ctx context.Context, person, owner string, window f.Period) ([]p.SourceSlice, error) {
-	if !window.Valid() {
+	return op.employmentAt(ctx, person, owner, window, nil)
+}
+
+// For a one-day selector keep the record numbers belonging to the same
+// authorized periods. A second census might include ineligible assignments.
+func (op *Operator) employmentAt(ctx context.Context, person, owner string, window f.Period, numbers map[string]int) ([]p.SourceSlice, error) {
+	if !window.Valid() || !f.ValidID(person) || !f.ValidID(owner) {
 		return nil, pending()
 	}
 	// M04 accepts an unbounded window only for the last representable day.
@@ -198,23 +200,38 @@ func (op *Operator) employment(ctx context.Context, person, owner string, window
 		posts = append(posts, more...)
 	}
 	if err != nil {
-		return nil, err
+		return nil, VerificationFailure(err)
 	}
 	var out []p.SourceSlice
 	for _, post := range posts {
-		if post.Person != person || !post.Period.Valid() || !post.Overlaps(window) {
+		if post.Person != person || !post.Period.Valid() || post.From < window.From ||
+			window.Until != "" && (post.Until == "" || post.Until > window.Until) ||
+			!f.ValidID(post.Employment) || !f.ValidID(post.Assignment) || !f.ValidID(post.Employer) || !f.ValidID(post.Source) ||
+			post.BU != "" && !f.ValidID(post.BU) || post.Location != "" && !f.ValidID(post.Location) {
 			return nil, pending()
 		}
 		if post.Employer != owner {
 			continue
 		}
 		refs, err := op.directory.Purpose(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: post.Period, BU: post.BU, Location: post.Location})
+		if org.IsStatutoryPurposeInapplicable(err) {
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, VerificationFailure(err)
+		}
+		if numbers != nil {
+			if _, duplicate := numbers[post.Assignment]; duplicate {
+				return nil, pending()
+			}
+			numbers[post.Assignment] = post.RecordNumber
 		}
 		start := post.From
 		for _, use := range refs {
-			if !use.Valid() || use.From != start || !f.ValidID(use.EntityVersion) || !f.ValidID(use.EntityRevision) {
+			if !use.Valid() || use.From != start || !f.ValidID(use.EntityVersion) || !f.ValidID(use.EntityRevision) ||
+				use.EntityVersion != refs[0].EntityVersion || !f.ValidID(use.PurposeVersion) || use.PurposeVersion != refs[0].PurposeVersion ||
+				!f.ValidID(use.Declaration) || len(use.Bindings) > 2 || slices.ContainsFunc(use.Bindings, func(v string) bool { return !f.ValidID(v) }) ||
+				len(use.Bindings) == 2 && use.Bindings[0] == use.Bindings[1] {
 				return nil, pending()
 			}
 			start = use.Until
@@ -226,7 +243,7 @@ func (op *Operator) employment(ctx context.Context, person, owner string, window
 		}
 	}
 	if len(out) == 0 {
-		return nil, f.Fail(409, "M11_NO_EMPLOYMENT", "该期间没有本扣缴主体的任职")
+		return nil, NoEmployment()
 	}
 	return out, nil
 }

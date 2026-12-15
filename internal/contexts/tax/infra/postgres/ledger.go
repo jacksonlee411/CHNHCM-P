@@ -52,9 +52,6 @@ type anchor struct {
 	entry                          p.LedgerEntry
 }
 
-func pending() error {
-	return f.Fail(409, "M11_PENDING", "请核对扣缴原件、账户和实际所得")
-}
 func originalError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pending()
@@ -193,12 +190,20 @@ func totalFields(t *d.Totals) []any {
 // Lock every dependent payment period in one order. Do not cross accounts
 // merely because a person also had a different legal withholding agent.
 func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *anchor) error {
-	return s.verifyChain(ctx, l, current, false)
+	return s.verifyChain(ctx, l, current, false, nil)
+}
+
+// Only a requested preview or recognition receives the exact evidence
+// already checked under the payment lock. No second read or cached ledger.
+type paymentCheck struct {
+	commitment string
+	payment    d.Payment
+	record     d.WithholdingRecord
 }
 
 // A changed original is a reason to stop a new adoption, but does not
 // waive verification of any later original when displaying history.
-func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current *anchor, history bool) error {
+func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current *anchor, history bool, selected *paymentCheck) error {
 	var invalid error
 	keepChecking := func(err error) bool {
 		if !history || !isAdoptionChange(err) {
@@ -230,18 +235,46 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 	}
 	slices.SortFunc(all, func(a, b anchor) int { return strings.Compare(a.period, b.period) })
 	for _, v := range all {
-		if v.id == "" {
-			ev, err := s.Payments.PaymentEvidence(ctx, l.Person, v.period, v.result)
-			if err != nil {
-				return err
-			}
-			if ev.Reversed {
-				return pending()
+		ev, err := s.Payments.PaymentEvidence(ctx, l.Person, v.period, v.result)
+		if err != nil {
+			return VerificationFailure(err)
+		}
+		if ev.Person != l.Person || ev.Period != v.period || ev.Result != v.result ||
+			(ev.Complete || ev.Reversed) && !ev.Occupied || ev.Reversed && ev.Complete {
+			return pending()
+		}
+		capture := selected != nil && v.commitment == selected.commitment
+		// A pending promise does not require a completed payment just to
+		// stay executable. Recognition and previews also check local evidence.
+		if v.id == "" && (!capture || !ev.Complete) {
+			if ev.Reversed && !keepChecking(adoptionChanged()) {
+				return adoptionChanged()
 			}
 			continue
 		}
-		if _, _, err := s.matchPayment(ctx, l, v); err != nil && !keepChecking(err) {
-			return err
+		if v.id == "" && history {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			var present bool
+			e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM tax.income_evidence WHERE instance_id=$1 AND result_id=$2)", s.Instance, v.result).Scan(&present)
+			if e != nil {
+				return e
+			}
+			if !present {
+				continue
+			}
+		}
+		observed, record, err := s.matchPayment(ctx, l, v, ev)
+		if err != nil {
+			if !keepChecking(err) {
+				return err
+			}
+			continue
+		}
+		if capture {
+			selected.payment, selected.record = observed, record
 		}
 	}
 	return invalid
@@ -264,7 +297,7 @@ func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through i
 	if l.Pending && through == 0 {
 		status = "pending"
 	}
-	if err := s.verifyChain(ctx, l, nil, true); err != nil {
+	if err := s.verifyChain(ctx, l, nil, true, nil); err != nil {
 		if !isAdoptionChange(err) {
 			return p.LedgerView{}, err
 		}
@@ -278,11 +311,5 @@ func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through i
 	return out, nil
 }
 
-func isAdoptionChange(err error) bool {
-	var fault *f.Fault
-	return errors.As(err, &fault) && fault.Code == "M11_ADOPTION_CHANGED"
-}
-
-func adoptionChanged() error {
-	return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
-}
+func isAdoptionChange(err error) bool { return p.IsAdoptionChanged(err) }
+func adoptionChanged() error          { return p.AdoptionChanged() }

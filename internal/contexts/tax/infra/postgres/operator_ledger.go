@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
+
 	"github.com/jackc/pgx/v5"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -15,9 +15,9 @@ import (
 // resolved from a tax original, never accepted from a command as authority.
 func (op *Operator) allowSpans(ctx context.Context, scope, person, revision, action string, spans []p.SourceSlice) error {
 	if len(spans) == 0 {
-		return denied()
+		return pending()
 	}
-	if _, err := op.directory.People.StatutoryPerson(ctx, person); err != nil {
+	if _, err := op.person(ctx, person); err != nil {
 		return err
 	}
 	for _, span := range spans {
@@ -124,9 +124,8 @@ func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p
 	}
 	v, err := op.readLedger(ctx, id, through)
 	if err != nil {
-		var fault *f.Fault
-		if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Code == "M11_PENDING") {
-			return p.LedgerView{}, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+		if unavailable(err) || decisionOf(err) == noBasis {
+			return p.LedgerView{}, protectedOriginal
 		}
 		return p.LedgerView{}, err
 	}
