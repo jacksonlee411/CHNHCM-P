@@ -68,6 +68,9 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 	source := func(kind string, v tax.SourceValue) tax.Source {
 		t.Helper()
 		v.Period = period
+		if kind == "opening" {
+			v.From = "2025-01-01"
+		}
 		v.Authority = authority
 		if kind == "registration" || kind == "policy" {
 			v.PurposeVersion = use.PurposeVersion
@@ -164,7 +167,7 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 				principals[authority] = refs
 				jobs[authority] = roster{j1, j2, sourceJ2, period.From, period.From}
 				registration, none = configure("TEST-T2")
-				origin = source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "T2-FIRST", NoPrior: true}})
+				origin = source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "T2-FIRST", NoPrior: true, Months: []tax.OpeningMonth{}}})
 				if origin.Ledger == t1.Ledger || origin.Scope == t1.Scope {
 					t.Fatal("new principal reused old ledger")
 				}
