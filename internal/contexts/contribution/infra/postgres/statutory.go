@@ -220,5 +220,8 @@ func (s *Store) IsRegular(ctx context.Context, person, month, revision string) (
 	var ok bool
 	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_assessment r JOIN contribution.obligation b USING(instance_id,revision)
  WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3 AND b.revision=$4)`, s.Instance, person, month+"-01", revision).Scan(&ok)
-	return ok, e
+	if e != nil {
+		return false, e
+	}
+	return ok, nil
 }

@@ -317,6 +317,9 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 		}
 		return e
 	})
+	if previous == "" && month == "2025-07" && v == c.people[0] {
+		c.verifyReadFailures(in, v.person)
+	}
 	for _, code := range []string{"40001", "40P01"} {
 		cause := &pgconn.PgError{Code: code}
 		c.g.injected = cause
@@ -621,6 +624,9 @@ func TestContributionRegular135(t *testing.T) {
 			ready := c.quote(v, month)
 			saved := c.collect(v, month, ready)
 			v.results[month] = saved
+			if i == 0 && month == "2025-07" {
+				c.verifyLateReads(v, month, saved.Result)
+			}
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
 			if i == 1 && month == "2025-08" {
 				c.evidence(v, month, "pension", 59200, pension)

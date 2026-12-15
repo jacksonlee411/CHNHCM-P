@@ -454,11 +454,11 @@ func supportsDeclaredYear(post st.StatutoryPeriod, year int) bool {
 	return year == 2024 && f.ValidDate(post.TermFrom) && post.TermFrom <= "2024-01-01" && (post.TermUntil == "" || post.TermUntil >= "2025-01-01")
 }
 
-// Domain recognitions may carry private details. Propagate infrastructure
-// errors unchanged so the transaction owner can handle serialization faults.
+// Domain recognitions may carry private details. Authentication failures apply
+// to the whole request, even when checking an optional capability or a receipt.
 func sourceFailure(e, masked error) error {
 	var fault *f.Fault
-	if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+	if errors.As(e, &fault) && fault.Status != 401 && fault.Status >= 400 && fault.Status < 500 {
 		return masked
 	}
 	return e

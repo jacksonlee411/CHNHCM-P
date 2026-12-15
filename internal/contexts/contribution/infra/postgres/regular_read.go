@@ -265,6 +265,15 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	return v, nil
 }
 func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) error {
+	if err := s.checkReceiptSources(ctx, g, r); err != nil {
+		return err
+	}
+	// The last source decision may have crossed a grant or session deadline.
+	// Apply the same visibility rule to receipt reads and idempotent retries.
+	return sourceFailure(g.ValidateUse(), missing())
+}
+
+func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r p.Receipt) error {
 	if r.Original.Kind == "assessment" {
 		tx, e := dbtx.Require(ctx)
 		if e != nil {
@@ -345,7 +354,7 @@ func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation,
 	mark := func(e error) error {
 		if e != nil {
 			var fault *f.Fault
-			if !errors.As(e, &fault) || fault.Status < 400 || fault.Status > 409 {
+			if !errors.As(e, &fault) || fault.Status == 401 || fault.Status < 400 || fault.Status > 409 {
 				return e
 			}
 		}
