@@ -109,3 +109,24 @@
 | 所得确认后 | 认定原收入、已扣与支付锚点。七月补证 8 月 28 日出具，8 月 25 日不能用，29 日追加后应税 3460000 分，理论税 103800 分、实扣累计 106800 分、本次零。已享不重复；换单位须核任职、已享和新账。旧证明改版，旧账标待核，新执行拒绝 | 同号确认按原承诺、成员及账序查回，不复用现行来源重算。GET 按提交人、原号和当前动作，无权、撤字段、错人、错岗不得读。已成功号异文拒绝，成功重送不增加承诺、所得、已享及分配。只撤动作时独立获权历史仍可读 |
 
 R1 发现年度选择、承诺后税源、分岗金额、反向后继、原岗原段、跨账证明与旧号锁序。R2 7a205415 前述年度与跨账未闭，新增独立证明和合法补报两重。R3 4483a1c3 四重已核，新增期初部分未享、原采用换版、出证日三重。R4 1e452532 三重已核，新增失效阻断旧账一重、复用期初原号一普通。R5 2fd7ddff 两项已核，无重大，更正按原号重送误走新办理一普通。12abd8e5 改以原前后版重判，回执查询同核两侧。第六轮先逐项复核，再同版整验。
+
+[第六轮 93c43af3](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7744521877)先核第五轮更正重送、按原请求 GET 与前后两版实际作用段，再确认同版 M11 账本。第五、六轮连续无重大。后续共用接线及评估选择另查，不计为已验菜单。
+
+## 10 工资期初、选择与收入证据
+
+2026-12-16 北京时间 [02:05:12 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7744844846) ThinkPad P53，按新建临时库分次运行。起点合 62bf261b，含 E 的 9fa98790。原号详各次工单。金额单位为分。
+
+| 候选及独立预期 | 实测结果和边界 |
+| --- | --- |
+| [1c67f2b5，补件前](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7744920216) | 同库工资、税费、支付和成本 85.85 秒，税原账 22.44 秒。工资期初后 13 序 9000000，更正 14 序 9000001，旧序不变。独立扣除证明、后补和前额按 §9。未据此证明 00138 新结构 |
+| [c1352df8 按岗读取首败](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745085582) | 55.04 秒七月第二笔未指明修订，误期 200，实际 409。0bddf388 增补首笔和本笔按号读取，保留歧义拒绝。隔离 563a42ec 含 A 0be485f2 只读页与 E 2198e470 三笔，100.95 秒通过。双入口同岗按号 200，独立反向员 404。实撤参缴读见[原月单测和 HTTP](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7744996816) |
+| [00138 新前缀 66bf8e78](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745263999) | 树 c991d55f。TestBenefitEnrollmentAccessUpgrade 20.24 秒，129 到 138 连续升级再入，原 54 行不变。TestT07ExactCurrentMigrationSetAdmission 106.91 秒，含原归属、成员序及其授予、不可变、外键和约束受损。TestRegularPayrollJoint 90.27 秒，末序净额 39 行共 3792100。SQL 和 runtime 哈希见[新前缀交接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745172802)，未含 139 |
+| [325e15e4 改组](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745323127)和 [2a62314b 两付款方](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745533432) | TestRegularPayrollOpeningScope 45.66 秒。G1 追溯成 G2，分撤 G1、G2 或无金额兼岗读，原件、请求、更正及汇总被拒。单撤更正保留原件。改按工资分摊选账后 46.96 秒，同雇主两付款方分别 800001、200000。TestRegularPayrollJoint 94.08 秒，配置或兼岗输入锁被占时所得确认 409 零入账，解锁同号成功 |
+| [1ed2b11c T2](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745418424) | TestRegularIncomeTransfer 在 3a34cd46 首败，19.38 秒。误以八月为年度起点，缺 months。按年声明无前额并保留八月任职，复验 24.93 秒。独立七月已确认副本转 T2，八月首笔 40350，追加 6000，T1 对照 17200，差 11200。T2 应税 1545000、税 46350，T1 应税 2215000、税 66450。T1 后退回不污染 T2。M11 和 M14 本地渠道实库，M04、M10、M12 与授权用控制输入 |
+| 工资工作台、原件和回执 | aacd5de8 首败 72.98 秒。R08A 已录追加未在列表出现，查授权前漏原归属，b0b88e9e 补齐并剔除未反向的已用输入。TestRegularPayrollJoint 97.77 秒通过。HTTP 由集成测试注册，校验整组试算、追加、拟发、评估成员、准备、确认、反向、累计配置及期初选择和原号。保留 §8 的合成起点，非生产路由或真实菜单证据 |
+
+### 10.1 增量方案与实施评审
+
+[期初原归属和成员顺序补件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745194310)只涉及尚未交付的 00138。方案 1c67f2b5 → 5ea5f854 → e56f978c。第一轮一普通，明确原件与命令动作分开。第二轮独立核销并核分摊和失权，第三轮同版整核，后二均无新增。
+
+[M10 实施 R1](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7744561939) 77819686 至 96af1273 六重大两普通。325e15e4 定向复核关闭追溯遗漏、期初勾稽、尾差行、锁序、成员顺序、缺岗六项。原件新增输入的并发窗口、原段按雇主代选跨付款方仍未闭。2a62314b 按配置及全岗顺序非等待取共享事务锁，按实际工资归属分账，另补供方及空集合拒绝。两项独立复核关闭。定向核销不加轮，不作为阶段退出。
