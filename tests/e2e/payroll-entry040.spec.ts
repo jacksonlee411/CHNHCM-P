@@ -1109,7 +1109,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
     })),
   }));
   const writes: string[] = [];
-  let taxRead = true, payRead = true, wrongPeriod = false;
+  let taxRead = true, payRead = true, wrongPeriod = false, multiLine = false;
   const recordedAt = '2025-08-29T04:00:00Z';
   function projected(r: PayRecord) {
     const added = r.run === 'R08A';
@@ -1153,12 +1153,15 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
       const cents = r.run === 'R08A' ? 182800 : assignmentId === assignment ? 1004650 : 800000;
       return { id, assignmentId, payerId, cents, creditedCents: cents };
     });
+    if (multiLine) for (const line of lines) line.cents = line.creditedCents = 800000;
     const history = lines.map((l, i) => ({
       id: randomUUID(), kind: 'credit', resultId: r.result, lineId: l.id, reference: p.lines[i].reference,
       recordedAt, cents: l.cents, paymentEventId: p.eventId, paidOn: r.month + (r.run === 'R08A' ? '-29' : '-25'),
     })).reverse();
     return route.fulfill({ json: {
       periodId: wrongPeriod ? july : r.period, month: r.month, resultId: r.result,
+      ...(multiLine && { recoverable: lines.map(l => ({ requestId: p.id, lineId: l.id, assignmentId: l.assignmentId,
+        payerId, resultId: r.result, cents: l.cents })).reverse() }),
       records: [{ id: p.id, resultId: p.resultId, status: 'CREDITED', lines, history }],
     } });
   });
@@ -1190,6 +1193,23 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   wrongPeriod = false;
   await page.reload();
   await checkBankOriginal(page, r, payments[1]);
+  // Separate ambiguity probe. Both amounts and payers coincide, and the
+  // recovery list arrives in the opposite order from the payment request.
+  multiLine = true;
+  await page.reload();
+  for (const action of ['登记逐笔到账', '登记实际归还']) {
+    await button(page, action).click();
+    const submit = page.locator('form').getByRole('button', { name: action, exact: true });
+    await expect(submit).toBeDisabled();
+    const selector = page.getByRole('combobox', { name: '付款行' });
+    await selector.click();
+    const target = payments[1].lines[1];
+    await page.getByRole('option').filter({ hasText: secondAssignment }).filter({ hasText: target.id }).click();
+    await expect(selector).toContainText(target.id);
+    await expect(submit).toBeEnabled();
+    await button(page, '取消办理').click();
+    await button(page, '放弃修改').click();
+  }
   payRead = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.locator('#settlement-read-error')).toBeVisible();

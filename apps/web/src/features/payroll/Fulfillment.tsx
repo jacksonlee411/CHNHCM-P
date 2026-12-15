@@ -91,6 +91,12 @@ export function Fulfillment({ session }: { session: Operator }) {
     }
     returnAction.current = undefined;
   }, [draft, ready]);
+  const returns = payments.data?.recoverable ?? [];
+  const credits = request?.lines ?? [];
+  const selectedLine = draft?.action === 'return'
+    ? !!draft.line && returns.filter(r => r.lineId === draft.line).length === 1
+    : draft?.action !== 'credit' || (!!draft.line && draft.id === request?.id &&
+      credits.filter(l => l.id === draft.line).length === 1);
   const edit = (action: string, label: string) => {
     opening.current = true;
     cmd.clearFeedback();
@@ -99,7 +105,8 @@ export function Fulfillment({ session }: { session: Operator }) {
       id: request?.id || voucher?.id || '',
       label,
       ref: '',
-      line: action === 'return' ? payments.data?.recoverable?.[0]?.lineId || '' : request?.lines[0]?.id || '',
+      line: action === 'return' ? (returns.length === 1 ? returns[0].lineId : '')
+        : action === 'credit' && credits.length === 1 ? credits[0].id : '',
       amount: '',
       month,
     };
@@ -121,7 +128,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     );
   }
   async function submit() {
-    if (!draft) return;
+    if (!draft || !selectedLine) return;
     const { action, id, ref, amount, line, month: postingMonth, label } = draft;
     const bankBody: Models['BankCommand'] = {
       action,
@@ -231,12 +238,12 @@ export function Fulfillment({ session }: { session: Operator }) {
                     {draft.action === 'return'
                       ? payments.data?.recoverable?.map((r) => (
                           <MenuItem key={r.lineId} value={r.lineId}>
-                            原付款行 {r.lineId} · 可追收 {yuan(r.cents)}
+                            任职 {r.assignmentId} · 付款方 {r.payerId} · 原付款行 {r.lineId} · 可追收 {yuan(r.cents)}
                           </MenuItem>
                         ))
                       : request?.lines.map((l) => (
                           <MenuItem key={l.id} value={l.id}>
-                            {yuan(l.cents)} · {l.payerName || l.payerId} · {l.id}
+                            任职 {l.assignmentId} · {yuan(l.cents)} · {l.payerName || l.payerId} · 付款行 {l.id}
                           </MenuItem>
                         ))}
                   </ObjectTextField>
@@ -249,7 +256,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                   />
                 </>
               )}
-              <Button type="submit" disabled={cmd.busy}>
+              <Button type="submit" disabled={cmd.busy || !selectedLine}>
                 {draft.label}
               </Button>
               <Button disabled={cmd.busy} type={payment ? 'reset' : 'button'} onClick={payment ? undefined : close}>
