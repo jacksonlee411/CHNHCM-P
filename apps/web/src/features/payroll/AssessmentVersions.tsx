@@ -12,23 +12,24 @@ export function AssessmentVersions({ assignmentId, month, enabled }: { assignmen
   const id = useId();
   const [search, change] = useState(visit.point?.search ?? '');
   const [page, move] = useState(visit.point?.page ?? 1);
-  const list = useRegularChoices('tax', enabled ? {
+  const [refused, refuse] = useState(false);
+  const list = useRegularChoices('tax', enabled && !refused ? {
     purpose: 'assessment', businessAt: month + '-01', assignmentId, q: search.trim() || undefined, page,
   } : undefined);
   const denied = [401, 403, 404].includes(list.status ?? 0);
   useLayoutEffect(() => {
-    if (denied) { change(''); move(1); visit.restrict(); }
+    if (denied) { refuse(true); change(''); move(1); visit.restrict(); }
   }, [denied]);
   const items = list.data?.items;
-  const error = list.error || (items?.some(row => row.id !== row.revision || !row.sourceVersion) ?
+  const error = refused || denied ? '当前不可查看评估原版，请重新查询。' : list.error || (items?.some(row => row.id !== row.revision || !row.sourceVersion) ?
     '无法核对评估与拟发修订。' : undefined);
-  useEvidenceFallback(!!items || !!error, !!error);
+  useEvidenceFallback(enabled && (!!items || !!error), !!error);
   if (!enabled) return null;
   return <Stack spacing={1}>
     <ObjectTextField label="查找评估原版" value={search} slotProps={{ htmlInput: { 'aria-controls': id } }}
-      onChange={event => { visit.clear(); move(1); change(event.target.value); }} />
+      onChange={event => { visit.clear(); refuse(false); move(1); change(event.target.value); }} />
     <Stack id={id} role="group" aria-label="评估原版查询结果">
-      {error && <Alert severity="warning" tabIndex={-1} action={<Button onClick={list.invalidate}>重新查询</Button>}>{error}</Alert>}
+      {error && <Alert severity="warning" tabIndex={-1} action={<Button onClick={() => { refuse(false); list.invalidate(); }}>重新查询</Button>}>{error}</Alert>}
       {!error && items?.map(({ id, label, revision, sourceVersion }) => {
         const next = new URLSearchParams(params);
         next.set('revision', id);

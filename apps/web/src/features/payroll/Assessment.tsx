@@ -46,12 +46,15 @@ function Visit({ session }: { session: Operator }) {
   const allowed = !!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed && !!view.data && !!access;
   const loading = !denied && (!workspace.data || !view.data);
   const error = invalidOriginal ? '无法定位所选原件，请核对修订' :
-    view.error || (workspace.error && !denied ? workspace.error : undefined);
+    view.error || (!revision && !view.data?.record &&
+      (denied || (!!rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed))
+      ? '当前不可查看所选原件。' : !denied ? workspace.error : undefined);
   useLayoutEffect(() => {
     if (denied || (!loading && !allowed)) edit(false);
     if (denied || (!revision && rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed)) visit.restrict();
   }, [denied, loading, allowed, revision, rights]);
-  useEvidenceFallback(!completion && !browse && (!!error || !!view.data) && (!!revision || !!workspace.data || denied),
+  useEvidenceFallback(!completion && !browse && (!!view.error || !!view.data || invalidOriginal) &&
+    (!!revision || !!workspace.data || !!workspace.error || invalidOriginal),
     !!error || denied);
   function retry() { view.invalidate(); workspace.invalidate(); }
   function finish() { visit.clear(); edit(false); remember(undefined); retry(); }

@@ -31,7 +31,7 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
     const attempt = waitForFocus();
     intent.current = attempt;
     return () => { attempt.release(); intent.current = undefined; };
-  }, [!!point?.reference, route.key, session]);
+  }, [route.key, session]);
   return {
     point,
     leaving(event, next) {
@@ -47,7 +47,7 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
       intent.current.release();
       intent.current = undefined;
     },
-    clear() { remember(undefined); },
+    clear() { intent.current?.release(); intent.current = undefined; remember(undefined); },
     restrict() { remember(previous => previous ? { reference: '' } : previous); },
   };
 }

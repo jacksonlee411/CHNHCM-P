@@ -637,7 +637,8 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
   const yes = { allowed: true };
   const due = '2025-08-03', first = '2025-07-01';
   const writes: { key: string; body: unknown }[] = [], lookups: string[] = [];
-  let read = true, failed = true;
+  let read = true, failed = true, refuse = false;
+  let held: Promise<void> | undefined;
   const value = { assignmentId, revision, memberId, proposalId, proposalRevision, ledgerVersion: 9,
     taxCents: 5100, monthTaxCents: 6500 };
   await page.route('**/api/v1/tax/**', async route => {
@@ -648,6 +649,7 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes, 'tax.evaluate': yes } } });
     if (path === 'choices') {
       const kind = q.get('purpose'), date = q.get('businessAt');
+      if (kind === 'assessment' && refuse) { if (held) await held; return reject(); }
       if (kind === 'assessment' && (date !== first || q.get('assignmentId') !== assignmentId)) return reject();
       if (kind === 'proposal' && (date !== due || q.get('assignmentId') !== assignmentId ||
           q.get('accountId') !== accountId || q.get('personId') !== personId)) return reject();
@@ -718,6 +720,24 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
   await button(page, '返回税务评估').click();
   await expect(page.getByLabel('查找评估原版')).toHaveValue('第2笔');
   await expect(version).toBeFocused();
+  for (const active of [false, true]) {
+    await version.press('Enter');
+    await expect(page.getByText(revision, { exact: true })).toBeVisible();
+    refuse = true;
+    let release = () => {};
+    held = active ? new Promise<void>(resolve => { release = resolve; }) : undefined;
+    await page.goBack();
+    const back = button(page, '返回税务评估');
+    if (active) { await back.focus(); release(); }
+    const denied = page.getByRole('alert').filter({ hasText: '当前不可查看评估原版' });
+    await expect(denied).toBeVisible();
+    await expect(page.getByLabel('查找评估原版')).toHaveValue('');
+    await expect(active ? back : denied).toBeFocused();
+    refuse = false;
+    await button(page, '重新查询').click();
+    await page.getByLabel('查找评估原版').fill('第2笔');
+    await button(page, '下一页').click();
+  }
   await button(page, '返回税务评估').click();
   await expect(enter).toBeFocused();
   await enter.click();
