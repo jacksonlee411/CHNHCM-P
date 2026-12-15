@@ -236,6 +236,22 @@ func TestFirstBusinessEmptyInstance(t *testing.T) {
 	if m.scalar("SELECT count(*) FROM staffing.hire_rule_source") != 0 {
 		t.Fatal("refusal installed a rule")
 	}
+	// Interrupt an installer waiting for the existing initialization lock.
+	blocker, err := pool.Begin(ctx)
+	must(t, err)
+	defer blocker.Rollback(ctx)
+	_, err = blocker.Exec(ctx, "SELECT pg_advisory_xact_lock(484820101)")
+	must(t, err)
+	interrupted, cancel := context.WithTimeout(ctx, time.Second)
+	err = bootstrap.Initialize(interrupted, pool, rule)
+	cancel()
+	if err == nil || !errors.Is(interrupted.Err(), context.DeadlineExceeded) {
+		t.Fatal("installer did not wait for the deployment lock", err)
+	}
+	must(t, blocker.Rollback(ctx))
+	if m.scalar("SELECT count(*) FROM staffing.hire_rule_source") != 0 {
+		t.Fatal("interruption installed a rule")
+	}
 	install(rule, true)
 	install(rule, true)
 	rule.FirstHireRule.From = "2026-12-14"
@@ -461,13 +477,14 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	firstRevoke(m.managementFixture, m.account, history)
 	check(false, false)
 	// Both deadline checks run on the outer business guard after a wait.
+	var expired, expiredRole string
 	for _, nested := range []bool{false, true} {
 		deadline := time.Now().Add(3 * time.Second).Truncate(time.Microsecond)
 		timed := role(a.DirectHire)
 		if nested {
 			timed = personal
 		}
-		firstIssue(m.managementFixture, m.account, timed, &deadline)
+		expired = firstIssue(m.managementFixture, m.account, timed, &deadline)
 		e := pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
 			g, err := store.Guard(f.ctx, tx, cred)
 			if err != nil {
@@ -545,8 +562,18 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 			t.Fatal("missing retained scope", path)
 		}
 	}
-	for _, path := range []string{"grants?subject=" + m.account + "&panel=events", "roles?object=" + identity + "&panel=references"} {
-		output, e := json.Marshal(viewMgmt(t, m.root, path))
+	must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, expired).Scan(&expiredRole))
+	for _, path := range []string{"grants?subject=" + m.account + "&panel=events", "roles?object=" + expiredRole + "&panel=references"} {
+		view := viewMgmt(t, m.root, path)
+		if strings.Contains(path, "references") && (view.Impact == nil || !slices.ContainsFunc(view.Impact.References, func(v a.VersionReference) bool {
+			return v.ID == expired && v.State == "expired" && strings.Contains(v.Summary, "原人员范围当前不可用")
+		})) {
+			t.Fatal("missing restricted original reference", view.Impact)
+		}
+		if strings.Contains(path, "events") && len(view.Events) == 0 {
+			t.Fatal("missing historical events")
+		}
+		output, e := json.Marshal(view)
 		must(t, e)
 		if bytes.Contains(output, []byte(p)) {
 			t.Fatalf("unavailable person in %s", path)

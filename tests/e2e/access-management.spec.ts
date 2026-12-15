@@ -2242,6 +2242,7 @@ for (const scale of [1, 2]) {
     const width = scale === 2 ? 1280 : 1440;
     const session = await nativeZoomBrowser(true, width);
     const page = session.page;
+    page.setDefaultTimeout(12000);
     try {
       await login(page, 'admin');
       await calibrateDesktopWindow(page, width);
@@ -2277,16 +2278,16 @@ for (const scale of [1, 2]) {
       const labels = await matches.allTextContents();
       expect(new Set(labels).size).toBe(2);
       await selected.selectOption(sample.id);
-      await page.getByLabel('用人单位', {exact:true}).selectOption(sample.employerId);
+      await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
       await page.getByLabel('首聘部门').selectOption(sample.departmentId);
       await target.selectOption({label:'指定人员'});
       await target.selectOption({label:'按职务直接首聘'});
       await expect(selected).toHaveValue('');
       await expect(page.getByLabel('首聘部门')).toHaveValue('');
-      await expect(page.getByLabel('用人单位', {exact:true})).toHaveValue('');
+      await expect(page.getByRole('combobox', {name:/^用人单位/})).toHaveValue('');
       await search.fill(name);
       await selected.selectOption(sample.id);
-      await page.getByLabel('用人单位', {exact:true}).selectOption(sample.employerId);
+      await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
       await page.getByLabel('首聘部门').selectOption(sample.departmentId);
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
       const read = page.getByRole('group', {name:'可读字段', exact:true});
