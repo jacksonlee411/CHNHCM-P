@@ -28,10 +28,19 @@ export function useCalendarExclusions(input?: CalendarInput) {
   }
   // Go checks all affected segments, including segments unavailable for display.
   const editable = (id: string) => segments.get(id)?.every(item => item.editable) === true;
-  const lost = !!current && excludedElements !== undefined && [...new Set([...selected, ...initial])]
-    .some(id => selected.includes(id) !== initial.includes(id) && !editable(id));
+  const changes = current && excludedElements !== undefined
+    ? [...new Set([...selected, ...initial])].filter(id => selected.includes(id) !== initial.includes(id))
+    : [];
+  const lost = changes.some(id => !editable(id));
+  // Retain readable edits. For a hidden item keep only the stored calendar
+  // selection so that restoring access cannot replay a private draft.
+  const hidden = changes.some(id => !segments.has(id));
+  const readable = hidden
+    ? [...selected.filter(id => segments.has(id)), ...initial.filter(id => !segments.has(id))]
+    : selected;
+  const restored = sameSet(readable, initial) ? undefined : readable;
   const blocked = read.status === 403 || stale || (excludedElements !== undefined && (!current || lost));
-  return { modified: excludedElements !== undefined, read, current, initial, selected, segments, editable, stale, lost, blocked };
+  return { modified: excludedElements !== undefined, read, current, initial, selected, segments, editable, stale, lost, hidden, restored, blocked };
 }
 
 export function CalendarExclusions({ context, update }: {

@@ -188,20 +188,20 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
       navigate(past(key), { state: { payerBack: true } });
     } catch (e) {
       if (!same() || !mounted.current || generation !== attempt.current) return;
+      // A missing receipt can be a revoked read. Refresh the actual scope
+      // before offering a retry, while retaining the original request key.
+      if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
+        choices.invalidate();
+        identity.invalidate();
+        current.invalidate();
+        changes.invalidate();
+        approval.invalidate();
+      }
       if (lookup) {
         setError('暂未查回该请求。请核对权限后再次查回或按原请求重试。');
-        return;
-      }
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+      } else if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
         if (!unknown) clearLocator(key);
         setError(message(e));
-        if ([403, 404, 409].includes(e.status)) {
-          choices.invalidate();
-          identity.invalidate();
-          current.invalidate();
-          changes.invalidate();
-          approval.invalidate();
-        }
       } else {
         setUnknown({ key, body });
         setError('办理结果尚未确认，请按原请求号查回。');

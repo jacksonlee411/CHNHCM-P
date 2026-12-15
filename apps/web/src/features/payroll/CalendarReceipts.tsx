@@ -27,7 +27,11 @@ export function CalendarReceipts({ requests, received, busy, active, missed }: {
   const delivered = useRef('');
   useEffect(() => {
     if (!current || delivered.current === current) return;
-    if (receipt.status === 404) missed(current);
+    if (receipt.status === 403 || receipt.status === 404) {
+      delivered.current = current;
+      missed(receipt.status === 404 ? current : '');
+      return;
+    }
     if (!receipt.data) return;
     delivered.current = current;
     received(current, receipt.data);

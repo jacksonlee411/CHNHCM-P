@@ -180,6 +180,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   useLayoutEffect(() => {
     if (exclusions.read.status === 403) setup.invalidate();
   }, [exclusions.read.status, setup.invalidate]);
+  useLayoutEffect(() => {
+    if (!calendarDraft || !exclusions.hidden || busy) return;
+    setUncertain(undefined);
+    edit({ kind: 'calendar', input: { ...calendarDraft, excludedElements: exclusions.restored } });
+    setNotice('已恢复不可见项目的原排除选择，其他修改仍保留。');
+  }, [calendarDraft, exclusions.hidden, exclusions.restored, busy]);
   const calendarSource = calendarDraft && calendarHeads.find(c =>
     c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
   const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
@@ -451,7 +457,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         {notice && <Typography role="status">{notice}</Typography>}
         {index === 1 && data && (!draft || !!uncertain) && <>
           <CalendarReceipts requests={receipts} busy={busy} active={uncertain?.key}
-            missed={setCheckedDeletion} received={(key, change) => {
+            missed={key => {
+              setError('该请求暂时无法查回。请核对日历权限和请求号。');
+              setCheckedDeletion(key);
+              setup.invalidate();
+              exclusions.read.invalidate();
+            }} received={(key, change) => {
             if (busy || uncertain && key !== uncertain.key) return;
             receipts.clearLocator(key);
             setCheckedDeletion('');
