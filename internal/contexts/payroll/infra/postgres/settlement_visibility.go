@@ -15,6 +15,12 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	if !f.ValidID(b.Assignment) || !f.ValidID(b.Revision) || !f.ValidDate(month+"-01") {
 		return false, nil
 	}
+	if action == "tax.assess" {
+		// The legacy port rejects regular assessments, including offsets.
+		if _, err := s.Tax.Original(ctx, person, month, b.Revision); err != nil {
+			return false, err
+		}
+	}
 	if action == "contribution.assess" && s.RegularObligations != nil {
 		regular, err := s.RegularObligations(ctx, person, month, b.Revision)
 		if err != nil || regular {

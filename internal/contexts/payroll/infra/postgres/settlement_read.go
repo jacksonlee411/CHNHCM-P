@@ -61,6 +61,13 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 			return true, nil
 		}
 	}
+	link, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil {
+		return false, err
+	}
+	if link.proposal != "" && v.ID != v.Candidate {
+		return false, s.checkExecution(ctx, u, v)
+	}
 	for _, trial := range v.Trials {
 		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trial.ID).Scan(&trial.Status); err != nil {
 			return false, err
@@ -72,14 +79,7 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 			return true, nil
 		}
 	}
-	link, err := s.regularLink(ctx, u, v.Candidate)
-	if err != nil {
-		return false, err
-	}
 	if link.proposal != "" {
-		if v.ID != v.Candidate {
-			return false, s.checkExecution(ctx, u, v)
-		}
 		service, e := s.RegularTax(ctx, u.guard)
 		if e != nil {
 			return false, e
@@ -212,7 +212,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					return err
 				}
 				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly && !openOnlyBatch2(v, head)) {
-					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, true))
+					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
 					if e != nil {
 						return e
 					}

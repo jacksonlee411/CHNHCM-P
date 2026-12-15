@@ -144,14 +144,14 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}))
 		return row
 	}
-	var enrollments []string
+	var enrollments, accountReads []string
 	for _, scheme := range []string{"social", "housing"} {
 		rate := 20
 		if scheme == "housing" {
 			rate = 500
 		}
 		account := save("account", c.SourceValue{Account: &c.AccountInput{Employer: entity, EmployerPurposeVersion: employer, Region: "SH", Scheme: scheme, Code: "REG-" + scheme, Name: scheme, Unit: &rate}})
-		grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", "")
+		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")
 		for _, item := range []struct {
@@ -192,7 +192,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	}
 	registration := saveTax("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: "T1"}})
 	scope := registration.Scope
-	grant("tax_withholding", scope, "tax.read", "taxBasis", "")
+	taxRead := grant("tax_withholding", scope, "tax.read", "taxBasis", "")
 	grant("tax_withholding", scope, "tax.opening", "", "taxOpening")
 	grant("tax_withholding", scope, "tax.identity", "", "taxBasis")
 	grant("tax_withholding", scope, "tax.evaluate", "", "")
@@ -209,7 +209,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	manager := &queryManager{managementFixture: m, account: subject, clerk: clerk}
 	grantCalculationRole(manager, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
 	grantCalculationRole(manager, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
-	grantCalculationRole(manager, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
+	inputRead := grantCalculationRole(manager, x.b.subject, a.PayrollInputRead, []string{"inputTarget", "inputOperation", "inputAmount"}, nil, x.group)
 	grantCalculationRole(manager, x.b.subject, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, x.group)
 	element := id()
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
@@ -339,6 +339,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Log("read", domain, month, rev, rec.Code, want)
 	}
 	var housing c.ContributionItem
+	var contributionRevision string
 	firstTax := map[string]string{}
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
@@ -350,7 +351,6 @@ func TestRegularPayrollJoint(t *testing.T) {
 			for _, domain := range []string{"tax", "contribution"} {
 				checkRead(clerk, domain, month, "", 200, "")
 			}
-			var contributionRevision string
 			prior = ""
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
@@ -440,6 +440,19 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if proposal.Gross != tc.gross || proposal.Personal != tc.personal {
 			t.Fatal("wrong proposal totals")
 		}
+		if n == 4 {
+			if !slices.Equal(proposal.Additional, adds) {
+				t.Fatal("missing authorized input")
+			}
+			firstRevoke(m, x.b.subject, inputRead)
+			projected, err := store.OriginalProposal(db.ctx, cred, x.id, proposal.ID, proposal.Revision)
+			must(t, err)
+			replay, err := propose()
+			must(t, err)
+			if len(projected.Additional) != 0 || len(replay.Additional) != 0 {
+				t.Fatal("input leaked after revoke")
+			}
+		}
 		var ref tax.AssessmentRef
 		evalKey := id()
 		evaluate := func() error {
@@ -479,8 +492,35 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Log("candidate", candidate.ID, candidate.NetCents)
 		checkReceipt(x.b, prepareKey, "prepare", "candidate", candidate.ID, candidate.ID)
 		key := id()
+		sealer := x.b
+		var sealGrant string
+		if n == 1 {
+			sealer = reverseClerk
+			if _, err := store.SettlementAction(db.ctx, balanceUser, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID}); err == nil {
+				t.Fatal("missing seal allowed")
+			}
+			role := manager.payrollRole("仅封存", "payroll.seal")
+			groupScope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
+			sealGrant = manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
+			cmd := p.SettlementCommand{Period: period, Candidate: candidate.ID}
+			if _, err := store.SettlementAction(db.ctx, balanceUser, side.id, "cancel", id(), cmd); err == nil {
+				t.Fatal("cancel on different post")
+			}
+			view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
+			must(t, err)
+			if !slices.ContainsFunc(view.Candidates, func(v p.Settlement) bool { return v.ID == candidate.ID && v.CanConfirm && v.CanCancel }) {
+				t.Fatal("seal without run unavailable")
+			}
+			cancelKey := id()
+			_, err = store.SettlementAction(db.ctx, balanceUser, x.id, "cancel", cancelKey, cmd)
+			must(t, err)
+			checkReceipt(reverseClerk, cancelKey, "cancel", "candidate", candidate.ID, candidate.ID)
+			prepareKey = id()
+			candidate, e = prepare()
+			must(t, e)
+		}
 		seal := func() (p.Settlement, error) {
-			return store.SettlementAction(db.ctx, cred, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
+			return store.SettlementAction(db.ctx, credentials(sealer), x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
 		}
 		blocked("confirm", func() error { _, e := seal(); return e })
 		if n == 0 {
@@ -497,7 +537,13 @@ func TestRegularPayrollJoint(t *testing.T) {
 		must(t, e)
 		replay, e := seal()
 		must(t, e)
-		checkReceipt(x.b, key, "confirm", "result", v.ID, v.ID)
+		checkReceipt(sealer, key, "confirm", "result", v.ID, v.ID)
+		if n == 1 {
+			firstRevoke(m, manager.account, sealGrant)
+			if _, err := seal(); err == nil {
+				t.Fatal("replayed after revoke")
+			}
+		}
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
 		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
@@ -554,6 +600,15 @@ func TestRegularPayrollJoint(t *testing.T) {
 			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
 			x.b.call("POST", "/api/v1/payment/results/"+offset.ID, planBody{"action": "prepare"}, id(), 409)
 			checkReceipt(reverseClerk, reverseKey, "reverse", "result", offset.ID, offset.ID)
+			view, err := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, err)
+			for _, rows := range [][]p.Settlement{view.Candidates, view.Results} {
+				if !slices.ContainsFunc(rows, func(row p.Settlement) bool {
+					return row.Candidate == offset.Candidate && row.Regular != nil && row.Regular.Reverses == v.ID && row.Tax.Revision == "" && !row.Tax.CanReadOriginal && row.Contribution.Revision == "" && !row.Contribution.CanReadOriginal
+				}) {
+					t.Fatal("reversal projected as legacy")
+				}
+			}
 			t.Log("reverse", offset.ID, reverseKey, offset.GrossCents, offset.NetCents)
 			prior = offset.ID
 			continue
@@ -666,6 +721,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if i != 2 {
 			continue
 		}
+		firstRevoke(m, subject, taxRead)
+		checkRead(clerk, "tax", month, ref.ID, 404, "")
+		checkRead(clerk, "contribution", month, contributionRevision, 200, contributionRevision)
+		firstRevoke(m, subject, accountReads[0])
+		checkRead(clerk, "contribution", month, contributionRevision, 404, "")
 		line := actual.Lines[0]
 		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
 			return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), paybank.LocalReversal{Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1})

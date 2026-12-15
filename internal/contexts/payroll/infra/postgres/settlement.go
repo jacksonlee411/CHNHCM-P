@@ -409,6 +409,19 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, conflict("所选候选已办理")
 			}
 			if action == "cancel" {
+				link, err := s.regularLink(ctx, u, v.ID)
+				if err != nil {
+					return v, err
+				}
+				if link.proposal != "" {
+					plan, err := s.proposal(ctx, link.proposal, link.revision)
+					if err != nil {
+						return v, err
+					}
+					if plan.Assignment != id || plan.Person != term.Person || plan.Period != in.Period {
+						return v, missing()
+					}
+				}
 				v.State = "CANCELLED"
 				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.candidate_cancellation(instance_id,id,subject_id) VALUES($1,$2,$3)", s.Instance, v.ID, u.subject)
 				return v, e

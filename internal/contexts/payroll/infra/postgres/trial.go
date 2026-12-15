@@ -54,6 +54,14 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 	return s.calculate(ctx, u, id, periodID, key, true)
 }
 func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string, persist bool) (out p.Trial, issue, err error) {
+	return s.calculateTrial(ctx, u, id, periodID, key, persist, false)
+}
+
+// A seal holder verifies the adopted data without running the inbox or writing a trial.
+func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key string, persist, verifyOnly bool) (out p.Trial, issue, err error) {
+	if persist && verifyOnly {
+		return out, nil, forbidden()
+	}
 	err = func() error {
 		e := u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
 		if e == nil {
@@ -89,12 +97,22 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
-			return e
-		}
-		issue, e = s.syncInputs(ctx, u, id, term.Person, nil)
-		if e != nil || issue != nil {
-			return e
+		if verifyOnly {
+			ok, err := s.periodPermit(ctx, u, "read", id, monthPeriod(month))
+			if err != nil {
+				return err
+			}
+			if !ok || !rights.CanRead("history") {
+				return forbidden()
+			}
+		} else {
+			if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
+				return e
+			}
+			issue, e = s.syncInputs(ctx, u, id, term.Person, nil)
+			if e != nil || issue != nil {
+				return e
+			}
 		}
 		head, e := s.Feed.DeliveryHead(ctx, id)
 		if e != nil {
@@ -105,6 +123,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return e
 		}
 		if adopted != head {
+			if verifyOnly {
+				return notRegular()
+			}
 			full, e := u.permits(ctx, "read", id, "")
 			if e != nil {
 				return e

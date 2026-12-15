@@ -174,6 +174,20 @@ func (s *Store) proposalRead(ctx context.Context, u *unit, assignment, id, rev s
 	if err = s.authorizeSettlement(ctx, u, snap, u.action != "read", u.action != "read"); err != nil {
 		return p.Proposal{}, err
 	}
+	// Projection must not alter the original used for assessment and sealing.
+	v.Additional = nil
+	for _, m := range v.Members {
+		if m.Kind != "add" {
+			continue
+		}
+		ok, err := s.readCalculationInput(ctx, u, m.ID, m.Revision)
+		if err != nil {
+			return p.Proposal{}, err
+		}
+		if ok {
+			v.Additional = append(v.Additional, m.ID)
+		}
+	}
 	return v.Proposal, nil
 }
 func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string) (out p.Proposal, err error) {
@@ -208,7 +222,7 @@ func (s *Store) saveProposal(ctx context.Context, u *unit, v proposalState) erro
 	return nil
 }
 
-func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, head p.Settlement) (issueBasis, contrib.QuoteResult, error) {
+func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, head p.Settlement, confirming bool) (issueBasis, contrib.QuoteResult, error) {
 	var b issueBasis
 	var q contrib.QuoteResult
 	if s.RegularContributions == nil || v.Previous != head.ID {
@@ -268,10 +282,7 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 			return b, q, notRegular()
 		}
 		original.Trials = append(original.Trials, t)
-		if err = s.requirePeriodRun(ctx, u, id, v.Month); err != nil {
-			return b, q, err
-		}
-		check, issue, e := s.calculate(ctx, u, id, v.Period, f.NewID(), false)
+		check, issue, e := s.calculateTrial(ctx, u, id, v.Period, f.NewID(), false, confirming)
 		if e != nil {
 			return b, q, e
 		}
@@ -280,7 +291,7 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 		}
 		current.Trials = append(current.Trials, check)
 	}
-	if err = s.authorizeSettlement(ctx, u, original, true, true); err != nil {
+	if err = s.authorizeSettlement(ctx, u, original, !confirming, !confirming); err != nil {
 		return b, q, err
 	}
 	same, err := s.sameSettlementBasis(ctx, original, current)
@@ -371,7 +382,7 @@ func (s *Store) Propose(ctx context.Context, cred f.Credentials, assignment, key
 				return e
 			}
 			v := proposalState{Proposal: p.Proposal{ID: f.NewID(), Revision: f.NewID(), Person: term.Person, Assignment: assignment, ProposalCommand: in}, Month: month}
-			if _, _, e = s.proposeBasis(ctx, u, &v, head); e != nil {
+			if _, _, e = s.proposeBasis(ctx, u, &v, head, false); e != nil {
 				return e
 			}
 			if e = s.saveProposal(ctx, u, v); e != nil {

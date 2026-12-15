@@ -63,7 +63,7 @@ func (s *Store) visibleOpening(ctx context.Context, u *unit, id string) (p.Openi
 	if e != nil {
 		return v, e
 	}
-	if e = s.openingOriginals(ctx, u, id, ""); e != nil {
+	if e = s.authorizeBalancePrefix(ctx, u, p.BalanceQuery{Person: v.Person, Payer: v.Payer, To: v.Month, Sequence: v.Sequence}); e != nil {
 		return p.OpeningBalance{}, e
 	}
 	scope, e := s.currentOpeningScope(ctx, u, v.Person, v.Payer, v.Month, "")

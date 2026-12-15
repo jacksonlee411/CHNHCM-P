@@ -180,33 +180,15 @@ func (s *Store) issue(ctx context.Context, u *unit, v, prior p.Settlement, addit
 			return out, notRegular()
 		}
 		seen[t.Assignment] = true
-		// A positive one-off amount may be due outside the element's automatic
-		// months. A skipped unsupported rule is still an unsupported source.
-		for _, decision := range t.CalculationDecisions {
-			rules, err := s.originalCalculationRules(ctx, u, decision.ProgramRevision)
-			if err != nil {
-				return out, err
-			}
-			rule, ok := rules[decision.Element]
-			date, err := time.Parse("2006-01", t.Month)
-			if err != nil || !ok || rule.Method != d.FixedAmount || rule.item.SourceComponent != "" || rule.item.Code != decision.ResultItem || (decision.Outcome == "GENERATION_EXCLUDED" && rule.AppliesIn(int(date.Month()))) {
-				return out, notRegular()
-			}
-		}
-		if err := s.verifyBenefitOriginals(ctx, t); err != nil {
-			return out, err
-		}
-		if err := s.verifyConfiguredOriginal(ctx, u, t); err != nil {
+		origins, err := s.trialIncomeSources(ctx, u, t)
+		if err != nil {
 			return out, err
 		}
 		current, carry := t, t
 		current.Lines, carry.Lines = nil, nil
 		var rows, regular []incomeSource
 		for j, l := range t.Lines {
-			row, err := s.incomeOrigin(ctx, u, t, l)
-			if err != nil {
-				return out, err
-			}
+			row := origins[j]
 			row.Number = j + 1
 			if row.Kind == "fixed" || row.Kind == "salary" {
 				for _, old := range regular {
@@ -318,4 +300,40 @@ func issueBalances(v *p.Settlement, b issueBasis, prior p.Settlement) error {
 		}
 	}
 	return nil
+}
+
+// Shared between selector eligibility and the authoritative issuance check.
+func (s *Store) trialIncomeSources(ctx context.Context, u *unit, t p.Trial) ([]incomeSource, error) {
+	if !supportedDecisions(t) || len(t.Attributions) == 0 {
+		return nil, notRegular()
+	}
+	// A positive one-off amount may be due outside the element's automatic
+	// months. A skipped unsupported rule is still an unsupported source.
+	for _, decision := range t.CalculationDecisions {
+		rules, err := s.originalCalculationRules(ctx, u, decision.ProgramRevision)
+		if err != nil {
+			return nil, err
+		}
+		rule, ok := rules[decision.Element]
+		date, err := time.Parse("2006-01", t.Month)
+		if err != nil || !ok || rule.Method != d.FixedAmount || rule.item.SourceComponent != "" || rule.item.Code != decision.ResultItem || (decision.Outcome == "GENERATION_EXCLUDED" && rule.AppliesIn(int(date.Month()))) {
+			return nil, notRegular()
+		}
+	}
+	if err := s.verifyBenefitOriginals(ctx, t); err != nil {
+		return nil, err
+	}
+	if err := s.verifyConfiguredOriginal(ctx, u, t); err != nil {
+		return nil, err
+	}
+
+	origins := make([]incomeSource, 0, len(t.Lines))
+	for _, line := range t.Lines {
+		row, err := s.incomeOrigin(ctx, u, t, line)
+		if err != nil {
+			return nil, err
+		}
+		origins = append(origins, row)
+	}
+	return origins, nil
 }

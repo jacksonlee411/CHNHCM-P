@@ -29,62 +29,10 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		if q.Sequence > latest {
 			return missing()
 		}
-		// The sequence is a person/payer reference, even when filtering by post,
-		// code or month. Authorize the complete prefix before exposing that number.
-		rows, e := u.tx.Query(ctx, `SELECT b.id::text,to_char(b.month,'YYYY-MM'),b.kind,coalesce(o.source_id,b.source_id)::text
- FROM payroll.balance_batch b LEFT JOIN payroll.balance_batch o ON b.kind='reverse' AND (o.instance_id,o.id)=(b.instance_id,b.previous)
- WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3 AND b.sequence<=$4 ORDER BY b.sequence`, s.Instance, q.Person, q.Payer, q.Sequence)
-		if e != nil {
+		if e = s.authorizeBalancePrefix(ctx, u, q); e != nil {
 			return e
 		}
-		type batch struct{ id, month, kind, source string }
-		batches, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batch, error) {
-			var v batch
-			return v, r.Scan(&v.id, &v.month, &v.kind, &v.source)
-		})
-		if e != nil {
-			return e
-		}
-		if len(batches) == 0 {
-			if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, q.To, ""); e != nil {
-				return e
-			}
-		}
-		authorized := map[string]bool{}
-		for _, b := range batches {
-			if !authorized[b.month] {
-				if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, b.month, ""); e != nil {
-					return e
-				}
-				authorized[b.month] = true
-			}
-			if b.kind == "opening" || b.kind == "correct" {
-				if e = s.openingOriginals(ctx, u, b.id, ""); e != nil {
-					return e
-				}
-			} else if b.kind == "seal" || b.kind == "reverse" {
-				var v p.Settlement
-				e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3", s.Instance, b.source, q.Person).Scan(&v)
-				if e != nil {
-					return e
-				}
-				if len(v.Trials) == 0 {
-					return missing()
-				}
-				for _, trial := range v.Trials {
-					for _, action := range []string{"read", "accumulator.read"} {
-						ok, e := s.originalGroupPermit(ctx, u, action, v, trial)
-						if e != nil {
-							return e
-						}
-						if !ok {
-							return missing()
-						}
-					}
-				}
-			}
-		}
-		rows, e = u.tx.Query(ctx, `SELECT to_char(b.month,'YYYY-MM'),d.code,e.definition_revision::text,coalesce(e.assignment_id::text,''),b.id::text,b.kind,
+		rows, e := u.tx.Query(ctx, `SELECT to_char(b.month,'YYYY-MM'),d.code,e.definition_revision::text,coalesce(e.assignment_id::text,''),b.id::text,b.kind,
  b.source_id::text,e.source_line,e.member,e.cents,b.sequence FROM payroll.balance_batch b
  JOIN payroll.balance_entry e ON (e.instance_id,e.batch_id)=(b.instance_id,b.id)
  JOIN payroll.balance_definition d ON (d.instance_id,d.revision)=(e.instance_id,e.definition_revision)
@@ -129,6 +77,65 @@ func balanceTotals(v *p.PayrollBalance, months int) error {
 	v.Complete = len(v.Totals) > 0
 	for _, t := range v.Totals {
 		v.Complete = v.Complete && t.Complete
+	}
+	return nil
+}
+
+func (s *Store) authorizeBalancePrefix(ctx context.Context, u *unit, q p.BalanceQuery) error {
+	// The sequence is a person/payer reference, even when filtering by post,
+	// code or month. Authorize the complete prefix before exposing that number.
+	rows, e := u.tx.Query(ctx, `SELECT b.id::text,to_char(b.month,'YYYY-MM'),b.kind,coalesce(o.source_id,b.source_id)::text
+ FROM payroll.balance_batch b LEFT JOIN payroll.balance_batch o ON b.kind='reverse' AND (o.instance_id,o.id)=(b.instance_id,b.previous)
+ WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3 AND b.sequence<=$4 ORDER BY b.sequence`, s.Instance, q.Person, q.Payer, q.Sequence)
+	if e != nil {
+		return e
+	}
+	type batch struct{ id, month, kind, source string }
+	batches, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batch, error) {
+		var v batch
+		return v, r.Scan(&v.id, &v.month, &v.kind, &v.source)
+	})
+	if e != nil {
+		return e
+	}
+	if len(batches) == 0 {
+		if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, q.To, ""); e != nil {
+			return e
+		}
+	}
+	authorized := map[string]bool{}
+	for _, b := range batches {
+		if !authorized[b.month] {
+			if _, e = s.currentOpeningScope(ctx, u, q.Person, q.Payer, b.month, ""); e != nil {
+				return e
+			}
+			authorized[b.month] = true
+		}
+		if b.kind == "opening" || b.kind == "correct" {
+			if e = s.openingOriginals(ctx, u, b.id, ""); e != nil {
+				return e
+			}
+		} else if b.kind == "seal" || b.kind == "reverse" {
+			var v p.Settlement
+			e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3", s.Instance, b.source, q.Person).Scan(&v)
+			if e != nil {
+				return e
+			}
+			if len(v.Trials) == 0 {
+				return missing()
+			}
+			for _, trial := range v.Trials {
+				for _, action := range []string{"read", "accumulator.read"} {
+					ok, e := s.originalGroupPermit(ctx, u, action, v, trial)
+					if e != nil {
+						return e
+					}
+					if !ok {
+						return missing()
+					}
+				}
+			}
+		}
 	}
 	return nil
 }

@@ -125,7 +125,12 @@ func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement,
 }
 
 func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Settlement, action string) error {
-	if err := s.authorizeSettlement(ctx, u, v, true, action != "cancel"); err != nil {
+	link, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil {
+		return err
+	}
+	run := action == "prepare" || link.proposal == ""
+	if err := s.authorizeSettlement(ctx, u, v, run, run && action != "cancel"); err != nil {
 		return err
 	}
 	return s.requireSettlementScope(ctx, u, "seal", v)

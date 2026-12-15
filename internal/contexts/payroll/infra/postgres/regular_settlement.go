@@ -34,7 +34,7 @@ type regularReview struct {
 	tax        tax.RegularService
 }
 
-func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, period string, head p.Settlement, c regularCandidate) (regularReview, error) {
+func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, period string, head p.Settlement, c regularCandidate, confirming bool) (regularReview, error) {
 	var r regularReview
 	if s.RegularTax == nil || s.RegularContributions == nil {
 		return r, notRegular()
@@ -50,8 +50,10 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 	for _, t := range plan.Original {
 		posts = append(posts, t.Assignment)
 	}
-	if err = s.requirePreparation(ctx, u, plan.Month, head, posts, nil, false); err != nil {
-		return r, err
+	if !confirming {
+		if err = s.requirePreparation(ctx, u, plan.Month, head, posts, nil, false); err != nil {
+			return r, err
+		}
 	}
 	r.tax, err = s.RegularTax(ctx, u.guard)
 	if err != nil {
@@ -68,7 +70,7 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 	if err != nil {
 		return r, err
 	}
-	b, q, err := s.proposeBasis(ctx, u, &plan, head)
+	b, q, err := s.proposeBasis(ctx, u, &plan, head, confirming)
 	if err != nil {
 		return r, err
 	}
@@ -91,7 +93,7 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 
 func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person string, head p.Settlement, in p.SettlementCommand) (p.Settlement, error) {
 	c := regularCandidate{proposal: in.Proposal, revision: in.Revision, assessment: in.Assessment, member: in.Member}
-	r, err := s.regularReview(ctx, u, assignment, person, in.Period, head, c)
+	r, err := s.regularReview(ctx, u, assignment, person, in.Period, head, c, false)
 	if err != nil {
 		return p.Settlement{}, err
 	}
@@ -117,7 +119,7 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 	if !ready {
 		return v, notRegular()
 	}
-	r, err := s.regularReview(ctx, u, assignment, v.Person, v.Period, head, c)
+	r, err := s.regularReview(ctx, u, assignment, v.Person, v.Period, head, c, true)
 	if err != nil {
 		return v, err
 	}
@@ -208,7 +210,8 @@ func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement)
 	if c.proposal == "" && v.Previous != "" && v.GrossDelta < 0 {
 		var original string
 		err = u.tx.QueryRow(ctx, `SELECT r.original_id::text,s.candidate_id::text FROM payroll.regular_reversal r JOIN payroll.sealed_result s ON (s.instance_id,s.id)=(r.instance_id,r.original_id)
- WHERE r.instance_id=$1 AND r.successor_id=$2`, s.Instance, v.ID).Scan(&reversed, &original)
+ JOIN payroll.sealed_result successor ON (successor.instance_id,successor.id)=(r.instance_id,r.successor_id)
+ WHERE r.instance_id=$1 AND successor.candidate_id=$2`, s.Instance, v.Candidate).Scan(&reversed, &original)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}

@@ -164,10 +164,10 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 				} else if e != nil {
 					return nil, e
 				}
-				if e = s.currentStatus(ctx, u, post, &v); e != nil {
-					return nil, e
-				}
-				if v.Status != "READY" {
+
+				if ok, err := s.trialEligible(ctx, u, v); err != nil {
+					return nil, err
+				} else if !ok {
 					continue
 				}
 				item := base
@@ -253,6 +253,24 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 			return nil, e
 		}
 		item := base
+		plan, err := s.proposal(ctx, v.ID, v.Revision)
+		if err != nil {
+			return nil, err
+		}
+		eligible := len(plan.Original) == len(members)
+		for _, trial := range plan.Original {
+			if !eligible || !slices.Contains(members, trial.Assignment) {
+				eligible = false
+				break
+			}
+			eligible, err = s.trialEligible(ctx, u, trial)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if !eligible {
+			continue
+		}
 		item.Proposal, item.ProposalRevision = v.ID, v.Revision
 		item.Label = v.PlannedDate
 		item.Capabilities = choiceAction("prepare", true)
@@ -386,4 +404,18 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) trialEligible(ctx context.Context, u *unit, v p.Trial) (bool, error) {
+	if v.Status != "READY" {
+		return false, nil
+	}
+	if err := s.currentStatus(ctx, u, v.Assignment, &v); err != nil {
+		return settlementActionAvailable(err)
+	}
+	if v.Status != "READY" {
+		return false, nil
+	}
+	_, err := s.trialIncomeSources(ctx, u, v)
+	return settlementActionAvailable(err)
 }
