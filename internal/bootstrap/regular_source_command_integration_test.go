@@ -4,11 +4,14 @@ package bootstrap_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -53,6 +56,47 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 			must(t, json.Unmarshal(w.Body.Bytes(), out))
 		}
 		return w.Body.Bytes()
+	}
+	cred := f.Credentials{Token: m.clerk.client.Jar.Cookies(origin)[0].Value}
+	digest := sha256.Sum256([]byte(cred.Token))
+	stamp := func() time.Time {
+		var at time.Time
+		must(t, db.admin.QueryRow(db.ctx, "SELECT last_seen_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&at))
+		return at
+	}
+	probe := func(t *testing.T, domain string, allow bool) {
+		t.Helper()
+		before := stamp()
+		v, e := bootstrap.RegularEntryForTest(db.ctx, db.runtime, cred, domain)
+		if !before.Equal(stamp()) {
+			t.Fatal("passive check renewed idle deadline", domain)
+		}
+		if !allow && domain != "payroll" {
+			var fault *f.Fault
+			if v != nil || !errors.As(e, &fault) || fault.Status != 403 && fault.Status != 404 {
+				t.Fatal("hidden workspace", domain, v, e)
+			}
+			request(t, m.clerk, domain+"/workspace", "", nil, fault.Status, nil)
+			return
+		}
+		must(t, e)
+		var w struct{ Capabilities map[string]c.Capability }
+		request(t, m.clerk, domain+"/workspace", "", nil, 200, &w)
+		keys := []string{domain + ".setup.read", domain + ".read"}
+		if domain == "payroll" {
+			keys = []string{"payroll.accumulator.read", "payroll.read"}
+		}
+		for i, k := range keys {
+			actual, ok := w.Capabilities[k]
+			visible, found := v[k]
+			want := i == 0 && allow || i == 1 && domain == "payroll"
+			if !ok || !found || actual.Allowed != visible || visible != want {
+				t.Fatal("entry and workspace disagree", k, v, w)
+			}
+		}
+	}
+	if v, e := bootstrap.RegularEntryForTest(db.ctx, db.runtime, cred, "taxLinks"); v != nil || e == nil {
+		t.Fatal("accepted non-workspace domain")
 	}
 	const day = "2025-07-01"
 	scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: group["id"].(string)}}}
@@ -109,6 +153,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 				read = issue(tc.read)
 			}
 			write := issue(tc.write)
+			probe(t, tc.domain, true)
 			path := tc.domain + "/" + tc.path
 			base := tc.domain + "/command-receipts/"
 			unseen := request(t, m.clerk, base+f.NewID(), "", nil, 404, nil)
@@ -184,6 +229,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 			}
 			for _, grant := range []string{write, read} {
 				firstRevoke(m.managementFixture, m.account, grant)
+				probe(t, tc.domain, grant == write)
 				for _, original := range originals {
 					hidden := request(t, m.clerk, base+original.key, "", nil, 404, nil)
 					if !bytes.Equal(hidden, unseen) {
@@ -206,5 +252,15 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	db.exec("UPDATE access.session SET idle_expires_at=last_seen_at WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:])
+	for _, domain := range []string{"payroll", "tax", "contribution"} {
+		v, e := bootstrap.RegularEntryForTest(db.ctx, db.runtime, cred, domain)
+		var fault *f.Fault
+		if !errors.As(e, &fault) || fault.Status != 401 || v != nil {
+			t.Fatal("expired catalogue entry not cleared", domain, v, e)
+		}
+		request(t, m.clerk, domain+"/workspace", "", nil, 401, nil)
 	}
 }

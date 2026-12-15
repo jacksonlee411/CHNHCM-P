@@ -270,10 +270,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
 	}}, id(), 200)
 	forecast := sample == jointForecast || sample == jointForecastTime
-	var forecastGrant string
-	if forecast {
-		forecastGrant = grantCalculationRole(manager, x.b.subject, "payroll.accumulator.read", []string{"amount"}, nil, x.group)
-	}
+	var forecastGrant, forecastSubject string
+	var forecaster *browser
 	var calendar planBody
 	var prior string
 	var total int64
@@ -302,6 +300,26 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		role := manager.payrollRole("独立反向 "+action, action)
 		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
 		manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+	}
+	if forecast {
+		// An ordinary operator can hold all forecasting grants without ever
+		// receiving authority to confirm, cancel or reverse payroll.
+		pass := id()
+		forecastSubject = m.create("forecast-clerk", x.sample.bu, pass)
+		forecaster = m.login("forecast-clerk", pass)
+		fm := &queryManager{managementFixture: m, account: forecastSubject, enterprise: enterprise, owner: x.sample.bu, clerk: forecaster}
+		for _, purpose := range []string{"employment", "basepay.history"} {
+			role := fm.role(purpose, "enterprise", enterprise)
+			for _, post := range posts {
+				fm.grant(role, post, "duty", nil)
+			}
+		}
+		for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
+			forecastGrant = grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, x.group)
+		}
+		for action, field := range map[string]string{"legalentity.read": "name", "legalpurpose.check": "rule"} {
+			firstIssue(m, forecastSubject, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, action, field, ""), nil)
+		}
 	}
 	balanceUser := credentials(reverseClerk)
 	mux := bootstrap.RegularTestMux(db.runtime)
@@ -541,22 +559,22 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 1, "dates": []string{"2025-07-15"}}, id(), 200)
 				before := readCounts()
 				var page p.RegularPage[p.RegularChoice]
-				httpPay(x.b, choiceQuery, "", nil, &page, 200)
-				httpPay(x.b, proposalQuery, "", nil, nil, 409)
+				httpPay(forecaster, choiceQuery, "", nil, &page, 200)
+				httpPay(forecaster, proposalQuery, "", nil, nil, 409)
 				if len(page.Items) != 0 || readCounts() != before {
 					t.Fatal("GET adopted time or stale plan", page)
 				}
 				return
 			}
 			for _, bad := range []string{proposalQuery + "&candidateId=" + id(), proposalQuery + "&throughSequence=1", proposalQuery + "&proposalId=" + id(), scopeQuery + "&proposalId=" + id(), scopeQuery + "&candidateId=", choiceQuery + "&q=x", choiceQuery + "&page=0", choiceQuery + "&accountId=" + id()} {
-				httpPay(x.b, bad, "", nil, nil, 400)
+				httpPay(forecaster, bad, "", nil, nil, 400)
 			}
 			denied := httpRegular(reverseClerk, "payroll/"+proposalQuery, "", nil, nil, 403)
 			for _, other := range []string{strings.Replace(proposalQuery, person, id(), 1), strings.Replace(proposalQuery, proposal.ID, id(), 1), strings.Replace(proposalQuery, "toMonth=2025-07", "toMonth=2025-08", 1)} {
 				if !bytes.Equal(denied, httpRegular(reverseClerk, "payroll/"+other, "", nil, nil, 403)) {
 					t.Fatal("original existence leaked before permission")
 				}
-				httpPay(x.b, other, "", nil, nil, 404)
+				httpPay(forecaster, other, "", nil, nil, 404)
 			}
 			expected := map[string]string{proposal.ID: proposal.Revision}
 			for k := 0; k < 20; k++ {
@@ -568,7 +586,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			var last string
 			for page := 1; page <= 2; page++ {
 				var choices p.RegularPage[p.RegularChoice]
-				httpPay(x.b, choiceQuery+"&page="+strconv.Itoa(page), "", nil, &choices, 200)
+				httpPay(forecaster, choiceQuery+"&page="+strconv.Itoa(page), "", nil, &choices, 200)
 				if choices.Page != page || choices.HasMore != (page == 1) || len(choices.Items) != []int{20, 1}[page-1] {
 					t.Fatal("forecast page", page, len(choices.Items))
 				}
@@ -714,15 +732,15 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		if forecast && (n == 0 || n == 3 || n == 4) {
 			before := readCounts()
-			forecastAllowed(x.b, true)
+			forecastAllowed(forecaster, true)
 			for _, mode := range []string{"proposal", "candidate"} {
 				path := proposalQuery
 				if mode == "candidate" {
 					path = candidateQuery()
 				}
 				var result, again p.PayrollBalance
-				httpPay(x.b, path, "", nil, &result, 200)
-				httpPay(x.b, path, "", nil, &again, 200)
+				httpPay(forecaster, path, "", nil, &result, 200)
+				httpPay(forecaster, path, "", nil, &again, 200)
 				fc := result.Forecast
 				if !reflect.DeepEqual(result, again) || fc == nil || fc.Mode != mode || fc.Proposal != proposal.ID || fc.Revision != proposal.Revision || len(fc.Rows) != 4 || result.Sequence != int64([]int{0, 2, 3, 4, 6}[n]) || result.Posted != (n > 0) {
 					t.Fatal("incorrect forecast baseline", mode, n, result.Sequence, result.Posted, fc)
@@ -764,14 +782,14 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			if n == 3 {
 				var monthOnly p.PayrollBalance
-				httpPay(x.b, strings.Replace(candidateQuery(), "fromMonth=2025-07", "fromMonth=2025-08", 1)+"&code=net", "", nil, &monthOnly, 200)
+				httpPay(forecaster, strings.Replace(candidateQuery(), "fromMonth=2025-07", "fromMonth=2025-08", 1)+"&code=net", "", nil, &monthOnly, 200)
 				if monthOnly.Forecast == nil || len(monthOnly.Forecast.Rows) != 1 || *monthOnly.Forecast.Rows[0].Projected != 1987450 {
 					t.Fatal("august only")
 				}
-				firstRevoke(m, x.b.subject, forecastGrant)
-				forecastAllowed(x.b, false)
-				httpPay(x.b, candidateQuery(), "", nil, nil, 404)
-				forecastGrant = grantCalculationRole(manager, x.b.subject, "payroll.accumulator.read", []string{"amount"}, nil, x.group)
+				firstRevoke(m, forecastSubject, forecastGrant)
+				forecastAllowed(forecaster, false)
+				httpPay(forecaster, candidateQuery(), "", nil, nil, 404)
+				forecastGrant = grantCalculationRole(manager, forecastSubject, "payroll.accumulator.read", []string{"amount"}, nil, x.group)
 			}
 			if before != readCounts() {
 				t.Fatal("prediction changed state")
@@ -874,7 +892,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			must(t, err)
 			checkReceipt(reverseClerk, cancelKey, "cancel", "candidate", candidate.ID, candidate.ID)
 			if forecast {
-				httpPay(x.b, candidateQuery(), "", nil, nil, 409)
+				httpPay(forecaster, candidateQuery(), "", nil, nil, 409)
 			}
 			prepareKey = id()
 			candidate, e = prepare()
@@ -907,7 +925,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			var got p.PayrollBalance
 			predict := func() {
 				var err error
-				got, err = store.PayrollBalance(db.ctx, cred, p.BalanceQuery{Person: person, Payer: entity, From: "2025-07", To: month, Candidate: candidate.ID})
+				got, err = store.PayrollBalance(db.ctx, credentials(forecaster), p.BalanceQuery{Person: person, Payer: entity, From: "2025-07", To: month, Candidate: candidate.ID})
 				read <- err
 			}
 			confirm := func() { var err error; v, err = seal(); write <- err }
@@ -953,8 +971,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
 		if forecast {
-			httpPay(x.b, candidateQuery(), "", nil, nil, 409)
-			httpPay(x.b, proposalQuery, "", nil, nil, 409)
+			httpPay(forecaster, candidateQuery(), "", nil, nil, 409)
+			httpPay(forecaster, proposalQuery, "", nil, nil, 409)
 		}
 		for _, trialID := range payload.Trials {
 			original, err := store.ReadTrial(db.ctx, cred, trialID, p.TrialWithActions)
