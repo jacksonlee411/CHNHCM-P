@@ -10384,9 +10384,14 @@ export interface components {
             expectedRevision: string;
         };
         TaxRecognitionPreview: {
-            status: string;
+            /** @enum {string} */
+            status: "pending" | "ready" | "confirmed" | "invalid" | "released";
             /** Format: uuid */
             memberId: string;
+            /** Format: int64 */
+            grossCents: number;
+            /** Format: int64 */
+            personalCents: number;
             /** Format: int64 */
             taxCents: number;
             /** Format: int64 */
@@ -10396,7 +10401,17 @@ export interface components {
             paymentEventId?: string;
             /** Format: uuid */
             requestId?: string;
-            lines?: components["schemas"]["PaymentLine"][];
+            lines: components["schemas"]["TaxRecognitionLine"][];
+        };
+        TaxRecognitionLine: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "matched" | "invalid" | "released";
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: uuid */
+            paymentLineId?: string;
         };
         BankCommand: {
             action: string;
