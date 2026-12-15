@@ -65,6 +65,9 @@ func (r collectionRow135) Scan(v ...any) error {
 	return nil
 }
 func (tx *collectionProbe135) QueryRow(ctx context.Context, q string, args ...any) pgx.Row {
+	if strings.Contains(q, "SELECT EXISTS(SELECT FROM contribution.deduction d") {
+		tx.hit = true
+	}
 	row := tx.Tx.QueryRow(ctx, q, args...)
 	switch {
 	case tx.fault == "person" && strings.Contains(q, "FROM contribution.obligation b WHERE") && strings.Contains(q, "AND revision=$4"):
@@ -80,6 +83,11 @@ func (tx *collectionProbe135) QueryRow(ctx context.Context, q string, args ...an
 }
 
 func (tx *collectionProbe135) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
+	if tx.fault == "swap" && strings.Contains(q, "ORDER BY b.ordinal,a.kind") {
+		tx.applied = true
+		q = strings.Replace(q, "a.kind,a.account_id::text", "CASE a.kind WHEN 'medical' THEN 'housing' WHEN 'housing' THEN 'medical' ELSE a.kind END,a.account_id::text", 1)
+		q = strings.Replace(q, "ORDER BY b.ordinal,a.kind", "ORDER BY b.ordinal,3", 1)
+	}
 	if tx.fault == "duplicate" && strings.Contains(q, "ORDER BY b.ordinal,a.kind") {
 		tx.applied = true
 		q = strings.Replace(q, "a.kind,a.account_id::text", "CASE WHEN a.kind='medical' THEN 'housing' ELSE a.kind END,a.account_id::text", 1)
@@ -198,7 +206,7 @@ func TestContributionCollections135(t *testing.T) {
 			}
 		}
 		badMatrix := func() {
-			for _, fault := range []string{"duplicate", "snapshot"} {
+			for _, fault := range []string{"swap", "duplicate", "snapshot"} {
 				c.g.hidden = c.accounts["housing"].ID
 				probe := &collectionProbe135{fault: fault}
 				view, e := call(c.g, in, probe)
