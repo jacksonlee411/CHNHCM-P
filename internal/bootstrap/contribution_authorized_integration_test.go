@@ -4,8 +4,10 @@ package bootstrap_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"testing"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	adb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
@@ -92,6 +94,7 @@ func TestContributionAuthorized135(t *testing.T) {
 	}
 	person := c.people[0]
 	var housing a.Definition
+	var basicHousing string
 	for _, scheme := range []string{"social", "housing"} {
 		account := c.accounts[scheme]
 		target := a.Definition{TargetKind: "contribution_account", TargetID: account.ID, StatutoryAt: day, StatutoryPersonID: a.OptionalText(person.person)}
@@ -100,7 +103,10 @@ func TestContributionAuthorized135(t *testing.T) {
 			housing = target
 			fields = "contributionBasis"
 		}
-		firstIssue(m, subject, firstRole(target, "contribution.read", fields, ""), nil)
+		read := firstIssue(m, subject, firstRole(target, "contribution.read", fields, ""), nil)
+		if scheme == "housing" {
+			basicHousing = read
+		}
 		firstIssue(m, subject, firstRole(target, "contribution.enroll", "", "contributionBasis"), nil)
 		firstIssue(m, subject, firstRole(target, "contribution.determine", "", ""), nil)
 	}
@@ -151,6 +157,124 @@ func TestContributionAuthorized135(t *testing.T) {
 	if e = determine(); e == nil {
 		t.Fatal("partial employer grant permitted determination")
 	}
-	firstIssue(m, subject, firstRole(housing, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
+	full := firstIssue(m, subject, firstRole(housing, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
+	unrelated := firstIssue(m, subject, firstRole(a.Definition{TargetKind: "instance", TargetID: m.instance}, "country.read", "name", ""), nil)
+	lock, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer lock.Rollback(m.ctx)
+	_, e = lock.Exec(m.ctx, `SELECT FROM access.policy_version v JOIN access.grant_revision r USING(instance_id)
+ WHERE r.grant_id=$1 AND (v.kind,v.version_id) IN (('role',r.role_id),('scope',r.scope_id),('fields',r.fields_id)) FOR UPDATE OF v`, unrelated)
+	must(t, e)
 	must(t, determine())
+	must(t, lock.Rollback(m.ctx))
+	actions := []string{"contribution.read", "contribution.determine"}
+	var receipt p.Receipt
+	must(t, with(actions, func(ctx context.Context, g a.Guard) error {
+		var err error
+		receipt, err = c.s.CommandReceipt(ctx, g, in.RequestID)
+		if err != nil {
+			return err
+		}
+		if receipt.Original.ID != person.main || !f.ValidID(receipt.Original.Revision) {
+			t.Fatal("wrong authorized receipt")
+		}
+		targets, e := c.s.StatutoryTargets(ctx, "contribution_account", []string{housing.TargetID, housing.TargetID}, f.Period{From: day, Until: "2025-07-02"})
+		if e == nil && len(targets) != 1 {
+			t.Fatal("repeated target returned twice")
+		}
+		return e
+	}))
+	// Use the same fencing order as the access-domain test. This time both
+	// sides reach the actual contribution command and read the original key.
+	actor, e := auth.Pool.Begin(m.ctx)
+	must(t, e)
+	defer actor.Rollback(m.ctx)
+	guard, e := auth.StatutoryGuard(m.ctx, actor, credentials, actions)
+	must(t, e)
+	actorCtx := guard.Bind(dbtx.With(m.ctx, actor))
+	replay, e := c.s.Determine(actorCtx, guard, in)
+	must(t, e)
+	if replay.Revision != receipt.Original.Revision {
+		t.Fatal("retry wrote another revision")
+	}
+	var pid int
+	must(t, actor.QueryRow(m.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	barrier, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer barrier.Rollback(m.ctx)
+	var fence int
+	must(t, barrier.QueryRow(m.ctx, "SELECT pg_backend_pid() FROM access.grant_assignment WHERE instance_id=$1 AND grant_id=$2 FOR UPDATE", m.instance, full).Scan(&fence))
+	revoke := make(chan error, 1)
+	go func() {
+		_, e := auth.Manage(m.ctx, a.Credentials{Token: m.root.client.Jar.Cookies(u)[0].Value, CSRF: m.root.csrf, Write: true}, a.ManagementCommand{Instance: m.instance, Request: f.NewID(), Operation: "grant.revoke", Subject: subject, ID: full, Revision: 1})
+		revoke <- e
+	}()
+	waiting := func(blocker int) int {
+		t.Helper()
+		until := time.Now().Add(6 * time.Second)
+		for time.Now().Before(until) {
+			if waiter := m.scalar("SELECT coalesce(max(pid),0) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", blocker); waiter > 0 {
+				return waiter
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("expected a database waiter")
+		return 0
+	}
+	revoker := waiting(pid)
+	must(t, guard.ValidateUse())
+	must(t, actor.Commit(m.ctx))
+	if waiting(fence) != revoker {
+		t.Fatal("expected revocation at barrier")
+	}
+	after := make(chan error, 1)
+	go func() { after <- determine() }()
+	waiting(revoker)
+	must(t, barrier.Rollback(m.ctx))
+	must(t, <-revoke)
+	var fault *f.Fault
+	if err := <-after; !errors.As(err, &fault) || fault.Status != 404 {
+		t.Fatalf("replay after revocation: %v", err)
+	}
+	if err := with(actions, func(ctx context.Context, g a.Guard) error {
+		_, err := c.s.CommandReceipt(ctx, g, in.RequestID)
+		return err
+	}); !errors.As(err, &fault) || fault.Status != 404 {
+		t.Fatal("receipt visible after revocation", err)
+	}
+	if m.scalar("SELECT count(*) FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2", m.instance, person.person) != 1 {
+		t.Fatal("replay duplicated determination")
+	}
+	query := p.AssessmentQuery{Account: housing.TargetID, Person: person.person, Month: in.Month}
+	read := func(q p.AssessmentQuery) (p.ContributionView, error) {
+		var result p.ContributionView
+		e := with([]string{"contribution.read"}, func(ctx context.Context, g a.Guard) error {
+			var err error
+			result, err = c.s.Assessment(ctx, g, q)
+			return err
+		})
+		return result, e
+	}
+	personal, e := read(query)
+	must(t, e)
+	if len(personal.Items) != 1 || personal.Revision != "" || personal.Items[0].EmployerCents != nil || personal.Items[0].EmployerDeltaCents != nil || personal.Capabilities["reassess"].Allowed {
+		t.Fatal("partial account data leaked")
+	}
+	query.ID, query.Revision = personal.Items[0].ID, personal.Items[0].Revision
+	if _, e = read(query); e != nil {
+		t.Fatal("lost historic account access", e)
+	}
+	firstRevoke(m, subject, basicHousing)
+	if _, e = read(query); !errors.As(e, &fault) || fault.Status != 404 {
+		t.Fatal("hidden historical row leaked", e)
+	}
+	if _, e = read(p.AssessmentQuery{Assignment: person.main, Month: in.Month}); !errors.As(e, &fault) || fault.Status != 404 {
+		t.Fatal("missing housing shrank full set", e)
+	}
+	social, e := read(p.AssessmentQuery{Account: c.accounts["social"].ID, Person: person.person, Month: in.Month})
+	must(t, e)
+	if social.Revision != "" || len(social.Items) != 4 {
+		t.Fatal("wrong social account projection")
+	}
+	t.Logf("replay=%s full=%s basic=%s missing housing denied, social count=4", in.RequestID, full, basicHousing)
 }
