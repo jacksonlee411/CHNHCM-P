@@ -16344,6 +16344,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       responses:
         '200':
           description: Authorized result
@@ -16356,6 +16359,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
@@ -16374,6 +16380,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       responses:
         '200':
           description: Authorized result
@@ -16386,6 +16395,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
@@ -17958,8 +17970,9 @@ components:
     StatutoryBasis:
       type: object
       additionalProperties: false
-      required: [revision, authorityId, assignmentId, amountCents, evidence, basisKind, region]
+      required: [amountCents]
       properties:
+        canReadOriginal: {type: boolean}
         recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         authorityId: {type: string, format: uuid}

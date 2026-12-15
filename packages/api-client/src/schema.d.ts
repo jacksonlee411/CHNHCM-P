@@ -9454,19 +9454,20 @@ export interface components {
             deltaCents: number;
         };
         StatutoryBasis: {
+            canReadOriginal?: boolean;
             /** Format: date-time */
             recordedAt?: string;
             /** Format: uuid */
-            revision: string;
+            revision?: string;
             /** Format: uuid */
-            authorityId: string;
+            authorityId?: string;
             /** Format: uuid */
-            assignmentId: string;
+            assignmentId?: string;
             amountCents: number;
             employerCents?: number;
-            evidence: string;
-            basisKind: string;
-            region: string;
+            evidence?: string;
+            basisKind?: string;
+            region?: string;
         };
         WageSettlement: {
             /** @description 具备所需职责且此候选的原试算和依据仍可确认 */
@@ -38148,7 +38149,11 @@ export interface operations {
     };
     readBankReceipts: {
         parameters: {
-            query?: never;
+            query?: {
+                assignmentId?: string;
+                periodId?: string;
+                month?: string;
+            };
             header?: never;
             path: {
                 resultId: string;
@@ -38179,7 +38184,11 @@ export interface operations {
     };
     recordBankReceipt: {
         parameters: {
-            query?: never;
+            query?: {
+                assignmentId?: string;
+                periodId?: string;
+                month?: string;
+            };
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
@@ -38217,7 +38226,11 @@ export interface operations {
     };
     readCostJournals: {
         parameters: {
-            query?: never;
+            query?: {
+                assignmentId?: string;
+                periodId?: string;
+                month?: string;
+            };
             header?: never;
             path: {
                 resultId: string;
@@ -38248,7 +38261,11 @@ export interface operations {
     };
     postCostJournal: {
         parameters: {
-            query?: never;
+            query?: {
+                assignmentId?: string;
+                periodId?: string;
+                month?: string;
+            };
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key": components["schemas"]["AwardSubmissionId"];
