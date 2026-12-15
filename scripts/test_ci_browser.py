@@ -102,3 +102,11 @@ class BrowserInventoryTests(unittest.TestCase):
                 groups['payroll045'] = malformed
                 with self.assertRaisesRegex(ValueError, 'differ'):
                     browser.smoke_suites(args, selected, dependencies)
+
+    def test_pure_payroll_has_no_ci_profile_and_mixed_keeps_ordinary_profile(self):
+        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', 'setup'): 'enterprise304.spec.ts'}
+        payroll = setup | {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(4)}
+        mixed = payroll | {('chromium', 'shared.ts', 'regular'): 'payroll226.spec.ts'}
+        self.assertEqual(browser.profile_args(payroll, True), ['--payroll045'])
+        self.assertEqual(browser.profile_args(mixed, True), ['--profile', 'ci-browser'])
+        self.assertEqual(browser.profile_args(mixed, False), [])

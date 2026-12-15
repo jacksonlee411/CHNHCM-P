@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import local_runtime as runtime
 
@@ -231,6 +231,10 @@ class LocalProfilesTest(unittest.TestCase):
                 bu.smoke(args)
                 self.assertEqual([c.args[1:] for c in smoke.call_args_list],
                                  [(filters, group == 'payroll045', group) for group in groups])
+                if groups == ['payroll045']:
+                    args.profile = 'old'
+                    with self.assertRaisesRegex(RuntimeError, 'cannot use --profile'):
+                        bu.smoke(args)
                 if groups[0] == 'ordinary':
                     args.payroll045 = True
                     with self.assertRaises(RuntimeError):
@@ -248,7 +252,7 @@ class LocalProfilesTest(unittest.TestCase):
         for failure in ['none', 'configure', 'up', 'fixture', 'browser', 'cancel']:
             calls = []
             def run(command, env):
-                calls.append((command[2], env['CHNHCM_LOCAL_PROFILE'], env.get('CHNHCM_045_RUN')))
+                calls.append((command[2], env['CHNHCM_LOCAL_PROFILE'], env.get('CHNHCM_SMOKE_RUN')))
                 if command[2] == failure:
                     raise KeyboardInterrupt
             def install(command, env):
@@ -273,12 +277,50 @@ class LocalProfilesTest(unittest.TestCase):
 
     def test_payroll045_cleanup_only_owns_this_run(self):
         args = argparse.Namespace(command='destroy')
-        with (patch.dict(os.environ, {'CHNHCM_045_RUN': 'own', 'CHNHCM_SMOKE_045': runtime.PROFILE}),
+        with (patch.dict(os.environ, {'CHNHCM_SMOKE_RUN': 'own', 'CHNHCM_SMOKE_045': runtime.PROFILE}),
               patch.object(bu, 'destroy_temporary') as destroy):
             for suffix in ['other', 'own']:
                 with patch.object(runtime, 'registered_profile', return_value={'purpose': bu.PAYROLL045_PURPOSE + ' ' + suffix}):
                     bu.execute(args)
                 self.assertEqual(destroy.call_count, int(suffix == 'own'))
+
+    def test_smoke_refuses_registered_profiles_before_writing(self):
+        with patch.dict(os.environ, {'CHNHCM_SMOKE_RUN': 'new'}):
+            args = argparse.Namespace(command='configure', temporary=True, purpose=bu.smoke_purpose(False, os.environ))
+            for temporary in (True, False):
+                runtime.write_private(runtime.PROFILE_INFO, {'temporary': temporary, 'purpose': 'original'})
+                with self.assertRaisesRegex(RuntimeError, 'new temporary profile'):
+                    bu.execute(args)
+                self.assertEqual(runtime.read_private(runtime.PROFILE_INFO), {'temporary': temporary, 'purpose': 'original'})
+
+    def test_defer_cancel_during_registration_browser_start_and_destroy(self):
+        import signal
+        def interrupt(*args, **kwargs):
+            signal.raise_signal(signal.SIGTERM)
+            return child
+        child = Mock(pid=23456)
+        child.poll.return_value = None
+        with (patch.object(bu, 'LOG', self.root), patch.object(bu, 'start_stamp', return_value=123),
+              patch.object(bu.subprocess, 'Popen', side_effect=interrupt), self.assertRaises(KeyboardInterrupt)):
+            bu.start('web', ['example'], {}, {})
+        self.assertEqual(runtime.processes(), {'web': {'pid': child.pid, 'start': 123}})
+        for stage in ['browser', 'destroy']:
+            calls = []
+            def run(command, env):
+                if stage == 'destroy' and command[2] == 'destroy':
+                    interrupt()
+                calls.append(command[2])
+            child.wait.return_value = 0
+            child.poll.return_value = None if stage == 'browser' else 0
+            with (self.subTest(stage=stage), patch.object(bu, 'run', side_effect=run),
+                  patch.object(bu, 'install_smoke_policy_fixture'), patch.object(bu.os, 'killpg') as stop,
+                  patch.object(bu.subprocess, 'Popen', side_effect=interrupt if stage == 'browser' else None, return_value=child)):
+                with self.assertRaises(KeyboardInterrupt):
+                    bu.smoke_profile(argparse.Namespace(profile=None), [], True, 'payroll045')
+                self.assertEqual(calls, ['configure', 'up', 'destroy'])
+                if stage == 'browser':
+                    stop.assert_called_once_with(child.pid, signal.SIGTERM)
+
 
 
 if __name__ == "__main__":

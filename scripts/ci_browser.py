@@ -123,7 +123,7 @@ def shard_files(selected, total, dependencies, locations=None):
 def discover(args, expected_titles=(), locations=None, *, suite=''):
     result = subprocess.check_output(['corepack', 'pnpm', 'exec', 'playwright', 'test',
                                      '--config', 'tests/e2e/playwright.config.ts',
-                                     '--list', '--reporter=json', *args], cwd=ROOT,
+                                     *args, '--list', '--reporter=json'], cwd=ROOT,
                                      env={**os.environ, SUITE_ENV: suite})
     return inventory(json.loads(result), expected_titles, locations)
 
@@ -145,6 +145,14 @@ def smoke_suites(args, selected, dependencies):
         if discover(args, suite=suite) != expected:
             raise ValueError(f'{suite} browser cases or dependencies differ from selection')
     return [suite for suite, _ in groups]
+
+
+def profile_args(selected, ci):
+    if PAYROLL_ENTRY in selected.values():
+        dependencies = json.loads((ROOT / POLICY).read_text())['dependency_projects']
+        if all(owner == PAYROLL_ENTRY or key[0] in dependencies for key, owner in selected.items()):
+            return ['--payroll045']
+    return ['--profile', 'ci-browser'] if ci else []
 
 
 def check_inventory(files, total, split=False, coverage_output=None):
@@ -214,7 +222,7 @@ def main():
         selected = discover(selected_args, PREFLIGHT_TITLES if args.command == 'preflight' else ())
         print(json.dumps({'phase': args.command, 'shard': args.shard, 'total': total, 'tests': sorted(selected)}), flush=True)
         # Pass an argument vector directly: file patterns never enter a shell.
-        profile = ['--profile', 'ci-browser'] if os.environ.get('CI_PLAN') else []
+        profile = profile_args(selected, bool(os.environ.get('CI_PLAN')))
         os.execvp('python3', ['python3', 'scripts/local-bu.py', 'smoke', *profile, '--', *selected_args])
 
 

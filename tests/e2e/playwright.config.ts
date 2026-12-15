@@ -42,7 +42,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: "list",
-  outputDir: suite === "payroll045" ? "../../.local/playwright-results-045" : "../../.local/playwright-results",
+  outputDir: suite === "payroll045" || suite === "ordinary"
+    ? `../../.local/playwright-results/${suite}`
+    : "../../.local/playwright-results",
   use: {
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 900 },
