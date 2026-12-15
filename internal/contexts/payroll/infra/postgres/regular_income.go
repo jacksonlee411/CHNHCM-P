@@ -34,6 +34,9 @@ func notRegular() error { return conflict("请核对整期任职、计薪原件�
 
 func supportedDecisions(trial p.Trial) bool {
 	for _, v := range trial.CalculationDecisions {
+		if v.Outcome == "GENERATION_EXCLUDED" && (v.ResultItem == "" || !f.ValidID(v.Definition) || !f.ValidID(v.Calendar) || v.Until == "" || v.From[:min(len(v.From), 7)] != trial.Month) {
+			return false
+		}
 		if v.AdoptedAmountAffected || v.Input != "" || v.InputRevision != "" || (v.Outcome != "INELIGIBLE" && v.Outcome != "GENERATION_EXCLUDED") || !v.Period.Valid() ||
 			!f.ValidID(v.Element) || !f.ValidID(v.ProgramRevision) || !f.ValidID(v.CalendarRevision) || !f.ValidID(v.Group) {
 			return false

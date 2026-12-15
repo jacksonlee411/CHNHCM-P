@@ -90,6 +90,9 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 	if err != nil {
 		return tax.Plan{}, err
 	}
+	return buildProtectedIncome(v)
+}
+func buildProtectedIncome(v proposalState) (tax.Plan, error) {
 	out := tax.Plan{ID: v.ID, Revision: v.Revision, Person: v.Person, Period: v.Period, Month: v.Month, PlannedDate: v.PlannedDate, Order: v.Order, Authority: v.Authority,
 		Assignment: v.Assignment, ContributionRevision: v.Contribution, Previous: v.Previous, Personal: v.Personal}
 	for _, t := range v.Original {
@@ -369,6 +372,18 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.ProtectedIncome(ctx, id, revision)
-	return err
+	v, err := s.proposal(ctx, id, revision)
+	if err != nil {
+		return err
+	}
+	if _, err = buildProtectedIncome(v); err != nil {
+		return err
+	}
+	u := &unit{tx: tx}
+	for _, trial := range v.Original {
+		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
+			return err
+		}
+	}
+	return nil
 }
