@@ -1940,6 +1940,70 @@ type ConfigurationPlanScopeVersion struct {
 	MembersCount  int32
 }
 
+type ContributionAdoptionLine struct {
+	InstanceID     string
+	ResultID       string
+	ObligationID   string
+	Revision       string
+	AllocationID   pgtype.UUID
+	Carried        bool
+	ProofVersion   pgtype.UUID
+	PayrollCents   int64
+	CollectedCents int64
+	ReservedCents  int64
+}
+
+type ContributionAgencyAccount struct {
+	InstanceID string
+	Revision   string
+	EmployerID string
+	Region     string
+	Scheme     string
+	Code       string
+	Name       string
+	UnitBps    int32
+}
+
+type ContributionAssignmentUse struct {
+	InstanceID          string
+	Revision            string
+	AssignmentID        string
+	AssignmentSource    string
+	EmploymentID        string
+	EmployerID          string
+	BuID                pgtype.UUID
+	LocationID          pgtype.UUID
+	Period              pgtype.Range[pgtype.Date]
+	EntityVersion       string
+	EntityRevision      string
+	PurposeVersion      string
+	DeclarationRevision string
+	Bindings            []string
+}
+
+type ContributionCollection struct {
+	InstanceID   string
+	ID           string
+	ObligationID string
+	Revision     string
+	SourceKind   string
+	MovementID   string
+	SourceLine   string
+	OriginalID   pgtype.UUID
+	Cents        int64
+}
+
+type ContributionCommandReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Action     string
+	ObjectID   string
+	Revision   string
+	Digest     []byte
+	RecordedAt pgtype.Timestamptz
+}
+
 type ContributionDeduction struct {
 	InstanceID     string
 	PersonID       string
@@ -1951,6 +2015,22 @@ type ContributionDeduction struct {
 	AmountCents    int64
 	DeltaCents     int64
 	EntryKind      string
+}
+
+type ContributionEnrollment struct {
+	InstanceID       string
+	Revision         string
+	AccountID        string
+	AccountVersion   string
+	PersonID         string
+	EmploymentID     string
+	AssignmentID     string
+	AssignmentSource string
+	Kind             string
+	Eligibility      string
+	IncomeSource     string
+	IncomeYear       int32
+	DeclaredCents    int64
 }
 
 type ContributionObligation struct {
@@ -1975,6 +2055,18 @@ type ContributionObligation struct {
 	AuthorityUseCount int32
 }
 
+type ContributionObligationAccount struct {
+	InstanceID  string
+	ID          string
+	AuthorityID string
+	PersonID    string
+	Region      string
+	Kind        string
+	Month       pgtype.Date
+	Currency    string
+	AccountID   string
+}
+
 type ContributionObligationAuthorityUse struct {
 	InstanceID          string
 	Revision            string
@@ -1984,11 +2076,105 @@ type ContributionObligationAuthorityUse struct {
 	DeclarationRevision string
 }
 
+type ContributionObligationLine struct {
+	InstanceID         string
+	SummaryRevision    string
+	ObligationID       string
+	Revision           string
+	Previous           pgtype.UUID
+	EnrollmentVersion  string
+	PolicyVersion      string
+	BaseVersion        string
+	ProofVersion       pgtype.UUID
+	BaseCents          int64
+	EmployeeCents      int64
+	EmployerCents      int64
+	DeltaCents         int64
+	EmployerDeltaCents int64
+	PayrollCents       int64
+	CollectedCents     int64
+	ReservedCents      int64
+}
+
+type ContributionPolicy struct {
+	InstanceID  string
+	Revision    string
+	Kind        string
+	Region      string
+	Published   pgtype.Date
+	Reference   string
+	LowerCents  int64
+	UpperCents  int64
+	EmployeeBps int32
+	EmployerBps int32
+}
+
+type ContributionProof struct {
+	InstanceID        string
+	Revision          string
+	EnrollmentID      string
+	EnrollmentVersion string
+	Origin            string
+	EventID           string
+	LineID            string
+	SourceVersion     string
+	Status            string
+	BusinessDay       pgtype.Date
+	AmountCents       int64
+}
+
+type ContributionRegularAdoption struct {
+	InstanceID      string
+	ResultID        string
+	Revision        string
+	ProposalID      string
+	ProposalVersion string
+	AssignmentID    string
+	PayLine         string
+	Reversal        bool
+}
+
+type ContributionRegularAssessment struct {
+	InstanceID    string
+	Revision      string
+	PersonVersion string
+}
+
+type ContributionReservationReview struct {
+	InstanceID    string
+	ReservationID string
+	Revision      string
+}
+
 type ContributionSettlementOutbox struct {
 	InstanceID     string
 	EventID        string
 	ResultID       string
 	SourceRevision string
+}
+
+type ContributionSourcePurposeUse struct {
+	InstanceID          string
+	Revision            string
+	PurposeRole         string
+	Period              pgtype.Range[pgtype.Date]
+	EntityVersion       string
+	EntityRevision      string
+	PurposeVersion      string
+	DeclarationRevision string
+}
+
+type ContributionSourceRecord struct {
+	InstanceID  string
+	ID          string
+	Revision    string
+	Previous    pgtype.UUID
+	Category    string
+	Operation   string
+	AuthorityID string
+	Period      pgtype.Range[pgtype.Date]
+	SubjectID   string
+	RecordedAt  pgtype.Timestamptz
 }
 
 type CostCommandReceipt struct {
@@ -3016,6 +3202,39 @@ type PaymentCommandReceipt struct {
 	HistoryCount int32
 }
 
+type PaymentLocalCredit struct {
+	InstanceID string
+	EventID    string
+	Revision   string
+	AttemptID  string
+	PersonID   string
+	PaidOn     pgtype.Date
+	RecordedAt pgtype.Timestamptz
+}
+
+type PaymentLocalCreditLine struct {
+	InstanceID   string
+	EventID      string
+	AttemptID    string
+	LineID       string
+	AssignmentID string
+	PayerID      string
+	Cents        int64
+	Reference    string
+}
+
+type PaymentLocalReversal struct {
+	InstanceID string
+	ReversalID string
+	EventID    string
+	AttemptID  string
+	LineID     string
+	Reference  string
+	ReversedOn pgtype.Date
+	Cents      int64
+	RecordedAt pgtype.Timestamptz
+}
+
 type PaymentObservation struct {
 	InstanceID   string
 	ID           string
@@ -3062,6 +3281,12 @@ type PaymentReceiptObservation struct {
 	AttemptID     string
 	ObservationID pgtype.UUID
 	RecoveryID    pgtype.UUID
+}
+
+type PaymentReversalObservation struct {
+	InstanceID    string
+	ReversalID    string
+	ObservationID string
 }
 
 type PaymentSettlementInbox struct {
@@ -3135,6 +3360,70 @@ type PayrollAllocation struct {
 	EmployerID       string
 	Revision         string
 	AssignmentSource string
+}
+
+type PayrollBalanceAttribution struct {
+	InstanceID         string
+	BatchID            string
+	AssignmentID       string
+	AssignmentSource   string
+	Period             pgtype.Range[pgtype.Date]
+	PayerID            string
+	DefinitionID       string
+	DefinitionRevision string
+	GroupID            string
+	GroupRevision      string
+	MembershipRevision string
+	Percent            pgtype.Numeric
+}
+
+type PayrollBalanceBatch struct {
+	InstanceID string
+	ID         string
+	PersonID   string
+	PayerID    string
+	Month      pgtype.Date
+	Sequence   int64
+	Kind       string
+	SourceID   string
+	Previous   pgtype.UUID
+	SubjectID  string
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollBalanceDefinition struct {
+	InstanceID string
+	ID         string
+	Revision   string
+	Previous   pgtype.UUID
+	Operation  string
+	Period     pgtype.Range[pgtype.Date]
+	Code       string
+	Name       string
+	Dimension  string
+	Currency   string
+	Stage      string
+	SubjectID  string
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollBalanceEntry struct {
+	InstanceID         string
+	BatchID            string
+	Position           int32
+	DefinitionRevision string
+	AssignmentID       pgtype.UUID
+	SourceLine         string
+	Member             string
+	Cents              int64
+}
+
+type PayrollBalanceMember struct {
+	InstanceID string
+	Revision   string
+	Member     string
+	Sign       int32
+	Position   int32
 }
 
 type PayrollBasicScheme struct {
@@ -3542,6 +3831,49 @@ type PayrollInbox struct {
 	Issue      string
 }
 
+type PayrollIncomeMember struct {
+	InstanceID     string
+	ID             string
+	ProposalID     string
+	TrialID        string
+	LineNumber     int32
+	Kind           string
+	SourceID       string
+	SourceRevision string
+	AssignmentID   string
+	PayerID        string
+	Period         pgtype.Range[pgtype.Date]
+	Item           string
+	Cents          int64
+}
+
+type PayrollIncomeProposal struct {
+	InstanceID             string
+	ID                     string
+	Revision               string
+	PersonID               string
+	PeriodID               string
+	AssignmentID           string
+	AuthorityID            string
+	PreviousResult         pgtype.UUID
+	PlannedDate            pgtype.Date
+	PlannedOrder           int64
+	ContributionRevision   string
+	ContributionAssignment string
+	Gross                  int64
+	Personal               int64
+	SubjectID              string
+	RecordedAt             pgtype.Timestamptz
+}
+
+type PayrollIncomeTrial struct {
+	InstanceID   string
+	ProposalID   string
+	Position     int32
+	AssignmentID string
+	TrialID      string
+}
+
 type PayrollInput struct {
 	InstanceID   string
 	SourceID     string
@@ -3773,6 +4105,20 @@ type PayrollPayslip struct {
 	PreviousSlip pgtype.UUID
 }
 
+type PayrollPersonalCostEntry struct {
+	InstanceID string
+	ID         string
+	ResultID   string
+	CostID     string
+	Month      pgtype.Date
+	Purpose    string
+	Sequence   int64
+	AdoptionID string
+	OriginalID pgtype.UUID
+	ReversedID pgtype.UUID
+	Cents      int64
+}
+
 type PayrollProgress struct {
 	InstanceID string
 	SourceID   string
@@ -3879,6 +4225,55 @@ type PayrollReceivedPartStep struct {
 	Position2   int32
 	MemberCount int32
 	Value       pgtype.Text
+}
+
+type PayrollRegularAllocation struct {
+	InstanceID         string
+	ResultID           string
+	ObligationID       string
+	ObligationRevision string
+	AllocationID       string
+	Carried            bool
+	Cents              int64
+}
+
+type PayrollRegularCandidate struct {
+	InstanceID           string
+	CandidateID          string
+	ProposalID           string
+	ProposalRevision     string
+	TaxRevision          string
+	TaxMember            string
+	ContributionRevision string
+	DeductionLine        string
+}
+
+type PayrollRegularReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Kind       string
+	Action     string
+	OriginalID string
+	Revision   string
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollRegularReversal struct {
+	InstanceID  string
+	OriginalID  string
+	SuccessorID string
+	SubjectID   string
+	RecordedAt  pgtype.Timestamptz
+}
+
+type PayrollRegularSeal struct {
+	InstanceID   string
+	ResultID     string
+	ProposalID   string
+	CommitmentID string
+	RecordedAt   pgtype.Timestamptz
 }
 
 type PayrollSealOriginal struct {
@@ -7871,6 +8266,26 @@ type StaffingTransferExchangeRevision struct {
 	SecondRevision   string
 }
 
+type TaxAppliedProof struct {
+	InstanceID         string
+	Revision           string
+	ObligationID       string
+	ObligationRevision string
+	AccountID          string
+	Kind               string
+	Month              pgtype.Date
+	ProofRevision      string
+	Origin             string
+	EventID            string
+	LineID             string
+	SourceVersion      string
+	BusinessDay        pgtype.Date
+	PaidOn             pgtype.Date
+	Status             string
+	Paid               int64
+	Ceiling            int64
+}
+
 type TaxAssessment struct {
 	InstanceID        string
 	PersonID          string
@@ -7902,6 +8317,35 @@ type TaxAssessmentAuthorityUse struct {
 	DeclarationRevision string
 }
 
+type TaxAssignmentUse struct {
+	InstanceID          string
+	Revision            string
+	AssignmentID        string
+	SourceID            string
+	EmployerID          string
+	Period              pgtype.Range[pgtype.Date]
+	EntityVersion       string
+	EntityRevision      string
+	BuID                pgtype.UUID
+	LocationID          pgtype.UUID
+	Binding1            pgtype.UUID
+	Binding2            pgtype.UUID
+	PurposeVersion      string
+	DeclarationRevision string
+}
+
+type TaxCommandReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Digest     []byte
+	Action     string
+	Kind       string
+	OriginalID string
+	Revision   string
+	RecordedAt pgtype.Timestamptz
+}
+
 type TaxCommitment struct {
 	InstanceID     string
 	PersonID       string
@@ -7915,11 +8359,294 @@ type TaxCommitment struct {
 	EntryKind      string
 }
 
+type TaxDeduction struct {
+	InstanceID    string
+	Revision      string
+	Category      string
+	Item          string
+	Beneficiary   string
+	ProofID       string
+	ProofRevision string
+	ShareBps      int32
+	MonthlyCents  int64
+}
+
+type TaxDeductionBasis struct {
+	InstanceID        string
+	Revision          string
+	DeductionRevision string
+}
+
+type TaxDeductionEvidence struct {
+	InstanceID  string
+	ProofID     string
+	Revision    string
+	PersonID    string
+	Category    string
+	Item        string
+	Beneficiary string
+	Period      pgtype.Range[pgtype.Date]
+	ShareBps    int32
+	Ceiling     int64
+	Enjoyed     int64
+	Verified    bool
+	IssuedAt    pgtype.Timestamptz
+	RecordedAt  pgtype.Timestamptz
+	Ordinal     pgtype.Int8
+}
+
+type TaxDeductionUse struct {
+	InstanceID         string
+	Revision           string
+	DeductionRevision  string
+	Month              pgtype.Date
+	OpeningRevision    pgtype.UUID
+	AssessmentRevision pgtype.UUID
+	Cents              int64
+	ShareBps           int32
+}
+
+type TaxIncomeEvidence struct {
+	InstanceID   string
+	EventID      string
+	LineID       string
+	Revision     string
+	PersonID     string
+	AuthorityID  string
+	ResultID     string
+	PaymentEvent string
+	PaidOn       pgtype.Date
+	Gross        int64
+	Personal     int64
+	Withheld     int64
+	Net          int64
+	RecordedAt   pgtype.Timestamptz
+}
+
+type TaxIncomeLine struct {
+	InstanceID     string
+	Revision       string
+	SourceID       string
+	SourceRevision string
+	AssignmentID   string
+	PayerID        string
+	Cents          int64
+}
+
+type TaxLedger struct {
+	InstanceID  string
+	ID          string
+	PersonID    string
+	ScopeID     string
+	IncomeYear  int32
+	IncomeClass string
+	Currency    string
+}
+
+type TaxLedgerEntry struct {
+	InstanceID      string
+	LedgerID        string
+	Sequence        int64
+	ID              string
+	CommitmentID    string
+	IncomeDate      pgtype.Date
+	IncomeOrder     int64
+	EventID         string
+	LineID          string
+	PaymentEvent    string
+	PaymentRevision string
+	PaymentRequest  string
+	RecordedAt      pgtype.Timestamptz
+}
+
+type TaxOpening struct {
+	InstanceID   string
+	Revision     string
+	LedgerID     string
+	Origin       string
+	NoPrior      bool
+	ThroughMonth pgtype.Date
+}
+
+type TaxOpeningMonth struct {
+	InstanceID  string
+	Revision    string
+	Month       pgtype.Date
+	SourceLine  string
+	Employed    bool
+	Income      int64
+	Exempt      int64
+	Expenses    int64
+	Special     int64
+	Additional  int64
+	OtherAmount int64
+	Relief      int64
+	Withheld    int64
+}
+
+type TaxPaymentUse struct {
+	InstanceID    string
+	RecognitionID string
+	LineID        string
+	Reference     string
+	AssignmentID  string
+	PayerID       string
+	Cents         int64
+}
+
+type TaxPromise struct {
+	InstanceID string
+	ID         string
+	Revision   string
+	ResultID   string
+	RecordedAt pgtype.Timestamptz
+}
+
+type TaxPromisePayee struct {
+	InstanceID   string
+	CommitmentID string
+	AssignmentID string
+	PayerID      string
+	Cents        int64
+	LineID       string
+}
+
+type TaxPromiseRelease struct {
+	InstanceID   string
+	CommitmentID string
+	ResultID     string
+	RecordedAt   pgtype.Timestamptz
+}
+
+type TaxRateBracket struct {
+	InstanceID string
+	Revision   string
+	Position   int32
+	Ceiling    int64
+	RateBps    int64
+	Quick      int64
+}
+
+type TaxRegularAssessment struct {
+	InstanceID           string
+	Revision             string
+	LedgerID             string
+	LedgerVersion        int64
+	OpeningRevision      string
+	IdentityRevision     string
+	RegistrationRevision string
+	PolicyRevision       string
+	ProposalID           string
+	ProposalRevision     string
+	ContributionRevision string
+	PeriodID             string
+	PreviousResult       pgtype.UUID
+	MemberID             string
+	PlannedDate          pgtype.Date
+	PlannedOrder         int64
+	BasisDigest          []byte
+	CurrentGross         int64
+	CurrentPersonal      int64
+	CurrentTax           int64
+	CurrentNet           int64
+	Income               int64
+	Exempt               int64
+	Expenses             int64
+	Special              int64
+	Additional           int64
+	OtherAmount          int64
+	Relief               int64
+	Withheld             int64
+	Taxable              int64
+	Theoretical          int64
+	Difference           int64
+	Deducted             int64
+	FloorCents           int64
+	Ceiling              int64
+	RateBps              int64
+	Quick                int64
+}
+
 type TaxSettlementOutbox struct {
 	InstanceID     string
 	EventID        string
 	ResultID       string
 	SourceRevision string
+}
+
+type TaxSourceAssignmentUse struct {
+	InstanceID          string
+	Revision            string
+	AssignmentID        string
+	SourceID            string
+	EmployerID          string
+	Period              pgtype.Range[pgtype.Date]
+	EntityVersion       string
+	EntityRevision      string
+	BuID                pgtype.UUID
+	LocationID          pgtype.UUID
+	Binding1            pgtype.UUID
+	Binding2            pgtype.UUID
+	PurposeVersion      string
+	DeclarationRevision string
+}
+
+type TaxSourcePurposeUse struct {
+	InstanceID          string
+	Revision            string
+	Period              pgtype.Range[pgtype.Date]
+	EntityVersion       string
+	EntityRevision      string
+	PurposeVersion      string
+	DeclarationRevision string
+}
+
+type TaxSourceRecord struct {
+	InstanceID string
+	ID         string
+	Revision   string
+	Previous   pgtype.UUID
+	Kind       string
+	Action     string
+	ScopeID    string
+	PersonID   pgtype.UUID
+	Period     pgtype.Range[pgtype.Date]
+	RecordedAt pgtype.Timestamptz
+	OperatorID string
+	Ordinal    pgtype.Int8
+}
+
+type TaxTaxIdentity struct {
+	InstanceID           string
+	Revision             string
+	AssignmentID         string
+	AssignmentSource     string
+	RegistrationRevision string
+	Residence            string
+	ExpenseMethod        string
+	Evidence             string
+}
+
+type TaxTaxPolicy struct {
+	InstanceID     string
+	Revision       string
+	Region         string
+	Published      pgtype.Date
+	Reference      string
+	MonthlyExpense int64
+}
+
+type TaxWithholdingRegistration struct {
+	InstanceID     string
+	Revision       string
+	Region         string
+	RegistrationNo string
+}
+
+type TaxWithholdingScope struct {
+	InstanceID  string
+	ID          string
+	AuthorityID string
 }
 
 type WorktimePublication struct {
