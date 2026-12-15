@@ -99,6 +99,7 @@
         "payroll223.spec.ts",
         "raise-cycle.spec.ts",
         "payroll-history.spec.ts",
+        "payroll-entry040.spec.ts",
         "payroll-rule043.spec.ts",
         "payroll-rule-forms043.spec.ts",
         "payroll-source043.spec.ts",

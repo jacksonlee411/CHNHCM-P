@@ -6,7 +6,7 @@ import { Alert, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
-import { rememberDetailOpener, useDetailOpener } from '../../shared/navigation';
+import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
 import {
   SettlementPageFrame,
@@ -16,24 +16,27 @@ import {
   settlementLink,
   type Operator,
 } from './SettlementForm';
+import { selectSettlement } from './settlementTarget';
 import { TimeRecord } from './TimeRecord';
 import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
 
+function InvalidSettlement({ worktime }: { worktime: boolean }) {
+  usePageTitle(worktime ? '无法定位假勤记录' : '无法定位工资记录');
+  return (
+    <Alert severity="error" role="alert">
+      {worktime ? '无法定位假勤记录，请从原页面重新选择任职、月份和事项。'
+        : '无法定位所选工资记录，请核对任职、工资期和原件。'}
+      <Link to="/payroll/workbench">返回工资工作台</Link>
+    </Alert>
+  );
+}
+
 export function WageOperations({ session }: { session: Operator }) {
   const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidTarget, invalidWorktimeTarget } = useSettlementLocation();
-  if (invalidWorktimeTarget) {
-    return <Alert severity="error">无法定位假勤记录，请从原页面重新选择任职、月份和事项。</Alert>;
-  }
-  if (invalidTarget) {
-    return (
-      <Alert severity="error" role="alert">
-        无法定位所选工资记录，请核对任职、工资期和原件。
-        <Link to="/payroll/workbench">返回工资工作台</Link>
-      </Alert>
-    );
-  }
-  const key = JSON.stringify([task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal]);
+  if (invalidTarget) return <InvalidSettlement worktime={invalidWorktimeTarget} />;
+  const key = JSON.stringify([session.instanceId, session.subjectId, task, assignmentId, periodId, month, revision,
+    task === 'results' ? '' : resultId, invalidOriginal]);
   if (task === 'attendance' || task === 'absence') {
     // Keep only the return locator across a month’s linked attendance and absence originals.
     const source = [session.instanceId, session.subjectId, assignmentId, periodId, month, resultId, invalidOriginal];
@@ -60,6 +63,14 @@ const names: Record<string, string> = {
   ABSENCE: '无薪缺勤',
   MEAL: '出勤餐补',
 };
+function rememberSelection(event: MouseEvent<HTMLElement>, slot: 'result' | 'candidate', id: string) {
+  rememberDetailOpener(event);
+  if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set(slot, id);
+  window.history.replaceState(window.history.state, '', url);
+}
+
 function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; selection: 'candidate' | 'result' }) {
   const details = useRef<HTMLDetailsElement>(null);
   const route = useLocation(), navigation = useNavigationType();
@@ -67,15 +78,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
     const opener = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
     if (opener && details.current?.contains(document.getElementById(opener))) details.current.open = true;
   }, [navigation, route.key, route.state, v.id]);
-  function rememberSource(event: MouseEvent<HTMLElement>) {
-    rememberDetailOpener(event);
-    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get(selection) !== v.id) {
-      url.searchParams.set(selection, v.id);
-      window.history.replaceState(window.history.state, '', url);
-    }
-  }
+  const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id);
   return (
     <>
       <ObjectDetailField label="应计毛薪">{cents(v.grossCents)} 元</ObjectDetailField>
@@ -207,21 +210,41 @@ function Settlements({ session }: { session: Operator }) {
     () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
     'fresh',
   );
-  const cmd = useSettlementCommand(session, view.invalidate),
-    monthMismatch = !!(month && view.data && view.data.month !== month),
-    v = monthMismatch ? undefined : view.data;
+  const cmd = useSettlementCommand(session, view.invalidate);
   const location = useLocation();
   const selected = params.get('candidate');
+  const deskMonth = view.data?.month ?? '';
+  const pending = (view.data?.candidates || []).filter(c => c.state === 'PENDING');
+  const candidate = selectSettlement(pending, selected, periodId, deskMonth);
+  const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
+  const monthMismatch = !!(view.data && month && deskMonth !== month);
+  const missing = !!view.data && ((!!selected && !candidate) || (!!resultId && !result));
+  const error = missing ? '所选工资记录已失效或无法查看，请从工作台重新选择。'
+    : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : view.error;
+  const v = error ? undefined : view.data;
   function selectCandidate(id: string, confirmedResult?: string) {
     setParams(current => {
       const next = new URLSearchParams(current);
+      next.set('month', deskMonth);
       if (id) next.set('candidate', id);
       else next.delete('candidate');
       if (confirmedResult) next.set('result', confirmedResult);
       return next;
     }, { replace: true, state: location.state });
   }
-  useDetailOpener(!!v || !!view.error || monthMismatch, v ? 'settlement-title' : 'settlement-read-error');
+  // Any deliberate move during a slow read ends automatic return for this visit,
+  // including when the chosen element has subsequently lost focus.
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    moved.current = false;
+    const stop = () => { moved.current = true; };
+    const events = ['pointerdown', 'focusin', 'keydown', 'wheel'];
+    for (const event of events) document.addEventListener(event, stop, true);
+    return () => {
+      for (const event of events) document.removeEventListener(event, stop, true);
+    };
+  }, [location.key]);
+  useDetailOpener(!moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
     void cmd.run(
@@ -235,16 +258,12 @@ function Settlements({ session }: { session: Operator }) {
       },
     );
   }
-  const result =
-    (v?.results || []).find((r) => r.id === resultId) || (resultId ? undefined : v?.results?.[0]);
-  const pending = (v?.candidates || []).filter((c) => c.state === 'PENDING');
-  const candidate = selected === null ? pending[0] : pending.find((c) => c.id === selected);
   const base = { assignment: assignmentId, period: periodId, month: v?.month ?? '' };
   const link = (task: string, label: string, extra: Record<string, string> = {}) => (
     <Link
       id={'to-' + task}
       state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
-      onClick={rememberDetailOpener}
+      onClick={extra.result ? event => rememberSelection(event, 'result', extra.result) : rememberDetailOpener}
       to={settlementLink({ ...base, ...extra }, task)}
     >
       {label}
@@ -253,8 +272,8 @@ function Settlements({ session }: { session: Operator }) {
   return (
     <SettlementPageFrame
       title="工资封存与更正"
-      ready={!!v}
-      readError={monthMismatch ? '工资期与链接中的所属月不一致，请重新选择。' : view.error}
+      ready={!!v || !!error}
+      readError={error}
       feedback={cmd}
       actions={
         <>
@@ -273,6 +292,7 @@ function Settlements({ session }: { session: Operator }) {
     >
       {v && (
         <ObjectForm>
+          {monthMismatch && <Typography role="status">链接月份已过期，已按工资期显示 {v.month}。</Typography>}
           <ObjectDetailSection title={v.month + ' 办理依据'}>
             <Stack spacing={1} direction="row" flexWrap="wrap" useFlexGap>
               {link('attendance', '出勤月结')}
@@ -324,6 +344,7 @@ function Settlements({ session }: { session: Operator }) {
                   value={result?.id || ''}
                   onChange={(e) => {
                     const next = new URLSearchParams(params);
+                    next.set('month', v.month);
                     next.set('result', e.target.value);
                     setParams(next, { replace: true, state: location.state });
                   }}

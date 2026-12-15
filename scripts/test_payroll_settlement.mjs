@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paymentLineFor, settlementTarget } from '../apps/web/src/features/payroll/settlementTarget.ts';
+import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
 const desk = common + '&period=G1-08';
@@ -53,4 +53,16 @@ test('同额倒序付款在原请求内按原行连接，缺失、歧义、异�
   assert.equal(paymentLineFor({ ...request, lines: [main, main] }, { lineId: 'L1' }), undefined);
   assert.equal(paymentLineFor({ resultId: 'R08A', lines: [{ ...main, id: 'L3', cents: 182800 }] },
     { lineId: 'L1' }), undefined);
+});
+
+test('同人同额的多版结果须明选，错岗期、失效或重复编号不能回退', () => {
+  const a = { id: 'R08', periodId: 'G1-08', month: '2025-08' };
+  const b = { ...a, id: 'R08A' };
+  const pick = (rows, id) => selectSettlement(rows, id, a.periodId, a.month);
+  assert.equal(pick([a], null), a);
+  assert.equal(pick([b, a], a.id), a);
+  for (const [rows, id] of [[[a, a], a.id], [[a, b], null], [[a, b], 'R07'], [[], null],
+    [[{ ...a, month: '2025-07' }], a.id], [[{ ...a, periodId: 'G2-08' }], a.id]]) {
+    assert.equal(pick(rows, id), undefined);
+  }
 });

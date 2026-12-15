@@ -39,3 +39,17 @@ export function paymentLineFor<T extends { id: string }>(
   const lines = request.lines.filter(line => line.id === observation.lineId);
   return lines.length === 1 ? lines[0] : undefined;
 }
+
+// Without a saved number only a single row is unambiguous. The month on an
+// old desk link is a display hint. A numbered original must match it exactly.
+export function selectSettlement<T extends { id: string; periodId: string; month: string }>(
+  rows: readonly T[] | null | undefined,
+  id: string | null,
+  periodId: string,
+  month: string,
+) {
+  const matches = id ? rows?.filter(row => row.id === id) : rows;
+  if (matches?.length !== 1) return;
+  const [row] = matches;
+  return row.periodId === periodId && row.month === month ? row : undefined;
+}
