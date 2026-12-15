@@ -90,3 +90,5 @@
 | [514 业务对象目录与跨对象标准化长期跟踪台账](../../514-cross-object-standardization.md) | — | — |
 | [519 薪资组读取、试算与撤权技术合同](../../../specs/x03/519-payroll-group-access-contract.md) | — | — |
 | [520 计薪输入、来源与工资结果授权技术合同](../../../specs/x03/520-payroll-input-access-contract.md) | — | — |
+| [522 上海常规净薪、工资及税务累计业务规则](../../../specs/m10/522-regular-net-pay-rules.md) | — | — |
+| [523 上海常规净薪、工资及税务累计技术合同](../../../specs/m10/523-regular-net-pay-contract.md) | — | — |

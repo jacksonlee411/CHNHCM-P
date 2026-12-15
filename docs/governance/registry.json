@@ -6194,6 +6194,102 @@
       "archive": null,
       "type": "technical_design",
       "scope": "首薪准备的正式装载、业务授权与版本交接，主体资格覆盖和工资日历排除的菜单接入、原件查回、撤权与跨段验证。"
+    },
+    {
+      "id": "CHNHCM-521",
+      "title": "一地常规净薪与累计联验分工提案",
+      "path": "docs/plans/521-regular-net-pay-coordination.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 第三批工资联验及 M10、M11 方案",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 3 批交 D 核定的原件、分工、并行输入、依赖与联验顺序。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审者 review169，未参与编写或整改",
+        "scope": "第三批六支分工、依赖与交接提案。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "result": "accepted",
+        "evidence": "docs/verification/521-regular-net-pay-review.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-522",
+      "title": "上海常规净薪、工资及税务累计业务规则",
+      "path": "docs/specs/m10/522-regular-net-pay-rules.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 第三批工资联验及 M10、M11 方案",
+      "owner": null,
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 3 批 F 的 M10 工资与 M11 所得，对标、常规净薪和追溯对照。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审者 review169，未参与编写或整改",
+        "scope": "第三批上海工资及税务累计业务规则。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "result": "accepted",
+        "evidence": "docs/verification/521-regular-net-pay-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-523",
+      "title": "上海常规净薪、工资及税务累计技术合同",
+      "path": "docs/specs/m10/523-regular-net-pay-contract.md",
+      "owner_branch": "wt-dev-f",
+      "owner_role": "F 第三批工资联验及 M10、M11 方案",
+      "owner": null,
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "X03"
+      ],
+      "scope": "321 第 3 批 F 的 M10、M11 公开合同、授权接入、承诺与确认、采用及历史。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-12",
+        "reviewer": "独立项目评审者 review169，未参与编写或整改",
+        "scope": "第三批工资、税务及封存技术合同。方案独评三轮，末两轮连续无重大。#169 采纳 945ea04f，交接顺序依 321 §4.3。",
+        "result": "accepted",
+        "evidence": "docs/verification/521-regular-net-pay-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -40058,6 +40154,63 @@
         ],
         "limitations": [
           "主线独立部分的计划入口和个人核定沿用旧维度。上海经办的菜单、权限及移交在提供方组合中验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/521-regular-net-pay-review.md",
+        "related_documents": [
+          "CHNHCM-521",
+          "CHNHCM-522",
+          "CHNHCM-523",
+          "CHNHCM-321",
+          "CHNHCM-320"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-12",
+        "base_commit": "945ea04ffddcdae45875745347bb830a9074e0ac",
+        "working_tree": "clean",
+        "change_description": "F 在 #169 先交整批方案，再交 M10 与 M11 两份规格并按 003 独评。",
+        "environment": "ThinkPad P53 固定 wt-dev-f，仓内文档和代码只读对照、仓外 PIA 留存件与外部公开依据。未开产品环境。",
+        "scope": "521–523 方案、原件对标、正常及反例、授权和采用、并发与下游交接。",
+        "purpose": "review",
+        "conclusion": "首轮重大 4 项和普通 5 项、第二轮普通 4 项均已独立复核关闭。第三轮无新增，末两轮无重大。仅方案过评，待采纳及另行通知开工。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "方案第 1 轮及复核首次发现",
+            "result": "failed",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          },
+          {
+            "check": "第 1 轮 9 项独立复核关闭",
+            "result": "passed",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          },
+          {
+            "check": "第 2 轮首见 4 项普通问题",
+            "result": "failed",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          },
+          {
+            "check": "第 2 轮独立复核关闭及第 3 轮整体重评",
+            "result": "passed",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          },
+          {
+            "check": "脚本及仓库文档检查、方案数据与条款核对",
+            "result": "passed",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          },
+          {
+            "check": "第三批产品实施、实测及实施后独评",
+            "result": "not_run",
+            "evidence": "docs/verification/521-regular-net-pay-review.md"
+          }
+        ],
+        "limitations": [
+          "PIA 原件由原保管人持有。中国年累计、个人有参缴记录的页面、结果关键字及明细待查。",
+          "本次未核实际单位费率和取整，未实施或验收产品。"
         ]
       }
     ]

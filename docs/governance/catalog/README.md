@@ -21,6 +21,7 @@
 | [223 薪酬架构三阶段实施路线图](../../plans/223-compensation-payroll-roadmap.md) | active | in_progress | 原位 |
 | [319 跨业务管理单元的 HR 服务移交、定薪与统计实施计划](../../plans/319-hr-service-transfer-and-pay.md) | active | in_progress | 原位 |
 | [321 中国大陆薪酬 PeopleSoft 对标实施路线图](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) | active | in_progress | 原位 |
+| [521 一地常规净薪与累计联验分工提案](../../plans/521-regular-net-pay-coordination.md) | active | in_progress | 原位 |
 
 <a id="catalog-not-started"></a>
 
@@ -158,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（158）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
+[业务验收（145）](#evidence-acceptance) · [问题复验（101）](#evidence-retest) · [方案评审（159）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（31）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -431,6 +432,7 @@
 | 044、045、321、322、323、003 | [首薪准备与资格覆盖方案独立评审](../../verification/044-first-payroll-plan-review.md) | 2026-12-15 定稿 | 方案三轮。首轮重大一项、普通四项，第二轮普通三项，均独立复核关闭。第三轮无新增，连续两轮无重大。 | 本仓报告 |
 | 042、043、230、321、322、323 | [CHNHCM-042／043 工资工作台与一次输入实施后独评](../../verification/042-043-input-workbench-implementation-review.md) | 2026-12-14 定稿 | 第 9 轮含补充复核共 0 重大、5 普通，R73 至 R77 已独立核销。第 8、9 轮连续无重大，整版独评退出。正式预检与远端门禁另核。 | 本仓报告 |
 | 229、230、321 | [CHNHCM-229／230 工资规则与一次计薪输入方案独评](../../verification/229-230-payroll-input-batch2-plan-review.md) | 2026-12-13 定稿 | 原六轮重大 17 项、普通 15 项。个人费用归属增补四轮重大 4 项、普通 2 项。月份判等和来源增补五轮重大 7 项、普通 2 项。联算同人判定和详情增补四轮重大 2 项、普通 3 项。一次输入计量单位及普通实例增补五轮重大 3 项、普通 7 项。多份原额覆盖增补三轮重大 1 项、普通 4 项。在任判定消费增补四轮重大 3 项、普通 4 项。旧作用段增补四轮重大 4 项、普通 4 项。各自均已独立复核，末两轮均无重大。 | 本仓报告 |
+| 521、522、523、321、320 | [CHNHCM-521 一地常规净薪与累计方案独立评审](../../verification/521-regular-net-pay-review.md) | 2026-12-12 定稿 | 首轮重大 4 项和普通 5 项、第二轮普通 4 项均已独立复核关闭。第三轮无新增，末两轮无重大。仅方案过评，待采纳及另行通知开工。 | 本仓报告，部分原件需权限 |
 | 520、032、028、519、321 | [CHNHCM-520 计薪输入授权评审与验证记录](../../verification/520-payroll-input-access.md) | 2026-12-12 定稿 | 方案与实施分别满足独立评审退出条件。F 提供方和安全管理本地实库及 Chromium 验证通过；消费者与联合验收另记。 | 本仓报告 |
 | 321、320、411、412、003 | [CHNHCM-321 第 2 批假勤与福利来源方案独评](../../verification/321-batch2-worktime-benefit-plan-review.md) | 2026-12-12 定稿 | 五轮首次发现重大 8 项、普通 11 项，逐项独立复核关闭。第 4、5 轮连续无重大，第 5 轮无新发现，方案满足独评退出条件交 D 核。不含产品实测。 | 本仓报告 |
 | 321、322、323、003 | [CHNHCM-321 第 2 批联合方案独立评审](../../verification/321-batch2-coordination-review.md) | 2026-12-12 定稿 | 三轮独立评审，发现的重大三项、普通五项均完成独立复核，末两轮无重大，联合方案采纳。 | 本仓报告 |

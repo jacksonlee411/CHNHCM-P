@@ -60,6 +60,10 @@
 
 [个人核定生效日期与期间适用制度](m09/215-assignment-base-pay.md#pay-page) · [准确采用、权限和并发合同](m09/216-assignment-base-pay-contract.md) · [月薪实施计划](../archive/plans/214-assignment-base-pay-rollout.md) · [职级基本年薪实施与验收](../verification/217-assignment-pay-implementation.md)
 
+## M10、M11 常规净薪与累计提案
+
+[321 第 3 批分工提案](../plans/521-regular-net-pay-coordination.md) · [上海样本与业务规则](m10/522-regular-net-pay-rules.md) · [技术合同与联验](m10/523-regular-net-pay-contract.md)
+
 ## 实施与验证去向
 
 各批按 [321](../plans/321-mainland-payroll-peoplesoft-roadmap.md) 选用对象合同。[M09 周期分配与个人授予](m09/222-compensation-cycle-allocation.md) · [M09 下发与 M10 工资采用](m10/221-award-delivery-adoption.md) · [薪资组与逐人资格](m10/228-payroll-element-eligibility.md)
