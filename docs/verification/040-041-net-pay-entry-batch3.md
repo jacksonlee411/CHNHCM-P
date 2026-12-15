@@ -163,6 +163,39 @@ A6 从 4c32ad35a、8285986bd 和 3cd107abb 的步骤查 040、041，F 7a6c1582 �
 
 [F 对照](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7748711186) 的单账前缀分撤属于受控逐段守卫反例。真实 X03 依人员和扣缴范围，实际撤 T1 保 T2 与反向对照、撤期初写仍可读。不能把前缀模拟写成真实逐岗授权。
 
+### 2.12 目录和各域交接
+
+[D 授权范围](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748496549)、[原表](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748511765)、[D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748540113)及[补充](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748890426)。下表为按 [F 十六键](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748596373)及 [E 五键](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748575750) 更新的接件对照。以业务对象键定位，每行的页面在工资功能目录，Go 文件在各域 infra/postgres，用例在 internal/bootstrap，省略 Test。只作对照，非交付结论。新切片和目录状态均须待正常获权入口实测后登记。
+
+| 域和对象 | 进入路径 | 页面 | 服务文件 | 对照用例 |
+|---|---|---|---|---|
+| M10 · `incomeProposal` | `/payroll/workbench` | ProposalDesk | regular_income.go | RegularPayrollProposal、RegularPayrollJoint |
+| M10 · `balanceDefinition` | `/payroll/config/balance-definitions` | SourceDesk | balance_definition.go | RegularSourceCommandsHTTP |
+| M10 · `payrollOpening` | `/payroll/balances` | OpeningEditor | balance_opening.go | RegularPayrollOpeningScope |
+| M10 · `payrollOpeningLine` | `/payroll/balances` | OpeningDetails | balance_opening.go | RegularPayrollOpeningScope |
+| M10 · `payrollBalance` | `/payroll/balances` | BalanceResults | balance_read.go | RegularPayrollForecast、RegularPayrollForecastTime |
+| M10 · `payrollBalanceEntry` | `/payroll/balances` | BalanceResults | balance_post.go | RegularPayrollJoint |
+| M11 · `withholdingRegistration` | `/tax/registrations` | SourceDesk | sources.go | RegularSourceCommandsHTTP |
+| M11 · `taxPolicy` | `/tax/policies` | SourceDesk | sources.go | RegularPayrollJoint |
+| M11 · `taxIdentity` | `/tax/identities` | SourceDesk | sources.go | RegularPayrollJoint |
+| M11 · `taxDeduction` | `/tax/deductions` | SourceDesk | sources.go | RegularPayrollJoint、RegularIncomeLedger |
+| M11 · `taxOpening` | `/tax/ledgers` | SourceDesk | sources.go | RegularIncomeLedger |
+| M11 · `taxOpeningLine` | `/tax/ledgers` | SourceDesk | sources.go | RegularIncomeLedger |
+| M11 · `taxLedger` | `/tax/ledgers` | RegularInquiry | ledger.go | RegularIncomeLedger、RegularIncomeTransfer、RegularIncomeLegacy |
+| M11 · `taxLedgerEntry` | `/tax/ledgers` | RegularInquiry | ledger.go | RegularIncomeLedger、RegularIncomeTransfer |
+| M11 · `incomeItemPlan` | `/tax/commitments` | IncomeControl | commitment.go | RegularIncomeLedger、RegularPayrollJoint |
+| M11 · `incomeRecognition` | `/tax/commitments` | IncomeControl | recognition.go | RegularIncomeLedger、RegularPayrollJoint、RegularIncomeLegacy |
+| M12 · `agencyAccount` | `/contribution/accounts` | SourceDesk | source_write.go | ContributionRegular135 |
+| M12 · `contributionPolicy` | `/contribution/policies` | SourceDesk | source_write.go | RegularSourceCommandsHTTP |
+| M12 · `contributionEnrollment` | `/contribution/enrollments` | SourceDesk | source_write.go | ContributionRegular135 |
+| M12 · `contributionProof` | `/contribution/enrollments` | SourceDesk | source_read.go | ContributionHistory135、ContributionRegular135、ContributionAuthorized135 |
+| M12 · `obligationVersion` | `/contribution/obligations` | ObligationOriginal | determine.go | ContributionHistory135、ContributionRegular135、ContributionBalance135、ContributionAuthorized135 |
+
+- M10「常规工资拟发、期初与累计预测」从工资累计进入。两类期初原件另核 balance_attribution.go，预测核 balance_forecast.go 和 forecast_choices.go，入账对照 balance_read.go。按原指标修订、成员、账序核定，预测不生成流水。
+- M11「扣缴登记、税务累计与所得确认」从税务累计账进入。来源另核 source_read.go、source_access.go 和 deductions.go。Joint 的扣除只办明确无项目，另对照多凭据。账和流水沿 choices.go、operator_ledger.go，期初由「个税期初」进入 `/tax/opening-balances`。所得另查 operator_commitment.go。受控上游与真实 HTTP 分记。原 taxAssessment、taxCommitment 键、别名及历史证据保留，新增税务评估与所得确认入口另验。
+- M12「参缴账户、参保缴存与义务重核」从参缴义务进入。设置与登记由 SourceDesk、sourceRequests.ts 和 SourceEditor.tsx 接 source_write.go，原修订核 source_read.go，选择及回执分别查 directory.go、statutory.go。参保与缴存登记内的「参缴证明」进入 `/contribution/proofs`。从参缴义务分项查看则由 ContributionItems 带 id、revision、businessAt，RegularInquiry 交 SourceDesk 查同一证明原版并回到原行。按 item、revision、accountId、personId、month 另核义务原版及 regular_read.go。既有 contributionObligation 和 contributionDeduction 分核应缴、实扣与原证据。History135 核删除及跨月，Authorized135 核真实逐项撤权，[其余实库根](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7747076330)保留部分替身边界。
+- 目录正门原有活动与新增目的检查分验。后者用 F 的被动接口，设置与人员各自按当前能力取入口。A 以 F fff5e5cd、C d3ec48d97 的 43 件、F [00139 运行准入](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744202821)和[三件用例](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746874416)以及 A 93e76e951 的页面与临时目录登记核了 13 个目的路径和分权，SQL 与准入摘要开头分别为 1e550e3f 和 a9aca817。此为隔离索引静态检查，未启用生产路由、未登记新切片，逐笔流水仍待同版接测。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
