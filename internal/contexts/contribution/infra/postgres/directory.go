@@ -157,7 +157,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	}
 	span := daySpan(day)
 	var list []p.Choice
-	peopleVersions := map[string]string{}
+	accountPeople := map[string][]string{}
 	switch in.Purpose {
 	case "principal", "employer":
 		var owners []string
@@ -244,7 +244,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Account = key
 			probe.Search = ""
 			probe.Purpose = "person"
-			people, err := s.personChoices(ctx, g, probe, span, true, nil)
+			people, err := s.personChoices(ctx, g, probe, span)
 			if unavailable(err) {
 				continue
 			}
@@ -262,11 +262,14 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				return zero, err
 			}
 			if matches(in.Search, key, choice.Label, choice.Code) {
+				for _, person := range people {
+					accountPeople[key] = append(accountPeople[key], person.Person)
+				}
 				list = append(list, choice)
 			}
 		}
 	case "person", "assignment":
-		list, e = s.personChoices(ctx, g, in, span, false, peopleVersions)
+		list, e = s.personChoices(ctx, g, in, span)
 		if e != nil {
 			return zero, e
 		}
@@ -309,23 +312,40 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	default:
 		return zero, invalid()
 	}
-	if in.Purpose == "person" || in.Purpose == "assignment" {
-		retained := list[:0]
+	// A person can expire while another job or account is being
+	// checked. Resolve all witnesses before retaining any of their rows.
+	if len(list) > 0 && in.Purpose != "principal" && in.Purpose != "employer" {
+		identities, ok := s.People.(*checkedIdentities)
+		if !ok {
+			return zero, verificationFailure{}
+		}
+		witnesses := func(v p.Choice) []string {
+			if in.Purpose == "account" {
+				return accountPeople[v.Account]
+			}
+			return []string{v.Person}
+		}
 		for _, v := range list {
-			if err := s.retained(ctx, v.Person, peopleVersions[v.Person]); err != nil {
-				if unavailable(err) {
+			for _, person := range witnesses(v) {
+				if identities.expired[person] {
 					continue
 				}
-				return zero, err
+				if err := s.retained(ctx, person, identities.versions[person]); err != nil && !unavailable(err) {
+					return zero, err
+				}
 			}
-			retained = append(retained, v)
 		}
-		list = retained
+		list = slices.DeleteFunc(list, func(v p.Choice) bool {
+			return !slices.ContainsFunc(witnesses(v), func(id string) bool { return !identities.expired[id] })
+		})
+	}
+	if e = accessFailure(g.ValidateUse()); e != nil {
+		return zero, e
 	}
 	return page(list, in.Page), nil
 }
 
-func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, one bool, versions map[string]string) ([]p.Choice, error) {
+func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period) ([]p.Choice, error) {
 	candidates, ok := s.Posts.(st.StatutoryCandidates)
 	if !ok || s.People == nil {
 		return nil, verificationFailure{}
@@ -407,9 +427,6 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		if who.ID != person || who.SourceVersion != version {
 			return nil, verificationFailure{}
 		}
-		if versions != nil {
-			versions[person] = version
-		}
 		for _, post := range posts {
 			if in.Assignment != "" && in.Assignment != post.Assignment {
 				continue
@@ -445,9 +462,6 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 				}
 			}
 			list = append(list, v)
-			if one {
-				return list, nil
-			}
 			if in.Purpose == "person" {
 				break
 			}

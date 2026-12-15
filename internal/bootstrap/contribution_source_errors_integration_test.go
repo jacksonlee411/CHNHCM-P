@@ -141,7 +141,7 @@ func TestContributionSourceErrors135(t *testing.T) {
 		{"scope", "posts", "check", 1, a.ErrReadScopeChanged},
 		{"session", "purpose", "check", 1, f.Fail(401, "AUTH_REQUIRED", "source")},
 		{"serialization", "person", "check", 1, &pgconn.PgError{Code: "40001"}},
-		{"second-account", "posts", "account", 4, cause},
+		{"second-account", "posts", "account", 6, cause},
 		{"monthly-capability", "posts", "assignment", 1, cause},
 		{"list-first-posts", "posts", "person", 1, cause},
 		{"list-second-posts", "posts", "person", 2, cause},
@@ -661,11 +661,8 @@ func (c *contributionCase) mixedPurpose135(saved p.AllocationResult, g sourceGua
 	}
 }
 
-func (s sourcePosts135) OriginalPayPeriods(ctx context.Context, id, version string, period f.Period) ([]f.Period, error) {
-	return s.StatutorySources.(st.PayAssignments).OriginalPayPeriods(ctx, id, version, period)
-}
-func (s sourcePosts135) SamePayPerson(ctx context.Context, ids []string) (bool, error) {
-	return s.StatutorySources.(st.PayPersonMatcher).SamePayPerson(ctx, ids)
+func (s sourcePosts135) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
 }
 
 // Retention is checked by M01 against wall time even under the identity lock.

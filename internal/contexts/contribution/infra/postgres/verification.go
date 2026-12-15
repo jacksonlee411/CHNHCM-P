@@ -112,6 +112,7 @@ func (s *Store) purposeFailure(err error) error {
 type checkedIdentities struct {
 	person.StatutoryIdentities
 	versions map[string]string
+	expired  map[string]bool
 }
 
 func (s Store) checkIdentities() *Store {
@@ -119,16 +120,19 @@ func (s Store) checkIdentities() *Store {
 		s.purposeVersions = make(map[string][2]string)
 	}
 	if _, ok := s.People.(*checkedIdentities); !ok && s.People != nil {
-		s.People = &checkedIdentities{s.People, make(map[string]string)}
+		s.People = &checkedIdentities{s.People, make(map[string]string), make(map[string]bool)}
 	}
 	return &s
 }
 func (c *checkedIdentities) StatutoryPerson(ctx context.Context, id string) (person.Summary, error) {
 	v, err := c.StatutoryIdentities.StatutoryPerson(ctx, id)
 	if err != nil {
+		if fail := singleFault(err); fail != nil && fail.Status == 404 && fail.Code == "STATUTORY_PERSON" {
+			c.expired[id] = true
+		}
 		return person.Summary{}, err
 	}
-	if v.ID != id || !ids(v.SourceVersion) || c.versions[id] != "" && c.versions[id] != v.SourceVersion {
+	if c.expired[id] || v.ID != id || !ids(v.SourceVersion) || c.versions[id] != "" && c.versions[id] != v.SourceVersion {
 		return person.Summary{}, verificationFailure{}
 	}
 	c.versions[id] = v.SourceVersion

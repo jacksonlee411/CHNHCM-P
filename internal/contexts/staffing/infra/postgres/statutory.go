@@ -109,3 +109,52 @@ func (s *Store) StatutoryCandidates(ctx context.Context, employer string, period
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+
+var _ st.OriginalStatutorySources = (*Store)(nil)
+
+// OriginalStatutoryPeriod uses only immutable membership and placement data.
+// An exit on a later version must not shorten this adoption. A shared leave
+// belongs to every assignment closed by the action, even after a revision.
+func (s *Store) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range []string{s.Instance, v.Person, v.Assignment, v.Employment, v.Employer, v.Source} {
+		if !f.ValidID(id) {
+			return false, nil
+		}
+	}
+	if !v.Period.Valid() || v.Until == "" || v.BU != "" && !f.ValidID(v.BU) || v.Location != "" && !f.ValidID(v.Location) {
+		return false, nil
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, `WITH members AS (
+ SELECT a.id,a.kind,a.employment_id,a.assignment_id
+ FROM staffing.assignment_member m
+ JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
+ WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3
+ ), adopted AS (SELECT daterange($9::date,$10::date,'[)') AS span)
+ SELECT EXISTS(
+ SELECT FROM staffing.assignment_publication p
+ JOIN staffing.assignment_placement_details d USING(instance_id,assignment_id,version)
+ JOIN staffing.assignment t ON (t.instance_id,t.id)=(p.instance_id,p.assignment_id)
+ JOIN staffing.employment e ON (e.instance_id,e.id)=(t.instance_id,t.employment_id)
+ CROSS JOIN adopted
+ WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.version=$3
+ AND t.person_id=$4 AND e.person_id=$4 AND t.employment_id=$5 AND e.employer_id=$6
+ AND t.bu_id IS NOT DISTINCT FROM nullif($7,'')::uuid
+ AND d.location_id IS NOT DISTINCT FROM nullif($8,'')::uuid
+ AND t.period @> adopted.span AND d.period @> adopted.span
+ AND EXISTS (SELECT FROM members WHERE kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')
+ AND assignment_id=$2 AND employment_id=$5)
+ AND NOT EXISTS(SELECT FROM members WHERE kind='CancelHire')
+ AND NOT EXISTS(SELECT FROM members m LEFT JOIN staffing.assignment_exit x
+ ON x.instance_id=$1 AND x.assignment_id=$2 AND x.action_id=m.id
+ WHERE m.kind IN ('Leave','EndAssignment') AND (x.first_inactive IS NULL OR x.first_inactive<upper(adopted.span)))
+ )`, s.Instance, v.Assignment, v.Source, v.Person, v.Employment, v.Employer, v.BU, v.Location, v.From, v.Until).Scan(&ok)
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
+}

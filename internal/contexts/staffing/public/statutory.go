@@ -25,3 +25,9 @@ type StatutorySources interface {
 type StatutoryCandidates interface {
 	StatutoryCandidates(context.Context, string, foundation.Period) ([]string, error)
 }
+
+// OriginalStatutorySources verifies an adopted subperiod of a published
+// assignment in the caller's authorized transaction. It grants no read access.
+type OriginalStatutorySources interface {
+	OriginalStatutoryPeriod(context.Context, StatutoryPeriod) (bool, error)
+}
