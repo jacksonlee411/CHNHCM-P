@@ -16899,7 +16899,7 @@ paths:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
     post:
-      operationId: confirmTaxAssessment
+      operationId: evaluateTaxAssessment
       security: [{session: []}]
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
@@ -16908,11 +16908,11 @@ paths:
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/TaxConfirmation'}}}
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxEvaluateRequest'}}}
       responses:
         '200':
           description: Authorized result
-          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessment'}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessmentRef'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -16932,7 +16932,7 @@ paths:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
     post:
-      operationId: confirmContributionObligation
+      operationId: determineContributionObligation
       security: [{session: []}]
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
@@ -16941,11 +16941,11 @@ paths:
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionConfirmation'}}}
+        content: {application/json: {schema: {$ref: '#/components/schemas/DetermineRequest'}}}
       responses:
         '200':
           description: Authorized result
-          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionObligation'}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionView'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18580,30 +18580,6 @@ components:
         adoptionId: {type: string, format: uuid}
         kind: {type: string}
         days: {type: integer}
-    TaxConfirmation:
-      type: object
-      additionalProperties: false
-      required: [authorityId, region, evidence, basisKind, amount, gross]
-      properties:
-        expectedRevision: {type: string, format: uuid}
-        authorityId: {type: string, format: uuid}
-        region: {type: string}
-        evidence: {type: string}
-        basisKind: {type: string}
-        amount: {type: string}
-        gross: {type: string}
-    ContributionConfirmation:
-      type: object
-      additionalProperties: false
-      required: [authorityId, region, evidence, basisKind, amount, employerAmount]
-      properties:
-        expectedRevision: {type: string, format: uuid}
-        authorityId: {type: string, format: uuid}
-        region: {type: string}
-        evidence: {type: string}
-        basisKind: {type: string}
-        amount: {type: string}
-        employerAmount: {type: string}
     TaxAssessment:
       type: object
       additionalProperties: false
@@ -18648,12 +18624,14 @@ components:
       required: [record]
       properties:
         record: {oneOf: [{$ref: '#/components/schemas/TaxAssessment'}, {type: 'null'}]}
+        regular: {$ref: '#/components/schemas/TaxAssessmentRef'}
     ContributionObligationView:
       type: object
       additionalProperties: false
       required: [record]
       properties:
         record: {oneOf: [{$ref: '#/components/schemas/ContributionObligation'}, {type: 'null'}]}
+        regular: {$ref: '#/components/schemas/ContributionView'}
     ItemBalance:
       type: object
       additionalProperties: false

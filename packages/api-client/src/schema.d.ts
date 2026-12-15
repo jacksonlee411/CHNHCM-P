@@ -8386,7 +8386,7 @@ export interface paths {
         };
         get: operations["readTaxAssessment"];
         put?: never;
-        post: operations["confirmTaxAssessment"];
+        post: operations["evaluateTaxAssessment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8402,7 +8402,7 @@ export interface paths {
         };
         get: operations["readContributionObligation"];
         put?: never;
-        post: operations["confirmContributionObligation"];
+        post: operations["determineContributionObligation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9884,28 +9884,6 @@ export interface components {
             kind: string;
             days: number;
         };
-        TaxConfirmation: {
-            /** Format: uuid */
-            expectedRevision?: string;
-            /** Format: uuid */
-            authorityId: string;
-            region: string;
-            evidence: string;
-            basisKind: string;
-            amount: string;
-            gross: string;
-        };
-        ContributionConfirmation: {
-            /** Format: uuid */
-            expectedRevision?: string;
-            /** Format: uuid */
-            authorityId: string;
-            region: string;
-            evidence: string;
-            basisKind: string;
-            amount: string;
-            employerAmount: string;
-        };
         TaxAssessment: {
             /** Format: date-time */
             recordedAt: string;
@@ -9952,9 +9930,11 @@ export interface components {
         };
         TaxAssessmentView: {
             record: components["schemas"]["TaxAssessment"] | null;
+            regular?: components["schemas"]["TaxAssessmentRef"];
         };
         ContributionObligationView: {
             record: components["schemas"]["ContributionObligation"] | null;
+            regular?: components["schemas"]["ContributionView"];
         };
         ItemBalance: {
             /** Format: uuid */
@@ -40560,7 +40540,7 @@ export interface operations {
             };
         };
     };
-    confirmTaxAssessment: {
+    evaluateTaxAssessment: {
         parameters: {
             query: {
                 month: string;
@@ -40576,7 +40556,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TaxConfirmation"];
+                "application/json": components["schemas"]["TaxEvaluateRequest"];
             };
         };
         responses: {
@@ -40586,7 +40566,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TaxAssessment"];
+                    "application/json": components["schemas"]["TaxAssessmentRef"];
                 };
             };
             /** @description Unavailable */
@@ -40634,7 +40614,7 @@ export interface operations {
             };
         };
     };
-    confirmContributionObligation: {
+    determineContributionObligation: {
         parameters: {
             query: {
                 month: string;
@@ -40650,7 +40630,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ContributionConfirmation"];
+                "application/json": components["schemas"]["DetermineRequest"];
             };
         };
         responses: {
@@ -40660,7 +40640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContributionObligation"];
+                    "application/json": components["schemas"]["ContributionView"];
                 };
             };
             /** @description Unavailable */
