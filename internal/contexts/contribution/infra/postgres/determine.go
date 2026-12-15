@@ -58,20 +58,52 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 	if e != nil {
 		return record{}, e
 	}
-	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.policy p JOIN contribution.source_record r USING(instance_id,revision)
+	// Select the record and its values together. A second lookup by revision
+	// could return a historical, deleted or unrelated policy.
+	rows, e := tx.Query(ctx, `SELECT r.id::text,r.revision::text,p.revision::text,r.category,r.operation,r.authority_id::text,
+ lower(r.period)::text,coalesce(upper(r.period)::text,''),r.period @> daterange($5::date,$6::date,'[)'),
+ p.kind,p.region,p.published::text,(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text,
+ p.reference,p.lower_cents,p.upper_cents,p.employee_bps,p.employer_bps,r.instance_id::text,(`+currentRecord+`)
+ FROM contribution.policy p JOIN contribution.source_record r USING(instance_id,revision)
  WHERE r.instance_id=$1 AND r.authority_id=$2 AND p.region=$3 AND p.kind=$4
- AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRecord, s.Instance, authority, region, kind, period.From, period.Until)
+ AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRecord, s.Instance, authority, region, kind, period.From, period.Until)
 	if e != nil {
 		return record{}, e
 	}
-	rev, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, pgx.ErrTooManyRows) {
+	policies, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
+		var r record
+		var selected, today, instance string
+		var full, current bool
+		v := new(p.PolicyInput)
+		err := row.Scan(&r.ID, &r.Revision, &selected, &r.kind, &r.Action, &r.Authority, &r.From, &r.Until, &full, &v.Kind, &v.Region, &v.Published, &today, &v.Reference, &v.Lower, &v.Upper, &v.Employee, &v.Employer, &instance, &current)
+		if err != nil {
+			return record{}, err
+		}
+		if !current || instance != s.Instance || !ids(r.ID, r.Revision) || selected != r.Revision || r.kind != "policy" || r.Action != "create" && r.Action != "correct" || r.Authority != authority ||
+			v.Kind != kind || v.Region != region || !f.ValidDate(today) || v.Published > today || !r.Period.Valid() || !r.Period.Overlaps(period) || full != covers(r.Period, period) {
+			return record{}, verificationFailure{}
+		}
+		r.Policy = v
+		return r, nil
+	})
+	if e != nil {
+		return record{}, e
+	}
+	for i := range policies {
+		r := &policies[i]
+		r.adopted, e = s.configurationUses(ctx, r.Revision, "contribution", r.Period)
+		if e != nil {
+			return record{}, e
+		}
+		r.PurposeVersion = r.adopted[0].PurposeVersion
+		if r.validate() != nil {
+			return record{}, verificationFailure{}
+		}
+	}
+	if len(policies) != 1 {
 		return record{}, conflict()
 	}
-	if e != nil {
-		return record{}, e
-	}
-	return s.record(ctx, "policy", "", rev)
+	return policies[0], nil
 }
 
 func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult) (assessment, error) {

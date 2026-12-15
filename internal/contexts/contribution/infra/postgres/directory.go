@@ -513,6 +513,11 @@ func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, mo
 	if e != nil || existing {
 		return false, e
 	}
+	// Only an eligible, authorized assignment needs a policy set. Keep the
+	// five reads on the same side of any concurrent policy correction.
+	if e = s.sourceLock(ctx, v.Authority, false); e != nil {
+		return false, e
+	}
 	// Apply the same full-month source checks as the initial determination.
 	_, e = s.calculate(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil)
 	return e == nil, capabilityError(e)

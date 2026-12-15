@@ -242,7 +242,7 @@ func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe fu
 				if e != nil {
 					return e
 				}
-				ctx = dbtx.With(ctx, exitDamage135{Tx: tx, kind: kind, hit: &hit, cause: cause, posts: probe, medical: c.policies["medical"].Revision})
+				ctx = dbtx.With(ctx, exitDamage135{Tx: tx, kind: kind, hit: &hit, cause: cause, posts: probe})
 			}
 			if kind == "collection" {
 				tx, e := dbtx.Require(ctx)
@@ -263,11 +263,10 @@ func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe fu
 
 type exitDamage135 struct {
 	pgx.Tx
-	kind    string
-	hit     *bool
-	posts   *vacancyPosts135
-	cause   error
-	medical string
+	kind  string
+	hit   *bool
+	posts *vacancyPosts135
+	cause error
 }
 type exitRow135 struct {
 	pgx.Row
@@ -305,7 +304,7 @@ func (r exitRow135) Scan(dst ...any) error {
 func (tx exitDamage135) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
 	if tx.kind == "other-policy" && strings.Contains(q, "FROM contribution.policy p JOIN contribution.source_record") && args[3] == "pension" {
 		*tx.hit = true
-		return tx.Tx.Query(ctx, "SELECT $1::text", tx.medical)
+		args[3] = "medical"
 	}
 	return tx.Tx.Query(ctx, q, args...)
 }
