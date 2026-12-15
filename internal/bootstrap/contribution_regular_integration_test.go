@@ -127,7 +127,14 @@ func newContributionCase(t *testing.T) *contributionCase {
 			out.Period = in.Period
 			return []org.LegalAdoption{out}, nil
 		}}
-	s.Principal = s.Purpose
+	s.Principal = func(_ context.Context, _ access.Guard, who string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+		if who != entity || in.Role != "contribution" && in.Role != "employer" || in.BU != "" || in.Location != "" {
+			return nil, errors.New("wrong configuration purpose")
+		}
+		out := purpose
+		out.Period = in.Period
+		return []org.LegalAdoption{out}, nil
+	}
 	c := &contributionCase{bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
@@ -172,11 +179,25 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 			refs, e := c.s.Principal(ctx, c.g, c.entity, org.PurposeCheck{Role: "contribution", Period: value.Period})
 			if e == nil {
 				value.PurposeVersion = refs[0].PurposeVersion
+				if value.Account != nil {
+					uses, err := c.s.Principal(ctx, c.g, value.Account.Employer, org.PurposeCheck{Role: "employer", Period: value.Period})
+					if err != nil {
+						return err
+					}
+					value.Account.EmployerPurposeVersion = uses[0].PurposeVersion
+				}
 			}
 			return e
 		})
 	}
 	cmd := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value}
+	if kind == "enrollment" && prev.ID == "" && value.Enrollment.Kind == "pension" {
+		wrong := cmd
+		borrowed := *value.Enrollment
+		borrowed.IncomeSource = f.NewID()
+		wrong.Enrollment = &borrowed
+		c.refused(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, kind, wrong); return e })
+	}
 	if prev.ID != "" {
 		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
 	}
@@ -240,7 +261,10 @@ func (c *contributionCase) setup(revised bool) {
 		}
 		for i, v := range c.people {
 			declared := []int64{1000000, 740000}[i]
-			reg := c.save("enrollment", p.SourceValue{Authority: c.entity, Period: period, Enrollment: &p.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: v.person, Assignment: v.main, AssignmentSource: v.source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, IncomeSource: f.NewID(), Declared: &declared}}, p.Source{})
+			reg := c.save("enrollment", p.SourceValue{Authority: c.entity, Period: period, Enrollment: &p.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: v.person, Assignment: v.main, AssignmentSource: v.source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: &declared}}, p.Source{})
+			if reg.Enrollment.IncomeSource != reg.Revision {
+				c.t.Fatal("missing accepted income source")
+			}
 			v.regs = append(v.regs, reg)
 		}
 	}
@@ -717,9 +741,12 @@ func TestContributionBalance135(t *testing.T) {
 		val := old.SourceValue
 		copy := *val.Enrollment
 		copy.Declared = &declared
-		copy.IncomeSource = f.NewID()
+		copy.IncomeSource = ""
 		val.Enrollment = &copy
 		v.regs[4] = c.save("enrollment", val, old)
+		if v.regs[4].Enrollment.IncomeSource != v.regs[4].Revision || v.regs[4].Revision == old.Revision {
+			t.Fatal("correction failed to issue new income source")
+		}
 		return c.determine(v, month, prev)
 	}
 	move := func(l p.ObligationLine, kind string, cents int64, prior string) p.Movement {
@@ -980,6 +1007,29 @@ func TestContributionHistory135(t *testing.T) {
 		}
 		return nil
 	})
+	source := v.regs[1]
+	for _, tc := range []string{"borrow", "wrong_year", "exempt", "zero", "unchanged"} {
+		changed := *source.Enrollment
+		in := p.SourceCommand{RequestID: f.NewID(), ID: source.ID, Expected: source.Revision, Action: "correct", SourceValue: source.SourceValue}
+		in.Enrollment = &changed
+		switch tc {
+		case "borrow":
+			changed.IncomeSource = u.regs[1].Enrollment.IncomeSource
+			changed.Declared = new(int64(800000))
+		case "wrong_year":
+			changed.IncomeYear = 2023
+		case "exempt":
+			changed.Eligibility = "exempt"
+		case "zero":
+			changed.Declared = new(int64)
+		case "unchanged":
+			changed.IncomeSource = ""
+		}
+		c.refused(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "enrollment", in); return e })
+		if c.h.f.scalar("SELECT count(*) FROM contribution.command_receipt WHERE request_id=$1", in.RequestID) != 0 {
+			t.Fatal("receipt despite rejected enrollment", tc)
+		}
+	}
 	proof := c.evidence(v, "2025-07", "pension", 59200, p.Source{})
 	deleteSource := func(kind string, r p.Source) func(context.Context) error {
 		in := p.SourceCommand{Action: "delete", RequestID: f.NewID(), ID: r.ID, Expected: r.Revision}

@@ -46,8 +46,8 @@ func TestContributionAuthorized135(t *testing.T) {
 	credentials := a.Credentials{Token: operator.client.Jar.Cookies(u)[0].Value}
 	const day = "2025-07-01"
 	setup := a.Definition{TargetKind: "contribution_principal", TargetID: c.entity, StatutoryAt: day}
-	firstIssue(m, subject, firstRole(setup, "contribution.setup.read", "contributionSetup", ""), nil)
-	firstIssue(m, subject, firstRole(setup, "contribution.setup", "", "contributionSetup"), nil)
+	setupRead := firstIssue(m, subject, firstRole(setup, "contribution.setup.read", "contributionSetup", ""), nil)
+	setupWrite := firstIssue(m, subject, firstRole(setup, "contribution.setup", "", "contributionSetup"), nil)
 	with := func(actions []string, fn func(context.Context, a.Guard) error) error {
 		return c.tx(func(ctx context.Context) error {
 			tx, e := dbtx.Require(ctx)
@@ -65,7 +65,7 @@ func TestContributionAuthorized135(t *testing.T) {
 			return guard.ValidateUse()
 		})
 	}
-	var purposeVersion string
+	var purposeVersion, employerVersion string
 	setupActions := []string{"contribution.setup.read", "contribution.setup"}
 	choosePrincipal := func(ctx context.Context, g a.Guard) error {
 		caps, e := c.s.Workspace(ctx, g)
@@ -86,6 +86,14 @@ func TestContributionAuthorized135(t *testing.T) {
 			t.Fatal("first principal unavailable")
 		}
 		purposeVersion = list.Items[0].SourceVersion
+		employers, e := c.s.Choices(ctx, g, p.Browse{Purpose: "employer", BusinessAt: day, Page: 1})
+		if e != nil {
+			return e
+		}
+		if len(employers.Items) != 1 || employers.Items[0].ID != c.entity {
+			t.Fatal("employer selection")
+		}
+		employerVersion = employers.Items[0].SourceVersion
 		return nil
 	}
 	must(t, with(setupActions, choosePrincipal))
@@ -94,6 +102,9 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Helper()
 		if kind == "account" || kind == "policy" {
 			v.PurposeVersion = purposeVersion
+			if v.Account != nil {
+				v.Account.EmployerPurposeVersion = employerVersion
+			}
 		}
 		var row p.Source
 		must(t, with(actions, func(ctx context.Context, g a.Guard) error {
@@ -116,7 +127,7 @@ func TestContributionAuthorized135(t *testing.T) {
 		}
 	}
 	stale := purposeVersion
-	rejected := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: p.SourceValue{Period: period, Authority: c.entity, PurposeVersion: stale, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: "social", Code: "OBSOLETE", Name: "过期选择", Unit: new(20)}}}
+	rejected := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: p.SourceValue{Period: period, Authority: c.entity, PurposeVersion: stale, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: "social", Code: "OBSOLETE", EmployerPurposeVersion: employerVersion, Name: "过期选择", Unit: new(20)}}}
 	var mismatch *f.Fault
 	err := with(setupActions, func(ctx context.Context, g a.Guard) error {
 		_, err := c.s.Maintain(ctx, g, "account", rejected)
@@ -128,6 +139,14 @@ func TestContributionAuthorized135(t *testing.T) {
 	must(t, with(setupActions, choosePrincipal))
 	if purposeVersion == stale {
 		t.Fatal("did not refresh principal")
+	}
+	rejected.PurposeVersion = purposeVersion
+	err = with(setupActions, func(ctx context.Context, g a.Guard) error {
+		_, err := c.s.Maintain(ctx, g, "account", rejected)
+		return err
+	})
+	if !errors.As(err, &mismatch) || mismatch.Status != 409 || db.scalar("SELECT count(*) FROM contribution.source_record") != 0 {
+		t.Fatal("stale employer accepted", err)
 	}
 	for _, scheme := range []string{"social", "housing"} {
 		rate := 20
@@ -209,7 +228,10 @@ func TestContributionAuthorized135(t *testing.T) {
 		acct := c.accounts[scheme]
 		save(setupActions, "policy", p.SourceValue{Period: period, Authority: c.entity, Policy: &p.PolicyInput{Kind: r.kind, Region: "SH", Published: "2025-07-04", Reference: "413 上海缴费政策", Lower: &lower, Upper: &upper, Employee: &r.employee, Employer: &r.employer}})
 		declared := int64(1000000)
-		reg := save(acts, "enrollment", p.SourceValue{Period: period, Authority: c.entity, Enrollment: &p.EnrollmentInput{Account: acct.ID, AccountVersion: acct.Revision, Person: person.person, Assignment: person.main, AssignmentSource: person.source, Kind: r.kind, Eligibility: "enrolled", IncomeYear: 2024, IncomeSource: f.NewID(), Declared: &declared}})
+		reg := save(acts, "enrollment", p.SourceValue{Period: period, Authority: c.entity, Enrollment: &p.EnrollmentInput{Account: acct.ID, AccountVersion: acct.Revision, Person: person.person, Assignment: person.main, AssignmentSource: person.source, Kind: r.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: &declared}})
+		if reg.Enrollment.IncomeSource != reg.Revision {
+			t.Fatal("wrong issued income source")
+		}
 		in.Enrollments = append(in.Enrollments, reg.Revision)
 	}
 	checkDetermine := func(want bool) {
@@ -492,4 +514,123 @@ func TestContributionAuthorized135(t *testing.T) {
 		}()
 	}
 
+	firstRevoke(m, subject, setupWrite)
+	testEmployerSelection135(t, c, m, subject, setupRead, with)
+
+}
+
+// After revoking the employer's write privilege, the clerk can still
+// select it for a separately authorized contribution principal.
+func testEmployerSelection135(t *testing.T, c *contributionCase, m *managementFixture, subject, employerRead string, with func([]string, func(context.Context, a.Guard) error) error) {
+	type M = map[string]any
+	const day = "2025-07-01"
+	actions := []string{"contribution.setup.read", "contribution.setup"}
+	createEntity := func(code string, roles ...string) (string, string) {
+		entity := c.h.create(code, "CN", "legal_person")["id"].(string)
+		path := "/api/v1/legal-entities/" + entity + "/purposes"
+		version := ""
+		for _, role := range roles {
+			c.h.b.call("POST", path, M{"expectedVersion": version, "row": M{"id": f.NewID(), "role": role, "kind": "declaration", "basis": "合成独立选择", "from": "2024-01-01"}}, f.NewID(), 200)
+			version = c.h.b.call("GET", path, nil, "", 200)["version"].(string)
+		}
+		return entity, version
+	}
+	authority, version := createEntity("R321A", "contribution")
+	onlyEmployer, onlyEmployerVersion := createEntity("R321C", "employer")
+	other, otherVersion := createEntity("R321D", "employer", "contribution")
+	scope := a.Definition{TargetKind: "contribution_principal", TargetID: authority, StatutoryAt: day}
+	firstIssue(m, subject, firstRole(scope, "contribution.setup.read", "contributionSetup", ""), nil)
+	writer := firstIssue(m, subject, firstRole(scope, "contribution.setup", "", "contributionSetup"), nil)
+	var employerVersion string
+	choices := func(ctx context.Context, g a.Guard) error {
+		principals, e := c.s.Choices(ctx, g, p.Browse{Purpose: "principal", BusinessAt: day, Page: 1})
+		if e != nil {
+			return e
+		}
+		if len(principals.Items) != 2 {
+			t.Fatal("wrong principal set")
+		}
+		for _, v := range principals.Items {
+			if v.Label != "" || v.Code != "" || v.Capabilities["create"].Allowed != (v.ID == authority) {
+				t.Fatal("wrong principal rights")
+			}
+		}
+		employers, e := c.s.Choices(ctx, g, p.Browse{Purpose: "employer", BusinessAt: day, Page: 1})
+		if e != nil {
+			return e
+		}
+		if len(employers.Items) != 1 || employers.Items[0].ID != c.entity || employers.Items[0].Label != "" {
+			t.Fatal("employer must be separately authorized and declared")
+		}
+		employerVersion = employers.Items[0].SourceVersion
+		return nil
+	}
+	must(t, with(actions, choices))
+	command := func(employer, source string) p.SourceCommand {
+		return p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: p.SourceValue{Authority: authority, PurposeVersion: version, Period: f.Period{From: day, Until: "2025-09-01"}, Account: &p.AccountInput{Employer: employer, EmployerPurposeVersion: source, Region: "SH", Scheme: "social", Unit: new(20), Code: "A-B", Name: "异号受托账户"}}}
+	}
+	var saved p.Source
+	submit := func(in p.SourceCommand) error {
+		return with(actions, func(ctx context.Context, g a.Guard) error {
+			var e error
+			saved, e = c.s.Maintain(ctx, g, "account", in)
+			return e
+		})
+	}
+	deny := func(in p.SourceCommand) {
+		before := m.scalar("SELECT count(*) FROM contribution.source_record")
+		err := submit(in)
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status < 400 || fault.Status >= 500 {
+			t.Fatal("expected role rejection", err)
+		}
+		if before != m.scalar("SELECT count(*) FROM contribution.source_record") || m.scalar("SELECT count(*) FROM contribution.command_receipt WHERE request_id=$1", in.RequestID) != 0 {
+			t.Fatal("rejected source committed")
+		}
+	}
+	deny(command(authority, version))
+	deny(command(onlyEmployer, onlyEmployerVersion))
+	deny(command(other, otherVersion))
+	deny(command(c.entity, version))
+	deny(command(c.entity, f.NewID()))
+	in := command(c.entity, employerVersion)
+	// Change only the legal entity record. The selected declaration is still
+	// valid. The new account must record the currently locked entity version.
+	detail := c.h.detail(authority, "")
+	c.h.correct(detail, M{"name": "合成参缴责任主体A"}, nil, 200)
+	actual := c.h.detail(authority, "")["headSourceVersion"].(string)
+	must(t, submit(in))
+	first := saved
+	if first.PurposeVersion != version || first.Account.EmployerPurposeVersion != employerVersion || first.Account.Employer != c.entity ||
+		m.scalar("SELECT count(DISTINCT purpose_role) FROM contribution.source_purpose_use WHERE revision=$1", first.Revision) != 2 ||
+		m.scalar("SELECT count(*) FROM contribution.source_purpose_use WHERE revision=$1 AND purpose_role='contribution' AND entity_version=$2", first.Revision, actual) != 1 {
+		t.Fatal("lost independent configuration sources")
+	}
+	read := func() error {
+		return with(actions, func(ctx context.Context, g a.Guard) error {
+			row, e := c.s.Source(ctx, g, "account", first.ID, first.Revision)
+			if e == nil && (row.PurposeVersion != version || row.Account.EmployerPurposeVersion != employerVersion) {
+				t.Fatal("history rebound")
+			}
+			return e
+		})
+	}
+	receipt := func() error {
+		return with(actions, func(ctx context.Context, g a.Guard) error { _, e := c.s.CommandReceipt(ctx, g, in.RequestID); return e })
+	}
+	must(t, submit(in))
+	if saved.Revision != first.Revision {
+		t.Fatal("duplicate configuration")
+	}
+	must(t, receipt())
+	firstRevoke(m, subject, writer)
+	must(t, read())
+	if receipt() == nil || submit(in) == nil {
+		t.Fatal("receipt survived revoked action")
+	}
+	firstRevoke(m, subject, employerRead)
+	if read() == nil {
+		t.Fatal("configuration survived employer revocation")
+	}
+	t.Logf("dual principal=%s employer=%s account=%s revision=%s request=%s", authority, c.entity, first.ID, first.Revision, in.RequestID)
 }
