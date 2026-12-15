@@ -191,9 +191,36 @@ def install_smoke_policy_fixture(command, env):
                        cwd=ROOT, env=env, stdin=fixture, check=True)
 
 
+PAYROLL045_PURPOSE = "045 自动浏览器验收"
+
+
+def payroll045_fixture(args, database):
+    # Called under the lifecycle lock before configure writes metadata and
+    # before up creates credentials or starts a database. database_container
+    # also rejects an orphan volume.
+    profile = os.environ.get("CHNHCM_SMOKE_045")
+    if not profile:
+        return False
+    if (profile != runtime.PROFILE or not profile.startswith("smoke-045-") or
+            database is not None or CONFIG.exists() or PROCESSES.exists()):
+        raise RuntimeError("045 requires a fresh browser profile")
+    if args.command == "configure":
+        if (not args.temporary or args.purpose != PAYROLL045_PURPOSE or
+                runtime.PROFILE_INFO.exists() or runtime.PORTS.exists()):
+            raise RuntimeError("045 cannot reuse an existing profile")
+    elif (args.command != "up" or not args.first_hire or not runtime.temporary_profile() or
+          runtime.registered_profile().get("purpose") != PAYROLL045_PURPOSE or not runtime.PORTS.exists()):
+        raise RuntimeError("045 requires its new disposable profile")
+    return True
+
+
 def smoke(args):
-    profile = args.profile or "smoke-" + uuid.uuid4().hex[:12]
+    payroll045 = getattr(args, "payroll045", False)
+    if payroll045 and args.profile is not None:
+        raise RuntimeError("045 generates a new profile and cannot use --profile")
+    profile = args.profile or ("smoke-045-" if payroll045 else "smoke-") + uuid.uuid4().hex[:12]
     env = dict(os.environ, CHNHCM_LOCAL_PROFILE=profile)
+    setup_env = dict(env, CHNHCM_SMOKE_045=profile) if payroll045 else env
     command = ["python3", "scripts/local-bu.py"]
     # Bind together so the three selected ports cannot coincide. Preflight still
     # detects any competing allocation after these sockets are released.
@@ -208,11 +235,11 @@ def smoke(args):
     configured = False
     primary_error = None
     try:
-        run(command + ["configure", "--temporary", "--purpose", "自动浏览器验收",
-                       "--web-port", str(ports[0]), "--api-port", str(ports[1]), "--db-port", str(ports[2])], env)
+        run(command + ["configure", "--temporary", "--purpose", PAYROLL045_PURPOSE if payroll045 else "自动浏览器验收",
+                       "--web-port", str(ports[0]), "--api-port", str(ports[1]), "--db-port", str(ports[2])], setup_env)
         configured = True
         print(f"Temporary Chromium profile: {profile}; Web=http://127.0.0.1:{ports[0]}; API={ports[1]}; DB={ports[2]}", flush=True)
-        run(command + ["up", "--first-hire", "--sensitive-profile"] + (["--fixed-web"] if getattr(args, "fixed_web", False) else []), env)
+        run(command + ["up", "--first-hire", "--sensitive-profile"] + (["--fixed-web"] if getattr(args, "fixed_web", False) else []), setup_env)
         install_smoke_policy_fixture(command, env)
         extra = args.playwright_args
         if extra[:1] == ["--"]:
@@ -324,6 +351,8 @@ def execute(args):
         destroy_temporary()
         return
     if args.command == "configure":
+        if os.environ.get("CHNHCM_SMOKE_045"):
+            payroll045_fixture(args, runtime.database_container())
         if args.temporary:
             runtime.register_profile(temporary=True, purpose=args.purpose)
         runtime.configure(dict(web=args.web_port, api=args.api_port, database=args.db_port))
@@ -359,6 +388,7 @@ def execute(args):
         # Inspect ownership and collisions before credentials, signals or DB writes.
         runtime.preflight(conn, database)
     if args.command == "up":
+        payroll045 = payroll045_fixture(args, database)
         runtime.register_profile(temporary=True if args.temporary else None, purpose=args.purpose)
     config = configuration(args.command == "up")
     env = environment(config, conn)
@@ -441,7 +471,7 @@ def execute(args):
         if enable_hire and not read_only:
             declaration.update(HireIdentityFixture=True, EmploymentFixture=True)
         if config.get("first_hire") and not read_only:
-            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom="2026-01-01")
+            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom="2024-01-01" if payroll045 else "2026-01-01")
         run([str(BIN / "upgrader"), "-mode", "initialize"], env, declaration)
     for catalog in ("country-catalog", "geoarea-catalog"):
         run([str(BIN / "upgrader"), "-mode", catalog, "-skip-unauthorized-catalog"], env,
@@ -508,6 +538,7 @@ def main():
     commands.add_parser("set-default", help="use the selected persistent profile as this checkout's default")
     commands.add_parser("destroy", help="remove only the selected explicitly temporary profile")
     browser = commands.add_parser("smoke", help="run Chromium in an automatically reclaimed temporary profile")
+    browser.add_argument("--payroll045", action="store_true", help="use the 2024 hire history for 045 in a fresh disposable profile")
     browser.add_argument("--profile", help="optional named temporary profile, for CI cleanup")
     browser.add_argument("--fixed-web", action="store_true", help="verify a profile-owned production frontend build")
     browser.add_argument("playwright_args", nargs=argparse.REMAINDER)

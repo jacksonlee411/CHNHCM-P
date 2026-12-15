@@ -42,6 +42,33 @@ class LocalProfilesTest(unittest.TestCase):
         with patch.object(runtime, "database_container", return_value=None):
             runtime.register_profile(temporary=True, purpose="测试任务")
 
+    def test_payroll045_requires_a_new_browser_database(self):
+        with self.assertRaisesRegex(RuntimeError, "cannot use --profile"):
+            bu.smoke(argparse.Namespace(profile="task-test", payroll045=True))
+        configure = argparse.Namespace(command="configure", temporary=True, purpose=bu.PAYROLL045_PURPOSE)
+        up = argparse.Namespace(command="up", first_hire=True)
+        self.assertFalse(bu.payroll045_fixture(up, None))
+        profile = "smoke-045-112233"
+        os.environ["CHNHCM_SMOKE_045"] = profile
+        with self.assertRaisesRegex(RuntimeError, "fresh"):
+            bu.payroll045_fixture(configure, None)
+        with patch.object(runtime, "PROFILE", profile):
+            self.assertTrue(bu.payroll045_fixture(configure, None))
+            with patch.object(runtime, "database_container", return_value=None):
+                runtime.register_profile(temporary=True, purpose=bu.PAYROLL045_PURPOSE)
+            runtime.write_private(runtime.PORTS, {})
+            self.assertTrue(bu.payroll045_fixture(up, None))
+            with self.assertRaisesRegex(RuntimeError, "reuse"):
+                bu.payroll045_fixture(configure, None)
+            with self.assertRaisesRegex(RuntimeError, "fresh"):
+                bu.payroll045_fixture(up, {"running": False})
+            runtime.register_profile(temporary=False)
+            with self.assertRaisesRegex(RuntimeError, "disposable"):
+                bu.payroll045_fixture(up, None)
+            runtime.write_private(runtime.CONFIG, {})
+            with self.assertRaisesRegex(RuntimeError, "fresh"):
+                bu.payroll045_fixture(up, None)
+
     def test_existing_persistent_configuration_cannot_be_marked_disposable(self):
         runtime.write_private(runtime.CONFIG, {"preserve": "business history"})
         with self.assertRaisesRegex(RuntimeError, "cannot become temporary"):
