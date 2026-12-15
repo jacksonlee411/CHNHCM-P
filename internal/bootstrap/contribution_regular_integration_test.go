@@ -274,6 +274,17 @@ func (c *contributionCase) setup(revised bool) {
 		}
 	}
 }
+func (c *contributionCase) counts() [5]int {
+	count := c.h.f.scalar
+	return [5]int{
+		count("SELECT count(*) FROM contribution.obligation"),
+		count("SELECT count(*) FROM contribution.obligation_line"),
+		count("SELECT count(*) FROM contribution.command_receipt"),
+		count("SELECT count(*) FROM contribution.collection"),
+		count("SELECT count(*) FROM contribution.settlement_outbox"),
+	}
+}
+
 func (c *contributionCase) determine(v *contributor, month, previous string) p.ContributionView {
 	c.t.Helper()
 	in := p.DetermineRequest{Assignment: v.main, Month: month, Expected: previous, RequestID: f.NewID()}
@@ -323,6 +334,7 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 	// longer registration, or on a line of the original assessment.
 	checkDenied := func(rev string, checkCapability bool) {
 		c.t.Helper()
+		before := c.counts()
 		c.g.blockedRevision = rev
 		defer func() { c.g.blockedRevision = "" }()
 		for _, call := range []func(context.Context) error{run, func(ctx context.Context) error {
@@ -330,9 +342,16 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 			return e
 		}} {
 			var fault *f.Fault
-			if err := c.tx(call); !errors.As(err, &fault) || fault.Status != 404 {
-				c.t.Fatal("original scope bypassed", err)
+			err := c.tx(call)
+			if after := c.counts(); before != after || !errors.As(err, &fault) || fault.Status != 404 {
+				c.t.Fatal("original scope bypassed", err, in.RequestID, saved.Revision, before, after)
 			}
+		}
+		fresh := in
+		fresh.RequestID = f.NewID()
+		c.refused(func(ctx context.Context) error { _, err := c.s.Determine(ctx, c.g, fresh); return err })
+		if c.counts() != before {
+			c.t.Fatal("new request bypassed original scope")
 		}
 		c.run(func(ctx context.Context) error {
 			view, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: saved.Revision})
