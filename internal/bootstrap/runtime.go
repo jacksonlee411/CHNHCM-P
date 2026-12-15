@@ -1068,7 +1068,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (130=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_enrollment_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM (VALUES
             ('source_record','instance_id:uuid! id:uuid! revision:uuid! previous:uuid category:text! operation:text! authority_id:uuid! period:daterange! subject_id:uuid! recorded_at:timestamptz!'),
-            ('source_purpose_use','instance_id:uuid! revision:uuid! period:daterange! entity_version:uuid! entity_revision:uuid! purpose_version:uuid! declaration_revision:uuid!'),
+            ('source_purpose_use','instance_id:uuid! revision:uuid! purpose_role:text! period:daterange! entity_version:uuid! entity_revision:uuid! purpose_version:uuid! declaration_revision:uuid!'),
             ('policy','instance_id:uuid! revision:uuid! kind:text! region:text! published:date! reference:text! lower_cents:bigint! upper_cents:bigint! employee_bps:int! employer_bps:int!'),
             ('agency_account','instance_id:uuid! revision:uuid! employer_id:uuid! region:text! scheme:text! code:text! name:text! unit_bps:int!'),
             ('enrollment','instance_id:uuid! revision:uuid! account_id:uuid! account_version:uuid! person_id:uuid! employment_id:uuid! assignment_id:uuid! assignment_source:uuid! kind:text! eligibility:text! income_source:uuid! income_year:int! declared_cents:bigint!'),
@@ -1096,6 +1096,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 AND atthasdef=(attname='recorded_at')
                 AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
                   WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
+          AND (135=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('contribution.source_purpose_use')
+            AND contype='c' AND convalidated AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+              $expr$(purpose_role = ANY (ARRAY['contribution', 'employer']))$expr$)
           AND NOT EXISTS (SELECT FROM (VALUES
             ('source_record','instance_id,id,previous','source_record','instance_id,id,revision'),
             ('source_purpose_use','instance_id,revision','source_record','instance_id,revision'),
@@ -1138,7 +1141,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
           AND NOT EXISTS (SELECT FROM (VALUES
             ('source_record','p','instance_id,revision',false),
-            ('source_purpose_use','p','instance_id,revision,period',false),
+            ('source_purpose_use','p','instance_id,revision,purpose_role,period',false),
             ('source_record','u','instance_id,id,revision',false),
             ('source_record','u','instance_id,id,previous',true),
             ('policy','p','instance_id,revision',false),
