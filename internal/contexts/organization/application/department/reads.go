@@ -77,6 +77,9 @@ func (s Service) Context(ctx context.Context, c access.Credentials) (out org.Dep
 		out = org.DepartmentContext{Enterprise: enterprisecheck.Display(ent, now), CurrentDate: now.In(foundation.Shanghai).Format("2006-01-02"), DefaultEffectiveDate: foundation.DefaultEffectiveDate, Timezone: "Asia/Shanghai", NameMaxLength: base.NameMaxLength, NameGuidance: base.NameGuidance, CodeMaxLength: 40, FieldCatalog: slices.Clone(ReadFields), Capabilities: org.Capabilities{Create: create, History: history, ReadFields: read, WriteFields: write, AddWriteFields: []string{}, CorrectWriteFields: []string{}, DeactivateWriteFields: []string{}, ReactivateWriteFields: []string{}}}
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentContext{}, err
+	}
 	return
 }
 
@@ -412,6 +415,9 @@ func (s Service) Detail(ctx context.Context, c access.Credentials, in org.Depart
 		}
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentDetail{}, err
+	}
 	return
 }
 

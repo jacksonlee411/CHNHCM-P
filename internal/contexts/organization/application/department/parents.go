@@ -12,10 +12,10 @@ import (
 )
 
 func (s Service) Parents(ctx context.Context, c access.Credentials, in org.DepartmentParentQuery) (out org.DepartmentParents, err error) {
-	out = org.DepartmentParents{Applicable: true, Items: []org.DepartmentReferenceCandidate{}}
 	if err = validateReferenceInput(org.DepartmentReferenceQuery{Context: in.Context, Q: in.Q, SelectedID: in.SelectedID, Page: 1, PageSize: in.PageSize}, "department"); err != nil {
 		return out, err
 	}
+	out = org.DepartmentParents{Applicable: true, Items: []org.DepartmentReferenceCandidate{}}
 	q := in.Context
 	err = s.Store.WithinDepartment(ctx, c, func(u Unit) error {
 		ent, e := u.Enterprise(ctx, false)
@@ -232,5 +232,8 @@ func (s Service) Parents(ctx context.Context, c access.Credentials, in org.Depar
 		}
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentParents{}, err
+	}
 	return
 }

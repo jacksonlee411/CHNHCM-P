@@ -95,5 +95,8 @@ func (s Service) Navigate(ctx context.Context, c access.Credentials, in org.Depa
 			return false, nil
 		})
 	})
+	if err != nil {
+		return org.DepartmentNavigationPage{}, err
+	}
 	return
 }
