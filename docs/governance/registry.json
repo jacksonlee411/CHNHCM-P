@@ -820,10 +820,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-15",
-        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 2、11 节验收地址切换、历史环境恢复与 4388 保留及处置责任。方案和实施后独评各三轮。",
+        "reviewer": "独立项目评审者 review_sync193，未参与本次文档编写或整改",
+        "scope": "第 2 节及 2.1、2.2 节 X1 薪酬库的当前归属、原树与构建、互斥复启及旧号查档。",
         "result": "accepted",
-        "evidence": "docs/verification/005-standing-delegation.md"
+        "evidence": "docs/verification/321-batch2-4380-handoff.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5949,10 +5949,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-15",
-        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4 节第二批首次业务初始化与授权分工、依赖和接验。方案和实施后独评各三轮。",
+        "reviewer": "独立项目评审者 review_sync193，未参与本次文档编写或整改",
+        "scope": "第 2.1 节第 2 批独立库联验、4380 原号复验及总单核收进展。",
         "result": "accepted",
-        "evidence": "docs/verification/005-standing-delegation.md"
+        "evidence": "docs/verification/321-batch2-4380-handoff.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -7034,6 +7034,11 @@
           },
           {
             "check": "原库原命令复启、原件对账、26 项复验及新库接管后 33 个原号、撤权、隔离和清场",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch2-4380-handoff.md"
+          },
+          {
+            "check": "两段复启命令的只读解析、登记及实存构建核对，首版文档检查",
             "result": "passed",
             "evidence": "docs/verification/321-batch2-4380-handoff.md"
           }
