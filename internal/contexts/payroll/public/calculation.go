@@ -117,7 +117,44 @@ type CalculationRuleReceipt struct {
 	Result  CalculationProgram `json:"result"`
 }
 
+type PayerCalculationPreview struct {
+	Target        PayerCalculationOption `json:"target"`
+	Allowed       bool                   `json:"allowed"`
+	AllowedValues []bool                 `json:"allowedValues,omitempty"`
+	Expected      string                 `json:"expectedRevision,omitempty"`
+	DefaultDate   string                 `json:"defaultEffectiveDate,omitempty"`
+}
+
+type PayerCalculationChanges struct {
+	Items []PayerCalculationOption `json:"items"`
+}
+
+type PayerCalculationReceipt struct {
+	Request string                 `json:"requestId"`
+	Result  PayerCalculationOption `json:"result"`
+}
+
+type CalendarExclusionChoice struct {
+	ID       string `json:"id"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Program  string `json:"programId"`
+	Revision string `json:"revision"`
+	From     string `json:"from"`
+	Until    string `json:"until"`
+	Editable bool   `json:"editable"`
+}
+
+type CalendarExclusionChoices struct {
+	Expected string                    `json:"expectedVersion,omitempty"`
+	Excluded []string                  `json:"excludedElements"`
+	Items    []CalendarExclusionChoice `json:"items"`
+}
+
 type PayerCalculationOption struct {
+	Operator            string `json:"operator,omitempty"`
+	Action              string `json:"action,omitempty"`
+	SourceRevision      string `json:"sourceRevision,omitempty"`
 	Payer               string `json:"payerId"`
 	From                string `json:"from"`
 	Revision            string `json:"revision,omitempty"`
@@ -283,6 +320,10 @@ type OnceInputBatchReceipt struct {
 }
 
 type CalculationService interface {
+	PreviewPayerCalculation(context.Context, foundation.Credentials, string, string, string) (PayerCalculationPreview, error)
+	PayerCalculationChanges(context.Context, foundation.Credentials, string) (PayerCalculationChanges, error)
+	PayerCalculationReceipt(context.Context, foundation.Credentials, string, string) (PayerCalculationReceipt, error)
+	CalendarExclusionChoices(context.Context, foundation.Credentials, string, string) (CalendarExclusionChoices, error)
 	CalculationDefinitionOptions(context.Context, foundation.Credentials, CalculationDefinitionQuery) (CalculationDefinitionOptions, error)
 	PreviewCalculationRuleAction(context.Context, foundation.Credentials, CalculationRuleActionQuery) (CalculationRuleActionPreview, error)
 	CalculationPrograms(context.Context, foundation.Credentials, string, string) ([]CalculationProgram, error)

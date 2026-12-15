@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -520,49 +519,6 @@ SELECT $1,$2,id::uuid FROM unnest($3::text[]) exclusions(id)`, s.Instance, revis
 		}
 		return v, v.ID, e
 	})
-}
-
-func (s *Store) checkCalendarExclusions(ctx context.Context, u *unit, windows []groupWindow, old, next []string) error {
-	if slices.Equal(old, next) {
-		return nil
-	}
-	members := make([]memberWindow, 0, len(windows))
-	for _, window := range windows {
-		members = append(members, memberWindow{span: window.span, basis: p.MemberBasis{Group: window.group}})
-	}
-	programs, err := s.trialProgramWindows(ctx, u, members)
-	if err != nil {
-		return err
-	}
-	available := map[string]bool{}
-	affected := false
-	for _, window := range programs {
-		relevant := false
-		for _, element := range window.program.Elements {
-			available[element.ID] = true
-			relevant = relevant || slices.Contains(old, element.ID) != slices.Contains(next, element.ID)
-		}
-		if relevant {
-			fact := CalculationPolicyFact{Program: window.program}
-			for _, part := range window.parts {
-				group := part.basis.Group
-				fact.Scope = append(fact.Scope, InputPolicyScope{Period: part.span, PayrollAttribution: a.PayrollAttribution{Payer: group.Employer, Definition: group.Definition, Group: group.ID}})
-			}
-			if err := s.requireCalculationPolicy(ctx, u, "maintain", fact, &fact, []string{"calendarExclusions"}); err != nil {
-				return err
-			}
-			affected = true
-		}
-	}
-	for _, element := range next {
-		if !available[element] && !slices.Contains(old, element) {
-			return field("excludedElements", "请选择本期处理列表的工资项目")
-		}
-	}
-	if !affected {
-		return forbidden()
-	}
-	return nil
 }
 
 var percentPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})(\.[0-9]{1,4})?$`)

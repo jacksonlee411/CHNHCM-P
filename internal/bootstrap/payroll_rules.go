@@ -60,6 +60,24 @@ func (a *API) payrollRuleRoutes(mux *http.ServeMux) {
 		respond(w, http.StatusOK, value, err)
 	})
 	const option = "/api/v1/payroll/payers/{payer}/eligibility-override"
+	mux.HandleFunc("GET "+option+"/maintenance-context", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		v, err := a.Runtime.Payroll.PreviewPayerCalculation(r.Context(), credentials(r), r.PathValue("payer"), q.Get("from"), q.Get("action"))
+		respond(w, http.StatusOK, v, err)
+	})
+	mux.HandleFunc("GET "+option+"/changes", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.Runtime.Payroll.PayerCalculationChanges(r.Context(), credentials(r), r.PathValue("payer"))
+		respond(w, http.StatusOK, v, err)
+	})
+	mux.HandleFunc("GET "+option+"/receipts/{requestId}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.Runtime.Payroll.PayerCalculationReceipt(r.Context(), credentials(r), r.PathValue("payer"), r.PathValue("requestId"))
+		respond(w, http.StatusOK, v, err)
+	})
+	mux.HandleFunc("GET /api/v1/payroll/member-calendars/exclusion-candidates", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		v, err := a.Runtime.Payroll.CalendarExclusionChoices(r.Context(), credentials(r), q.Get("groupId"), q.Get("month"))
+		respond(w, http.StatusOK, v, err)
+	})
 	mux.HandleFunc("GET "+option, func(w http.ResponseWriter, r *http.Request) {
 		value, err := a.Runtime.Payroll.PayerCalculationOption(r.Context(), credentials(r), r.PathValue("payer"), r.URL.Query().Get("businessAt"))
 		respond(w, http.StatusOK, value, err)
