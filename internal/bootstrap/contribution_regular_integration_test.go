@@ -65,7 +65,7 @@ type contributor struct {
 	results              map[string]p.AllocationResult
 }
 type contributionCase struct {
-	job                string
+	job, department    string
 	bu                 string
 	t                  *testing.T
 	h                  *legal206
@@ -147,7 +147,7 @@ func newContributionAt135(t *testing.T, secondaryFrom string) *contributionCase 
 		out.Period = in.Period
 		return []org.LegalAdoption{out}, nil
 	}
-	c := &contributionCase{job: job, bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
+	c := &contributionCase{job: job, department: dep, bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
 		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)

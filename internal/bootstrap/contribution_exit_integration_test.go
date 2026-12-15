@@ -89,6 +89,7 @@ func TestContributionExit135(t *testing.T) {
 	if normal.calls != 0 || normal.years != 0 {
 		t.Fatal("unexpected fallback before exit")
 	}
+	var ended map[string]any
 	for i, id := range []string{v.jobs[1], v.main} {
 		hidden := newProbe()
 		hidden.hide = true
@@ -98,7 +99,7 @@ func TestContributionExit135(t *testing.T) {
 		path := "/api/v1/assignments/" + id
 		version := c.h.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
 		action := []string{"/end", "/leave"}[i]
-		c.h.b.call("POST", path+action, planBody{"date": span.From, "meaning": "first-inactive", "expectedSourceVersion": version, "notice": "原采用跨月查证"}, f.NewID(), 200)
+		ended = c.h.b.call("POST", path+action, planBody{"date": span.From, "meaning": "first-inactive", "expectedSourceVersion": version, "notice": "原采用跨月查证"}, f.NewID(), 200)
 		c.run(func(ctx context.Context) error {
 			rows, e := posts.StatutoryPeriods(ctx, v.person, span)
 			if e == nil && len(rows) != 1-i {
@@ -156,6 +157,43 @@ func TestContributionExit135(t *testing.T) {
 		t.Fatal("exit check mutated ledger")
 	}
 	t.Logf("verified empty month result=%s counts=%v", saved.Result, before)
+	// A new assignment belongs to neither prior adoption. Hiding it in
+	// the first census must not pass the independent vacancy check.
+	next := c.h.b.call("POST", "/api/v1/hires", planBody{
+		"person": v.person, "employer": c.entity, "bu": c.bu, "department": c.department, "job": c.job,
+		"arrival": "2025-07-15", "notice": "当月独立再聘",
+		"rehireOf": planBody{"action": ended["action"], "revision": ended["revision"]},
+	}, f.NewID(), 200)["assignment"].(string)
+	c.run(func(ctx context.Context) error {
+		rows, e := posts.StatutoryPeriods(ctx, v.person, span)
+		if e == nil && (len(rows) != 1 || rows[0].Assignment != next || slices.Contains(v.jobs, next)) {
+			t.Fatal("new assignment not reached", rows)
+		}
+		return e
+	})
+	for _, hide := range []bool{false, true} {
+		probe := newProbe()
+		probe.hide = hide
+		want := 0
+		if hide {
+			want = 1
+		}
+		err := check(probe)
+		if err == nil || p.IsAdoptionChanged(err) || probe.calls != want || probe.years != 0 {
+			t.Fatal("rehire misclassified", hide, probe.calls, err)
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		got, e := c.s.Adoption(ctx, saved.Result)
+		if e == nil && !reflect.DeepEqual(got, saved) {
+			t.Fatal("rehire changed original")
+		}
+		return e
+	})
+	if c.counts() != before {
+		t.Fatal("rehire changed ledger")
+	}
+	t.Logf("rehire=%s original=%s counts=%v", next, saved.Result, before)
 }
 
 func (c *contributionCase) exitFailures135(saved p.AllocationResult, newProbe func() *vacancyPosts135) {
