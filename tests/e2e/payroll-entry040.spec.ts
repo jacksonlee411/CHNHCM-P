@@ -901,6 +901,7 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     Array.from({ length: 9 }, () => randomUUID());
   const yes = { allowed: true };
   const posts: string[] = [];
+  const openingRevision = randomUUID();
   let reveal = false, readable = false;
   const month = '2025-07';
   await page.context().route('**/api/v1/tax/**', async route => {
@@ -912,12 +913,12 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
       const base = { kind, personId, accountId, capabilities: { evaluate: yes } };
       const items = kind === 'withholding' ? [{ kind, id: accountId, label: '甲扣缴' }] :
         kind === 'person' ? [{ ...base, id: personId, label: '甲人员' }] :
-        kind === 'ledger' ? [{ ...base, id: ledgerId, label: '甲税账' }] :
+        kind === 'ledger' ? [{ ...base, id: ledgerId, revision: openingRevision, label: '甲税账' }] :
         kind === 'proposal' ? [{ ...base, assignmentId: b, id: proposalId, revision: proposalRevision, label: '乙岗清单' }] : [];
       return route.fulfill({ json: { items, page: 1, hasMore: false } });
     }
     if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
-      id: ledgerId, personId, scopeId: accountId, year: '2025', throughSequence: 0,
+      id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 0,
     } });
     if (path === 'command-receipts/' + posts[0]) return reveal ? route.fulfill({ json: {
       requestId: posts[0], action: 'evaluate', assignmentId: b, month,
@@ -928,6 +929,8 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
       return route.abort('failed');
     }
     if (r.method() !== 'GET' || ![oldTaxPath(a), oldTaxPath(b)].includes(url.pathname)) return missing();
+    if (!url.searchParams.has('revision') && url.pathname === oldTaxPath(b) && posts.length)
+      return route.fulfill({ status: 404, json: { message: '当前评估不可读。' } });
     if (!url.searchParams.has('revision')) return route.fulfill({ json: { record: null } });
     if (url.pathname !== oldTaxPath(b) || !readable || url.searchParams.get('revision') !== revision) return missing();
     return route.fulfill({ json: { record: null, regular: {
@@ -948,6 +951,10 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     await start(second, b, '2025-07-26');
     for (const name of ['甲人员', '甲税账', '乙岗清单', '评估个税']) await button(second, name).click();
     await expect(button(second, '按原请求重试评估个税')).toBeVisible();
+    await second.reload();
+    await expect(second.locator('#settlement-read-error')).toBeVisible();
+    await expect(button(second, '查看保存结果')).toBeVisible();
+    await expect(button(second, '按拟发清单评估')).toHaveCount(0);
     await page.bringToFront();
     reveal = true;
     await button(page, '查看保存结果').click();

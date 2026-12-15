@@ -85,7 +85,7 @@ function Visit({ session }: { session: Operator }) {
       </Button>}
     </>}>
     {history}
-    {!revision && !denied && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
+    {!revision && (!denied || browse) && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored}
         active={!!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed} />)}
     {chooseVersion && <Typography role="status">请按拟发修订选择本月的评估原版。</Typography>}
