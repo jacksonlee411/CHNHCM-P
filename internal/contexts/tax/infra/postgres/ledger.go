@@ -206,7 +206,7 @@ func (s *RegularStore) LedgerAt(ctx context.Context, id string, through int64) (
 		return p.LedgerView{}, err
 	}
 	out := p.LedgerView{ID: id, Person: l.Person, Scope: l.Withholding, Year: l.Year, Opening: l.Origin, Version: l.Version, LastDate: l.LastDate, Income: l.Income, Expenses: l.Expenses, Special: l.Special, Additional: l.Additional, Withheld: l.Withheld, Status: "confirmed"}
-	if l.Pending {
+	if l.Pending && through == 0 {
 		out.Status = "pending"
 	}
 	if err = s.checkChain(ctx, l, nil); err != nil {

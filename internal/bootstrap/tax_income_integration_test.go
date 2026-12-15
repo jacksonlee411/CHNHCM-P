@@ -123,7 +123,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 	s.CheckSources = func(context.Context, string) error { return nil }
 	var previous string
 	var out07, out08a paydb.LocalReversal
-	var augPeriod string
+	var augPeriod, augResult string
 	var netSum int64
 	for i, tc := range []struct {
 		name, month, day                        string
@@ -284,6 +284,13 @@ func TestRegularIncomeLedger(t *testing.T) {
 		if i == 2 {
 			ledger(v, tc.prior, "pending")
 			must(t, app(func(ctx context.Context) error {
+				old, err := s.LedgerAt(ctx, origin.Ledger, 3)
+				if err != nil {
+					return err
+				}
+				if old.Status != "confirmed" {
+					return fmt.Errorf("historical sequence changed to %s", old.Status)
+				}
 				e, err := payStore.PaymentEvidence(ctx, person, plan.Period, previous)
 				if err != nil {
 					return err
@@ -363,6 +370,9 @@ func TestRegularIncomeLedger(t *testing.T) {
 		if i == 2 {
 			out08a = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-08A", ReversedOn: "2025-08-30", Cents: 1}
 		}
+		if i == 1 {
+			augResult = result
+		}
 		previous = result
 		must(t, app(func(ctx context.Context) error {
 			actual, e := payStore.PaymentEvidence(ctx, person, plan.Period, result)
@@ -388,6 +398,18 @@ func TestRegularIncomeLedger(t *testing.T) {
 	if err := admin(func(ctx context.Context) error {
 		if e := payStore.ImportLocalReversal(ctx, out08a); e != nil {
 			return e
+		}
+		for _, tc := range []struct {
+			ids  []string
+			want string
+		}{{nil, "SEALED"}, {[]string{augResult}, "PAID"}, {[]string{previous}, "IN_FLIGHT"}, {[]string{augResult, previous}, "IN_FLIGHT"}} {
+			status, e := payStore.SettlementPaymentStatus(ctx, person, augPeriod, tc.ids, true)
+			if e != nil {
+				return e
+			}
+			if status != tc.want {
+				return fmt.Errorf("payment status %v %s want %s", tc.ids, status, tc.want)
+			}
 		}
 		for through, want := range map[int64]string{3: "confirmed", 4: "invalid"} {
 			v, e := s.LedgerAt(ctx, origin.Ledger, through)

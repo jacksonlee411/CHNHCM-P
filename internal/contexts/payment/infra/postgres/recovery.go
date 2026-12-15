@@ -134,7 +134,14 @@ func (s *Store) SettlementPaymentStatus(ctx context.Context, person, period stri
 	if err != nil {
 		return "", err
 	}
-	if found, err := s.reversed(ctx, p.Source{Person: person, Period: period}); err != nil {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return "", err
+	}
+	var found bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payment.local_reversal x
+ JOIN payment.attempt a ON (a.instance_id,a.id)=(x.instance_id,x.attempt_id)
+ WHERE a.instance_id=$1 AND a.person_id=$2 AND a.period_id=$3 AND a.result_id=ANY($4::uuid[]))`, s.Instance, person, period, results).Scan(&found); err != nil {
 		return "", err
 	} else if found {
 		return "IN_FLIGHT", nil
