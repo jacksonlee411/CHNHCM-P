@@ -84,6 +84,9 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 		l.Status, l.Proof = current.Status, current.Proof
 		l.PayrollCents, l.CollectedCents, l.ReservedCents = current.PayrollCents, current.CollectedCents, current.ReservedCents
 		l.AvailableCents, l.ExcessCents = current.AvailableCents, current.ExcessCents
+		if e = s.verifyCurrentLine(ctx, q.Obligation, *l); e != nil {
+			return zero, e
+		}
 	}
 	if e = s.retained(ctx, head.Person, a.personVersion); e != nil {
 		return zero, e
@@ -106,16 +109,7 @@ func (s *Store) refresh(ctx context.Context, b p.Obligation) (p.QuoteResult, err
 	if e != nil {
 		return p.QuoteResult{}, dependencyFailure(e)
 	}
-	q, e := s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
-	if e != nil {
-		return p.QuoteResult{}, e
-	}
-	for _, l := range q.Lines {
-		if e = s.verifyCurrentLine(ctx, q.Obligation, l); e != nil {
-			return p.QuoteResult{}, e
-		}
-	}
-	return q, nil
+	return s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
 }
 
 func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error) {

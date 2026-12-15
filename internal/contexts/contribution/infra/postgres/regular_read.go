@@ -28,6 +28,15 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		}
 		rev, e = pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
 		if e == pgx.ErrNoRows {
+			var exists bool
+			e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+")", s.Instance, l.Enrollment, l.Period.From, l.Period.Until).Scan(&exists)
+			if e != nil {
+				return p.Proof{}, dependencyFailure(e)
+			}
+			if exists {
+				return p.Proof{}, verificationFailure{}
+			}
 			return unknown, nil
 		}
 		if e == pgx.ErrTooManyRows {

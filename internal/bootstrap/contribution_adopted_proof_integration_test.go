@@ -227,7 +227,7 @@ func (tx *bookingProjection135) Query(ctx context.Context, q string, args ...any
 		q = strings.Replace(q, "pr.id::text", "CASE WHEN a.kind='pension' THEN $6::text ELSE pr.id::text END", 1)
 		args = append(args, f.NewID())
 	}
-	if tx.hits == 0 && tx.refresh && tx.damage == "last" && strings.Contains(q, "SELECT r.revision::text FROM contribution.proof q") && args[1] == tx.reg {
+	if tx.hits == 0 && (tx.damage == "quote-old" || tx.refresh && tx.damage == "last") && strings.Contains(q, "SELECT r.revision::text FROM contribution.proof q") && args[1] == tx.reg {
 		tx.hits++
 		return tx.Tx.Query(ctx, "SELECT $1::text", tx.old)
 	}
@@ -299,6 +299,12 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	}
 	first := apply135(c.quote(v, month))
 	apply := func(ctx context.Context) (p.AllocationResult, error) { return c.s.ReserveAndApply(ctx, first) }
+	for _, purpose := range []string{"payroll", "tax"} {
+		reject("quote-old", "", func(ctx context.Context) (p.AllocationResult, error) {
+			q, e := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: purpose})
+			return p.AllocationResult{Quote: q}, e
+		})
+	}
 	reject("quote-head", first.Quote.Obligation.Revision, func(ctx context.Context) (p.AllocationResult, error) {
 		q, err := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "payroll"})
 		return p.AllocationResult{Quote: q}, err
