@@ -6129,6 +6129,56 @@
       "archive": null,
       "type": "technical_design",
       "scope": "321 第二批 A 的计薪输入工作台与原行返回技术规格，含计薪规则的已核金额来源辨选、原引用保留和基准还原，与 M10 工资采用、X03 公共授权及各域来源在原单交接。"
+    },
+    {
+      "id": "CHNHCM-044",
+      "title": "首薪准备与资格覆盖办理规则",
+      "path": "docs/specs/m10/044-first-payroll-preparation.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "draft",
+      "modules": [
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "business_spec",
+      "scope": "从国家目录、组织职务和两项主体用途到首聘交接，及薪资责任主体资格覆盖、工资日历排除的经办责任和验收结果。"
+    },
+    {
+      "id": "CHNHCM-045",
+      "title": "首薪准备与资格覆盖接入合同",
+      "path": "docs/specs/m10/045-first-payroll-contract.md",
+      "owner_branch": "wt-dev-a",
+      "owner_role": "A 业务对象目录与跨对象标准化维护者",
+      "owner": null,
+      "status": "draft",
+      "modules": [
+        "M02",
+        "M03",
+        "M04",
+        "M09",
+        "M10",
+        "X03"
+      ],
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null,
+      "type": "technical_design",
+      "scope": "首薪准备的正式装载、业务授权与版本交接，主体资格覆盖和工资日历排除的菜单接入、原件查回、撤权与跨段验证。"
     }
   ],
   "first_slice": {
