@@ -252,6 +252,78 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-324",
+      "title": "一地常规净薪与累计联验业务规则",
+      "path": "docs/specs/m10/324-regular-net-pay-joint-scenarios.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "business_spec",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "321 第 3 批的跨域首办、两期及追加净薪、换主体与调基的业务出口和独立预期。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 joint_review，未参与编写、实施或整改",
+        "scope": "321 第三批联合场景与技术规格成对独评，七范围及最终候选 c5155fee。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch3-joint-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-325",
+      "title": "一地常规净薪与累计联验技术规格",
+      "path": "docs/specs/m10/325-regular-net-pay-integration-contract.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 跨域联验与集成",
+      "status": "active",
+      "type": "technical_design",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "321 第 3 批的提供与采用端口、证据身份、联合事务、接测及同版切换。",
+      "owner": null,
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审者 joint_review，未参与编写、实施或整改",
+        "scope": "321 第三批联合场景与技术规格成对独评，七范围及最终候选 c5155fee。",
+        "result": "accepted",
+        "evidence": "docs/verification/321-batch3-joint-review.md"
+      },
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-040",
       "title": "薪资组目录、任职与工资原件入口业务规则",
       "path": "docs/specs/m10/040-pay-group-entry-rules.md",
@@ -6266,6 +6338,52 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/321-batch3-joint-review.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-324",
+          "CHNHCM-325",
+          "CHNHCM-003",
+          "CHNHCM-320"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "c5155fee42f779d75b5651d046377301c12e8339",
+        "working_tree": "clean",
+        "change_description": "第三批两份联合规格的七个业务结果、三轮方案独评及同因核对。",
+        "environment": "X1 Carbon 固定 D 树，公开工单及中文 HR91DMO 既有记录。",
+        "scope": "324、325 全文和原单交接、目录及证据限制。",
+        "purpose": "review",
+        "conclusion": "联合方案三轮，首轮四项普通、第二轮一项普通均已独立核销，末两轮无重大，第三轮整版通过。产品、原址和容量未验。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "方案首轮的主体用途、参缴原版、失效成本及取整组",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "首轮定向复核及补项核对",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "第二轮配置主体与个人范围表述",
+            "result": "failed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          },
+          {
+            "check": "第二轮修复复核、第三轮七范围及整版",
+            "result": "passed",
+            "evidence": "docs/verification/321-batch3-joint-review.md"
+          }
+        ],
+        "limitations": [
+          "本次只核 D 的联合方案。X1 参缴未见有效行。产品实测、原址、容量与集成按各工单另记。"
+        ]
+      },
       {
         "path": "docs/verification/005-standing-delegation.md",
         "related_documents": [

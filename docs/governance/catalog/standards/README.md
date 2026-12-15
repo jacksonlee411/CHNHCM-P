@@ -77,6 +77,8 @@
 | [320 中国大陆薪酬与 PeopleSoft 的功能对标](../../../adr/320-mainland-payroll-peoplesoft-benchmark.md) | — | — |
 | [322 工资规则、一次输入与假勤联验业务规则](../../../specs/m10/322-payroll-input-batch2-business-scenarios.md) | — | — |
 | [323 工资规则、一次输入与假勤联验技术规格](../../../specs/m10/323-payroll-input-batch2-integration-contract.md) | — | — |
+| [324 一地常规净薪与累计联验业务规则](../../../specs/m10/324-regular-net-pay-joint-scenarios.md) | — | — |
+| [325 一地常规净薪与累计联验技术规格](../../../specs/m10/325-regular-net-pay-integration-contract.md) | — | — |
 | [401 直接入职业务规则与验收](../../../specs/m04/401-direct-hire-requirements.md) | [入职权限与入口](../../../specs/m04/401-direct-hire-requirements.md#m04-br-001) · [任用依据、工作关系和首任职](../../../specs/m04/401-direct-hire-requirements.md#m04-br-002) · [未来首次入职撤销及后继限制](../../../specs/m04/401-direct-hire-requirements.md#m04-br-007) · [入职材料、任职政策与名额](../../../specs/m04/401-direct-hire-requirements.md#m04-br-005) · [直接与未来入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-001) · [录用转入职](../../../specs/m04/401-direct-hire-requirements.md#m04-scn-005) | — |
 | [402 入职准备与办理页面合同](../../../specs/m04/402-hire-interactions.md) | — | — |
 | [403 入职来源采用与事务技术合同](../../../specs/m04/403-hire-technical-contract.md) | — | — |
