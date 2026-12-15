@@ -518,6 +518,7 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 // immutable rows in the test database.
 type wrongAssignment135 struct {
 	secondaryOnly bool
+	employment    bool
 	pgx.Tx
 	hit bool
 }
@@ -525,28 +526,34 @@ type wrongAssignment135 struct {
 func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if strings.Contains(sql, "FROM contribution.assignment_use WHERE") && strings.Contains(sql, "assignment_source::text") {
 		tx.hit = true
+		field := "assignment_source"
+		if tx.employment {
+			field = "employment_id"
+		}
 		replacement := "gen_random_uuid()::text"
 		if tx.secondaryOnly {
-			replacement = "CASE WHEN assignment_id=(SELECT assignment_id FROM contribution.obligation WHERE instance_id=$1 AND revision=$2) THEN assignment_source ELSE gen_random_uuid() END::text"
+			replacement = "CASE WHEN assignment_id=(SELECT assignment_id FROM contribution.obligation WHERE instance_id=$1 AND revision=$2) THEN " + field + " ELSE gen_random_uuid() END::text"
 		}
-		sql = strings.Replace(sql, "assignment_source::text", replacement, 1)
+		sql = strings.Replace(sql, field+"::text", replacement, 1)
 	}
 	return tx.Tx.Query(ctx, sql, args...)
 }
 
 func (c *contributionCase) checkSecondary135(result string) {
-	var probe *wrongAssignment135
-	err := c.tx(func(ctx context.Context) error {
-		tx, e := dbtx.Require(ctx)
-		if e != nil {
-			return e
+	for _, employment := range []bool{false, true} {
+		var probe *wrongAssignment135
+		err := c.tx(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe = &wrongAssignment135{Tx: tx, secondaryOnly: true, employment: employment}
+			return c.s.CheckAdoption(dbtx.With(ctx, probe), result)
+		})
+		var fault *f.Fault
+		if probe == nil || !probe.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_UNAVAILABLE" || p.IsAdoptionChanged(err) {
+			c.t.Error("secondary original", result, employment, err)
 		}
-		probe = &wrongAssignment135{Tx: tx, secondaryOnly: true}
-		return c.s.CheckAdoption(dbtx.With(ctx, probe), result)
-	})
-	var fault *f.Fault
-	if probe == nil || !probe.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_UNAVAILABLE" || p.IsAdoptionChanged(err) {
-		c.t.Fatal("secondary original", err)
 	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, result) })
 }
@@ -659,4 +666,46 @@ func (s sourcePosts135) OriginalPayPeriods(ctx context.Context, id, version stri
 }
 func (s sourcePosts135) SamePayPerson(ctx context.Context, ids []string) (bool, error) {
 	return s.StatutorySources.(st.PayPersonMatcher).SamePayPerson(ctx, ids)
+}
+
+// Retention is checked by M01 against wall time even under the identity lock.
+// A last read can expire the person after their first job was selected.
+func (c *contributionCase) retention135() {
+	t := c.t
+	first, second := c.people[0].person, c.people[1].person
+	g := sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}
+	for _, tc := range []struct {
+		purpose string
+		at      int
+		only    string
+		want    int
+	}{
+		{"assignment", 0, "", 3}, {"assignment", 5, "", 1}, {"enrollment", 3, first, 0}, {"account", 4, first, 0}, {"account", 4, "", 2},
+	} {
+		s := *c.s
+		seen := 0
+		s.People = sourcePeople135{s.People, func(id string) error {
+			if id == first {
+				seen++
+				if tc.at > 0 && seen >= tc.at {
+					return f.Fail(404, "STATUTORY_PERSON", "已过保留期")
+				}
+			}
+			return nil
+		}}
+		in := p.Browse{Purpose: tc.purpose, Page: 1, Person: tc.only, Account: g.account, BusinessAt: "2025-07-01"}
+		if tc.purpose == "account" {
+			in.Account = ""
+		}
+		c.run(func(ctx context.Context) error {
+			got, err := s.Choices(ctx, g, in)
+			if err != nil {
+				return err
+			}
+			if seen < tc.at || len(got.Items) != tc.want || tc.purpose == "assignment" && tc.at > 0 && got.Items[0].Person != second {
+				t.Error("retention", tc.purpose, tc.at, tc.only, seen, len(got.Items))
+			}
+			return nil
+		})
+	}
 }
