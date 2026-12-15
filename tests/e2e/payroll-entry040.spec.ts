@@ -650,8 +650,11 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   const due = '2025-08-03', first = '2025-07-01';
   const writes: { key: string; body: unknown }[] = [], lookups: string[] = [];
   let read = true, failed = true, refuse = false, hideCurrent = false;
-  const openingRevision = randomUUID();
+  let openingRevision = randomUUID();
   let choiceOpening = randomUUID();
+  let nextRead: Promise<void> | undefined;
+  let waiting = false, answered = false;
+  let conflict: { key: string; body: unknown } | undefined;
   let held: Promise<void> | undefined;
   const value = { assignmentId, revision, memberId, proposalId, proposalRevision, ledgerVersion: 9,
     taxCents: 5100, monthTaxCents: 6500 };
@@ -680,9 +683,15 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
         })) : [];
       return route.fulfill({ json: { items, page: Number(q.get('page')), hasMore: kind === 'assessment' && q.get('page') === '1' } });
     }
-    if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
-      id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 9,
-    } });
+    if (path === 'ledgers/' + ledgerId) {
+      const json = { id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 9 };
+      const hold = nextRead;
+      nextRead = undefined;
+      if (hold) { waiting = true; await hold; }
+      await route.fulfill({ json });
+      if (hold) answered = true;
+      return;
+    }
     if (path === 'command-receipts/' + writes[0]?.key) {
       lookups.push(writes[0].key);
       return route.fulfill({ json: { requestId: writes[0].key, action: 'evaluate', assignmentId, month: '2025-07',
@@ -690,7 +699,12 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
     }
     if (url.pathname !== oldTaxPath(assignmentId) || q.get('month') !== '2025-07') return reject();
     if (r.method() === 'POST') {
-      writes.push({ body: r.postDataJSON(), key: r.headers()['idempotency-key'] });
+      const attempt = { body: r.postDataJSON(), key: r.headers()['idempotency-key'] };
+      if (!conflict) {
+        conflict = attempt;
+        return route.fulfill({ status: 409, json: { message: '累计账已变更' } });
+      }
+      writes.push(attempt);
       return route.abort('failed');
     }
     if (!q.has('revision') && hideCurrent) return reject();
@@ -723,8 +737,33 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   choiceOpening = openingRevision;
   await button(page, '更换税务累计账').click();
   await button(page, '放弃修改').click();
+  let resume = () => {};
+  nextRead = new Promise<void>(resolve => { resume = resolve; });
   for (const name of ['年度账甲', due + ' · ' + proposalId]) await button(page, name).click();
-  await expect(button(page, '评估个税')).toBeVisible();
+  await expect.poll(() => waiting).toBe(true);
+  const firstOpening = openingRevision;
+  choiceOpening = openingRevision = randomUUID();
+  const reset = page.locator('#settlement-read-error').filter({ hasText: '请重新选择扣缴范围和累计账' });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(reset).toBeVisible();
+  resume();
+  await expect.poll(() => answered).toBe(true);
+  await expect(page.getByText(firstOpening, { exact: true })).toHaveCount(0);
+  await expect(button(page, '评估个税')).toHaveCount(0);
+  const selectAgain = async () => {
+    for (const name of ['扣缴甲', '个税甲', '年度账甲', due + ' · ' + proposalId]) await button(page, name).click();
+    await expect(button(page, '评估个税')).toBeVisible();
+  };
+  await selectAgain();
+  const secondOpening = openingRevision;
+  choiceOpening = openingRevision = randomUUID();
+  await button(page, '评估个税').click();
+  await expect(reset).toBeVisible();
+  expect(conflict?.body).toEqual({ ledgerId, expectedVersion: 9, openingRevision: secondOpening, proposalId, proposalRevision });
+  await expect(button(page, '评估个税')).toHaveCount(0);
+  await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await selectAgain();
   await expect(page.getByText(openingRevision, { exact: true })).toBeVisible();
   await page.getByLabel(/^拟发日/).fill('2025-08-04');
   await expect(page.getByRole('dialog', { name: '尚有未保存修改' })).toBeVisible();
@@ -733,10 +772,13 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   await button(page, '评估个税').click();
   await expect(button(page, '重读原件')).toBeVisible();
   expect(writes).toHaveLength(1);
+  expect(writes[0].key).not.toEqual(conflict?.key);
   expect(writes[0].body).toEqual({ ledgerId, expectedVersion: 9, openingRevision, proposalId, proposalRevision });
   expect(lookups).toEqual([writes[0].key]);
   failed = false;
+  choiceOpening = openingRevision = randomUUID();
   await button(page, '重读原件').press('Enter');
+  await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
   await expect(page.getByText('51.00 元', { exact: true })).toBeVisible();
   await button(page, '返回当前办理').click();
   await expect(page.getByText('请按拟发修订选择本月的评估原版。')).toBeVisible();

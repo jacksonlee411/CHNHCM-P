@@ -31,6 +31,7 @@ export function TaxEvaluation(props: AssessmentProps) {
   const { ready, scope } = props;
   const replacement = useReplaceSelection();
   const [day, date] = useState('');
+  const [reselect, warn] = useState(false);
   const [picks, update] = useState<Picks>({});
   const checked = useVerifiedPicks('tax', picks, ready);
   const { assignmentId } = scope;
@@ -44,10 +45,18 @@ export function TaxEvaluation(props: AssessmentProps) {
   }, 'fresh');
   const allowed = ledger?.capabilities?.evaluate?.allowed && proposal?.capabilities?.evaluate?.allowed;
   const stale = checked.unavailable || [401, 403, 404].includes(info.status ?? 0);
-  useLayoutEffect(() => { if (stale || !ready) replacement.cancel(); if (stale) update({}); }, [stale, ready]);
-  return <AssessmentForm {...props} action="evaluate" body={allowed ? info.data : undefined}
+  function resetSelection() {
+    replacement.cancel();
+    update({});
+    warn(true);
+  }
+  useLayoutEffect(() => {
+    if (stale) resetSelection();
+    else if (!ready) replacement.cancel();
+  }, [stale, ready]);
+  return <AssessmentForm {...props} action="evaluate" conflict={resetSelection} body={allowed ? info.data : undefined}
     paused={!!picks.proposal && !info.data && !stale} personId={person?.id}
-    error={props.error || checked.error || info.error}
+    error={props.error || checked.error || info.error || (reselect ? '原选择已变化或不可用，请重新选择扣缴范围和累计账。' : undefined)}
     retry={() => { checked.invalidate(); info.invalidate(); props.retry(); }}
     dirty={!!day || !!Object.keys(picks).length}>
     {replacement.dialog}
@@ -58,7 +67,7 @@ export function TaxEvaluation(props: AssessmentProps) {
           replacement.change(!!picks.withholding, () => { date(next); update({}); });
         }} />
       {checked.data && <RegularSelection domain="tax" day={day} picks={checked.data} change={next =>
-        replacement.change(!!proposal || (!!ledger && !next.person) || (!!person && !next.withholding), () => update(next))}
+        replacement.change(!!proposal || (!!ledger && !next.person) || (!!person && !next.withholding), () => { warn(false); update(next); })}
         order={taxOrder} />}
       {ledger && person && withholding && !proposal &&
         <RegularChoice domain="tax" label="拟发清单" criteria={{ purpose: 'proposal', businessAt: day,
