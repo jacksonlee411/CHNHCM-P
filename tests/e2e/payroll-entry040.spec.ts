@@ -2487,3 +2487,63 @@ for (const [title, flow] of [
   test(title, flow);
   native200Test(title + ' 原生 200%', flow);
 }
+
+async function changedPayment({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(100_000);
+  await signIn(page);
+  const { plan, url, posts, reads, credit, retry, pending, check, label } = await paymentRecovery(page);
+  plan.prepared = false;
+  await page.goto(url('payment'));
+  await button(page, '建立付款请求').press('Enter');
+  await expect(page.locator('form')).toBeVisible();
+  plan.prepared = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('付款请求已变更，请取消本次编辑并核对原件。')).toBeVisible();
+  await expect(page.locator('form').getByRole('button', { name: '建立付款请求' })).toBeDisabled();
+  expect(posts).toHaveLength(0);
+  await button(page, '取消办理').click();
+  await expect(button(page, label)).toBeVisible();
+  plan.receipt = 404;
+  await credit();
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => plan.desks).toBeGreaterThanOrEqual(4);
+  await pending(0);
+  await check.press('Enter');
+  await expect.poll(() => reads.length).toBe(2);
+  await expect(retry).toBeEnabled();
+  const signout = Promise.withResolvers<void>(), attempted = Promise.withResolvers<void>();
+  await page.route('**/api/v1/session', async route => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    attempted.resolve();
+    await signout.promise;
+    return route.fulfill({ status: 503, json: { message: '退出未完成。' } });
+  });
+  await button(page, '退出').click();
+  await button(page, '离开此页').click();
+  await attempted.promise;
+  await expect(retry).toHaveCount(0);
+  signout.resolve();
+  await expect(page.getByText('退出未完成，请重试')).toBeVisible();
+  await pending(0);
+  await check.press('Enter');
+  await expect.poll(() => plan.done).toBe(3);
+  await pending(0);
+  await expect(retry).toHaveCount(0);
+  plan.receipt = 200;
+  plan.prepared = false;
+  await check.press('Enter');
+  await expect(page.getByText('无法定位所选工资结果的原件，请重新选择。')).toBeVisible();
+  await expect(button(page, '建立付款请求')).toHaveCount(0);
+  await expect(check).toHaveCount(0);
+  const reload = page.locator('.object-page').getByRole('button', { name: '重新读取', exact: true });
+  plan.prepared = true;
+  await reload.press('Enter');
+  await expect(button(page, label)).toBeEnabled();
+  expect(posts).toHaveLength(1);
+  expect(reads).toEqual(Array(4).fill(posts[0].key));
+}
+
+const changedPaymentTitle = '040 模拟付款首办已变化、切窗、退出未完成和回执后原件不符';
+test(changedPaymentTitle, changedPayment);
+native200Test(changedPaymentTitle + ' 原生 200%', changedPayment);
