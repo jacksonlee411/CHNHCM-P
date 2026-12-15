@@ -17,12 +17,41 @@ func (s *Store) EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action,
 	if action == access.DirectHire || action == access.DirectHireHistory {
 		return s.directAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
 	}
-	var allowed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
+	g, err := queryGuard(ctx, tx, actor)
+	if err != nil {
+		return false, err
+	}
+	if g.p.InstanceID != s.Instance {
+		return false, denied()
+	}
+	// Filter whole grants before combining their lifetimes. Only a grant
+	// covering this same target and every required field can replace another.
+	var found bool
+	var now time.Time
+	var until *time.Time
+	err = tx.QueryRow(ctx, `SELECT clock_timestamp(),count(*)>0,
+	CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END
+	FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
 	AND (($7 AND $4='') OR person_id IS NULL OR person_id=NULLIF($4,'')::uuid) AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=NULLIF($5,'')::uuid)
-	AND (($7 AND $6='') OR department_id IS NULL OR department_id=NULLIF($6,'')::uuid) AND (expires_at IS NULL OR expires_at>clock_timestamp())
-	AND fields @> coalesce($8::text[], '{}'::text[]) AND fields @> ARRAY['arrangement','basis'] AND ($3 NOT IN ('location.change','location.correct') OR 'location'=ANY(fields)) AND ($3 NOT IN ('transfer','assignment.add','employment.parallel') OR fields @> ARRAY['department','job']))`, s.Instance, actor, action, person, employer, department, candidates, fields).Scan(&allowed)
-	return allowed, err
+	AND (($7 AND $6='') OR department_id IS NULL OR department_id=NULLIF($6,'')::uuid)
+	AND fields @> coalesce($8::text[], '{}'::text[]) AND fields @> ARRAY['arrangement','basis'] AND ($3 NOT IN ('location.change','location.correct') OR 'location'=ANY(fields)) AND ($3 NOT IN ('transfer','assignment.add','employment.parallel') OR fields @> ARRAY['department','job'])`, s.Instance, actor, action, person, employer, department, candidates, fields).Scan(&now, &found, &until)
+	if err != nil || !found {
+		return false, err
+	}
+	return g.retainEmploymentGrant(now, until), nil
+}
+
+// The bound guard owns this decision even when the caller passes a savepoint
+// handle. Only rolling back that guard's registration drops it.
+func (g *guard) retainEmploymentGrant(now time.Time, until *time.Time) bool {
+	if until == nil {
+		return true
+	}
+	if !now.Before(*until) {
+		return false
+	}
+	g.queryChecks = append(g.queryChecks, until.After)
+	return true
 }
 
 func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string) error {

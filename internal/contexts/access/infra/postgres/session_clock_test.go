@@ -68,3 +68,15 @@ func TestSessionDecisionClock(t *testing.T) {
 		t.Fatal("host clock activated a future grant")
 	}
 }
+
+func TestEmploymentGrantStrictDeadline(t *testing.T) {
+	end := time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC)
+	before := end.Add(-time.Microsecond)
+	g := &guard{}
+	if g.retainEmploymentGrant(end, &end) || !g.retainEmploymentGrant(end, nil) || len(g.queryChecks) != 0 {
+		t.Fatal("expired or permanent grant was retained as a finite decision")
+	}
+	if !g.retainEmploymentGrant(before, &end) || g.validateUseAt(before) != nil || g.validateUseAt(end) == nil {
+		t.Fatal("the grant must expire exactly at its upper bound")
+	}
+}
