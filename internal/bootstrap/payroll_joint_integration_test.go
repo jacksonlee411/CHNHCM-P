@@ -519,11 +519,37 @@ func TestRegularPayrollJoint(t *testing.T) {
 			if slices.ContainsFunc(other.Candidates, func(row p.Settlement) bool { return row.ID == candidate.ID && (row.CanConfirm || row.CanCancel) }) {
 				t.Fatal("candidate on wrong post")
 			}
-			view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
-			must(t, err)
-			if !slices.ContainsFunc(view.Candidates, func(v p.Settlement) bool { return v.ID == candidate.ID && v.CanConfirm && v.CanCancel }) {
-				t.Fatal("seal without run unavailable")
+			canConfirm := func(allowed bool) {
+				t.Helper()
+				view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
+				must(t, err)
+				if !slices.ContainsFunc(view.Candidates, func(row p.Settlement) bool {
+					return row.ID == candidate.ID && row.CanConfirm == allowed && row.CanCancel
+				}) {
+					t.Fatal("confirmation eligibility", allowed)
+				}
 			}
+			// A reversal-only clerk does not start with the M02 grants used
+			// in payment responsibility checks. Test the two omissions apart.
+			withoutPurpose := func() {
+				t.Helper()
+				canConfirm(false)
+				denied, err := store.SettlementAction(db.ctx, balanceUser, x.id, "confirm", key, cmd)
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Status != 403 || !reflect.DeepEqual(denied, p.Settlement{}) {
+					t.Fatal("missing payer authority", err)
+				}
+			}
+			withoutPurpose()
+			enterpriseScope := a.Definition{TargetKind: "enterprise", TargetID: enterprise}
+			firstIssue(m, manager.account, firstRole(enterpriseScope, "legalpurpose.check", "rule", ""), nil)
+			withoutPurpose()
+			firstIssue(m, manager.account, firstRole(enterpriseScope, "legalentity.read", "name", ""), nil)
+			runRole := manager.payrollRole("独立试算", "payroll.run")
+			runGrant := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: runRole, ConfigID: runRole, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
+			canConfirm(true)
+			firstRevoke(m, manager.account, runGrant)
+			canConfirm(true)
 			cancelKey := id()
 			_, err = store.SettlementAction(db.ctx, balanceUser, x.id, "cancel", cancelKey, cmd)
 			must(t, err)

@@ -266,3 +266,20 @@ func (s *Store) canPrepareSettlement(ctx context.Context, u *unit, person string
 	}
 	return settlementActionAvailable(err)
 }
+
+// Confirmation rechecks each payer through the same public purpose check as
+// the calculation. Cancellation only needs the authority over the original.
+func (s *Store) checkConfirmationPayers(ctx context.Context, u *unit, v p.Settlement) error {
+	for _, trial := range v.Trials {
+		term, _, err := s.assignmentRights(ctx, u, trial.Assignment, false)
+		if err != nil {
+			return err
+		}
+		for _, part := range trial.Attributions {
+			if _, err = s.payerForAssignment(ctx, u, term, part.Payer, part.Period); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

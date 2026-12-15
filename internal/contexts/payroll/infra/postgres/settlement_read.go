@@ -223,6 +223,12 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					if e != nil {
 						return e
 					}
+					if v.CanConfirm && link.proposal != "" {
+						v.CanConfirm, e = settlementActionAvailable(s.checkConfirmationPayers(ctx, u, v))
+						if e != nil {
+							return e
+						}
+					}
 				}
 			}
 			if e = s.projectSettlement(ctx, u, &v); e != nil {
