@@ -21,14 +21,22 @@ M04 的 [PayPersonPosts](../../../internal/contexts/staffing/infra/postgres/pay_
 | 入口 | 参数、输出与权限 |
 | --- | --- |
 | GET workspace、choices | 前者按 StatutoryEntry 返回导航。后者按 purpose、businessAt、accountId、q、page 枚举主体、账户、人员和原件，先过滤再分页。人员按所选账户和真实作用段核验。新建前也可选，无需已有个人参保记录 |
-| GET、POST policies、accounts、enrollments、proofs | GET 按授权列表或 /{id}?revision= 取确切版。POST 传请求号、动作、原号和预期版（首次无原号）、生效段和实际修改字段。更正带原值，终止或删除选定原记录，拒破坏已用关系。回原号、修订、前版及动作。原配置按 contribution.setup.read 与 setup、contributionSetup；人员参加和证明按 contribution.read 与 enroll、contributionBasis |
+| GET、POST policies、accounts、enrollments、proofs | GET 按授权列表或 /{id}?revision= 取确切版。POST 传请求号、动作、原号和预期版（首次无原号）。建改传生效段及当前类别全稿，更正带原值并由服务端识别变动。删除只传请求、动作、原号与预期版，拒破坏已用关系。回原号、修订、前版及动作。原配置按 contribution.setup.read 与 setup、contributionSetup；人员参加和证明按 contribution.read 与 enroll、contributionBasis |
 | GET accounts/{accountId}/obligations | personId、month 定位单账户，/{id}?revision= 复读指定版。ContributionView 仅回可见账户、人员、月、capabilities 和 items，不发另一账户、全月号、可推算计数或链接 |
 | assignments/{assignmentId}/assessment | GET 保留已有原版读，常规新件 POST 只传月、登记引用、请求号、核定或重核及预期原版。按两账户和每项原件、目标核 read 加 determine 或 reassess。核定、重核含零差逐账户须在同一份 read 覆盖 contributionBasis 和 contributionEmployerAmount，不得拼接两份授权。capabilities、提交、回执及重送都核。缺 U1-H 单位字段时即使 U1-S 两字段齐全也整笔拒，个人行仍按现权查。单账户可独读，缺任一不准合并核定。按岗入口沿原人事读，独立工作台通过本域 choices 取获权岗，常规办理按本域事实核，不借人事或工资目录权 |
 | GET command-receipts/{requestId} | 按经办主体、实例和键查询，先等原事务结束，按原动作、原范围和现权读。200 返 action、requestId 和 original 的 kind/id/revision，未见、越权或撤办后统一 404。零写入，不调用执行命令的重放函数。原件按独立读权查 |
 
-独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。根管理员首次授权使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。非根配置员从本域 choices 先按 setup.read 获得限定主体号，按业务日以真实用途版验证，只回获权主体原号和用途版本，主体代码、简称仅在另有获权标签来源时展示，缺省不返。核验引用不带名称，不能调用根管理目录或要求通读。配置首建不带人员，参加首办才逐人核 M04。[F 的组织域内部口](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)只在同事务已通过 X03 具体动作、真实归属后调用，复用 resolvePurpose 和必要锁，逐段核实体、期间、版本和所需 BU、地点，只回必要采用引用。签名为 CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption,error)，Role 为 contribution，原件重验传 Expected 和 Adopted，首建可无。禁止嵌套调用通用 CheckPurpose → withPurposeUnit → Guard 或另索 legalpurpose.check 与 legalentity.read。保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 StatutoryTargets(ctx, kind, ids, period) 只供 X03 已验根管理员按 statutoryAt 单日段查询、发布、引用及首授重验，返回该日有效的 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
+独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。根管理员首次授权使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。非根配置员从本域 choices 先按 setup.read 获得限定主体号，按业务日以真实用途版验证，只回获权主体原号和用途版本，主体代码、简称仅在另有获权标签来源时展示，缺省不返。核验引用不带名称，不能调用根管理目录或要求通读。配置首建不带人员，参加首办才逐人核 M04。[F 的组织域内部口](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)只在同事务已通过 X03 具体动作、真实归属后调用，复用 resolvePurpose 和必要锁，逐段核实体、期间、版本和所需 BU、地点，只回必要采用引用。签名为 CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption,error)，Role 为 contribution，已采用的个人来源重验比对 Expected 和 Adopted 或在同一锁内逐段比较完整原引用，首次判断可无。配置专用口为同签名 CheckStatutoryPrincipal。禁止嵌套调用通用 CheckPurpose → withPurposeUnit → Guard 或另索 legalpurpose.check 与 legalentity.read。保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 StatutoryTargets(ctx, kind, ids, period) 只供 X03 已验根管理员按 statutoryAt 单日段查询、发布、引用及首授重验，返回该日有效的 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
+
+[账户首办增量](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7741657057)细化以上配置路径。仅在本域按当前 contribution.setup.read、contributionSetup 和所选全段授权取具体主体。先经 CheckStatutoryPrincipal 核 contribution。choices 的 purpose=principal 回责任主体，purpose=employer 在同一获权集合中再按 employer 独立筛选，分别以 id、sourceVersion 选择。雇主作为被引用的对象只需配置读，不要求其配置办理权。账户建改的顶层 authorityId、purposeVersion 属责任主体，account.employerId、account.employerPurposeVersion 属用人单位。两项版本均必传，值可相等。政策仅取责任主体。更正按原限核原件，按新限核新稿。拒绝改指。服务端按实例及所选主体稳定次序锁定，分角色取实际声明，核 Expected、作用段和逐段连续性，不传个人绑定。账户读、更正、删除和成功回执均复核双方现读权，写另核责任主体 setup。重送回原版，不从当前声明重建历史。个人授权仍依账户，不增加配置读要求，账户选项另核双方配置读后才允许按代码、名称搜索和展示。多岗在已获权 label 中按任职记录号区分，未获权职务或岗位名称不出。
+
+source_purpose_use 以实例、配置修订、purpose_role、期间为键，分别保留 contribution 和 employer 的实体版本、实体修订、用途版本、声明修订。账户两套，政策仅前一套，原号从同版 source_record 和 agency_account 取。仅限未交付 00135，已用临时库沿原版保留证据。既有个人办理仍从获权账户取用人单位，按 M04 真实任职对应雇主，逐段核参缴声明、BU、地点。配置用途口不扩大到个人选人或 X03 授权管理。
+
+独立预期以 A 为仅参缴、B 为参缴兼雇主、C 为仅雇主、D 为有两声明但未获权。获 A、B 配置读及 A 办理时，责任主体选择包含 A 和 B，雇主仅 B，A 配 B 可建且只选 B 的适期人员，B 配 B 另需 B 办理。缺一用途、越权猜号、跨版错传、任一方中途缺段或用途换版在先均不得提交。选择按主体身份和各自用途版定位。实体基础档案独立换版而用途版不变时，两方在锁内按新实体档重核全段，实体不可用或缺段即拒。仍全段适用可提交，按实际分段保存锁定时的实体和声明。提交在先后换版，按原号、原段及双方当前配置读查双份采用。仅撤责任主体办理权时原件仍可查，原请求回执与重送均拒。撤 B 配置读后原件、回执、重送和标签均受限。单账户个人可见性不得外扩。
 
 指定人员须与账户成对，显式全员授权只对该账户实际适用人员有效。首次选择、首建和提交从真实 M04 关系取主体和期间，逐段核对账户登记对应的适用单位、M02 声明和绑定、当前 M01 版。仅有同实例人号或工资权限不能获得参缴读。历史重放以原作用段和保存的归属为准，按当前权限判原范围，不因今天离岗失去原件。新动作同时核新范围。服务内部按获权工资封存或税务用途只传最小必要项，不向工资调用人泄露账户或证明。取消、反向、证明失效也遵守同一守卫，撤权先提交则后写零增，写先提交则保留合法采用。锁无关职责不应阻断。
+
+登记的 enrollment.incomeSource 由 Go 在受理时按本次不可变修订赋值，来源归属与登记一致。首次传入任意源号均拒绝。更正仅可省略或带所选旧版的原号，服务端在对比实际变更后发新号。原请求重送返回原登记及申报来源。年度、金额和参加资格均必填，登记本身不等于免缴资格。本批只办理 enrolled，缺合格原件的 exempt、零申报、跨人移用来源号均拒。工伤个人零仍须留单位份额。证明与申报原件独立，同一登记换版后重核，原外部凭据仅在原人、关系、账户、险种、原月和有效参加均匹配时适用，不改其版本或金额。缺失或不能匹配时按 unknown 阻新扣，仍可重核应缴。外部凭据确有修订时，以同一来源事件行和新来源版更正。当前月外业务日不能作为该月已缴或未缴的确证，M11 按原业务日另核判断时点。未缴不构造实缴日。
 
 单行 id、revision、previous、kind、status、from、until、employeeCents、payrollCents、collectedCents（其他收款）、reservedCents、availableCents、deltaCents、proofs 和可见 source、adoptedRef 按读权投影。contributionEmployerAmount 与 M13 的 employerAmount 隔离，另裁单位额、单位差额、单位比例、基数等可反推明细和派生合计。证明只在获准范围给原行、版、paidOn、金额和状态。机构无回执显示未核实。capabilities 分动作回 allowed 及允许公开的 reasonCode，pending、invalid、ready、confirmed 与授权分开。拒绝体无敏感标识。400 非法，403 可见无动作，404 不可见，409 已过期、余额不足、同键异载或前置冲突。断联按原请求查，未明不换号。
 
@@ -62,7 +70,11 @@ Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知�
 | CheckAdoption(result string) error | 同事务锁后回查原采用，比较当前全部来源、证明、分配有效性和待核状态。正常后继保留的有效原分配不因多一条引用而过期。失效拒绝新执行，历史仍可读 |
 | Reverse(ReverseRequest) (AllocationResult,error) | 仅限已授权且有履行排他守卫的反向。核原结果、后继、原汇总及明细版、原分配及当次增量。只冲原结果新增分配，零增量追加反向不冲前笔。已确认所得、有执行或后件、证据未知均拒 |
 
+[反向后的续办](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7742155425)分开核对真实链尾和有效分配。Previous 为当前反向结果号，Prior 为剩余有效正向分配的完整原号集合。先全额反向再办时，原四项已核销，Prior 为空，按有效新报价只新扣一次。若零增量追加被反向，原四项仍在，后续再追加仅引用四笔且本次增量零。反向的负数行不进 Prior，原采用和反向仍按各自原号读。新执行不得使用反向或已被反向的原结果。验错前件、少行、来源失效、履行或已确认、两并发仅一份、失败回滚及原请求重送。M10、M11、履行方分别核链、承诺、排他，M12 不推定排他已成立。
+
 工资先核 X03 原范围与新范围、请求和人事、用途、工资人期、M11 选择及税账，随后进入 M12 人月和稳定项，之后工资累计及履行。相同类别按稳定键升序。M12 与 [Current](../../../internal/contexts/contribution/infra/postgres/obligation.go) 共用人月锁。资格、政策、账户和证明变更与使用共用来源守卫或期望版交换，先取守卫再读。首次无行以稳定键互斥并由数据库唯一约束兜底。所有调用均在绑定事务内，回执、事件或后续域失败整体回滚。死锁或序列化失败按原请求有限重试。不得从交易外预查推定仍可扣。
+
+同一实例的外部事件号与行号共同定位一笔外收或占用，类别、目标人月、险种、金额不能派生新身份。先外收 40 再把同一事件行改作占用 40，后件拒，应收 100 仍可用 60。反序同理。并发、换人、换账户、换月只准一份，原载重送复读原号。释放必须用独立事件行、精确原号和反向等额，已释放不能借原事件再消费。工资一条承担行分摊四项另以工资结果与义务原件追踪。
 
 按[差额合同](../../architecture/target/10-ddd-and-state-contracts.md)每项个人余额为当前应缴减净实收，净实收含工资和其他已收扣除核销。只有该余额负数才列待退，不自动跨期冲抵。可用额取余额减有效占用与零的较大者。更正锁内对超额未消费占用追加待核状态，禁止消费和新封存，按原号确认释放后重查。机构应付另计双方全额差分减机构净实缴，无资金来源不得推已付。外收或未决冲突不得挪为工资已扣。新工资须核全月承担额、前序累计、真实本次行和剩余，未清且冲突时拒整笔。预留和消费在同一短事务，试算不建持久占用。来源可分配余额及目标余额均锁后核对，不得重复消费。R08A 的全月 155000 分、当次 0，回 R08 的四个个人分配号并写新结果的完整采用与事件。单位费用按当版及前件对差交 M15。
 
@@ -79,6 +91,8 @@ Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知�
 对应 [M12-AC-001](413-regular-contribution-rules.md#m12-ac-001)。
 
 以 [413 §4](413-regular-contribution-rules.md) 的手算向量作判据，分别验参缴域独立事务和 F 真实联验。全流程记录实例、构建、原号和别名，普通菜单与管理预置分开。缺前置写明未验。
+
+年度反例以实际承担岗在原单位 2024 年全年连续为前提。甲 2025 年新增的 J2 兼岗不重复参保，也不能用它代替原承担岗来证明上年。年度错填、换年沿用旧年、转入后借前单位旧号或跨人复用均拒。另在住房已扣、原证明 500 的独立样本更正申报 10,000 为 11,000。原月重核双方各 500 变 550，各增 50，原证明和原实扣仍为 500，机构实缴和所得零新增。关系不匹配时凭据 unknown 阻新扣，依据齐全仍可重核应缴。拒绝及事务失败不得增加来源、核定、占用、扣收、证明、所得、成功回执或事件。
 
 1. 空库从首次授权、任职、账户和登记走到两期。双岗、漏岗、缺项、明零、撤销、旧号、政策更正前后、已知未缴和未知证明逐一验。只给 U1-S 不能读 U1-H 或推全月，去单位字段再测，错人、全员错主体、非雇主缺用途、撤权两序和不相关锁分别试。独立动作分别锁同账号无关角色、范围、字段版本应不阻塞，实际依赖三版分别须串行和终检，包含调用组织口的嵌套路径。反序撤权和版本变化均测，不外推工资事务。
 2. 两岗并发、同版异号、同键同载和异载，成功断联重送仅一份。100 已收 40 改 120 可用 80，另占 30 可用 50，另例 100 收 40 占 50 改至 70 时应收 30、待退 0、占用待核、禁止封存，原号确认释放后可用 30，100 全收改 90 待退 10。旧版拒扣。故障逐点核分配、汇总、成功回执和事件零新增，原余额恢复。重核无新实扣、所得和实缴。反向另验无履行和先履行两序。

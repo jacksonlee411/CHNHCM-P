@@ -35,12 +35,13 @@ type PolicyInput struct {
 	Employer  *int   `json:"employerBps"`
 }
 type AccountInput struct {
-	Employer string `json:"employerId"`
-	Region   string `json:"region"`
-	Scheme   string `json:"scheme"`
-	Code     string `json:"code"`
-	Name     string `json:"name"`
-	Unit     *int   `json:"unitBps"`
+	EmployerPurposeVersion string `json:"employerPurposeVersion"`
+	Employer               string `json:"employerId"`
+	Region                 string `json:"region"`
+	Scheme                 string `json:"scheme"`
+	Code                   string `json:"code"`
+	Name                   string `json:"name"`
+	Unit                   *int   `json:"unitBps"`
 }
 type EnrollmentInput struct {
 	Account          string `json:"accountId"`
@@ -50,7 +51,7 @@ type EnrollmentInput struct {
 	AssignmentSource string `json:"assignmentSource"`
 	Kind             string `json:"kind"`
 	Eligibility      string `json:"eligibility"`
-	IncomeSource     string `json:"incomeSource"`
+	IncomeSource     string `json:"incomeSource,omitempty"`
 	IncomeYear       int    `json:"incomeYear"`
 	Declared         *int64 `json:"declaredCents"`
 }

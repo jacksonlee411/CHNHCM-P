@@ -157,7 +157,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	span := daySpan(day)
 	var list []p.Choice
 	switch in.Purpose {
-	case "principal":
+	case "principal", "employer":
 		var owners []string
 		for _, grant := range g.Grants() {
 			if grant.Action == "contribution.setup.read" && grant.ScopeKind == "contribution_principal" && ids(grant.StatutoryTargetID) {
@@ -173,7 +173,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				}
 				return zero, err
 			}
-			refs, err := s.principalUses(ctx, g, owner, span, "")
+			refs, err := s.principalUses(ctx, g, owner, "contribution", span, "")
 			if err != nil {
 				if unavailable(sourceFailure(err, missing())) {
 					continue
@@ -186,6 +186,26 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 					continue
 				}
 				return zero, err
+			}
+			if in.Purpose == "employer" {
+				refs, err = s.principalUses(ctx, g, owner, "employer", span, "")
+				if err != nil {
+					if unavailable(sourceFailure(err, missing())) {
+						continue
+					}
+					return zero, err
+				}
+				fact.version = refs[0].PurposeVersion
+				if _, err = s.check(ctx, g, fact, ""); err != nil {
+					if unavailable(err) {
+						continue
+					}
+					return zero, err
+				}
+				if matches(in.Search, owner) {
+					list = append(list, p.Choice{Kind: in.Purpose, ID: owner, SourceVersion: fact.version})
+				}
+				continue
 			}
 			if matches(in.Search, owner) {
 				write, err := s.authorize(ctx, g, fact, "setup")
@@ -234,7 +254,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 			choice := p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Revision, Authority: account.Authority}
 			// Never search private setup labels before authorizing that projection.
-			if _, err := s.check(ctx, g, account.scope(), ""); err == nil {
+			if err := s.checkSource(ctx, g, account, ""); err == nil {
 				choice.Label, choice.Code = account.Account.Name, account.Account.Code
 			} else if !unavailable(err) {
 				return zero, err

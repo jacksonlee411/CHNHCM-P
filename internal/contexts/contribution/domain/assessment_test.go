@@ -61,8 +61,8 @@ func TestUnsupportedInputs(t *testing.T) {
 			t.Fatal(x)
 		}
 	}
-	if a, e := p.Evaluate("2025-07", 0, "exempt"); e != nil || a != (Amounts{}) {
-		t.Fatal(a, e)
+	if _, e := p.Evaluate("2025-07", 1000000, "exempt"); e == nil {
+		t.Fatal("unverified exemption")
 	}
 	if _, e := shanghai(4, true).Evaluate("2025-08", 746100, "enrolled"); e == nil {
 		t.Fatal("unverified housing rounding")

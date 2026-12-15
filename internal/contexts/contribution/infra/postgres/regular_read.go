@@ -261,7 +261,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 	if e != nil {
 		return e
 	}
-	if _, e = s.check(ctx, g, v.scope(), sourceAction(v.kind)); e != nil {
+	if e = s.checkSource(ctx, g, v, sourceAction(v.kind)); e != nil {
 		return sourceFailure(e, missing())
 	}
 	if v.Previous != "" {
@@ -269,7 +269,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		if e != nil {
 			return e
 		}
-		if _, e = s.check(ctx, g, old.scope(), sourceAction(v.kind)); e != nil {
+		if e = s.checkSource(ctx, g, old, sourceAction(v.kind)); e != nil {
 			return sourceFailure(e, missing())
 		}
 	}

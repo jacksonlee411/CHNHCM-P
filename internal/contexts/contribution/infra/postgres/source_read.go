@@ -32,7 +32,7 @@ func sourceAction(kind string) string {
 const currentRecord = `r.operation<>'delete' AND NOT EXISTS(SELECT FROM contribution.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`
 
 type record struct {
-	adopted []org.LegalAdoption
+	adopted, employerUses []org.LegalAdoption
 	p.Source
 	kind, employment, person, account string
 }
@@ -82,7 +82,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		version = r.Previous
 	}
 	if sourceAction(kind) == "setup" {
-		r.adopted, e = s.configurationUses(ctx, version, r.Period)
+		r.adopted, e = s.configurationUses(ctx, version, "contribution", r.Period)
 		if e != nil {
 			return record{}, e
 		}
@@ -97,11 +97,19 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 	case "account":
 		v := new(p.AccountInput)
 		r.Account = v
+		r.employerUses, e = s.configurationUses(ctx, version, "employer", r.Period)
+		if e != nil {
+			return record{}, e
+		}
+		v.EmployerPurposeVersion = r.employerUses[0].PurposeVersion
 		e = row(`SELECT employer_id::text,region,scheme,code,name,unit_bps FROM contribution.agency_account WHERE instance_id=$1 AND revision=$2`).Scan(&v.Employer, &v.Region, &v.Scheme, &v.Code, &v.Name, &v.Unit)
 	case "enrollment":
 		v := new(p.EnrollmentInput)
 		r.Enrollment = v
 		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared)
+		if e == nil && v.IncomeSource != version {
+			return record{}, conflict()
+		}
 		r.person, r.account = v.Person, v.Account
 	case "proof":
 		v := new(p.ProofInput)
@@ -125,7 +133,7 @@ func (s *Store) Source(ctx context.Context, g access.Guard, kind, id, rev string
 	return s.sourceView(ctx, g, r)
 }
 func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Source, error) {
-	if _, e := s.check(ctx, g, r.scope(), ""); e != nil {
+	if e := s.checkSource(ctx, g, r, ""); e != nil {
 		return p.Source{}, e
 	}
 	write, e := s.authorize(ctx, g, r.scope(), sourceAction(r.kind))
