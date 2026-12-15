@@ -259,7 +259,9 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 
 ### 8.12 工资累计预测读口
 
-[字段交接草案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746944926)对应 522 §6.5。仅扩展 GET `payroll/balances`、M10 既有查询与响应、OpenAPI 和同源生成客户端。沿用 `personId,payerId,fromMonth,toMonth`，闭区间，`assignmentId,code` 可选。无预测参数保留原账序查询。预测只选 `proposalId,proposalRevision` 一对或单个 `candidateId`，禁带 `throughSequence`。格式、重复、未知、空值、组合非法返回 400。未认证 401，缺办理动作 403，不可见或跨人期、付款方、任职或原件不匹配 404，状态、依据、版本、前置冲突 409。无任何部分业务返回。
+[字段交接草案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746944926)对应 522 §6.5。仅扩展 GET `payroll/balances` 和 `payroll/choices`、M10 既有查询与响应、OpenAPI 和同源生成客户端。沿用 `personId,payerId,fromMonth,toMonth`，闭区间，`assignmentId,code` 可选。无预测参数保留原账序查询。预测只选 `proposalId,proposalRevision` 一对或单个 `candidateId`，禁带 `throughSequence`。格式、重复、未知、空值、组合非法返回 400。未认证 401，缺办理动作 403，不可见或跨人期、付款方、任职或原件不匹配 404，状态、依据、版本、前置冲突 409。无任何部分业务返回。
+
+[清单取件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747251669)在 `payroll/choices` 增 `purpose=forecastProposal`。必填 `assignmentId,periodId,businessAt`（原岗、期、拟发日），可选正页码 `page`。按以下预测权限核完整原件、当前头、当前岗组和全部付款方累计权限后，按拟发日、发放顺序、原号、修订升序分页，每页 20，按获权的下一行给 hasMore，无未授权总数。首项不自动选中。行 `kind=forecastProposal`，`id,revision` 即清单原号及修订，另回 `personId,assignmentId,periodId,plannedPaymentDate,plannedOrder,recordedAt` 和 `capabilities.forecast.allowed`，不带金额。对应工资清单无需准备权限。该选择不走 `requirePreparation`，不改变原 `proposal` 和 `assessment` 的准备权限。候选沿用获权的待确认原号，预测独立核权，不取 CanConfirm 或 CanCancel 推断。
 
 按当前实例和经办人的同一事务读取。原件先定位人期，配置共享锁、工资人期锁、按任职排序的工资依据保护、原试算锁及税费核验均沿原办理方向。人期锁后重读头、原件状态及引用。工资试算复算不保存，复用 `proposeBasis` 的纯校验分支（`verifyOnly=true`）。逐岗另核全段 run 及任职历史，不调用 `syncInputs`，上游交付头与已收进度不同立即拒绝。清单毛薪只按工资和该清单采用的参缴义务验真，不选税账，`awaitingAssessment` 不表示没有已存评估。依 §8.5，按原发放顺序重核前件、来源、舍入后的本次成员和追加。候选只取关联同一人期的开放件，按 `regularReview` 的原件及计算步骤验证五字段税评估、原实扣和原候选一致性。抽出共用只读核验，准备和确认仍各自核原命令权。预测不申请封存或取消权，不调用任何入账、分配写入、试算保存、成功件或回执写入。终月 `toMonth` 必须等于原件所属月。末段按人和全部将入账的付款方排序取工资累计锁，逐一核无同月期初冲突，再定当前最大账序及所有入账原行。串行重读后原件必须仍有效。与写方冲突时按原件状态重核或无值退出。
 
