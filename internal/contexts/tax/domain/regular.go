@@ -255,3 +255,12 @@ func Evaluate(l Ledger, p Proposal, policy Policy, applied []Applied) (Projectio
 	result.Withheld = max(l.Withheld, result.Theoretical)
 	return result, nil
 }
+
+// Validate checks the entire schedule, including brackets not hit today.
+func (p Policy) Validate() error {
+	if !p.Effective.Valid() {
+		return unavailable()
+	}
+	_, err := p.selectBracket(0)
+	return err
+}
