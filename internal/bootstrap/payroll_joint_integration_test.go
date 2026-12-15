@@ -6,8 +6,10 @@ import (
 	paybank "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -256,6 +258,30 @@ func TestRegularPayrollJoint(t *testing.T) {
 		defs[stage] = d
 		t.Log("definition", stage, d.ID, d.Revision)
 	}
+	mux := bootstrap.RegularTestMux(db.runtime)
+	checkRead := func(b *browser, domain, month, rev string, status int, want string) {
+		t.Helper()
+		path := "/api/v1/" + domain + "/assignments/" + x.id + "/assessment?month=" + month
+		if rev != "" {
+			path += "&revision=" + rev
+		}
+		req := httptest.NewRequest("GET", path, nil)
+		for _, cookie := range b.client.Jar.Cookies(origin) {
+			req.AddCookie(cookie)
+		}
+		req.Header.Set("X-CHNHCM-Request-ID", id())
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		var got struct {
+			Record  any
+			Regular *struct{ Revision string }
+		}
+		must(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		if rec.Code != status || got.Record != nil || want == "" && got.Regular != nil || want != "" && (got.Regular == nil || got.Regular.Revision != want) {
+			t.Fatalf("%s %s ref=%s got %d expected %d want %s: %.200s", domain, month, rev, rec.Code, status, want, rec.Body.String())
+		}
+		t.Log("read", domain, month, rev, rec.Code, want)
+	}
 	var housing c.ContributionItem
 	var adds, augustIDs []string
 	for n, i := range []int{0, 0, 1, 2, 2} {
@@ -264,9 +290,14 @@ func TestRegularPayrollJoint(t *testing.T) {
 		t.Log(tc.name)
 		if n == 0 || n == 2 {
 			calendar = x.memberCalendar(x.group, month, "", "", "")
+			for _, domain := range []string{"tax", "contribution"} {
+				checkRead(clerk, domain, month, "", 200, "")
+			}
+			var contributionRevision string
 			prior = ""
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
+				contributionRevision = view.Revision
 				t.Log("M12", view.Revision, len(view.Items))
 				for _, l := range view.Items {
 					if l.Kind == "housing" {
@@ -275,7 +306,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 				}
 				return e
 			}))
-
+			checkRead(clerk, "contribution", month, "", 200, contributionRevision)
+			checkRead(clerk, "contribution", month, contributionRevision, 200, contributionRevision)
+			checkRead(reverseClerk, "contribution", month, contributionRevision, 404, "")
 		}
 		period := calendar["periodId"].(string)
 		if n == 3 {
@@ -345,6 +378,9 @@ func TestRegularPayrollJoint(t *testing.T) {
 		blocked("evaluate", evaluate)
 		must(t, evaluate())
 		t.Log("assessment", ref.ID, ref.Member, ref.Tax)
+		checkRead(clerk, "tax", month, "", 200, ref.ID)
+		checkRead(clerk, "tax", month, ref.ID, 200, ref.ID)
+		checkRead(reverseClerk, "tax", month, ref.ID, 404, "")
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
 		}
