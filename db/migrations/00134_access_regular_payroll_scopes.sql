@@ -26,7 +26,7 @@ GRANT SELECT,INSERT ON access.statutory_scope TO chnhcm_app;
 
 ALTER FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_regular_payroll_permission;
 -- +goose StatementBegin
-CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
+CREATE OR REPLACE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
  RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
  SELECT COALESCE(CASE
  WHEN action IN ('payroll.reverse','payroll.accumulator.read','payroll.accumulator.configure','payroll.accumulator.opening','payroll.accumulator.correct')

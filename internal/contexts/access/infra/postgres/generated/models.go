@@ -631,6 +631,16 @@ type AccessSession struct {
 	RevokedAt         pgtype.Timestamptz
 }
 
+type AccessStatutoryScope struct {
+	InstanceID string
+	VersionID  string
+	Kind       *string
+	TargetKind string
+	TargetID   string
+	BusinessAt pgtype.Date
+	PersonID   *string
+}
+
 type AnalyticsHrReport struct {
 	InstanceID    string
 	ReportID      string
