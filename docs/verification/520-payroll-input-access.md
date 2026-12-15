@@ -351,3 +351,18 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 
 - [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739685801)和[同案复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739845971)。在隔离库给后任管理员国家读，真实交接后发放企业用途核查。915cebd4 加测试时，无关角色、范围、字段三锁均见等待。c5de3e02 时三次均在释放前完成，必要三锁仍观察到等待。00129 起至 00134 各版两次升级，原 54 行一致，缺列及禁用触发器拒绝。实跑 23:08:58–23:09:52、23:13:57 起四案 263.544 秒。
 - [sqlc 解析首败及复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739976106)。静态目录未应用函数更名，4460ecf6 按前版声明修正。[04fd3471 生成交接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740123108)按 D 分工仅补两份相同模型。
+
+### 10.3 实施后独立评审与实测
+
+基线 `8cb281d3`，C 负责 X03 授撤、管理专页、授权判定与提供方联验。实施后由未参与编写或整改的独立评审者重新计轮，每轮从基线重查累计变动。定向复核只核销发现。下列时间为北京时间，跨日从 2026-12-15 至 12-16。
+
+| 受评版本 | 首见重大 / 普通 | 连续无重大 | 反例与处理 |
+|---|---|---|---|
+| 1 · 23e13619 | 2 / 1 | 0 | [空档期变更角色身份、守卫返回值别名、历史同键异名](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740513536)在 [c9d01d1a 独立核销](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740624211) |
+| 2 · c9d01d1a | 0 / 1 | 1 | [异常库缺键](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740696217)。复验列序、目标、有效性和重复配对，2e1583ef、10232a8e [独立核销](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741027863) |
+| 3 · 10232a8e | 0 / 1 | 2 | [生成列失效](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741027863)和[同因空值反例](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741340281)。F 单写准入，C 核业务、管理、异常库与恢复。最终核销和同版整验随原单登记 |
+
+- [人员登记首败与对照](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740276073)。仅以姓名登记权限建人，不从登记成功响应获取人员号。按组五动作在 G1 独立授予，G2、无事实和撤销后拒绝。税费验证区分指定人员、账户全员和单位金额，重送管理原键不复活授权。并发先实见办理挡住撤销，再等撤销持有主体排他锁后发旧页请求，避免把排队误作持锁。
+- [异常库首败及 M02 目录联验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741280876)。独立测试接 F ba202fb2 的两份 M02 实现，双用途同一法人分别授读和收回，核声明首日、前一日和末日。测试中构造配置事实，未替代 M11、M12 个人业务原件。
+- [升级、重入、两种读取和浏览器原号](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741488872)。fcfd3bb7 隔离库保留 00129 的 54 行授权。管理专页按菜单打开，模拟参缴目录检验迟到回包、换日、指定与全员切换、键盘和放弃草稿。取消后保留角色页签，b630b8d2 修正测试期望，按组角色两档均真实保存。首次企业维护前置超时及临时地址池不足[另记](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740976990)，固定构建 00:10:59–00:12:25 单跑企业前置五项全部通过。
+- [原单](https://github.com/jacksonlee411/CHNHCM-P/issues/198)按提交追加最终候选、计时、原号与清场。M10、M11、M12 实口全链、空库首个净薪结果与 4380 原址分别以共同版本和 D 排窗实测为准。

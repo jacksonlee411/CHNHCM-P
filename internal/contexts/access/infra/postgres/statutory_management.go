@@ -130,7 +130,7 @@ func (m *manager) loadStatutoryScopes() error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, e := m.tx.Query(m.ctx, `SELECT version_id,target_kind,target_id,to_char(business_at,'YYYY-MM-DD'),coalesce(person_id::text,'')
+	rows, e := m.tx.Query(m.ctx, `SELECT version_id,CASE WHEN kind='scope' THEN target_kind ELSE '' END,target_id,to_char(business_at,'YYYY-MM-DD'),coalesce(person_id::text,'')
  FROM access.statutory_scope WHERE instance_id=$1 AND version_id=ANY($2::uuid[])`, m.instance, ids)
 	if e != nil {
 		return e
