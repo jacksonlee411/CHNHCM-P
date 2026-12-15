@@ -9643,6 +9643,11 @@ export interface components {
             history: components["schemas"]["BankObservation"][] | null;
         };
         BankHistory: {
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            periodId: string;
+            month: string;
             recoverable?: components["schemas"]["RecoveryLine"][];
             returns?: components["schemas"]["BankObservation"][];
             records: components["schemas"]["PaymentAttempt"][];
