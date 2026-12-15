@@ -1314,6 +1314,13 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			observerTax = firstIssue(m, manager.account, firstRole(a.Definition{TargetKind: "tax_withholding", TargetID: scope, StatutoryAt: day, StatutoryPersonID: a.OptionalText(person)}, "tax.read", "taxBasis", ""), nil)
 			payGrant = firstIssue(m, manager.account, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, "payment.reconcile", "amount", ""), nil)
 			before := counts()
+			var pending, opening tax.LedgerView
+			ledgerPath := "tax/ledgers/" + ledger.Ledger
+			httpRegular(clerk, ledgerPath, "", nil, &pending, 200)
+			httpRegular(clerk, ledgerPath+"?throughSequence=1", "", nil, &opening, 200)
+			if pending.Status != "pending" || opening.Status != "confirmed" || opening.LastDate != "" || opening.Entries == nil || pending.Entries == nil || len(pending.Entries)+len(opening.Entries) != 0 || pending.Withheld != 26100 || opening.OpeningTotals != pending.LedgerAmounts {
+				t.Fatal("pending income posted", pending, opening)
+			}
 			checkIncome(reverseClerk, commitmentPath, "ready", false, true)
 			checkIncome(clerk, commitmentPath, "ready", true, false)
 			httpRegular(reverseClerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, nil, 403)
@@ -1346,7 +1353,38 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			firstRevoke(m, manager.account, payGrant)
 			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
 			checkIncome(reverseClerk, incomePath, "confirmed", false, false)
+			ledgerPath := "tax/ledgers/" + ledger.Ledger
+			history := func() {
+				t.Helper()
+				var view tax.LedgerView
+				raw := httpRegular(reverseClerk, ledgerPath, "", nil, &view, 200)
+				if view.Status != "confirmed" || len(view.Entries) != 1 || view.Entries[0].Recognition != anchor || view.Entries[0].Assessment != ref.ID || view.Entries[0].Commitment != promise || view.Entries[0].Current.Withheld != 40350 || view.Withheld != 66450 || bytes.Contains(raw, []byte(actual.Request)) || bytes.Contains(raw, []byte(actual.Event)) {
+					t.Fatal("tax ledger or payment leak", view)
+				}
+			}
+			history()
+			chooser := "tax/choices?purpose=ledger&accountId=" + scope + "&personId=" + person + "&businessAt=" + tc.paid
+			var options tax.Page[tax.Choice]
+			httpRegular(clerk, chooser, "", nil, &options, 200)
+			if len(options.Items) != 1 || options.Items[0].ID != ledger.Ledger || options.Items[0].Revision != ledger.Revision {
+				t.Fatal("ledger choice", options)
+			}
+			func() {
+				tx, err := db.admin.Begin(db.ctx)
+				must(t, err)
+				defer tx.Rollback(db.ctx)
+				must(t, dbtx.Lock(dbtx.With(db.ctx, tx), "base-pay/term/"+db.instance+"/"+x.id))
+				for _, path := range []string{ledgerPath, chooser} {
+					var issue f.Fault
+					raw := httpRegular(clerk, path, "", nil, &issue, 409)
+					if issue.Code != "M10_INCOME_BUSY" || bytes.Contains(raw, []byte(anchor)) || bytes.Contains(raw, []byte("withheldCents")) {
+						t.Fatal("held term lock leaked ledger", string(raw))
+					}
+				}
+			}()
+			history()
 			firstRevoke(m, manager.account, observerTax)
+			httpRegular(reverseClerk, ledgerPath, "", nil, nil, 403)
 			unknown := httpRegular(reverseClerk, "tax/commitments/"+id(), "", nil, nil, 404)
 			for _, path := range []string{commitmentPath, incomePath, "tax/recognitions/" + id()} {
 				if !bytes.Equal(unknown, httpRegular(reverseClerk, path, "", nil, nil, 404)) {

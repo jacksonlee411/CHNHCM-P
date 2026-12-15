@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -114,6 +115,13 @@ func (op *Operator) Recognize(ctx context.Context, id, key string, in p.Recognit
 	return op.RecognizeIncome(ctx, op.guard.Principal().ID, key, id, in)
 }
 func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p.LedgerView, error) {
+	ok, err := a.StatutoryEntry(ctx, op.guard, op.enterprise, "tax.read")
+	if err != nil {
+		return p.LedgerView{}, err
+	}
+	if !ok {
+		return p.LedgerView{}, denied()
+	}
 	v, err := op.readLedger(ctx, id, through)
 	if err != nil {
 		var fault *f.Fault

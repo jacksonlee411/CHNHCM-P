@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	paydb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
@@ -135,6 +137,8 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 		})
 	}
 	origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: opening})
+	openingTotals := tax.LedgerAmounts{Income: 4800000, Expenses: 3000000, Special: 930000, Withheld: 26100}
+	var entries []tax.LedgerEntry
 	ledger := func(seq, withheld int64, status string) {
 		t.Helper()
 		must(t, app(func(ctx context.Context) error {
@@ -142,7 +146,11 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 			if e != nil {
 				return e
 			}
-			if state.Version != seq || state.Withheld != withheld || state.Status != status {
+			want := openingTotals
+			if len(entries) > 0 {
+				want = entries[len(entries)-1].Cumulative
+			}
+			if state.Entries == nil || !slices.Equal(state.Entries, entries) || state.OpeningTotals != openingTotals || state.LedgerAmounts != want || state.Version != seq || state.Withheld != withheld || state.Status != status {
 				return fmt.Errorf("tax ledger %+v", state)
 			}
 			return nil
@@ -197,6 +205,8 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 					t.Fatal("new principal reused old ledger")
 				}
 				tc.prior, tc.after = 0, 40350
+				entries = nil
+				openingTotals = tax.LedgerAmounts{}
 			} else {
 				tc.prior, tc.after, tc.tax, tc.net = 40350, 46350, 6000, 194000
 			}
@@ -779,7 +789,33 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 		}); !errors.Is(err, injected) {
 			t.Fatal(err)
 		}
+		var stamp time.Time
+		must(t, h.admin.QueryRow(h.ctx, "SELECT recorded_at FROM tax.ledger_entry WHERE instance_id=$1 AND id=$2", h.instance, anchor).Scan(&stamp))
+		expense := int64(500000)
+		if i == 2 {
+			expense = 0
+		}
+		sum := tax.LedgerAmounts{Income: []int64{6800000, 8800000, 9000000}[i], Expenses: []int64{3500000, 4000000, 4000000}[i], Special: []int64{1085000, 1240000, 1240000}[i], Withheld: tc.after}
+		if transfer && i > 0 {
+			sum.Income = []int64{0, 2000000, 2200000}[i]
+			sum.Special = 155000
+			sum.Expenses = 500000
+		}
+		entries = append(entries, tax.LedgerEntry{Sequence: v + 1, Recognition: anchor, Commitment: committed.ID, Assessment: ref.ID, Date: tc.day, Order: 1, RecordedAt: stamp.UTC().Format(time.RFC3339Nano),
+			Current: tax.LedgerAmounts{Income: tc.gross, Expenses: expense, Special: tc.personal, Withheld: tc.tax}, Cumulative: sum})
 		ledger(v+1, tc.after, "confirmed")
+		must(t, app(func(ctx context.Context) error {
+			for j := 0; j <= len(entries); j++ {
+				history, e := s.LedgerAt(ctx, origin.Ledger, int64(j+1))
+				if e != nil {
+					return e
+				}
+				if history.Entries == nil || !slices.Equal(history.Entries, entries[:j]) || history.OpeningTotals != openingTotals || history.Version != int64(j+1) || history.Status != "confirmed" || j == 0 && history.LastDate != "" {
+					return fmt.Errorf("wrong prefix %d: %+v", j+1, history)
+				}
+			}
+			return nil
+		}))
 		t.Log(tc.name, origin.Ledger, plan.ID, ref.ID, result, committed.ID, original.ID, anchor)
 		if i == 0 {
 			out07 = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-07", ReversedOn: "2025-08-30", Cents: 1}
@@ -859,7 +895,7 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 			if e != nil {
 				return e
 			}
-			if v.Status != want {
+			if v.Status != want || !slices.Equal(v.Entries, entries[:through-1]) {
 				return fmt.Errorf("reversal at %d: %+v", through, v)
 			}
 		}
