@@ -326,3 +326,18 @@ test('来源原件仅传定位号，返回保留原日期、历史及页码，�
     assert.equal(result.ref, undefined);
   }
 });
+
+import { checkAccount } from '../apps/web/src/features/payroll/contributionTarget.ts';
+
+test('单账户查询核原月、人员、每一行及指定原件，禁止在同人其他账户和月份中命中', () => {
+  const selected = { accountId: '社保', personId: '甲', month: '2025-08' };
+  const original = { id: '养老', revision: 'V1' };
+  const item = { ...original, accountId: '社保' };
+  const view = { ...selected, items: [item] };
+  assert.equal(checkAccount(view, selected, original), view);
+  for (const changed of [{ accountId: '公积金' }, { personId: '乙' }, { month: '2025-07' },
+    { items: [item, { ...item, accountId: '公积金' }] }, { items: [] },
+    { items: [{ ...item, revision: 'V2' }] }, { items: [{ ...item, id: '医疗' }] }]) {
+    assert.throws(() => checkAccount({ ...view, ...changed }, selected, original), /核对/);
+  }
+});
