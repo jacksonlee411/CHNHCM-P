@@ -22,20 +22,30 @@ import (
 // immutable receipt, obligation or its items.
 type receiptProjection135 struct {
 	pgx.Tx
-	action, omit, target, skip, wrong string
-	hits                              int
-	cause                             error
+	action, omit, target, skip, wrong       string
+	line, next, sourceRevision, sourcePrior string
+	late                                    bool
+	hits                                    int
+	cause                                   error
 }
 
 func (tx *receiptProjection135) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if tx.action != "" && strings.Contains(sql, "FROM contribution.command_receipt ") {
+	if tx.action != "" && tx.hits == 0 && strings.Contains(sql, "FROM contribution.command_receipt ") {
 		tx.hits++
 		sql = strings.Replace(sql, "FROM contribution.command_receipt ", "FROM (SELECT instance_id,subject_id,request_id,object_id,revision,digest,$4::text AS action FROM contribution.command_receipt) receipt ", 1)
 		args = append(args, tx.action)
 	}
+	if tx.late && strings.Contains(sql, "FROM contribution.source_record r WHERE") && args[3] == "" {
+		tx.hits++
+		return faultReceipt135{tx.cause}
+	}
 	row := tx.Tx.QueryRow(ctx, sql, args...)
 	return receiptRow135{row, tx, sql}
 }
+
+type faultReceipt135 struct{ cause error }
+
+func (r faultReceipt135) Scan(...any) error { return r.cause }
 
 type receiptRow135 struct {
 	pgx.Row
@@ -48,6 +58,14 @@ func (r receiptRow135) Scan(dst ...any) error {
 		return err
 	}
 	tx := r.owner
+	if tx.sourceRevision != "" && strings.HasPrefix(r.sql, "SELECT action,object_id") {
+		tx.hits++
+		*dst[2].(*string) = tx.sourceRevision
+	}
+	if tx.sourcePrior != "" && strings.Contains(r.sql, "FROM contribution.source_record r WHERE") && *dst[1].(*string) == tx.target {
+		tx.hits++
+		*dst[2].(*string) = tx.sourcePrior
+	}
 	if tx.skip != "" && strings.Contains(r.sql, "FROM contribution.obligation b WHERE") && *dst[0].(*string) == tx.target {
 		tx.hits++
 		*dst[1].(*string) = tx.skip
@@ -59,6 +77,11 @@ func (r receiptRow135) Scan(dst ...any) error {
 	return nil
 }
 func (tx *receiptProjection135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if tx.line != "" && strings.Contains(sql, "FROM contribution.obligation_line l JOIN contribution.obligation_account") && args[1] == tx.target {
+		tx.hits++
+		sql = strings.Replace(sql, tx.line, "CASE WHEN a.kind='housing' THEN $6::text ELSE "+tx.line+" END", 1)
+		args = append(args, tx.next)
+	}
 	if tx.omit != "" && strings.Contains(sql, "FROM contribution.obligation_line l JOIN contribution.obligation_account") && args[1] == tx.omit {
 		tx.hits++
 		if tx.cause != nil {
@@ -91,6 +114,11 @@ func TestContributionReceipt135(t *testing.T) {
 	for _, r := range v.regs {
 		cmd.Enrollments = append(cmd.Enrollments, r.Revision)
 	}
+	second := *c.g
+	second.user.ID, second.user.Login = f.NewID(), "other"
+	outsider := *c.g
+	outsider.user.InstanceID = f.NewID()
+	operators := []a.Guard{c.g, &second, c.g}
 	var commands []p.DetermineRequest
 	var versions []p.ContributionView
 	for i := 0; i < 3; i++ {
@@ -104,7 +132,7 @@ func TestContributionReceipt135(t *testing.T) {
 		}
 		cmd.RequestID = f.NewID()
 		var got p.ContributionView
-		c.run(func(ctx context.Context) error { var e error; got, e = c.s.Determine(ctx, c.g, cmd); return e })
+		c.run(func(ctx context.Context) error { var e error; got, e = c.s.Determine(ctx, operators[i], cmd); return e })
 		commands = append(commands, cmd)
 		versions = append(versions, got)
 		t.Logf("request=%s previous=%s original=%s", cmd.RequestID, cmd.Expected, got.Revision)
@@ -115,6 +143,9 @@ func TestContributionReceipt135(t *testing.T) {
 		t.Helper()
 		before := c.counts()
 		for _, read := range []bool{true, false} {
+			if read && tx.late {
+				continue
+			}
 			t.Run(fmt.Sprintf("%s/read=%t", label, read), func(t *testing.T) {
 				if label == "empty" || label == "swapped" || label == "skip" || label == "not-delete" {
 					err := c.tx(func(ctx context.Context) error {
@@ -161,7 +192,7 @@ func TestContributionReceipt135(t *testing.T) {
 				var fault *f.Fault
 				good := errors.As(err, &fault) && fault.Status == 404 && fault.Code == "CONTRIBUTION_UNAVAILABLE"
 				if tx.cause != nil {
-					good = errors.Is(err, tx.cause)
+					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && !strings.Contains(fault.Error(), "private")
 				}
 				if probe.hits == 0 || !good || got == nil || !reflect.ValueOf(got).IsZero() {
 					if r, ok := got.(p.Receipt); ok && r.RequestID != "" {
@@ -193,13 +224,33 @@ func TestContributionReceipt135(t *testing.T) {
 	c.g.blockedRevision = ""
 	failure := errors.Join(f.Fail(409, "CONTRIBUTION_CHANGED", "synthetic"), errors.New("source failure"))
 	reject("mixed", 2, "", receiptProjection135{omit: middle.Revision, cause: failure})
+	reject("same-code", 2, "", receiptProjection135{omit: middle.Revision, cause: f.Fail(404, "CONTRIBUTION_UNAVAILABLE", "private")})
+	reject("mixed-missing", 2, "", receiptProjection135{omit: last.Revision, cause: errors.Join(pgx.ErrNoRows, f.Fail(403, "ACCESS_DENIED", "private"))})
+	c.g.blockedRevision = last.Items[0].Revision
+	reject("one-revision", 2, "", receiptProjection135{line: "l.revision::text", target: last.Revision, next: first.Items[0].Revision})
+	c.g.blockedRevision = ""
+	reject("one-prior", 2, "", receiptProjection135{line: "coalesce(l.previous::text,'')", target: last.Revision, next: first.Items[0].Revision})
+	reject("one-enrollment", 2, "", receiptProjection135{line: "e.revision::text", target: last.Revision, next: last.Items[1].EnrollmentVersion})
+	for _, guard := range []a.Guard{&second, &outsider} {
+		err := c.tx(func(ctx context.Context) error {
+			value, err := c.s.CommandReceipt(ctx, guard, commands[0].RequestID)
+			if value != (p.Receipt{}) {
+				t.Fatal("foreign receipt disclosed")
+			}
+			return err
+		})
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 404 {
+			t.Fatal("other subject", err)
+		}
+	}
 	for i, in := range commands {
 		c.run(func(ctx context.Context) error {
-			r, err := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+			r, err := c.s.CommandReceipt(ctx, operators[i], in.RequestID)
 			if err != nil {
 				return err
 			}
-			view, err := c.s.Determine(ctx, c.g, in)
+			view, err := c.s.Determine(ctx, operators[i], in)
 			if err == nil && (r.Original.Revision != versions[i].Revision || view.Revision != r.Original.Revision) {
 				t.Fatal("wrong restored revision")
 			}
@@ -222,17 +273,21 @@ func TestContributionReceipt135(t *testing.T) {
 		current, err = c.s.Maintain(ctx, c.g, "proof", correction)
 		return err
 	})
+	test("late-mixed", correction.RequestID, c.g, receiptProjection135{late: true, cause: errors.Join(f.Fail(409, "CONTRIBUTION_CHANGED", "private"), errors.New("late"))}, redo)
 	test("other-actor", correction.RequestID, c.g, receiptProjection135{wrong: f.NewID(), target: current.Revision}, redo)
 	c.g.blockedRevision = copyProof.EnrollmentVersion
 	test("not-delete", correction.RequestID, c.g, receiptProjection135{action: "proof/delete"}, redo)
 	c.g.blockedRevision = ""
-	deletion := p.SourceCommand{RequestID: f.NewID(), Action: "delete", Expected: current.Revision, ID: current.ID}
+	later := c.evidence(v, "2025-07", "pension", 80000, current)
+	test("same-operator", correction.RequestID, c.g, receiptProjection135{sourceRevision: later.Revision}, redo)
+	deletion := p.SourceCommand{RequestID: f.NewID(), Action: "delete", Expected: later.Revision, ID: current.ID}
 	var deleted p.Source
 	c.run(func(ctx context.Context) error {
 		var e error
 		deleted, e = c.s.Maintain(ctx, c.g, "proof", deletion)
 		return e
 	})
+	test("delete-earlier", deletion.RequestID, c.g, receiptProjection135{sourcePrior: current.Revision, target: deleted.Revision}, func(ctx context.Context, g a.Guard) (any, error) { return c.s.Maintain(ctx, g, "proof", deletion) })
 	c.g.blockedRevision = copyProof.EnrollmentVersion
 	before := c.counts()
 	c.run(func(ctx context.Context) error {
@@ -261,6 +316,27 @@ func TestContributionReceipt135(t *testing.T) {
 	if c.counts() != before {
 		t.Fatal("proof history changed")
 	}
+	// The same UUID is available to another operator as a fresh request.
+	independent := p.SourceCommand{RequestID: commands[0].RequestID, Action: "create", SourceValue: proof.SourceValue}
+	fresh := *proof.Proof
+	fresh.Event, fresh.Version = f.NewID(), f.NewID()
+	independent.Proof = &fresh
+	c.run(func(ctx context.Context) error {
+		v, err := c.s.Maintain(ctx, &second, "proof", independent)
+		if err != nil {
+			return err
+		}
+		for _, guard := range []a.Guard{&second, c.g} {
+			r, err := c.s.CommandReceipt(ctx, guard, independent.RequestID)
+			if err != nil {
+				return err
+			}
+			if guard == &second && r.Original.Revision != v.Revision || guard == c.g && r.Original.Revision != first.Revision {
+				t.Fatal("key collision")
+			}
+		}
+		return nil
+	})
 	t.Logf("proof request=%s corrected=%s deleted=%s", correction.RequestID, current.Revision, deleted.Revision)
 	t.Logf("instance=%s counts=%v", c.s.Instance, c.counts())
 }

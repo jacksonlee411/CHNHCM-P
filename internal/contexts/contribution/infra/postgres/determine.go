@@ -345,7 +345,7 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 	if r != nil {
 		v, err := s.view(ctx, g, r.quote, "", "")
 		if err != nil {
-			return zero, err
+			return zero, receiptFailure(err)
 		}
 		return checkedReplay(g, v)
 	}

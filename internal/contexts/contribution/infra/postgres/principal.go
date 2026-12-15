@@ -61,7 +61,7 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 	rows, e := tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text
  FROM contribution.source_purpose_use WHERE instance_id=$1 AND revision=$2 AND purpose_role=$3 ORDER BY period`, s.Instance, rev, role)
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	uses, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (org.LegalAdoption, error) {
 		var v org.LegalAdoption
@@ -69,7 +69,7 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 		return v, err
 	})
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	return validateConfigurationUses(uses, period, "")
 }

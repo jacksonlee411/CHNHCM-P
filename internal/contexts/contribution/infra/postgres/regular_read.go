@@ -150,7 +150,7 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
  AND a.kind=e.kind AND a.kind=t.kind AND a.account_id=e.account_id AND a.person_id=e.person_id AND a.region=t.region
  ORDER BY a.kind`, s.Instance, revision, person, period.From, head.Authority)
 	if e != nil {
-		return zero, e
+		return zero, dependencyFailure(e)
 	}
 	lines, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.ObligationLine, error) {
 		var disputed bool
@@ -164,7 +164,7 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 		return l, err
 	})
 	if e != nil {
-		return zero, e
+		return zero, dependencyFailure(e)
 	}
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
@@ -209,6 +209,9 @@ func (s *Store) assessmentSources(ctx context.Context, g access.Guard, q p.Quote
 		}
 		if reg.ID != line.Enrollment || reg.Revision != line.EnrollmentVersion || reg.Action == "delete" || reg.Authority != q.Obligation.Authority || reg.account != line.Account || reg.person != q.Obligation.Person || reg.Enrollment.Assignment != line.Assignment || reg.Enrollment.Kind != line.Kind || !covers(reg.Period, line.Period) {
 			return missing()
+		}
+		if err = s.matchRecord(ctx, reg); err != nil {
+			return err
 		}
 		if _, err = s.check(ctx, g, reg.scope(), action); err != nil {
 			return err
@@ -271,18 +274,25 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	v.Capabilities["reassess"] = p.Capability{Allowed: can}
 	return v, nil
 }
+func receiptFailure(err error) error {
+	if expiredAccess(err) || unavailable(err) || err == pgx.ErrNoRows {
+		return missing()
+	}
+	if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_ORIGINAL" {
+		return missing()
+	}
+	if _, safe := err.(verificationFailure); safe {
+		return err
+	}
+	return dependencyFailure(err)
+}
+
 func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r *checkedReceipt) error {
+	if err := s.matchReceipt(ctx, g.Principal().ID, r); err != nil {
+		return receiptFailure(err)
+	}
 	if err := s.checkReceiptSources(ctx, g, r); err != nil {
-		if expiredAccess(err) || unavailable(err) || err == pgx.ErrNoRows {
-			return missing()
-		}
-		if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_ORIGINAL" {
-			return missing()
-		}
-		if _, safe := err.(verificationFailure); safe {
-			return err
-		}
-		return dependencyFailure(err)
+		return receiptFailure(err)
 	}
 	// The last source decision may have crossed a grant or session deadline.
 	// Apply the same visibility rule to receipt reads and idempotent retries.
@@ -319,9 +329,12 @@ func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r *chec
 		(v.Previous == "") != (r.Action == "create") || v.validate() != nil {
 		return missing()
 	}
+	if e = s.matchRecord(ctx, v); e != nil {
+		return e
+	}
 	r.source = v
 	if e = s.checkSource(ctx, g, v, sourceAction(v.kind)); e != nil {
-		return sourceFailure(e, missing())
+		return e
 	}
 	// Creation and correction used the registration in force at submission.
 	// Deletion, on the other hand, never adopted a registration.
@@ -332,6 +345,9 @@ func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r *chec
 		}
 		if reg.ID != v.Proof.Enrollment || reg.Revision != v.Proof.EnrollmentVersion || reg.Action == "delete" || reg.Authority != v.Authority || reg.person != v.person || reg.account != v.account || !covers(reg.Period, v.Period) {
 			return missing()
+		}
+		if err = s.matchRecord(ctx, reg); err != nil {
+			return err
 		}
 		if _, err = s.check(ctx, g, reg.scope(), "enroll"); err != nil {
 			return err
@@ -344,6 +360,9 @@ func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r *chec
 		}
 		if old.ID != v.ID || old.Revision != v.Previous || old.Action == "delete" || old.Authority != v.Authority {
 			return missing()
+		}
+		if e = s.matchRecord(ctx, old); e != nil {
+			return e
 		}
 		if e = s.checkSource(ctx, g, old, sourceAction(v.kind)); e != nil {
 			return e
@@ -439,7 +458,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
  AND (b.previous_revision IS NULL OR EXISTS(SELECT FROM contribution.regular_assessment p WHERE p.instance_id=b.instance_id AND p.revision=b.previous_revision))`,
 		s.Instance, r.Original.Revision, g.Principal().ID, r.RequestID, r.Original.ID, r.digest).Scan(&person, &month, &previous)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if (previous == "") != (r.Action == "determine") {
 		return missing()
@@ -451,6 +470,9 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 	b := q.Obligation
 	if b.Person != person || b.Month != month || b.Revision != r.Original.Revision || b.Assignment != r.Original.ID || b.Previous != previous {
 		return missing()
+	}
+	if e = s.matchAssessment(ctx, q); e != nil {
+		return e
 	}
 	if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
 		return e
@@ -475,6 +497,9 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			if l.ID != prev.ID || l.Kind != prev.Kind || l.Account != prev.Account || l.Previous != prev.Revision {
 				return missing()
 			}
+		}
+		if err = s.matchAssessment(ctx, prior); err != nil {
+			return err
 		}
 		if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
 			return err

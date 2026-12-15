@@ -322,7 +322,7 @@ func (s *Store) canRemove(ctx context.Context, r record) error {
  OR EXISTS(SELECT FROM contribution.obligation_line l WHERE l.instance_id=a.instance_id AND a.revision IN(l.policy_version,l.enrollment_version,l.proof_version))
  OR EXISTS(SELECT FROM contribution.adoption_line l WHERE l.instance_id=a.instance_id AND l.proof_version=a.revision)))`, s.Instance, r.ID).Scan(&used)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if used {
 		return conflict()
@@ -346,7 +346,7 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 	if receipt != nil {
 		v, err := s.sourceView(ctx, g, receipt.source)
 		if err != nil {
-			return zero, err
+			return zero, receiptFailure(err)
 		}
 		return checkedReplay(g, v)
 	}

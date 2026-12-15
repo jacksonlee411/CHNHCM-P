@@ -58,7 +58,7 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	return &v, nil
 }
