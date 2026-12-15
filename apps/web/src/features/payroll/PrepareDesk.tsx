@@ -30,7 +30,7 @@ export function PrepareDesk({ session }: { session: Operator }) {
     if (v.month !== month) throw Error('工资期与所属月不一致。');
     return v;
   }, 'fresh');
-  const permitted = !!view.data?.canSeal && caps?.['payroll.seal']?.allowed === true;
+  const permitted = view.data?.canSeal === true && caps?.['payroll.seal']?.allowed === true;
   const check = useVerifiedPicks('payroll', { proposal, assessment }, permitted);
   const p = check.data?.proposal;
   const a = check.data?.assessment;

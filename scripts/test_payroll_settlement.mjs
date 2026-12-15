@@ -839,3 +839,27 @@ test('期初、逐笔和累计八项分额均必需，零不缺省，实际预�
     assert.equal(matchesLedger({ ...value, [key]: value[key] + 1 }, query), false);
   }
 });
+
+test('付款待查只保留本次命令及原件标识，同付款方与同额不替代原行', async () => {
+  const { paymentReference, paymentRecorded, storedPayment } =
+    await import('../apps/web/src/features/payroll/paymentAttempt.ts');
+  const [resultId, commandId, requestId, lineId, other] = Array.from({ length: 5 }, () => crypto.randomUUID());
+  const command = { action: 'credit', requestId, lineId, amount: '17.23', reference: '渠道甲' };
+  const ref = paymentReference(resultId, commandId, command);
+  const serialized = JSON.stringify(ref);
+  assert.deepEqual(JSON.parse(serialized), { action: 'credit', resultId, commandId, requestId, lineId });
+  assert.deepEqual(storedPayment(resultId, serialized), ref);
+  assert.throws(() => storedPayment(other, serialized));
+  const result = { id: requestId, resultId, lines: [{ id: other }, { id: lineId }] };
+  assert.equal(paymentRecorded(ref, result), true);
+  for (const diff of [{ id: other }, { resultId: other }, { lines: [{ id: other }] }, { lines: [{ id: lineId }, { id: lineId }] }])
+    assert.equal(paymentRecorded(ref, { ...result, ...diff }), false);
+  assert.equal(storedPayment(resultId, JSON.stringify({ ...ref, conflict: true })).conflict, true);
+  for (const action of ['unknown', 'query', 'accepted']) {
+    const item = paymentReference(resultId, commandId, { action, requestId });
+    assert.equal(paymentRecorded(item, result), true);
+    assert.throws(() => paymentReference(resultId, commandId, { ...command, action }));
+  }
+  assert.equal(paymentRecorded(paymentReference(resultId, commandId, { action: 'prepare' }), result), true);
+  for (const action of ['return', 'prepare', 'post']) assert.throws(() => paymentReference(resultId, commandId, { ...command, action }));
+});

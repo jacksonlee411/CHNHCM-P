@@ -958,7 +958,9 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
   const yes = { allowed: true };
   const posts: string[] = [];
   const openingRevision = randomUUID();
-  let reveal = false, readable = false;
+  let reveal = false, readable = false, delayedReceipt = false;
+  const waitingReceipt = Promise.withResolvers<void>(), releaseReceipt = Promise.withResolvers<void>();
+  const returnedReceipt = Promise.withResolvers<void>();
   const month = '2025-07';
   await page.context().route('**/api/v1/tax/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
@@ -976,10 +978,15 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
       id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 1,
     } });
-    if (path === 'command-receipts/' + posts[0]) return reveal ? route.fulfill({ json: {
+    if (path === 'command-receipts/' + posts[0]) {
+      if (delayedReceipt) { waitingReceipt.resolve(); await releaseReceipt.promise; }
+      const result = await (reveal ? route.fulfill({ json: {
       requestId: posts[0], action: 'evaluate', assignmentId: b, month,
       original: { kind: 'assessment', id: revision, revision },
-    } }) : missing();
+      } }) : missing());
+      if (delayedReceipt) returnedReceipt.resolve();
+      return result;
+    }
     if (url.pathname === oldTaxPath(b) && r.method() === 'POST') {
       posts.push(r.headers()['idempotency-key']);
       return route.abort('failed');
@@ -1012,8 +1019,27 @@ test('040 模拟双标签同一经办人查回另一任职，重读失败和成�
     await expect(button(second, '查看保存结果')).toBeVisible();
     await expect(button(second, '按拟发清单评估')).toHaveCount(0);
     await page.bringToFront();
-    reveal = true;
-    await button(page, '查看保存结果').click();
+    const check = button(page, '查看保存结果');
+    const close = button(page, '关闭上次查回结果');
+    await check.click();
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
+    await close.click();
+    await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    reveal = delayedReceipt = true;
+    await check.click();
+    await waitingReceipt.promise;
+    try {
+      await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
+      await button(page, '切换应用').press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    } finally { releaseReceipt.resolve(); }
+    await returnedReceipt.promise;
+    delayedReceipt = false;
+    await close.click();
+    await expect(check).toBeEnabled();
+    await check.click();
     await expect(button(page, '重读原件')).toBeVisible();
     await expect(page.getByLabel(/^拟发日/)).toHaveCount(0);
     readable = true;
@@ -1648,6 +1674,55 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(button(page, '确认封存')).toHaveCount(0);
   await expect(button(page, '取消候选')).toHaveCount(0);
   expect(commands).toHaveLength(2);
+
+  // Independent unpaid copy. The response is lost after submission. No
+  // balance, reference or fresh action is evidence of this command's outcome.
+  const bank = '/api/v1/payment/results/' + r.result;
+  const attempts: string[] = [];
+  const target = payments[1].lines[1];
+  const reply = '渠道回执-' + randomUUID();
+  await page.route(url => url.pathname === bank, async route => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      attempts.push(req.headers()['idempotency-key']);
+      expect(req.postDataJSON()).toEqual({ action: 'credit', requestId: payments[1].id,
+        lineId: target.id, reference: reply, amount: '17.23' });
+      return route.abort('failed');
+    }
+    const lines = payments[1].lines.map(line => ({
+      id: line.id, assignmentId: line.assignment, payerId, cents: 800000, creditedCents: 0,
+    }));
+    return route.fulfill({ json: { resultId: r.result, month: r.month, periodId: r.period,
+      records: [{ id: payments[1].id, resultId: r.result, status: 'ACCEPTED', channel: 'test', lines, history: [] }] } });
+  });
+  const paymentUrl = '/payroll/settlement?' + new URLSearchParams({
+    task: 'payment', result: r.result, assignment, period: r.period, month: r.month,
+  });
+  await page.goto(paymentUrl);
+  await button(page, '登记逐笔到账').press('Enter');
+  await page.getByLabel(/^渠道回执号/).fill(reply);
+  await page.getByRole('combobox', { name: '付款行' }).click();
+  await page.getByRole('option').filter({ hasText: target.id }).click();
+  await page.getByLabel(/^本次到账金额/).fill('17.23');
+  await page.locator('form').getByRole('button', { name: '登记逐笔到账', exact: true }).press('Enter');
+  const unknown = page.getByText(/付款办理结果尚未确认/);
+  await expect(unknown).toBeVisible();
+  expect(attempts).toHaveLength(1);
+  await expect(unknown).toContainText(attempts[0]);
+  const reference = await page.evaluate(id => Object.values(localStorage).find(value =>
+    typeof value === 'string' && value.includes(id)), attempts[0]);
+  expect(JSON.parse(reference)).toEqual({ resultId: r.result, commandId: attempts[0], action: 'credit',
+    requestId: payments[1].id, lineId: target.id });
+  for (const tab of [page, await page.context().newPage()]) {
+    if (tab !== page) await tab.goto(paymentUrl);
+    try {
+      await expect(tab.getByText(/付款办理结果尚未确认/)).toContainText(attempts[0]);
+      await expect(tab.getByText(/8,000\.00|17\.23/)).toHaveCount(0);
+      await expect(button(tab, '登记逐笔到账')).toHaveCount(0);
+      await expect(button(tab, '查询原付款请求')).toHaveCount(0);
+    } finally { if (tab !== page) await tab.close(); }
+  }
+  expect(attempts).toHaveLength(1);
 }
 
 const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';
@@ -2088,6 +2163,20 @@ test(forecastPagesTitle, forecastPages);
 native200Test(forecastPagesTitle + ' 原生 200%', forecastPages);
 
 test('040 模拟候选工作区故障，不得显示有效原号和失效旧号下的工资金额', async ({ page }) => {
+  test.setTimeout(150_000);
+  await checkWorkspaceFailure(page, false);
+  const browser = await nativeZoomBrowser(true);
+  try {
+    await browser.page.goto('/');
+    await calibrateDesktopWindow(browser.page);
+    await browser.setZoom(2);
+    await checkWorkspaceFailure(browser.page, true);
+  } finally { await browser.close(); }
+});
+
+async function checkWorkspaceFailure(page: Page, zoomed: boolean) {
+  expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+    .toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
   const [assignmentId, periodId, personId, selected, other, missing] = Array.from({ length: 6 }, () => randomUUID());
   const month = '2025-08', recordedAt = '2025-08-29T01:20:00Z';
   const current = { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 };
@@ -2100,11 +2189,18 @@ test('040 模拟候选工作区故障，不得显示有效原号和失效旧号�
   }));
   await signIn(page);
   const path = '/api/v1/payroll/assignments/' + assignmentId + '/settlement';
-  await page.route('**' + path + '?*', route => route.fulfill({ json: { month, canSeal: true, results: [], candidates } }));
+  const result = { ...candidates[0], id: randomUUID(), state: 'SEALED', canPublish: true, netCents: sum.netCents,
+    grossDeltaCents: current.grossCents, netDeltaCents: current.netCents };
+  const slip = { id: randomUUID(), resultId: result.id, recordedAt };
+  let unavailable = false;
+  await page.route('**' + path + '?*', route => unavailable
+    ? route.fulfill({ status: 503, json: { message: '明细暂不可读。' } })
+    : route.fulfill({ json: { month, canSeal: true, results: [result], slips: [slip], candidates } }));
   let failure: number | 'malformed' = 503;
   await page.route('**/api/v1/payroll/workspace', route => failure === 'malformed'
     ? route.fulfill({ json: { capabilities: { 'payroll.read': { allowed: 'false' } } } })
-    : route.fulfill({ status: failure, json: { message: '暂时无法核对。' } }));
+    : failure ? route.fulfill({ status: failure, json: { message: '暂时无法核对。' } })
+    : route.fulfill({ json: { capabilities: { 'payroll.read': { allowed: true }, 'payroll.seal': { allowed: true } } } }));
   for (const status of [503, 403, 404, 'malformed'] as const) {
     failure = status;
     for (const candidate of [selected, missing]) {
@@ -2116,14 +2212,33 @@ test('040 模拟候选工作区故障，不得显示有效原号和失效旧号�
       expect(desk.status()).toBe(200);
       expect(access.status()).toBe(failure === 'malformed' ? 200 : failure);
       await expect(page.locator('#settlement-read-error, #pending-title').first()).toBeVisible();
-      const prefix = status + (candidate === selected ? ' 原号' : ' 旧号');
+      const prefix = (zoomed ? '200% ' : '100% ') + status + (candidate === selected ? ' 原号' : ' 旧号');
       await test.step(prefix, async () => {
         await expect.soft(page.locator('#settlement-read-error'), prefix + ' 不可读提示').toBeVisible();
         await expect.soft(page.locator('#candidate-choice, #result-choice'), prefix + ' 候选与结果').toHaveCount(0);
         await expect.soft(page.locator('.object-detail-field').filter({ hasText: /22,000|19,874|1,828/ }), prefix + ' 工资金额').toHaveCount(0);
         await expect.soft(link(page, '准备正式封存'), prefix + ' 封存动作').toHaveCount(0);
         await expect.soft(link(page, '按候选查累计预测'), prefix + ' 预测动作').toHaveCount(0);
+        await expect.soft(page.getByText(slip.id, { exact: false }), prefix + ' 工资单').toHaveCount(0);
       });
     }
   }
-});
+  failure = 0;
+  const origin = '/payroll/settlement?' + new URLSearchParams({
+    assignment: assignmentId, period: periodId, month, candidate: selected, result: result.id,
+  });
+  await page.goto(origin);
+  const published = page.getByText(slip.id, { exact: false });
+  await expect(published).toBeVisible();
+  unavailable = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  await expect(published).toHaveCount(0);
+  await expect(page.locator('#candidate-choice, #result-choice')).toHaveCount(0);
+  unavailable = false;
+  await page.locator('#settlement-read-error').waitFor();
+  await button(page, '重新读取').press('Enter');
+  await expect(published).toBeVisible();
+  await expect(page.locator('#candidate-choice')).toHaveValue(selected);
+  await expect(page.locator('#result-choice')).toHaveValue(result.id);
+}

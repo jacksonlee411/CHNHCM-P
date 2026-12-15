@@ -1,6 +1,6 @@
 import { yuan } from './settlementAmount';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Button, MenuItem, Stack, Typography } from '@mui/material';
+import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import {
   ObjectDetailSection,
@@ -10,6 +10,7 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { paymentLineFor } from './settlementTarget';
+import { usePaymentAttempt } from './usePaymentAttempt';
 import { useOriginalRead } from './regularReads';
 import { useRead } from '../../shared/useRead';
 import {
@@ -45,6 +46,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     payment ? JSON.stringify([path, query]) : undefined,
     () => api.GET(bank, { params: { path, query } }).then(unwrap),
   );
+  const attempt = usePaymentAttempt(session, payment ? resultId : '', payments.invalidate);
   const journals = useRead(
     payment ? undefined : resultId,
     () => api.GET(journal, { params: { path, query } }).then(unwrap),
@@ -128,12 +130,12 @@ export function Fulfillment({ session }: { session: Operator }) {
     );
   }
   async function submit() {
-    if (!draft || !selectedLine) return;
+    if (!draft || !selectedLine || attempt.locked) return;
     const { action, id, ref, amount, line, month: postingMonth, label } = draft;
     const bankBody: Models['BankCommand'] = {
       action,
-      ...(id ? { requestId: id } : {}),
-      ...(ref ? { reference: ref } : {}),
+      ...(action !== 'prepare' && id ? { requestId: id } : {}),
+      ...(['credit', 'accepted', 'return'].includes(action) ? { reference: ref } : {}),
       ...(action === 'credit' ? { lineId: line, amount } : {}),
       ...(action === 'return'
         ? {
@@ -153,7 +155,8 @@ export function Fulfillment({ session }: { session: Operator }) {
         JSON.stringify(payment ? bankBody : costBody),
         (header) =>
           payment
-            ? api.POST(bank, { params: { path, query, header }, body: bankBody }).then(unwrap)
+            ? attempt.send(bankBody, header['Idempotency-Key'], () =>
+              api.POST(bank, { params: { path, query, header }, body: bankBody }).then(unwrap))
             : api.POST(journal, { params: { path, query, header }, body: costBody }).then(unwrap),
         '已完成' + label,
       )
@@ -163,13 +166,20 @@ export function Fulfillment({ session }: { session: Operator }) {
   return (
     <SettlementPageFrame
       title={payment ? '付款与到账' : '成本与过账'}
-      ready={ready}
-      feedback={cmd}
+      ready={ready || !!payments.error || !!journals.error || attempt.locked}
+      feedback={attempt.locked ? { busy: cmd.busy, notice: '', error: '' } : cmd}
+      pending={attempt.locked}
       readError={ambiguous ? '无法定位所选工资结果的原件，请重新选择。' : payments.error || journals.error}
       dirty={dirty}
       discard={close}
     >
-      {ready && <ObjectForm>
+      {attempt.unavailable && <Alert severity="warning">无法核对上次付款进度，已暂停办理。</Alert>}
+      {attempt.ref && ready && <Alert severity="warning">
+        {cmd.busy ? '正在提交付款。' : attempt.ref.conflict ? '原付款命令发生冲突，请保留原号，暂勿再次办理。' :
+          '付款办理结果尚未确认，请保留原命令号，暂勿再次办理。'}
+        原命令号 {attempt.ref.commandId}
+      </Alert>}
+      {ready && !attempt.locked && <ObjectForm>
         <ObjectDetailSection title={month + ' 工资履行'}>
           <ObjectDetailField label="渠道">本地测试渠道</ObjectDetailField>
           <ObjectDetailField label="原工资结果">{resultId}</ObjectDetailField>

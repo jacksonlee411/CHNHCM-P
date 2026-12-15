@@ -38,6 +38,12 @@ function Visit({ session }: { session: Operator }) {
   const generation = useRef(0);
   const [checking, setChecking] = useState<string>();
   const [lookupFailed, failedLookup] = useState(false);
+  useLayoutEffect(() => {
+    // A held receipt belongs to the previous check. Do not consume the
+    // command reference on its arrival, even if the new grant looks equal.
+    generation.current++;
+    if (checking && !other) failedLookup(true);
+  }, [workspace.key]);
   function inspect(id: string) {
     failedLookup(false);
     const token = ++generation.current;
