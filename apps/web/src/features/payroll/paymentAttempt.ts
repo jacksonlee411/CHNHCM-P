@@ -16,7 +16,9 @@ export function paymentReference(resultId: string, commandId: string, command: M
   return { resultId, commandId, action, requestId, lineId };
 }
 
-export function paymentRecorded(ref: PaymentReference, result: Models['PaymentAttempt']) {
+type PaymentTarget = Pick<PaymentReference, 'resultId' | 'requestId' | 'lineId'>;
+
+export function paymentRecorded(ref: PaymentTarget, result: Models['PaymentAttempt']) {
   return result.resultId === ref.resultId && id(result.id) &&
     (!ref.requestId || ref.requestId === result.id) &&
     (!ref.lineId || (Array.isArray(result.lines) && result.lines.filter(row => row.id === ref.lineId).length === 1));
@@ -66,12 +68,22 @@ export class PaymentStore {
     this.resultId = resultId;
     this.marker = key + ':matching';
   }
+  private reservation(ref: PaymentReference) {
+    return JSON.stringify({ pendingId: ref.commandId, lineId: ref.lineId });
+  }
+  resolved(value: string | null): PaymentTarget | undefined {
+    if (!value) return;
+    try {
+      const { requestId, lineId } = JSON.parse(value);
+      if (id(requestId) && (lineId === undefined || id(lineId))) return { resultId: this.resultId, requestId, lineId };
+    } catch { /* Previous marker values contained only the command ID. */ }
+  }
   read() {
     const raw = localStorage.getItem(this.key);
     if (raw === null) return;
     const ref = storedPayment(this.resultId, raw);
     // Older records only set conflict when known. Keep those explicit holds.
-    if (JSON.parse(raw).conflict === false && localStorage.getItem(this.marker) !== ref.commandId)
+    if (JSON.parse(raw).conflict === false && localStorage.getItem(this.marker) !== this.reservation(ref))
       ref.conflict = true;
     return ref;
   }
@@ -80,7 +92,7 @@ export class PaymentStore {
   }
   save(ref: PaymentReference) {
     if (this.read()) throw Error('请先核对上次付款。');
-    localStorage.setItem(this.marker, ref.commandId);
+    localStorage.setItem(this.marker, this.reservation(ref));
     try {
       localStorage.setItem(this.key, JSON.stringify({ ...ref, conflict: false }));
       if (!this.matches(ref)) throw Error('无法保留原命令号。');
@@ -95,8 +107,11 @@ export class PaymentStore {
     // A pre-upgrade record has no marker and cannot be resubmitted.
     if (!this.read()?.conflict) localStorage.setItem(this.key, JSON.stringify({ ...ref, conflict: true }));
   }
-  remove(ref: PaymentReference) {
+  remove(ref: PaymentReference, requestId?: string) {
     if (ref.conflict || !this.matches(ref)) throw Error('无法核对本次付款。');
+    // Replace the reservation with an equally sized original locator. Other
+    // tabs receive this event before the pending reference is removed.
+    if (requestId) localStorage.setItem(this.marker, JSON.stringify({ requestId, lineId: ref.lineId }));
     localStorage.removeItem(this.key);
     localStorage.removeItem(this.marker);
   }

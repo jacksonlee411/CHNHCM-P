@@ -22,7 +22,7 @@ export function usePaymentAttempt(
   const { invalidate } = view;
   const store = new PaymentStore(key, resultId);
   const blocked = useSessionRecovery();
-  const [expected, expectOriginal] = useState<PaymentReference>();
+  const [expected, expectOriginal] = useState<Parameters<typeof paymentRecorded>[0]>();
   const route = useLocation();
   const cycle = useRef(0), running = useRef(false);
   const alive = useRef(false);
@@ -58,12 +58,20 @@ export function usePaymentAttempt(
     alive.current = true;
     function changed(event: StorageEvent) {
       if (!resultId || (event.key !== key && event.key !== store.marker && event.key !== null)) return;
+      const latest = read();
+      if (event.key === store.marker) {
+        const original = store.resolved(event.newValue);
+        if (original) expectOriginal(original);
+        // A marker alone can be reserved and then rolled back without a
+        // pending command. Leave other tabs' unsaved forms untouched.
+        if (!latest.ref && !latest.unavailable) return;
+      }
       cycle.current++;
       forget();
       clearFeedback();
       discard();
       invalidate();
-      set(read());
+      set(latest);
     }
     function endVisit() {
       if (!resultId) return;
@@ -132,7 +140,7 @@ export function usePaymentAttempt(
 
         function settle(requestId: string, message: string) {
           if (!live()) return;
-          store.remove(original);
+          store.remove(original, requestId);
           expectOriginal({ ...original, requestId });
           forget();
           set({});
