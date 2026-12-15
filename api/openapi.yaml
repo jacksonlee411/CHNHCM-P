@@ -16071,6 +16071,7 @@ paths:
   /api/v1/payroll/choices:
     get:
       operationId: readPayrollChoices
+      description: forecastProposal 以 assignmentId、periodId、businessAt（拟发日）取获权清单，只可另传 page，每页 20 件。
       security: [{session: []}]
       parameters:
       - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
@@ -16867,6 +16868,7 @@ paths:
   /api/v1/payroll/balances:
     get:
       operationId: readPayrollBalance
+      description: 预测只传 proposalId 与 proposalRevision 一对或单个 candidateId，不能指定 throughSequence。toMonth 为原件所属月。顶层仅含已入账结果。
       security: [{session: []}]
       parameters:
       - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
@@ -16876,6 +16878,9 @@ paths:
       - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
       - {in: query, name: code, schema: {type: string}}
       - {in: query, name: throughSequence, schema: {type: integer, format: int64, minimum: 1}}
+      - {in: query, name: proposalId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
+      - {in: query, name: candidateId, schema: {type: string, format: uuid}}
       responses:
         '200':
           description: 当前获权原件
@@ -18771,6 +18776,9 @@ components:
         proposalId: {type: string, format: uuid}
         proposalRevision: {type: string, format: uuid}
         memberId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, minimum: 1}
+        recordedAt: {type: string, format: date-time}
     RegularChoices:
       type: object
       additionalProperties: false
@@ -19366,6 +19374,38 @@ components:
         posted: {type: boolean}
         totals: {type: array, items: {$ref: '#/components/schemas/PayrollBalanceTotal'}}
         lines: {type: array, items: {$ref: '#/components/schemas/PayrollBalanceLine'}}
+        forecast: {$ref: '#/components/schemas/PayrollBalanceForecast'}
+    PayrollBalanceForecast:
+      type: object
+      additionalProperties: false
+      description: 清单为 proposal 和 awaitingAssessment，候选为 candidate 和 awaitingSeal 并附 candidateId。
+      required: [proposalId, proposalRevision, mode, condition, rows]
+      properties:
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        candidateId: {type: string, format: uuid}
+        mode: {type: string, enum: [proposal, candidate]}
+        condition: {type: string, enum: [awaitingAssessment, awaitingSeal]}
+        rows: {type: array, items: {$ref: '#/components/schemas/PayrollForecastRow'}}
+    PayrollForecastRow:
+      type: object
+      additionalProperties: false
+      description: 仅有已入账原行时返回 postedCents。reached 为真时返回 currentCents、projectedCents 和 projectedMissingMonths，为假时仅以 unavailableReason 说明。实零保留，缺月按升序列示。
+      required: [definitionId, definitionRevision, code, dimension, stage, reached, postedMissingMonths]
+      properties:
+        definitionId: {type: string, format: uuid}
+        definitionRevision: {type: string, format: uuid}
+        code: {type: string}
+        dimension: {type: string, enum: [person, assignment]}
+        stage: {type: string, enum: [gross, personal, tax, net]}
+        assignmentId: {type: string, format: uuid}
+        reached: {type: boolean}
+        unavailableReason: {type: string, enum: [notReached, noMember]}
+        postedCents: {type: integer, format: int64}
+        postedMissingMonths: {type: array, items: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+        currentCents: {type: integer, format: int64}
+        projectedCents: {type: integer, format: int64}
+        projectedMissingMonths: {type: array, items: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
     OpeningBalancePage:
       type: object
       additionalProperties: false
