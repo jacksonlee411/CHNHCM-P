@@ -8,6 +8,7 @@ import {
   ObjectForm,
   recordedTime,
 } from '@chnhcm/ui';
+import { paymentLineFor } from './settlementTarget';
 import { useRead } from '../../shared/useRead';
 import {
   cents,
@@ -59,21 +60,29 @@ export function Fulfillment({ session }: { session: Operator }) {
       amount: string;
       line: string;
       month: string;
-    }>(),
-    [dirty, setDirty] = useState(false);
+    }>();
+  const initial = useRef<typeof draft>(undefined);
+  const dirty = !!draft && Object.keys(draft).some(k => draft[k as keyof typeof draft] !== initial.current?.[k as keyof typeof draft]);
+  const ready = !!(payments.data || journals.data);
+  const denied = [payments.status, journals.status].some(status => status && [401, 403, 404].includes(status));
+  useLayoutEffect(() => {
+    if (!denied) return;
+    setDraft(undefined);
+    initial.current = undefined;
+  }, [denied]);
   const returnAction = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (draft || !returnAction.current) return;
+    if (!ready || draft || !returnAction.current) return;
     if (document.activeElement === document.body) {
       document.getElementById('do-' + returnAction.current)?.focus();
     }
     returnAction.current = undefined;
-  }, [draft]);
+  }, [draft, ready]);
   const request = payments.data?.records?.find((v) => v.resultId === resultId),
     voucher = journals.data?.records?.find((v) => v.resultId === resultId);
   const edit = (action: string, label: string) => {
-    setDirty(false);
-    setDraft({
+    cmd.clearFeedback();
+    initial.current = {
       action,
       id: request?.id || voucher?.id || '',
       label,
@@ -81,16 +90,16 @@ export function Fulfillment({ session }: { session: Operator }) {
       line: action === 'return' ? payments.data?.recoverable?.[0]?.lineId || '' : request?.lines[0]?.id || '',
       amount: '',
       month,
-    });
+    };
+    setDraft(initial.current);
   };
   function update(k: string, val: string) {
     setDraft((v) => v && { ...v, [k]: val });
-    setDirty(true);
   }
   function close() {
     returnAction.current = draft?.action;
     setDraft(undefined);
-    setDirty(false);
+    initial.current = undefined;
   }
   function button(action: string, label: string) {
     return (
@@ -121,7 +130,7 @@ export function Fulfillment({ session }: { session: Operator }) {
       ...(action === 'post' ? { journalId: id, reference: ref } : {}),
     };
     if (
-      await cmd.run(
+      await cmd.run<unknown>(
         JSON.stringify(payment ? bankBody : costBody),
         (header) =>
           payment
@@ -135,13 +144,13 @@ export function Fulfillment({ session }: { session: Operator }) {
   return (
     <SettlementPageFrame
       title={payment ? '付款与到账' : '成本与过账'}
-      ready={!!(payments.data || journals.data)}
+      ready={ready}
       feedback={cmd}
       readError={payments.error || journals.error}
       dirty={dirty}
       discard={close}
     >
-      <ObjectForm>
+      {ready && <ObjectForm>
         <ObjectDetailSection title={month + ' 工资履行'}>
           <ObjectDetailField label="渠道">本地测试渠道</ObjectDetailField>
           <ObjectDetailField label="原工资结果">{resultId}</ObjectDetailField>
@@ -179,6 +188,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               <Typography component="h2">{draft.label}</Typography>
               {!payment && draft.action !== 'post' && (
                 <ObjectTextField
+                disabled={cmd.busy}
                   required
                   type="month"
                   label="会计期间"
@@ -188,6 +198,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               )}
               {['credit', 'accepted', 'post', 'return'].includes(draft.action) && (
                 <ObjectTextField
+                disabled={cmd.busy}
                   autoFocus
                   required
                   label={draft.action === 'return' ? '收款回执号' : '渠道回执号'}
@@ -198,6 +209,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               {(draft.action === 'credit' || draft.action === 'return') && (
                 <>
                   <ObjectTextField
+                disabled={cmd.busy}
                     select
                     required
                     label="付款行"
@@ -217,6 +229,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                         ))}
                   </ObjectTextField>
                   <ObjectTextField
+                disabled={cmd.busy}
                     required
                     label={draft.action === 'return' ? '实际归还（元）' : '本次到账金额（元）'}
                     value={draft.amount}
@@ -227,7 +240,7 @@ export function Fulfillment({ session }: { session: Operator }) {
               <Button type="submit" disabled={cmd.busy}>
                 {draft.label}
               </Button>
-              <Button onClick={close}>取消办理</Button>
+              <Button disabled={cmd.busy} onClick={close}>取消办理</Button>
             </form>
           )}
         </ObjectDetailSection>
@@ -259,13 +272,17 @@ export function Fulfillment({ session }: { session: Operator }) {
                 · 已到账 {cents(l.creditedCents)} 元
               </ObjectDetailField>
             ))}
-            {request.history?.map((o) => (
-              <ObjectDetailField key={o.id} label={observation[o.kind]}>
-                {recordedTime(o.recordedAt)} · {o.reference || o.id}
-                {o.lineId && ' · 付款行 ' + o.lineId}
-                {o.cents ? ' · ' + cents(o.cents) + ' 元' : ''}
-              </ObjectDetailField>
-            ))}
+            {request.history?.map((o) => {
+              const line = paymentLineFor(request, o);
+              return (
+                <ObjectDetailField key={o.id} label={observation[o.kind] || '付款记录'}>
+                  {recordedTime(o.recordedAt)} · {o.reference || o.id}
+                  {line ? <> · 付款行 {line.id} · 任职 {line.assignmentId} · {line.payerName || line.payerId}</>
+                    : o.lineId ? ' · 原付款行待核' : null}
+                  {o.cents != null && <> · {cents(o.cents)} 元</>}
+                </ObjectDetailField>
+              );
+            })}
           </ObjectDetailSection>
         )}
         {!payment && voucher && (
@@ -286,7 +303,7 @@ export function Fulfillment({ session }: { session: Operator }) {
             )}
           </ObjectDetailSection>
         )}
-      </ObjectForm>
+      </ObjectForm>}
     </SettlementPageFrame>
   );
 }

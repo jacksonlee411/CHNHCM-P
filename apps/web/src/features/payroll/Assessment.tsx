@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, MenuItem, Stack } from '@mui/material';
 import { api, unwrap } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime } from '@chnhcm/ui';
@@ -15,28 +15,42 @@ const tax = '/api/v1/tax/assignments/{assignmentId}/assessment',
 export function Assessment({ session }: { session: Operator }) {
   const { task, assignmentId, month, revision, invalidOriginal } = useSettlementLocation();
   const taxes = task === 'tax',
-    title = taxes ? '税务评估' : '参缴义务';
+    title = taxes ? '税务评估' : '参缴义务',
+    regionLabel = taxes ? '税区' : '参缴地';
   const path = { assignmentId },
     query = { month, revision };
   const view = useRead(
-    invalidOriginal ? undefined : task + assignmentId + month + (revision ?? ''),
+    invalidOriginal ? undefined : JSON.stringify([task, assignmentId, month, revision]),
     () => api.GET(taxes ? tax : contribution, { params: { path, query } }).then(unwrap),
     'fresh',
   );
-  const entities = useRead(!invalidOriginal && !revision ? task + assignmentId + month : undefined, () =>
+  const record = view.data?.record;
+  const mismatch = !!view.data && (!!record && record.month !== month ||
+    !!revision && (record?.revision !== revision || record.assignmentId !== assignmentId));
+  const v = mismatch ? undefined : record;
+  const entities = useRead(view.data && !revision && !mismatch ? JSON.stringify([task, assignmentId, month]) : undefined, () =>
     api
       .POST('/api/v1/legal-entities/purpose-candidates', {
         params: { header: { 'X-CSRF-Token': session.csrf } },
         body: { role: taxes ? 'withholding' : 'contribution', from: month + '-01', page: 1 },
       })
-      .then(unwrap),
+      .then(unwrap), 'fresh',
   );
   const [draft, setDraft] = useState<Record<string, string>>(),
-    [dirty, setDirty] = useState(false);
-  const cmd = useSettlementCommand(session, view.invalidate),
-    v = view.data?.record;
+    initial = useRef<Record<string, string>>({}),
+    opener = useRef<HTMLButtonElement>(null);
+  const cmd = useSettlementCommand(session, view.invalidate);
+  const denied = [view.status, entities.status].some(status => status && [401, 403, 404].includes(status));
+  const dirty = !!draft && Object.keys(draft).some(key => draft[key] !== initial.current[key]);
+  useLayoutEffect(() => {
+    if (denied || mismatch) {
+      initial.current = {};
+      setDraft(undefined);
+    }
+  }, [denied, mismatch]);
   function start() {
-    setDraft({
+    cmd.clearFeedback();
+    initial.current = {
       authorityId: v?.authorityId || '',
       region: v?.region || '',
       evidence: v?.evidence || '',
@@ -44,30 +58,32 @@ export function Assessment({ session }: { session: Operator }) {
       amount: v ? String(v.amountCents / 100) : '',
       other: v ? String(('grossCents' in v ? v.grossCents : v.employerCents) / 100) : '',
       expectedRevision: v?.revision || '',
-    });
+    };
+    setDraft(initial.current);
   }
   function change(k: string, value: string) {
-    setDraft((prev) => ({ ...prev, [k]: value }));
-    setDirty(true);
+    setDraft(prev => prev && { ...prev, [k]: value });
   }
   function cancel() {
     setDraft(undefined);
-    setDirty(false);
-    requestAnimationFrame(() => document.getElementById('assessment-editor')?.focus());
+    initial.current = {};
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) opener.current?.focus();
+    });
   }
   return (
     <SettlementPageFrame
       title={title + (revision ? '原件' : '')}
       ready={!!view.data}
       feedback={cmd}
-      readError={invalidOriginal ? '无法定位所选原件，请核对修订' : view.error || entities.error}
+      readError={invalidOriginal || mismatch ? '无法定位所选原件，请核对修订' : view.error || entities.error}
       dirty={dirty}
       discard={cancel}
       actions={
-        view.data &&
-        !revision &&
+        view.data && !mismatch && !denied &&
+        !revision && !!entities.data &&
         !draft && (
-          <Button id="assessment-editor" variant="contained" onClick={start}>
+          <Button ref={opener} id="assessment-editor" variant="contained" onClick={start}>
             {v ? '更正' + title : '登记' + title}
           </Button>
         )
@@ -75,7 +91,7 @@ export function Assessment({ session }: { session: Operator }) {
     >
       <ObjectForm>
         <ObjectDetailSection title={month + ' 工资薪金'}>
-          {draft ? (
+          {draft && view.data && !denied && !mismatch ? (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -88,7 +104,7 @@ export function Assessment({ session }: { session: Operator }) {
                   expectedRevision: draft.expectedRevision,
                 };
                 if (
-                  await cmd.run(
+                  await cmd.run<unknown>(
                     JSON.stringify(draft),
                     (header) =>
                       taxes
@@ -111,6 +127,7 @@ export function Assessment({ session }: { session: Operator }) {
               }}
             >
               <ObjectTextField
+                disabled={cmd.busy}
                 autoFocus
                 select
                 required
@@ -125,12 +142,13 @@ export function Assessment({ session }: { session: Operator }) {
                 ))}
               </ObjectTextField>
               {Object.entries({
-                region: '地区',
+                region: taxes ? '扣缴地区（税区）' : '参缴地区（参缴地）',
                 evidence: '核准依据',
                 other: taxes ? '评估毛薪（元）' : '单位承担（元）',
                 amount: taxes ? '税额（元）' : '个人缴费（元）',
               }).map(([k, label]) => (
                 <ObjectTextField
+                disabled={cmd.busy}
                   required
                   key={k}
                   label={label}
@@ -139,6 +157,7 @@ export function Assessment({ session }: { session: Operator }) {
                 />
               ))}
               <ObjectTextField
+                disabled={cmd.busy}
                 select
                 label="依据性质"
                 value={draft.basisKind}
@@ -151,7 +170,7 @@ export function Assessment({ session }: { session: Operator }) {
                 <Button type="submit" disabled={cmd.busy}>
                   确认保存
                 </Button>
-                <Button onClick={cancel}>取消编辑</Button>
+                <Button disabled={cmd.busy} onClick={cancel}>取消编辑</Button>
               </Stack>
             </form>
           ) : v ? (
@@ -159,11 +178,11 @@ export function Assessment({ session }: { session: Operator }) {
               <ObjectDetailField label="责任主体">
                 {entities.data?.find((x) => x.id === v.authorityId)?.name || v.authorityId}
               </ObjectDetailField>
-              <ObjectDetailField label="地区">{v.region}</ObjectDetailField>
+              <ObjectDetailField label={regionLabel}>{v.region}</ObjectDetailField>
               <ObjectDetailField label="核准依据">
                 {v.evidence} · {v.basisKind === 'SYNTHETIC' ? '合成样本' : '业务核准原件'}
               </ObjectDetailField>
-              <ObjectDetailField label={taxes ? '适用税额' : '个人缴费'}>
+              <ObjectDetailField label={taxes ? '适用税额' : '个人应缴'}>
                 {cents(v.amountCents)} 元
               </ObjectDetailField>
               <ObjectDetailField label={taxes ? '评估毛薪' : '单位承担'}>
@@ -174,7 +193,7 @@ export function Assessment({ session }: { session: Operator }) {
               <ObjectDetailField label="确认修订">{v.revision}</ObjectDetailField>
             </>
           ) : (
-            view.data && '本期尚无确认依据。'
+            view.data && !mismatch && !revision && '本期尚无确认依据。'
           )}
         </ObjectDetailSection>
       </ObjectForm>

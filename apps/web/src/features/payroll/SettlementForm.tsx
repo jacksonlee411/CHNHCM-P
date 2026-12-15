@@ -1,36 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { RecordPage, UnsavedChangesDialog } from '@chnhcm/ui';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { usePageTitle } from '../../shared/navigation';
+import { settlementTarget } from './settlementTarget';
 import { message } from '../../shared/useRead';
 
 export const settlementPath = '/payroll/settlement';
-export const cents = (value: number) =>
-  (value / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function cents(value: number) {
+  if (!Number.isSafeInteger(value)) return '金额待核';
+  const magnitude = Math.abs(value);
+  const whole = Math.trunc(magnitude / 100).toLocaleString('zh-CN');
+  return (value < 0 ? '-' : '') + whole + '.' + String(magnitude % 100).padStart(2, '0');
+}
 export type Operator = Models['Principal'];
 
 export function useSettlementLocation() {
   const [params] = useSearchParams();
-  const revisions = params.getAll('revision');
-  const tasks = params.getAll('task');
-  const worktime = tasks.some(task => task === 'attendance' || task === 'absence');
-  const invalidWorktimeTarget = worktime && (
-    tasks.length !== 1 || params.getAll('period').length > 1 ||
-    ['assignment', 'month'].some(name => params.getAll(name).length !== 1 || !params.get(name))
-  );
-  return {
-    invalidWorktimeTarget,
-    invalidOriginal: revisions.length > 1 || revisions[0] === '',
-    assignmentId: params.get('assignment') || '',
-    periodId: params.get('period') || '',
-    month: params.get('month') || '',
-    revision: params.get('revision') || undefined,
-    task: params.get('task') || 'results',
-    resultId: params.get('result') || '',
-  };
+  return settlementTarget(params);
 }
 export function settlementLink(values: Record<string, string>, task: string) {
   return settlementPath + '?' + new URLSearchParams({ ...values, task });
@@ -41,10 +30,15 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
+  const route = useLocation();
   const pending = useRef({ signature: '', key: '' }),
     running = useRef(false),
-    alive = useRef(true);
-  useEffect(() => {
+    alive = useRef(true),
+    visit = useRef(0);
+  useLayoutEffect(() => {
+    visit.current++;
+  }, [route.key]);
+  useLayoutEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
@@ -54,28 +48,35 @@ export function useSettlementCommand(session: Operator, refresh: () => void) {
     setError('');
     setNotice('');
   }
-  async function run(
+  async function run<T>(
     signature: string,
-    submit: (header: { 'X-CSRF-Token': string; 'Idempotency-Key': string }) => Promise<unknown>,
+    submit: (header: { 'X-CSRF-Token': string; 'Idempotency-Key': string }) => Promise<T>,
     success: string,
+    onAccepted?: (result: T) => void,
   ) {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
     clearFeedback();
     if (pending.current.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
-    const same = sessionGuard();
+    const submittedVisit = visit.current;
+    const current = sessionGuard();
+    const same = () => current() && submittedVisit === visit.current;
     try {
-      await submit({ 'X-CSRF-Token': session.csrf, 'Idempotency-Key': pending.current.key });
+      const result = await submit({ 'X-CSRF-Token': session.csrf, 'Idempotency-Key': pending.current.key });
       if (!same() || !alive.current) return false;
       pending.current = { signature: '', key: '' };
       refresh();
       setNotice(success);
+      onAccepted?.(result);
       return true;
     } catch (e) {
       if (same() && alive.current) {
         setError(message(e));
-        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) refresh();
+        if (e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) {
+          pending.current = { signature: '', key: '' };
+          refresh();
+        }
       }
       return false;
     } finally {
@@ -123,12 +124,12 @@ export function SettlementPageFrame({
   );
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (feedback.error) errorRef.current?.focus();
+    if (feedback.error && document.activeElement === document.body) errorRef.current?.focus();
   }, [feedback.error]);
   return (
     <RecordPage
       identity={
-        <Typography component="h1" className="record-control-name">
+        <Typography component="h1" id="settlement-title" tabIndex={-1} className="record-control-name">
           {title}
         </Typography>
       }
@@ -160,7 +161,7 @@ export function SettlementPageFrame({
                 <Button onClick={() => {
                   const current = new URLSearchParams(params);
                   current.delete('revision');
-                  setParams(current);
+                  setParams(current, { replace: true, state: route.state });
                 }}>返回当前办理</Button>
               )}
             </Alert>

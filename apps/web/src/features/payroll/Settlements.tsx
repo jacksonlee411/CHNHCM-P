@@ -21,11 +21,19 @@ import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
 
 export function WageOperations({ session }: { session: Operator }) {
-  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidWorktimeTarget } = useSettlementLocation();
+  const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidTarget, invalidWorktimeTarget } = useSettlementLocation();
   if (invalidWorktimeTarget) {
     return <Alert severity="error">无法定位假勤记录，请从原页面重新选择任职、月份和事项。</Alert>;
   }
-  const key = [task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal].join('/');
+  if (invalidTarget) {
+    return (
+      <Alert severity="error" role="alert">
+        无法定位所选工资记录，请核对任职、工资期和原件。
+        <Link to="/payroll/workbench">返回工资工作台</Link>
+      </Alert>
+    );
+  }
+  const key = JSON.stringify([task, assignmentId, periodId, month, revision, task === 'results' ? '' : resultId, invalidOriginal]);
   if (task === 'attendance' || task === 'absence') {
     // Keep only the return locator across a month’s linked attendance and absence originals.
     const source = [session.instanceId, session.subjectId, assignmentId, periodId, month, resultId, invalidOriginal];
@@ -71,7 +79,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
   return (
     <>
       <ObjectDetailField label="应计毛薪">{cents(v.grossCents)} 元</ObjectDetailField>
-      <ObjectDetailField label="个人缴费">{cents(v.contribution.amountCents)} 元</ObjectDetailField>
+      <ObjectDetailField label={selection === 'candidate' ? '个人拟扣' : '个人实扣'}>{cents(v.contribution.amountCents)} 元</ObjectDetailField>
       <ObjectDetailField label="适用税额">{cents(v.tax.amountCents)} 元</ObjectDetailField>
       <ObjectDetailField label="净薪合计">{cents(v.netCents)} 元</ObjectDetailField>
       <ObjectDetailField label="本次净薪变动">{cents(v.netDeltaCents)} 元</ObjectDetailField>
@@ -150,7 +158,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
           </Link>
         ))}
         <ObjectDetailField label="税务依据">
-          {v.tax.region} · {v.tax.evidence} · {v.tax.revision}
+          税区 {v.tax.region} · {v.tax.evidence} · {v.tax.revision}
           <Link
             id={'tax-' + v.id}
             onClick={rememberSource}
@@ -169,7 +177,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
           </Link>
         </ObjectDetailField>
         <ObjectDetailField label="参缴依据">
-          {v.contribution.region} · {v.contribution.evidence} · {v.contribution.revision}
+          参缴地 {v.contribution.region} · {v.contribution.evidence} · {v.contribution.revision}
           <Link
             id={'contribution-' + v.id}
             onClick={rememberSource}
@@ -192,15 +200,16 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
   );
 }
 function Settlements({ session }: { session: Operator }) {
-  const { assignmentId, periodId, resultId } = useSettlementLocation(),
+  const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
   const view = useRead(
-    assignmentId + periodId,
+    JSON.stringify([assignmentId, periodId, month]),
     () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
     'fresh',
   );
   const cmd = useSettlementCommand(session, view.invalidate),
-    v = view.data;
+    monthMismatch = !!(month && view.data && view.data.month !== month),
+    v = monthMismatch ? undefined : view.data;
   const location = useLocation();
   const selected = params.get('candidate');
   function selectCandidate(id: string, confirmedResult?: string) {
@@ -212,20 +221,18 @@ function Settlements({ session }: { session: Operator }) {
       return next;
     }, { replace: true, state: location.state });
   }
-  useDetailOpener(!!v);
+  useDetailOpener(!!v || !!view.error || monthMismatch, v ? 'settlement-title' : 'settlement-read-error');
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
     void cmd.run(
       action + JSON.stringify(body),
-      async (header) => {
-        const result = unwrap(
-          await api.POST(operations[action], { params: { path: { assignmentId }, header }, body }),
-        );
+      header => api.POST(operations[action], { params: { path: { assignmentId }, header }, body }).then(unwrap),
+      { prepare: '已形成待确认的工资候选', confirm: '工资已正式封存', cancel: '候选已取消' }[action],
+      result => {
         if (action === 'prepare') selectCandidate(result.id);
         else if (action === 'confirm') selectCandidate('', result.id);
         else if (selected === candidateId) selectCandidate('');
       },
-      { prepare: '已形成待确认的工资候选', confirm: '工资已正式封存', cancel: '候选已取消' }[action],
     );
   }
   const result =
@@ -247,7 +254,7 @@ function Settlements({ session }: { session: Operator }) {
     <SettlementPageFrame
       title="工资封存与更正"
       ready={!!v}
-      readError={view.error}
+      readError={monthMismatch ? '工资期与链接中的所属月不一致，请重新选择。' : view.error}
       feedback={cmd}
       actions={
         <>
@@ -280,7 +287,7 @@ function Settlements({ session }: { session: Operator }) {
               {(pending.length > 1 || !candidate) && (
                 <label>
                   选择候选{' '}
-                  <select value={candidate?.id || ''} onChange={(e) => selectCandidate(e.target.value)}>
+                  <select disabled={cmd.busy} value={candidate?.id || ''} onChange={(e) => selectCandidate(e.target.value)}>
                     {!candidate && <option value="" disabled>请选择待确认的工资</option>}
                     {pending.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -313,6 +320,7 @@ function Settlements({ session }: { session: Operator }) {
               <label>
                 选择确认记录{' '}
                 <select
+                  disabled={cmd.busy}
                   value={result?.id || ''}
                   onChange={(e) => {
                     const next = new URLSearchParams(params);
