@@ -138,6 +138,9 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 	err = tx.QueryRow(ctx, `SELECT r.id::text,r.revision::text FROM tax.source_record r WHERE r.instance_id=$1 AND r.scope_id=$2
  AND r.kind='registration' AND r.action<>'delete' AND r.period @> $3::date
  AND NOT EXISTS(SELECT FROM tax.source_record newer WHERE newer.instance_id=r.instance_id AND newer.previous=r.revision)`, op.Instance, scope, q.BusinessAt).Scan(&id, &revision)
+	if q.Purpose == "ledger" && errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, originalError(err)
 	}

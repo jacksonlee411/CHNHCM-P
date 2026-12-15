@@ -239,3 +239,33 @@ func TestContributionManifest(t *testing.T) {
 		t.Fatal("no proof of zero incremental amounts")
 	}
 }
+
+func TestLedgerEntriesCheckOriginalPeriodAndAmounts(t *testing.T) {
+	l := Ledger{Account: Account{Year: "2025"}, OpeningThrough: "2025-06"}
+	for _, bad := range []string{"2025-06-30", "2025-01-01", "2024-12-31", "2026-01-01", "2025-02-29", ""} {
+		if l.AcceptsIncome(bad, 1) {
+			t.Fatal("income outside prefix", bad)
+		}
+	}
+	if !l.AcceptsIncome("2025-07-25", 1) || l.AcceptsIncome("2025-07-25", 0) {
+		t.Fatal("first sequence")
+	}
+	l.LastDate, l.LastOrder = "2025-07-25", 1
+	if !l.AcceptsIncome("2025-07-25", 3) || l.AcceptsIncome("2025-07-25", 1) || !l.AcceptsIncome("2025-07-26", 1) {
+		t.Fatal("date and order")
+	}
+	before := Totals{Income: 4800000, Expenses: 3000000, Special: 930000, Withheld: 26100}
+	july := Totals{Income: 6800000, Expenses: 3500000, Special: 1085000, Withheld: 65250, Exempt: 10000, Other: 20000, Relief: 300}
+	want := Totals{Income: 2000000, Expenses: 500000, Special: 155000, Withheld: 39150, Exempt: 10000, Other: 20000, Relief: 300}
+	if delta, ok := july.Increase(before); !ok || delta != want {
+		t.Fatal(delta, ok)
+	}
+	if _, ok := before.Increase(july); ok {
+		t.Fatal("decreasing prefix")
+	}
+	aug := july
+	aug.Income += 2000000
+	if delta, ok := aug.Increase(july); !ok || delta != (Totals{Income: 2000000}) {
+		t.Fatal(delta, ok)
+	}
+}

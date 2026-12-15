@@ -149,17 +149,17 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 		var origin, date, planned string
 		var plannedOrder, gross, deducted, tax int64
 		var recorded time.Time
-		previous := l.Totals
+		previous := l.Ledger
 		var base, order int64
 		args := []any{&v.id, &v.result, &v.period, &v.commitment, &v.sequence, &v.entry.Assessment, &recorded, &gross, &deducted, &tax, &date, &order, &origin, &base}
 		args = append(args, totalFields(&l.Totals)...)
 		if err := r.Scan(append(args, &planned, &plannedOrder)...); err != nil {
 			return v, err
 		}
-		if date != planned || order != plannedOrder || recorded.IsZero() || base != l.Version || v.sequence != base+1 || origin != l.Origin || date < l.LastDate || date == l.LastDate && order <= l.LastOrder {
+		if date != planned || order != plannedOrder || recorded.IsZero() || base != l.Version || v.sequence != base+1 || origin != l.Origin || !previous.AcceptsIncome(date, order) {
 			return v, pending()
 		}
-		delta, ok := l.Totals.Increase(previous)
+		delta, ok := l.Totals.Increase(previous.Totals)
 		if !ok || delta.Income != gross || delta.Special != deducted || delta.Withheld != tax {
 			return v, pending()
 		}
@@ -193,7 +193,22 @@ func totalFields(t *d.Totals) []any {
 // Lock every dependent payment period in one order. Do not cross accounts
 // merely because a person also had a different legal withholding agent.
 func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *anchor) error {
-	if err := s.checkOpeningUses(ctx, l); err != nil {
+	return s.verifyChain(ctx, l, current, false)
+}
+
+// A changed original is a reason to stop a new adoption, but does not
+// waive verification of any later original when displaying history.
+func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current *anchor, history bool) error {
+	var invalid error
+	keepChecking := func(err error) bool {
+		var fault *f.Fault
+		if !history || !errors.As(err, &fault) || fault.Code != "M11_ADOPTION_CHANGED" {
+			return false
+		}
+		invalid = err
+		return true
+	}
+	if err := s.checkOpeningUses(ctx, l); err != nil && !keepChecking(err) {
 		return err
 	}
 	all := slices.Clone(l.Confirmed)
@@ -201,16 +216,16 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 		all = append(all, *current)
 	}
 	if len(all) == 0 {
-		return nil
+		return invalid
 	}
 	if s.Payments == nil || s.CheckSources == nil || s.Employment == nil {
 		return f.Fail(503, "M11_VERIFICATION", "所得原件暂时无法核实")
 	}
 	for _, v := range all {
-		if err := s.checkTaxUse(ctx, l, v); err != nil {
+		if err := s.checkTaxUse(ctx, l, v); err != nil && !keepChecking(err) {
 			return err
 		}
-		if err := s.CheckSources(ctx, v.result); err != nil {
+		if err := s.CheckSources(ctx, v.result); err != nil && !keepChecking(err) {
 			return err
 		}
 	}
@@ -226,11 +241,11 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 			}
 			continue
 		}
-		if _, _, err := s.matchPayment(ctx, l, v); err != nil {
+		if _, _, err := s.matchPayment(ctx, l, v); err != nil && !keepChecking(err) {
 			return err
 		}
 	}
-	return nil
+	return invalid
 }
 
 func (s *RegularStore) LedgerAt(ctx context.Context, id string, through int64) (p.LedgerView, error) {
@@ -250,7 +265,7 @@ func (s *RegularStore) ledgerView(ctx context.Context, l accountState, through i
 	if l.Pending && through == 0 {
 		status = "pending"
 	}
-	if err := s.checkChain(ctx, l, nil); err != nil {
+	if err := s.verifyChain(ctx, l, nil, true); err != nil {
 		var fault *f.Fault
 		if !errors.As(err, &fault) || fault.Code != "M11_ADOPTION_CHANGED" {
 			return p.LedgerView{}, err

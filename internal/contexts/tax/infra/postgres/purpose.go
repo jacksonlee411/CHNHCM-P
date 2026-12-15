@@ -82,7 +82,7 @@ func (s *RegularStore) checkPrincipal(ctx context.Context, authority, revision s
 		return err
 	}
 	if !slices.Equal(spans, got) {
-		return pending()
+		return adoptionChanged()
 	}
 	return nil
 }

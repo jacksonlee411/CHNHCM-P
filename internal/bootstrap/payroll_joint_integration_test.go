@@ -32,6 +32,19 @@ import (
 )
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
+// A controlled denial of one original segment. Production X03 grants
+// tax.read to a person and a withholding scope, not to a single entry.
+type deniedTaxOriginal struct {
+	a.Guard
+	revision string
+}
+
+func (g deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
+	if in.Action == "tax.read" && in.Statutory != nil && in.Statutory.Revision == g.revision {
+		return a.Decision{}, nil
+	}
+	return g.Guard.Decide(ctx, in)
+}
 func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
 func TestRegularPayrollForecast(t *testing.T)          { runRegularPayrollJoint(t, jointForecast) }
 func TestRegularPayrollForecastSelection(t *testing.T) { runRegularPayrollJoint(t, jointSelection) }
@@ -1316,6 +1329,11 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			before := counts()
 			var pending, opening tax.LedgerView
 			ledgerPath := "tax/ledgers/" + ledger.Ledger
+			httpRegular(clerk, "tax/ledgers/not-a-uuid", "", nil, nil, 400)
+			missing := httpRegular(clerk, "tax/ledgers/"+id(), "", nil, nil, 404)
+			if !bytes.Equal(missing, httpRegular(clerk, ledgerPath+"?throughSequence=2", "", nil, nil, 404)) {
+				t.Fatal("unknown and future ledger differ")
+			}
 			httpRegular(clerk, ledgerPath, "", nil, &pending, 200)
 			httpRegular(clerk, ledgerPath+"?throughSequence=1", "", nil, &opening, 200)
 			if pending.Status != "pending" || opening.Status != "confirmed" || opening.LastDate != "" || opening.Entries == nil || pending.Entries == nil || len(pending.Entries)+len(opening.Entries) != 0 || pending.Withheld != 26100 || opening.OpeningTotals != pending.LedgerAmounts {
@@ -1347,6 +1365,31 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			return nil
 		}))
 		t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
+		if sample == jointStandard && i == 1 {
+			must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+				for _, revision := range []string{ref.ID, ledger.Revision} {
+					svc, e := store.RegularTax(ctx, deniedTaxOriginal{g, revision})
+					if e != nil {
+						return e
+					}
+					reader := svc.(*taxdb.Operator)
+					for _, seq := range []int64{2, 3, 0} {
+						view, e := reader.ReadLedger(ctx, ledger.Ledger, seq)
+						if seq == 2 && revision == ref.ID {
+							if e != nil || len(view.Entries) != 1 || view.Withheld != 66450 || view.Version != 2 {
+								return fmt.Errorf("earlier prefix %v %v", view, e)
+							}
+							continue
+						}
+						var hidden *f.Fault
+						if !errors.As(e, &hidden) || hidden.Status != 404 || !reflect.DeepEqual(view, tax.LedgerView{}) {
+							return fmt.Errorf("partial ledger %v %v", view, e)
+						}
+					}
+				}
+				return nil
+			}))
+		}
 		if sample == jointStandard && n == 1 {
 			before := counts()
 			incomePath := "tax/recognitions/" + anchor

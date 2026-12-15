@@ -42,6 +42,21 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if !sameAssignments(original, v.Slices) {
 		return adoptionChanged()
 	}
+	// Resolve all adopted rules by original revision before asking for
+	// the effective set. A corrected registration may leave no matching head.
+	var originals int
+	var superseded bool
+	err = tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)),false)
+ FROM tax.source_record r WHERE r.instance_id=$1 AND r.revision IN ($2,$3,$4)`, s.Instance, registration, policy, identity).Scan(&originals, &superseded)
+	if err != nil {
+		return err
+	}
+	if originals != 3 {
+		return pending()
+	}
+	if superseded {
+		return adoptionChanged()
+	}
 	if err = s.rules(ctx, &v); err != nil {
 		return err
 	}
@@ -72,7 +87,10 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	// A pending promise must still match its entire assessment. Once
 	// recognized, new declarations can add unused months to a later issue,
 	// but the original adopted declarations must remain current.
-	if len(applied) == 0 || a.id == "" && !slices.Equal(applied, wanted) {
+	if len(applied) == 0 {
+		return pending()
+	}
+	if a.id == "" && !slices.Equal(applied, wanted) {
 		return adoptionChanged()
 	}
 	for _, rev := range applied {

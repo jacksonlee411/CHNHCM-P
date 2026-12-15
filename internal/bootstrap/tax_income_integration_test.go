@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -872,6 +873,35 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	if netSum != 3792100 {
 		t.Fatal(netSum)
 	}
+	// Known changes cannot mask a later source failure.
+	must(t, app(func(ctx context.Context) error {
+		originalCheck := s.CheckSources
+		defer func() { s.CheckSources = originalCheck }()
+		for _, failure := range []error{f.Fail(409, "OTHER_CONFLICT", "合成未知冲突"), errors.New("source dependency unavailable"), nil} {
+			count := 0
+			s.CheckSources = func(context.Context, string) error {
+				count++
+				if count == 1 {
+					return f.Fail(409, "M11_ADOPTION_CHANGED", "合成原件已更正")
+				}
+				return failure
+			}
+			short, e := s.LedgerAt(ctx, origin.Ledger, 2)
+			if e != nil || short.Status != "invalid" || count != 1 || !slices.Equal(short.Entries, entries[:1]) {
+				return fmt.Errorf("invalid first row %+v %v", short, e)
+			}
+			count = 0
+			full, e := s.LedgerAt(ctx, origin.Ledger, 0)
+			if failure != nil {
+				if !errors.Is(e, failure) || count != 2 || !reflect.DeepEqual(full, tax.LedgerView{}) {
+					return fmt.Errorf("mixed ledger failure %+v %v", full, e)
+				}
+			} else if e != nil || count != 3 || full.Status != "invalid" || !slices.Equal(full.Entries, entries) {
+				return fmt.Errorf("unchecked invalid ledger %+v %v", full, e)
+			}
+		}
+		return nil
+	}))
 	// Check two independent reversal branches, rolling the first one back.
 	rollback := errors.New("isolated reversal")
 	if err := admin(func(ctx context.Context) error {

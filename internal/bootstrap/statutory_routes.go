@@ -269,6 +269,9 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 
 func (api *API) statutoryLedgerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tax/ledgers/{id}", api.statutoryHandler("tax", "throughSequence", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
+		if !f.ValidID(r.PathValue("id")) {
+			return nil, badLocation()
+		}
 		v, _ := strconv.ParseInt(u.q.Get("throughSequence"), 10, 64)
 		return u.tax.ReadLedger(ctx, r.PathValue("id"), v)
 	}))

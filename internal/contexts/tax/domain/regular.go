@@ -167,7 +167,7 @@ func employmentMonths(year, date string, periods []f.Period) (int64, error) {
 func (l Ledger) accepts(p Proposal) bool {
 	if l.Pending || l.NeedsReview || l.Version < 0 || l.Version != p.ExpectedVersion || l.Account != p.Account ||
 		l.Person == "" || l.Withholding == "" || l.Currency != "CNY" || l.IncomeClass != "WAGES" ||
-		!f.ValidDate(p.Date) || p.Date[:4] != l.Year || p.Order <= 0 || p.ID == "" || p.Revision == "" || p.IdentityRevision == "" {
+		p.ID == "" || p.Revision == "" || p.IdentityRevision == "" {
 		return false
 	}
 	// All confirmations retain the same verified origin, including after
@@ -179,14 +179,23 @@ func (l Ledger) accepts(p Proposal) bool {
 	} else if l.OpeningRevision == "" || l.NoPriorEvidence != "" {
 		return false
 	}
-	if m := l.OpeningThrough; m != "" && (!f.ValidDate(m+"-01") || m[:4] != l.Year || m >= p.Date[:7]) {
+	return l.AcceptsIncome(p.Date, p.Order)
+}
+
+// AcceptsIncome validates the year, the opening cutoff and actual order
+// against the immediately preceding ledger, also when reading history.
+func (l Ledger) AcceptsIncome(date string, order int64) bool {
+	if !f.ValidDate(date) || date[:4] != l.Year || order <= 0 {
+		return false
+	}
+	if m := l.OpeningThrough; m != "" && (!f.ValidDate(m+"-01") || m[:4] != l.Year || m >= date[:7]) {
 		return false
 	}
 	if l.LastDate == "" {
 		return l.LastOrder == 0 && (l.OpeningThrough != "" || l.Totals == (Totals{}))
 	}
 	return f.ValidDate(l.LastDate) && l.LastDate[:4] == l.Year && l.LastDate[:7] > l.OpeningThrough && l.LastOrder > 0 &&
-		(p.Date > l.LastDate || p.Date == l.LastDate && p.Order > l.LastOrder)
+		(date > l.LastDate || date == l.LastDate && order > l.LastOrder)
 }
 
 type Applied struct{ Key, Evidence string }

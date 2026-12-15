@@ -35,14 +35,18 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 	}
 	base.CheckSources = func(ctx context.Context, result string) error {
 		err := r.payroll.CheckIncomeAdoption(ctx, result)
-		if err == nil {
-			err = social.CheckAdoption(ctx, result)
-		}
 		var fault *f.Fault
-		if errors.As(err, &fault) && (fault.Code == "M10_INCOME_CHANGED" || fault.Code == "CONTRIBUTION_CHANGED") {
+		if err != nil && (!errors.As(err, &fault) || fault.Code != "M10_INCOME_CHANGED") {
+			return err
+		}
+		socialErr := social.CheckAdoption(ctx, result)
+		if socialErr != nil && (!errors.As(socialErr, &fault) || fault.Code != "CONTRIBUTION_CHANGED") {
+			return socialErr
+		}
+		if err != nil || socialErr != nil {
 			return f.Fail(409, "M11_ADOPTION_CHANGED", "已采用依据失效，请核对原件")
 		}
-		return err
+		return nil
 	}
 	return r.directory.Bind(ctx, g, base)
 }

@@ -72,6 +72,21 @@ func (s *RegularStore) verifyDeclaration(ctx context.Context, rev, cutoff string
  WHERE r.instance_id=$1 AND r.revision=$2 AND r.action<>'delete'
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, rev, cutoff).Scan(&e.category, &e.item, &e.person, &e.beneficiary, &e.share, &e.monthly, &e.ceiling, &e.enjoyed)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !e.eligible() {
+		// Only a successor of an existing original proves that it changed.
+		// A missing proof cannot be treated as a known withdrawal.
+		var changed bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (
+   SELECT FROM tax.deduction d JOIN tax.source_record r USING(instance_id,revision)
+   LEFT JOIN tax.deduction_evidence p ON (p.instance_id,p.proof_id,p.revision)=(d.instance_id,d.proof_id,d.proof_revision)
+   WHERE d.instance_id=$1 AND d.revision=$2 AND (d.category='none' OR p.revision IS NOT NULL)
+    AND (EXISTS (SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
+     OR EXISTS (SELECT FROM tax.deduction_evidence n WHERE n.instance_id=p.instance_id AND n.proof_id=p.proof_id AND n.ordinal>p.ordinal)))`, s.Instance, rev).Scan(&changed)
+		if err != nil {
+			return err
+		}
+		if changed {
+			return adoptionChanged()
+		}
 		return pending()
 	}
 	return err
