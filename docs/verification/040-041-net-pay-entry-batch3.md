@@ -130,6 +130,8 @@ A 从 ce09e412 依 [授权](https://github.com/jacksonlee411/CHNHCM-P/issues/200
 
 fe271bb50 由 01bfb83ea 累计整版确认通过。对照 F 2f66beb0 的 522、523、324 及 94a9347f 的 balance_post.go。清单不推断税状态，候选前件冲突则整件拒绝。J2 无毛薪分录，有净额增量零分录，窗口 8,000 元不变。原期初选版、实付原行与两个账户方案沿用，不加轮。接口生成、实库及双档另验。
 
+[D 字段裁定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747687865) 后，fe271bb50 至 58ecbf3fe 定向独核零重零普，不加轮。040、041 §4.5 对照 F d7589758 和本支 58369044b 的动态能力表。核同人两件不同权、缺岗、仅缺封存权、选后撤权及旧版缺键。原方案整版结论保持。单取两件独立重生一致，尚不能据类型证明真实逐件授权。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
