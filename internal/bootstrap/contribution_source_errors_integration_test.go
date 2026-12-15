@@ -33,10 +33,13 @@ func (g sourceGuard135) Grants() []a.Grant {
 
 type sourcePosts135 struct {
 	st.StatutorySources
-	st.StatutoryCandidates
-	fail func(string, f.Period) error
+	candidates st.StatutoryCandidates
+	fail       func(string, f.Period) error
 }
 
+func (s sourcePosts135) StatutoryCandidates(ctx context.Context, id string, span f.Period) ([]string, error) {
+	return s.candidates.StatutoryCandidates(ctx, id, span)
+}
 func (s sourcePosts135) StatutoryPeriods(ctx context.Context, id string, span f.Period) ([]st.StatutoryPeriod, error) {
 	if err := s.fail(id, span); err != nil {
 		return nil, err

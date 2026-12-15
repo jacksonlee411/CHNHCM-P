@@ -8,7 +8,6 @@ import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )

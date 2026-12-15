@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
