@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"strings"
 	"testing"
+	"time"
 )
 
 type payrollPeriodProbe321 struct {
@@ -182,9 +183,12 @@ func TestOriginalPayrollPeriods321(t *testing.T) {
 }
 
 func TestOriginalPayrollCancellation321(t *testing.T) {
-	x := newOrderFixture(t)
+	arrival := time.Now().In(f.Shanghai).AddDate(0, 2, 0)
+	day := arrival.Format(time.DateOnly)
+	fixture := setupDatedAssignment(t, day, "原件撤销样本")
+	x := orderFixture{fixture, fixture.hire["assignment"].(string)}
 	db := x.h.f
-	version := func() string { return x.view(x.main, "2027-04-01")["sourceVersion"].(string) }
+	version := func() string { return x.view(x.main, day)["sourceVersion"].(string) }
 	old := version()
 	x.h.b.call("POST", "/api/v1/employment-actions/"+x.hire["action"].(string)+"/cancel", orderInput{"revision": x.hire["revision"], "reason": "未开始的聘任撤回"}, f.NewID(), 200)
 	current := version()
@@ -193,7 +197,7 @@ func TestOriginalPayrollCancellation321(t *testing.T) {
 	defer tx.Rollback(db.ctx)
 	src := &staffdb.Store{Instance: db.instance}
 	read := func(v string) ([]st.StatutoryPeriod, error) {
-		return src.OriginalPayrollPeriods(dbtx.With(db.ctx, tx), x.person, x.main, v, f.Period{From: "2027-04-01", Until: "2027-05-01"})
+		return src.OriginalPayrollPeriods(dbtx.With(db.ctx, tx), x.person, x.main, v, f.Period{From: day, Until: arrival.AddDate(0, 1, 0).Format(time.DateOnly)})
 	}
 	if got, e := read(current); got != nil || e == nil {
 		t.Fatal("cancelled", got, e)
