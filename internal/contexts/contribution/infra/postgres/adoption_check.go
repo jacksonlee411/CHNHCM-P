@@ -436,6 +436,7 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
  WHERE er.id=$10 AND er.revision=$5 AND er.category='enrollment'
  AND ar.id=$11 AND ar.revision=$6 AND ar.category='account' AND pr.category='policy'
  AND e.person_id=$12 AND e.assignment_id=$13 AND e.kind=$14 AND t.kind=e.kind AND t.region=$15
+ AND e.declared_cents=$29 AND t.employee_bps=$30 AND t.employer_bps=$31
  AND t.published<=(clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
  AND (nullif($8,'') IS NULL OR EXISTS(
  SELECT FROM live qr JOIN contribution.proof q ON q.instance_id=$1 AND q.revision=qr.revision
@@ -450,9 +451,9 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
 		s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
 		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents,
 		l.Proof.Origin, l.Proof.Event, l.Proof.Line, l.Proof.SourceVersion, l.Proof.BusinessDay, l.Proof.PaidOn,
-		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents).Scan(&valid)
+		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS).Scan(&valid)
 	if err != nil {
-		return err
+		return dependencyFailure(err)
 	}
 	if !valid {
 		return verificationFailure{}

@@ -154,6 +154,8 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 	target := args[1] == tx.target
 	var change func([]any)
 	switch {
+	case tx.damage == "declared" && strings.Contains(q, "income_source::text,income_year,declared_cents") && args[1] == tx.reg:
+		change = func(v []any) { **v[10].(**int64) = 1100000 }
 	case target && tx.damage == "pay" && strings.Contains(q, "a.pay_line::text"):
 		change = func(v []any) { *v[7].(*string) = f.NewID() }
 	case target && tx.damage == "flag" && strings.Contains(q, "SELECT a.reversal,"):
@@ -237,6 +239,9 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	reject := func(damage, target string, fn bookingCall135) {
 		t.Helper()
 		probe := &bookingProjection135{target: target, damage: damage, proof: newProof.Revision, old: old.Revision, reg: old.Proof.Enrollment}
+		if damage == "declared" {
+			probe.reg = old.Proof.EnrollmentVersion
+		}
 		before := c.counts()
 		stop := errors.New("rollback")
 		err := c.tx(func(ctx context.Context) error {
@@ -278,6 +283,7 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 			return p.AllocationResult{}, c.s.CheckAdoption(ctx, id)
 		}
 	}
+	reject("declared", start.Result, check(start.Result))
 	for _, damage := range []string{"pay", "flag", "allocation", "version", "day", "mixed", "injury", "policy"} {
 		reject(damage, start.Result, func(ctx context.Context) (p.AllocationResult, error) { return c.s.Adoption(ctx, start.Result) })
 	}

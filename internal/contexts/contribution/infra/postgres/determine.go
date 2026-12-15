@@ -141,6 +141,14 @@ func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obl
 		if e != nil {
 			return a, sourceFailure(e, conflict())
 		}
+		if saved != nil {
+			if err := s.matchRecord(ctx, reg); err != nil {
+				return a, err
+			}
+			if err := s.matchRecord(ctx, account); err != nil {
+				return a, err
+			}
+		}
 		if account.Revision != v.AccountVersion || !covers(account.Period, period) || account.Authority != reg.Authority ||
 			account.Account.Region != b.Region || (account.Account.Scheme == "housing") != (v.Kind == d.Housing) || v.Assignment != b.Assignment {
 			return a, conflict()
