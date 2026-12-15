@@ -224,7 +224,7 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 // An operation can fail after a result was loaded, including during replay

@@ -87,7 +87,7 @@ func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, o
  FROM (SELECT ($8::jsonb->>'revision')::uuid AS rev) original`, s.Instance, u.subject, key, op, target, revision, digest[:], out, u.operator)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 const calendarQuery = `SELECT c.id::text,to_char(p.month,'YYYY-MM'),r.basis,cardinality(r.days),p.id::text,
@@ -145,7 +145,7 @@ func (s *Store) SetupReceipt(ctx context.Context, cred f.Credentials, key string
 		out = v
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string) (out p.Setup, err error) {
 	out.DefaultDate = f.DefaultEffectiveDate
@@ -258,7 +258,7 @@ func (s *Store) Setup(ctx context.Context, cred f.Credentials, assignment string
 
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 func textField(s string, limit int) bool {

@@ -49,7 +49,10 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 		}
 		return nil
 	})
-	return
+	if err != nil {
+		return p.PayrollTrialComparison{}, nil, err
+	}
+	return out, original, nil
 }
 
 // The URL establishes presentation order only. Acquire M04 locks in

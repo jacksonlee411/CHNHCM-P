@@ -174,7 +174,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 // Limit a historical bookmark to its own originals. A change in the

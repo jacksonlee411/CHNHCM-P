@@ -232,5 +232,5 @@ coalesce(o.input_id::text,r.input_id::text,''),coalesce(o.revision::text,r.revis
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }

@@ -50,7 +50,7 @@ func (s *Store) CalculationRuleReceipt(ctx context.Context, cred f.Credentials, 
 		out = p.CalculationRuleReceipt{Request: key, Result: value}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func ruleDigest(in p.CalculationProgramCommand, original *p.CalculationProgram) ([]byte, error) {
@@ -117,5 +117,5 @@ func (s *Store) SaveCalculationProgram(ctx context.Context, cred f.Credentials, 
 		}
 		return s.filterRulePredecessor(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }

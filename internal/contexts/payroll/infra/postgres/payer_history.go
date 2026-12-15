@@ -83,7 +83,7 @@ func (s *Store) PayerCalculationChanges(ctx context.Context, cred f.Credentials,
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) PayerCalculationReceipt(ctx context.Context, cred f.Credentials, payer, key string) (out p.PayerCalculationReceipt, err error) {
@@ -113,5 +113,5 @@ func (s *Store) PayerCalculationReceipt(ctx context.Context, cred f.Credentials,
 		out = p.PayerCalculationReceipt{Request: key, Result: v}
 		return s.payerAudit(ctx, u, &out.Result)
 	})
-	return
+	return committedResult(out, err)
 }

@@ -48,7 +48,7 @@ func (s *Store) State(ctx context.Context, cred f.Credentials, id, period string
 		out, e = s.state(ctx, u, id, r.CanRead("history"))
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) state(ctx context.Context, u *unit, id string, history bool) (out p.TermState, err error) {
 	out.Sources = []p.Source{}
@@ -165,7 +165,7 @@ func (s *Store) Receive(ctx context.Context, cred f.Credentials, id string, in *
 	if err == nil {
 		err = rejected
 	}
-	return
+	return committedResult(out, err)
 }
 
 // syncInputs runs under the assignment lock. A content conflict is returned
