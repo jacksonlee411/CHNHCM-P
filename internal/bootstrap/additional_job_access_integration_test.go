@@ -104,7 +104,7 @@ func TestAdditionalJobAccess139(t *testing.T) {
 	check(true, true, false, true)
 	proposal := firstIssue(m.managementFixture, m.account, role(a.AdditionalJobTarget, d2), nil)
 	check(true, true, true, true)
-	checkJobBinding(t, m, store, cred, source, x)
+	checkHireBinding(t, m, store, cred, source, x, a.AdditionalJob, x.person)
 	var key string
 	must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, source).Scan(&key))
 	change := role(a.AdditionalJobTarget, x.dep)
@@ -215,7 +215,7 @@ func checkJobRevocation(t *testing.T, m *queryManager, svc *accessdb.Store, c a.
 }
 
 // Only this rollback-only transaction damages the synthetic database.
-func checkJobBinding(t *testing.T, m *queryManager, svc *accessdb.Store, c a.Credentials, source string, x assignmentFixture) {
+func checkHireBinding(t *testing.T, m *queryManager, svc *accessdb.Store, c a.Credentials, source string, x assignmentFixture, action, person string) {
 	t.Helper()
 	for _, duplicate := range []bool{false, true} {
 		damaged, e := m.admin.Begin(m.ctx)
@@ -235,7 +235,7 @@ func checkJobBinding(t *testing.T, m *queryManager, svc *accessdb.Store, c a.Cre
 		must(t, e)
 		g, e := svc.Guard(m.ctx, damaged, c)
 		must(t, e)
-		ok, e := svc.EmploymentAllowed(g.Bind(m.ctx), damaged, m.account, a.AdditionalJob, x.person, x.entity, x.dep, false)
+		ok, e := svc.EmploymentAllowed(g.Bind(m.ctx), damaged, m.account, action, person, x.entity, x.dep, false)
 		must(t, e)
 		if ok {
 			t.Fatal("damaged scope authorized")
