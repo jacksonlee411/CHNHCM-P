@@ -19,6 +19,7 @@ import (
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/infra/postgres"
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -223,7 +224,7 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 		}
 		return e
 	})
-	if kind == "enrollment" && cmd.Action == "create" && cmd.Enrollment.Kind == "pension" {
+	if kind == "proof" || kind == "enrollment" && cmd.Action == "create" && cmd.Enrollment.Kind == "pension" {
 		c.verifySourceRetry(kind, cmd)
 	}
 	return result
@@ -684,6 +685,12 @@ func TestContributionRegular135(t *testing.T) {
 				return nil
 			})
 			next := c.determine(v, month, old.Revision)
+			late := f.Fail(409, "OTHER_CONFLICT", "source")
+			service := *c.s
+			service.Posts = sourcePosts135{service.Posts, service.Posts.(st.StatutoryCandidates), func(string, f.Period) error { return late }}
+			if err := c.tx(func(ctx context.Context) error { return service.CheckAdoption(ctx, v.results[month].Result) }); !errors.Is(err, late) || p.IsAdoptionChanged(err) {
+				t.Fatal("head changed before dependency failure", err)
+			}
 			c.changed135(v.results[month].Result)
 			var personal, unit int64
 			for _, l := range next.Items {

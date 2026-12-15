@@ -230,14 +230,40 @@ func (c *contributionCase) verifySourceRetry(kind string, cmd p.SourceCommand) {
 		original, err = c.s.Maintain(ctx, live, kind, cmd)
 		return err
 	})
-	expired := f.Fail(401, "AUTH_REQUIRED", "请重新登录")
-	guard := &interrupt135{contributionGuard: c.g, afterDecision: live.decisions, fail: func() error { return expired }}
-	c.rolledBack(expired, func(ctx context.Context) error {
-		got, err := c.s.Maintain(ctx, guard, kind, cmd)
-		if !reflect.ValueOf(got).IsZero() {
-			c.t.Error("unvalidated source replay")
+	for _, read := range []bool{true, false} {
+		decisions := live.decisions
+		if read {
+			probe := &interrupt135{contributionGuard: c.g}
+			c.run(func(ctx context.Context) error { _, e := c.s.CommandReceipt(ctx, probe, cmd.RequestID); return e })
+			decisions = probe.decisions
 		}
-		return err
+		if decisions == 0 {
+			c.t.Fatal("missing receipt check")
+		}
+		for _, cause := range []error{f.Fail(401, "AUTH_REQUIRED", "private"), f.Fail(403, "OTHER_REFUSAL", "private"), f.Fail(409, "OTHER_CONFLICT", "private"), &pgconn.PgError{Code: "40001"}} {
+			guard := &interrupt135{contributionGuard: c.g, afterDecision: decisions, fail: func() error { return cause }}
+			c.rolledBack(cause, func(ctx context.Context) error {
+				var out any
+				var err error
+				if read {
+					out, err = c.s.CommandReceipt(ctx, guard, cmd.RequestID)
+				} else {
+					out, err = c.s.Maintain(ctx, guard, kind, cmd)
+				}
+				var fault *f.Fault
+				if !reflect.ValueOf(out).IsZero() || errors.As(err, &fault) && fault.Message == "private" {
+					c.t.Error("unvalidated source replay", kind, read)
+				}
+				return err
+			})
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		receipt, e := c.s.CommandReceipt(ctx, c.g, cmd.RequestID)
+		if e == nil && (receipt.Original.ID != original.ID || receipt.Original.Revision != original.Revision) {
+			c.t.Fatal("receipt changed")
+		}
+		return e
 	})
 	c.run(func(ctx context.Context) error {
 		got, err := c.s.Maintain(ctx, c.g, kind, cmd)

@@ -22,6 +22,7 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b) && len(slices.Compact(a)) == len(b)
 }
 func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
+	s = s.checkIdentities()
 	var zero p.QuoteResult
 	if in.Purpose != "payroll" && in.Purpose != "tax" || !ids(in.Person) || in.Expected != "" && !ids(in.Expected) || len(in.Assignments) == 0 || !ids(in.Assignments...) {
 		return zero, invalid()
@@ -185,6 +186,7 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 }
 
 func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
+	s = s.checkIdentities()
 	var zero p.AllocationResult
 	b := in.Quote.Obligation
 	if !ids(in.Result, in.Proposal, in.ProposalVersion, in.Assignment, in.PayLine, b.Revision) || in.Previous != "" && !ids(in.Previous) || !ids(in.Prior...) {
@@ -354,6 +356,7 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
 }
 
 func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
+	s = s.checkIdentities()
 	var zero p.AllocationResult
 	if !ids(in.Person, in.Original, in.Result, in.Revision) || in.Original == in.Result {
 		return zero, invalid()

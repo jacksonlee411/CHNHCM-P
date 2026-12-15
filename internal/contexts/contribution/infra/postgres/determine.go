@@ -252,6 +252,7 @@ func (s *Store) insertAssessment(ctx context.Context, a assessment, subject, key
 }
 
 func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineRequest) (p.ContributionView, error) {
+	s = s.checkIdentities()
 	var zero p.ContributionView
 	if !ids(in.Assignment) || in.Expected != "" && !ids(in.Expected) || len(in.Enrollments) != len(d.Kinds()) || !ids(in.Enrollments...) {
 		return zero, invalid()
@@ -353,6 +354,7 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 var _ p.OperatorService[access.Guard] = (*Store)(nil)
 
 func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQuery) (p.ContributionView, error) {
+	s = s.checkIdentities()
 	var zero p.ContributionView
 	period, e := monthPeriod(in.Month)
 	if e != nil {

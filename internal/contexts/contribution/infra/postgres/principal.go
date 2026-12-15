@@ -20,7 +20,14 @@ func (s *Store) principalUses(ctx context.Context, g access.Guard, authority, ro
 	if e != nil {
 		return nil, s.purposeFailure(e)
 	}
-	return validateConfigurationUses(uses, period, expected)
+	uses, e = validateConfigurationUses(uses, period, expected)
+	if e != nil {
+		return nil, e
+	}
+	if e = s.checkPurposeVersion(authority, uses[0]); e != nil {
+		return nil, e
+	}
+	return uses, nil
 }
 func validateConfigurationUses(uses []org.LegalAdoption, period f.Period, expected string) ([]org.LegalAdoption, error) {
 	if len(uses) == 0 {
@@ -31,17 +38,18 @@ func validateConfigurationUses(uses []org.LegalAdoption, period f.Period, expect
 	}
 	cursor := period.From
 	for _, u := range uses {
-		if !u.Period.Valid() || u.From != cursor || len(u.Bindings) != 0 ||
+		if !u.Period.Valid() || !covers(period, u.Period) || u.EntityVersion != uses[0].EntityVersion || u.PurposeVersion != uses[0].PurposeVersion || u.From != cursor || len(u.Bindings) != 0 ||
 			!ids(u.EntityVersion, u.EntityRevision, u.PurposeVersion, u.Declaration) {
 			return nil, verificationFailure{}
 		}
-		if u.PurposeVersion != expected {
-			return nil, conflict()
-		}
+
 		cursor = u.Until
 	}
 	if cursor != period.Until {
 		return nil, verificationFailure{}
+	}
+	if uses[0].PurposeVersion != expected {
+		return nil, conflict()
 	}
 	return uses, nil
 }
@@ -114,4 +122,16 @@ func (s *Store) adoptConfiguration(ctx context.Context, g access.Guard, r *recor
 		return err
 	}
 	return second()
+}
+
+func (s *Store) checkPurposeVersion(owner string, ref org.LegalAdoption) error {
+	if s.purposeVersions == nil {
+		return nil
+	}
+	next := [2]string{ref.EntityVersion, ref.PurposeVersion}
+	if prior, ok := s.purposeVersions[owner]; ok && prior != next {
+		return verificationFailure{}
+	}
+	s.purposeVersions[owner] = next
+	return nil
 }

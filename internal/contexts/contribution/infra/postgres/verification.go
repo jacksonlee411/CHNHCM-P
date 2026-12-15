@@ -2,7 +2,9 @@ package postgres
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
 	"errors"
 )
 
@@ -52,6 +54,9 @@ type verificationFailure struct{ cause error }
 func (verificationFailure) Error() string { return "CONTRIBUTION_VERIFICATION" }
 func (e verificationFailure) Unwrap() []error {
 	status := 503
+	if v := singleFault(e.cause); v != nil && v.Status == 401 {
+		return []error{f.Fail(401, "AUTH_REQUIRED", "请重新登录"), e.cause}
+	}
 	if v := singleFault(e.cause); v != nil && v.Status == 409 {
 		status = 409
 	}
@@ -66,7 +71,7 @@ func dependencyFailure(err error) error {
 	if err == nil {
 		return nil
 	}
-	if v := singleFault(err); v != nil && (v.Status == 401 || v == access.ErrReadScopeChanged) {
+	if v := singleFault(err); v != nil && v == access.ErrReadScopeChanged {
 		return err
 	}
 	var fault *f.Fault
@@ -95,4 +100,33 @@ func (s *Store) purposeFailure(err error) error {
 		return conflict()
 	}
 	return dependencyFailure(err)
+}
+
+// Each operation has one transaction. Keep the first version, not the
+// identity payload. Nested calls share this check but still read the source
+// again, including its retention deadline.
+type checkedIdentities struct {
+	person.StatutoryIdentities
+	versions map[string]string
+}
+
+func (s Store) checkIdentities() *Store {
+	if s.purposeVersions == nil {
+		s.purposeVersions = make(map[string][2]string)
+	}
+	if _, ok := s.People.(*checkedIdentities); !ok && s.People != nil {
+		s.People = &checkedIdentities{s.People, make(map[string]string)}
+	}
+	return &s
+}
+func (c *checkedIdentities) StatutoryPerson(ctx context.Context, id string) (person.Summary, error) {
+	v, err := c.StatutoryIdentities.StatutoryPerson(ctx, id)
+	if err != nil {
+		return person.Summary{}, err
+	}
+	if v.ID != id || !ids(v.SourceVersion) || c.versions[id] != "" && c.versions[id] != v.SourceVersion {
+		return person.Summary{}, verificationFailure{}
+	}
+	c.versions[id] = v.SourceVersion
+	return v, nil
 }

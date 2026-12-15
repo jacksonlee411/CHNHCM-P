@@ -20,6 +20,7 @@ import (
 )
 
 type Store struct {
+	purposeVersions map[string][2]string
 	// Only a positive M02 determination may filter a purpose from choices.
 	PurposeInapplicable func(error) bool
 	Instance            string

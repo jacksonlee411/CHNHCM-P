@@ -146,6 +146,7 @@ func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.B
 	return page(list, in.Page), nil
 }
 func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Page[p.Choice], error) {
+	s = s.checkIdentities()
 	var zero p.Page[p.Choice]
 	day, e := time.Parse(time.DateOnly, in.BusinessAt)
 	if e != nil || !validBrowse(in) || in.History {
@@ -308,7 +309,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	if in.Purpose == "person" || in.Purpose == "assignment" {
 		retained := list[:0]
 		for _, v := range list {
-			if err := s.retained(ctx, v.Person, versions[v.Person]); err != nil {
+			if err := s.retained(ctx, v.Person, peopleVersions[v.Person]); err != nil {
 				if unavailable(err) {
 					continue
 				}

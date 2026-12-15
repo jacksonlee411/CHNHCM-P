@@ -213,6 +213,7 @@ func TestContributionSourceErrors135(t *testing.T) {
 	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
 	c.identityChecks135(g, page, last)
+	c.verifySourceRevision135(saved)
 	c.verifyChanged135(v, saved, proof)
 	c.renewedProof135(v)
 }
@@ -327,6 +328,7 @@ func (c *contributionCase) verifyChanged135(v *contributor, saved p.AllocationRe
 	t.Logf("proof replacement=%s adopted=%s result=%s", updated.Revision, proof.Revision, saved.Result)
 	before := c.counts()
 	c.changed135(saved.Result)
+	c.checkBrokenLedger135(saved)
 	for _, damage := range []string{"proof", "allocation", "revision", "amount"} {
 		var probe *brokenAdoptionTx135
 		err := c.tx(func(ctx context.Context) error {
@@ -387,4 +389,110 @@ func (c *contributionCase) renewedProof135(v *contributor) {
 	c.changed135(req.Result)
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, current.Result) })
 	t.Logf("release=%s reversal=%s proof=%s renewal=%s", original.Result, req.Result, updated.Revision, current.Result)
+}
+
+// The service may see a different but internally consistent current
+// identity or declaration. A late error still takes priority over a change.
+type changedPerson135 struct {
+	person.StatutoryIdentities
+	version string
+	final   error
+	seen    int
+}
+
+func (r *changedPerson135) StatutoryPerson(ctx context.Context, id string) (person.Summary, error) {
+	r.seen++
+	if r.final != nil && r.seen == 3 {
+		return person.Summary{}, r.final
+	}
+	got, e := r.StatutoryIdentities.StatutoryPerson(ctx, id)
+	if e == nil {
+		got.SourceVersion = r.version
+	}
+	return got, e
+}
+
+func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
+	t := c.t
+	for _, kind := range []string{"person", "purpose"} {
+		for _, late := range []error{nil, f.Fail(409, "UNVERIFIED", "synthetic private message")} {
+			s := *c.s
+			identity := &changedPerson135{StatutoryIdentities: s.People, final: late}
+			next := f.NewID()
+			if kind == "purpose" {
+				c.run(func(ctx context.Context) error {
+					who, e := s.People.StatutoryPerson(ctx, saved.Quote.Obligation.Person)
+					identity.version = who.SourceVersion
+					return e
+				})
+				s.Purpose = func(ctx context.Context, g a.Guard, id string, q org.PurposeCheck) ([]org.LegalAdoption, error) {
+					got, e := c.s.Purpose(ctx, g, id, q)
+					if e == nil {
+						got[0].PurposeVersion = next
+					}
+					return got, e
+				}
+			} else {
+				identity.version = next
+			}
+			s.People = identity
+			err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, saved.Result) })
+			if identity.seen != 3 || p.IsAdoptionChanged(err) != (late == nil) || late != nil && !errors.Is(err, late) {
+				t.Fatal("source version", kind, identity.seen, err)
+			}
+		}
+	}
+}
+
+// Replace the source in the assignment projection, without rewriting
+// immutable rows in the test database.
+type wrongAssignment135 struct {
+	pgx.Tx
+	hit bool
+}
+
+func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "FROM contribution.assignment_use WHERE") && strings.Contains(sql, "assignment_source::text") {
+		tx.hit = true
+		sql = strings.Replace(sql, "assignment_source::text", "gen_random_uuid()::text", 1)
+	}
+	return tx.Tx.Query(ctx, sql, args...)
+}
+
+func (c *contributionCase) checkBrokenLedger135(saved p.AllocationResult) {
+	t := c.t
+	t.Helper()
+	for _, kind := range []string{"orphan", "wrong-assignment"} {
+		stop := errors.New("rollback synthetic discrepancy")
+		err := c.tx(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe := &wrongAssignment135{Tx: tx}
+			switch kind {
+			case "orphan":
+				line := saved.Lines[0]
+				_, e = tx.Exec(ctx, `INSERT INTO contribution.collection(instance_id,id,obligation_id,revision,source_kind,movement_id,source_line,cents)
+ VALUES($1,$2,$3,$4,'payroll',$5,$6,1)`, c.s.Instance, f.NewID(), line.Obligation, line.Revision, f.NewID(), f.NewID())
+				if e != nil {
+					return e
+				}
+			case "wrong-assignment":
+				ctx = dbtx.With(ctx, probe)
+			}
+			e = c.s.CheckAdoption(ctx, saved.Result)
+			if kind == "wrong-assignment" && !probe.hit || e == nil || p.IsAdoptionChanged(e) {
+				t.Fatal("broken original misclassified", kind, e)
+			}
+			var fault *f.Fault
+			if !errors.As(e, &fault) || fault.Code != "CONTRIBUTION_UNAVAILABLE" {
+				t.Fatal("unexpected fault for incomplete original", kind, e)
+			}
+			return stop
+		})
+		if err != stop {
+			t.Fatal(kind, err)
+		}
+	}
 }

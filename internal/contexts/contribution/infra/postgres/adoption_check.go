@@ -23,6 +23,7 @@ func (s *Store) requireActiveAdoption(ctx context.Context, result string) error 
 // Do not return on the first difference: a later proof, allocation or guard
 // may be unavailable, in which case no conclusion can be delivered.
 func (s *Store) CheckAdoption(ctx context.Context, result string) error {
+	s = s.checkIdentities()
 	if _, err := s.enterprise(ctx, s.guard); err != nil {
 		return err
 	}
@@ -102,12 +103,15 @@ func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
 	if len(uses) == 0 || len(uses)*2 != len(b.AuthorityRevisions) {
 		return missing()
 	}
-	var assignment, end, employer string
+	var assignment, end, employer, source, employment string
 	var prev use
 	found := false
 	for i, u := range uses {
 		x, y := u.post, u.purpose
 		if !x.Period.Valid() || !covers(period, x.Period) || !ids(x.Assignment, x.Source, x.Employment, x.Employer, y.EntityVersion, y.EntityRevision, y.PurposeVersion, y.Declaration) || !ids(y.Bindings...) || y.PurposeVersion != b.AuthorityRevisions[2*i] || y.Declaration != b.AuthorityRevisions[2*i+1] {
+			return missing()
+		}
+		if y.EntityVersion != uses[0].purpose.EntityVersion || y.PurposeVersion != uses[0].purpose.PurposeVersion {
 			return missing()
 		}
 		if i == 0 {
@@ -127,10 +131,30 @@ func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
 		if end != x.From {
 			return missing()
 		}
-		found = found || assignment == b.Assignment
+		if assignment == b.Assignment {
+			found = true
+			source, employment = x.Source, x.Employment
+		}
 		end, prev = x.Until, u
 	}
 	if !found || end != period.Until {
+		return missing()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var valid bool
+	err = tx.QueryRow(ctx, `SELECT count(*)=5 AND bool_and(e.assignment_id=$3 AND e.assignment_source=$4 AND e.employment_id=$5
+ AND a.employer_id=$6 AND e.person_id=$7 AND a.region=$8 AND ((a.scheme='housing')=(e.kind='housing')))
+ FROM contribution.obligation_line l
+ JOIN contribution.enrollment e ON (e.instance_id,e.revision)=(l.instance_id,l.enrollment_version)
+ JOIN contribution.agency_account a ON (a.instance_id,a.revision)=(l.instance_id,e.account_version)
+ WHERE l.instance_id=$1 AND l.summary_revision=$2`, s.Instance, b.Revision, b.Assignment, source, employment, employer, b.Person, b.Region).Scan(&valid)
+	if err != nil {
+		return err
+	}
+	if !valid {
 		return missing()
 	}
 	return nil
@@ -262,6 +286,9 @@ func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResu
 	if err != nil {
 		return false, err
 	}
+	if err = s.verifyPayrollLines(ctx, original); err != nil {
+		return false, err
+	}
 	target, err := s.booked(ctx, original)
 	if err != nil {
 		return false, err
@@ -323,4 +350,41 @@ func (s *Store) verifyCollections(ctx context.Context, original p.AllocationResu
 		}
 	}
 	return target.reversal || undo != "", nil
+}
+
+// The live balance sums all movements of each stable obligation, including
+// those issued against other revisions. Every payroll movement needs a
+// matching original application, even after another wage was issued.
+func (s *Store) verifyPayrollLines(ctx context.Context, original p.AllocationResult) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	b := original.Quote.Obligation
+	var broken bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(
+ SELECT FROM contribution.collection c
+ JOIN contribution.obligation_line base ON (base.instance_id,base.obligation_id)=(c.instance_id,c.obligation_id)
+ WHERE base.instance_id=$1 AND base.summary_revision=$2 AND c.source_kind='payroll' AND NOT EXISTS (
+ SELECT FROM contribution.regular_adoption a
+ JOIN contribution.deduction d USING(instance_id,result_id)
+ JOIN contribution.adoption_line l USING(instance_id,result_id)
+ JOIN contribution.obligation_line r ON (r.instance_id,r.revision)=(l.instance_id,l.revision)
+ WHERE (a.instance_id,a.result_id,a.pay_line)=(c.instance_id,c.movement_id,c.source_line)
+ AND (l.obligation_id,l.revision,l.allocation_id)=(c.obligation_id,c.revision,c.id)
+ AND l.proof_version IS NOT NULL AND NOT l.carried AND r.summary_revision=a.revision
+ AND d.source_revision=a.revision AND d.entry_kind='adopted' AND d.person_id=$3 AND d.month=$4
+ AND ((NOT a.reversal AND c.original_id IS NULL AND c.cents=r.employee_cents) OR
+ (a.reversal AND c.cents=-r.employee_cents AND EXISTS (
+ SELECT FROM contribution.collection p WHERE p.instance_id=c.instance_id AND p.id=c.original_id
+ AND p.source_kind='payroll' AND p.movement_id=d.previous_result AND p.source_line=c.source_line
+ AND p.original_id IS NULL AND p.cents=-c.cents AND p.revision=c.revision)))))`,
+		s.Instance, b.Revision, b.Person, b.Month+"-01").Scan(&broken)
+	if err != nil {
+		return err
+	}
+	if broken {
+		return missing()
+	}
+	return nil
 }

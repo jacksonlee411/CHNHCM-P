@@ -104,13 +104,16 @@ func (s *Store) purposes(ctx context.Context, g access.Guard, authority string, 
 	}
 	cursor := period.From
 	for _, v := range refs {
-		if !v.Period.Valid() || v.From != cursor || !ids(v.EntityVersion, v.EntityRevision, v.PurposeVersion, v.Declaration) || !ids(v.Bindings...) {
+		if !v.Period.Valid() || !covers(period, v.Period) || v.EntityVersion != refs[0].EntityVersion || v.PurposeVersion != refs[0].PurposeVersion || v.From != cursor || !ids(v.EntityVersion, v.EntityRevision, v.PurposeVersion, v.Declaration) || !ids(v.Bindings...) {
 			return nil, verificationFailure{}
 		}
 		cursor = v.Until
 	}
 	if len(refs) == 0 || cursor != period.Until {
 		return nil, verificationFailure{}
+	}
+	if err := s.checkPurposeVersion(authority, refs[0]); err != nil {
+		return nil, err
 	}
 	return refs, nil
 }
@@ -298,6 +301,7 @@ func (s *Store) canRemove(ctx context.Context, r record) error {
 }
 
 func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.SourceCommand) (p.Source, error) {
+	s = s.checkIdentities()
 	var zero p.Source
 	if !category(kind) || !slices.Contains([]string{"create", "correct", "delete"}, in.Action) {
 		return zero, invalid()
