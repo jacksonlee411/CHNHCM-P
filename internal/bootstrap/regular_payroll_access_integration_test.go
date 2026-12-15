@@ -159,7 +159,7 @@ func TestRegularPayrollStatutory(t *testing.T) {
 	evaluate := m.cmd(m.root, cmd, 200)["target"].(string)
 	scope.TargetKind = "contribution_account_all"
 	scope.StatutoryPersonID = ""
-	firstIssue(m, subject, firstRole(scope, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
+	accountRead := firstIssue(m, subject, firstRole(scope, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
 	view := viewMgmt(t, m.root, "roles?choices=1")
 	if !slices.ContainsFunc(view.Versions, func(d a.Definition) bool {
 		return d.TargetKind == "tax_withholding" && d.TargetID == target && string(d.StatutoryPersonID) == person && d.StatutoryAt == day
@@ -208,6 +208,8 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		if !projected && !slices.Contains(d.ReadFields, "contributionEmployerAmount") {
 			t.Fatal("missing employer share")
 		}
+		other.ScopeID = id()
+		check("contribution.read", other, false)
 		other = fact
 		other.ScopeID = id()
 		check("tax.read", other, false)
@@ -227,7 +229,69 @@ func TestRegularPayrollStatutory(t *testing.T) {
 	must(t, e)
 	test(true, true, true)
 	must(t, lock.Rollback(m.ctx))
-	firstRevoke(m, subject, evaluate)
+	// The first transaction has acted. Queue a real revocation and then
+	// a second transaction using the same stale page. Explicitly observe both
+	// waits, so a delayed goroutine cannot make a sequential test pass.
+	actor, e := svc.Pool.Begin(m.ctx)
+	must(t, e)
+	defer actor.Rollback(m.ctx)
+	guard, e := svc.StatutoryGuard(m.ctx, actor, c, []string{"tax.evaluate"})
+	must(t, e)
+	before, e := a.StatutoryAccess(m.ctx, guard, "tax.evaluate", fact, nil)
+	must(t, e)
+	if !before.Allowed {
+		t.Fatal("initial tax evaluation denied")
+	}
+	var pid int
+	must(t, actor.QueryRow(m.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	release := make(chan error, 1)
+	go func() {
+		_, e := svc.Manage(m.ctx, a.Credentials{Token: m.root.client.Jar.Cookies(u)[0].Value, CSRF: m.root.csrf, Write: true}, a.ManagementCommand{Instance: m.instance, Request: id(), Operation: "grant.revoke", Subject: subject, ID: evaluate, Revision: 1})
+		release <- e
+	}()
+	waiting := func(blocker int) int {
+		t.Helper()
+		until := time.Now().Add(5 * time.Second)
+		for time.Now().Before(until) {
+			if p := m.scalar("SELECT coalesce(max(pid),0) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", blocker); p > 0 {
+				return p
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("expected blocked transaction missing")
+		return 0
+	}
+	revoker := waiting(pid)
+	type result struct {
+		decision a.Decision
+		err      error
+	}
+	second := make(chan result, 1)
+	go func() {
+		tx, e := svc.Pool.Begin(m.ctx)
+		if e != nil {
+			second <- result{err: e}
+			return
+		}
+		defer tx.Rollback(m.ctx)
+		g, e := svc.StatutoryGuard(m.ctx, tx, c, []string{"tax.evaluate"})
+		if e != nil {
+			second <- result{err: e}
+			return
+		}
+		after, e := a.StatutoryAccess(m.ctx, g, "tax.evaluate", fact, nil)
+		second <- result{after, e}
+	}()
+	waiting(revoker)
+	must(t, guard.ValidateUse())
+	must(t, actor.Commit(m.ctx))
+	must(t, <-release)
+	after := <-second
+	must(t, after.err)
+	if after.decision.Allowed {
+		t.Fatal("queued stale action survived revocation")
+	}
+	t.Logf("evaluation grant=%s request=%s revocation and following attempt both waited", evaluate, cmd.Request)
 	if m.cmd(m.root, cmd, 200)["target"] != evaluate {
 		t.Fatal("replay replaced original grant")
 	}
@@ -237,4 +301,52 @@ func TestRegularPayrollStatutory(t *testing.T) {
 	svc.StatutoryTargets = nil
 	firstRevoke(m, subject, read)
 	test(false, false, false)
+	firstRevoke(m, subject, accountRead)
+	if m.scalar("SELECT count(*) FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2", m.instance, evaluate) != 2 {
+		t.Fatal("replay rewrote original")
+	}
+}
+
+func TestRegularPayrollGroupMatrix(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "常规按组授权")
+	x.award("FIRST", "2027-04-01", "8000", nil)
+	x.mapping(1, "")
+	x.period("2027-04", "CALENDAR")
+	second := x.payGroup("REG-B", "CALENDAR", 10)
+	x.memberCalendar(second, "2027-04", "", "", "")
+	m := x.newPeriodClerk()
+	group := a.PayrollAttribution{Payer: x.sample.entity, Definition: x.group["definitionId"].(string), Group: x.group["id"].(string)}
+	other := group
+	other.Group = second["id"].(string)
+	store := x.f.runtime.Management.(*accessdb.Store)
+	origin, e := url.Parse(x.f.server.URL)
+	must(t, e)
+	creds := a.Credentials{Token: m.clerk.client.Jar.Cookies(origin)[0].Value}
+	check := func(action string, fact *a.PayrollAttribution, want bool) {
+		t.Helper()
+		tx, e := store.Pool.Begin(x.f.ctx)
+		must(t, e)
+		defer tx.Rollback(x.f.ctx)
+		g, e := store.Guard(x.f.ctx, tx, creds)
+		must(t, e)
+		d, e := g.Decide(x.f.ctx, a.Intent{Kind: "payroll-target", Action: action, EnterpriseID: m.enterprise, PayrollAssignment: x.id, Attribution: fact})
+		must(t, e)
+		if d.Allowed != want || slices.Contains(d.ReadFields, "amount") != want || len(d.WriteFields) != 0 {
+			t.Fatalf("%s got %+v want %v", action, d, want)
+		}
+		must(t, g.ValidateUse())
+	}
+	for _, action := range []string{"payroll.reverse", "payroll.accumulator.read", "payroll.accumulator.configure", "payroll.accumulator.opening", "payroll.accumulator.correct"} {
+		role := m.payrollRole("独立操作 "+action, action)
+		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: group.Payer}, Definition: a.ScopeValue{ID: group.Definition}, Groups: []a.ScopeValue{{ID: group.Group}}}
+		in := a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}
+		check(action, &group, false)
+		grant := m.cmd(m.root, in, 200)["target"].(string)
+		check(action, &group, true)
+		check(action, &other, false)
+		check(action, nil, false)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: m.account, ID: grant, Revision: 1}, 200)
+		check(action, &group, false)
+		t.Logf("action=%s group=%s grant=%s", action, group.Group, grant)
+	}
 }

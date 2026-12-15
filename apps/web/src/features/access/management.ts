@@ -97,6 +97,13 @@ export const captions: Record<string, string> = {
   workDates: '实际日期',
   sourceAudit: '来源经办记录',
   deductionAmount: '福利个人扣费金额',
+  tax: '个税扣缴', contribution: '社保公积金',
+  tax_principal: '扣缴配置主体', contribution_principal: '参缴配置主体',
+  tax_withholding: '扣缴范围 · 指定人员', tax_withholding_all: '扣缴范围 · 范围内全部人员',
+  contribution_account: '参缴账户 · 指定人员', contribution_account_all: '参缴账户 · 范围内全部人员',
+  taxSetup: '扣缴配置', taxBasis: '个人扣缴资料', taxOpening: '扣缴期初',
+  contributionSetup: '参缴配置', contributionBasis: '个人参缴资料',
+  contributionEmployerAmount: '参缴单位承担金额',
   employerAmount: '福利单位承担金额',
   enrollmentOption: '福利参与选项',
   enrollmentPeriod: '福利参与期间',
@@ -139,8 +146,15 @@ export const pages = (rights: string[] = []) =>
   );
 export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
 export const benefitEnrollmentScope = 'benefit_enrollment_person';
+export const statutoryKinds = {
+  tax_principal: 'tax_principal', contribution_principal: 'contribution_principal',
+  tax_withholding: 'tax_withholding', tax_withholding_all: 'tax_withholding',
+  contribution_account: 'contribution_account', contribution_account_all: 'contribution_account',
+} as const;
+export const isStatutory = (kind?: string): kind is keyof typeof statutoryKinds =>
+  !!kind && Object.prototype.hasOwnProperty.call(statutoryKinds, kind);
 export const isPinnedSource = (kind?: string, role?: Definition) =>
-  kind === 'instance' || kind === 'direct_hire' || role?.actions?.some(a => a === 'registration.register' || a === 'hire.check') ||
+  isStatutory(kind) || kind === 'instance' || kind === 'direct_hire' || role?.actions?.some(a => a === 'registration.register' || a === 'hire.check') ||
   kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind) ||
   (kind === 'enterprise' && role?.actions?.some(action => action.startsWith('benefits.deduction.')));
 export const isSelectionScope = (kind?: string) =>
@@ -149,8 +163,17 @@ export const targetName = (v: View, id: string, kind?: string) =>
   [...(kind ? [] : v.owners ?? []), ...(v.targets ?? []), ...(v.owners ?? [])]
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
-  (kind === 'direct_hire' ? '原首聘范围当前不可用' :
+  (isStatutory(kind) ? '原税费目标当前不可用' : kind === 'direct_hire' ? '原首聘范围当前不可用' :
     kind === 'person' && !id ? '原人员范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
+export function scopeName(v: View, d?: Definition) {
+  const kind = d?.targetKind;
+  const target = targetName(v, d?.targetId ?? '', kind);
+  if (!isStatutory(kind)) return target;
+  const person = d?.statutoryPersonId;
+  const name = v.targets?.find(t => t.kind === 'person' && t.id === person);
+  const specified = kind === 'tax_withholding' || kind === 'contribution_account';
+  return [label(kind), target, specified ? (name ? [name.code, name.name].filter(Boolean).join(' · ') : '原人员当前不可用') : '', d?.statutoryAt].filter(Boolean).join(' · ');
+}
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);

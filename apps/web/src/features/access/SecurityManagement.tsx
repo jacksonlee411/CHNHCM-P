@@ -68,7 +68,7 @@ import {
   targetName,
   areaNames,
   availableGrantBinding,
-  isPinnedSource,
+  isPinnedSource, isStatutory, scopeName,
   benefitEnrollmentScope,
   accessPath,
   type Area,
@@ -116,6 +116,7 @@ const editVersion = (d: Definition): Command => ({
     writeFields: d.writeFields,
     targetKind: d.targetKind,
     targetId: d.targetKind === 'direct_hire' ? undefined : d.targetId,
+    statutoryPersonId: d.statutoryPersonId, statutoryAt: d.statutoryAt,
     hirePersonId: d.hirePersonId,
     hireEmployerId: d.hireEmployerId,
     hireDepartmentId: d.hireDepartmentId,
@@ -143,8 +144,8 @@ function RoleChangeImpact({ view, base, draft, change }: {
     ...after.filter((key) => !before.includes(key)).map((key) => '增加' + group + ' · ' + name(key)),
     ...before.filter((key) => !after.includes(key)).map((key) => '收回' + group + ' · ' + name(key)),
   ]);
-  if (beforeScope?.targetId !== afterScope?.targetId && afterScope?.targetId) {
-    changes.push('业务范围从' + targetName(view, beforeScope?.targetId ?? '', beforeScope?.targetKind) + '变更为' + targetName(view, afterScope.targetId, afterScope.targetKind));
+  if (afterScope?.targetId && (beforeScope?.targetId !== afterScope.targetId || beforeScope?.targetKind !== afterScope.targetKind || beforeScope?.statutoryPersonId !== afterScope.statutoryPersonId || beforeScope?.statutoryAt !== afterScope.statutoryAt)) {
+    changes.push('业务范围从' + scopeName(view, beforeScope) + '变更为' + scopeName(view, afterScope));
   }
   const page = view.page ?? 0;
   return <ObjectDetailSection title="变更影响">
@@ -845,7 +846,8 @@ function ManagementDetail({
     );
     return policies.some(
       (p) =>
-        (p.targetId && !['person', 'payroll_source_assignment', benefitEnrollmentScope].includes(p.targetKind ?? '') &&
+        (isStatutory(p.targetKind) && !current.targets?.some(t => t.kind === 'instance')) ||
+        (p.targetId && !isStatutory(p.targetKind) && !['person', 'payroll_source_assignment', benefitEnrollmentScope].includes(p.targetKind ?? '') &&
           !current.targets?.some((t) => t.kind === p.targetKind && t.id === p.targetId)) ||
         p.actions?.some(
           (a) => !current.actions?.some((allowed) => allowed.key === a),
@@ -1407,8 +1409,8 @@ function ManagementDetail({
                                 <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire')
-                                  ? targetName(v, roleScope.targetId ?? '', roleScope.targetKind) : '无'}</ObjectDetailField>
+                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || isStatutory(roleScope.targetKind) || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire')
+                                  ? scopeName(v, roleScope) : '无'}</ObjectDetailField>
                               </div>
                               <div>
                                 <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(fieldName).join('、') || '无'}</ObjectDetailField>
@@ -1421,7 +1423,7 @@ function ManagementDetail({
                         )}
                         {def.kind === 'scope' && (
                           <ObjectDetailField label="目标">
-                            {targetName(v, def.targetId ?? '', def.targetKind)}
+                            {scopeName(v, def)}
                           </ObjectDetailField>
                         )}
                         {def.kind === 'fields' && (
