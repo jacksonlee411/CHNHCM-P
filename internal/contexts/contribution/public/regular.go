@@ -119,3 +119,15 @@ type OperatorService[G any] interface {
 	Assessment(context.Context, G, AssessmentQuery) (ContributionView, error)
 	Determine(context.Context, G, DetermineRequest) (ContributionView, error)
 }
+
+// Movement is a confirmed external receipt or a pre-existing reservation
+// from an authorized consumer. A release must name the exact original.
+// Payroll never records trial calculations through this port.
+type Movement struct {
+	Person, Month, Obligation, Revision string
+	Kind, Event, Line, Original         string
+	Cents                               int64
+}
+type Collections interface {
+	RecordMovement(context.Context, Movement) (Allocation, error)
+}

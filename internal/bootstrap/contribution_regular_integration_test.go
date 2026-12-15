@@ -516,3 +516,88 @@ func TestContributionRegular135(t *testing.T) {
 		t.Fatal("reassessment collected payroll")
 	}
 }
+
+// The verified housing contribution is five times the independent 100-unit
+// vectors. The domain tests also exercise the unscaled cent amounts.
+func TestContributionBalance135(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	v := c.people[0]
+	month := "2025-07"
+	original := c.determine(v, month, "")
+	housing := func() p.ObligationLine {
+		for _, l := range c.quote(v, month).Lines {
+			if l.Kind == "housing" {
+				return l
+			}
+		}
+		t.Fatal("missing housing")
+		return p.ObligationLine{}
+	}
+	first := housing()
+	if first.EmployeeCents != 50000 {
+		t.Fatal(first.EmployeeCents)
+	}
+	replace := func(declared int64, prev string) p.ContributionView {
+		old := v.regs[4]
+		val := old.SourceValue
+		copy := *val.Enrollment
+		copy.Declared = &declared
+		copy.IncomeSource = f.NewID()
+		val.Enrollment = &copy
+		v.regs[4] = c.save("enrollment", val, old)
+		return c.determine(v, month, prev)
+	}
+	move := func(l p.ObligationLine, kind string, cents int64, prior string) p.Movement {
+		return p.Movement{Person: v.person, Month: month, Obligation: l.ID, Revision: l.Revision, Kind: kind, Cents: cents, Original: prior, Event: f.NewID(), Line: f.NewID()}
+	}
+	post := func(in p.Movement) p.Allocation {
+		var result p.Allocation
+		c.run(func(ctx context.Context) error { var e error; result, e = c.s.RecordMovement(ctx, in); return e })
+		return result
+	}
+	reject := func(in p.Movement) {
+		c.refused(func(ctx context.Context) error { _, e := c.s.RecordMovement(ctx, in); return e })
+	}
+	payment := move(first, "other", 20000, "")
+	paid := post(payment)
+	if post(payment).ID != paid.ID {
+		t.Fatal("duplicate receipt")
+	}
+	payment.Cents++
+	reject(payment)
+	hold := post(move(first, "reservation", 25000, ""))
+	lower := replace(700000, original.Revision)
+	l := housing()
+	if l.AvailableCents != 0 || l.ExcessCents != 0 || l.EmployeeCents != 35000 || l.ReservedCents != 25000 || l.CollectedCents != 20000 {
+		t.Fatal("wrong disputed hold")
+	}
+	if c.h.f.scalar("SELECT count(*) FROM contribution.reservation_review WHERE reservation_id=$1 AND revision=$2", hold.ID, l.Revision) != 1 {
+		t.Fatal("missing review")
+	}
+	reject(move(l, "reservation", 1, ""))
+	reject(move(l, "reservation", -25000, hold.ID))
+	post(move(first, "reservation", -25000, hold.ID))
+	reject(move(first, "reservation", -25000, hold.ID))
+	if housing().AvailableCents != 15000 {
+		t.Fatal("release did not restore available amount")
+	}
+	raised := replace(1200000, lower.Revision)
+	l = housing()
+	if l.AvailableCents != 40000 {
+		t.Fatal("arrears mismatch")
+	}
+	reject(move(first, "other", 1, ""))
+	next := post(move(l, "reservation", 15000, ""))
+	if housing().AvailableCents != 25000 {
+		t.Fatal("occupancy missing")
+	}
+	reject(move(l, "other", 25001, ""))
+	post(move(l, "reservation", -15000, next.ID))
+	post(move(l, "other", 40000, ""))
+	replace(1100000, raised.Revision)
+	if l = housing(); l.AvailableCents != 0 || l.ExcessCents != 5000 {
+		t.Fatal("overpayment not recognized")
+	}
+	t.Logf("collection=%s reservation=%s balance revision=%s", paid.ID, hold.ID, l.Revision)
+}

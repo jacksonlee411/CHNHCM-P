@@ -24,7 +24,14 @@ func TestContributionAdmission135(t *testing.T) {
 		t.Fatalf("duplicate request accepted: %v", err)
 	}
 	f.exec(insert, f.instance, foundation.NewID(), key)
+	const dropProof = "ALTER TABLE contribution.adoption_line DROP CONSTRAINT adoption_line_instance_id_proof_version_fkey"
+	const restoreProof = "ALTER TABLE contribution.adoption_line ADD FOREIGN KEY(instance_id,proof_version) REFERENCES contribution.proof"
+	const wrongProof = "ALTER TABLE contribution.adoption_line ADD FOREIGN KEY(instance_id,proof_version) REFERENCES contribution.policy"
+	const wrongSource = "ALTER TABLE contribution.adoption_line ADD CONSTRAINT adoption_line_instance_id_proof_version_fkey FOREIGN KEY(instance_id,revision) REFERENCES contribution.proof"
 	for _, tc := range []struct{ name, setup, restore string }{
+		{"missing_proof_guard", dropProof, restoreProof},
+		{"misdirected_proof", dropProof + ";" + wrongProof, dropProof + ";" + restoreProof},
+		{"wrong_proof_source", dropProof + ";" + wrongSource, dropProof + ";" + restoreProof},
 		{"wrong_request_key", "ALTER TABLE contribution.command_receipt DROP CONSTRAINT command_receipt_pkey, ADD PRIMARY KEY(instance_id,subject_id,revision)", "ALTER TABLE contribution.command_receipt DROP CONSTRAINT command_receipt_pkey, ADD PRIMARY KEY(instance_id,subject_id,request_id)"},
 		{"missing_reversal_guard", "ALTER TABLE contribution.collection DROP CONSTRAINT collection_instance_id_original_id_key", "ALTER TABLE contribution.collection ADD UNIQUE(instance_id,original_id)"},
 	} {
