@@ -11,6 +11,7 @@ import type { AssessmentScope } from './assessmentModel';
 
 export type AssessmentProps = {
   session: Operator; scope: AssessmentScope; title: string; ready: boolean; error?: string;
+  inspect: (id: string) => { current: () => boolean; done: () => void };
   restored: (receipt: Models['CommandReceipt']) => void;
   history?: ReactNode;
   saved: (completion: Completion) => void;
@@ -22,7 +23,7 @@ type Props = AssessmentProps & {
   rejected?: () => void;
   dirty: boolean; paused: boolean; children: ReactNode;
 };
-export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved, restored, history,
+export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved, restored, history, inspect,
   body, personId, dirty, paused, rejected, children }: Props) {
   const taxes = action === 'evaluate';
   const label = taxes ? '评估个税' : action === 'reassess' ? '重核参缴义务' : '核定参缴义务';
@@ -33,7 +34,7 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
       id: taxes ? undefined : scope.assignmentId },
     permitted: !ready || paused ? undefined : !!body, invalidate: retry, rejected, saved: receipt => saved({ receipt, ...sent.current }),
     matchesAttempt: receipt => matchesAssessmentAttempt(receipt, sent.current.personId, sent.current.body),
-    restored,
+    restored, inspect,
     send: (request, id) => recordAssessment(scope, sent.current.personId, session.csrf, request, id),
   });
   const locked = command.busy || !!command.pending.length;
@@ -42,16 +43,16 @@ export function AssessmentForm({ session, scope, action, title, ready, error, re
     sent.current = { body, personId };
     void command.submit(body);
   }
-  return <SettlementPageFrame title={title} ready={ready || !!error} dirty={dirty}
+  return <SettlementPageFrame title={title} ready={ready || !!error || !!history} dirty={dirty}
     feedback={{ busy: command.busy, notice: '', error: '' }} pending={locked} discard={finish}
-    readError={error} actions={<>
+    readError={history ? undefined : error} actions={<>
       {error && !history && <Button onClick={retry}>重新读取</Button>}
-        {!locked && ready && body && !paused && <Button variant="contained" onClick={submit}>{label}</Button>}
+        {!history && !locked && ready && body && !paused && <Button variant="contained" onClick={submit}>{label}</Button>}
         {!history && <Button type="reset" form="assessment-form" disabled={command.busy}>取消编辑</Button>}
     </>}>
     {history}
     <form id="assessment-form" onSubmit={e => { e.preventDefault(); submit(); }}>
-      {ready && <>
+      {ready && !history && <>
         <PendingActions command={command} allowed={!!body && !paused} label={label} />
         {!locked && <ObjectForm>{children}</ObjectForm>}
       </>}

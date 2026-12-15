@@ -56,13 +56,13 @@ export function regularSubmission<C>(
 
   // On a fresh visit the previous payload and target are deliberately gone.
   // Do not use a recovered receipt to change the user's current selection.
-  async function check(reference: Pending) {
+  async function check(reference: Pending, selected = () => true) {
     if (!ownedReference(reference, owner) || !channel.has(reference) || !channel.lock(reference)) return;
     try {
       const same = current();
       const own = reference.submissionId === flow.submittedId;
       const result = await lookup(reference, own ? target : { action: target.action, kind: target.kind });
-      if (!same() || !channel.has(reference)) return;
+      if (!same() || !selected() || !channel.has(reference)) return;
       channel.forget(reference);
       if (own) flow.resolved(reference, result);
       return result.receipt;

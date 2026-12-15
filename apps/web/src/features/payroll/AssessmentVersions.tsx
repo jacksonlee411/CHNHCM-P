@@ -5,7 +5,7 @@ import { ObjectTextField } from '@chnhcm/ui';
 import { useRegularChoices } from './regularReads';
 import { EvidenceContext, useEvidenceFallback, useEvidenceFocus } from './EvidenceReturn';
 
-export function AssessmentVersions({ assignmentId, month, enabled }: { assignmentId: string; month: string; enabled: boolean }) {
+export function AssessmentVersions({ assignmentId, month, enabled, conflict }: { assignmentId: string; month: string; enabled: boolean; conflict: boolean }) {
   const [params] = useSearchParams();
   const visit = useContext(EvidenceContext)!;
   const restore = useEvidenceFocus();
@@ -26,6 +26,7 @@ export function AssessmentVersions({ assignmentId, month, enabled }: { assignmen
   useEvidenceFallback(enabled && (!!items || !!error), !!error);
   if (!enabled) return null;
   return <Stack spacing={1}>
+    {conflict && !error && !!items?.length && <Typography role="status">请按拟发修订选择本月的评估原版。</Typography>}
     <ObjectTextField label="查找评估原版" value={search} slotProps={{ htmlInput: { 'aria-controls': id } }}
       onChange={event => { visit.clear(); refuse(false); move(1); change(event.target.value); }} />
     <Stack id={id} role="group" aria-label="评估原版查询结果">

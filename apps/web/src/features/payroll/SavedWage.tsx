@@ -5,7 +5,7 @@ import { Alert, Button } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { useRead } from '../../shared/useRead';
+import { useOriginalRead } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { readProposal, type PeriodScope } from './proposalRequests';
 import { yuan } from './settlementAmount';
@@ -33,7 +33,7 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
 export function SavedWage({ receipt, scope, previous, forecast }: {
   receipt: Receipt; scope?: PeriodScope; previous?: string; forecast?: ForecastOrigin & { scope: ForecastScope };
 }) {
-  const view = useRead(JSON.stringify([receipt, scope, previous]), async () => {
+  const view = useOriginalRead('payroll', JSON.stringify([receipt, scope, previous]), async () => {
     const original = receipt.original;
     const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
     const periodId = receipt.periodId ?? scope?.periodId;
@@ -57,7 +57,7 @@ export function SavedWage({ receipt, scope, previous, forecast }: {
     const link = candidate && rows[0].state !== 'PENDING' ? undefined :
       settlementLink({ ...locator, [candidate ? 'candidate' : 'result']: original.id }, 'results');
     return { link, row: rows[0] };
-  }, 'fresh');
+  });
   if (view.error) return <Alert severity="warning" tabIndex={-1}
     ref={node => { if (forecast?.visit.point?.receipt?.requestId === receipt.requestId) forecast?.visit.restore(node); }}
     action={<Button onClick={view.invalidate}>重读原件</Button>}>

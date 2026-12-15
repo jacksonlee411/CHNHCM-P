@@ -16,6 +16,7 @@ type CommandProps<C> = {
   lookupReceipt?: (id: string) => Promise<Receipt>;
   readDenied?: boolean;
   matchesAttempt?: (receipt: Receipt) => boolean;
+  inspect?: (id: string) => { current: () => boolean; done: () => void };
   restored?: (receipt: Receipt) => void;
   completedRequest?: string;
   permitted: boolean | undefined;
@@ -189,18 +190,19 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   }
 
   function check(ref: Pending) {
+    const inspection = latest.current.inspect?.(ref.submissionId);
     return run(async state => {
       const own = state.flow.submittedId === ref.submissionId;
       try {
-        const result = await state.check(ref);
+        const result = await state.check(ref, inspection?.current);
         if (!result || state !== active.current) return;
         if (own) latest.current.saved(result);
         else if (latest.current.restored) latest.current.restored(result);
         else setRecovered(result);
       } catch {
-        if (state === active.current) setError(pendingText);
+        if (state === active.current && (!inspection || inspection.current())) setError(pendingText);
       }
-    });
+    }).finally(() => inspection?.done());
   }
 
   return { submit: (body: C) => submit(body), resend, check, retry, busy, pending, error, recovered };

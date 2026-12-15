@@ -3,7 +3,7 @@ import { EvidenceContext, useEvidenceFallback } from './EvidenceReturn';
 import { Alert, Button } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { useRead } from '../../shared/useRead';
+import { useOriginalRead } from './regularReads';
 import { PendingActions } from './PendingActions';
 import { useRegularCommand } from './useRegularCommand';
 import { ContributionItems } from './ContributionItems';
@@ -66,7 +66,7 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
   receipt: Models['CommandReceipt']; target?: AssessmentScope; personId?: string;
   body?: Models['TaxEvaluateRequest'] | Models['DetermineRequest'];
 }) {
-  const view = useRead(JSON.stringify([receipt, target, body, personId]), async () => {
+  const view = useOriginalRead(receipt.action === 'evaluate' ? 'tax' : 'contribution', JSON.stringify([receipt, target, body, personId]), async () => {
     const tax = receipt.action === 'evaluate';
     const { id, revision } = receipt.original;
     const assignmentId = receipt.assignmentId ?? target?.assignmentId ?? (tax ? '' : id);
@@ -85,7 +85,7 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
       checkedObligation(data.determined, scope, personId ?? receipt.personId, body && 'enrollmentRevisions' in body ? body : undefined);
     } else throw Error('未能读取对应修订。');
     return { data, month };
-  }, 'fresh');
+  });
   const visit = useContext(EvidenceContext);
   useEvidenceFallback(!!view.error || !!view.data, !!view.error);
   if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
@@ -97,13 +97,14 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
       <AssessmentDisplay data={view.data.data} month={view.data.month} />
     </EvidenceContext.Provider></>;
 }
-export function AssessmentRecovery({ session, action, active, invalidate, restored }: {
+export function AssessmentRecovery({ session, action, active, invalidate, restored, inspect }: {
+  inspect: (id: string) => { current: () => boolean; done: () => void };
   restored: (receipt: Models['CommandReceipt']) => void;
   session: Models['Principal']; action: 'evaluate' | 'determine' | 'reassess'; active: boolean; invalidate: () => void;
 }) {
   const command = useRegularCommand<never>({
     session, domain: action === 'evaluate' ? 'tax' : 'contribution', target: { kind: 'assessment', action },
-    permitted: undefined, invalidate, restored, saved: () => {}, send: async () => { throw Error('仅可查回原件。'); },
+    permitted: undefined, invalidate, restored, inspect, saved: () => {}, send: async () => { throw Error('仅可查回原件。'); },
   });
   if (!active) return null;
   return <>

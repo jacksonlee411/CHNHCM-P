@@ -25,6 +25,13 @@ export function useRegularWorkspace(_session: Models['Principal'], domain: PayDo
   return enabled ? active : { ...active, data: undefined, key: undefined, error: undefined, status: undefined };
 }
 
+// The menu determines when to re-read, never whether a particular original
+// may be read. Even a failed workspace response has a new read identity.
+export function useOriginalRead<T>(domain: PayDomain, key: string | undefined, read: () => Promise<T>) {
+  const cycle = useContext(RegularWorkspaces)?.[domain].key;
+  return useRead(key && cycle ? JSON.stringify([cycle, key]) : undefined, read, 'fresh');
+}
+
 type PickFrom = Parameters<typeof readChoices>[1];
 export function readChoices(domain: PayDomain, query: {
   purpose: string;

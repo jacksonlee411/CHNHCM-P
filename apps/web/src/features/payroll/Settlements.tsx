@@ -373,13 +373,13 @@ function Settlements({ session }: { session: Operator }) {
           {(entryError || view.error) &&
             <Button onClick={() => { view.invalidate(); workspace.invalidate(); }}>重新读取</Button>}
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
-          {v?.canSeal && visible && seal && link('prepare', '准备正式封存')}
-          {v?.canSeal && legacy && (
+          {v?.canSeal === true && visible && seal && link('prepare', '准备正式封存')}
+          {v?.canSeal === true && legacy && (
             <Button variant="contained" disabled={blocked} onClick={() => change('prepare')}>
               {v.results?.length ? '建立更正候选' : '准备正式封存'}
             </Button>
           )}
-          {v?.canPrepareBonus && (
+          {v?.canPrepareBonus === true && (
             <Button disabled={blocked} onClick={() => change('prepare', '', true)}>
               准备奖金单发
             </Button>
@@ -400,8 +400,8 @@ function Settlements({ session }: { session: Operator }) {
             <Stack spacing={1} direction="row" flexWrap="wrap" useFlexGap>
               {link('attendance', '出勤月结')}
               {link('absence', '无薪缺勤')}
-              {v.canTax && link('tax', '税务评估')}
-              {v.canContribute && link('contribution', '参缴义务')}
+              {v.canTax === true && link('tax', '税务评估')}
+              {v.canContribute === true && link('contribution', '参缴义务')}
             </Stack>
           </ObjectDetailSection>
           {v.needsReview && <Typography role="status">已确认来源发生变化，请核对封存后影响。</Typography>}
@@ -419,14 +419,14 @@ function Settlements({ session }: { session: Operator }) {
                 {confirm.button(blocked)}
                 {cancel.button(blocked)}
               </Stack>}
-              {candidate && !candidate.regular && (candidate.canConfirm || candidate.canCancel) && (
+              {candidate && !candidate.regular && (candidate.canConfirm === true || candidate.canCancel === true) && (
                 <Stack direction="row" flexWrap="wrap">
-                  {candidate.canConfirm && (
+                  {candidate.canConfirm === true && (
                     <Button disabled={blocked} onClick={() => change('confirm', candidate.id)}>
                       确认封存
                     </Button>
                   )}
-                  {candidate.canCancel && (
+                  {candidate.canCancel === true && (
                     <Button disabled={blocked} onClick={() => change('cancel', candidate.id)}>
                       取消候选
                     </Button>
@@ -470,7 +470,7 @@ function Settlements({ session }: { session: Operator }) {
                 <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
                 {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
                 {reverse.button(blocked)}
-                {result.canPublish && (
+                {result.canPublish === true && (
                   <Button
                     disabled={blocked}
                     onClick={() =>
@@ -499,8 +499,8 @@ function Settlements({ session }: { session: Operator }) {
                     </ObjectDetailField>
                   ))}
                 <Stack direction="row" spacing={2}>
-                  {v.canPay && link('payment', '付款与到账', { result: result.id })}
-                  {v.canPost && link('cost', '成本与过账', { result: result.id })}
+                  {v.canPay === true && link('payment', '付款与到账', { result: result.id })}
+                  {v.canPost === true && link('cost', '成本与过账', { result: result.id })}
                 </Stack>
               </>
             )}

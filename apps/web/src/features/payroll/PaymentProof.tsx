@@ -3,7 +3,7 @@ import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, unwrap } from '@chnhcm/api-client';
-import { useRead } from '../../shared/useRead';
+import { useOriginalRead } from './regularReads';
 import { originalPayment } from './settlementTarget';
 import { yuan } from './settlementAmount';
 import { waitForFocus } from './sourceLocation';
@@ -15,7 +15,7 @@ export function PaymentProof() {
   const ids = keys.map(k => params.get(k) ?? '');
   const [control, memberLine, requestId, lineId] = ids;
   const valid = params.size === keys.length && ids.every(id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id));
-  const view = useRead(valid ? JSON.stringify([key, ids]) : undefined, async () => {
+  const view = useOriginalRead('tax', valid ? JSON.stringify([key, ids]) : undefined, async () => {
     const data = unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id: control } } }));
     const preview = data.recognitionPreview;
     if (data.commitmentId !== control || !preview || preview.memberId !== data.memberId ||
@@ -26,7 +26,7 @@ export function PaymentProof() {
     if (!target) throw Error('未能核对付款请求和原行。');
     const history = target.request.history?.filter(r => r.lineId === lineId && (!r.resultId || r.resultId === data.resultId));
     return { line: target.line, history, channel: target.request.channel };
-  }, 'fresh');
+  });
   const original = view.data;
   const error = valid ? view.error : '原付款链接不能唯一定位。';
   const title = useRef<HTMLHeadingElement>(null);

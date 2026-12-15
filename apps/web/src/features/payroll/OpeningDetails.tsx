@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Button } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { useRead } from '../../shared/useRead';
+import { useOriginalRead } from './regularReads';
 import { checkedBatch, checkedOpening, type Opening, type Party } from './openingModel';
 import { yuan } from './settlementAmount';
 
@@ -32,11 +32,11 @@ export function OpeningDetails({ batch }: { batch: Opening }) {
 export function VerifiedBatch({ receipt, expected }: {
   receipt: Models['CommandReceipt']; expected?: Models['OpeningBalanceCommand'];
 }) {
-  const read = useRead(JSON.stringify(receipt), async () => {
+  const read = useOriginalRead('payroll', JSON.stringify(receipt), async () => {
     const row = await original(receipt.original.id);
     checkedBatch(row, receipt.original.id, expected, receipt);
     return expected ? checkedOpening(row, expected) : row;
-  }, 'fresh');
+  });
   return <>
     {read.error && <Alert severity="warning" action={<Button onClick={read.invalidate}>重读原件</Button>}>
       已收到回执，当前无法核对对应期初。请勿重复提交。
@@ -46,7 +46,7 @@ export function VerifiedBatch({ receipt, expected }: {
 }
 
 export function LinkedOpening({ id }: { id: string }) {
-  const record = useRead(id, () => original(id), 'fresh');
+  const record = useOriginalRead('payroll', id, () => original(id));
   return <>
     <Button component={Link} to="/payroll/balances">返回工资累计</Button>
     {record.error && <Alert severity="error" action={<Button onClick={record.invalidate}>重新读取</Button>}>无法核对期初批次。</Alert>}

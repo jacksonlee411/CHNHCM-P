@@ -10,6 +10,7 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { paymentLineFor } from './settlementTarget';
+import { useOriginalRead } from './regularReads';
 import { useRead } from '../../shared/useRead';
 import {
   SettlementPageFrame,
@@ -40,10 +41,9 @@ export function Fulfillment({ session }: { session: Operator }) {
     path = { resultId },
     query = { assignmentId, periodId, month },
     payment = task === 'payment';
-  const payments = useRead(
-    payment ? resultId : undefined,
+  const payments = useOriginalRead('payroll',
+    payment ? JSON.stringify([path, query]) : undefined,
     () => api.GET(bank, { params: { path, query } }).then(unwrap),
-    'fresh',
   );
   const journals = useRead(
     payment ? undefined : resultId,
