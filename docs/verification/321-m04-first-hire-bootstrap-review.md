@@ -29,3 +29,15 @@
 | 3，b58319bf | 重大 0，普通 0。重审两份规格及 [00104](../../db/migrations/00104_staffing_employment_evidence.sql)、原号、异号复用、旧修订、分段、原部门、台账和[任期权限](../../internal/contexts/staffing/infra/postgres/query_terms.go)。 | 无整改项。 | 2 |
 
 修订方案通过。未将公开声明视为 X03 授权实现。两端同版联测、持久库、浏览器及实施后独评另计。
+
+## 5 单独配置客户首聘规则的方案重审
+
+2026-12-15，按 [D 的脚本次序](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718847407)，对照 [F 共享命令 c337c599](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718964116)，由未参与编写、实施或整改的独立评审代理 `review185` 重新核 401、403 整版。
+
+| 轮次、版本 | 独立核查与首次发现 | 整改和复核 | 连续无重大 |
+| --- | --- | --- | --- |
+| 1，04cdc5e6 | 重大 1，普通 0。仅迁移后中断仍可满足本机归属检查。普通 initialize 会补建企业、账号和管理资格。 | [报告原单](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719004861)后，d28554f5 补原库同事务核验、缺项回滚、仅写规则及禁止回退，abcfd7a8 同步初始化示例。评审者定向复核关闭。 | 0 |
+| 2，abcfd7a8 | 重大 0，普通 0。重审环境选择和归属、锁、错库、原声明、账号轮换、临时环境、旧版、夹具、附带授予和诊断隔离。 | 无整改项。 | 1 |
+| 3，abcfd7a8 | 重大 0，普通 0。对照 00035、[规则存储](../../internal/contexts/staffing/infra/postgres/hire_rule.go)和 TestHire400CustomerRule，重审期间边界、原件归属、冲突回滚、重送、撤权重启及两例首聘与个人职级交接。 | 无整改项。 | 2 |
+
+方案通过。[F 负责专用升级器保护](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719024426)。旧版严格解码拒绝新字段，禁止去掉标记重试。实施与同版实库验证另计。

@@ -4745,7 +4745,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。另重审第 7.3 节专用办理和原件范围。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
+        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。另重审第 7.3 节专用办理和原件范围、第 7.4 节单独配置规则。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -4805,7 +4805,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。另重审第 12.1 节调用及按来源判权。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
+        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。另重审第 12.1 节调用及按来源判权、第 12.2 节原实例保护。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -39212,6 +39212,16 @@
           },
           {
             "check": "b58319bf 逐项复核及两轮整版重审，核首聘来源、三项范围、任期双权及旧原件",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "04cdc5e6 首轮发现仅迁移环境可能越权新增企业、账号及管理资格",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "d28554f5、abcfd7a8 原库保护方案复核关闭，后两轮整版重审无新增",
             "result": "passed",
             "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
           }
