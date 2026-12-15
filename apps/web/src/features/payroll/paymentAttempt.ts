@@ -27,7 +27,7 @@ export function storedPayment(resultId: string, raw: string) {
   if (parsed.resultId !== resultId) throw Error('原付款结果不一致。');
   const ref = paymentReference(resultId, parsed.commandId, parsed);
   if (Object.keys(parsed).some(k => !(Object.hasOwn(ref, k) || k === 'conflict')) ||
-      (parsed.conflict !== undefined && parsed.conflict !== true)) throw Error('无法核对原付款命令。');
+      (parsed.conflict !== undefined && typeof parsed.conflict !== 'boolean')) throw Error('无法核对原付款命令。');
   if (parsed.conflict === true) ref.conflict = true;
   return ref;
 }
@@ -52,4 +52,52 @@ export function paymentDisposition(error: { status: number; code: string }, retr
   if (!retry && error.code !== 'SERVICE_ERROR' && [400, 401, 403, 404, 422].includes(error.status))
     return 'rejected';
   return 'unknown';
+}
+
+// Reserve the ability to match a receipt before any POST. Withdrawing it
+// must still work at full storage quota. A missing marker on a new record
+// always means conflict, including when another tab is reopening the page.
+export class PaymentStore {
+  readonly marker: string;
+  readonly key: string;
+  readonly resultId: string;
+  constructor(key: string, resultId: string) {
+    this.key = key;
+    this.resultId = resultId;
+    this.marker = key + ':matching';
+  }
+  read() {
+    const raw = localStorage.getItem(this.key);
+    if (raw === null) return;
+    const ref = storedPayment(this.resultId, raw);
+    // Older records only set conflict when known. Keep those explicit holds.
+    if (JSON.parse(raw).conflict === false && localStorage.getItem(this.marker) !== ref.commandId)
+      ref.conflict = true;
+    return ref;
+  }
+  matches(ref?: PaymentReference) {
+    return JSON.stringify(this.read()) === JSON.stringify(ref);
+  }
+  save(ref: PaymentReference) {
+    if (this.read()) throw Error('请先核对上次付款。');
+    localStorage.setItem(this.marker, ref.commandId);
+    try {
+      localStorage.setItem(this.key, JSON.stringify({ ...ref, conflict: false }));
+      if (!this.matches(ref)) throw Error('无法保留原命令号。');
+    } catch (error) {
+      localStorage.removeItem(this.marker);
+      throw error;
+    }
+  }
+  conflict(ref: PaymentReference) {
+    if (!this.matches(ref) || ref.conflict) return;
+    localStorage.removeItem(this.marker);
+    // A pre-upgrade record has no marker and cannot be resubmitted.
+    if (!this.read()?.conflict) localStorage.setItem(this.key, JSON.stringify({ ...ref, conflict: true }));
+  }
+  remove(ref: PaymentReference) {
+    if (ref.conflict || !this.matches(ref)) throw Error('无法核对本次付款。');
+    localStorage.removeItem(this.key);
+    localStorage.removeItem(this.marker);
+  }
 }

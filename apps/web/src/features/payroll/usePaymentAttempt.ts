@@ -1,24 +1,28 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useSessionRecovery } from '../../shared/sessionRecovery';
 import { useLocation } from 'react-router-dom';
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import {
   matchesPaymentReceipt, matchesPaymentTarget, paymentDisposition, paymentRecorded,
-  paymentReference, storedPayment, type PaymentReference,
+  paymentReference, PaymentStore, type PaymentReference,
 } from './paymentAttempt';
 
 type Command = Models['BankCommand'];
 type State = { ref?: PaymentReference; unavailable?: boolean };
 type Packet = { ref: PaymentReference; body: Command };
 const bank = '/api/v1/payment/results/{resultId}';
-const unavailable = '无法保留原命令号，付款未提交。';
+class Occupied extends Error {}
 
 export function usePaymentAttempt(
   owner: Models['Principal'], resultId: string,
   query: { assignmentId: string; periodId: string; month: string },
-  view: { key?: string; invalidate: () => void }, discard: () => void,
+  view: { key?: string; data?: Models['BankHistory']; error?: string; invalidate: () => void }, discard: () => void,
 ) {
   const key = JSON.stringify(['payment-attempt', owner.instanceId, owner.subjectId, resultId]);
   const { invalidate } = view;
+  const store = new PaymentStore(key, resultId);
+  const blocked = useSessionRecovery();
+  const [expected, expectOriginal] = useState<PaymentReference>();
   const route = useLocation();
   const cycle = useRef(0), running = useRef(false);
   const alive = useRef(false);
@@ -28,8 +32,7 @@ export function usePaymentAttempt(
   function read(): State {
     if (!resultId) return {};
     try {
-      const raw = localStorage.getItem(key);
-      return raw === null ? {} : { ref: storedPayment(resultId, raw) };
+      return { ref: store.read() };
     } catch { return { unavailable: true }; }
   }
   const [state, set] = useState(read);
@@ -42,12 +45,19 @@ export function usePaymentAttempt(
   useLayoutEffect(() => {
     cycle.current++;
     if (state.ref) discard();
+    enableRetry(false);
+    const active = packet.current;
+    if (active && (view.error || (view.data &&
+        !matchesPaymentTarget(active.ref, view.data, query.periodId, query.month)))) forget();
+  }, [view.key]);
+  useLayoutEffect(() => {
+    cycle.current++;
     forget();
-  }, [view.key, route.key]);
+  }, [route.key, blocked]);
   useLayoutEffect(() => {
     alive.current = true;
     function changed(event: StorageEvent) {
-      if (!resultId || (event.key !== key && event.key !== null)) return;
+      if (!resultId || (event.key !== key && event.key !== store.marker && event.key !== null)) return;
       cycle.current++;
       forget();
       clearFeedback();
@@ -55,10 +65,20 @@ export function usePaymentAttempt(
       invalidate();
       set(read());
     }
+    function endVisit() {
+      if (!resultId) return;
+      cycle.current++;
+      forget();
+      clearFeedback();
+      discard();
+      invalidate();
+    }
+    window.addEventListener('chnhcm-session-invalidated', endVisit);
     window.addEventListener('storage', changed);
     return () => {
       alive.current = false;
       packet.current = undefined;
+      window.removeEventListener('chnhcm-session-invalidated', endVisit);
       window.removeEventListener('storage', changed);
     };
   }, [key, invalidate]);
@@ -69,7 +89,7 @@ export function usePaymentAttempt(
     const same = sessionGuard(), origin = cycle.current;
     const current = () => alive.current && same() && cycle.current === origin;
     return navigator.locks.request(key, { ifAvailable: true }, async lock => {
-      if (!lock || !current()) throw Error('请稍后重新核对本次付款。');
+      if (!lock || !current() || blocked) throw new Occupied('请稍后重新核对本次付款。');
       const latest = read();
       if (latest.unavailable || JSON.stringify(latest.ref) !== JSON.stringify(state.ref)) {
         forget();
@@ -89,7 +109,7 @@ export function usePaymentAttempt(
   }
 
   async function run(action: 'submit' | 'check' | 'resend', body?: Command) {
-    if (running.current || !view.key || !resultId || state.unavailable) return;
+    if (blocked || running.current || !view.key || !resultId || state.unavailable) return;
     running.current = true;
     activity(action);
     clearFeedback();
@@ -100,21 +120,20 @@ export function usePaymentAttempt(
         if (action === 'submit') {
           if (ref || !body) return;
           ref = paymentReference(resultId, crypto.randomUUID(), body);
-          const raw = JSON.stringify(ref);
-          localStorage.setItem(key, raw);
-          if (localStorage.getItem(key) !== raw) throw Error(unavailable);
+          store.save(ref);
           packet.current = { body, ref };
           set({ ref });
         }
         if (!ref) return;
-        const original = ref, raw = JSON.stringify(original);
-        const unchanged = () => localStorage.getItem(key) === raw;
+        const original = ref;
+        const unchanged = () => store.matches(original);
         const live = () => current() && unchanged();
         const path = { resultId }, { commandId } = original;
 
-        function settle(message: string) {
+        function settle(requestId: string, message: string) {
           if (!live()) return;
-          localStorage.removeItem(key);
+          store.remove(original);
+          expectOriginal({ ...original, requestId });
           forget();
           set({});
           discard();
@@ -125,7 +144,7 @@ export function usePaymentAttempt(
           // Persist a known reuse even when a focus refresh has invalidated
           // the balance. A matching receipt cannot resolve that ambiguity.
           if (!unchanged()) return;
-          localStorage.setItem(key, JSON.stringify({ ...original, conflict: true }));
+          store.conflict(original);
           if (alive.current) {
             forget();
             discard();
@@ -133,11 +152,12 @@ export function usePaymentAttempt(
           }
         }
         async function verifyTarget() {
-          if (!live() || packet.current?.ref !== original || original.conflict) return false;
+          if (!live()) return false;
           try {
             const desk = await api.GET(bank, { params: { path, query } }).then(unwrap);
             if (!live()) return false;
-            if (matchesPaymentTarget(original, desk, query.periodId, query.month)) return true;
+            if (matchesPaymentTarget({ ...original, conflict: undefined }, desk, query.periodId, query.month))
+              return !original.conflict && packet.current?.ref === original;
           } catch { if (!live()) return false; }
           forget();
           discard();
@@ -152,8 +172,8 @@ export function usePaymentAttempt(
               params: { path: { resultId, commandId } },
             }).then(unwrap);
             if (!live()) return;
-            if (!matchesPaymentReceipt(original, hit)) { conflict(); return; }
-            settle('原付款命令已有记录，请核对付款原件。');
+            if (!matchesPaymentReceipt(original, hit)) { conflict(); invalidate(); return; }
+            settle(hit.requestId, '原付款命令已有记录，请核对付款原件。');
           } catch (e) {
             if (!live()) return;
             if (e instanceof ApiError && [401, 403].includes(e.status)) {
@@ -177,13 +197,13 @@ export function usePaymentAttempt(
           }).then(unwrap);
           if (!live()) return;
           if (!paymentRecorded(original, result)) { conflict(); return; }
-          settle(resend ? '原付款命令已有记录，请核对付款原件。' : '已完成付款办理。');
+          settle(result.id, resend ? '原付款命令已有记录，请核对付款原件。' : '已完成付款办理。');
         } catch (e) {
           const outcome = e instanceof ApiError ? paymentDisposition(e, resend) : 'unknown';
           if (outcome === 'conflict') { conflict(); return; }
           if (!live()) return;
           if (e instanceof ApiError && outcome === 'rejected') {
-            localStorage.removeItem(key);
+            store.remove(original);
             forget();
             set({});
             report(e.message);
@@ -199,16 +219,18 @@ export function usePaymentAttempt(
           await check();
         }
       });
-    } catch {
-      if (alive.current) {
+    } catch (error) {
+      if (alive.current && !(error instanceof Occupied)) {
         forget();
         set(read());
         report('无法独占本次付款或核对原命令号，请重新读取。');
+      } else if (alive.current) {
+        report('请稍后重新核对本次付款。');
       }
     } finally {
       running.current = false;
       if (alive.current) activity('');
     }
   }
-  return { ...state, busy, retry, run, sendReturn, error, notice, clearFeedback, locked: !!state.ref || !!state.unavailable };
+  return { ...state, expected, busy, retry, run, sendReturn, error, notice, clearFeedback, locked: !!state.ref || !!state.unavailable };
 }

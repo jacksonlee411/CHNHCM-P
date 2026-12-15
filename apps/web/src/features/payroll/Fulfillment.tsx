@@ -10,6 +10,7 @@ import {
   recordedTime,
 } from '@chnhcm/ui';
 import { paymentLineFor } from './settlementTarget';
+import { paymentRecorded } from './paymentAttempt';
 import { usePaymentAttempt } from './usePaymentAttempt';
 import { useOriginalRead } from './regularReads';
 import { useRead } from '../../shared/useRead';
@@ -79,7 +80,8 @@ export function Fulfillment({ session }: { session: Operator }) {
   const voucher = vouchers.length === 1 ? vouchers[0] : undefined;
   const record = payments.data;
   const wrongTarget = record && (record.resultId !== resultId || record.periodId !== periodId || record.month !== month);
-  const ambiguous = wrongTarget || (attempts.length > 0 && !request) || vouchers.length > 1 ||
+  const wrongOriginal = !!(record && attempt.expected && (!request || !paymentRecorded(attempt.expected, request)));
+  const ambiguous = wrongTarget || wrongOriginal || (attempts.length > 0 && !request) || vouchers.length > 1 ||
     (!!voucher && voucher.businessMonth !== month);
   const ready = !!(payments.data || journals.data) && !ambiguous;
   const denied = [payments.status, journals.status].some(status => status && [401, 403, 404].includes(status));
@@ -100,6 +102,8 @@ export function Fulfillment({ session }: { session: Operator }) {
   }, [draft, ready]);
   const returns = payments.data?.recoverable ?? [];
   const credits = request?.lines ?? [];
+  const sameTarget = !payment || !draft || draft.action === 'return' ||
+    (draft.action === 'prepare' ? !request : !!request && draft.id === request.id);
   const selectedLine = draft?.action === 'return'
     ? !!draft.line && returns.filter(r => r.lineId === draft.line).length === 1
     : draft?.action !== 'credit' || (!!draft.line && draft.id === request?.id &&
@@ -136,7 +140,7 @@ export function Fulfillment({ session }: { session: Operator }) {
     );
   }
   async function submit() {
-    if (!draft || !selectedLine || attempt.locked || busy) return;
+    if (!draft || !sameTarget || !selectedLine || attempt.locked || busy) return;
     const { action, id, ref, amount, line, month: postingMonth, label } = draft;
     const bankBody: Models['BankCommand'] = {
       action,
@@ -186,13 +190,14 @@ export function Fulfillment({ session }: { session: Operator }) {
       dirty={dirty}
       discard={close}
     >
+      {ready && !sameTarget && <Alert severity="warning">付款请求已变更，请取消本次编辑并核对原件。</Alert>}
       {attempt.unavailable && <Alert severity="warning">无法核对上次付款进度，已暂停办理。</Alert>}
       {payment && (payments.error || ambiguous) && <Button disabled={busy} onClick={payments.invalidate}>重新读取</Button>}
       {attempt.ref && (ready || !!payments.error) && <Alert severity="warning">
         {attempt.busy === 'check' ? '正在核对原付款命令。' : attempt.busy ? '正在提交付款。' :
           attempt.ref.conflict ? '原付款命令发生冲突，请保留原号，暂勿再次办理。' :
           '付款办理结果尚未确认，请保留原命令号，暂勿再次办理。'}
-        {ready && <>原命令号 {attempt.ref.commandId}</>}
+        {ready && !busy && <>原命令号 {attempt.ref.commandId}</>}
         <Button disabled={busy} onClick={() => attempt.run('check')}>查看保存结果</Button>
         {attempt.retry && ready && <>
           <Typography>原命令尚未查明，重送可能首次办理。</Typography>
@@ -286,7 +291,7 @@ export function Fulfillment({ session }: { session: Operator }) {
                   />
                 </>
               )}
-              <Button type="submit" disabled={busy || !selectedLine}>
+              <Button type="submit" disabled={busy || !sameTarget || !selectedLine}>
                 {draft.label}
               </Button>
               <Button disabled={busy} type={payment ? 'reset' : 'button'} onClick={payment ? undefined : close}>

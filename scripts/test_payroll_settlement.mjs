@@ -904,3 +904,42 @@ test('初次明确业务拒绝可更正，重用和未明后再拒都须保留�
     assert.equal(classify('SERVICE_ERROR', 404), 'unknown');
   }
 });
+
+test('付款发送前预留核对标记，存储已满仍可锁住同号冲突，重开不销号', async () => {
+  const { PaymentStore, paymentReference, matchesPaymentReceipt } =
+    await import('../apps/web/src/features/payroll/paymentAttempt.ts');
+  const [resultId, commandId, requestId, lineId] = Array.from({ length: 4 }, () => crypto.randomUUID());
+  const ref = paymentReference(resultId, commandId, { action: 'credit', requestId, lineId });
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map();
+  let quota = 0;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => values.get(key) ?? null,
+    removeItem: key => values.delete(key),
+    setItem(key, value) {
+      if (--quota < 0) throw Error('容量已满');
+      values.set(key, value);
+    },
+  } });
+  try {
+    const storage = new PaymentStore('case', resultId);
+    for (const n of [0, 1]) {
+      quota = n;
+      assert.throws(() => storage.save(ref));
+      assert.equal(values.size, 0);
+    }
+    quota = 2;
+    storage.save(ref);
+    assert.deepEqual(storage.read(), ref);
+    assert.throws(() => storage.save(ref));
+    storage.conflict(ref);
+    const reopened = new PaymentStore('case', resultId);
+    assert.equal(reopened.read().conflict, true);
+    assert.equal(matchesPaymentReceipt(reopened.read(), { resultId, commandId, requestId, lineId }), false);
+    assert.throws(() => reopened.remove(ref));
+    assert.equal(reopened.read().commandId, commandId);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'localStorage', saved);
+    else delete globalThis.localStorage;
+  }
+});

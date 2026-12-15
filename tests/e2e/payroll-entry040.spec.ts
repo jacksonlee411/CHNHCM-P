@@ -1701,6 +1701,15 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   const attempts: string[] = [];
   const target = payments[1].lines[1];
   const reply = '渠道回执-' + randomUUID();
+  const paymentLookups: string[] = [];
+  await page.context().route(url => url.pathname.startsWith(bank + '/command-receipts/'), route => {
+    const request = route.request(), url = new URL(request.url());
+    expect(request.method()).toBe('GET');
+    expect(url.search).toBe('');
+    expect(url.pathname).toBe(bank + '/command-receipts/' + attempts[0]);
+    paymentLookups.push(url.pathname);
+    return route.fulfill({ status: 404, json: { message: '无法核对本命令。' } });
+  });
   await page.context().route(url => url.pathname === bank, async route => {
     const req = route.request();
     if (req.method() === 'POST') {
@@ -1730,9 +1739,9 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   expect(attempts).toHaveLength(1);
   await expect(unknown).toContainText(attempts[0]);
   const reference = await page.evaluate(id => Object.values(localStorage).find(value =>
-    typeof value === 'string' && value.includes(id)), attempts[0]);
+    typeof value === 'string' && value.startsWith('{') && value.includes(id)), attempts[0]);
   expect(JSON.parse(reference)).toEqual({ resultId: r.result, commandId: attempts[0], action: 'credit',
-    requestId: payments[1].id, lineId: target.id });
+    requestId: payments[1].id, lineId: target.id, conflict: false });
   for (const tab of [page, await page.context().newPage()]) {
     if (tab !== page) await tab.goto(paymentUrl);
     try {
@@ -1743,6 +1752,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
     } finally { if (tab !== page) await tab.close(); }
   }
   expect(attempts).toHaveLength(1);
+  expect(paymentLookups).toEqual([bank + '/command-receipts/' + attempts[0]]);
 }
 
 const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';
@@ -2261,4 +2271,219 @@ async function checkWorkspaceFailure(page: Page, zoomed: boolean) {
   await expect(published).toBeVisible();
   await expect(page.locator('#candidate-choice')).toHaveValue(selected);
   await expect(page.locator('#result-choice')).toHaveValue(result.id);
+}
+
+async function paymentRecovery(page: Page) {
+  const [resultId, requestId, lineId, payerId, periodId, assignmentId] = Array.from({ length: 6 }, () => randomUUID());
+  const query = { period: periodId, month: '2025-07', assignment: assignmentId, result: resultId };
+  const url = (task: string) => '/payroll/settlement?' + new URLSearchParams({ ...query, task });
+  const bank = '/api/v1/payment/results/' + resultId, receipts = bank + '/command-receipts/';
+  const posts: { key: string; body: Record<string, string> }[] = [], reads: string[] = [];
+  const result = { id: requestId, resultId, status: 'ACCEPTED', channel: 'test', history: [],
+    lines: [{ id: lineId, assignmentId, payerId, cents: 800000, creditedCents: 0 }] };
+  const plan = {
+    prepared: true, desk: 200, reply: 'lost', receipt: 200, wrong: false, desks: 0,
+    hold: undefined as Promise<void> | undefined, done: 0,
+  };
+  await page.context().route(url => url.pathname === '/api/v1/cost/results/' + resultId,
+    route => route.fulfill({ json: { records: [] } }));
+  await page.context().route(url => url.pathname === bank || url.pathname.startsWith(receipts), async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.pathname.startsWith(receipts)) {
+      expect(request.method()).toBe('GET');
+      expect(url.search).toBe('');
+      const commandId = url.pathname.slice(receipts.length);
+      reads.push(commandId);
+      const post = posts.find(p => p.key === commandId);
+      expect(post).toBeDefined();
+      if (plan.hold) await plan.hold;
+      if (plan.receipt === 200) {
+        await route.fulfill({ json: { commandId, resultId, requestId,
+          ...(post?.body.action === 'credit' && { lineId: plan.wrong ? randomUUID() : lineId }) } });
+      } else await route.fulfill({ status: plan.receipt, json: { message: '尚无法核对本次付款。' } });
+      plan.done++;
+      return;
+    }
+    expect(url.searchParams.get('assignmentId')).toBe(assignmentId);
+    expect(url.searchParams.get('periodId')).toBe(periodId);
+    expect(url.searchParams.get('month')).toBe(query.month);
+    if (request.method() === 'POST') {
+      posts.push({ key: request.headers()['idempotency-key'], body: request.postDataJSON() });
+      if (plan.reply !== 'lost') return route.fulfill({ status: 409,
+        json: { code: plan.reply, message: plan.reply === 'M14_PAYMENT' ? '已确认到账超过原付款行' : '此申请号已用于其他办理内容' } });
+      if (plan.receipt === 200) plan.prepared = true;
+      return route.abort('failed');
+    }
+    plan.desks++;
+    if (plan.desk !== 200) return route.fulfill({ status: plan.desk, json: { message: '付款原件暂不可读。' } });
+    return route.fulfill({ json: { resultId, periodId, month: query.month, records: plan.prepared ? [result] : [] } });
+  });
+  const label = '登记逐笔到账', reference = '测试回执-' + randomUUID();
+  const submit = (name: string) => page.locator('form').getByRole('button', { name, exact: true }).press('Enter');
+  const credit = async (amount = '17.23') => {
+    await button(page, label).press('Enter');
+    await page.getByLabel(/^渠道回执号/).fill(reference);
+    await page.getByLabel(/^本次到账金额/).fill(amount);
+    await submit(label);
+  };
+  const check = button(page, '查看保存结果'), retry = button(page, '按原号重送');
+  async function pending(index: number) {
+    await expect(page.getByText(/付款办理结果尚未确认/)).toContainText(posts[index].key);
+    await expect(check).toBeEnabled();
+    await expect(button(page, label)).toHaveCount(0);
+    await expect(page.getByText(/8,000\.00|17\.23/)).toHaveCount(0);
+  }
+  return { plan, url, posts, reads, label, submit, credit, check, retry, pending, requestId, lineId, reference };
+}
+
+async function lostPayment({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(100_000);
+  await signIn(page);
+  const { plan, url, posts, reads, label, submit, check, credit, requestId, lineId, reference } = await paymentRecovery(page);
+  plan.prepared = false;
+  await page.goto(url('payment'));
+  for (const [name, body] of [
+    ['建立付款请求', { action: 'prepare' }],
+    ['登记状态未知', { action: 'unknown', requestId }],
+    ['查询原付款请求', { action: 'query', requestId }],
+    ['登记银行受理', { action: 'accepted', requestId, reference }],
+  ] as const) {
+    const count = posts.length;
+    await button(page, name).press('Enter');
+    if (body.action === 'accepted') await page.getByLabel(/^渠道回执号/).fill(reference);
+    await submit(name);
+    await expect.poll(() => reads.length).toBe(count + 1);
+    await expect(button(page, label)).toBeEnabled();
+    await expect(page.getByText('原付款命令已有记录，请核对付款原件。')).toBeVisible();
+    expect(posts[count].body).toEqual(body);
+    expect(reads).toEqual(posts.map(p => p.key));
+    await expect(check).toHaveCount(0);
+  }
+  plan.reply = 'M14_PAYMENT';
+  await credit('8000.01');
+  await expect(page.getByText('已确认到账超过原付款行')).toBeVisible();
+  await expect(page.getByLabel(/^本次到账金额/)).toHaveValue('8000.01');
+  await expect(check).toHaveCount(0);
+  expect(reads).toHaveLength(4);
+  plan.reply = 'lost';
+  plan.desk = 503;
+  await page.getByLabel(/^本次到账金额/).fill('17.23');
+  await submit(label);
+  await expect(page.getByText('付款原件暂不可读。')).toBeVisible();
+  expect(posts).toHaveLength(6);
+  expect(new Set(posts.map(p => p.key)).size).toBe(6);
+  expect(posts[5].body).toEqual({ action: 'credit', requestId, lineId, reference, amount: '17.23' });
+  expect(reads).toEqual([0, 1, 2, 3, 5].map(i => posts[i].key));
+  await expect(check).toHaveCount(0);
+  await expect(page.getByText(/8,000\.00|17\.23/)).toHaveCount(0);
+  plan.desk = 200;
+  await page.locator('.object-page').getByRole('button', { name: '重新读取', exact: true }).press('Enter');
+  await expect(button(page, label)).toBeEnabled();
+  expect(posts).toHaveLength(6);
+  expect(reads).toHaveLength(5);
+}
+
+async function paymentRetry({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(100_000);
+  await signIn(page);
+  const { plan, url, posts, reads, credit, retry, pending, check, label } = await paymentRecovery(page);
+  await page.goto(url('payment'));
+  plan.receipt = 404;
+  await credit();
+  await expect(retry).toBeEnabled();
+  await pending(0);
+  await expect(page.getByText('原命令尚未查明，重送可能首次办理。')).toBeVisible();
+  expect(plan.desks).toBeGreaterThanOrEqual(2);
+  expect(reads).toEqual([posts[0].key]);
+  await captureSimulation(page, info, '付款待查');
+  plan.reply = 'M14_PAYMENT';
+  await retry.press('Enter');
+  await expect.poll(() => reads.length).toBe(2);
+  await pending(0);
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  plan.receipt = 200;
+  const held = Promise.withResolvers<void>();
+  plan.hold = held.promise;
+  await check.press('Enter');
+  await expect.poll(() => reads.length).toBe(3);
+  await expect(check).toBeDisabled();
+  await expect(retry).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => plan.desks).toBeGreaterThanOrEqual(5);
+  held.resolve();
+  await expect.poll(() => plan.done).toBe(3);
+  await pending(0);
+  await expect(retry).toHaveCount(0);
+  await check.press('Enter');
+  await expect(button(page, label)).toBeEnabled();
+  expect(reads).toEqual(Array(4).fill(posts[0].key));
+  expect(posts).toHaveLength(2);
+  plan.reply = 'COMMAND_REUSE';
+  await credit('17.24');
+  await expect(page.getByText(/原付款命令发生冲突/)).toContainText(posts[2].key);
+  expect(posts[2].key).not.toBe(posts[0].key);
+  await check.press('Enter');
+  await expect.poll(() => plan.done).toBe(5);
+  await expect(check).toBeEnabled();
+  await expect(page.getByText(/原付款命令发生冲突/)).toContainText(posts[2].key);
+  await expect(button(page, label)).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect(posts).toHaveLength(3);
+  expect(reads[4]).toBe(posts[2].key);
+}
+
+async function paymentVisits({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(100_000);
+  await signIn(page);
+  const { plan, url, posts, reads, credit, retry, pending, check, label } = await paymentRecovery(page);
+  await page.goto(url('payment'));
+  await expect(button(page, label)).toBeEnabled();
+  plan.receipt = 404;
+  plan.desk = 403;
+  await credit();
+  await expect(page.getByText('付款原件暂不可读。')).toBeVisible();
+  await expect(page.getByText(posts[0].key, { exact: false })).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  plan.desk = 200;
+  await page.locator('.object-page').getByRole('button', { name: '重新读取', exact: true }).click();
+  await pending(0);
+  await check.press('Enter');
+  await expect.poll(() => plan.done).toBe(2);
+  await pending(0);
+  await expect(retry).toHaveCount(0);
+  await button(page, '退出').click();
+  await button(page, '留在此页').click();
+  await pending(0);
+  await button(page, '退出').click();
+  await button(page, '离开此页').click();
+  await page.getByLabel('登录名').fill('admin');
+  await page.getByLabel('密码').fill('admin1234567');
+  await button(page, '登录').press('Enter');
+  await pending(0);
+  await expect(retry).toHaveCount(0);
+  expect(reads).toHaveLength(2);
+  await page.goto(url('cost'));
+  await expect(button(page, '生成成本凭证')).toBeVisible();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByText(posts[0].key, { exact: false })).toHaveCount(0);
+  await page.goto(url('payment'));
+  await pending(0);
+  expect(reads).toHaveLength(2);
+  plan.receipt = 200;
+  plan.wrong = true;
+  await check.press('Enter');
+  await expect(page.getByText(/原付款命令发生冲突/)).toContainText(posts[0].key);
+  await expect(retry).toHaveCount(0);
+  expect(reads).toEqual(Array(3).fill(posts[0].key));
+  expect(posts).toHaveLength(1);
+}
+
+for (const [title, flow] of [
+  ['040 模拟付款五种命令断联查回、初次明确拒绝和原件重读失败', lostPayment],
+  ['040 模拟付款未明后同包重送、迟回隔离与已知异载不解锁', paymentRetry],
+  ['040 模拟付款查无后撤权、重登、切成本与错行查回', paymentVisits],
+] as const) {
+  test(title, flow);
+  native200Test(title + ' 原生 200%', flow);
 }
