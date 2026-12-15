@@ -1,0 +1,361 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"chnhcm.local/chnhcm/db/migrations"
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
+)
+
+func firstRole(scope a.Definition, action, read, write string) a.ManagementCommand {
+	scope.Kind, scope.Name = "scope", action+"范围"
+	return a.ManagementCommand{Operation: "role.add", Version: &a.Definition{Kind: "role", Name: action, EffectiveOn: "1900-01-01", Actions: strings.Fields(action)},
+		NewScope: &scope, NewFields: &a.Definition{Kind: "fields", Name: action + "字段", Read: strings.Fields(read), Write: strings.Fields(write)}}
+}
+
+func firstIssue(m *managementFixture, subject string, role a.ManagementCommand, until *time.Time) string {
+	m.t.Helper()
+	id := m.cmd(m.root, role, 200)["target"].(string)
+	cmd := a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: id, ConfigID: id, Source: "duty", Until: until, Request: foundation.NewID()}
+	grant := m.cmd(m.root, cmd, 200)["target"].(string)
+	if m.root.call("GET", "/api/v1/access/submissions/"+cmd.Request, nil, "", 200)["target"] != grant {
+		m.t.Fatal("lost original grant")
+	}
+	m.t.Logf("%s role=%s grant=%s request=%s", role.Version.Name, id, grant, cmd.Request)
+	return grant
+}
+
+func firstRevoke(m *managementFixture, subject, grant string) {
+	m.t.Helper()
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: subject, ID: grant, Revision: 1}, 200)
+}
+
+func TestFirstBusinessEmptyInstance(t *testing.T) {
+	// Start with a new physical database and the production initializer only.
+	ctx, pool := t.Context(), newStaffingMigrationPool(t)
+	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
+	secret := foundation.NewID()
+	must(t, bootstrap.ConfigureLocalRoles(ctx, pool, secret))
+	dsn, err := url.Parse(pool.Config().ConnString())
+	must(t, err)
+	dsn.User = url.UserPassword("chnhcm_api", secret)
+	init := bootstrap.InitInput{Instance: foundation.NewID(), EnterpriseCode: "LOCAL", EnterpriseName: "首办企业", Login: "admin", Password: foundation.NewID()}
+	start := func() *managementFixture {
+		must(t, bootstrap.Initialize(ctx, pool, init))
+		r, e := bootstrap.Open(ctx, dsn.String(), init.Instance)
+		must(t, e)
+		t.Cleanup(r.Close)
+		f := &fixture{t: t, ctx: ctx, admin: pool, runtime: r, instance: init.Instance, password: init.Password, server: httptest.NewUnstartedServer(nil)}
+		api := &bootstrap.API{Runtime: r, InsecureLocal: true, Origin: "http://" + f.server.Listener.Addr().String()}
+		f.server.Config.Handler = api.Handler()
+		f.server.Start()
+		t.Cleanup(f.server.Close)
+		return &managementFixture{f, f.login("admin", init.Password), init.Password}
+	}
+	m := start()
+	var enterprise string
+	must(t, pool.QueryRow(ctx, "SELECT enterprise_id FROM organization.enterprise WHERE instance_id=$1", init.Instance).Scan(&enterprise))
+	password := foundation.NewID()
+	subject := m.create("first-operator", init.Instance, password)
+	login := a.LoginInput{Login: "first-operator", Password: password}
+	operator := m.login(login.Login, password)
+	inst := a.Definition{TargetKind: "instance", TargetID: init.Instance}
+	ent := a.Definition{TargetKind: "enterprise", TargetID: enterprise}
+	if m.scalar("SELECT count(*) FROM access.grant_assignment") != 0 || m.scalar("SELECT count(*) FROM access.person_policy") != 0 {
+		t.Fatal("unexpected initial policy or grants")
+	}
+	catalogDenied := func(creds a.LoginInput) {
+		t.Helper()
+		var fault *foundation.Fault
+		if err := m.runtime.InitializeCountryCatalog(ctx, creds); !errors.As(err, &fault) || fault.Code != "ACCESS_DENIED" {
+			t.Fatalf("expected country authorization refusal, got %v", err)
+		}
+	}
+	catalogDenied(a.LoginInput{Login: "admin", Password: init.Password})
+	catalogDenied(login)
+	m.cmd(m.root, firstRole(a.Definition{TargetKind: "instance", TargetID: foundation.NewID()}, "country.read", "name", ""), 403)
+	m.cmd(m.root, firstRole(ent, "country.read", "name", ""), 400)
+	m.cmd(m.root, firstRole(inst, "bu.read", "name", ""), 400)
+	rights := firstRole(inst, "country.read country.history.read", "name code effectiveDate state", "")
+	firstIssue(m, subject, rights, nil)
+	self := m.cmd(m.root, firstRole(inst, "country.read", "name", ""), 200)["target"].(string)
+	m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: self, ConfigID: self, Subject: m.root.subject, Source: "duty"}, 403)
+	catalogDenied(login)
+	create := firstRole(inst, "country.create", "", "code name nameEn phoneCode effectiveDate operationType operationReason")
+	incomplete := firstIssue(m, subject, firstRole(inst, "country.create", "", "code name effectiveDate operationType operationReason"), nil)
+	catalogDenied(login)
+	firstRevoke(m, subject, incomplete)
+	createGrant := firstIssue(m, subject, create, nil)
+	for range 2 {
+		must(t, m.runtime.InitializeCountryCatalog(ctx, login))
+		if m.scalar("SELECT count(*) FROM organization.country_region") != 251 {
+			t.Fatal("country package count")
+		}
+	}
+	firstRevoke(m, subject, createGrant)
+	catalogDenied(login)
+	// Every published action must also satisfy the active database contract.
+	for _, v := range [][3]string{
+		{"legalentity.read legalentity.history.read", "name code countryRegionId subjectType status effectiveDate operationType", ""},
+		{"legalentity.create", "", "code name countryRegionId subjectType effectiveDate operationType"},
+		{"bu.create", "", "code name effectiveDate operationType operationReason"},
+		{"bu.read bu.history.read", "code name effectiveDate", ""},
+		{"job.create", "gradeIds jobFamilyId jobFunctionId", "code name jobFunctionId jobFamilyId gradeIds effectiveDate operationType"},
+		{"job.record.add", "gradeIds", "effectiveDate operationType gradeIds"},
+		{"job.read job.history.read", "code name gradeIds jobFunctionId jobFamilyId effectiveDate status", ""},
+		{"graderate.read", "gradeId currency frequency unit precision effectiveDate form minimum maximum", ""},
+		{"graderate.create", "", "gradeId currency frequency unit precision effectiveDate form minimum maximum"},
+	} {
+		firstIssue(m, subject, firstRole(ent, v[0], v[1], v[2]), nil)
+	}
+	for _, obj := range []string{"assignmentpolicy", "legalpurpose"} {
+		firstIssue(m, subject, firstRole(ent, obj+".maintain", "rule", "rule"), nil)
+		firstIssue(m, subject, firstRole(ent, obj+".check", "rule", ""), nil)
+		firstIssue(m, subject, firstRole(ent, obj+".read "+obj+".history.read", "rule", ""), nil)
+	}
+	for _, obj := range []string{"jobfunction", "jobfamily", "grade"} {
+		firstIssue(m, subject, firstRole(ent, obj+".create", "", "name code effectiveDate operationType"), nil)
+		firstIssue(m, subject, firstRole(ent, obj+".read "+obj+".history.read", "name code status effectiveDate", ""), nil)
+	}
+	register := firstRole(ent, a.RegisterPerson, "", "name document")
+	limited := firstIssue(m, subject, firstRole(ent, a.RegisterPerson, "", "name"), nil)
+	grant := firstIssue(m, subject, register, nil)
+	const people = "/api/v1/persons"
+	person := func() planBody {
+		return planBody{"submissionId": foundation.NewID(), "name": "首办身份甲", "primaryDocument": planBody{"kind": "passport", "number": "TEST-K183"}}
+	}
+	operator.call("POST", people, person(), "", 409)
+	policy := a.PersonPolicyCommand{InstanceID: init.Instance, RequestID: foundation.NewID(), Operation: "set", Registration: true, HireCheck: true, ValidUntil: time.Now().Add(time.Hour).Truncate(time.Second), OrdinaryDays: 30, EvidenceDays: 60, MaterialDays: 10, MaterialEvidenceDays: 20, ContactDays: 15, ContactEvidenceDays: 45}
+	bin := filepath.Join(t.TempDir(), "upgrader")
+	must(t, exec.CommandContext(ctx, "go", "build", "-o", bin, "../../cmd/upgrader").Run())
+	run := func(c a.PersonPolicyCommand, dsn string, want bool) {
+		t.Helper()
+		data, e := json.Marshal(c)
+		must(t, e)
+		cmd := exec.CommandContext(ctx, bin, "-mode", "personnel-policy")
+		cmd.Env = append(os.Environ(), "CHNHCM_ADMIN_DATABASE_URL="+dsn, "CHNHCM_INSTANCE_ID="+init.Instance)
+		cmd.Stdin = bytes.NewReader(data)
+		out, err := cmd.Output()
+		if (err == nil) != want || want && !bytes.Contains(out, []byte(c.RequestID)) {
+			t.Fatalf("policy %s success=%v want %v", c.Operation, err == nil, want)
+		}
+	}
+	admin := pool.Config().ConnString()
+	run(policy, dsn.String(), false)
+	bad := policy
+	bad.InstanceID = foundation.NewID()
+	run(bad, admin, false)
+	bad = policy
+	bad.HireCheck = false
+	run(bad, admin, false)
+	bad = policy
+	bad.ValidUntil = time.Now().Add(-time.Hour).Truncate(time.Second)
+	run(bad, admin, false)
+	run(policy, admin, true)
+	run(policy, admin, true)
+	bad = policy
+	bad.OrdinaryDays++
+	run(bad, admin, false)
+	input := person()
+	for range 2 {
+		v := operator.call("POST", people, input, "", 200)
+		if v["outcome"] != "accepted" || v["id"] != nil {
+			t.Fatalf("registration-only projection: %v", v)
+		}
+	}
+	if m.scalar("SELECT count(*) FROM personnel.person") != 1 {
+		t.Fatal("registration re-entry changed count")
+	}
+	operator.call("GET", people, nil, "", 403)
+	var personID string
+	must(t, pool.QueryRow(ctx, "SELECT person_id FROM personnel.person WHERE instance_id=$1", init.Instance).Scan(&personID))
+	check := firstIssue(m, subject, firstRole(a.Definition{TargetKind: "person", TargetID: personID}, a.CheckHireIdentity, "name document", ""), nil)
+	probe := func(wantRegister, wantCheck, live bool) {
+		t.Helper()
+		u, e := url.Parse(m.server.URL)
+		must(t, e)
+		creds := a.Credentials{Token: operator.client.Jar.Cookies(u)[0].Value}
+		must(t, pgx.BeginFunc(ctx, m.runtime.Pool, func(tx pgx.Tx) error {
+			p, g, e := m.runtime.Management.(*accessdb.Store).Personnel(ctx, tx, creds)
+			if e != nil {
+				return e
+			}
+			if p.Allows("register", "", "name", "document") != wantRegister || p.Allows("hire.check", personID, "name", "document") != wantCheck ||
+				p.Allows("hire.check", foundation.NewID(), "name", "document") || p.Allows("read", personID, "document") || p.Policy.AllowPermanentDecision ||
+				p.EvidenceAllowed(personID, foundation.NewID(), "hold.read", "document") || (p.Policy.Version != "") != live {
+				t.Fatal("incorrect personnel scope or policy")
+			}
+			return g.RecordSessionActivity(ctx)
+		}))
+	}
+	probe(true, true, true)
+	stop := a.PersonPolicyCommand{Operation: "stop", InstanceID: init.Instance, RequestID: foundation.NewID(), Expected: policy.RequestID}
+	run(stop, admin, true)
+	run(policy, admin, true)
+	probe(true, true, false)
+	if old := operator.call("POST", people, input, "", 200); old["outcome"] != "accepted" || old["id"] != nil || old["sourceVersion"] != nil {
+		t.Fatal("stopped policy disclosed a previous person")
+	}
+	operator.call("POST", people, person(), "", 409)
+	rows := m.root.call("GET", "/api/v1/access/query-targets?role=person-scope", nil, "", 200)
+	if rows["total"] != float64(1) {
+		t.Fatal("manager lost retained ordinary identity")
+	}
+	next := policy
+	next.RequestID = foundation.NewID()
+	next.Expected = policy.RequestID
+	run(next, admin, false)
+	next.Expected = stop.RequestID
+	next.OrdinaryDays = 31
+	run(next, admin, true)
+	run(stop, admin, true)
+	probe(true, true, true)
+	firstRevoke(m, subject, check)
+	probe(true, false, true)
+	firstRevoke(m, subject, grant)
+	probe(false, false, true)
+	operator.call("POST", people, person(), "", 403)
+	firstRevoke(m, subject, limited)
+	operator.call("POST", people, person(), "", 403)
+	if old := operator.call("POST", people, input, "", 200); old["id"] != nil || old["sourceVersion"] != nil {
+		t.Fatal("revocation exposed original data")
+	}
+	m.server.Close()
+	m.runtime.Close()
+	m = start()
+	operator = m.login(login.Login, password)
+	probe(false, false, true)
+	catalogDenied(login)
+	if m.scalar("SELECT count(*) FROM access.person_policy_revision") != 3 || m.scalar("SELECT count(*) FROM personnel.person") != 1 || m.scalar("SELECT count(*) FROM organization.country_region") != 251 {
+		t.Fatal("restart changed policy, people or countries")
+	}
+	t.Logf("policy %s -> %s -> %s, registration %s, person %s", policy.RequestID, stop.RequestID, next.RequestID, input["submissionId"], personID)
+}
+
+// These synthetic predecessor facts exercise only the access port. The
+// no-fixture management and personnel startup is covered separately above.
+func TestFirstBusinessDirectHire(t *testing.T) {
+	x := setupDatedAssignment(t, "2026-01-01", "直接首聘授权前置")
+	f := x.h.f
+	m := newQueryManager(f, x.bu)
+	person := func() string {
+		return x.h.b.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "首聘同名"}, "", 200)["id"].(string)
+	}
+	p, other := person(), person()
+	scope := a.Definition{TargetKind: a.DirectHireScope, HirePersonID: p, HireEmployerID: x.entity, HireDepartmentID: x.dep}
+	role := func(action string) a.ManagementCommand { return firstRole(scope, action, "basis arrangement", "") }
+	bad := role(a.DirectHire)
+	bad.NewScope.HireEmployerID = x.dep
+	m.cmd(m.root, bad, 403)
+	bad = role(a.DirectHire)
+	bad.NewFields.Read = []string{"basis"}
+	m.cmd(m.root, bad, 400)
+	grant := firstIssue(m.managementFixture, m.account, role(a.DirectHire), nil)
+	history := firstIssue(m.managementFixture, m.account, role(a.DirectHireHistory), nil)
+	var issued string
+	must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, grant).Scan(&issued))
+	for _, replace := range []string{a.DirectHire, a.DirectHireHistory} {
+		change := role(replace)
+		change.Version.DefinitionID, change.Version.EffectiveOn, change.Revision = issued, "2099-01-01", 1
+		if replace == a.DirectHire {
+			change.NewScope.HirePersonID = other
+		}
+		m.cmd(m.root, change, 400)
+	}
+	personal := firstRole(a.Definition{TargetKind: "person", TargetID: p}, a.CheckHireIdentity, "name document", "")
+	server, e := url.Parse(f.server.URL)
+	must(t, e)
+	cred := a.Credentials{Token: m.clerk.client.Jar.Cookies(server)[0].Value}
+	store := f.runtime.Management.(*accessdb.Store)
+	check := func(expected, old bool) {
+		t.Helper()
+		must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+			g, e := store.Guard(f.ctx, tx, cred)
+			if e != nil {
+				return e
+			}
+			for _, test := range []struct {
+				op, id, employer, dept string
+				candidate, want        bool
+			}{
+				{a.DirectHire, p, x.entity, x.dep, false, expected}, {a.DirectHire, p, "", "", true, expected}, {a.DirectHire, p, "", "", false, false},
+				{a.DirectHire, other, x.entity, x.dep, false, false}, {a.DirectHire, p, x.bu, x.dep, false, false}, {a.DirectHire, p, x.entity, x.bu, false, false},
+				{a.DirectHireHistory, p, x.entity, x.dep, false, old}, {"history", p, x.entity, x.dep, false, false}, {"hire", p, x.entity, x.dep, false, false},
+				{"rehire", p, x.entity, x.dep, false, false}, {"transfer", p, x.entity, x.dep, false, false},
+			} {
+				ok, e := store.EmploymentAllowed(g.Bind(f.ctx), tx, m.account, test.op, test.id, test.employer, test.dept, test.candidate)
+				if e != nil {
+					return e
+				}
+				if ok != test.want {
+					t.Fatalf("wrong grant projection %+v", test)
+				}
+			}
+			return g.RecordSessionActivity(f.ctx)
+		}))
+	}
+	check(true, true)
+	firstRevoke(m.managementFixture, m.account, grant)
+	check(false, true)
+	firstRevoke(m.managementFixture, m.account, history)
+	check(false, false)
+	// Both deadline checks run on the outer business guard after a wait.
+	for _, nested := range []bool{false, true} {
+		deadline := time.Now().Add(3 * time.Second).Truncate(time.Microsecond)
+		timed := role(a.DirectHire)
+		if nested {
+			timed = personal
+		}
+		firstIssue(m.managementFixture, m.account, timed, &deadline)
+		e := pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+			g, err := store.Guard(f.ctx, tx, cred)
+			if err != nil {
+				return err
+			}
+			if nested {
+				auth, _, err := store.Personnel(g.Bind(f.ctx), tx, cred)
+				if err != nil {
+					return err
+				}
+				if !auth.Allows("hire.check", p, "name", "document") {
+					t.Fatal("pre-expiry identity grant absent")
+				}
+			} else {
+				ok, err := store.EmploymentAllowed(g.Bind(f.ctx), tx, m.account, a.DirectHire, p, x.entity, x.dep, false)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					t.Fatal("pre-expiry hire grant absent")
+				}
+			}
+			if err := g.ValidateUse(); err != nil {
+				return err
+			}
+			time.Sleep(time.Until(deadline) + 50*time.Millisecond)
+			return g.RecordSessionActivity(f.ctx)
+		})
+		var fault *foundation.Fault
+		if !errors.As(e, &fault) || fault.Code != "ACCESS_DENIED" {
+			t.Fatalf("nested=%t expired guard %v", nested, e)
+		}
+	}
+	check(false, false)
+	t.Logf("unassigned person=%s same-name=%s employer=%s department=%s", p, other, x.entity, x.dep)
+}

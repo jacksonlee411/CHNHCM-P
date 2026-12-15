@@ -14,12 +14,13 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io"
 	"os"
 	"time"
 )
 
 func main() {
-	mode := flag.String("mode", "migrate", "migrate, role-cutover-review, department-cutover-review, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
+	mode := flag.String("mode", "migrate", "migrate, role-cutover-review, department-cutover-review, initialize, runtime-roles, access-admin, access-change, local-password, country-catalog, geoarea-catalog, personnel-policy, personnel-retention, probation-reconcile, t04-reconcile; inputs are JSON on stdin")
 	apply := flag.Bool("apply", false, "apply the selected reconciliation; defaults to preview")
 	optionalCatalog := flag.Bool("skip-unauthorized-catalog", false, "during local startup, skip a catalog when the account lacks current access")
 	roleCutover := flag.String("role-cutover", "", "JSON file of reviewed conflicting role choices for migration 00072")
@@ -161,6 +162,18 @@ func main() {
 		review, err = bootstrap.RoleCutoverReview(ctx, p)
 		if err == nil {
 			err = json.NewEncoder(os.Stdout).Encode(review)
+		}
+	case "personnel-policy":
+		var in access.PersonPolicyCommand
+		d := json.NewDecoder(os.Stdin)
+		d.DisallowUnknownFields()
+		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
+			fail("invalid personnel policy input")
+		}
+		err = bootstrap.ChangePersonnelPolicy(ctx, p, os.Getenv("CHNHCM_INSTANCE_ID"), in)
+		if err == nil {
+			fmt.Printf("upgrader: personnel-policy %s %s\n", in.Operation, in.RequestID)
+			return
 		}
 	case "personnel-retention":
 		err = bootstrap.DisposeExpiredPersonnel(ctx, p)

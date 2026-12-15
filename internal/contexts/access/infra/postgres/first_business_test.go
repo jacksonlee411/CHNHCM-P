@@ -1,0 +1,44 @@
+package postgres
+
+import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
+	"testing"
+	"time"
+)
+
+func TestFirstBusinessPolicy(t *testing.T) {
+	instance := foundation.NewID()
+	policy := access.PersonPolicyCommand{InstanceID: instance, RequestID: foundation.NewID(), Operation: "set", Registration: true, HireCheck: true, ValidUntil: time.Now().Truncate(time.Second).Add(time.Hour), OrdinaryDays: 30, EvidenceDays: 60, MaterialDays: 10, MaterialEvidenceDays: 20, ContactDays: 15, ContactEvidenceDays: 45}
+	if !validPersonnelPolicy(instance, policy) {
+		t.Fatal("full declaration rejected")
+	}
+	for _, edit := range []func(*access.PersonPolicyCommand){
+		func(c *access.PersonPolicyCommand) { c.Operation = "stop"; c.Expected = foundation.NewID() },
+		func(c *access.PersonPolicyCommand) { c.Registration = false }, func(c *access.PersonPolicyCommand) { c.HireCheck = false },
+		func(c *access.PersonPolicyCommand) { c.ValidUntil = time.Time{} }, func(c *access.PersonPolicyCommand) { c.InstanceID = foundation.NewID() },
+		func(c *access.PersonPolicyCommand) { c.OrdinaryDays = 0 }, func(c *access.PersonPolicyCommand) { c.MaterialDays = 0 }, func(c *access.PersonPolicyCommand) { c.ContactDays = 0 },
+		func(c *access.PersonPolicyCommand) { c.EvidenceDays = 29 }, func(c *access.PersonPolicyCommand) { c.MaterialEvidenceDays = 9 }, func(c *access.PersonPolicyCommand) { c.ContactEvidenceDays = 14 },
+	} {
+		bad := policy
+		edit(&bad)
+		if validPersonnelPolicy(instance, bad) {
+			t.Fatal("bad policy accepted")
+		}
+	}
+}
+func TestFirstBusinessCompositeScope(t *testing.T) {
+	target := hireTarget{"p", "e", "d"}
+	for _, test := range []struct {
+		want               hireTarget
+		candidate, allowed bool
+	}{
+		{target, false, true}, {hireTarget{}, false, false}, {hireTarget{}, true, true},
+		{hireTarget{"p", "", ""}, true, true}, {hireTarget{"p", "", ""}, false, false},
+		{hireTarget{"p2", "e", "d"}, true, false}, {hireTarget{"p", "e2", "d"}, false, false}, {hireTarget{"p", "e", "d2"}, false, false},
+	} {
+		if target.matches(test.want, test.candidate) != test.allowed {
+			t.Errorf("%+v", test)
+		}
+	}
+}

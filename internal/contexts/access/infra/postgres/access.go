@@ -40,6 +40,8 @@ type Store struct {
 	AfterLogout        func(context.Context, access.Principal)
 }
 type guard struct {
+	special              []timedGrant
+	hireTargets          map[string]hireTarget
 	sourceEnterprise     string
 	store                *Store
 	requestContext       context.Context
@@ -217,7 +219,16 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		} else if r.ScopeKind == "payroll_attribution" {
 			continue
 		}
-		g.windows = append(g.windows, timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time})
+		w := timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time}
+		switch v.Action {
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+			g.special = append(g.special, w)
+		default:
+			g.windows = append(g.windows, w)
+		}
+	}
+	if err = g.loadHireTargets(ctx); err != nil {
+		return nil, err
 	}
 	// Named objects come from the single initialized enterprise of this instance.
 	if slices.ContainsFunc(g.windows, func(w timedGrant) bool { return access.IsPaySourceKind(w.permission.ScopeKind) }) {

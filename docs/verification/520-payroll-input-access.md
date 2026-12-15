@@ -230,3 +230,19 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 - `PermissionOnly` 只回布尔。个人读持续、临时双读到期以及双读全部到期，先前的真值均在 `ValidateUse` 被拒，返回 403。仅审计或确认写到期不影响独立双读。另核取消、目标快照、错用途、错岗、无效月、缺人员或来源、混入原件及字段。实际有效月份和对象的对应关系由 M13 解析。既有个人来源、工资、原件、重送与单改、撤回的到期用例同跑。
 
 按 [003 §4.4.1](../adr/003-implementation-stages.md#payroll-review-evidence)，原独评者 `review_ac010` 未参与编写、实施或整改。对 `c9bb2ba8..f52baaf2` 定向复核首见重大 0、普通 1。原说明将首次空表写成整个业务键无费用，实际 [M13 查询](https://github.com/jacksonlee411/CHNHCM-P/blob/5144db40be5c35db631e057037ede3b6f8753930/internal/bootstrap/benefit_costs.go#L146-L177)仅限当前岗月。修订 6.3 区分当前岗月的可见空态和提交锁内的业务键核验。复核结果续记 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，不另计轮次。E 的真实授权、换岗换月、草稿清理、拒办零新增与双档菜单见 [#159](https://github.com/jacksonlee411/CHNHCM-P/issues/159)，本次供给侧单测不计入这些结果。
+
+## 9 空库首次业务授权与人员政策
+
+### 9.1 共同基线与方案
+
+[领单和固定树基线](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718248872) · [D 核定专用动作及交付顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718469380) · [双规格及交接](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718563346)。固定 wt-dev-f 保留 21cf1376 和第三批设计。另用交付树 delivery/321-bootstrap-f，起自 36173140，同步 #187 后基线 b94f3770。P53，F 负责 [032 第 8 节](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-first-business) 及 [520 第 7 节](../specs/x03/520-payroll-input-access-contract.md#x03-first-implementation)，含 X03-BR-017 至 021。A 持有组织与职务，E 持有人员与真实首聘，C 接定薪与整批空库。原 4386 等验收环境保留。
+
+方案整版独立评审人 review183 未参与编写、实施或整改。仅整版计轮，定向复核单列。
+
+| 轮次与版本 | 首次发现 | 独立复核 | 连续无重大 |
+|---|---|---|---|
+| 1，c9211c6d | 重大 2，改号决定被误当保全资格，通用办理及历史可外溢至其他任职业务。普通 2，政策失效时普通名录、旧号、回执及管理候选边界缺项，BU 和首部门新建必写字段不清 | 3b8989d5 逐项关闭。保全单核来源类别，改号开关原样保留。按职务直接首聘和原件各用独立动作，旧授权单向兼容。普通读取、旧结果与管理目录分列，补 operationReason | 0 |
+| 2，3b8989d5 | 重大 0，普通 1。缺职类和职务系列引用时的 status 读权 | 38b5f3a2 关闭，两者都核 name、effectiveDate、status，异日另核历史 | 1 |
+| 3，38b5f3a2 | 重大 0，普通 0 | 复核两份全范围、00132 升级、未任职选人、时限与事务、A/E/C 边界，五项均关闭 | 2 |
+
+方案阶段 make docs 脚本 253 项及结构检查通过。11686d7f 先交常量、OpenAPI 与再生类型，单独核过公开包及 diff。此版仅供接线。

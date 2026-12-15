@@ -61,6 +61,12 @@ export const captions: Record<string, string> = {
   serviceCatalog: 'HR 服务目录资料',
   serviceResponsibility: '服务归属资料',
   instance: '实例直管',
+  direct_hire: '按职务直接首聘', registration: '人员登记', hire: '入职',
+  document: '主要证件', 'missing.document': '缺少证件提示', 'missing.expiryDate': '证件有效期提示',
+  'missing.inspection': '证件核验提示', country: '国家/地区', state: '国家/地区状态', phoneCode: '国际电话区号',
+  subjectType: '主体类型', countryRegionId: '国家/地区引用', assignmentpolicy: '任职与占编规则',
+  jobfunction: '职类', jobfamily: '职务系列', job: '职务', jobFunctionId: '所属职类', jobFamilyId: '所属职务系列',
+  gradeIds: '允许职级',
   code: '编码',
   name: '名称',
   nameEn: '英文名称',
@@ -134,15 +140,16 @@ export const pages = (rights: string[] = []) =>
 export const isPaySourceScope = (kind?: string) => kind === 'compplan' || kind === 'graderate' || kind === 'grade';
 export const benefitEnrollmentScope = 'benefit_enrollment_person';
 export const isPinnedSource = (kind?: string, role?: Definition) =>
+  kind === 'instance' || kind === 'direct_hire' || role?.actions?.some(a => a === 'registration.register' || a === 'hire.check') ||
   kind === 'payroll_source_assignment' || kind === benefitEnrollmentScope || isPaySourceScope(kind) ||
   (kind === 'enterprise' && role?.actions?.some(action => action.startsWith('benefits.deduction.')));
 export const isSelectionScope = (kind?: string) =>
   kind === 'assignment_population' || kind === 'payroll_attribution' || kind === 'hr_service';
 export const targetName = (v: View, id: string, kind?: string) =>
-  [...(v.targets ?? []), ...(v.owners ?? [])]
+  [...(kind ? [] : v.owners ?? []), ...(v.targets ?? []), ...(v.owners ?? [])]
     .filter((t) => t.id === id && (kind ? t.kind === kind : !isSelectionScope(t.kind)))
     .map((t) => [t.code, t.name].filter(Boolean).join(' · '))[0] ||
-  (id ? '原范围 ' + id : '待指定归属');
+  (kind === 'direct_hire' ? '原首聘范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
 export const versionName = (v: Definition) => v.kind === 'role' ? v.name : v.name + ' · V' + v.number;
 export const version = (v: View, kind: string, id?: string) =>
   v.versions?.find((d) => d.id === id && d.kind === kind);

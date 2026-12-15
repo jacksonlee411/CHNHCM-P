@@ -54,7 +54,8 @@ type PersonGrant struct {
 }
 type PersonAccess struct {
 	// Only projections consumed by the caller need to survive a wait before delivery.
-	RetainRead func(func(PersonAccess) bool) `json:"-"`
+	RetainUse  func(person, action string, fields []string) `json:"-"`
+	RetainRead func(func(PersonAccess) bool)                `json:"-"`
 	Principal  Principal
 	Policy     PersonPolicy
 	Grants     []PersonGrant
@@ -118,6 +119,9 @@ func (a PersonAccess) Allows(action, person string, fields ...string) bool {
 }
 func (a PersonAccess) allowed(person, version, item, action string, fields ...string) bool {
 	ok := a.scope(version, item, action, fields...).Allows(person)
+	if ok && (action == "register" || action == CheckHireIdentity) && a.RetainUse != nil {
+		a.RetainUse(person, action, fields)
+	}
 	if ok && action == "read" && a.RetainRead != nil {
 		a.RetainRead(func(live PersonAccess) bool {
 			return live.scope(version, item, action, fields...).Allows(person)

@@ -272,7 +272,11 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 		}
 		if q.Area != "accounts" && slices.ContainsFunc(areaRights[q.Area], func(r string) bool {
 			return m.permits(r, "", func(c app.ManagementCeiling) bool { return c.TargetID == t.ID && c.TargetKind == t.Kind })
-		}) && t.Kind != "instance" {
+		}) && (t.Kind != "instance" || m.root) {
+			if t.Kind == "instance" {
+				t.Name = "国家/地区目录"
+				t.Options = nil
+			}
 			v.Targets = append(v.Targets, t)
 		}
 	}
@@ -288,6 +292,9 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			}
 			if slices.ContainsFunc(areaRights[q.Area], func(r string) bool { return m.definitionVisible(d, r) }) {
 				for _, r := range app.ManagementRights {
+					if r == "delegate" && d.Kind == "role" && app.FirstBusiness(m.versions[definitionKey{"scope", d.Scope}].TargetKind, d.Actions) {
+						continue
+					}
 					if m.definitionVisible(d, r) {
 						d.Options = append(d.Options, r)
 					}

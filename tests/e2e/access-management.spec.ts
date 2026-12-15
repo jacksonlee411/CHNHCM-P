@@ -102,7 +102,7 @@ for (const scale of [1, 2]) {
   });
 }
 
-async function createBenefitAccount(page: Page, user: string): Promise<string> {
+async function createSecurityAccount(page: Page, user: string): Promise<string> {
   const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
   const account = await request(page, 'POST', '/api/v1/access/commands', {
     operation: 'account.create', instanceId, requestId: randomUUID(), owner: instanceId,
@@ -112,7 +112,7 @@ async function createBenefitAccount(page: Page, user: string): Promise<string> {
   return account.body.target;
 }
 
-async function openBenefitGrants(page: Page, user: string) {
+async function openSecurityGrants(page: Page, user: string) {
   await menu(page, '授权', 'grants');
   await page.getByLabel('搜索登录名或显示名').fill(user);
   await click(page, '查询');
@@ -135,7 +135,7 @@ for (const scale of [1, 2]) {
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
       const tag = randomUUID().slice(0, 8);
       const user = 'scheduled-' + tag;
-      const subject = await createBenefitAccount(page, user);
+      const subject = await createSecurityAccount(page, user);
       const { instanceId } = (await request(page, 'GET', '/api/v1/session')).body;
       const { today } = (await request(page, 'GET', '/api/v1/access/roles')).body;
       const tomorrow = new Date(Date.parse(today + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
@@ -166,7 +166,7 @@ for (const scale of [1, 2]) {
         operation: 'grant.issue', subject, role, configId: role, source: 'duty', from: tomorrow + 'T00:00:00+08:00',
       });
       await publish('仅今日乙 ' + tag, ids[1], today, 2, role);
-      const row = await openBenefitGrants(page, user);
+      const row = await openSecurityGrants(page, user);
       await expect(row(future)).toContainText('待生效');
       await expect(row(future)).toContainText(people[0]);
       await expect(row(future)).not.toContainText(people[1]);
@@ -218,7 +218,7 @@ for (const scale of [1, 2]) {
       const person = '520 苏妍 ' + tag;
       const created = await request(page, 'POST', '/api/v1/persons', { submissionId: randomUUID(), name: person });
       expect(created.status).toBe(200);
-      const subject = await createBenefitAccount(page, user);
+      const subject = await createSecurityAccount(page, user);
       const roles = ['参与读 ' + tag, '参与建 ' + tag];
       for (const [i, role] of roles.entries()) {
         await menu(page, '角色', 'roles');
@@ -250,7 +250,7 @@ for (const scale of [1, 2]) {
         await save(page);
         await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
       }
-      const row = await openBenefitGrants(page, user);
+      const row = await openSecurityGrants(page, user);
       for (const role of roles) {
         await click(page, '授予权限');
         await page.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
@@ -293,7 +293,7 @@ for (const scale of [1, 2]) {
       await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
       const tag = randomUUID().slice(0, 8);
       const user = 'amount-' + tag;
-      const subject = await createBenefitAccount(page, user);
+      const subject = await createSecurityAccount(page, user);
       const roles = ['费用个人读 ', '费用双额读 ', '费用双额更正 '].map(name => name + tag);
       for (const [i, role] of roles.entries()) {
         await menu(page, '角色', 'roles');
@@ -317,7 +317,7 @@ for (const scale of [1, 2]) {
         await save(page);
         await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible();
       }
-      const row = await openBenefitGrants(page, user);
+      const row = await openSecurityGrants(page, user);
       const issued: string[] = [];
       for (const role of roles) {
         await click(page, '授予权限');
@@ -2229,6 +2229,87 @@ for (const zoom of [1, 2]) {
         }
         console.log('319 撤回读回',zoom * 100,saved.kind,'原角色',saved.role,'配置',saved.config,'授予',saved.grant,'授予请求',saved.request,'修订',grant.revision);
       }
+    } finally {
+      await session.close();
+    }
+  });
+}
+
+for (const scale of [1, 2]) {
+  test('520 首次办理按职务直接首聘授权 ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+    test.setTimeout(150000);
+    requireTemporaryProfile();
+    const width = scale === 2 ? 1280 : 1440;
+    const session = await nativeZoomBrowser(true, width);
+    const page = session.page;
+    try {
+      await login(page, 'admin');
+      await calibrateDesktopWindow(page, width);
+      await session.setZoom(scale);
+      const pixels = [width / scale, 900 / scale, scale];
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])).toEqual(pixels);
+      const tag = randomUUID().slice(0, 8);
+      const name = '首聘同名' + tag;
+      const sample = await hireSeed(page, true, '2026-01-01', { name });
+      const other = await request(page, 'POST', '/api/v1/persons', { submissionId: randomUUID(), name });
+      expect(other.status).toBe(200);
+      const user = 'hire-' + tag;
+      const account = await createSecurityAccount(page, user);
+      const role = '按职务首聘 ' + tag;
+      await menu(page, '角色', 'roles');
+      await click(page, '新建角色');
+      await page.getByLabel('角色名称').fill(role);
+      await page.getByRole('checkbox', {name: /按职务直接首聘$/}).check();
+      await page.getByLabel('范围策略').first().selectOption({label:'新建范围策略'});
+      const target = page.getByLabel('业务目标');
+      await target.selectOption({label:'指定人员'});
+      await expect(page.getByLabel('范围内人员')).toBeVisible();
+      await target.selectOption({label:'国家/地区目录'});
+      await expect(page.getByLabel('范围内人员')).toHaveCount(0);
+      await target.selectOption({label:'按职务直接首聘'});
+      const search = page.getByLabel('姓名或人员编号', {exact:true});
+      await search.fill(name);
+      await search.press('Tab');
+      const selected = page.getByRole('combobox', {name:/^首聘人员/});
+      await expect(selected).toBeFocused();
+      const matches = selected.getByRole('option').filter({hasText:name});
+      await expect(matches).toHaveCount(2);
+      const labels = await matches.allTextContents();
+      expect(new Set(labels).size).toBe(2);
+      await selected.selectOption(sample.id);
+      await page.getByLabel('用人单位', {exact:true}).selectOption(sample.employerId);
+      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
+      await target.selectOption({label:'指定人员'});
+      await target.selectOption({label:'按职务直接首聘'});
+      await expect(selected).toHaveValue('');
+      await expect(page.getByLabel('首聘部门')).toHaveValue('');
+      await expect(page.getByLabel('用人单位', {exact:true})).toHaveValue('');
+      await search.fill(name);
+      await selected.selectOption(sample.id);
+      await page.getByLabel('用人单位', {exact:true}).selectOption(sample.employerId);
+      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
+      await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
+      const read = page.getByRole('group', {name:'可读字段', exact:true});
+      for (const label of ['任职安排','任职依据']) await read.getByRole('checkbox',{name:label,exact:true}).check();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await save(page);
+      await expect(page.getByRole('heading', {name:role,exact:true})).toBeVisible();
+      for (const value of [name,sample.department,sample.employer]) await expect(page.locator('body')).toContainText(value);
+      const row = (await openSecurityGrants(page,user))(role);
+      await click(page,'授予权限');
+      await page.getByRole('combobox', {name:/^角色\s*\*?$/}).selectOption({label:role});
+      await save(page);
+      await expect(row).toContainText('生效中');
+      const undo = row.getByRole('button',{name:'撤销此份授予'});
+      await undo.press('Enter');
+      await click(page,'取消');
+      await expect(undo).toBeFocused();
+      await undo.press('Enter');
+      await save(page);
+      await expect(row).toContainText('已撤销');
+      const stored = await request(page,'GET','/api/v1/access/grants?subject='+account);
+      expect(stored.body.grants).toMatchObject([{state:'revoked',source:'duty'}]);
+      console.log('520 直接首聘授权',stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
     } finally {
       await session.close();
     }

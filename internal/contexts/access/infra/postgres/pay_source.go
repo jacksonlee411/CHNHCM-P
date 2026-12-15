@@ -56,6 +56,9 @@ func (g *guard) paySourceDecision(in access.Intent) access.Decision {
 }
 
 func sameSourceDuty(a, b access.Definition, actions, otherActions []string) bool {
+	if app.FirstBusiness(a.TargetKind, actions) || app.FirstBusiness(b.TargetKind, otherActions) {
+		return a.TargetKind == b.TargetKind && a.TargetID == b.TargetID && slices.Equal(actions, otherActions)
+	}
 	if app.EnterpriseBenefitCost(a.TargetKind, actions) != app.EnterpriseBenefitCost(b.TargetKind, otherActions) {
 		return false
 	}

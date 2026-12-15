@@ -278,6 +278,9 @@ func (m *manager) prepare() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	if err := m.loadHireScopes(); err != nil {
+		return err
+	}
 	return m.loadRoleDates()
 }
 func (m *manager) directory() error {
@@ -320,6 +323,10 @@ func (m *manager) directory() error {
 	ordinaryPeople := make(map[string]bool)
 	enrollmentPeople := make(map[string]bool)
 	for _, d := range m.versions {
+		if m.root && d.TargetKind == access.DirectHireScope && d.HirePersonID != "" {
+			personIDs = append(personIDs, d.HirePersonID)
+			ordinaryPeople[d.HirePersonID] = true
+		}
 		if d.TargetKind == "person" && (m.root || slices.Contains(ids, d.TargetID)) {
 			personIDs = append(personIDs, d.TargetID)
 			ordinaryPeople[d.TargetID] = true
@@ -350,7 +357,7 @@ func (m *manager) directory() error {
 	if err != nil {
 		return err
 	}
-	targets = append(targets, sourceAssignments...)
+	targets = m.hireLabels(append(targets, sourceAssignments...))
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
 		targets = append(targets, access.Target{Kind: access.HRServiceScopeKind, ID: m.instance, Name: "按 HR 服务范围"})

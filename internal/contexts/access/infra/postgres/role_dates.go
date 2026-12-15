@@ -86,7 +86,8 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
+	return kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
+		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 
 // Input identifies the role. The personal issue receipt keeps the exact source;
@@ -285,7 +286,7 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		}
 		actual := m.actualSourceAssignment
 		if scope.TargetKind == access.BenefitEnrollmentScope {
-			actual = m.actualBenefitEnrollmentPerson
+			actual = m.actualGrantPerson
 		}
 		ok, err := actual(scope.TargetID)
 		if err != nil {
