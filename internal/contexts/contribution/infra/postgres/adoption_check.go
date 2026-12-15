@@ -23,30 +23,54 @@ func (s *Store) requireActiveAdoption(ctx context.Context, result string) error 
 // Do not return on the first difference: a later proof, allocation or guard
 // may be unavailable, in which case no conclusion can be delivered.
 func (s *Store) CheckAdoption(ctx context.Context, result string) error {
+	changed, err := s.adoptionState(ctx, result)
+	if err != nil {
+		switch err.(type) {
+		case verificationFailure, incompleteSource:
+			return err
+		}
+		if p.IsAdoptionChanged(err) || singleFault(err) == nil {
+			return dependencyFailure(err)
+		}
+		return err
+	}
+	if changed {
+		return p.ChangedAdoption()
+	}
+	return nil
+}
+
+func (s *Store) adoptionState(ctx context.Context, result string) (bool, error) {
 	s = s.checkIdentities()
 	if _, err := s.enterprise(ctx, s.guard); err != nil {
-		return err
+		return false, err
 	}
 	original, err := s.readBooked(ctx, result)
 	if err != nil {
-		return err
+		return false, err
 	}
 	b := original.Quote.Obligation
 	head, err := s.Current(ctx, b.Person, b.Month)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if head == nil {
-		return missing()
+		return false, missing()
+	}
+	if head.Person != b.Person || head.Month != b.Month {
+		return false, verificationFailure{}
+	}
+	if err = s.matchObligation(ctx, *head, true); err != nil {
+		return false, err
 	}
 	if err = s.sourceLock(ctx, head.Authority, false); err != nil {
-		return err
+		return false, err
 	}
 	// Keep the exact projection verified for each revision. A second read
 	// would introduce a new, unverified input to the change decision.
 	uses, err := s.verifiedUses(ctx, b)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var posts adoptionPosts
 	q := original.Quote
@@ -54,45 +78,45 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 		posts.original = uses
 		q, err = s.OriginalQuote(ctx, b.Person, b.Month, head.Revision)
 		if err != nil {
-			return err
+			return false, err
+		}
+		if err = s.matchAssessment(ctx, q); err != nil {
+			return false, err
 		}
 		if uses, err = s.verifiedUses(ctx, *head); err != nil {
-			return err
+			return false, err
 		}
 	}
 	posts.head = uses
 	now, err := s.calculateWithOriginals(ctx, s.guard, *head, &q, &posts)
 	if err != nil {
-		return err
+		return false, err
 	}
 	same, err := s.compareSources(ctx, now, q, uses)
 	if err != nil {
-		return err
+		return false, err
 	}
 	reversed, err := s.verifyCollections(ctx, original)
 	if err != nil {
-		return err
+		return false, err
 	}
 	changed := posts.vacant || reversed || head.Revision != b.Revision || !same
 	for i, line := range now.quote.Lines {
 		prior := original.Quote.Lines[i]
 		if line.EmployeeCents > 0 && line.Proof.Status == "unknown" {
-			return missing()
+			return false, missing()
 		}
 		if line.Proof != prior.Proof || line.EmployeeCents != line.PayrollCents || line.ReservedCents != 0 || line.CollectedCents != 0 {
 			changed = true
 		}
 	}
 	if err = s.retained(ctx, b.Person, now.personVersion); err != nil {
-		return err
+		return false, err
 	}
 	if err = accessFailure(s.guard.ValidateUse()); err != nil {
-		return err
+		return false, err
 	}
-	if changed {
-		return p.ChangedAdoption()
-	}
-	return nil
+	return changed, nil
 }
 
 func (s *Store) verifiedUses(ctx context.Context, b p.Obligation) ([]use, error) {

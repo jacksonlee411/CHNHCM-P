@@ -40,7 +40,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Obligatio
 		return nil, nil
 	}
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	return &out, nil
 }

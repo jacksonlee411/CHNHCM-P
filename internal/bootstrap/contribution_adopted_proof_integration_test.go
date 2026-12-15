@@ -154,6 +154,14 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 	target := args[1] == tx.target
 	var change func([]any)
 	switch {
+	case tx.damage == "current-head" && strings.Contains(q, "ORDER BY ordinal DESC LIMIT 1") && len(args) == 3:
+		change = func(v []any) { *v[0].(*string) = tx.target }
+	case tx.damage == "person-version" && strings.Contains(q, "SELECT person_version::text FROM contribution.regular_assessment"):
+		change = func(v []any) { *v[0].(*string) = f.NewID() }
+	case tx.damage == "head-failure" && strings.Contains(q, "ORDER BY ordinal DESC LIMIT 1") && len(args) == 3:
+		tx.hits++
+		tx.cause = p.ChangedAdoption()
+		return mixedBookingRow135{row, tx.cause}
 	case tx.damage == "head" && strings.Contains(q, "FROM contribution.obligation b WHERE") && len(args) == 4:
 		change = func(v []any) { *v[1].(*string) = f.NewID() }
 	case (tx.damage == "mixed-live" || tx.damage == "false-change") && strings.Contains(q, "WITH live AS ("):
@@ -229,7 +237,16 @@ type bookingCall135 func(context.Context) (p.AllocationResult, error)
 func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	t := c.t
 	v := c.people[0]
-	c.determine(v, month, "")
+	initial := c.determine(v, month, "")
+	if !carry {
+		prev := c.policies["pension"]
+		value := prev.SourceValue
+		rule := *value.Policy
+		rule.Reference += " 第二版"
+		value.Policy = &rule
+		c.policies["pension"] = c.save("policy", value, prev)
+		c.determine(v, month, initial.Revision)
+	}
 	var old, newProof p.Source
 	for _, l := range c.quote(v, month).Lines {
 		if l.EmployeeCents == 0 {
@@ -292,6 +309,11 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 			return p.AllocationResult{}, c.s.CheckAdoption(ctx, id)
 		}
 	}
+	if !carry {
+		reject("current-head", initial.Revision, check(start.Result))
+	}
+	reject("head-failure", start.Result, check(start.Result))
+	reject("person-version", start.Result, check(start.Result))
 	reject("declared", start.Result, check(start.Result))
 	reject("mixed-live", start.Result, check(start.Result))
 	reject("false-change", start.Result, check(start.Result))

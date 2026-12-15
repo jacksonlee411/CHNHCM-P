@@ -18,21 +18,8 @@ func (s *Store) matchBooking(ctx context.Context, v p.AllocationResult, reversal
 	if len(v.Quote.Lines) != 5 {
 		return verificationFailure{}
 	}
-	var header bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.obligation AS h
- WHERE h.instance_id=$1 AND h.revision=$2 AND coalesce(h.previous_revision::text,'')=$3 AND h.person_id=$4
- AND h.assignment_id=$5 AND h.month=$6 AND h.authority_id=$7 AND h.region=$8 AND h.evidence=$9
- AND h.basis_kind=$10 AND h.amount_cents=$11 AND h.employer_cents=$12 AND h.operator_name=$13
- AND to_jsonb(h.recorded_at)#>>'{}'=$14 AND $15::text[]=ARRAY(
- SELECT ref::text FROM contribution.obligation_authority_use u CROSS JOIN LATERAL
- unnest(ARRAY[u.purpose_version,u.declaration_revision]) WITH ORDINALITY refs(ref,n)
- WHERE (u.instance_id,u.revision)=(h.instance_id,h.revision) ORDER BY u.position,n))`,
-		s.Instance, b.Revision, b.Previous, b.Person, b.Assignment, b.Month+"-01", b.Authority, b.Region, b.Evidence, b.BasisKind, b.AmountCents, b.EmployerCents, b.Operator, b.RecordedAt, b.AuthorityRevisions).Scan(&header)
-	if err != nil {
-		return dependencyFailure(err)
-	}
-	if !header {
-		return verificationFailure{}
+	if err = s.matchObligation(ctx, b, false); err != nil {
+		return err
 	}
 	i := 0
 	for _, l := range v.Quote.Lines {
@@ -104,6 +91,32 @@ func (s *Store) checkSuccessor(ctx context.Context, target bookedResult, undo st
 		return dependencyFailure(err)
 	}
 	if !valid {
+		return verificationFailure{}
+	}
+	return nil
+}
+
+func (s *Store) matchObligation(ctx context.Context, b p.Obligation, current bool) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var header bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.obligation AS h
+ WHERE (NOT $16::boolean OR NOT EXISTS(SELECT FROM contribution.obligation newer
+ WHERE newer.instance_id=h.instance_id AND newer.person_id=h.person_id AND newer.month=h.month AND newer.ordinal>h.ordinal))
+ AND h.instance_id=$1 AND h.revision=$2 AND coalesce(h.previous_revision::text,'')=$3 AND h.person_id=$4
+ AND h.assignment_id=$5 AND h.month=$6 AND h.authority_id=$7 AND h.region=$8 AND h.evidence=$9
+ AND h.basis_kind=$10 AND h.amount_cents=$11 AND h.employer_cents=$12 AND h.operator_name=$13
+ AND to_jsonb(h.recorded_at)#>>'{}'=$14 AND $15::text[]=ARRAY(
+ SELECT ref::text FROM contribution.obligation_authority_use u CROSS JOIN LATERAL
+ unnest(ARRAY[u.purpose_version,u.declaration_revision]) WITH ORDINALITY refs(ref,n)
+ WHERE (u.instance_id,u.revision)=(h.instance_id,h.revision) ORDER BY u.position,n))`,
+		s.Instance, b.Revision, b.Previous, b.Person, b.Assignment, b.Month+"-01", b.Authority, b.Region, b.Evidence, b.BasisKind, b.AmountCents, b.EmployerCents, b.Operator, b.RecordedAt, b.AuthorityRevisions, current).Scan(&header)
+	if err != nil {
+		return dependencyFailure(err)
+	}
+	if !header {
 		return verificationFailure{}
 	}
 	return nil

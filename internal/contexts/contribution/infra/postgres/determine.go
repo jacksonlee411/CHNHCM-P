@@ -240,7 +240,7 @@ func (s *Store) adoptedUses(ctx context.Context, b p.Obligation) ([]use, error) 
 		return u, e
 	})
 
-	return matches, e
+	return matches, dependencyFailure(e)
 }
 
 func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) (bool, error) {
@@ -259,8 +259,20 @@ func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResul
 	b := q.Obligation
 	var version string
 	e = tx.QueryRow(ctx, "SELECT person_version::text FROM contribution.regular_assessment WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision).Scan(&version)
-	if e != nil || version != a.personVersion {
-		return false, e
+	if e != nil {
+		return false, dependencyFailure(e)
+	}
+	var exact bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_assessment AS assessment
+ WHERE instance_id=$1 AND revision=$2 AND person_version=$3)`, s.Instance, b.Revision, version).Scan(&exact)
+	if e != nil {
+		return false, dependencyFailure(e)
+	}
+	if !exact {
+		return false, verificationFailure{}
+	}
+	if version != a.personVersion {
+		return false, nil
 	}
 	if len(matches) != len(a.uses) {
 		return false, nil

@@ -39,6 +39,12 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	if head == nil || in.Expected != "" && head.Revision != in.Expected {
 		return zero, conflict()
 	}
+	if head.Person != in.Person || head.Month != in.Month {
+		return zero, verificationFailure{}
+	}
+	if e = s.matchObligation(ctx, *head, true); e != nil {
+		return zero, e
+	}
 	if e = s.sourceLock(ctx, head.Authority, false); e != nil {
 		return zero, e
 	}
