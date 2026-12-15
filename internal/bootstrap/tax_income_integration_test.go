@@ -4,6 +4,7 @@ package bootstrap_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strconv"
@@ -23,12 +24,17 @@ func taxValue[T any](x T) *T { return &x }
 
 // This test isolates the real M11 and M14 stores. The protected M10 plan,
 // M04 slices, M12 proofs and X03 decisions are independent fixture inputs.
-func TestRegularIncomeLedger(t *testing.T) { runRegularIncomeLedger(t, false) }
+func TestRegularIncomeLedger(t *testing.T) { runRegularIncomeLedger(t, false, false) }
 
 // Start from a separately confirmed July. Only M11 and the M14 channel
 // are real here. M04, M10, M12 and the statutory grants are controlled inputs.
-func TestRegularIncomeTransfer(t *testing.T) { runRegularIncomeLedger(t, true) }
-func runRegularIncomeLedger(t *testing.T, transfer bool) {
+func TestRegularIncomeTransfer(t *testing.T) { runRegularIncomeLedger(t, true, false) }
+
+// The legacy case seeds a synthetic first promise from the former four-field
+// request contract in a new disposable database. Never overwrite a revision.
+func TestRegularIncomeLegacy(t *testing.T) { runRegularIncomeLedger(t, false, true) }
+
+func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	h := fresh(t)
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
@@ -542,7 +548,61 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 			t.Fatal(err)
 		}
 		ledger(v, tc.prior, "confirmed")
-		must(t, app(seal))
+		if legacy && i < 2 {
+			// Write the old input digest at INSERT time only. Basis, amounts,
+			// opening and present rights all remain valid in this counterexample.
+			data := fmt.Sprintf(`evaluate/assessment/{"proposalId":"%s","proposalRevision":"%s","ledgerId":"%s","expectedVersion":%d}`, input.Proposal, input.Revision, input.Ledger, input.ExpectedVersion)
+			digest := sha256.Sum256([]byte(data))
+			h.exec(fmt.Sprintf(`CREATE FUNCTION tax.fixture_four_fields() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN NEW.digest := decode('%x','hex'); RETURN NEW; END $$;
+ CREATE TRIGGER fixture_four BEFORE INSERT ON tax.assessment FOR EACH ROW EXECUTE FUNCTION tax.fixture_four_fields();
+ CREATE TRIGGER fixture_four BEFORE INSERT ON tax.command_receipt FOR EACH ROW EXECUTE FUNCTION tax.fixture_four_fields()`, digest))
+			oldKey := next()
+			must(t, assess(oldKey))
+			h.exec(`DROP TRIGGER fixture_four ON tax.assessment; DROP TRIGGER fixture_four ON tax.command_receipt; DROP FUNCTION tax.fixture_four_fields()`)
+			req.AssessmentRef = ref
+			must(t, app(func(ctx context.Context) error {
+				got, e := s.OriginalAssessment(ctx, ref.ID)
+				if e != nil {
+					return e
+				}
+				if got != ref {
+					return errors.New("legacy history changed")
+				}
+				_, e = s.PayrollAssessment(ctx, ref.ID, false)
+				return e
+			}))
+			expectConflict(assess(oldKey))
+			expectConflict(app(func(ctx context.Context) error { _, e := s.PayrollAssessment(ctx, ref.ID, true); return e }))
+			expectConflict(app(seal))
+			if h.scalar("SELECT count(*) FROM tax.promise WHERE revision=$1", ref.ID) != 0 {
+				t.Fatal("adopted legacy assessment")
+			}
+			// Seed an independently committed old promise and its original
+			// transfers, event and outbox. July must reverse. August must
+			// recognize with the original payment lines, without re-assessing.
+			id := next()
+			must(t, admin(func(ctx context.Context) error {
+				tx, _ := dbtx.Require(ctx)
+				if _, e := tx.Exec(ctx, "INSERT INTO tax.promise(instance_id,id,revision,result_id) VALUES($1,$2,$3,$4)", h.instance, id, ref.ID, result); e != nil {
+					return e
+				}
+				for _, l := range req.Transfers {
+					if _, e := tx.Exec(ctx, `INSERT INTO tax.promise_payee(instance_id,commitment_id,assignment_id,payer_id,cents,line_id) VALUES($1,$2,$3,$4,$5,$6)`, h.instance, id, l.Assignment, l.Payer, l.Cents, next()); e != nil {
+						return e
+					}
+				}
+				if _, e := tx.Exec(ctx, `INSERT INTO tax.commitment(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents) VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9)`, h.instance, person, tc.month+"-01", result, req.Previous, authority, ref.ID, ref.MonthTax, ref.Tax); e != nil {
+					return e
+				}
+				_, e := tx.Exec(ctx, "INSERT INTO tax.settlement_outbox(instance_id,result_id,source_revision) VALUES($1,$2,$3)", h.instance, result, ref.ID)
+				return e
+			}))
+			must(t, app(func(ctx context.Context) error { var e error; committed, e = s.OriginalCommitment(ctx, id); return e }))
+			t.Log("legacy", oldKey, ref.ID, result, id)
+		} else {
+			must(t, app(seal))
+		}
 		ledger(v, tc.prior, "pending")
 		expectConflict(assess(next()))
 		if i != 1 {
