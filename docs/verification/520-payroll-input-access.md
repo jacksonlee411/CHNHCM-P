@@ -332,11 +332,11 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 
 <a id="x03-regular-evidence"></a>
 
-## 321 第三批范围 1 · X03 授权与原址
+## 10. 321 第三批范围 1 · X03 授权与原址
 
 [业务规则和独立预期](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-net-pay-batch3) · [技术合同](../specs/x03/520-payroll-input-access-contract.md#x03-net-pay-contract) · [原单](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [C 与 F 切换](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。2026-12-15，X1 Carbon，wt-dev-c，从已验 08003ea6 起。前两批证据仍指原版本。
 
-### 方案独立评审
+### 10.1 方案独立评审
 
 [项目独立评审者的四轮记录](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739394760)，评审者未参与编写、实施或整改。[D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)后开始实施，实施后重新计数。
 
@@ -347,7 +347,7 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 | 3 · 915cebd4 | 0 / 0 | 日期目录、不可变明细、根管理两次取锁、账户、来源、代理和回执重查。v2 连续 1 |
 | 4 · 915cebd4 | 0 / 0 | 逆向查 G2、U1-H、必要版本先停、代理到期、同键与旧号。v2 连续 2，同一候选整版通过 |
 
-### 兼容提供方
+### 10.2 兼容提供方
 
 - [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739685801)和[同案复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739845971)。在隔离库给后任管理员国家读，真实交接后发放企业用途核查。915cebd4 加测试时，无关角色、范围、字段三锁均见等待。c5de3e02 时三次均在释放前完成，必要三锁仍观察到等待。00129 起至 00134 各版两次升级，原 54 行一致，缺列及禁用触发器拒绝。实跑 23:08:58–23:09:52、23:13:57 起四案 263.544 秒。
 - [sqlc 解析首败及复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739976106)。静态目录未应用函数更名，4460ecf6 按前版声明修正。[04fd3471 生成交接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740123108)按 D 分工仅补两份相同模型。

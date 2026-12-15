@@ -244,6 +244,13 @@ func TestRegularPayrollStatutory(t *testing.T) {
 	}
 	var pid int
 	must(t, actor.QueryRow(m.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	// A waiting FOR UPDATE is not an acquired exclusive lock. Hold the
+	// assignment until the revoker has actually acquired the subject lock.
+	barrier, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer barrier.Rollback(m.ctx)
+	var fence int
+	must(t, barrier.QueryRow(m.ctx, "SELECT pg_backend_pid() FROM access.grant_assignment WHERE instance_id=$1 AND grant_id=$2 FOR UPDATE", m.instance, evaluate).Scan(&fence))
 	release := make(chan error, 1)
 	go func() {
 		_, e := svc.Manage(m.ctx, a.Credentials{Token: m.root.client.Jar.Cookies(u)[0].Value, CSRF: m.root.csrf, Write: true}, a.ManagementCommand{Instance: m.instance, Request: id(), Operation: "grant.revoke", Subject: subject, ID: evaluate, Revision: 1})
@@ -262,6 +269,11 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		return 0
 	}
 	revoker := waiting(pid)
+	must(t, guard.ValidateUse())
+	must(t, actor.Commit(m.ctx))
+	if waiting(fence) != revoker {
+		t.Fatal("unexpected revocation waiter")
+	}
 	type result struct {
 		decision a.Decision
 		err      error
@@ -283,8 +295,7 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		second <- result{after, e}
 	}()
 	waiting(revoker)
-	must(t, guard.ValidateUse())
-	must(t, actor.Commit(m.ctx))
+	must(t, barrier.Rollback(m.ctx))
 	must(t, <-release)
 	after := <-second
 	must(t, after.err)

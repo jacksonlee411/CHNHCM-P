@@ -169,13 +169,25 @@ func (m *manager) statutoryLabels() ([]access.Target, error) {
 			}
 		}
 	}
-	var out []access.Target
+	// Key the display directory by the immutable scope version. The real
+	// business ID stays on Definition.TargetID for the editor and commands.
+	names := map[lookup]map[string]access.Target{}
 	for k, ids := range groups {
 		rows, e := m.statutoryDirectory(k.kind, ids, k.day)
 		if e != nil {
 			return nil, e
 		}
-		out = append(out, rows...)
+		names[k] = map[string]access.Target{}
+		for _, t := range rows {
+			names[k][t.ID] = t
+		}
+	}
+	var out []access.Target
+	for _, d := range m.versions {
+		if t, ok := names[lookup{d.TargetKind, string(d.StatutoryAt)}][d.TargetID]; ok && d.Kind == "scope" {
+			t.ID = d.ID
+			out = append(out, t)
+		}
 	}
 	return out, nil
 }

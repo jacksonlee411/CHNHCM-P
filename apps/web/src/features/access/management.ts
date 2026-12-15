@@ -167,7 +167,7 @@ export const targetName = (v: View, id: string, kind?: string) =>
     kind === 'person' && !id ? '原人员范围当前不可用' : id ? '原范围 ' + id : '待指定归属');
 export function scopeName(v: View, d?: Definition) {
   const kind = d?.targetKind;
-  const target = targetName(v, d?.targetId ?? '', kind);
+  const target = targetName(v, (isStatutory(kind) ? d?.id : d?.targetId) ?? '', kind);
   if (!isStatutory(kind)) return target;
   const person = d?.statutoryPersonId;
   const name = v.targets?.find(t => t.kind === 'person' && t.id === person);

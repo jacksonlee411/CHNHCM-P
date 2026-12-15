@@ -28,13 +28,15 @@ export default function StatutoryFields({ csrf, d, view, kind, change }: {
     subject: '', role: '', dimension, statutoryAt: d.statutoryAt, page, search,
   };
   const result = useRead(
-    d.statutoryAt ? JSON.stringify(body) : undefined,
+    /^\d{4}-\d{2}-\d{2}$/.test(d.statutoryAt ?? '') ? JSON.stringify(body) : undefined,
     () => api.POST('/api/v1/access/scope-candidates', {
       params: { header: { 'X-CSRF-Token': csrf } }, body,
     }).then(unwrap),
     'fresh',
   );
-  const selected = view.targets?.find(t => t.kind === kind && t.id === d.targetId);
+  const original = view.versions?.find(s => s.kind === 'scope' && s.definitionId === d.definitionId && s.number === d.number);
+  const selected = original?.targetId === d.targetId && original?.statutoryAt === d.statutoryAt
+    ? view.targets?.find(t => t.kind === kind && t.id === original?.id) : undefined;
   const person = view.targets?.find(t => t.kind === 'person' && t.id === d.statutoryPersonId);
   const clear = (nextPage: number) => {
     setPage(nextPage);
@@ -53,8 +55,8 @@ export default function StatutoryFields({ csrf, d, view, kind, change }: {
       <select id={id} className="access-select" required value={d.targetId ?? ''}
         onChange={e => change({ ...d, targetId: e.target.value || undefined, statutoryPersonId: undefined })}>
         <option value="">{d.statutoryAt ? '请选择' : '请先选择业务日期'}</option>
-        {data && selected && !data.rows.some(r => r.id === selected.id) &&
-          <option value={selected.id}>{targetName(view, selected.id, kind)}</option>}
+        {data && d.targetId && selected && !data.rows.some(r => r.id === d.targetId) &&
+          <option value={d.targetId}>{targetName(view, selected.id, kind)}</option>}
         {data?.rows.map(t => <option key={t.id} value={t.id}>{[t.code, t.name].filter(Boolean).join(' · ')}</option>)}
       </select>
     </ObjectDetailField>

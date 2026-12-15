@@ -552,7 +552,7 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 				if !m.root {
 					def.StatutoryAt = ""
 				}
-				if !m.root || !m.hasTarget(def.TargetKind, def.TargetID) {
+				if !m.root || !m.hasTarget(def.TargetKind, def.ID) {
 					def.TargetID = ""
 					def.StatutoryPersonID = ""
 				}
