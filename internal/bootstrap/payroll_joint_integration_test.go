@@ -33,6 +33,8 @@ import (
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
 func TestRegularPayrollJoint(t *testing.T)         { runRegularPayrollJoint(t, jointStandard) }
+func TestRegularPayrollForecast(t *testing.T)      { runRegularPayrollJoint(t, jointForecast) }
+func TestRegularPayrollForecastTime(t *testing.T)  { runRegularPayrollJoint(t, jointForecastTime) }
 func TestRegularPayrollUnpaidPension(t *testing.T) { runRegularPayrollJoint(t, jointPensionUnpaid) }
 
 func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, jointSingle7400) }
@@ -46,6 +48,8 @@ const (
 	jointPensionUnpaid
 	jointSingle7400
 	jointUnchanged10000
+	jointForecast
+	jointForecastTime
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
@@ -265,6 +269,11 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	x.b.call("POST", payrollAPI+"/rules", planBody{"action": "create", "definitionId": x.group["definitionId"], "from": "2025-08-01", "elements": []planBody{
 		{"id": element, "code": "ADD08", "name": "八月独立定额", "method": "FIXED", "proration": "NONE", "amount": "2000", "months": []int{12}},
 	}}, id(), 200)
+	forecast := sample == jointForecast || sample == jointForecastTime
+	var forecastGrant string
+	if forecast {
+		forecastGrant = grantCalculationRole(manager, x.b.subject, "payroll.accumulator.read", []string{"amount"}, nil, x.group)
+	}
 	var calendar planBody
 	var prior string
 	var total int64
@@ -512,6 +521,60 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		proposal, e := propose()
 		must(t, e)
 		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
+		scopeQuery := "balances?personId=" + person + "&payerId=" + entity + "&fromMonth=2025-07&toMonth=" + month
+		proposalQuery := scopeQuery + "&proposalId=" + proposal.ID + "&proposalRevision=" + proposal.Revision
+		choiceQuery := "choices?purpose=forecastProposal&" + query
+		readCounts := func() [5]int {
+			return [5]int{counts(), db.scalar("SELECT count(*) FROM payroll.trial"), db.scalar("SELECT count(*) FROM payroll.time_adoption"), db.scalar("SELECT coalesce(sum(received+adopted),0) FROM payroll.progress"), db.scalar("SELECT count(*) FROM payroll.inbox")}
+		}
+		if forecast && n == 0 {
+			if sample == jointForecastTime {
+				x.b.call("POST", "/api/v1/worktime/assignments/"+x.id+"/absence?month="+month, planBody{"days": 1, "dates": []string{"2025-07-15"}}, id(), 200)
+				before := readCounts()
+				var page p.RegularPage[p.RegularChoice]
+				httpPay(x.b, choiceQuery, "", nil, &page, 200)
+				httpPay(x.b, proposalQuery, "", nil, nil, 409)
+				if len(page.Items) != 0 || readCounts() != before {
+					t.Fatal("GET adopted time or stale plan", page)
+				}
+				return
+			}
+			for _, bad := range []string{proposalQuery + "&candidateId=" + id(), proposalQuery + "&throughSequence=1", proposalQuery + "&proposalId=" + id(), scopeQuery + "&proposalId=" + id(), scopeQuery + "&candidateId=", choiceQuery + "&q=x", choiceQuery + "&page=0", choiceQuery + "&accountId=" + id()} {
+				httpPay(x.b, bad, "", nil, nil, 400)
+			}
+			denied := httpRegular(reverseClerk, "payroll/"+proposalQuery, "", nil, nil, 403)
+			for _, other := range []string{strings.Replace(proposalQuery, person, id(), 1), strings.Replace(proposalQuery, proposal.ID, id(), 1), strings.Replace(proposalQuery, "toMonth=2025-07", "toMonth=2025-08", 1)} {
+				if !bytes.Equal(denied, httpRegular(reverseClerk, "payroll/"+other, "", nil, nil, 403)) {
+					t.Fatal("original existence leaked before permission")
+				}
+				httpPay(x.b, other, "", nil, nil, 404)
+			}
+			expected := map[string]string{proposal.ID: proposal.Revision}
+			for k := 0; k < 20; k++ {
+				other, e := store.Propose(db.ctx, cred, x.id, id(), payload)
+				must(t, e)
+				expected[other.ID] = other.Revision
+			}
+			before := readCounts()
+			var last string
+			for page := 1; page <= 2; page++ {
+				var choices p.RegularPage[p.RegularChoice]
+				httpPay(x.b, choiceQuery+"&page="+strconv.Itoa(page), "", nil, &choices, 200)
+				if choices.Page != page || choices.HasMore != (page == 1) || len(choices.Items) != []int{20, 1}[page-1] {
+					t.Fatal("forecast page", page, len(choices.Items))
+				}
+				for _, item := range choices.Items {
+					if item.Kind != "forecastProposal" || item.ID <= last || expected[item.ID] != item.Revision || item.Person != person || item.Assignment != x.id || item.Period != period || item.Order != 1 || item.PlannedDate != tc.paid || item.RecordedAt == "" || !item.Capabilities["forecast"].Allowed {
+						t.Fatal("bad forecast choice", item)
+					}
+					delete(expected, item.ID)
+					last = item.ID
+				}
+			}
+			if len(expected) > 0 || before != readCounts() {
+				t.Fatal("forecast paging changed facts or missed a plan")
+			}
+		}
 		checkReceipt(x.b, proposeKey, "create", "proposal", proposal.ID, proposal.Revision)
 		httpPay(reverseClerk, "command-receipts/"+proposeKey, "", nil, nil, 404)
 		var replayProposal p.Proposal
@@ -624,6 +687,87 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		must(t, e)
 		t.Log("candidate", candidate.ID, candidate.NetCents)
 		checkReceipt(x.b, prepareKey, "prepare", "candidate", candidate.ID, candidate.ID)
+		candidateQuery := func() string { return scopeQuery + "&candidateId=" + candidate.ID }
+		forecastAllowed := func(who *browser, want bool) {
+			t.Helper()
+			desk, err := store.SettlementView(db.ctx, credentials(who), x.id, period)
+			must(t, err)
+			for _, item := range desk.Candidates {
+				if item.ID == candidate.ID && item.Regular != nil {
+					cap, ok := item.Regular.Capabilities["forecast"]
+					if !ok || cap.Allowed != want {
+						t.Fatal("candidate forecast access", want, item.ID)
+					}
+					return
+				}
+			}
+			t.Fatal("missing pending original", candidate.ID)
+		}
+		if forecast && (n == 0 || n == 3 || n == 4) {
+			before := readCounts()
+			forecastAllowed(x.b, true)
+			for _, mode := range []string{"proposal", "candidate"} {
+				path := proposalQuery
+				if mode == "candidate" {
+					path = candidateQuery()
+				}
+				var result, again p.PayrollBalance
+				httpPay(x.b, path, "", nil, &result, 200)
+				httpPay(x.b, path, "", nil, &again, 200)
+				fc := result.Forecast
+				if !reflect.DeepEqual(result, again) || fc == nil || fc.Mode != mode || fc.Proposal != proposal.ID || fc.Revision != proposal.Revision || len(fc.Rows) != 4 || result.Sequence != int64([]int{0, 2, 3, 4, 6}[n]) || result.Posted != (n > 0) {
+					t.Fatal("incorrect forecast baseline", mode, n, result.Sequence, result.Posted, fc)
+				}
+				if mode == "proposal" && (fc.Condition != "awaitingAssessment" || fc.Candidate != "") || mode == "candidate" && (fc.Condition != "awaitingSeal" || fc.Candidate != candidate.ID) {
+					t.Fatal("forecast condition", fc)
+				}
+				wanted := map[string]int64{"gross": tc.gross, "net": tc.net, "personal": tc.personal, "tax": tc.tax}
+				for _, row := range fc.Rows {
+					want, ok := wanted[row.Code]
+					delete(wanted, row.Code)
+					if !ok || row.Definition != defs[row.Code].ID || row.Revision != defs[row.Code].Revision || row.Assignment != "" || row.Stage != row.Code {
+						t.Fatal("forecast identity", row)
+					}
+					if n == 0 {
+						if row.Posted != nil || !slices.Equal(row.PostedMissing, []string{"2025-07"}) || result.Totals == nil {
+							t.Fatal("empty forecast", row)
+						}
+					} else {
+						if row.Posted == nil || *row.Posted != map[string]int64{"gross": 4000000, "net": 3609300, "personal": 310000, "tax": 80700}[row.Code] || len(row.PostedMissing) != 0 {
+							t.Fatal("posted prefix", row)
+						}
+					}
+					if mode == "proposal" && row.Stage != "gross" {
+						if row.Reached || row.Unavailable != "notReached" || row.Current != nil || row.Projected != nil || row.ProjectedMissing != nil {
+							t.Fatal("stage not reached", row)
+						}
+						continue
+					}
+					projected := want
+					if n > 0 {
+						projected = map[string]int64{"gross": 4200000, "net": 3792100, "personal": 310000, "tax": 97900}[row.Code]
+					}
+					if !row.Reached || row.Current == nil || *row.Current != want || row.Projected == nil || *row.Projected != projected || row.ProjectedMissing == nil || len(*row.ProjectedMissing) != 0 || row.Unavailable != "" {
+						t.Fatal("wrong forecast", row)
+					}
+					t.Log("forecast", n, mode, row.Code, result.Sequence, *row.Current, *row.Projected)
+				}
+			}
+			if n == 3 {
+				var monthOnly p.PayrollBalance
+				httpPay(x.b, strings.Replace(candidateQuery(), "fromMonth=2025-07", "fromMonth=2025-08", 1)+"&code=net", "", nil, &monthOnly, 200)
+				if monthOnly.Forecast == nil || len(monthOnly.Forecast.Rows) != 1 || *monthOnly.Forecast.Rows[0].Projected != 1987450 {
+					t.Fatal("august only")
+				}
+				firstRevoke(m, x.b.subject, forecastGrant)
+				forecastAllowed(x.b, false)
+				httpPay(x.b, candidateQuery(), "", nil, nil, 404)
+				forecastGrant = grantCalculationRole(manager, x.b.subject, "payroll.accumulator.read", []string{"amount"}, nil, x.group)
+			}
+			if before != readCounts() {
+				t.Fatal("prediction changed state")
+			}
+		}
 		key := id()
 		sealer := x.b
 		var sealGrant string
@@ -685,12 +829,22 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			runRole := manager.payrollRole("独立试算", "payroll.run")
 			runGrant := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: runRole, ConfigID: runRole, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
 			canConfirm(true)
+			if forecast {
+				forecastAllowed(reverseClerk, true)
+			}
 			firstRevoke(m, manager.account, runGrant)
+			if forecast {
+				forecastAllowed(reverseClerk, false)
+				httpPay(reverseClerk, candidateQuery(), "", nil, nil, 403)
+			}
 			canConfirm(true)
 			cancelKey := id()
 			_, err = store.SettlementAction(db.ctx, balanceUser, x.id, "cancel", cancelKey, cmd)
 			must(t, err)
 			checkReceipt(reverseClerk, cancelKey, "cancel", "candidate", candidate.ID, candidate.ID)
+			if forecast {
+				httpPay(x.b, candidateQuery(), "", nil, nil, 409)
+			}
 			prepareKey = id()
 			candidate, e = prepare()
 			must(t, e)
@@ -722,6 +876,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 		}
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
+		if forecast {
+			httpPay(x.b, candidateQuery(), "", nil, nil, 409)
+			httpPay(x.b, proposalQuery, "", nil, nil, 409)
+		}
 		for _, trialID := range payload.Trials {
 			original, err := store.ReadTrial(db.ctx, cred, trialID, p.TrialWithActions)
 			must(t, err)
