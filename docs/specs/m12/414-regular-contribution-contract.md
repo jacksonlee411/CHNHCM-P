@@ -1,0 +1,69 @@
+# CHNHCM-414 上海常规工资的任职与参缴实施合同
+
+[登记表](../../governance/registry.json) · [413 业务规则及独立预期](413-regular-contribution-rules.md) · [责任与顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189) · [321 第三批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan)
+
+E 范围 2 在 08003ea6 增量交付 M01、M04、M12，接 C 的 [X03 判定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)，给 F 的 [523 与生成约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407)及 [A 的工作台](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739121904)。下文为待评方案。三域联合封存、旧入口切换及真实授权未齐时，独立端口只供隔离验证。未启用的命令拒绝，不回退给定金额。
+
+## 1 M12-BR-001 人和原件
+
+M04 的 [PayPersonPosts](../../../internal/contexts/staffing/infra/postgres/pay_assignment.go)忽略无权岗位，仅作可见候选。新增 staffing/public 的 StatutoryPeriods(ctx, person, period) 在调用事务中按实例和有限期间取实际全部在岗段。只供已核导航和限定用途的服务端查证，不能直接作为用户可见结果。先按 staffing.hire.person 与人事写互斥，按任职号稳定顺序锁头后重取已发布修订，按原关系、任职起止、离岗首日、撤销及安置段求交，缺头、丢段、重叠、来源不符均失败。返回 Person、Employment、Employer、Assignment、Source、BU、Location、[From, Until)。M01 按实例与人员号锁定当前人员版，提供稳定号、版及最小姓名编号。按当前授权过滤后才投影。旧人事采用用已存段、原任职版及 OriginalPayPeriods 复核，不能仅查今日在岗。
+
+联验用真实首聘及兼岗。M12 逐段匹配本单位参加关系、参缴地和用途，首版仅处理同一单位连续整月、承担岗全期在岗。M10 逐段双向比对全人清单、薪资组和承担行，不得以客户端岗位列表确定全集。M11 从年初至所得日按真实扣缴主体取各段月份并集，7 月两岗只能算一个月，T2 仅新段。源变化后旧采用可读，新采用须重核。真实换主体缺独立基数或资格时拒绝，不将受控税例硬编码进人事。
+
+## 2 M12-BR-002 入口与授权
+
+前缀 `/api/v1/contribution`。F 单写共用路由、组合根、OpenAPI 和客户端，E 交本域服务、具名 DTO 及独立接线。JSON 业务日用 YYYY-MM-DD，月用 YYYY-MM，记录时刻保留原值并按北京时间显示。内部 UUID 由服务端生成，按实例隔离。参数缺失、空值和显式零分别解析，未知字段、客户端自填计算结果、非法日期或重复行拒绝。
+
+| 入口 | 参数、输出与权限 |
+| --- | --- |
+| GET workspace、choices | 前者按 StatutoryEntry 返回导航。后者按 purpose、businessAt、accountId、q、page 枚举主体、账户、人员和原件，先过滤再分页。人员按所选账户和真实作用段核验。新建前也可选，无需已有个人参保记录 |
+| GET、POST policies、accounts、enrollments、proofs | GET 按授权列表或 /{id}?revision= 取确切版。POST 传请求号、动作、原号和预期版（首次无原号）、生效段和实际修改字段。更正带原值，终止或删除选定原记录，拒破坏已用关系。回原号、修订、前版及动作。原配置按 contribution.setup.read 与 setup、contributionSetup；人员参加和证明按 contribution.read 与 enroll、contributionBasis |
+| GET accounts/{accountId}/obligations | personId、month 定位单账户，/{id}?revision= 复读指定版。ContributionView 仅回可见账户、人员、月、capabilities 和 items，不发另一账户、全月号、可推算计数或链接 |
+| assignments/{assignmentId}/assessment | GET 保留已有原版读，常规新件 POST 只传月、登记引用、请求号、核定或重核及预期原版。按两账户和每项原件、目标核 read 加 determine 或 reassess。单账户可独读，缺任一不准合并核定。按岗入口沿原人事读，独立工作台通过本域 choices 取获权岗，常规办理按本域事实核，不借人事或工资目录权 |
+| GET command-receipts/{requestId} | 按经办主体、实例和键查询，先等原事务结束，按原动作、原范围和现权读。200 返 action、requestId 和 original 的 kind/id/revision，未见、越权或撤办后统一 404。零写入，不调用执行命令的重放函数。原件按独立读权查 |
+
+独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。首次配置使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。保存再以 CheckPurpose 核实体、期间和所需 BU、地点，保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 ManagementTargets(ctx, ids) 返回 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
+
+指定人员须与账户成对，显式全员授权只对该账户实际适用人员有效。首次选择、首建和提交从真实 M04 关系取主体和期间，逐段核对账户登记对应的适用单位、M02 声明和绑定、当前 M01 版。仅有同实例人号或工资权限不能获得参缴读。历史重放以原作用段和保存的归属为准，按当前权限判原范围，不因今天离岗失去原件。新动作同时核新范围。服务内部按获权工资封存或税务用途只传最小必要项，不向工资调用人泄露账户或证明。取消、反向、证明失效也遵守同一守卫，撤权先提交则后写零增，写先提交则保留合法采用。锁无关职责不应阻断。
+
+单行 id、revision、previous、kind、status、from、until、employeeCents、payrollCents、collectedCents（其他收款）、reservedCents、availableCents、deltaCents、proofs 和可见 source、adoptedRef 按读权投影。employerAmount 另裁单位额、单位差额、单位比例、基数等可反推明细和派生合计。证明只在获准范围给原行、版、paidOn、金额和状态。机构无回执显示未核实。capabilities 分动作回 allowed 及允许公开的 reasonCode，pending、invalid、ready、confirmed 与授权分开。拒绝体无敏感标识。400 非法，403 可见无动作，404 不可见，409 已过期、余额不足、同键异载或前置冲突。断联按原请求查，未明不换号。
+
+## 3 M12-BR-003 计算和保存
+
+[现有表](../../../db/migrations/00075_payroll_settlement.sql)及[后继与事件](../../../db/migrations/00077_settlement_reconciliation.sql)保留。按 D 次序在 C 迁移后、F 三笔前用登记工具领取一笔。只新增 contribution 具名表、不可变修订和明细。主外键含 instance_id，各版独立 UUID，来源域、原号、行、修订、作用段和采用号可复查。只追加和唯一后继，按日用非空 daterange 左闭右开，写入保留经办主体和真实时刻。旧行不虚构险种、缴付或占用。按 [004](../../architecture/004-repository-layout.md#jsonb) 只在本域 infra 使用 SQL。启动检查及生成差异交 F。
+
+| 事实 | 区分身份与业务约束 |
+| --- | --- |
+| policy、agency_account | 政策按参缴地、险种、适用段、公布日、已知版本和被替代版。存上下限、双方比例、基数方法、精度和原文引用。单位账户按主体、地区、类别、登记号唯一，另存适用单位、实际单位选项和用途采用。重叠歧义拒绝 |
+| enrollment、base_assessment、proof | 人、关系、任职来源及真实参加段关联账户和险种，存资格、承担任职、年度申报工资及来源版。评估留申报值、上下限、选中值及原因。每条独立证明限同人、原账户、险种和月，外部来源系统、事件、行稳定唯一，修订不可移作他项 |
+| obligation 与明细 | 沿一人一月不可变汇总，每版引用固定五项。稳定项按主体、属地、人员、险种、月、币种唯一，固定经办账户归属，换岗不另起。明细版固定政策、账户、登记、基数及全部来源，前版、双方全量和有符号差分列。证明可独立换版，封存另固定实际所用证明版 |
+| allocation、receipt | 分配按稳定项、原义务版、来源业务事件与行、类型、分配号保存。冲销指原分配且最多一次。汇总 deduction 和 settlement_outbox 沿同结果各一份。请求号统一守卫，兼查旧 obligation 键，不允许跨动作重用 |
+
+Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知版本和明确替代链选唯一版本，历史按原采用。社保限额变动不能触发住房改额。合成配置依 413 §3 明确单位、险种、比例和有效年月。取 min(上限,max(下限,申报分))，正整数分乘基点除 10000，防乘法与加总溢出。要求本次可证精度（社保分、公积金元），余数未证即拒。只接受已核单位和个人选择，免缴和个人工伤零必须有明细。缺政策、重叠、来源不齐、重复参加或不支持的部分月均待补。发布新政策只更新规则，影响原月的新操作须按新依据重核，不能靠跳过零行续用。
+
+## 4 M12-BR-004 扣收与证明
+
+同一调用者事务，E 在 contribution/public 增 RegularService。下列方法首参均 context.Context，不在域内另行提交。旧 Service 的 Original、SettlementEvent 沿原签名回汇总。新常规件不能由旧 Confirm 给定金额或 Adopt 总额调用绕过。原单发、历史和旧回执按原约定保留。来源和用途由服务器组装。
+
+| 方法 | 输入和结果 |
+| --- | --- |
+| Quote(QuoteRequest) (QuoteResult,error) | 人、月、任职集合、用途和预期汇总版，回原 Obligation、承担岗和五条带版明细。逐项列最新应缴、工资净扣、其他已收、在途占用、可用、待退、证明。计划仅取当前有效且已核的原件，不预占 |
+| OriginalQuote(person,month,revision string) (QuoteResult,error) | 指定原版及当时来源，余额按该版核定快照，工资实际采用按结果分配复读，当前结余另查。不能以今日余额替换历史，老件缺明细保持原貌 |
+| ReserveAndApply(ApplyRequest) (AllocationResult,error) | 结果、前结果、清单、确切义务和证明版、原分配、承担岗和工资行、月累计和本次增量。复核逐险原件和余额后同事务扣收。回逐项分配引用、实增量和原采用。零增量只引用仍有效分配 |
+| Reverse(ReverseRequest) (AllocationResult,error) | 仅限已授权且有履行排他守卫的反向。核原结果、后继、原汇总及明细版、原分配及当次增量。只冲原结果新增分配，零增量追加反向不冲前笔。已确认所得、有执行或后件、证据未知均拒 |
+
+工资先核 X03 原范围与新范围、请求和人事、用途、工资人期、M11 选择及税账，随后进入 M12 人月和稳定项，之后工资累计及履行。相同类别按稳定键升序。M12 与 [Current](../../../internal/contexts/contribution/infra/postgres/obligation.go) 共用人月锁。资格、政策、账户和证明变更与使用共用来源守卫或期望版交换，先取守卫再读。首次无行以稳定键互斥并由数据库唯一约束兜底。所有调用均在绑定事务内，回执、事件或后续域失败整体回滚。死锁或序列化失败按原请求有限重试。不得从交易外预查推定仍可扣。
+
+每项按当前版应缴减累计净分配和活动占用。负数只列待退，外收或未决冲突不得挪为工资已扣。新工资须核全月承担额、前序累计、真实本次行和剩余，未清且冲突时拒整笔。预留和消费在同一短事务，试算不建持久占用。来源可分配余额及目标余额均锁后核对，不得重复消费。R08A 的全月 155000 分、当次 0，回 R08 的四个个人分配号并写新结果的完整采用与事件。单位费用按当版及前件对差交 M15。
+
+证明 paid、unpaid 必须有相应独立来源和日期，unknown 无足够证明。M11 按实际缴付及原行排他判断，未知不得确认，重用或已失效拒绝。工资扣收本身不能把证明改为 paid。实扣与 M11 承诺同次写入，所得确认另以真实原行复核，执行前后原件失效分别阻止新增或保留原件转待核。
+
+## 5 M12-BR-005 重核与 M12-AC-001 验收
+
+同事务先核读与动作、同键回执，再判前件。规范摘要覆盖动作、原件、版本、作用段、成员和业务载荷，同键同载回原件，同键异载 409。另号重复以业务原件和唯一前版防重。每人每月独立重核，状态未改变且来源完全相同不新增版本。两项政策分别出判断，乙社保只新增每月 630／1542 分，原公积金与甲均零差，旧账按原号复读。跨主体、换账户、无依据退回均不自动转移余额。
+
+以 [413 §4](413-regular-contribution-rules.md) 的手算向量作判据，分别验参缴域独立事务和 F 真实联验。全流程记录实例、构建、原号和别名，普通菜单与管理预置分开。缺前置写明未验。
+
+1. 空库从首次授权、任职、账户和登记走到两期。双岗、漏岗、缺项、明零、撤销、旧号、政策更正前后、已知未缴和未知证明逐一验。只给 U1-S 不能读 U1-H 或推全月，去单位字段再测，错人、全员错主体、非雇主缺用途、撤权两序和不相关锁分别试。
+2. 两岗并发、同版异号、同键同载和异载，成功断联重送仅一份。100 已收 40 改 120 可用 80，另占 30 可用 50，100 全收改 90 待退 10。旧版拒扣。故障逐点核分配、汇总、成功回执和事件零新增，原余额恢复。重核无新实扣、所得和实缴。反向另验无履行和先履行两序。
+3. 升级前后查旧汇总、回执、用途和原事件，模拟中断重入。不改已交付迁移。按 [137](../../governance/137-actions-and-validation.md) 做本地预检。实际联合封存、三域回滚、首薪及下游由 F 在同一实例同版接验，A 复验桌面和原生 200%。D 核收前不启用写入口。

@@ -4934,6 +4934,50 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-413",
+      "title": "上海常规工资的任职与参缴业务规则",
+      "path": "docs/specs/m12/413-regular-contribution-rules.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的人事和参缴维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "business_spec",
+      "modules": [
+        "M01",
+        "M04",
+        "M12"
+      ],
+      "scope": "321 第 3 批 E 的适期人事、参缴政策和登记、基数、义务、缴付证明、实扣及追溯调基。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-414",
+      "title": "上海常规工资的任职与参缴实施合同",
+      "path": "docs/specs/m12/414-regular-contribution-contract.md",
+      "owner_branch": "wt-dev-e",
+      "owner_role": "E 的人事和参缴维护者",
+      "owner": null,
+      "status": "in_review",
+      "type": "technical_design",
+      "modules": [
+        "M01",
+        "M04",
+        "M12"
+      ],
+      "scope": "321 第 3 批 E 的任职与参缴公开接口、来源核验、按险种核定、扣收及余额并发和原号复验。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-500",
       "title": "人员模块实施路线图",
       "path": "docs/archive/plans/500-personnel-roadmap.md",
