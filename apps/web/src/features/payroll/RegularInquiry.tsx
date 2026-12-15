@@ -41,6 +41,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const origin = useOriginalVisit(session, page === 'ledgers');
   const prior = page === 'ledgers' ? origin.point?.ledger : undefined;
   const [position, locate] = useState<LedgerPosition>(() => prior?.position ?? {});
+  const [ledgerRefused, refuseLedger] = useState(false);
   const [ledgerReady, setLedgerReady] = useState(false);
   function moveLedger(next: LedgerPosition) {
     locate(next);
@@ -56,7 +57,11 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
     if (page === 'ledgers') { locate({}); setLedgerReady(false); origin.clear(); }
     restrict(false); evidence.clear(); replaceScope(crypto.randomUUID()); update(next);
   }
-  function forgetLedger() {
+  function forgetLedger(status?: number) {
+    if (status === 401 || status === 403) {
+      refuseLedger(true);
+      ledgerAccess?.invalidate();
+    }
     origin.restrict();
     locate({});
     update({});
@@ -72,12 +77,12 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
     ? location.search.slice(7) : '';
   const local = useRegularWorkspace(session, domain, !ledgerAccess && (!!batch || payment || !location.search));
   const access = ledgerAccess ?? local;
-  const allowed = access.data?.capabilities?.[capability]?.allowed === true && (!ledgerAccess || !location.search);
+  const allowed = !ledgerRefused && access.data?.capabilities?.[capability]?.allowed === true && (!ledgerAccess || !location.search);
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
   const transient = (page === 'balances' || page === 'ledgers') && !!access.error &&
     (!access.status || access.status === 409 || access.status >= 500);
-  const denied = (!transient && !!access.error) || (!!access.data && !allowed);
+  const denied = ledgerRefused || (!transient && !!access.error) || (!!access.data && !allowed);
   useLayoutEffect(() => { edit(false); }, [location.key]);
   useLayoutEffect(() => {
     if (!location.search && (denied || (checked.error && !checked.unavailable))) evidence.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
@@ -91,6 +96,10 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   }, [denied, checked.unavailable, checked.error, location.key]);
   useLayoutEffect(() => {
     if (page !== 'ledgers') return;
+    if (checked.status === 401 || checked.status === 403) {
+      forgetLedger(checked.status);
+      return;
+    }
     if (access.error || denied || (checked.error && !checked.unavailable)) {
       origin.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
     } else if (restricted) {
@@ -99,22 +108,22 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
       origin.restore(document.getElementById('tax-opening-link'));
     }
     if (denied || checked.unavailable) { origin.restrict(); locate({}); }
-  }, [access.error, denied, checked.error, checked.unavailable, allowed, restricted, !!checked.data]);
+  }, [access.error, denied, checked.status, checked.error, checked.unavailable, allowed, restricted, !!checked.data]);
   if (original && !params.has('task')) return <ObligationOriginal key={location.key} session={session} />;
   if (assessment && !settlementTarget(params).invalidTarget &&
       [...params.keys()].every(k => ['task', 'assignment', 'revision', 'month'].includes(k)))
     return <Assessment key={location.key} session={session} />;
   if (proof) return <SourceDesk session={session} page="proofs" back="/contribution/obligations" />;
   const error = location.search && !payment && !proof && !batch ? '链接中的条件无法核对，请从菜单重新进入。'
-    : access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
-  return <PayrollRecordPage bodyLabel={label + '正文'} ready={!!error || (!!access.data && (!ledgerAccess || !!checked.error || (checked.data && (!selection.ledger || ledgerReady))))}
+    : ledgerRefused || access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
+  return <PayrollRecordPage bodyLabel={label + '正文'} ready={!!error || (!!access.data && (!ledgerAccess || !!checked.error || (!!checked.data && (!selection.ledger || ledgerReady))))}
     identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
     actions={page === 'ledgers' && allowed && <Button id="tax-opening-link" component={Link} to="/tax/opening-balances"
       state={{ ledgerKey: location.key }} onClick={event => origin.leaving(event, {
         reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
         scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
-    notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={access.invalidate}>重新读取</Button>}>{error}</Alert>}>
+    notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
     {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>
       {page === 'balances' && !denied && !editing && <>
@@ -134,7 +143,9 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
       {!batch && !editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={(page === 'balances' || task) && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick}
-          onDenied={page === 'ledgers' && Object.keys(selection).length > 0 ? forgetLedger : undefined} />
+          onDenied={page === 'ledgers' ? status => {
+            if (status !== 404 || Object.keys(selection).length) forgetLedger(status);
+          } : undefined} />
       </ObjectDetailSection>}
       {task && picks.assignment && picks.person && picks.person.id === picks.assignment.personId &&
         picks.assignment.id === picks.assignment.assignmentId &&

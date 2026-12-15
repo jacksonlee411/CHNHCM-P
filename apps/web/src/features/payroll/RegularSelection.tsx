@@ -10,7 +10,7 @@ type Props = {
   day: string;
   picks: Picks;
   change: (next: Picks) => void;
-  onDenied?: () => void;
+  onDenied?: (status?: number) => void;
 };
 
 export function RegularSelection({ order, domain, day, picks, change, onDenied }: Props) {

@@ -19,7 +19,7 @@ type Props = {
   criteria: ChoiceCriteria;
   label: string;
   select: (choice: Models['RegularChoice']) => void;
-  onDenied?: () => void;
+  onDenied?: (status?: number) => void;
 };
 
 // The date, purpose and upstream objects are part of the search identity.
@@ -36,7 +36,7 @@ function ChoiceResults({ domain, criteria, label, select, onDenied }: Props) {
     ...criteria, page, q: search.trim() || undefined,
   } : undefined);
   useLayoutEffect(() => {
-    if ([401, 403, 404].includes(view.status ?? 0)) onDenied?.();
+    if ([401, 403, 404].includes(view.status ?? 0)) onDenied?.(view.status);
   }, [view.status]);
   const items = view.data?.items;
   return (

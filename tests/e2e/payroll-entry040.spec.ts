@@ -1042,7 +1042,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
     { sequence: 4, incomeDate: '2025-08-29', recordedAt: '2026-01-01T01:00:00Z',
       current: amounts(200000, 0, 0, 17200), cumulative: amounts(9000000, 4000000, 1240000, 124000) },
   ].map(line => ({ ...line, incomeOrder: 1, recognitionId: randomUUID(), commitmentId: randomUUID(), assessmentRevision: randomUUID() }));
-  const copy = () => lines.map(line => ({ ...line, recognitionId: randomUUID(),
+  const copy = () => lines.map(line => ({ ...structuredClone(line), recognitionId: randomUUID(),
     assessmentRevision: randomUUID(), commitmentId: randomUUID() }));
   const alternate = copy(), withdrawn = copy();
   const alternateId = randomUUID(), withdrawnId = randomUUID();
@@ -1053,6 +1053,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   Object.assign(alternate[1], { incomeDate: '2025-07-25', incomeOrder: 3 });
   alternate[1].current = amounts(200000, 0, 0, 6000);
   alternate[1].cumulative = { ...amounts(7000000, 3500000, 1085000, 71250), ...extras };
+  let denyAccount = false;
   let paid = false, hideLater = false, menuDenied = false, temporary = false, outOfRange = false;
   const queries: (string | null)[] = [];
   const writes: string[] = [];
@@ -1082,6 +1083,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
     if (!path.startsWith('ledgers/') || ![id, alternateId, withdrawnId].some(value => value === account)) return route.fallback();
     const q = url.searchParams.get('throughSequence');
     queries.push(q);
+    if (denyAccount) return route.fulfill({ status: 403, json: { message: '当前无权查看。' } });
     if (outOfRange) return route.fulfill({ status: 404, json: { message: '原账不可用。' } });
     if (conflict) return route.fulfill({ status: 409, json: { message: '依据核对中，请重试。' } });
     const throughSequence = !q ? (account === id && paid ? 4 : 3) : q === '2' && wrongSequence ? 3 : Number(q);
@@ -1114,6 +1116,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await select('1');
   const original = page.getByText('261.00 元', { exact: true });
   await expect(original).toBeVisible();
+  await expect(input).toBeFocused();
   await expect(current).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(input).toHaveValue('1');
@@ -1152,6 +1155,9 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   const july = page.getByText(lines[0].recognitionId, { exact: true });
   await expect(july).toBeVisible();
   await expect(across).toHaveCount(0);
+  const first = page.locator('section').filter({ has: trigger(2, true) });
+  await expect(first.getByText('403.50 元', { exact: true })).toHaveCount(2);
+  await expect(first.getByText('664.50 元', { exact: true })).toBeVisible();
   const toOpening = link(page, '个税期初');
   const scroll = (prepare = false) => page.evaluate(prepare => {
     const body = document.querySelector<HTMLElement>('[data-page-scroll]')!;
@@ -1226,6 +1232,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   conflict = false;
   await page.locator('#tax-ledger-error').getByRole('button').press('Enter');
   await expect(trigger(4)).toBeVisible();
+  await expect(input).toBeFocused();
   changed = true;
   await select('1');
   await expect(page.getByText(/年度或账序/)).toBeVisible();
@@ -1291,6 +1298,14 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(button(page, '甲范围')).toBeVisible();
   await expect(july).toHaveCount(0);
+  await chooseLedger();
+  await trigger(2).press('Enter');
+  denyAccount = true;
+  await select('2');
+  await expect(page.locator('.object-page').getByText('当前不可查看。')).toBeVisible();
+  await expect(button(page, '甲范围')).toHaveCount(0);
+  await expect(july).toHaveCount(0);
+  await expect(toOpening).toHaveCount(0);
   expect(writes).toHaveLength(0);
 }
 
