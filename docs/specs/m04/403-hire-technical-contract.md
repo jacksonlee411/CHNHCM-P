@@ -213,7 +213,7 @@ M10 先收齐并关闭查询结果，按任职号、起日、止日稳定排序�
 
 [业务场景](401-direct-hire-requirements.md#first-hire-bootstrap)采用[办理权限](401-direct-hire-requirements.md#m04-br-001)、[身份与依据](401-direct-hire-requirements.md#m04-br-002)、[主体资格](401-direct-hire-requirements.md#m04-br-004)和[按职务规则](401-direct-hire-requirements.md#m04-br-005)。沿用[登记合同](../m01/503-person-registration-design.md)、[办理表单](402-hire-interactions.md#hire-form)与[事务约定](#hire-transaction)。不增加跨域 SQL、共用表或第二套政策。
 
-**初始化。** 在独立持久库按[升级器](../../../cmd/upgrader/main.go)的 `-mode initialize` 经标准输入提交本客户原初始化声明，仅增加 `FirstHireRule` 对象，示例为 `{"Version":"T02-employee-1","From":"2026-12-15"}`。起日不晚于首次实际到岗日，同一版本覆盖当天和未来两例。A 的主体用途、组织职务、可用职级及任职规则从首日覆盖两份完整任期。使用原实例、企业及初始化账号，私有配置留仓外。省略结束日，按[第 1 节](#hire-ports)处理。同版同期间重复初始化应保留原件，冲突区间、未知版本应失败。仅设置客户入职规则，不设置开发、人员、身份或任职夹具，不用本地启动的 `--first-hire`。X03 政策与 M03 任职规则仍需分别配置。三者各缺一项时，以其余条件齐全的请求验证阻断。
+**初始化。** 在已初始化的独立持久库按[第 12.2 节](#first-hire-command)选定实例，由命令向同版[升级器](../../../cmd/upgrader/main.go)的 `-mode initialize` 提交原初始化声明、`FirstHireRuleOnly=true` 和 `FirstHireRule` 对象。规则对象示例为 `{"Version":"T02-employee-1","From":"2026-12-15"}`。起日不晚于首次实际到岗日，同一版本覆盖当天和未来两例。A 的主体用途、组织职务、可用职级及任职规则从首日覆盖两份完整任期。使用原实例、企业及初始化账号，私有配置留仓外。省略结束日，按[第 1 节](#hire-ports)处理。同版同期间重复初始化应保留原件，冲突区间、未知版本应失败。仅设置客户入职规则，不设置开发、人员、身份或任职夹具，不用本地启动的 `--first-hire`。X03 政策与 M03 任职规则仍需分别配置。三者各缺一项时，以其余条件齐全的请求验证阻断。
 
 | 环节与权威端 | 取值和范围 | 必须核实的结果 |
 | --- | --- | --- |
