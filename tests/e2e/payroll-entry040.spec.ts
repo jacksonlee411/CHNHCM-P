@@ -863,3 +863,71 @@ test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与�
   await expect(original).toBeVisible();
   expect(writes).toHaveLength(1);
 });
+
+test('040 模拟双标签同一经办人查回另一任职，重读失败和成功均保留本页草稿', async ({ page }) => {
+  const [a, b, accountId, personId, ledgerId, proposalId, proposalRevision, revision, memberId] =
+    Array.from({ length: 9 }, () => randomUUID());
+  const yes = { allowed: true };
+  const posts: string[] = [];
+  let reveal = false, readable = false;
+  const month = '2025-07';
+  await page.context().route('**/api/v1/tax/**', async route => {
+    const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
+    const missing = () => route.fulfill({ status: 503, json: { message: '原件暂不可读' } });
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes, 'tax.evaluate': yes } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose');
+      const base = { kind, personId, accountId, capabilities: { evaluate: yes } };
+      const items = kind === 'withholding' ? [{ kind, id: accountId, label: '甲扣缴' }] :
+        kind === 'person' ? [{ ...base, id: personId, label: '甲人员' }] :
+        kind === 'ledger' ? [{ ...base, id: ledgerId, label: '甲税账' }] :
+        kind === 'proposal' ? [{ ...base, assignmentId: b, id: proposalId, revision: proposalRevision, label: '乙岗清单' }] : [];
+      return route.fulfill({ json: { items, page: 1, hasMore: false } });
+    }
+    if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
+      id: ledgerId, personId, scopeId: accountId, year: '2025', throughSequence: 0,
+    } });
+    if (path === 'command-receipts/' + posts[0]) return reveal ? route.fulfill({ json: {
+      requestId: posts[0], action: 'evaluate', assignmentId: b, month,
+      original: { kind: 'assessment', id: revision, revision },
+    } }) : missing();
+    if (url.pathname === oldTaxPath(b) && r.method() === 'POST') {
+      posts.push(r.headers()['idempotency-key']);
+      return route.abort('failed');
+    }
+    if (r.method() !== 'GET' || ![oldTaxPath(a), oldTaxPath(b)].includes(url.pathname)) return missing();
+    if (!url.searchParams.has('revision')) return route.fulfill({ json: { record: null } });
+    if (url.pathname !== oldTaxPath(b) || !readable || url.searchParams.get('revision') !== revision) return missing();
+    return route.fulfill({ json: { record: null, regular: {
+      assignmentId: b, revision, proposalId, proposalRevision, memberId, ledgerVersion: 0, taxCents: 123, monthTaxCents: 123,
+    } } });
+  });
+  await signIn(page);
+  const start = async (tab: Page, assignment: string, day: string) => {
+    await tab.goto('/tax/assessments?' + new URLSearchParams({ task: 'tax', assignment, month }));
+    await button(tab, '按拟发清单评估').click();
+    await tab.getByLabel(/^拟发日/).fill(day);
+    await button(tab, '甲扣缴').click();
+    await expect(button(tab, '甲人员')).toBeVisible();
+  };
+  await start(page, a, '2025-07-25');
+  const second = await page.context().newPage();
+  try {
+    await start(second, b, '2025-07-26');
+    for (const name of ['甲人员', '甲税账', '乙岗清单', '评估个税']) await button(second, name).click();
+    await expect(button(second, '按原请求重试评估个税')).toBeVisible();
+    await page.bringToFront();
+    reveal = true;
+    await button(page, '查看保存结果').click();
+    await expect(button(page, '重读原件')).toBeVisible();
+    await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    readable = true;
+    await button(page, '重读原件').click();
+    await expect(page.getByText(revision, { exact: true })).toBeVisible();
+    await button(page, '关闭上次查回结果').click();
+    await expect(button(page, '甲人员')).toBeVisible();
+    await expect(page.getByLabel(/^拟发日/)).toHaveValue('2025-07-25');
+    expect(new URL(page.url()).searchParams.get('assignment')).toBe(a);
+    expect(posts).toHaveLength(1);
+  } finally { await second.close(); }
+});
