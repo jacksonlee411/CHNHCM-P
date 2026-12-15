@@ -126,7 +126,7 @@
 #### 4.5.1 预测取件与回程
 
 - [F 的独立选择用途](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747096773) 随本差异复评。工作台按原任职与期进入拟发清单，选择「查已存清单」。有编辑时先按未保存保护办理。GET payroll/choices 传 purpose=forecastProposal、businessAt（拟发日）、assignmentId、periodId 及页码 page，不走准备选择或从历史请求凑列表。依据工资读、金额、累计读和完整岗组 run 授权，不能借 seal 权过滤。候选同样按预测权限独立重判，不能凭 canConfirm 推测。
-- 每行校验 kind、id、revision、personId、assignmentId、periodId、plannedPaymentDate、plannedOrder、recordedAt 及 capabilities.forecast.allowed。按原日、顺序、原号稳定分页。只显示获权定位字段和北京时间记录时刻。无金额，不默认第一行，只有一行也须明确选取。已存清单的 id、revision 原样作 proposalId、proposalRevision。候选用当前获权待确认列表原号明选，不自动换新候选。来源不可见、选择列表无权、拟发顺序或版本不符均清选择。
+- 每行校验 kind、id、revision、personId、assignmentId、periodId、plannedPaymentDate、plannedOrder、recordedAt 及 capabilities.forecast.allowed。按原日、顺序、原号稳定分页。只显示获权定位字段和北京时间记录时刻。无金额，不默认第一行，只有一行也须明确选取。已存清单的 id、revision 原样作 proposalId、proposalRevision。候选用当前获权待确认列表原号明选，不自动换新候选。按 [D 明确的字段位置](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7747687865)，只在同一常规待确认候选的 `regular.capabilities.forecast.allowed` 明确为 true 时提供预测入口。缺键、假值、旧响应关闭该入口，不影响仍获权的原件查询。工作区不同范围的能力、确认或取消资格均不能替代逐件授权。入口仅供发起查询，GET balances 重判该件全部权限、版本和前件。来源不可见、选择列表无权、拟发顺序或版本不符均清选择。
 - 从累计返回，重读原工作台任职、工资期、已存清单的拟发日、页码、原清单号与修订或待确认候选号。按当前权和当前性定位原行，页内同日同序两笔验证返回第一笔，不能还焦第二笔。清单、候选各测页面返回和浏览器后退。重读成功但目标不在当前获权结果时保留合法条件，只显示获权列表或空列表，不自动换页、改筛选或追加原件缺失提示及入口，聚焦列表标题。重读失败才显示错误及重试并聚焦错误区。用户已主动移焦时均不抢焦。只有确认权而缺必要试算权的对照账号不能查看预测。
 
 #### 4.5.2 预测字段和反例
