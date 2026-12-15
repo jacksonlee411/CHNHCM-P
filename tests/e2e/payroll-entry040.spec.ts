@@ -393,3 +393,97 @@ test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', a
   expect(lookups).toEqual([posts[0].key, posts[2].key, posts[2].key]);
   expect(posts).toHaveLength(3);
 });
+
+test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联', async ({ page }) => {
+  const [scope, person, control, revision, member, result, requestId, line, other, taxLine, paid, recognition, otherTax] =
+    Array.from({ length: 13 }, () => randomUUID());
+  let taxRead = true, bankRead = true, confirmed = false;
+  const reads: string[] = [], writes: { key: string; body: string }[] = [];
+  const yes = { allowed: true };
+  const choices: Record<string, { id: string; label: string }> = {
+    withholding: { id: scope, label: '扣缴甲' }, person: { id: person, label: '所得甲' },
+    commitment: { id: control, label: '七月成员' },
+  };
+  await page.route('**/api/v1/payment/results/' + result, route => {
+    reads.push(route.request().method());
+    return route.fulfill({ json: {
+      resultId: result, month: '2025-07', periodId: randomUUID(),
+      records: [{ id: requestId, resultId: result, status: 'CREDITED', channel: 'LOCAL_TEST',
+        lines: [other, line].map(id => ({
+          id, payerId: randomUUID(), payerName: id === line ? '付款甲' : '付款乙',
+          assignmentId: randomUUID(), cents: 800000, creditedCents: 800000,
+        })),
+        history: [line, other].map(lineId => ({
+          id: randomUUID(), lineId, paymentEventId: paid, paidOn: '2025-07-25', kind: 'credit', cents: 800000,
+          reference: lineId === line ? '回执甲' : '回执乙', recordedAt: '2025-07-25T03:00:00Z',
+        })),
+      }],
+    } });
+  });
+  await page.route('**/api/v1/tax/**', async route => {
+    const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
+    if (!taxRead || path.startsWith('command-receipts/'))
+      return route.fulfill({ status: 404, json: { message: '不可见' } });
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose')!;
+      return route.fulfill({ json: { page: 1, hasMore: false, items: [{ kind, ...choices[kind] }] } });
+    }
+    if (path === 'commitments/' + control + '/recognitions') {
+      writes.push({ key: r.headers()['idempotency-key'], body: r.postData()! });
+      if (writes.length === 1) return route.abort('failed');
+      confirmed = true;
+    }
+    if (path.startsWith('commitments/') || path === 'recognitions/' + recognition) {
+      return route.fulfill({ json: {
+        commitmentId: control, memberId: member, resultId: result, revision, plannedPaymentDate: '2025-07-25',
+        status: confirmed ? 'confirmed' : 'pending', capabilities: confirmed ? {} : { recognize: yes },
+        ...(confirmed && { recognitionId: recognition, incomeDate: '2025-07-25' }),
+        recognitionPreview: {
+          memberId: member, status: confirmed ? 'confirmed' : 'ready', grossCents: 1600000, personalCents: 0,
+          taxCents: 0, netCents: 1600000, incomeDate: '2025-07-25',
+          ...(bankRead && { paymentEventId: paid, requestId }),
+          lines: [
+            { id: taxLine, amountCents: 800000, status: 'matched', ...(bankRead && { paymentLineId: line }) },
+            { id: otherTax, amountCents: 800000, status: 'matched', ...(bankRead && { paymentLineId: other }) },
+          ],
+        },
+      } });
+    }
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/tax/commitments');
+  for (const option of Object.values(choices)) await button(page, option.label).click();
+  const original = link(page, '查看原付款行 ' + line);
+  await expect(page.getByText('已承诺，尚未确认所得')).toBeVisible();
+  await original.press('Enter');
+  await expect(page.getByText('付款甲', { exact: true })).toBeVisible();
+  await expect(page.getByText('回执甲', { exact: true })).toBeVisible();
+  await expect(page.getByText('付款乙', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('回执乙', { exact: true })).toHaveCount(0);
+  expect(reads).toEqual(['GET']);
+  expect(writes).toHaveLength(0);
+  await page.goBack();
+  await expect(original).toBeFocused();
+  await button(page, '确认所得').click();
+  await expect(button(page, '按原请求重送')).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(button(page, '按原请求重送')).toBeEnabled();
+  await button(page, '按原请求重送').click();
+  await expect(page.getByText(recognition, { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await original.click();
+  await expect(page.getByText('付款甲', { exact: true })).toBeVisible();
+  bankRead = false;
+  await link(page, '返回所得确认').click();
+  await expect(page.getByText('所得确认原件', { exact: true })).toBeVisible();
+  await expect(page.getByText(taxLine, { exact: true })).toBeVisible();
+  await expect(original).toHaveCount(0);
+  for (const value of [paid, requestId, line]) await expect(page.getByText(value, { exact: true })).toHaveCount(0);
+  taxRead = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('当前不可查看。')).toBeVisible();
+  await expect(page.getByText(taxLine, { exact: true })).toHaveCount(0);
+});
