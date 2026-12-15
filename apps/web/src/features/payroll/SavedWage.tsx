@@ -13,6 +13,9 @@ import { yuan } from './settlementAmount';
 type Receipt = Models['CommandReceipt'];
 export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) {
   return <ObjectDetailSection title="拟发清单原件">
+    <ObjectDetailField label="人员">{value.personId}</ObjectDetailField>
+    <ObjectDetailField label="任职">{value.assignmentId}</ObjectDetailField>
+    <ObjectDetailField label="工资期">{value.periodId}</ObjectDetailField>
     <ObjectDetailField label="清单号">{value.id}</ObjectDetailField>
     <ObjectDetailField label="修订">{value.revision}</ObjectDetailField>
     <ObjectDetailField label="拟发日">{value.plannedPaymentDate}</ObjectDetailField>

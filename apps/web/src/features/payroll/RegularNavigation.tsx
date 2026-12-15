@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import { clearEnrollments } from './enrollmentVisit';
 import { clearLedgerVisits } from './EvidenceReturn';
 import { Alert, Button } from '@mui/material';
 import { Route, useLocation } from 'react-router-dom';
@@ -36,6 +37,10 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
   }, [session, tax.data, tax.status]);
   const contribution = useNavigationWorkspace(session, 'contribution',
     path.startsWith('/contribution/') || path === '/payroll/settlement' ? visit : undefined);
+  useLayoutEffect(() => {
+    if (session && ((contribution.data && contribution.data.capabilities?.['contribution.read']?.allowed !== true) ||
+        [401, 403, 404].includes(contribution.status ?? 0))) clearEnrollments(session);
+  }, [session, contribution.data, contribution.status]);
   const active = path === sourceRoutes.proofs ? regularMenu.enrollments :
     path === sourceRoutes.openings ? regularMenu.ledgers :
       pages.map(page => regularMenu[page]).find(item => item.path === path);

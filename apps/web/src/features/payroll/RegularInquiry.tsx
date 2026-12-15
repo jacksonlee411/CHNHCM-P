@@ -9,7 +9,8 @@ import { useRead } from '../../shared/useRead';
 import { ObligationOriginal } from './ObligationOriginal';
 import { Assessment } from './Assessment';
 import { settlementTarget } from './settlementTarget';
-import { LinkedOpening } from './OpeningDetails';
+import { usePriorRequest } from './PriorRequest';
+import { LinkedOpening, VerifiedBatch } from './OpeningDetails';
 import { BalanceDesk, OpeningLookup } from './BalanceDesk';
 import { ContributionItems } from './ContributionItems';
 import { checkAccount } from './contributionTarget';
@@ -94,6 +95,8 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const allowed = !ledgerRefused && access.data?.capabilities?.[capability]?.allowed === true && (!ledgerAccess || !location.search);
   const checked = useVerifiedPicks(domain, selection, allowed);
   const picks = checked.data ?? {};
+  const priorCheck = usePriorRequest(access.key, () => { access.invalidate(); checked.invalidate(); });
+  const current = allowed && !priorCheck.active;
   const transient = (page === 'balances' || page === 'ledgers') && !!access.error &&
     (!access.status || access.status === 409 || access.status >= 500);
   const denied = ledgerRefused || (!transient && !!access.error) || (!!access.data && !allowed);
@@ -143,23 +146,24 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
         reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
         scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
-    notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
-    {allowed && payment && <PaymentProof />}
+    notices={!payment && error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
+    {payment && <PaymentProof allowed={allowed} failure={error || undefined} retry={access.invalidate} />}
     {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>
+      {priorCheck.panel(receipt => <VerifiedBatch receipt={receipt} />)}
       {page === 'balances' && !denied && !editing && <>
-        <OpeningLookup paused={!allowed} action="opening" session={session} invalidate={access.invalidate} />
-        <OpeningLookup paused={!allowed} action="correct" session={session} invalidate={access.invalidate} />
+        <OpeningLookup recovery={priorCheck.callbacks} paused={!current} action="opening" session={session} invalidate={access.invalidate} />
+        <OpeningLookup recovery={priorCheck.callbacks} paused={!current} action="correct" session={session} invalidate={access.invalidate} />
       </>}
-      {allowed && !editing && restricted && !checked.error &&
+      {current && !editing && restricted && !checked.error &&
         <Alert severity="warning" tabIndex={-1} id={page === 'ledgers' ? 'ledger-unavailable' : undefined}
           ref={node => evidence.restore(node)}>
           原选择已变化或不再可查看，请重新选择。
         </Alert>}
-      {allowed && !editing && !checked.unavailable && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
+      {current && !editing && !checked.unavailable && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
         <Button onClick={() => { beginQuery(); checked.invalidate(); }}>重新读取</Button>
         <Button onClick={() => { beginQuery(); pick({}); }}>重新选择</Button>
       </>}>{checked.error}</Alert>}
-      {allowed && checked.data && <>
+      {current && checked.data && <>
       {!batch && !editing && <ObjectDetailSection title="查询条件">
         <ObjectTextField type="date" label="业务日期" value={day} required onChange={e => { date(e.target.value); pick({}); }} />
         <RegularSelection domain={domain} order={order[page]} day={(page === 'balances' || task) && day ? day.slice(0, 7) + '-01' : day} picks={picks} change={pick}
@@ -183,12 +187,12 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
           query={{ id: selection.ledger.id, scopeId: selection.withholding.id, personId: selection.person.id,
             year: day.slice(0, 4), opening: selection.ledger.revision }}
           paused={!allowed || !picks.ledger} denied={forgetLedger} restore={origin.restore} />}
-      {batch && !selection.person && allowed && <LinkedOpening id={batch} />}
+      {batch && !selection.person && current && <LinkedOpening id={batch} />}
       {page === 'balances' && (!location.search || batch) && selection.payer && selection.person && !denied && !checked.unavailable &&
         <BalanceDesk key={JSON.stringify([day, selection])} session={session} edit={edit} id={batch}
           visit={visit} opening={picks.person?.capabilities?.opening?.allowed === true}
           day={day.slice(0, 7) + '-01'} party={{ payerId: selection.payer.id, personId: selection.person.id, month: day.slice(0, 7) }}
-          capabilities={allowed && picks.person && picks.payer ? access.data?.capabilities : undefined}
+          capabilities={current && picks.person && picks.payer ? access.data?.capabilities : undefined}
           retry={() => { checked.invalidate(); access.invalidate(); }} selectionError={checked.error || access.error} />}
       {selection.commitment && !denied && !checked.unavailable && page === 'commitments' && <IncomeControl key={JSON.stringify([day, selection])}
         paused={!allowed || !picks.commitment} id={selection.commitment.id} session={session} />}

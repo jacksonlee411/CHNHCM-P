@@ -5,6 +5,7 @@ import { Alert, Button, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
+import type { PriorCallbacks } from './PriorRequest';
 import { useRegularCommand } from './useRegularCommand';
 import { PendingActions } from './PendingActions';
 import { BalanceResults } from './BalanceResults';
@@ -19,18 +20,16 @@ type Props = {
   selectionError?: string; edit: (active: boolean) => void; retry: () => void;
 };
 
-export function OpeningLookup({ paused, session, action, invalidate }: {
+export function OpeningLookup({ paused, session, action, invalidate, recovery }: {
+  recovery: PriorCallbacks;
   paused: boolean; session: Models['Principal']; action: 'opening' | 'correct'; invalidate: () => void;
 }) {
   const command = useRegularCommand<never>({
-    domain: 'payroll', target: { kind: 'openingBalance', action }, session, permitted: undefined, invalidate,
+    ...recovery, domain: 'payroll', target: { kind: 'openingBalance', action }, session, permitted: undefined, invalidate,
     send: async () => { throw Error('只可查看原请求。'); }, saved: () => {},
   });
   if (paused) return null;
-  return <>
-    <PendingActions command={command} label={action === 'opening' ? '工资期初' : '期初更正'} />
-    {command.recovered && <VerifiedBatch receipt={command.recovered} />}
-  </>;
+  return <PendingActions command={command} label={action === 'opening' ? '工资期初' : '期初更正'} />;
 }
 
 export function BalanceDesk({ visit, opening, id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
@@ -100,7 +99,7 @@ export function BalanceDesk({ visit, opening, id, session, day, party, capabilit
   }
   if (outcome?.key === key) return <>
     {selectionError && <Alert severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
-    <Button onClick={() => { remember(undefined); if (id) switchPage(page); }}>返回期初批次</Button>
+    {!pending && <Button onClick={() => { remember(undefined); if (id) switchPage(page); }}>返回期初批次</Button>}
     {!pending && <VerifiedBatch receipt={outcome.receipt} expected={outcome.body} />}
   </>;
   if (editor) return <>

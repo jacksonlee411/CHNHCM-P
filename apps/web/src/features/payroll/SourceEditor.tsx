@@ -21,6 +21,7 @@ type Props = {
   page: SourcePage;
   title: string;
   edit: Edit;
+  enrollment?: SourceRef;
   paused?: boolean;
   permitted: boolean | undefined;
   invalidate: () => void;
@@ -28,7 +29,7 @@ type Props = {
   saved: (ref: SourceRef) => void;
 };
 
-export function SourceEditor({ session, page, title, edit, permitted, invalidate, cancel, saved, paused }: Props) {
+export function SourceEditor({ session, page, title, edit, enrollment, permitted, invalidate, cancel, saved, paused }: Props) {
   const { domain, kind } = sources[page];
   const { action, original } = edit;
   const removing = action === 'delete';
@@ -42,7 +43,9 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   const alert = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   const checked = useVerifiedPicks(domain, picks, permitted);
-  const ready = !creating || (!!checked.data && canCreateSource(page, checked.data));
+  const chosen = checked.data?.enrollment;
+  const matches = !enrollment || (chosen?.id === enrollment.id && chosen.revision === enrollment.revision);
+  const ready = !creating || (!!checked.data && matches && canCreateSource(page, checked.data));
   const actionable = checked.unavailable ? false : !permitted || !creating ? permitted : !checked.data ? undefined : ready;
   const contentChanged = draft.lines.length > 0 || Object.entries(draft.values).some(
     ([key, value]) => !['from', 'until'].includes(key) && value !== (initial.values[key] ?? ''));
@@ -129,7 +132,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
           </ObjectDetailSection>
           {creating && stages[page].length > 0 && <ObjectDetailSection title="选择办理对象">
             <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
-            {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">当前选择暂不可办理。</Alert>}
+            {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">{matches ? '当前选择暂不可办理。' : '请选择原参缴登记及对应修订。'}</Alert>}
           </ObjectDetailSection>}
           {ready && <SourceValues page={page} draft={draft} change={removing ? undefined : change} />}
         </ObjectForm>

@@ -13,6 +13,8 @@ export const original = async (id: string, party?: Party) => {
 
 export function OpeningDetails({ batch }: { batch: Opening }) {
   return <ObjectDetailSection title={batch.month + ' 工资期初'}>
+    <ObjectDetailField label="薪资责任主体">{batch.payerId}</ObjectDetailField>
+    <ObjectDetailField label="人员">{batch.personId}</ObjectDetailField>
     <ObjectDetailField label="批次号">{batch.id}</ObjectDetailField>
     <ObjectDetailField label="外部业务批号">{batch.sourceId}</ObjectDetailField>
     {batch.previous && <ObjectDetailField label="被更正批次">{batch.previous}</ObjectDetailField>}

@@ -8,6 +8,7 @@ import { RegularChoice, choiceLabel } from './RegularChoice';
 import { useVerifiedPicks } from './regularReads';
 import { useRegularCommand } from './useRegularCommand';
 import { PendingActions } from './PendingActions';
+import { usePriorRequest } from './PriorRequest';
 import { VerifiedBatch } from './OpeningDetails';
 import { openingChanged, checkedOpening, emptyLine, initialLines, openingCommand, type Opening, type Party, type Input } from './openingModel';
 
@@ -32,7 +33,9 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
   const assignmentsAllowed = !!prior || rows.every((row, i) => !row.assignment ||
     checked.data?.['assignment/' + i]?.capabilities?.opening?.allowed === true);
   const ready = checked.unavailable ? false : permitted && checked.data ? true : permitted === false ? false : undefined;
+  const lookup = usePriorRequest(permitted ? 'ready' : undefined, invalidate);
   const command = useRegularCommand<Models['OpeningBalanceCommand']>({
+    ...lookup.callbacks,
     session, domain: 'payroll', target: { ...party, kind: 'openingBalance', action },
     permitted: ready && assignmentsAllowed, invalidate,
     send: async (body, requestId) => {
@@ -59,6 +62,10 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
     }
     catch (e) { fail(message(e)); }
   }
+  if (lookup.active) return <>
+    {lookup.panel(receipt => <VerifiedBatch receipt={receipt} />)}
+    <UnsavedChangesDialog {...exit.dialog} pending={locked} />
+  </>;
   const criteria = { businessAt: day, payerId: party.payerId };
   return <>
     <Stack direction="row" flexWrap="wrap">
@@ -66,7 +73,6 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       <Button disabled={command.busy} onClick={() => exit.request(() => finish())}>取消编辑</Button>
     </Stack>
     {permitted && <PendingActions command={command} allowed={ready && assignmentsAllowed} label="工资期初" />}
-    {permitted && command.recovered && <VerifiedBatch receipt={command.recovered} />}
     {permitted && checked.error && <Alert severity="warning" action={<Button onClick={checked.invalidate}>重新核对</Button>}>
       原选择已变化或暂时无法读取。
     </Alert>}

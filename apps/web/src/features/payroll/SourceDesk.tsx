@@ -8,6 +8,7 @@ import {
 import type { Models } from '@chnhcm/api-client';
 import { usePageTitle } from '../../shared/navigation';
 import { useRead } from '../../shared/useRead';
+import { belongsToEnrollment, enrollmentParty, enrollmentVisit, rememberEnrollment, clearEnrollments } from './enrollmentVisit';
 import { ledgerReturnIndex } from './EvidenceReturn';
 import { regularMenu } from './regularMenu';
 import { useRegularWorkspace } from './regularReads';
@@ -44,7 +45,12 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const [date, setDate] = useState(day);
   const [queryText, search] = useState('');
   // Only an opaque lookup key travels with the navigation. A search may contain a name.
-  const queries = useRef(new Map<string, string>());
+  const restore = page === 'enrollments' ? enrollmentVisit(session, key) : undefined;
+  const parentKey = page === 'proofs' && !back ? state?.enrollmentKey : undefined;
+  const origin = enrollmentVisit(session, parentKey);
+  const enrollment = origin?.enrollment;
+  const steps = origin ? window.history.state?.idx - origin.index : 0;
+  const queries = useRef(new Map<string, string>(restore && state?.sourceQuery ? [[state.sourceQuery, restore.term]] : []));
   const paging = useRef<{ id: string; queryText: string; date: string } | undefined>(undefined);
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
@@ -52,7 +58,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const index = ledgerReturnIndex(session, ledgerKey);
   const distance = index == null ? 0 : window.history.state?.idx - index;
   const ledgerReturn = Number.isSafeInteger(distance) && distance > 0;
-  const listState = ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
+  const listState = parentKey ? { enrollmentKey: parentKey, sourceQuery: searchKey } : ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
@@ -60,28 +66,42 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const local = useRegularWorkspace(session, domain, !target.invalid && !ledgerAccess);
   const access = ledgerAccess ?? local;
   const caps = access.data?.capabilities;
-  const allowed = !target.invalid && caps?.[entry.capability]?.allowed === true;
-  const browse = { businessAt: day, page: target.page, history: target.history, q: term || undefined };
+  const readable = !target.invalid && caps?.[entry.capability]?.allowed === true;
+  const party = useRead(readable && enrollment ? JSON.stringify([key, enrollment]) : undefined,
+    () => enrollmentParty(enrollment!), 'fresh');
+  const missingOrigin = !!parentKey && !origin;
+  const allowed = readable && !missingOrigin && (!enrollment || !!party.data);
+  const browse = { ...party.data, businessAt: day, page: target.page, history: target.history, q: term || undefined };
   const rows = useRead(allowed && !target.ref ? JSON.stringify([key, page, browse]) : undefined,
-    () => listSources(page, browse), 'fresh');
+    async () => {
+      const result = await listSources(page, browse);
+      return enrollment ? { ...result, items: result.items.filter(row => belongsToEnrollment(row, enrollment)) } : result;
+    }, 'fresh');
   const detail = useRead(allowed && target.ref ? JSON.stringify([key, page, target.ref]) : undefined,
-    () => readSource(page, target.ref!), 'fresh');
+    async () => {
+      const row = await readSource(page, target.ref!);
+      if (enrollment && !belongsToEnrollment(row, enrollment)) throw Error('当前证明与原登记不符。');
+      return row;
+    }, 'fresh');
   const record = detail.data;
-  const denied = [401, 403, 404].includes(access.status ?? 0) || (!!access.data && !allowed);
-  const refused = denied || [rows, detail].some(v => v.status === 401 || v.status === 403 || v.status === 404);
+  const denied = [401, 403, 404].includes(access.status ?? 0) || (!!access.data && !readable);
+  const refused = denied || [party, rows, detail].some(v => v.status === 401 || v.status === 403 || v.status === 404);
   const error = target.invalid ? '链接中的记录号、修订或查询条件不完整，请返回列表。'
-    : denied ? '当前不可查看此记录。' : access.error || rows.error || detail.error;
-  const retry = () => { access.invalidate(); detail.invalidate(); rows.invalidate(); };
+    : missingOrigin ? '请从参保与缴存登记重新进入。'
+    : denied ? '当前不可查看此记录。' : access.error || party.error || rows.error || detail.error;
+  const retry = () => { access.invalidate(); party.invalidate(); detail.invalidate(); rows.invalidate(); };
   const ready = !!(error || rows.data || record);
   const head = useRef<HTMLHeadingElement>(null);
   const problem = useRef<HTMLDivElement>(null);
   const skipFocus = useRef(false);
-  const opener = useRef<string | undefined>(undefined);
+  const opener = useRef<string | undefined>(restore?.row);
+  const proofLink = useRef<HTMLButtonElement>(null);
+  const returnToProof = useRef(restore && key);
   const returnRow = useRef<HTMLAnchorElement>(null);
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   const updating = edit?.action === 'create' ? caps?.[action]?.allowed === true :
     !!(edit && record && edit.original?.revision === record.revision && record.capabilities[edit.action]?.allowed === true);
-  const unavailable = [access, rows, detail].some(v => v.error && (!v.status || v.status >= 500));
+  const unavailable = [access, party, rows, detail].some(v => v.error && (!v.status || v.status >= 500));
   const permit = unavailable ? undefined : error || ready ? !!(allowed && updating && !error) : undefined;
 
   useLayoutEffect(() => {
@@ -95,7 +115,9 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   }, [key, !!edit]);
   useLayoutEffect(() => {
     if (!ready || edit) return;
-    focus.current?.focus(error ? problem.current : returnRow.current ?? head.current);
+    const returning = returnToProof.current === key ? proofLink.current : null;
+    returnToProof.current = undefined;
+    focus.current?.focus(error ? problem.current : returning ?? returnRow.current ?? head.current);
     focus.current?.release();
   }, [key, edit, ready, error]);
   useLayoutEffect(() => {
@@ -108,6 +130,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   }, [key, day, searchKey, term]);
   useLayoutEffect(() => {
     if (!refused) return;
+    if (page === 'enrollments' || page === 'proofs') clearEnrollments(session);
     queries.current.clear();
     paging.current = undefined;
     search('');
@@ -118,7 +141,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
     if (edit && permit === false) setEdit(undefined);
   }, [edit, permit]);
   useLayoutEffect(() => {
-    const clear = () => { setEdit(undefined); queries.current.clear(); paging.current = undefined; search(''); };
+    const clear = () => { clearEnrollments(session); setEdit(undefined); queries.current.clear(); paging.current = undefined; search(''); };
     window.addEventListener('chnhcm-session-invalidated', clear);
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
@@ -140,7 +163,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   }
 
   if (edit) return <SourceEditor session={session} page={page} title={title} edit={edit}
-    paused={unavailable} permitted={permit} cancel={() => setEdit(undefined)} saved={open} invalidate={retry} />;
+    enrollment={enrollment} paused={unavailable} permitted={permit} cancel={() => setEdit(undefined)} saved={open} invalidate={retry} />;
 
   return <PayrollRecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
@@ -155,12 +178,23 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       {record && !target.history && (['correct', 'delete'] as const).map(op =>
         record.capabilities[op]?.allowed === true && <Button key={op} color={op === 'delete' ? 'error' : 'primary'}
           onClick={() => setEdit({ action: op, original: record })}>{actionLabel[op]}记录</Button>)}
-      {page === 'enrollments' && allowed && <Button component={Link} to="/contribution/proofs">参缴证明</Button>}
+      {parentKey && (Number.isSafeInteger(steps) && steps > 0 ?
+        <Button onClick={() => history(-steps)}>返回参保与缴存登记</Button> :
+        <Button component={Link} to={regularMenu.enrollments.path}>返回参保与缴存登记</Button>)}
+      {page === 'enrollments' && (rows.data || record) && <Button ref={proofLink} onClick={() => {
+        rememberEnrollment(session, key, {
+          index: window.history.state?.idx, term, row: opener.current, enrollment: target.ref,
+        });
+        const query = new URLSearchParams({ businessAt: day });
+        if (target.history) query.set('history', '1');
+        history('/contribution/proofs?' + query, { state: { enrollmentKey: key } });
+      }}>参缴证明</Button>}
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
       action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
-    {!refused && !target.invalid && <SourceRecovery listState={listState} paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
+    {!refused && !target.invalid && <SourceRecovery listState={enrollment ? undefined : listState} paused={!allowed} page={page} session={session} original={target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>
+      {enrollment && <Typography>参缴登记 {enrollment.id} · 修订 {enrollment.revision}</Typography>}
       <form onSubmit={event => { event.preventDefault(); changePage(1, target.history, date, queryText.trim()); }}>
         <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
           <ObjectTextField type="date" label="查询日期" value={date} required onChange={e => setDate(e.target.value)} />
@@ -170,7 +204,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
         </Stack>
       </form>
       {term && <Typography role="status">当前查询条件为「{term}」</Typography>}
-      {rows.data?.items.length === 0 && <Typography role="status">没有符合条件的记录。</Typography>}
+      {rows.data?.items.length === 0 && <Typography role="status">{enrollment ? '本页没有对应登记的证明。' : '没有符合条件的记录。'}</Typography>}
       {rows.data?.items.map(source => <Button key={rowKey(source)} component={Link} state={listState} to={target.original(source)}
         ref={opener.current === rowKey(source) ? returnRow : undefined}
         sx={{ justifyContent: 'flex-start', overflowWrap: 'anywhere' }}

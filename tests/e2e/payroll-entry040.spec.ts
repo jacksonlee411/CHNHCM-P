@@ -396,6 +396,8 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   const [scope, person, control, revision, member, result, requestId, line, other, taxLine, paid, recognition, otherTax] =
     Array.from({ length: 13 }, () => randomUUID());
   let taxRead = true, bankRead = true, confirmed = false;
+  let blockTax = 0;
+  const wait = Promise.withResolvers<void>(), startedTax = Promise.withResolvers<void>();
   const reads: string[] = [], writes: { key: string; body: string }[] = [];
   const yes = { allowed: true };
   const choices: Record<string, { id: string; label: string }> = {
@@ -420,6 +422,11 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   });
   await page.route('**/api/v1/tax/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/tax/'.length);
+    if (path === 'workspace' && blockTax) {
+      if (blockTax === 403) { startedTax.resolve(); await wait.promise; }
+      if (blockTax === 200) return route.fulfill({ json: { capabilities: {} } });
+      return route.fulfill({ status: blockTax, json: { message: '不可见' } });
+    }
     if (!taxRead || path.startsWith('command-receipts/'))
       return route.fulfill({ status: 404, json: { message: '不可见' } });
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes } } });
@@ -484,6 +491,29 @@ test('040 模拟所得读投影仅验原行返回、独立撤读和查回失联'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.getByText('当前不可查看。')).toBeVisible();
   await expect(page.getByText(taxLine, { exact: true })).toHaveCount(0);
+  taxRead = true;
+  const deepLink = '/tax/commitments?' + new URLSearchParams({ control, request: requestId, memberLine: taxLine, paymentLine: line });
+  const back = link(page, '返回所得确认');
+  const problem = page.getByRole('heading', { name: '付款依据不可用' });
+  bankRead = true;
+  for (const status of [403, 404, 200]) {
+    blockTax = status;
+    const previous = reads.length;
+    await page.goto(deepLink);
+    if (status === 403) {
+      await startedTax.promise;
+      try { await back.focus(); } finally { wait.resolve(); }
+    }
+    await expect(problem).toBeVisible();
+    await expect(status === 403 ? back : problem).toBeFocused();
+    await expect(page.getByText('回执甲', { exact: true })).toHaveCount(0);
+    expect(reads).toHaveLength(previous);
+    blockTax = 0;
+    await button(page, '重新读取').press('Enter');
+    await expect(page.getByText('回执甲', { exact: true })).toBeVisible();
+    await back.press('Enter');
+    await expect(page).toHaveURL(/\/tax\/commitments$/);
+  }
 });
 
 test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效', async ({ page }) => {
@@ -2639,3 +2669,270 @@ async function paymentStorage({ page }: { page: Page }, info: TestInfo) {
 const paymentStorageTitle = '040 模拟付款双标签存储失败保留草稿、互斥查回与原件错配';
 test(paymentStorageTitle, paymentStorage);
 native200Test(paymentStorageTitle + ' 原生 200%', paymentStorage);
+
+async function otherOpening({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(115_000);
+  const [payerId, a, b, first, second, revision, saved] = Array.from({ length: 7 }, () => randomUUID());
+  const yes = { allowed: true }, month = '2025-08';
+  const posts: string[] = [], reads: string[] = [];
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let reveal = false, hold = false, available = false;
+  const batch = (personId: string, corrected = false) => ({
+    payerId, personId, month, sourceId: personId === a ? '当前批号' : '外部批号',
+    id: corrected ? saved : personId === a ? first : second, action: corrected ? 'correct' : 'opening',
+    ...(corrected && { previous: second }), throughSequence: corrected ? 8 : 7,
+    capabilities: corrected ? {} : { correct: yes }, recordedAt: '2025-08-03T16:05:11Z',
+    lines: [{ sourceLine: 'L1', definitionRevision: revision, amountCents: corrected ? 78900 : 12300, member: 'GROSS' }],
+  });
+  await page.context().route('**/api/v1/payroll/**', async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
+    const failed = () => route.fulfill({ status: 503, json: { message: '暂不可核对' } });
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: {
+      'payroll.read': yes, 'payroll.accumulator.read': yes, 'payroll.accumulator.correct': yes,
+    } } });
+    if (path === 'choices') {
+      const kind = url.searchParams.get('purpose');
+      const items = kind === 'payer' ? [{ id: payerId, kind, label: '工资主体' }] :
+        kind === 'person' ? [{ id: a, payerId, kind, label: '甲员工' }, { id: b, payerId, kind, label: '乙员工' }] : [];
+      return route.fulfill({ json: { page: 1, hasMore: false, items } });
+    }
+    if (path === 'opening-balances' && req.method() === 'POST') {
+      expect(req.postDataJSON()).toMatchObject({ personId: b, previous: second, lines: [{ amountCents: 78900 }] });
+      posts.push(req.headers()['idempotency-key']);
+      return route.abort('failed');
+    }
+    if (path === 'opening-balances') return route.fulfill({ json: { page: 1, hasMore: false,
+      items: [batch(url.searchParams.get('personId')!)] } });
+    if (path === 'opening-balances/' + saved) return available ? route.fulfill({ json: batch(b, true) }) : failed();
+    if (path === 'opening-balances/' + first || path === 'opening-balances/' + second)
+      return route.fulfill({ json: batch(path.endsWith(first) ? a : b) });
+    if (path === 'command-receipts/' + posts[0]) {
+      reads.push(posts[0]);
+      if (!reveal) return failed();
+      if (hold) { started.resolve(); await release.promise; }
+      return route.fulfill({ json: { requestId: posts[0], action: 'correct', personId: b, month, payerId,
+        original: { kind: 'openingBalance', id: saved, revision: saved } } });
+    }
+    return route.fallback();
+  });
+  await signIn(page);
+  const open = async (tab: Page, name: string, id: string, value: string) => {
+    await tab.goto('/payroll/balances');
+    await tab.getByLabel(/^业务日期/).fill(month + '-23');
+    await button(tab, '工资主体').click();
+    await button(tab, name).click();
+    await tab.getByRole('link', { name: new RegExp(id) }).press('Enter');
+    await button(tab, '更正工资期初').click();
+    await tab.getByLabel(/^期初金额（元）/).fill(value);
+  };
+  await open(page, '甲员工', first, '357');
+  const tab = await page.context().newPage();
+  try {
+    await open(tab, '乙员工', second, '789');
+    await button(tab, '保存期初').click();
+    await expect(button(tab, '按原请求重试工资期初')).toBeVisible();
+    await page.bringToFront();
+    const check = button(page, '查看保存结果'), close = button(page, '关闭上次查回结果');
+    const amount = page.getByLabel(/^期初金额（元）/);
+    await check.press('Enter');
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    await expect(amount).toHaveCount(0);
+    await close.press('Enter');
+    reveal = hold = true;
+    await check.press('Enter');
+    await started.promise;
+    const late = page.waitForEvent('requestfinished', request => request.url().endsWith('/command-receipts/' + posts[0]));
+    try {
+      await expect(close).toBeFocused();
+      await close.press('Enter');
+    } finally { release.resolve(); }
+    await late;
+    hold = false;
+    await expect(check).toBeEnabled();
+    await expect(close).toHaveCount(0);
+    await check.press('Enter');
+    await expect(button(page, '重读原件')).toBeVisible();
+    await expect(amount).toHaveCount(0);
+    available = true;
+    await button(page, '重读原件').press('Enter');
+    await expect(page.getByText('789.00 元', { exact: false })).toBeVisible();
+    await expect(page.getByText(b, { exact: true })).toBeVisible();
+    await expect(page.getByText(first, { exact: true })).toHaveCount(0);
+    await expect(button(page, '保存期初')).toHaveCount(0);
+    await close.press('Enter');
+    await expect(amount).toHaveValue('357');
+    await expect(page.getByText(first, { exact: true })).toBeVisible();
+    await expect(page.getByText(b, { exact: true })).toHaveCount(0);
+    expect(posts).toHaveLength(1);
+    expect(reads).toEqual(Array(4).fill(posts[0]));
+  } finally { release.resolve(); await tab.close(); }
+}
+
+async function otherProposal({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(115_000);
+  const [assignment, other, person, another, period, t1, t2, current, target, revision, version] =
+    Array.from({ length: 11 }, () => randomUUID());
+  const yes = { allowed: true }, posts: string[] = [];
+  const month = '2025-07', day = month + '-25';
+  let available = false, seen = 0;
+  const proposal = (first: boolean) => ({
+    id: first ? current : target, revision: first ? revision : version, periodId: period,
+    personId: first ? person : another, assignmentId: first ? assignment : other,
+    plannedPaymentDate: day, plannedOrder: 1, trialIds: [first ? t1 : t2],
+    grossCents: first ? 340000 : 820000, personalCents: 0, recordedAt: '2025-07-23T12:00:00Z',
+  });
+  await page.context().route('**/api/v1/payroll/**', async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'payroll.read': yes, 'payroll.run': yes } } });
+    if (path.endsWith('/settlement')) return route.fulfill({ json: { month, results: [], candidates: [], canSeal: false } });
+    if (path === 'choices') {
+      const first = url.searchParams.get('assignmentId') === assignment;
+      return route.fulfill({ json: { page: 1, hasMore: false, items: [{
+        kind: 'trial', id: first ? t1 : t2, assignmentId: first ? assignment : other, personId: first ? person : another,
+        periodId: period, sourceVersion: period, capabilities: { propose: yes },
+      }] } });
+    }
+    if (path.endsWith('/income-proposals') && req.method() === 'POST') {
+      posts.push(req.headers()['idempotency-key']);
+      return path.includes(assignment) ? route.fulfill({ json: proposal(true) }) : route.abort('failed');
+    }
+    if (path === 'command-receipts/' + posts[1]) return available ? route.fulfill({ json: {
+      action: 'create', requestId: posts[1], personId: another, assignmentId: other, periodId: period,
+      original: { kind: 'proposal', id: target, revision: version },
+    } }) : route.fulfill({ status: 503, json: {} });
+    if (path === 'assignments/' + assignment + '/income-proposals/' + current) {
+      seen++;
+      return route.fulfill({ json: proposal(true) });
+    }
+    if (path === 'assignments/' + other + '/income-proposals/' + target) return route.fulfill({ json: proposal(false) });
+    return route.fallback();
+  });
+  await signIn(page);
+  const order = page.getByLabel(/^拟发顺序/);
+  const submit = async (tab: Page, id: string, trial: string) => {
+    await tab.goto('/payroll/settlement?' + new URLSearchParams({ task: 'proposal', assignment: id, period, month }));
+    await tab.getByLabel(/^拟发日/).fill(day);
+    await tab.getByLabel(/^拟发顺序/).fill('1');
+    await tab.getByRole('combobox', { name: '原试算' }).selectOption(trial);
+    await button(tab, '建立拟发清单').click();
+  };
+  await submit(page, assignment, t1);
+  const before = page.getByText('3,400.00 元', { exact: true }), after = page.getByText('8,200.00 元', { exact: true });
+  await expect(before).toBeVisible();
+  await order.fill('7');
+  const tab = await page.context().newPage();
+  try {
+    await submit(tab, other, t2);
+    await expect(button(tab, '按原请求重试建立拟发清单')).toBeVisible();
+    await page.bringToFront();
+    const check = button(page, '查看保存结果'), close = button(page, '关闭上次查回结果');
+    await expect(before).toBeVisible();
+    await check.press('Enter');
+    await expect(page.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+    await expect(before).toHaveCount(0);
+    await expect(after).toHaveCount(0);
+    await close.press('Enter');
+    await expect(before).toBeVisible();
+    available = true;
+    await check.press('Enter');
+    await expect(after).toBeVisible();
+    await expect(page.getByText(another, { exact: true })).toBeVisible();
+    await expect(before).toHaveCount(0);
+    await expect(order).toHaveCount(0);
+    const priorReads = seen;
+    await close.press('Enter');
+    await expect(before).toBeVisible();
+    expect(seen).toBeGreaterThan(priorReads);
+    await expect(order).toHaveValue('7');
+    await expect(after).toHaveCount(0);
+    expect(posts).toHaveLength(2);
+  } finally { await tab.close(); }
+}
+
+for (const [title, flow] of [
+  ['040 模拟期初跨人查回、关闭迟回、重读恢复和草稿隔离', otherOpening],
+  ['040 模拟拟发清单跨岗跨人查回、原件互斥和草稿恢复', otherProposal],
+] as const) {
+  test(title, flow);
+  native200Test(title + ' 原生 200%', flow);
+}
+
+async function proofVisit({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(90_000);
+  const [id, revision, accountId, personId, assignment, other, proofId, proofRevision] =
+    Array.from({ length: 8 }, () => randomUUID());
+  const day = '2025-07-23', query = personId;
+  const base = { action: 'create', from: '2025-07-01', recordedAt: '2025-07-05T16:00:00Z', capabilities: {} };
+  const row = { ...base, id, revision, kind: 'enrollment', enrollment: {
+    accountId, personId, assignmentId: assignment, kind: 'pension', declaredCents: 1000000, incomeYear: 2024,
+  } };
+  const original = { ...base, kind: 'proof', id: proofId, revision: proofRevision, proof: {
+    enrollmentId: id, enrollmentVersion: revision, eventId: '已核事件', lineId: '原行', businessDay: day, amountCents: 80000,
+  } };
+  let canRead = true;
+  const requests: string[] = [];
+  await page.route('**/api/v1/contribution/**', async route => {
+    const url = new URL(route.request().url()), q = url.searchParams;
+    const path = url.pathname.slice('/api/v1/contribution/'.length);
+    const n = Number(q.get('page'));
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': { allowed: canRead } } } });
+    if (path === 'enrollments') {
+      if (n === 2) {
+        expect([q.get('q'), q.get('businessAt'), q.get('history')]).toEqual([query, day, 'true']);
+        requests.push(path);
+      }
+      return route.fulfill({ json: { page: n, hasMore: n === 1, items: n === 2 ? [row] : [] } });
+    }
+    if (path === 'enrollments/' + id && q.get('revision') === revision) return route.fulfill({ json: row });
+    if (path === 'proofs') {
+      expect([q.get('accountId'), q.get('personId'), q.get('businessAt'), q.get('history')])
+        .toEqual([accountId, personId, day, 'true']);
+      requests.push(path);
+      return route.fulfill({ json: { page: n, hasMore: false, items: [
+        original, { ...original, id: other, proof: { ...original.proof, enrollmentVersion: other, eventId: '其他登记事件' } },
+      ] } });
+    }
+    if (path === 'proofs/' + proofId && q.get('revision') === proofRevision) return route.fulfill({ json: original });
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/contribution/enrollments');
+  await page.getByLabel('查询日期', { exact: true }).fill(day);
+  await page.getByLabel('查找记录').fill(query);
+  await button(page, '查询').press('Enter');
+  await expect(page.getByText('当前查询条件为「' + query + '」')).toBeVisible();
+  await button(page, '查看历史').press('Enter');
+  await expect(button(page, '返回当前资料')).toBeVisible();
+  await button(page, '下一页').press('Enter');
+  const linkRow = page.getByRole('link', { name: new RegExp(personId) });
+  await linkRow.press('Enter');
+  const proof = button(page, '参缴证明'), back = button(page, '返回参保与缴存登记');
+  const match = page.getByRole('link', { name: /已核事件/ });
+  await proof.press('Enter');
+  await expect(match).toBeVisible();
+  await expect(page.getByText(/其他登记事件/)).toHaveCount(0);
+  await page.goBack();
+  await expect(proof).toBeFocused();
+  await proof.press('Enter');
+  await match.press('Enter');
+  await expect(page.getByText('800.00元', { exact: true })).toBeVisible();
+  await back.press('Enter');
+  await expect(proof).toBeFocused();
+  await link(page, '返回列表').press('Enter');
+  await expect(linkRow).toBeFocused();
+  await expect(page.getByLabel('查找记录')).toHaveValue(query);
+  expect(decodeURIComponent(page.url())).not.toContain(query);
+  expect(requests.filter(s => s === 'enrollments').length).toBeGreaterThanOrEqual(2);
+  await linkRow.press('Enter');
+  await proof.press('Enter');
+  await expect(match).toBeVisible();
+  canRead = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(match).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: /当前不可查看|重新进入/ }).first()).toBeVisible();
+  await expect(page.getByText(new RegExp(revision))).toHaveCount(0);
+}
+
+const proofVisitTitle = '040 模拟参缴登记历史第二页按原修订查看证明、两种返回与撤权';
+test(proofVisitTitle, proofVisit);
+native200Test(proofVisitTitle + ' 原生 200%', proofVisit);

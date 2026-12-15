@@ -8,14 +8,16 @@ import { originalPayment } from './settlementTarget';
 import { yuan } from './settlementAmount';
 import { waitForFocus } from './sourceLocation';
 
-export function PaymentProof() {
+export function PaymentProof({ allowed, failure, retry }: {
+  allowed: boolean; failure?: string; retry: () => void;
+}) {
   const [params] = useSearchParams();
   const { key } = useLocation();
   const keys = ['control', 'memberLine', 'request', 'paymentLine'];
   const ids = keys.map(k => params.get(k) ?? '');
   const [control, memberLine, requestId, lineId] = ids;
   const valid = params.size === keys.length && ids.every(id => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id));
-  const view = useOriginalRead('tax', valid ? JSON.stringify([key, ids]) : undefined, async () => {
+  const view = useOriginalRead('tax', allowed && valid ? JSON.stringify([key, ids]) : undefined, async () => {
     const data = unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id: control } } }));
     const preview = data.recognitionPreview;
     if (data.commitmentId !== control || !preview || preview.memberId !== data.memberId ||
@@ -27,8 +29,8 @@ export function PaymentProof() {
     const history = target.request.history?.filter(r => r.lineId === lineId && (!r.resultId || r.resultId === data.resultId));
     return { line: target.line, history, channel: target.request.channel };
   });
-  const original = view.data;
-  const error = valid ? view.error : '原付款链接不能唯一定位。';
+  const original = allowed ? view.data : undefined;
+  const error = failure || (valid ? view.error : '原付款链接不能唯一定位。');
   const title = useRef<HTMLHeadingElement>(null);
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   useLayoutEffect(() => {
@@ -36,11 +38,20 @@ export function PaymentProof() {
     return () => focus.current?.release();
   }, [key]);
   useLayoutEffect(() => {
-    if (original || error) focus.current?.focus(title.current);
+    if (original || error) {
+      focus.current?.focus(title.current);
+      focus.current?.release();
+    }
   }, [original, error]);
+  function reread() {
+    focus.current?.release();
+    focus.current = waitForFocus();
+    if (failure) retry();
+    else view.invalidate();
+  }
   return <>
     <h2 ref={title} tabIndex={-1}>{error ? '付款依据不可用' : '原付款行'}</h2>
-    {error && <Alert severity="error" action={valid && <Button onClick={view.invalidate}>重新读取</Button>}>{error}</Alert>}
+    {error && <Alert severity="error" action={valid && <Button onClick={reread}>重新读取</Button>}>{error}</Alert>}
     {original && <ObjectDetailSection title={original.channel === 'LOCAL_TEST' ? '模拟渠道' : '付款记录'}>
       <ObjectDetailField label="原付款请求">{requestId}</ObjectDetailField>
       <ObjectDetailField label="原行号">{original.line.id}</ObjectDetailField>

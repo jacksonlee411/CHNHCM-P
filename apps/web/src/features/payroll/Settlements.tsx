@@ -4,6 +4,8 @@ import { ForecastLink } from './ForecastLink';
 import { useOriginalVisit } from './EvidenceReturn';
 import { PrepareDesk } from './PrepareDesk';
 import { useRegularWorkspace } from './regularReads';
+import { usePriorRequest } from './PriorRequest';
+import { SavedWage } from './SavedWage';
 import { useSealAction } from './useSealAction';
 import { ProposalDesk } from './ProposalDesk';
 import { RegularTotals } from './RegularTotals';
@@ -285,7 +287,8 @@ function Settlements({ session }: { session: Operator }) {
   // A successful confirm or cancel removes the selected row from pending.
   // Re-read its receipt independently. Never make another row actionable.
   const canRecover = !!view.data && regular && !monthMismatch;
-  const controls = { session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
+  const lookup = usePriorRequest(workspace.key, () => { view.invalidate(); workspace.invalidate(); });
+  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
@@ -351,6 +354,10 @@ function Settlements({ session }: { session: Operator }) {
       },
     );
   }
+  if (lookup.active) return <SettlementPageFrame title="工资封存与更正" ready
+    feedback={{ busy: false, notice: '', error: '' }} pending={pendingCommand} actions={null}>
+    {lookup.panel(receipt => <SavedWage receipt={receipt} />)}
+  </SettlementPageFrame>;
   const base = { assignment: assignmentId, period: periodId, month: v?.month ?? '' };
   const link = (task: string, label: string, extra: Record<string, string> = {}) => (
     <Link

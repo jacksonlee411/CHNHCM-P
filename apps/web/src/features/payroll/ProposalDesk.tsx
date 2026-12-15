@@ -8,6 +8,7 @@ import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, re
 import { useRead } from '../../shared/useRead';
 import { SettlementPageFrame, useSettlementLocation, type Operator } from './SettlementForm';
 import { useRegularWorkspace } from './regularReads';
+import { usePriorRequest } from './PriorRequest';
 import { useRegularCommand } from './useRegularCommand';
 import { choiceLabel } from './RegularChoice';
 import { chosenTrials } from './proposalModel';
@@ -58,8 +59,9 @@ export function ProposalDesk({ session }: { session: Operator }) {
     [401, 403, 404].includes(available.status ?? 0);
   const hidden = !!access.error || !!desk.error || !!available.error;
   const invalidate = () => { access.invalidate(); desk.invalidate(); available.invalidate(); };
+  const lookup = usePriorRequest(access.key, invalidate);
   const command = useRegularCommand<Models['IncomeProposalCommand']>({
-    session, domain: 'payroll', completedRequest: saved?.requestId, target: { ...scope, action: 'create', kind: 'proposal' },
+    ...lookup.callbacks, session, domain: 'payroll', completedRequest: saved?.requestId, target: { ...scope, action: 'create', kind: 'proposal' },
     permitted: refused ? false : available.data ? valid : undefined, invalidate,
     send: (body, id) => propose({ ...scope, personId: chosen?.[0]?.personId }, session.csrf, body, id),
     saved: receipt => { setSaved(receipt); change(blank); },
@@ -91,8 +93,13 @@ export function ProposalDesk({ session }: { session: Operator }) {
       <ListedProposals denied={denied || (!!desk.data && !mayBrowse)} ready={mayBrowse} failure={failure} visit={visit} scope={{ ...scope, month }} session={session} />
     </SettlementPageFrame>;
   }
+  const dirty = !!date || !!order || !!previous || !!Object.keys(trials).length || !!Object.keys(extra).length;
+  if (lookup.active) return <SettlementPageFrame title="拟发清单" ready dirty={dirty} discard={() => change(blank)}
+    pending={locked} feedback={{ busy: false, notice: '', error: '' }} actions={null}>
+    {lookup.panel(receipt => <SavedWage receipt={receipt} />)}
+  </SettlementPageFrame>;
   const forecast = mayBrowse && !locked ? { session, visit, scope: { ...scope, month } } : undefined;
-  return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={!!date || !!order || !!previous || !!Object.keys(trials).length || !!Object.keys(extra).length}
+  return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={dirty}
     discard={() => change(blank)} pending={locked} feedback={{ busy: command.busy, notice: '', error: '' }}
     readError={error} actions={<>
       {error && <Button onClick={invalidate}>重新读取</Button>}
@@ -103,7 +110,6 @@ export function ProposalDesk({ session }: { session: Operator }) {
     {desk.data && <>
       <PendingActions command={{ ...command, error: '' }} label="建立拟发清单" allowed={valid} />
       {saved && <SavedWage receipt={saved} scope={scope} forecast={forecast} />}
-      {command.recovered && <SavedWage receipt={command.recovered} forecast={forecast} />}
     </>}
     {eligible && !locked && !hidden && <form id="proposal" onSubmit={event => { event.preventDefault(); submit(); }}>
       <ObjectForm>

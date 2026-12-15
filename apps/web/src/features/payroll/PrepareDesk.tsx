@@ -4,6 +4,7 @@ import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { useRegularWorkspace, useVerifiedPicks } from './regularReads';
+import { usePriorRequest } from './PriorRequest';
 import { useRegularCommand } from './useRegularCommand';
 import { useSettlementLocation, SettlementPageFrame, type Operator } from './SettlementForm';
 import { PendingActions } from './PendingActions';
@@ -50,8 +51,9 @@ export function PrepareDesk({ session }: { session: Operator }) {
     if (revoked) reset();
     if (denied) show(undefined);
   }, [revoked, denied]);
+  const lookup = usePriorRequest(workspace.key, invalidate);
   const command = useRegularCommand<Operation>({
-    session, domain: 'payroll', completedRequest: saved?.requestId, target: { kind: 'candidate', action: 'prepare', ...scope,
+    ...lookup.callbacks, session, domain: 'payroll', completedRequest: saved?.requestId, target: { kind: 'candidate', action: 'prepare', ...scope,
       proposalId: proposal?.id, proposalRevision: proposal?.revision },
     permitted: revoked ? false : original && a ? ready : undefined, invalidate,
     send: (op, key) => settle({ ...scope, personId: original?.personId }, session.csrf, op, key),
@@ -61,6 +63,10 @@ export function PrepareDesk({ session }: { session: Operator }) {
   const error = workspace.error || view.error || check.error || source.error ||
     (denied ? '当前无法读取工资期。' : view.data && !permitted ? '当前无法准备常规工资。' : '') ||
     (a && original && !body ? '无法核对拟发修订与所得成员。' : '');
+  if (lookup.active) return <SettlementPageFrame title="准备正式封存" ready dirty={!!proposal || !!assessment}
+    discard={reset} pending={locked} feedback={{ busy: false, notice: '', error: '' }} actions={null}>
+    {lookup.panel(receipt => <SavedWage receipt={receipt} />)}
+  </SettlementPageFrame>;
   return <SettlementPageFrame title="准备正式封存" ready={!!view.data || !!error}
     readError={error} feedback={{ error: '', notice: '', busy: command.busy }} pending={locked}
     dirty={!!proposal || !!assessment} discard={reset} actions={<>
@@ -71,7 +77,6 @@ export function PrepareDesk({ session }: { session: Operator }) {
     {view.data && <>
       <PendingActions command={command} allowed={ready && permitted} label="准备正式封存" />
       {saved && <SavedWage receipt={saved} scope={scope} />}
-      {command.recovered && <SavedWage receipt={command.recovered} />}
     </>}
     {permitted && !locked && <ObjectForm>
       <ObjectDetailSection title={month + ' 所属工资'}>

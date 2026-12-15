@@ -6,22 +6,23 @@ import { PendingActions } from './PendingActions';
 import { SavedWage } from './SavedWage';
 import { readRegularReceipt } from './regularReads';
 import { operationKind, readProposal, settle, type Operation, type PeriodScope } from './proposalRequests';
+import type { PriorCallbacks } from './PriorRequest';
 import { useRegularCommand } from './useRegularCommand';
 
 type Action = 'confirm' | 'cancel' | 'reverse';
 type Props = {
-  session: Models['Principal']; scope: PeriodScope; action: Action; row?: Models['WageSettlement'];
+  recovery: PriorCallbacks; session: Models['Principal']; scope: PeriodScope; action: Action; row?: Models['WageSettlement'];
   message: string; allowed?: boolean; visible: boolean; canRecover: boolean; denied: boolean; refresh: () => void;
 };
 
-export function useSealAction({ session, scope, action, row, message, visible, canRecover, denied, allowed, refresh }: Props) {
+export function useSealAction({ recovery, session, scope, action, row, message, visible, canRecover, denied, allowed, refresh }: Props) {
   const { key } = useLocation();
   const expected = useRef<{
     id: string; person: string; month: string; proposal: string; revision: string;
   } | undefined>(undefined);
   const [saved, setSaved] = useState<{ receipt: Models['CommandReceipt']; key: string; previous?: string }>();
   const command = useRegularCommand<Operation>({
-    session, domain: 'payroll', readDenied: denied, completedRequest: saved?.receipt.requestId, target: { kind: operationKind(action), action, periodId: scope.periodId },
+    ...recovery, session, domain: 'payroll', readDenied: denied, completedRequest: saved?.receipt.requestId, target: { kind: operationKind(action), action, periodId: scope.periodId },
     // The desk is per person and period. A receipt names the assignment of
     // the original proposal, which can differ from the desk entry assignment.
     lookupReceipt: async id => {
@@ -63,7 +64,6 @@ export function useSealAction({ session, scope, action, row, message, visible, c
     notice: canRecover && <>
       <PendingActions command={command} allowed={visible && allowed && expected.current?.id === row?.id} label={message} />
       {saved?.key === key && <SavedWage receipt={saved.receipt} scope={scope} previous={saved.previous} />}
-      {command.recovered && <SavedWage receipt={command.recovered} />}
     </>,
   };
 }
