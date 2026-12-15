@@ -6137,7 +6137,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "draft",
+      "status": "active",
       "modules": [
         "M02",
         "M03",
@@ -6147,7 +6147,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 a184_review，未参与编写、实施或整改",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "result": "accepted",
+        "evidence": "docs/verification/044-first-payroll-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -6162,7 +6168,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "A 业务对象目录与跨对象标准化维护者",
       "owner": null,
-      "status": "draft",
+      "status": "active",
       "modules": [
         "M02",
         "M03",
@@ -6172,7 +6178,13 @@
         "X03"
       ],
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 a184_review，未参与编写、实施或整改",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "result": "accepted",
+        "evidence": "docs/verification/044-first-payroll-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -39216,6 +39228,58 @@
         ],
         "limitations": [
           "未跑 PeopleSoft、数据库、浏览器或产品实现。D 联合正文第 1 轮不可取，第 2 轮按已合入的 322 和 323 补核。"
+        ]
+      },
+      {
+        "path": "docs/verification/044-first-payroll-plan-review.md",
+        "related_documents": [
+          "CHNHCM-044",
+          "CHNHCM-045",
+          "CHNHCM-321",
+          "CHNHCM-322",
+          "CHNHCM-323",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "768d39c3f0c418389ea11ee76d38165ed5b8c891",
+        "working_tree": "clean",
+        "change_description": "按 #184 交首次正式办理与工资规则菜单的双规格。",
+        "environment": "X1 Carbon 独立交付树，按 003 进行方案独评，核 9.1 留存记录和 Oracle HCM 9.2 Image 56。",
+        "scope": "044、045 整版，首聘与定薪前置、主体资格覆盖、日历排除及现权查回。",
+        "purpose": "review",
+        "conclusion": "方案三轮。首轮重大一项、普通四项，第二轮普通三项，均独立复核关闭。第三轮无新增，连续两轮无重大。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "首轮重大一项、普通四项",
+            "result": "failed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "首轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第二轮三项普通",
+            "result": "failed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第二轮逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          },
+          {
+            "check": "第三轮整版重审及退出条件",
+            "result": "passed",
+            "evidence": "docs/verification/044-first-payroll-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "仅评方案。正式授权、固定构建、空库、菜单双档、原件与工资试算另验。"
         ]
       },
       {
