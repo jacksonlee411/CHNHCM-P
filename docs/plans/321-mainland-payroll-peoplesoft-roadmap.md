@@ -40,7 +40,9 @@ D 开单时从 217 项按 G 编号选取本批原能力 ID。经办任务还涉�
 
 **怎样组织评审。** 第 2 批保留整版计数，执行[同类排查、当轮复核和证据复用](../adr/003-implementation-stages.md#payroll-review-evidence)。第 3 批起新进入评审的阶段按[003 的业务范围与整版确认规则](../adr/003-implementation-stages.md#payroll-review-scope)办理。沿用已采纳的方案结论，按[005](../governance/005-branches-and-documents.md#payroll-review-coordination)在原单组织交件和复审。例如参缴义务改变时，沿原号追查个人扣减、税务依据、工资采用与封存，逐项判断哪些结论须重评。
 
-第 2 批自 2026-12-12 在办。322 持有跨域业务规则和联验预期，323 持有来源交接、采用身份、处理顺序和联验要求。各责任分支在原工单登记本域两份规格、实际实施和独立评审，C 汇总整批产品联验。[322 业务规则](../specs/m10/322-payroll-input-batch2-business-scenarios.md) · [323 技术规格](../specs/m10/323-payroll-input-batch2-integration-contract.md) · [联合方案评审](../verification/321-batch2-coordination-review.md) · [本批原单 #157](https://github.com/jacksonlee411/CHNHCM-P/issues/157)
+第 2 批于 2026-12-12 启动。[322 业务规则](../specs/m10/322-payroll-input-batch2-business-scenarios.md)持有跨域业务规则和联验预期，[323 技术规格](../specs/m10/323-payroll-input-batch2-integration-contract.md)持有来源交接、采用身份、处理顺序和联验要求。各责任分支在原工单登记本域两份规格、实际实施和独立评审。[联合方案评审](../verification/321-batch2-coordination-review.md)
+
+2026-12-15，C 在 `main@46e28326` 的[独立持久库](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7732862150)联验工资规则、一次输入与假勤。公开 API、普通菜单 100% 和原生 200% 各办 11 项。新库接管 4380 后，三列共 33 个试算号均按原号查回，撤权和两库隔离复验通过。[#158 原址实证](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7733406531) · [017 复启及旧档查阅](../guides/017-local-bu-development.md#payroll-4380) · [D 在总单 #157 核收五项业务出口](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7733485716)
 
 **经办人需要提供什么。** 工程上的出处、设计差异、独立算例及验证结果由项目团队维护。薪资组更正直接选原记录和新值，系统留变更日志。批 5 登记线下已付，有对应业务记录就选原付款。支付发生在系统外时，采用原支付记录可定位的标识、金额与支付日，例如银行流水号或支票号。能据原号查明的信息直接带出，经办人无需再次上传凭证。普通维护由有权经办人一次保存，无须理由、证明、签字或审批待办。对外付款按款项用途核权。工资及普通第三方扣款划转归 M14。缴税、参缴和福利供应商款分别由 M11、M12、M13 持有义务、结算授权、回盘与核销，复用 M14 机构付款账户、X03 访问判定和 X05 交换。只有工资付款权限的出纳尝试缴税，服务端拒绝且新增税款指令为零。开发期以具名合成样本及当前实际接口判定功能，真实银行或生产回执待相应渠道实际启用时记录。[维护与生效](../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions)
 
