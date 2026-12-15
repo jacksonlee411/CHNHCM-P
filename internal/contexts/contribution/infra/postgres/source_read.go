@@ -104,7 +104,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		r.Enrollment = v
 		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared)
 		if e == nil && v.IncomeSource != version {
-			return record{}, verificationFailure{}
+			return record{}, incompleteSource{}
 		}
 		r.person, r.account = v.Person, v.Account
 	case "proof":
@@ -143,6 +143,14 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	if e != nil && !unavailable(e) {
 		return p.Source{}, e
 	}
+	if e == nil {
+		if current.ID != r.ID || current.Action == "delete" {
+			return p.Source{}, incompleteSource{}
+		}
+		if err := s.matchRecord(ctx, current); err != nil {
+			return p.Source{}, err
+		}
+	}
 	can := write.Allowed && current.Revision == r.Revision
 	remove := can
 	if can {
@@ -158,6 +166,12 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 		// this proof or removing an unused one does not require that grant.
 		reg, err := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
 		if err == nil {
+			if reg.ID != r.Proof.Enrollment || reg.Action == "delete" {
+				return p.Source{}, incompleteSource{}
+			}
+			if failure := s.matchRecord(ctx, reg); failure != nil {
+				return p.Source{}, failure
+			}
 			_, err = s.check(ctx, g, reg.scope(), "enroll")
 		}
 		if err != nil && !unavailable(err) {

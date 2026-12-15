@@ -71,7 +71,11 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 	if e != nil {
 		return nil, dependencyFailure(e)
 	}
-	return validateConfigurationUses(uses, period, "")
+	uses, e = validateConfigurationUses(uses, period, "")
+	if e != nil {
+		return nil, incompleteSource{verificationFailure{e}}
+	}
+	return uses, nil
 }
 
 // Configuration and its receipts require both read scopes. Only the

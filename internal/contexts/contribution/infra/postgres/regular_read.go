@@ -221,7 +221,7 @@ func (s *Store) assessmentSources(ctx context.Context, g access.Guard, q p.Quote
 			return err
 		}
 		if reg.ID != line.Enrollment || reg.Revision != line.EnrollmentVersion || reg.Action == "delete" || reg.Authority != q.Obligation.Authority || reg.account != line.Account || reg.person != q.Obligation.Person || reg.Enrollment.Assignment != line.Assignment || reg.Enrollment.Kind != line.Kind || !covers(reg.Period, line.Period) {
-			return missing()
+			return incompleteSource{}
 		}
 		if err = s.matchRecord(ctx, reg); err != nil {
 			return err
@@ -493,7 +493,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 	if b.Person != person || b.Month != month || b.Revision != r.Original.Revision || b.Assignment != r.Original.ID || b.Previous != previous {
 		return missing()
 	}
-	if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
+	if e = s.receiptAssessmentAccess(ctx, g, q, r.Action); e != nil {
 		return e
 	}
 	if previous == "" {
@@ -517,10 +517,21 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 				return missing()
 			}
 		}
-		if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
+		if err = s.receiptAssessmentAccess(ctx, g, prior, r.Action); err != nil {
 			return err
 		}
 	}
 	r.quote = q
 	return nil
+}
+
+// A receipt needs the original operation, not a second projection of
+// today's optional reassessment capability. Replay computes that once.
+func (s *Store) receiptAssessmentAccess(ctx context.Context, g access.Guard, q p.QuoteResult, action string) error {
+	for _, l := range q.Lines {
+		if _, err := s.check(ctx, g, lineScope(q.Obligation.Person, l), action); err != nil {
+			return err
+		}
+	}
+	return s.assessmentSources(ctx, g, q, action)
 }
