@@ -894,6 +894,22 @@ func TestContributionBalance135(t *testing.T) {
 	if l = housing(); l.AvailableCents != 0 || l.Status != "pending" {
 		t.Fatal("raise cleared frozen reservation")
 	}
+	probe := &bookingProjection135{damage: "frozen"}
+	errFrozen := c.tx(func(ctx context.Context) error {
+		var err error
+		probe.Tx, err = dbtx.Require(ctx)
+		if err != nil {
+			return err
+		}
+		q, err := c.s.Quote(dbtx.With(ctx, probe), p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "payroll"})
+		if !reflect.ValueOf(q).IsZero() {
+			t.Fatal("lost freeze returned a balance")
+		}
+		return err
+	})
+	if probe.hits != 1 || errFrozen == nil || p.IsAdoptionChanged(errFrozen) {
+		t.Fatal("freeze mismatch", probe.hits, errFrozen)
+	}
 	reject(move(l, "other", 1, ""))
 	lower = replace(700000, again.Revision)
 	assertFrozen(lower)

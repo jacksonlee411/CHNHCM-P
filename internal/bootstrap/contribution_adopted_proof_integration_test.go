@@ -154,6 +154,8 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 	target := args[1] == tx.target
 	var change func([]any)
 	switch {
+	case tx.damage == "frozen" && strings.Contains(q, "JOIN contribution.reservation_review v ON v.instance_id=c.instance_id"):
+		change = func(v []any) { *v[0].(*bool) = false }
 	case tx.damage == "current-head" && strings.Contains(q, "ORDER BY ordinal DESC LIMIT 1") && len(args) == 3:
 		change = func(v []any) { *v[0].(*string) = tx.target }
 	case tx.damage == "person-version" && strings.Contains(q, "SELECT person_version::text FROM contribution.regular_assessment"):
@@ -227,7 +229,7 @@ func (tx *bookingProjection135) Query(ctx context.Context, q string, args ...any
 		q = strings.Replace(q, "pr.id::text", "CASE WHEN a.kind='pension' THEN $6::text ELSE pr.id::text END", 1)
 		args = append(args, f.NewID())
 	}
-	if tx.hits == 0 && (tx.damage == "quote-old" || tx.refresh && tx.damage == "last") && strings.Contains(q, "SELECT r.revision::text FROM contribution.proof q") && args[1] == tx.reg {
+	if tx.hits == 0 && (tx.damage == "quote-empty" || tx.damage == "quote-old" || tx.refresh && tx.damage == "last") && strings.Contains(q, "SELECT r.revision::text FROM contribution.proof q") && args[1] == tx.reg {
 		tx.hits++
 		return tx.Tx.Query(ctx, "SELECT $1::text", tx.old)
 	}
@@ -267,6 +269,9 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	reject := func(damage, target string, fn bookingCall135) {
 		t.Helper()
 		probe := &bookingProjection135{target: target, damage: damage, proof: newProof.Revision, old: old.Revision, reg: old.Proof.Enrollment}
+		if damage == "quote-empty" {
+			probe.old = ""
+		}
 		if damage == "declared" {
 			probe.reg = old.Proof.EnrollmentVersion
 		}
@@ -300,10 +305,12 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 	first := apply135(c.quote(v, month))
 	apply := func(ctx context.Context) (p.AllocationResult, error) { return c.s.ReserveAndApply(ctx, first) }
 	for _, purpose := range []string{"payroll", "tax"} {
-		reject("quote-old", "", func(ctx context.Context) (p.AllocationResult, error) {
-			q, e := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: purpose})
-			return p.AllocationResult{Quote: q}, e
-		})
+		for _, kind := range []string{"quote-old", "quote-empty"} {
+			reject(kind, "", func(ctx context.Context) (p.AllocationResult, error) {
+				q, e := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: purpose})
+				return p.AllocationResult{Quote: q}, e
+			})
+		}
 	}
 	reject("quote-head", first.Quote.Obligation.Revision, func(ctx context.Context) (p.AllocationResult, error) {
 		q, err := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "payroll"})

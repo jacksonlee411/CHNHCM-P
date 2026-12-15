@@ -27,23 +27,23 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 			return p.Proof{}, dependencyFailure(e)
 		}
 		rev, e = pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-		if e == pgx.ErrNoRows {
-			var exists bool
-			e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
- WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+")", s.Instance, l.Enrollment, l.Period.From, l.Period.Until).Scan(&exists)
-			if e != nil {
-				return p.Proof{}, dependencyFailure(e)
-			}
-			if exists {
-				return p.Proof{}, verificationFailure{}
-			}
-			return unknown, nil
-		}
 		if e == pgx.ErrTooManyRows {
 			return p.Proof{}, conflict()
 		}
+		if e != nil && e != pgx.ErrNoRows {
+			return p.Proof{}, dependencyFailure(e)
+		}
+		if e == nil && !ids(rev) {
+			return p.Proof{}, verificationFailure{}
+		}
+		var exact bool
+		e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+"),'')=$5", s.Instance, l.Enrollment, l.Period.From, l.Period.Until, rev).Scan(&exact)
 		if e != nil {
 			return p.Proof{}, dependencyFailure(e)
+		}
+		if !exact {
+			return p.Proof{}, verificationFailure{}
 		}
 	}
 	if rev == "" {
@@ -130,6 +130,17 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
 		frozen, err := s.heldForReview(ctx, l.ID)
 		if err != nil {
 			return err
+		}
+		var correct bool
+		err = tx.QueryRow(ctx, `SELECT $3::boolean=EXISTS(SELECT FROM contribution.reservation_review v
+ JOIN contribution.collection charge ON (charge.instance_id,charge.id)=(v.instance_id,v.reservation_id)
+ LEFT JOIN contribution.collection offset_row ON (offset_row.instance_id,offset_row.original_id)=(charge.instance_id,charge.id)
+ WHERE v.instance_id=$1 AND charge.obligation_id=$2 AND offset_row.id IS NULL)`, s.Instance, l.ID, frozen).Scan(&correct)
+		if err != nil {
+			return dependencyFailure(err)
+		}
+		if !correct {
+			return verificationFailure{}
 		}
 		if frozen || l.ReservedCents > max(l.EmployeeCents-l.PayrollCents-l.CollectedCents, 0) {
 			l.Status = "pending"
