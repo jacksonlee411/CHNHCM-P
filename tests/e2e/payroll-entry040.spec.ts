@@ -2567,6 +2567,15 @@ async function paymentStorage({ page }: { page: Page }, info: TestInfo) {
     await button(second, label).click();
     const draft = second.getByLabel(/^渠道回执号/);
     await draft.fill('另一标签草稿');
+    const rollback = second.evaluateHandle(() => {
+      const observed: string[] = [];
+      window.addEventListener('storage', event => {
+        if (event.key?.startsWith('["payment-attempt",') && event.key.endsWith(':matching'))
+          observed.push(event.newValue ? 'reserved' : 'removed');
+      });
+      return observed;
+    });
+    const markerEvents = await rollback;
     // Only this synthetic page refuses the primary reference after reserving
     // the matching marker. No mutation of other keys or existing storage.
     await page.evaluate(() => {
@@ -2581,6 +2590,8 @@ async function paymentStorage({ page }: { page: Page }, info: TestInfo) {
     });
     await credit();
     await expect(page.getByText('无法独占本次付款或核对原命令号，请重新读取。')).toBeVisible();
+    await expect.poll(() => markerEvents.jsonValue()).toEqual(['reserved', 'removed']);
+    await markerEvents.dispose();
     await expect(draft).toHaveValue('另一标签草稿');
     expect(posts).toHaveLength(0);
     plan.receipt = 404;
