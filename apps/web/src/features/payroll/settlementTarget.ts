@@ -53,3 +53,13 @@ export function selectSettlement<T extends { id: string; periodId: string; month
   const [row] = matches;
   return row.periodId === periodId && row.month === month ? row : undefined;
 }
+
+export function originalPayment<R extends { id: string; resultId: string; lines: { id: string }[] }>(
+  bank: { resultId: string; records: R[] }, resultId: string, requestId: string, lineId: string,
+) {
+  if (!resultId || !requestId || !lineId || bank.resultId !== resultId) return;
+  const matches = bank.records.filter(r => r.id === requestId);
+  if (matches.length !== 1 || matches[0].resultId !== resultId) return;
+  const line = paymentLineFor<R["lines"][number]>(matches[0], { lineId, resultId });
+  if (line) return { request: matches[0], line };
+}

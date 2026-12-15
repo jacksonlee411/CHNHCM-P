@@ -341,3 +341,19 @@ test('单账户查询核原月、人员、每一行及指定原件，禁止在�
     assert.throws(() => checkAccount({ ...view, ...changed }, selected, original), /核对/);
   }
 });
+
+import { originalPayment } from '../apps/web/src/features/payroll/settlementTarget.ts';
+
+test('按同一结果和原请求查支付行，等额、倒序、撤回与其他请求不能串行', () => {
+  const j1 = { id: 'J1', cents: 1000 }, j2 = { id: 'J2', cents: 1000 };
+  const request = { id: 'Q1', resultId: 'R07', lines: [j2, j1] };
+  const bank = { resultId: 'R07', records: [request] };
+  const select = b => originalPayment(b, 'R07', 'Q1', 'J1');
+  assert.equal(select(bank).line, j1);
+  assert.equal(select(bank).request, request);
+  for (const records of [[{ ...request, id: 'Q2' }], [request, request], [{ ...request, resultId: 'R08' }],
+    [{ ...request, lines: [j2] }], [{ ...request, lines: [j1, j1] }]]) {
+    assert.equal(select({ ...bank, records }), undefined);
+  }
+  assert.equal(select({ ...bank, resultId: 'R08A' }), undefined);
+});
