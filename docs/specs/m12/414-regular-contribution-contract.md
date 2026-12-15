@@ -84,6 +84,8 @@ Go 逐险核资格和政策。先按缴费月筛适用期，再按本次已知�
 
 M01 仅约定的人员不可用可作过保隐藏。M04 成功空岗、跨雇主、未足月区别于任职取件冲突。M02 两个用途口由组合根向 Store.PurposeInapplicable 提供[确证不适用判定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7749439634)，未接或泛不可用不得筛项。来源不明整件失败，内部保留原因，对外使用 CONTRIBUTION_VERIFICATION，不回依赖私有明细。认证、范围、原拒绝与数据库错误分开处理。验两账户及两人顺序、任职重复取件、人员展示与末验、可选能力、重送及按号复读，任一次未知失败均不带部分值。
 
+**原采用遇整月无任职。** [413 第 3.5 节](413-regular-contribution-rules.md)与[专项方案](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751765613)。仅 CheckAdoption 在原月任职取件成功且为零段时使用 staffing/public.StatutoryVacancies。按原版和当前核定版分别取验一次原任职，用去重排序的原号并集调用 StatutoryMonthVacant。M04 在同事务人锁下独立核查每个原岗当前发布、撤销或实际任期，再核全月无任何其他岗。伪空、漏头、短段、再入职有岗均不得按全退确认。由 OriginalPayPeriods 按已核归属的承担岗原发布版证实 2024 全年安置段连续覆盖。逐段按原 BU、地点核用途，五项现登记各验人、承担岗、雇佣、发布版、账户、雇主、年度。政策、证明、收占、原扣、反向、保留期和守卫末验齐全后，全退本身即为确证变化。未接、缺证、混合错或后置故障须整件失败。原号、履行和账项不改。F 继续核原付款和所得，分别验足权、撤权和后置错误。
+
 ## 5 重核
 
 对应 [M12-BR-005](413-regular-contribution-rules.md#m12-br-005)。
