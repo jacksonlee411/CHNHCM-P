@@ -39295,7 +39295,7 @@
         "working_tree": "clean",
         "change_description": "主体资格覆盖、日历排除与首次工资联验。",
         "environment": "X1 Carbon 独立空库 a184-menus、真实 PostgreSQL、固定 Go 服务与 Chromium 双档。",
-        "scope": "双档工资菜单、归组、一次输入、三次试算及原号，跨段、撤权、恢复、回程和职级最小授权。",
+        "scope": "双档工资菜单、归组、一次输入、三次试算及原号，跨段、撤权、恢复、回程、职级最小授权和主体候选分页。",
         "purpose": "acceptance",
         "conclusion": "六份原试算查回一致。原库双档核回执、保存中撤读、历史范围、职级读五写四、日历重读和办理焦点。",
         "evidence_access": "repository",
@@ -39357,6 +39357,11 @@
           },
           {
             "check": "日历调整依据校验、主体受理和主动移焦",
+            "result": "passed",
+            "evidence": "docs/verification/045-first-payroll-menus.md"
+          },
+          {
+            "check": "21 条主体候选翻页、重读、未应用名称、原件回程及切换隔离",
             "result": "passed",
             "evidence": "docs/verification/045-first-payroll-menus.md"
           }
