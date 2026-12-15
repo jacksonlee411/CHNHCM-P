@@ -10090,6 +10090,16 @@ export interface components {
             capabilities?: components["schemas"]["RegularCapabilities"];
             /** Format: uuid */
             authorityId?: string;
+            /** Format: uuid */
+            periodId?: string;
+            /** Format: uuid */
+            payerId?: string;
+            /** Format: uuid */
+            proposalId?: string;
+            /** Format: uuid */
+            proposalRevision?: string;
+            /** Format: uuid */
+            memberId?: string;
         };
         RegularChoices: {
             items: components["schemas"]["RegularChoice"][];
@@ -10108,6 +10118,16 @@ export interface components {
             /** Format: uuid */
             accountId?: string;
             month?: string;
+            /** Format: uuid */
+            periodId?: string;
+            /** Format: uuid */
+            payerId?: string;
+            /** Format: uuid */
+            proposalId?: string;
+            /** Format: uuid */
+            proposalRevision?: string;
+            /** Format: uuid */
+            resultId?: string;
         };
         RegularAmounts: {
             /** Format: int64 */
@@ -38720,6 +38740,10 @@ export interface operations {
                 assignmentId?: string;
                 q?: string;
                 page?: number;
+                periodId?: string;
+                payerId?: string;
+                proposalId?: string;
+                proposalRevision?: string;
             };
             header?: never;
             path?: never;
