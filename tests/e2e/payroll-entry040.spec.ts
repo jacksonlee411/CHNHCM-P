@@ -1,3 +1,4 @@
+import type { TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
@@ -8,7 +9,7 @@ import { deskRow } from './payroll225-support';
 import { settlementOperators } from './payroll226-operators';
 import { request } from './dated-object-support';
 import { database } from './community-list-support.mjs';
-import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser, native200Test } from './native-zoom-support';
 
 import { prepareLegacyAssessments, month } from './payroll-history-support';
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -631,7 +632,18 @@ test('040 模拟工资期初整批更正、回执重读、历史回程、单撤�
   expect(posts).toHaveLength(1);
 });
 
-test('040 模拟独立税务入口按清单明选、原号重读、回程及撤读', async ({ page }) => {
+async function captureSimulation(page: Page, info: TestInfo, label: string) {
+  const zoomed = info.title.endsWith('原生 200%');
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+    .toEqual(zoomed ? [640, 450, 2] : [1440, 900, 1]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  const path = info.outputPath('simulated-' + (zoomed ? 200 : 100) + '.png');
+  await captureDesktopWindow(page, path, zoomed ? 1280 : 1440, 900);
+  await info.attach('040 模拟' + label, { path, contentType: 'image/png' });
+}
+
+async function taxChoice({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
   const [accountId, personId, assignmentId, ledgerId, proposalId, proposalRevision, memberId, revision, other] =
     Array.from({ length: 9 }, () => randomUUID());
   const yes = { allowed: true };
@@ -720,6 +732,7 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
   await expect(page).toHaveURL(new RegExp('revision=' + revision));
   await page.getByText('拟发与累计依据', { exact: true }).click();
   await expect(page.getByText(proposalRevision, { exact: true })).toBeVisible();
+  await captureSimulation(page, info, '评估原版');
   await button(page, '返回税务评估').click();
   await expect(page.getByLabel('查找评估原版')).toHaveValue('第2笔');
   await expect(version).toBeFocused();
@@ -753,9 +766,14 @@ test('040 模拟独立税务入口按清单明选、原号重读、回程及撤�
   await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
   await expect(page.getByText('51.00 元', { exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
-});
+}
 
-test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与单撤', async ({ page }) => {
+const taxChoiceTitle = '040 模拟独立税务入口按清单明选、原号重读、回程及撤读';
+test(taxChoiceTitle, taxChoice);
+native200Test(taxChoiceTitle + ' 原生 200%', taxChoice);
+
+async function accounts({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
   const [personId, assignmentId, social, housing, x, y, l1, l2, s1, s2, old, current, proof, proofRev] =
     Array.from({ length: 14 }, () => randomUUID());
   const yes = { allowed: true }, month = '2025-07', from = month + '-01';
@@ -856,6 +874,8 @@ test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与�
   await expect(page.getByText('社保原证明', { exact: true })).toBeVisible();
   await button(page, '返回参缴义务').click();
   await expect(evidence).toBeFocused();
+  await expect(evidence).toBeInViewport();
+  await captureSimulation(page, info, '证明返回');
   home = false;
   await refresh();
   await expect(button(page, '重读原件')).toBeVisible();
@@ -865,7 +885,11 @@ test('040 模拟参缴两账户、单账旧版、原号回执、证明回程与�
   await button(page, '返回参缴义务').click();
   await expect(original).toBeVisible();
   expect(writes).toHaveLength(1);
-});
+}
+
+const accountsTitle = '040 模拟参缴两账户、单账旧版、原号回执、证明回程与单撤';
+test(accountsTitle, accounts);
+native200Test(accountsTitle + ' 原生 200%', accounts);
 
 test('040 模拟双标签同一经办人查回另一任职，重读失败和成功均保留本页草稿', async ({ page }) => {
   const [a, b, accountId, personId, ledgerId, proposalId, proposalRevision, revision, memberId] =
