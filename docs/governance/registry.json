@@ -137,7 +137,7 @@
       "path": "docs/specs/m10/149-regular-pay-capacity-rules.md",
       "owner_branch": "wt-dev-b",
       "owner_role": "B 性能与容量专项",
-      "status": "in_review",
+      "status": "active",
       "type": "business_spec",
       "modules": [
         "M10",
@@ -148,7 +148,13 @@
       "scope": "321 第三批 B 的两期累计、参缴明细和重送独立业务预期。",
       "owner": null,
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 independent_review，未参与编写或整改",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "result": "accepted",
+        "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -160,7 +166,7 @@
       "path": "docs/specs/m10/150-regular-pay-capacity-design.md",
       "owner_branch": "wt-dev-b",
       "owner_role": "B 性能与容量专项",
-      "status": "in_review",
+      "status": "active",
       "type": "technical_design",
       "modules": [
         "M10",
@@ -171,7 +177,13 @@
       "scope": "321 第三批 B 的专项分母、原件核对、计时、独占及恢复条件。",
       "owner": null,
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-15",
+        "reviewer": "独立评审代理 independent_review，未参与编写或整改",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "result": "accepted",
+        "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -6407,6 +6419,47 @@
         "limitations": [
           "未确定独立延迟或吞吐达标线。首次计时与首窗竞争缺失的时点均不补造。",
           "验证仅对应各自实树、样本及现权，浏览器菜单和后续合并门禁另核。"
+        ]
+      },
+      {
+        "path": "docs/verification/149-150-regular-pay-capacity-plan-review.md",
+        "related_documents": [
+          "CHNHCM-149",
+          "CHNHCM-150",
+          "CHNHCM-320",
+          "CHNHCM-321",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "e8a8bddfbf25152e4d767719d740b82d37c16945",
+        "working_tree": "clean",
+        "change_description": "记录 #201 方案三轮独立评审、当轮核销及三范围整版确认。",
+        "environment": "Vivobook 的 B 独立交付树，既有 9.1 取证、Image 56 手册与受派各支公开交接。",
+        "scope": "149、150 的多期累计、参缴及重送联合结果。",
+        "purpose": "review",
+        "conclusion": "三范围方案各三轮无重大，七项普通均独立核销，同版整验通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "三轮各首见 3、2、2 项普通，覆盖前件、现权、停窗和采用原号等。",
+            "result": "failed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          },
+          {
+            "check": "逐项定向核销，三范围同版整验。",
+            "result": "passed",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          },
+          {
+            "check": "专项数据、测量脚本、正式计时与产品验收。",
+            "result": "not_run",
+            "evidence": "docs/verification/149-150-regular-pay-capacity-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "只评两份规格。数据和脚本另按 D 核定边界，正式计时待真实入口、排窗及原机独占。"
         ]
       },
       {
