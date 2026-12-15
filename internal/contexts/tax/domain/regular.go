@@ -20,10 +20,11 @@ type Totals struct {
 type Ledger struct {
 	Account
 	Totals
-	Version                  int64
-	OpeningThrough, LastDate string
-	LastOrder                int64
-	Pending, NeedsReview     bool
+	Version                          int64
+	OpeningThrough, LastDate         string
+	OpeningRevision, NoPriorEvidence string
+	LastOrder                        int64
+	Pending, NeedsReview             bool
 }
 
 type Policy struct {
@@ -54,9 +55,13 @@ type Proposal struct {
 	ID, Revision, IdentityRevision, Date string
 	Order, ExpectedVersion               int64
 	// Full employment periods in this withholding scope, from Jan 1 through Date.
-	Employment    []f.Period
-	Lines         []IncomeLine
-	Contributions []Contribution
+	Employment []f.Period
+	Lines      []IncomeLine
+	// ContributionKeys come from the obligation register, independently
+	// of the proof rows. A verified empty set is distinct from an absent set.
+	ContributionVersion string
+	ContributionKeys    []string
+	Contributions       []Contribution
 	// These increments are resolved by the owning deduction registers.
 	Exempt, Additional, Other, Relief int64
 }
@@ -149,6 +154,15 @@ func (l Ledger) accepts(p Proposal) bool {
 		!f.ValidDate(p.Date) || p.Date[:4] != l.Year || p.Order <= 0 || p.ID == "" || p.Revision == "" || p.IdentityRevision == "" {
 		return false
 	}
+	// All confirmations retain the same verified origin, including after
+	// the first payment. Never infer a zero origin from an empty ledger.
+	if l.OpeningThrough == "" {
+		if l.NoPriorEvidence == "" || l.OpeningRevision != "" {
+			return false
+		}
+	} else if l.OpeningRevision == "" || l.NoPriorEvidence != "" {
+		return false
+	}
 	if m := l.OpeningThrough; m != "" && (!f.ValidDate(m+"-01") || m[:4] != l.Year || m >= p.Date[:7]) {
 		return false
 	}
@@ -181,6 +195,16 @@ func Evaluate(l Ledger, p Proposal, policy Policy, applied []Applied) (Projectio
 	if p.Exempt > result.Gross {
 		return Projection{}, unavailable()
 	}
+	if p.ContributionVersion == "" || p.ContributionKeys == nil || len(p.ContributionKeys) != len(p.Contributions) {
+		return Projection{}, unavailable()
+	}
+	expected := make(map[string]bool)
+	for _, k := range p.ContributionKeys {
+		if k == "" || expected[k] {
+			return Projection{}, unavailable()
+		}
+		expected[k] = true
+	}
 	keys := make(map[string]bool)
 	proofs := make(map[string]bool)
 	for _, a := range applied {
@@ -188,7 +212,7 @@ func Evaluate(l Ledger, p Proposal, policy Policy, applied []Applied) (Projectio
 		proofs[a.Evidence] = true
 	}
 	for _, c := range p.Contributions {
-		if c.Key == "" || c.Revision == "" || keys[c.Key] || c.Limit < 0 || c.Paid < 0 {
+		if !expected[c.Key] || c.Revision == "" || keys[c.Key] || c.Limit < 0 || c.Paid < 0 {
 			return Projection{}, unavailable()
 		}
 		keys[c.Key] = true

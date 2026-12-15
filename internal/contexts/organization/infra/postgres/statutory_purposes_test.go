@@ -33,3 +33,15 @@ func TestStatutoryDirectoryPurposeAndDay(t *testing.T) {
 		t.Fatal("purpose without transaction")
 	}
 }
+
+func TestStatutoryPurposeConflictHasNoDetails(t *testing.T) {
+	for _, status := range []int{403, 404, 409} {
+		err := statutoryPurposeError(f.Fail(status, "M02_DETAILS", "2025-07-03"))
+		if err.Error() != f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件").Error() {
+			t.Fatal(err)
+		}
+	}
+	if statutoryPurposeError(context.Canceled) != context.Canceled {
+		t.Fatal("cancellation lost")
+	}
+}

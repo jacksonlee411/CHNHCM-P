@@ -12,12 +12,14 @@ func sh2025() Policy {
 		Brackets: []Bracket{{3600000, 300, 0}, {14400000, 1000, 252000}, {30000000, 2000, 1692000}, {42000000, 2500, 3192000}, {66000000, 3000, 5292000}, {96000000, 3500, 8592000}, {0, 4500, 18192000}}}
 }
 func june() Ledger {
-	return Ledger{Account: Account{"P1", "T1", "2025", "WAGES", "CNY"}, Version: 1, OpeningThrough: "2025-06", Totals: Totals{Income: 4800000, Expenses: 3000000, Special: 930000, Withheld: 26100}}
+	return Ledger{Account: Account{"P1", "T1", "2025", "WAGES", "CNY"}, Version: 1, OpeningThrough: "2025-06", OpeningRevision: "TAX06-1", Totals: Totals{Income: 4800000, Expenses: 3000000, Special: 930000, Withheld: 26100}}
 }
 func regular(l Ledger, month string) Proposal {
 	return Proposal{Account: l.Account, ID: "R" + month, Revision: "v1", IdentityRevision: "person-v1", Date: month + "-25", Order: 1, ExpectedVersion: l.Version,
-		Employment: []f.Period{{From: "2024-01-01"}, {From: "2025-07-01"}},
-		Lines:      []IncomeLine{{"J1", "1", 1200000}, {"J2", "1", 800000}},
+		Employment:          []f.Period{{From: "2024-01-01"}, {From: "2025-07-01"}},
+		Lines:               []IncomeLine{{"J1", "1", 1200000}, {"J2", "1", 800000}},
+		ContributionVersion: "M12-" + month,
+		ContributionKeys:    []string{"pension" + month, "medical" + month, "unemployment" + month, "housing" + month},
 		Contributions: []Contribution{
 			{"pension" + month, "a" + month, "1", "paid", month + "-23", 80000, 80000},
 			{"medical" + month, "b" + month, "1", "paid", month + "-23", 20000, 20000},
@@ -29,6 +31,7 @@ func extra(l Ledger) Proposal {
 	p := regular(l, "2025-08")
 	p.Date, p.ID = "2025-08-29", "R08A"
 	p.Contributions = nil
+	p.ContributionKeys = []string{}
 	p.Lines = []IncomeLine{{"ADD08", "v1", 200000}}
 	return p
 }
@@ -68,7 +71,7 @@ func TestRegularTwoJobsAndChangeOfWithholdingScope(t *testing.T) {
 	if l != before || a.Expenses != 4000000 || a.Special != 1240000 || a.Gross != 200000 {
 		t.Fatal(a)
 	}
-	two := Ledger{Account: Account{"P1", "T2", "2025", "WAGES", "CNY"}}
+	two := Ledger{NoPriorEvidence: "T2-start-v1", Account: Account{"P1", "T2", "2025", "WAGES", "CNY"}}
 	p := regular(two, "2025-08")
 	p.Employment = []f.Period{{From: "2025-08-01"}}
 	first := checkProjection(t, two, p, 1345000, 40350, 40350)
@@ -183,8 +186,56 @@ func TestSecondPerson(t *testing.T) {
 	for i, month := range []string{"2025-07", "2025-08"} {
 		p := regular(l, month)
 		p.Lines = p.Lines[:1]
+		p.ContributionKeys = []string{"personal" + month}
 		p.Contributions = []Contribution{{"personal" + month, "paid" + month, "1", "paid", month + "-23", 114700, 114700}}
 		v := checkProjection(t, l, p, 1111800+585300*int64(i+1), 17559, 33354+17559*int64(i+1))
 		l = confirmedFixture(l, p, v)
+	}
+}
+
+func TestLedgerNeedsVerifiedOrigin(t *testing.T) {
+	l := june()
+	p := regular(l, "2025-07")
+	l.OpeningThrough, l.Totals = "", Totals{}
+	for _, ev := range []string{"TAX06-1", ""} {
+		l.OpeningRevision = ev
+		if _, err := Evaluate(l, p, sh2025(), nil); err == nil {
+			t.Fatal("missing historical amounts")
+		}
+	}
+	l = june()
+	l.NoPriorEvidence = "T2-start-v1"
+	if _, err := Evaluate(l, p, sh2025(), nil); err == nil {
+		t.Fatal("conflicting origins")
+	}
+	l = august(t)
+	l.OpeningRevision = ""
+	if _, err := Evaluate(l, extra(l), sh2025(), nil); err == nil {
+		t.Fatal("lost opening anchor")
+	}
+}
+
+func TestContributionManifest(t *testing.T) {
+	l := june()
+	for _, n := range []int{0, 1, 3} {
+		p := regular(l, "2025-07")
+		p.Contributions = p.Contributions[n:]
+		if n == 0 {
+			p.ContributionKeys[0] = "unrelated"
+		}
+		if _, err := Evaluate(l, p, sh2025(), nil); err == nil {
+			t.Fatal(n)
+		}
+	}
+	p := regular(l, "2025-07")
+	p.Contributions = nil
+	if _, err := Evaluate(l, p, sh2025(), nil); err == nil {
+		t.Fatal("missing all proofs")
+	}
+	l = august(t)
+	p = extra(l)
+	p.ContributionKeys = nil
+	if _, err := Evaluate(l, p, sh2025(), nil); err == nil {
+		t.Fatal("no proof of zero incremental amounts")
 	}
 }

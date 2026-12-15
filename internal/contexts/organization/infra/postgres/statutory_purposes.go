@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"time"
@@ -80,6 +81,14 @@ func (s *Store) StatutoryTargets(ctx context.Context, kind string, ids []string,
 	})
 }
 
+func statutoryPurposeError(err error) error {
+	var fault *f.Fault
+	if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409) {
+		return f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件")
+	}
+	return err
+}
+
 // CheckStatutoryPurpose is internal to the guarded M11/M12 operation. The
 // caller authorizes the actual person, purpose and scope before calling it.
 // No general directory privilege is granted and no entity label is returned.
@@ -102,11 +111,11 @@ func (s *Store) CheckStatutoryPurpose(ctx context.Context, guard access.Guard, e
 	defer s.historyCatalog.Leave()
 	lu := &legalentityUnit{unit: &unit{tx: tx, instance: s.Instance, guard: guard, catalog: &s.historyCatalog}}
 	if err := lu.lockEntity(ctx, entity, false); err != nil {
-		return nil, err
+		return nil, statutoryPurposeError(err)
 	}
 	state, err := lu.Load(ctx, entity, "")
 	if err != nil {
-		return nil, err
+		return nil, statutoryPurposeError(err)
 	}
 	if state.Timeline.ID != entity {
 		return nil, f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件")
@@ -118,13 +127,13 @@ func (s *Store) CheckStatutoryPurpose(ctx context.Context, guard access.Guard, e
 	in.Adopted = nil
 	got, err := u.resolvePurposeTargets(ctx, in, true, u.activePurposeTarget)
 	if err != nil {
-		return nil, err
+		return nil, statutoryPurposeError(err)
 	}
 	for i := range got {
 		got[i].EntityName = ""
 	}
 	if expected != nil && !reflect.DeepEqual(expected, got) {
-		return nil, f.Fail(409, "M02_SOURCE_CHANGED", "主体、用途或绑定来源已变化，请重新核对")
+		return nil, f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件")
 	}
 	return got, nil
 }
