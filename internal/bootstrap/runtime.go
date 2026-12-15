@@ -1160,7 +1160,20 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
-            AND conname='statutory_scope_key' AND contype='c' AND convalidated)
+            AND conname='statutory_scope_key' AND contype='c' AND convalidated
+            AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+              $expr$((scope_kind <> ALL (ARRAY['tax_principal', 'contribution_principal', 'tax_withholding', 'tax_withholding_all', 'contribution_account', 'contribution_account_all'])) OR (scope_id = version_id))$expr$)
+          AND (134=ANY(versions))=EXISTS (
+            SELECT FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+            WHERE a.attrelid=to_regclass('access.statutory_scope') AND a.attname='kind' AND NOT a.attisdropped
+              AND a.attgenerated='s' AND pg_get_expr(d.adbin,d.adrelid)=$expr$'scope'::text$expr$)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ($expr$(target_kind = ANY (ARRAY['tax_principal', 'contribution_principal', 'tax_withholding', 'tax_withholding_all', 'contribution_account', 'contribution_account_all']))$expr$),
+            ($expr$((target_kind = ANY (ARRAY['tax_withholding', 'contribution_account'])) = (person_id IS NOT NULL))$expr$),
+            ($expr$((business_at >= '0001-01-01'::date) AND (business_at <= '9999-12-31'::date))$expr$)
+          ) v(expr) WHERE (134=ANY(versions))<>EXISTS (
+            SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.statutory_scope')
+              AND contype='c' AND convalidated AND replace(pg_get_expr(conbin,conrelid),'::text','')=v.expr))
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_trigger WHERE tgrelid=to_regclass('access.statutory_scope')
             AND tgname='immutable_statutory_scope' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
             AND tgfoid=to_regprocedure('access.protect_security_event()'))
@@ -1185,7 +1198,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM (VALUES ('instance_id','uuid',true),('version_id','uuid',true),('kind','text',false),
             ('target_kind','text',true),('target_id','uuid',true),('business_at','date',true),('person_id','uuid',false)) v(n,typ,required)
             WHERE (134=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.statutory_scope')
-              AND attname=v.n AND atttypid=to_regtype(v.typ) AND NOT attisdropped AND (NOT v.required OR attnotnull)))
+              AND attname=v.n AND atttypid=to_regtype(v.typ) AND NOT attisdropped AND attnotnull=v.required AND (v.n='kind' OR (attgenerated='' AND NOT atthasdef AND attidentity=''))))
           AND (133=ANY(versions))=(to_regprocedure('access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM (VALUES ('direct_hire_scope','immutable_direct_hire'),('person_policy_revision','immutable_person_policy')) v(rel,trig)
             WHERE (133=ANY(versions))<>(to_regclass('access.'||v.rel) IS NOT NULL)

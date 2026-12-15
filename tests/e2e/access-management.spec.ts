@@ -99,7 +99,7 @@ for (const scale of [1, 2]) {
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await click(page,'取消');
       await click(page,'放弃修改');
-      await expect(page).toHaveURL(/security\/roles\??$/);
+      await expect(page).toHaveURL(/\/settings\/security\/roles\?versionKind=role$/);
       await newRole(role);
       await target.selectOption({label:'按计薪归属'});
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
