@@ -201,7 +201,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")
-		if reprice {
+		if reprice || sample == jointSelection {
 			grant("contribution_account", account.ID, "contribution.reassess", "", "")
 		}
 		for _, item := range []struct {
@@ -786,6 +786,17 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				t.Fatal("current assignment", fresh["gross"])
 			}
 			payload.Trials = []string{fresh["id"].(string)}
+			// Ending the other employment changes the roster adopted by M12.
+			var fault *f.Fault
+			if stale, err := store.Propose(db.ctx, cred, x.id, id(), payload); !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_CHANGED" || stale.ID != "" {
+				t.Fatal("outdated contribution", stale.ID, err)
+			}
+			request := c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Expected: contributionRevision, Enrollments: enrollments}
+			var updated c.ContributionView
+			httpRegular(clerk, "contribution/assignments/"+x.id+"/assessment?month="+month, request.RequestID, request, &updated, 200)
+			if updated.Revision == request.Expected || !f.ValidID(updated.Revision) || len(updated.Items) != 5 {
+				t.Fatal("missing M12 reassessment")
+			}
 			expected := map[string]string{}
 			var current string
 			for k := 0; k < 21; k++ {
