@@ -260,3 +260,25 @@ M12 的 contributionEmployerAmount 只在 contribution.read 且同份含 contrib
 3. 列表先逐行授权再计数和聚合，详情、导出、历史、差额、链接目标、错误和回执重判。按 032 §9.4 同时裁掉能推回受限值的合计、净额、税、累计及标识。只给工资扣项不附来源。三域受限与不存在的原件或业务回执统一 404，已可见而缺动作 403，参数非法 400，获权后版本过期或同号异载 409。管理分别用 ACCESS_DENIED、ACCESS_INPUT、ACCESS_CONFLICT，工资拒绝用 M10_FORBIDDEN。拒绝不回敏感值。敏感响应禁共享缓存，失权重读、清返回栈受限内容，迟到响应不得恢复。
 4. X03 管理 submissions 沿 canReadResult 验当前管理权，失权 403，未找到 404。已撤个人业务权仍允许获权管理员查原发放回执，grant.issue 原键同载只回原结果，不恢复授权，异载拒绝。M10/M11/M12 的 command-receipts 命令回执 GET 按原实例、主体、请求、原动作和原件读权判定，不重办。POST 同键先判现权，再按原动作、对象、版本和载荷查回；相同返回原回执，异载冲突，不得先按当前头误拒成功重送。未提交保持待核。只撤办理后原件 GET 仍可读，动作回执不可见，重送拒绝。撤读后旧号和旧页不泄露。已提交记录不能改归属。两种先后顺序和断联、重复、故障回滚均核三域、回执和事件净增。
 5. 隔离库先按 032 §8 验首授权至原毛薪 8,561 元，再用 2025 年独立样本。分别撤试算、封存、反向、税评估、确认和单账户核定，复测错人、同号异类、双岗、撤一份留另一份、授权到期、跨组与单位金额反推。首笔 R07 预期 18,046.50 元，R08A 净增 1,828 元。须同版真实端口，夹具与菜单分列。管理页同构建对照直接首聘范围、按组授权，测 1440×900、原生 200%、键盘、取消和原行返回。C 在 D 窗口按 003 另验 4380，备份、旧构建、原卷、恢复和旧号回查单记，未实测不作已交结论。
+
+## 9 兼岗与当日部门复核 · 321 第 3 批 C
+
+### 9.1 管理与办理
+
+对应 [X03-BR-025](032-cross-module-responsibility-scope-matrix.md#x03-br-025)。00139 仅在连续 00138 后由 upgrader 运行，复用 00133 的 direct_hire_scope 具名明细。保留 00134 的权限函数为旧组合校验。范围 additional_job，目标号等于范围版本号。同实例一人、一雇主、一部门，未提供、错号、缺失或歧义均拒。仅根管理员本职发放，不入委派、初始化或普通业务权限投影。按第 7 节角色、范围、字段和授撤入口，按姓名及现号辨人，切换类型清三项，授权与回执按现权显示。沿用 hirePersonId、hireEmployerId、hireDepartmentId，未新增请求字段。角色各时间段固定动作及范围身份，停用、空档及撤完仍不可改变，换目标另建。原修订和撤回日志保留。
+
+| 动作常量与值 | 只读字段恰为 | E 传入事实 |
+|---|---|---|
+| AdditionalJob，assignment.additional.job | arrangement、basis、department、job | J1 原部门各段及拟任部门分别核 |
+| AdditionalJobTarget，assignment.additional.target | arrangement、basis | 仅拟任部门，不能查询已建任职 |
+
+两者写字段均为空，单动作角色。Store.EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidates bool, fields ...string) (bool, error) 沿同事务全 Guard 和 Bind，candidates=false。不得按空目标探测。按首授版本、实际角色各排期、范围、字段、会话和三项明细核整份。禁止拼接。仍有效的另一完整授予可接续。守卫错误中止，未获权与不存在同形，业务已可见但无办理权拒绝，旧版本或同号异载冲突。提交和交付前含嵌套守卫执行 ValidateUse。根首授按第 8.3 节取锁，办理全守卫仍锁本人其它职责，另一人不共享的版本不相关。
+
+E 依服务端真实任期逐段核 JobOnly、无岗位、非并行、同工作关系和引用版。原岗及已建任职查 EmploymentQuery，候选逐件核后才计数。新成功摘要由固定动作和完整请求确定，旧件不回写。先核原号与摘要，再由原 J1、原版本、原作用段、目标实际采用和 J2 交叉核原通道。禁止按当前头补洞。换号同业务另核新办和原件，不重写。ResolveHire 读终态，原件另核历史。F 负责启动准入及共享生成，E 负责业务消费，C 负责授权端口及管理。
+
+### 9.2 取值日和交付日
+
+对应 [X03-BR-026](032-cross-module-responsibility-scope-matrix.md#x03-br-026)、[X03-BR-027](032-cross-module-responsibility-scope-matrix.md#x03-br-027)。服务端 QueryTerm.CurrentDay 是取 CurrentDepartment 事实的北京时间日，缓存沿原取值日。实际 department 范围的任职读与目录读、基本工资 read 和 history 分别登记终检，长期有效也登记。真实任期、归属和合法日期缺一不可。以交付时数据库北京时间日比对，不能用业务日或守卫创建日。跨日排除依赖该事实的允许，按动作、整份字段及有效窗复核独立允许。当日已匹配拒绝优先。对今日部门谓词另保留其它条件吻合的潜在拒绝，跨日仍生效则中止重读。直接导入拒绝在数据库不合法，故障模型另验。
+
+- 工资 BasePayRights 中的导入部门也依当日事实。F 在工资 assignmentRights、考勤旧任职读及 legacyBasisVisible 一并传 CurrentDay 和 DirectedOnly=true，排除所有原先缺日不命中的人群，包括不限级别。非经办查原核定须同时有当前读和历史读。保留原管理日、人群和服务判断。
+- E 仅在普通 PayAssignment 的 serviceRead 为空时设置 DepartmentIsCurrent=true，Department 与 CurrentDepartment 同源。此时 EmploymentQuery 的旧 instance 部门谓词也按当日复核。无任期限制的历史导入仍可指向真实任期。无部门谓词不增日期要求。原作用段和服务入口不设置该标志。两个标志均为内部事实，不接受浏览器输入。

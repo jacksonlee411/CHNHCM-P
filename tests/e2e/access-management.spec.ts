@@ -2325,7 +2325,11 @@ for (const zoom of [1, 2]) {
 }
 
 for (const scale of [1, 2]) {
-  for (const additional of [false, true]) test((additional ? '520 按职务兼岗授权 ' : '520 首次办理按职务直接首聘授权 ') + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+  for (const [title, action, additional, proposal] of [
+    ['首次办理按职务直接首聘授权', /按职务直接首聘$/, false, false],
+    ['按职务兼岗授权 办理', /按职务新增兼岗$/, true, false],
+    ['按职务兼岗授权 拟任读', /查看兼岗拟任目标$/, true, true],
+  ] as const) test('520 ' + title + ' ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
     test.setTimeout(150000);
     requireTemporaryProfile();
     const width = scale === 2 ? 1280 : 1440;
@@ -2345,13 +2349,13 @@ for (const scale of [1, 2]) {
       expect(other.status).toBe(200);
       const user = 'hire-' + tag;
       const account = await createSecurityAccount(page, user);
-      const role = (additional ? '按职务兼岗 ' : '按职务首聘 ') + tag;
+      const role = title + ' ' + tag;
       const scope = additional ? '按职务兼岗' : '按职务直接首聘';
       const department = additional ? '兼岗授权部门' : '首聘部门';
       await menu(page, '角色', 'roles');
       await click(page, '新建角色');
       await page.getByLabel('角色名称').fill(role);
-      await page.getByRole('checkbox', {name: additional ? /按职务新增兼岗$/ : /按职务直接首聘$/}).check();
+      await page.getByRole('checkbox', {name: action}).check();
       await page.getByLabel('范围策略').first().selectOption({label:'新建范围策略'});
       const target = page.getByLabel('业务目标');
       await target.selectOption({label:'指定人员'});
@@ -2382,7 +2386,7 @@ for (const scale of [1, 2]) {
       await page.getByLabel(department).selectOption(sample.departmentId);
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
       const read = page.getByRole('group', {name:'可读字段', exact:true});
-      for (const label of (additional ? ['任职安排','任职依据','部门','职务'] : ['任职安排','任职依据'])) await read.getByRole('checkbox',{name:label,exact:true}).check();
+      for (const label of (additional && !proposal ? ['任职安排','任职依据','部门','职务'] : ['任职安排','任职依据'])) await read.getByRole('checkbox',{name:label,exact:true}).check();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await save(page);
       await expect(page.getByRole('heading', {name:role,exact:true})).toBeVisible();
@@ -2401,7 +2405,7 @@ for (const scale of [1, 2]) {
       await expect(row).toContainText('已撤销');
       const stored = await request(page,'GET','/api/v1/access/grants?subject='+account);
       expect(stored.body.grants).toMatchObject([{state:'revoked',source:'duty'}]);
-      console.log('520',scope,stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
+      console.log('520',title,stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
     } finally {
       await session.close();
     }
