@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
+import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payroll/regularReceipt.ts';
+import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
 import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
@@ -78,5 +80,137 @@ test('零、缺金额及不安全整数分不能混用，最大金额展示与�
   for (const omitted of [null, undefined, false, '0', 0.1, NaN, Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(yuan(omitted), '金额待核');
     assert.equal(amountInput(omitted), '');
+  }
+});
+
+test('原请求查回核动作、原号、版本及可见归属，公共动作仍按域与对象区分', () => {
+  const expected = { kind: 'assessment', action: 'determine', id: 'J1', accountId: 'U1-S',
+    assignmentId: 'J1', personId: 'P1', month: '2025-07' };
+  const original = { kind: 'assessment', id: 'J1', revision: 'A1' };
+  const receipt = { requestId: 'req1', original, action: 'determine' };
+  const check = value => receiptMatches('contribution', 'req1', value, expected);
+  assert.equal(check(receipt), true);
+  assert.equal(check({ ...receipt, personId: 'P1', month: '2025-07' }), true);
+  for (const patch of [{ requestId: 'req2' }, { original: null }, { action: 'reassess' }, { action: 'evaluate' },
+    { accountId: 'U1-H' }, { personId: 'P2' }, { assignmentId: 'J2' }, { month: '2025-08' },
+    ...[{ id: 'J2' }, { revision: '' }, { kind: 'constructor' }].map(value => ({ original: { ...original, ...value } }))]) {
+    assert.equal(check({ ...receipt, ...patch }), false);
+  }
+  assert.equal(receiptMatches('tax', 'req1', receipt), false);
+  assert.equal(receiptMatches('payroll', 'req1', { ...receipt, original: { ...original, kind: 'incomeProposal' },
+    action: 'propose' }), true);
+  assert.equal(matchesOriginal(original, { ...original, revision: 'A2' }), false);
+  assert.equal(matchesOriginal(original, { ...original }), true);
+});
+
+function exerciseSubmission(send, lookup, storage = new Map()) {
+  const target = { kind: 'assessment', action: 'evaluate', assignmentId: 'J1' };
+  const owner = { instanceId: 'demo', subjectId: 'T' };
+  const events = new EventTarget();
+  const platform = () => ({ events, storage: {
+    getItem(key) { return storage.get(key) ?? null; },
+    setItem(key, value) { storage.set(key, value); },
+  } });
+  const channel = regularChannel('tax', owner, target, platform);
+  let visit = 1;
+  const ports = {
+    domain: 'tax', owner, target, send, lookup,
+    current: () => { const issued = visit; return () => visit === issued; },
+    changed() {}, definitive: error => error.status === 409,
+  };
+  return { ...regularSubmission(ports, channel), storage, leave: () => visit++, ports, platform };
+}
+const approved = requestId => ({ requestId, assignmentId: 'J1', action: 'evaluate',
+  original: { kind: 'assessment', id: 'T1', revision: 'v1' } });
+
+test('断联已提交只自动查一次，核对同号回执后不再重送', async () => {
+  const ids = [];
+  const s = exerciseSubmission(async (_, id) => { ids.push(id); throw Error(); },
+    async id => { ids.push(id); return approved(id); });
+  await s.flow.submit({ proposal: 'R08', amount: 800000 });
+  assert.equal(s.flow.saved, true);
+  assert.equal(s.flow.attempt, undefined);
+  assert.deepEqual(s.channel.read(), []);
+  assert.equal((await s.flow.submit({})).kind, 'ignored');
+  assert.deepEqual(ids, [ids[0], ids[0]]);
+  s.unsubscribe();
+});
+
+test('查无回执仍待查，手查与重送互斥，重送严格沿用原键、原载', async () => {
+  const sent = [], lookups = [];
+  const hold = Promise.withResolvers();
+  const s = exerciseSubmission(async (body, id) => {
+    sent.push([body, id]);
+    if (sent.length === 1) throw Error();
+    return approved(id);
+  }, async id => {
+    lookups.push(id);
+    if (lookups.length === 2) await hold.promise;
+    throw { status: 404 };
+  });
+  const command = { proposal: 'R08', amount: 800000 };
+  await s.flow.submit(command);
+  command.amount = 100;
+  const [ref] = s.channel.read();
+  assert.equal(s.flow.unknown, true);
+  assert.equal(s.flow.saved, false);
+  assert.equal(lookups.length, 1);
+  const checking = s.check(ref);
+  assert.equal((await s.flow.submit(command)).kind, 'ignored');
+  assert.equal(await s.check(ref), undefined);
+  hold.resolve();
+  await assert.rejects(checking);
+  assert.equal((await s.flow.submit(command)).kind, 'saved');
+  assert.deepEqual(sent, Array(2).fill([{ proposal: 'R08', amount: 800000 }, ref.submissionId]));
+  assert.equal(lookups.length, 2);
+  s.unsubscribe();
+});
+
+test('迟到响应和异属回执不改选，刷新只恢复最小引用，其他身份及域不承接', async () => {
+  const hold = Promise.withResolvers();
+  const s = exerciseSubmission(async (_, id) => { await hold.promise; return approved(id); },
+    async id => ({ ...approved(id), assignmentId: 'J2' }));
+  const posted = s.flow.submit({ amount: 800000, proof: 'receipt-1' });
+  const [ref] = s.channel.read();
+  s.leave();
+  s.flow.clearPayload();
+  hold.resolve();
+  assert.equal((await posted).kind, 'ignored');
+  assert.equal(s.flow.saved, false);
+  assert.equal(s.flow.attempt, undefined);
+  assert.deepEqual(Object.keys(ref).sort(), ['instanceRef', 'subjectRef', 'submissionId']);
+  assert.equal(JSON.stringify([...s.storage]).includes('receipt-1'), false);
+  assert.equal(JSON.stringify([...s.storage]).includes('800000'), false);
+  await assert.rejects(s.check(ref));
+  s.unsubscribe();
+  const { owner, target } = s.ports;
+  for (const [domain, actor] of [['payroll', owner], ['tax', { ...owner, subjectId: 'K' }],
+    ['tax', { ...owner, instanceId: 'other' }]]) {
+    assert.deepEqual(regularChannel(domain, actor, target, s.platform).read(), []);
+  }
+  const calls = [];
+  const reopened = exerciseSubmission(async () => { throw Error(); },
+    async id => { calls.push(id); return approved(id); }, s.storage);
+  assert.deepEqual(reopened.channel.read(), [ref]);
+  assert.deepEqual(calls, []);
+  assert.equal((await reopened.check(ref)).requestId, ref.submissionId);
+  assert.equal(reopened.flow.saved, false);
+  assert.deepEqual(reopened.channel.read(), []);
+  reopened.unsubscribe();
+});
+
+test('引用写失败不送出，明确业务冲突不报成功也不自动查回', async () => {
+  for (const denied of [true, false]) {
+    const storage = new Map();
+    if (denied) storage.set = () => { throw Error(); };
+    let writes = 0, reads = 0;
+    const s = exerciseSubmission(async () => { writes++; throw { status: 409 }; },
+      async () => { reads++; throw Error(); }, storage);
+    assert.equal((await s.flow.submit({})).kind, 'failed');
+    assert.equal(s.flow.saved, false);
+    assert.equal(writes, denied ? 0 : 1);
+    assert.equal(reads, 0);
+    assert.deepEqual(s.channel.read(), []);
+    s.unsubscribe();
   }
 });
