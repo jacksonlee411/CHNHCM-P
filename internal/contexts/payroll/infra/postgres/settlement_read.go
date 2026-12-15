@@ -70,6 +70,32 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 	if link.proposal != "" && v.ID != v.Candidate {
 		return membershipChanged, s.checkExecution(ctx, u, v)
 	}
+	// A pending plan covers the whole statutory roster even if the new
+	// assignment has no wage source. A changed roster cannot be reassessed
+	// against the old quote. Sealed results still verify every source above.
+	if link.proposal != "" {
+		roster, e := s.forecastRoster(ctx, v.Person, v.Month)
+		if e != nil {
+			return false, e
+		}
+		for _, post := range roster {
+			if slices.ContainsFunc(v.Trials, func(t p.Trial) bool { return t.Assignment == post }) {
+				continue
+			}
+			_, rights, e := s.assignmentRights(ctx, u, post, false)
+			if e != nil {
+				return false, e
+			}
+			canRead, e := s.periodPermit(ctx, u, "read", post, monthPeriod(v.Month))
+			if e != nil {
+				return false, e
+			}
+			if !canRead || !rights.CanRead("history") {
+				return false, forbidden()
+			}
+			membershipChanged = true
+		}
+	}
 	if membershipChanged {
 		return true, nil
 	}
