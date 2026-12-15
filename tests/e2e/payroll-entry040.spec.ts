@@ -2320,14 +2320,15 @@ async function paymentRecovery(page: Page) {
   });
   const label = '登记逐笔到账', reference = '测试回执-' + randomUUID();
   const submit = (name: string) => page.locator('form').getByRole('button', { name, exact: true }).press('Enter');
-  const credit = async (amount = '17.23') => {
+  const credit = async (amount = '17.23', channel = reference) => {
     await button(page, label).press('Enter');
-    await page.getByLabel(/^渠道回执号/).fill(reference);
+    await page.getByLabel(/^渠道回执号/).fill(channel);
     await page.getByLabel(/^本次到账金额/).fill(amount);
     await submit(label);
   };
   const check = button(page, '查看保存结果'), retry = button(page, '按原号重送');
   async function pending(index: number) {
+    await expect.poll(() => posts.length).toBeGreaterThan(index);
     await expect(page.getByText(/付款办理结果尚未确认/)).toContainText(posts[index].key);
     await expect(check).toBeEnabled();
     await expect(button(page, label)).toHaveCount(0);
@@ -2341,16 +2342,17 @@ async function lostPayment({ page }: { page: Page }, info: TestInfo) {
   await signIn(page);
   const { plan, url, posts, reads, label, submit, check, credit, requestId, lineId, reference } = await paymentRecovery(page);
   plan.prepared = false;
+  const accepted = '受理回执-' + randomUUID();
   await page.goto(url('payment'));
   for (const [name, body] of [
     ['建立付款请求', { action: 'prepare' }],
     ['登记状态未知', { action: 'unknown', requestId }],
     ['查询原付款请求', { action: 'query', requestId }],
-    ['登记银行受理', { action: 'accepted', requestId, reference }],
+    ['登记银行受理', { action: 'accepted', requestId, reference: accepted }],
   ] as const) {
     const count = posts.length;
     await button(page, name).press('Enter');
-    if (body.action === 'accepted') await page.getByLabel(/^渠道回执号/).fill(reference);
+    if (body.action === 'accepted') await page.getByLabel(/^渠道回执号/).fill(accepted);
     await submit(name);
     await expect.poll(() => reads.length).toBe(count + 1);
     await expect(button(page, label)).toBeEnabled();
@@ -2420,7 +2422,8 @@ async function paymentRetry({ page }: { page: Page }, info: TestInfo) {
   expect(reads).toEqual(Array(4).fill(posts[0].key));
   expect(posts).toHaveLength(2);
   plan.reply = 'COMMAND_REUSE';
-  await credit('17.24');
+  await credit('17.24', '另一回执-' + randomUUID());
+  await expect.poll(() => posts.length).toBe(3);
   await expect(page.getByText(/原付款命令发生冲突/)).toContainText(posts[2].key);
   expect(posts[2].key).not.toBe(posts[0].key);
   await check.press('Enter');
