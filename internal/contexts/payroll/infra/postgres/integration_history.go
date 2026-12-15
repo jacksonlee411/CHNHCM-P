@@ -32,3 +32,42 @@ func (s *Store) ImportHistoryFixture(ctx context.Context, id, assignment string)
 	v.ID, v.State, v.Time = f.NewID(), "SEALED", time.Now().UTC().Format(time.RFC3339Nano)
 	return v, s.seal(ctx, &unit{tx: tx}, v)
 }
+
+// RestoreLegacyPublication is only linked into integration builds. Recreate
+// an already acknowledged, pre-net-pay command in a disposable transaction,
+// including its original receipt. No route or runtime selects this path.
+func (s *Store) RestoreLegacyPublication(ctx context.Context, subject, assignment, key string, in p.SettlementCommand) (p.Settlement, error) {
+	var zero p.Settlement
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return zero, err
+	}
+	if !f.ValidID(subject) || !f.ValidID(assignment) || !f.ValidID(key) || !f.ValidID(in.Period) || !f.ValidID(in.Candidate) || in != (p.SettlementCommand{Period: in.Period, Candidate: in.Candidate}) {
+		return zero, notRegular()
+	}
+	u := &unit{tx: tx, subject: subject}
+	var v p.Settlement
+	err = tx.QueryRow(ctx, `SELECT payroll.candidate_original_result(c.instance_id,c.id)
+ FROM payroll.settlement_candidate c WHERE c.instance_id=$1 AND c.id=$2
+ AND NOT EXISTS(SELECT FROM payroll.regular_candidate r WHERE r.instance_id=c.instance_id AND r.candidate_id=c.id)`, s.Instance, in.Candidate).Scan(&v)
+	if err != nil {
+		return zero, err
+	}
+	if v.BonusOnly || v.ID != in.Candidate || v.Period != in.Period || v.Candidate != v.ID {
+		return zero, notRegular()
+	}
+	if err = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+v.Person+"/"+v.Period); err != nil {
+		return zero, err
+	}
+	return receipt(ctx, s, u, key, "confirm/"+assignment, in, func() (p.Settlement, error) {
+		prior, err := s.settlementHead(ctx, u, v.Person, v.Period)
+		if err != nil {
+			return zero, err
+		}
+		if prior.ID != v.Previous {
+			return zero, notRegular()
+		}
+		v.ID, v.State, v.Time = f.NewID(), "SEALED", time.Now().UTC().Format(time.RFC3339Nano)
+		return v, s.seal(ctx, u, v)
+	})
+}
