@@ -908,7 +908,18 @@ func TestContributionBalance135(t *testing.T) {
 		}
 	}
 	t.Logf("full reversal original=%s reversal=%s successor=%s", saved.Result, tail, renewed.Result)
+	// Independent housing example from 414. Start with a correction
+	// carrying the selected source, then omit it on the next real change.
 	other := c.people[1]
+	oldReg := other.regs[4]
+	changed := oldReg.SourceValue
+	newBasis := *oldReg.Enrollment
+	newBasis.Declared = new(int64(1000000))
+	changed.Enrollment = &newBasis
+	other.regs[4] = c.save("enrollment", changed, oldReg)
+	if other.regs[4].Enrollment.IncomeSource != other.regs[4].Revision || other.regs[4].Revision == oldReg.Enrollment.IncomeSource {
+		t.Fatal("retained old declaration as new source")
+	}
 	prior := c.determine(other, month, "")
 	for _, l := range c.quote(other, month).Lines {
 		if l.EmployeeCents > 0 {
@@ -921,8 +932,8 @@ func TestContributionBalance135(t *testing.T) {
 	}
 	originalResult := c.collect(other, month, c.quote(other, month))
 	v = other
-	assessment := replace(760000, prior.Revision)
-	if l := housing(); l.DeltaCents != 1000 || l.Proof.AmountCents != 37000 || l.AvailableCents != 1000 {
+	assessment := replace(1100000, prior.Revision)
+	if l := housing(); l.DeltaCents != 5000 || l.EmployerDeltaCents != 5000 || l.Proof.AmountCents != 50000 || l.PayrollCents != 50000 || l.AvailableCents != 5000 {
 		t.Fatal("basis correction replaced payment")
 	}
 	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, originalResult.Result) })
@@ -933,8 +944,7 @@ func TestContributionBalance135(t *testing.T) {
 		}
 		return err
 	})
-	t.Logf("basis after payroll result=%s assessment=%s", originalResult.Result, assessment.Revision)
-
+	t.Logf("basis after payroll result=%s assessment=%s oldSource=%s issuedSource=%s", originalResult.Result, assessment.Revision, newBasis.IncomeSource, other.regs[4].Enrollment.IncomeSource)
 }
 
 // The two postings surrounding a zero-increment reversal are separate
