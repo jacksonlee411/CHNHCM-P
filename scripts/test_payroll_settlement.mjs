@@ -309,3 +309,20 @@ test('按月往返税务期初，明确无前额与缺失金额分开，保留�
   draft.values.noPrior = 'true';
   assert.deepEqual(sourceCommand('openings', draft, original).opening, { origin: '期初清单', noPrior: true, months: [] });
 });
+
+import { sourceLocation } from '../apps/web/src/features/payroll/sourceLocation.ts';
+
+test('来源原件仅传定位号，返回保留原日期、历史及页码，拒绝缺修订和歧义原号', () => {
+  const ref = { id: crypto.randomUUID(), revision: crypto.randomUUID() };
+  const list = 'businessAt=2025-08-01&history=1&page=2';
+  const link = sourceLocation(new URLSearchParams(list)).original(ref);
+  const detail = sourceLocation(new URLSearchParams(link));
+  assert.deepEqual(detail.ref, ref);
+  assert.equal(detail.list.toString(), list);
+  for (const bad of [list + '&id=' + ref.id, list + '&revision=' + ref.revision, link + '&id=' + ref.id,
+    link + '&page=1', link + '&unknown=1', link + '&history=0', 'id=x&revision=y', 'page=2.5']) {
+    const result = sourceLocation(new URLSearchParams(bad));
+    assert.equal(result.invalid, true);
+    assert.equal(result.ref, undefined);
+  }
+});
