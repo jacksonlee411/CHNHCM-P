@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
@@ -28,7 +29,14 @@ func (u *unit) employmentAllowed(ctx context.Context, action, person, employer, 
 	if right, ok := strings.CutPrefix(action, "offer."); ok {
 		return u.store.OfferAllowed(ctx, u.tx, u.guard.Principal().ID, right, person, employer, department, anyTarget)
 	}
-	return u.store.EmploymentAllowed(ctx, u.tx, u.guard.Principal().ID, action, person, employer, department, anyTarget, fields...)
+	if action == access.DirectHire || action == access.DirectHireHistory {
+		complete := person != "" && employer != "" && department != ""
+		if !complete && (!anyTarget || action == access.DirectHireHistory) {
+			return false, nil
+		}
+		anyTarget = !complete
+	}
+	return u.store.EmploymentAllowed(u.guard.Bind(ctx), u.tx, u.guard.Principal().ID, action, person, employer, department, anyTarget, fields...)
 }
 func (u *unit) requireEmployment(ctx context.Context, action, person, employer, department string) error {
 	ok, err := u.employmentAllowed(ctx, action, person, employer, department, false)
@@ -84,7 +92,8 @@ func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOrigin
 	if in.TrialStart != "" && (!f.ValidDate(in.TrialStart) || !term.Includes(in.TrialStart)) {
 		return plan, f.Fail(400, "PROBATION_START", "实际试用开始日须在工作关系期间内")
 	}
-	allowed, e := u.employmentAllowed(ctx, hirePermission(in.RehireOf), in.Person, in.Employer, in.Department, in.Position != "")
+	permission := hirePermission(ctx, in.RehireOf, in.Position != "")
+	allowed, e := u.employmentAllowed(ctx, permission, in.Person, in.Employer, in.Department, in.Position != "")
 	if e != nil {
 		return plan, e
 	}
@@ -127,7 +136,7 @@ func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOrigin
 	}
 	var positionSegments []staff.AssignmentSegment
 	if in.Position != "" {
-		ok, e := u.positionEmploymentScope(ctx, in.Position, term, in.Person, in.Employer, hirePermission(in.RehireOf), "hire")
+		ok, e := u.positionEmploymentScope(ctx, in.Position, term, in.Person, in.Employer, permission, "hire")
 		if e != nil {
 			return plan, e
 		}
@@ -139,7 +148,7 @@ func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOrigin
 			return plan, err
 		}
 		for _, seg := range positionSegments {
-			if err = u.requireEmployment(ctx, hirePermission(in.RehireOf), in.Person, in.Employer, seg.DepartmentID); err != nil {
+			if err = u.requireEmployment(ctx, permission, in.Person, in.Employer, seg.DepartmentID); err != nil {
 				return plan, err
 			}
 		}
@@ -200,6 +209,9 @@ func (u *unit) prepareHireArrangement(ctx context.Context, in h.Hire, showOrigin
 	}
 	if err != nil {
 		return plan, err
+	}
+	if permission == access.DirectHire && !jobOnlyHire(&adopt, in.Person, in.Department) {
+		return plan, appointmentConflict()
 	}
 	plan.Adoption = &adopt
 	return plan, nil
@@ -269,7 +281,11 @@ func (u *unit) savePreparedHire(ctx context.Context, in h.Hire, p hirePlan) (emp
 	if len(p.Missing) > 0 {
 		return employmentResult{}, f.Fail(409, "HIRE_IDENTITY", "请先补齐入职所需资料")
 	}
-	if err = u.requireEmployment(ctx, hirePermission(in.RehireOf), in.Person, in.Employer, in.Department); err != nil {
+	permission := hirePermission(ctx, in.RehireOf, in.Position != "")
+	if permission == access.DirectHire && !jobOnlyHire(p.Adoption, in.Person, in.Department) {
+		return employmentResult{}, appointmentConflict()
+	}
+	if err = u.requireEmployment(ctx, permission, in.Person, in.Employer, in.Department); err != nil {
 		return employmentResult{}, err
 	}
 	id := f.NewID()
@@ -401,7 +417,8 @@ func (st *Store) HireEmployers(ctx context.Context, c f.Credentials, in h.Employ
 	}
 	candidates := []org.EligibleEntity{}
 	err = st.within(ctx, c, false, false, func(u *unit) error {
-		allowed, e := u.employmentAllowed(ctx, hirePermission(in.RehireOf), in.Person, "", "", true)
+		permission := hirePermission(ctx, in.RehireOf, false)
+		allowed, e := u.employmentAllowed(ctx, permission, in.Person, "", in.Department, true)
 		if e != nil {
 			return e
 		}
@@ -413,7 +430,7 @@ func (st *Store) HireEmployers(ctx context.Context, c f.Credentials, in h.Employ
 				return e
 			}
 		}
-		return u.employerTargets(ctx, term, in, hirePermission(in.RehireOf), &candidates)
+		return u.employerTargets(ctx, term, in, permission, &candidates)
 	})
 	return candidates, err
 }
@@ -460,11 +477,12 @@ func (st *Store) HireTargets(ctx context.Context, c f.Credentials, in h.TargetSe
 	}
 	items := []org.EligibleEntity{}
 	err = st.within(ctx, c, false, true, func(u *unit) error {
+		permission := hirePermission(ctx, in.RehireOf, field == "positionId")
 		dept := in.Department
 		if field == "departmentId" {
 			dept = ""
 		}
-		allowed, err := u.employmentAllowed(ctx, hirePermission(in.RehireOf), in.Person, in.Employer, dept, true)
+		allowed, err := u.employmentAllowed(ctx, permission, in.Person, in.Employer, dept, true)
 		if err != nil {
 			return err
 		}
@@ -477,9 +495,9 @@ func (st *Store) HireTargets(ctx context.Context, c f.Credentials, in h.TargetSe
 			}
 		}
 		if field == "positionId" {
-			return u.positionTargets(ctx, term, in, hirePermission(in.RehireOf), "hire", nil, &items)
+			return u.positionTargets(ctx, term, in, permission, "hire", nil, &items)
 		}
-		return u.arrangementTargets(ctx, term, in, field, hirePermission(in.RehireOf), &items)
+		return u.arrangementTargets(ctx, term, in, field, permission, &items)
 	})
 	return items, err
 }

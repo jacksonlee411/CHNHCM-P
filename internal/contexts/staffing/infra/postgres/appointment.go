@@ -6,10 +6,10 @@ import (
 	"reflect"
 	"time"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -70,7 +70,7 @@ func (st *Store) PublishDecision(ctx context.Context, c f.Credentials, key strin
 					return appointmentConflict()
 				}
 			}
-			if e := st.HirePeople.CheckHirePerson(dbtx.With(ctx, u.tx), c, row.Person); e != nil {
+			if e := st.HirePeople.CheckHirePerson(u.transactionContext(ctx), c, row.Person); e != nil {
 				return e
 			}
 		}
@@ -125,7 +125,7 @@ func (st *Store) HireDecisions(ctx context.Context, c f.Credentials, person stri
 	}
 	out := []h.DecisionOption{}
 	err := st.within(ctx, c, false, true, func(u *unit) error {
-		if err := st.HirePeople.CheckHirePerson(dbtx.With(ctx, u.tx), c, person); err != nil {
+		if err := st.HirePeople.CheckHirePerson(u.transactionContext(ctx), c, person); err != nil {
 			return err
 		}
 		if rehire != nil {
@@ -133,7 +133,7 @@ func (st *Store) HireDecisions(ctx context.Context, c f.Credentials, person stri
 				return err
 			}
 		}
-		permission := hirePermission(rehire)
+		permission := hirePermission(ctx, rehire, false)
 		ok, err := u.employmentAllowed(ctx, permission, person, "", "", true)
 		if err != nil {
 			return err
@@ -150,6 +150,7 @@ func (st *Store) HireDecisions(ctx context.Context, c f.Credentials, person stri
 			return err
 		}
 		for _, opt := range opts {
+			permission := hirePermission(ctx, rehire, opt.Position != nil)
 			ok, err := u.employmentAllowed(ctx, permission, person, targetID(opt.Employer), targetID(opt.Department), true)
 			if err != nil {
 				return err
@@ -234,9 +235,10 @@ func (u *unit) findDecisionHire(ctx context.Context, in h.Hire, plan *hirePlan, 
 	}
 	var original employmentResult
 	var adopted h.Adoption
-	var usedVersion string
+	var usedVersion, assignment, kind string
+	var number int
 	var same bool
-	err := u.tx.QueryRow(ctx, `SELECT d.action_id,h.revision,d.version,r.published_hire,a.department_id,a.job_id,
+	err := u.tx.QueryRow(ctx, `SELECT d.action_id,h.revision,d.version,r.published_hire,a.id,a.record_number,h.kind,a.department_id,a.job_id,
  e.person_id=$4 AND e.employer_id=$5 AND e.period=daterange($6::date,NULLIF($7,'')::date,'[)')
  AND a.bu_id IS NOT DISTINCT FROM NULLIF($8,'')::uuid AND a.location_id IS NOT DISTINCT FROM NULLIF($9,'')::uuid
  AND coalesce(r.published_hire#>>'{grade,id}','')=$10 AND coalesce(r.entry_trial_start::text,'')=$11
@@ -247,7 +249,7 @@ func (u *unit) findDecisionHire(ctx context.Context, in h.Hire, plan *hirePlan, 
  JOIN staffing.assignment a ON (a.instance_id,a.id)=(h.instance_id,h.assignment_id)
  WHERE d.instance_id=$1 AND d.source=$2 AND d.line_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid`,
 		u.store.Instance, ref.Source, ref.Line, in.Person, in.Employer, plan.term.From, plan.term.Until, in.BU, in.Location, in.Grade, in.TrialStart, in.RehireOf, in.Position).
-		Scan(&original.action, &original.revision, &usedVersion, &adopted, &plan.department, &plan.job, &same)
+		Scan(&original.action, &original.revision, &usedVersion, &adopted, &assignment, &number, &kind, &plan.department, &plan.job, &same)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -280,9 +282,9 @@ func (u *unit) findDecisionHire(ctx context.Context, in h.Hire, plan *hirePlan, 
 	}
 	allByPosition := true
 	departments := map[string]bool{}
-	permissions := []string{"read", hirePermission(in.RehireOf)}
-	if showOriginalSources {
-		permissions = append(permissions, "history")
+	permission := hirePermission(ctx, in.RehireOf, in.Position != "")
+	if permission == access.DirectHire && (kind != "Hire" || number != 0 || !jobOnlyHire(&adopted, in.Person, plan.department)) {
+		return appointmentConflict()
 	}
 	for _, seg := range adopted.Segments {
 		dept, job := plan.department, plan.job
@@ -290,9 +292,20 @@ func (u *unit) findDecisionHire(ctx context.Context, in h.Hire, plan *hirePlan, 
 			dept, job = seg.DepartmentID, seg.JobID
 		}
 		if !departments[dept] {
-			for _, perm := range permissions {
-				if err = u.requireEmployment(ctx, perm, in.Person, in.Employer, dept); err != nil {
-					return err
+			if err = u.requireTerm(ctx, assignment, in.Person, in.Employer, dept); err != nil {
+				return err
+			}
+			if err = u.requireEmployment(ctx, permission, in.Person, in.Employer, dept); err != nil {
+				return err
+			}
+			if showOriginalSources {
+				allowed, e := u.originalHistory(ctx, h.Action{ID: original.action, Revision: original.revision, Kind: kind, Assignment: assignment,
+					RecordNumber: number, Person: in.Person, Employer: in.Employer, Department: dept})
+				if e != nil {
+					return e
+				}
+				if !allowed {
+					return f.Fail(403, "HIRE_DENIED", "当前权限不允许读取原件")
 				}
 			}
 			departments[dept] = true

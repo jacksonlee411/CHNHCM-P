@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"context"
 	"errors"
@@ -52,7 +53,7 @@ func (st *Store) PersonEmployment(ctx context.Context, c f.Credentials, person, 
 			day = today
 		}
 		var e error
-		out.CanHire, e = u.employmentAllowed(ctx, "hire", person, "", "", true)
+		out.CanHire, e = u.employmentAllowed(ctx, access.DirectHire, person, "", "", true)
 		if e != nil {
 			return e
 		}
@@ -150,7 +151,7 @@ func (st *Store) PersonEmployment(ctx context.Context, c f.Credentials, person, 
 			if !read.from && !read.to {
 				continue
 			}
-			history, e := u.actionDisclosure(ctx, a, true)
+			history, e := u.originalDisclosure(ctx, a)
 			if e != nil {
 				return e
 			}
@@ -454,7 +455,7 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 		return e
 	}
 
-	current, e := u.actionDisclosure(ctx, a, true)
+	current, e := u.originalDisclosure(ctx, a)
 	if e != nil {
 		return e
 	}
@@ -482,7 +483,7 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 		issued.Cancelled = a.Cancelled
 	}
 	a = issued
-	disclosure, e := u.actionDisclosure(ctx, a, true)
+	disclosure, e := u.originalDisclosure(ctx, a)
 	if e != nil {
 		return e
 	}
@@ -541,7 +542,9 @@ func (u *unit) readActionOriginal(ctx context.Context, c f.Credentials, id, revi
 		segs := all[:0]
 		for _, seg := range all {
 			if seg.DepartmentID != "" {
-				ok, err := u.employmentAllowed(ctx, "history", a.Person, a.Employer, seg.DepartmentID, false)
+				segmentAction := a
+				segmentAction.Department = seg.DepartmentID
+				ok, err := u.originalHistory(ctx, segmentAction)
 				if err != nil {
 					return nil, err
 				}
@@ -720,7 +723,7 @@ func (u *unit) identifyOriginal(ctx context.Context, c f.Credentials, a h.Action
 		return e
 	}
 	out.InitialPosition = position
-	names, _, e := u.store.HirePeople.RecognizedPeople(dbtx.With(ctx, u.tx), c, []string{a.Person}, "")
+	names, _, e := u.store.HirePeople.RecognizedPeople(u.transactionContext(ctx), c, []string{a.Person}, "")
 	var fault *f.Fault
 	if errors.As(e, &fault) && (fault.Status == 403 || fault.Status == 404) {
 		return nil
@@ -741,6 +744,6 @@ func (u *unit) revisionVisible(ctx context.Context, a h.Action, revision string)
 	if e != nil {
 		return false, e
 	}
-	disclosure, e := u.actionDisclosure(ctx, item, true)
+	disclosure, e := u.originalDisclosure(ctx, item)
 	return disclosure.from || disclosure.to, e
 }
