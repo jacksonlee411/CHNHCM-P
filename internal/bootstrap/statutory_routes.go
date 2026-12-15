@@ -256,6 +256,9 @@ func (api *API) statutoryLedgerRoutes(mux *http.ServeMux) {
 				if _, e := decode(r, &in); e != nil {
 					return nil, e
 				}
+				if !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) || !f.ValidID(in.Ledger) || !f.ValidID(in.OpeningRevision) || in.ExpectedVersion < 1 {
+					return nil, badLocation()
+				}
 				return u.tax.EvaluateMonth(ctx, assignment, month, u.key, in)
 			}
 			var in c.DetermineRequest

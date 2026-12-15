@@ -200,7 +200,7 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 			return plan, nil
 		}
 		s.Contributions = func(context.Context, tax.Plan) (taxdb.ContributionBasis, error) { return proof, nil }
-		input := tax.EvaluateRequest{Proposal: plan.ID, Revision: plan.Revision, Ledger: origin.Ledger, ExpectedVersion: v}
+		input := tax.EvaluateRequest{Proposal: plan.ID, Revision: plan.Revision, Ledger: origin.Ledger, OpeningRevision: origin.Revision, ExpectedVersion: v}
 		var ref tax.AssessmentRef
 		assess := func(key string) error {
 			return app(func(ctx context.Context) error {
@@ -248,11 +248,13 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 					}
 					prev := origin.SourceValue
 					prev.Opening = &m
-					_, e = s.Maintain(ctx, permit, subject, next(), "opening", tax.SourceCommand{Action: "correct", Expected: origin.Revision, ID: origin.ID, SourceValue: prev})
+					revised, e := s.Maintain(ctx, permit, subject, next(), "opening", tax.SourceCommand{Action: "correct", Expected: origin.Revision, ID: origin.ID, SourceValue: prev})
 					if e != nil {
 						return e
 					}
-					ref, e := s.Assess(ctx, subject, "test", next(), input)
+					changed := input
+					changed.OpeningRevision = revised.Revision
+					ref, e := s.Assess(ctx, subject, "test", next(), changed)
 					if e != nil {
 						return e
 					}
@@ -271,7 +273,7 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 						if e != nil {
 							return e
 						}
-						_, e = s.Assess(ctx, subject, "test", next(), input)
+						_, e = s.Assess(ctx, subject, "test", next(), changed)
 						expectConflict(e)
 						prior, e := s.LedgerAt(ctx, origin.Ledger, 0)
 						if e != nil {
@@ -390,6 +392,84 @@ func runRegularIncomeLedger(t *testing.T, transfer bool) {
 				expectConflict(e)
 				return nil
 			})
+		}
+		// The ledger and amounts are identical. Only the explicitly selected
+		// opening changes in a separate committed transaction.
+		if v == 1 {
+			readSelection := func() tax.LedgerView {
+				t.Helper()
+				var view tax.LedgerView
+				must(t, app(func(ctx context.Context) error {
+					var err error
+					view, err = s.LedgerAt(ctx, origin.Ledger, 0)
+					return err
+				}))
+				if view.Opening != origin.Revision || view.Version != 1 || view.Withheld != tc.prior {
+					t.Fatal("unexpected opening", view)
+				}
+				return view
+			}
+			replace := func(label string) {
+				t.Helper()
+				data := origin.SourceValue
+				copyOpening := *opening
+				if i == 1 {
+					copyOpening = tax.Opening{NoPrior: true, Months: []tax.OpeningMonth{}}
+				}
+				copyOpening.Origin = tc.name + "-" + label
+				data.Opening = &copyOpening
+				cmd := tax.SourceCommand{Action: "correct", Expected: origin.Revision, ID: origin.ID, SourceValue: data}
+				request := next()
+				must(t, app(func(ctx context.Context) error {
+					row, err := s.Maintain(ctx, permit, subject, request, "opening", cmd)
+					if err != nil {
+						return err
+					}
+					if row.Ledger != origin.Ledger || row.Revision == origin.Revision || row.Previous != origin.Revision {
+						return errors.New("opening identity")
+					}
+					origin = row
+					return nil
+				}))
+				t.Log(tc.name, label, request, origin.Ledger, origin.Revision)
+			}
+			counts := func() [5]int {
+				return [5]int{h.scalar("SELECT count(*) FROM tax.assessment"), h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry")}
+			}
+			selected := readSelection()
+			t.Log(tc.name, "O1", selected.ID, selected.Opening)
+			replace("O2")
+			before := counts()
+			rejected := next()
+			expectConflict(assess(rejected))
+			if counts() != before {
+				t.Fatal("unselected opening accepted")
+			}
+			input.OpeningRevision = readSelection().Opening
+			accepted := next()
+			must(t, assess(accepted))
+			o2 := ref
+			if o2.Tax != tc.tax {
+				t.Fatal("changed tax after reselection")
+			}
+			t.Log(tc.name, "rejected", rejected, "reselected", accepted, o2.ID, o2.Member)
+			replace("O3")
+			before = counts()
+			must(t, assess(accepted))
+			if ref != o2 {
+				t.Fatal("lost original assessment")
+			}
+			input.OpeningRevision = readSelection().Opening
+			expectConflict(assess(accepted))
+			stale := tax.CommitRequest{AssessmentRef: o2, Result: next(), Previous: plan.Previous, Person: person, Period: plan.Period, Gross: tc.gross, Personal: tc.personal, Net: tc.net, Transfers: []tax.NetTransfer{{Assignment: j1, Payer: authority, Cents: 1004650}, {Assignment: j2, Payer: authority, Cents: 800000}}}
+			expectConflict(app(func(ctx context.Context) error { _, err := s.PayrollAssessment(ctx, o2.ID, true); return err }))
+			expectConflict(app(func(ctx context.Context) error { _, err := s.Commit(ctx, stale); return err }))
+			if counts() != before {
+				t.Fatal("stale assessment changed originals")
+			}
+			if i == 0 {
+				t1 = origin
+			}
 		}
 		key := next()
 		must(t, assess(key))

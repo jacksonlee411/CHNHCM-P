@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -93,10 +94,22 @@ func (op *Operator) Sources(ctx context.Context, kind string, q p.Browse) (p.Pag
 }
 
 func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) {
-	var r p.Receipt
 	if !f.ValidID(key) {
-		return r, pending()
+		return p.Receipt{}, f.Fail(400, "M11_REQUEST", "请核对请求号")
 	}
+	v, err := op.visibleReceipt(ctx, key)
+	if err != nil {
+		var fault *f.Fault
+		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409) {
+			return p.Receipt{}, f.Fail(404, "M11_RECEIPT", "未找到可见的请求回执")
+		}
+		return p.Receipt{}, err
+	}
+	return v, nil
+}
+
+func (op *Operator) visibleReceipt(ctx context.Context, key string) (p.Receipt, error) {
+	var r p.Receipt
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return r, err

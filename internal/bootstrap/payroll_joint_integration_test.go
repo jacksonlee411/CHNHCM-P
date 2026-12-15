@@ -469,7 +469,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		evaluate := func() error {
 			return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
 				var e error
-				ref, e = op.Evaluate(ctx, x.id, evalKey, tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: int64(i + 1)})
+				ref, e = op.Evaluate(ctx, x.id, evalKey, tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: int64(i + 1)})
 				return e
 			})
 		}

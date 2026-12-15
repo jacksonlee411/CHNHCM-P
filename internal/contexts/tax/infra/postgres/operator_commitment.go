@@ -60,11 +60,11 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 	preview.Member, preview.Status, preview.IncomeDate = v.Member, v.Status, v.IncomeDate
 	err = tx.QueryRow(ctx, "SELECT current_gross,current_personal,current_tax,current_net FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2", op.Instance, v.Revision).Scan(&preview.Gross, &preview.Personal, &preview.Tax, &preview.Net)
 	if err != nil {
-		return out, err
+		return p.CommitmentView{}, err
 	}
 	rows, err := tx.Query(ctx, "SELECT line_id::text,assignment_id::text,payer_id::text,cents FROM tax.promise_payee WHERE instance_id=$1 AND commitment_id=$2 ORDER BY line_id", op.Instance, id)
 	if err != nil {
-		return out, err
+		return p.CommitmentView{}, err
 	}
 	payees, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (previewPayee, error) {
 		var v previewPayee
@@ -72,10 +72,10 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 		return v, e
 	})
 	if err != nil {
-		return out, err
+		return p.CommitmentView{}, err
 	}
 	if len(payees) == 0 {
-		return out, pending()
+		return p.CommitmentView{}, pending()
 	}
 	for _, line := range payees {
 		preview.Lines = append(preview.Lines, p.RecognitionLine{ID: line.id, Amount: line.amount, Status: "pending"})
@@ -95,7 +95,7 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 			setStatus("invalid")
 			return out, nil
 		}
-		return out, err
+		return p.CommitmentView{}, err
 	}
 	a.id = v.Recognition
 	pay, _, err := op.matchPayment(ctx, l, a)
@@ -106,7 +106,7 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 			}
 			return out, nil
 		}
-		return out, err
+		return p.CommitmentView{}, err
 	}
 	if link {
 		preview.Event, preview.Request = pay.Event, pay.Request
@@ -122,14 +122,14 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 			}
 		}
 		if preview.Lines[i].Status != "matched" {
-			return out, pending()
+			return p.CommitmentView{}, pending()
 		}
 	}
 	if v.Status == "pending" {
 		preview.Status = "ready"
 		err = op.allowAssessment(ctx, v.Revision, "tax.recognize")
 		if err != nil && !unavailable(err) {
-			return out, err
+			return p.CommitmentView{}, err
 		}
 		out.Capabilities["recognize"] = p.Capability{Allowed: err == nil}
 	}

@@ -25,6 +25,7 @@ type EvaluateRequest struct {
 	Revision        string `json:"proposalRevision"`
 	Ledger          string `json:"ledgerId"`
 	ExpectedVersion int64  `json:"expectedVersion"`
+	OpeningRevision string `json:"openingRevision"`
 }
 type AssessmentRef struct {
 	ID               string `json:"revision"`

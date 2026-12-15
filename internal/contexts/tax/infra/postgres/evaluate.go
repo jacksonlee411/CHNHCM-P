@@ -198,7 +198,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	if err != nil {
 		return b, err
 	}
-	if l.Pending || l.Version != in.ExpectedVersion || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
+	if l.Pending || l.Version != in.ExpectedVersion || l.Origin != in.OpeningRevision || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
 		return b, pending()
 	}
 	b.Account = l

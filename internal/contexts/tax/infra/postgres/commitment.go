@@ -194,13 +194,29 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	if err != nil {
 		return assessmentBasis{}, err
 	}
-	var ledger string
-	var original []byte
-	err = tx.QueryRow(ctx, `SELECT ledger_id::text,basis_digest FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, a.ID).Scan(&ledger, &original)
+	// Read only immutable originals. Taking the submitting operator's
+	// request lock here would invert the order used for first evaluation.
+	in := p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, ExpectedVersion: a.Version}
+	var original, submitted, receipt []byte
+	err = tx.QueryRow(ctx, `SELECT r.ledger_id::text,r.opening_revision::text,r.basis_digest,a.digest,c.digest
+ FROM tax.regular_assessment r
+ JOIN tax.assessment a USING(instance_id,revision)
+ JOIN tax.command_receipt c ON (c.instance_id,c.subject_id,c.request_id)=(a.instance_id,a.subject_id,a.request_id)
+ WHERE r.instance_id=$1 AND r.revision=$2 AND c.action='evaluate' AND c.kind='assessment'
+ AND c.original_id=r.revision AND c.revision=r.revision`, s.Instance, a.ID).Scan(&in.Ledger, &in.OpeningRevision, &original, &submitted, &receipt)
 	if err != nil {
 		return assessmentBasis{}, originalError(err)
 	}
-	b, err := s.resolve(ctx, p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, Ledger: ledger, ExpectedVersion: a.Version})
+	// A pre-selection request never proved the caller chose this opening,
+	// even if the resulting assessment stored the very same revision.
+	expected, err := commandDigest("evaluate", "assessment", in)
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	if !bytes.Equal(expected, submitted) || !bytes.Equal(expected, receipt) {
+		return assessmentBasis{}, pending()
+	}
+	b, err := s.resolve(ctx, in)
 	if err != nil {
 		return assessmentBasis{}, err
 	}

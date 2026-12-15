@@ -20,6 +20,15 @@ type request struct {
 	original, revision         string
 }
 
+func commandDigest(action, kind string, input any) ([]byte, error) {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256(append([]byte(action+"/"+kind+"/"), data...))
+	return hash[:], nil
+}
+
 func (s *RegularStore) receipt(ctx context.Context, subject, key, action, kind string, input any) (request, error) {
 	var r request
 	if !f.ValidID(subject) || !f.ValidID(key) {
@@ -32,12 +41,11 @@ func (s *RegularStore) receipt(ctx context.Context, subject, key, action, kind s
 	if err = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); err != nil {
 		return r, err
 	}
-	data, err := json.Marshal(input)
+	digest, err := commandDigest(action, kind, input)
 	if err != nil {
 		return r, err
 	}
-	hash := sha256.Sum256(append([]byte(action+"/"+kind+"/"), data...))
-	r = request{subject: subject, key: key, action: action, kind: kind, digest: hash[:]}
+	r = request{subject: subject, key: key, action: action, kind: kind, digest: digest}
 	var prior []byte
 	err = tx.QueryRow(ctx, `SELECT digest,original_id::text,revision::text FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, subject, key).Scan(&prior, &r.original, &r.revision)
 	if err == nil {
