@@ -137,7 +137,7 @@
       "path": "docs/specs/m10/149-regular-pay-capacity-rules.md",
       "owner_branch": "wt-dev-b",
       "owner_role": "B 性能与容量专项",
-      "status": "draft",
+      "status": "in_review",
       "type": "business_spec",
       "modules": [
         "M10",
@@ -160,7 +160,7 @@
       "path": "docs/specs/m10/150-regular-pay-capacity-design.md",
       "owner_branch": "wt-dev-b",
       "owner_role": "B 性能与容量专项",
-      "status": "draft",
+      "status": "in_review",
       "type": "technical_design",
       "modules": [
         "M10",
