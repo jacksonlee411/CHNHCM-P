@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
@@ -173,9 +174,13 @@ for (const zoomed of [false, true]) {
         await expect(page.locator('#settlement-read-error')).toBeVisible();
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
         await other.close();
-        const delayed = await revokeBeforeReply(manager, page, sample, tag);
-        await info.attach('040 工资原件和撤读', { contentType: 'application/json',
-          body: JSON.stringify({ viewport, delayed, assignment, revision, next: tax.current.revision, contribution: contribution.first.revision, denied: denied.status(), period: assessment.searchParams.get('period') }) });
+        const delayed = await revokeBeforeReply(manager, page, sample, randomUUID().slice(0, 8));
+        const path = info.outputPath('payroll-entry040.json');
+        await writeFile(path, JSON.stringify({
+          viewport, delayed, assignment, revision, next: tax.current.revision, contribution: contribution.first.revision,
+          denied: denied.status(), period: assessment.searchParams.get('period'),
+        }), { mode: 0o600 });
+        await info.attach('040 工资原件和撤读', { contentType: 'application/json', path });
       } finally { await native.close(); }
     });
 }
