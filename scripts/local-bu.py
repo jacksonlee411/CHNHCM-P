@@ -16,6 +16,7 @@ import time
 import urllib.request
 import uuid
 
+import local_fixed
 import local_runtime as runtime
 from local_runtime import (ROOT, CONFIG, PROCESSES, PROJECT, read_private,
                            write_private, processes, stop_processes)
@@ -338,6 +339,10 @@ def execute(args):
             runtime.verify_target(conn, args.origin, diagnostics=True)
         print("Verified this checkout's " + ("API" if args.api_only else "Web/API") + " ownership and readiness.")
         return
+    if args.command == "resume-fixed":
+        conn = local_fixed.resume(args, configuration, environment, wait_ready, LOG)
+        print(f"Retained Web {conn['webOrigin']} and API {conn['apiOrigin']} ready")
+        return
     conn = runtime.connection()
     if args.command == "connection":
         print(json.dumps(conn))
@@ -481,6 +486,7 @@ def execute(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    local_fixed.add_command(commands)
     up = commands.add_parser("up")
     up.add_argument("--no-web", action="store_true", help="start database and API only")
     up.add_argument("--first-hire", action="store_true", help="enable the synthetic Employee hire rule and local operator grants")
@@ -508,7 +514,7 @@ def main():
     args = parser.parse_args()
     if args.command == "smoke":
         smoke(args)
-    elif args.command in ("configure", "set-default", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
+    elif args.command in ("configure", "set-default", "resume-fixed", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         with runtime.lifecycle_lock():
             execute(args)
     else:
