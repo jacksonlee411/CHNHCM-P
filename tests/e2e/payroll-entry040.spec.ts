@@ -295,3 +295,98 @@ async function revokeBeforeReply(manager: Page, actor: Page, sample: {id: string
   expect(counts()).toBe(firstCounts);
   return { firstCounts, afterReplay: counts(), candidate: original.id, request: original.key, replay: replay.status };
 }
+
+// Isolated UI fault injection. No tax registration, real authorization or
+// business acceptance is claimed by this test. The regular integration path
+// must independently exercise the actual services and grants.
+test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', async ({ page }) => {
+  const principal = randomUUID(), other = randomUUID(), version = randomUUID();
+  const id = randomUUID(), first = randomUUID(), second = randomUUID();
+  const yes = { allowed: true };
+  const base = { id, kind: 'registration', from: '1900-01-01', authorityId: principal,
+    purposeVersion: version, recordedAt: '2025-08-01T00:00:00Z' };
+  const row = (revision: string, writable = false) => ({
+    ...base, revision, action: revision === first ? 'create' : 'correct',
+    previous: revision === first ? undefined : first,
+    registration: { region: 'SH', registrationNo: revision === first ? '登记甲' : '登记乙' },
+    capabilities: writable ? { correct: yes } : {},
+  });
+  const posts: { key: string; body: string }[] = [];
+  const lookups: string[] = [];
+  let current = '', ready = false;
+  await page.route('**/api/v1/tax/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    const path = url.pathname.slice('/api/v1/tax/'.length);
+    if (path === 'workspace') return route.fulfill({ json: {
+      capabilities: { 'tax.setup.read': yes, 'tax.setup': yes },
+    } });
+    if (path === 'choices') return route.fulfill({ json: {
+      page: 1, hasMore: false, items: [principal, other].map((id, index) => ({
+        id, kind: 'principal', sourceVersion: version, label: index ? '乙主体' : '甲主体', capabilities: { create: yes },
+      })),
+    } });
+    if (path === 'registrations' && request.method() === 'GET') return route.fulfill({
+      json: { page: 1, hasMore: false, items: current ? [row(current)] : [] },
+    });
+    if (path === 'registrations/' + id) {
+      const revision = url.searchParams.get('revision')!;
+      return route.fulfill({ json: row(revision, current === first && revision === first) });
+    }
+    if (path === 'registrations' && request.method() === 'POST') {
+      posts.push({ key: request.headers()['idempotency-key'], body: request.postData()! });
+      if (posts.length === 1) return route.abort('failed');
+      if (posts.length === 2) {
+        current = first;
+        return route.fulfill({ json: row(first, true) });
+      }
+      current = second;
+      return route.abort('failed');
+    }
+    if (path.startsWith('command-receipts/')) {
+      const requestId = path.split('/')[1];
+      lookups.push(requestId);
+      if (!ready) return route.fulfill({ status: current ? 503 : 404, json: { message: '暂未取得回执' } });
+      return route.fulfill({ json: { requestId, action: 'correct', original: { kind: 'registration', id, revision: second } } });
+    }
+    return route.fallback();
+  });
+  await signIn(page);
+  await page.goto('/tax/registrations');
+  await button(page, '新建扣缴义务人登记').click();
+  await button(page, '甲主体').click();
+  const number = page.getByLabel('扣缴登记号', { exact: true });
+  await number.fill('不应带入');
+  await button(page, '更换责任主体').click();
+  await button(page, '放弃修改').click();
+  await button(page, '乙主体').click();
+  await expect(number).toHaveValue('');
+  await button(page, '更换责任主体').click();
+  await button(page, '甲主体').click();
+  await page.getByRole('combobox', { name: '税区' }).click();
+  await page.getByRole('option', { name: '上海' }).click();
+  await number.fill('登记甲');
+  await button(page, '保存').click();
+  await button(page, '按原请求重送').click();
+  await expect(button(page, '更正记录')).toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(JSON.parse(posts[0].body)).toMatchObject({ action: 'create', authorityId: principal, purposeVersion: version,
+    registration: { registrationNo: '登记甲', region: 'SH' } });
+  expect(lookups).toEqual([posts[0].key]);
+  await button(page, '更正记录').click();
+  await number.fill('登记乙');
+  await button(page, '保存').click();
+  await expect(button(page, '按原请求重送')).toBeEnabled();
+  expect(lookups).toEqual([posts[0].key, posts[2].key]);
+  ready = true;
+  await page.reload();
+  await expect(button(page, '更正记录')).toHaveCount(0);
+  await expect(button(page, '查看保存结果')).toBeEnabled();
+  expect(lookups).toHaveLength(2);
+  await button(page, '查看保存结果').click();
+  await link(page, '查看保存原件').click();
+  await expect(page.getByText('登记乙', { exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('revision')).toBe(second);
+  expect(lookups).toEqual([posts[0].key, posts[2].key, posts[2].key]);
+  expect(posts).toHaveLength(3);
+});
