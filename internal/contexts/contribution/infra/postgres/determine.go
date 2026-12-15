@@ -129,6 +129,9 @@ func (s *Store) calculateWithOriginals(ctx context.Context, g access.Guard, b p.
 		if e != nil {
 			return a, e
 		}
+		if saved != nil && (policy.Policy.Kind != v.Kind || policy.Authority != b.Authority || policy.Policy.Region != b.Region || reg.Authority != b.Authority || v.Person != b.Person || account.ID != v.Account) {
+			return a, verificationFailure{}
+		}
 		rule := policy.policy()
 		if rule.Kind != d.Housing {
 			if social != nil && !social.SameSchedule(rule) {
@@ -155,6 +158,11 @@ func (s *Store) calculateWithOriginals(ctx context.Context, g access.Guard, b p.
 		}
 		if e = s.live(ctx, &l); e != nil {
 			return a, e
+		}
+		if saved != nil {
+			if e = s.verifyCurrentLine(ctx, b, l); e != nil {
+				return a, e
+			}
 		}
 		a.quote.Lines = append(a.quote.Lines, l)
 		b.AmountCents += amounts.Employee

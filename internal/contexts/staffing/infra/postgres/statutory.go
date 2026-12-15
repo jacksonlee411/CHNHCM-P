@@ -205,7 +205,32 @@ func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period 
 		if a.Person != person || a.Assignment != id || !f.ValidID(a.SourceVersion) || !a.Period.Valid() {
 			return false, assignmentConflict()
 		}
-		if !a.Cancelled && a.Period.Overlaps(period) {
+		// The identity row establishes the lock, not completeness of the
+		// current publication. Bind the exit, publishing action and placements
+		// to that same head, including an exit shared by several posts.
+		var cancelled bool
+		var active *bool
+		if err = tx.QueryRow(ctx, activePayDaySQL, s.Instance, id, a.SourceVersion, period.From, period.Until).Scan(&cancelled, &active); err != nil {
+			return false, err
+		}
+		if cancelled != a.Cancelled || !cancelled && (active == nil || *active || a.Period.Overlaps(period)) {
+			return false, nil
+		}
+		var matches bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (
+   SELECT FROM staffing.assignment_head h
+   JOIN staffing.assignment t ON (t.instance_id,t.id)=(h.instance_id,h.assignment_id)
+   LEFT JOIN staffing.assignment_exit x ON (x.instance_id,x.assignment_id)=(h.instance_id,h.assignment_id)
+   WHERE h.instance_id=$1 AND h.assignment_id=$2 AND h.version=$3 AND t.person_id=$4
+    AND t.employment_id=$5 AND ($6 OR (
+    t.period * daterange(NULL,x.first_inactive,'[)')=daterange($7::date,nullif($8,'')::date,'[)')
+    AND (SELECT range_agg(seg.period) FROM staffing.assignment_placement_details seg
+     WHERE (seg.instance_id,seg.assignment_id,seg.version)=(h.instance_id,h.assignment_id,h.version))
+     @> daterange($7::date,nullif($8,'')::date,'[)'))))`, s.Instance, id, a.SourceVersion, person, a.Employment, cancelled, a.From, a.Until).Scan(&matches)
+		if err != nil {
+			return false, err
+		}
+		if !matches {
 			return false, nil
 		}
 	}

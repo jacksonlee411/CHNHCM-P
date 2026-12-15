@@ -413,3 +413,42 @@ func (s *Store) verifyPayrollLines(ctx context.Context, original p.AllocationRes
 	}
 	return nil
 }
+
+// The monthly computation first selects revisions and then reads their
+// values. A different valid record on the second read is not proof of a
+// change. Check only the live inputs, never impose currency on an original.
+func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.ObligationLine) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var valid bool
+	err = tx.QueryRow(ctx, `WITH live AS (
+ SELECT r.id,r.revision,r.category FROM contribution.source_record r
+ WHERE r.instance_id=$1 AND r.authority_id=$2 AND r.period @> daterange($3::date,$4::date,'[)')
+ AND r.revision IN ($5,$6,$7,nullif($8,'')::uuid) AND `+currentRecord+`
+ )
+ SELECT EXISTS (
+ SELECT FROM live er
+ JOIN contribution.enrollment e ON e.instance_id=$1 AND e.revision=er.revision
+ JOIN live ar ON ar.revision=e.account_version AND ar.id=e.account_id
+ JOIN live pr ON pr.revision=$7 AND pr.id=$9
+ JOIN contribution.policy t ON t.instance_id=$1 AND t.revision=pr.revision
+ WHERE er.id=$10 AND er.revision=$5 AND er.category='enrollment'
+ AND ar.id=$11 AND ar.revision=$6 AND ar.category='account' AND pr.category='policy'
+ AND e.person_id=$12 AND e.assignment_id=$13 AND e.kind=$14 AND t.kind=e.kind AND t.region=$15
+ AND t.published<=(clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+ AND (nullif($8,'') IS NULL OR EXISTS(
+ SELECT FROM live qr JOIN contribution.proof q ON q.instance_id=$1 AND q.revision=qr.revision
+ WHERE qr.category='proof' AND qr.revision=nullif($8,'')::uuid AND qr.id=nullif($16,'')::uuid
+ AND q.enrollment_id=er.id AND q.status=$17 AND q.amount_cents=$18)))`,
+		s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
+		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents).Scan(&valid)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return verificationFailure{}
+	}
+	return nil
+}
