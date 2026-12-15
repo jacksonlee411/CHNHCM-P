@@ -1041,7 +1041,10 @@ async function checkPayrollRecord(page: Page, entry: PayRecord, taxRead: boolean
   const row = byRun[entry.run], total = entry.run === 'R08A' ? totalAugust : row;
   const section = page.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: '已确认工资', exact: true }) });
   const version = page.getByLabel('选择确认记录');
-  if (await version.inputValue() !== entry.result) await version.selectOption(entry.result);
+  if (await version.inputValue() !== entry.result) {
+    await version.selectOption(entry.result);
+    await expect(version).toBeFocused();
+  }
   await expect(version).toHaveValue(entry.result);
   await expect(section.locator('.object-detail-field').filter({ hasText: '封存原号' }).locator('.object-field-value')).toHaveText(entry.result);
   await expect(section.getByText(row.day, { exact: true })).toBeVisible();
@@ -1184,7 +1187,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   }
   const r = entries[1];
   taxRead = false;
-  await page.reload();
+  await checkPayrollRecord(page, entries[2], false);
   await checkPayrollRecord(page, r, false);
   wrongPeriod = true;
   await pay.press('Enter');
@@ -1219,6 +1222,70 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByLabel('选择确认记录')).toHaveValue(r.result);
   await expect(pay).toHaveCount(0);
   expect(writes).toHaveLength(0);
+
+  // From an exact candidate URL the selected record leaves the pending
+  // collection in both cases. Another candidate must never take its place.
+  const confirm = randomUUID(), cancel = randomUUID(), result = randomUUID();
+  const status = new Map([[confirm, 'PENDING'], [cancel, 'PENDING']]);
+  const commands: { action: string; key: string; candidateId: string; periodId: string }[] = [];
+  const reads: string[] = [];
+  const closedResult = { ...projected(r), id: result, candidateId: confirm };
+  const path = '/api/v1/payroll/assignments/' + assignment + '/settlement';
+  await page.route('**/api/v1/payroll/**', route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.pathname.endsWith('/workspace')) return route.fulfill({ json: { capabilities: {
+      'payroll.read': { allowed: true }, 'payroll.seal': { allowed: true },
+    } } });
+    if (url.pathname === path && req.method() === 'GET') {
+      return route.fulfill({ json: {
+        month: r.month, canSeal: true, results: status.get(confirm) === 'CONFIRMED' ? [closedResult] : [],
+        candidates: [...status].map(([id, state]) => ({
+          ...projected(r), id, state, canConfirm: state === 'PENDING', canCancel: state === 'PENDING',
+        })),
+      } });
+    }
+    if (url.pathname.startsWith(path + '/') && req.method() === 'POST') {
+      const action = url.pathname.slice(path.length + 1), { periodId, candidateId } = req.postDataJSON();
+      commands.push({ action, key: req.headers()['idempotency-key'], candidateId, periodId });
+      if (action === 'confirm' && candidateId === confirm) {
+        status.set(confirm, 'CONFIRMED');
+        return route.fulfill({ json: closedResult });
+      }
+      if (action === 'cancel' && candidateId === cancel) {
+        status.set(cancel, 'CANCELLED');
+        return route.abort('failed');
+      }
+    }
+    if (req.method() === 'GET' && commands[1] && url.pathname === '/api/v1/payroll/command-receipts/' + commands[1].key) {
+      reads.push(commands[1].key);
+      if (reads.length === 1) return route.fulfill({ status: 503, json: { message: '暂不可查' } });
+      return route.fulfill({ json: {
+        requestId: commands[1].key, assignmentId: assignment, periodId: august, personId, action: 'cancel',
+        original: { kind: 'candidate', id: cancel, revision: cancel },
+      } });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await open(r);
+  await page.getByLabel('选择候选').selectOption(confirm);
+  await expect(page.getByLabel('选择候选')).toBeFocused();
+  await button(page, '确认封存').press('Enter');
+  await expect(page.getByText('已确认封存 · ' + result)).toBeVisible();
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  await expect(page.getByLabel('选择候选')).toHaveValue('');
+  await page.getByLabel('选择候选').selectOption(cancel);
+  await button(page, '取消候选').press('Enter');
+  await expect.poll(() => reads.length).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('所选候选已取消。')).toBeVisible();
+  await button(page, '查看保存结果').press('Enter');
+  await expect(page.getByText('已取消候选 · ' + cancel)).toBeVisible();
+  expect(commands.map(c => [c.action, c.periodId, c.candidateId])).toEqual([
+    ['confirm', august, confirm], ['cancel', august, cancel],
+  ]);
+  expect(reads).toEqual([commands[1].key, commands[1].key]);
+  await button(page, '返回本期工资').click();
+  await expect(page.getByLabel('选择确认记录')).toHaveValue(result);
 }
 
 const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';

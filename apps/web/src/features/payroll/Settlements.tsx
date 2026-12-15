@@ -212,7 +212,7 @@ function CandidateChoice({ rows, selected, busy, onSelect }: {
   return (
     <label>
       选择候选{' '}
-      <select style={{maxWidth: '100%'}} disabled={busy} value={selected ?? ''} onChange={event => onSelect(event.target.value)}>
+      <select id="candidate-choice" style={{maxWidth: '100%'}} disabled={busy} value={selected ?? ''} onChange={event => onSelect(event.target.value)}>
         {!selected && <option value="" disabled>请选择待确认的工资</option>}
         {rows.map(row => (
           <option key={row.id} value={row.id}>
@@ -227,13 +227,13 @@ function CandidateChoice({ rows, selected, busy, onSelect }: {
 function Settlements({ session }: { session: Operator }) {
   const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
+  const location = useLocation();
   const view = useRead(
-    JSON.stringify([assignmentId, periodId, month]),
+    JSON.stringify([assignmentId, periodId, month, location.key]),
     () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
     'fresh',
   );
   const cmd = useSettlementCommand(session, view.invalidate, view);
-  const location = useLocation();
   const selected = params.get('candidate');
   const deskMonth = view.data?.month ?? '';
   const pending = (view.data?.candidates || []).filter(c => c.state === 'PENDING');
@@ -241,7 +241,11 @@ function Settlements({ session }: { session: Operator }) {
   const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
   const missing = !!view.data && ((!!selected && !candidate) || (!!resultId && !result));
-  const error = missing ? '所选工资记录已失效或无法查看，请重新选择。'
+  const closed = selected && !candidate && !monthMismatch && (!resultId || result)
+    ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
+  const error = closed?.state === 'CONFIRMED' ? '所选候选已确认。'
+    : closed?.state === 'CANCELLED' ? '所选候选已取消。'
+    : missing ? '所选工资记录已失效或无法查看，请重新选择。'
     : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : view.error;
   const v = error ? undefined : view.data;
   const workspace = useRegularWorkspace(session, 'payroll', true);
@@ -249,8 +253,12 @@ function Settlements({ session }: { session: Operator }) {
   const regular = !!rights?.['payroll.read']?.allowed;
   const seal = !!rights?.['payroll.seal']?.allowed;
   const visible = !!v && regular;
-  const denied = (!!workspace.data && !regular) || !!workspace.error || !!view.error;
-  const controls = { session, scope: { assignmentId, periodId }, denied, visible, refresh: view.invalidate };
+  const denied = (!!workspace.data && !regular) || [workspace.status, view.status].some(
+    status => status != null && [401, 403, 404].includes(status));
+  // A successful confirm or cancel removes the selected row from pending.
+  // Re-read its receipt independently. Never make another row actionable.
+  const canRecover = !!view.data && regular && !monthMismatch;
+  const controls = { session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && !!candidate?.canConfirm });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
@@ -273,6 +281,7 @@ function Settlements({ session }: { session: Operator }) {
   // Any deliberate move during a slow read ends automatic return for this visit,
   // including when the chosen element has subsequently lost focus.
   const moved = useRef(false);
+  const refocus = useRef('');
   useLayoutEffect(() => {
     moved.current = false;
     const stop = () => { moved.current = true; };
@@ -282,6 +291,18 @@ function Settlements({ session }: { session: Operator }) {
       for (const event of events) document.removeEventListener(event, stop, true);
     };
   }, [location.key]);
+  useLayoutEffect(() => {
+    if (!refocus.current || (!v && !error)) return;
+    const control = document.getElementById(refocus.current);
+    refocus.current = '';
+    if (!moved.current && document.activeElement === document.body) {
+      (control ?? document.getElementById(error ? 'settlement-read-error' : 'settlement-title'))?.focus();
+    }
+  }, [v, error]);
+  function chooseCandidate(id: string) {
+    refocus.current = 'candidate-choice';
+    selectCandidate(id);
+  }
   useDetailOpener(!moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
@@ -315,6 +336,9 @@ function Settlements({ session }: { session: Operator }) {
       feedback={cmd} pending={pendingCommand}
       actions={
         <>
+          {(view.error || workspace.error && workspace.status !== 404) && !denied &&
+            <Button onClick={() => { view.invalidate(); workspace.invalidate(); }}>重新读取</Button>}
+          {closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
           {v?.canSeal && visible && seal && link('prepare', '准备正式封存')}
           {v?.canSeal && legacy && (
             <Button variant="contained" disabled={blocked} onClick={() => change('prepare')}>
@@ -333,7 +357,7 @@ function Settlements({ session }: { session: Operator }) {
       {cancel.notice}
       {reverse.notice}
       {missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
-        <CandidateChoice rows={pending} busy={blocked} onSelect={selectCandidate} />
+        <CandidateChoice rows={pending} busy={blocked} onSelect={chooseCandidate} />
       )}
       {v && (
         <ObjectForm>
@@ -350,7 +374,7 @@ function Settlements({ session }: { session: Operator }) {
           {pending.length > 0 && (
             <ObjectDetailSection title="待确认工资">
               {(pending.length > 1 || !candidate) && (
-                <CandidateChoice rows={pending} selected={candidate?.id} busy={blocked} onSelect={selectCandidate} />
+                <CandidateChoice rows={pending} selected={candidate?.id} busy={blocked} onSelect={chooseCandidate} />
               )}
               {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
               {candidate && <SettlementAmounts key={candidate.id} v={candidate} selection="candidate" />}
@@ -379,10 +403,12 @@ function Settlements({ session }: { session: Operator }) {
               <label>
                 选择确认记录{' '}
                 <select
+                  id="result-choice"
                   style={{maxWidth: '100%'}}
                   disabled={blocked}
                   value={result?.id || ''}
                   onChange={(e) => {
+                    refocus.current = 'result-choice';
                     const next = new URLSearchParams(params);
                     next.set('month', v.month);
                     next.set('result', e.target.value);
