@@ -39301,7 +39301,7 @@
         "base_commit": "b3ec6af0099b91ef17604053fdf04b8133577d96",
         "working_tree": "clean",
         "change_description": "在 #185 上核对正常初始化、首聘与首次定薪的交接。",
-        "environment": "P53 固定 wt-dev-e 及自有联测树 28f38950，first185-e 合成数据。复用已保全的 9.1 和 Oracle HCM 9.2 Image 56 文档。",
+        "environment": "P53 固定 wt-dev-e，first185-e 合成数据。自有联测树先用 28f38950，再用与 dfcb7465 同树的 3e385052。复用已保全的 9.1 和 Oracle HCM 9.2 Image 56 文档。",
         "scope": "401 第 7 节及 403 第 12 节、M04 与首聘规则命令。",
         "purpose": "review",
         "conclusion": "第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。双档首聘完成，实施后 E 整版三轮通过。",
@@ -39356,10 +39356,15 @@
             "check": "F 6fe747a2 再聘实参和候选拒绝，核对三种授权状态下的 X03 端口实库结果",
             "result": "passed",
             "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "同步 #189 后 dfcb7465 同树双档复验登记、错人核身、首聘、分项撤权、原件及重启重入",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
           }
         ],
         "limitations": [
-          "再聘反例仅核 X03 端口，未实跑再聘菜单。定薪和工资联验由 C 另验。主线最终候选及远程门禁另核。"
+          "正式候选采用已有职级，最小授权首建职级仅在合用版验证。再聘反例仅核 X03 端口，未实跑再聘菜单。定薪和工资联验由 C 另验。远程门禁另核。"
         ]
       },
       {
