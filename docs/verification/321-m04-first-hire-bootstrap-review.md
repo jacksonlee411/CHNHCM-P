@@ -1,0 +1,19 @@
+# CHNHCM-321 第二批首次登记与直接首聘方案独评
+
+## 1 受评范围
+
+2026-12-15，P53 固定树 E 按 [#185](https://github.com/jacksonlee411/CHNHCM-P/issues/185) 从 `0e54270ca36b9380aaccea697544ab0dabab3141` 核[401 第 7 节](../specs/m04/401-direct-hire-requirements.md#first-hire-bootstrap)和[403 第 12 节](../specs/m04/403-hire-technical-contract.md#first-hire-bootstrap)。独立项目评审代理 `review185` 未参与编写、实施或整改。按 [003 第二批整版规则](../adr/003-implementation-stages.md#independent-review-rounds) 每轮重新核两份规格，定向复核不另计轮。
+
+首版为 `85d11a4eb02535580faea677427513c57d759b1a`（先核工作稿，401、403 的 SHA-256 前八位分别为 dbb49b4a、9d7b5a82），修订版为 `b3ec6af0099b91ef17604053fdf04b8133577d96`。前次受评范围见 [#105 录用交接](223-accepted-offer-quote.md)及 [#146 任期来源](321-m04-assignment-source-plan-review.md)。
+
+## 2 逐轮判断和整改
+
+| 轮次与版本 | 独立核查及首次发现 | 处理与复核 | 连续无重大 |
+| --- | --- | --- | --- |
+| 1，首版 | 重大 1。只有 2027-04-01 起的首聘与客户规则，按当天部门选不到在任者。普通 1。组织及职务核对字段、原办理与回执读权未列清。 | 修订版将规则及 A 的全期前置提前至最早到岗日，分开当日、未来两人。补齐两项 rule 核对、目录当前及历史字段，单撤 history 和再撤任期读权分别核验。原评审者对两项逐一复核关闭。 | 0 |
+| 2，修订版 | 重大 0，普通 0。重走空库至任期，含 [C 追加的个人职级](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7718163535)。核[逐段采用](../../internal/contexts/staffing/infra/postgres/hire.go)、[职务允许范围](../../internal/contexts/staffing/infra/postgres/promotion_grades.go)及[同级定薪](../../internal/contexts/compensation/infra/postgres/award_basis.go)。 | 有个人职级且匹配时可交 C 核定 8,000 元，无级不得推定。无整改项。 | 1 |
+| 3，修订版 | 重大 0，普通 0。重新对照 501/503、401/403，核[拆分授予](../../internal/contexts/access/public/personnel.go)、[错人及身份](../../internal/contexts/staffing/application/hireprep/prepare.go)、[原件和回执](../../internal/contexts/staffing/infra/postgres/hire_history.go)、[当天与指定日任期](../../internal/contexts/staffing/infra/postgres/pay_assignment.go)。 | 受限人不得借他人授权办理，写权不等于原件读取权。无整改项。 | 2 |
+
+## 3 结论及边界
+
+方案通过。E 合入 [#186](https://github.com/jacksonlee411/CHNHCM-P/pull/186) 后核两份规格内容未变，与 [322 首办场景](../specs/m10/322-payroll-input-batch2-business-scenarios.md#first-payroll-acceptance)及 [323 交接](../specs/m10/323-payroll-input-batch2-integration-contract.md#first-payroll-integration)一致。9.1 只复用既有任职实物，人员新增与关系入口核对 Oracle 9.2 Image 56 文档。未以旧夹具证明正式授权。F 的政策与授权、A 的组织职务版本就绪后，另验独立持久库的正常办理、拒绝零新增、重启、两档浏览器与 C 的定薪和工资采用。实施后评审从第 1 轮起。

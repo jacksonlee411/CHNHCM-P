@@ -93,3 +93,31 @@
 岗位核 1，已接受且资料齐备的录用有效预留 1、已占 0。按约定日入职后预留 0、已占 1。两位经办人用不同提交号办理同一交接时，相同职级选择返回各自的原任职回执，选不同职级或一人留空时只有首笔成功。生效前撤销这次未来入职，原入职日两数均为 0，原转换可查。招聘随后重新取得该份额，重送旧入职或撤销后，新预留仍为 1。换人、到岗日或岗位失配的交接拒绝，改期回原录用。全段免占或仅按职务可零预留、零占编完成交接。
 
 用真实 DB/API 和双方菜单验收。两个经办人并发办理同一交接只产生一份结果。末步失败时，工作关系、任职、采用和份额均回滚。原录用和办理回执按当前权限读取。[撤销与重新预留](../m03/313-position-capacity-contract.md#m03-ac-097) · [实库联验](../../../internal/bootstrap/offer_hire_integration_test.go) · [双方菜单验收](../../verification/500-job-information-delivery-review.md#19-阶段-10-的招聘录用转入职)
+
+<a id="first-hire-bootstrap"></a>
+
+## 7 从空库登记到首任职
+
+[321 第二批收尾 #185](https://github.com/jacksonlee411/CHNHCM-P/issues/185)沿用[办理权限](#m04-br-001)、[身份与依据](#m04-br-002)、[主体资格](#m04-br-004)、[按职务办理](#m04-br-005)及[登记与保留规则](../m01/501-person-registration-requirements.md#m01-retention)。本节给出可交给定薪经办人的最短路径。[技术约定与验收](403-hire-technical-contract.md#first-hire-bootstrap)
+
+### 7.1 来源及取舍
+
+2026-12-15 核 [Oracle HCM 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html)为 9.2 Update Image 56，以下为经典页面。复用[本地 9.1 实物](../../verification/320-mainland-payroll-review.md#native)和[任期对照](506-job-information-records.md#6-同人主兼岗作为下游来源)。本机原件仅证明已有任职，未取得新增人员和首聘的中文页面原文或保存记录。下表前两项按官方文档核对，中文为项目用语。
+
+| PeopleSoft 原件 | 经办与结果 | 项目采用 | 差异及可辨结果 |
+| --- | --- | --- | --- |
+| [Add a Person](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-administer-workforce/classic-adding-person.html)，Workforce Administration → Personal Information → Biographical → Add a New Person，`PERSONAL_DATA_ADD` / `PERSONAL_DATA1`，Biographical Details | 人事在人员层填姓名等基本资料。 | 「人员 → 登记人员」由 M01 分配人员编号。 | 登记和首聘可分岗。只有登记权时能以姓名建立档案，不能据此查看名录或产生任职。 |
+| [Organizational Relationships](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-human-resources-administer-workforce/adding-reviewing-organizational-relationships.html)，`PERSONAL_DATA4` | 选 Employee，Add the Relationship 保存人员资料并打开 `JOB_DATA_EMP`。 | 从「人员」查本人再选「办理入职」，按任用通知办首聘。 | 打开表单不产生关系。M04 保存时同步建立劳动关系和首任职，退出草稿仍只有原档。 |
+| G02 CORE-004，员工团队管理 → 职务信息 → 职务数据，`JOB_DATA` 薪资页 | 只读 2008-01-01 的 K6002/0，Pay Group 为 K6CHNMONTH。 | 按[实际任期](506-job-information-records.md#m04-br-009)交接给 M09、M10。 | 0 号表示主岗。同一人再聘后也可为 0 号，凭原任期和版本识别。入职不会自动定薪、归组或试算。 |
+
+### 7.2 最小职责与样本
+
+以正式初始化的独立客户为起点。安全管理员只管理账号和授权，分别给普通账号授予职责，不给自己业务权。先由 X03 提供有效的人员用途与留存政策，另由 M04 经受控初始化配置客户首聘规则。组织经办按 [#184](https://github.com/jacksonlee411/CHNHCM-P/issues/184) 准备用人单位、部门、职务及覆盖拟任全期的按职务规则。
+
+1. 登记经办人给合成人员「春禾甲」登记姓名和主要证件（护照）。只有姓名录入权时可仅登记姓名，不能带入证件。没有证件的档案不能用来办本例首聘。普通使用期已结束的档案，即使证据仍保留也不能采用。
+2. 管理员在授权范围内选尚无任职的本人，另授首聘经办人查姓名和编号、核对该人身份、在所选单位与部门办理入职的权限。核对证件无需在名录或入职页显示号码。对同名乙无权时不得用甲的核对结果办理乙。
+3. 选甲，按联验当天实际业务日到岗（例如 2026-12-15），选择有效部门、职务、个人职级、用人单位，填“人事部当日给春禾甲的到岗通知”。不选岗位，任期无预定结束日。保存后仅一份关系和一份主岗，起日同到岗日，占编为零。到岗日前一日尚未在任。按权从人员详情查回原办理。当天应能授予并选中这一任期，2027-04 试算仍用该任期。另给不同人员办 2027-04-01 未来首聘，核 3 月 31 日未在任、4 月 1 日在任，不能用未来任期代替甲做当天部门选人。
+
+[首次定薪样本](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7718163535)要求职务全期允许甲的个人职级。甲在入职时选该级，C 在同级薪标范围内核定月薪 8,000 元。普通首聘可以不选个人职级，此时即便职务只允许一级也不可推定甲已取得该级，不能凭该任期完成本例核定。薪资组由具有薪资责任的主体建立，单有代付资格不够。[主体分工](https://github.com/jacksonlee411/CHNHCM-P/issues/157#issuecomment-7718109786)
+
+先预览再撤去核对权或办理权，旧页保存不得留下关系或任职。重新授予后按新提交办理。仅撤写权时保留按现有读权查回原结果的能力。再撤读权，按原提交号确认结果不得带出已不可见的原件标识。重启后不恢复已撤权限。[原号与现权](#m04-ac-007)
