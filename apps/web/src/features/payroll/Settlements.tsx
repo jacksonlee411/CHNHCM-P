@@ -202,6 +202,27 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
     </>
   );
 }
+function CandidateChoice({ rows, selected, busy, onSelect }: {
+  rows: Models['WageSettlement'][];
+  selected?: string;
+  busy: boolean;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <label>
+      选择候选{' '}
+      <select style={{maxWidth: '100%'}} disabled={busy} value={selected ?? ''} onChange={event => onSelect(event.target.value)}>
+        {!selected && <option value="" disabled>请选择待确认的工资</option>}
+        {rows.map(row => (
+          <option key={row.id} value={row.id}>
+            {row.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(row.recordedAt)} · {yuan(row.grossCents)} · {row.id}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function Settlements({ session }: { session: Operator }) {
   const { assignmentId, periodId, month, resultId } = useSettlementLocation(),
     [params, setParams] = useSearchParams();
@@ -219,7 +240,7 @@ function Settlements({ session }: { session: Operator }) {
   const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
   const missing = !!view.data && ((!!selected && !candidate) || (!!resultId && !result));
-  const error = missing ? '所选工资记录已失效或无法查看，请从工作台重新选择。'
+  const error = missing ? '所选工资记录已失效或无法查看，请重新选择。'
     : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : view.error;
   const v = error ? undefined : view.data;
   function selectCandidate(id: string, confirmedResult?: string) {
@@ -290,6 +311,9 @@ function Settlements({ session }: { session: Operator }) {
         </>
       }
     >
+      {missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
+        <CandidateChoice rows={pending} busy={cmd.busy} onSelect={selectCandidate} />
+      )}
       {v && (
         <ObjectForm>
           {monthMismatch && <Typography role="status">链接月份已过期，已按工资期显示 {v.month}。</Typography>}
@@ -305,17 +329,7 @@ function Settlements({ session }: { session: Operator }) {
           {pending.length > 0 && (
             <ObjectDetailSection title="待确认工资">
               {(pending.length > 1 || !candidate) && (
-                <label>
-                  选择候选{' '}
-                  <select disabled={cmd.busy} value={candidate?.id || ''} onChange={(e) => selectCandidate(e.target.value)}>
-                    {!candidate && <option value="" disabled>请选择待确认的工资</option>}
-                    {pending.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.bonusOnly ? '奖金单发' : '常规工资'} · {recordedTime(c.recordedAt)} · {yuan(c.grossCents)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <CandidateChoice rows={pending} selected={candidate?.id} busy={cmd.busy} onSelect={selectCandidate} />
               )}
               {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
               {candidate && <SettlementAmounts v={candidate} selection="candidate" />}
@@ -340,6 +354,7 @@ function Settlements({ session }: { session: Operator }) {
               <label>
                 选择确认记录{' '}
                 <select
+                  style={{maxWidth: '100%'}}
                   disabled={cmd.busy}
                   value={result?.id || ''}
                   onChange={(e) => {
@@ -352,7 +367,7 @@ function Settlements({ session }: { session: Operator }) {
                   {!result && <option value="" disabled>请选择可查看的确认记录</option>}
                   {v.results.map((r) => (
                     <option value={r.id} key={r.id}>
-                      {recordedTime(r.recordedAt)} · {yuan(r.grossCents)}
+                      {recordedTime(r.recordedAt)} · {yuan(r.grossCents)} · {r.id}
                     </option>
                   ))}
                 </select>
