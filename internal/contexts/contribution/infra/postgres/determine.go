@@ -125,6 +125,13 @@ func (s *Store) calculateWithOriginals(ctx context.Context, g access.Guard, b p.
 	if e != nil {
 		return a, e
 	}
+	return s.calculateRegistered(ctx, g, b, old, saved, period, regs)
+}
+
+// The directory authorizes these exact registrations under the source lock.
+// Never replace them with an unchecked second selection during calculation.
+func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult, saved *adoptionPosts, period f.Period, regs []record) (assessment, error) {
+	var a assessment
 	b.AmountCents, b.EmployerCents, b.AuthorityRevisions = 0, 0, nil
 	var employer string
 	var social *d.Policy

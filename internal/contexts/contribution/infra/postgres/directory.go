@@ -487,39 +487,55 @@ func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, mo
 	if e != nil || month < "2025-07" || month > "2025-08" {
 		return false, nil
 	}
-	regs, e := s.applicable(ctx, v.Authority, v.Person, period)
-	if e != nil {
+	eligible := func() ([]record, error) {
+		regs, e := s.applicable(ctx, v.Authority, v.Person, period)
+		if e != nil {
+			return nil, e
+		}
+		selected := false
+		for _, r := range regs {
+			if r.Enrollment.Assignment != v.Assignment || r.Enrollment.AssignmentSource != v.SourceVersion {
+				return nil, nil
+			}
+			selected = selected || r.account == v.Account
+			if _, err := s.check(ctx, g, r.scope(), "determine"); err != nil {
+				return nil, err
+			}
+		}
+		if !selected {
+			return nil, nil
+		}
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return nil, e
+		}
+		var existing bool
+		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
+		if e != nil || existing {
+			return nil, e
+		}
+		return regs, nil
+	}
+	// Avoid taking a policy lock for unrelated or unauthorized choices.
+	regs, e := eligible()
+	if e != nil || len(regs) == 0 {
 		return false, capabilityError(e)
 	}
-	selected := false
-	for _, r := range regs {
-		if r.Enrollment.Assignment != v.Assignment || r.Enrollment.AssignmentSource != v.SourceVersion {
+	if e = s.sourceLock(ctx, v.Authority, false); e != nil {
+		return false, dependencyFailure(e)
+	}
+	// During the wait another writer could replace an enrollment, even
+	// changing the account. Recheck all scopes and the original selection.
+	locked, e := eligible()
+	if e != nil || len(locked) == 0 {
+		return false, capabilityError(e)
+	}
+	for i, r := range locked {
+		if r.Revision != regs[i].Revision || r.ID != regs[i].ID || r.account != regs[i].account {
 			return false, nil
 		}
-		selected = selected || r.account == v.Account
-		if _, err := s.check(ctx, g, r.scope(), "determine"); err != nil {
-			return false, capabilityError(err)
-		}
 	}
-	if !selected {
-		return false, nil
-	}
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return false, e
-	}
-	var existing bool
-	e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
-	if e != nil || existing {
-		return false, e
-	}
-	// Only an eligible, authorized assignment needs a policy set. Keep the
-	// five reads on the same side of any concurrent policy correction.
-	if e = s.sourceLock(ctx, v.Authority, false); e != nil {
-		return false, e
-	}
-	// Apply the same full-month source checks as the initial determination.
-	_, e = s.calculate(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil)
+	_, e = s.calculateRegistered(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil, nil, period, locked)
 	return e == nil, capabilityError(e)
 }
 func capabilityError(e error) error {

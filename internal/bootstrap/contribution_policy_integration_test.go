@@ -260,7 +260,7 @@ func TestContributionPolicy135(t *testing.T) {
 // Use two actual sessions. Keep the first transaction open until PostgreSQL
 // confirms that the other session is waiting for its transaction lock.
 func (c *contributionCase) policyOrder135(g sourceGuard135, page p.Browse, main string) {
-	t, db := c.t, c.h.f
+	t := c.t
 	old := c.policies["pension"]
 	short := old.SourceValue
 	short.From = "2025-07-02"
@@ -284,49 +284,128 @@ func (c *contributionCase) policyOrder135(g sourceGuard135, page p.Browse, main 
 			return errors.New("wrong policy after lock")
 		}
 	}
-	run := func(first, second func(context.Context) error, commit bool) {
-		tx, e := db.runtime.Pool.Begin(db.ctx)
-		must(t, e)
-		defer tx.Rollback(db.ctx)
-		var pid int
-		must(t, tx.QueryRow(db.ctx, "SELECT pg_backend_pid()").Scan(&pid))
-		must(t, first(dbtx.With(db.ctx, tx)))
-		done := make(chan error, 1)
-		go func() {
-			rollback := errors.New("rollback after lock probe")
-			err := c.tx(func(ctx context.Context) error {
-				if e := second(ctx); e != nil {
-					return e
-				}
-				return rollback
-			})
-			if err == rollback {
-				err = nil
-			}
-			done <- err
-		}()
-		deadline := time.Now().Add(4 * time.Second)
-		for db.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", pid) == 0 {
-			select {
-			case err := <-done:
-				t.Fatal("did not wait for policy lock", err)
-			default:
-			}
-			if time.Now().After(deadline) {
-				tx.Rollback(db.ctx)
-				t.Fatal("no blocked policy session", <-done)
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		if commit {
-			must(t, tx.Commit(db.ctx))
-		} else {
-			must(t, tx.Rollback(db.ctx))
-		}
-		must(t, <-done)
-	}
-	run(read(true), write, false)
-	run(write, read(false), true)
+	c.blockPolicy135(read(true), write, false)
+	c.blockPolicy135(write, read(false), true)
 	c.policies["pension"] = c.save("policy", old.SourceValue, changed)
 	t.Logf("policy lock both orders %s -> %s -> %s", old.Revision, changed.Revision, c.policies["pension"].Revision)
+}
+
+func (c *contributionCase) blockPolicy135(first, second func(context.Context) error, commit bool) {
+	t, db := c.t, c.h.f
+	tx, e := db.runtime.Pool.Begin(db.ctx)
+	must(t, e)
+	defer tx.Rollback(db.ctx)
+	var pid int
+	must(t, tx.QueryRow(db.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	must(t, first(dbtx.With(db.ctx, tx)))
+	done := make(chan error, 1)
+	go func() {
+		rollback := errors.New("rollback after lock probe")
+		err := c.tx(func(ctx context.Context) error {
+			if e := second(ctx); e != nil {
+				return e
+			}
+			return rollback
+		})
+		if err == rollback {
+			err = nil
+		}
+		done <- err
+	}()
+	deadline := time.Now().Add(4 * time.Second)
+	for db.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", pid) == 0 {
+		select {
+		case err := <-done:
+			t.Fatal("did not wait for policy lock", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			tx.Rollback(db.ctx)
+			t.Fatal("no blocked policy session", <-done)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if commit {
+		must(t, tx.Commit(db.ctx))
+	} else {
+		must(t, tx.Rollback(db.ctx))
+	}
+	must(t, <-done)
+}
+
+// Before commit the pension policy is too short. After commit the new
+// housing account is hidden. Neither state authorizes determination.
+func TestContributionPolicyScope135(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	v := c.people[0]
+	full, h1 := c.policies["pension"], c.accounts["housing"]
+	cut := full.SourceValue
+	cut.From = "2025-07-02"
+	short := c.save("policy", cut, full)
+	var old p.Source
+	for _, reg := range v.regs {
+		if reg.Enrollment.Kind == "housing" {
+			old = reg
+		}
+	}
+	guard := *c.g
+	g := sourceGuard135{&guard, c.accounts["social"].ID, c.entity, h1.ID}
+	page := p.Browse{Purpose: "assignment", Person: v.person, Account: g.account, BusinessAt: "2025-07-01", Page: 1}
+	read := func(want bool, n int) func(context.Context) error {
+		return func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe := &policyTx135{Tx: tx}
+			got, e := c.s.Choices(dbtx.With(ctx, probe), g, page)
+			if e != nil {
+				return e
+			}
+			for _, item := range got.Items {
+				if item.ID == v.main && item.Capabilities["determine"].Allowed == want && len(probe.reads) == n {
+					return nil
+				}
+			}
+			return errors.New("wrong account capability or policy read count")
+		}
+	}
+	c.run(read(false, 4))
+	write := func(ctx context.Context) error {
+		save := func(kind, op string, prior p.Source, value p.SourceValue) p.Source {
+			got, err := c.s.Maintain(ctx, c.g, kind, p.SourceCommand{Action: op, ID: prior.ID, Expected: prior.Revision, SourceValue: value, RequestID: f.NewID()})
+			if err != nil {
+				t.Fatal(kind, op, err)
+			}
+			return got
+		}
+		save("enrollment", "delete", old, p.SourceValue{})
+		next := h1.SourceValue
+		next.From = "2025-08-01"
+		save("account", "correct", h1, next)
+		july := h1.SourceValue
+		july.Until = next.From
+		input := *july.Account
+		input.Code = "SH-H2"
+		july.Account = &input
+		h2 := save("account", "create", p.Source{}, july)
+		reg := old.SourceValue
+		reg.Until = july.Until
+		row := *reg.Enrollment
+		row.Account, row.AccountVersion, row.IncomeSource = h2.ID, h2.Revision, ""
+		reg.Enrollment = &row
+		replaced := save("enrollment", "create", p.Source{}, reg)
+		save("policy", "correct", short, full.SourceValue)
+		guard.hidden = h2.ID
+		t.Logf("account=%s -> %s enrollment=%s -> %s", h1.ID, h2.ID, old.Revision, replaced.Revision)
+		return nil
+	}
+	c.blockPolicy135(write, read(false, 0), true)
+	c.run(read(false, 0))
+	g.housing, guard.hidden = guard.hidden, ""
+	c.run(read(true, 5))
+	if c.counts()[0] != 0 {
+		t.Fatal("capability created an obligation")
+	}
 }
