@@ -1,0 +1,221 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	d "chnhcm.local/chnhcm/internal/contexts/contribution/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, current bool) (p.Proof, error) {
+	if l.EmployeeCents == 0 {
+		return p.Proof{Status: "not_due"}, nil
+	}
+	unknown := p.Proof{Status: "unknown"}
+	if current {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return p.Proof{}, e
+		}
+		rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
+		if e != nil {
+			return p.Proof{}, e
+		}
+		rev, e = pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
+		if errors.Is(e, pgx.ErrNoRows) {
+			return unknown, nil
+		}
+		if e != nil {
+			return p.Proof{}, conflict()
+		}
+	}
+	if rev == "" {
+		return unknown, nil
+	}
+	r, e := s.record(ctx, "proof", "", rev)
+	if e != nil {
+		return p.Proof{}, e
+	}
+	v := r.Proof
+	if r.Action == "delete" || r.Period != l.Period || v.Enrollment != l.Enrollment || v.EnrollmentVersion != l.EnrollmentVersion || r.account != l.Account {
+		return p.Proof{}, conflict()
+	}
+	proof := p.Proof{ID: r.ID, Revision: r.Revision, Event: v.Event, Line: v.Line, SourceVersion: v.Version, Status: v.Status, AmountCents: *v.Amount}
+	if v.Status == "paid" {
+		proof.PaidOn = v.BusinessDay
+	}
+	return proof, nil
+}
+func balance(l *p.ObligationLine) error {
+	b, e := (d.Account{Due: l.EmployeeCents, Payroll: l.PayrollCents, Collected: l.CollectedCents, Reserved: l.ReservedCents}).Balance()
+	l.AvailableCents, l.ExcessCents = b.Available, b.Excess
+	return e
+}
+func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return e
+	}
+	e = tx.QueryRow(ctx, `SELECT coalesce(sum(cents) FILTER(WHERE source_kind='payroll'),0),
+ coalesce(sum(cents) FILTER(WHERE source_kind='other'),0),coalesce(sum(cents) FILTER(WHERE source_kind='reservation'),0)
+ FROM contribution.collection WHERE instance_id=$1 AND obligation_id=$2`, s.Instance, l.ID).Scan(&l.PayrollCents, &l.CollectedCents, &l.ReservedCents)
+	if e != nil {
+		return e
+	}
+	if l.Proof, e = s.proof(ctx, *l, "", true); e != nil {
+		return e
+	}
+	return balance(l)
+}
+func (s *Store) OriginalQuote(ctx context.Context, person, month, revision string) (p.QuoteResult, error) {
+	var zero p.QuoteResult
+	if !ids(person, revision) {
+		return zero, missing()
+	}
+	period, e := monthPeriod(month)
+	if e != nil {
+		return zero, e
+	}
+	head, e := s.Original(ctx, person, month, revision)
+	if e != nil {
+		return zero, e
+	}
+	tx, _ := dbtx.Require(ctx)
+	rows, e := tx.Query(ctx, `SELECT a.id::text,l.revision::text,coalesce(l.previous::text,''),a.kind,a.account_id::text,e.account_version::text,
+ er.id::text,e.revision::text,pr.id::text,t.revision::text,l.base_version::text,e.assignment_id::text,e.eligibility,
+ e.declared_cents,l.base_cents,l.employee_cents,l.employer_cents,l.delta_cents,l.employer_delta_cents,
+ t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,'')
+ FROM contribution.obligation_line l JOIN contribution.obligation_account a ON a.instance_id=l.instance_id AND a.id=l.obligation_id
+ JOIN contribution.enrollment e ON e.instance_id=l.instance_id AND e.revision=l.enrollment_version
+ JOIN contribution.source_record er ON er.instance_id=e.instance_id AND er.revision=e.revision
+ JOIN contribution.policy t ON t.instance_id=l.instance_id AND t.revision=l.policy_version
+ JOIN contribution.source_record pr ON pr.instance_id=t.instance_id AND pr.revision=t.revision
+ WHERE l.instance_id=$1 AND l.summary_revision=$2 AND a.person_id=$3 AND a.month=$4 AND a.authority_id=$5
+ AND a.kind=e.kind AND a.kind=t.kind AND a.account_id=e.account_id AND a.person_id=e.person_id AND a.region=t.region
+ ORDER BY a.kind`, s.Instance, revision, person, period.From, head.Authority)
+	if e != nil {
+		return zero, e
+	}
+	lines, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.ObligationLine, error) {
+		l := p.ObligationLine{Period: period}
+		err := row.Scan(&l.ID, &l.Revision, &l.Previous, &l.Kind, &l.Account, &l.AccountVersion, &l.Enrollment, &l.EnrollmentVersion, &l.Policy, &l.PolicyVersion,
+			&l.BaseVersion, &l.Assignment, &l.Status, &l.DeclaredCents, &l.BaseCents, &l.EmployeeCents, &l.EmployerCents, &l.DeltaCents, &l.EmployerDeltaCents,
+			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision)
+		return l, err
+	})
+	if e != nil {
+		return zero, e
+	}
+	kinds := d.Kinds()
+	slices.Sort(kinds[:])
+	if len(lines) != len(kinds) {
+		return zero, conflict()
+	}
+	var amount, other int64
+	for i := range lines {
+		l := &lines[i]
+		if l.Kind != kinds[i] || l.Assignment != head.Assignment {
+			return zero, conflict()
+		}
+		amount += l.EmployeeCents
+		other += l.EmployerCents
+		if l.Proof, e = s.proof(ctx, *l, l.Proof.Revision, false); e != nil {
+			return zero, e
+		}
+		if e = balance(l); e != nil {
+			return zero, e
+		}
+	}
+	if amount != head.AmountCents || other != head.EmployerCents {
+		return zero, conflict()
+	}
+	return p.QuoteResult{Obligation: *head, Lines: lines}, nil
+}
+
+func lineScope(person string, l p.ObligationLine) scope {
+	return scope{l.Account, person, l.ID, l.Revision, l.EnrollmentVersion, l.Period}
+}
+func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, account, required string) (p.ContributionView, error) {
+	var zero p.ContributionView
+	b := q.Obligation
+	v := p.ContributionView{Month: b.Month, Person: b.Person, Account: account, Capabilities: map[string]p.Capability{}}
+	can := account == ""
+	if can {
+		v.Revision = b.Revision
+	}
+	for _, l := range q.Lines {
+		if account != "" && account != l.Account {
+			continue
+		}
+		fact := lineScope(b.Person, l)
+		employer, e := s.check(ctx, g, fact, required)
+		if e != nil {
+			return zero, e
+		}
+		item := p.ContributionItem{ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
+			EmployeeCents: l.EmployeeCents, PayrollCents: l.PayrollCents, CollectedCents: l.CollectedCents, ReservedCents: l.ReservedCents,
+			AvailableCents: l.AvailableCents, ExcessCents: l.ExcessCents, DeltaCents: l.DeltaCents,
+			Proofs: []p.ProofView{{ID: l.Proof.ID, Revision: l.Proof.Revision, Status: l.Proof.Status, PaidOn: l.Proof.PaidOn, AmountCents: l.Proof.AmountCents}}}
+		if employer {
+			item.EmployerCents = &l.EmployerCents
+			item.EmployerDeltaCents = &l.EmployerDeltaCents
+		}
+		v.Items = append(v.Items, item)
+		if can {
+			decision, e := s.authorize(ctx, g, fact, "reassess")
+			if e != nil {
+				return zero, e
+			}
+			can = employer && decision.Allowed
+		}
+	}
+	if len(v.Items) == 0 {
+		return zero, missing()
+	}
+	v.Capabilities["reassess"] = p.Capability{Allowed: can}
+	return v, nil
+}
+func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) error {
+	if r.Original.Kind == "assessment" {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		var person, month string
+		e = tx.QueryRow(ctx, `SELECT person_id::text,to_char(month,'YYYY-MM') FROM contribution.obligation WHERE instance_id=$1 AND revision=$2 AND subject_id=$3`, s.Instance, r.Original.Revision, g.Principal().ID).Scan(&person, &month)
+		if e != nil {
+			return missing()
+		}
+		q, e := s.OriginalQuote(ctx, person, month, r.Original.Revision)
+		if e != nil {
+			return e
+		}
+		if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
+			return missing()
+		}
+		return nil
+	}
+	v, e := s.record(ctx, r.Original.Kind, r.Original.ID, r.Original.Revision)
+	if e != nil {
+		return e
+	}
+	if _, e = s.check(ctx, g, v.scope(), sourceAction(v.kind)); e != nil {
+		return missing()
+	}
+	if v.Previous != "" {
+		old, e := s.record(ctx, v.kind, v.ID, v.Previous)
+		if e != nil {
+			return e
+		}
+		if _, e = s.check(ctx, g, old.scope(), sourceAction(v.kind)); e != nil {
+			return missing()
+		}
+	}
+	return nil
+}
