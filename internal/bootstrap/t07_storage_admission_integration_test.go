@@ -539,6 +539,14 @@ func TestCompensationUpgradeFromSalary61(t *testing.T) {
 }
 
 func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
+	// The empty 00134 table keeps the same foreign key even when the
+	// generated discriminator is replaced with an unsafe expression.
+	replaceStatutoryKind := func(definition string) string {
+		return `ALTER TABLE access.statutory_scope DROP COLUMN kind;
+ ALTER TABLE access.statutory_scope ADD COLUMN kind ` + definition + `,
+ ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version`
+	}
+	originalKind := replaceStatutoryKind("text GENERATED ALWAYS AS ('scope'::text) STORED")
 	f := freshWithSchema(t, "2020-01-01", true)
 	b := f.login("admin", f.password)
 	b.call("POST", "/api/v1/business-units", createBody("T07_ADMISSION", "2026-01-01"), foundation.NewID(), 201)
@@ -563,6 +571,9 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version;
  DROP TABLE access.wrong_policy_version`},
 		{"unvalidated_statutory_foreign", "ALTER TABLE access.statutory_scope DROP CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey, ADD FOREIGN KEY(instance_id,kind,version_id) REFERENCES access.policy_version NOT VALID", "ALTER TABLE access.statutory_scope VALIDATE CONSTRAINT statutory_scope_instance_id_kind_version_id_fkey"},
+		{"ordinary_statutory_kind", replaceStatutoryKind("text"), originalKind},
+		{"wrong_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS ('role'::text) STORED"), originalKind},
+		{"null_statutory_kind", replaceStatutoryKind("text GENERATED ALWAYS AS (NULL::text) STORED"), originalKind},
 		{"missing_statutory_guard", "ALTER TABLE access.statutory_scope DISABLE TRIGGER immutable_statutory_scope", "ALTER TABLE access.statutory_scope ENABLE TRIGGER immutable_statutory_scope"},
 		{"missing_statutory_column", "ALTER TABLE access.statutory_scope RENAME COLUMN person_id TO original_person_id", "ALTER TABLE access.statutory_scope RENAME COLUMN original_person_id TO person_id"},
 		{"subject_grant_reader_without_ledger", `DELETE FROM public.goose_db_version WHERE version_id=111`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(111,true)`},
