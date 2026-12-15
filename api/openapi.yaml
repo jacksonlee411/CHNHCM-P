@@ -16717,6 +16717,151 @@ paths:
         default:
           description: 输入无效、原件受限或版本冲突
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/income-proposals:
+    post:
+      operationId: createIncomeProposal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposalCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposal'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/income-proposals/{id}:
+    get:
+      operationId: readIncomeProposal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposal'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/results/{resultId}/reverse:
+    post:
+      operationId: reverseWageResult
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ReverseWageCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/WageSettlement'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balance-definitions:
+    get:
+      operationId: listBalanceDefinitions
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinitionPage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainBalanceDefinition
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinitionCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinition'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balance-definitions/{id}:
+    get:
+      operationId: readBalanceDefinition
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinition'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/opening-balances:
+    post:
+      operationId: maintainOpeningBalance
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalanceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/opening-balances/{id}:
+    get:
+      operationId: readOpeningBalance
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balances:
+    get:
+      operationId: readPayrollBalance
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: payerId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: fromMonth, required: true, schema: {type: string}}
+      - {in: query, name: toMonth, required: true, schema: {type: string}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: code, schema: {type: string}}
+      - {in: query, name: throughSequence, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/tax/assignments/{assignmentId}/assessment:
     get:
       operationId: readTaxAssessment
@@ -18541,6 +18686,7 @@ components:
         netCents: {type: integer}
         grossDeltaCents: {type: integer}
         netDeltaCents: {type: integer}
+        regular: {$ref: '#/components/schemas/RegularSettlement'}
     SettlementCommand:
       type: object
       additionalProperties: false
@@ -18549,6 +18695,10 @@ components:
         bonusOnly: {type: boolean}
         periodId: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
     Payslip:
       type: object
       additionalProperties: false
@@ -19037,6 +19187,170 @@ components:
         status: {type: string, enum: [pending, matched, invalid, released]}
         amountCents: {type: integer, format: int64}
         paymentLineId: {type: string, format: uuid}
+    IncomeProposalCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, plannedPaymentDate, plannedOrder, trialIds]
+      properties:
+        periodId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, format: int64}
+        previousResultId: {type: string, format: uuid}
+        additionalInputIds: {type: array, items: {type: string, format: uuid}}
+        trialIds: {type: array, items: {type: string, format: uuid}}
+    IncomeProposal:
+      type: object
+      additionalProperties: false
+      required: [periodId, plannedPaymentDate, plannedOrder, trialIds, id, revision, personId, assignmentId, grossCents, personalCents, recordedAt]
+      properties:
+        periodId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, format: int64}
+        previousResultId: {type: string, format: uuid}
+        additionalInputIds: {type: array, items: {type: string, format: uuid}}
+        trialIds: {type: array, items: {type: string, format: uuid}}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        recordedAt: {type: string, format: date-time}
+    ReverseWageCommand:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, periodId]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+    RegularSettlement:
+      type: object
+      additionalProperties: false
+      required: [proposalId, proposalRevision, plannedPaymentDate, current, month, capabilities]
+      properties:
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        commitmentId: {type: string, format: uuid}
+        reverses: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        current: {$ref: '#/components/schemas/RegularAmounts'}
+        month: {$ref: '#/components/schemas/RegularAmounts'}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+    BalanceMember:
+      type: object
+      additionalProperties: false
+      required: [member, sign]
+      properties:
+        member: {type: string}
+        sign: {type: integer}
+    BalanceDefinitionCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        id: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        code: {type: string}
+        name: {type: string}
+        dimension: {type: string}
+        currency: {type: string}
+        stage: {type: string}
+        members: {type: array, items: {$ref: '#/components/schemas/BalanceMember'}}
+    BalanceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, revision, action, recordedAt, capabilities, from, code, name, dimension, currency, stage, members]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        recordedAt: {type: string, format: date-time}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        code: {type: string}
+        name: {type: string}
+        dimension: {type: string}
+        currency: {type: string}
+        stage: {type: string}
+        members: {type: array, items: {$ref: '#/components/schemas/BalanceMember'}}
+    BalanceDefinitionPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BalanceDefinition'}}
+        page: {type: integer}
+        hasMore: {type: boolean}
+    OpeningBalanceLine:
+      type: object
+      additionalProperties: false
+      required: [definitionRevision, sourceLine, member, amountCents]
+      properties:
+        definitionRevision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        sourceLine: {type: string}
+        member: {type: string}
+        amountCents: {type: integer, format: int64}
+    OpeningBalanceCommand:
+      type: object
+      additionalProperties: false
+      required: [action, personId, payerId, month, sourceId, lines]
+      properties:
+        action: {type: string}
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        month: {type: string}
+        sourceId: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        lines: {type: array, items: {$ref: '#/components/schemas/OpeningBalanceLine'}}
+    OpeningBalance:
+      type: object
+      additionalProperties: false
+      required: [id, action, personId, payerId, month, sourceId, lines, throughSequence, recordedAt]
+      properties:
+        id: {type: string, format: uuid}
+        action: {type: string}
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        month: {type: string}
+        sourceId: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        lines: {type: array, items: {$ref: '#/components/schemas/OpeningBalanceLine'}}
+        throughSequence: {type: integer, format: int64}
+        recordedAt: {type: string, format: date-time}
+    PayrollBalanceLine:
+      type: object
+      additionalProperties: false
+      required: [month, code, definitionRevision, amountCents, sourceId, sourceLine, member, throughSequence]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        code: {type: string}
+        definitionRevision: {type: string, format: uuid}
+        amountCents: {type: integer, format: int64}
+        sourceId: {type: string, format: uuid}
+        sourceLine: {type: string}
+        member: {type: string}
+        throughSequence: {type: integer, format: int64}
+    PayrollBalance:
+      type: object
+      additionalProperties: false
+      required: [personId, payerId, fromMonth, toMonth, throughSequence, complete, posted, lines]
+      properties:
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        fromMonth: {type: string}
+        toMonth: {type: string}
+        throughSequence: {type: integer, format: int64}
+        complete: {type: boolean}
+        posted: {type: boolean}
+        lines: {type: array, items: {$ref: '#/components/schemas/PayrollBalanceLine'}}
     BankCommand:
       type: object
       additionalProperties: false
