@@ -36,7 +36,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Obligatio
 	}
 	var out p.Obligation
 	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return nil, nil
 	}
 	if e != nil {
@@ -54,7 +54,7 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 	}
 	var v p.Obligation
 	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision), &v)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	if e != nil {

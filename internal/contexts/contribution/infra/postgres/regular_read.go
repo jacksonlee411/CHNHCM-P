@@ -117,6 +117,12 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
 	return nil
 }
 func (s *Store) OriginalQuote(ctx context.Context, person, month, revision string) (p.QuoteResult, error) {
+	return s.originalQuote(ctx, person, month, revision, conflict)
+}
+
+// Receipts conceal a structurally incomplete original. Payroll and
+// assessment consumers retain the normal conflict for malformed lines.
+func (s *Store) originalQuote(ctx context.Context, person, month, revision string, malformed func() error) (p.QuoteResult, error) {
 	var zero p.QuoteResult
 	if !ids(person, revision) {
 		return zero, missing()
@@ -163,13 +169,13 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
 	if len(lines) != len(kinds) {
-		return zero, conflict()
+		return zero, malformed()
 	}
 	var amount, other int64
 	for i := range lines {
 		l := &lines[i]
 		if l.Kind != kinds[i] || l.Assignment != head.Assignment {
-			return zero, conflict()
+			return zero, malformed()
 		}
 		amount += l.EmployeeCents
 		other += l.EmployerCents
@@ -184,7 +190,7 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 		}
 	}
 	if amount != head.AmountCents || other != head.EmployerCents {
-		return zero, conflict()
+		return zero, malformed()
 	}
 	return p.QuoteResult{Obligation: *head, Lines: lines}, nil
 }
@@ -200,6 +206,9 @@ func (s *Store) assessmentSources(ctx context.Context, g access.Guard, q p.Quote
 		reg, err := s.record(ctx, "enrollment", line.Enrollment, line.EnrollmentVersion)
 		if err != nil {
 			return err
+		}
+		if reg.ID != line.Enrollment || reg.Revision != line.EnrollmentVersion || reg.Action == "delete" || reg.Authority != q.Obligation.Authority || reg.account != line.Account || reg.person != q.Obligation.Person || reg.Enrollment.Assignment != line.Assignment || reg.Enrollment.Kind != line.Kind || !covers(reg.Period, line.Period) {
+			return missing()
 		}
 		if _, err = s.check(ctx, g, reg.scope(), action); err != nil {
 			return err
@@ -262,12 +271,18 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	v.Capabilities["reassess"] = p.Capability{Allowed: can}
 	return v, nil
 }
-func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) error {
+func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r *checkedReceipt) error {
 	if err := s.checkReceiptSources(ctx, g, r); err != nil {
-		if expiredAccess(err) {
+		if expiredAccess(err) || unavailable(err) || err == pgx.ErrNoRows {
 			return missing()
 		}
-		return err
+		if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_ORIGINAL" {
+			return missing()
+		}
+		if _, safe := err.(verificationFailure); safe {
+			return err
+		}
+		return dependencyFailure(err)
 	}
 	// The last source decision may have crossed a grant or session deadline.
 	// Apply the same visibility rule to receipt reads and idempotent retries.
@@ -292,42 +307,19 @@ func checkedReplay[T p.Source | p.ContributionView](g access.Guard, value T) (T,
 	return value, nil
 }
 
-func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r p.Receipt) error {
+func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r *checkedReceipt) error {
 	if r.Original.Kind == "assessment" {
-		tx, e := dbtx.Require(ctx)
-		if e != nil {
-			return e
-		}
-		var person, month string
-		e = tx.QueryRow(ctx, `SELECT person_id::text,to_char(month,'YYYY-MM') FROM contribution.obligation WHERE instance_id=$1 AND revision=$2 AND subject_id=$3`, s.Instance, r.Original.Revision, g.Principal().ID).Scan(&person, &month)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return missing()
-		}
-		if e != nil {
-			return e
-		}
-		q, e := s.OriginalQuote(ctx, person, month, r.Original.Revision)
-		if e != nil {
-			return e
-		}
-		if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
-			return sourceFailure(e, missing())
-		}
-		if q.Obligation.Previous != "" {
-			prior, err := s.OriginalQuote(ctx, person, month, q.Obligation.Previous)
-			if err != nil {
-				return err
-			}
-			if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
-				return sourceFailure(err, missing())
-			}
-		}
-		return nil
+		return s.checkAssessmentReceipt(ctx, g, r)
 	}
 	v, e := s.record(ctx, r.Original.Kind, r.Original.ID, r.Original.Revision)
 	if e != nil {
 		return e
 	}
+	if v.Action != r.Action || v.Subject != g.Principal().ID || v.ID != r.Original.ID || v.Revision != r.Original.Revision ||
+		(v.Previous == "") != (r.Action == "create") || v.validate() != nil {
+		return missing()
+	}
+	r.source = v
 	if e = s.checkSource(ctx, g, v, sourceAction(v.kind)); e != nil {
 		return sourceFailure(e, missing())
 	}
@@ -336,10 +328,13 @@ func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r p.Rec
 	if v.Proof != nil && r.Action != "delete" {
 		reg, err := s.record(ctx, "enrollment", v.Proof.Enrollment, v.Proof.EnrollmentVersion)
 		if err != nil {
-			return sourceFailure(err, missing())
+			return err
+		}
+		if reg.ID != v.Proof.Enrollment || reg.Revision != v.Proof.EnrollmentVersion || reg.Action == "delete" || reg.Authority != v.Authority || reg.person != v.person || reg.account != v.account || !covers(reg.Period, v.Period) {
+			return missing()
 		}
 		if _, err = s.check(ctx, g, reg.scope(), "enroll"); err != nil {
-			return sourceFailure(err, missing())
+			return err
 		}
 	}
 	if v.Previous != "" {
@@ -347,8 +342,11 @@ func (s *Store) checkReceiptSources(ctx context.Context, g access.Guard, r p.Rec
 		if e != nil {
 			return e
 		}
+		if old.ID != v.ID || old.Revision != v.Previous || old.Action == "delete" || old.Authority != v.Authority {
+			return missing()
+		}
 		if e = s.checkSource(ctx, g, old, sourceAction(v.kind)); e != nil {
-			return sourceFailure(e, missing())
+			return e
 		}
 	}
 	return nil
@@ -422,5 +420,66 @@ func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation,
 	if e != nil || !same {
 		return mark(e)
 	}
+	return nil
+}
+
+// The operator and request identify only this action. Its predecessor may
+// have another operator or another bearing assignment, but it must be the
+// immediately preceding edition of each stable obligation.
+func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *checkedReceipt) error {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return e
+	}
+	var person, month, previous string
+	e = tx.QueryRow(ctx, `SELECT b.person_id::text,to_char(b.month,'YYYY-MM'),coalesce(b.previous_revision::text,'')
+ FROM contribution.obligation b JOIN contribution.regular_assessment a USING(instance_id,revision)
+ WHERE b.instance_id=$1 AND b.revision=$2 AND b.subject_id=$3 AND b.request_id=$4
+ AND b.assignment_id=$5 AND b.digest=$6
+ AND (b.previous_revision IS NULL OR EXISTS(SELECT FROM contribution.regular_assessment p WHERE p.instance_id=b.instance_id AND p.revision=b.previous_revision))`,
+		s.Instance, r.Original.Revision, g.Principal().ID, r.RequestID, r.Original.ID, r.digest).Scan(&person, &month, &previous)
+	if e != nil {
+		return e
+	}
+	if (previous == "") != (r.Action == "determine") {
+		return missing()
+	}
+	q, e := s.originalQuote(ctx, person, month, r.Original.Revision, missing)
+	if e != nil {
+		return e
+	}
+	b := q.Obligation
+	if b.Person != person || b.Month != month || b.Revision != r.Original.Revision || b.Assignment != r.Original.ID || b.Previous != previous {
+		return missing()
+	}
+	if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
+		return e
+	}
+	if previous == "" {
+		for _, l := range q.Lines {
+			if l.Previous != "" {
+				return missing()
+			}
+		}
+	} else {
+		prior, err := s.originalQuote(ctx, person, month, previous, missing)
+		if err != nil {
+			return err
+		}
+		old := prior.Obligation
+		if old.Person != person || old.Month != month || old.Revision != previous || old.Authority != b.Authority || old.Region != b.Region {
+			return missing()
+		}
+		for i, l := range q.Lines {
+			prev := prior.Lines[i]
+			if l.ID != prev.ID || l.Kind != prev.Kind || l.Account != prev.Account || l.Previous != prev.Revision {
+				return missing()
+			}
+		}
+		if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
+			return err
+		}
+	}
+	r.quote = q
 	return nil
 }

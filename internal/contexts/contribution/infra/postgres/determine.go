@@ -343,7 +343,7 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 		return zero, e
 	}
 	if r != nil {
-		v, err := s.Assessment(ctx, g, p.AssessmentQuery{Assignment: in.Assignment, Month: in.Month, Revision: r.Original.Revision})
+		v, err := s.view(ctx, g, r.quote, "", "")
 		if err != nil {
 			return zero, err
 		}

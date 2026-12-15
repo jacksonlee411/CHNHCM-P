@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
+
 	"slices"
 	"time"
 
@@ -67,7 +67,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
  FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
  AND ($3::text='' OR id=nullif($3,'')::uuid)
  AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Subject, &r.Authority, &r.From, &r.Until, &r.RecordedAt)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return record{}, missing()
 	}
 	if e != nil {

@@ -344,7 +344,7 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		return zero, e
 	}
 	if receipt != nil {
-		v, err := s.Source(ctx, g, kind, receipt.Original.ID, receipt.Original.Revision)
+		v, err := s.sourceView(ctx, g, receipt.source)
 		if err != nil {
 			return zero, err
 		}
