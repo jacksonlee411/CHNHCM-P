@@ -66,15 +66,16 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 // Configuration and its receipts require both read scopes. Only the
 // responsible principal grants the operation. Personal scopes are separate.
 func (s *Store) checkSource(ctx context.Context, g access.Guard, r record, action string) error {
-	if _, err := s.check(ctx, g, r.scope(), action); err != nil {
-		return err
+	if r.Account != nil {
+		// A missing read scope must not be exposed by a denial of the
+		// separately granted write action.
+		employer := r.scope()
+		employer.owner, employer.version = r.Account.Employer, r.Account.EmployerPurposeVersion
+		if _, err := s.check(ctx, g, employer, ""); err != nil {
+			return err
+		}
 	}
-	if r.Account == nil {
-		return nil
-	}
-	fact := r.scope()
-	fact.owner, fact.version = r.Account.Employer, r.Account.EmployerPurposeVersion
-	_, err := s.check(ctx, g, fact, "")
+	_, err := s.check(ctx, g, r.scope(), action)
 	return err
 }
 

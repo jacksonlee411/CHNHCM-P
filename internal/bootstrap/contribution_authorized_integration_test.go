@@ -623,14 +623,23 @@ func testEmployerSelection135(t *testing.T, c *contributionCase, m *managementFi
 		t.Fatal("duplicate configuration")
 	}
 	must(t, receipt())
+	expect := func(err error, status int) {
+		t.Helper()
+		var failure *f.Fault
+		if !errors.As(err, &failure) || failure.Status != status {
+			t.Fatalf("wanted %d, got %v", status, err)
+		}
+	}
+	remove := p.SourceCommand{RequestID: f.NewID(), Action: "delete", ID: first.ID, Expected: first.Revision}
 	firstRevoke(m, subject, writer)
 	must(t, read())
-	if receipt() == nil || submit(in) == nil {
-		t.Fatal("receipt survived revoked action")
-	}
+	expect(submit(remove), 403)
+	expect(receipt(), 404)
+	expect(submit(in), 404)
 	firstRevoke(m, subject, employerRead)
-	if read() == nil {
-		t.Fatal("configuration survived employer revocation")
-	}
+	expect(read(), 404)
+	expect(submit(remove), 404)
+	expect(receipt(), 404)
+	expect(submit(in), 404)
 	t.Logf("dual principal=%s employer=%s account=%s revision=%s request=%s", authority, c.entity, first.ID, first.Revision, in.RequestID)
 }
