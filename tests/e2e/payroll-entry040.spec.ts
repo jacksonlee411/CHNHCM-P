@@ -649,7 +649,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   const yes = { allowed: true };
   const due = '2025-08-03', first = '2025-07-01';
   const writes: { key: string; body: unknown }[] = [], lookups: string[] = [];
-  let read = true, failed = true, refuse = false, hideCurrent = false;
+  let read = true, failed = true, refuse = false, hideCurrent = false, workspaceDown = false;
   let openingRevision = randomUUID();
   let choiceOpening = randomUUID();
   let nextRead: Promise<void> | undefined;
@@ -663,6 +663,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
     const q = url.searchParams;
     const reject = () => route.fulfill({ status: 404, json: { message: '当前不可查看。' } });
     if (!read) return reject();
+    if (path === 'workspace' && workspaceDown) return route.fulfill({ status: 503, json: { message: '税务工作区暂不可读。' } });
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'tax.read': yes, 'tax.evaluate': yes } } });
     if (path === 'choices') {
       const kind = q.get('purpose'), date = q.get('businessAt');
@@ -707,6 +708,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
       writes.push(attempt);
       return route.abort('failed');
     }
+    if (!q.has('revision') && workspaceDown) return route.fulfill({ json: { record: null } });
     if (!q.has('revision') && hideCurrent) return reject();
     if (!q.has('revision')) return writes.length ?
       route.fulfill({ status: 409, json: { message: '请选择原修订。' } }) : route.fulfill({ json: { record: null } });
@@ -805,7 +807,11 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
     held = active ? new Promise<void>(resolve => { release = resolve; }) : undefined;
     await page.goBack();
     const back = button(page, '返回税务评估');
-    if (active) { await back.focus(); release(); }
+    if (active) {
+      await expect(page.getByLabel('查找评估原版')).toBeVisible();
+      await back.focus();
+      release();
+    }
     const denied = page.getByRole('alert').filter({ hasText: '当前不可查看评估原版' });
     await expect(denied).toBeVisible();
     await expect(page.getByLabel('查找评估原版')).toHaveValue('');
@@ -815,6 +821,16 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
     await page.getByLabel('查找评估原版').fill('第2笔');
     await button(page, '下一页').click();
   }
+  await version.press('Enter');
+  await expect(page.getByText(revision, { exact: true })).toBeVisible();
+  workspaceDown = true;
+  await page.goBack();
+  await expect(page.locator('#settlement-read-error')).toBeFocused();
+  await expect(page.getByLabel('查找评估原版')).toHaveCount(0);
+  await expect(page.getByText('51.00 元', { exact: true })).toHaveCount(0);
+  workspaceDown = false;
+  await button(page, '重新读取').click();
+  await expect(page.getByLabel('查找评估原版')).toBeVisible();
   await button(page, '返回税务评估').click();
   await expect(enter).toBeFocused();
   hideCurrent = true;

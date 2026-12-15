@@ -68,7 +68,7 @@ function Visit({ session }: { session: Operator }) {
   // A hidden current assessment need not hide an independently readable
   // original. Only the scoped choices endpoint may supply that exact revision.
   const hiddenCurrent = view.status === 404 && !workspace.error;
-  const browse = taxes && !invalidOriginal && !revision && (!denied || hiddenCurrent) &&
+  const browse = taxes && !invalidOriginal && !revision && !workspace.error && (!denied || hiddenCurrent) &&
     (!workspace.data || rights?.['tax.read']?.allowed === true);
   const readable = rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed === true;
   const legacy = !revision && workspace.status === 404 && !!view.data?.record;
