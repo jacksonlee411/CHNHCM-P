@@ -86,7 +86,8 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
+	return kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
+		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 
 // Input identifies the role. The personal issue receipt keeps the exact source;
@@ -156,6 +157,9 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 			continue
 		}
 		s := m.versions[definitionKey{"scope", scope}]
+		if mandate && app.RootBusiness(intended, d, field) {
+			return managementDenied()
+		}
 		if !sameSourceDuty(intended, s, d.Actions, issuedActions) {
 			if intended.TargetKind == access.BenefitEnrollmentScope || s.TargetKind == access.BenefitEnrollmentScope {
 				return invalidManagement("已有授予或委派指向不同福利参与人员，请另建角色")
@@ -193,6 +197,16 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 	return rows.Err()
 }
 
+func firstHireDuty(d access.Definition) bool {
+	return slices.ContainsFunc(d.Actions, func(action string) bool {
+		switch action {
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+			return true
+		}
+		return false
+	})
+}
+
 func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definition) (string, error) {
 	op := in.Operation
 	if op != "role.add" && op != "role.correct" && op != "role.delete" {
@@ -210,6 +224,17 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		old := m.roleRepresentative(d.DefinitionID)
 		if !m.definitionVisible(old, "role") {
 			return "", managementDenied()
+		}
+		// A role identity cannot be repurposed even between assignments.
+		if op != "role.delete" && (firstHireDuty(d) || firstHireDuty(old)) {
+			source := m.versions[definitionKey{"scope", old.Scope}]
+			next := m.versions[definitionKey{"scope", d.Scope}]
+			if !m.definitionVisible(next, "role") {
+				return "", managementDenied()
+			}
+			if !sameSourceDuty(source, next, old.Actions, d.Actions) {
+				return "", invalidManagement("登记、核身或直接首聘的职责和范围不可变更，请另建角色")
+			}
 		}
 		if in.Revision != m.roleHeads[d.DefinitionID] {
 			return "", changedManagement()
@@ -285,7 +310,7 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		}
 		actual := m.actualSourceAssignment
 		if scope.TargetKind == access.BenefitEnrollmentScope {
-			actual = m.actualBenefitEnrollmentPerson
+			actual = m.actualGrantPerson
 		}
 		ok, err := actual(scope.TargetID)
 		if err != nil {

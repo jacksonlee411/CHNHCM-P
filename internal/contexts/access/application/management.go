@@ -23,8 +23,8 @@ func DelegableReadFields() []string {
 			}
 		}
 	}
-	return append(payrollAccessFields(appendServiceFields(fields, false), false), access.BenefitEnrollmentOptionField,
-		access.BenefitEnrollmentPeriodField, access.BenefitEnrollmentAuditField)
+	return withFirstFields(append(payrollAccessFields(appendServiceFields(fields, false), false), access.BenefitEnrollmentOptionField,
+		access.BenefitEnrollmentPeriodField, access.BenefitEnrollmentAuditField), false)
 }
 
 var PayWrite = strings.Fields("amount planId componentId effectiveDate reason note")
@@ -32,7 +32,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
 	fields = append(fields, "scope", "components", "rates")
-	return append(payrollAccessFields(appendServiceFields(fields, true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField)
+	return withFirstFields(append(payrollAccessFields(appendServiceFields(fields, true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField), true)
 }
 
 func PayDuty(actions []string) bool {
@@ -112,8 +112,7 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.BenefitEnrollmentCreate, "新建福利参与", enrollmentMenu, "BenefitEnrollmentCreateAccess")
 	add(access.BenefitEnrollmentCorrect, "更正福利参与期间", enrollmentMenu, "BenefitEnrollmentAccess")
 	add(access.BenefitEnrollmentDelete, "删除福利参与记录", enrollmentMenu, "BenefitEnrollmentAccess")
-	add("legalentity.read", "查看薪资责任主体名称", "工资 → 工资配置 → 核算基础", "legalentityListGet")
-	add("legalpurpose.check", "核对主体的薪资责任用途", "工资 → 工资配置 → 核算基础", "eligibleLegalEntities")
+	addFirstBusiness(add)
 	add("payroll.group", "维护薪资组", "工资 → 工资配置 → 核算基础", "savePayrollGroup")
 	add("payroll.calendar", "发布成员日历", "工资 → 工资配置 → 工资日历", "publishMemberCalendar")
 	add("payroll.assign", "办理任职归组", "工资 → 工资配置 → 计薪归属", "assignPayrollGroup")
@@ -278,6 +277,9 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
 	}
+	if FirstBusiness(scope.TargetKind, role.Actions) {
+		return firstPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)
+	}
 	if scope.TargetKind == access.BenefitEnrollmentScope || slices.ContainsFunc(role.Actions, access.IsBenefitEnrollmentAction) {
 		return !slices.ContainsFunc(role.Actions, func(action string) bool {
 			return !benefitEnrollmentBinding(scope.TargetKind, action, fields.Read, fields.Write)
@@ -346,14 +348,6 @@ func ValidPublication(role, scope, fields access.Definition) bool {
 					return false
 				}
 			} else if len(fields.Write) != 0 {
-				return false
-			}
-		case a == "legalentity.read":
-			if scope.TargetKind != "enterprise" || !slices.Contains(fields.Read, "name") || !domain.ContainsAll([]string{"name", "code"}, fields.Read) || len(fields.Write) != 0 {
-				return false
-			}
-		case a == "legalpurpose.check":
-			if scope.TargetKind != "enterprise" || !slices.Equal(fields.Read, []string{"rule"}) || len(fields.Write) != 0 {
 				return false
 			}
 		case a == "worktime.attendance" || a == "worktime.absence":

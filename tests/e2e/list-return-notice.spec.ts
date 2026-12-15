@@ -108,7 +108,12 @@ for (const kind of objects) test(`${kind.label}返回定位随主动查询结束
   await expect(page).toHaveURL(u => u.pathname === `/settings/organization/${kind.segment}` && u.search === '');
   await expect(input).toHaveValue('');
   await query(items[0].name);
-  await page.getByRole('link', { name: items[0].name, exact: true }).click();
+  await grid.getByRole('link', { name: items[0].name, exact: true }).click();
+  // The list also has a More menu. Wait for this object's detail before opening it.
+  await expect(page).toHaveURL(u => u.pathname === `/settings/organization/${kind.segment}/${items[0].id}`);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText(items[0].code);
+  await expect(heading).toContainText(items[0].name);
   await openMoreActions(page);
   await page.getByRole('menuitem', { name: '更正记录', exact: true }).click();
   await page.getByRole('textbox', { name: kind.name, exact: true }).fill('更名后不匹配原查询');

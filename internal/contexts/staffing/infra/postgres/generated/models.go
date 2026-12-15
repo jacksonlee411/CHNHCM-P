@@ -125,6 +125,15 @@ type AccessCredential struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+type AccessDirectHireScope struct {
+	InstanceID   string
+	VersionID    string
+	Kind         pgtype.Text
+	PersonID     string
+	EmployerID   string
+	DepartmentID string
+}
+
 type AccessDutyFixture struct {
 	InstanceID  string
 	PrincipalID string
@@ -368,6 +377,25 @@ type AccessPersonPolicy struct {
 	MaterialEvidenceDays   int32
 	ContactDays            int32
 	ContactEvidenceDays    int32
+}
+
+type AccessPersonPolicyRevision struct {
+	InstanceID             string
+	Version                string
+	PreviousVersion        pgtype.Text
+	Operation              string
+	ValidUntil             pgtype.Timestamptz
+	OrdinaryDays           int32
+	EvidenceDays           int32
+	AllowPermanentDecision bool
+	MaterialDays           int32
+	MaterialEvidenceDays   int32
+	ContactDays            int32
+	ContactEvidenceDays    int32
+	Registration           bool
+	HireCheck              bool
+	RecordedBy             string
+	RecordedAt             pgtype.Timestamptz
 }
 
 type AccessPersonProfileFixture struct {

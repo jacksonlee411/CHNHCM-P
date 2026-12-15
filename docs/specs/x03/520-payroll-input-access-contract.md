@@ -151,3 +151,53 @@ M13 经办页按[现有费用读权](#61-范围和字段)决定能否保留本�
 | 失去个人读或切换人员、岗、月、参与 | 清原稿，按实际目标重核。复权、重进或迟到响应均不能带回已清值 |
 
 此布尔值只供经办状态 `canReadEmployer` 裁剪草稿，不投金额、原号或经办字段。不得虚构费用事实。能否确认仍按 `BenefitCostCommandEntry` 独立判断，保存、重送、回执、原件按 6.2 重新核权。保持个人来源和 M10 的字段边界。拒办不增加费用、修订或成功回执。见[两类撤权反例](https://github.com/jacksonlee411/CHNHCM-P/issues/159#issuecomment-7677306408)。
+
+<a id="x03-first-implementation"></a>
+## 7 第二批首次业务授权与人员用途
+
+对应 [032 第 8 节](032-cross-module-responsibility-scope-matrix.md#x03-first-business)，基线 `36173140`，按 [323](../m10/323-payroll-input-batch2-integration-contract.md#first-payroll-integration) 交 A、E、C。以下为拟实施合同。X03 持有策略、角色、逐份授予及其历史，不代建业务事实。
+
+### 7.1 角色和字段
+
+沿 [028](028-local-account-and-authorization.md) 的日期角色和逐份授撤。表中同一对象的读与历史读可同授。新建和维护分别核实写字段。页面仅呈现服务端目录和选择，不在客户端拼授权。省略选填项不强加该字段。初始管理员不自授，不从实例直管推得国家目录权，不把普通账号升级成管理员。
+
+| 业务规则 | 目标与实际判定 |
+|---|---|
+| X03-BR-017 | 本实例 `country.read / history.read / create`。选用读 name、state、effectiveDate，按需 code，固定包写 code、name、nameEn、phoneCode、effectiveDate、operationType、operationReason。普通经办在本实例正式升级器 country-catalog 用本人登录凭据办理，不传跳过无权参数。 |
+| X03-BR-018 | 企业 `legalentity` 当前、历史读和新建。code、name、countryRegionId、subjectType、effectiveDate、operationType，读可含 status。企业 `legalpurpose`、`assignmentpolicy` 的 read、history.read、check 读 rule，maintain 读写 rule。核对另需相应对象可读。分别按 employer、payroll 完整期间核验。 |
+| X03-BR-018 | 企业 bu、jobfunction、jobfamily、grade、job 的 read、history.read、create。基本字段 code、name、effectiveDate、operationType，BU 和首部门新建必写 operationReason，职务按实填。职务另用 jobFunctionId、jobFamilyId、gradeIds，独立反例 job.record.add 写 effectiveDate、operationType、gradeIds。引用职类、职务系列均须 read 含 name、effectiveDate、status，非当天（含 1900-01-01）另授 history.read 同三项，status 不写。分别撤两类当前及历史 status 验候选和保存。精确引用部门、职务及职级需当前和历史 name、status、effectiveDate，职务采用级别加 gradeIds。BU 状态由生效记录表达。首部门沿用 bu.reference.read、department.read、history.read、create，含 managementBuId。 |
+| X03-BR-020 | `registration.register` 仅企业，向 Personnel 按 registration 用途投影 register 的写字段 name 或同份 name、document。按人 `hire.check` 仅核 name、document，按需附 missing.document、missing.expiryDate、missing.inspection。人员明文查询仍用 directory.read 及独立按人授权。 |
+| X03-BR-020 | `direct_hire` 固定人、用人单位、部门。独立动作 `hire.direct`（DirectHire）和 `hire.direct.history`（DirectHireHistory）各含 arrangement、basis。E 按服务端真实来源、按职务及首次入职判别，从菜单、候选、职级、预览到办理、重送、原件及历史均向 EmploymentAllowed 传相应用途。新动作兼容原已覆盖该业务的 hire、history 授予，反向不通。验同三项下按岗位、再聘、录用转入职、调动及其原件均不可借用。能力查询仅可省略未选目标，正式办理三项必同份精确命中。原件路径另核实际任期 employment.directory、employment.read。 |
+| X03-BR-021 | 企业 graderate.read、create 采用 gradeId、currency、frequency、unit、precision、effectiveDate、form、minimum、maximum，有指导值才要 guidance。grade.read 的 name 用于引用。graderate.reference 仅前五项，沿现有 compplan、basepay、具名对象原件和工资规则授权。主体开关核受影响的全部计薪归属，日历排除同时核按组日历及规则维护。 |
+
+### 7.2 人员政策和事务
+
+**X03-BR-019。** 受控 `upgrader -mode personnel-policy` 仅部署侧，通过标准输入给本实例 UUID、申请 UUID、预期前版、登记和首聘核身用途、明确的 UTC 偏移截止时刻、人员 ordinaryDays/evidenceDays、材料 materialDays/materialEvidenceDays、联系方式 contactDays/contactEvidenceDays。改号决定允许无截止日的 allowPermanentDecision 在新库为假，已有值随版原样保留，本命令不能设。保全资格沿 PersonAccess.EvidenceAllowed 按 hold.read、preservation、人、来源和字段判定，另核实际保全类别。登记、核身均不授保全和改号。每组正整数，证据天数不短于普通天数。样例 30/60、10/20、15/45 天，仅作验证。首次前版空，换版必须准确指向现行版，终止用独立 stop 命令。版本取本次申请号。锁实例后按实例及申请检查，同内容返回原版本，异内容、旧前版、错误实例、无效天数和首次即过期拒绝。不从环境猜期限。原有政策升级先留原值，变更与只追加的政策记录、数据库操作身份和时刻同事务。审计及当前政策各有具名列，受理版本不回写。终止使当前有效截止到达，不删历史，不覆盖人员已采用的期限。缺失、终止或到期时拒绝新登记与核身，M01 普通名录、原号、详情和普通历史关闭。验同号重送和查回的旧结果隐藏人员标识、姓名及号码，不重复登记。GrantPeople 仍按管理范围及原普通期限给姓名和现号。复配后验仅现权及原期限内可用。现有独立敏感用途不扩权。
+
+**X03-BR-017 至 021。** [00133 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/680d84c5d19240135e7a2e88432b7baad6fce3d3) 依赖 00132。仅 upgrader 迁移和检查安装前缀。复用 policy_version、grant_assignment、grant_revision 及按日角色，扩展合法组合检查。直接首聘范围版本用具名列或一对一明细存三项，范围身份固定，禁止角色后续换人、换部门、换单位或把核对改为办理。目录由本实例组织目标和 GrantPeople 提供，按当前用户授权缩窄，发布和授予时重查，未任职也可选。取消及普通查询不写事实。新增范围限根管理员，不透过管理委派扩大。既有实例来源、旧个人授予及其期限、否决、回执与撤权保持，不复制到另一套可改授予。
+
+`Personnel` 和 `PersonnelDirectory` 在业务事务中先锁角色日程、主体策略。此时仅 `Personnel` 按用途和动作筛出登记与核身的管理授予，依次按种类和版本号排序锁定相关角色、范围及字段版本。国家目录、直接首聘及首聘历史等无关对象授权不参与这次锁定。保留各段起止时刻和原目标。
+
+两个入口随后读取并锁定人员政策及各数据用途政策，取数据库时钟，再锁定向查询所需的版本，按所取时刻生成 PersonAccess。授权须在开始时刻及之后、截止前，未撤且各版本可用。登记和核身沿每份投影核字段，目录仅投影获准识别。核身按同一人读取，不泄露档案。M04 在同一事务以实际三项核权。等待后到提交前按数据库当前时刻重验使用过的限期判定。政策过期或已无整份有效授权覆盖所用字段则回滚。M04 借用事务须把核身复核交给外层授权守卫。旧页、重送、原号及历史按各入口当前权限投影。撤回一份不影响其他独立有效授予。
+
+### 7.3 页面与验收
+
+**X03-BR-017 至 021。** 复用安全管理角色的「范围策略 → 业务目标」。国家目录与企业分列。直接首聘依次选人员（姓名及现号）、用人单位、部门，三项必填，切换目标清旧值。沿现有字段策略、角色及授权页选择，查看时辨认原目标，失权显示受限。取消保持列表上下文，错误留表单。按 [012](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) 对照现有指定人员页，核正常菜单、键盘、滚动、100% 及原生 200%。用不同主体、不同实例、同名异人、错组织、拆字段、到期、撤权、同号重试、重启和 00132 前缀升级复核。记录发布、授撤与原凭据重登的结果和业务增量。F 验真实管理入口及授权端口，A 验固定包及组织职务，E 验登记、身份核对和直接首聘，C 验职级薪标、定薪至试算和手工库。不把目录、模拟或隔离结果记成固定入口通过。
+
+### 7.4 本机部署命令
+
+**X03-BR-017、019 补充。** 从当前交付树显式指定 CHNHCM_LOCAL_PROFILE，运行 python3 scripts/local-bu.py personnel-policy 或 country-catalog。在原生命周期锁内核本树容器、端口、卷和运行状态。标准输入仅一份 JSON，两者均带当前会话对应的 instanceId，拒绝跨实例。政策输入沿第 7.2 节，以部署通道调用配套升级器。国家包另带 login、password，去掉已核的实例字段，仅转交普通登录至原 country-catalog，使用 API 数据库角色，剥离部署及数据库管理凭据。不传跳过参数。复验旧启动、停机、重入、撤权及显式错实例。两命令均不启动或重建库、不改变原默认环境。
+
+只给政策子进程当前实例和部署连接，不给 API 连接、业务登录、独立数据库口令或其他父进程配置。国家包子进程只得当前实例、API 连接和标准输入普通登录。用合成值核两者环境、参数及失败输出，避免回显连接或输入。即使有默认环境也须显式选择。停机和拒绝不拉起库，原号、同包重试分别核原政策版本和目录件数。
+
+显式设置环境名后，先用原菜单核当前实例及经办登录。以下为政策标准输入示例，实例换为实际编号，申请号每项新操作单独生成，期限按客户配置。本次仅为合成验收值。
+
+```json
+{"instanceId":"实例 UUID","requestId":"申请 UUID","expectedVersion":"","operation":"set","registration":true,"hireCheck":true,"validUntil":"2027-05-01T00:00:00+08:00","ordinaryDays":30,"evidenceDays":60,"materialDays":10,"materialEvidenceDays":20,"contactDays":15,"contactEvidenceDays":45}
+```
+
+执行 `python3 scripts/local-bu.py personnel-policy`，由标准输入送入上例。成功返回申请号作为版本。续订、恢复时带上一版 expectedVersion，终止只送 instanceId、requestId、expectedVersion 及 operation 值 stop。原申请重送使用原报文。对同时获授国家读取、历史读取及新建的普通账号执行 `python3 scripts/local-bu.py country-catalog`，由受控输入提供仅含 instanceId、login、password 的 JSON。禁止在命令行、文件或日志记录口令。用另授的读权复查件数。
+
+**X03-BR-020 部署边界。** [E 接脚本，F 接共享升级器](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719024426)。仅配置客户首聘规则时，initialize 入口显式给 FirstHireRuleOnly=true，同时给 CHNHCM_INSTANCE_ID 和原 Instance、EnterpriseCode、EnterpriseName、Start（原可省）、Login（原 admin）、Password 及 FirstHireRule。规则 Version、From 必填，Until 可省。与既有初始化共用事务锁，校验声明和原初始化身份。无企业或原账号须整笔回滚，错实例、非原声明、只读身份、夹具、历史样本版、空规则、不合法期间、同版异期均拒绝。跳过根管理员、目录及授权初始化，仅调用 M04 原正式规则端口，同版同期间重入只保留一份。原 up 不带此标志。回查角色、账号、目录和规则件数，核未经管理初始化的旧实例不补管理资格。M04 的版本、期间判定及脚本由 E 接验。
+
+**X03-BR-018、019 补充。** 企业原 legalentity.read、grade.read 仅名称或名称加编码、legalpurpose.check 仅规则的既有委派沿旧上限，新增能力不得经委派授予。新政策三组证据天数按 validUntil 前一微秒所在北京时间自然日推算，超出 9999-12-31 拒绝整版。登记、核身及直接首聘的角色不得换目的，已用的核身和首聘目标即使已全部撤权也不允许替换。旧范围引用须重新查验，失效人员在管理页及选择数据中不得暴露原人员编号。
