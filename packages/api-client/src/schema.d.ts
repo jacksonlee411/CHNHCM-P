@@ -8193,6 +8193,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 序 1 单列期初汇总。按确认序返回指定前缀或当前账。当前待确认不入流水，失效段只保留原件供追溯，八项金额均以分计。 */
         get: operations["readTaxLedger"];
         put?: never;
         post?: never;
@@ -10499,6 +10500,42 @@ export interface components {
             /** Format: int64 */
             monthTaxCents: number;
         };
+        TaxLedgerAmounts: {
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            exemptCents: number;
+            /** Format: int64 */
+            expensesCents: number;
+            /** Format: int64 */
+            specialCents: number;
+            /** Format: int64 */
+            additionalCents: number;
+            /** Format: int64 */
+            otherCents: number;
+            /** Format: int64 */
+            reliefCents: number;
+            /** Format: int64 */
+            withheldCents: number;
+        };
+        TaxLedgerEntry: {
+            /** Format: int64 */
+            sequence: number;
+            /** Format: uuid */
+            recognitionId: string;
+            /** Format: uuid */
+            commitmentId: string;
+            /** Format: uuid */
+            assessmentRevision: string;
+            /** Format: date */
+            incomeDate: string;
+            /** Format: int64 */
+            incomeOrder: number;
+            /** Format: date-time */
+            recordedAt: string;
+            current: components["schemas"]["TaxLedgerAmounts"];
+            cumulative: components["schemas"]["TaxLedgerAmounts"];
+        };
         TaxLedger: {
             /** Format: uuid */
             id: string;
@@ -10511,11 +10548,14 @@ export interface components {
             openingRevision: string;
             /** Format: int64 */
             throughSequence: number;
-            status: string;
+            /** @enum {string} */
+            status: "confirmed" | "pending" | "invalid";
             /** Format: date */
             incomeDate?: string;
             /** Format: int64 */
             incomeCents: number;
+            /** Format: int64 */
+            exemptCents: number;
             /** Format: int64 */
             expensesCents: number;
             /** Format: int64 */
@@ -10523,7 +10563,13 @@ export interface components {
             /** Format: int64 */
             additionalCents: number;
             /** Format: int64 */
+            otherCents: number;
+            /** Format: int64 */
+            reliefCents: number;
+            /** Format: int64 */
             withheldCents: number;
+            openingTotals: components["schemas"]["TaxLedgerAmounts"];
+            entries: components["schemas"]["TaxLedgerEntry"][];
         };
         TaxCommitment: {
             /** Format: uuid */

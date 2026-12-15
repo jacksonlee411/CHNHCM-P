@@ -16667,6 +16667,7 @@ paths:
   /api/v1/tax/ledgers/{id}:
     get:
       operationId: readTaxLedger
+      description: 序 1 单列期初汇总。按确认序返回指定前缀或当前账。当前待确认不入流水，失效段只保留原件供追溯，八项金额均以分计。
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
@@ -19141,24 +19142,58 @@ components:
         ledgerVersion: {type: integer, format: int64}
         taxCents: {type: integer, format: int64}
         monthTaxCents: {type: integer, format: int64}
+    TaxLedgerAmounts:
+      type: object
+      additionalProperties: false
+      required: [incomeCents, exemptCents, expensesCents, specialCents, additionalCents, otherCents, reliefCents, withheldCents]
+      properties:
+        incomeCents: {type: integer, format: int64, minimum: 0}
+        exemptCents: {type: integer, format: int64, minimum: 0}
+        expensesCents: {type: integer, format: int64, minimum: 0}
+        specialCents: {type: integer, format: int64, minimum: 0}
+        additionalCents: {type: integer, format: int64, minimum: 0}
+        otherCents: {type: integer, format: int64, minimum: 0}
+        reliefCents: {type: integer, format: int64, minimum: 0}
+        withheldCents: {type: integer, format: int64, minimum: 0}
+    TaxLedgerEntry:
+      type: object
+      additionalProperties: false
+      required: [sequence, recognitionId, commitmentId, assessmentRevision, incomeDate, incomeOrder, recordedAt, current, cumulative]
+      properties:
+        sequence: {type: integer, format: int64, minimum: 2}
+        recognitionId: {type: string, format: uuid}
+        commitmentId: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        incomeDate: {type: string, format: date}
+        incomeOrder: {type: integer, format: int64, minimum: 1}
+        recordedAt: {type: string, format: date-time}
+        current: {$ref: '#/components/schemas/TaxLedgerAmounts'}
+        cumulative: {$ref: '#/components/schemas/TaxLedgerAmounts'}
     TaxLedger:
       type: object
       additionalProperties: false
-      required: [id, personId, scopeId, year, openingRevision, throughSequence, status, incomeCents, expensesCents, specialCents, additionalCents, withheldCents]
+      required: [id, personId, scopeId, year, openingRevision, throughSequence, status, incomeCents, expensesCents, specialCents, additionalCents, withheldCents, exemptCents, otherCents, reliefCents, openingTotals, entries]
       properties:
         id: {type: string, format: uuid}
         personId: {type: string, format: uuid}
         scopeId: {type: string, format: uuid}
         year: {type: string}
         openingRevision: {type: string, format: uuid}
-        throughSequence: {type: integer, format: int64}
-        status: {type: string}
+        throughSequence: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [confirmed, pending, invalid]}
         incomeDate: {type: string, format: date}
-        incomeCents: {type: integer, format: int64}
-        expensesCents: {type: integer, format: int64}
-        specialCents: {type: integer, format: int64}
-        additionalCents: {type: integer, format: int64}
-        withheldCents: {type: integer, format: int64}
+        incomeCents: {type: integer, format: int64, minimum: 0}
+        exemptCents: {type: integer, format: int64, minimum: 0}
+        expensesCents: {type: integer, format: int64, minimum: 0}
+        specialCents: {type: integer, format: int64, minimum: 0}
+        additionalCents: {type: integer, format: int64, minimum: 0}
+        otherCents: {type: integer, format: int64, minimum: 0}
+        reliefCents: {type: integer, format: int64, minimum: 0}
+        withheldCents: {type: integer, format: int64, minimum: 0}
+        openingTotals: {$ref: '#/components/schemas/TaxLedgerAmounts'}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/TaxLedgerEntry'}
     TaxCommitment:
       type: object
       additionalProperties: false
