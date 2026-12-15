@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 // These handlers delegate both the command and its replay to the same
@@ -58,6 +59,11 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 		return map[string]any{"capabilities": caps}, e
 	})
 	get("choices", "purpose businessAt", "accountId personId assignmentId q page periodId payerId proposalId proposalRevision", func(r *http.Request, q url.Values) (any, error) {
+		if q.Get("purpose") == "forecastProposal" {
+			if !q.Has("assignmentId") || !q.Has("periodId") || q.Has("personId") || q.Has("payerId") || q.Has("q") || q.Has("proposalId") || q.Has("proposalRevision") {
+				return nil, badLocation()
+			}
+		}
 		if q.Has("accountId") {
 			return nil, badLocation()
 		}
@@ -94,8 +100,14 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 	get("opening-balances/{id}", "", "", func(r *http.Request, _ url.Values) (any, error) {
 		return s.OpeningBalance(r.Context(), credentials(r), r.PathValue("id"))
 	})
-	get("balances", "personId payerId fromMonth toMonth", "assignmentId code throughSequence", func(r *http.Request, q url.Values) (any, error) {
+	get("balances", "personId payerId fromMonth toMonth", "assignmentId code throughSequence proposalId proposalRevision candidateId", func(r *http.Request, q url.Values) (any, error) {
+		if q.Has("proposalId") || q.Has("proposalRevision") || q.Has("candidateId") {
+			if q.Has("throughSequence") || q.Has("proposalId") != q.Has("proposalRevision") || q.Has("proposalId") == q.Has("candidateId") ||
+				!f.ValidDate(q.Get("fromMonth")+"-01") || !f.ValidDate(q.Get("toMonth")+"-01") || q.Get("fromMonth") > q.Get("toMonth") || strings.TrimSpace(q.Get("code")) != q.Get("code") {
+				return nil, badLocation()
+			}
+		}
 		seq, _ := strconv.ParseInt(q.Get("throughSequence"), 10, 64)
-		return s.PayrollBalance(r.Context(), credentials(r), p.BalanceQuery{Person: q.Get("personId"), Payer: q.Get("payerId"), Assignment: q.Get("assignmentId"), Code: q.Get("code"), From: q.Get("fromMonth"), To: q.Get("toMonth"), Sequence: seq})
+		return s.PayrollBalance(r.Context(), credentials(r), p.BalanceQuery{Proposal: q.Get("proposalId"), ProposalRevision: q.Get("proposalRevision"), Candidate: q.Get("candidateId"), Person: q.Get("personId"), Payer: q.Get("payerId"), Assignment: q.Get("assignmentId"), Code: q.Get("code"), From: q.Get("fromMonth"), To: q.Get("toMonth"), Sequence: seq})
 	})
 }

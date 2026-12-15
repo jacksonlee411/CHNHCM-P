@@ -6,6 +6,9 @@ type RegularBrowse struct {
 }
 
 type RegularChoice struct {
+	PlannedDate      string                `json:"plannedPaymentDate,omitempty"`
+	Order            int64                 `json:"plannedOrder,omitempty"`
+	RecordedAt       string                `json:"recordedAt,omitempty"`
 	ID               string                `json:"id"`
 	Kind             string                `json:"kind"`
 	Label            string                `json:"label,omitempty"`

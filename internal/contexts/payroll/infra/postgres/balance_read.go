@@ -16,8 +16,20 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 	if e != nil || e2 != nil || to.Before(from) || !f.ValidID(q.Person) || !f.ValidID(q.Payer) || q.Assignment != "" && !f.ValidID(q.Assignment) || q.Sequence < 0 || strings.TrimSpace(q.Code) != q.Code {
 		return out, invalid("请核对累计月份、人员及薪资责任主体")
 	}
+	predict := q.Proposal != "" || q.ProposalRevision != "" || q.Candidate != ""
+	if predict && (q.Sequence != 0 || (q.Candidate != "" && (!f.ValidID(q.Candidate) || q.Proposal != "" || q.ProposalRevision != "")) || (q.Candidate == "" && (!f.ValidID(q.Proposal) || !f.ValidID(q.ProposalRevision)))) {
+		return out, invalid("请指定唯一的预测原件")
+	}
 	months := (to.Year()-from.Year())*12 + int(to.Month()-from.Month()) + 1
 	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+		var basis forecastBasis
+		if predict {
+			var err error
+			basis, err = s.forecastOriginal(ctx, u, q)
+			if err != nil {
+				return err
+			}
+		}
 		var latest int64
 		e := u.tx.QueryRow(ctx, "SELECT coalesce(max(sequence),0) FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3", s.Instance, q.Person, q.Payer).Scan(&latest)
 		if e != nil {
@@ -29,10 +41,13 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		if q.Sequence > latest {
 			return missing()
 		}
-		if e = s.authorizeBalancePrefix(ctx, u, q); e != nil {
-			return e
+		if !predict {
+			if e = s.authorizeBalancePrefix(ctx, u, q); e != nil {
+				return e
+			}
 		}
-		rows, e := u.tx.Query(ctx, `SELECT to_char(b.month,'YYYY-MM'),d.code,e.definition_revision::text,coalesce(e.assignment_id::text,''),b.id::text,b.kind,
+		originals := map[string]string{}
+		rows, e := u.tx.Query(ctx, `SELECT to_char(b.month,'YYYY-MM'),d.id::text,d.code,e.definition_revision::text,coalesce(e.assignment_id::text,''),b.id::text,b.kind,
  b.source_id::text,e.source_line,e.member,e.cents,b.sequence FROM payroll.balance_batch b
  JOIN payroll.balance_entry e ON (e.instance_id,e.batch_id)=(b.instance_id,b.id)
  JOIN payroll.balance_definition d ON (d.instance_id,d.revision)=(e.instance_id,e.definition_revision)
@@ -44,13 +59,26 @@ func (s *Store) PayrollBalance(ctx context.Context, cred f.Credentials, q p.Bala
 		}
 		lines, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (p.PayrollBalanceLine, error) {
 			var l p.PayrollBalanceLine
-			return l, r.Scan(&l.Month, &l.Code, &l.Revision, &l.Assignment, &l.Batch, &l.Kind, &l.Source, &l.SourceLine, &l.Member, &l.Amount, &l.Sequence)
+			var definition string
+			err := r.Scan(&l.Month, &definition, &l.Code, &l.Revision, &l.Assignment, &l.Batch, &l.Kind, &l.Source, &l.SourceLine, &l.Member, &l.Amount, &l.Sequence)
+			if predict {
+				originals[l.Revision] = definition
+			}
+			return l, err
 		})
 		if e != nil {
 			return e
 		}
 		out = p.PayrollBalance{Person: q.Person, Payer: q.Payer, From: q.From, To: q.To, Sequence: q.Sequence, Posted: len(lines) > 0, Lines: lines}
-		return balanceTotals(&out, months)
+		if e = balanceTotals(&out, months); e != nil || !predict {
+			return e
+		}
+		defs, e := s.activeBalances(ctx, u, q.To)
+		if e != nil {
+			return e
+		}
+		out.Forecast, e = forecastRows(q, basis, defs, lines, originals)
+		return e
 	})
 	return committedResult(out, err)
 }

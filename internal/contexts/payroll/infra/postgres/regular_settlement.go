@@ -35,6 +35,16 @@ type regularReview struct {
 }
 
 func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, period string, head p.Settlement, c regularCandidate, confirming bool) (regularReview, error) {
+	r, err := s.regularBasis(ctx, u, assignment, person, period, head, c, confirming)
+	if err != nil {
+		return r, err
+	}
+	return r, s.requireSettlementScope(ctx, u, "seal", r.Settlement)
+}
+
+// regularBasis never grants permission to prepare or seal a result.
+// In verification mode it recomputes from existing inputs without syncing them.
+func (s *Store) regularBasis(ctx context.Context, u *unit, assignment, person, period string, head p.Settlement, c regularCandidate, verifyOnly bool) (regularReview, error) {
 	var r regularReview
 	if s.RegularTax == nil || s.RegularContributions == nil {
 		return r, notRegular()
@@ -50,7 +60,7 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 	for _, t := range plan.Original {
 		posts = append(posts, t.Assignment)
 	}
-	if !confirming {
+	if !verifyOnly {
 		if err = s.requirePreparation(ctx, u, plan.Month, head, posts, nil, false); err != nil {
 			return r, err
 		}
@@ -70,7 +80,7 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 	if err != nil {
 		return r, err
 	}
-	b, q, err := s.proposeBasis(ctx, u, &plan, head, confirming)
+	b, q, err := s.proposeBasis(ctx, u, &plan, head, verifyOnly)
 	if err != nil {
 		return r, err
 	}
@@ -88,7 +98,7 @@ func (s *Store) regularReview(ctx context.Context, u *unit, assignment, person, 
 	if r.GrossCents != original.GrossCents || r.GrossDelta != plan.Gross || r.NetDelta != plan.Gross-plan.Personal-a.Tax {
 		return r, notRegular()
 	}
-	return r, s.requireSettlementScope(ctx, u, "seal", r.Settlement)
+	return r, nil
 }
 
 func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person string, head p.Settlement, in p.SettlementCommand) (p.Settlement, error) {

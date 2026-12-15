@@ -77,6 +77,11 @@ func (s *Store) RegularChoices(ctx context.Context, cred f.Credentials, q p.Regu
 				return invalid("请核对累计查询范围")
 			}
 			items, e = s.balanceChoices(ctx, u, q)
+		case "forecastProposal":
+			if !f.ValidID(q.Assignment) || !f.ValidID(q.Period) || q.Person != "" || q.Payer != "" || q.Proposal != "" || q.Revision != "" || q.Search != "" || q.Page < 0 || q.Page > 1000000 {
+				return invalid("请核对预测清单的任职、工资期及拟发日")
+			}
+			items, e = s.forecastChoices(ctx, u, q)
 		case "trial", "additional", "proposal", "assessment":
 			if !f.ValidID(q.Assignment) || !f.ValidID(q.Period) || q.Payer != "" || q.Purpose == "assessment" && (!f.ValidID(q.Proposal) || !f.ValidID(q.Revision)) || q.Purpose != "assessment" && (q.Proposal != "" || q.Revision != "") {
 				return invalid("请核对任职、工资期和拟发清单")

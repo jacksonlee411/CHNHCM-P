@@ -154,6 +154,17 @@ func balanceIncrements(v, head p.Settlement, plan proposalState) (map[string][]p
 	}
 	return lines, nil
 }
+func (s *Store) checkBalanceOpening(ctx context.Context, u *unit, person, payer, month string) error {
+	var opening bool
+	e := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3 AND month=$4 AND kind='opening')`, s.Instance, person, payer, month+"-01").Scan(&opening)
+	if e != nil {
+		return e
+	}
+	if opening {
+		return balanceConflict()
+	}
+	return nil
+}
 func (s *Store) postBalances(ctx context.Context, u *unit, v, head p.Settlement, plan proposalState) error {
 	lines, e := balanceIncrements(v, head, plan)
 	if e != nil {
@@ -168,13 +179,8 @@ func (s *Store) postBalances(ctx context.Context, u *unit, v, head p.Settlement,
 		if e != nil {
 			return e
 		}
-		var opening bool
-		e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.balance_batch WHERE instance_id=$1 AND person_id=$2 AND payer_id=$3 AND month=$4 AND kind='opening')`, s.Instance, v.Person, payer, v.Month+"-01").Scan(&opening)
-		if e != nil {
+		if e = s.checkBalanceOpening(ctx, u, v.Person, payer, v.Month); e != nil {
 			return e
-		}
-		if opening {
-			return balanceConflict()
 		}
 		b := p.OpeningBalance{ID: f.NewID(), Sequence: seq + 1, OpeningBalanceCommand: p.OpeningBalanceCommand{Action: "seal", Person: v.Person, Payer: payer, Month: v.Month, Source: v.ID}}
 		for _, d := range defs {

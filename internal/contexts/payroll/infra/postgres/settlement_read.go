@@ -189,6 +189,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for _, v := range candidates {
+			var forecast bool
 			if e = s.authorizeSettlement(ctx, u, v, false, false); hidden(e) {
 				continue
 			} else if e != nil {
@@ -217,6 +218,10 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return err
 					}
 					v.CanCancel = v.CanCancel && plan.Assignment == id
+					forecast, e = settlementActionAvailable(s.forecastEntry(ctx, u, v, plan))
+					if e != nil {
+						return e
+					}
 				}
 				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly && !openOnlyBatch2(v, head)) {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
@@ -233,6 +238,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			}
 			if e = s.projectSettlement(ctx, u, &v); e != nil {
 				return e
+			}
+			if v.State == "PENDING" && v.Regular != nil {
+				v.Regular.Capabilities["forecast"] = p.Capability{Allowed: forecast}
 			}
 			out.Candidates = append(out.Candidates, v)
 		}

@@ -59,6 +59,7 @@ type OpeningBalance struct {
 	OpeningBalanceCommand
 }
 type BalanceQuery struct {
+	Proposal, ProposalRevision, Candidate     string
 	Person, Payer, Assignment, From, To, Code string
 	Sequence                                  int64
 }
@@ -77,16 +78,41 @@ type PayrollBalanceTotal struct {
 	Amount     int64  `json:"amountCents"`
 	Complete   bool   `json:"complete"`
 }
+type PayrollForecastRow struct {
+	Definition       string    `json:"definitionId"`
+	Revision         string    `json:"definitionRevision"`
+	Code             string    `json:"code"`
+	Dimension        string    `json:"dimension"`
+	Stage            string    `json:"stage"`
+	Assignment       string    `json:"assignmentId,omitempty"`
+	Reached          bool      `json:"reached"`
+	Unavailable      string    `json:"unavailableReason,omitempty"`
+	Posted           *int64    `json:"postedCents,omitempty"`
+	PostedMissing    []string  `json:"postedMissingMonths"`
+	Current          *int64    `json:"currentCents,omitempty"`
+	Projected        *int64    `json:"projectedCents,omitempty"`
+	ProjectedMissing *[]string `json:"projectedMissingMonths,omitempty"`
+}
+type PayrollBalanceForecast struct {
+	Proposal  string               `json:"proposalId"`
+	Revision  string               `json:"proposalRevision"`
+	Candidate string               `json:"candidateId,omitempty"`
+	Mode      string               `json:"mode"`
+	Condition string               `json:"condition"`
+	Rows      []PayrollForecastRow `json:"rows"`
+}
+
 type PayrollBalance struct {
-	Person   string                `json:"personId"`
-	Payer    string                `json:"payerId"`
-	From     string                `json:"fromMonth"`
-	To       string                `json:"toMonth"`
-	Sequence int64                 `json:"throughSequence"`
-	Complete bool                  `json:"complete"`
-	Posted   bool                  `json:"posted"`
-	Totals   []PayrollBalanceTotal `json:"totals"`
-	Lines    []PayrollBalanceLine  `json:"lines"`
+	Forecast *PayrollBalanceForecast `json:"forecast,omitempty"`
+	Person   string                  `json:"personId"`
+	Payer    string                  `json:"payerId"`
+	From     string                  `json:"fromMonth"`
+	To       string                  `json:"toMonth"`
+	Sequence int64                   `json:"throughSequence"`
+	Complete bool                    `json:"complete"`
+	Posted   bool                    `json:"posted"`
+	Totals   []PayrollBalanceTotal   `json:"totals"`
+	Lines    []PayrollBalanceLine    `json:"lines"`
 }
 
 type RegularOriginal struct {
