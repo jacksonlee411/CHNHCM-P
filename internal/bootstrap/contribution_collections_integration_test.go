@@ -44,6 +44,7 @@ func (g collectionGuard135) ValidateUse() error {
 type collectionProbe135 struct {
 	pgx.Tx
 	hit     bool
+	queries [3]int // orphan check, event links, adopted population
 	fault   string
 	wrong   string
 	applied bool
@@ -71,6 +72,10 @@ func (r collectionRow135) Scan(v ...any) error {
 func (tx *collectionProbe135) QueryRow(ctx context.Context, q string, args ...any) pgx.Row {
 	if strings.Contains(q, "SELECT EXISTS(SELECT FROM contribution.deduction d") {
 		tx.hit = true
+		tx.queries[0]++
+	}
+	if strings.Contains(q, "SELECT count(*)=cardinality($5::uuid[])") && strings.Contains(q, "FROM contribution.deduction WHERE") {
+		tx.queries[2]++
 	}
 	row := tx.Tx.QueryRow(ctx, q, args...)
 	switch {
@@ -108,6 +113,7 @@ func (tx *collectionProbe135) Query(ctx context.Context, q string, args ...any) 
 	}
 	if strings.Contains(q, "WITH included AS") {
 		tx.hit = true
+		tx.queries[1]++
 		switch tx.fault {
 		case "lost":
 			tx.applied = true
@@ -149,6 +155,7 @@ func TestContributionCollections135(t *testing.T) {
 			}
 			extras := aux()
 			before := c.counts()
+			firstQuery := probe.queries
 			var out p.ContributionView
 			e := c.tx(func(ctx context.Context) error {
 				tx, e := dbtx.Require(ctx)
@@ -161,6 +168,17 @@ func TestContributionCollections135(t *testing.T) {
 			})
 			if before != c.counts() || extras != aux() {
 				t.Fatal("read touched ledger")
+			}
+			if e == nil {
+				want := firstQuery
+				if out.PayrollCollections != nil {
+					for i := range want {
+						want[i]++
+					}
+				}
+				if probe.queries != want {
+					t.Fatal("unexpected event queries", firstQuery, probe.queries, want)
+				}
 			}
 			return out, e
 		}
@@ -261,6 +279,12 @@ func TestContributionCollections135(t *testing.T) {
 					t.Fatal("shortened declaration", deny, err)
 				}
 			}
+			// The revision starting in August is not a July dependency.
+			unrelated := new(collectionProbe135)
+			july, unrelatedErr := call(collectionGuard135{contributionGuard: c.g, denied: shortened.Revision}, originalQuery, unrelated)
+			if unrelatedErr != nil || july.PayrollCollections == nil || len(*july.PayrollCollections) != 0 || len(july.Items) != 1 || july.Items[0].Revision != otherLine.Revision {
+				t.Fatal("unrelated August revision blocked July", unrelatedErr)
+			}
 			partial := shortened.SourceValue
 			partial.From = "2025-07-15"
 			current := c.save("enrollment", partial, shortened)
@@ -272,6 +296,25 @@ func TestContributionCollections135(t *testing.T) {
 			restored, partialErr := call(c.g, originalQuery, partialProbe)
 			if partialErr != nil || !partialProbe.hit || restored.PayrollCollections == nil || len(*restored.PayrollCollections) != 0 || len(restored.Items) != 1 || restored.Items[0].Revision != otherLine.Revision {
 				t.Fatal("partial July restoration", partialErr)
+			}
+			// The first half is covered by a different stable registration.
+			firstHalf := current.SourceValue
+			firstHalf.From, firstHalf.Until = "2025-07-01", "2025-07-15"
+			enrollment := *firstHalf.Enrollment
+			enrollment.IncomeSource = ""
+			firstHalf.Enrollment = &enrollment
+			adjacent := c.save("enrollment", firstHalf, p.Source{})
+			if adjacent.ID == current.ID {
+				t.Fatal("expected a second registration")
+			}
+			for _, denied := range []string{adjacent.Revision, current.Revision, ""} {
+				probe := new(collectionProbe135)
+				shown, err := call(collectionGuard135{contributionGuard: c.g, denied: denied}, originalQuery, probe)
+				if err != nil || len(shown.Items) != 1 || shown.Items[0].Revision != otherLine.Revision ||
+					denied != "" && shown.PayrollCollections != nil || denied == "" && (shown.PayrollCollections == nil || len(*shown.PayrollCollections) != 0) {
+					t.Fatal("two July registrations", denied, err)
+				}
+				t.Logf("July registrations=%s/%s denied=%q queries=%v", adjacent.ID, current.ID, denied, probe.queries)
 			}
 			stop := errors.New("rollback synthetic cross-person link")
 			err := c.tx(func(ctx context.Context) error {
@@ -477,7 +520,7 @@ func TestContributionCollections135(t *testing.T) {
 				lateDenied := false
 				valueLate, lateErr := call(collectionGuard135{contributionGuard: c.g, denied: update.Revision, onEvent: &lateProbe.hit, afterRead: &lateDenied}, in, lateProbe)
 				var lateFault *f.Fault
-				if !lateProbe.hit || !lateDenied || !reflect.ValueOf(valueLate).IsZero() || !errors.As(lateErr, &lateFault) || lateFault.Status != 404 {
+				if lateProbe.queries != [3]int{1, 1, 1} || !lateDenied || !reflect.ValueOf(valueLate).IsZero() || !errors.As(lateErr, &lateFault) || lateFault.Status != 404 {
 					t.Fatal("late intermediate registration", lateErr)
 				}
 				restored := visible(3)
