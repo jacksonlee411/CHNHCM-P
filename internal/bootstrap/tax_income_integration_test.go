@@ -135,6 +135,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 			PlannedDate: tc.day, Order: 1, ContributionRevision: next(), Personal: tc.personal}
 		proof := taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
 		if i < 2 {
+			plan.Debits = []tax.NetTransfer{{Assignment: j1, Payer: authority, Cents: 155000}}
 			plan.Lines = []tax.PlanLine{{ID: next(), Revision: next(), Assignment: j1, Payer: authority, Cents: 1200000}, {ID: next(), Revision: next(), Assignment: j2, Payer: authority, Cents: 800000}}
 			for n, cents := range []int64{80000, 20000, 5000, 50000} {
 				k := []string{"pension", "medical", "unemployment", "housing"}[n]
@@ -177,6 +178,23 @@ func TestRegularIncomeLedger(t *testing.T) {
 		if i < 2 {
 			req.Transfers[0].Cents = 1004650
 			req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: j2, Payer: authority, Cents: 800000})
+		}
+		if i < 2 {
+			for _, mode := range []string{"post", "payer", "cent"} {
+				bad := req
+				bad.Transfers = append([]tax.NetTransfer{}, req.Transfers...)
+				switch mode {
+				case "post":
+					bad.Transfers[1].Assignment = next()
+				case "payer":
+					bad.Transfers[0].Payer = next()
+				case "cent":
+					bad.Transfers[0].Cents--
+					bad.Transfers[1].Cents++
+				}
+				expectConflict(app(func(ctx context.Context) error { _, e := s.Commit(ctx, bad); return e }))
+			}
+			ledger(v, tc.prior, "confirmed")
 		}
 		var committed tax.Commitment
 		seal := func(ctx context.Context) error { var e error; committed, e = s.Commit(ctx, req); return e }

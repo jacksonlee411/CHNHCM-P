@@ -17,24 +17,7 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 		return err
 	}
 	l := b.Account
-	type choice struct {
-		rev, category, item, beneficiary, scope, from, until string
-		cents, share                                         int64
-	}
-	rows, err := tx.Query(ctx, `SELECT r.revision::text,d.category,d.item,d.beneficiary,r.scope_id::text,
- to_char(lower(r.period),'YYYY-MM-DD'),coalesce(to_char(upper(r.period),'YYYY-MM-DD'),''),d.monthly_cents,d.share_bps
- FROM tax.source_record r JOIN tax.deduction d USING(instance_id,revision)
- WHERE r.instance_id=$1 AND r.person_id=$2 AND r.action<>'delete'
- AND r.period && daterange($3::date,$4::date,'[]')
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
- ORDER BY r.revision`, s.Instance, l.Person, l.Year+"-01-01", b.Input.Date)
-	if err != nil {
-		return err
-	}
-	choices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (choice, error) {
-		var v choice
-		return v, r.Scan(&v.rev, &v.category, &v.item, &v.beneficiary, &v.scope, &v.from, &v.until, &v.cents, &v.share)
-	})
+	choices, err := s.deductionChoices(ctx, l, b.Input.Date)
 	if err != nil {
 		return err
 	}
@@ -138,4 +121,34 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 		return pending()
 	}
 	return nil
+}
+
+type deductionChoice struct {
+	rev, category, item, beneficiary, scope, from, until string
+	cents, share                                         int64
+}
+
+func (s *RegularStore) deductionChoices(ctx context.Context, l accountState, date string) ([]deductionChoice, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT r.revision::text,d.category,d.item,d.beneficiary,r.scope_id::text,
+ to_char(lower(r.period),'YYYY-MM-DD'),coalesce(to_char(upper(r.period),'YYYY-MM-DD'),''),d.monthly_cents,d.share_bps
+ FROM tax.source_record r JOIN tax.deduction d USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND r.person_id=$2 AND r.action<>'delete'
+ AND r.period && daterange($3::date,$4::date,'[]')
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
+ ORDER BY r.revision`, s.Instance, l.Person, l.Year+"-01-01", date)
+	if err != nil {
+		return nil, err
+	}
+	choices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (deductionChoice, error) {
+		var v deductionChoice
+		return v, r.Scan(&v.rev, &v.category, &v.item, &v.beneficiary, &v.scope, &v.from, &v.until, &v.cents, &v.share)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return choices, nil
 }

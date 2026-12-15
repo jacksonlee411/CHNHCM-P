@@ -20,10 +20,10 @@ var _ p.Proposals = (*Store)(nil)
 
 type proposalState struct {
 	p.Proposal
-	Month, Authority, Contribution string
-	Original                       []p.Trial
-	Members                        []incomeSource
-	MemberIDs                      []string
+	Month, Authority, Contribution, ContributionAssignment string
+	Original                                               []p.Trial
+	Members                                                []incomeSource
+	MemberIDs                                              []string
 }
 
 func (s *Store) proposal(ctx context.Context, id, revision string) (proposalState, error) {
@@ -37,9 +37,9 @@ func (s *Store) proposal(ctx context.Context, id, revision string) (proposalStat
 	}
 	err = tx.QueryRow(ctx, `SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,q.period_id::text,to_char(m.month,'YYYY-MM'),
  q.authority_id::text,coalesce(q.previous_result::text,''),to_char(q.planned_date,'YYYY-MM-DD'),q.planned_order,
- q.contribution_revision::text,q.gross,q.personal,to_jsonb(q.recorded_at)#>>'{}'
+ q.contribution_revision::text,q.contribution_assignment::text,q.gross,q.personal,to_jsonb(q.recorded_at)#>>'{}'
  FROM payroll.income_proposal q JOIN payroll.pay_period m ON (m.instance_id,m.id)=(q.instance_id,q.period_id)
- WHERE q.instance_id=$1 AND q.id=$2 AND q.revision=$3`, s.Instance, id, revision).Scan(&v.ID, &v.Revision, &v.Person, &v.Assignment, &v.Period, &v.Month, &v.Authority, &v.Previous, &v.PlannedDate, &v.Order, &v.Contribution, &v.Gross, &v.Personal, &v.RecordedAt)
+ WHERE q.instance_id=$1 AND q.id=$2 AND q.revision=$3`, s.Instance, id, revision).Scan(&v.ID, &v.Revision, &v.Person, &v.Assignment, &v.Period, &v.Month, &v.Authority, &v.Previous, &v.PlannedDate, &v.Order, &v.Contribution, &v.ContributionAssignment, &v.Gross, &v.Personal, &v.RecordedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, missing()
 	}
@@ -99,8 +99,14 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 		out.Assignments = append(out.Assignments, t.Assignment)
 	}
 	left := v.Gross
+	social := v.Personal
 	for i, line := range v.Members {
 		if line.Kind == "benefit" {
+			if line.Cents <= 0 || line.Cents > social {
+				return tax.Plan{}, notRegular()
+			}
+			social -= line.Cents
+			out.Debits = append(out.Debits, tax.NetTransfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents})
 			continue
 		}
 		if line.Cents > left {
@@ -108,6 +114,10 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 		}
 		left -= line.Cents
 		out.Lines = append(out.Lines, tax.PlanLine{ID: v.MemberIDs[i], Revision: line.Revision, Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents})
+	}
+	if social > 0 {
+		assignment := v.ContributionAssignment
+		out.Debits = append(out.Debits, tax.NetTransfer{Assignment: assignment, Cents: social})
 	}
 	if left != 0 {
 		return tax.Plan{}, notRegular()
@@ -140,8 +150,8 @@ func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assign
 
 func (s *Store) saveProposal(ctx context.Context, u *unit, v proposalState) error {
 	_, err := u.tx.Exec(ctx, `INSERT INTO payroll.income_proposal(instance_id,id,revision,person_id,period_id,assignment_id,authority_id,previous_result,
- planned_date,planned_order,contribution_revision,gross,personal,subject_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9,$10,$11,$12,$13,$14)`, s.Instance, v.ID, v.Revision, v.Person, v.Period, v.Assignment, v.Authority, v.Previous, v.PlannedDate, v.Order, v.Contribution, v.Gross, v.Personal, u.subject)
+ planned_date,planned_order,contribution_revision,gross,personal,subject_id,contribution_assignment)
+ VALUES($1,$2,$3,$4,$5,$6,$7,nullif($8,'')::uuid,$9,$10,$11,$12,$13,$14,$15)`, s.Instance, v.ID, v.Revision, v.Person, v.Period, v.Assignment, v.Authority, v.Previous, v.PlannedDate, v.Order, v.Contribution, v.Gross, v.Personal, u.subject, v.ContributionAssignment)
 	if err != nil {
 		return err
 	}
@@ -256,9 +266,10 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if personal < 0 || personal >= b.Gross-b.Benefit {
 		return b, q, notRegular()
 	}
-	if v.Contribution != "" && (v.Gross != b.Gross || v.Personal != personal+b.Benefit || !slices.Equal(v.Members, b.Sources)) {
+	if v.Contribution != "" && (v.ContributionAssignment != q.Obligation.Assignment || v.Gross != b.Gross || v.Personal != personal+b.Benefit || !slices.Equal(v.Members, b.Sources)) {
 		return b, q, notRegular()
 	}
+	v.ContributionAssignment = q.Obligation.Assignment
 	v.Gross, v.Personal, v.Contribution, v.Members = b.Gross, personal+b.Benefit, q.Obligation.Revision, b.Sources
 	return b, q, s.recheckCostAssignments(ctx, u)
 }

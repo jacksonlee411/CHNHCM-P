@@ -67,15 +67,21 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 	if !f.ValidID(id) || through < 0 {
 		return l, pending()
 	}
-	if err = dbtx.Lock(ctx, "tax/ledger/"+s.Instance+"/"+id); err != nil {
-		return l, err
-	}
 	l.ID = id
 	err = tx.QueryRow(ctx, `SELECT l.person_id::text,l.scope_id::text,w.authority_id::text,l.income_year::text,l.income_class,l.currency
  FROM tax.ledger l JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(l.instance_id,l.scope_id)
  WHERE l.instance_id=$1 AND l.id=$2`, s.Instance, id).Scan(&l.Person, &l.Withholding, &l.Authority, &l.Year, &l.IncomeClass, &l.Currency)
 	if err != nil {
 		return l, originalError(err)
+	}
+	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+l.Authority); err != nil {
+		return l, err
+	}
+	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+l.Person+"/"+l.Year); err != nil {
+		return l, err
+	}
+	if err = dbtx.Lock(ctx, "tax/ledger/"+s.Instance+"/"+id); err != nil {
+		return l, err
 	}
 	// A zero opening needs its own verified record. A deleted or ambiguous
 	// opening must not expose an older revision as the current one.
@@ -172,6 +178,9 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 		return pending()
 	}
 	for _, v := range all {
+		if err := s.checkTaxUse(ctx, l, v); err != nil {
+			return err
+		}
 		if err := s.CheckSources(ctx, v.result); err != nil {
 			return err
 		}

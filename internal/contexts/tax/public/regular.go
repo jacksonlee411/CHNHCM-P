@@ -12,6 +12,7 @@ type Plan struct {
 	ID, Revision, Person, Period, Month, Assignment, Authority, Previous, PlannedDate string
 	Order                                                                             int64
 	Lines                                                                             []PlanLine
+	Debits                                                                            []NetTransfer
 	Assignments                                                                       []string
 	ContributionRevision                                                              string
 }

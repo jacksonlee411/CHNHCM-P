@@ -60,6 +60,9 @@ func (s *RegularStore) Commit(ctx context.Context, in p.CommitRequest) (p.Commit
 		return empty, err
 	}
 	plan := b.Plan
+	if err = validateTransfers(plan, a.Tax, in.Transfers); err != nil {
+		return empty, err
+	}
 	if !bytes.Equal(original, digest) || in.Previous != plan.Previous || in.Person != plan.Person || in.Period != plan.Period ||
 		in.Gross != b.Output.Gross || in.Personal != plan.Personal || in.Net != in.Gross-in.Personal-a.Tax || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
 		return empty, pending()

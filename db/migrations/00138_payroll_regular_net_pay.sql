@@ -5,7 +5,7 @@ CREATE TABLE payroll.income_proposal (
     instance_id uuid NOT NULL, id uuid NOT NULL, revision uuid NOT NULL, person_id uuid NOT NULL,
     period_id uuid NOT NULL, assignment_id uuid NOT NULL, authority_id uuid NOT NULL, previous_result uuid,
     planned_date date NOT NULL, planned_order bigint NOT NULL CHECK(planned_order>0),
-    contribution_revision uuid NOT NULL, gross bigint NOT NULL, personal bigint NOT NULL,
+    contribution_revision uuid NOT NULL, contribution_assignment uuid NOT NULL, gross bigint NOT NULL, personal bigint NOT NULL,
     subject_id uuid NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY(instance_id,id), UNIQUE(instance_id,revision), UNIQUE(instance_id,id,revision),
     FOREIGN KEY(instance_id,period_id) REFERENCES payroll.pay_period(instance_id,id),
