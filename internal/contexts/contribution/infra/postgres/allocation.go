@@ -69,7 +69,7 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	for i := range q.Lines {
 		l := &q.Lines[i]
 		current := a.quote.Lines[i]
-		l.Proof = current.Proof
+		l.Status, l.Proof = current.Status, current.Proof
 		l.PayrollCents, l.CollectedCents, l.ReservedCents = current.PayrollCents, current.CollectedCents, current.ReservedCents
 		l.AvailableCents, l.ExcessCents = current.AvailableCents, current.ExcessCents
 	}

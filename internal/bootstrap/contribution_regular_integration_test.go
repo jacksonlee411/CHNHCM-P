@@ -505,6 +505,18 @@ func TestContributionRegular135(t *testing.T) {
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
 			if i == 1 && month == "2025-08" {
 				c.evidence(v, month, "pension", 59200, pension)
+				c.run(func(ctx context.Context) error {
+					fresh, err := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
+					if err != nil {
+						return err
+					}
+					for _, line := range fresh.Items {
+						if line.ReviewRequired != (line.Kind == "pension") || line.AvailableCents != 0 {
+							t.Fatal("changed proof not isolated", line.Kind)
+						}
+					}
+					return nil
+				})
 				after := apply135(c.quote(v, month))
 				after.Previous = saved.Result
 				after.DeltaCents = 0
@@ -634,6 +646,15 @@ func TestContributionBalance135(t *testing.T) {
 	reject(payment)
 	hold := post(move(first, "reservation", 25000, ""))
 	lower := replace(700000, original.Revision)
+	assertFrozen := func(view p.ContributionView) {
+		t.Helper()
+		for _, line := range view.Items {
+			if line.Kind == "housing" && (!line.ReviewRequired || line.AvailableCents != 0) {
+				t.Fatal("disputed reservation available")
+			}
+		}
+	}
+	assertFrozen(lower)
 	l := housing()
 	if l.AvailableCents != 0 || l.ExcessCents != 0 || l.EmployeeCents != 35000 || l.ReservedCents != 25000 || l.CollectedCents != 20000 {
 		t.Fatal("wrong disputed hold")
@@ -643,7 +664,31 @@ func TestContributionBalance135(t *testing.T) {
 	}
 	reject(move(l, "reservation", 1, ""))
 	reject(move(l, "reservation", -25000, hold.ID))
+	again := replace(1200000, lower.Revision)
+	assertFrozen(again)
+	if l = housing(); l.AvailableCents != 0 || l.Status != "pending" {
+		t.Fatal("raise cleared frozen reservation")
+	}
+	reject(move(l, "other", 1, ""))
+	lower = replace(700000, again.Revision)
+	assertFrozen(lower)
 	post(move(first, "reservation", -25000, hold.ID))
+	c.run(func(ctx context.Context) error {
+		current, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
+		if e != nil {
+			return e
+		}
+		for _, line := range current.Items {
+			if line.Kind == "housing" && (line.ReviewRequired || line.AvailableCents != 15000) {
+				t.Fatal("stale freeze after release")
+			}
+		}
+		original, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: again.Revision})
+		if e == nil {
+			assertFrozen(original)
+		}
+		return e
+	})
 	reject(move(first, "reservation", -25000, hold.ID))
 	if housing().AvailableCents != 15000 {
 		t.Fatal("release did not restore available amount")

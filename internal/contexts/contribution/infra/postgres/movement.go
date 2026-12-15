@@ -34,8 +34,11 @@ func (s *Store) RecordMovement(ctx context.Context, in p.Movement) (p.Allocation
  JOIN contribution.obligation_line l ON a.instance_id=l.instance_id AND l.obligation_id=a.id
  WHERE a.instance_id=$1 AND a.id=$2 AND l.revision=$3 AND a.person_id=$4 AND a.month=$5`,
 		s.Instance, in.Obligation, in.Revision, in.Person, period.From).Scan(&account, &source)
-	if e != nil {
+	if errors.Is(e, pgx.ErrNoRows) {
 		return zero, missing()
+	}
+	if e != nil {
+		return zero, e
 	}
 	fact := scope{account, in.Person, in.Obligation, in.Revision, source, period}
 	if _, e = s.check(ctx, s.guard, fact, "enroll"); e != nil {

@@ -218,6 +218,9 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Search = ""
 			probe.Purpose = "person"
 			people, err := s.personChoices(ctx, g, probe, span, true)
+			if unavailable(err) {
+				continue
+			}
 			if err != nil {
 				return zero, err
 			}

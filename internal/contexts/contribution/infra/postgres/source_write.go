@@ -176,7 +176,10 @@ func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) e
 	v := r.Enrollment
 	if r.Proof != nil {
 		reg, e := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
-		if e != nil || reg.Revision != r.Proof.EnrollmentVersion || !covers(reg.Period, r.Period) || reg.Authority != r.Authority {
+		if e != nil {
+			return sourceFailure(e, missing())
+		}
+		if reg.Revision != r.Proof.EnrollmentVersion || !covers(reg.Period, r.Period) || reg.Authority != r.Authority {
 			return missing()
 		}
 		v = reg.Enrollment
@@ -188,7 +191,10 @@ func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) e
 		}
 	}
 	account, e := s.record(ctx, "account", v.Account, "")
-	if e != nil || account.Revision != v.AccountVersion || account.Authority != r.Authority ||
+	if e != nil {
+		return sourceFailure(e, missing())
+	}
+	if account.Revision != v.AccountVersion || account.Authority != r.Authority ||
 		!covers(account.Period, r.Period) || (account.Account.Scheme == "housing") != (v.Kind == d.Housing) {
 		return missing()
 	}
@@ -355,7 +361,10 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 	}
 	if in.Action != "create" {
 		head, err := s.record(ctx, kind, in.ID, "")
-		if err != nil || head.Revision != in.Expected {
+		if err != nil {
+			return zero, sourceFailure(err, conflict())
+		}
+		if head.Revision != in.Expected {
 			return zero, conflict()
 		}
 		if in.Action == "correct" && (!sameIdentity(old, r) || reflect.DeepEqual(old.SourceValue, r.SourceValue)) {

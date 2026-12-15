@@ -65,8 +65,11 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 		return record{}, e
 	}
 	rev, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if e != nil {
+	if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, pgx.ErrTooManyRows) {
 		return record{}, conflict()
+	}
+	if e != nil {
+		return record{}, e
 	}
 	return s.record(ctx, "policy", "", rev)
 }
@@ -87,7 +90,10 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 	for i, reg := range regs {
 		v := reg.Enrollment
 		account, e := s.record(ctx, "account", v.Account, "")
-		if e != nil || account.Revision != v.AccountVersion || !covers(account.Period, period) || account.Authority != reg.Authority ||
+		if e != nil {
+			return a, sourceFailure(e, conflict())
+		}
+		if account.Revision != v.AccountVersion || !covers(account.Period, period) || account.Authority != reg.Authority ||
 			account.Account.Region != b.Region || (account.Account.Scheme == "housing") != (v.Kind == d.Housing) || v.Assignment != b.Assignment {
 			return a, conflict()
 		}
@@ -222,7 +228,7 @@ func (s *Store) insertAssessment(ctx context.Context, a assessment, subject, key
 		if e != nil {
 			return e
 		}
-		if l.ReservedCents > max(l.EmployeeCents-l.PayrollCents-l.CollectedCents, 0) {
+		if l.ReservedCents > 0 && l.Status == "pending" {
 			_, e = tx.Exec(ctx, `INSERT INTO contribution.reservation_review SELECT c.instance_id,c.id,$3 FROM contribution.collection c
  WHERE c.instance_id=$1 AND c.obligation_id=$2 AND c.source_kind='reservation' AND c.original_id IS NULL
  AND NOT EXISTS(SELECT FROM contribution.collection z WHERE z.instance_id=c.instance_id AND z.original_id=c.id)`, s.Instance, l.ID, l.Revision)

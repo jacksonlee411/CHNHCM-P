@@ -32,8 +32,11 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		if errors.Is(e, pgx.ErrNoRows) {
 			return unknown, nil
 		}
-		if e != nil {
+		if errors.Is(e, pgx.ErrTooManyRows) {
 			return p.Proof{}, conflict()
+		}
+		if e != nil {
+			return p.Proof{}, e
 		}
 	}
 	if rev == "" {
@@ -72,7 +75,20 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
 	if l.Proof, e = s.proof(ctx, *l, "", true); e != nil {
 		return e
 	}
-	return balance(l)
+	if e = balance(l); e != nil {
+		return e
+	}
+	if l.ReservedCents > 0 {
+		frozen, err := s.heldForReview(ctx, l.ID)
+		if err != nil {
+			return err
+		}
+		if frozen || l.ReservedCents > max(l.EmployeeCents-l.PayrollCents-l.CollectedCents, 0) {
+			l.Status = "pending"
+			l.AvailableCents = 0
+		}
+	}
+	return nil
 }
 func (s *Store) OriginalQuote(ctx context.Context, person, month, revision string) (p.QuoteResult, error) {
 	var zero p.QuoteResult
@@ -91,7 +107,8 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 	rows, e := tx.Query(ctx, `SELECT a.id::text,l.revision::text,coalesce(l.previous::text,''),a.kind,a.account_id::text,e.account_version::text,
  er.id::text,e.revision::text,pr.id::text,t.revision::text,l.base_version::text,e.assignment_id::text,e.eligibility,
  e.declared_cents,l.base_cents,l.employee_cents,l.employer_cents,l.delta_cents,l.employer_delta_cents,
- t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,'')
+ t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,''),
+ EXISTS(SELECT FROM contribution.reservation_review v WHERE v.instance_id=l.instance_id AND v.revision=l.revision)
  FROM contribution.obligation_line l JOIN contribution.obligation_account a ON a.instance_id=l.instance_id AND a.id=l.obligation_id
  JOIN contribution.enrollment e ON e.instance_id=l.instance_id AND e.revision=l.enrollment_version
  JOIN contribution.source_record er ON er.instance_id=e.instance_id AND er.revision=e.revision
@@ -104,10 +121,14 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 		return zero, e
 	}
 	lines, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.ObligationLine, error) {
+		var disputed bool
 		l := p.ObligationLine{Period: period}
 		err := row.Scan(&l.ID, &l.Revision, &l.Previous, &l.Kind, &l.Account, &l.AccountVersion, &l.Enrollment, &l.EnrollmentVersion, &l.Policy, &l.PolicyVersion,
 			&l.BaseVersion, &l.Assignment, &l.Status, &l.DeclaredCents, &l.BaseCents, &l.EmployeeCents, &l.EmployerCents, &l.DeltaCents, &l.EmployerDeltaCents,
-			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision)
+			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision, &disputed)
+		if disputed {
+			l.Status = "pending"
+		}
 		return l, err
 	})
 	if e != nil {
@@ -131,6 +152,9 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 		}
 		if e = balance(l); e != nil {
 			return zero, e
+		}
+		if l.Status == "pending" {
+			l.AvailableCents = 0
 		}
 	}
 	if amount != head.AmountCents || other != head.EmployerCents {
@@ -191,15 +215,18 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		}
 		var person, month string
 		e = tx.QueryRow(ctx, `SELECT person_id::text,to_char(month,'YYYY-MM') FROM contribution.obligation WHERE instance_id=$1 AND revision=$2 AND subject_id=$3`, s.Instance, r.Original.Revision, g.Principal().ID).Scan(&person, &month)
-		if e != nil {
+		if errors.Is(e, pgx.ErrNoRows) {
 			return missing()
+		}
+		if e != nil {
+			return e
 		}
 		q, e := s.OriginalQuote(ctx, person, month, r.Original.Revision)
 		if e != nil {
 			return e
 		}
 		if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
-			return missing()
+			return sourceFailure(e, missing())
 		}
 		return nil
 	}
@@ -208,7 +235,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		return e
 	}
 	if _, e = s.check(ctx, g, v.scope(), sourceAction(v.kind)); e != nil {
-		return missing()
+		return sourceFailure(e, missing())
 	}
 	if v.Previous != "" {
 		old, e := s.record(ctx, v.kind, v.ID, v.Previous)
@@ -216,7 +243,7 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 			return e
 		}
 		if _, e = s.check(ctx, g, old.scope(), sourceAction(v.kind)); e != nil {
-			return missing()
+			return sourceFailure(e, missing())
 		}
 	}
 	return nil
@@ -236,11 +263,34 @@ func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation,
 		l.AvailableCents = 0
 		return nil
 	}
+	// Re-read the original eligibility before computing active holds.
+	if l.Status == "pending" {
+		original, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
+		if err != nil {
+			return err
+		}
+		l.Status = original.Enrollment.Eligibility
+	}
 	if e := s.live(ctx, l); e != nil {
 		return mark(e)
 	}
-	if frozen, e := s.heldForReview(ctx, l.ID); e != nil || frozen {
-		return mark(e)
+	if l.PayrollCents > 0 {
+		// Compare the proof used by a still-active payroll allocation on this
+		// revision. A later assessment has its own source snapshot.
+		tx, err := dbtx.Require(ctx)
+		if err != nil {
+			return err
+		}
+		var changed bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.adoption_line a
+ JOIN contribution.collection c ON c.instance_id=a.instance_id AND c.id=a.allocation_id AND c.obligation_id=a.obligation_id
+ WHERE a.instance_id=$1 AND a.obligation_id=$2 AND a.revision=$3 AND c.original_id IS NULL AND NOT a.carried
+ AND a.proof_version IS DISTINCT FROM nullif($4,'')::uuid
+ AND NOT EXISTS(SELECT FROM contribution.collection n WHERE n.instance_id=c.instance_id AND n.original_id=c.id))`,
+			s.Instance, l.ID, l.Revision, l.Proof.Revision).Scan(&changed)
+		if err != nil || changed {
+			return mark(err)
+		}
 	}
 	acct, e := s.record(ctx, "account", l.Account, "")
 	if e != nil || acct.Revision != l.AccountVersion {
