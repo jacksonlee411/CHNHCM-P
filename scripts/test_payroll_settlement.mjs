@@ -556,11 +556,13 @@ import { taxInputs, checkedTax, determineInputs, checkedObligation, matchesAsses
 
 test('税务评估使用拟发原版与获权账序，错人、串范围和不安全账序不得采用', () => {
   const proposal = { kind: 'proposal', assignmentId: 'J', personId: 'P', accountId: 'A', id: 'R', revision: 'R1' };
-  const ledger = { kind: 'ledger', id: 'L' }, account = { kind: 'withholding', id: 'A' }, person = { kind: 'person', id: 'P' };
-  const balance = { id: 'L', personId: 'P', scopeId: 'A', throughSequence: 0 };
+  const ledger = { kind: 'ledger', id: 'L', revision: 'O1' }, account = { kind: 'withholding', id: 'A' }, person = { kind: 'person', id: 'P' };
+  const balance = { id: 'L', personId: 'P', scopeId: 'A', openingRevision: 'O1', throughSequence: 0 };
   const body = taxInputs('J', proposal, ledger, account, person, balance);
   assert.deepEqual(body, { proposalId: 'R', proposalRevision: 'R1', ledgerId: 'L', expectedVersion: 0 });
-  for (const bad of [{ personId: 'other' }, { scopeId: 'B' }, { id: 'other' }, { throughSequence: 2 ** 60 }])
+  assert.throws(() => taxInputs('J', proposal, { ...ledger, revision: undefined }, account, person, balance));
+  for (const bad of [{ personId: 'other' }, { scopeId: 'B' }, { id: 'other' }, { throughSequence: 2 ** 60 },
+    { openingRevision: 'O2' }, { openingRevision: undefined }])
     assert.throws(() => taxInputs('J', proposal, ledger, account, person, { ...balance, ...bad }));
   const result = { revision: 'T1', assignmentId: 'J', memberId: 'M', proposalId: 'R', proposalRevision: 'R1', ledgerVersion: 0 };
   const scope = { assignmentId: 'J', month: '2025-07', revision: 'T1' };

@@ -41,7 +41,10 @@ function Visit({ session }: { session: Operator }) {
   const current = view.data?.determined;
   const access = taxes ? rights?.['tax.evaluate']?.allowed : current?.revision
     ? current.capabilities.reassess?.allowed : rights?.['contribution.read']?.allowed;
-  const browse = taxes && !invalidOriginal && !revision && !denied &&
+  // A hidden current assessment need not hide an independently readable
+  // original. Only the scoped choices endpoint may supply that exact revision.
+  const hiddenCurrent = view.status === 404 && !workspace.error;
+  const browse = taxes && !invalidOriginal && !revision && (!denied || hiddenCurrent) &&
     (!workspace.data || rights?.['tax.read']?.allowed === true);
   const allowed = !!rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed && !!view.data && !!access;
   const loading = !denied && (!workspace.data || !view.data);
@@ -52,8 +55,8 @@ function Visit({ session }: { session: Operator }) {
       ? '当前不可查看所选原件。' : !denied ? workspace.error : undefined);
   useLayoutEffect(() => {
     if (denied || (!loading && !allowed)) edit(false);
-    if (denied || (!revision && rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed)) visit.restrict();
-  }, [denied, loading, allowed, revision, rights]);
+    if ((denied && !browse) || (!revision && rights && !rights[taxes ? 'tax.read' : 'contribution.read']?.allowed)) visit.restrict();
+  }, [denied, loading, allowed, revision, rights, browse]);
   useEvidenceFallback(!completion && !browse && (!!view.error || !!view.data || invalidOriginal) &&
     (!!revision || !!workspace.data || !!workspace.error || invalidOriginal),
     !!error || denied);

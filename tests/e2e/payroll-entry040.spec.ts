@@ -649,7 +649,8 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   const yes = { allowed: true };
   const due = '2025-08-03', first = '2025-07-01';
   const writes: { key: string; body: unknown }[] = [], lookups: string[] = [];
-  let read = true, failed = true, refuse = false;
+  let read = true, failed = true, refuse = false, hideCurrent = false;
+  const openingRevision = randomUUID();
   let held: Promise<void> | undefined;
   const value = { assignmentId, revision, memberId, proposalId, proposalRevision, ledgerVersion: 9,
     taxCents: 5100, monthTaxCents: 6500 };
@@ -669,7 +670,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
       const items = kind === 'withholding' ? [{ kind, id: accountId, label: '扣缴甲' }] :
         kind === 'person' ? [{ ...base, id: personId, label: '个税甲' }] :
         kind === 'assignment' ? [{ ...base, id: assignmentId, assignmentId, label: '任职甲' }] :
-        kind === 'ledger' ? [{ ...base, id: ledgerId, label: '年度账甲' }] :
+        kind === 'ledger' ? [{ ...base, id: ledgerId, revision: openingRevision, label: '年度账甲' }] :
         kind === 'proposal' ? [{ ...base, id: proposalId, revision: proposalRevision, assignmentId, label: '清单甲' }] :
         kind === 'assessment' && writes.length && q.get('page') === '2' ? [other, revision].map((id, i) => ({
           ...base, id, revision: id, assignmentId, sourceVersion: i ? proposalRevision : other, label: '评估第' + (i + 1) + '笔',
@@ -677,7 +678,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
       return route.fulfill({ json: { items, page: Number(q.get('page')), hasMore: kind === 'assessment' && q.get('page') === '1' } });
     }
     if (path === 'ledgers/' + ledgerId) return route.fulfill({ json: {
-      id: ledgerId, personId, scopeId: accountId, year: '2025', throughSequence: 9,
+      id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 9,
     } });
     if (path === 'command-receipts/' + writes[0]?.key) {
       lookups.push(writes[0].key);
@@ -689,6 +690,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
       writes.push({ body: r.postDataJSON(), key: r.headers()['idempotency-key'] });
       return route.abort('failed');
     }
+    if (!q.has('revision') && hideCurrent) return reject();
     if (!q.has('revision')) return writes.length ?
       route.fulfill({ status: 409, json: { message: '请选择原修订。' } }) : route.fulfill({ json: { record: null } });
     if (q.get('revision') !== revision) return reject();
@@ -756,7 +758,10 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   }
   await button(page, '返回税务评估').click();
   await expect(enter).toBeFocused();
+  hideCurrent = true;
   await enter.click();
+  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  await expect(button(page, '按拟发清单评估')).toHaveCount(0);
   await button(page, '下一页').click();
   await version.click();
   await expect(page.getByText(revision, { exact: true })).toBeVisible();
