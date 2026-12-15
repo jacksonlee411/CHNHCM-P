@@ -196,7 +196,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	taxRead := grant("tax_withholding", scope, "tax.read", "taxBasis", "")
 	grant("tax_withholding", scope, "tax.opening", "", "taxOpening")
 	grant("tax_withholding", scope, "tax.identity", "", "taxBasis")
-	grant("tax_withholding", scope, "tax.evaluate", "", "")
+	evaluateGrant := grant("tax_withholding", scope, "tax.evaluate", "", "")
 	grant("tax_withholding", scope, "tax.recognize", "", "")
 	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
 	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
@@ -247,7 +247,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	}
 	balanceUser := credentials(reverseClerk)
 	mux := bootstrap.RegularTestMux(db.runtime)
-	httpPay := func(b *browser, path, key string, in, out any, expect int) {
+	httpRegular := func(b *browser, path, key string, in, out any, expect int) {
 		t.Helper()
 		var body bytes.Buffer
 		method := "GET"
@@ -255,7 +255,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 			method = "POST"
 			must(t, json.NewEncoder(&body).Encode(in))
 		}
-		req := httptest.NewRequest(method, "/api/v1/payroll/"+path, &body)
+		req := httptest.NewRequest(method, "/api/v1/"+path, &body)
 		for _, cookie := range b.client.Jar.Cookies(origin) {
 			req.AddCookie(cookie)
 		}
@@ -271,6 +271,10 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if out != nil {
 			must(t, json.Unmarshal(rec.Body.Bytes(), out))
 		}
+	}
+	httpPay := func(b *browser, path, key string, in, out any, expect int) {
+		t.Helper()
+		httpRegular(b, "payroll/"+path, key, in, out, expect)
 	}
 	checkReceipt := func(b *browser, key, action, kind, want, rev string) {
 		t.Helper()
@@ -475,7 +479,37 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 		blocked("evaluate", evaluate)
 		must(t, evaluate())
-		t.Log("assessment", ref.ID, ref.Member, ref.Tax)
+		payloadTax := tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: int64(i + 1)}
+		taxPath := "tax/assignments/" + x.id + "/assessment?month=" + month
+		receiptPath := "tax/command-receipts/" + evalKey
+		var replayTax tax.AssessmentRef
+		var receiptTax tax.Receipt
+		beforeTax := counts()
+		httpRegular(clerk, taxPath, evalKey, payloadTax, &replayTax, 200)
+		httpRegular(clerk, receiptPath, "", nil, &receiptTax, 200)
+		if replayTax != ref || receiptTax.Original.ID != ref.ID || receiptTax.Assignment != x.id || receiptTax.Month != month {
+			t.Fatal("wrong tax receipt")
+		}
+		if n == 0 {
+			httpRegular(clerk, taxPath, evalKey, planBody{"proposalId": proposal.ID, "proposalRevision": proposal.Revision, "ledgerId": ledger.Ledger, "expectedVersion": 1}, nil, 400)
+			bad := payloadTax
+			bad.ExpectedVersion = 0
+			httpRegular(clerk, taxPath, evalKey, bad, nil, 400)
+			bad = payloadTax
+			bad.OpeningRevision = id()
+			httpRegular(clerk, taxPath, evalKey, bad, nil, 409)
+			httpRegular(clerk, taxPath, id(), bad, nil, 409)
+			httpRegular(clerk, strings.Replace(taxPath, x.id, side.id, 1), evalKey, payloadTax, nil, 403)
+			wrong := strings.Replace(taxPath, month, "2025-09", 1)
+			httpRegular(clerk, wrong, evalKey, payloadTax, nil, 403)
+			wrongKey := id()
+			httpRegular(clerk, wrong, wrongKey, payloadTax, nil, 403)
+			httpRegular(clerk, "tax/command-receipts/"+wrongKey, "", nil, nil, 404)
+		}
+		if counts() != beforeTax {
+			t.Fatal("tax replay or denial produced new effects")
+		}
+		t.Log("assessment", ref.ID, ref.Member, ref.Tax, "request", evalKey)
 		if firstTax[month] == "" {
 			firstTax[month] = ref.ID
 			checkRead(clerk, "tax", month, "", 200, ref.ID)
@@ -788,7 +822,19 @@ func TestRegularPayrollJoint(t *testing.T) {
 		if i != 2 {
 			continue
 		}
+		beforeTax = counts()
+		firstRevoke(m, subject, evaluateGrant)
+		httpRegular(clerk, receiptPath, "", nil, nil, 404)
+		httpRegular(clerk, taxPath, evalKey, payloadTax, nil, 403)
+		checkRead(clerk, "tax", month, ref.ID, 200, ref.ID)
+		grant("tax_withholding", scope, "tax.evaluate", "", "")
+		httpRegular(clerk, receiptPath, "", nil, nil, 200)
 		firstRevoke(m, subject, taxRead)
+		httpRegular(clerk, receiptPath, "", nil, nil, 404)
+		httpRegular(clerk, taxPath, evalKey, payloadTax, nil, 403)
+		if counts() != beforeTax {
+			t.Fatal("revoked tax replay produced new effects")
+		}
 		checkRead(clerk, "tax", month, ref.ID, 404, "")
 		checkRead(clerk, "contribution", month, contributionRevision, 200, contributionRevision)
 		firstRevoke(m, subject, accountReads[0])

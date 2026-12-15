@@ -1,0 +1,210 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+// Commands, grants and their receipts cross the actual application handlers.
+// This disposable instance is separate from the calculation and reversal cases.
+func TestRegularSourceCommandsHTTP(t *testing.T) {
+	x := jointPayroll(t)
+	db := x.f
+	entity := x.sample.entity
+	group := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "SOURCE", "name": "原件核对组", "employerId": entity, "basis": "CALENDAR", "payDay": 25}, f.NewID(), 200)
+	m := newQueryManager(db, x.sample.bu)
+	mux := bootstrap.RegularTestMux(db.runtime)
+	origin, e := url.Parse(db.server.URL)
+	must(t, e)
+	request := func(t *testing.T, b *browser, path, key string, cmd planBody, want int, out any) []byte {
+		t.Helper()
+		buf := new(bytes.Buffer)
+		method := "GET"
+		if cmd != nil {
+			method = "POST"
+			must(t, json.NewEncoder(buf).Encode(cmd))
+		}
+		r := httptest.NewRequest(method, "/api/v1/"+path, buf)
+		for _, cookie := range b.client.Jar.Cookies(origin) {
+			r.AddCookie(cookie)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-Token", b.csrf)
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s expected %d got %d %.170s", method, path, want, w.Code, w.Body.String())
+		}
+		if out != nil {
+			must(t, json.Unmarshal(w.Body.Bytes(), out))
+		}
+		return w.Body.Bytes()
+	}
+	const day = "2025-07-01"
+	scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: group["id"].(string)}}}
+	payroll := func(action string) a.ManagementCommand {
+		role := m.payrollRole(action, action)
+		return a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}
+	}
+	setup := func(domain, field string, read bool) a.ManagementCommand {
+		action, r, w := domain+".setup", "", field
+		if read {
+			action, r, w = action+".read", field, ""
+		}
+		role := m.cmd(m.root, firstRole(a.Definition{TargetKind: domain + "_principal", TargetID: entity, StatutoryAt: day}, action, r, w), 200)["target"].(string)
+		return a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role, ConfigID: role, Source: "duty"}
+	}
+	issue := func(cmd a.ManagementCommand) string {
+		cmd.Request = f.NewID()
+		return m.cmd(m.root, cmd, 200)["target"].(string)
+	}
+	issue(payroll("payroll.read"))
+	socialRead := setup("contribution", "contributionSetup", true)
+	socialReadID := issue(socialRead)
+	var choices c.Page[c.Choice]
+	request(t, m.clerk, "contribution/choices?purpose=principal&businessAt="+day, "", nil, 200, &choices)
+	var version string
+	for _, v := range choices.Items {
+		if v.ID == entity {
+			version = v.SourceVersion
+		}
+	}
+	if !f.ValidID(version) {
+		t.Fatal("missing principal version")
+	}
+	counts := func() [6]int {
+		return [6]int{
+			db.scalar("SELECT count(*) FROM payroll.balance_definition"), db.scalar("SELECT count(*) FROM payroll.regular_receipt"),
+			db.scalar("SELECT count(*) FROM tax.source_record"), db.scalar("SELECT count(*) FROM tax.command_receipt"),
+			db.scalar("SELECT count(*) FROM contribution.source_record"), db.scalar("SELECT count(*) FROM contribution.command_receipt"),
+		}
+	}
+	for index, tc := range []struct {
+		domain, path, kind, field string
+		create                    planBody
+		edit                      any
+		read, write               a.ManagementCommand
+	}{
+		{"payroll", "balance-definitions", "balanceDefinition", "name", planBody{"from": day, "code": "GROSS_TEST", "name": "合成工资", "currency": "CNY", "dimension": "person", "stage": "gross", "members": []planBody{{"member": "GROSS", "sign": 1}}}, "合成工资更正", payroll("payroll.accumulator.read"), payroll("payroll.accumulator.configure")},
+		{"tax", "registrations", "registration", "registration", planBody{"from": day, "authorityId": entity, "purposeVersion": version, "registration": planBody{"region": "SH", "registrationNo": "SH01"}}, planBody{"region": "SH", "registrationNo": "SH02"}, setup("tax", "taxSetup", true), setup("tax", "taxSetup", false)},
+		{"contribution", "policies", "policy", "policy", planBody{"from": day, "until": "2025-09-01", "authorityId": entity, "purposeVersion": version, "policy": planBody{"region": "SH", "kind": "injury", "published": day, "reference": "合成工伤", "lowerCents": 738400, "upperCents": 3692100, "employeeBps": 0, "employerBps": 20}}, planBody{"region": "SH", "kind": "injury", "published": day, "reference": "更正工伤", "lowerCents": 738400, "upperCents": 3692100, "employeeBps": 0, "employerBps": 20}, socialRead, setup("contribution", "contributionSetup", false)},
+	} {
+		t.Run(tc.domain, func(t *testing.T) {
+			read := socialReadID
+			if tc.domain != "contribution" {
+				read = issue(tc.read)
+			}
+			write := issue(tc.write)
+			path := tc.domain + "/" + tc.path
+			base := tc.domain + "/command-receipts/"
+			unseen := request(t, m.clerk, base+f.NewID(), "", nil, 404, nil)
+			want := counts()
+			var id, rev, key string
+			type evidence struct {
+				key, revision string
+				cmd           planBody
+			}
+			var originals []evidence
+			var cmd planBody
+			for _, action := range []string{"create", "correct", "delete"} {
+				key = f.NewID()
+				cmd = maps.Clone(tc.create)
+				if action != "create" {
+					cmd["id"], cmd["expectedRevision"], cmd[tc.field] = id, rev, tc.edit
+				}
+				if action == "delete" {
+					cmd = planBody{"id": id, "expectedRevision": rev}
+				}
+				cmd["action"] = action
+				bad := maps.Clone(cmd)
+				bad["requestId"] = key
+				request(t, m.clerk, path, key, bad, 400, nil)
+				if counts() != want {
+					t.Fatal("malformed command wrote data")
+				}
+				var first, again struct{ ID, Revision, Previous string }
+				request(t, m.clerk, path, key, cmd, 200, &first)
+				if !f.ValidID(first.ID) || !f.ValidID(first.Revision) || id != "" && first.ID != id || first.Previous != rev {
+					t.Fatal("wrong version chain", first)
+				}
+				id, rev = first.ID, first.Revision
+				request(t, m.clerk, path, key, cmd, 200, &again)
+				if first != again {
+					t.Fatal("replay changed original")
+				}
+				var receipt c.Receipt
+				request(t, m.clerk, base+key, "", nil, 200, &receipt)
+				if receipt.RequestID != key || receipt.Action != action || receipt.Original.Kind != tc.kind || receipt.Original.ID != id || receipt.Original.Revision != rev {
+					t.Fatal("bad receipt", receipt)
+				}
+				hidden := request(t, x.b, base+key, "", nil, 404, nil)
+				if !bytes.Equal(hidden, unseen) {
+					t.Fatal("receipt existence leaked")
+				}
+				changed := maps.Clone(cmd)
+				if action == "create" {
+					changed[tc.field] = tc.edit
+				} else {
+					if action == "correct" {
+						changed[tc.field] = tc.create[tc.field]
+					} else {
+						changed = maps.Clone(tc.create)
+						changed["action"], changed["id"], changed["expectedRevision"] = "correct", id, first.Previous
+					}
+				}
+				request(t, m.clerk, path, key, changed, 409, nil)
+				want[2*index]++
+				want[2*index+1]++
+				if counts() != want {
+					t.Fatal("unexpected effects", counts(), want)
+				}
+				originals = append(originals, evidence{key, rev, cmd})
+				t.Log(action, key, id, rev)
+			}
+			for _, original := range originals {
+				var got struct{ ID, Revision string }
+				request(t, m.clerk, path, original.key, original.cmd, 200, &got)
+				if got.ID != id || got.Revision != original.revision || counts() != want {
+					t.Fatal("replay after deletion changed original")
+				}
+			}
+			for _, grant := range []string{write, read} {
+				firstRevoke(m.managementFixture, m.account, grant)
+				for _, original := range originals {
+					hidden := request(t, m.clerk, base+original.key, "", nil, 404, nil)
+					if !bytes.Equal(hidden, unseen) {
+						t.Fatal("withdrawn receipt leaked")
+					}
+					status := 404
+					if tc.domain == "tax" || tc.domain == "payroll" && original.cmd["action"] == "create" {
+						status = 403
+					}
+					request(t, m.clerk, path, original.key, original.cmd, status, nil)
+					if counts() != want {
+						t.Fatal("effects after withdrawal")
+					}
+				}
+				if grant == write {
+					issue(tc.write)
+					for _, original := range originals {
+						request(t, m.clerk, base+original.key, "", nil, 200, nil)
+					}
+				}
+			}
+		})
+	}
+}
