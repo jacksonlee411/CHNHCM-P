@@ -74,6 +74,89 @@ func queryPage(q url.Values) int {
 
 type statutoryAction func(context.Context, statutorySession, *http.Request) (any, error)
 
+// Both HTTP and the passive catalogue probe use the same guard and
+// instance-bound services. The caller selects how to finish the session.
+func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, domain string, r *http.Request, fn func(context.Context, statutorySession) error) error {
+	if domain != "tax" && domain != "contribution" && domain != "taxLinks" {
+		return badLocation()
+	}
+	return pgx.BeginFunc(parent, rt.Pool, func(tx pgx.Tx) error {
+		reg := rt.regular
+		actions := []string{"contribution.setup.read", "contribution.setup", "contribution.read", "contribution.enroll", "contribution.determine", "contribution.reassess"}
+		if domain == "tax" || domain == "taxLinks" {
+			actions = []string{"tax.setup.read", "tax.setup", "tax.read", "tax.identity", "tax.opening", "tax.correct", "tax.evaluate", "tax.recognize"}
+		}
+		var g a.Guard
+		var e error
+		if domain == "taxLinks" {
+			g, e = reg.payroll.Guard(parent, tx, cred)
+		} else {
+			g, e = reg.guard(parent, tx, cred, actions)
+		}
+		if e != nil {
+			return e
+		}
+		ctx := dbtx.With(g.Bind(parent), tx)
+		u := statutorySession{g: g}
+		if r != nil && r.Method == http.MethodPost {
+			u.key, e = regularRequestKey(r)
+			if e != nil {
+				return e
+			}
+		}
+		if domain == "tax" || domain == "taxLinks" {
+			u.tax, e = reg.taxOperator(ctx, g)
+			if e != nil {
+				return e
+			}
+		} else {
+			u.social = reg.contributions.WithGuard(g)
+		}
+
+		if e = fn(ctx, u); e != nil {
+			return e
+		}
+		if r == nil {
+			return g.ValidateUse()
+		}
+		return g.RecordSessionActivity(ctx)
+	})
+}
+
+func (u statutorySession) workspace(ctx context.Context) (any, error) {
+	if u.tax != nil {
+		return u.tax.Workspace(ctx)
+	}
+	return u.social.Workspace(ctx, u.g)
+}
+
+// Only navigation predicates, never target grants or command permissions.
+func (rt *Runtime) statutoryWorkspace(ctx context.Context, cred f.Credentials, domain string) (map[string]bool, error) {
+	if domain != "tax" && domain != "contribution" {
+		return nil, badLocation()
+	}
+	var result map[string]bool
+	err := rt.withStatutory(ctx, cred, domain, nil, func(ctx context.Context, u statutorySession) error {
+		caps, err := u.workspace(ctx)
+		if err != nil {
+			return err
+		}
+		switch v := caps.(type) {
+		case map[string]t.Capability:
+			result = map[string]bool{"tax.read": v["tax.read"].Allowed, "tax.setup.read": v["tax.setup.read"].Allowed}
+		case map[string]c.Capability:
+			result = map[string]bool{"contribution.read": v["contribution.read"].Allowed, "contribution.setup.read": v["contribution.setup.read"].Allowed}
+		default:
+			return badLocation()
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, err := regularQuery(r, params)
@@ -82,43 +165,11 @@ func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http
 			return
 		}
 		var out any
-		err = pgx.BeginFunc(r.Context(), api.Runtime.Pool, func(tx pgx.Tx) error {
-			reg := api.Runtime.regular
-			actions := []string{"contribution.setup.read", "contribution.setup", "contribution.read", "contribution.enroll", "contribution.determine", "contribution.reassess"}
-			if domain == "tax" || domain == "taxLinks" {
-				actions = []string{"tax.setup.read", "tax.setup", "tax.read", "tax.identity", "tax.opening", "tax.correct", "tax.evaluate", "tax.recognize"}
-			}
-			var g a.Guard
+		err = api.Runtime.withStatutory(r.Context(), credentials(r), domain, r, func(ctx context.Context, u statutorySession) error {
+			u.q = q
 			var e error
-			if domain == "taxLinks" {
-				g, e = reg.payroll.Guard(r.Context(), tx, credentials(r))
-			} else {
-				g, e = reg.guard(r.Context(), tx, credentials(r), actions)
-			}
-			if e != nil {
-				return e
-			}
-			ctx := dbtx.With(g.Bind(r.Context()), tx)
-			u := statutorySession{g: g, q: q}
-			if r.Method == http.MethodPost {
-				u.key, e = regularRequestKey(r)
-				if e != nil {
-					return e
-				}
-			}
-			if domain == "tax" || domain == "taxLinks" {
-				u.tax, e = reg.taxOperator(ctx, g)
-				if e != nil {
-					return e
-				}
-			} else {
-				u.social = reg.contributions.WithGuard(g)
-			}
 			out, e = fn(ctx, u, r)
-			if e != nil {
-				return e
-			}
-			return g.RecordSessionActivity(ctx)
+			return e
 		})
 		respond(w, 200, out, err)
 	}
@@ -131,13 +182,7 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 			mux.HandleFunc(method+" "+root+path, api.statutoryHandler(domain, params, fn))
 		}
 		route("GET", "workspace", "", func(ctx context.Context, u statutorySession, _ *http.Request) (any, error) {
-			var caps any
-			var e error
-			if domain == "tax" {
-				caps, e = u.tax.Workspace(ctx)
-			} else {
-				caps, e = u.social.Workspace(ctx, u.g)
-			}
+			caps, e := u.workspace(ctx)
 			return map[string]any{"capabilities": caps}, e
 		})
 		route("GET", "command-receipts/{requestId}", "", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {

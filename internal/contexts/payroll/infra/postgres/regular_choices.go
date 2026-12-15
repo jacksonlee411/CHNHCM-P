@@ -13,8 +13,18 @@ import (
 )
 
 func (s *Store) RegularWorkspace(ctx context.Context, cred f.Credentials) (map[string]p.Capability, error) {
+	return s.regularWorkspace(ctx, cred, "read")
+}
+
+// RegularWorkspaceEntry shares the destination grants but only validates
+// the current session. Looking up a catalogue entry cannot renew it.
+func (s *Store) RegularWorkspaceEntry(ctx context.Context, cred f.Credentials) (map[string]p.Capability, error) {
+	return s.regularWorkspace(ctx, cred, "refresh")
+}
+
+func (s *Store) regularWorkspace(ctx context.Context, cred f.Credentials, action string) (map[string]p.Capability, error) {
 	out := map[string]p.Capability{}
-	err := s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+	err := s.within(ctx, cred, action, func(ctx context.Context, u *unit) error {
 		out["payroll.read"] = p.Capability{Allowed: u.access.Read}
 		out["payroll.run"] = p.Capability{Allowed: u.access.Run}
 		for _, action := range []string{"seal", "reverse", "accumulator.read", "accumulator.configure", "accumulator.opening", "accumulator.correct"} {
