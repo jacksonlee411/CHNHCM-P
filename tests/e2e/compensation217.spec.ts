@@ -98,7 +98,14 @@ async function crossUnitJourney(page: Page) {
   await expect(fields(page).filter({ hasText: '个人基本年薪' })).toContainText('180,000.00 元/年');
   await expect(fields(page).filter({ hasText: '目标奖金' })).toContainText('22,500.00 元/年');
   await page.getByLabel('业务原因').fill('按管理职级决定基本年薪');
-  await savePay(page);
+  const payPath = '/api/v1/compensation/assignments/' + term.assignment + '/base-pay';
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === payPath && r.request().method() === 'POST'),
+    savePay(page),
+  ]);
+  expect(saved.status()).toBe(200);
+  const { award: annual } = await saved.json();
+  expect(annual).toMatchObject({ effectiveDate: '2026-12-15', awardId: expect.any(String), revision: expect.any(String) });
   await button(page, '调薪').click();
   await page.getByLabel('生效日期').fill(january);
   await choosePlan(page, term.planId, term.monthlyCode);
@@ -122,7 +129,6 @@ async function crossUnitJourney(page: Page) {
   await button(page, '取消').click();
   await expect(menu).toBeFocused();
   await menu.click();
-  const payPath = '/api/v1/compensation/assignments/' + term.assignment + '/base-pay';
   const withdrawalContext = (url: URL) => url.pathname === payPath + '/context' && url.searchParams.get('action') === 'WITHDRAW';
   const pendingReads: Route[] = [];
   await page.route(withdrawalContext, (route) => { pendingReads.push(route); });
@@ -146,6 +152,7 @@ async function crossUnitJourney(page: Page) {
     }).toBe(true);
     const withdrawn = new URL(page.url()).searchParams.get('selectedAwardId');
     expect(withdrawn).toBeTruthy();
+    expect(withdrawn).toBe(annual.awardId);
     const [submitted, refreshed] = await Promise.all([
       page.waitForResponse((r) => new URL(r.url()).pathname === payPath && r.request().method() === 'POST'),
       page.waitForResponse(response => {
@@ -176,9 +183,14 @@ async function crossUnitJourney(page: Page) {
   const original = records
     .getByRole('row')
     .filter({ hasText: '180,000.00 元/年' })
-    .filter({ hasText: '调薪' }).filter({hasText:'2026-12-15'})
-    .getByRole('link', { name: '查看当次资料' });
+    .filter({ hasText: '调薪' })
+    // The same day may also appear in the recording time of a later adjustment.
+    .filter({ has: page.locator('td[data-label="生效日期"]').filter({ hasText: /^2026-12-15$/ }) })
+    .getByRole('link', { name: '查看当次资料', exact: true });
+  await expect(original).toHaveCount(1);
   await original.click();
+  await expect(page).toHaveURL(url =>
+    url.searchParams.get('award') === annual.awardId && url.searchParams.get('awardRevision') === annual.revision);
   await expect(fields(page).filter({ hasText: '个人基本工资' })).toContainText('180,000.00 元/年');
   await returnToLog(page, term.id, term.assignment);
   await expect(original).toBeFocused();

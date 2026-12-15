@@ -83,7 +83,7 @@ func (g *guard) benefitEnrollmentPersonIDs(ctx context.Context, enterprise strin
 	return ids, nil
 }
 
-func (m *manager) actualBenefitEnrollmentPerson(id string) (bool, error) {
+func (m *manager) actualGrantPerson(id string) (bool, error) {
 	if !foundation.ValidID(id) {
 		return false, nil
 	}

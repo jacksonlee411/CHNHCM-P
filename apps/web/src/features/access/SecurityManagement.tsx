@@ -115,7 +115,10 @@ const editVersion = (d: Definition): Command => ({
     readFields: d.readFields,
     writeFields: d.writeFields,
     targetKind: d.targetKind,
-    targetId: d.targetId,
+    targetId: d.targetKind === 'direct_hire' ? undefined : d.targetId,
+    hirePersonId: d.hirePersonId,
+    hireEmployerId: d.hireEmployerId,
+    hireDepartmentId: d.hireDepartmentId,
     scope: d.scope,
     fields: d.fields,
   },
@@ -1404,7 +1407,8 @@ function ManagementDetail({
                                 <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="业务范围">{roleScope?.targetId ? targetName(v, roleScope.targetId, roleScope.targetKind) : '无'}</ObjectDetailField>
+                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire')
+                                  ? targetName(v, roleScope.targetId ?? '', roleScope.targetKind) : '无'}</ObjectDetailField>
                               </div>
                               <div>
                                 <ObjectDetailField label="可读字段">{roleFields?.readFields?.map(fieldName).join('、') || '无'}</ObjectDetailField>

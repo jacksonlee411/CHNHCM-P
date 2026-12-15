@@ -21,7 +21,11 @@ func (s *Store) PersonnelDirectory(ctx context.Context, tx pgx.Tx, c foundation.
 }
 func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentials, directoryOnly bool) (access.PersonAccess, access.PersonnelGuard, error) {
 	var a access.PersonAccess
-	g, e := s.authenticatedGuard(ctx, tx, c, false)
+	projection := personnelObjectGrants
+	if directoryOnly {
+		projection = noObjectGrants
+	}
+	g, e := s.authenticatedGuard(ctx, tx, c, projection)
 	if e != nil {
 		return a, nil, e
 	}
@@ -72,10 +76,10 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 		}
 	}
 	a.Grants = directoryGrants(identity, a.At)
-	if hasQueryWindow(identity) {
+	if hasQueryWindow(identity) || !a.Policy.ValidUntil.IsZero() {
 		a.RetainRead = func(check func(access.PersonAccess) bool) {
 			guard.queryChecks = append(guard.queryChecks, func(now time.Time) bool {
-				return check(access.PersonAccess{At: now, Grants: directoryGrants(identity, now)})
+				return (a.Policy.ValidUntil.IsZero() || now.Before(a.Policy.ValidUntil)) && check(access.PersonAccess{At: now, Grants: directoryGrants(identity, now)})
 			})
 		}
 	}
@@ -98,7 +102,11 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 		}
 		a.Grants = append(a.Grants, v)
 	}
-	return a, g, rows.Err()
+	if e = rows.Err(); e != nil {
+		return a, nil, e
+	}
+	e = guard.personnelTerms(ctx, &a)
+	return a, g, e
 }
 
 // Only an explicit local fixture declaration provisions the synthetic purpose

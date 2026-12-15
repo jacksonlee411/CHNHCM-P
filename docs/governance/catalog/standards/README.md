@@ -31,6 +31,8 @@
 | [041 薪资组入口、同义检索与准确返回技术规格](../../../specs/m10/041-pay-group-entry-contract.md) | — | — |
 | [042 一次计薪输入、撤行与差异查回业务规则](../../../specs/m10/042-single-input-and-correction-rules.md) | — | — |
 | [043 计薪输入工作台与原行返回技术规格](../../../specs/m10/043-single-input-workbench-contract.md) | — | — |
+| [044 首薪准备与资格覆盖办理规则](../../../specs/m10/044-first-payroll-preparation.md) | — | — |
+| [045 首薪准备与资格覆盖接入合同](../../../specs/m10/045-first-payroll-contract.md) | — | — |
 | [101 M02直接保存与自动表单辅助](../../../adr/101-direct-save-and-form-assistance.md) | [直接保存与表单自动辅助 → 101 §2](../../../adr/101-direct-save-and-form-assistance.md#2-决策) | [首条改用普通更正并按需另次新增 → 107 §2](../../../adr/107-first-record-maintenance.md#2-决策) · [通用联合办理收敛为两项固定启停操作（据 109） → 011 M02-BR-019](../../../specs/m02/011-m02-business-requirements.md#m02-br-019) |
 | [103 按所选位置新增与插入记录](../../../adr/103-positioned-record-addition.md) | [按所选位置新增或插入资料 → 103 §2](../../../adr/103-positioned-record-addition.md#2-决策) | [首条改用普通更正并按需另次新增 → 107 §2](../../../adr/107-first-record-maintenance.md#2-决策) · [通用联合办理收敛为两项固定启停操作（据 109） → 011 M02-BR-019](../../../specs/m02/011-m02-business-requirements.md#m02-br-019) |
 | [106 M04同日人事动作、日级状态与统计口径](../../../adr/106-same-day-personnel-actions-and-daily-state.md) | — | — |

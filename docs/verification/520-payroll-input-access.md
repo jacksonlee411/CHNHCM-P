@@ -230,3 +230,102 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 - `PermissionOnly` 只回布尔。个人读持续、临时双读到期以及双读全部到期，先前的真值均在 `ValidateUse` 被拒，返回 403。仅审计或确认写到期不影响独立双读。另核取消、目标快照、错用途、错岗、无效月、缺人员或来源、混入原件及字段。实际有效月份和对象的对应关系由 M13 解析。既有个人来源、工资、原件、重送与单改、撤回的到期用例同跑。
 
 按 [003 §4.4.1](../adr/003-implementation-stages.md#payroll-review-evidence)，原独评者 `review_ac010` 未参与编写、实施或整改。对 `c9bb2ba8..f52baaf2` 定向复核首见重大 0、普通 1。原说明将首次空表写成整个业务键无费用，实际 [M13 查询](https://github.com/jacksonlee411/CHNHCM-P/blob/5144db40be5c35db631e057037ede3b6f8753930/internal/bootstrap/benefit_costs.go#L146-L177)仅限当前岗月。修订 6.3 区分当前岗月的可见空态和提交锁内的业务键核验。复核结果续记 [#160](https://github.com/jacksonlee411/CHNHCM-P/issues/160)，不另计轮次。E 的真实授权、换岗换月、草稿清理、拒办零新增与双档菜单见 [#159](https://github.com/jacksonlee411/CHNHCM-P/issues/159)，本次供给侧单测不计入这些结果。
+
+## 9 空库首次业务授权与人员政策
+
+### 9.1 共同基线与方案
+
+[领单和固定树基线](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718248872) · [D 核定专用动作及交付顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718469380) · [双规格及交接](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718563346)。固定 wt-dev-f 保留 21cf1376 和第三批设计。另用交付树 delivery/321-bootstrap-f，起自 36173140，同步 #187 后基线 b94f3770。P53，F 负责 [032 第 8 节](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-first-business) 及 [520 第 7 节](../specs/x03/520-payroll-input-access-contract.md#x03-first-implementation)，含 X03-BR-017 至 021。A 持有组织与职务，E 持有人员与真实首聘，C 接定薪与整批空库。原 4386 等验收环境保留。
+
+方案整版独立评审人 review183 未参与编写、实施或整改。仅整版计轮，定向复核单列。
+
+| 轮次与版本 | 首次发现 | 独立复核 | 连续无重大 |
+|---|---|---|---|
+| 1，c9211c6d | 重大 2，改号决定被误当保全资格，通用办理及历史可外溢至其他任职业务。普通 2，政策失效时普通名录、旧号、回执及管理候选边界缺项，BU 和首部门新建必写字段不清 | 3b8989d5 逐项关闭。保全单核来源类别，改号开关原样保留。按职务直接首聘和原件各用独立动作，旧授权单向兼容。普通读取、旧结果与管理目录分列，补 operationReason | 0 |
+| 2，3b8989d5 | 重大 0，普通 1。缺职类和职务系列引用时的 status 读权 | 38b5f3a2 关闭，两者都核 name、effectiveDate、status，异日另核历史 | 1 |
+| 3，38b5f3a2 | 重大 0，普通 0 | 复核两份全范围、00132 升级、未任职选人、时限与事务、A/E/C 边界，五项均关闭 | 2 |
+
+方案阶段 make docs 脚本 253 项及结构检查通过。11686d7f 先交常量、OpenAPI 与再生类型，单独核过公开包及 diff。此版仅供接线。
+
+[D 增补本机命令](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718834852) 后按 53ed6e3d 基线重做方案整版独评。review183 首轮 97a9a331 重大 0、普通 1，两条命令的凭据隔离只写了一个方向。7b91de4e 补齐各自最小环境、拒绝默认选择和失败输出，独立定向复核关闭。第 2、3 轮均在 7b91de4e 核全范围，分别沿空库正序、撤权及原号逆序，重大与普通均为 0，连续无重大 3。原五项保持关闭。
+
+### 9.2 增补部署、首次失败与整改
+
+[D 核定规则专用模式与错峰](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719104819)。E 负责 [2b9b47f8 脚本](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7719096872) 及 403，F 只接升级器。增补方案 e44ab154 按 53ed6e3d 起整版独评三轮，review183 逐轮从空库正序、原权反向、冲突及重入核全范围，每轮重大 0、普通 0，连续无重大 3。D 明确只认完整初始化后，升级器同时检查账本、原管理根及原账号。不完整实例原样保留。旧 c337c599 升级器以不含密码的合成声明单测，解码即以 unknown field FirstHireRuleOnly 退出 1。
+
+| 实施首轮 c337c599 首次发现 | 整改和独立复核 |
+|---|---|
+| 重大，数据库接受的函数重命名在 sqlc 静态目录冲突 | v1.31.1 compile 复现 valid_permission already exists。606f080c 对未交付的 00133 沿 00131 写法兼容两者，compile 通过 |
+| 重大，首办把原有三种企业窄职责也归为仅根可办 | 独立按字段区分 legalentity.read、grade.read、legalpurpose.check。保留原委派上限，不把新增字段放进原上限 |
+| 重大，证据天数 213503982 可使日期编码溢出 | 三组按政策最后可用自然日拒绝超四位年份截止。测末日、再一微秒和三组越界不写头、不写历史 |
+| 普通，无持有人时可切换登记、核身与首聘角色的目标或动作 | 在角色按日变更时校验，不依赖在用授予。复用原范围改动作、全部撤销、未授先改均为反例 |
+| 普通，失效人员目标在旧范围和引用仍可见或复用 | 发布、授予均重查。首次修正遗漏默认授权详情、事件与引用摘要，938d4ace 将裁剪置于补齐原范围后，失效人员使用受限文案。模拟 GrantPeople 不再返回该人员，仅此处替代保留期届满 |
+
+实施后 review183 第 1 轮整版 c337c599 重大 3、普通 2，连续无重大归零。e15f96b5 定向复核关前三项及第 4 项，第 5 项经 938d4ace 再复核关闭代码问题，另指出取证使用了错误的选择参数和无记录角色。独立定向复核不抵整版。首办国家字段策略另补 nameEn 重新打开，沿用旧迁移字段共享限制。
+
+### 9.3 P53 实测
+
+[F 首次交接](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7718964745) · [三项权限补清](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719075875) · [阶段回报](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719216553)。2026-12-15 北京时间 08:35:02 实接。首次部署取 c337c599。新持久 first183-f 4586/8586/54586，显式具名 up --fixed-web，无开发夹具，无 --first-hire。角色、授撤由 admin 在安全管理菜单办理，原请求查回。读权对照通过同页会话的正式 API 办理。临时走查最初因配置相对路径、重复导入和自动显示分配超时未进业务，修复本地走查，单独 Xvfb 有界面 Chromium 原生缩放。两档由另一个普通会话打开人员登记页，管理员撤权后原页提交。
+
+| 管理页、合成普通账号 | 国家新建授权申请 | 登记授权申请 | 撤权后原页申请 |
+|---|---|---|---|
+| 1440×900，100%，f183-47b48a37 | 79e852d0-3ca0-414b-9edc-cd0f2722e11c | acb03140-f2a2-4a4c-a78e-dfde70c9c65f | ec8e7202-a42b-40cd-aa5f-d50edb14fb83，403 |
+| 1280×900，原生 200%，640×450，f183-056db01a | ccf2b8e1-2051-4fee-b60f-9a2ae10b62ea | adcf0d9d-2ce9-4ab5-b84e-8b2cfbf0d786 | 8602696e-52b3-4fcd-87a9-f6af253cdf2a，403 |
+
+首次仅授新建，实际固定包返回 ACCESS_DENIED，已撤测试授予并纠正走查预期。两档均先拒无权和仅新建，同经办另授读及历史读后原 country-catalog 两次成功均保留 251，撤新建再导拒绝，撤读后列表 403。政策脚本 3f827c13-4d54-48e6-aad7-9583211b5a4c 首设及原报文重入，同号改内容拒绝。7162cc44-4885-40ee-9693-96ecdd9d7701 终止，重送首设不改变当前版本，旧前版续订拒绝。5720241d-ec60-4a10-ab75-a20397c7d602 以终止版为前版恢复。两命令显式错实例均拒。08:46:08 停机留卷，两命令均以库未运行拒绝，复查未拉起。
+
+独立升级器与 Go 端口分开验证。TestFirstBusinessEmptyInstance 和 TestFirstBusinessDirectHire 初次通过，后者仅用合成前置验 X03。另跑 TestAccessManagementAccountsAndRecovery、TestRoleEffectiveDatesFollowExistingGrants、TestBenefitEnrollmentAccessUpgrade、TestAccessDirectedGrantExpiryDenialAndRoleChanges、TestPaySourceAccess319、TestPayrollInputAccess520，均通过。A、E、C 的真实前置、首聘及整库联验各按原单另核。
+
+[5007e3c2 联测交件](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719291028)。同版的两项 Go 专项复验通过。原初始化账号存在但未配置管理根的对照仍拒绝。完整初始化后正式规则重入仅一份，异期拒绝，原目录、账号及授予件数保持。另验有实际目录读权时政策终止会同时限制名录与登记原号，恢复后重现，撤目录权后再次限制。同人同部门单核身份和直接首聘，旧授予按原范围保留。未以 X03 端口替代 M04 业务。
+
+临时 menu183-f（4596/8596/54596）以 --first-hire 准备合成前置，只用于 X03 管理页。c337c599 固定构建的 520 首聘授权首轮新建角色等待超时。将用人单位定位改为按可访问名称查下拉框并缩短单步等待，6de62b20 测试双档通过。经「设置 → 安全管理 → 角色」从指定人员切到国家、再切到首聘，姓名搜索后 Tab 到候选，两名同名未任职人员现号可区分。选齐人员、用人单位和部门，切换后清空；选择任职安排、任职依据，保存及查回组合文案。核页面宽度、按键取消撤销后焦点回原按钮、再次 Enter 撤回、原授权读回。1440×900 原授权 72ae6083-2703-46bc-a72a-cab07f95563d，原生 200% 原授权 6fbd335e-36eb-4873-b589-699855017861。
+
+### 9.4 增补实施后整版独评与复验
+
+[交接 8aab34d1](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719492704) · [E 配对](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719493488) · [C 接验](https://github.com/jacksonlee411/CHNHCM-P/issues/158#issuecomment-7719496190)。沿 53ed6e3d，review183 独立复核 032 §8、520 §7、00133、原库与新库、角色及管理页、升级器、端口与用例。此前首败见 9.2，定向复核均单列。
+
+| 整版 | 首次发现 | 整改和独立复核 | 连续无重大 |
+|---|---|---|---|
+| 1，3caa2256 | 重大 0，普通 2。同一目标的当前读不能单独收回历史读。等待期间完整的后续核身授权未能接替 | eea326f2 允许同对象同目标的读职责排期，读转写、换目标仍拒，核委派先后两序。74d44b0f 保留人员授权起止，每次按左闭右开核整份，不能拆份拼字段。两项独立复核关闭 | 1 |
+| 2，74d44b0f | 重大 0，普通 1。失效人员范围已隐藏原号，角色详情显示无，范围和授权详情显示待指定 | 8aab34d1 统一显示「原人员范围当前不可用」，无范围保留原文，独立复核关闭 | 2 |
+| 3，8aab34d1 | 重大 0，普通 0 | 沿两条部署路径、最小授权、原记录限制及接线全范围复核 | 3 |
+
+6de62b20 隔离库通过 TestAccessManagementDelegationAndSharedVersions、TestAccessManagementCountryNameFieldInOriginalGrants、TestBenefitEnrollmentAccessUpgrade 及首办两项。部署锁未释放时中断，查规则零行，再办两次仅一行。锁后到期的核身授权确有原件，失去人员范围后事件及引用保留授权状态且受限。首次 make check 在 Go 编译发现委派拒绝分支少返回值，补齐空目标及拒绝错误后，09:03:26 首办两项再次通过（43.46、51.69 秒）。原登记 e8630ec3-e388-4068-ac6f-87e07cfe4a0b，政策首设 07c5e49e-e766-4aac-8e00-17151314f280、终止 40d210c0-7178-4e1d-a3df-d05acee928d8、恢复 0e880b51-9b35-4789-98d6-7755f5afdf88。8aab34d1 含返回值修复及[职级目录反例](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719429799)，均经独立复核。09:05:01 make check 通过，含 257 个脚本测试、仓库检查、边界、运行时、生成核对、Go 单测和 vet、前端类型及 diff 检查。
+
+8aab34d1 重新构建固定前端和 API，09:07:36 完成 10 项有界面 Chromium 回归。100% 与原生 200% 分别覆盖福利参与人员、福利单位金额、319 目录、指定计划及薪标和职级、520 直接首聘。直接首聘原授权 f4dc056b-8c65-45a0-b548-e9c069631d04、8220d9af-97ad-4834-a1db-e8e35bdb4edc，均已撤。09:07:38 仅销毁 menu183-f，核容器、网络及卷无残留。
+
+09:08:06 first183-f 原址同卷固定构建通过核验。重送原政策请求，旧版不覆盖现行版。按 9.3 两账号四个原申请查回 f55f8dde-4789-49fe-9859-800f3adbe69d、e7951910-c66e-4d90-b919-acd6738b31ba、b6079941-9002-4bf4-8fb1-4c147fde3a89、f06fb3a6-8c82-46c4-9d4b-8ea5ef36d7da，均已撤销、修订 2。两账号重办目录拒绝，查目录和提交登记均 403。
+
+[联 E 脚本 2b9b47f8](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719567225) 的 first-hire-rule 与 F 升级器。显式选 first183-f，错实例拒绝。正式 T02-employee-1 自 2026-12-15 起，记录于北京时间 2026-12-15 09:08:31（2026-12-15 01:08:31.591039+00）。只读复查首办前后为 0、1 条，重入成功、改 12-14 冲突，均保留原起日、版本及时刻。企业、主体账号、管理根、授权、地址类型始终 1、5、1、7、4。本次仅使用 E 的入口脚本，未带入其 M04 改动。
+
+同版另开两普通账号复验 9.3 流程，目录始终保留 251。先开登记页，撤权后原页保存均返回 403，人员表仍为零。09:09:23 原址停机留卷，停机后两条 F 命令再次拒绝，复查未自启动。由 F 在联验补查或下次更新时复核。
+
+| 桌面、合成账号 | 国家新建授权申请 | 登记授权申请 | 撤权后原页申请 |
+|---|---|---|---|
+| 1440×900，100%，f183-10f3f5fa | ca9eb080-9b11-4580-ba8b-7c8b4d2b91f1 | 97282ee1-4564-4adb-9786-c49999f9182c | 03609e0e-6277-4abd-9385-08ba93cde9ce |
+| 1280×900，原生 200%，f183-810ff76a | 875aad28-0754-4173-8542-c23c43dc13b2 | fddf2c28-707d-4891-bc3b-ba352c37f61c | 9459771c-d5a8-4ab1-b3c0-8ba8c443257a |
+
+[首窗实还及交接](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719669642)。8aab34d1 于 09:09:35–09:13:53 再跑 8 项隔离库，255.962 秒全过。TestAccessManagementUpgradeRetainsRevokedAssignments、TestAccessManagementDelegationAndSharedVersions、TestAccessManagementScopedCredentialAndExpiry、TestAccessGrantWorkspacePagingAndOriginalReceipt、TestRoleEffectiveDatesFollowExistingGrants、TestFirstBusinessEmptyInstance、TestFirstBusinessDirectHire、TestAccessManagementBusinessObjectCatalog。[E 28f38950](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719641400) 含本版与 A 职级修复。E 核真实业务，C 核全链。正式预检、远程选片及后续联验以 [#183](https://github.com/jacksonlee411/CHNHCM-P/issues/183) 回报为准。
+
+[首次正式预检](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719959649) 09:27:51–09:28:01。6a6da0b4 停于生成核对，数据库和浏览器均未运行。sqlc compile 通过仍漏提交生成模型。执行 make generate 后仅 access、organization、staffing 的 infra/postgres/generated/models.go 各新增 28 行，为 00133 的 AccessDirectHireScope 和 AccessPersonPolicyRevision。沿三包原有空值类型，无查询和业务调用变化。与 [E 28f38950 双档实办](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7719916241) 分列，后者用 8aab34d1，覆盖两人首聘、职级变化后旧预览 409、预览后撤权 403，拒绝均零新增。
+
+### 9.5 正式预检的生成件与隔离库升级
+
+- review183 将未交生成件列普通 1，0f74e0ee 定向复核关闭。三个包仅有新增类型声明，无新查询。两个可空文本沿原配置映射为指针或 pgtype.Text。make check 再次通过，其中仅核名称表和组织历史生成结果。全量生成以 ci-ready 的独立副本为准。
+- [第二轮预检](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7720027385) 09:30:08–09:31:53，0f74e0ee 生成核对通过。TestCountry200SourceFieldRemovalMigration 和 TestT07ExactCurrentMigrationSetAdmission 在还原 00057 时同报 SQLSTATE 2BP01，浏览器未运行。遗漏了 00133 的首聘范围子表对 policy_version 的依赖。6fe747a2 在测试库内先确认无首聘范围、无政策办理原件，再按依赖顺序移除两张表和前置函数。T07 会还原两次，第二次仅允许 00133 由同实例 local-retention-1 旧头等值重建、无前版的 legacy 副本。增加前置函数缺失、两个不可变触发器分别失效的拒绝用例。未改迁移或持久库。
+- [E 指出再聘反例](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7719987701)，原 rehire 不作证明。6fe747a2 改用 employment.rehire，同人同用人单位同部门提交、只带人员的候选均拒绝，保留 transfer。依次覆盖专用办理及历史双有、单撤办理、再撤历史。[定向实测和范围](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7720080910) 仅验证 X03 端口。
+- 09:32:38–09:35:36 在 6fe747a2 的隔离库复验，Country200 42.41 秒、直接首聘 51.05 秒、T07 70.46 秒（含 126 个子项），三项共 163.942 秒，均通过。review183 独立核日志及代码，关闭旧库夹具和再聘反例各普通 1。随后实施后第 4 轮整版按 53ed6e3d..6fe747a2 核 46 个文件，含双规格、授权时效、原件、升级器、三包模型及 M04 接线，新增重大 0、普通 0，连续 4 轮无重大。
+
+### 9.6 首次远程全量检查与整改
+
+2026-12-15，[#189 首次运行](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960) 源提交 0437f768，基线 53ed6e3d。以下均用合成数据和一次性隔离库。保留各次失败，未在原提交重跑。
+
+- [浏览器 6/16](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471019) 的 217 用例在两个缩放档各找到两条调薪记录。次年 1 月调薪的记录日期与原年薪生效日期重合。fd6bcb1a 精确匹配生效日期列，核唯一原件、撤去目标、原核定号及修订与保存回执一致，保留原年薪、预览、取消还焦及滚动断言。手动临时环境初次缺标准 smoke 视图，补齐后 3 项无重试通过。[两档各组原号与对照](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721369811) 均为原条件命中两条，改后命中一条。review183 独立定向复核无新增问题。
+- [DB/API 13/18](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471209)、[16/18](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471193) 的部门转换及 [15/18](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471205) 的旧报告迟补部门三处拒升。fd6bcb1a 均复现。隔离库缺 00115 却带入依赖完整 00132 的 00133。af03b469 在部门私库核无新原件后还原 00133 之前的函数、约束、表和账本，报告旧库限定至 00132。生产准入和迁移保持。两个部门用例和报告两个分支共 71.155 秒通过，原目录、发布和导出回执、继承期间、重复升级及缺迁移拒入断言均保留。[原件与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721628687)
+- 同一 15/18 的 [317 人员地址类型](317-person-address-types.md) 在国家读角色锁定时请求超时，fd6bcb1a 复现 55P03。人员入口在筛选前已锁定全部对象授权。0f3c92c1 先按用途和动作限定登记与核身，保留原目标、完整字段、旧否决、全部生效时段、锁后时钟和外层提交复核。原测 19.50 秒通过，锁定期间仍读四项，释放后国家查询成功。空库首办和直接首聘 94.273 秒通过。对同一账号，[核身和首聘](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7721663929) 的角色、范围和字段各取三把版本锁做对照，人员读取期间另一事务只能取得直接首聘的三把锁。另核错人、撤权、到期拒绝、时段接续、旧登记回执和重启。该对照验证授权端口，实际首聘消费由 E 接验。
+
+第 4 轮按 [003](../adr/003-implementation-stages.md#independent-review-rounds) 追加复核。独立评审者 review183 对人员授权依赖回归记重大 1、三处隔离库测试的同因前置记普通 1。保留原结论和证据，连续无重大归零。按 fd6bcb1a..0f3c92c1 核实修复和实测，逐项关闭。
+
+第 5 轮 review183 未参与编写，按 53ed6e3d..0f3c92c1 及 71e77b55 累计 49 个文件核双规格、空库、升级、管理目录、时效重验、接线、委派、撤权、原件和浏览器证据。首次重大 0、普通 1。520 §7.2 将人员与名录入口锁序混写，71e77b55 据实分述，独立复核关闭，连续无重大 1 轮。M01 隔离库补验地址类型依赖、修订采用、维护及否决、登记、留存与字段、并发、客户隔离、原号及查询失效、只授姓名登记共 9 项，297.423 秒通过。[E 核消费端](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7721732594) 无需调整接口，独立人员入口的锁范围不能外推至整个首聘事务。
+
+[浏览器 11/16](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49442481960/job/152200471018) 在业务单元更名前等待“更正记录”超时，部门通过。截图显示超时时详情可见、菜单关闭，无法还原点击顺序。d208bd03 按 [D 派工](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721805235) 补目标详情原号、一级标题的编码与名称检查，再开菜单。延迟业务单元和部门的真实详情响应，两者在放行前均没有目标标题和更多按钮，原样放行后均可打开目标更正表单。未复现远端瞬时关闭。原文件保留 120 秒、零重试、主动查询与返回焦点等断言，[两个入口均过](https://github.com/jacksonlee411/CHNHCM-P/issues/183#issuecomment-7721919884)。首次全量最终 DB/API 15 片成功、3 片失败，浏览器 14 片成功、2 片失败。后继整版独评、最终树预检与远程派发和沿用证据归 [#183](https://github.com/jacksonlee411/CHNHCM-P/issues/183)。

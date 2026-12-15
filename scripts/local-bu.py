@@ -243,6 +243,48 @@ def smoke(args):
                     raise
 
 
+BUSINESS_COMMANDS = ("personnel-policy", "country-catalog")
+
+
+def unique_object(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate request field")
+    return data
+
+
+def first_business(command, conn):
+    if os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE or not runtime.registered_profile():
+        raise RuntimeError("Explicitly select a registered CHNHCM_LOCAL_PROFILE")
+    database = runtime.database_container()
+    if not database or not database["running"]:
+        raise RuntimeError("This profile's database must be running")
+    config = configuration()
+    data = json.load(sys.stdin, object_pairs_hook=unique_object)
+    if not isinstance(data, dict) or data.get("instanceId") != config["instance"]:
+        raise RuntimeError("Expected this profile's instanceId")
+    receipt = ""
+    if command == "country-catalog":
+        del data["instanceId"]
+        if set(data) != {"login", "password"} or not all(isinstance(v, str) and v for v in data.values()):
+            raise RuntimeError("Expected operator login and password on stdin")
+        connection = "CHNHCM_DATABASE_URL"
+    else:
+        if data.keys() - {"instanceId", "requestId", "operation", "expectedVersion", "registration",
+                          "hireCheck", "validUntil", "ordinaryDays", "evidenceDays", "materialDays",
+                          "materialEvidenceDays", "contactDays", "contactEvidenceDays"}:
+            raise RuntimeError("Unexpected personnel policy field")
+        receipt = " " + str(uuid.UUID(str(data.get("requestId"))))
+        connection = "CHNHCM_ADMIN_DATABASE_URL"
+    # Never forward unrelated credentials or expose child diagnostics.
+    env = {"CHNHCM_INSTANCE_ID": config["instance"], connection: environment(config, conn)[connection]}
+    result = subprocess.run([str(BIN / "upgrader"), "-mode", command], cwd=ROOT, env=env,
+                            input=json.dumps(data), text=True, capture_output=True)
+    if result.returncode:
+        raise RuntimeError(command + " failed. Check current authorization and request.")
+    print(command + " completed" + receipt)
+
+
 def execute(args):
     if args.command == "list":
         print(json.dumps(runtime.profile_inventory(), ensure_ascii=False, indent=2))
@@ -279,6 +321,9 @@ def execute(args):
     if args.command == "credentials-path":
         configuration()
         print(CONFIG)
+        return
+    if args.command in BUSINESS_COMMANDS:
+        first_business(args.command, conn)
         return
     database = runtime.database_container()
     if args.command in ("up", "migrate"):
@@ -419,7 +464,7 @@ def main():
     up.add_argument("--fixed-web", action="store_true", help="serve a profile-owned fixed frontend build with this API")
     up.add_argument("--temporary", action="store_true", help="mark a new named profile as disposable")
     up.add_argument("--purpose", help="short local environment purpose")
-    for command in ("down", "status", "credentials-path", "migrate", "connection", "restart-api", "login-passwords", "access-admin"):
+    for command in ("down", "status", "credentials-path", "migrate", "connection", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         commands.add_parser(command)
     configure = commands.add_parser("configure")
     configure.add_argument("--temporary", action="store_true")
@@ -439,7 +484,7 @@ def main():
     args = parser.parse_args()
     if args.command == "smoke":
         smoke(args)
-    elif args.command in ("configure", "set-default", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin"):
+    elif args.command in ("configure", "set-default", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         with runtime.lifecycle_lock():
             execute(args)
     else:
