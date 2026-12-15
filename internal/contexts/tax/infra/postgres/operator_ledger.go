@@ -1,0 +1,136 @@
+package postgres
+
+import (
+	"context"
+
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+// Read and action grants are independent. Scope and person are always
+// resolved from a tax original, never accepted from a command as authority.
+func (op *Operator) allowSpans(ctx context.Context, scope, person, revision, action string, spans []p.SourceSlice) error {
+	if len(spans) == 0 {
+		return denied()
+	}
+	if _, err := op.directory.People.StatutoryPerson(ctx, person); err != nil {
+		return err
+	}
+	for _, span := range spans {
+		v := p.Source{Kind: "assessment", ID: revision, Revision: revision, SourceValue: p.SourceValue{Person: person, Scope: scope, Period: span.Period}}
+		if err := op.permit(ctx, v, span.Source, action); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (op *Operator) allowAssessment(ctx context.Context, id, action string) error {
+	if !f.ValidID(id) {
+		return denied()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var scope, person string
+	err = tx.QueryRow(ctx, `SELECT l.scope_id::text,l.person_id::text FROM tax.regular_assessment t
+ JOIN tax.ledger l ON (l.instance_id,l.id)=(t.instance_id,t.ledger_id) WHERE t.instance_id=$1 AND t.revision=$2`, op.Instance, id).Scan(&scope, &person)
+	if err != nil {
+		return originalError(err)
+	}
+	spans, err := op.assessmentSlices(ctx, id)
+	if err != nil {
+		return err
+	}
+	return op.allowSpans(ctx, scope, person, id, action, spans)
+}
+func (op *Operator) Evaluate(ctx context.Context, assignment, key string, in p.EvaluateRequest) (p.AssessmentRef, error) {
+	var zero p.AssessmentRef
+	user := op.guard.Principal()
+	r, err := op.receipt(ctx, user.ID, key, "evaluate", "assessment", in)
+	if err != nil {
+		return zero, err
+	}
+	if r.original != "" {
+		ref, err := op.AssessmentAt(ctx, assignment, r.revision, "tax.evaluate")
+		return ref, err
+	}
+	if !f.ValidID(assignment) || !f.ValidID(in.Ledger) || op.Plan == nil {
+		return zero, pending()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return zero, err
+	}
+	var scope, person, owner string
+	err = tx.QueryRow(ctx, `SELECT l.scope_id::text,l.person_id::text,w.authority_id::text FROM tax.ledger l
+ JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(l.instance_id,l.scope_id) WHERE l.instance_id=$1 AND l.id=$2`, op.Instance, in.Ledger).Scan(&scope, &person, &owner)
+	if err != nil {
+		return zero, originalError(err)
+	}
+	plan, err := op.Plan(ctx, in.Proposal, in.Revision)
+	if err != nil {
+		return zero, err
+	}
+	if plan.Assignment != assignment || plan.Person != person || plan.Authority != owner || !f.ValidDate(plan.PlannedDate) {
+		return zero, denied()
+	}
+	span := oneDay(plan.PlannedDate)
+	span.From = plan.PlannedDate[:4] + "-01-01"
+	posts, err := op.employment(ctx, person, owner, span)
+	if err != nil {
+		return zero, err
+	}
+	if err = op.allowSpans(ctx, scope, person, plan.Revision, "tax.evaluate", posts); err != nil {
+		return zero, err
+	}
+	ref, err := op.Assess(ctx, user.ID, user.Login, key, in)
+	if err != nil {
+		return zero, err
+	}
+	return op.AssessmentAt(ctx, assignment, ref.ID, "tax.evaluate")
+}
+func (op *Operator) AssessmentAt(ctx context.Context, assignment, id, action string) (p.AssessmentRef, error) {
+	if err := op.allowAssessment(ctx, id, action); err != nil {
+		return p.AssessmentRef{}, err
+	}
+	ref, err := op.OriginalAssessment(ctx, id)
+	if err == nil && ref.Assignment != assignment {
+		return p.AssessmentRef{}, denied()
+	}
+	return ref, err
+}
+func (op *Operator) Recognize(ctx context.Context, id, key string, in p.RecognitionRequest) (p.Commitment, error) {
+	v, err := op.OriginalCommitment(ctx, id)
+	if err != nil {
+		return p.Commitment{}, err
+	}
+	if err = op.allowAssessment(ctx, v.Revision, "tax.recognize"); err != nil {
+		return p.Commitment{}, err
+	}
+	return op.RecognizeIncome(ctx, op.guard.Principal().ID, key, id, in)
+}
+func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p.LedgerView, error) {
+	l, err := op.lockLedger(ctx, id, through)
+	if err != nil {
+		return p.LedgerView{}, err
+	}
+	spans, err := op.sourceSlices(ctx, l.Origin)
+	if err != nil {
+		return p.LedgerView{}, err
+	}
+	if err = op.allowSpans(ctx, l.Withholding, l.Person, l.Origin, "", spans); err != nil {
+		return p.LedgerView{}, err
+	}
+	for _, entry := range l.Confirmed {
+		c, err := op.OriginalCommitment(ctx, entry.commitment)
+		if err != nil {
+			return p.LedgerView{}, err
+		}
+		if err = op.allowAssessment(ctx, c.Revision, ""); err != nil {
+			return p.LedgerView{}, err
+		}
+	}
+	return op.LedgerAt(ctx, id, through)
+}

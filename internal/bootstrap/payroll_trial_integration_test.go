@@ -36,7 +36,10 @@ func newPayrollNamed(t *testing.T, frequency, name string) *payrollCase {
 }
 func newPayrollPlan(t *testing.T, frequency, name, annualAmount string, withBonus bool) *payrollCase {
 	const entry = "2026-11-01"
-	x := setupDatedAssignment(t, entry, name)
+	return payrollForAssignment(t, setupDatedAssignment(t, entry, name), frequency, annualAmount, withBonus)
+}
+func payrollForAssignment(t *testing.T, x assignmentFixture, frequency, annualAmount string, withBonus bool) *payrollCase {
+	entry := x.init.FirstHireRule.From
 	b, f := x.h.b, x.h.f
 	staff := staffing307{t, f, b}
 	grade := staff.create("grade", "P5", "")["id"].(string)

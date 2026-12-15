@@ -101,6 +101,9 @@ func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) 
 	if err != nil {
 		return r, err
 	}
+	if err = dbtx.Lock(ctx, "tax/request/"+op.Instance+"/"+op.guard.Principal().ID+"/"+key); err != nil {
+		return r, err
+	}
 	r.RequestID = key
 	err = tx.QueryRow(ctx, `SELECT action,kind,original_id::text,revision::text FROM tax.command_receipt
  WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, op.Instance, op.guard.Principal().ID, key).Scan(&r.Action, &r.Original.Kind, &r.Original.ID, &r.Original.Revision)
@@ -108,6 +111,14 @@ func (op *Operator) Receipt(ctx context.Context, key string) (p.Receipt, error) 
 		return p.Receipt{}, originalError(err)
 	}
 	switch r.Original.Kind {
+	case "assessment", "recognition":
+		action := "tax.evaluate"
+		if r.Original.Kind == "recognition" {
+			action = "tax.recognize"
+		}
+		if err = op.allowAssessment(ctx, r.Original.Revision, action); err != nil {
+			return p.Receipt{}, err
+		}
 	case "registration", "policy", "opening", "identity", "deduction":
 		v, err := op.Source(ctx, r.Original.Kind, r.Original.ID, r.Original.Revision)
 		if err != nil {

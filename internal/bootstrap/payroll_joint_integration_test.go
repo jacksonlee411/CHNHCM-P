@@ -22,26 +22,24 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Real fresh instance and real guards. The payroll fixture uses a later
-// employment year. Its synthetic rates and opening are fixed independently.
+// Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
 func TestRegularPayrollJoint(t *testing.T) {
-	x := newPayrollNamed(t, "MONTH", "甲常规净薪")
-	const month = "2027-07"
+	x := jointPayroll(t)
+	const month = "2025-07"
 	const day = month + "-01"
 	db := x.f
 	id := f.NewID
-	x.award("FIRST", "2027-01-01", "12000", nil)
-	side := x.secondPost(day)
+	x.award("FIRST", "2025-01-01", "12000", nil)
+	side := x.additionalGradedPost(day, x.grade)
 	side.award("FIRST", day, "8000", nil)
 	x.mapping(1, "")
-	x.permitPayroll()
-	x.group = x.payGroup("REGULAR", "CALENDAR", 25)
-	x.membership(x.group, "2027-01-01", "合成主岗", "")
+
+	x.group = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REGULAR", "name": "合成工资组", "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
+	x.membership(x.group, "2025-01-01", "合成主岗", "")
 	side.membership(x.group, day, "兼岗", "")
 	period := x.memberCalendar(x.group, month, "", "", "")["periodId"].(string)
 	entity, person := x.sample.entity, x.sample.person
-	x.declare226(entity, "withholding")
-	x.declare226(entity, "contribution")
+
 	x.recover()
 	side.recover()
 	trial1, trial2 := x.run(period, id()), side.run(period, id())
@@ -105,7 +103,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 				return fmt.Errorf("missing %s choice", kind)
 			}
 		}
-		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2027-08-01"})
+		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2025-08-01"})
 		if e != nil {
 			return e
 		}
@@ -119,7 +117,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 		}
 		return nil
 	}))
-	span := f.Period{From: day, Until: "2027-08-01"}
+	span := f.Period{From: day, Until: "2025-08-01"}
 	save := func(kind string, v c.SourceValue) c.Source {
 		t.Helper()
 		v.Period, v.Authority = span, entity
@@ -151,8 +149,12 @@ func TestRegularPayrollJoint(t *testing.T) {
 			if (scheme == "housing") != (item.kind == "housing") {
 				continue
 			}
-			save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: new(int64(738400)), Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}})
-			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2026, Declared: new(int64(1000000))}})
+			lower := int64(738400)
+			if scheme == "housing" {
+				lower = 269000
+			}
+			save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: &lower, Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}})
+			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: new(int64(1000000))}})
 			enrollments = append(enrollments, reg.Revision)
 			if item.employee > 0 {
 				save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: "paid", BusinessDay: month + "-23", Amount: new(int64(item.employee * 100))}})
@@ -171,7 +173,7 @@ func TestRegularPayrollJoint(t *testing.T) {
 	if proposal.Gross != 2000000 || proposal.Personal != 155000 {
 		t.Fatal("wrong proposal totals")
 	}
-	year := f.Period{From: "2027-01-01", Until: "2028-01-01"}
+	year := f.Period{From: "2025-01-01", Until: "2028-01-01"}
 	saveTax := func(kind string, v tax.SourceValue) tax.Source {
 		t.Helper()
 		v.Authority, v.Period = entity, year
@@ -194,17 +196,17 @@ func TestRegularPayrollJoint(t *testing.T) {
 	grant("tax_withholding", scope, "tax.evaluate", "", "")
 	grant("tax_withholding", scope, "tax.recognize", "", "")
 	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
-	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2027-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
+	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
 	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE", Revision: "1", Share: 10000, Amount: new(int64)}})
-	opening := &tax.Opening{Origin: "TAX06", Through: "2027-06"}
+	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
-		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2027-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
+		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
 	}
 	ledger := saveTax("opening", tax.SourceValue{Scope: scope, Person: person, Opening: opening})
 	var ref tax.AssessmentRef
 	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
 		var e error
-		ref, e = op.Assess(ctx, subject, "regular-clerk", id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: 1})
+		ref, e = op.Evaluate(ctx, x.id, id(), tax.EvaluateRequest{Proposal: proposal.ID, Revision: proposal.Revision, Ledger: ledger.Ledger, ExpectedVersion: 1})
 		return e
 	}))
 	t.Log("assessment", ref.ID, ref.Member, ref.Tax)
@@ -234,4 +236,34 @@ func TestRegularPayrollJoint(t *testing.T) {
 	if replay.ID != v.ID || v.NetDelta != 1804650 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4 || db.scalar("SELECT count(*) FROM tax.promise") != 1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != 0 {
 		t.Fatal("incorrect atomic result")
 	}
+}
+
+func jointPayroll(t *testing.T) *payrollCase {
+	t.Helper()
+	const entry = "2024-01-01"
+	id := f.NewID
+	h := legalSetup206(t)
+	b, db := h.b, h.f
+	init := bootstrap.InitInput{Instance: db.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: db.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: entry}}
+	must(t, bootstrap.Initialize(db.ctx, db.admin, init))
+	entity := h.create("NET321", "CN", "legal_person")["id"].(string)
+	path := "/api/v1/legal-entities/" + entity + "/purposes"
+	for _, role := range []string{"employer", "contribution", "withholding", "payroll"} {
+		version := b.call("GET", path, nil, "", 200)["version"]
+		b.call("POST", path, planBody{"expectedVersion": version, "row": planBody{"id": id(), "role": role, "kind": "declaration", "basis": "合成授权", "from": entry}}, id(), 200)
+	}
+	bu := b.call("POST", "/api/v1/business-units", createBody("NET321", entry), id(), 201)["buId"].(string)
+	body := departmentCreateBody("NET321", bu)
+	body["effectiveDate"] = entry
+	dep := b.call("POST", "/api/v1/departments", body, id(), 201)["departmentId"].(string)
+	roster := staffing307{t, db, b}
+	family := roster.create("jobfamily", "NET321", "")["id"].(string)
+	job := roster.create("job", "NET321", family)["id"].(string)
+	for _, purpose := range []string{"hire", "secondary"} {
+		policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+		b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": id(), "category": "Employee", "purpose": purpose, "mode": "JobOnly", "from": entry}}, id(), 200)
+	}
+	person := b.call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": "甲常规净薪", "primaryDocument": planBody{"kind": "passport", "number": "TEST-NET-321"}}, "", 200)["id"].(string)
+	hire := b.call("POST", "/api/v1/hires", planBody{"person": person, "employer": entity, "bu": bu, "department": dep, "job": job, "arrival": entry, "notice": "原单位任职"}, id(), 200)
+	return payrollForAssignment(t, assignmentFixture{h: h, init: init, entity: entity, bu: bu, dep: dep, job: job, person: person, hire: hire}, "MONTH", "", false)
 }
