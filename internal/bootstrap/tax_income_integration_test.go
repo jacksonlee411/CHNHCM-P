@@ -1,0 +1,265 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"testing"
+
+	paydb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
+	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+func taxValue[T any](x T) *T { return &x }
+
+// This test isolates the real M11 and M14 stores. The protected M10 plan,
+// M04 slices, M12 proofs and X03 decisions are independent fixture inputs.
+func TestRegularIncomeLedger(t *testing.T) {
+	h := fresh(t)
+	next := f.NewID
+	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
+	period := f.Period{From: "2025-01-01", Until: "2026-01-01"}
+	app := func(fn func(context.Context) error) error {
+		return pgx.BeginFunc(h.ctx, h.runtime.Pool, func(tx pgx.Tx) error { return fn(dbtx.With(h.ctx, tx)) })
+	}
+	admin := func(fn func(context.Context) error) error {
+		return pgx.BeginFunc(h.ctx, h.admin, func(tx pgx.Tx) error { return fn(dbtx.With(h.ctx, tx)) })
+	}
+	expectConflict := func(e error) {
+		t.Helper()
+		var fault *f.Fault
+		if !errors.As(e, &fault) || fault.Status != 409 {
+			t.Fatalf("expected conflict, got %v", e)
+		}
+	}
+	payStore := &paydb.Store{Instance: h.instance}
+	s := taxdb.RegularStore{Store: &taxdb.Store{Instance: h.instance}, Payments: payStore}
+	refs := tax.SourceAuthority{Authority: authority, AssignmentSource: next(), PurposeVersion: next(), Declaration: next()}
+	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
+		a := refs
+		a.Person = v.Person
+		return a, nil
+	}
+	source := func(kind string, v tax.SourceValue) tax.Source {
+		t.Helper()
+		v.Period = period
+		v.Authority = authority
+		var got tax.Source
+		key := next()
+		cmd := tax.SourceCommand{Action: "create", SourceValue: v}
+		for range 2 {
+			must(t, app(func(ctx context.Context) error {
+				row, e := s.Maintain(ctx, permit, subject, key, kind, cmd)
+				if got.ID != "" && row.Revision != got.Revision {
+					return errors.New("changed source on retry")
+				}
+				got = row
+				return e
+			}))
+		}
+		t.Log(kind, got.ID, got.Revision)
+		return got
+	}
+	registration := source("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: "TEST-T1"}})
+	source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-1"}})
+	source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
+		{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
+		{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
+	}}})
+	source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025", Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
+	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
+	for n := 1; n <= 6; n++ {
+		opening.Months = append(opening.Months, tax.OpeningMonth{
+			Month: fmt.Sprintf("2025-%02d", n), Line: strconv.Itoa(n), Employed: taxValue(true), Income: taxValue(int64(800000)), Exempt: taxValue(int64(0)),
+			Expenses: taxValue(int64(500000)), Special: taxValue(int64(155000)), Additional: taxValue(int64(0)), Other: taxValue(int64(0)), Relief: taxValue(int64(0)), Withheld: taxValue(int64(4350)),
+		})
+	}
+	origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: opening})
+	ledger := func(seq, withheld int64, status string) {
+		t.Helper()
+		must(t, app(func(ctx context.Context) error {
+			state, e := s.LedgerAt(ctx, origin.Ledger, 0)
+			if e != nil {
+				return e
+			}
+			if state.Version != seq || state.Withheld != withheld || state.Status != status {
+				return fmt.Errorf("tax ledger %+v", state)
+			}
+			return nil
+		}))
+	}
+	ledger(1, 26100, "confirmed")
+	sourceJ2 := next()
+	s.Employment = func(_ context.Context, who, principal string, window f.Period) ([]tax.SourceSlice, error) {
+		if who != person || principal != authority {
+			return nil, errors.New("unexpected assignment lookup")
+		}
+		return []tax.SourceSlice{
+			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, PurposeVersion: refs.PurposeVersion, Declaration: refs.Declaration},
+			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, PurposeVersion: refs.PurposeVersion, Declaration: refs.Declaration},
+		}, nil
+	}
+	s.CheckSources = func(context.Context, string) error { return nil }
+	var previous string
+	var out07 paydb.LocalReversal
+	var augPeriod string
+	var netSum int64
+	for i, tc := range []struct {
+		name, month, day                        string
+		gross, personal, tax, net, prior, after int64
+	}{
+		{"R07", "2025-07", "2025-07-25", 2000000, 155000, 40350, 1804650, 26100, 66450},
+		{"R08", "2025-08", "2025-08-25", 2000000, 155000, 40350, 1804650, 66450, 106800},
+		{"R08A", "2025-08", "2025-08-29", 200000, 0, 17200, 182800, 106800, 124000},
+	} {
+		v := int64(i + 1)
+		plan := tax.Plan{ID: next(), Revision: next(), Period: next(), Month: tc.month, Person: person, Authority: authority, Assignment: j1, Assignments: []string{j1, j2},
+			PlannedDate: tc.day, Order: 1, ContributionRevision: next(), Personal: tc.personal}
+		proof := taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
+		if i < 2 {
+			plan.Lines = []tax.PlanLine{{ID: next(), Revision: next(), Assignment: j1, Payer: authority, Cents: 1200000}, {ID: next(), Revision: next(), Assignment: j2, Payer: authority, Cents: 800000}}
+			for n, cents := range []int64{80000, 20000, 5000, 50000} {
+				k := []string{"pension", "medical", "unemployment", "housing"}[n]
+				proof.Expected = append(proof.Expected, k+"/"+tc.month)
+				proof.Proofs = append(proof.Proofs, taxdb.ContributionProof{Person: person, Month: tc.month, Kind: k, Account: next(), Obligation: next(), Revision: next(), ProofRevision: next(), Event: "SOCIAL-" + tc.name, Line: k, SourceVersion: "1", Status: "paid", PaidOn: tc.month + "-23", Paid: cents, Limit: cents})
+			}
+			augPeriod = plan.Period
+		} else {
+			plan.Period, plan.Previous = augPeriod, previous
+			plan.Lines = []tax.PlanLine{{ID: next(), Revision: next(), Assignment: j1, Payer: authority, Cents: 200000}}
+		}
+		s.Plan = func(_ context.Context, id, revision string) (tax.Plan, error) {
+			if id != plan.ID || revision != plan.Revision {
+				return tax.Plan{}, errors.New("wrong plan")
+			}
+			return plan, nil
+		}
+		s.Contributions = func(context.Context, tax.Plan) (taxdb.ContributionBasis, error) { return proof, nil }
+		input := tax.EvaluateRequest{Proposal: plan.ID, Revision: plan.Revision, Ledger: origin.Ledger, ExpectedVersion: v}
+		var ref tax.AssessmentRef
+		assess := func(key string) error {
+			return app(func(ctx context.Context) error {
+				a, e := s.Assess(ctx, subject, "test", key, input)
+				if e == nil {
+					ref = a
+				}
+				return e
+			})
+		}
+		key := next()
+		must(t, assess(key))
+		must(t, assess(key))
+		if ref.Tax != tc.tax {
+			t.Fatalf("%s: %+v", tc.name, ref)
+		}
+		ledger(v, tc.prior, "confirmed")
+		result := next()
+		req := tax.CommitRequest{AssessmentRef: ref, Result: result, Previous: plan.Previous, Person: person, Period: plan.Period, Gross: tc.gross, Personal: tc.personal, Net: tc.net,
+			Transfers: []tax.NetTransfer{{Assignment: j1, Payer: authority, Cents: tc.net}}}
+		if i < 2 {
+			req.Transfers[0].Cents = 1004650
+			req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: j2, Payer: authority, Cents: 800000})
+		}
+		var committed tax.Commitment
+		seal := func(ctx context.Context) error { var e error; committed, e = s.Commit(ctx, req); return e }
+		injected := errors.New("injected commit rollback")
+		if err := app(func(ctx context.Context) error {
+			if e := seal(ctx); e != nil {
+				return e
+			}
+			return injected
+		}); !errors.Is(err, injected) {
+			t.Fatal(err)
+		}
+		ledger(v, tc.prior, "confirmed")
+		must(t, app(seal))
+		ledger(v, tc.prior, "pending")
+		expectConflict(assess(next()))
+		confirmKey := next()
+		var confirmation tax.Commitment
+		recognize := func(ctx context.Context) error {
+			var err error
+			confirmation, err = s.RecognizeIncome(ctx, subject, confirmKey, committed.ID, tax.RecognitionRequest{Member: ref.Member, Expected: ref.ID})
+			return err
+		}
+		expectConflict(app(recognize))
+		src := pay.Source{Current: true, Person: person, Period: plan.Period, Result: result, Month: tc.month, Payees: []pay.Payee{{Assignment: j1, Payer: authority, Cents: 1004650}, {Assignment: j2, Payer: authority, Cents: 800000}}}
+		if i == 2 {
+			src.Payees[0].Cents = 1187450
+		}
+		execute := func(in pay.Command) pay.Attempt {
+			var a pay.Attempt
+			must(t, app(func(ctx context.Context) error {
+				var e error
+				a, e = payStore.Apply(ctx, subject, next(), src, in)
+				return e
+			}))
+			return a
+		}
+		original := execute(pay.Command{Action: "prepare"})
+		if len(original.Lines) != len(req.Transfers) {
+			t.Fatal(original)
+		}
+		event := paydb.LocalCredit{Person: person, Period: plan.Period, Result: result, Request: original.ID, Event: "C-" + tc.name, Revision: "1", PaidOn: tc.day}
+		for j, tr := range req.Transfers {
+			event.Lines = append(event.Lines, pay.CreditLine{Line: original.Lines[j].ID, Assignment: tr.Assignment, Payer: authority, Reference: tc.name + "-J" + strconv.Itoa(j+1), Cents: tr.Cents})
+		}
+		must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalCredit(ctx, event) }))
+		taxRecord := taxdb.IndependentIncome{Person: person, Authority: authority, Result: result, Event: "T-" + tc.name, Line: "1", Revision: "1", PaymentEvent: event.Event, PaidOn: tc.day, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net}
+		must(t, admin(func(ctx context.Context) error { return s.ImportIndependentIncome(ctx, taxRecord) }))
+		for _, line := range event.Lines {
+			expectConflict(app(recognize))
+			execute(pay.Command{Action: "credit", Request: original.ID, Line: line.Line, Reference: line.Reference, Amount: fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)})
+		}
+		if err := app(func(ctx context.Context) error {
+			if e := recognize(ctx); e != nil {
+				return e
+			}
+			return injected
+		}); !errors.Is(err, injected) {
+			t.Fatal(err)
+		}
+		ledger(v, tc.prior, "pending")
+		must(t, app(recognize))
+		anchor := confirmation.Recognition
+		must(t, app(recognize))
+		if anchor == "" || anchor != confirmation.Recognition {
+			t.Fatal("changed recognition anchor")
+		}
+		ledger(v+1, tc.after, "confirmed")
+		t.Log(tc.name, origin.Ledger, plan.ID, ref.ID, result, committed.ID, original.ID, anchor)
+		if i == 0 {
+			out07 = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-07", ReversedOn: "2025-08-30", Cents: 1}
+		}
+		previous = result
+		must(t, app(func(ctx context.Context) error {
+			actual, e := payStore.PaymentEvidence(ctx, person, plan.Period, result)
+			if e != nil {
+				return e
+			}
+			var amount int64
+			for _, line := range actual.Lines {
+				amount += line.Cents
+			}
+			if !actual.Complete || actual.PaidOn != tc.day || actual.Request != original.ID || amount != tc.net {
+				return fmt.Errorf("payment %s: %+v", tc.name, actual)
+			}
+			netSum += amount
+			return nil
+		}))
+	}
+	if netSum != 3792100 {
+		t.Fatal(netSum)
+	}
+	must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalReversal(ctx, out07) }))
+	ledger(4, 124000, "invalid")
+	expectConflict(app(func(ctx context.Context) error { return s.CheckAdoption(ctx, previous) }))
+}
