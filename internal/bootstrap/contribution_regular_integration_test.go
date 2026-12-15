@@ -1,0 +1,518 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"chnhcm.local/chnhcm/internal/bootstrap"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	person "chnhcm.local/chnhcm/internal/contexts/personnel/infra/postgres"
+	staff "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+)
+
+// Only the M02 and X03 decisions are simulated here. People, primary and
+// additional employment, source revisions, authorizations' inputs, ledger,
+// rollbacks, concurrency and upgrade storage use a fresh real database.
+type contributionGuard struct {
+	access.Guard
+	user               access.Principal
+	hidden, noEmployer string
+}
+
+func (g *contributionGuard) Principal() access.Principal { return g.user }
+func (g *contributionGuard) ValidateUse() error          { return nil }
+func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.Decision, error) {
+	if in.Statutory == nil || in.Statutory.ScopeID == g.hidden {
+		return access.Decision{}, nil
+	}
+	fields := []string{"contributionBasis", "contributionSetup"}
+	if in.Statutory.ScopeID != g.noEmployer {
+		fields = append(fields, "contributionEmployerAmount")
+	}
+	return access.Decision{Allowed: true, ReadFields: fields, WriteFields: in.Fields}, nil
+}
+
+type contributor struct {
+	person, main, source string
+	jobs                 []string
+	regs                 []p.Source
+	original             map[string]p.QuoteResult
+	results              map[string]p.AllocationResult
+}
+type contributionCase struct {
+	t                  *testing.T
+	h                  *legal206
+	s                  *contrib.Store
+	g                  *contributionGuard
+	entity             string
+	people             []*contributor
+	policies, accounts map[string]p.Source
+}
+
+func (c *contributionCase) tx(fn func(context.Context) error) error {
+	db := c.h.f
+	tx, e := db.runtime.Pool.Begin(db.ctx)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback(db.ctx)
+	if e = fn(dbtx.With(db.ctx, tx)); e != nil {
+		return e
+	}
+	return tx.Commit(db.ctx)
+}
+func (c *contributionCase) run(fn func(context.Context) error) { c.t.Helper(); must(c.t, c.tx(fn)) }
+func (c *contributionCase) refused(fn func(context.Context) error) {
+	c.t.Helper()
+	var fault *f.Fault
+	if e := c.tx(fn); !errors.As(e, &fault) || fault.Status < 400 || fault.Status >= 500 {
+		c.t.Fatalf("expected controlled rejection, got %v", e)
+	}
+}
+
+func newContributionCase(t *testing.T) *contributionCase {
+	t.Helper()
+	type M = map[string]any
+	h := legalSetup206(t)
+	b := h.b
+	db := h.f
+	id := f.NewID
+	entry := "2024-01-01"
+	init := bootstrap.InitInput{Instance: db.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: db.password, PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: entry}}
+	must(t, bootstrap.Initialize(db.ctx, db.admin, init))
+	entity := h.create("SH321", "CN", "legal_person")["id"].(string)
+	url := "/api/v1/legal-entities/" + entity + "/purposes"
+	b.call("POST", url, M{"expectedVersion": "", "row": M{"id": id(), "role": "employer", "kind": "declaration", "basis": "合成雇主", "from": entry}}, id(), 200)
+	employer := b.call("GET", url, nil, "", 200)
+	b.call("POST", url, M{"expectedVersion": employer["version"], "row": M{"id": id(), "role": "contribution", "kind": "declaration", "basis": "合成参缴主体", "from": entry}}, id(), 200)
+	bu := b.call("POST", "/api/v1/business-units", createBody("SH321", entry), id(), 201)["buId"].(string)
+	body := departmentCreateBody("SH321", bu)
+	body["effectiveDate"] = entry
+	dep := b.call("POST", "/api/v1/departments", body, id(), 201)["departmentId"].(string)
+	roster := staffing307{t, db, b}
+	family := roster.create("jobfamily", "FH321", "")["id"].(string)
+	job := roster.create("job", "J321", family)["id"].(string)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": "", "row": M{"id": id(), "category": "Employee", "purpose": "hire", "mode": "JobOnly", "from": entry}}, id(), 200)
+	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policies["version"], "row": M{"id": id(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2025-07-01"}}, id(), 200)
+	g := &contributionGuard{user: access.Principal{ID: b.subject, InstanceID: db.instance, Login: "admin"}}
+	enterprise := id()
+	purpose := org.LegalAdoption{EntityVersion: id(), EntityRevision: id(), PurposeVersion: id(), Declaration: id(), Bindings: []string{}}
+	s := &contrib.Store{Instance: db.instance, Posts: &staff.Store{Instance: db.instance}, People: person.StatutoryIdentities{Instance: db.instance},
+		EnterpriseID: func(context.Context) (string, error) { return enterprise, nil },
+		Purpose: func(_ context.Context, _ access.Guard, who string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+			if who != entity || in.Role != "contribution" {
+				return nil, errors.New("wrong principal")
+			}
+			out := purpose
+			out.Period = in.Period
+			return []org.LegalAdoption{out}, nil
+		}}
+	c := &contributionCase{t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
+	for i, code := range []string{"P1", "P2"} {
+		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
+		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)
+		hire := b.call("POST", "/api/v1/hires", M{"person": v.person, "employer": entity, "department": dep, "job": job, "arrival": entry, "notice": "原单位持续任职"}, id(), 200)
+		v.main = hire["assignment"].(string)
+		v.jobs = []string{v.main}
+		if i == 0 {
+			base := "/api/v1/assignments/" + v.main
+			head := b.call("GET", base+"?businessAt=2025-07-01", nil, "", 200)
+			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
+			v.jobs = append(v.jobs, second["assignment"].(string))
+		}
+		c.run(func(ctx context.Context) error {
+			posts, e := s.Posts.StatutoryPeriods(ctx, v.person, f.Period{From: "2025-07-01", Until: "2025-09-01"})
+			if e != nil {
+				return e
+			}
+			if len(posts) != len(v.jobs) {
+				t.Fatal("missing active assignment")
+			}
+			for _, post := range posts {
+				if post.Assignment == v.main {
+					v.source = post.Source
+				}
+			}
+			who, e := s.People.StatutoryPerson(ctx, v.person)
+			if e == nil && (who.ID != v.person || v.source == "") {
+				t.Fatal("wrong retained identity")
+			}
+			return e
+		})
+		c.people = append(c.people, v)
+		t.Logf("instance=%s alias=%s person=%s assignments=%v", db.instance, code, v.person, v.jobs)
+	}
+	return c
+}
+func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source) p.Source {
+	c.t.Helper()
+	cmd := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value}
+	if prev.ID != "" {
+		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
+	}
+	var result p.Source
+	c.run(func(ctx context.Context) error { var e error; result, e = c.s.Maintain(ctx, c.g, kind, cmd); return e })
+	c.run(func(ctx context.Context) error {
+		receipt, e := c.s.CommandReceipt(ctx, c.g, cmd.RequestID)
+		if e != nil {
+			return e
+		}
+		if receipt.Original.ID != result.ID || receipt.Original.Revision != result.Revision {
+			c.t.Fatal("wrong receipt")
+		}
+		again, e := c.s.Maintain(ctx, c.g, kind, cmd)
+		if e == nil && !reflect.DeepEqual(result, again) {
+			c.t.Fatal("changed replay")
+		}
+		return e
+	})
+	return result
+}
+func (c *contributionCase) setup(revised bool) {
+	period := f.Period{From: "2025-07-01", Until: "2025-09-01"}
+	if !revised {
+		for _, scheme := range []string{"social", "housing"} {
+			rate := 20
+			if scheme == "housing" {
+				rate = 500
+			}
+			c.accounts[scheme] = c.save("account", p.SourceValue{Period: period, Authority: c.entity, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: scheme, Code: "SH-" + scheme, Name: "上海合成账户", Unit: &rate}}, p.Source{})
+		}
+	}
+	for _, item := range []struct {
+		kind               string
+		employee, employer int
+	}{{"pension", 800, 1600}, {"medical", 200, 900}, {"unemployment", 50, 50}, {"injury", 0, 20}, {"housing", 500, 500}} {
+		lower, upper, day := int64(738400), int64(3692100), "2024-07-31"
+		if revised {
+			lower, upper, day = 746000, 3730200, "2025-09-18"
+		}
+		scheme := "social"
+		if item.kind == "housing" {
+			scheme = "housing"
+			lower = 269000
+			if !revised {
+				day = "2025-07-04"
+			}
+		}
+		account := c.accounts[scheme]
+		c.policies[item.kind] = c.save("policy", p.SourceValue{Authority: c.entity, Period: period, Policy: &p.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "413 上海缴费政策 " + day, Lower: &lower, Upper: &upper, Employee: &item.employee, Employer: &item.employer}}, c.policies[item.kind])
+		if revised {
+			continue
+		}
+		for i, v := range c.people {
+			declared := []int64{1000000, 740000}[i]
+			reg := c.save("enrollment", p.SourceValue{Authority: c.entity, Period: period, Enrollment: &p.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: v.person, Assignment: v.main, AssignmentSource: v.source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, IncomeSource: f.NewID(), Declared: &declared}}, p.Source{})
+			v.regs = append(v.regs, reg)
+		}
+	}
+}
+func (c *contributionCase) determine(v *contributor, month, previous string) p.ContributionView {
+	c.t.Helper()
+	in := p.DetermineRequest{Assignment: v.main, Month: month, Expected: previous, RequestID: f.NewID()}
+	for _, r := range v.regs {
+		in.Enrollments = append(in.Enrollments, r.Revision)
+	}
+	run := func(ctx context.Context) error { _, e := c.s.Determine(ctx, c.g, in); return e }
+	if previous == "" {
+		c.g.hidden = c.accounts["housing"].ID
+		c.refused(run)
+		c.g.hidden = ""
+		c.g.noEmployer = c.accounts["housing"].ID
+		c.refused(run)
+		c.g.noEmployer = ""
+	}
+	var saved p.ContributionView
+	c.run(func(ctx context.Context) error { var e error; saved, e = c.s.Determine(ctx, c.g, in); return e })
+	c.run(func(ctx context.Context) error {
+		r, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+		if e != nil {
+			return e
+		}
+		if r.Original.Revision != saved.Revision || r.Original.ID != v.main {
+			c.t.Fatal("wrong determination receipt")
+		}
+		again, e := c.s.Determine(ctx, c.g, in)
+		if e == nil && !reflect.DeepEqual(again, saved) {
+			c.t.Fatal("unexpected replay")
+		}
+		return e
+	})
+	c.g.noEmployer = c.accounts["social"].ID
+	c.refused(run)
+	c.refused(func(ctx context.Context) error { _, e := c.s.CommandReceipt(ctx, c.g, in.RequestID); return e })
+	c.g.noEmployer = ""
+	old := in.Month
+	in.Month = "2025-09"
+	c.refused(run)
+	in.Month = old
+	in.RequestID = f.NewID()
+	c.refused(run)
+	if len(saved.Items) != 5 {
+		c.t.Fatal("missing item")
+	}
+	return saved
+}
+func (c *contributionCase) quote(v *contributor, month string) p.QuoteResult {
+	c.t.Helper()
+	in := p.QuoteRequest{Person: v.person, Month: month, Purpose: "payroll", Assignments: v.jobs}
+	var q p.QuoteResult
+	load := func(ctx context.Context) error { var e error; q, e = c.s.Quote(ctx, in); return e }
+	if len(v.jobs) > 1 {
+		in.Assignments = v.jobs[:1]
+		c.refused(load)
+		in.Assignments = v.jobs
+	}
+	c.run(load)
+	return q
+}
+func (c *contributionCase) evidence(v *contributor, month, kind string, cents int64, prior p.Source) p.Source {
+	c.t.Helper()
+	var enrollment p.Source
+	for _, r := range v.regs {
+		if r.Enrollment.Kind == kind {
+			enrollment = r
+		}
+	}
+	until := map[string]string{"2025-07": "2025-08-01", "2025-08": "2025-09-01"}[month]
+	row := &p.ProofInput{Enrollment: enrollment.ID, EnrollmentVersion: enrollment.Revision, Origin: "synthetic", Event: f.NewID(), Line: kind, Version: f.NewID(), Status: "paid", BusinessDay: month + "-23", Amount: &cents}
+	if prior.Proof != nil {
+		row.Event = prior.Proof.Event
+	}
+	if cents == 0 {
+		row.Status = "unpaid"
+	}
+	return c.save("proof", p.SourceValue{Period: f.Period{From: month + "-01", Until: until}, Authority: c.entity, Proof: row}, prior)
+}
+func apply135(q p.QuoteResult) p.ApplyRequest {
+	return p.ApplyRequest{Quote: q, Result: f.NewID(), Proposal: f.NewID(), ProposalVersion: f.NewID(), Assignment: q.Obligation.Assignment, PayLine: f.NewID(), MonthCents: q.Obligation.AmountCents, DeltaCents: q.Obligation.AmountCents}
+}
+func (c *contributionCase) collect(v *contributor, month string, q p.QuoteResult) p.AllocationResult {
+	c.t.Helper()
+	in := apply135(q)
+	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, in); return e }
+	// An interrupted caller after the outbox insert must leave no movement.
+	stop := errors.New("consumer rollback")
+	if e := c.tx(func(ctx context.Context) error {
+		if e := save(ctx); e != nil {
+			return e
+		}
+		return stop
+	}); e != stop {
+		c.t.Fatal(e)
+	}
+	if !reflect.DeepEqual(c.quote(v, month), q) {
+		c.t.Fatal("balance changed after rollback")
+	}
+	if c.h.f.scalar("SELECT count(*) FROM contribution.settlement_outbox WHERE result_id=$1", in.Result) != 0 {
+		c.t.Fatal("outbox survived rollback")
+	}
+	wrong := in
+	wrong.Assignment = f.NewID()
+	c.refused(func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, wrong); return e })
+	type response struct {
+		result p.AllocationResult
+		err    error
+	}
+	done := make(chan response, 2)
+	for range 2 {
+		cmd := in
+		cmd.Result = f.NewID()
+		go func() {
+			var actual p.AllocationResult
+			err := c.tx(func(ctx context.Context) error { var e error; actual, e = c.s.ReserveAndApply(ctx, cmd); return e })
+			done <- response{actual, err}
+		}()
+	}
+	var saved p.AllocationResult
+	for range 2 {
+		r := <-done
+		if r.err == nil {
+			if saved.Result != "" {
+				c.t.Fatal("duplicate deduction")
+			}
+			saved = r.result
+			continue
+		}
+		var fault *f.Fault
+		if !errors.As(r.err, &fault) || fault.Status != 409 {
+			c.t.Fatal(r.err)
+		}
+	}
+	if len(saved.Lines) != 4 || saved.DeltaCents != q.Obligation.AmountCents {
+		c.t.Fatal("wrong payroll movements")
+	}
+	c.refused(save)
+	c.run(func(ctx context.Context) error {
+		original, e := c.s.Adoption(ctx, saved.Result)
+		if e != nil {
+			return e
+		}
+		if !reflect.DeepEqual(saved, original) {
+			c.t.Fatal("adoption mismatch")
+		}
+		return c.s.CheckAdoption(ctx, saved.Result)
+	})
+	return saved
+}
+func (c *contributionCase) carry(v *contributor, month string, prev p.AllocationResult) {
+	c.t.Helper()
+	in := apply135(c.quote(v, month))
+	in.DeltaCents = 0
+	in.Previous = prev.Result
+	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, in); return e }
+	c.refused(save)
+	for _, l := range prev.Lines {
+		in.Prior = append(in.Prior, l.ID)
+	}
+	c.run(save)
+	c.run(func(ctx context.Context) error {
+		current, e := c.s.Adoption(ctx, in.Result)
+		if e != nil {
+			return e
+		}
+		if len(current.Lines) != 4 || current.DeltaCents != 0 || current.MonthCents != 155000 {
+			c.t.Fatal("wrong successor")
+		}
+		for i, l := range current.Lines {
+			if !l.Carried || l.ID != in.Prior[i] {
+				c.t.Fatal("lost carried allocation")
+			}
+		}
+		if e = c.s.CheckAdoption(ctx, prev.Result); e != nil {
+			return e
+		}
+		return c.s.CheckAdoption(ctx, in.Result)
+	})
+	c.t.Logf("R08A=%s carried=%v", in.Result, in.Prior)
+}
+func TestContributionRegular135(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	for _, month := range []string{"2025-07", "2025-08"} {
+		for i, v := range c.people {
+			first := c.determine(v, month, "")
+			q := c.quote(v, month)
+			if q.Obligation.AmountCents != []int64{155000, 114700}[i] || q.Obligation.EmployerCents != []int64{307000, 227180}[i] || q.Obligation.Revision != first.Revision {
+				t.Fatal("wrong totals")
+			}
+			v.original[month] = q
+			pending := apply135(q)
+			c.refused(func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, pending); return e })
+			var pension p.Source
+			for _, l := range q.Lines {
+				if l.Kind == "injury" {
+					if l.Proof.Status != "not_due" || l.EmployeeCents != 0 {
+						t.Fatal("injury wrongly charged")
+					}
+					continue
+				}
+				if l.Proof.Status != "unknown" {
+					t.Fatal("missing proof treated as known")
+				}
+				amount := l.EmployeeCents
+				if i == 0 && month == "2025-07" {
+					amount = 0
+				}
+				proof := c.evidence(v, month, l.Kind, amount, p.Source{})
+				if l.Kind == "pension" {
+					pension = proof
+				}
+			}
+			if i == 0 && month == "2025-07" {
+				unpaid := c.quote(v, month)
+				for _, l := range unpaid.Lines {
+					if l.EmployeeCents == 0 {
+						continue
+					}
+					if l.Proof.Status != "unpaid" {
+						t.Fatal("explicitly unpaid proof missing")
+					}
+					if l.Kind == "pension" {
+						continue
+					}
+					var proof p.Source
+					c.run(func(ctx context.Context) error {
+						var e error
+						proof, e = c.s.Source(ctx, c.g, "proof", l.Proof.ID, l.Proof.Revision)
+						return e
+					})
+					c.evidence(v, month, l.Kind, l.EmployeeCents, proof)
+				}
+				mixed := c.quote(v, month)
+				var paid int64
+				for _, l := range mixed.Lines {
+					paid += l.Proof.AmountCents
+				}
+				if paid != 75000 || mixed.Obligation.AmountCents != 155000 {
+					t.Fatal("pension variant")
+				}
+				c.evidence(v, month, "pension", 80000, pension)
+				stale := apply135(mixed)
+				c.refused(func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, stale); return e })
+			}
+			ready := c.quote(v, month)
+			saved := c.collect(v, month, ready)
+			v.results[month] = saved
+			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
+			if i == 0 && month == "2025-08" {
+				c.carry(v, month, saved)
+			}
+		}
+	}
+	before := c.h.f.scalar("SELECT count(*) FROM contribution.collection")
+	if before != 16 {
+		t.Fatal("expected four movements per person-month", before)
+	}
+	c.setup(true)
+	for i, v := range c.people {
+		for _, month := range []string{"2025-07", "2025-08"} {
+			original := v.original[month]
+			old := original.Obligation
+			c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, v.results[month].Result) })
+			next := c.determine(v, month, old.Revision)
+			var personal, unit int64
+			for _, l := range next.Items {
+				personal += l.DeltaCents
+				unit += *l.EmployerDeltaCents
+				if l.Kind == "housing" && (l.DeltaCents != 0 || *l.EmployerDeltaCents != 0) {
+					t.Fatal("housing affected by social policy")
+				}
+				if l.AvailableCents != l.DeltaCents || l.ExcessCents != 0 {
+					t.Fatal("wrong arrears")
+				}
+			}
+			if personal != []int64{0, 630}[i] || unit != []int64{0, 1542}[i] {
+				t.Fatal("wrong policy adjustment", personal, unit)
+			}
+			c.run(func(ctx context.Context) error {
+				q, e := c.s.OriginalQuote(ctx, v.person, month, old.Revision)
+				if e != nil {
+					return e
+				}
+				if !reflect.DeepEqual(q, original) {
+					t.Fatal("history changed")
+				}
+				prior, e := c.s.Adoption(ctx, v.results[month].Result)
+				if e == nil && !reflect.DeepEqual(prior, v.results[month]) {
+					t.Fatal("adoption changed")
+				}
+				return e
+			})
+			t.Logf("person=P%d month=%s revised=%s employeeDelta=%d employerDelta=%d", i+1, month, next.Revision, personal, unit)
+		}
+	}
+	if c.h.f.scalar("SELECT count(*) FROM contribution.collection") != before {
+		t.Fatal("reassessment collected payroll")
+	}
+}
