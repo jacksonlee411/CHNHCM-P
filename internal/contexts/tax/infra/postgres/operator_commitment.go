@@ -23,20 +23,27 @@ func (op *Operator) CommitmentAt(ctx context.Context, id string, recognition boo
 	if err != nil {
 		return out, err
 	}
+	missing := f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	if !f.ValidID(id) {
-		return out, denied()
+		return out, missing
 	}
 	if recognition {
 		err = tx.QueryRow(ctx, "SELECT commitment_id::text FROM tax.ledger_entry WHERE instance_id=$1 AND id=$2", op.Instance, id).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, missing
+		}
 		if err != nil {
-			return out, originalError(err)
+			return out, err
 		}
 	}
 	v, err := op.OriginalCommitment(ctx, id)
-	if err != nil {
-		return out, err
+	if err == nil {
+		err = op.allowAssessment(ctx, v.Revision, "")
 	}
-	if err = op.allowAssessment(ctx, v.Revision, ""); err != nil {
+	if unavailable(err) {
+		return out, missing
+	}
+	if err != nil {
 		return out, err
 	}
 	link := false

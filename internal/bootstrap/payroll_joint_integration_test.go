@@ -246,7 +246,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	grant("tax_withholding", scope, "tax.opening", "", "taxOpening")
 	grant("tax_withholding", scope, "tax.identity", "", "taxBasis")
 	evaluateGrant := grant("tax_withholding", scope, "tax.evaluate", "", "")
-	grant("tax_withholding", scope, "tax.recognize", "", "")
+	recognizeGrant := grant("tax_withholding", scope, "tax.recognize", "", "")
 	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
 	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
 	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE", Revision: "1", Share: 10000, Amount: new(int64)}})
@@ -903,7 +903,42 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 			}
 		}
-		must(t, recognize())
+		commitmentPath := "tax/commitments/" + promise
+		reqIncome := tax.RecognitionRequest{Member: ref.Member, Expected: ref.ID}
+		var payGrant, observerTax string
+		checkIncome := func(b *browser, path, state string, can, linked bool) {
+			t.Helper()
+			var view tax.CommitmentView
+			httpRegular(b, path, "", nil, &view, 200)
+			pv := view.Preview
+			if view.ID != promise || view.Revision != ref.ID || view.Member != ref.Member || view.Result != v.ID || pv.Status != state || pv.IncomeDate != tc.paid || pv.Gross != tc.gross || pv.Personal != tc.personal || pv.Net != tc.net || pv.Tax != tc.tax || len(pv.Lines) != len(actual.Lines) || view.Capabilities["recognize"].Allowed != can {
+				t.Fatal("wrong promise preview", path, view)
+			}
+			if linked && (pv.Event != actual.Event || pv.Request != actual.Request) || !linked && (pv.Event != "" || pv.Request != "") {
+				t.Fatal("payment link not scoped", path)
+			}
+			seen := map[string]bool{}
+			for _, l := range pv.Lines {
+				if l.Status != "matched" || !f.ValidID(l.ID) || seen[l.ID] || !linked && l.PaymentLine != "" || linked && !slices.ContainsFunc(actual.Lines, func(a pay.CreditLine) bool { return a.Line == l.PaymentLine && a.Cents == l.Amount }) {
+					t.Fatal("payment line not scoped", l)
+				}
+				seen[l.ID] = true
+			}
+		}
+		if sample == jointStandard && n == 1 {
+			observerTax = firstIssue(m, manager.account, firstRole(a.Definition{TargetKind: "tax_withholding", TargetID: scope, StatutoryAt: day, StatutoryPersonID: a.OptionalText(person)}, "tax.read", "taxBasis", ""), nil)
+			payGrant = firstIssue(m, manager.account, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, "payment.reconcile", "amount", ""), nil)
+			before := counts()
+			checkIncome(reverseClerk, commitmentPath, "ready", false, true)
+			checkIncome(clerk, commitmentPath, "ready", true, false)
+			httpRegular(reverseClerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, nil, 403)
+			if counts() != before {
+				t.Fatal("preview or denied recognition posted")
+			}
+			httpRegular(clerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, &confirmation, 200)
+		} else {
+			must(t, recognize())
+		}
 		anchor := confirmation.Recognition
 		must(t, recognize())
 		if anchor == "" || anchor != confirmation.Recognition || confirmation.IncomeDate != tc.paid {
@@ -920,6 +955,35 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			return nil
 		}))
 		t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
+		if sample == jointStandard && n == 1 {
+			before := counts()
+			incomePath := "tax/recognitions/" + anchor
+			firstRevoke(m, manager.account, payGrant)
+			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
+			checkIncome(reverseClerk, incomePath, "confirmed", false, false)
+			firstRevoke(m, manager.account, observerTax)
+			unknown := httpRegular(reverseClerk, "tax/commitments/"+id(), "", nil, nil, 404)
+			for _, path := range []string{commitmentPath, incomePath, "tax/recognitions/" + id()} {
+				if !bytes.Equal(unknown, httpRegular(reverseClerk, path, "", nil, nil, 404)) {
+					t.Fatal("hidden income exposed", path)
+				}
+			}
+			var original tax.Commitment
+			httpRegular(clerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, &original, 200)
+			if original.Recognition != anchor {
+				t.Fatal("wrong recognition replay")
+			}
+			firstRevoke(m, subject, recognizeGrant)
+			checkIncome(clerk, incomePath, "confirmed", false, false)
+			httpRegular(clerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, nil, 403)
+			httpRegular(clerk, "tax/command-receipts/"+recognizeKey, "", nil, nil, 404)
+			recognizeGrant = grant("tax_withholding", scope, "tax.recognize", "", "")
+			httpRegular(clerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, &original, 200)
+			if original.Recognition != anchor || counts() != before {
+				t.Fatal("recognition replay changed effects")
+			}
+			t.Log("recognition grants", observerTax, payGrant, recognizeGrant, recognizeKey)
+		}
 		costPath := "/api/v1/cost/results/" + v.ID
 		if i != 2 {
 			x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
