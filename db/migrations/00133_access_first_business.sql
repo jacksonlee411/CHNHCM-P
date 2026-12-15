@@ -18,7 +18,7 @@ GRANT SELECT,INSERT ON access.direct_hire_scope TO chnhcm_app;
 
 ALTER FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_first_business_permission;
 -- +goose StatementBegin
-CREATE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
+CREATE OR REPLACE FUNCTION access.valid_permission(instance_id uuid,scope_kind text,scope_id uuid,action text,read_fields text[],write_fields text[])
  RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
  SELECT CASE
  WHEN action IN ('hire.direct','hire.direct.history') THEN COALESCE(scope_kind='direct_hire' AND scope_id IS NOT NULL

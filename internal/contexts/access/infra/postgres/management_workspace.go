@@ -99,6 +99,9 @@ func (m *manager) targetLabel(id string) string {
 	return "原范围未登记"
 }
 func (m *manager) scopeLabel(s access.Definition) string {
+	if s.TargetKind == "person" && !m.hasTarget("person", s.TargetID) {
+		return "原人员范围当前不可用"
+	}
 	if s.TargetKind == access.DirectHireScope {
 		for _, t := range m.targets {
 			if t.Kind == s.TargetKind && t.ID == s.TargetID {

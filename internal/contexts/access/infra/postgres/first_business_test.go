@@ -13,8 +13,20 @@ func TestFirstBusinessPolicy(t *testing.T) {
 	if !validPersonnelPolicy(instance, policy) {
 		t.Fatal("full declaration rejected")
 	}
+	limit := policy
+	limit.ValidUntil = time.Date(9999, 11, 2, 0, 0, 0, 0, foundation.Shanghai)
+	if !validPersonnelPolicy(instance, limit) {
+		t.Fatal("December 31 cutoff rejected")
+	}
+	limit.ValidUntil = limit.ValidUntil.Add(time.Microsecond)
+	if validPersonnelPolicy(instance, limit) {
+		t.Fatal("unrepresentable cutoff accepted")
+	}
 	for _, edit := range []func(*access.PersonPolicyCommand){
 		func(c *access.PersonPolicyCommand) { c.Operation = "stop"; c.Expected = foundation.NewID() },
+		func(c *access.PersonPolicyCommand) { c.EvidenceDays = 213503982 },
+		func(c *access.PersonPolicyCommand) { c.MaterialEvidenceDays = 213503982 },
+		func(c *access.PersonPolicyCommand) { c.ContactEvidenceDays = 213503982 },
 		func(c *access.PersonPolicyCommand) { c.Registration = false }, func(c *access.PersonPolicyCommand) { c.HireCheck = false },
 		func(c *access.PersonPolicyCommand) { c.ValidUntil = time.Time{} }, func(c *access.PersonPolicyCommand) { c.InstanceID = foundation.NewID() },
 		func(c *access.PersonPolicyCommand) { c.OrdinaryDays = 0 }, func(c *access.PersonPolicyCommand) { c.MaterialDays = 0 }, func(c *access.PersonPolicyCommand) { c.ContactDays = 0 },

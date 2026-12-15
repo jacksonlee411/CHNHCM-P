@@ -194,6 +194,16 @@ func (m *manager) checkRoleHolders(d access.Definition, start, end string) error
 	return rows.Err()
 }
 
+func firstHireDuty(d access.Definition) bool {
+	return slices.ContainsFunc(d.Actions, func(action string) bool {
+		switch action {
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+			return true
+		}
+		return false
+	})
+}
+
 func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definition) (string, error) {
 	op := in.Operation
 	if op != "role.add" && op != "role.correct" && op != "role.delete" {
@@ -211,6 +221,17 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 		old := m.roleRepresentative(d.DefinitionID)
 		if !m.definitionVisible(old, "role") {
 			return "", managementDenied()
+		}
+		// A role identity cannot be repurposed even between assignments.
+		if op != "role.delete" && (firstHireDuty(d) || firstHireDuty(old)) {
+			source := m.versions[definitionKey{"scope", old.Scope}]
+			next := m.versions[definitionKey{"scope", d.Scope}]
+			if !m.definitionVisible(next, "role") {
+				return "", managementDenied()
+			}
+			if !sameSourceDuty(source, next, old.Actions, d.Actions) {
+				return "", invalidManagement("登记、核身或直接首聘的职责和范围不可变更，请另建角色")
+			}
 		}
 		if in.Revision != m.roleHeads[d.DefinitionID] {
 			return "", changedManagement()

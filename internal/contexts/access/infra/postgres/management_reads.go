@@ -292,7 +292,7 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			}
 			if slices.ContainsFunc(areaRights[q.Area], func(r string) bool { return m.definitionVisible(d, r) }) {
 				for _, r := range app.ManagementRights {
-					if r == "delegate" && d.Kind == "role" && app.FirstBusiness(m.versions[definitionKey{"scope", d.Scope}].TargetKind, d.Actions) {
+					if r == "delegate" && d.Kind == "role" && app.RootBusiness(m.versions[definitionKey{"scope", d.Scope}], d, m.versions[definitionKey{"fields", d.Fields}]) {
 						continue
 					}
 					if m.definitionVisible(d, r) {
@@ -544,8 +544,28 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	}
 	for i := range v.Versions {
 		def := &v.Versions[i]
+		// Grant details can append an original scope after the choices
+		// have been collected. Redact once, after both projections are complete.
+		if def.Kind == "scope" {
+			switch def.TargetKind {
+			case access.DirectHireScope:
+				if !m.hasTarget(def.TargetKind, def.TargetID) {
+					def.HirePersonID, def.HireEmployerID, def.HireDepartmentID = "", "", ""
+				}
+			case "person":
+				if !m.hasTarget(def.TargetKind, def.TargetID) {
+					def.TargetID = ""
+				}
+			}
+		}
 		if def.Kind == "fields" {
-			def.Read, def.Write = publicPolicyFields(def.Read, countryOnly[def.ID]), publicPolicyFields(def.Write, countryOnly[def.ID])
+			country, bound := countryOnly[def.ID]
+			// In the policy editor nameEn is an explicit country field. Only
+			// legacy or shared bindings need the old cross-object suppression.
+			if !bound && m.published[definitionKey{"fields", def.ID}] {
+				country = true
+			}
+			def.Read, def.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 		}
 	}
 	return v, m.finish(g)

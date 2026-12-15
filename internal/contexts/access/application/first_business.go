@@ -95,6 +95,20 @@ func FirstBusiness(kind string, actions []string) bool {
 	return false
 }
 
+// RootBusiness keeps pre-existing enterprise reference mandates usable
+// within their original field ceilings. The wider setup rights stay root-only.
+func RootBusiness(scope, role, fields access.Definition) bool {
+	if scope.TargetKind == "enterprise" && len(role.Actions) == 1 && len(fields.Write) == 0 {
+		switch role.Actions[0] {
+		case "grade.read", "legalentity.read":
+			return !slices.Contains(fields.Read, "name") || !domain.ContainsAll([]string{"name", "code"}, fields.Read)
+		case "legalpurpose.check":
+			return !slices.Equal(fields.Read, []string{"rule"})
+		}
+	}
+	return FirstBusiness(scope.TargetKind, role.Actions)
+}
+
 func firstPublication(actions []string, kind string, read, write []string) bool {
 	one := len(actions) == 1
 	switch actions[0] {

@@ -111,8 +111,15 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 		if !m.definitionVisible(scope, right) || !m.definitionVisible(fields, right) || scope.Disabled || fields.Disabled {
 			return "", managementDenied()
 		}
-		if app.FirstBusiness(scope.TargetKind, d.Actions) && !m.root {
-			return "", managementDenied()
+		if app.RootBusiness(scope, d, fields) {
+			if !m.root {
+				return "", managementDenied()
+			}
+			if !d.Inactive {
+				if err := m.checkFirstTarget(scope); err != nil {
+					return "", err
+				}
+			}
 		}
 		if !app.ValidPublication(d, scope, fields) {
 			return "", invalidManagement("动作、目标和字段不适用于同一职责")
@@ -211,25 +218,12 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
 	}
-	if app.FirstBusiness(s.TargetKind, r.Actions) {
+	if app.RootBusiness(s, r, f) {
 		if !m.root || right != "assign" || g.Subject == m.builtin {
 			return managementDenied()
 		}
-		switch s.TargetKind {
-		case access.DirectHireScope:
-			return m.checkHireScope(s)
-		case "instance":
-			if s.TargetID != m.instance {
-				return managementDenied()
-			}
-		case "person":
-			ok, err := m.actualGrantPerson(s.TargetID)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return managementDenied()
-			}
+		if err := m.checkFirstTarget(s); err != nil {
+			return err
 		}
 	}
 	// The discovery directory is an unlocked snapshot. Re-read the
@@ -489,4 +483,24 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		return "", e
 	}
 	return id, recordManagement(m.ctx, m.tx, m.instance, m.actor, a.ID, in.Request, in.Operation, managementChangeReason)
+}
+
+func (m *manager) checkFirstTarget(s access.Definition) error {
+	switch s.TargetKind {
+	case access.DirectHireScope:
+		return m.checkHireScope(s)
+	case "instance":
+		if s.TargetID != m.instance {
+			return managementDenied()
+		}
+	case "person":
+		ok, err := m.actualGrantPerson(s.TargetID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return managementDenied()
+		}
+	}
+	return nil
 }
