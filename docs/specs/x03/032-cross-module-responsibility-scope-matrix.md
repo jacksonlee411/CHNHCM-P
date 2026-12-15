@@ -204,7 +204,7 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 
 ## 9 常规净薪的首次授权和逐份撤回 · 321 第 3 批 C
 
-[原单 #198](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [D 划分的范围 1](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627) · [520 §8 技术合同](520-payroll-input-access-contract.md#x03-net-pay-contract)。本节是待评方案。承接[已采纳的 522 §4.8 和 523 §6](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455)的 M10-BR-054、M10-AC-053。工资金额、所得确认和参缴义务分别由 M10、M11、M12 保存。
+[原单 #198](https://github.com/jacksonlee411/CHNHCM-P/issues/198) · [D 划分的范围 1](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627) · [520 §8 技术合同](520-payroll-input-access-contract.md#x03-net-pay-contract)。本节经[四轮独评](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739394760)，[D 已核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739471903)。承接[已采纳的 522 §4.8 和 523 §6](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455)的 M10-BR-054、M10-AC-053。工资金额、所得确认和参缴义务分别由 M10、M11、M12 保存。
 
 ### 9.1 谁能办、谁能查
 
