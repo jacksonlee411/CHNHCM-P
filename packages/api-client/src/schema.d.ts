@@ -9393,6 +9393,63 @@ export interface components {
             results: components["schemas"]["WageSettlement"][] | null;
             slips: components["schemas"]["Payslip"][] | null;
         };
+        RegularCapability: {
+            allowed: boolean;
+            reasonCode?: string;
+        };
+        RegularCapabilities: {
+            [key: string]: components["schemas"]["RegularCapability"];
+        };
+        RegularWorkspace: {
+            capabilities: components["schemas"]["RegularCapabilities"];
+        };
+        RegularOriginal: {
+            kind: string;
+            id: string;
+            revision: string;
+        };
+        RegularChoice: {
+            id: string;
+            kind: string;
+            label?: string;
+            code?: string;
+            revision?: string;
+            sourceVersion?: string;
+            /** Format: uuid */
+            personId?: string;
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            assignmentId?: string;
+        };
+        RegularChoices: {
+            items: components["schemas"]["RegularChoice"][];
+            page: number;
+            hasMore: boolean;
+        };
+        CommandReceipt: {
+            /** Format: uuid */
+            requestId: string;
+            action: string;
+            original: components["schemas"]["RegularOriginal"];
+            /** Format: uuid */
+            personId?: string;
+            /** Format: uuid */
+            assignmentId?: string;
+            /** Format: uuid */
+            accountId?: string;
+            month?: string;
+        };
+        RegularAmounts: {
+            /** Format: int64 */
+            grossCents: number;
+            /** Format: int64 */
+            personalCents: number;
+            /** Format: int64 */
+            taxCents: number;
+            /** Format: int64 */
+            netCents: number;
+        };
         BankCommand: {
             action: string;
             /** Format: uuid */
@@ -9424,6 +9481,12 @@ export interface components {
             lineId?: string;
             cents: number;
             recordedAt: string;
+            paymentEventId?: string;
+            /** Format: date */
+            paidOn?: string;
+            reversalEventId?: string;
+            /** Format: date */
+            reversedOn?: string;
         };
         PaymentAttempt: {
             /** Format: uuid */
