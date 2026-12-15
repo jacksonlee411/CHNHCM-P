@@ -1370,7 +1370,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND NOT EXISTS (SELECT FROM (VALUES ('instance_id','uuid',true),('version_id','uuid',true),('kind','text',false),
             ('target_kind','text',true),('target_id','uuid',true),('business_at','date',true),('person_id','uuid',false)) v(n,typ,required)
             WHERE (134=ANY(versions))<>EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('access.statutory_scope')
-              AND attname=v.n AND atttypid=to_regtype(v.typ) AND NOT attisdropped AND (NOT v.required OR attnotnull)))
+              AND attname=v.n AND atttypid=to_regtype(v.typ) AND NOT attisdropped AND attnotnull=v.required AND (v.n='kind' OR (attgenerated='' AND NOT atthasdef AND attidentity=''))))
           AND (133=ANY(versions))=(to_regprocedure('access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND NOT EXISTS (SELECT FROM (VALUES ('direct_hire_scope','immutable_direct_hire'),('person_policy_revision','immutable_person_policy')) v(rel,trig)
             WHERE (133=ANY(versions))<>(to_regclass('access.'||v.rel) IS NOT NULL)
