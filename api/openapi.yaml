@@ -18680,7 +18680,7 @@ components:
         purposeVersion: {type: string, format: uuid}
         policy: {$ref: '#/components/schemas/ContributionPolicyInput'}
         account: {$ref: '#/components/schemas/ContributionAccountInput'}
-        enrollment: {$ref: '#/components/schemas/ContributionEnrollmentInput'}
+        enrollment: {$ref: '#/components/schemas/ContributionEnrollment'}
         proof: {$ref: '#/components/schemas/ContributionProofInput'}
     ContributionSourcePage:
       type: object
@@ -18716,6 +18716,21 @@ components:
         name: {type: string}
         unitBps: {type: integer}
     ContributionEnrollmentInput:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountVersion, personId, assignmentId, assignmentSource, kind, eligibility, incomeYear, declaredCents]
+      properties:
+        accountId: {type: string, format: uuid}
+        accountVersion: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        kind: {type: string}
+        eligibility: {type: string}
+        incomeSource: {type: string, description: 首次登记省略，更正仅可省略或沿用原号。}
+        incomeYear: {type: integer}
+        declaredCents: {type: integer, format: int64}
+    ContributionEnrollment:
       type: object
       additionalProperties: false
       required: [accountId, accountVersion, personId, assignmentId, assignmentSource, kind, eligibility, incomeSource, incomeYear, declaredCents]
