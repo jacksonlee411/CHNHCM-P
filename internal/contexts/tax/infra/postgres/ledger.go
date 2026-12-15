@@ -34,8 +34,8 @@ type ContributionBasis struct {
 }
 
 type ContributionProof struct {
-	Person, Month, Account, Kind, Obligation, Revision, ProofRevision, Event, Line, SourceVersion, Status, PaidOn string
-	Paid, Limit                                                                                                   int64
+	Person, Month, Account, Kind, Obligation, Revision, ProofRevision, Origin, Event, Line, SourceVersion, Status, PaidOn, BusinessDay string
+	Paid, Limit                                                                                                                        int64
 }
 
 type accountState struct {

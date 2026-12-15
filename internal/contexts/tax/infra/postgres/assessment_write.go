@@ -128,8 +128,8 @@ func (s *RegularStore) saveDetails(ctx context.Context, revision string, b asses
 	}
 	for _, pr := range b.Contributions.Proofs {
 		_, err = tx.Exec(ctx, `INSERT INTO tax.applied_proof(instance_id,revision,obligation_id,obligation_revision,account_id,kind,month,proof_revision,
- event_id,line_id,source_version,paid_on,status,paid,ceiling)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,'')::date,$13,$14,$15)`, s.Instance, revision, pr.Obligation, pr.Revision, pr.Account, pr.Kind, pr.Month+"-01", pr.ProofRevision, pr.Event, pr.Line, pr.SourceVersion, pr.PaidOn, pr.Status, pr.Paid, pr.Limit)
+ event_id,line_id,source_version,paid_on,status,paid,ceiling,origin,business_day)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,'')::date,$13,$14,$15,$16,$17)`, s.Instance, revision, pr.Obligation, pr.Revision, pr.Account, pr.Kind, pr.Month+"-01", pr.ProofRevision, pr.Event, pr.Line, pr.SourceVersion, pr.PaidOn, pr.Status, pr.Paid, pr.Limit, pr.Origin, pr.BusinessDay)
 		if err != nil {
 			return err
 		}

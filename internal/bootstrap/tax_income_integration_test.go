@@ -140,7 +140,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 			for n, cents := range []int64{80000, 20000, 5000, 50000} {
 				k := []string{"pension", "medical", "unemployment", "housing"}[n]
 				proof.Expected = append(proof.Expected, k+"/"+tc.month)
-				proof.Proofs = append(proof.Proofs, taxdb.ContributionProof{Person: person, Month: tc.month, Kind: k, Account: next(), Obligation: next(), Revision: next(), ProofRevision: next(), Event: "SOCIAL-" + tc.name, Line: k, SourceVersion: "1", Status: "paid", PaidOn: tc.month + "-23", Paid: cents, Limit: cents})
+				proof.Proofs = append(proof.Proofs, taxdb.ContributionProof{Person: person, Month: tc.month, Kind: k, Account: next(), Obligation: next(), Revision: next(), ProofRevision: next(), Origin: "SOCIAL", BusinessDay: tc.month + "-23", Event: "SOCIAL-" + tc.name, Line: k, SourceVersion: "1", Status: "paid", PaidOn: tc.month + "-23", Paid: cents, Limit: cents})
 			}
 			augPeriod = plan.Period
 		} else {

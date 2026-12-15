@@ -104,17 +104,18 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 		return nil, err
 	}
 	l := b.Account
-	rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.event_id,pr.line_id
+	rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.origin,pr.event_id,pr.line_id
  FROM tax.applied_proof pr JOIN tax.promise c USING(instance_id,revision)
- JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
- WHERE e.instance_id=$1 AND e.ledger_id=$2 AND pr.status='paid'`, s.Instance, l.ID)
+ JOIN tax.assessment x USING(instance_id,revision)
+ LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
+ WHERE pr.instance_id=$1 AND x.person_id=$2 AND r.commitment_id IS NULL AND pr.status='paid'`, s.Instance, l.Person)
 	if err != nil {
 		return nil, err
 	}
 	prior, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d.Applied, error) {
-		var k, m, event, line string
-		err := row.Scan(&k, &m, &event, &line)
-		return d.Applied{Key: k + "/" + m, Evidence: proofKey(event, line)}, err
+		var k, m, origin, event, line string
+		err := row.Scan(&k, &m, &origin, &event, &line)
+		return d.Applied{Key: k + "/" + m, Evidence: proofKey(origin, event, line)}, err
 	})
 	if err != nil {
 		return nil, err
@@ -131,15 +132,29 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 	b.Input.ContributionKeys = slices.Clone(cb.Expected)
 	for _, c := range cb.Proofs {
 		if c.Person != l.Person || c.Month != b.Plan.Month || !f.ValidID(c.Account) || !f.ValidID(c.Obligation) || !f.ValidID(c.Revision) ||
-			!f.ValidID(c.ProofRevision) || c.Kind == "" || c.Event == "" || c.Line == "" || c.SourceVersion == "" {
+			!f.ValidID(c.ProofRevision) || c.Kind == "" || c.Origin == "" || !f.ValidDate(c.BusinessDay) || c.BusinessDay > b.Input.Date || c.BusinessDay[:7] != c.Month || c.Status == "paid" && c.PaidOn != c.BusinessDay || c.Event == "" || c.Line == "" || c.SourceVersion == "" {
 			return nil, pending()
 		}
-		b.Input.Contributions = append(b.Input.Contributions, d.Contribution{Key: c.Kind + "/" + c.Month, Evidence: proofKey(c.Event, c.Line), Revision: c.ProofRevision, Status: c.Status, PaidOn: c.PaidOn, Paid: c.Paid, Limit: c.Limit})
+		// A monthly opening without detailed insurance lines reserves its
+		// entire special deduction month. Do not infer a remaining allowance.
+		var overlap bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r USING(instance_id,revision)
+ WHERE m.instance_id=$1 AND r.person_id=$2 AND m.month=$3 AND m.special>0 AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))`, s.Instance, l.Person, c.Month+"-01").Scan(&overlap)
+		if err != nil {
+			return nil, err
+		}
+		if overlap {
+			return nil, pending()
+		}
+		b.Input.Contributions = append(b.Input.Contributions, d.Contribution{Key: c.Kind + "/" + c.Month, Evidence: proofKey(c.Origin, c.Event, c.Line), Revision: c.ProofRevision, Status: c.Status, PaidOn: c.PaidOn, Paid: c.Paid, Limit: c.Limit})
 	}
 	return prior, nil
 }
 
-func proofKey(event, line string) string { return strconv.Itoa(len(event)) + ":" + event + line }
+func proofKey(origin, event, line string) string {
+	return strconv.Itoa(len(origin)) + ":" + origin + strconv.Itoa(len(event)) + ":" + event + line
+}
 
 func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (assessmentBasis, error) {
 	var b assessmentBasis

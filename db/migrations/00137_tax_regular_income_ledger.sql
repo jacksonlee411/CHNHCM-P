@@ -107,10 +107,10 @@ CREATE TABLE tax.income_line (
 CREATE TABLE tax.applied_proof (
     instance_id uuid NOT NULL, revision uuid NOT NULL, obligation_id uuid NOT NULL, obligation_revision uuid NOT NULL,
     account_id uuid NOT NULL, kind text NOT NULL, month date NOT NULL, proof_revision uuid NOT NULL,
-    event_id text NOT NULL, line_id text NOT NULL, source_version text NOT NULL, paid_on date,
+    origin text NOT NULL, event_id text NOT NULL, line_id text NOT NULL, source_version text NOT NULL, business_day date NOT NULL, paid_on date,
     status text NOT NULL CHECK(status IN ('paid','unpaid')), paid bigint NOT NULL, ceiling bigint NOT NULL,
     PRIMARY KEY(instance_id,revision,obligation_id), UNIQUE(instance_id,revision,kind,month),
-    UNIQUE(instance_id,revision,event_id,line_id),
+    UNIQUE(instance_id,revision,origin,event_id,line_id),
     FOREIGN KEY(instance_id,revision) REFERENCES tax.regular_assessment,
     CHECK((status='paid')=(paid_on IS NOT NULL))
 );
