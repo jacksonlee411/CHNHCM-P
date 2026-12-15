@@ -365,6 +365,16 @@ test('040 模拟税务投影仅验编辑隔离、原号重送与旧版手查', a
     registration: { registrationNo: '登记甲', region: 'SH' } });
   expect(lookups).toEqual([posts[0].key]);
   await button(page, '更正记录').click();
+  const until = page.getByLabel('失效日（不含）', { exact: true });
+  await until.fill('2027-01-01');
+  await expect(button(page, '保存')).toBeEnabled();
+  await until.fill('');
+  await number.fill(' 登记甲 ');
+  await expect(button(page, '保存')).toBeDisabled();
+  await number.press('Enter');
+  await button(page, '取消编辑').click();
+  await button(page, '更正记录').click();
+  expect(posts).toHaveLength(2);
   await number.fill('登记乙');
   await button(page, '保存').click();
   await expect(button(page, '按原请求重送')).toBeEnabled();

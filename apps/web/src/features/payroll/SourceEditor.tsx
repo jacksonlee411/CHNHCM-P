@@ -8,7 +8,7 @@ import { message } from '../../shared/useRead';
 import { useVerifiedPicks } from './regularReads';
 import { RecoveredSource } from './SourceRecovery';
 import { useRegularCommand } from './useRegularCommand';
-import { sourceCommand, sourceDraft } from './sourceFields';
+import { sourceChanged, sourceCommand, sourceDraft } from './sourceFields';
 import { type SourcePage, type Source, type SourceCommand, type SourceRef, saveSource, sources } from './sourceRequests';
 import { type Picks, canCreateSource, choiceValues, stages } from './sourceSelection';
 import { RegularSelection } from './RegularSelection';
@@ -46,7 +46,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   const actionable = checked.unavailable ? false : !permitted || !creating ? permitted : !checked.data ? undefined : ready;
   const contentChanged = draft.lines.length > 0 || Object.entries(draft.values).some(
     ([key, value]) => !['from', 'until'].includes(key) && value !== (initial.values[key] ?? ''));
-  const changed = JSON.stringify(initial) !== JSON.stringify(draft) || Object.keys(picks).length > 0;
+  const changed = sourceChanged(page, initial, draft, original) || Object.keys(picks).length > 0;
   const command = useRegularCommand<SourceCommand>({
     session, domain, target: { action, kind, id: original?.id }, permitted: actionable,
     invalidate, send: (body, requestId) => saveSource(page, session.csrf, body, requestId),
@@ -82,7 +82,7 @@ export function SourceEditor({ session, page, title, edit, permitted, invalidate
   }
 
   function submit() {
-    if (!permitted || !ready || locked) return;
+    if (!permitted || !ready || locked || (!removing && !changed)) return;
     focus.current?.release();
     focus.current = waitForFocus();
     fail('');

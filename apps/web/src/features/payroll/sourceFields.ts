@@ -117,6 +117,18 @@ function serialize(values: Values, fields: Fields) {
   }));
 }
 
+// 已有记录按实际发送的内容比较。未完成的数字、选择等仍保留离开保护。
+export function sourceChanged(page: SourcePage, initial: SourceDraft, draft: SourceDraft, source?: Source) {
+  if (initial === draft) return false;
+  if (!source) return draft.lines.length > 0 || Object.entries(draft.values).some(
+    ([key, value]) => value !== (initial.values[key] ?? ''));
+  try {
+    return JSON.stringify(sourceCommand(page, initial, source)) !== JSON.stringify(sourceCommand(page, draft, source));
+  } catch {
+    return JSON.stringify(initial) !== JSON.stringify(draft);
+  }
+}
+
 export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Source, remove = false): SourceCommand {
   const { values, lines } = draft;
   const ref = source ? { id: source.id, expectedRevision: source.revision } : {};

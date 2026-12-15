@@ -276,7 +276,7 @@ test('元、百分数按十进制精确往返，缺值不补零，超精度不�
   }
 });
 
-import { sourceDraft, sourceCommand } from '../apps/web/src/features/payroll/sourceFields.ts';
+import { sourceChanged, sourceDraft, sourceCommand } from '../apps/web/src/features/payroll/sourceFields.ts';
 
 test('更正保留来源及原修订，删除只传原号，不把字段或期初金额写进删除命令', () => {
   const account = { employerId: 'payer', employerPurposeVersion: 'e1', scheme: 'social', unitBps: 20, region: 'SH', code: 'A', name: '账户' };
@@ -292,6 +292,47 @@ test('更正保留来源及原修订，删除只传原号，不把字段或期�
   assert.equal(sourceDraft('accounts').values.from, '1900-01-01');
   assert.equal(sourceDraft('enrollments').values.from, undefined);
   assert.equal(original.account.name, '账户');
+});
+
+test('更正只比较实际提交值，未完成金额仍防丢失', () => {
+  const original = { id: 'a', revision: 'v1', from: '1900-01-01',
+    policy: { monthlyExpenseCents: 500000, brackets: [{ upperCents: 100, rateBps: 300, quickCents: 0 }] } };
+  const initial = sourceDraft('taxPolicies', original);
+  const draft = structuredClone(initial);
+  const changed = () => sourceChanged('taxPolicies', initial, draft, original);
+  draft.values.until = '';
+  draft.values.monthlyExpenseCents = '5000';
+  draft.lines[0].values.rateBps = '3.0';
+  assert.equal(changed(), false);
+  draft.values.monthlyExpenseCents = '5000.';
+  assert.equal(changed(), true);
+  draft.values.monthlyExpenseCents = '5000.01';
+  assert.equal(changed(), true);
+  draft.values.monthlyExpenseCents = '5000.00';
+  draft.values.until = '2027-01-01';
+  assert.equal(changed(), true);
+  draft.values.until = '';
+  assert.equal(changed(), false);
+  draft.lines[0].values.quickCents = '0.01';
+  assert.equal(changed(), true);
+});
+
+test('期初切回无发生额不发送隐藏月份，新建清空可选值恢复初态', () => {
+  const original = { id: 'b', revision: 'v2', opening: { origin: '原表', noPrior: true, months: [] } };
+  const initial = sourceDraft('openings', original);
+  const draft = structuredClone(initial);
+  draft.values.noPrior = 'false';
+  draft.values.throughMonth = '2025-07';
+  draft.lines.push({ values: {}, uses: [] });
+  assert.equal(sourceChanged('openings', initial, draft, original), true);
+  draft.values.noPrior = 'true';
+  assert.equal(sourceChanged('openings', initial, draft, original), false);
+  const empty = sourceDraft('registrations');
+  const filled = structuredClone(empty);
+  filled.values.until = '';
+  assert.equal(sourceChanged('registrations', empty, filled), false);
+  filled.values.from = '';
+  assert.equal(sourceChanged('registrations', empty, filled), true);
 });
 
 test('按月往返税务期初，明确无前额与缺失金额分开，保留扣除使用修订', () => {
