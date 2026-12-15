@@ -104,12 +104,17 @@ func (s *Store) forecastPlan(ctx context.Context, u *unit, plan proposalState, h
 	if err := s.forecastAccess(ctx, u, snap); err != nil {
 		return out, err
 	}
-	if plan.Previous != head.ID || head.BonusOnly {
-		return out, notRegular()
-	}
 	posts, err := forecastPosts(plan.Original)
 	if err != nil {
 		return out, err
+	}
+	for _, payer := range slices.Sorted(maps.Keys(posts)) {
+		if err = s.currentForecastScope(ctx, u, plan.Person, payer, plan.Month); err != nil {
+			return out, err
+		}
+	}
+	if plan.Previous != head.ID || head.BonusOnly {
+		return out, notRegular()
 	}
 	out.posts = posts
 	if candidate == "" {
@@ -182,9 +187,6 @@ func (s *Store) forecastPrefixes(ctx context.Context, u *unit, person, month str
 	for _, payer := range slices.Sorted(maps.Keys(payers)) {
 		n, err := s.balanceLock(ctx, u, person, payer)
 		if err != nil {
-			return err
-		}
-		if _, err = s.currentOpeningScope(ctx, u, person, payer, month, ""); err != nil {
 			return err
 		}
 		if n > 0 {

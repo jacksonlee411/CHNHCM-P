@@ -2,13 +2,11 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
-	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -114,18 +112,6 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 			if unavailablePlan(err) {
 				continue
 			}
-			var fault *f.Fault
-			if errors.As(err, &fault) && fault.Code == "CONTRIBUTION_CHANGED" {
-				// A stale header is local to this proposal. The generic conflict
-				// alone is insufficient proof of a version change.
-				now, e := s.Contributions.Current(ctx, plan.Person, plan.Month)
-				if e != nil {
-					return nil, e
-				}
-				if now != nil && now.Revision != plan.Contribution {
-					continue
-				}
-			}
 			if err != nil {
 				return nil, err
 			}
@@ -182,7 +168,10 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 		return err
 	}
 	for payer := range posts {
-		if _, err = s.currentOpeningScope(ctx, u, v.Person, payer, v.Month, ""); err != nil {
+		if err = s.currentForecastScope(ctx, u, v.Person, payer, v.Month); err != nil {
+			return err
+		}
+		if err = s.checkBalanceOpening(ctx, u, v.Person, payer, v.Month); err != nil {
 			return err
 		}
 		var seq int64
@@ -196,6 +185,22 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 		}
 	}
 	return nil
+}
+
+// Permission follows all current payer shares, including posts without
+// wages. The result rows still come exclusively from the original trials.
+// forecastHead and forecastEntry already checked contributing assignments.
+func (s *Store) currentForecastScope(ctx context.Context, u *unit, person, payer, month string) error {
+	scope, err := s.currentOpeningScope(ctx, u, person, payer, month, "")
+	if err != nil {
+		return err
+	}
+	ids := scope.assignments()
+	if u.selection != nil {
+		paid := contributingAssignments(u.selection.posts)
+		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(paid, id) })
+	}
+	return s.currentForecastAccess(ctx, u, ids, month)
 }
 
 func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []string, month string) error {

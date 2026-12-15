@@ -327,6 +327,18 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 		}
 		v.Authority = t.Employer
 	}
+	// Check the selected revision at the contribution lock position.
+	// Once the scope was proved stale there is no need to quote it.
+	// Never interpret a failed dependency by its status or public code.
+	if confirming && v.Contribution != "" {
+		now, e := s.Contributions.Current(ctx, v.Person, v.Month)
+		if e != nil {
+			return b, q, e
+		}
+		if now != nil && f.ValidID(now.Revision) && now.Revision != v.Contribution {
+			return b, q, notRegular()
+		}
+	}
 	q, err = s.RegularContributions(u.guard).Quote(ctx, contrib.QuoteRequest{Purpose: "payroll", Person: v.Person, Month: v.Month, Assignments: members, Expected: v.Contribution})
 	if err != nil {
 		return b, q, err
