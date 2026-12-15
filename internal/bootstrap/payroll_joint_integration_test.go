@@ -3,6 +3,8 @@
 package bootstrap_test
 
 import (
+	paybank "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
+	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	"context"
 	"fmt"
 	"net/url"
@@ -236,6 +238,86 @@ func TestRegularPayrollJoint(t *testing.T) {
 	if replay.ID != v.ID || v.NetDelta != 1804650 || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4 || db.scalar("SELECT count(*) FROM tax.promise") != 1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != 0 {
 		t.Fatal("incorrect atomic result")
 	}
+	var promise string
+	must(t, db.admin.QueryRow(db.ctx, "SELECT commitment_id::text FROM payroll.regular_seal WHERE result_id=$1", v.ID).Scan(&promise))
+	var confirmation tax.Commitment
+	recognizeKey := id()
+	recognize := func() error {
+		return with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+			var err error
+			confirmation, err = op.Recognize(ctx, promise, recognizeKey, tax.RecognitionRequest{Member: ref.Member, Expected: ref.ID})
+			return err
+		})
+	}
+	if err := recognize(); err == nil {
+		t.Fatal("recognized before actual payment")
+	}
+	path := "/api/v1/payment/results/" + v.ID
+	attempt := x.b.call("POST", path, planBody{"action": "prepare"}, id(), 200)
+	bank := &paybank.Store{Instance: db.instance}
+	actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-R07", Revision: "1", PaidOn: "2025-07-25"}
+	expected := map[string]int64{x.id: 1004650, side.id: 800000}
+	for _, raw := range attempt["lines"].([]any) {
+		row := raw.(planBody)
+		post := row["assignmentId"].(string)
+		cents := expected[post]
+		if cents == 0 || row["cents"] != float64(cents) || row["payerId"] != entity {
+			t.Fatal("wrong payee or amount")
+		}
+		delete(expected, post)
+		actual.Lines = append(actual.Lines, pay.CreditLine{Line: row["id"].(string), Assignment: post, Payer: entity, Reference: "R07-" + post, Cents: cents})
+	}
+	if len(expected) > 0 {
+		t.Fatal("missing payee")
+	}
+	must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
+		ctx := dbtx.With(db.ctx, tx)
+		if e := bank.ImportLocalCredit(ctx, actual); e != nil {
+			return e
+		}
+		ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
+		return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-R07", Line: "1", Revision: "1", PaymentEvent: "CREDIT-R07", PaidOn: "2025-07-25", Gross: 2000000, Personal: 155000, Tax: 40350, Net: 1804650})
+	}))
+	for _, line := range actual.Lines {
+		if err := recognize(); err == nil {
+			t.Fatal("recognized before all lines cleared")
+		}
+		x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
+	}
+	must(t, recognize())
+	anchor := confirmation.Recognition
+	must(t, recognize())
+	if anchor == "" || anchor != confirmation.Recognition || confirmation.IncomeDate != "2025-07-25" {
+		t.Fatal("wrong income anchor")
+	}
+	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+		state, e := op.ReadLedger(ctx, ledger.Ledger, 0)
+		if e != nil {
+			return e
+		}
+		if state.Status != "confirmed" || state.Withheld != 66450 || state.Version != 2 {
+			return fmt.Errorf("income ledger %+v", state)
+		}
+		return nil
+	}))
+	t.Log("promise", promise, "payment", actual.Request, "income", anchor, "ledger", ledger.Ledger)
+	costPath := "/api/v1/cost/results/" + v.ID
+	x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
+	journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, id(), 200)
+	var cost, unit float64
+	for _, raw := range journal["entries"].([]any) {
+		row := raw.(planBody)
+		if row["item"] == "EMPLOYER_CONTRIBUTION" {
+			unit += row["deltaCents"].(float64)
+		} else {
+			cost += row["deltaCents"].(float64)
+		}
+	}
+	if unit != 307000 || cost != 2000000 {
+		t.Fatal("cost mismatch", cost, unit)
+	}
+	t.Log("journal", journal["id"], cost, unit)
+
 }
 
 func jointPayroll(t *testing.T) *payrollCase {

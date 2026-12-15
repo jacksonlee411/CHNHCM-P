@@ -105,7 +105,11 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 				}
 			}
 			var out any
-			err := api.Runtime.Payroll.WithResult(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
+			run := api.Runtime.Payroll.WithResult
+			if write && action == "prepare" {
+				run = api.Runtime.regular.payroll.WithExecution
+			}
+			err := run(r.Context(), credentials(r), r.PathValue("resultId"), role, kind == "payment" || action == "prepare", func(ctx context.Context, subject string, v p.Settlement, current bool) error {
 				if err := checkFulfillmentLocation(r.URL.RawQuery, v); err != nil {
 					return err
 				}
