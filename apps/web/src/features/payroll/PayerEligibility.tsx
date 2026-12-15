@@ -189,6 +189,8 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
         if (!unknown) clearLocator(key);
         setError(message(e));
         if ([403, 404, 409].includes(e.status)) {
+          choices.invalidate();
+          identity.invalidate();
           current.invalidate();
           changes.invalidate();
           approval.invalidate();
@@ -204,7 +206,8 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
 
   const reads = history ? [exact, receipt, effective] : [choices, identity, current, changes, saving, deleting];
   const interrupted = reads.filter(interruptedRead);
-  const ready = history ? !!(original || exact.error || receipt.error || !payer)
+  const ready = history ? !!(exact.data || exact.error || receipt.error || !payer ||
+    receipt.data && (effective.data || effective.error))
     : !!(!businessAt || choices.error || (choices.data && (!payer || (identity.error || identity.data) && (current.error || current.data) && (changes.error || changes.data))));
   return <RecordPage bodyLabel={title + '正文'} busy={busy} ready={ready}
     identity={<Typography tabIndex={-1} id="payer-title" component="h1" className="record-control-name">{title}</Typography>}

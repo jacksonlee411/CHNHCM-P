@@ -175,6 +175,9 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const pendingDelete = cal && receipts.pending.find(key => receipts.deletions.get(key) === cal.revision);
   const calendarDraft = draft?.kind === 'calendar' ? draft.input : undefined;
   const exclusions = useCalendarExclusions(calendarDraft);
+  useLayoutEffect(() => {
+    if (exclusions.read.status === 403) setup.invalidate();
+  }, [exclusions.read.status, setup.invalidate]);
   const calendarSource = calendarDraft && calendarHeads.find(c =>
     c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
   const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
@@ -506,19 +509,19 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                       const previous = calendarHeads.find(
                         (c) => c.groupId === input.groupId && c.month === input.month,
                       );
-                      edit({
+                      if (!switched) {
+                        edit({ kind: 'calendar', input: { ...input, expectedVersion: draft.input.expectedVersion } });
+                        return;
+                      }
+                      const changeTarget = () => edit({
                         kind: 'calendar',
                         input: {
-                          ...input,
-                          excludedElements: switched ? undefined : input.excludedElements,
-                          expectedVersion:
-                            switched && trigger.current === 'new'
-                              ? previous?.deleted
-                                ? previous.revision
-                                : undefined
-                              : draft.input.expectedVersion,
+                          groupId: input.groupId, month: input.month, payDate: '',
+                          expectedVersion: previous?.deleted ? previous.revision : undefined,
                         },
                       });
+                      if (input.payDate || input.adjustment || input.excludedElements) exit.request(changeTarget);
+                      else changeTarget();
                     }}
                   />
                   </fieldset>

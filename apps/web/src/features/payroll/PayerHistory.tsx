@@ -37,9 +37,9 @@ export function PayerOriginal({ row, params, current = false }: {
         {recordedTime(row.recordedAt)}
       </time></ObjectDetailField>}
       <ObjectDetailField label="修订">{row.revision}</ObjectDetailField>
-      {row.sourceRevision && <Link id="payer-source" state={{ payerBack: true }} onClick={rememberDetailOpener}
+      {row.sourceRevision && <Link id={current ? 'effective-payer-source' : 'payer-source'} state={{ payerBack: true }} onClick={rememberDetailOpener}
         to={ref(row.sourceRevision)}>{row.deleted ? '查看被删原件' : '查看更正前原件'}</Link>}
-      {row.previousRevision && <Link id="payer-previous" state={{ payerBack: true }} onClick={rememberDetailOpener}
+      {row.previousRevision && <Link id={current ? 'effective-payer-previous' : 'payer-previous'} state={{ payerBack: true }} onClick={rememberDetailOpener}
         to={ref(row.previousRevision)}>上次登记</Link>}
     </>}
   </ObjectDetailSection>;

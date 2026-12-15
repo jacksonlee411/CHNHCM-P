@@ -30,7 +30,7 @@ export function useCalendarExclusions(input?: CalendarInput) {
   const editable = (id: string) => segments.get(id)?.every(item => item.editable) === true;
   const lost = !!current && excludedElements !== undefined && [...new Set([...selected, ...initial])]
     .some(id => selected.includes(id) !== initial.includes(id) && !editable(id));
-  const blocked = stale || (excludedElements !== undefined && (!current || lost));
+  const blocked = read.status === 403 || stale || (excludedElements !== undefined && (!current || lost));
   return { modified: excludedElements !== undefined, read, current, initial, selected, segments, editable, stale, lost, blocked };
 }
 
