@@ -263,7 +263,11 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 		return zero, e
 	}
 	if r != nil {
-		return s.Assessment(ctx, g, p.AssessmentQuery{Assignment: in.Assignment, Month: in.Month, Revision: r.Original.Revision})
+		v, err := s.Assessment(ctx, g, p.AssessmentQuery{Assignment: in.Assignment, Month: in.Month, Revision: r.Original.Revision})
+		if err != nil {
+			return zero, err
+		}
+		return checkedReplay(g, v)
 	}
 	b := p.Obligation{Revision: f.NewID(), Previous: in.Expected, Month: in.Month, Assignment: in.Assignment, Region: "SH", Operator: g.Principal().Login, Evidence: "参缴登记及分项核定", BasisKind: "SYNTHETIC"}
 	for _, rev := range in.Enrollments {

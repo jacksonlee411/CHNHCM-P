@@ -311,7 +311,11 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		return zero, e
 	}
 	if receipt != nil {
-		return s.Source(ctx, g, kind, receipt.Original.ID, receipt.Original.Revision)
+		v, err := s.Source(ctx, g, kind, receipt.Original.ID, receipt.Original.Revision)
+		if err != nil {
+			return zero, err
+		}
+		return checkedReplay(g, v)
 	}
 	r := record{Source: p.Source{ID: in.ID, Revision: f.NewID(), Previous: in.Expected, Action: in.Action, SourceValue: in.SourceValue}, kind: kind}
 	var old record
@@ -457,6 +461,9 @@ func supportsDeclaredYear(post st.StatutoryPeriod, year int) bool {
 // Domain recognitions may carry private details. Authentication failures apply
 // to the whole request, even when checking an optional capability or a receipt.
 func sourceFailure(e, masked error) error {
+	if errors.Is(e, access.ErrReadScopeChanged) {
+		return e
+	}
 	var fault *f.Fault
 	if errors.As(e, &fault) && fault.Status != 401 && fault.Status >= 400 && fault.Status < 500 {
 		return masked

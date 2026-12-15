@@ -43,17 +43,21 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 	t := c.t
 	t.Helper()
 	before := c.counts()
-	live := &interrupt135{contributionGuard: c.g}
-	c.run(func(ctx context.Context) error {
-		_, err := c.s.CommandReceipt(ctx, live, in.RequestID)
-		return err
-	})
-	if live.decisions == 0 {
-		t.Fatal("receipt did not authorize its sources")
-	}
 	for _, read := range []bool{true, false} {
+		live := &interrupt135{contributionGuard: c.g}
+		c.run(func(ctx context.Context) error {
+			if read {
+				_, err := c.s.CommandReceipt(ctx, live, in.RequestID)
+				return err
+			}
+			_, err := c.s.Determine(ctx, live, in)
+			return err
+		})
+		if live.decisions == 0 {
+			t.Fatal("missing authorization decisions")
+		}
 		for _, cut := range []struct{ at, after int }{{1, 0}, {2, 0}, {3, 0}, {0, live.decisions}} {
-			for _, status := range []int{401, 403, 0} {
+			for _, status := range []int{401, 403, 409, 0} {
 				if status == 403 && cut.after == 0 {
 					continue
 				}
@@ -66,6 +70,8 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 							cause = f.Fail(401, "AUTH_REQUIRED", "请重新登录")
 						case 403:
 							cause = f.Fail(403, "ACCESS_DENIED", "当前授权已失效")
+						case 409:
+							cause = fmt.Errorf("checking scope: %w", a.ErrReadScopeChanged)
 						default:
 							tx, e := dbtx.Require(ctx)
 							must(t, e)
@@ -102,6 +108,7 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 		}
 	}
 	c.failedTransaction(person, in.Month)
+	c.verifySerializationFailure(in, person)
 	// Authentication failures from an adopted purpose must not turn into
 	// pending balances or an empty set of available declarations.
 	service := *c.s
@@ -124,6 +131,67 @@ func (c *contributionCase) verifyReadFailures(in p.DetermineRequest, person stri
 		t.Fatal("failed read or retry changed ledger")
 	}
 	t.Logf("receipt and replay interrupted request=%s counts=%v", in.RequestID, before)
+}
+
+// Two connections to the disposable fixture. The second commits a new row
+// version without changing the identity or its retention deadline. Reading it
+// FOR SHARE from the original snapshot must yield a real PostgreSQL 40001.
+func (c *contributionCase) verifySerializationFailure(in p.DetermineRequest, person string) {
+	t := c.t
+	db := c.h.f
+	for _, read := range []bool{true, false} {
+		err := c.tx(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			must(t, e)
+			_, e = tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+			must(t, e)
+			guard := &interrupt135{contributionGuard: c.g, atCheck: 2}
+			guard.fail = func() error {
+				db.exec("UPDATE personnel.person SET ordinary_until=ordinary_until WHERE instance_id=$1 AND person_id=$2", db.instance, person)
+				who, err := c.s.People.StatutoryPerson(ctx, person)
+				if !reflect.ValueOf(who).IsZero() {
+					t.Error("identity returned from stale snapshot")
+				}
+				return err
+			}
+			if read {
+				v, err := c.s.CommandReceipt(ctx, guard, in.RequestID)
+				if v != (p.Receipt{}) {
+					t.Error("receipt returned on serialization failure")
+				}
+				return err
+			}
+			v, err := c.s.Determine(ctx, guard, in)
+			if !reflect.ValueOf(v).IsZero() {
+				t.Error("replay returned on serialization failure")
+			}
+			return err
+		})
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "40001" {
+			t.Fatalf("receipt=%t expected serialization failure, got %v", read, err)
+		}
+	}
+}
+
+func (c *contributionCase) verifySourceRetry(kind string, cmd p.SourceCommand) {
+	live := &interrupt135{contributionGuard: c.g}
+	c.run(func(ctx context.Context) error {
+		_, err := c.s.Maintain(ctx, live, kind, cmd)
+		return err
+	})
+	expired := f.Fail(401, "AUTH_REQUIRED", "请重新登录")
+	guard := &interrupt135{contributionGuard: c.g, afterDecision: live.decisions, fail: func() error { return expired }}
+	err := c.tx(func(ctx context.Context) error {
+		got, err := c.s.Maintain(ctx, guard, kind, cmd)
+		if !reflect.ValueOf(got).IsZero() {
+			c.t.Error("unvalidated source replay")
+		}
+		return err
+	})
+	if !errors.Is(err, expired) {
+		c.t.Errorf("source replay %s last decision: %v", cmd.RequestID, err)
+	}
 }
 
 func (c *contributionCase) failedTransaction(person, month string) {

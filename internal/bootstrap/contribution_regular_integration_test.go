@@ -223,6 +223,9 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 		}
 		return e
 	})
+	if kind == "enrollment" && cmd.Action == "create" && cmd.Enrollment.Kind == "pension" {
+		c.verifySourceRetry(kind, cmd)
+	}
 	return result
 }
 func (c *contributionCase) setup(revised bool) {
