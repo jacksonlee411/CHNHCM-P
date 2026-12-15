@@ -65,7 +65,14 @@ func TestContributionAuthorized135(t *testing.T) {
 	}
 	var purposeVersion string
 	setupActions := []string{"contribution.setup.read", "contribution.setup"}
-	must(t, with(setupActions, func(ctx context.Context, g a.Guard) error {
+	choosePrincipal := func(ctx context.Context, g a.Guard) error {
+		caps, e := c.s.Workspace(ctx, g)
+		if e != nil {
+			return e
+		}
+		if !caps["contribution.setup"].Allowed {
+			t.Fatal("no authorized bootstrap entry")
+		}
 		list, e := c.s.Choices(ctx, g, p.Browse{Purpose: "principal", BusinessAt: day, Page: 1})
 		if e != nil {
 			return e
@@ -73,9 +80,13 @@ func TestContributionAuthorized135(t *testing.T) {
 		if len(list.Items) != 1 || list.Items[0].ID != c.entity {
 			t.Fatal("principal selection")
 		}
+		if !list.Items[0].Capabilities["create"].Allowed {
+			t.Fatal("first principal unavailable")
+		}
 		purposeVersion = list.Items[0].SourceVersion
 		return nil
-	}))
+	}
+	must(t, with(setupActions, choosePrincipal))
 	period := f.Period{From: day, Until: "2025-09-01"}
 	save := func(actions []string, kind string, v p.SourceValue) p.Source {
 		t.Helper()
@@ -89,6 +100,32 @@ func TestContributionAuthorized135(t *testing.T) {
 			return err
 		}))
 		return row
+	}
+	// Changing the purpose head invalidates stale forms. Configuration
+	// only requires a declaration; the actual assignment needs a BU binding.
+	type M = map[string]any
+	path := "/api/v1/legal-entities/" + c.entity + "/purposes"
+	header := c.h.b.call("GET", path, nil, "", 200)
+	for _, item := range header["rows"].([]any) {
+		row := item.(M)
+		if row["role"] == "contribution" && row["kind"] == "declaration" {
+			row["requireBU"] = true
+			c.h.b.call("POST", path, M{"expectedVersion": header["version"], "row": row}, f.NewID(), 200)
+		}
+	}
+	stale := purposeVersion
+	rejected := p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: p.SourceValue{Period: period, Authority: c.entity, PurposeVersion: stale, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: "social", Code: "OBSOLETE", Name: "过期选择", Unit: new(20)}}}
+	var mismatch *f.Fault
+	err := with(setupActions, func(ctx context.Context, g a.Guard) error {
+		_, err := c.s.Maintain(ctx, g, "account", rejected)
+		return err
+	})
+	if !errors.As(err, &mismatch) || mismatch.Status != 409 || db.scalar("SELECT count(*) FROM contribution.source_record") != 0 {
+		t.Fatal("stale principal accepted", err)
+	}
+	must(t, with(setupActions, choosePrincipal))
+	if purposeVersion == stale {
+		t.Fatal("did not refresh principal")
 	}
 	for _, scheme := range []string{"social", "housing"} {
 		rate := 20
@@ -117,13 +154,35 @@ func TestContributionAuthorized135(t *testing.T) {
 		firstIssue(m, subject, firstRole(target, "contribution.determine", "", ""), nil)
 	}
 	acts := []string{"contribution.read", "contribution.enroll"}
+	// A qualified principal alone cannot supply a missing BU binding.
+	must(t, with(acts, func(ctx context.Context, g a.Guard) error {
+		got, e := c.s.Choices(ctx, g, p.Browse{Purpose: "person", BusinessAt: day, Account: housing.TargetID, Page: 1})
+		if e != nil {
+			return e
+		}
+		if len(got.Items) != 0 {
+			t.Fatal("missing personal binding accepted")
+		}
+		return nil
+	}))
+	oldPurpose := purposeVersion
+	c.h.b.call("POST", path, M{"expectedVersion": purposeVersion, "row": M{"id": f.NewID(), "role": "contribution", "kind": "bu", "basis": "上海合成单位范围", "target": c.bu, "from": "2024-01-01"}}, f.NewID(), 200)
+	must(t, with(setupActions, choosePrincipal))
+	must(t, with(setupActions, func(ctx context.Context, g a.Guard) error {
+		acct := c.accounts["social"]
+		original, e := c.s.Source(ctx, g, "account", acct.ID, acct.Revision)
+		if e == nil && (original.PurposeVersion != oldPurpose || original.PurposeVersion == purposeVersion) {
+			t.Fatal("configuration adoption overwritten")
+		}
+		return e
+	}))
 	must(t, with(acts, func(ctx context.Context, g a.Guard) error {
 		q := p.Browse{Purpose: "person", Account: c.accounts["social"].ID, BusinessAt: day, Page: 1}
 		got, e := c.s.Choices(ctx, g, q)
 		if e != nil {
 			return e
 		}
-		if len(got.Items) != 1 || got.Items[0].ID != person.person {
+		if len(got.Items) != 1 || got.Items[0].ID != person.person || !got.Items[0].Capabilities["create"].Allowed {
 			t.Fatal("wrong person choices")
 		}
 		q.Purpose = "assignment"
@@ -151,6 +210,25 @@ func TestContributionAuthorized135(t *testing.T) {
 		reg := save(acts, "enrollment", p.SourceValue{Period: period, Authority: c.entity, Enrollment: &p.EnrollmentInput{Account: acct.ID, AccountVersion: acct.Revision, Person: person.person, Assignment: person.main, AssignmentSource: person.source, Kind: r.kind, Eligibility: "enrolled", IncomeYear: 2024, IncomeSource: f.NewID(), Declared: &declared}})
 		in.Enrollments = append(in.Enrollments, reg.Revision)
 	}
+	checkDetermine := func(want bool) {
+		t.Helper()
+		must(t, with([]string{"contribution.read", "contribution.determine"}, func(ctx context.Context, g a.Guard) error {
+			rows, e := c.s.Choices(ctx, g, p.Browse{Purpose: "assignment", BusinessAt: day, Person: person.person, Account: housing.TargetID, Page: 1})
+			if e != nil {
+				return e
+			}
+			if len(rows.Items) != 2 {
+				t.Fatal("lost assignments")
+			}
+			for _, job := range rows.Items {
+				if job.Capabilities["determine"].Allowed != (want && job.ID == person.main) {
+					t.Fatal("incorrect initial capability")
+				}
+			}
+			return nil
+		}))
+	}
+	checkDetermine(false)
 	determine := func() error {
 		return with([]string{"contribution.read", "contribution.determine"}, func(ctx context.Context, g a.Guard) error {
 			got, e := c.s.Determine(ctx, g, in)
@@ -164,6 +242,7 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Fatal("partial employer grant permitted determination")
 	}
 	full := firstIssue(m, subject, firstRole(housing, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
+	checkDetermine(true)
 	unrelated := firstIssue(m, subject, firstRole(a.Definition{TargetKind: "instance", TargetID: m.instance}, "country.read", "name", ""), nil)
 	lock, e := m.admin.Begin(m.ctx)
 	must(t, e)
@@ -173,6 +252,7 @@ func TestContributionAuthorized135(t *testing.T) {
 	must(t, e)
 	must(t, determine())
 	must(t, lock.Rollback(m.ctx))
+	checkDetermine(false)
 	actions := []string{"contribution.read", "contribution.determine"}
 	var receipt p.Receipt
 	must(t, with(actions, func(ctx context.Context, g a.Guard) error {
@@ -271,6 +351,15 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Fatal("lost historic account access", e)
 	}
 	firstRevoke(m, subject, basicHousing)
+	for _, target := range []string{housing.TargetID, f.NewID()} {
+		e := with(acts, func(ctx context.Context, g a.Guard) error {
+			_, err := c.s.Choices(ctx, g, p.Browse{Purpose: "person", BusinessAt: day, Account: target, Page: 1})
+			return err
+		})
+		if !errors.As(e, &fault) || fault.Status != 404 {
+			t.Fatal("account existence exposed", e)
+		}
+	}
 	if _, e = read(query); !errors.As(e, &fault) || fault.Status != 404 {
 		t.Fatal("hidden historical row leaked", e)
 	}
