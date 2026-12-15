@@ -277,3 +277,11 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 | 预测成功才返回的 `forecast` | 必含 `proposalId,proposalRevision,mode,condition,rows`。清单为 `proposal,awaitingAssessment`，候选为 `candidate,awaitingSeal` 并带 `candidateId` |
 | 行标识 | `definitionId,definitionRevision,code,dimension,stage,reached`。任职行另带 `assignmentId`。人和付款方内以指标号及任职号为键，依代码、任职号、指标号升序 |
 | 金额与覆盖 | 必含 `postedMissingMonths`，已入账有据才带 `postedCents`。有当次成员时 reached 为真，必带 `currentCents,projectedCents,projectedMissingMonths`。reached 为假时省略三项，必带 `unavailableReason`，清单非毛薪为 `notReached`，已到但无原分录为 `noMember`。金额为整数分，零不能省略。缺月为升序 YYYY-MM 数组，空数组表示完整 |
+
+### 8.13 所得确认流水与税账前缀
+
+[逐笔查回](522-regular-net-pay-rules.md#66-税账逐笔采用)沿用 `GET /api/v1/tax/ledgers/{id}` 与可选正整数 `throughSequence`。不增加权限、写入、表、路由或分页。M11 的 Operator.ReadLedger 在原会话的事务内按原顺序锁来源、扣除和账。只构造一次所选前缀，先以期初来源作用段和逐笔采用评估的全部原任职段核现权，再以同一组原件复核账链，最后经外层会话终验才返回。选账仍只给获权摘要。保留内部 LedgerAt 供受信任账链调用，不作外部授权入口。
+
+- TaxLedger 原键不变。顶层累计补齐 exemptCents、otherCents、reliefCents。openingTotals 为序 1 的八项原额。entries 必返数组，空为 []。每笔按 sequence 升序，另含 recognitionId、commitmentId、assessmentRevision、incomeDate、incomeOrder、current 和 cumulative。日期取所得确认的业务日。顺序取原 income_order，不用行下标或修订顺序。无付款标识、链接或工资结果明细。
+- openingTotals、current、cumulative 同形，必含 incomeCents、exemptCents、expensesCents、specialCents、additionalCents、otherCents、reliefCents、withheldCents，均为 int64 分。序 1 取 opening_month 原八项和或明确无前额。第 2 序起沿 ledger_entry、promise、regular_assessment 按本实例及账号取确认、承诺和评估原修订。检查前序、期初修订、日期及顺序，不能跳序或跳过缺件。cumulative 逐项取该评估已存累计。current 的收入、专项、已预扣取 current_gross、deducted、current_tax 并核与前序累计增量相符。其余五项由 Go 取相邻累计的非负增量，首笔以上述期初为基准。逐项核非负及单调后再相减。顶层累计等于末笔累计或无笔时的期初。
+- status 对整个返回前缀生效。当前账有开放承诺时为 pending，指定截止序不反映待确认及后件。按原 checkChain 逐笔核原采用、工资来源和实际付款，业务失效为 invalid，优先于 pending，其余 confirmed。不得缓存为当前有效。沿原查询格式错 400、过期 401 和入口无权 403。进入账内后未知号、缺期初、越界、不可完整重建或逐项不可见统一按 §8.6 原件不可用 404，不泄露命中差异。库错和终验失败传播错误且清值，不能当作空账或失效成功。付款原件权限在独立链接读取时核，不参与授予税账读取。
