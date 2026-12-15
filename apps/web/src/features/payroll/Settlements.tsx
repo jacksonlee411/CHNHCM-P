@@ -36,6 +36,7 @@ function InvalidSettlement({ worktime }: { worktime: boolean }) {
 }
 
 export function WageOperations({ session }: { session: Operator }) {
+  const visit = useLocation().key;
   const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidTarget, invalidWorktimeTarget } = useSettlementLocation();
   if (invalidTarget) return <InvalidSettlement worktime={invalidWorktimeTarget} />;
   const key = JSON.stringify([session.instanceId, session.subjectId, task, assignmentId, periodId, month, revision,
@@ -45,7 +46,7 @@ export function WageOperations({ session }: { session: Operator }) {
     const source = [session.instanceId, session.subjectId, assignmentId, periodId, month, resultId, invalidOriginal];
     return <TimeRecord key={JSON.stringify(source)} session={session} />;
   }
-  if (task === 'proposal') return <ProposalDesk key={key} session={session} />;
+  if (task === 'proposal') return <ProposalDesk key={key + visit} session={session} />;
   if (task === 'prepare') return <InvalidSettlement worktime={false} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;

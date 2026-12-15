@@ -13,17 +13,17 @@ import { openingChanged, checkedOpening, emptyLine, initialLines, openingCommand
 
 type Props = {
   day: string; party: Party; session: Models['Principal']; prior?: Opening;
-  permitted?: boolean; invalidate: () => void; finish: (saved?: boolean) => void;
+  permitted?: boolean; invalidate: () => void; finish: () => void;
+  verified: (receipt: Models['CommandReceipt'], body?: Models['OpeningBalanceCommand']) => void;
 };
 const members = { GROSS: '毛薪', PERSONAL: '个人扣减', TAX: '个税', NET: '净额' };
-export function OpeningEditor({ party, session, day, prior, permitted, invalidate, finish }: Props) {
+export function OpeningEditor({ party, session, day, prior, permitted, invalidate, finish, verified }: Props) {
   const [initial] = useState(() => initialLines(prior));
   const [rows, change] = useState(initial);
   const [source, setSource] = useState(prior?.sourceId ?? '');
   const [error, fail] = useState('');
   const done = useRef(false);
   const attempt = useRef<Models['OpeningBalanceCommand'] | undefined>(undefined);
-  const [receipt, saved] = useState<Models['CommandReceipt']>();
   const action = prior ? 'correct' : 'opening';
   const picks = Object.fromEntries(rows.flatMap((row, i) => [
     ['definition/' + i, row.definition], ['assignment/' + i, row.assignment],
@@ -39,7 +39,7 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
       return { requestId, action: saved.action, original: { kind: 'openingBalance', id: saved.id, revision: saved.id },
         personId: saved.personId, payerId: saved.payerId, month: saved.month };
     },
-    saved: receipt => { done.current = true; saved(receipt); },
+    saved: receipt => { done.current = true; verified(receipt, attempt.current); },
   });
   const locked = command.busy || command.pending.length > 0;
   const changed = openingChanged(party, source, rows, prior);
@@ -57,10 +57,6 @@ export function OpeningEditor({ party, session, day, prior, permitted, invalidat
     }
     catch (e) { fail(message(e)); }
   }
-  if (receipt) return permitted ? <>
-    <Button onClick={() => finish(true)}>返回期初批次</Button>
-    <VerifiedBatch receipt={receipt} expected={attempt.current} />
-  </> : null;
   const criteria = { businessAt: day, payerId: party.payerId };
   return <>
     <Stack direction="row" flexWrap="wrap">

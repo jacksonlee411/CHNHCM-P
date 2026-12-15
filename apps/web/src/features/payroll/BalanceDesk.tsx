@@ -35,9 +35,13 @@ export function OpeningLookup({ session, action, invalidate }: {
 export function BalanceDesk({ id, session, day, party, capabilities, edit, retry, selectionError }: Props) {
   const [assignment, choose] = useState<Models['RegularChoice']>();
   const filter = useVerifiedPicks('payroll', { assignment }, !!capabilities);
-  const [history, showHistory] = useState(false);
-  const [page, switchPage] = useState(1);
-  const { key } = useLocation();
+  const { key, state } = useLocation();
+  const history = state?.openingHistory === true;
+  const page: number = Number.isSafeInteger(state?.openingPage) && state.openingPage > 0 ? state.openingPage : 1;
+  const listState = { openingPage: page, openingHistory: history };
+  const [outcome, remember] = useState<{
+    key: string; receipt: Models['CommandReceipt']; body?: Models['OpeningBalanceCommand'];
+  }>();
   const navigate = useNavigate();
   const [entry, setEditor] = useState<{ visit: string; prior?: Opening }>();
   const editor = entry?.visit === key ? entry : undefined;
@@ -81,20 +85,29 @@ export function BalanceDesk({ id, session, day, party, capabilities, edit, retry
     edit(true);
     setEditor({ visit: key, prior });
   }
-  function finish(saved?: boolean) {
+  function finish() {
     setEditor(undefined);
     edit(false);
-    if (saved) {
-      if (id) navigate('/payroll/balances');
-      rows.invalidate();
-      record.invalidate();
-    }
   }
+  function switchPage(next: number, show = history) {
+    navigate('/payroll/balances', { state: { openingPage: next, openingHistory: show } });
+  }
+  function verified(receipt: Models['CommandReceipt'], body?: Models['OpeningBalanceCommand']) {
+    finish();
+    remember({ key, receipt, body });
+    rows.invalidate();
+    record.invalidate();
+  }
+  if (outcome?.key === key) return <>
+    {selectionError && <Alert severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
+    <Button onClick={() => { remember(undefined); if (id) switchPage(page); }}>返回期初批次</Button>
+    {!pending && <VerifiedBatch receipt={outcome.receipt} expected={outcome.body} />}
+  </>;
   if (editor) return <>
     {unavailable && <Alert severity="warning" action={<Button onClick={record.invalidate}>重新读取</Button>}>暂时无法核对原批次。</Alert>}
     {selectionError && <Alert severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
     <OpeningEditor session={session} party={party} day={day} prior={editor.prior}
-      permitted={checking ? undefined : allowed} finish={finish} invalidate={retry} />
+      permitted={checking ? undefined : allowed} finish={finish} verified={verified} invalidate={retry} />
   </>;
   return <>
     {!pending && !id && <ObjectDetailSection title="任职筛选">
@@ -111,17 +124,17 @@ export function BalanceDesk({ id, session, day, party, capabilities, edit, retry
     <ObjectDetailSection title={party.month + ' 期初批次'}>
       <span ref={header} tabIndex={-1}>{id ? '期初批次原件' : history ? '期初历史' : '当前期初'}</span>
       {id ? <>
-        <Button component={Link} to="/payroll/balances">返回期初批次</Button>
+        <Button component={Link} state={listState} to="/payroll/balances">返回期初批次</Button>
         {canCorrect && <Button onClick={() => start(record.data)}>更正工资期初</Button>}
         {record.error && <Alert tabIndex={-1} ref={failure} severity="warning" action={<Button onClick={record.invalidate}>重新读取</Button>}>当前无法读取原批次。</Alert>}
         {record.data && <OpeningDetails batch={record.data} />}
       </> : <>
         <Stack direction="row" gap={1} flexWrap="wrap">
           {canOpen && rows.data && !history && <Button onClick={() => start()}>登记工资期初</Button>}
-          <Button onClick={() => { showHistory(!history); switchPage(1); }}>{history ? '只看当前期初' : '查看期初历史'}</Button>
+          <Button onClick={() => { switchPage(1, !history); }}>{history ? '只看当前期初' : '查看期初历史'}</Button>
         </Stack>
         {rows.error && <Alert tabIndex={-1} ref={failure} severity="error" action={<Button onClick={rows.invalidate}>重新读取</Button>}>{rows.error}</Alert>}
-        {rows.data?.items.map(row => <Button key={row.id} component={Link} to={'?batch=' + row.id}
+        {rows.data?.items.map(row => <Button key={row.id} component={Link} state={listState} to={'?batch=' + row.id}
           ref={row.id === opener.current ? rowRef : undefined}>
           <time dateTime={row.recordedAt}>{recordedTime(row.recordedAt)}</time> · {row.previous ? '更正' : '登记'} · {row.sourceId} · {row.id}
         </Button>)}

@@ -16,7 +16,7 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
     <ObjectDetailField label="拟发顺序">{value.plannedOrder}</ObjectDetailField>
     <ObjectDetailField label="应发">{yuan(value.grossCents)}</ObjectDetailField>
     <ObjectDetailField label="个人拟扣">{yuan(value.personalCents)}</ObjectDetailField>
-    <ObjectDetailField label="记录时刻">{recordedTime(value.recordedAt)}</ObjectDetailField>
+    <ObjectDetailField label="记录时刻"><time dateTime={value.recordedAt}>{recordedTime(value.recordedAt)}</time></ObjectDetailField>
     {value.previousResultId && <ObjectDetailField label="前一封存结果">{value.previousResultId}</ObjectDetailField>}
     <details><summary>试算与追加原件</summary>
       {value.trialIds.map(id => <ObjectDetailField key={id} label="试算号">{id}</ObjectDetailField>)}

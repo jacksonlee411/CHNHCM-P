@@ -46,9 +46,10 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const selected = additions.filter(item => extra[item.id] === item.revision);
   const valid = !!chosen?.every(authorized) && selected.length === Object.keys(extra).length &&
     selected.every(authorized) && (!prior || prior.personId === chosen?.[0]?.personId);
-  const denied = (!!access.data && !read) || !!access.error || !!desk.error;
+  const denied = (!!access.data && !read) || [access, desk].some(v => v.error && !!v.status && v.status < 500);
   const refused = denied || (!!access.data && !run) || stale ||
     [401, 403, 404].includes(available.status ?? 0);
+  const hidden = !!access.error || !!desk.error || !!available.error;
   const invalidate = () => { access.invalidate(); desk.invalidate(); available.invalidate(); };
   const command = useRegularCommand<Models['IncomeProposalCommand']>({
     session, domain: 'payroll', target: { ...scope, action: 'create', kind: 'proposal' },
@@ -81,7 +82,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
       {saved && <SavedWage receipt={saved} scope={scope} />}
       {command.recovered && <SavedWage receipt={command.recovered} />}
     </>}
-    {eligible && !locked && <form id="proposal" onSubmit={event => { event.preventDefault(); submit(); }}>
+    {eligible && !locked && !hidden && <form id="proposal" onSubmit={event => { event.preventDefault(); submit(); }}>
       <ObjectForm>
         <ObjectDetailSection title={month + ' 所属工资'}>
           <ObjectDetailField label="工资期">{periodId}</ObjectDetailField>

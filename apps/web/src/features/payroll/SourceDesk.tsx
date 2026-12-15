@@ -42,6 +42,7 @@ export function SourceDesk({ session, page, back }: Props) {
   const [queryText, search] = useState('');
   // Only an opaque lookup key travels with the navigation. A search may contain a name.
   const queries = useRef(new Map<string, string>());
+  const drafts = useRef(new Map<string, { queryText: string; date: string }>());
   const searchKey = state?.sourceQuery as string | undefined;
   const term = searchKey ? queries.current.get(searchKey) ?? '' : '';
   const listState = searchKey ? { sourceQuery: searchKey } : undefined;
@@ -88,12 +89,19 @@ export function SourceDesk({ session, page, back }: Props) {
     focus.current?.focus(error ? problem.current : returnRow.current ?? head.current);
     focus.current?.release();
   }, [key, edit, ready, error]);
-  useEffect(() => { setDate(day); search(term); }, [day, term, key]);
+  useLayoutEffect(() => {
+    const draft = drafts.current.get(key) ?? (searchKey ? drafts.current.get(searchKey) : undefined);
+    setDate(draft?.date ?? day);
+    search(draft?.queryText ?? term);
+  }, [key, day, searchKey, term]);
+  useEffect(() => {
+    if (!target.ref && allowed) drafts.current.set(key, { queryText, date });
+  }, [queryText, date, key, allowed]);
   useLayoutEffect(() => {
     if (edit && permit === false) setEdit(undefined);
   }, [edit, permit]);
   useLayoutEffect(() => {
-    const clear = () => { setEdit(undefined); queries.current.clear(); search(''); };
+    const clear = () => { setEdit(undefined); queries.current.clear(); drafts.current.clear(); search(''); };
     window.addEventListener('chnhcm-session-invalidated', clear);
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
@@ -110,7 +118,8 @@ export function SourceDesk({ session, page, back }: Props) {
     opener.current = undefined;
     const id = crypto.randomUUID();
     if (q) queries.current.set(id, q);
-    navigate(next, { state: q ? { sourceQuery: id } : undefined });
+    drafts.current.set(id, { queryText, date });
+    navigate(next, { state: { sourceQuery: id } });
   }
 
   if (edit) return <SourceEditor session={session} page={page} title={title} edit={edit}
@@ -170,7 +179,7 @@ export function SourceDesk({ session, page, back }: Props) {
           <ObjectDetailField label="记录号">{record.id}</ObjectDetailField>
           <ObjectDetailField label="修订">{record.revision}</ObjectDetailField>
           {'purposeVersion' in record && record.purposeVersion && <ObjectDetailField label="用途版本">{record.purposeVersion}</ObjectDetailField>}
-          {'previous' in record && record.previous && <Button component={Link} to={target.original({ id: record.id, revision: record.previous })}>
+          {'previous' in record && record.previous && <Button component={Link} state={listState} to={target.original({ id: record.id, revision: record.previous })}>
             查看上一修订
           </Button>}
         </ObjectDetailSection>

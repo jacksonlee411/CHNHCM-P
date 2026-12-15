@@ -102,8 +102,26 @@ function Recognition({ data, current, session, invalidate, saved }: {
       action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
       原请求 {ref.submissionId} 的确认结果待查。
     </Alert>)}
-    {command.recovered && <Alert severity="success">原请求已确认，所得确认号 {command.recovered.original.id}</Alert>}
+    {command.recovered && <RecoveredRecognition receipt={command.recovered} />}
     {permitted && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
     <UnsavedChangesDialog {...exit.dialog} pending />
   </>;
+}
+
+function RecoveredRecognition({ receipt }: { receipt: Models['CommandReceipt'] }) {
+  const { id, revision } = receipt.original;
+  const view = useRead(JSON.stringify(receipt), async () => {
+    const row = unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id } } }));
+    if (row.recognitionId !== id || row.revision !== revision || !row.commitmentId || !row.memberId)
+      throw Error('无法核对原所得确认。');
+    return row;
+  }, 'fresh');
+  if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
+    已收到回执，当前无法核对所得确认。
+  </Alert>;
+  return view.data && <ObjectDetailSection title="原请求对应的所得确认">
+    <ObjectDetailField label="所得确认号">{view.data.recognitionId}</ObjectDetailField>
+    <ObjectDetailField label="原控制记录">{view.data.commitmentId}</ObjectDetailField>
+    {view.data.incomeDate && <ObjectDetailField label="所得确认日">{view.data.incomeDate}</ObjectDetailField>}
+  </ObjectDetailSection>;
 }

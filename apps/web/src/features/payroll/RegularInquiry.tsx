@@ -114,7 +114,7 @@ export function AccountObligations(selected: { accountId: string; personId: stri
 function TaxLedger(selected: { id: string; scopeId: string; personId: string }) {
   const view = useRead(JSON.stringify(selected), async () => {
     const ledger = unwrap(await api.GET('/api/v1/tax/ledgers/{id}', { params: { path: { id: selected.id } } }));
-    if (ledger.id !== selected.id || ledger.personId !== selected.personId || ledger.scopeId !== selected.scopeId)
+    if (!Number.isSafeInteger(ledger.throughSequence) || ledger.id !== selected.id || ledger.personId !== selected.personId || ledger.scopeId !== selected.scopeId)
       throw Error('未能核对税务累计账与人员及扣缴范围。');
     return ledger;
   }, 'fresh');
