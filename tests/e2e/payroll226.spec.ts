@@ -927,6 +927,7 @@ for (const zoomed of [false, true]) {
       expect(counts(candidateId)).toBe('1|0');
 
       await openWages(users.publisher!);
+      await selectedResult.selectOption(sealed.id);
       await expect(actor.getByText(sealed.id, { exact: true })).toBeVisible();
       await expect(nameOf(actor, '建立更正候选')).toHaveCount(0);
       await expect(nameOf(actor, '发布工资单')).toHaveCount(0);

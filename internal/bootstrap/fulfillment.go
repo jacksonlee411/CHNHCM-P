@@ -10,7 +10,7 @@ import (
 )
 
 func paymentSource(v p.Settlement, current bool) pay.Source {
-	src := pay.Source{Current: current, Person: v.Person, Period: v.Period, Result: v.ID}
+	src := pay.Source{Current: current, Person: v.Person, Period: v.Period, Result: v.ID, Month: v.Month}
 	names := map[string]string{}
 	for _, t := range v.Trials {
 		for _, line := range t.Lines {

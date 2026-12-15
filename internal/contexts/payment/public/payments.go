@@ -9,10 +9,10 @@ type Payee struct {
 	Cents      int64  `json:"cents"`
 }
 type Source struct {
-	Current                bool
-	BonusChanged           bool
-	Person, Period, Result string
-	Payees                 []Payee
+	Current                       bool
+	BonusChanged                  bool
+	Person, Period, Result, Month string
+	Payees                        []Payee
 }
 type Line struct {
 	ID string `json:"id"`
@@ -29,6 +29,9 @@ type RecoveryLine struct {
 	Cents      int64  `json:"cents"`
 }
 type Desk struct {
+	Result      string         `json:"resultId"`
+	Period      string         `json:"periodId"`
+	Month       string         `json:"month"`
 	Records     []Attempt      `json:"records"`
 	Recoverable []RecoveryLine `json:"recoverable,omitempty"`
 	Returns     []Observation  `json:"returns,omitempty"`

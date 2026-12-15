@@ -45,6 +45,7 @@ func (s *Store) Desk(ctx context.Context, src p.Source) (out p.Desk, err error) 
 	if err != nil {
 		return out, err
 	}
+	out.Result, out.Period, out.Month = src.Result, src.Period, src.Month
 	out.Records = []p.Attempt{}
 	for _, attempt := range all {
 		if attempt.Result == src.Result {
