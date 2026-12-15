@@ -21,6 +21,7 @@ import (
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Only the M02 and X03 decisions are simulated here. People, primary and
@@ -30,11 +31,15 @@ type contributionGuard struct {
 	access.Guard
 	user               access.Principal
 	hidden, noEmployer string
+	injected           error
 }
 
 func (g *contributionGuard) Principal() access.Principal { return g.user }
 func (g *contributionGuard) ValidateUse() error          { return nil }
 func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.Decision, error) {
+	if g.injected != nil {
+		return access.Decision{}, g.injected
+	}
 	if in.Statutory == nil || in.Statutory.ScopeID == g.hidden {
 		return access.Decision{}, nil
 	}
@@ -271,6 +276,16 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 		}
 		return e
 	})
+	for _, code := range []string{"40001", "40P01"} {
+		cause := &pgconn.PgError{Code: code}
+		c.g.injected = cause
+		err := c.tx(run)
+		c.g.injected = nil
+		if !errors.Is(err, cause) {
+			c.t.Fatal("transaction error masked", err)
+		}
+	}
+	c.run(run)
 	c.g.noEmployer = c.accounts["social"].ID
 	c.refused(run)
 	c.refused(func(ctx context.Context) error { _, e := c.s.CommandReceipt(ctx, c.g, in.RequestID); return e })
@@ -464,6 +479,18 @@ func TestContributionRegular135(t *testing.T) {
 			}
 			if i == 0 && month == "2025-07" {
 				unpaid := c.quote(v, month)
+				c.run(func(ctx context.Context) error {
+					tax, err := c.s.Quote(ctx, p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "tax"})
+					if err != nil {
+						return err
+					}
+					for i, l := range tax.Lines {
+						if l.Proof != unpaid.Lines[i].Proof {
+							t.Fatal("tax evidence lost business day")
+						}
+					}
+					return nil
+				})
 				for _, l := range unpaid.Lines {
 					if l.EmployeeCents == 0 {
 						continue
@@ -690,6 +717,13 @@ func TestContributionBalance135(t *testing.T) {
 		t.Fatal("release replay")
 	}
 	reject(loser.request)
+	for _, line := range c.quote(v, month).Lines {
+		if line.Kind == "pension" {
+			cross := loser.request
+			cross.Obligation, cross.Revision = line.ID, line.Revision
+			reject(cross)
+		}
+	}
 
 	hold := post(move(first, "reservation", 25000, ""))
 	lower := replace(700000, original.Revision)
@@ -824,13 +858,32 @@ func TestContributionBalance135(t *testing.T) {
 	}
 	t.Logf("released=%s frozen=%s result=%s", locked.ID, frozen.Revision, saved.Result)
 	other := c.people[1]
-	c.determine(other, month, "")
+	prior := c.determine(other, month, "")
 	for _, l := range c.quote(other, month).Lines {
+		if l.EmployeeCents > 0 {
+			c.evidence(other, month, l.Kind, l.EmployeeCents, p.Source{})
+		}
 		if l.Kind == "housing" {
 			reuse.Person, reuse.Obligation, reuse.Revision = other.person, l.ID, l.Revision
 			reject(reuse)
 		}
 	}
+	originalResult := c.collect(other, month, c.quote(other, month))
+	v = other
+	assessment := replace(760000, prior.Revision)
+	if l := housing(); l.DeltaCents != 1000 || l.Proof.AmountCents != 37000 || l.AvailableCents != 1000 {
+		t.Fatal("basis correction replaced payment")
+	}
+	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, originalResult.Result) })
+	c.run(func(ctx context.Context) error {
+		got, err := c.s.Adoption(ctx, originalResult.Result)
+		if err == nil && !reflect.DeepEqual(got, originalResult) {
+			t.Fatal("basis correction changed original result")
+		}
+		return err
+	})
+	t.Logf("basis after payroll result=%s assessment=%s", originalResult.Result, assessment.Revision)
+
 }
 
 func TestContributionHistory135(t *testing.T) {
