@@ -65,11 +65,20 @@ func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month
 }
 
 func (s *Store) forecastAccess(ctx context.Context, u *unit, v p.Settlement) error {
-	if err := s.authorizeSettlementTrials(ctx, u, v.Trials, true); err != nil {
+	if err := s.authorizeSettlementTrials(ctx, u, v.Trials, false); err != nil {
 		return err
 	}
 	for _, t := range v.Trials {
-		ok, err := s.originalGroupPermit(ctx, u, "accumulator.read", v, t)
+		// Losing run on a historical group hides only originals from that
+		// group. A failed guard call must still abort the entire selection.
+		ok, err := s.originalPermit(ctx, u, "run", t)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return missing()
+		}
+		ok, err = s.originalGroupPermit(ctx, u, "accumulator.read", v, t)
 		if err != nil {
 			return err
 		}
