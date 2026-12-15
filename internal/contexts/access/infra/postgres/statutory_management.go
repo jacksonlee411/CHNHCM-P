@@ -136,11 +136,16 @@ func (m *manager) loadStatutoryScopes() error {
 		return e
 	}
 	defer rows.Close()
+	seen := map[string]bool{}
 	for rows.Next() {
 		var id, kind, target, day, person string
 		if e = rows.Scan(&id, &kind, &target, &day, &person); e != nil {
 			return e
 		}
+		if seen[id] {
+			return errDuplicateStatutoryScope
+		}
+		seen[id] = true
 		key := definitionKey{"scope", id}
 		d := m.versions[key]
 		if d.TargetKind == kind && app.StatutoryPerson(kind) == (person != "") {
