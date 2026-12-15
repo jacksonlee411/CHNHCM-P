@@ -132,6 +132,52 @@
       "archive": null
     },
     {
+      "id": "CHNHCM-149",
+      "title": "多期工资累计和参缴批量核对业务规则",
+      "path": "docs/specs/m10/149-regular-pay-capacity-rules.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "draft",
+      "type": "business_spec",
+      "modules": [
+        "M10",
+        "M11",
+        "M12",
+        "X03"
+      ],
+      "scope": "321 第三批 B 的两期累计、参缴明细和重送独立业务预期。",
+      "owner": null,
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-150",
+      "title": "多期工资累计和参缴容量测量技术规格",
+      "path": "docs/specs/m10/150-regular-pay-capacity-design.md",
+      "owner_branch": "wt-dev-b",
+      "owner_role": "B 性能与容量专项",
+      "status": "draft",
+      "type": "technical_design",
+      "modules": [
+        "M10",
+        "M11",
+        "M12",
+        "X03"
+      ],
+      "scope": "321 第三批 B 的专项分母、原件核对、计时、独占及恢复条件。",
+      "owner": null,
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
       "id": "CHNHCM-322",
       "title": "工资规则、一次输入与假勤联验业务规则",
       "path": "docs/specs/m10/322-payroll-input-batch2-business-scenarios.md",
