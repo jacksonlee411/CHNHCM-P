@@ -21,7 +21,7 @@ import (
 type awardSnapshotGuard struct {
 	access.Guard
 	afterCheck func() error
-	activity   func()
+	activity   func() error
 }
 
 func (g awardSnapshotGuard) ValidateUse() error {
@@ -31,7 +31,9 @@ func (g awardSnapshotGuard) ValidateUse() error {
 	return g.afterCheck()
 }
 func (g awardSnapshotGuard) RecordSessionActivity(ctx context.Context) error {
-	g.activity()
+	if err := g.activity(); err != nil {
+		return err
+	}
 	return g.Guard.RecordSessionActivity(ctx)
 }
 
@@ -46,7 +48,7 @@ func TestAwardSnapshotReauthorizesOriginalAndReceipt(t *testing.T) {
 	u, err := url.Parse(p.server.URL)
 	must(t, err)
 	cred := foundation.Credentials{Token: p.clerk.client.Jar.Cookies(u)[0].Value}
-	for _, mode := range []string{"original", "receipt", "conflict", "revoked"} {
+	for _, mode := range []string{"activity_failure", "original", "original_denied", "receipt", "conflict", "revoked"} {
 		t.Run(mode, func(t *testing.T) {
 			s := *p.clock
 			auth, activity, checks := 0, 0, 0
@@ -60,7 +62,13 @@ func TestAwardSnapshotReauthorizesOriginalAndReceipt(t *testing.T) {
 				if e != nil {
 					return nil, e
 				}
-				return awardSnapshotGuard{Guard: g, activity: func() { activity++ }, afterCheck: func() error {
+				return awardSnapshotGuard{Guard: g, activity: func() error {
+					activity++
+					if mode == "activity_failure" {
+						return &pgconn.PgError{Code: "40001"}
+					}
+					return nil
+				}, afterCheck: func() error {
 					checks++
 					if checks == 1 {
 						return access.ErrSessionSnapshotStale
@@ -68,16 +76,33 @@ func TestAwardSnapshotReauthorizesOriginalAndReceipt(t *testing.T) {
 					if mode == "conflict" {
 						return &pgconn.PgError{Code: "40001"}
 					}
+					if mode == "original_denied" {
+						return foundation.Fail(403, "ACCESS_DENIED", "授权已到期")
+					}
 					return nil
 				}}, nil
 			}
-			if mode == "original" {
+			switch mode {
+			case "activity_failure":
+				v, e := s.AwardOriginal(p.ctx, cred, id, rev)
+				var pg *pgconn.PgError
+				if !errors.As(e, &pg) || pg.Code != "40001" || !reflect.DeepEqual(v, c.PayAward{}) || auth != 1 || activity != 1 || checks != 0 {
+					t.Fatalf("pre-read activity failure: auth=%d activity=%d validation=%d err=%v", auth, activity, checks, e)
+				}
+				return
+			case "original_denied":
+				v, e := s.AwardOriginal(p.ctx, cred, id, rev)
+				var f *foundation.Fault
+				if !errors.As(e, &f) || f.Status != 403 || !reflect.DeepEqual(v, c.PayAward{}) {
+					t.Fatalf("original was not discarded on lost permission: %v", e)
+				}
+			case "original":
 				v, e := s.AwardOriginal(p.ctx, cred, id, rev)
 				must(t, e)
 				if v.ID != id || v.Revision != rev || v.Comparison == nil {
 					t.Fatal("wrong original")
 				}
-			} else {
+			default:
 				v, e := s.AwardReceipt(p.ctx, cred, key)
 				if mode == "receipt" {
 					must(t, e)
@@ -94,7 +119,11 @@ func TestAwardSnapshotReauthorizesOriginalAndReceipt(t *testing.T) {
 					}
 				}
 			}
-			if auth != 3 || activity != 1 || checks != map[bool]int{true: 1, false: 2}[mode == "revoked"] {
+			wantChecks := 2
+			if mode == "revoked" {
+				wantChecks = 1 // The second business read itself must fail.
+			}
+			if auth != 3 || activity != 1 || checks != wantChecks {
 				t.Fatalf("auth=%d activity=%d validation=%d", auth, activity, checks)
 			}
 		})

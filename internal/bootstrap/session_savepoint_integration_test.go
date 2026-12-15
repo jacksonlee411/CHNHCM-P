@@ -148,16 +148,18 @@ func TestSessionStaggeredRenewals(t *testing.T) {
 	}
 	for _, both := range []bool{true, false} {
 		t.Run(map[bool]string{true: "both", false: "first_only"}[both], func(t *testing.T) {
+			// Login takes the subject's exclusive policy lock. Establish all
+			// three sessions before taking the parent's shared lock.
+			owner := credentials()
+			creds := [2]a.Credentials{credentials(), credentials()}
 			tx, e := svc.Pool.Begin(m.ctx)
 			must(t, e)
 			defer tx.Rollback(m.ctx)
 			hook := &sessionSampleTx{Tx: tx}
-			parent, e := svc.Guard(m.ctx, hook, credentials())
+			parent, e := svc.Guard(m.ctx, hook, owner)
 			must(t, e)
-			var creds [2]a.Credentials
 			var deadlines [2]time.Time
 			for i := range creds {
-				creds[i] = credentials()
 				g, e := svc.Guard(parent.Bind(m.ctx), hook, creds[i])
 				must(t, e)
 				_, e = svc.Guard(parent.Bind(m.ctx), hook, creds[i])
