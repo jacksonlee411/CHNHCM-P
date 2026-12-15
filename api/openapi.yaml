@@ -22972,6 +22972,7 @@ components:
         department: {$ref: '#/components/schemas/EligibleEntity'}
         job: {$ref: '#/components/schemas/EligibleEntity'}
         jobRequired: {type: boolean}
+        gradeRequired: {type: boolean}
         positionRequired: {type: boolean}
     HireArrangementQuery:
       type: object

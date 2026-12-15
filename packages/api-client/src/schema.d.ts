@@ -13859,6 +13859,7 @@ export interface components {
             department?: components["schemas"]["EligibleEntity"];
             job?: components["schemas"]["EligibleEntity"];
             jobRequired: boolean;
+            gradeRequired?: boolean;
             positionRequired: boolean;
         };
         HireArrangementQuery: {
