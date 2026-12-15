@@ -193,6 +193,22 @@ func (s *Store) OriginalQuote(ctx context.Context, person, month, revision strin
 func lineScope(person string, l p.ObligationLine) scope {
 	return scope{l.Account, person, l.ID, l.Revision, l.EnrollmentVersion, l.Period}
 }
+
+// A monthly line and the declaration it adopted can have different periods
+// and different grants. Always check the exact registration revision.
+func (s *Store) assessmentSources(ctx context.Context, g access.Guard, q p.QuoteResult, action string) error {
+	for _, line := range q.Lines {
+		reg, err := s.record(ctx, "enrollment", line.Enrollment, line.EnrollmentVersion)
+		if err != nil {
+			return err
+		}
+		if _, err = s.check(ctx, g, reg.scope(), action); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, account, required string) (p.ContributionView, error) {
 	var zero p.ContributionView
 	b := q.Obligation
@@ -231,6 +247,20 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 	if len(v.Items) == 0 {
 		return zero, missing()
 	}
+	if required != "" {
+		if err := s.assessmentSources(ctx, g, q, required); err != nil {
+			return zero, err
+		}
+	}
+	if can && required != "reassess" {
+		if err := s.assessmentSources(ctx, g, q, "reassess"); err != nil {
+			var fault *f.Fault
+			if !errors.As(err, &fault) || (fault.Status != 403 && fault.Status != 404) {
+				return zero, err
+			}
+			can = false
+		}
+	}
 	v.Capabilities["reassess"] = p.Capability{Allowed: can}
 	return v, nil
 }
@@ -254,6 +284,15 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 		}
 		if _, e = s.view(ctx, g, q, "", r.Action); e != nil {
 			return sourceFailure(e, missing())
+		}
+		if q.Obligation.Previous != "" {
+			prior, err := s.OriginalQuote(ctx, person, month, q.Obligation.Previous)
+			if err != nil {
+				return err
+			}
+			if _, err = s.view(ctx, g, prior, "", r.Action); err != nil {
+				return sourceFailure(err, missing())
+			}
 		}
 		return nil
 	}
