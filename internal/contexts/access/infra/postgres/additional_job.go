@@ -94,9 +94,6 @@ func (s *Store) additionalAllowed(ctx context.Context, tx pgx.Tx, actor, action 
 	}
 	fields = slices.Clone(fields)
 	live := func(now time.Time) bool {
-		if !now.Before(g.sessionUntil) {
-			return false
-		}
 		for _, w := range g.special {
 			p := w.permission
 			if p.Action == action && p.ScopeKind == access.AdditionalJobScope && !now.Before(w.from) && (w.until.IsZero() || now.Before(w.until)) &&

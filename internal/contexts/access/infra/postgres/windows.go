@@ -54,19 +54,10 @@ func coversDecision(now, used access.Decision) bool {
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
-	now := time.Now()
-	if g.hasQueryUse() {
-		// Match the clock which established the session and the database windows.
-		// The outer request supplies one timestamp after all waits, including for nested guards.
-		if err := g.tx.QueryRow(g.requestContext, "SELECT clock_timestamp()").Scan(&now); err != nil {
-			return err
-		}
+	if g.tx == nil {
+		return g.validateUseAt(time.Now())
 	}
-	return g.validateUseAt(now)
-}
-
-func (g *guard) hasQueryUse() bool {
-	return g.queryLoaded || len(g.queryChecks) > 0 || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
+	return g.validateSessions(g.requestContext)
 }
 
 func (g *guard) validateUseAt(now time.Time) error {
@@ -74,9 +65,6 @@ func (g *guard) validateUseAt(now time.Time) error {
 		if err := nested.validateUseAt(now); err != nil {
 			return err
 		}
-	}
-	if g.queryLoaded && !now.Before(g.sessionUntil) {
-		return denied()
 	}
 	for _, check := range g.queryChecks {
 		if !check(now) {

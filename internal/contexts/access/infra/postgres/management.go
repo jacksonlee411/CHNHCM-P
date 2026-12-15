@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
-	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres/generated"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -62,14 +61,8 @@ func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) er
 func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cmd *access.ManagementCommand) (*manager, access.Guard, error) {
 	var actor string
 	if cmd != nil {
-		session, e := generated.New(tx).ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
-		if errors.Is(e, pgx.ErrNoRows) {
-			return nil, nil, denied()
-		}
+		session, _, _, e := s.readLiveSession(ctx, tx, c)
 		if e != nil {
-			return nil, nil, e
-		}
-		if _, e = validateSession(session, c, time.Now()); e != nil {
 			return nil, nil, e
 		}
 		actor = session.PrincipalID

@@ -124,8 +124,11 @@ SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[
 
 func queryGuard(ctx context.Context, tx pgx.Tx, subject string) (*guard, error) {
 	g, ok := ctx.Value(guardContextKey{}).(*guard)
-	if !ok || g.p.ID != subject || g.tx.Conn() != tx.Conn() {
+	if !ok || g.p.ID != subject {
 		return nil, foundation.Fail(403, "ACCESS_DENIED", "查询需要当前会话授权")
+	}
+	if err := g.checkBinding(ctx, tx); err != nil {
+		return nil, err
 	}
 	return g, nil
 }
