@@ -154,6 +154,15 @@ func (tx *bookingProjection135) QueryRow(ctx context.Context, q string, args ...
 	target := args[1] == tx.target
 	var change func([]any)
 	switch {
+	case tx.damage == "head" && strings.Contains(q, "FROM contribution.obligation b WHERE") && len(args) == 4:
+		change = func(v []any) { *v[1].(*string) = f.NewID() }
+	case (tx.damage == "mixed-live" || tx.damage == "false-change") && strings.Contains(q, "WITH live AS ("):
+		tx.hits++
+		tx.cause = errors.Join(f.Fail(409, "OTHER", "private"), pgx.ErrNoRows)
+		if tx.damage == "false-change" {
+			tx.cause = p.ChangedAdoption()
+		}
+		return mixedBookingRow135{row, tx.cause}
 	case tx.damage == "declared" && strings.Contains(q, "income_source::text,income_year,declared_cents") && args[1] == tx.reg:
 		change = func(v []any) { **v[10].(**int64) = 1100000 }
 	case target && tx.damage == "pay" && strings.Contains(q, "a.pay_line::text"):
@@ -284,7 +293,9 @@ func (c *contributionCase) verifyBooking135(month string, carry bool) {
 		}
 	}
 	reject("declared", start.Result, check(start.Result))
-	for _, damage := range []string{"pay", "flag", "allocation", "version", "day", "mixed", "injury", "policy"} {
+	reject("mixed-live", start.Result, check(start.Result))
+	reject("false-change", start.Result, check(start.Result))
+	for _, damage := range []string{"pay", "flag", "allocation", "version", "day", "mixed", "injury", "policy", "head"} {
 		reject(damage, start.Result, func(ctx context.Context) (p.AllocationResult, error) { return c.s.Adoption(ctx, start.Result) })
 	}
 	if carry {

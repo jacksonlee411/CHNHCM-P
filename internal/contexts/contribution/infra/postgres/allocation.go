@@ -88,11 +88,11 @@ func (s *Store) refresh(ctx context.Context, b p.Obligation) (p.QuoteResult, err
 	}
 	rows, e := tx.Query(ctx, "SELECT DISTINCT assignment_id::text FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision)
 	if e != nil {
-		return p.QuoteResult{}, e
+		return p.QuoteResult{}, dependencyFailure(e)
 	}
 	list, e := pgx.CollectRows(rows, pgx.RowTo[string])
 	if e != nil {
-		return p.QuoteResult{}, e
+		return p.QuoteResult{}, dependencyFailure(e)
 	}
 	q, e := s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
 	if e != nil {
@@ -114,7 +114,7 @@ func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error
 	rows, e := tx.Query(ctx, `SELECT c.result_id::text FROM contribution.deduction c WHERE c.instance_id=$1 AND c.person_id=$2 AND c.month=$3 AND c.entry_kind='adopted'
  AND NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=c.instance_id AND n.previous_result=c.result_id AND n.entry_kind='adopted')`, s.Instance, b.Person, b.Month+"-01")
 	if e != nil {
-		return "", e
+		return "", dependencyFailure(e)
 	}
 	result, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
 	if e != nil && e != pgx.ErrNoRows {

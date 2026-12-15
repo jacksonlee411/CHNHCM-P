@@ -28,11 +28,11 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record r USING(instance_id,revision)
  WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRecord+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	revs, e := pgx.CollectRows(rows, pgx.RowTo[string])
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
@@ -230,7 +230,7 @@ func (s *Store) adoptedUses(ctx context.Context, b p.Obligation) ([]use, error) 
 	}
 	rows, e := tx.Query(ctx, `SELECT assignment_id::text,assignment_source::text,employment_id::text,employer_id::text,coalesce(bu_id::text,''),coalesce(location_id::text,''),lower(period)::text,upper(period)::text,entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text,bindings::text[] FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2 ORDER BY assignment_id,period`, s.Instance, b.Revision)
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	matches, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (use, error) {
 		var u use

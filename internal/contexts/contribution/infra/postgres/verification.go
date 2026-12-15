@@ -2,6 +2,7 @@ package postgres
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
@@ -70,6 +71,11 @@ func (e verificationFailure) Unwrap() []error {
 func dependencyFailure(err error) error {
 	if err == nil {
 		return nil
+	}
+	// Only a completed CheckAdoption can assert a change. An identical
+	// error returned by a dependency remains a verification failure.
+	if p.IsAdoptionChanged(err) {
+		return verificationFailure{err}
 	}
 	if v := singleFault(err); v != nil && v == access.ErrReadScopeChanged {
 		return err

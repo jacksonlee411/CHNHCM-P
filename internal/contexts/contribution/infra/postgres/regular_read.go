@@ -109,7 +109,7 @@ func (s *Store) live(ctx context.Context, l *p.ObligationLine) error {
  coalesce(sum(cents) FILTER(WHERE source_kind='other'),0),coalesce(sum(cents) FILTER(WHERE source_kind='reservation'),0)
  FROM contribution.collection WHERE instance_id=$1 AND obligation_id=$2`, s.Instance, l.ID).Scan(&l.PayrollCents, &l.CollectedCents, &l.ReservedCents)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if l.Proof, e = s.proof(ctx, *l, "", true); e != nil {
 		return e
