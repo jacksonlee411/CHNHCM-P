@@ -63,7 +63,7 @@ func (r record) validate() error {
 	case "proof":
 		v := r.Proof
 		m, e := monthPeriod(r.From[:7])
-		if v == nil || !ids(v.Enrollment, v.EnrollmentVersion) || !nonempty(v.Origin, v.Event, v.Line, v.Version) || !f.ValidDate(v.BusinessDay) || v.Amount == nil || e != nil || r.Period != m ||
+		if v == nil || !ids(v.Enrollment, v.EnrollmentVersion) || !nonempty(v.Origin, v.Event, v.Line, v.Version) || !f.ValidDate(v.BusinessDay) || !r.Period.Includes(v.BusinessDay) || v.Amount == nil || e != nil || r.Period != m ||
 			!(v.Status == "paid" && *v.Amount > 0 || v.Status == "unpaid" && *v.Amount == 0) {
 			return invalid()
 		}

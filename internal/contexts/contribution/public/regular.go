@@ -37,8 +37,8 @@ type ObligationLine struct {
 }
 
 type Proof struct {
-	ID, Revision, Event, Line, SourceVersion, Status, PaidOn string
-	AmountCents                                              int64
+	ID, Revision, Origin, Event, Line, SourceVersion, Status, BusinessDay, PaidOn string
+	AmountCents                                                                   int64
 }
 
 type ApplyRequest struct {

@@ -47,10 +47,37 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		return p.Proof{}, e
 	}
 	v := r.Proof
-	if r.Action == "delete" || r.Period != l.Period || v.Enrollment != l.Enrollment || v.EnrollmentVersion != l.EnrollmentVersion || r.account != l.Account {
+	if r.Action == "delete" || r.Period != l.Period || v.Enrollment != l.Enrollment || r.account != l.Account {
 		return p.Proof{}, conflict()
 	}
-	proof := p.Proof{ID: r.ID, Revision: r.Revision, Event: v.Event, Line: v.Line, SourceVersion: v.Version, Status: v.Status, AmountCents: *v.Amount}
+	// A changed declared basis does not edit a remittance. Never attach
+	// evidence to a different person, agency account, month or employment.
+	if v.EnrollmentVersion != l.EnrollmentVersion {
+		before, err := s.record(ctx, "enrollment", l.Enrollment, v.EnrollmentVersion)
+		if err != nil {
+			return p.Proof{}, err
+		}
+		after, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
+		if err != nil {
+			return p.Proof{}, err
+		}
+		if before.person != after.person || before.Authority != after.Authority || before.account != after.account ||
+			before.employment != after.employment || before.Enrollment.Kind != l.Kind || after.Enrollment.Kind != l.Kind ||
+			before.Enrollment.Eligibility != "enrolled" || after.Enrollment.Eligibility != "enrolled" ||
+			!covers(before.Period, l.Period) || !covers(after.Period, l.Period) {
+			if current {
+				return unknown, nil
+			}
+			return p.Proof{}, conflict()
+		}
+	}
+	if !l.Period.Includes(v.BusinessDay) {
+		if current {
+			return unknown, nil
+		}
+		return p.Proof{}, conflict()
+	}
+	proof := p.Proof{ID: r.ID, Origin: v.Origin, BusinessDay: v.BusinessDay, Revision: r.Revision, Event: v.Event, Line: v.Line, SourceVersion: v.Version, Status: v.Status, AmountCents: *v.Amount}
 	if v.Status == "paid" {
 		proof.PaidOn = v.BusinessDay
 	}

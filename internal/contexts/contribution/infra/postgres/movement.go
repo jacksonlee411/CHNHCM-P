@@ -44,15 +44,16 @@ func (s *Store) RecordMovement(ctx context.Context, in p.Movement) (p.Allocation
 	if _, e = s.check(ctx, s.guard, fact, "enroll"); e != nil {
 		return zero, e
 	}
-	if e = dbtx.Lock(ctx, "contribution/movement/"+s.Instance+"/"+in.Kind+"/"+in.Event+"/"+in.Line); e != nil {
+	if e = dbtx.Lock(ctx, "contribution/movement/"+s.Instance+"/"+in.Event+"/"+in.Line); e != nil {
 		return zero, e
 	}
 	var old p.Allocation
-	e = tx.QueryRow(ctx, `SELECT id::text,obligation_id::text,revision::text,coalesce(original_id::text,''),cents
- FROM contribution.collection WHERE instance_id=$1 AND source_kind=$2 AND movement_id=$3 AND source_line=$4`, s.Instance, in.Kind, in.Event, in.Line).
-		Scan(&old.ID, &old.Obligation, &old.Revision, &old.Original, &old.Cents)
+	var kind string
+	e = tx.QueryRow(ctx, `SELECT source_kind,id::text,obligation_id::text,revision::text,coalesce(original_id::text,''),cents
+ FROM contribution.collection WHERE instance_id=$1 AND source_kind IN ('other','reservation') AND movement_id=$2 AND source_line=$3`, s.Instance, in.Event, in.Line).
+		Scan(&kind, &old.ID, &old.Obligation, &old.Revision, &old.Original, &old.Cents)
 	if e == nil {
-		if old.Obligation != in.Obligation || old.Revision != in.Revision || old.Original != in.Original || old.Cents != in.Cents {
+		if kind != in.Kind || old.Obligation != in.Obligation || old.Revision != in.Revision || old.Original != in.Original || old.Cents != in.Cents {
 			return zero, conflict()
 		}
 		return old, nil
