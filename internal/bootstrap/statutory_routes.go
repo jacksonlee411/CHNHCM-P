@@ -245,6 +245,9 @@ func (api *API) statutoryLedgerRoutes(mux *http.ServeMux) {
 	}))
 	for _, kind := range []string{"tax", "contribution"} {
 		path := "/api/v1/" + kind + "/assignments/{assignmentId}/assessment"
+		mux.HandleFunc("GET "+path, api.statutoryHandler(kind, "month revision", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
+			return api.readAssessment(ctx, u, r, kind)
+		}))
 		mux.HandleFunc("POST "+path, api.statutoryHandler(kind, "month", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
 			assignment, month := r.PathValue("assignmentId"), u.q.Get("month")
 			if !f.ValidID(assignment) || month == "" {

@@ -119,49 +119,52 @@ func (s settlementServices) assignmentMonth(ctx context.Context, u assignmentSes
 
 // Statutory assessments retain their existing original authorization.
 func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
-	s := api.Runtime.settlement
 	return api.withAssignmentRequest(r, r.Method == http.MethodGet, func(ctx context.Context, u assignmentSession) (any, error) {
-		write, err := u.mayUse(ctx, action, field)
-		if err != nil {
-			return nil, err
-		}
-		if !write {
-			if !allowPayrollRead || r.Method != http.MethodGet {
-				return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能办理此项业务")
-			}
-			read, err := u.mayUse(ctx, "payroll.read", "amount")
-			if err != nil {
-				return nil, err
-			}
-			if !read {
-				return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")
-			}
-		}
-		u.post, err = s.assignmentAt(ctx, u, u.month+"-01", false)
-		if err != nil {
-			return nil, err
-		}
-		if !write {
-			post := u.post
-			rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
-			if err != nil {
-				return nil, err
-			}
-			if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
-				return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
-			}
-		}
-		if r.Method != http.MethodGet {
-			u, err = s.assignmentMonth(ctx, u)
-			if err != nil {
-				return nil, err
-			}
-			if len(u.active) == 0 {
-				return nil, f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
-			}
-		}
-		return fn(ctx, u)
+		return api.withLegacyPost(ctx, u, r, action, field, allowPayrollRead, fn)
 	})
+}
+func (api *API) withLegacyPost(ctx context.Context, u assignmentSession, r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
+	s := api.Runtime.settlement
+	write, err := u.mayUse(ctx, action, field)
+	if err != nil {
+		return nil, err
+	}
+	if !write {
+		if !allowPayrollRead || r.Method != http.MethodGet {
+			return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能办理此项业务")
+		}
+		read, err := u.mayUse(ctx, "payroll.read", "amount")
+		if err != nil {
+			return nil, err
+		}
+		if !read {
+			return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")
+		}
+	}
+	u.post, err = s.assignmentAt(ctx, u, u.month+"-01", false)
+	if err != nil {
+		return nil, err
+	}
+	if !write {
+		post := u.post
+		rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
+		if err != nil {
+			return nil, err
+		}
+		if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
+			return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")
+		}
+	}
+	if r.Method != http.MethodGet {
+		u, err = s.assignmentMonth(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		if len(u.active) == 0 {
+			return nil, f.Fail(422, "SETTLEMENT_ASSIGNMENT", "所属月内须有实际任职")
+		}
+	}
+	return fn(ctx, u)
 }
 func endOfWorkMonth(month string) string {
 	start, _ := time.Parse("2006-01", month)

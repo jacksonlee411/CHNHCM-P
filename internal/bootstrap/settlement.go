@@ -59,52 +59,7 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			ref := r.URL.Query().Get("revision")
 			v, e := api.withPost(r, kind+".assess", "amount", ref != "", func(ctx context.Context, u assignmentSession) (any, error) {
-				if kind == "contribution" {
-					regular, e := api.Runtime.regular.contributions.IsRegular(ctx, u.post.Person, u.month, ref)
-					if e != nil {
-						return nil, e
-					}
-					if regular {
-						return nil, statutoryMissing()
-					}
-				}
-				var fact any
-				var e error
-				if ref != "" {
-					if kind == "tax" {
-						fact, e = api.Runtime.settlement.tax.Original(ctx, u.post.Person, u.month, ref)
-					} else {
-						fact, e = api.Runtime.settlement.contribution.Original(ctx, u.post.Person, u.month, ref)
-					}
-				} else if kind == "tax" {
-					fact, e = api.Runtime.settlement.tax.Current(ctx, u.post.Person, u.month)
-				} else {
-					fact, e = api.Runtime.settlement.contribution.Current(ctx, u.post.Person, u.month)
-				}
-				if e == nil {
-					var bearer string
-					switch v := fact.(type) {
-					case *tax.Assessment:
-						if v != nil {
-							bearer = v.Assignment
-						}
-					case *c.Obligation:
-						if v != nil {
-							bearer = v.Assignment
-						}
-					}
-					if bearer != "" && bearer != u.post.Assignment {
-						if ref != "" {
-							return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
-						}
-						today := time.Now().In(f.Shanghai).Format(time.DateOnly)
-						_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", today, false)
-						if e != nil {
-							return nil, e
-						}
-					}
-				}
-				return map[string]any{"record": fact}, e
+				return api.legacyAssessment(ctx, u, kind, ref)
 			})
 			respond(w, 200, v, e)
 		})
@@ -135,4 +90,62 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 			respond(w, 200, v, e)
 		})
 	}
+}
+
+func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind, ref string) (any, error) {
+	if kind == "tax" && ref == "" {
+		found, e := api.Runtime.regular.taxes.HasRegular(ctx, u.post.Person, u.month)
+		if e != nil {
+			return nil, e
+		}
+		if found {
+			return nil, statutoryMissing()
+		}
+	}
+	if kind == "contribution" {
+		regular, e := api.Runtime.regular.contributions.IsRegular(ctx, u.post.Person, u.month, ref)
+		if e != nil {
+			return nil, e
+		}
+		if regular {
+			return nil, statutoryMissing()
+		}
+	}
+	var fact any
+	var e error
+	if ref != "" {
+		if kind == "tax" {
+			fact, e = api.Runtime.settlement.tax.Original(ctx, u.post.Person, u.month, ref)
+		} else {
+			fact, e = api.Runtime.settlement.contribution.Original(ctx, u.post.Person, u.month, ref)
+		}
+	} else if kind == "tax" {
+		fact, e = api.Runtime.settlement.tax.Current(ctx, u.post.Person, u.month)
+	} else {
+		fact, e = api.Runtime.settlement.contribution.Current(ctx, u.post.Person, u.month)
+	}
+	if e == nil {
+		var bearer string
+		switch v := fact.(type) {
+		case *tax.Assessment:
+			if v != nil {
+				bearer = v.Assignment
+			}
+		case *c.Obligation:
+			if v != nil {
+				bearer = v.Assignment
+			}
+		}
+		if bearer != "" && bearer != u.post.Assignment {
+			if ref != "" {
+				return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
+			}
+			today := time.Now().In(f.Shanghai).Format(time.DateOnly)
+			_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", today, false)
+			if e != nil {
+				return nil, e
+			}
+		}
+	}
+	return map[string]any{"record": fact}, e
 }

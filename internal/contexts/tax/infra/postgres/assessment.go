@@ -196,3 +196,22 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	original.GrossCents -= releasedGross
 	return
 }
+
+// HasRegular locks the same person-month as the legacy and regular writers.
+// Never expose the unavailability of a protected assessment as a blank form.
+func (s *Store) HasRegular(ctx context.Context, person, month string) (bool, error) {
+	if !f.ValidID(person) || !f.ValidDate(month+"-01") {
+		return false, pending()
+	}
+	if err := dbtx.Lock(ctx, "tax/"+s.Instance+"/"+person+"/"+month); err != nil {
+		return false, err
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var exists bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.assessment b JOIN tax.regular_assessment r USING(instance_id,revision)
+ WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3)`, s.Instance, person, month+"-01").Scan(&exists)
+	return exists, err
+}
