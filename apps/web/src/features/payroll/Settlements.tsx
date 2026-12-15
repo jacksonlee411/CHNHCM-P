@@ -148,6 +148,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
               n.payerId) + ' 应付'
           }
         >
+          {v.regular && <>任职 {n.assignmentId} · </>}
           {yuan(n.cents)} · 本次变动 {yuan(n.deltaCents)}
         </ObjectDetailField>
       ))}
@@ -155,6 +156,7 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
         <summary>项目明细及采用原件</summary>
         {v.earnings.map((e) => (
           <ObjectDetailField key={e.assignmentId + e.payerId + e.item} label={names[e.item] || e.item}>
+            {v.regular && <>任职 {e.assignmentId} · </>}
             {yuan(e.cents)}，本次变动 {yuan(e.deltaCents)}
           </ObjectDetailField>
         ))}
@@ -351,7 +353,7 @@ function Settlements({ session }: { session: Operator }) {
                 <CandidateChoice rows={pending} selected={candidate?.id} busy={blocked} onSelect={selectCandidate} />
               )}
               {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
-              {candidate && <SettlementAmounts v={candidate} selection="candidate" />}
+              {candidate && <SettlementAmounts key={candidate.id} v={candidate} selection="candidate" />}
               {candidate?.regular && <Stack direction="row" flexWrap="wrap">
                 {confirm.button(blocked)}
                 {cancel.button(blocked)}
@@ -400,7 +402,7 @@ function Settlements({ session }: { session: Operator }) {
             )}
             {result && (
               <>
-                <SettlementAmounts v={result} selection="result" />
+                <SettlementAmounts key={result.id} v={result} selection="result" />
                 <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
                 {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
                 {reverse.button(blocked)}

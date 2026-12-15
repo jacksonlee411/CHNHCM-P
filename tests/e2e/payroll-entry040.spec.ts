@@ -1019,3 +1019,183 @@ test('040 模拟税务累计账按原账序核对，拒绝错版、失效和撤�
   await expect(current).toHaveCount(0);
   await expect(page.getByText(openingRevision, { exact: true })).toHaveCount(0);
 });
+
+// 040 §4.3–4.4 的独立预期。原号由各自场景提供，页面读数须与固定预期相符。
+type PayCase = 'R07' | 'R08' | 'R08A';
+type PayRecord = {
+  run: PayCase; result: string; member: string; proposal: string; revision: string; assessment: string;
+  assignment: string; secondAssignment: string; period: string; month: string; commitment: string;
+};
+const byRun = {
+  R07: { day: '2025-07-25', gross: '20,000.00', personal: '1,550.00', tax: '403.50', net: '18,046.50' },
+  R08: { day: '2025-08-25', gross: '20,000.00', personal: '1,550.00', tax: '403.50', net: '18,046.50' },
+  R08A: { day: '2025-08-29', gross: '2,000.00', personal: '0.00', tax: '172.00', net: '1,828.00' },
+};
+const totalAugust = { gross: '22,000.00', personal: '1,550.00', tax: '575.50', net: '19,874.50' };
+async function checkPayrollRecord(page: Page, entry: PayRecord, taxRead: boolean) {
+  const row = byRun[entry.run], total = entry.run === 'R08A' ? totalAugust : row;
+  const section = page.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: '已确认工资', exact: true }) });
+  const version = page.getByLabel('选择确认记录');
+  if (await version.inputValue() !== entry.result) await version.selectOption(entry.result);
+  await expect(version).toHaveValue(entry.result);
+  await expect(section.locator('.object-detail-field').filter({ hasText: '封存原号' }).locator('.object-field-value')).toHaveText(entry.result);
+  await expect(section.getByText(row.day, { exact: true })).toBeVisible();
+  for (const [title, data] of [['本次变动', row], ['全月合计', total]] as const) {
+    const block = section.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+    for (const [label, amount] of [['应发', data.gross], ['个人实扣', data.personal], ['个人所得税', data.tax], ['净薪', data.net]]) {
+      const field = block.locator('.object-detail-field').filter({ has: page.getByText(label, { exact: true }) });
+      await expect(field.getByText(amount + ' 元', { exact: true })).toBeVisible();
+    }
+  }
+  const net = section.locator('.object-detail-field').filter({ hasText: '应付' });
+  for (const [id, due, delta] of [
+    [entry.assignment, entry.run === 'R08A' ? '11,874.50' : '10,046.50', entry.run === 'R08A' ? '1,828.00' : '10,046.50'],
+    [entry.secondAssignment, '8,000.00', entry.run === 'R08A' ? '0.00' : '8,000.00'],
+  ]) {
+    await expect(net.filter({ hasText: id })).toContainText('任职 ' + id + ' · ' + due + ' 元 · 本次变动 ' + delta + ' 元');
+  }
+  const basis = section.getByText('拟发与扣缴依据', { exact: true });
+  await expect(basis.locator('..')).not.toHaveAttribute('open', '');
+  await basis.press('Enter');
+  for (const id of [entry.proposal, entry.revision]) await expect(section.getByText(id, { exact: true })).toBeVisible();
+  for (const id of [entry.assessment, entry.member, entry.commitment]) {
+    const value = section.getByText(id, { exact: true });
+    if (taxRead) await expect(value).toBeVisible();
+    else await expect(value).toHaveCount(0);
+  }
+}
+async function checkBankOriginal(page: Page, entry: PayRecord,
+  payment: { id: string; eventId: string; lines: { id: string; assignment: string; reference: string }[] }) {
+  const section = page.locator('.object-detail-section').filter({ has: page.getByRole('heading', { name: '付款原件', exact: true }) });
+  await expect(section.getByText(payment.id, { exact: true })).toBeVisible();
+  const expected = entry.run === 'R08A' ? [[entry.assignment, '1,828.00']] :
+    [[entry.assignment, '10,046.50'], [entry.secondAssignment, '8,000.00']];
+  const fields = section.locator('.object-detail-field');
+  await expect(fields.filter({ hasText: '逐行核销' })).toHaveCount(expected.length);
+  for (const [assignment, amount] of expected) {
+    const bindings = payment.lines.filter(value => value.assignment === assignment);
+    expect(bindings).toHaveLength(1);
+    const line = bindings[0];
+    const row = fields.filter({ hasText: '付款行 ' + line.id }).filter({ hasText: '逐行核销' });
+    await expect(row).toContainText('任职 ' + assignment);
+    await expect(row).toContainText('应付 ' + amount + ' 元 · 已到账 ' + amount + ' 元');
+    const observation = fields.filter({ hasText: '回执 ' + line.reference });
+    for (const v of [payment.eventId, line.id, assignment, byRun[entry.run].day, amount + ' 元'])
+      await expect(observation).toContainText(v);
+  }
+}
+
+async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
+  const personId = randomUUID(), assignment = randomUUID(), secondAssignment = randomUUID(), payerId = randomUUID();
+  const july = randomUUID(), august = randomUUID();
+  function item(run: PayCase): PayRecord {
+    return {
+      run, result: randomUUID(), member: randomUUID(), proposal: randomUUID(), revision: randomUUID(), assessment: randomUUID(),
+      assignment, secondAssignment, period: run === 'R07' ? july : august,
+      month: run === 'R07' ? '2025-07' : '2025-08', commitment: randomUUID(),
+    };
+  }
+  const entries = [item('R07'), item('R08'), item('R08A')];
+  const payments = entries.map(entry => ({
+    id: randomUUID(), resultId: entry.result, eventId: randomUUID(),
+    lines: (entry.run === 'R08A' ? [assignment] : [assignment, secondAssignment]).map(assignment => ({
+      id: randomUUID(), assignment, reference: randomUUID(),
+    })),
+  }));
+  const writes: string[] = [];
+  let taxRead = true, payRead = true, wrongPeriod = false;
+  const recordedAt = '2025-08-29T04:00:00Z';
+  function projected(r: PayRecord) {
+    const added = r.run === 'R08A';
+    const current = added ? { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 }
+      : { grossCents: 2000000, personalCents: 155000, taxCents: 40350, netCents: 1804650 };
+    const month = added ? { grossCents: 2200000, personalCents: 155000, taxCents: 57550, netCents: 1987450 } : current;
+    return {
+      id: r.result, personId, periodId: r.period, month: r.month, recordedAt, state: 'SEALED', trials: [], earnings: [],
+      grossCents: month.grossCents, netCents: month.netCents, grossDeltaCents: current.grossCents, netDeltaCents: current.netCents,
+      tax: { amountCents: month.taxCents }, contribution: { amountCents: month.personalCents },
+      regular: {
+        current, month, plannedPaymentDate: r.month + (added ? '-29' : '-25'), capabilities: {},
+        proposalId: r.proposal, proposalRevision: r.revision,
+        ...(taxRead && { assessmentRevision: r.assessment, memberId: r.member, commitmentId: r.commitment }),
+      },
+      net: [
+        { payerId, assignmentId: secondAssignment, cents: 800000, deltaCents: added ? 0 : 800000 },
+        { payerId, assignmentId: assignment, cents: added ? 1187450 : 1004650, deltaCents: added ? 182800 : 1004650 },
+      ],
+    };
+  }
+  await page.route('**/api/v1/payroll/**', route => {
+    const req = route.request(), url = new URL(req.url());
+    if (req.method() !== 'GET') { writes.push(url.pathname); return route.abort(); }
+    if (url.pathname.endsWith('/workspace')) return route.fulfill({ json: { capabilities: { 'payroll.read': { allowed: true } } } });
+    if (url.pathname !== '/api/v1/payroll/assignments/' + assignment + '/settlement') return route.fallback();
+    const records = entries.filter(r => r.period === url.searchParams.get('periodId'));
+    if (!records.length) return route.fulfill({ status: 404, json: {} });
+    return route.fulfill({ json: {
+      month: records[0].month, canPay: payRead, candidates: [], results: records.map(projected).reverse(),
+    } });
+  });
+  await page.route('**/api/v1/payment/**', route => {
+    const req = route.request(), url = new URL(req.url());
+    if (req.method() !== 'GET') { writes.push(url.pathname); return route.abort(); }
+    const index = entries.findIndex(e => url.pathname === '/api/v1/payment/results/' + e.result);
+    const r = entries[index], p = payments[index], q = url.searchParams;
+    if (!payRead || !r || q.get('periodId') !== r.period || q.get('month') !== r.month || q.get('assignmentId') !== assignment)
+      return route.fulfill({ status: 403, json: { message: '当前不可查看付款原件。' } });
+    const lines = p.lines.map(({ id, assignment: assignmentId }) => {
+      const cents = r.run === 'R08A' ? 182800 : assignmentId === assignment ? 1004650 : 800000;
+      return { id, assignmentId, payerId, cents, creditedCents: cents };
+    });
+    const history = lines.map((l, i) => ({
+      id: randomUUID(), kind: 'credit', resultId: r.result, lineId: l.id, reference: p.lines[i].reference,
+      recordedAt, cents: l.cents, paymentEventId: p.eventId, paidOn: r.month + (r.run === 'R08A' ? '-29' : '-25'),
+    })).reverse();
+    return route.fulfill({ json: {
+      periodId: wrongPeriod ? july : r.period, month: r.month, resultId: r.result,
+      records: [{ id: p.id, resultId: p.resultId, status: 'CREDITED', lines, history }],
+    } });
+  });
+  await signIn(page);
+  const open = (r: PayRecord) => page.goto('/payroll/settlement?' + new URLSearchParams({
+    assignment, period: r.period, month: r.month,
+  }));
+  const pay = link(page, '付款与到账');
+  const back = button(page, '返回工资封存与更正');
+  for (const i of [0, 1, 2, 1]) {
+    const entry = entries[i];
+    if (i === 0 || (i === 1 && !page.url().includes(august))) await open(entry);
+    await checkPayrollRecord(page, entry, true);
+    await pay.press('Enter');
+    await checkBankOriginal(page, entry, payments[i]);
+    if (i === 2) await captureSimulation(page, info, '追加付款原件');
+    await back.press('Enter');
+    await expect(pay).toBeFocused();
+    await expect(page.getByLabel('选择确认记录')).toHaveValue(entry.result);
+  }
+  const r = entries[1];
+  taxRead = false;
+  await page.reload();
+  await checkPayrollRecord(page, r, false);
+  wrongPeriod = true;
+  await pay.press('Enter');
+  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  await expect(page.getByText(payments[1].id, { exact: true })).toHaveCount(0);
+  wrongPeriod = false;
+  await page.reload();
+  await checkBankOriginal(page, r, payments[1]);
+  payRead = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  for (const value of [payments[1].id, payments[1].eventId, ...payments[1].lines.map(l => l.id)])
+    await expect(page.getByText(value, { exact: false })).toHaveCount(0);
+  await back.click();
+  await expect(page.getByLabel('选择确认记录')).toHaveValue(r.result);
+  await expect(pay).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+}
+
+const paymentTitle = '040 模拟同一付款方双任职、两期与追加的全月净薪及逐行核销';
+test(paymentTitle, paymentOriginals);
+native200Test(paymentTitle + ' 原生 200%', paymentOriginals);
