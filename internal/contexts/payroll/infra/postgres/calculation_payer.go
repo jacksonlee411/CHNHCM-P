@@ -114,21 +114,6 @@ FROM boundary b,actual a WHERE a.start_day=$4::date AND ($5 OR a.revision=$3)`, 
 	return fact, err
 }
 
-func (s *Store) filterPayerPredecessor(ctx context.Context, u *unit, value *p.PayerCalculationOption) error {
-	if value.Predecessor == "" {
-		return nil
-	}
-	prior, err := s.payerOptionOriginal(ctx, u, value.Payer, value.Predecessor)
-	if err == nil {
-		err = s.readPayerOption(ctx, u, prior)
-	}
-	if hidden(err) {
-		value.Predecessor = ""
-		return nil
-	}
-	return err
-}
-
 func (s *Store) readPayerOption(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
 	if value.Revision == "" {
 		return s.readDefaultPayerOption(ctx, u, value)
@@ -272,7 +257,7 @@ func (s *Store) PayerCalculationOption(ctx context.Context, cred f.Credentials, 
 		if err != nil {
 			return err
 		}
-		return s.filterPayerPredecessor(ctx, u, &out)
+		return s.payerAudit(ctx, u, &out)
 	})
 	return
 }
@@ -294,7 +279,7 @@ func (s *Store) PayerCalculationRevision(ctx context.Context, cred f.Credentials
 		if err != nil {
 			return err
 		}
-		return s.filterPayerPredecessor(ctx, u, &out)
+		return s.payerAudit(ctx, u, &out)
 	})
 	return
 }
@@ -327,7 +312,7 @@ WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject
 			if err = s.readPayerOption(ctx, u, out); err != nil {
 				return err
 			}
-			return s.filterPayerPredecessor(ctx, u, &out)
+			return s.payerAudit(ctx, u, &out)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -350,7 +335,7 @@ VALUES ($1,$2,$3,nullif($4,'')::uuid,daterange($5::date,NULL,'[)'),$6,$7,$8) RET
 		if err != nil {
 			return err
 		}
-		return s.filterPayerPredecessor(ctx, u, &out)
+		return s.payerAudit(ctx, u, &out)
 	})
 	return
 }
@@ -364,30 +349,14 @@ func (s *Store) preparePayerOption(ctx context.Context, u *unit, payer string, i
 	if err != nil {
 		return out, err
 	}
-	var original *CalculationPolicyFact
-	if prior.Revision != "" {
-		fact, err := s.payerOptionScope(ctx, u, prior)
-		if err != nil {
-			return out, err
-		}
-		original = &fact
-	}
-	fact, err := s.payerOptionScope(ctx, u, out)
+	out.Predecessor, err = s.payerHead(ctx, u, payer)
 	if err != nil {
 		return out, err
 	}
-	var fields []string
-	if prior.Revision == "" || prior.From != out.From || out.Deleted {
-		fields = append(fields, "ruleEffectiveDate")
-	}
-	if !out.Deleted && (prior.Revision == "" || prior.EligibilityOverride != out.EligibilityOverride) {
-		fields = append(fields, "ruleEligibilityOverride")
-	}
-	if err = s.requireCalculationPolicy(ctx, u, "maintain", fact, original, fields); err != nil {
-		return out, err
-	}
-	if err = u.tx.QueryRow(ctx, `SELECT coalesce((SELECT revision::text FROM payroll.calculation_payer_option
-WHERE instance_id=$1 AND payer_id=$2 ORDER BY ordinal DESC LIMIT 1),'')`, s.Instance, payer).Scan(&out.Predecessor); err != nil {
+	if err = s.authorizePayerChange(ctx, u, prior, out); err != nil {
+		if hidden(err) {
+			return out, forbidden()
+		}
 		return out, err
 	}
 	if out.Predecessor != in.Expected {
@@ -396,11 +365,8 @@ WHERE instance_id=$1 AND payer_id=$2 ORDER BY ordinal DESC LIMIT 1),'')`, s.Inst
 	if in.Delete && (prior.Revision == "" || prior.From != in.From) {
 		return out, field("from", "请选择要删除的确切生效记录")
 	}
-	if len(fields) == 0 {
+	if !in.Delete && prior.Revision != "" && prior.From == in.From && prior.EligibilityOverride == out.EligibilityOverride {
 		return out, conflict("主体资格覆盖没有可更正的变化")
 	}
-	if !in.Delete && fact.Scope[0].Group == "" {
-		err = s.checkCalculationPayer(ctx, u, out)
-	}
-	return out, err
+	return out, nil
 }

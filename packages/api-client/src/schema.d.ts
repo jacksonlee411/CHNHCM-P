@@ -7321,6 +7321,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/member-calendars/exclusion-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPayrollCalendarExclusionChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/member-calendars": {
         parameters: {
             query?: never;
@@ -8099,6 +8115,54 @@ export interface paths {
         get: operations["getPayrollPayerCalculationOption"];
         put?: never;
         post: operations["savePayrollPayerCalculationOption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override/maintenance-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewPayrollPayerCalculation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPayrollPayerCalculationChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/payers/{payer}/eligibility-override/receipts/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollPayerCalculationReceipt"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9549,7 +9613,60 @@ export interface components {
             page: number;
             total: number;
         };
+        PayrollPayerCalculationPreview: {
+            target: components["schemas"]["PayrollPayerCalculationOption"];
+            allowed: boolean;
+            allowedValues?: boolean[];
+            /**
+             * Format: uuid
+             * @description 保存时使用的最新登记号，可能不同于拟起日原件
+             */
+            expectedRevision?: string;
+            /** Format: date */
+            defaultEffectiveDate?: string;
+        };
+        PayrollPayerCalculationChanges: {
+            items: components["schemas"]["PayrollPayerCalculationOption"][];
+        };
+        PayrollPayerCalculationReceipt: {
+            /** Format: uuid */
+            requestId: string;
+            result: components["schemas"]["PayrollPayerCalculationOption"];
+        };
+        PayrollCalendarExclusionChoices: {
+            /** Format: uuid */
+            expectedVersion?: string;
+            excludedElements: string[];
+            items: components["schemas"]["PayrollCalendarExclusionChoice"][];
+        };
+        PayrollCalendarExclusionChoice: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** Format: uuid */
+            programId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description 不含截止日
+             */
+            until: string;
+            editable: boolean;
+        };
         PayrollPayerCalculationOption: {
+            /** @enum {string} */
+            action?: "create" | "insert" | "correct" | "delete";
+            /** Format: uuid */
+            operator?: string;
+            /**
+             * Format: uuid
+             * @description 同日起日更正或删除所指的获权原件
+             */
+            sourceRevision?: string;
             /** Format: uuid */
             payerId: string;
             /** Format: date */
@@ -36188,6 +36305,38 @@ export interface operations {
             };
         };
     };
+    listPayrollCalendarExclusionChoices: {
+        parameters: {
+            query: {
+                groupId: string;
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 同一日历原版的排除编号及各段获权项目，同一项目整月共同判定 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCalendarExclusionChoices"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     publishMemberCalendar: {
         parameters: {
             query?: never;
@@ -38242,6 +38391,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollPayerCalculationOption"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewPayrollPayerCalculation: {
+        parameters: {
+            query: {
+                from: string;
+                action: "save" | "delete";
+            };
+            header?: never;
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 拟生效日目标、可保存值和获权的最新登记号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationPreview"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPayrollPayerCalculationChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按登记倒序返回当前可读的主体开关原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationChanges"];
+                };
+            };
+            /** @description 该请求不可用 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollPayerCalculationReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payer: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人原申请按现权查回的主体开关原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollPayerCalculationReceipt"];
                 };
             };
             /** @description 该请求不可用 */

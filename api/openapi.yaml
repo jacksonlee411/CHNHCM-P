@@ -15597,6 +15597,20 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/member-calendars/exclusion-candidates:
+    get:
+      operationId: listPayrollCalendarExclusionChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: groupId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+      responses:
+        '200':
+          description: 同一日历原版的排除编号及各段获权项目，同一项目整月共同判定
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollCalendarExclusionChoices'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/member-calendars:
     post:
       operationId: publishMemberCalendar
@@ -16546,6 +16560,48 @@ paths:
         '200':
           description: 资格覆盖设置受理原件
           content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/{payer}/eligibility-override/maintenance-context:
+    get:
+      operationId: previewPayrollPayerCalculation
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: from, required: true, schema: {type: string, format: date}}
+      - {in: query, name: action, required: true, schema: {type: string, enum: [save, delete]}}
+      responses:
+        '200':
+          description: 拟生效日目标、可保存值和获权的最新登记号
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationPreview'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/{payer}/eligibility-override/changes:
+    get:
+      operationId: listPayrollPayerCalculationChanges
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按登记倒序返回当前可读的主体开关原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationChanges'}}}
+        default:
+          description: 该请求不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/payers/{payer}/eligibility-override/receipts/{requestId}:
+    get:
+      operationId: getPayrollPayerCalculationReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: payer, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本人原申请按现权查回的主体开关原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollPayerCalculationReceipt'}}}
         default:
           description: 该请求不可用
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18083,11 +18139,58 @@ components:
               name: {type: string}
         page: {type: integer, minimum: 1}
         total: {type: integer, minimum: 0}
+    PayrollPayerCalculationPreview:
+      type: object
+      additionalProperties: false
+      required: [target, allowed]
+      properties:
+        target: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}
+        allowed: {type: boolean}
+        allowedValues: {type: array, items: {type: boolean}}
+        expectedRevision: {type: string, format: uuid, description: 保存时使用的最新登记号，可能不同于拟起日原件}
+        defaultEffectiveDate: {type: string, format: date}
+    PayrollPayerCalculationChanges:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}}
+    PayrollPayerCalculationReceipt:
+      type: object
+      additionalProperties: false
+      required: [requestId, result]
+      properties:
+        requestId: {type: string, format: uuid}
+        result: {$ref: '#/components/schemas/PayrollPayerCalculationOption'}
+    PayrollCalendarExclusionChoices:
+      type: object
+      additionalProperties: false
+      required: [excludedElements, items]
+      properties:
+        expectedVersion: {type: string, format: uuid}
+        excludedElements: {type: array, items: {type: string, format: uuid}}
+        items: {type: array, items: {$ref: '#/components/schemas/PayrollCalendarExclusionChoice'}}
+    PayrollCalendarExclusionChoice:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, programId, revision, from, until, editable]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        programId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        until: {type: string, format: date, description: 不含截止日}
+        editable: {type: boolean}
     PayrollPayerCalculationOption:
       type: object
       additionalProperties: false
       required: [payerId, from, eligibilityOverride]
       properties:
+        action: {type: string, enum: [create, insert, correct, delete]}
+        operator: {type: string, format: uuid}
+        sourceRevision: {type: string, format: uuid, description: 同日起日更正或删除所指的获权原件}
         payerId: {type: string, format: uuid}
         from: {type: string, format: date}
         revision: {type: string, format: uuid}
