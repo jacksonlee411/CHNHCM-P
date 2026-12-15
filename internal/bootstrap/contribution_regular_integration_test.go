@@ -65,6 +65,7 @@ type contributor struct {
 	results              map[string]p.AllocationResult
 }
 type contributionCase struct {
+	job                string
 	bu                 string
 	t                  *testing.T
 	h                  *legal206
@@ -142,7 +143,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 		out.Period = in.Period
 		return []org.LegalAdoption{out}, nil
 	}
-	c := &contributionCase{bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
+	c := &contributionCase{job: job, bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
 		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)
@@ -660,6 +661,7 @@ func TestContributionRegular135(t *testing.T) {
 				c.verifyLateReads(v, month, saved.Result)
 				c.checkSecondary135(saved.Result)
 				c.retention135()
+				c.rosterLimits135()
 			}
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
 			if i == 1 && month == "2025-08" {

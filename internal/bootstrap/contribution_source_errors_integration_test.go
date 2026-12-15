@@ -252,6 +252,7 @@ func TestContributionSourceErrors135(t *testing.T) {
 	c.verifySourceRevision135(saved)
 	c.verifyChanged135(v, saved, proof)
 	c.renewedProof135(v)
+	c.originalTerms135()
 }
 
 func (c *contributionCase) changed135(result string) {
@@ -518,6 +519,7 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 // immutable rows in the test database.
 type wrongAssignment135 struct {
 	secondaryOnly bool
+	gap           bool
 	employment    bool
 	pgx.Tx
 	hit bool
@@ -526,6 +528,10 @@ type wrongAssignment135 struct {
 func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if strings.Contains(sql, "FROM contribution.assignment_use WHERE") && strings.Contains(sql, "assignment_source::text") {
 		tx.hit = true
+		if tx.gap {
+			sql = strings.Replace(sql, "lower(period)::text", "(lower(period)+1)::text", 1)
+			return tx.Tx.Query(ctx, sql, args...)
+		}
 		field := "assignment_source"
 		if tx.employment {
 			field = "employment_id"
@@ -540,20 +546,28 @@ func (tx *wrongAssignment135) Query(ctx context.Context, sql string, args ...any
 }
 
 func (c *contributionCase) checkSecondary135(result string) {
-	for _, employment := range []bool{false, true} {
+	for _, kind := range []string{"assignment", "employment", "gap"} {
 		var probe *wrongAssignment135
 		err := c.tx(func(ctx context.Context) error {
 			tx, e := dbtx.Require(ctx)
 			if e != nil {
 				return e
 			}
-			probe = &wrongAssignment135{Tx: tx, secondaryOnly: true, employment: employment}
+			probe = &wrongAssignment135{Tx: tx, secondaryOnly: true, employment: kind == "employment", gap: kind == "gap"}
 			return c.s.CheckAdoption(dbtx.With(ctx, probe), result)
 		})
 		var fault *f.Fault
 		if probe == nil || !probe.hit || !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_UNAVAILABLE" || p.IsAdoptionChanged(err) {
-			c.t.Error("secondary original", result, employment, err)
+			c.t.Error("secondary original", result, kind, err)
 		}
+	}
+	cause := f.Fail(409, "ASSIGNMENT_CHANGED", "opaque source")
+	s := *c.s
+	terms := &lateOriginal135{StatutorySources: s.Posts, cause: cause}
+	s.Posts = terms
+	err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) })
+	if terms.calls != 2 || !errors.Is(err, cause) || p.IsAdoptionChanged(err) {
+		c.t.Fatal("second original source failure", terms.calls, err)
 	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, result) })
 }
@@ -705,4 +719,291 @@ func (c *contributionCase) retention135() {
 			return nil
 		})
 	}
+}
+
+// Compare immutable evidence after real M04 movements. The new source splits
+// July into adjacent placements even though the location is unchanged.
+func (c *contributionCase) originalTerms135() {
+	t, b := c.t, c.h.b
+	who := c.people[0]
+	posts := c.s.Posts
+	verify := posts.(st.OriginalStatutorySources)
+	term := f.Period{From: "2025-07-01", Until: "2025-08-01"}
+	jobs := func(person string) []st.StatutoryPeriod {
+		var out []st.StatutoryPeriod
+		c.run(func(ctx context.Context) error {
+			var err error
+			out, err = posts.StatutoryPeriods(ctx, person, term)
+			return err
+		})
+		return out
+	}
+	before := jobs(who.person)
+	if len(before) != 2 {
+		t.Fatal("original assignments")
+	}
+	primary, secondary := before[0], before[1]
+	if primary.Assignment != who.main {
+		primary, secondary = secondary, primary
+	}
+	other := jobs(c.people[1].person)[0]
+	assert := func(v st.StatutoryPeriod, want bool) {
+		t.Helper()
+		c.run(func(ctx context.Context) error {
+			got, e := verify.OriginalStatutoryPeriod(ctx, v)
+			if e == nil && got != want {
+				t.Fatalf("original term %+v got %t", v, got)
+			}
+			return e
+		})
+	}
+	assert(primary, true)
+	assert(secondary, true)
+	part := secondary
+	part.From, part.Until = "2025-07-05", "2025-07-10"
+	assert(part, true)
+	for _, change := range []func(*st.StatutoryPeriod){
+		func(v *st.StatutoryPeriod) { v.Employment = other.Employment },
+		func(v *st.StatutoryPeriod) { v.Person = other.Person },
+		func(v *st.StatutoryPeriod) { v.Employer = other.Person },
+		func(v *st.StatutoryPeriod) { v.Assignment = primary.Assignment },
+		func(v *st.StatutoryPeriod) { v.Source = primary.Source },
+		func(v *st.StatutoryPeriod) { v.BU = other.Person },
+		func(v *st.StatutoryPeriod) { v.BU = "" },
+		func(v *st.StatutoryPeriod) { v.Location = other.Person },
+		func(v *st.StatutoryPeriod) { v.From = "2025-06-30" },
+		func(v *st.StatutoryPeriod) { v.Until = "" },
+	} {
+		x := secondary
+		change(&x)
+		assert(x, false)
+	}
+	path := "/api/v1/assignments/" + secondary.Assignment
+	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": term.From}}, f.NewID(), 200)
+	body := departmentCreateBody("SH322", c.bu)
+	body["effectiveDate"] = term.From
+	dep := b.call("POST", "/api/v1/departments", body, f.NewID(), 201)["departmentId"]
+	b.call("POST", path+"/transfers", planBody{"expectedSourceVersion": secondary.Source, "businessDate": "2025-07-15", "department": dep, "job": c.job, "notice": "原件核验合成调动"}, f.NewID(), 200)
+	var moved []st.StatutoryPeriod
+	for _, v := range jobs(who.person) {
+		if v.Assignment == secondary.Assignment {
+			moved = append(moved, v)
+		}
+	}
+	if len(moved) != 2 || moved[0].Source == secondary.Source || moved[0].Until != "2025-07-15" || moved[1].From != moved[0].Until || moved[1].Location != moved[0].Location {
+		t.Fatal("split placement", moved)
+	}
+	for _, post := range moved {
+		assert(post, true)
+	}
+	across := secondary
+	across.Source = moved[0].Source
+	assert(across, false)
+	assert(secondary, true)
+	b.call("POST", path+"/end", planBody{"date": "2025-07-22", "meaning": "first-inactive", "expectedSourceVersion": moved[0].Source, "notice": "合成兼岗届满"}, f.NewID(), 200)
+	var ended st.StatutoryPeriod
+	for _, v := range jobs(who.person) {
+		if v.Assignment == secondary.Assignment {
+			ended = v
+		}
+	}
+	if ended.Until != "2025-07-22" || ended.Source == moved[0].Source {
+		t.Fatal("exit version", ended)
+	}
+	assert(ended, true)
+	extended := ended
+	extended.Until = "2025-07-23"
+	assert(extended, false)
+	assert(secondary, true)
+	assert(moved[1], true)
+	t.Logf("original assignment=%s before=%s transferred=%s ended=%s", secondary.Assignment, secondary.Source, moved[0].Source, ended.Source)
+}
+
+// Extend only the directory projection to exercise the page boundary.
+type expandedRoster135 struct {
+	st.StatutorySources
+	st.StatutoryCandidates
+	extra   []string
+	reverse bool
+}
+
+func (s expandedRoster135) StatutoryPeriods(ctx context.Context, id string, span f.Period) ([]st.StatutoryPeriod, error) {
+	rows, err := s.StatutorySources.StatutoryPeriods(ctx, id, span)
+	if err != nil || len(rows) != 2 {
+		return rows, err
+	}
+	if s.reverse {
+		rows[0], rows[1] = rows[1], rows[0]
+	}
+	for i, key := range s.extra {
+		v := rows[0]
+		v.Assignment = key
+		v.RecordNumber = i + 3
+		rows = append(rows, v)
+	}
+	return rows, nil
+}
+
+type scopedRoster135 struct {
+	sourceGuard135
+	grants []a.Grant
+}
+
+func (g scopedRoster135) Grants() []a.Grant { return g.grants }
+
+type finalRoster135 struct {
+	*interrupt135
+	grants []a.Grant
+}
+
+func (g finalRoster135) Grants() []a.Grant { return g.grants }
+func (c *contributionCase) rosterLimits135() {
+	t := c.t
+	first, second := c.people[0].person, c.people[1].person
+	g := sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}
+	in := p.Browse{Purpose: "assignment", Page: 1, Account: g.account, Person: first, BusinessAt: "2025-07-01"}
+	cause := f.Fail(403, "ACCESS_DENIED", "use expired")
+	final := finalRoster135{&interrupt135{contributionGuard: c.g, fail: func() error { return cause }}, g.Grants()}
+	c.run(func(ctx context.Context) error {
+		out, e := c.s.Choices(ctx, final, in)
+		if e == nil && len(out.Items) != 2 {
+			t.Fatal("final authorization control")
+		}
+		return e
+	})
+	final.afterDecision = final.decisions
+	final.decisions = 0
+	c.rolledBack(cause, func(ctx context.Context) error {
+		out, e := c.s.Choices(ctx, final, in)
+		if !reflect.ValueOf(out).IsZero() || final.decisions == 0 || final.decisions != final.afterDecision {
+			t.Fatal("last decision expiry", final.decisions)
+		}
+		return e
+	})
+	for _, wide := range []bool{false, true} {
+		roster := expandedRoster135{StatutorySources: c.s.Posts, StatutoryCandidates: c.s.Posts.(st.StatutoryCandidates)}
+		if wide {
+			for i := 0; i < 19; i++ {
+				roster.extra = append(roster.extra, f.NewID())
+			}
+		}
+		for _, reverse := range []bool{false, true} {
+			roster.reverse = reverse
+			for _, expire := range []bool{false, true} {
+				for _, page := range []int{1, 2} {
+					in.Page = page
+					seen := 0
+					s := *c.s
+					s.Posts = roster
+					s.People = sourcePeople135{s.People, func(id string) error {
+						if id == first {
+							seen++
+							if expire && seen >= 5+len(roster.extra) {
+								return f.Fail(404, "STATUTORY_PERSON", "over retention")
+							}
+						}
+						return nil
+					}}
+					c.run(func(ctx context.Context) error {
+						out, e := s.Choices(ctx, g, in)
+						if e != nil {
+							return e
+						}
+						want := 2 + len(roster.extra)
+						if expire {
+							want = 0
+						}
+						if seen != 5+len(roster.extra) || len(out.Items) != min(20, max(0, want-20*(page-1))) || out.HasMore != (want > 20*page) {
+							t.Fatal("retention page", wide, reverse, expire, page, seen, len(out.Items), out.HasMore)
+						}
+						return nil
+					})
+				}
+			}
+		}
+	}
+	// In the first account only the primary witness is authorized. The
+	// second may use a different witness but cannot lend it to the first.
+	left, right := g.account, g.housing
+	if left > right {
+		left, right = right, left
+	}
+	grant := func(id, person string) a.Grant {
+		return a.Grant{Action: "contribution.read", ScopeKind: "contribution_account", StatutoryTargetID: id, StatutoryPersonID: person}
+	}
+	for _, mode := range []string{"only-right", "both", "neither", "filtered", "unavailable"} {
+		roles := []a.Grant{grant(left, first), grant(right, first)}
+		if mode != "neither" {
+			roles = append(roles, grant(right, second))
+		}
+		if mode == "both" {
+			roles = append(roles, grant(left, second))
+		}
+		request := p.Browse{Purpose: "account", Page: 1, BusinessAt: in.BusinessAt}
+		if mode == "filtered" {
+			request.Assignment = c.people[0].main
+		}
+		count, other := 0, 0
+		s := *c.s
+		late := f.Fail(409, "UNKNOWN_PERSON_STATUS", "cannot verify")
+		s.People = sourcePeople135{s.People, func(id string) error {
+			if id == first {
+				count++
+				if count >= 4 {
+					return f.Fail(404, "STATUTORY_PERSON", "expired")
+				}
+			} else if id == second {
+				other++
+				if mode == "unavailable" {
+					return late
+				}
+			}
+			return nil
+		}}
+		err := c.tx(func(ctx context.Context) error {
+			got, e := s.Choices(ctx, scopedRoster135{g, roles}, request)
+			if e != nil {
+				if !reflect.ValueOf(got).IsZero() {
+					t.Fatal("partial account")
+				}
+				return e
+			}
+			var ids []string
+			for _, item := range got.Items {
+				ids = append(ids, item.ID)
+			}
+			var want []string
+			if mode == "only-right" {
+				want = []string{right}
+			} else if mode == "both" {
+				want = []string{left, right}
+			}
+			if !reflect.DeepEqual(ids, want) {
+				t.Fatal("account after expiration", mode, ids)
+			}
+			return nil
+		})
+		if mode == "unavailable" {
+			if !errors.Is(err, late) || other == 0 {
+				t.Fatal("unavailable witness", err)
+			}
+		} else if err != nil || count < 4 {
+			t.Fatal("account witness", mode, count, other, err)
+		}
+	}
+}
+
+type lateOriginal135 struct {
+	st.StatutorySources
+	calls int
+	cause error
+}
+
+func (s *lateOriginal135) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	s.calls++
+	if s.calls == 2 {
+		return false, s.cause
+	}
+	return s.StatutorySources.(st.OriginalStatutorySources).OriginalStatutoryPeriod(ctx, v)
 }
