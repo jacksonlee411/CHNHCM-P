@@ -151,14 +151,21 @@ func (s *RegularStore) saveValue(ctx context.Context, kind, rev, scope string, a
 	if err != nil {
 		return err
 	}
+	if kind == "registration" || kind == "policy" {
+		if err = s.savePrincipal(ctx, rev, v, a.Purposes); err != nil {
+			return err
+		}
+	} else if v.PurposeVersion != "" {
+		return pending()
+	}
 	switch kind {
 	case "registration":
 		r := v.Registration
-		if !f.ValidID(a.PurposeVersion) || !f.ValidID(a.Declaration) || r.Region != "SH" || strings.TrimSpace(r.Number) == "" {
+		if r.Region != "SH" || strings.TrimSpace(r.Number) == "" {
 			return pending()
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO tax.withholding_registration(instance_id,revision,region,registration_no,purpose_version,declaration_revision)
- VALUES($1,$2,$3,$4,$5,$6)`, s.Instance, rev, r.Region, r.Number, a.PurposeVersion, a.Declaration)
+		_, err = tx.Exec(ctx, `INSERT INTO tax.withholding_registration(instance_id,revision,region,registration_no)
+ VALUES($1,$2,$3,$4)`, s.Instance, rev, r.Region, r.Number)
 	case "identity":
 		i := v.Identity
 		if !f.ValidID(a.AssignmentSource) || !f.ValidID(i.Assignment) || !f.ValidID(i.Registration) || i.Residence != "resident" || i.Method != "monthly" || strings.TrimSpace(i.Evidence) == "" {

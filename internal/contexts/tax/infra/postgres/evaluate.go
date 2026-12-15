@@ -71,6 +71,11 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	if err != nil {
 		return originalError(err)
 	}
+	for _, revision := range []string{b.Registration, b.Policy.Revision} {
+		if err = s.checkPrincipal(ctx, l.Authority, revision); err != nil {
+			return err
+		}
+	}
 	rows, err = tx.Query(ctx, `SELECT ceiling,rate_bps,quick FROM tax.rate_bracket WHERE instance_id=$1 AND revision=$2 ORDER BY position`, s.Instance, b.Policy.Revision)
 	if err != nil {
 		return err
@@ -147,6 +152,9 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 		return b, err
 	}
 	if err = dbtx.Lock(ctx, "tax/"+s.Instance+"/"+plan.Person+"/"+plan.Month); err != nil {
+		return b, err
+	}
+	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+plan.Authority); err != nil {
 		return b, err
 	}
 	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+plan.Person+"/"+plan.PlannedDate[:4]); err != nil {

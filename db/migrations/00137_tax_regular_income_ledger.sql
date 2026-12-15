@@ -22,8 +22,13 @@ CREATE TABLE tax.source_record (
 CREATE INDEX tax_source_person ON tax.source_record(instance_id,scope_id,person_id,kind,ordinal DESC);
 CREATE TABLE tax.withholding_registration (
     instance_id uuid NOT NULL, revision uuid NOT NULL, region text NOT NULL, registration_no text NOT NULL,
-    purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
     PRIMARY KEY(instance_id,revision), FOREIGN KEY(instance_id,revision) REFERENCES tax.source_record
+);
+CREATE TABLE tax.source_purpose_use (
+    instance_id uuid NOT NULL, revision uuid NOT NULL, period daterange NOT NULL,
+    entity_version uuid NOT NULL, entity_revision uuid NOT NULL, purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
+    CHECK (NOT isempty(period) AND lower(period) IS NOT NULL),
+    PRIMARY KEY(instance_id,revision,period), FOREIGN KEY(instance_id,revision) REFERENCES tax.source_record
 );
 CREATE TABLE tax.tax_identity (
     instance_id uuid NOT NULL, revision uuid NOT NULL, assignment_id uuid NOT NULL,
@@ -183,6 +188,8 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.source_record FOR E
 GRANT SELECT,INSERT ON tax.source_record TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.withholding_registration FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.withholding_registration TO chnhcm_app;
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.source_purpose_use FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT,INSERT ON tax.source_purpose_use TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.tax_identity FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.tax_identity TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.tax_policy FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();

@@ -42,7 +42,14 @@ func TestRegularIncomeLedger(t *testing.T) {
 	}
 	payStore := &paydb.Store{Instance: h.instance}
 	s := taxdb.RegularStore{Store: &taxdb.Store{Instance: h.instance}, Payments: payStore}
-	refs := tax.SourceAuthority{Authority: authority, AssignmentSource: next(), PurposeVersion: next(), Declaration: next()}
+	use := tax.PrincipalUse{Period: period, EntityVersion: next(), EntityRevision: next(), PurposeVersion: next(), Declaration: next()}
+	refs := tax.SourceAuthority{Authority: authority, AssignmentSource: next(), Purposes: []tax.PrincipalUse{use}}
+	s.Principal = func(_ context.Context, id string, window f.Period, expected string) ([]tax.PrincipalUse, error) {
+		if id != authority || window != period || expected != use.PurposeVersion {
+			return nil, errors.New("wrong source")
+		}
+		return refs.Purposes, nil
+	}
 	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
 		a := refs
 		a.Person = v.Person
@@ -52,6 +59,9 @@ func TestRegularIncomeLedger(t *testing.T) {
 		t.Helper()
 		v.Period = period
 		v.Authority = authority
+		if kind == "registration" || kind == "policy" {
+			v.PurposeVersion = use.PurposeVersion
+		}
 		var got tax.Source
 		key := next()
 		cmd := tax.SourceCommand{Action: "create", SourceValue: v}
@@ -103,8 +113,8 @@ func TestRegularIncomeLedger(t *testing.T) {
 			return nil, errors.New("unexpected assignment lookup")
 		}
 		return []tax.SourceSlice{
-			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, PurposeVersion: refs.PurposeVersion, Declaration: refs.Declaration},
-			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, PurposeVersion: refs.PurposeVersion, Declaration: refs.Declaration},
+			{Period: window, Employer: authority, Assignment: j1, Source: refs.AssignmentSource, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
+			{Period: f.Period{From: "2025-07-01", Until: window.Until}, Employer: authority, Assignment: j2, Source: sourceJ2, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
 		}, nil
 	}
 	s.CheckSources = func(context.Context, string) error { return nil }

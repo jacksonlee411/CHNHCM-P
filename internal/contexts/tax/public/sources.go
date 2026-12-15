@@ -10,14 +10,15 @@ type SourceCommand struct {
 }
 type SourceValue struct {
 	f.Period
-	Authority    string        `json:"authorityId,omitempty"`
-	Scope        string        `json:"scopeId,omitempty"`
-	Person       string        `json:"personId,omitempty"`
-	Registration *Registration `json:"registration,omitempty"`
-	Identity     *Identity     `json:"identity,omitempty"`
-	Policy       *Policy       `json:"policy,omitempty"`
-	Deduction    *Deduction    `json:"deduction,omitempty"`
-	Opening      *Opening      `json:"opening,omitempty"`
+	PurposeVersion string        `json:"purposeVersion,omitempty"`
+	Authority      string        `json:"authorityId,omitempty"`
+	Scope          string        `json:"scopeId,omitempty"`
+	Person         string        `json:"personId,omitempty"`
+	Registration   *Registration `json:"registration,omitempty"`
+	Identity       *Identity     `json:"identity,omitempty"`
+	Policy         *Policy       `json:"policy,omitempty"`
+	Deduction      *Deduction    `json:"deduction,omitempty"`
+	Opening        *Opening      `json:"opening,omitempty"`
 }
 type Registration struct {
 	Region string `json:"region"`
@@ -76,17 +77,28 @@ type DeductionUse struct {
 	Amount   int64  `json:"amountCents"`
 	Share    int64  `json:"shareBps"`
 }
+type Capability struct {
+	Allowed    bool   `json:"allowed"`
+	ReasonCode string `json:"reasonCode,omitempty"`
+}
 type Source struct {
-	ID         string `json:"id"`
-	Revision   string `json:"revision"`
-	Previous   string `json:"previous,omitempty"`
-	Kind       string `json:"kind"`
-	Action     string `json:"action"`
-	RecordedAt string `json:"recordedAt"`
-	Ledger     string `json:"ledgerId,omitempty"`
+	Subject      string                `json:"subjectId,omitempty"`
+	Capabilities map[string]Capability `json:"capabilities"`
+	ID           string                `json:"id"`
+	Revision     string                `json:"revision"`
+	Previous     string                `json:"previous,omitempty"`
+	Kind         string                `json:"kind"`
+	Action       string                `json:"action"`
+	RecordedAt   string                `json:"recordedAt"`
+	Ledger       string                `json:"ledgerId,omitempty"`
 	SourceValue
 }
 
 type SourceAuthority struct {
-	Authority, Scope, Person, AssignmentSource, PurposeVersion, Declaration string
+	Authority, Scope, Person, AssignmentSource string
+	Purposes                                   []PrincipalUse
+}
+type PrincipalUse struct {
+	f.Period
+	EntityVersion, EntityRevision, PurposeVersion, Declaration string
 }

@@ -20,6 +20,7 @@ import (
 type RegularStore struct {
 	*Store
 	Payments      pay.EvidenceReader
+	Principal     func(context.Context, string, f.Period, string) ([]p.PrincipalUse, error)
 	Plan          func(context.Context, string, string) (p.Plan, error)
 	Employment    func(context.Context, string, string, f.Period) ([]p.SourceSlice, error)
 	Contributions func(context.Context, p.Plan) (ContributionBasis, error)

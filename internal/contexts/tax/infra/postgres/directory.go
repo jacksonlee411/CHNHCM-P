@@ -15,7 +15,7 @@ import (
 // The registration number and all personal evidence stay within tax.
 func (s *Store) StatutoryTargets(ctx context.Context, kind string, ids []string, period f.Period) ([]a.Target, error) {
 	day, err := time.Parse(time.DateOnly, period.From)
-	if err != nil || kind != "tax_withholding" || !period.Valid() || day.AddDate(0, 0, 1).Format(time.DateOnly) != period.Until {
+	if err != nil || kind != "tax_withholding" || !period.Valid() || (day.AddDate(0, 0, 1).Format(time.DateOnly) != period.Until && !(period.From == "9999-12-31" && period.Until == "")) {
 		return nil, pending()
 	}
 	tx, err := dbtx.Require(ctx)

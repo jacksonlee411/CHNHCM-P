@@ -20,15 +20,29 @@ func (s *RegularStore) Source(ctx context.Context, kind, id, rev string) (p.Sour
 	if !f.ValidID(rev) || !f.ValidID(id) {
 		return v, pending()
 	}
-	err = tx.QueryRow(ctx, `SELECT r.id::text,r.revision::text,coalesce(r.previous::text,''),r.kind,r.action,to_jsonb(r.recorded_at)#>>'{}',
+	err = tx.QueryRow(ctx, `SELECT r.id::text,r.revision::text,coalesce(r.previous::text,''),r.kind,r.action,r.operator_id::text,to_jsonb(r.recorded_at)#>>'{}',
  w.authority_id::text,w.id::text,coalesce(r.person_id::text,''),to_char(lower(r.period),'YYYY-MM-DD'),coalesce(to_char(upper(r.period),'YYYY-MM-DD'),'')
  FROM tax.source_record r JOIN tax.withholding_scope w ON (r.instance_id,r.scope_id)=(w.instance_id,w.id)
- WHERE r.instance_id=$1 AND r.kind=$2 AND r.id=$3 AND r.revision=$4`, s.Instance, kind, id, rev).Scan(&v.ID, &v.Revision, &v.Previous, &v.Kind, &v.Action, &v.RecordedAt, &v.Authority, &v.Scope, &v.Person, &v.From, &v.Until)
+ WHERE r.instance_id=$1 AND r.kind=$2 AND r.id=$3 AND r.revision=$4`, s.Instance, kind, id, rev).Scan(&v.ID, &v.Revision, &v.Previous, &v.Kind, &v.Action, &v.Subject, &v.RecordedAt, &v.Authority, &v.Scope, &v.Person, &v.From, &v.Until)
 	if err != nil {
 		return v, originalError(err)
 	}
+	v.Capabilities = map[string]p.Capability{}
 	if v.Action == "delete" {
 		return v, nil
+	}
+	if kind == "registration" || kind == "policy" {
+		spans, e := s.principal(ctx, rev)
+		if e != nil {
+			return v, e
+		}
+		if len(spans) == 0 {
+			return v, pending()
+		}
+		v.PurposeVersion = spans[0].PurposeVersion
+		if e = validatePrincipal(v.Period, v.PurposeVersion, spans); e != nil {
+			return v, e
+		}
 	}
 	switch kind {
 	case "registration":
