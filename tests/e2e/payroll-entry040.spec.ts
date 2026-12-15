@@ -1738,9 +1738,13 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(unknown).toBeVisible();
   expect(attempts).toHaveLength(1);
   await expect(unknown).toContainText(attempts[0]);
-  const reference = await page.evaluate(id => Object.values(localStorage).find(value =>
-    typeof value === 'string' && value.startsWith('{') && value.includes(id)), attempts[0]);
-  expect(JSON.parse(reference)).toEqual({ resultId: r.result, commandId: attempts[0], action: 'credit',
+  const [reference, reserved] = await page.evaluate(id => {
+    const refs = Object.values(localStorage).filter(value =>
+      typeof value === 'string' && value.startsWith('{') && value.includes(id)).map(value => JSON.parse(value));
+    return [refs.find(ref => ref.commandId === id), refs.find(ref => ref.pendingId === id)];
+  }, attempts[0]);
+  expect(reserved).toEqual({ pendingId: attempts[0], lineId: target.id });
+  expect(reference).toEqual({ resultId: r.result, commandId: attempts[0], action: 'credit',
     requestId: payments[1].id, lineId: target.id, conflict: false });
   for (const tab of [page, await page.context().newPage()]) {
     if (tab !== page) await tab.goto(paymentUrl);
@@ -2550,3 +2554,67 @@ async function changedPayment({ page }: { page: Page }, info: TestInfo) {
 const changedPaymentTitle = '040 模拟付款首办已变化、切窗、退出未完成和回执后原件不符';
 test(changedPaymentTitle, changedPayment);
 native200Test(changedPaymentTitle + ' 原生 200%', changedPayment);
+
+async function paymentStorage({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(100_000);
+  await signIn(page);
+  const { plan, url, posts, reads, credit, retry, pending, check, label } = await paymentRecovery(page);
+  await page.goto(url('payment'));
+  await expect(button(page, label)).toBeVisible();
+  const second = await page.context().newPage();
+  try {
+    await second.goto(url('payment'));
+    await button(second, label).click();
+    const draft = second.getByLabel(/^渠道回执号/);
+    await draft.fill('另一标签草稿');
+    // Only this synthetic page refuses the primary reference after reserving
+    // the matching marker. No mutation of other keys or existing storage.
+    await page.evaluate(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('["payment-attempt",') && !key.endsWith(':matching')) {
+          Storage.prototype.setItem = save;
+          throw new DOMException('容量已满', 'QuotaExceededError');
+        }
+        return save.call(this, key, value);
+      };
+    });
+    await credit();
+    await expect(page.getByText('无法独占本次付款或核对原命令号，请重新读取。')).toBeVisible();
+    await expect(draft).toHaveValue('另一标签草稿');
+    expect(posts).toHaveLength(0);
+    plan.receipt = 404;
+    await page.locator('form').getByRole('button', { name: label }).press('Enter');
+    await expect(retry).toBeEnabled();
+    await pending(0);
+    const otherCheck = button(second, '查看保存结果');
+    await expect(otherCheck).toBeEnabled();
+    await expect(draft).toHaveCount(0);
+    const held = Promise.withResolvers<void>();
+    plan.hold = held.promise;
+    await otherCheck.click();
+    await expect.poll(() => reads.length).toBe(2);
+    await check.press('Enter');
+    await expect(check).toBeEnabled();
+    expect(reads).toHaveLength(2);
+    held.resolve();
+    await expect.poll(() => plan.done).toBe(2);
+    await expect(otherCheck).toBeEnabled();
+    await check.press('Enter');
+    await expect.poll(() => reads.length).toBe(3);
+    await expect(retry).toBeEnabled();
+    plan.receipt = 200;
+    plan.prepared = false;
+    await otherCheck.click();
+    for (const tab of [page, second]) {
+      await expect(tab.getByText('无法定位所选工资结果的原件，请重新选择。')).toBeVisible();
+      await expect(button(tab, '建立付款请求')).toHaveCount(0);
+    }
+    expect(reads).toEqual(Array(4).fill(posts[0].key));
+    expect(posts).toHaveLength(1);
+  } finally { await second.close(); }
+}
+
+const paymentStorageTitle = '040 模拟付款双标签存储失败保留草稿、互斥查回与原件错配';
+test(paymentStorageTitle, paymentStorage);
+native200Test(paymentStorageTitle + ' 原生 200%', paymentStorage);
