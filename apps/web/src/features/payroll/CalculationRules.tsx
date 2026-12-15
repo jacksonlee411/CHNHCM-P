@@ -9,6 +9,7 @@ import {
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
+import { PayerEligibility } from './PayerEligibility';
 import { usePayrollPager } from './OnceInputFields';
 import { RuleFields, hasRemovedChoice, newElement, type RuleContents } from './RuleFields';
 import { sourceChoices } from './RuleSources';
@@ -94,7 +95,21 @@ function dropSelections(editor: Editing, keep?: (source: string) => boolean): Ed
   return changed ? { ...editor, draft: { ...editor.draft, elements } } : editor;
 }
 
-export function CalculationRules({ session, navigateQuery: queryRules }: { session: Session; navigateQuery: (url: string) => void }) {
+type RulePageProps = { session: Session; navigateQuery: (url: string) => void };
+
+export function CalculationRules(props: RulePageProps) {
+  const [params] = useSearchParams();
+  const location = useLocation();
+  if (params.get('section') === 'payer') {
+    const history = params.get('request') || params.get('revision');
+    // Keep the search field and pending keyboard turn mounted across page changes.
+    const key = history ? location.key : JSON.stringify([props.session.instanceId, props.session.subjectId]);
+    return <PayerEligibility key={key} session={props.session} />;
+  }
+  return <ProcessingLists {...props} />;
+}
+
+function ProcessingLists({ session, navigateQuery: queryRules }: RulePageProps) {
   usePageTitle(ruleMenu.label);
   const [params] = useSearchParams();
   const location = useLocation(), navigate = useNavigate();
@@ -347,6 +362,8 @@ export function CalculationRules({ session, navigateQuery: queryRules }: { sessi
         {original && <RuleOriginal row={original} params={params} />}
         {receipt.error && <Alert id="payroll-read-error" tabIndex={-1} severity="info">该请求暂时无法查回，结果仍待确认。<Button onClick={receipt.invalidate}>重新查回</Button></Alert>}
       </> : <>
+        {!editor && <Link id="rule-payer" state={{ payerBack: true }} onClick={rememberDetailOpener}
+          to={link(params, { section: 'payer', businessAt, revision: '', request: '' })}>主体资格覆盖</Link>}
         {!editor && <form onSubmit={e => { e.preventDefault(); queryRules(searchLink({ search })); }}>
           <ObjectDetailSection title="工资定义">
             <Field type="date" required label="查询业务日" value={businessAt}

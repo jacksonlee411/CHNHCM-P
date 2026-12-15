@@ -87,6 +87,9 @@ func staffingShape(raw []byte, kind s.Kind, action string, referenceOnly ...bool
 	_ = json.Unmarshal(raw, &obj)
 	allowed = append(common, allowed...)
 	for key, value := range obj {
+		if kind == s.Grade && action == "CREATE" && key == "description" && string(value) == "null" {
+			return foundation.Fail(400, "M03_FORBIDDEN_INPUT", "新建职级时请填写说明文字或省略说明")
+		}
 		if !slices.Contains(allowed, key) || key == "classification" && string(value) == "null" {
 			return foundation.Fail(400, "M03_FORBIDDEN_INPUT", "此动作不接受该字段或空分类")
 		}
