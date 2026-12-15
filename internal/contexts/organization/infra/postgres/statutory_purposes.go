@@ -108,6 +108,16 @@ func (s *Store) CheckStatutoryPrincipal(ctx context.Context, guard access.Guard,
 	return s.checkStatutory(ctx, guard, entity, in, true)
 }
 
+// A guard failure cannot supply the qualification decision, even when a
+// downstream adapter happens to preserve a nested purpose error.
+func validateStatutoryGuard(guard access.Guard) error {
+	err := guard.ValidateUse()
+	if org.IsStatutoryPurposeInapplicable(err) {
+		return statutoryPurposeError(err)
+	}
+	return err
+}
+
 func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck, principalOnly bool) ([]org.LegalAdoption, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
@@ -116,7 +126,7 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 	if guard == nil || guard.Principal().InstanceID != s.Instance || !f.ValidID(guard.Principal().ID) {
 		return nil, f.Fail(403, "ACCESS_DENIED", "当前操作不可用")
 	}
-	if err := guard.ValidateUse(); err != nil {
+	if err := validateStatutoryGuard(guard); err != nil {
 		return nil, err
 	}
 	if (in.Role != "withholding" && in.Role != "contribution" && !(principalOnly && in.Role == "employer")) || !in.Period.Valid() ||
@@ -139,30 +149,37 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 	u := purposeUnit{legalentityUnit: lu, entity: state, Store: rulesource.Store[org.LegalPurpose]{
 		SQL: purposeSQL, Tx: tx, Instance: s.Instance, Owner: entity,
 	}}
-	expected := in.Adopted
-	in.Adopted = nil
-	var got []org.LegalAdoption
-	if principalOnly {
-		version, e := u.Head(ctx)
-		if e != nil {
-			return nil, statutoryPurposeError(e)
-		}
-		rows, e := u.Store.Load(ctx, version)
-		if e != nil {
-			return nil, statutoryPurposeError(e)
-		}
-		got, err = app.ResolveStatutoryPrincipal(in, u.entity.Timeline.Source, version, activeRecords(u.entity.Timeline.Records), rows)
-	} else {
-		got, err = u.resolvePurposeTargets(ctx, in, true, u.activePurposeTarget)
-	}
+	version, err := u.Head(ctx)
 	if err != nil {
 		return nil, statutoryPurposeError(err)
 	}
-	for i := range got {
-		got[i].EntityName = ""
+	rows, err := u.Store.Load(ctx, version)
+	if err != nil {
+		return nil, statutoryPurposeError(err)
 	}
-	if expected != nil && !reflect.DeepEqual(expected, got) {
+	active := func(kind, target string, period f.Period) (bool, error) {
+		records, err := u.purposeTargetRecords(ctx, kind, target, true)
+		if err != nil {
+			return false, err
+		}
+		return app.StatutoryTargetActive(period, records)
+	}
+	got, gap, err := app.CheckStatutoryQualification(in, state.Timeline.Source, version, activeRecords(state.Timeline.Records), rows, principalOnly, active)
+	if err != nil {
+		return nil, statutoryPurposeError(err)
+	}
+	if err = validateStatutoryGuard(guard); err != nil {
+		return nil, err
+	}
+	return statutoryResult(got, gap, in.Adopted)
+}
+
+func statutoryResult(got []org.LegalAdoption, gap bool, expected []org.LegalAdoption) ([]org.LegalAdoption, error) {
+	if expected != nil && (gap || !reflect.DeepEqual(expected, got)) {
 		return nil, f.Fail(409, "M02_PURPOSE_UNAVAILABLE", "当前安排不满足办理条件")
+	}
+	if gap {
+		return nil, org.StatutoryPurposeInapplicable()
 	}
 	return got, nil
 }

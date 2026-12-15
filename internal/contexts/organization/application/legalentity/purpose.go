@@ -97,7 +97,7 @@ func CoverActive(period f.Period, records []ActiveRecord, label string) error {
 	return nil
 }
 func ResolvePurpose(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose) ([]org.LegalAdoption, error) {
-	return resolveQualification(in, entitySource, version, records, rows, false)
+	return resolveQualification(in, entitySource, version, records, rows, false, nil)
 }
 
 // ResolveStatutoryPrincipal is limited to configuring the principal itself.
@@ -106,10 +106,10 @@ func ResolveStatutoryPrincipal(in org.PurposeCheck, entitySource, version string
 	if in.BU != "" || in.Location != "" || in.Role != "withholding" && in.Role != "contribution" && in.Role != "employer" {
 		return nil, f.Fail(400, "M02_INVALID_INPUT", "主体配置参数无效")
 	}
-	return resolveQualification(in, entitySource, version, records, rows, true)
+	return resolveQualification(in, entitySource, version, records, rows, true, nil)
 }
 
-func resolveQualification(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose, principalOnly bool) ([]org.LegalAdoption, error) {
+func resolveQualification(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose, principalOnly bool, audit *statutoryAudit) ([]org.LegalAdoption, error) {
 	if !ValidRole(in.Role) || !in.Period.Valid() {
 		return nil, f.Fail(400, "M02_INVALID_INPUT", "用途或拟任期间无效")
 	}
@@ -128,7 +128,7 @@ func resolveQualification(in org.PurposeCheck, entitySource, version string, rec
 	var out []org.LegalAdoption
 	for _, p := range in.Split(days) {
 		a := org.LegalAdoption{Period: p, EntityVersion: entitySource, EntityRevision: ActiveAt(records, p.From), PurposeVersion: version, Bindings: []string{}}
-		if a.EntityRevision == "" {
+		if a.EntityRevision == "" && !audit.recordGap() {
 			return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起法律实体未启用")
 		}
 		var requiredBU, requiredLocation bool
@@ -147,28 +147,48 @@ func resolveQualification(in org.PurposeCheck, entitySource, version string, rec
 				requiredLocation = r.RequireLocation
 			case "bu":
 				if r.Target == in.BU {
+					if audit != nil && bu != "" {
+						return nil, invalidEvidence()
+					}
 					bu = r.Revision
 				}
 			case "location":
 				if r.Target == in.Location {
+					if audit != nil && location != "" {
+						return nil, invalidEvidence()
+					}
 					location = r.Revision
 				}
 			}
 		}
-		if a.Declaration == "" {
+		if a.Declaration == "" && !audit.recordGap() {
 			return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少所选用途资格")
 		}
 		if requiredBU && !principalOnly {
-			if bu == "" {
+			if bu == "" && !audit.recordGap() {
 				return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少适用的业务单元绑定")
 			}
-			a.Bindings = append(a.Bindings, bu)
+			if bu != "" {
+				if audit != nil {
+					if e := audit.check("bu", in.BU, p); e != nil {
+						return nil, e
+					}
+				}
+				a.Bindings = append(a.Bindings, bu)
+			}
 		}
 		if requiredLocation && !principalOnly {
-			if location == "" {
+			if location == "" && !audit.recordGap() {
 				return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少适用的地点绑定")
 			}
-			a.Bindings = append(a.Bindings, location)
+			if location != "" {
+				if audit != nil {
+					if e := audit.check("location", in.Location, p); e != nil {
+						return nil, e
+					}
+				}
+				a.Bindings = append(a.Bindings, location)
+			}
 		}
 		// An optional binding can change without affecting the adopted qualification.
 		if n := len(out); n > 0 && out[n-1].EntityRevision == a.EntityRevision && out[n-1].Declaration == a.Declaration && slices.Equal(out[n-1].Bindings, a.Bindings) {

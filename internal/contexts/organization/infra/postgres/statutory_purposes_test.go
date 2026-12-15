@@ -65,3 +65,19 @@ func TestStatutoryLastDay(t *testing.T) {
 		t.Fatal("open tail accepted")
 	}
 }
+
+func TestStatutoryResultCannotHideChangedAdoption(t *testing.T) {
+	current := []org.LegalAdoption{{EntityVersion: f.NewID()}}
+	for _, gap := range []bool{false, true} {
+		old := []org.LegalAdoption{{EntityVersion: f.NewID()}}
+		if got, err := statutoryResult(current, gap, old); got != nil || err == nil || org.IsStatutoryPurposeInapplicable(err) {
+			t.Fatal(got, err)
+		}
+	}
+	if got, err := statutoryResult(nil, true, nil); got != nil || !org.IsStatutoryPurposeInapplicable(err) {
+		t.Fatal(got, err)
+	}
+	if got, err := statutoryResult(current, false, current); len(got) != 1 || err != nil {
+		t.Fatal(got, err)
+	}
+}

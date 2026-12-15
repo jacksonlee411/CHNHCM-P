@@ -172,38 +172,56 @@ func (u *purposeUnit) checkTarget(ctx context.Context, kind, id string, period f
 }
 
 func (u *purposeUnit) activePurposeTarget(ctx context.Context, kind, id string, period f.Period, locked bool) error {
+	records, err := u.purposeTargetRecords(ctx, kind, id, locked)
+	if err != nil {
+		return err
+	}
+	label := "地点"
+	if kind == "bu" {
+		label = "业务单元"
+	}
+	return app.CoverActive(period, records, label)
+}
+
+func (u *purposeUnit) purposeTargetRecords(ctx context.Context, kind, id string, locked bool) ([]app.ActiveRecord, error) {
 	if kind == "bu" {
 		if locked {
 			var target string
 			e := u.tx.QueryRow(ctx, "SELECT bu_id::text FROM organization.business_unit WHERE instance_id=$1 AND enterprise_id=$2 AND bu_id=$3 FOR SHARE", u.instance, u.enterprise.ID, id).Scan(&target)
 			if errors.Is(e, pgx.ErrNoRows) {
-				return f.Fail(404, "M02_OBJECT_NOT_FOUND", "业务单元不可用")
+				return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "业务单元不可用")
 			}
 			if e != nil {
-				return e
+				return nil, e
 			}
 		}
 		t, e := u.LoadTimeline(ctx, id, false)
 		if e != nil {
-			return e
+			return nil, e
 		}
-		return app.CoverActive(period, activeRecords(t.Records), "业务单元")
+		if t.BUID != id {
+			return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "业务单元不可用")
+		}
+		return activeRecords(t.Records), nil
 	}
 	if locked {
 		var key string
 		e := u.unit.tx.QueryRow(ctx, "SELECT location_id::text FROM organization.location WHERE instance_id=$1 AND enterprise_id=$2 AND location_id=$3 FOR SHARE", u.instance, u.enterprise.ID, id).Scan(&key)
 		if errors.Is(e, pgx.ErrNoRows) {
-			return f.Fail(404, "M02_OBJECT_NOT_FOUND", "地点不存在或当前不可见")
+			return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "地点不存在或当前不可见")
 		}
 		if e != nil {
-			return e
+			return nil, e
 		}
 	}
 	t, e := (&locationUnit{unit: u.unit, enterprise: u.enterprise}).Load(ctx, id, "")
 	if e != nil {
-		return e
+		return nil, e
 	}
-	return app.CoverActive(period, activeRecords(t.Timeline.Records), "地点")
+	if t.Timeline.ID != id {
+		return nil, f.Fail(404, "M02_OBJECT_NOT_FOUND", "地点不存在或当前不可见")
+	}
+	return activeRecords(t.Timeline.Records), nil
 }
 func (s *Store) DeclarePurpose(ctx context.Context, c f.Credentials, id, submission string, in f.RuleChange[org.LegalPurpose]) (v f.RuleReceipt, err error) {
 	return s.savePurpose(ctx, c, id, submission, in.Expected, in, func(u *purposeUnit, rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
