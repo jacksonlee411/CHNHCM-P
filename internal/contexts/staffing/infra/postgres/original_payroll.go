@@ -23,7 +23,14 @@ func (s *Store) OriginalPayrollPeriods(ctx context.Context, person, assignment, 
 	if !f.ValidID(s.Instance) || !f.ValidID(person) || !f.ValidID(assignment) || !f.ValidID(source) || !period.Valid() || period.Until == "" {
 		return nil, unavailable
 	}
-	rows, err := tx.Query(ctx, `WITH members AS (
+	rows, err := tx.Query(ctx, `WITH RECURSIVE ancestry AS (
+ SELECT version,previous,action_id FROM staffing.assignment_source
+ WHERE instance_id=$1 AND assignment_id=$2 AND version=$3
+ UNION
+ SELECT s.version,s.previous,s.action_id FROM staffing.assignment_source s
+ JOIN ancestry a ON s.version=a.previous
+ WHERE s.instance_id=$1 AND s.assignment_id=$2
+ ), members AS (
  SELECT a.id,a.kind,a.assignment_id,a.employment_id,m.revision
  FROM staffing.assignment_member m
  JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
@@ -46,6 +53,13 @@ func (s *Store) OriginalPayrollPeriods(ctx context.Context, person, assignment, 
  AND EXISTS(SELECT FROM members WHERE kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')
  AND assignment_id=t.id AND employment_id=t.employment_id)
  AND NOT EXISTS(SELECT FROM members WHERE kind='CancelHire')
+ -- A later publication can replace the exit revision, never the original
+ -- exit action. Losing that one member cannot reopen a closed term.
+ AND EXISTS(SELECT FROM ancestry WHERE previous IS NULL)
+ AND NOT EXISTS(SELECT FROM ancestry h
+ JOIN staffing.employment_action a ON (a.instance_id,a.id)=($1,h.action_id)
+ WHERE a.kind IN ('Leave','EndAssignment') AND NOT EXISTS(SELECT FROM exits WHERE id=h.action_id))
+ AND NOT EXISTS(SELECT FROM exits e0 WHERE NOT EXISTS(SELECT FROM ancestry WHERE action_id=e0.id))
  AND NOT EXISTS(SELECT FROM exits WHERE x.action_id IS NULL OR employment_id<>t.employment_id)
  ), requested AS (SELECT daterange($5::date,$6::date,'[)') AS span)
  SELECT o.person_id::text,o.id::text,o.version::text,o.employment_id::text,o.employer_id::text,
