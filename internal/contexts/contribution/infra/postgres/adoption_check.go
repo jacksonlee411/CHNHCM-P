@@ -42,7 +42,10 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	if err = s.sourceLock(ctx, head.Authority, false); err != nil {
 		return err
 	}
-	if err = s.verifyUses(ctx, b); err != nil {
+	// Keep the exact projection verified for each revision. A second read
+	// would introduce a new, unverified input to the change decision.
+	uses, err := s.verifiedUses(ctx, b)
+	if err != nil {
 		return err
 	}
 	q := original.Quote
@@ -51,7 +54,7 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 		if err != nil {
 			return err
 		}
-		if err = s.verifyUses(ctx, *head); err != nil {
+		if uses, err = s.verifiedUses(ctx, *head); err != nil {
 			return err
 		}
 	}
@@ -59,7 +62,7 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	same, err := s.sameSources(ctx, now, q)
+	same, err := s.compareSources(ctx, now, q, uses)
 	if err != nil {
 		return err
 	}
@@ -89,16 +92,22 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	return nil
 }
 
+func (s *Store) verifiedUses(ctx context.Context, b p.Obligation) ([]use, error) {
+	uses, err := s.adoptedUses(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.validateUses(ctx, b, uses); err != nil {
+		return nil, err
+	}
+	return uses, nil
+}
+
 // The ordered purpose references and the original assignments must cover the same month.
-func (s *Store) verifyUses(ctx context.Context, b p.Obligation) error {
+func (s *Store) validateUses(ctx context.Context, b p.Obligation, uses []use) error {
 	originals, ok := s.Posts.(st.OriginalStatutorySources)
 	if !ok {
 		return verificationFailure{}
-	}
-
-	uses, err := s.adoptedUses(ctx, b)
-	if err != nil {
-		return err
 	}
 	period, err := monthPeriod(b.Month)
 	if err != nil {

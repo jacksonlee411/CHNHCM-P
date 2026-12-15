@@ -159,7 +159,7 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 		// A reversal may release the balance without authorizing another
 		// deduction. Verify the full predecessor before removing its offsets.
 		// Its proof may legitimately differ from the new quote.
-		if err := s.verifyUses(ctx, prev.Quote.Obligation); err != nil {
+		if _, err := s.verifiedUses(ctx, prev.Quote.Obligation); err != nil {
 			return nil, err
 		}
 		if _, err := s.verifyCollections(ctx, prev); err != nil {

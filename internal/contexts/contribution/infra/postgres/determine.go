@@ -174,6 +174,14 @@ func (s *Store) adoptedUses(ctx context.Context, b p.Obligation) ([]use, error) 
 }
 
 func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) (bool, error) {
+	matches, err := s.adoptedUses(ctx, q.Obligation)
+	if err != nil {
+		return false, err
+	}
+	return s.compareSources(ctx, a, q, matches)
+}
+
+func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResult, matches []use) (bool, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return false, e
@@ -184,9 +192,8 @@ func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) 
 	if e != nil || version != a.personVersion {
 		return false, e
 	}
-	matches, e := s.adoptedUses(ctx, b)
-	if e != nil || len(matches) != len(a.uses) {
-		return false, e
+	if len(matches) != len(a.uses) {
+		return false, nil
 	}
 	for i, u := range a.uses {
 		u.post.RecordNumber = 0 // display only
