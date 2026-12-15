@@ -17,3 +17,15 @@
 ## 3 结论及边界
 
 方案通过。E 合入 [#186](https://github.com/jacksonlee411/CHNHCM-P/pull/186) 后核两份规格内容未变，与 [322 首办场景](../specs/m10/322-payroll-input-batch2-business-scenarios.md#first-payroll-acceptance)及 [323 交接](../specs/m10/323-payroll-input-batch2-integration-contract.md#first-payroll-integration)一致。9.1 只复用既有任职实物，人员新增与关系入口核对 Oracle 9.2 Image 56 文档。未以旧夹具证明正式授权。F 的政策与授权、A 的组织职务版本就绪后，另验独立持久库的正常办理、拒绝零新增、重启、两档浏览器与 C 的定薪和工资采用。实施后评审从第 1 轮起。
+
+## 4 专用首聘动作的方案重审
+
+[原方案已合入](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718394196)后，[D 核定专用动作](https://github.com/jacksonlee411/CHNHCM-P/issues/185#issuecomment-7718469380)。2026-12-15 由未参与编写、实施或整改的独立项目评审代理 `review185`，从 `b94f3770` 对 401、403 整版重新计数。公共合同以 F [11686d7f](https://github.com/jacksonlee411/CHNHCM-P/commit/11686d7fd1bb440ae927b91d80e4172451bbedc6) 的 032、520 及专用常量为准。
+
+| 轮次、版本 | 独立核查与首次发现 | 整改和复核 | 连续无重大 |
+| --- | --- | --- | --- |
+| 1，4011bfa4 | 重大 1。已有任期读权和新原件权但无名录权时，可按原方案直达原件，违反 520 §7 的同任期双权。普通 1。403 撤权说明多空格。 | b58319bf 的 401 §7.3、403 §12.1 补同一任期两项权限及单缺、串任期对照，保留原通用权和同号回执，修正文句。评审者逐项复核关闭。 | 0 |
+| 2，b58319bf | 重大 0，普通 0。重审两份规格及 X03，核[决定](../../internal/contexts/staffing/infra/postgres/appointment.go)、[录用](../../internal/contexts/staffing/infra/postgres/offer_hire.go)、再聘、岗位、跨段、目标及等锁失权。 | 无整改项。 | 1 |
+| 3，b58319bf | 重大 0，普通 0。重审两份规格及 [00104](../../db/migrations/00104_staffing_employment_evidence.sql)、原号、异号复用、旧修订、分段、原部门、台账和[任期权限](../../internal/contexts/staffing/infra/postgres/query_terms.go)。 | 无整改项。 | 2 |
+
+修订方案通过。未将公开声明视为 X03 授权实现。两端同版联测、持久库、浏览器及实施后独评另计。
