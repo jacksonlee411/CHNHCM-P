@@ -364,7 +364,8 @@ function Settlements({ session }: { session: Operator }) {
       feedback={cmd} pending={pendingCommand}
       actions={
         <>
-          {(view.error || workspace.error && workspace.status !== 404) && !denied &&
+          {((returning && (view.error || workspace.error || (workspace.data && !regular))) ||
+            ((view.error || workspace.error && workspace.status !== 404) && !denied)) &&
             <Button onClick={() => { view.invalidate(); workspace.invalidate(); }}>重新读取</Button>}
           {closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
           {v?.canSeal && visible && seal && link('prepare', '准备正式封存')}

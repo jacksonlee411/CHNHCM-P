@@ -691,7 +691,10 @@ test('预测有据零、未到节点、无分录、跨月覆盖和同码不同�
   assert.ok(read([row, distinct]));
   assert.equal(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]), false);
   assert.ok(read([{ ...row, postedMissingMonths: ['2025-08'], projectedMissingMonths: [] }]));
-  assert.ok(read([{ ...row, postedMissingMonths: ['2025-07', '2025-08'], projectedMissingMonths: ['2025-07'] }]));
+  const noMonths = { ...row, postedMissingMonths: ['2025-07', '2025-08'], projectedMissingMonths: ['2025-07'] };
+  assert.equal(read([noMonths]), false);
+  assert.ok(read([{ ...noMonths, postedCents: undefined }]));
+  assert.equal(read([{ ...row, postedCents: undefined }]), false);
   assert.ok(read([row], { assignmentId: source.assignmentId }));
   const { currentCents, projectedCents, projectedMissingMonths, ...posted } = row;
   const absent = { ...posted, reached: false, unavailableReason: 'noMember', stage: 'gross' };

@@ -1,4 +1,4 @@
-import type { Ticket } from './forecastModel';
+import { forecastTarget, type Ticket } from './forecastModel';
 import type { RecognitionTarget } from './regularReceipt';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Models } from '@chnhcm/api-client';
@@ -19,13 +19,25 @@ type EvidenceReturn = {
 
 export const EvidenceContext = createContext<EvidenceReturn | undefined>(undefined);
 
-// Query text and return locators stay in this tab, never in the URL or browser storage.
-// Re-entry still reads every referenced object under current grants.
+// Drafts, receipts and expanded evidence stay in memory. A forecast origin
+// can also restore its applied link locator after a full-page reload.
+function forecastReturn(path: string, search: string): Point | undefined {
+  const encoded = window.history.state?.forecastReturn;
+  if (path !== '/payroll/settlement' || typeof encoded !== 'string') return;
+  const ticket = forecastTarget(encoded);
+  const params = new URLSearchParams(search);
+  if (!ticket || ticket.source.assignmentId !== params.get('assignment') ||
+      ticket.source.periodId !== params.get('period') || ticket.source.month !== params.get('month')) return;
+  if (ticket.source.candidateId ? ticket.source.candidateId !== params.get('candidate') :
+    params.get('task') !== 'proposal' || params.get('list') !== '1') return;
+  return { ticket, reference: 'forecast' };
+}
 const visits = new WeakMap<Models['Principal'], Map<string, Point>>();
 export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
   const route = useLocation();
   const navigation = useNavigationType();
-  const [point, remember] = useState(() => navigation === 'POP' ? visits.get(session)?.get(route.key) : undefined);
+  const [point, remember] = useState(() => navigation === 'POP' ?
+    visits.get(session)?.get(route.key) ?? forecastReturn(route.pathname, route.search) : undefined);
   const intent = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   useLayoutEffect(() => {
     // The same entry can be revisited via Back, Forward, Back.

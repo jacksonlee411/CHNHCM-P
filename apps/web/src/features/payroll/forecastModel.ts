@@ -51,6 +51,9 @@ function validRow(row: Models['PayrollForecastRow'], q: BalanceSearch, candidate
       (row.dimension === 'person' ? row.assignmentId !== undefined : row.dimension !== 'assignment' || !id(row.assignmentId)) ||
       (q.assignmentId && row.assignmentId !== q.assignmentId) ||
       !coverage(row.postedMissingMonths, q) || (row.postedCents !== undefined && !safe(row.postedCents))) return false;
+  const index = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
+  const allMissing = row.postedMissingMonths.length === index(q.toMonth) - index(q.fromMonth) + 1;
+  if (allMissing !== (row.postedCents === undefined)) return false;
   const later = !candidate && row.stage !== 'gross';
   if (row.reached === true) return !later && row.unavailableReason === undefined &&
     safe(row.currentCents) && safe(row.projectedCents) && coverage(row.projectedMissingMonths, q) &&

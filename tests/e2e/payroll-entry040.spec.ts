@@ -1654,6 +1654,8 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   await sole.press('Enter');
   await expect(present(a.revision)).toBeVisible();
   await expect(present('拟发任职')).toHaveCount(0);
+  await page.reload();
+  await expect(present(a.revision)).toBeVisible();
   await page.goBack();
   await expect(sole).toBeFocused();
   await page.goForward();

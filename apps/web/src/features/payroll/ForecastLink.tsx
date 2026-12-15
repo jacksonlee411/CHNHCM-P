@@ -14,7 +14,7 @@ export function ForecastLink({ visit, ticket, receipt }: ForecastOrigin & {
     ref={node => {
       const old = point?.ticket;
       if (node && old && sameSource(ticket.source, old.source) && old.order === ticket.order &&
-        old.day === ticket.day && old.recordedAt === ticket.recordedAt && old.page === ticket.page &&
+        old.day === ticket.day && (!old.recordedAt || old.recordedAt === ticket.recordedAt) && old.page === ticket.page &&
         point.receipt?.requestId === receipt?.requestId) visit.restore(node);
     }}
     onClick={event => {
@@ -25,6 +25,16 @@ export function ForecastLink({ visit, ticket, receipt }: ForecastOrigin & {
       link.closest('[data-forecast-area]')?.querySelectorAll('details').forEach((row, i) => {
         if (row.open) expanded.push(i);
       });
+      if (!receipt) {
+        const url = new URL(window.location.href);
+        if (ticket.source.candidateId) {
+          // Pin the sole candidate too. A reload or a history cache eviction
+          // must not make a later sole candidate actionable in its place.
+          url.searchParams.set('candidate', ticket.source.candidateId);
+          url.searchParams.set('month', ticket.source.month);
+        }
+        window.history.replaceState({ ...window.history.state, forecastReturn: link.search }, '', url);
+      }
       visit.leaving(event, { ticket, reference: 'forecast', receipt, scrollTop, expanded });
     }}>{ticket.source.candidateId ? '按候选查累计预测' : '按清单查累计预测'}</Link>;
 }
