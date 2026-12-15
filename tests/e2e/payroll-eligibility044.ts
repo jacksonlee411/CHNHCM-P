@@ -25,6 +25,9 @@ async function setup(admin: Page) {
   return { ...x, payer };
 }
 
+const section = (page: Page, name: string) =>
+  page.locator('section.object-detail-section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+
 type Target = { code: string; payer: string };
 export async function eligibilityMenu(page: Page, { code, payer }: Target) {
   await payrollMenu(page, '计薪规则');
@@ -48,25 +51,28 @@ export async function eligibilityMenu(page: Page, { code, payer }: Target) {
     expect(key).toBeTruthy();
     const result = await response.json();
     await expect(page.getByText(key!, { exact: true })).toBeVisible();
-    await expect(page.getByText(result.revision, { exact: true }).first()).toBeVisible();
+    await expect(section(page, '登记原件').getByText(result.revision, { exact: true })).toBeVisible();
+    const effective = section(page, '有效设置');
+    if (result.deleted) await expect(effective).toContainText('默认关闭');
+    else await expect(effective.getByText(result.revision, { exact: true })).toBeVisible();
     const received = await request(page, 'GET', path + '/receipts/' + key);
     expect(received.body).toMatchObject({ requestId: key, result: { revision: result.revision } });
     await button(page, '返回主体资格覆盖').press('Enter');
     await expect(page.locator('#payer-change-' + result.revision)).toBeVisible();
     return { payload: response.request().postDataJSON(), result, key };
   };
-  const begin = async (date: string, choice: boolean) => {
+  const begin = async (date: string, choice: boolean, firstCreation = false) => {
     await button(page, '维护设置').press('Enter');
     const field = page.getByLabel('拟生效日');
-    if (date === day) await expect(field).toHaveValue('1900-01-01');
+    if (firstCreation) await expect(field).toHaveValue('1900-01-01');
     await field.fill(date);
     await select(page, '允许一次输入覆盖资格', choice ? /^允许$/ : /^不允许$/);
   };
-  await begin(day, true);
+  await begin(day, true, true);
   await button(page, '取消编辑').press('Enter');
   await button(page, '放弃修改').press('Enter');
   await expect(button(page, '维护设置')).toBeFocused();
-  await begin(day, true);
+  await begin(day, true, true);
   const first = await write('保存');
   expect(first.payload).toEqual({ from: day, eligibilityOverride: true });
   await begin('2027-05-01', false);
@@ -97,7 +103,41 @@ export async function eligibilityMenu(page: Page, { code, payer }: Target) {
 export async function payerHistory(page: Page, admin: Page) {
   const x = await setup(admin);
   await signIn(page, x.login);
-  await eligibilityMenu(page, x);
+  const { deletion } = await eligibilityMenu(page, x);
+  const path = '/api/v1/payroll/payers/' + x.payer + '/eligibility-override';
+  await page.getByRole('link', { name: '主体资格覆盖', exact: true }).press('Enter');
+  await select(page, '选择薪资责任主体', new RegExp(x.payer));
+  await button(page, '维护设置').press('Enter');
+  await expect(page.getByLabel('拟生效日')).toHaveValue(day);
+  await select(page, '允许一次输入覆盖资格', /^允许$/);
+  let key = '', rebuilt = '';
+  await page.route('**' + path, async route => {
+    const req = route.request();
+    key = (await req.headerValue('Idempotency-Key'))!;
+    expect(req.postDataJSON()).toEqual({ from: day, eligibilityOverride: true, expectedRevision: deletion.result.revision });
+    const res = await route.fetch();
+    expect(res.status()).toBe(200);
+    const data = await res.json();
+    expect(data.action).toBe('insert');
+    rebuilt = data.revision;
+    await route.abort('failed');
+  }, { times: 1 });
+  await button(page, '保存').press('Enter');
+  await expect(button(page, '按原请求重试')).toBeVisible();
+  expect(key).toBeTruthy();
+  const successor = await request(page, 'POST', path,
+    { from: day, eligibilityOverride: false, expectedRevision: rebuilt }, randomUUID());
+  expect(successor.status).toBe(200);
+  expect(successor.body.sourceRevision).toBe(rebuilt);
+  await button(page, '按原请求号查回 ' + key).press('Enter');
+  await expect(section(page, '登记原件')).toContainText(rebuilt);
+  await expect(section(page, '有效设置')).toContainText(successor.body.revision);
+  const source = page.locator('#effective-payer-source');
+  await source.press('Enter');
+  await expect(section(page, '登记原件')).toContainText(rebuilt);
+  await button(page, '返回主体资格覆盖').press('Enter');
+  await expect(source).toBeFocused();
+  await expect(source).toBeInViewport();
 }
 
 export async function calendarMenu(page: Page, code: string, id: string) {
@@ -106,7 +146,7 @@ export async function calendarMenu(page: Page, code: string, id: string) {
   await button(page, '新建日历').press('Enter');
   await select(page, '薪资组', new RegExp(code, 'i'));
   await page.getByLabel('工资月份').fill(month);
-  const meal = page.getByRole('checkbox', { name: /餐补/ });
+  const meal = page.getByRole('checkbox', { name: 'MEAL · 餐补', exact: true });
   await meal.press('Space');
   await expect(meal).toBeChecked();
   const [saved] = await Promise.all([
@@ -133,7 +173,13 @@ export async function calendarMenu(page: Page, code: string, id: string) {
     key = (await route.request().headerValue('Idempotency-Key'))!;
     const res = await route.fetch();
     expect(res.status()).toBe(200);
-    deletion = (await res.json()).revision;
+    const payload = route.request().postDataJSON();
+    expect(payload).toMatchObject({ delete: true, month, groupId: latest.groupId, payDate: latest.payDate, expectedVersion: latest.revision });
+    expect(payload).not.toHaveProperty('excludedElements');
+    const result = await res.json();
+    expect(result).toMatchObject({ deleted: true, id: latest.id });
+    deletion = result.revision;
+    expect(deletion).not.toBe(latest.revision);
     await route.abort('failed');
   }, { times: 1 });
   await button(page, '删除记录').press('Enter');
@@ -145,6 +191,11 @@ export async function calendarMenu(page: Page, code: string, id: string) {
   const record = page.locator('#calendar-' + deletion);
   await expect(record.locator('summary').first()).toBeFocused();
   await expect(record).toContainText(id);
+  await record.getByRole('button', { name: '查看被删原件' }).press('Enter');
+  const previous = page.locator('#calendar-' + latest.revision);
+  await expect(previous.locator('summary')).toBeFocused();
+  await expect(previous.locator('summary')).toBeInViewport();
+  await expect(previous).toContainText(id);
   return { initial, latest, key, deletion };
 }
 
@@ -152,7 +203,10 @@ export async function calendarHistory(page: Page, admin: Page) {
   const x = await setup(admin);
   const id = randomUUID();
   await x.register({ definitionId: x.definition.id, action: 'create', from: day,
-    elements: [{ id, code: 'MEAL', name: '餐补', method: 'FIXED', proration: 'NONE', amount: '300' }] });
+    elements: [
+      { id, code: 'MEAL', name: '餐补', method: 'FIXED', proration: 'NONE', amount: '300' },
+      { id: randomUUID(), code: 'ALSO', name: '餐补', method: 'FIXED', proration: 'NONE', amount: '60' },
+    ] });
   const { target: role } = await x.command('role.add', {
     version: { kind: 'role', name: '工资日历' + x.code, effectiveOn: '1900-01-01', actions: ['payroll.calendar'] },
     newScope: { kind: 'scope', name: '本薪资组', targetKind: 'payroll_group', targetId: x.group.id },
@@ -160,5 +214,22 @@ export async function calendarHistory(page: Page, admin: Page) {
   });
   await x.command('grant.issue', { subject: x.subject, role, source: 'duty', configId: role });
   await signIn(page, x.login);
-  await calendarMenu(page, x.code, id);
+  const { deletion } = await calendarMenu(page, x.code, id);
+  await button(page, '新建日历').press('Enter');
+  await select(page, '薪资组', new RegExp(x.code, 'i'));
+  await page.getByLabel('工资月份').fill(month);
+  await expect(page.getByRole('checkbox', { name: 'MEAL · 餐补', exact: true })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'ALSO · 餐补', exact: true })).not.toBeChecked();
+  const [rebuilt] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/payroll/member-calendars'),
+    button(page, '保存').press('Enter'),
+  ]);
+  expect(rebuilt.status()).toBe(200);
+  const payload = rebuilt.request().postDataJSON();
+  expect(payload.expectedVersion).toBe(deletion);
+  expect(payload).not.toHaveProperty('excludedElements');
+  const result = await rebuilt.json();
+  expect(result.revision).not.toBe(deletion);
+  expect(result.deleted).not.toBe(true);
+  expect(result.excludedElements).toEqual([id]);
 }
