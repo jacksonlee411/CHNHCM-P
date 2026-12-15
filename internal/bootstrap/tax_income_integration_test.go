@@ -84,7 +84,7 @@ func TestRegularIncomeLedger(t *testing.T) {
 		{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
 		{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
 	}}})
-	source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025", Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
+	none := source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025", Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
 		opening.Months = append(opening.Months, tax.OpeningMonth{
@@ -305,6 +305,28 @@ func TestRegularIncomeLedger(t *testing.T) {
 			expectConflict(app(recognize))
 			execute(pay.Command{Action: "credit", Request: original.ID, Line: line.Line, Reference: line.Reference, Amount: fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)})
 		}
+		// Same amounts do not prove that the original job or filing still applies.
+		originalSource := sourceJ2
+		sourceJ2 = next()
+		expectConflict(app(recognize))
+		sourceJ2 = originalSource
+		change := func(ctx context.Context) error {
+			v := none.SourceValue
+			d := *v.Deduction
+			d.Proof = "REPLACED"
+			v.Deduction = &d
+			_, e := s.Maintain(ctx, permit, subject, next(), "deduction", tax.SourceCommand{Action: "correct", ID: none.ID, Expected: none.Revision, SourceValue: v})
+			return e
+		}
+		if err := app(func(ctx context.Context) error {
+			if err := change(ctx); err != nil {
+				return err
+			}
+			expectConflict(recognize(ctx))
+			return injected
+		}); !errors.Is(err, injected) {
+			t.Fatal(err)
+		}
 		if err := app(func(ctx context.Context) error {
 			if e := recognize(ctx); e != nil {
 				return e
@@ -320,6 +342,15 @@ func TestRegularIncomeLedger(t *testing.T) {
 		must(t, app(recognize))
 		if anchor == "" || anchor != confirmation.Recognition {
 			t.Fatal("changed recognition anchor")
+		}
+		if err := app(func(ctx context.Context) error {
+			if err := change(ctx); err != nil {
+				return err
+			}
+			expectConflict(s.CheckAdoption(ctx, result))
+			return injected
+		}); !errors.Is(err, injected) {
+			t.Fatal(err)
 		}
 		ledger(v+1, tc.after, "confirmed")
 		t.Log(tc.name, origin.Ledger, plan.ID, ref.ID, result, committed.ID, original.ID, anchor)

@@ -65,7 +65,7 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM tax.source_record r
  WHERE r.instance_id=$1 AND r.scope_id=$2 AND r.period @> $3::date AND r.action<>'delete'
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
- SELECT i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,
+ SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,
  to_char(lower(pr.period),'YYYY-MM-DD'),coalesce(to_char(upper(pr.period),'YYYY-MM-DD'),'')
  FROM active ir JOIN tax.tax_identity i USING(instance_id,revision)
  JOIN active wr ON wr.revision=i.registration_revision JOIN tax.withholding_registration w ON (w.instance_id,w.revision)=(wr.instance_id,wr.revision)
@@ -75,14 +75,20 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	if err != nil {
 		return err
 	}
+	var post, source string
 	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
-		return 0, row.Scan(&b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.Policy.Effective.From, &b.Policy.Effective.Until)
+		return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.Policy.Effective.From, &b.Policy.Effective.Until)
 	})
 	if errors.Is(err, pgx.ErrTooManyRows) {
 		return pending()
 	}
 	if err != nil {
 		return originalError(err)
+	}
+	if !slices.ContainsFunc(b.Slices, func(span p.SourceSlice) bool {
+		return span.Assignment == post && span.Source == source && span.Employer == l.Authority
+	}) {
+		return pending()
 	}
 	for _, revision := range []string{b.Registration, b.Policy.Revision} {
 		if err = s.checkPrincipal(ctx, l.Authority, revision); err != nil {

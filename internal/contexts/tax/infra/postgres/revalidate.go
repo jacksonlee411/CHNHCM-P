@@ -26,6 +26,22 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if err != nil {
 		return originalError(err)
 	}
+	if s.Employment == nil {
+		return pending()
+	}
+	original, err := s.assessmentSlices(ctx, revision)
+	if err != nil {
+		return err
+	}
+	window := oneDay(v.Input.Date)
+	window.From = l.Year + "-01-01"
+	v.Slices, err = s.Employment(ctx, l.Person, l.Authority, window)
+	if err != nil {
+		return err
+	}
+	if !sameAssignments(original, v.Slices) {
+		return pending()
+	}
 	if err = s.rules(ctx, &v); err != nil {
 		return err
 	}
@@ -42,6 +58,9 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	}
 	current, err := s.deductionChoices(ctx, l, v.Input.Date)
 	if err != nil {
+		return err
+	}
+	if err = s.annualElection(ctx, l, v.Input.Date, current); err != nil {
 		return err
 	}
 	var wanted []string
