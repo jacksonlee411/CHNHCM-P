@@ -243,7 +243,7 @@ def smoke(args):
                     raise
 
 
-BUSINESS_COMMANDS = ("personnel-policy", "country-catalog")
+BUSINESS_COMMANDS = ("personnel-policy", "country-catalog", "first-hire-rule")
 
 
 def unique_object(pairs):
@@ -253,9 +253,28 @@ def unique_object(pairs):
     return data
 
 
+def first_hire_declaration(config, data):
+    rule = {k: v for k, v in data.items() if k != "instanceId"}
+    if (set(rule) not in ({"Version", "From"}, {"Version", "From", "Until"})
+            or rule["Version"] != "T02-employee-1"
+            or not all(isinstance(v, str) and v.strip() for v in data.values())):
+        raise RuntimeError("Expected the formal FirstHireRule Version, From and optional Until")
+    enterprise = config.get("enterprise", dict(EnterpriseCode="LOCAL", EnterpriseName="本地学习企业"))
+    if (config["login"] != "admin" or not isinstance(enterprise, dict)
+            or set(enterprise) not in ({"EnterpriseCode", "EnterpriseName"},
+                                       {"EnterpriseCode", "EnterpriseName", "Start"})):
+        raise RuntimeError("Expected the original enterprise and administrator declaration")
+    # A pre-guard upgrader rejects this unknown field. Never retry without it.
+    return dict(Instance=config["instance"], **enterprise, Login=config["login"], Password=config["password"],
+                FirstHireRuleOnly=True, FirstHireRule=rule)
+
+
 def first_business(command, conn):
-    if os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE or not runtime.registered_profile():
+    profile = runtime.registered_profile()
+    if os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE or not profile:
         raise RuntimeError("Explicitly select a registered CHNHCM_LOCAL_PROFILE")
+    if command == "first-hire-rule" and (runtime.PROFILE == "default" or profile.get("temporary") is not False):
+        raise RuntimeError("Select a named persistent profile for the first hire rule")
     database = runtime.database_container()
     if not database or not database["running"]:
         raise RuntimeError("This profile's database must be running")
@@ -264,7 +283,12 @@ def first_business(command, conn):
     if not isinstance(data, dict) or data.get("instanceId") != config["instance"]:
         raise RuntimeError("Expected this profile's instanceId")
     receipt = ""
-    if command == "country-catalog":
+    mode = command
+    if command == "first-hire-rule":
+        data = first_hire_declaration(config, data)
+        mode = "initialize"
+        connection = "CHNHCM_ADMIN_DATABASE_URL"
+    elif command == "country-catalog":
         del data["instanceId"]
         if set(data) != {"login", "password"} or not all(isinstance(v, str) and v for v in data.values()):
             raise RuntimeError("Expected operator login and password on stdin")
@@ -278,7 +302,7 @@ def first_business(command, conn):
         connection = "CHNHCM_ADMIN_DATABASE_URL"
     # Never forward unrelated credentials or expose child diagnostics.
     env = {"CHNHCM_INSTANCE_ID": config["instance"], connection: environment(config, conn)[connection]}
-    result = subprocess.run([str(BIN / "upgrader"), "-mode", command], cwd=ROOT, env=env,
+    result = subprocess.run([str(BIN / "upgrader"), "-mode", mode], cwd=ROOT, env=env,
                             input=json.dumps(data), text=True, capture_output=True)
     if result.returncode:
         raise RuntimeError(command + " failed. Check current authorization and request.")

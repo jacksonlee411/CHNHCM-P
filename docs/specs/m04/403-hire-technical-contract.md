@@ -213,19 +213,44 @@ M10 先收齐并关闭查询结果，按任职号、起日、止日稳定排序�
 
 [业务场景](401-direct-hire-requirements.md#first-hire-bootstrap)采用[办理权限](401-direct-hire-requirements.md#m04-br-001)、[身份与依据](401-direct-hire-requirements.md#m04-br-002)、[主体资格](401-direct-hire-requirements.md#m04-br-004)和[按职务规则](401-direct-hire-requirements.md#m04-br-005)。沿用[登记合同](../m01/503-person-registration-design.md)、[办理表单](402-hire-interactions.md#hire-form)与[事务约定](#hire-transaction)。不增加跨域 SQL、共用表或第二套政策。
 
-**初始化。** 在独立持久库按[升级器](../../../cmd/upgrader/main.go)的 `-mode initialize` 经标准输入提交本客户原初始化声明，仅增加 `FirstHireRule` 对象，示例为 `{"Version":"T02-employee-1","From":"2026-12-15"}`。起日不晚于首次实际到岗日，同一版本覆盖当天和未来两例。A 的主体用途、组织职务、可用职级及任职规则从首日覆盖两份完整任期。使用原实例、企业及初始化账号，私有配置留仓外。省略结束日，按[第 1 节](#hire-ports)处理。同版同期间重复初始化应保留原件，冲突区间、未知版本应失败。仅设置客户入职规则，不设置开发、人员、身份或任职夹具，不用本地启动的 `--first-hire`。X03 政策与 M03 任职规则仍需分别配置。三者各缺一项时，以其余条件齐全的请求验证阻断。
+**初始化。** 在已初始化的独立持久库按[第 12.2 节](#first-hire-command)选定实例，由命令向同版[升级器](../../../cmd/upgrader/main.go)的 `-mode initialize` 提交原初始化声明、`FirstHireRuleOnly=true` 和 `FirstHireRule` 对象。规则对象示例为 `{"Version":"T02-employee-1","From":"2026-12-15"}`。起日不晚于首次实际到岗日，同一版本覆盖当天和未来两例。A 的主体用途、组织职务、可用职级及任职规则从首日覆盖两份完整任期。使用原实例、企业及初始化账号，私有配置留仓外。省略结束日，按[第 1 节](#hire-ports)处理。同版同期间重复初始化应保留原件，冲突区间、未知版本应失败。仅设置客户入职规则，不设置开发、人员、身份或任职夹具，不用本地启动的 `--first-hire`。X03 政策与 M03 任职规则仍需分别配置。三者各缺一项时，以其余条件齐全的请求验证阻断。
 
 | 环节与权威端 | 取值和范围 | 必须核实的结果 |
 | --- | --- | --- |
 | X03 → M01，人员用途 | 同事务 `Personnel` 返回客户、主体、判定时刻、政策版本及有效截止、人员与材料和联系方式各自的普通及证据天数、保全资格与授予。锁等待后按实际判定时刻复核。 | 政策不存在或到截止时刻不得登记或采用身份。M01 按有效版本计算并留存原截止，证据、保全和普通用途分开。不得以重启或政策换版延长旧档普通使用期。 |
 | M01，登记 | `GET /api/v1/persons/context` 核入口，`POST /api/v1/persons` 对本客户新建者核同份 `register` / `registration` 的 name 及实填字段。本例另需 document。 | [登记命令](../../../internal/contexts/personnel/infra/postgres/write.go)保存一人、一号、首版来源。只写者仅收终态。重复证号拒绝，未获基本读及证件核对权不得泄露原人。 |
 | X03 → M01，选人与核对 | 管理员在委派边界内按[当前档案](../../../internal/contexts/personnel/infra/postgres/grant_directory.go)选择尚无任职的甲。名录 `directory.read` 要求 name、number。另按本人核 `hire.check` / `hire` 的 name、document。 | [CheckIdentity](../../../internal/contexts/personnel/infra/postgres/hire.go)核普通使用期、关系、用途和到岗日，返回人员及版本、证件行及修订。缺项只按另授字段提示。核对不授明文读取权。 |
-| M04，预览和保存 | `POST /api/v1/hires/preview` 后携带期望采用向 `POST /api/v1/hires` 保存。按整份 `hire` 核本人、单位、部门和 arrangement、basis。按下列授权核 employer 用途及 Employee + hire → JobOnly 全期覆盖。 | [首聘命令](../../../internal/contexts/staffing/infra/postgres/hire.go)同事务重核身份、通知、客户规则、组织与任职来源。预览后换证、撤权、缩短用途或过期均不得沿用预览。成功保存关系、任职、动作修订、分段来源、主选择、回执和 Outbox，失败不增加业务事实。 |
+| M04，预览和保存 | `POST /api/v1/hires/preview` 后携带期望采用向 `POST /api/v1/hires` 保存。按整份 `hire.direct` 核本人、单位、部门和 arrangement、basis。按下列授权核 employer 用途及 Employee + hire → JobOnly 全期覆盖。 | [首聘命令](../../../internal/contexts/staffing/infra/postgres/hire.go)同事务重核身份、通知、客户规则、组织与任职来源。预览后换证、撤权、缩短用途或过期均不得沿用预览。成功保存关系、任职、动作修订、分段来源、主选择、回执和 Outbox，失败不增加业务事实。 |
 
 **候选与采用。** [F 的 X03 授权](https://github.com/jacksonlee411/CHNHCM-P/issues/183)分别核企业 `legalentity.read` 的 name、`legalpurpose.check` 和 `assignmentpolicy.check` 的 rule。缺前两项中任一项不能选用主体，缺后一项不能核任职模式。部门、职务、职级的[精确读取](../../../internal/contexts/staffing/application/position.go)即使当天也要求各自 read 与 history.read 的 name、effectiveDate、status。为甲选职级时，职务两种读权都要包含 gradeIds。缺读权不得采用相应目标。
 
 用 `POST /api/v1/hires/targets` 按职务和期间选个人职级。预览与提交按[全段校验](../../../internal/contexts/staffing/infra/postgres/promotion_grades.go)检查职级有效、职务允许，锁内重读并比较期望采用。核对保存的任职分段、职级标识与来源、职务和职级修订。将职务允许范围改至任期中途不含所选职级，旧预览提交应失败。对照无个人职级的有效任职，[定薪依据](../../../internal/contexts/compensation/infra/postgres/award_basis.go)不可用，不写核定。
 
-**原号与交接。** 两步分用提交号。用原主体分别向 `/api/v1/persons/submissions/{submission}/resolve`、`/api/v1/hires/submissions/{sub}/resolve` 请求原结果。核同号同内容、异内容、未执行封闭、原拒绝和并发重试，均不重复建件。按[首聘回执](../../../internal/contexts/staffing/infra/postgres/hire_history.go)核当前任期读权。只获写权时不依赖回执中的标识继续办理。任职生成后，由管理员另授指定任期的 `employment.directory`、`employment.read`（arrangement、basis），[原办理](../../../internal/contexts/staffing/infra/postgres/assignment_history.go)另授同人、单位、部门的 history（arrangement、basis）。单撤 history 拒读原件，保留获权回执。再撤 employment.read，首聘回执只确认终态，不回动作、修订、关系、任职或记录号。以 `GET /api/v1/persons/{id}/employment` 和获权原办理查回人员、关系、任职、动作及修订、任职来源版本、个人职级与有效期，按[任期交接](#assignment-payroll-source)交 M09、M10。未来任职不能依赖今日部门范围取得读取权。
+**原号与交接。** 两步分用提交号。用原主体分别向 `/api/v1/persons/submissions/{submission}/resolve`、`/api/v1/hires/submissions/{sub}/resolve` 请求原结果。核同号同内容、异内容、未执行封闭、原拒绝和并发重试，均不重复建件。按[首聘回执](../../../internal/contexts/staffing/infra/postgres/hire_history.go)核当前任期读权。只获写权时不依赖回执中的标识继续办理。任职生成后，由管理员另授指定任期的 `employment.directory`、`employment.read`（arrangement、basis），[原办理](../../../internal/contexts/staffing/infra/postgres/assignment_history.go)另授同人、单位、部门的 `hire.direct.history`（arrangement、basis）。单撤该项拒读原件，保留获权回执。再撤 employment.read，首聘回执只确认终态，不回动作、修订、关系、任职或记录号。以 `GET /api/v1/persons/{id}/employment` 和获权原办理查回人员、关系、任职、动作及修订、任职来源版本、个人职级与有效期，按[任期交接](#assignment-payroll-source)交 M09、M10。未来任职不能依赖今日部门范围取得读取权。
 
 **复验。** 在同一候选上，从正常菜单以桌面 1440×900 和原生 200%（先校准 1280×900，固定外框放大）各办独立合成样本，核放弃、回程、已开页面撤权、按号恢复及重启。另以真实 API 分别改人、单位、部门、实例、有效期或拆分同份必需字段，保留其他条件。对照拒绝前后人员来源、关系、任职、动作修订及消息数，区分入口不可选、业务拒绝回执与事务失败。撤读后复查链接和旧回执，不得披露受限信息。与 C 的定薪、归组和工资联验分别留证。
+
+### 12.1 专用动作的调用与来源判别
+
+[401 §7.3](401-direct-hire-requirements.md#first-hire-bootstrap)采用 [X03-BR-020 公开动作](https://github.com/jacksonlee411/CHNHCM-P/blob/11686d7fd1bb440ae927b91d80e4172451bbedc6/internal/contexts/access/public/first_business.go)。本节细化上文通用办理与历史权限，仅适用于按职务直接首聘。沿用 `EmploymentAllowed`。X03 单向兼容原已覆盖此次业务的 hire、history，不把专用权用于通用判定。M04 不自行合并授予或查询授权表。
+
+1. 人员详情的办理能力、任用决定、用人单位、部门、职务、职级等候选按 `access.DirectHire` 查询。仅能力及候选查询可省略待选目标，逐项代入已有和候选目标。读取任职规则核拟任全期。岗位候选、含岗位的决定及按岗位任用仍核原 hire，再聘始终核 employment.rehire。没有通用权时不返回岗位目标。入口能力不能替代提交核权。
+2. [预览及保存](../../../internal/contexts/staffing/infra/postgres/hire.go)由服务端检查录用交接上下文、再聘依据、岗位和既有关系。仅独立首聘、无岗位、全期 Employee + hire → JobOnly 可用专用权。采用服务端重新取得的分段，逐段无岗位、不占编。客户端期望采用仅用于比对。录用调用即使按职务也只核原 hire。预览及写入均须精确核本人、用人单位、部门，任一缺项不得按能力查询放行。传业务事务及外层 `guard.Bind(ctx)`，锁后核实际来源、授权与核身，提交前由外层 ValidateUse 复判期限。撤权或过期不得产生业务写入。
+3. 同号重送和原号查询沿用终态与当前任期读权，不重办、不按原写权返回原件。异号复用任用决定时核原人、单位、部门、任期、采用来源和本次办理权，预览展示原采用另核原件权。原件入口、历史标志和分段用已发布动作与确切修订判别。仅主岗 Hire、存在首聘采用、无录用来源、无再聘依据、无计划岗位且全段按职务时核 `access.DirectHireHistory`。其余沿用原 history。按首聘时实际部门核原件权。专用原件权须同时核同一实际任期的 employment.directory 和 employment.read，覆盖直达、历史标志、旧修订、分段、异号复用决定时预览原采用。单缺任何一项或跨任期拼接均拒绝专用路径。缺名录权时仅可按独立有效的原通用 history 和原任期读权读取，不扩大原范围。同号回执仍只核当前任期读权，业务台账另核 register.read。不得从当前岗位、当前部门、前端标志或动作名独自推定来源。
+4. [专用权反例](401-direct-hire-requirements.md#first-hire-bootstrap)用同一组三项目标，其他前置齐备。单独撤办理权、原件权、任期读权，分别核旧表单、新号、同号和历史链接，再重启复查。对比原件所采用的职级与各段修订、业务事实及 Outbox，保留拒绝终态与事务回滚的差别。X03 及 M04 同一对提交接测。
+
+<a id="first-hire-command"></a>
+### 12.2 新持久环境的首聘规则命令
+
+在 [401 §7.4](401-direct-hire-requirements.md#74-单独配置首聘规则) 的独立环境显式设置 `CHNHCM_LOCAL_PROFILE`，以同一构建的 `python3 scripts/local-bu.py first-hire-rule` 执行第 12 节初始化。标准输入为单份 JSON，例如 `{"instanceId":"<本环境实例>","Version":"T02-employee-1","From":"2026-12-15"}`。仅可另加 `Until`。字段区分大小写，拒绝重复、额外、缺失、空值、非字符串及非正式版本。不得传历史夹具、账号、企业、授予或数据库配置。日期为 YYYY-MM-DD，由 Go 核期间、版本及重送，结束日不含，省略为无上限。
+
+沿用共享命令的生命周期锁和归属检查，须为本树已登记的具名持久环境，拒绝默认及临时环境。数据库容器须已运行且绑定端口与卷均匹配，实例须与原私有配置一致。复用原企业（沿用启动时的本地企业默认值）、原初始化账号及部署连接，只允许传所列原始声明字段，增加 FirstHireRule 和 FirstHireRuleOnly=true，调用升级器 initialize。只传实例和部署连接环境变量，声明走子进程标准输入。失败不回显请求、凭据或子进程诊断。不改变启动、默认环境、夹具及其他命令。
+
+**原实例保护。** 仅限已完整初始化的原库。脚本传入的 `instanceId`、原配置、部署连接所指实例、升级器的 `CHNHCM_INSTANCE_ID` 和声明 `Instance` 须一致。升级器在写入前按同版存储合同检查迁移账本。本批要求 00001 至 00133 全部已应用，不接受待迁移的旧库。只在原初始化声明中传企业代码、名称、已有的起日（如有）、原 `admin` 登录和密码，以及本节规则和专用标记。
+
+在同一初始化事务锁内核该实例已有管理根、原初始化账号及凭据、原企业和声明。管理员可已交接，不能要求原初始化账号仍是现任管理员。原账号按既有凭据轮换规则校验。任一缺失或不符均拒绝，回滚本次全部写入。专用模式只可写正式首聘规则，拒绝缺规则、只读身份、开发夹具、历史版本及附带授予，跳过管理资格、目录和其他初始化。旧升级器不认识 FirstHireRuleOnly 时必须拒绝，禁止去掉标记重试。普通 up 与现行升级路径不变。
+
+**验证。** 轻量测试用合成配置核参数、锁、脚本拒绝时不调用升级器和诊断隔离。以下用独立实库对照办理前后的企业、账号、管理资格、权限、地址类型目录和原规则件数及内容。
+
+- 账本不齐、仅完成迁移、仅有企业、缺原账号或凭据、缺管理根、错实例、声明冲突、夹具和旧升级器分别拒绝，零新增、零覆盖。不得用配置命令补齐初始化。
+- 正常库按第 12 节验证起日前、起日及不含结束日。提交前中断重试，与已提交但回执中断后重送，分别核最终仅一份同版同期原规则。同版异期拒绝，原件不变。成功也不增加账号、目录或授权。重启后核规则与已撤权限。

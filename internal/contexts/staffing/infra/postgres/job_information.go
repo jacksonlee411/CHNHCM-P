@@ -355,7 +355,7 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 			if !read.from && !read.to {
 				continue
 			}
-			history, e := u.actionDisclosure(ctx, item, true)
+			history, e := u.originalDisclosure(ctx, item)
 			if e != nil {
 				return e
 			}

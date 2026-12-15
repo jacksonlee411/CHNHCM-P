@@ -4745,7 +4745,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
+        "scope": "#185 方案独评，第 7 节，空库登记、当日与未来首聘、个人职级和定薪交接。另重审第 7.3 节专用办理和原件范围、第 7.4 节单独配置规则、完整初始化与中断重试。前次审阅见 docs/verification/223-accepted-offer-quote.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -4805,7 +4805,7 @@
       "review": {
         "date": "2026-12-15",
         "reviewer": "独立评审代理 review185，未参与编写、实施或整改。",
-        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
+        "scope": "#185 方案独评，第 12 节，正式初始化、政策采用、全期授权、实际任期与历史回执。另重审第 12.1 节调用及按来源判权、第 12.2 节原实例保护、完整账本及两类中断。前次审阅见 docs/verification/321-m04-assignment-source-plan-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
       },
@@ -39301,10 +39301,10 @@
         "base_commit": "b3ec6af0099b91ef17604053fdf04b8133577d96",
         "working_tree": "clean",
         "change_description": "在 #185 上核对正常初始化、首聘与首次定薪的交接。",
-        "environment": "P53 固定 wt-dev-e，独立代理静核方案与代码，复用已保全的 9.1 和 Oracle HCM 9.2 Image 56 文档。",
-        "scope": "401 第 7 节及 403 第 12 节。",
+        "environment": "P53 固定 wt-dev-e，first185-e 合成数据。自有联测树先用 28f38950，再用与 dfcb7465 同树的 3e385052。复用已保全的 9.1 和 Oracle HCM 9.2 Image 56 文档。",
+        "scope": "401 第 7 节及 403 第 12 节、M04 与首聘规则命令。",
         "purpose": "review",
-        "conclusion": "第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。",
+        "conclusion": "第 1 轮发现重大、普通各一项，修订并独立复核关闭。第 2、3 轮整版均无新增发现，方案通过。双档首聘完成，实施后 E 整版三轮通过。",
         "evidence_access": "repository",
         "results": [
           {
@@ -39321,10 +39321,50 @@
             "check": "第 2、3 轮重审双规格、职级分段、错人、现权回读与交接",
             "result": "passed",
             "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "专用动作方案首轮缺同一任期名录权，撤权文字有误",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "b58319bf 逐项复核及两轮整版重审，核首聘来源、三项范围、任期双权及旧原件",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "04cdc5e6 首轮发现仅迁移环境可能越权新增企业、账号及管理资格",
+            "result": "failed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "d28554f5、abcfd7a8 原库保护方案复核关闭，后两轮整版重审无新增",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "a8e110c8 按 5007e3c2、2b9b47f8 重审完整初始化、管理交接与中断，三轮双规格整版无新增",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "28f38950 双档登记和首聘、原件及授予撤销、规则中断重试与实施后三轮整版独评",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "F 6fe747a2 再聘实参和候选拒绝，核对三种授权状态下的 X03 端口实库结果",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
+          },
+          {
+            "check": "同步 #189 后 dfcb7465 同树双档复验登记、错人核身、首聘、分项撤权、原件及重启重入",
+            "result": "passed",
+            "evidence": "docs/verification/321-m04-first-hire-bootstrap-review.md"
           }
         ],
         "limitations": [
-          "仅方案，正式授权、正常空库及双档操作、定薪和工资联验待实测。"
+          "正式候选采用已有职级，最小授权首建职级仅在合用版验证。再聘反例仅核 X03 端口，未实跑再聘菜单。定薪和工资联验由 C 另验。远程门禁另核。"
         ]
       },
       {
