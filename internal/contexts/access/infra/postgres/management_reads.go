@@ -519,6 +519,7 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 		return v, e
 	}
 	m.checking = true
+	m.showStatutoryLabels = m.root && q.Area != "accounts"
 	v, e = m.view(q)
 	if e != nil {
 		return v, e
@@ -547,6 +548,18 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 		// Grant details can append an original scope after the choices
 		// have been collected. Redact once, after both projections are complete.
 		if def.Kind == "scope" {
+			if app.StatutoryScope(def.TargetKind) {
+				if !m.root {
+					def.StatutoryAt = ""
+				}
+				if !m.root || !m.hasTarget(def.TargetKind, def.TargetID) {
+					def.TargetID = ""
+					def.StatutoryPersonID = ""
+				}
+				if !m.hasTarget("person", string(def.StatutoryPersonID)) {
+					def.StatutoryPersonID = ""
+				}
+			}
 			switch def.TargetKind {
 			case access.DirectHireScope:
 				if !m.hasTarget(def.TargetKind, def.TargetID) {

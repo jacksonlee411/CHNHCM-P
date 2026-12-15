@@ -3,6 +3,11 @@
 package bootstrap_test
 
 import (
+	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
+	"context"
+	"net/url"
+	"slices"
+
 	"testing"
 	"time"
 
@@ -93,4 +98,143 @@ DROP FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]);
 ALTER FUNCTION access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_permission;
 ALTER TABLE access.policy_version DROP CONSTRAINT statutory_scope_key;
 DELETE FROM public.goose_db_version WHERE version_id=134`)
+}
+
+// The dated owner directory is simulated until the composition-root handoff.
+// Management, personnel, session, PostgreSQL locks and guards are real.
+func TestRegularPayrollStatutory(t *testing.T) {
+	m := managed(t)
+	svc := m.runtime.Management.(*accessdb.Store)
+	id := foundation.NewID
+	pass := id()
+	subject := m.create("tax-clerk", m.instance, pass)
+	user := m.login("tax-clerk", pass)
+	var enterprise string
+	must(t, m.admin.QueryRow(m.ctx, "SELECT enterprise_id FROM organization.enterprise WHERE instance_id=$1", m.instance).Scan(&enterprise))
+	policy := a.PersonPolicyCommand{InstanceID: m.instance, RequestID: id(), Operation: "set", Registration: true, HireCheck: true, ValidUntil: time.Now().Add(time.Hour).Truncate(time.Second), OrdinaryDays: 30, EvidenceDays: 60, MaterialDays: 10, MaterialEvidenceDays: 20, ContactDays: 15, ContactEvidenceDays: 45}
+	must(t, bootstrap.ChangePersonnelPolicy(m.ctx, m.admin, m.instance, policy))
+	registrarPassword := id()
+	registrar := m.create("first-registrar", m.instance, registrarPassword)
+	firstIssue(m, registrar, firstRole(a.Definition{TargetKind: "enterprise", TargetID: enterprise}, a.RegisterPerson, "", "name"), nil)
+	registered := m.login("first-registrar", registrarPassword).call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": "指定扣缴人员"}, "", 200)
+	if registered["outcome"] != "accepted" || registered["id"] != nil {
+		t.Fatal("registration alone must not disclose personnel ids")
+	}
+	var person string
+	must(t, m.admin.QueryRow(m.ctx, "SELECT person_id FROM personnel.person WHERE instance_id=$1", m.instance).Scan(&person))
+	target := id()
+	const day = "2025-07-01"
+	scope := a.Definition{TargetKind: "tax_withholding", TargetID: target, StatutoryAt: day, StatutoryPersonID: a.OptionalText(person)}
+	svc.StatutoryTargets = nil
+	m.cmd(m.root, firstRole(scope, "tax.read", "taxBasis", ""), 403)
+	calls := 0
+	svc.StatutoryTargets = func(ctx context.Context, kind string, ids []string, p foundation.Period) ([]a.Target, error) {
+		calls++
+		if p.From != day || p.Until != "2025-07-02" || ids != nil && !slices.Equal(ids, []string{target}) {
+			return nil, nil
+		}
+		return []a.Target{{Kind: kind, ID: target, Name: "单日实辖", Code: "T-1"}, {Kind: "unrelated", ID: target, Name: "无关"}}, nil
+	}
+	search := a.ScopeSearch{Dimension: "tax_withholding", StatutoryAt: day, Page: 1}
+	const path = "/api/v1/access/scope-candidates"
+	user.call("POST", path, search, "", 403)
+	if calls != 0 {
+		t.Fatal("unauthorized search reached directory")
+	}
+	page := m.root.call("POST", path, search, "", 200)
+	if page["total"] != float64(1) {
+		t.Fatalf("directory total=%v", page["total"])
+	}
+	invalid := scope
+	invalid.StatutoryPersonID = ""
+	m.cmd(m.root, firstRole(invalid, "tax.read", "taxBasis", ""), 400)
+	invalid = scope
+	invalid.TargetKind = "tax_withholding_all"
+	m.cmd(m.root, firstRole(invalid, "tax.read", "taxBasis", ""), 400)
+	m.cmd(m.root, firstRole(scope, "contribution.read", "contributionBasis", ""), 400)
+	unrelated := firstIssue(m, subject, firstRole(a.Definition{TargetKind: "instance", TargetID: m.instance}, "country.read", "name", ""), nil)
+	read := firstIssue(m, subject, firstRole(scope, "tax.read", "taxBasis", ""), nil)
+	role := m.cmd(m.root, firstRole(scope, "tax.evaluate", "", ""), 200)["target"].(string)
+	cmd := a.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: subject, Source: "duty", Request: id()}
+	evaluate := m.cmd(m.root, cmd, 200)["target"].(string)
+	scope.TargetKind = "contribution_account_all"
+	scope.StatutoryPersonID = ""
+	firstIssue(m, subject, firstRole(scope, "contribution.read", "contributionBasis contributionEmployerAmount", ""), nil)
+	view := viewMgmt(t, m.root, "roles?choices=1")
+	if !slices.ContainsFunc(view.Versions, func(d a.Definition) bool {
+		return d.TargetKind == "tax_withholding" && d.TargetID == target && string(d.StatutoryPersonID) == person && d.StatutoryAt == day
+	}) {
+		t.Fatal("scope pair missing from management")
+	}
+	u, err := url.Parse(m.server.URL)
+	must(t, err)
+	c := a.Credentials{Token: user.client.Jar.Cookies(u)[0].Value}
+	fact := a.StatutoryFact{InstanceID: m.instance, EnterpriseID: enterprise, ScopeKind: "tax_withholding", ScopeID: target, PersonID: person, RecordID: id(), Revision: id(), SourceVersion: id(), Period: foundation.Period{From: day, Until: "2025-08-01"}, BusinessAt: day}
+	test := func(projected, canRead, canAct bool) {
+		t.Helper()
+		tx, e := m.runtime.Pool.Begin(m.ctx)
+		must(t, e)
+		defer tx.Rollback(m.ctx)
+		var g a.Guard
+		if projected {
+			_, e = tx.Exec(m.ctx, "SET LOCAL lock_timeout='1500ms'")
+			must(t, e)
+			g, e = svc.StatutoryGuard(m.ctx, tx, c, []string{"tax.read", "tax.evaluate"})
+		} else {
+			g, e = svc.Guard(m.ctx, tx, c)
+		}
+		must(t, e)
+		can, e := a.StatutoryEntry(m.ctx, g, enterprise, "tax.read")
+		must(t, e)
+		if can != canRead {
+			t.Fatal("entry", can)
+		}
+		check := func(action string, f a.StatutoryFact, want bool) a.Decision {
+			t.Helper()
+			d, e := a.StatutoryAccess(m.ctx, g, action, f, nil)
+			must(t, e)
+			if d.Allowed != want {
+				t.Fatalf("%s projected=%v allowed=%v want=%v", action, projected, d.Allowed, want)
+			}
+			return d
+		}
+		check("tax.read", fact, canRead)
+		check("tax.evaluate", fact, canAct)
+		other := fact
+		other.PersonID = id()
+		check("tax.read", other, false)
+		other.ScopeKind = "contribution_account"
+		d := check("contribution.read", other, !projected)
+		if !projected && !slices.Contains(d.ReadFields, "contributionEmployerAmount") {
+			t.Fatal("missing employer share")
+		}
+		other = fact
+		other.ScopeID = id()
+		check("tax.read", other, false)
+		generic, e := g.Decide(m.ctx, a.Intent{Action: "tax.read", EnterpriseID: enterprise})
+		must(t, e)
+		if generic.Allowed {
+			t.Fatal("generic bypass")
+		}
+		must(t, g.ValidateUse())
+	}
+	test(false, true, true)
+	lock, e := m.admin.Begin(m.ctx)
+	must(t, e)
+	defer lock.Rollback(m.ctx)
+	_, e = lock.Exec(m.ctx, `SELECT FROM access.policy_version v JOIN access.grant_revision r USING(instance_id)
+ WHERE r.grant_id=$1 AND (v.kind,v.version_id) IN (('role',r.role_id),('scope',r.scope_id),('fields',r.fields_id)) FOR UPDATE OF v`, unrelated)
+	must(t, e)
+	test(true, true, true)
+	must(t, lock.Rollback(m.ctx))
+	firstRevoke(m, subject, evaluate)
+	if m.cmd(m.root, cmd, 200)["target"] != evaluate {
+		t.Fatal("replay replaced original grant")
+	}
+	cmd.Source = "proxy"
+	m.cmd(m.root, cmd, 409)
+	test(true, true, false)
+	svc.StatutoryTargets = nil
+	firstRevoke(m, subject, read)
+	test(false, false, false)
 }

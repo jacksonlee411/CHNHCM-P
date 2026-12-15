@@ -23,7 +23,7 @@ func DelegableReadFields() []string {
 			}
 		}
 	}
-	return withFirstFields(append(payrollAccessFields(appendServiceFields(fields, false), false), access.BenefitEnrollmentOptionField,
+	return withFirstFields(append(payrollAccessFields(appendServiceFields(withStatutoryFields(fields, false), false), false), access.BenefitEnrollmentOptionField,
 		access.BenefitEnrollmentPeriodField, access.BenefitEnrollmentAuditField), false)
 }
 
@@ -32,7 +32,7 @@ var PayWrite = strings.Fields("amount planId componentId effectiveDate reason no
 func DelegableWriteFields() []string {
 	fields := append(append(append(slices.Clone(DepartmentWrite), QuotaWrite...), PayWrite...), access.HRServiceCatalogField)
 	fields = append(fields, "scope", "components", "rates")
-	return withFirstFields(append(payrollAccessFields(appendServiceFields(fields, true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField), true)
+	return withFirstFields(append(payrollAccessFields(appendServiceFields(withStatutoryFields(fields, true), true), true), access.BenefitEnrollmentOptionField, access.BenefitEnrollmentPeriodField), true)
 }
 
 func PayDuty(actions []string) bool {
@@ -129,6 +129,16 @@ func ManagementCatalog() []access.CatalogAction {
 	add(access.DeductionWithdraw, "撤回福利费用确认", enrollmentMenu, "BenefitCostCommandEntry、PayrollOriginAccess")
 	add("tax.assess", "确认适用税务评估", "工资 → 工资工作台", "confirmTaxAssessment")
 	add("contribution.assess", "确认参缴义务", "工资 → 工资工作台", "confirmContributionObligation")
+	for _, d := range regularDuties {
+		menu := "工资 → 工资工作台"
+		if strings.HasPrefix(d.action, "tax.") {
+			menu = "工资 → 个税扣缴"
+		}
+		if strings.HasPrefix(d.action, "contribution.") {
+			menu = "工资 → 社保公积金"
+		}
+		add(d.action, d.label, menu, d.action)
+	}
 	add("payroll.seal", "正式封存及确认更正", "工资 → 工资工作台", "confirmSettlement")
 	add("payroll.publish", "发布工资单", "工资 → 工资工作台", "publishPayslip")
 	add("payment.reconcile", "办理工资付款及核销", "工资 → 工资工作台", "recordBankReceipt")
@@ -276,6 +286,9 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if StatutoryScope(scope.TargetKind) || slices.ContainsFunc(role.Actions, IsRegularDuty) || slices.ContainsFunc(fields.Read, statutoryField) || slices.ContainsFunc(fields.Write, statutoryField) {
+		return len(role.Actions) == 1 && dutyFor(role.Actions[0]).valid(scope.TargetKind, fields.Read, fields.Write)
 	}
 	if FirstBusiness(scope.TargetKind, role.Actions) {
 		return firstPublication(role.Actions, scope.TargetKind, fields.Read, fields.Write)

@@ -86,7 +86,7 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
+	return app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
 		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 

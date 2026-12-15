@@ -24,6 +24,9 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	if (d.Kind != "scope" || d.TargetKind != access.DirectHireScope) && (d.HirePersonID != "" || d.HireEmployerID != "" || d.HireDepartmentID != "") {
 		return "", invalidManagement("该策略不接受首聘目标")
 	}
+	if (d.Kind != "scope" || !app.StatutoryScope(d.TargetKind)) && (d.StatutoryAt != "" || d.StatutoryPersonID != "") {
+		return "", invalidManagement("该策略不接受税费范围")
+	}
 	right := policyRight(d.Kind)
 	if !m.permits(right, "", nil) {
 		return "", managementDenied()
@@ -64,7 +67,11 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 				m.targets = append(m.targets, access.Target{Kind: "person", ID: d.TargetID, Name: rows[0].Name, Code: rows[0].Number})
 			}
 		}
-		if d.TargetKind == access.DirectHireScope {
+		if app.StatutoryScope(d.TargetKind) {
+			if err := m.checkStatutoryScope(d); err != nil {
+				return "", err
+			}
+		} else if d.TargetKind == access.DirectHireScope {
 			if d.TargetID != "" && d.TargetID != d.ID {
 				return "", invalidManagement("请按实际三项目标发布直接首聘范围")
 			}
@@ -98,6 +105,9 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 			return "", managementDenied()
 		}
 		v.ScopeKind, v.ScopeID = d.TargetKind, d.TargetID
+		if app.StatutoryScope(d.TargetKind) {
+			v.ScopeID = id
+		}
 	case "fields":
 		allRead := app.DelegableReadFields()
 		allWrite := app.DelegableWriteFields()
@@ -136,6 +146,12 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	_, err := m.tx.Exec(m.ctx, `INSERT INTO access.management_publication(instance_id,kind,version_id,name,scope_id,fields_id) VALUES($1,$2,$3,$4,$5,$6)`, m.instance, d.Kind, id, d.Name, nullable(d.Scope), nullable(d.Fields))
 	if err != nil {
 		return "", err
+	}
+	if d.Kind == "scope" && app.StatutoryScope(d.TargetKind) {
+		if _, err = m.tx.Exec(m.ctx, `INSERT INTO access.statutory_scope(instance_id,version_id,target_kind,target_id,business_at,person_id)
+ VALUES($1,$2,$3,$4,$5::text::date,$6)`, m.instance, id, d.TargetKind, d.TargetID, string(d.StatutoryAt), nullable(string(d.StatutoryPersonID))); err != nil {
+			return "", err
+		}
 	}
 	if d.Kind == "scope" && d.TargetKind == access.DirectHireScope {
 		if _, err := m.tx.Exec(m.ctx, "INSERT INTO access.direct_hire_scope(instance_id,version_id,person_id,employer_id,department_id) VALUES ($1,$2,$3,$4,$5)", m.instance, id, d.HirePersonID, d.HireEmployerID, d.HireDepartmentID); err != nil {
@@ -240,7 +256,7 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 		if !ok {
 			return managementDenied()
 		}
-	} else if !m.hasTarget(s.TargetKind, s.TargetID) {
+	} else if !app.StatutoryScope(s.TargetKind) && !m.hasTarget(s.TargetKind, s.TargetID) {
 		return managementDenied()
 	}
 	return nil
@@ -503,6 +519,9 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 }
 
 func (m *manager) checkFirstTarget(s access.Definition) error {
+	if app.StatutoryScope(s.TargetKind) {
+		return m.checkStatutoryScope(s)
+	}
 	switch s.TargetKind {
 	case access.DirectHireScope:
 		return m.checkHireScope(s)
