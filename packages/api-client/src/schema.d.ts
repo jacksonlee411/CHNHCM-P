@@ -8492,6 +8492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payment/results/{resultId}/command-receipts/{commandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 按本人原命令号查回付款请求引用
+         * @description 仅定位原记录。无命中不证明未提交，命中不证明新载荷一致或已到账。
+         */
+        get: operations["readPaymentCommandReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payment/results/{resultId}": {
         parameters: {
             query?: never;
@@ -10906,6 +10926,19 @@ export interface components {
             reversalEventId?: string;
             /** Format: date */
             reversedOn?: string;
+        };
+        PaymentCommandReceipt: {
+            /** Format: uuid */
+            commandId: string;
+            /** Format: uuid */
+            resultId: string;
+            /** Format: uuid */
+            requestId: string;
+            /**
+             * Format: uuid
+             * @description 仅逐行到账原命令返回对应付款行号
+             */
+            lineId?: string;
         };
         PaymentAttempt: {
             /** Format: uuid */
@@ -40928,6 +40961,38 @@ export interface operations {
                 };
             };
             /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readPaymentCommandReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resultId: string;
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人同结果原命令及付款请求引用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentCommandReceipt"];
+                };
+            };
+            /** @description 原件不可见或无法核验 */
             default: {
                 headers: {
                     [name: string]: unknown;
