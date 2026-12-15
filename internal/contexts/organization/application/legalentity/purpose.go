@@ -97,6 +97,19 @@ func CoverActive(period f.Period, records []ActiveRecord, label string) error {
 	return nil
 }
 func ResolvePurpose(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose) ([]org.LegalAdoption, error) {
+	return resolveQualification(in, entitySource, version, records, rows, false)
+}
+
+// ResolveStatutoryPrincipal is limited to configuring the principal itself.
+// It cannot qualify a person or an assignment for this purpose.
+func ResolveStatutoryPrincipal(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose) ([]org.LegalAdoption, error) {
+	if in.BU != "" || in.Location != "" || in.Role != "withholding" && in.Role != "contribution" {
+		return nil, f.Fail(400, "M02_INVALID_INPUT", "主体配置参数无效")
+	}
+	return resolveQualification(in, entitySource, version, records, rows, true)
+}
+
+func resolveQualification(in org.PurposeCheck, entitySource, version string, records []ActiveRecord, rows []org.LegalPurpose, principalOnly bool) ([]org.LegalAdoption, error) {
 	if !ValidRole(in.Role) || !in.Period.Valid() {
 		return nil, f.Fail(400, "M02_INVALID_INPUT", "用途或拟任期间无效")
 	}
@@ -145,13 +158,13 @@ func ResolvePurpose(in org.PurposeCheck, entitySource, version string, records [
 		if a.Declaration == "" {
 			return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少所选用途资格")
 		}
-		if requiredBU {
+		if requiredBU && !principalOnly {
 			if bu == "" {
 				return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少适用的业务单元绑定")
 			}
 			a.Bindings = append(a.Bindings, bu)
 		}
-		if requiredLocation {
+		if requiredLocation && !principalOnly {
 			if location == "" {
 				return nil, f.Fail(409, "M02_PURPOSE_GAP", p.From+" 起缺少适用的地点绑定")
 			}
