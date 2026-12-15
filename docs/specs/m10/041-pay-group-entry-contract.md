@@ -81,6 +81,8 @@
 
 依 [C v2](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739301138) 和 [D 同因排查](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739276267)，仅授 M13 employerAmount 不授 M12 单位额，反向只授 M12 单位额也不能读 M13。两边分别核金额、差额、费率、原件和可反推合计。即使显式全范围也不等于任意人员。按 E/F 所取真实任职、责任主体、用途、作用段及源版逐项验证选择、历史原版及新旧稿。以无账户首次办理、同实例无关人、转出后原件与转入后新稿分别查。切换主体、人员、账户、日期或权限后清除旧候选、页码、计数及可反推结果，再查 choices。不能凭已有个人行或上次选择认定范围。独立导航并发取各域，不因某一域挂起阻塞其他获权入口。联合 C/E/F 用同账号按角色、范围、字段版本分别锁无关与必要授权，前者能继续，后者等待终检，撤权先提交时不得复现原件或新增办理。
 
+按 [E 同因](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739387619) 和 [F 接收](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739418586)，旧按岗 assessment 的当前读取和指定原号分别验证。以旧 assess 单权、新本域单权、两者兼有和逐项撤权从工作台、职务信息、独立菜单及旧书签重开。在同岗同月常规版已存在时，旧权不能借 Current 或 Original 读常规版，查当前失败不得回退旧头。准确旧号按旧原件现权独立读回。M11 查指定拟发清单评估，M12 常规读取只走获权投影。R08 和 R08A 共用义务版及分配号，按结果经 Adoption 区分新扣 155,000 分与结转 155,000 分、本次零分；按结果重验依据，不能凭汇总版或同月定位。
+
 ### 4.3 共享交互、返回和断联
 
 1. [SettlementForm](../../../apps/web/src/features/payroll/SettlementForm.tsx) 和 [Settlements](../../../apps/web/src/features/payroll/Settlements.tsx) 严格解析本次动作必需的唯一参数。岗、期、月、任务、候选、结果、原号、行与修订有歧义或不符时停在安全的错误页，不能自动取第一项、当前头或同人另岗。合法旧原号按原口独立重读，无依据的历史不倒填。真实链接保留修饰键与新标签行为。仅传受控路径及定位引用，不在地址或持久缓存附加人名、金额、证据正文或权限。
@@ -99,6 +101,6 @@
 
 按 [F 交接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7739343241) 及 [D 对撤回的核准](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907) 分开三条路径，均待 F 实口。
 
-1. 付款原件只读 GET `payment/results/{resultId}`，按 payment.reconcile 及原工资范围核对 records 的 id、resultId、status，lines 的 lineId、assignmentId、payerId、cents、creditedCents、returnedCents，以及 history 的 id、lineId、reference、cents、recordedAt 和可选 paymentEventId、paidOn。撤回事件、金额及日期按原行另列。无日期不显示已核实，不能用记录时刻代替。
+1. 付款原件只读 GET `payment/results/{resultId}`，按 payment.reconcile 及原工资范围核对 records 的 id、resultId、status，lines 的 id、assignmentId、payerId、cents、creditedCents、returnedCents，以及 history 的 id、lineId、reference、cents、recordedAt 和可选 paymentEventId、paidOn。按[基线字段核对](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739472784)保留 PaymentLine.id，限定同一结果、原请求，以 history[].lineId 对准 lines[].id。两行同额且返回倒序也对准各自回执号，无行号的请求级观察不挂到具体行。撤回事件、金额及日期按原行另列。无日期不显示已核实，不能用记录时刻代替。
 2. 同一路径 POST 的 query 在原人期锁内同步 LOCAL_TEST 独立撤回事件，原事件、原行、金额、日期及证据由渠道给出。验撤回先于确认、确认先于撤回和 R08 确认后撤 R07 阻断 R08A。重放不再冲减，异载拒绝，故障后原号重查。既有 return 仅超额追收，足额到账可追收为零，不拿该动作验渠道撤回。无新退款命令。
 3. M11 GET `tax/commitments/{id}` 的 recognitionPreview 展示 memberId、status、获证 incomeDate、grossCents、taxCents、netCents 及本域成员行标识、净额和状态。还须获付款原件读才给事件、请求、付款行及链接。撤付款读后无链接，撤税读后控制记录和预览均 404。核对异日时无新确认，缺证仍未决。A 用独立浏览器文件，原 payroll223、payroll226、payroll-history、raise-cycle 的联合前置交 F 同步。
