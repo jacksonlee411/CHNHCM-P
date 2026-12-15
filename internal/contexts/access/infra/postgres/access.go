@@ -26,6 +26,7 @@ import (
 )
 
 type Store struct {
+	StatutoryTargets   func(context.Context, string, []string, foundation.Period) ([]access.Target, error)
 	HRServiceDirectory access.HRServiceDirectory
 	PayrollDirectory   access.PayrollDirectory
 	PayDirectories     map[string]access.ScopeDirectory

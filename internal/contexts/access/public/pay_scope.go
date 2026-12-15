@@ -29,6 +29,7 @@ type PayScope struct {
 	Plans       []ScopeValue `json:"plans"`
 }
 type ScopeSearch struct {
+	StatutoryAt  OptionalText  `json:"statutoryAt,omitempty"`
 	PayrollDraft *PayrollScope `json:"payrollDraft,omitempty"`
 	ConfigID     string        `json:"configId,omitempty"`
 	Rights       []string      `json:"rights,omitempty"`
