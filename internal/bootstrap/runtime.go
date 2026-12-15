@@ -1246,6 +1246,56 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND i.indisvalid AND i.indisready AND i.indisunique AND NOT i.indnullsnotdistinct
               AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','instance_id,attempt_id','payment.attempt','instance_id,id'),
+            (136,'payment.local_credit_line','instance_id,event_id,attempt_id','payment.local_credit','instance_id,event_id,attempt_id'),
+            (136,'payment.local_credit_line','instance_id,attempt_id,line_id','payment.attempt_line','instance_id,id,line_id'),
+            (136,'payment.local_reversal','instance_id,event_id,attempt_id,line_id,reference','payment.local_credit_line','instance_id,event_id,attempt_id,line_id,reference'),
+            (136,'payment.reversal_observation','instance_id,reversal_id','payment.local_reversal','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','instance_id,observation_id','payment.observation','instance_id,id'),
+            (137,'tax.source_record','instance_id,id,previous','tax.source_record','instance_id,id,revision'),
+            (137,'tax.source_record','instance_id,scope_id','tax.withholding_scope','instance_id,id'),
+            (137,'tax.withholding_registration','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.tax_identity','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.tax_identity','instance_id,registration_revision','tax.withholding_registration','instance_id,revision'),
+            (137,'tax.tax_policy','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.rate_bracket','instance_id,revision','tax.tax_policy','instance_id,revision'),
+            (137,'tax.deduction','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.ledger','instance_id,scope_id','tax.withholding_scope','instance_id,id'),
+            (137,'tax.opening','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.opening','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.opening_month','instance_id,revision','tax.opening','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,revision','tax.assessment','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.regular_assessment','instance_id,opening_revision','tax.opening','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,identity_revision','tax.tax_identity','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,registration_revision','tax.withholding_registration','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,policy_revision','tax.tax_policy','instance_id,revision'),
+            (137,'tax.income_line','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.applied_proof','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.promise','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.promise_payee','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,event_id,line_id','tax.income_evidence','instance_id,event_id,line_id'),
+            (137,'tax.payment_use','instance_id,recognition_id','tax.ledger_entry','instance_id,id'),
+            (137,'tax.promise_release','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.deduction_use','instance_id,opening_revision','tax.opening','instance_id,revision'),
+            (137,'tax.deduction_use','instance_id,assessment_revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.deduction_use','instance_id,deduction_revision','tax.deduction','instance_id,revision'),
+            (137,'tax.assignment_use','instance_id,revision','tax.regular_assessment','instance_id,revision')
+          ) fk(version,rel,cols,ref,targets)
+          WHERE fk.version=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass(fk.rel) AND c.confrelid=to_regclass(fk.ref)
+              AND c.contype='f' AND c.convalidated AND NOT c.condeferrable
+              AND c.confdeltype='a' AND c.confupdtype='a' AND c.confmatchtype='s'
+              AND i.indrelid=c.confrelid AND i.indisvalid AND i.indisready AND i.indisunique
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.cols
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.confkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.targets
+              AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
           AND (137=ANY(versions))=EXISTS (SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
             WHERE c.conrelid=to_regclass('tax.source_record') AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
               AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct
