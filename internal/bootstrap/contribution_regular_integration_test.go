@@ -208,6 +208,27 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 	if prev.ID != "" {
 		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
 	}
+	if kind == "proof" || kind == "enrollment" {
+		id := ""
+		if kind == "proof" {
+			for _, v := range c.people {
+				for _, reg := range v.regs {
+					if reg.ID == cmd.Proof.Enrollment {
+						id = v.person
+					}
+				}
+			}
+		} else {
+			id = cmd.Enrollment.Person
+		}
+		if id != "" {
+			c.failVersion135(id, 3, func(ctx context.Context, s *contrib.Store) bool {
+				got, e := s.Maintain(ctx, c.g, kind, cmd)
+				var fault *f.Fault
+				return errors.As(e, &fault) && fault.Code == "CONTRIBUTION_VERIFICATION" && reflect.ValueOf(got).IsZero()
+			})
+		}
+	}
 	var result p.Source
 	c.run(func(ctx context.Context) error { var e error; result, e = c.s.Maintain(ctx, c.g, kind, cmd); return e })
 	c.run(func(ctx context.Context) error {
@@ -424,6 +445,13 @@ func (c *contributionCase) collect(v *contributor, month string, q p.QuoteResult
 	in := apply135(q)
 	if len(previous) != 0 {
 		in.Previous = previous[0]
+	}
+	if len(previous) == 0 {
+		c.failVersion135(v.person, 4, func(ctx context.Context, s *contrib.Store) bool {
+			got, e := s.ReserveAndApply(ctx, in)
+			var fault *f.Fault
+			return errors.As(e, &fault) && fault.Code == "CONTRIBUTION_VERIFICATION" && reflect.ValueOf(got).IsZero()
+		})
 	}
 	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, in); return e }
 	// An interrupted caller after the outbox insert must leave no movement.

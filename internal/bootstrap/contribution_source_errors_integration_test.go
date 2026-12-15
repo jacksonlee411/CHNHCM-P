@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
@@ -213,6 +214,7 @@ func TestContributionSourceErrors135(t *testing.T) {
 	}
 	c.run(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
 	c.identityChecks135(g, page, last)
+	c.mixedPurpose135(saved, g)
 	c.verifySourceRevision135(saved)
 	c.verifyChanged135(v, saved, proof)
 	c.renewedProof135(v)
@@ -493,6 +495,66 @@ func (c *contributionCase) checkBrokenLedger135(saved p.AllocationResult) {
 		})
 		if err != stop {
 			t.Fatal(kind, err)
+		}
+	}
+}
+
+func (c *contributionCase) failVersion135(id string, n int, fn func(context.Context, *contrib.Store) bool) {
+	c.t.Helper()
+	s := *c.s
+	reader := &identityVersion135{StatutoryIdentities: s.People, id: id, at: n, damage: func(v *person.Summary) { v.SourceVersion = f.NewID() }}
+	s.People = reader
+	before := c.counts()
+	stop := errors.New("expected failure")
+	err := c.tx(func(ctx context.Context) error {
+		if !fn(ctx, &s) {
+			c.t.Fatal("unexpected acceptance or partial result", n)
+		}
+		return stop
+	})
+	if err != stop || reader.call != n || before != c.counts() {
+		c.t.Fatal("wrong version boundary", n, reader.call, err)
+	}
+}
+
+func (c *contributionCase) mixedPurpose135(saved p.AllocationResult, g sourceGuard135) {
+	t := c.t
+	for _, entity := range []bool{true, false} {
+		s := *c.s
+		mix := func(ctx context.Context, guard a.Guard, id string, q org.PurposeCheck) ([]org.LegalAdoption, error) {
+			refs, err := c.s.Purpose(ctx, guard, id, q)
+			if err != nil {
+				return nil, err
+			}
+			first, second := refs[0], refs[0]
+			if q.BU != "" {
+				first.Until, second.From = "2025-07-15", "2025-07-15"
+			} else {
+				first.Until, second.From = "2025-07-02", "2025-07-02"
+			}
+			if entity {
+				second.EntityVersion = f.NewID()
+			} else {
+				second.PurposeVersion = f.NewID()
+			}
+			return []org.LegalAdoption{first, second}, nil
+		}
+		s.Purpose, s.Principal = mix, mix
+		for _, check := range []bool{false, true} {
+			err := c.tx(func(ctx context.Context) error {
+				if check {
+					return s.CheckAdoption(ctx, saved.Result)
+				}
+				got, e := s.Choices(ctx, g, p.Browse{Purpose: "principal", Page: 1, BusinessAt: "2025-07-01"})
+				if !reflect.ValueOf(got).IsZero() {
+					t.Fatal("mixed principal page")
+				}
+				return e
+			})
+			var fault *f.Fault
+			if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+				t.Fatal("mixed purpose", entity, check, err)
+			}
 		}
 	}
 }
