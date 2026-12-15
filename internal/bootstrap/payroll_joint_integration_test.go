@@ -800,10 +800,19 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			// A reversal-only clerk does not start with the M02 grants used
 			// in payment responsibility checks. Test the two omissions apart.
+			var forecastRun string
+			if forecast {
+				forecastRun = grantCalculationRole(manager, manager.account, "payroll.run", []string{"amount"}, nil, x.group)
+			}
 			withoutPurpose := func(missing string) {
 				before := counts()
 				t.Helper()
 				canConfirm(false)
+				if forecast {
+					forecastAllowed(reverseClerk, false)
+					httpPay(reverseClerk, candidateQuery(), "", nil, nil, 403)
+					httpPay(reverseClerk, choiceQuery, "", nil, nil, 403)
+				}
 				denied, err := store.SettlementAction(db.ctx, balanceUser, x.id, "confirm", key, cmd)
 				var fault *f.Fault
 				if !errors.As(err, &fault) || fault.Status != 403 || !reflect.DeepEqual(denied, p.Settlement{}) {
@@ -826,11 +835,24 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			purposeRole.NewFields.Name += "再次授权"
 			firstIssue(m, manager.account, purposeRole, nil)
 			canConfirm(true)
+			if forecast {
+				firstRevoke(m, manager.account, forecastRun)
+			}
 			runRole := manager.payrollRole("独立试算", "payroll.run")
 			runGrant := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: runRole, ConfigID: runRole, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
 			canConfirm(true)
 			if forecast {
 				forecastAllowed(reverseClerk, true)
+				firstRevoke(m, manager.account, sealGrant)
+				forecastAllowed(reverseClerk, true)
+				canConfirm(false)
+				httpPay(reverseClerk, candidateQuery(), "", nil, nil, 200)
+				httpPay(reverseClerk, proposalQuery, "", nil, nil, 200)
+				sel := choice(reverseClerk, "forecastProposal", query, proposal.ID)
+				if !sel.Capabilities["forecast"].Allowed {
+					t.Fatal("forecast requires seal")
+				}
+				sealGrant = manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: groupScope}, 200)["target"].(string)
 			}
 			firstRevoke(m, manager.account, runGrant)
 			if forecast {
@@ -863,8 +885,53 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				t.Fatal("incomplete rollback")
 			}
 		}
-		v, e := seal()
-		must(t, e)
+		var v p.Settlement
+		if forecast && (n == 3 || n == 4) {
+			// Hold only the last lock. The first operation takes the person-period
+			// lock and queues here. The second must wait for that first owner.
+			held, err := db.admin.Begin(db.ctx)
+			must(t, err)
+			defer held.Rollback(db.ctx)
+			must(t, dbtx.Lock(dbtx.With(db.ctx, held), "payroll/balance/"+db.instance+"/"+person+"/"+entity))
+			read := make(chan error, 1)
+			write := make(chan error, 1)
+			var got p.PayrollBalance
+			predict := func() {
+				var err error
+				got, err = store.PayrollBalance(db.ctx, cred, p.BalanceQuery{Person: person, Payer: entity, From: "2025-07", To: month, Candidate: candidate.ID})
+				read <- err
+			}
+			confirm := func() { var err error; v, err = seal(); write <- err }
+			first, second := predict, confirm
+			if n == 4 {
+				first, second = confirm, predict
+			}
+			go first()
+			blocker := held.Conn().PgConn().PID()
+			waitForBlockedTransaction(t, db, blocker)
+			var owner uint32
+			must(t, db.admin.QueryRow(db.ctx, "SELECT pid FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid))", blocker).Scan(&owner))
+			go second()
+			waitForBlockedTransaction(t, db, owner)
+			must(t, held.Rollback(db.ctx))
+			readErr := <-read
+			must(t, <-write)
+			if n == 3 {
+				must(t, readErr)
+				if got.Sequence != 4 || got.Forecast == nil {
+					t.Fatal("prediction did not precede posting")
+				}
+			} else {
+				var fault *f.Fault
+				if !errors.As(readErr, &fault) || fault.Status != 409 || !reflect.DeepEqual(got, p.PayrollBalance{}) {
+					t.Fatal("sealed candidate still predicted", readErr)
+				}
+			}
+			t.Log("serialized forecast", n, candidate.ID, v.ID, got.Sequence)
+		} else {
+			v, e = seal()
+			must(t, e)
+		}
 		replay, e := seal()
 		must(t, e)
 		checkReceipt(sealer, key, "confirm", "result", v.ID, v.ID)
@@ -1076,7 +1143,14 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				t.Fatal("payment link not scoped", path)
 			}
 			seen := map[string]bool{}
+			paymentLines := map[string]bool{}
 			for _, l := range pv.Lines {
+				if linked {
+					if paymentLines[l.PaymentLine] {
+						t.Fatal("reused payment line", l.PaymentLine)
+					}
+					paymentLines[l.PaymentLine] = true
+				}
 				if l.Status != "matched" || !f.ValidID(l.ID) || seen[l.ID] || !linked && l.PaymentLine != "" || linked && !slices.ContainsFunc(actual.Lines, func(a pay.CreditLine) bool { return a.Line == l.PaymentLine && a.Cents == l.Amount }) {
 					t.Fatal("payment line not scoped", l)
 				}
