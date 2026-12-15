@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"reflect"
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
@@ -79,6 +80,9 @@ func (s *Store) adoptionState(ctx context.Context, result string) (bool, error) 
 		q, err = s.OriginalQuote(ctx, b.Person, b.Month, head.Revision)
 		if err != nil {
 			return false, err
+		}
+		if !reflect.DeepEqual(*head, q.Obligation) {
+			return false, verificationFailure{}
 		}
 		if err = s.matchAssessment(ctx, q); err != nil {
 			return false, err

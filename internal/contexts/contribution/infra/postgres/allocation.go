@@ -52,6 +52,12 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	if e != nil {
 		return zero, e
 	}
+	if !reflect.DeepEqual(*head, q.Obligation) {
+		return zero, verificationFailure{}
+	}
+	if e = s.matchAssessment(ctx, q); e != nil {
+		return zero, e
+	}
 	a, e := s.calculate(ctx, s.guard, *head, &q)
 	if e != nil {
 		return zero, e
