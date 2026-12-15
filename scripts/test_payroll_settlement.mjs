@@ -124,7 +124,7 @@ function exerciseSubmission(send, lookup, storage = new Map()) {
   return { ...regularSubmission(ports, channel), storage, leave: () => visit++, ports, platform };
 }
 const approved = requestId => ({ requestId, assignmentId: 'J1', action: 'evaluate',
-  original: { kind: 'assessment', id: 'T1', revision: 'v1' } });
+  original: { kind: 'assessment', id: 'T1', revision: 'T1' } });
 
 test('断联已提交只自动查一次，核对同号回执后不再重送', async () => {
   const ids = [];
@@ -581,4 +581,31 @@ test('参缴核定只提交承担任职、原月、登记修订和重核前版�
   assert.equal(checkedObligation(data, scope, 'P'), data);
   for (const change of [{ month: '2025-08' }, { personId: 'other' }, { revision: 'S2' }, { accountId: 'social' }])
     assert.throws(() => checkedObligation({ ...data, ...change }, scope, 'P'));
+});
+
+test('核定回执和登记逐笔核对，原岗位、旧汇总和错登记不能替代新修订', () => {
+  const scope = { assignmentId: 'J', month: '2025-08' };
+  const request = { ...scope, expectedRevision: 'S1', enrollmentRevisions: ['X1','Y1'] };
+  const line = { id: 'D', revision: 'X', accountId: 'A', enrollmentVersion: 'X1' };
+  const current = { personId: 'P', month: scope.month, revision: 'S2', items: [line] };
+  assert.equal(checkedObligation(current, scope, 'P', request), current);
+  for (const change of [{ revision: 'S1' }, { personId: 'R' }, { items: [{ ...line, enrollmentVersion: 'X2' }] }])
+    assert.throws(() => checkedObligation({ ...current, ...change }, scope, 'P', request));
+  const wrong = { requestId: 'k', action: 'reassess', assignmentId: 'K',
+    original: { kind: 'assessment', id: 'J', revision: 'V' } };
+  assert.equal(receiptMatches('contribution', 'k', wrong), false);
+});
+
+test('税务原号与版本不符时，自动查回和离页后手查均保留待查引用', async () => {
+  const broken = id => ({ ...approved(id), original: { kind: 'assessment', id: 'T2', revision: 'T1' } });
+  const s = exerciseSubmission(async () => { throw Error(); }, async id => broken(id));
+  await s.flow.submit({ proposalId: 'R' });
+  const [pending] = s.channel.read();
+  assert.ok(pending);
+  const later = exerciseSubmission(async () => { throw Error(); }, async id => broken(id), s.storage);
+  await assert.rejects(later.check(pending));
+  assert.deepEqual(later.channel.read(), [pending]);
+  later.ports.lookup = async id => approved(id);
+  assert.deepEqual(await later.check(pending), approved(pending.submissionId));
+  assert.deepEqual(later.channel.read(), []);
 });

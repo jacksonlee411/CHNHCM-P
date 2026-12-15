@@ -1,11 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import type { Completion } from './AssessmentForm';
 import { RegularChoice } from './RegularChoice';
 import { Button } from '@mui/material';
 import { ObjectForm } from '@chnhcm/ui';
 import { useRead } from '../../shared/useRead';
 import { SettlementPageFrame, useSettlementLocation, type Operator } from './SettlementForm';
-import { readAssessment, AssessmentDisplay, AssessmentRecovery } from './AssessmentDisplay';
+import { readAssessment, AssessmentDisplay, AssessmentReceipt, AssessmentRecovery } from './AssessmentDisplay';
 import { useRegularWorkspace } from './regularReads';
 import { TaxEvaluation, ContributionDetermination } from './AssessmentEditor';
 
@@ -26,6 +27,7 @@ export function Assessment({ session }: { session: Operator }) {
       return data;
     }, 'fresh');
   const workspace = useRegularWorkspace(session, taxes ? 'tax' : 'contribution', !invalidOriginal && !revision);
+  const [completion, remember] = useState<Completion>();
   const [editing, edit] = useState(false);
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
@@ -41,9 +43,14 @@ export function Assessment({ session }: { session: Operator }) {
     if (denied || (!loading && !allowed)) edit(false);
   }, [denied, loading, allowed]);
   function retry() { view.invalidate(); workspace.invalidate(); }
-  function finish() { edit(false); view.invalidate(); }
+  function finish() { edit(false); remember(undefined); retry(); }
+  function saved(value: Completion) { edit(false); remember(value); }
+  if (completion) return <SettlementPageFrame title={title} ready={true}
+    feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
+    <AssessmentReceipt {...completion} target={scope} />
+  </SettlementPageFrame>;
   if (editing && !revision && !denied && (loading || allowed)) {
-    const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish };
+    const props = { session, scope, title, ready: allowed, error: error || workspace.error, retry, finish, saved };
     return taxes ? <TaxEvaluation {...props} /> : <ContributionDetermination {...props} current={current} />;
   }
   return <SettlementPageFrame title={title} ready={!!view.data || !!error} readError={error}

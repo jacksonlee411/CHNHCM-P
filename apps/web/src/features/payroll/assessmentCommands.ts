@@ -15,8 +15,8 @@ export async function recordAssessment(scope: AssessmentScope, personId: string 
       assignmentId: value.assignmentId, proposalId: value.proposalId, proposalRevision: value.proposalRevision };
   }
   if (body.assignmentId !== assignmentId || body.month !== month) throw Error('请核对参缴义务所属月和承担任职。');
-  const value = checkedObligation(unwrap(await api.POST(contributionPath, { params, body })), scope, personId);
-  if (!value.revision || value.revision === body.expectedRevision) throw Error('无法核对核定修订。');
+  const value = checkedObligation(unwrap(await api.POST(contributionPath, { params, body })), scope, personId, body);
+  if (!value.revision) throw Error('未能核对核定修订。');
   return { requestId, action: body.expectedRevision ? 'reassess' : 'determine',
     original: { kind: 'assessment', id: assignmentId, revision: value.revision },
     personId: value.personId, assignmentId, month: value.month };

@@ -38,7 +38,12 @@ export function determineInputs(scope: AssessmentScope, personId: string, rows: 
   return { assignmentId: scope.assignmentId, month: scope.month, expectedRevision: scope.revision, enrollmentRevisions };
 }
 
-export function checkedObligation(value: Models['ContributionView'], scope: AssessmentScope, personId?: string) {
+export function checkedObligation(value: Models['ContributionView'], scope: AssessmentScope, personId?: string,
+  request?: Models['DetermineRequest']) {
+  if (request && (request.month !== scope.month || request.assignmentId !== scope.assignmentId ||
+      request.expectedRevision === value.revision || !value.items?.length ||
+      value.items.some(item => item.enrollmentVersion && !request.enrollmentRevisions.includes(item.enrollmentVersion))))
+    throw Error('无法核对本次参缴登记及核定修订。');
   if (!value.revision || !value.personId || value.month !== scope.month || (personId && value.personId !== personId) ||
       (scope.revision && value.revision !== scope.revision) || !Array.isArray(value.items) ||
       value.items.some(item => !item.revision || !item.id || !item.accountId ||

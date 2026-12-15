@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Alert, Button } from '@mui/material';
+import { useRef, type ReactNode } from 'react';
+import { Button } from '@mui/material';
 import { ObjectForm } from '@chnhcm/ui';
 import type { Models } from '@chnhcm/api-client';
 import { SettlementPageFrame, type Operator } from './SettlementForm';
@@ -11,48 +11,45 @@ import type { AssessmentScope } from './assessmentModel';
 
 export type AssessmentProps = {
   session: Operator; scope: AssessmentScope; title: string; ready: boolean; error?: string;
+  saved: (completion: Completion) => void;
   retry: () => void; finish: () => void;
 };
+export type Completion = { receipt: Models['CommandReceipt']; body?: AssessmentCommand; personId?: string };
 type Props = AssessmentProps & {
   action: 'evaluate' | 'determine' | 'reassess'; body?: AssessmentCommand; personId?: string;
   dirty: boolean; paused: boolean; children: ReactNode;
 };
-export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish,
+export function AssessmentForm({ session, scope, action, title, ready, error, retry, finish, saved,
   body, personId, dirty, paused, children }: Props) {
   const taxes = action === 'evaluate';
   const label = taxes ? '评估个税' : action === 'reassess' ? '重核参缴义务' : '核定参缴义务';
-  const sent = useRef<AssessmentCommand | undefined>(undefined);
-  const [receipt, save] = useState<Models['CommandReceipt']>();
+  const sent = useRef<Omit<Completion, 'receipt'>>({});
   const command = useRegularCommand<AssessmentCommand>({
     session, domain: taxes ? 'tax' : 'contribution',
     target: { kind: 'assessment', action, assignmentId: scope.assignmentId, month: scope.month,
       id: taxes ? undefined : scope.assignmentId },
-    permitted: !ready || paused ? undefined : !!body, invalidate: retry, saved: save,
-    send: (request, id) => recordAssessment(scope, personId, session.csrf, request, id),
+    permitted: !ready || paused ? undefined : !!body, invalidate: retry, saved: receipt => saved({ receipt, ...sent.current }),
+    send: (request, id) => recordAssessment(scope, sent.current.personId, session.csrf, request, id),
   });
   const locked = command.busy || !!command.pending.length;
   function submit() {
-    if (receipt || locked || !ready || paused || !body) return;
-    sent.current = body;
+    if (locked || !ready || paused || !body) return;
+    sent.current = { body, personId };
     void command.submit(body);
   }
-  return <SettlementPageFrame title={title} ready={ready || !!error} dirty={!receipt && dirty}
+  return <SettlementPageFrame title={title} ready={ready || !!error} dirty={dirty}
     feedback={{ busy: command.busy, notice: '', error: '' }} pending={locked} discard={finish}
     readError={error} actions={<>
       {error && <Button onClick={retry}>重新读取</Button>}
-      {receipt ? <Button onClick={finish}>返回当前办理</Button> : <>
         {!locked && ready && body && !paused && <Button variant="contained" onClick={submit}>{label}</Button>}
         <Button type="reset" form="assessment-form" disabled={command.busy}>取消编辑</Button>
-      </>}
     </>}>
     <form id="assessment-form" onSubmit={e => { e.preventDefault(); submit(); }}>
-      {ready && !receipt && <>
+      {ready && <>
         <PendingActions command={command} allowed={!!body && !paused} label={label} />
         {command.recovered && <AssessmentReceipt receipt={command.recovered} />}
         {!locked && <ObjectForm>{children}</ObjectForm>}
       </>}
     </form>
-    {ready && receipt && <AssessmentReceipt receipt={receipt} target={scope} body={sent.current} />}
-    {receipt && !ready && <Alert severity="info">原请求已有回执，正在核对原件。</Alert>}
   </SettlementPageFrame>;
 }

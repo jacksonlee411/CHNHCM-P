@@ -60,11 +60,11 @@ export function AssessmentDisplay({ data, month }: { data: AssessmentData; month
   </ObjectDetailSection>;
 }
 
-export function AssessmentReceipt({ receipt, target, body }: {
-  receipt: Models['CommandReceipt']; target?: AssessmentScope;
+export function AssessmentReceipt({ receipt, target, body, personId }: {
+  receipt: Models['CommandReceipt']; target?: AssessmentScope; personId?: string;
   body?: Models['TaxEvaluateRequest'] | Models['DetermineRequest'];
 }) {
-  const view = useRead(JSON.stringify([receipt, target]), async () => {
+  const view = useRead(JSON.stringify([receipt, target, body, personId]), async () => {
     const tax = receipt.action === 'evaluate';
     const { id, revision } = receipt.original;
     const assignmentId = receipt.assignmentId ?? target?.assignmentId ?? (tax ? '' : id);
@@ -79,7 +79,8 @@ export function AssessmentReceipt({ receipt, target, body }: {
         throw Error('无法核对原拟发清单。');
       checkedTax(data.evaluated, scope, body && 'ledgerId' in body ? body : undefined);
     } else if (!tax && data.determined) {
-      checkedObligation(data.determined, scope, receipt.personId);
+      if (receipt.personId && personId && receipt.personId !== personId) throw Error('原请求人员不一致。');
+      checkedObligation(data.determined, scope, personId ?? receipt.personId, body && 'enrollmentRevisions' in body ? body : undefined);
     } else throw Error('未能读取对应修订。');
     return { data, month };
   }, 'fresh');

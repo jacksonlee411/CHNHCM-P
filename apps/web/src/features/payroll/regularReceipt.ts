@@ -55,6 +55,8 @@ export function receiptMatches(
       !actions[domain][source.kind].includes(receipt.action)) return false;
   if (domain === 'payroll' && ['openingBalance', 'candidate', 'result'].includes(source.kind)
     && source.id !== source.revision) return false;
+  if (source.kind === 'assessment' && (domain === 'tax' ? source.id !== source.revision :
+      receipt.assignmentId != null && receipt.assignmentId !== source.id)) return false;
   if (!expected) return true;
   if (source.kind !== expected.kind || receipt.action !== expected.action) return false;
   for (const key of ['id', 'revision'] as const) {
