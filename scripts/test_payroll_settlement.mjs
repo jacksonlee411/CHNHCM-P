@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { amountInput, cents, yuan } from '../apps/web/src/features/payroll/settlementAmount.ts';
 import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payroll/regularReceipt.ts';
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
-import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
+import { paymentLineFor, settlementTarget, selectSettlement, readableBasis } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
 const desk = common + '&period=G1-08';
@@ -213,4 +213,16 @@ test('引用写失败不送出，明确业务冲突不报成功也不自动查�
     assert.deepEqual(s.channel.read(), []);
     s.unsubscribe();
   }
+});
+
+test('可见扣项、当前办理和原件权限分别判断，缺定位不能打开当前头', () => {
+  const old = { assignmentId: 'J1', amountCents: 0, revision: 'old', region: '合成地区', evidence: '首版' };
+  const visible = { ...old, canReadOriginal: true };
+  for (const denied of [old, { amountCents: 0 }, { ...old, canReadOriginal: false },
+    { ...visible, revision: '' }, { ...visible, assignmentId: undefined }]) {
+    assert.equal(readableBasis(denied), undefined);
+  }
+  assert.deepEqual(readableBasis(visible), {
+    assignment: 'J1', revision: 'old', region: '合成地区', evidence: '首版',
+  });
 });

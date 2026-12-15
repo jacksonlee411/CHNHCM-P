@@ -16,7 +16,7 @@ import {
   settlementLink,
   type Operator,
 } from './SettlementForm';
-import { selectSettlement } from './settlementTarget';
+import { readableBasis, selectSettlement } from './settlementTarget';
 import { TimeRecord } from './TimeRecord';
 import { Assessment } from './Assessment';
 import { Fulfillment } from './Fulfillment';
@@ -161,44 +161,31 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
             查看{t.calendarName}工资行原件
           </Link>
         ))}
-        <ObjectDetailField label="税务依据">
-          税区 {v.tax.region} · {v.tax.evidence} · {v.tax.revision}
-          <Link
-            id={'tax-' + v.id}
-            onClick={rememberSource}
-            to={settlementLink(
-              {
-                assignment: v.tax.assignmentId,
-                month: v.month,
-                period: v.periodId,
-                revision: v.tax.revision,
-              },
-              'tax',
-            )}
-            state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
-          >
-            查看税务原件
-          </Link>
-        </ObjectDetailField>
-        <ObjectDetailField label="参缴依据">
-          参缴地 {v.contribution.region} · {v.contribution.evidence} · {v.contribution.revision}
-          <Link
-            id={'contribution-' + v.id}
-            onClick={rememberSource}
-            to={settlementLink(
-              {
-                assignment: v.contribution.assignmentId,
-                month: v.month,
-                period: v.periodId,
-                revision: v.contribution.revision,
-              },
-              'contribution',
-            )}
-            state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
-          >
-            查看参缴原件
-          </Link>
-        </ObjectDetailField>
+        {(['tax', 'contribution'] as const).map(task => {
+          const source = readableBasis(v[task]);
+          if (!source) return null;
+          const tax = task === 'tax';
+          return (
+            <ObjectDetailField key={task} label={tax ? '税务依据' : '参缴依据'}>
+              {source.region && <>{tax ? '税区' : '参缴地'} {source.region} · </>}
+              {source.evidence && <>{source.evidence} · </>}
+              {source.revision}{' '}
+              <Link
+                id={task + '-' + v.id}
+                onClick={rememberSource}
+                to={settlementLink({
+                  assignment: source.assignment,
+                  month: v.month,
+                  period: v.periodId,
+                  revision: source.revision,
+                }, task)}
+                state={{ fromPayroll: true, returnLabel: '返回工资封存与更正' }}
+              >
+                {tax ? '查看税务原件' : '查看参缴原件'}
+              </Link>
+            </ObjectDetailField>
+          );
+        })}
       </details>
     </>
   );
