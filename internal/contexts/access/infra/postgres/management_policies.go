@@ -231,6 +231,9 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	if !app.ValidPublication(r, s, f) {
 		return invalidManagement("所选版本不能组合授予")
 	}
+	if s.TargetKind == access.AdditionalJobScope && g.Source != "duty" {
+		return managementDenied()
+	}
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
 	}

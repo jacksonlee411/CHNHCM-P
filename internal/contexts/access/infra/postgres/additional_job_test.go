@@ -47,3 +47,22 @@ func TestEmploymentDepartmentDeliveryDay(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousHireScope(t *testing.T) {
+	const version = "scope1"
+	k := definitionKey{"scope", version}
+	for _, kind := range []string{access.DirectHireScope, access.AdditionalJobScope} {
+		for _, duplicate := range []string{"person1", "person2"} {
+			m := &manager{root: true, versions: map[definitionKey]access.Definition{k: {ID: version, Kind: "scope", TargetKind: kind, TargetID: version}}}
+			targets := []access.Target{{Kind: "person", ID: "person1", Name: "P1"}, {Kind: "person", ID: "person2", Name: "P2"}, {Kind: "employer", ID: "e", Name: "E"}, {Kind: "department", ID: "d", Name: "D"}}
+			m.setHireScope(version, hireTarget{"person1", "e", "d"}, false)
+			if len(m.hireLabels(targets)) != len(targets)+1 {
+				t.Fatal("lost unique label")
+			}
+			m.setHireScope(version, hireTarget{duplicate, "e", "d"}, true)
+			if m.checkHireScope(m.versions[k]) == nil || len(m.hireLabels(targets)) != len(targets) || m.versions[k].HirePersonID != "" {
+				t.Fatal("ambiguous scope selectable")
+			}
+		}
+	}
+}

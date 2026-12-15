@@ -119,6 +119,16 @@ func TestAdditionalJobAccess139(t *testing.T) {
 	firstRevoke(m.managementFixture, m.account, source)
 	check(false, false, false, false)
 	m.cmd(m.root, change, 400)
+	until := time.Now().Add(time.Hour)
+	for _, id := range []string{source, proposal} {
+		must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, id).Scan(&key))
+		before := m.scalar("SELECT count(*) FROM access.grant_assignment")
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: key, ConfigID: key, Source: "proxy", Until: &until}, 403)
+		if m.scalar("SELECT count(*) FROM access.grant_assignment") != before {
+			t.Fatal("issued proxy")
+		}
+	}
+	check(false, false, false, false)
 	t.Logf("original term=%s source=%s target=%s proposal=%s", j, source, target, proposal)
 }
 

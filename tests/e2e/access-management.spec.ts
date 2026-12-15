@@ -2393,7 +2393,12 @@ for (const scale of [1, 2]) {
       for (const value of [name,sample.department,sample.employer]) await expect(page.locator('body')).toContainText(value);
       const row = (await openSecurityGrants(page,user))(role);
       await click(page,'授予权限');
+      const origin = page.getByRole('combobox', {name:/^授予来源/});
+      await origin.selectOption('proxy');
       await page.getByRole('combobox', {name:/^角色\s*\*?$/}).selectOption({label:role});
+      await expect(origin.getByRole('option', {name:/代理/})).toHaveCount(additional ? 0 : 1);
+      if (!additional) await origin.selectOption('duty');
+      await expect(origin).toHaveValue('duty');
       await save(page);
       await expect(row).toContainText('生效中');
       const undo = row.getByRole('button',{name:'撤销此份授予'});

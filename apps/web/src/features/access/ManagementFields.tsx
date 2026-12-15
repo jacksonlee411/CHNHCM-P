@@ -429,7 +429,8 @@ export function ManagementFields({
       const population = kind === 'assignment_population';
       const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isPinnedSource(kind, role) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
-      else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
+      else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined,
+        ...(kind === 'additional_job' ? {source:'duty'} : {})});
     };
     const purposes = Array.from(
       new Set(selected?.actions?.map((a) => a.split('.')[0])),
@@ -548,7 +549,7 @@ export function ManagementFields({
                     title="授予来源"
                     value={d.source}
                     required
-                    options={choices(['duty', 'proxy'])}
+                    options={choices(version(v, 'scope', bound?.scope)?.targetKind === 'additional_job' ? ['duty'] : ['duty', 'proxy'])}
                     change={(source) => patch({ source })}
                   />
                   <MomentInput

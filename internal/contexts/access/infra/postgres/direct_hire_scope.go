@@ -23,21 +23,33 @@ func (m *manager) loadHireScopes() error {
 			return e
 		}
 		defer rows.Close()
+		seen := map[string]bool{}
 		for rows.Next() {
 			var id, person, employer, department string
 			if e = rows.Scan(&id, &person, &employer, &department); e != nil {
 				return e
 			}
-			k := definitionKey{"scope", id}
-			s := m.versions[k]
-			if employmentTriple(s.TargetKind) && s.TargetID == id {
-				s.HirePersonID, s.HireEmployerID, s.HireDepartmentID = person, employer, department
-				m.versions[k] = s
-			}
+			m.setHireScope(id, hireTarget{person, employer, department}, seen[id])
+			seen[id] = true
 		}
 		return rows.Err()
 	}
 	return nil
+}
+
+// Never project one arbitrary identity from an ambiguous version. Both
+// publication and reissue require the three nonempty IDs from this map.
+func (m *manager) setHireScope(id string, t hireTarget, duplicate bool) {
+	k := definitionKey{"scope", id}
+	s := m.versions[k]
+	if !employmentTriple(s.TargetKind) || s.TargetID != id {
+		return
+	}
+	if duplicate {
+		t = hireTarget{}
+	}
+	s.HirePersonID, s.HireEmployerID, s.HireDepartmentID = t.person, t.employer, t.department
+	m.versions[k] = s
 }
 
 func (m *manager) checkHireScope(d access.Definition) error {

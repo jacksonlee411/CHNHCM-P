@@ -37,7 +37,7 @@ func (g *guard) loadAdditionalJobs(ctx context.Context) error {
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(i.instance_id,'fields',i.fields_id)
  JOIN access.direct_hire_scope t ON (t.instance_id,t.version_id)=(s.instance_id,s.version_id)
  WHERE i.instance_id=$1 AND a.principal_id=$2 AND i.revision=1 AND i.grant_id=ANY($3::uuid[])
- AND a.purpose='assignment' AND s.scope_kind='additional_job' AND s.scope_id=s.version_id`, g.p.InstanceID, g.p.ID, ids)
+ AND a.purpose='assignment' AND a.source='duty' AND s.scope_kind='additional_job' AND s.scope_id=s.version_id`, g.p.InstanceID, g.p.ID, ids)
 	if err != nil {
 		return err
 	}
