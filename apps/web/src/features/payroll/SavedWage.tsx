@@ -1,3 +1,6 @@
+import { SavedForecast } from './ListedProposals';
+import type { ForecastOrigin } from './ForecastLink';
+import type { ForecastScope } from './forecastModel';
 import { Alert, Button } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -27,7 +30,9 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
 
 // Direct responses are scoped to the submitting editor. For a request left by
 // an earlier visit, select only what the receipt itself identifies.
-export function SavedWage({ receipt, scope, previous }: { receipt: Receipt; scope?: PeriodScope; previous?: string }) {
+export function SavedWage({ receipt, scope, previous, forecast }: {
+  receipt: Receipt; scope?: PeriodScope; previous?: string; forecast?: ForecastOrigin & { scope: ForecastScope };
+}) {
   const view = useRead(JSON.stringify([receipt, scope, previous]), async () => {
     const original = receipt.original;
     const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
@@ -57,7 +62,10 @@ export function SavedWage({ receipt, scope, previous }: { receipt: Receipt; scop
     已保存，当前无法读取对应原件。
   </Alert>;
   if (!view.data) return null;
-  if (view.data.proposal) return <ProposalSummary value={view.data.proposal} />;
+  if (view.data.proposal) return <div data-forecast-area="" style={{ display: 'contents' }}>
+    <ProposalSummary value={view.data.proposal} />
+    {forecast && <SavedForecast {...forecast} receipt={receipt} value={view.data.proposal} />}
+  </div>;
   return <Alert severity="success" action={view.data.link && <Button component={Link}
     state={{ fromPayroll: true, returnLabel: '返回上一页' }} to={view.data.link}>查看工资原件</Button>}>
     {receipt.action === 'cancel' ? '已取消候选' : receipt.action === 'confirm' ? '已确认封存' :

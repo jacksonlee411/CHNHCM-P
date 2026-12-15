@@ -1,3 +1,7 @@
+import { candidateSource } from './forecastModel';
+import { sameSource } from './forecastVisit';
+import { ForecastLink } from './ForecastLink';
+import { useOriginalVisit } from './EvidenceReturn';
 import { PrepareDesk } from './PrepareDesk';
 import { useRegularWorkspace } from './regularReads';
 import { useSealAction } from './useSealAction';
@@ -234,21 +238,28 @@ function Settlements({ session }: { session: Operator }) {
     'fresh',
   );
   const cmd = useSettlementCommand(session, view.invalidate, view);
+  const visit = useOriginalVisit(session);
+  const origin = visit.point?.ticket?.source;
+  const returning = !!origin?.candidateId;
   // Remember even an implicitly selected single row. A later read may
   // contain a different sole pending row after another operator’s changes.
   const chosen = useRef<{ key: string; id: string } | undefined>(undefined);
-  const selected = params.get('candidate') ?? (chosen.current?.key === location.key ? chosen.current.id : null);
+  const selected = origin?.candidateId ?? params.get('candidate') ?? (chosen.current?.key === location.key ? chosen.current.id : null);
   const deskMonth = view.data?.month ?? '';
   const pending = (view.data?.candidates || []).filter(c => c.state === 'PENDING');
-  const candidate = selectSettlement(pending, selected, periodId, deskMonth);
+  const exact = selectSettlement(pending, selected, periodId, deskMonth);
+  const forecast = exact && candidateSource(exact, { assignmentId, periodId, month: deskMonth });
+  const candidate = returning && (!exact || !exact.regular || exact.personId !== origin.personId ||
+    exact.regular.proposalId !== origin.proposalId || exact.regular.proposalRevision !== origin.proposalRevision ||
+    origin.month !== deskMonth) ? undefined : exact;
   const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
   useLayoutEffect(() => {
     if (chosen.current?.key !== location.key) chosen.current = undefined;
     if (!selected && candidate && !monthMismatch) chosen.current = { key: location.key, id: candidate.id };
   }, [location.key, selected, candidate, monthMismatch]);
-  const missing = !!view.data && ((!!selected && !candidate) || (!!resultId && !result));
-  const closed = selected && !candidate && !monthMismatch && (!resultId || result)
+  const missing = !!view.data && ((!returning && !!selected && !candidate) || (!!resultId && !result));
+  const closed = !returning && selected && !candidate && !monthMismatch && (!resultId || result)
     ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
   const error = closed?.state === 'CONFIRMED' ? '所选候选已确认。'
     : closed?.state === 'CANCELLED' ? '所选候选已取消。'
@@ -260,6 +271,8 @@ function Settlements({ session }: { session: Operator }) {
   const regular = !!rights?.['payroll.read']?.allowed;
   const seal = !!rights?.['payroll.seal']?.allowed;
   const visible = !!v && regular;
+  const canForecast = visible && !monthMismatch && candidate && forecast &&
+    (!returning || sameSource(origin, forecast));
   const denied = (!!workspace.data && !regular) || [workspace.status, view.status].some(
     status => status != null && [401, 403, 404].includes(status));
   // A successful confirm or cancel removes the selected row from pending.
@@ -276,6 +289,7 @@ function Settlements({ session }: { session: Operator }) {
   const blocked = cmd.busy || pendingCommand;
   const legacy = workspace.status === 404 && !candidate?.regular && !result?.regular;
   function selectCandidate(id: string, confirmedResult?: string) {
+    visit.clear();
     setParams(current => {
       const next = new URLSearchParams(current);
       next.set('month', deskMonth);
@@ -310,7 +324,14 @@ function Settlements({ session }: { session: Operator }) {
     refocus.current = 'candidate-choice';
     selectCandidate(id);
   }
-  useDetailOpener(!moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
+  useLayoutEffect(() => {
+    if (!returning) return;
+    const failed = !!error || !!workspace.error || (!!workspace.data && !regular);
+    if (!failed && !visible) return;
+    visit.restore(document.getElementById(failed ? 'settlement-read-error' : 'pending-title') ??
+      document.getElementById('settlement-title'));
+  }, [returning, visible, error, regular, workspace.error, workspace.data]);
+  useDetailOpener(!returning && !moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
   function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
     const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
     void cmd.run(
@@ -339,7 +360,7 @@ function Settlements({ session }: { session: Operator }) {
     <SettlementPageFrame
       title="工资封存与更正"
       ready={!!v || !!error}
-      readError={error}
+      readError={error || (returning && (workspace.error || (workspace.data && !regular ? '当前无法查看工资记录。' : ''))) || undefined}
       feedback={cmd} pending={pendingCommand}
       actions={
         <>
@@ -366,7 +387,7 @@ function Settlements({ session }: { session: Operator }) {
       {missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
         <CandidateChoice rows={pending} busy={blocked} onSelect={chooseCandidate} />
       )}
-      {v && (
+      {v && (!returning || visible) && (
         <ObjectForm>
           {monthMismatch && <Typography role="status">链接月份已过期，已按工资期显示 {v.month}。</Typography>}
           <ObjectDetailSection title={v.month + ' 办理依据'}>
@@ -378,13 +399,16 @@ function Settlements({ session }: { session: Operator }) {
             </Stack>
           </ObjectDetailSection>
           {v.needsReview && <Typography role="status">已确认来源发生变化，请核对封存后影响。</Typography>}
-          {pending.length > 0 && (
-            <ObjectDetailSection title="待确认工资">
-              {(pending.length > 1 || !candidate) && (
+          {(pending.length > 0 || returning) && (
+            <ObjectDetailSection title="待确认工资" headingId="pending-title">
+              {pending.length > 0 && (pending.length > 1 || !candidate) && (
                 <CandidateChoice rows={pending} selected={candidate?.id} busy={blocked} onSelect={chooseCandidate} />
               )}
               {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
-              {candidate && <SettlementAmounts key={candidate.id} v={candidate} selection="candidate" />}
+              {candidate && <div data-forecast-area="" style={{ display: 'contents' }}>
+                <SettlementAmounts key={candidate.id} v={candidate} selection="candidate" />
+                {canForecast && forecast && !blocked && <ForecastLink session={session} visit={visit} ticket={{ source: forecast }} />}
+              </div>}
               {candidate?.regular && <Stack direction="row" flexWrap="wrap">
                 {confirm.button(blocked)}
                 {cancel.button(blocked)}

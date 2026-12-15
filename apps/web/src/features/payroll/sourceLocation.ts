@@ -33,9 +33,10 @@ export function waitForFocus() {
   const events = ['keydown', 'pointerdown', 'wheel', 'focusin', 'input'];
   for (const event of events) window.addEventListener(event, stop, true);
   return {
-    focus(target: HTMLElement | null) {
+    focus(target: HTMLElement | null, before?: () => void) {
       if (!waiting || !target) return;
       waiting = false;
+      before?.();
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'nearest' });
     },

@@ -634,3 +634,82 @@ test('本次核定、评估的错人、旧汇总版和错清单必须在清除�
     assert.deepEqual(command.channel.read(), []);
   }
 });
+
+import { candidateSource, forecastChoices, forecastQuery, matchesForecast } from '../apps/web/src/features/payroll/forecastModel.ts';
+
+function forecastCase() {
+  const uuid = () => crypto.randomUUID();
+  const [assignmentId, periodId, personId, payerId, proposalId, proposalRevision, candidateId, definitionId, definitionRevision] =
+    Array.from({ length: 9 }, uuid);
+  const source = { assignmentId, periodId, personId, month: '2025-08', proposalId, proposalRevision, candidateId };
+  const query = { personId, payerId, fromMonth: '2025-07', toMonth: source.month };
+  const row = { definitionId, definitionRevision, code: 'NET', stage: 'net', dimension: 'assignment', assignmentId,
+    reached: true, postedCents: 1600000, postedMissingMonths: [], currentCents: 0, projectedCents: 1600000, projectedMissingMonths: [] };
+  const forecast = { mode: 'candidate', condition: 'awaitingSeal', candidateId, proposalId, proposalRevision, rows: [row] };
+  const view = { ...query, posted: true, complete: true, throughSequence: 2, lines: [], forecast };
+  return { source, query, row, forecast, view };
+}
+
+test('预测逐件给入口，同一人两个原号、仅缺封存和旧件不串用能力', () => {
+  const { source } = forecastCase();
+  const { assignmentId, periodId, month, proposalId, proposalRevision, personId, candidateId } = source;
+  const scope = { assignmentId, periodId, month };
+  const regular = { proposalId, proposalRevision, capabilities: { forecast: { allowed: true } } };
+  const row = { personId, month, periodId, id: candidateId, state: 'PENDING', regular, canConfirm: false, canCancel: false };
+  assert.deepEqual(candidateSource(row, scope), source);
+  for (const capabilities of [{}, undefined, { forecast: { allowed: false } }, { forecast: { allowed: 'true' } }]) {
+    assert.equal(candidateSource({ ...row, id: crypto.randomUUID(), canConfirm: true, canCancel: true,
+      regular: { ...regular, capabilities } }, scope), undefined);
+  }
+  for (const change of [{ month: '2025-07' }, { periodId: crypto.randomUUID() }, { state: 'CONFIRMED' }, { state: 'CANCELLED' },
+    { bonusOnly: true }, { regular: undefined }, { id: '' }]) assert.equal(candidateSource({ ...row, ...change }, scope), undefined);
+  assert.deepEqual(forecastQuery(source), { candidateId });
+  assert.deepEqual(forecastQuery({ ...source, candidateId: undefined }), { proposalId, proposalRevision });
+  assert.throws(() => forecastQuery({ ...source, proposalRevision: '' }));
+});
+
+test('清单明选按同日同序原号及修订核对，缺岗、无权、重复或分页错位整页拒收', () => {
+  const { source } = forecastCase();
+  const day = '2025-08-29';
+  const row = { kind: 'forecastProposal', assignmentId: source.assignmentId, periodId: source.periodId, personId: source.personId,
+    id: source.proposalId, revision: source.proposalRevision, plannedPaymentDate: day, recordedAt: '2025-08-29T08:13:00Z',
+    plannedOrder: 2, capabilities: { forecast: { allowed: true } } };
+  const read = (second, page = 2) => forecastChoices({ items: [row, second], page, hasMore: false }, source, day, 2);
+  const other = { ...row, id: crypto.randomUUID(), revision: crypto.randomUUID() };
+  assert.deepEqual(read(other).items, [row, other]);
+  assert.throws(() => read(other, 1));
+  assert.throws(() => read(row));
+  for (const edit of [{ revision: undefined }, { assignmentId: undefined }, { periodId: crypto.randomUUID() },
+    { plannedOrder: Number.MAX_SAFE_INTEGER + 1 }, { capabilities: {} }, { plannedPaymentDate: '2025-08-28' },
+    { recordedAt: '' }, { personId: '' }, { kind: 'proposal' }]) assert.throws(() => read({ ...other, ...edit }));
+});
+
+test('预测有据零、未到节点、无分录、跨月覆盖和同码不同指标分别核对', () => {
+  const { view, forecast, row, source, query } = forecastCase();
+  const distinct = { ...row, definitionId: crypto.randomUUID(), definitionRevision: crypto.randomUUID() };
+  const read = (rows, q = {}) => matchesForecast({ ...view, forecast: { ...forecast, rows } }, { ...query, ...q }, source);
+  assert.ok(read([row, distinct]));
+  assert.ok(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]));
+  assert.ok(read([row], { assignmentId: source.assignmentId }));
+  const { currentCents, projectedCents, projectedMissingMonths, ...posted } = row;
+  const absent = { ...posted, reached: false, unavailableReason: 'noMember', stage: 'gross' };
+  assert.ok(read([absent]));
+  assert.equal(read([{ ...absent, currentCents: 0 }]), false);
+  const proposal = { ...source, candidateId: undefined };
+  const early = rows => matchesForecast({ ...view, forecast: { ...forecast, candidateId: undefined, mode: 'proposal',
+    condition: 'awaitingAssessment', rows } }, query, proposal);
+  assert.ok(early([{ ...posted, reached: false, unavailableReason: 'notReached' }]));
+  assert.ok(early([absent]));
+  assert.equal(early([row]), false);
+  assert.equal(early([{ ...absent, stage: 'tax' }]), false);
+  assert.equal(read([row, row]), false);
+  for (const patch of [{ currentCents: undefined }, { currentCents: Number.MAX_SAFE_INTEGER + 1 }, { postedCents: 1.1 },
+    { projectedMissingMonths: ['2025-08', '2025-07'] }, { postedMissingMonths: ['2025-06'] }, { dimension: 'person' },
+    { assignmentId: undefined }, { definitionRevision: '' }, { stage: 'unknown' }, { unavailableReason: 'notReached' }])
+    assert.equal(read([row, { ...distinct, ...patch }]), false);
+  for (const change of [{ assignmentId: crypto.randomUUID() }, { payerId: crypto.randomUUID() }, { code: 'TAX' },
+    { throughSequence: 2 }, { toMonth: '2025-09' }, { personId: crypto.randomUUID() }]) assert.equal(read([row], change), false);
+  for (const change of [{ mode: 'proposal' }, { condition: 'awaitingAssessment' }, { candidateId: crypto.randomUUID() },
+    { proposalRevision: crypto.randomUUID() }, { proposalId: crypto.randomUUID() }, { rows: undefined }])
+    assert.equal(matchesForecast({ ...view, forecast: { ...forecast, ...change } }, query, source), false);
+});

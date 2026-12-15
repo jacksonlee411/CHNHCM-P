@@ -1,3 +1,4 @@
+import type { Ticket } from './forecastVisit';
 import type { RecognitionTarget } from './regularReceipt';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Models } from '@chnhcm/api-client';
@@ -5,6 +6,7 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 import { waitForFocus } from './sourceLocation';
 
 type Point = {
+  ticket?: Ticket; scrollTop?: number; expanded?: number[];
   reference: string; recognition?: RecognitionTarget; search?: string; page?: number; receipt?: Models['CommandReceipt'];
 };
 type EvidenceReturn = {
@@ -43,7 +45,13 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
     },
     restore(target) {
       if (!target || !intent.current) return;
-      intent.current.focus(target);
+      intent.current.focus(target, () => {
+        if (!point?.ticket || !target.hasAttribute('data-forecast')) return;
+        const area = target.closest('[data-forecast-area]');
+        area?.querySelectorAll('details').forEach((item, index) => { item.open = !!point.expanded?.includes(index); });
+        const page = target.closest<HTMLElement>('[data-page-scroll]');
+        if (page && point.scrollTop != null) page.scrollTop = point.scrollTop;
+      });
       intent.current.release();
       intent.current = undefined;
     },

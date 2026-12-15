@@ -1,3 +1,6 @@
+import { Link, useLocation } from 'react-router-dom';
+import { useOriginalVisit } from './EvidenceReturn';
+import { ListedProposals } from './ListedProposals';
 import { useLayoutEffect, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -22,7 +25,10 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const { assignmentId, periodId, month } = useSettlementLocation();
   const scope = { assignmentId, periodId };
   const [draft, change] = useState(blank);
-  const [saved, setSaved] = useState<Receipt>();
+  const visit = useOriginalVisit(session);
+  const location = useLocation();
+  const browsing = location.state?.listedProposals === true;
+  const [saved, setSaved] = useState<Receipt | undefined>(visit.point?.receipt);
   const { date, order, previous, trials, extra } = draft;
   const access = useRegularWorkspace(session, 'payroll', true);
   const caps = access.data?.capabilities;
@@ -39,6 +45,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const prior = previous ? results.find(row => row.id === previous) : undefined;
   const stale = !!previous && !!desk.data && !prior;
   const eligible = !!desk.data && !!run && !stale;
+  const mayBrowse = eligible && caps?.['payroll.accumulator.read']?.allowed === true;
   const available = useTrials(scope, date, previous, eligible);
   const groups = available.data?.groups;
   const chosen = chosenTrials(groups, trials);
@@ -71,16 +78,27 @@ export function ProposalDesk({ session }: { session: Operator }) {
       trialIds: chosen.map(t => t.id), previousResultId: previous || undefined,
       additionalInputIds: selected.length ? selected.map(v => v.id) : undefined });
   }
+  if (browsing) {
+    const failure = error || (desk.data && !mayBrowse ? '当前无法查看已存清单。' : undefined);
+    return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!failure} readError={failure}
+      feedback={{ busy: false, notice: '', error: '' }}
+      actions={failure && <Button onClick={invalidate}>重新读取</Button>}>
+      <ListedProposals ready={mayBrowse} failure={failure} visit={visit} scope={{ ...scope, month }} session={session} />
+    </SettlementPageFrame>;
+  }
+  const forecast = mayBrowse && !locked ? { session, visit, scope: { ...scope, month } } : undefined;
   return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={draft !== blank}
     discard={() => change(blank)} pending={locked} feedback={{ busy: command.busy, notice: '', error: '' }}
     readError={error} actions={<>
       {error && <Button onClick={invalidate}>重新读取</Button>}
+      {mayBrowse && !locked && <Button component={Link} to={location.pathname + location.search}
+        state={{ fromPayroll: true, listedProposals: true, returnLabel: '返回拟发清单' }}>查已存清单</Button>}
       {eligible && valid && !locked && <Button variant="contained" type="submit" form="proposal" disabled={!orderOk}>建立拟发清单</Button>}
     </>}>
     {desk.data && <>
       <PendingActions command={{ ...command, error: '' }} label="建立拟发清单" allowed={valid} />
-      {saved && <SavedWage receipt={saved} scope={scope} />}
-      {command.recovered && <SavedWage receipt={command.recovered} />}
+      {saved && <SavedWage receipt={saved} scope={scope} forecast={forecast} />}
+      {command.recovered && <SavedWage receipt={command.recovered} forecast={forecast} />}
     </>}
     {eligible && !locked && !hidden && <form id="proposal" onSubmit={event => { event.preventDefault(); submit(); }}>
       <ObjectForm>

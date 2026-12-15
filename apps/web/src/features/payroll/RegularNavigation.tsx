@@ -1,8 +1,9 @@
 import { Alert, Button } from '@mui/material';
-import { Route } from 'react-router-dom';
+import { Route, useLocation } from 'react-router-dom';
 import type { Models } from '@chnhcm/api-client';
 import { regularEntries, regularMenu, type RegularArea, type RegularPage } from './regularMenu';
 import { useRegularWorkspace } from './regularReads';
+import { ForecastDesk } from './ForecastDesk';
 import { RegularInquiry } from './RegularInquiry';
 import { SourceDesk } from './SourceDesk';
 
@@ -49,12 +50,20 @@ export function useRegularNavigation(session: Models['Principal'] | null, path: 
   };
 }
 
+function BalanceRoute({ session }: { session: Models['Principal'] }) {
+  const route = useLocation();
+  return route.search === '?forecast' ? <ForecastDesk key={route.key} session={session} /> :
+    <RegularInquiry session={session} page="balances" />;
+}
+
 export function regularRoutes(session: Models['Principal']) {
   const prefix = JSON.stringify([session.instanceId, session.subjectId]);
   return [
     ...(Object.keys(sourceRoutes) as (keyof typeof sourceRoutes)[]).map(page =>
       <Route key={page} path={sourceRoutes[page]} element={<SourceDesk key={prefix + page} session={session} page={page} />} />),
     ...inquiries.map(page =>
-      <Route key={page} path={regularMenu[page].path} element={<RegularInquiry key={prefix + page} session={session} page={page} />} />),
+      <Route key={page} path={regularMenu[page].path} element={page === 'balances' ?
+        <BalanceRoute key={prefix + page} session={session} /> :
+        <RegularInquiry key={prefix + page} session={session} page={page} />} />),
   ];
 }
