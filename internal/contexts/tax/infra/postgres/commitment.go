@@ -259,6 +259,19 @@ func (s *RegularStore) PayrollAssessment(ctx context.Context, id string, current
 	return out, nil
 }
 
+// PayrollAssessmentEligible filters only decisions owned by the tax ledger.
+// A busy payroll source or a failure to prove its state aborts the whole page.
+func (s *RegularStore) PayrollAssessmentEligible(ctx context.Context, id string) (bool, error) {
+	_, err := s.PayrollAssessment(ctx, id, true)
+	return assessmentEligible(err)
+}
+func assessmentEligible(err error) (bool, error) {
+	if decisionOf(err) != 0 || p.IsAdoptionChanged(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // ProposalAssessments is a protected M10 selector, not a general tax search.
 // The caller authorizes the exact payroll proposal and all of its members.
 func (s *RegularStore) ProposalAssessments(ctx context.Context, proposal, revision, assignment string) ([]p.AssessmentRef, error) {

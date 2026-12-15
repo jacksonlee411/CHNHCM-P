@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
+
 	"slices"
 	"strings"
 
@@ -190,7 +190,7 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 			if v.Person != term.Person || v.Assignment != post || !supportedDecisions(v) {
 				continue
 			}
-			if e = s.requireOriginal(ctx, u, v, true); hidden(e) {
+			if e = s.requireOriginal(ctx, u, v, true); IsResultHidden(e) {
 				continue
 			} else if e != nil {
 				return nil, e
@@ -238,7 +238,7 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 				return nil, e
 			}
 			v, e := s.authorizeInput(ctx, u, "read", nil, record, nil)
-			if hidden(e) {
+			if IsResultHidden(e) {
 				continue
 			}
 			if e != nil {
@@ -285,7 +285,7 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 	var out []p.RegularChoice
 	for _, pair := range ids {
 		v, e := s.proposalRead(ctx, u, q.Assignment, pair[0], pair[1])
-		if hidden(e) {
+		if IsResultHidden(e) {
 			continue
 		}
 		if e != nil {
@@ -330,13 +330,15 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 			return nil, e
 		}
 		for _, ref := range refs {
-			_, e = tax.PayrollAssessment(ctx, ref.ID, true)
-			var fault *f.Fault
-			if hidden(e) || errors.As(e, &fault) && fault.Status == 409 {
+			eligible, err := tax.PayrollAssessmentEligible(ctx, ref.ID)
+			if IsResultHidden(err) || unavailablePlan(err) {
 				continue
 			}
-			if e != nil {
-				return nil, e
+			if err != nil {
+				return nil, err
+			}
+			if !eligible {
+				continue
 			}
 			item.ID, item.Member = ref.ID, ref.Member
 			out = append(out, item)
@@ -388,7 +390,7 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 		}
 		for _, rev := range revs {
 			v, err := s.visibleDefinition(ctx, u, "", rev)
-			if hidden(err) {
+			if IsResultHidden(err) {
 				continue
 			}
 			if err != nil {
@@ -411,15 +413,14 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 	}
 	for _, person := range people {
 		scope, err := s.currentOpeningScope(ctx, u, person, q.Payer, month, "")
-		var fault *f.Fault
-		if hidden(err) || errors.As(err, &fault) && fault.Status == 409 {
+		if IsResultHidden(err) || unavailablePlan(err) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
 		err = scope.permit(ctx, u, "opening")
-		if err != nil && !hidden(err) {
+		if err != nil && !IsResultHidden(err) {
 			return nil, err
 		}
 		caps := choiceAction("opening", err == nil)

@@ -69,6 +69,11 @@ func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key s
 			if err != nil {
 				return err
 			}
+			// Cancellation owns the same assignment lock. Only the immutable
+			// original can be reused from before the wait.
+			if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, out.ID).Scan(&out.Status); err != nil {
+				return err
+			}
 			if err := s.requireOriginal(ctx, u, out, true); err != nil {
 				return err
 			}

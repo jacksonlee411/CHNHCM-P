@@ -109,6 +109,7 @@ type RegularService interface {
 	OriginalAssessment(context.Context, string) (AssessmentRef, error)
 	ProposalAssessments(context.Context, string, string, string) ([]AssessmentRef, error)
 	PayrollAssessment(context.Context, string, bool) (Assessment, error)
+	PayrollAssessmentEligible(context.Context, string) (bool, error)
 	Commit(context.Context, CommitRequest) (Commitment, error)
 	OriginalCommitment(context.Context, string) (Commitment, error)
 	RecognizeIncome(context.Context, string, string, string, RecognitionRequest) (Commitment, error)

@@ -51,3 +51,19 @@ func TestVerificationAuthentication(t *testing.T) {
 		}
 	}
 }
+
+func TestPayrollAssessmentSelection(t *testing.T) {
+	if ok, err := assessmentEligible(nil); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	for _, err := range []error{pending(), denied(), NoEmployment(), protectedOriginal, p.AdoptionChanged()} {
+		if ok, e := assessmentEligible(fmt.Errorf("assessment: %w", err)); ok || e != nil {
+			t.Fatal(err, ok, e)
+		}
+	}
+	for _, err := range []error{errors.Join(pending(), denied()), errors.Join(p.AdoptionChanged(), errors.New("late")), f.Fail(409, "M11_PENDING", "private"), f.Fail(403, "M11_ACCESS", "private"), VerificationFailure(pending()), f.Fail(409, "M10_INCOME_BUSY", "busy")} {
+		if ok, e := assessmentEligible(err); ok || e != err {
+			t.Fatal(err, ok, e)
+		}
+	}
+}

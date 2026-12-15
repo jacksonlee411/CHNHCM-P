@@ -780,6 +780,23 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			t.Fatal("wrong withholding")
 		}
 		choice(x.b, "proposal", query, proposal.ID)
+		if sample == jointBenefit {
+			lock, e := db.admin.Begin(db.ctx)
+			must(t, e)
+			defer lock.Rollback(db.ctx)
+			_, e = lock.Exec(db.ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "base-pay/term/"+db.instance+"/"+side.id)
+			must(t, e)
+			rows, e := store.RegularChoices(db.ctx, cred, p.RegularBrowse{Purpose: "assessment", Day: proposal.PlannedDate, Assignment: x.id, Period: period, Proposal: proposal.ID, Revision: proposal.Revision})
+			if !paydb.IsIncomeBusy(e) || !reflect.DeepEqual(rows, p.RegularPage[p.RegularChoice]{}) {
+				t.Fatal("assessment ignored busy source", e, rows)
+			}
+			raw := httpRegular(x.b, "payroll/choices?purpose=assessment&"+query+"&proposalId="+proposal.ID+"&proposalRevision="+proposal.Revision, "", nil, nil, 409)
+			if !bytes.Contains(raw, []byte("M10_INCOME_BUSY")) || bytes.Contains(raw, []byte(ref.ID)) || bytes.Contains(raw, []byte("items")) {
+				t.Fatal("busy page", string(raw))
+			}
+			must(t, lock.Rollback(db.ctx))
+			t.Log("assessment busy", proposal.ID, ref.ID)
+		}
 		selected := choice(x.b, "assessment", query+"&proposalId="+proposal.ID+"&proposalRevision="+proposal.Revision, ref.ID)
 		if selected.Member != ref.Member || !selected.Capabilities["prepare"].Allowed {
 			t.Fatal("assessment member", selected)
