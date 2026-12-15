@@ -2,6 +2,8 @@
 
 <a id="rules"></a>
 
+[D 采纳的原案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7655192747)以 `945ea04f` 为准。2026-12-15 已[正式启动](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7738389156)并[切换 C/F 职责](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738951627)。下文原案中的待开工、第二批优先和仅方案限制已结束。交接及实施顺序按 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-plan)执行。基线 `08003ea6` 的新增条款另行独评，产品验收看原单。
+
 ## 1 对应规则和改造边界
 
 F 按 [521 分工提案](../../plans/521-regular-net-pay-coordination.md#owners) 承担第 3 批 M10、M11 和工资联验。本合同对照 [522 业务规则与对标原件](522-regular-net-pay-rules.md#source)，以 `543d7c821e23e633f1e70d0976ef9d20187579d4` 核对现状。以下新增名称是提议的 Go、HTTP 和持久化合同，正式启用取决于 D 的联合规格、各提供方交接和实际实施授权。未领迁移号，未做产品实测。[登记表](../../governance/registry.json) · [220 责任](../../architecture/220-compensation-payroll-architecture.md) · [M10](../../architecture/target/modules/m10.md) · [M11](../../architecture/target/modules/m11.md) · [M12](../../architecture/target/modules/m12.md)
@@ -161,3 +163,40 @@ F 做独立 M11 样例时可注入具名合成证据，只在无真实支付消�
 | [223、225、319 和前两批](522-regular-net-pay-rules.md#source) | 升级后比原号、封存事件、累计、发布与历史读。核批 2 处理列表覆盖、停止、实零、无确认及个人福利更正 | 旧采用可复现，未进入毛薪的覆盖行不误作参缴成本付款方。再查出勤撤回、义务或税表换版后开放候选失效。转岗、旧书签、组合字段按 §6 |
 
 每项交 D 时记录基线、提供方与消费者版本、原号、独立预期、实际分母、首败、修后复验和未覆盖项。实施验收含隔离实库和 API、正常桌面 1440×900、同构建键盘及关键操作原生 200%，按 [137](../../governance/137-actions-and-validation.md) 核实际分片及复用依据。此次仅方案独评，实测时另按 [003](../../adr/003-implementation-stages.md#independent-review-rounds) 起算。
+
+<a id="regular-release"></a>
+
+## 8 正式交接增量与独立预期
+
+[522 §6](522-regular-net-pay-rules.md#6-第三批常规发放的准入与证据)与本节按 [D 的目录与交接决定](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739185189)成对送评。以下把 §3 的 v1 具体化。涉及接口名或准入范围时按本节，不削减 §7 回归。
+
+### 8.1 首次配置与现权
+
+**M10-BR-054、M11-BR-051。** F 在 M02 的 `organization/infra/postgres` 独立文件提供只读用途目录，由 `bootstrap/runtime.go` 接授权管理。X03 在请求事务内先校验当前 Guard、实例、管理动作和可管理范围。仅限已核管理员调用，传入各自获准的用途、实体 ID 集合和有效段。只允许具完整管理权者以 nil 列全量，非 nil 空集不查。不得将不同用途的 ID 合并后交叉放行。管理目录现有 `a.Targets(ctx, ids)` 缺少这些维度，另向 C 交专用回调，不在通用目录无条件追加。M02 在当前事务从本实例当前所知用途来源、声明及法律实体有效段求交，返回匹配的 `tax_principal`、`contribution_principal` 及稳定实体 ID、代码、名称。历史期取当期名称，不绑定服务器今天。按每一段选，整期要求全段覆盖，无实际声明、主体停用、重叠冲突或缺口不供新授权。用途目录不返回税号、人员和金额。实际读写另依任职和 BU、地点及实际期间复核 `CheckPurpose` 的声明和来源版，缺项拒绝。试非雇主仅扣缴、仅雇主、同 UUID 两用途、跨中途失效日、登记前后、换版和撤权后旧选项。
+
+M11 在本实例首次登记同一法定扣缴主体时创建唯一稳定范围，后继登记沿用。E 持有两个实际账户。按 [C 的范围约定](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739113985)分别取 `tax_withholding` 或 `contribution_account` 及稳定 UUID。登记后各域 `ManagementTargets` 同事务只出最小目录。授权键含 kind，不能凭相同 UUID 转授。指定人策略必须有有效 `statutoryPersonId`，仅显式带 `_all` 的策略覆盖该范围全部相关人员，配置主体和全范围策略禁传人员。空串、null、伪造组合拒绝。业务调用一律传基础 kind、真实人员、原号与修订、来源版、业务日和作用段，逐段逐侧调 `StatutoryAccess`。税务配置用 tax.setup.read/setup，个人用 tax.read 加 identity、opening、evaluate、recognize 或 correct 对应动作，字段按 taxSetup、taxBasis、taxOpening 及实际变化判。M10 在全部实际归属核 payroll.read、run、seal 及另授 reverse，累计分 accumulator.read、configure、opening、correct。禁止跨权拼接。旧税费动作不自动扩权。
+
+### 8.2 新候选与前版
+
+**M10-BR-051 至 053。** 在 `settlement.go` 及 `settlement_read.go` 共用同一个 Go 判定。既有 `openOnlyBatch2` 仍拦截旧路径。旧候选没有持久化的新清单与资格证据，不能进入常规确认。单发必须由服务端证明真实奖金授予和原候选用途。原链更正按原合同，不得借此首发、补发或重新采用旧税费。新常规准备和确认均须在 §5.1 锁序内从未裁剪的试算、前版原件及当前来源重建下列集合。
+
+1. 向 M04 取完整任职及实际归属，不用会略去无权项的名单证明齐全。按 [230](230-payroll-rules-and-once-input-contract.md) 核成员、规则、每项实例、输入、判据、采用及每个作用段。缺成员、错前驱、旧稿失效、存在未支持来源或未归类的判据全部拒绝，确认零新增。比较 `CalculationDecisions` 的 InputRevision、AdoptedAmountAffected、无金额原因与原行 Calculation、Benefit、原用途、`includedInGross`。无行也要重验。仅纯资格排除且没有被吞掉的应付项目可作非支付判据。
+2. 固定行要求对应可识别的待遇及项目用途。固定月薪和 FIXED 按人、任职、整期有效段及同一待遇用途排重，交叠且无法证明相互独立则拒绝。按原始任职、来源稳定行、作用段、用途和原期锁定唯一采用，禁止以新修订或新发放号绕过。M13 个人费副本只取经保护的当期有效确认及参与版，按原月和义务锁定，已采用或保留中的金额不得重复扣，缺余额证明拒绝。沿原 `completeBalances` 只扣一次，税前扣除为零。
+3. 追加以独立定额 ADD 原号、业务日、原版本、常规应税用途及真实发放指令为准。锁 R08 的头和确认锚点，复查实际收付。剔除显式新增行后，按稳定业务身份验证其余原始来源、处理位置、规则及逐行结果未变。原金额按前件结转，只有新增行按新发放独立分配。R08A 的全月 J1/J2 分别 1187450/800000 分，税务只收新增毛额 200000 分。对照输入从新增改为覆盖、撤回原金额、前版仅有 STOP、另一次请求重发旧来源，全部拒绝。
+4. [E 的 RegularService](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739111923) 以 Quote、OriginalQuote 取双账户、各险种及准确原版。ReserveAndApply 同事务校验前结果、承担岗及行、原版、全月和本次分额，返回逐行分配。追加引用原分配，全月 155000 分，本次 0，保留该版封存事件。Reverse 传原结果、反向后继、原汇总及义务版、原分配号和本次实增，只冲当次新增。旧 Adopt 不受理新清单。封存和反向竞争须只出现一个有效后继。
+
+### 8.3 独立评估和实际所得
+
+**M11-BR-051 至 053。** M11 从 M04 全量任职引用重建同一扣缴范围已受雇月份并集，核 §3.2。旧 `Current(person,month)` 不可挑新评估。以本次清单、账键与期初、最新确认序、未决、逐项证明及选择版核算。证明 paid 须有原事件、行、日期、合规用途和金额，unpaid 须有明确未缴状态，unknown 阻断。税基、费用、已享分项、已扣税与命中档逐个保存，评估没有占用。承诺后只有确认事务推进已确认账。核 T2 真实新主体与仅换登记号两种结果、甲养老未缴副本、乙两笔及 §7 反例。
+
+**M14 与联合核验。** 复用 [本地测试渠道](../../../internal/contexts/payment/infra/postgres/payments.go)。仅隔离联验的管理预置可将独立 LOCAL_TEST 渠道原件导入，预置和业务经办分列。支付原件取外部合成事件号、源修订、实付日、付款与收款方、真实原请求和完整行清单，每行有唯一渠道回执号及分额。扣缴原件由独立合成税务来源给实际所得事件、扣缴主体、人员、业务日、所得、扣减、实扣税和原行版，核同一支付事件。两者均不从拟发、承诺、系统时间或前端金额生成。日期有误的样本必须可独立构造。实际通过既有 credit 命令凭回执号逐行核销，Desk 回读原行和获权业务日。旧记录不补日。不得用一个客户端字段表明整笔已付。
+
+M14 具名事件及明细按实例、渠道、事件与原行唯一，回执号唯一指向一个事件、请求和原行，保留原时刻。相同回执换事件、日期、行或金额冲突。新增只读端口 `PaymentEvidence(ctx, person, period, result)` 强制要求调用方事务，取既有 payment 人期锁，查该人期所有占用、原请求、原行、逐笔回执、退回与未明，返回本结果的完整事件及逐行状态，缺证显式待核。不得只看 CREDITED 或按筛选后可见行拼全集。M11 依 §5.1 顺序锁账和证据占用后再取付款锁，核每行任职、付款方和金额与本次正净增双向相等，核同一请求、单一事件、同日、全到账、无拆分无退回、原行与实际扣缴齐平。按实例、渠道事件、支付原行与扣缴原行各自排他消费，换承诺或换号不得复用。异日、同日两事件、漏行、多行、超额、重复引用、部分、未明均不得写确认。失败回滚证据占用、确认流水和回执。
+
+退回沿 M14 原人期锁，不回取税锁。后续读取及执行同步核该锚点对应的原行和退回，确认在先的原确认不改写，派生待核并阻止本账下一笔、付款、发布及成本新执行。确认在后则本次不入账。跨月续办也须复核前锚点原人期，涉及多期按稳定键取并集。仅无任何占用、执行、已发布或成本后件且有可靠排他证明才允许反向。实际不能排除则拒绝。M15 不扩口，依 §5.3 按整月减历史，R08A 工资成本增 200000 分，单位费用不变，原凭证未回执不续。
+
+### 8.4 交接及切换
+
+按 [A/F/E 约定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739156407)，沿 §4 的路径、幂等及只读恢复语义。三域各自提供 GET `workspace` 和 `choices`，按获权用途、业务日、账户、查询和页码先过滤再分页。capabilities 对每个动作分别返回 allowed 和获准的 reasonCode。原件、回执及链接从实际作用段重判。拟发、承诺、成员及确认分号，plannedPaymentDate 与 incomeDate 分列。current 与 month 各给 grossCents、personalCents、taxCents、netCents，原行号、来源与 adoptedRef 各按权裁剪。累计标所属期、完整性、过账及账序。读权不足不返回可反推合计。
+
+F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739127957)接 C、E 后三笔拟用 payment_local_credit_evidence、tax_regular_income_ledger、payroll_regular_net_pay。依次建立渠道关联、税务原件及账本、清单与工资累计，不改已交付迁移。M02 最小目录无迁移。兼容入口和共享类型先行，未连真实提供方不开放写入。隔离空库、升级前缀及中断恢复分开验证。独立结果按目录、税务、试算与累计、付款证据及联合封存逐一核 §7 和本节，整版另核同一实例的空库首办、故障与竞争。
