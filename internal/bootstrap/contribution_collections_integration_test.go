@@ -14,6 +14,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type collectionGuard135 struct {
@@ -45,13 +46,13 @@ type collectionProbe135 struct {
 	cause   error
 }
 
-type projectionRow135 struct {
+type collectionRow135 struct {
 	pgx.Row
 	tx     *collectionProbe135
 	column int
 }
 
-func (r projectionRow135) Scan(v ...any) error {
+func (r collectionRow135) Scan(v ...any) error {
 	e := r.Row.Scan(v...)
 	if e != nil || r.tx.applied {
 		return e
@@ -67,18 +68,27 @@ func (tx *collectionProbe135) QueryRow(ctx context.Context, q string, args ...an
 	row := tx.Tx.QueryRow(ctx, q, args...)
 	switch {
 	case tx.fault == "person" && strings.Contains(q, "FROM contribution.obligation b WHERE") && strings.Contains(q, "AND revision=$4"):
-		return projectionRow135{row, tx, 2}
+		return collectionRow135{row, tx, 2}
 	case tx.fault == "allocation" && strings.Contains(q, "coalesce(c.id::text,'')"):
-		return projectionRow135{row, tx, 4}
+		return collectionRow135{row, tx, 4}
 	case tx.fault == "version" && strings.Contains(q, "SELECT b.revision::text,l.enrollment_version::text"):
-		return projectionRow135{row, tx, 0}
+		return collectionRow135{row, tx, 0}
 	case tx.fault == "mixed" && strings.Contains(q, "SELECT b.person_id::text,b.revision::text"):
-		return projectionRow135{row, tx, 0}
+		return collectionRow135{row, tx, 0}
 	}
 	return row
 }
 
 func (tx *collectionProbe135) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
+	if tx.fault == "duplicate" && strings.Contains(q, "ORDER BY b.ordinal,a.kind") {
+		tx.applied = true
+		q = strings.Replace(q, "a.kind,a.account_id::text", "CASE WHEN a.kind='medical' THEN 'housing' ELSE a.kind END,a.account_id::text", 1)
+		q = strings.Replace(q, "ORDER BY b.ordinal,a.kind", "AND a.kind<>'housing' UNION ALL "+strings.Replace(strings.Split(q, "ORDER BY b.ordinal,a.kind")[0], "CASE WHEN a.kind='medical' THEN 'housing' ELSE a.kind END", "a.kind", 1)+" AND a.kind='medical' ORDER BY 3", 1)
+	}
+	if tx.fault == "snapshot" && strings.Contains(q, "FROM contribution.obligation_line l JOIN contribution.obligation_account") {
+		tx.applied = true
+		q = strings.Replace(q, "l.payroll_cents", "CASE WHEN a.kind='pension' THEN 80000 ELSE l.payroll_cents END", 1)
+	}
 	if tx.fault == "account" && strings.Contains(q, "ORDER BY b.ordinal,a.kind") {
 		tx.applied = true
 		q = strings.Replace(q, "a.account_id::text", "$5::text", 1)
@@ -182,6 +192,23 @@ func TestContributionCollections135(t *testing.T) {
 				}
 			}
 		}
+		badMatrix := func() {
+			for _, fault := range []string{"duplicate", "snapshot"} {
+				c.g.hidden = c.accounts["housing"].ID
+				probe := &collectionProbe135{fault: fault}
+				view, e := call(c.g, in, probe)
+				c.g.hidden = ""
+				var f0 *f.Fault
+				if !probe.applied || probe.hit || !errors.As(e, &f0) || f0.Code != "CONTRIBUTION_VERIFICATION" || !reflect.ValueOf(view).IsZero() {
+					t.Fatal("matrix or snapshot", fault, e)
+				}
+				var pg *pgconn.PgError
+				if errors.As(e, &pg) {
+					t.Fatal(pg)
+				}
+			}
+		}
+		badMatrix()
 		restricted()
 		visible(0)
 		if !full {
@@ -222,6 +249,7 @@ func TestContributionCollections135(t *testing.T) {
 			}
 		}
 		first := c.collect(v, month, c.quote(v, month))
+		badMatrix()
 		start := visible(1)[0]
 		if start.DeltaCents != 155000 || start.MonthCents != 155000 || start.Status != "valid" || start.PreviousEventID != "" || start.AssessmentRevision != assessed.Revision {
 			t.Fatal(start)
@@ -295,6 +323,13 @@ func TestContributionCollections135(t *testing.T) {
 			if !probe.hit || !errors.As(e, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || !reflect.ValueOf(got).IsZero() || d == "late" && !errors.Is(e, g.late) {
 				t.Fatal("fault", d, e)
 			}
+		}
+		login := new(collectionProbe135)
+		cause401 := f.Fail(401, "AUTH_REQUIRED", "private")
+		empty, loginErr := call(collectionGuard135{contributionGuard: c.g, onEvent: &login.hit, late: cause401}, in, login)
+		var auth *f.Fault
+		if !login.hit || !reflect.ValueOf(empty).IsZero() || !errors.Is(loginErr, cause401) || !errors.As(loginErr, &auth) || auth.Status != 401 || auth.Code != "AUTH_REQUIRED" || auth.Message == "private" {
+			t.Fatal("login", loginErr)
 		}
 		expired := new(collectionProbe135)
 		hidden, e := call(collectionGuard135{contributionGuard: c.g, onEvent: &expired.hit, late: f.Fail(403, "ACCESS_DENIED", "expired")}, in, expired)

@@ -38,10 +38,13 @@ func (s *Store) assessmentCollections(ctx context.Context, g access.Guard, in p.
 	}
 	head, err := s.Current(ctx, in.Person, in.Month)
 	if err != nil {
-		return zero, dependencyFailure(err)
+		return zero, collectionFailure(err)
 	}
 	if head == nil || head.Person != in.Person || head.Month != in.Month || !ids(head.Revision, head.Authority) {
 		return zero, verificationFailure{}
+	}
+	if err = s.matchObligation(ctx, *head, true); err != nil {
+		return zero, collectionFailure(err)
 	}
 	if err = s.sourceLock(ctx, head.Authority, false); err != nil {
 		return zero, dependencyFailure(err)
@@ -115,6 +118,10 @@ func collectionFailure(err error) error {
 	if err == nil {
 		return nil
 	}
+	switch err.(type) {
+	case verificationFailure, incompleteSource:
+		return err
+	}
 	if expiredAccess(err) {
 		return missing()
 	}
@@ -171,6 +178,7 @@ func (s *Store) collectionScopes(ctx context.Context, b p.Obligation, period f.P
 	defer rows.Close()
 	out := collectionMatrix{person: b.Person, month: b.Month, through: -1}
 	prior := map[string]scope{}
+	seen := map[string]bool{}
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
 	var previous, version string
@@ -193,11 +201,12 @@ func (s *Store) collectionScopes(ctx context.Context, b p.Obligation, period f.P
 			out.revisions = append(out.revisions, rev)
 		}
 		old := prior[kind]
-		if rev != version || prev != previous || kind != kinds[n] || parent != old.revision || old.id != "" && (old.id != line.id || old.owner != line.owner) ||
+		if seen[line.revision] || rev != version || prev != previous || kind != kinds[n] || parent != old.revision || old.id != "" && (old.id != line.id || old.owner != line.owner) ||
 			!ids(rev, line.owner, line.id, line.revision, reg.id, reg.revision, reg.version) || !reg.period.Valid() || !covers(reg.period, period) {
 			return zero, verificationFailure{}
 		}
 		reg.owner, line.version = line.owner, reg.revision
+		seen[line.revision] = true
 		prior[kind] = line
 		out.scopes = append(out.scopes, line, reg)
 		n = (n + 1) % len(kinds)
@@ -435,6 +444,8 @@ func (s *Store) verifyCollectionScopes(ctx context.Context, m collectionMatrix) 
 	if err != nil {
 		return err
 	}
+	kinds := d.Kinds()
+	slices.Sort(kinds[:])
 	for i := 0; i < len(m.scopes); i += 2 {
 		line, reg := m.scopes[i], m.scopes[i+1]
 		var valid bool
@@ -444,9 +455,9 @@ func (s *Store) verifyCollectionScopes(ctx context.Context, m collectionMatrix) 
  JOIN contribution.enrollment e ON (e.instance_id,e.revision)=(l.instance_id,l.enrollment_version)
  JOIN contribution.source_record r ON (r.instance_id,r.revision)=(e.instance_id,e.revision)
  WHERE l.instance_id=$1 AND l.summary_revision=$2 AND l.obligation_id=$3 AND l.revision=$4
- AND a.account_id=$5 AND e.account_id=$5 AND a.person_id=$6 AND e.person_id=$6 AND e.kind=a.kind
+ AND a.account_id=$5 AND e.account_id=$5 AND a.person_id=$6 AND e.person_id=$6 AND e.kind=a.kind AND a.kind=$12
  AND r.id=$7 AND r.revision=$8 AND e.assignment_source=$9 AND r.period=daterange($10::date,nullif($11,'')::date,'[)'))`,
-			s.Instance, m.revisions[i/(2*len(d.Kinds()))], line.id, line.revision, line.owner, line.person, reg.id, reg.revision, reg.version, reg.period.From, reg.period.Until).Scan(&valid)
+			s.Instance, m.revisions[i/(2*len(d.Kinds()))], line.id, line.revision, line.owner, line.person, reg.id, reg.revision, reg.version, reg.period.From, reg.period.Until, kinds[(i/2)%len(kinds)]).Scan(&valid)
 		if err != nil {
 			return err
 		}

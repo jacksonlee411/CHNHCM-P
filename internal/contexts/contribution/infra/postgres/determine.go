@@ -495,6 +495,15 @@ func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQ
 	if e != nil {
 		return zero, e
 	}
+	if q.Obligation.Revision != rev || q.Obligation.Person != person || q.Obligation.Month != in.Month {
+		return zero, verificationFailure{}
+	}
+	if e = s.matchObligation(ctx, q.Obligation, false); e != nil {
+		return zero, collectionFailure(e)
+	}
+	if e = s.matchAssessment(ctx, q); e != nil {
+		return zero, collectionFailure(e)
+	}
 	if in.Revision == "" {
 		if _, e = s.view(ctx, g, q, in.Account, ""); e != nil {
 			return zero, e
