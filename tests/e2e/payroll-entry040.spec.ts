@@ -1416,6 +1416,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   let delayed: ReturnType<typeof gate> | undefined;
   let slowReturn: ReturnType<typeof gate> | undefined;
   const ids = Array.from({ length: 6 }, () => ({ definitionId: randomUUID(), definitionRevision: randomUUID() }));
+  const history = [randomUUID(), randomUUID()];
   await page.route('**/api/v1/payroll/**', async route => {
     const request = route.request(), url = new URL(request.url()), q = url.searchParams;
     const path = url.pathname.slice('/api/v1/payroll/'.length);
@@ -1485,12 +1486,22 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
       { ...base(1, 'personal', 155000), ...candidate ? reached(0, 155000) : later },
       { ...base(2, 'tax', 40350), ...candidate ? reached(17200, 57550) : later },
     ];
+    const lines = rows.flatMap(r => (fromMonth === month ? [month] : ['2025-07', month]).map(posted => ({
+      month: posted, code: r.code, assignmentId: r.assignmentId,
+      definitionRevision: r.definitionRevision, amountCents: r.postedCents, member: r.code,
+      sourceId: history[posted === month ? 1 : 0], sourceLine: r.definitionId,
+      throughSequence: posted === month ? 8 : 7, sourceKind: 'seal',
+    })));
+    const prior = [4000000, 3609300, 310000, 80700];
+    const projected = [4200000, 3792100, 310000, 97900];
     const hold = delayed;
     delayed = undefined;
     return deliver({ personId, payerId, fromMonth, toMonth: month, throughSequence: 8,
-      posted: true, complete: !missing.length, lines: [], forecast: {
+      posted: true, complete: !missing.length, lines, forecast: {
         mode: candidate ? 'candidate' : 'proposal', condition: candidate ? 'awaitingSeal' : 'awaitingAssessment',
-        ...(candidate && { candidateId: a.candidate }), proposalId: a.id, proposalRevision: wrong ? b.revision : a.revision, rows,
+        ...(candidate && { candidateId: a.candidate }), proposalId: a.id, proposalRevision: wrong ? b.revision : a.revision,
+        rows: fromMonth === month ? rows : rows.map((r, i) => ({ ...r, postedCents: prior[i],
+          ...(r.reached && { projectedCents: projected[i] }) })),
       } }, hold);
   });
   await signIn(page);

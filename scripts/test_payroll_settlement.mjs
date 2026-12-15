@@ -646,7 +646,11 @@ function forecastCase() {
   const row = { definitionId, definitionRevision, code: 'NET', stage: 'net', dimension: 'assignment', assignmentId,
     reached: true, postedCents: 1600000, postedMissingMonths: [], currentCents: 0, projectedCents: 1600000, projectedMissingMonths: [] };
   const forecast = { mode: 'candidate', condition: 'awaitingSeal', candidateId, proposalId, proposalRevision, rows: [row] };
-  const view = { ...query, posted: true, complete: true, throughSequence: 2, lines: [], forecast };
+  const lines = ['2025-07', '2025-08'].map((month, index) => ({
+    month, code: row.code, definitionRevision, assignmentId, sourceId: uuid(), member: 'NET',
+    sourceLine: uuid(), amountCents: 800000, throughSequence: index + 1,
+  }));
+  const view = { ...query, posted: true, complete: true, throughSequence: 2, lines, forecast };
   return { source, query, row, forecast, view };
 }
 
@@ -689,6 +693,9 @@ test('预测有据零、未到节点、无分录、跨月覆盖和同码不同�
   const distinct = { ...row, definitionId: crypto.randomUUID(), definitionRevision: crypto.randomUUID() };
   const read = (rows, q = {}) => matchesForecast({ ...view, forecast: { ...forecast, rows } }, { ...query, ...q }, source);
   assert.ok(read([row, distinct]));
+  for (const patch of [{ posted: false }, { lines: [] }, { posted: false, throughSequence: 0, lines: [] },
+    { lines: view.lines.map(line => ({ ...line, assignmentId: crypto.randomUUID() })) }])
+    assert.equal(matchesForecast({ ...view, ...patch }, query, source), false);
   assert.equal(read([{ ...row, postedMissingMonths: ['2025-07'], projectedMissingMonths: [] }]), false);
   assert.ok(read([{ ...row, postedMissingMonths: ['2025-08'], projectedMissingMonths: [] }]));
   const noMonths = { ...row, postedMissingMonths: ['2025-07', '2025-08'], projectedMissingMonths: ['2025-07'] };

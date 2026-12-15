@@ -72,7 +72,7 @@ export function matchesForecast(result: Models['PayrollBalance'], q: BalanceSear
       result.payerId !== q.payerId || result.fromMonth !== q.fromMonth || result.toMonth !== q.toMonth ||
       !safe(result.throughSequence) || result.throughSequence < 0 ||
       typeof result.posted !== 'boolean' || typeof result.complete !== 'boolean' ||
-      !Array.isArray(result.lines) || result.lines.some(l => !safe(l.amountCents) || !safe(l.throughSequence) ||
+      !Array.isArray(result.lines) || result.posted !== (result.lines.length > 0) || result.lines.some(l => !safe(l.amountCents) || !safe(l.throughSequence) ||
         l.throughSequence < 1 || l.throughSequence > result.throughSequence || !id(l.definitionRevision) ||
         !month(l.month) || l.month < q.fromMonth || l.month > q.toMonth ||
         (q.assignmentId && l.assignmentId !== q.assignmentId) || (q.code && l.code !== q.code)) ||
@@ -86,7 +86,12 @@ export function matchesForecast(result: Models['PayrollBalance'], q: BalanceSear
     const key = JSON.stringify([row.definitionId, row.assignmentId]);
     if (seen.has(key)) return false;
     seen.add(key);
-    return validRow(row, q, candidate);
+    if (!validRow(row, q, candidate)) return false;
+    // A revised definition may have a different code. The presence of
+    // authorized original rows is necessary, never a reason to total them.
+    if (row.postedCents === undefined) return true;
+    return result.posted && result.lines.some(line => line.assignmentId === row.assignmentId &&
+      !row.postedMissingMonths.includes(line.month));
   });
 }
 

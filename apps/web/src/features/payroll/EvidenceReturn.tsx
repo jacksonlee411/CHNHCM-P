@@ -33,6 +33,13 @@ function forecastReturn(path: string, search: string): Point | undefined {
   return { ticket, reference: 'forecast' };
 }
 const visits = new WeakMap<Models['Principal'], Map<string, Point>>();
+function clearForecastOrigin() {
+  if (window.history.state?.forecastReturn) {
+    const { forecastReturn, ...rest } = window.history.state;
+    window.history.replaceState(rest, '');
+  }
+}
+
 export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
   const route = useLocation();
   const navigation = useNavigationType();
@@ -69,10 +76,12 @@ export function useOriginalVisit(session: Models['Principal']): EvidenceReturn {
       intent.current = undefined;
     },
     clear() {
+      if (point?.ticket) clearForecastOrigin();
       visits.get(session)?.delete(route.key);
       intent.current?.release(); intent.current = undefined; remember(undefined);
     },
     restrict() {
+      if (point?.ticket) clearForecastOrigin();
       visits.get(session)?.delete(route.key);
       remember(previous => previous ? { reference: '' } : previous);
     },
