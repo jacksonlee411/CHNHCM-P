@@ -1053,7 +1053,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   Object.assign(alternate[1], { incomeDate: '2025-07-25', incomeOrder: 3 });
   alternate[1].current = amounts(200000, 0, 0, 6000);
   alternate[1].cumulative = { ...amounts(7000000, 3500000, 1085000, 71250), ...extras };
-  let denyAccount = false;
+  let denyAccount = false, choicesFail = false;
   let paid = false, hideLater = false, menuDenied = false, temporary = false, outOfRange = false;
   const queries: (string | null)[] = [];
   const writes: string[] = [];
@@ -1068,6 +1068,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
       route.fulfill({ json: { capabilities: { 'tax.read': { allowed: menuDenied ? 'false' : true } } } });
     if (!read) return route.fulfill({ status: 404, json: { message: '当前不可查看。' } });
     if (path === 'choices') {
+      if (choicesFail) return route.fulfill({ status: 503, json: { message: '请稍后重试。' } });
       const kind = url.searchParams.get('purpose');
       const items = kind === 'withholding' ? [{ kind, id: scopeId, label: '甲范围' }] :
         kind === 'person' ? [{ kind, id: personId, personId, accountId: scopeId, label: '甲人' }] :
@@ -1120,6 +1121,17 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(current).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(input).toHaveValue('1');
+  await expect(original).toBeVisible();
+  choicesFail = true;
+  const beforeRetry = queries.length;
+  await select('1');
+  const alert = page.locator('.object-page [role="alert"]');
+  await expect(alert).toBeFocused();
+  await expect(original).toHaveCount(0);
+  expect(queries.length).toBe(beforeRetry);
+  choicesFail = false;
+  await alert.getByRole('button', { name: '重新读取' }).press('Enter');
+  await expect(input).toBeFocused();
   await expect(original).toBeVisible();
   await select('9007199254740993');
   await expect(page.getByText(/正整数账序/)).toBeVisible();
@@ -1282,6 +1294,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText(/原选择已变化或不再可查看/)).toBeVisible();
   await expect(input).toHaveCount(0);
   expect(queries.length).toBe(attempts);
+  await expect(page.locator('#ledger-unavailable')).toBeFocused();
   hideLater = false;
   await chooseLedger();
   await trigger(2).press('Enter');
@@ -1302,6 +1315,7 @@ async function ledgerFlow({ page }: { page: Page }, info: TestInfo) {
   await trigger(2).press('Enter');
   denyAccount = true;
   await select('2');
+  await expect(alert).toBeFocused();
   await expect(page.locator('.object-page').getByText('当前不可查看。')).toBeVisible();
   await expect(button(page, '甲范围')).toHaveCount(0);
   await expect(july).toHaveCount(0);

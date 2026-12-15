@@ -1,5 +1,5 @@
 import { PayrollRecordPage } from './PayrollRecordPage';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { ObjectDetailSection, ObjectForm, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
@@ -13,6 +13,7 @@ import { LinkedOpening } from './OpeningDetails';
 import { BalanceDesk, OpeningLookup } from './BalanceDesk';
 import { ContributionItems } from './ContributionItems';
 import { checkAccount } from './contributionTarget';
+import { waitForFocus } from './sourceLocation';
 import { regularMenu } from './regularMenu';
 import { useRegularWorkspace, useVerifiedPicks } from './regularReads';
 import { RegularSelection } from './RegularSelection';
@@ -43,6 +44,19 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const [position, locate] = useState<LedgerPosition>(() => prior?.position ?? {});
   const [ledgerRefused, refuseLedger] = useState(false);
   const [ledgerReady, setLedgerReady] = useState(false);
+  const pending = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
+  useLayoutEffect(() => () => pending.current?.release(), []);
+  function beginQuery() {
+    if (page !== 'ledgers') return;
+    pending.current?.release();
+    pending.current = waitForFocus();
+  }
+  function finishQuery(target: HTMLElement | null) {
+    if (!target || !pending.current) return;
+    pending.current.focus(target);
+    pending.current.release();
+    pending.current = undefined;
+  }
   function moveLedger(next: LedgerPosition) {
     locate(next);
     origin.updateLedger?.(next);
@@ -101,11 +115,17 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
       return;
     }
     if (access.error || denied || (checked.error && !checked.unavailable)) {
-      origin.restore(document.querySelector<HTMLElement>('.object-page [role="alert"]'));
-    } else if (restricted) {
-      origin.restore(document.getElementById('ledger-unavailable'));
+      const alert = document.querySelector<HTMLElement>('.object-page [role="alert"]');
+      finishQuery(alert);
+      origin.restore(alert);
+    } else if (restricted && allowed) {
+      const alert = document.getElementById('ledger-unavailable');
+      finishQuery(alert);
+      origin.restore(alert);
     } else if (allowed && checked.data && !selection.ledger && !checked.unavailable) {
-      origin.restore(document.getElementById('tax-opening-link'));
+      const link = document.getElementById('tax-opening-link');
+      finishQuery(link);
+      origin.restore(link);
     }
     if (denied || checked.unavailable) { origin.restrict(); locate({}); }
   }, [access.error, denied, checked.status, checked.error, checked.unavailable, allowed, restricted, !!checked.data]);
@@ -123,7 +143,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
         reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
         scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
-    notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
+    notices={error && <Alert severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
     {allowed && payment && <PaymentProof />}
     {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>
       {page === 'balances' && !denied && !editing && <>
@@ -136,8 +156,8 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
           原选择已变化或不再可查看，请重新选择。
         </Alert>}
       {allowed && !editing && !checked.unavailable && checked.error && <Alert severity="warning" tabIndex={-1} action={<>
-        <Button onClick={checked.invalidate}>重新读取</Button>
-        <Button onClick={() => pick({})}>重新选择</Button>
+        <Button onClick={() => { beginQuery(); checked.invalidate(); }}>重新读取</Button>
+        <Button onClick={() => { beginQuery(); pick({}); }}>重新选择</Button>
       </>}>{checked.error}</Alert>}
       {allowed && checked.data && <>
       {!batch && !editing && <ObjectDetailSection title="查询条件">
@@ -159,7 +179,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
       {page === 'ledgers' && !location.search && !denied && !checked.unavailable &&
         selection.ledger && selection.withholding && selection.person &&
         <TaxLedger key={JSON.stringify([day, selection])} position={position} change={moveLedger}
-          ready={setLedgerReady} verify={checked.invalidate}
+          ready={setLedgerReady} verify={() => { beginQuery(); checked.invalidate(); }} finish={finishQuery}
           query={{ id: selection.ledger.id, scopeId: selection.withholding.id, personId: selection.person.id,
             year: day.slice(0, 4), opening: selection.ledger.revision }}
           paused={!allowed || !picks.ledger} denied={forgetLedger} restore={origin.restore} />}

@@ -1,10 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField, recordedTime } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import { ledgerAmounts, matchesLedger, type LedgerQuery } from './ledgerModel';
-import { waitForFocus } from './sourceLocation';
 import { yuan } from './settlementAmount';
 
 type Entry = Models['TaxLedgerEntry'];
@@ -43,9 +42,9 @@ function LedgerEntry({ row, expanded, toggle }: { row: Entry; expanded: boolean;
   </ObjectDetailSection>;
 }
 
-export function TaxLedger({ query, position, change, paused, denied, restore, verify, ready }: {
+export function TaxLedger({ query, position, change, paused, denied, restore, verify, ready, finish }: {
   query: LedgerQuery; position: LedgerPosition; change: (next: LedgerPosition) => void;
-  verify: () => void; ready: (value: boolean) => void;
+  verify: () => void; finish: (target: HTMLElement | null) => void; ready: (value: boolean) => void;
   paused: boolean; denied: (status?: number) => void; restore: (node: HTMLElement | null) => void;
 }) {
   const { throughSequence, expanded } = position;
@@ -60,17 +59,11 @@ export function TaxLedger({ query, position, change, paused, denied, restore, ve
     return ledger;
   }, 'fresh');
   const data = view.data;
-  const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
-  useLayoutEffect(() => () => focus.current?.release(), []);
   useLayoutEffect(() => {
     ready(!paused && !!(view.error || data));
     if (paused) return;
     if ([401, 403].includes(view.status ?? 0)) { denied(view.status); return; }
-    if ((view.error || data) && focus.current) {
-      focus.current.focus(document.getElementById(view.error ? 'tax-ledger-error' : 'tax-ledger-query'));
-      focus.current.release();
-      focus.current = undefined;
-    }
+    if (view.error || data) finish(document.getElementById(view.error ? 'tax-ledger-error' : 'tax-ledger-query'));
     if (view.error) {
       if (expanded) change({ throughSequence });
       restore(document.getElementById('tax-ledger-error'));
@@ -92,8 +85,6 @@ export function TaxLedger({ query, position, change, paused, denied, restore, ve
   function retry() {
     // The selected current account must still be visible before each
     // explicit prefix read. Its older prefix can have different grants.
-    focus.current?.release();
-    focus.current = waitForFocus();
     verify();
     view.invalidate();
   }
