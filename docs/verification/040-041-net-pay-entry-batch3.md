@@ -79,6 +79,13 @@ A 从 ce09e412 依 [授权](https://github.com/jacksonlee411/CHNHCM-P/issues/200
 经 [D 核准](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744445423) 在 47763247 干净点普通合入 62bf261b 为 070e7f97，API 两件相对 A 零差。未接在编兼岗。
 [C 预检首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744535206) 是旧税费提交与 F 新合同不匹配。按 [D 指令](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744552611) 从 3e3e84f0 仅 [单交 Assessment.tsx](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744675761) 为 0be485f2。只读旧修订，撤下给定额。A 首次在隔离目录修改解析路径找不到 React 和 UI，改用同树依赖和原编译配置，叠 e0f7e585 检查 225 个根文件无诊断。[C 同一组合复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744827276) 02:03:23 通过。[F 叠于 e56f978c 复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7744997383) 通过。合回 e5a5aefb 时该单件交叉保留完整实现，和 f018b53f 同树。隔离补丁不作功能交付或跨域验收。
 
+### 2.6 组合版来源
+
+- [A 本地试接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7745137289)。5b42bf27 的文档检查通过，预览选中数据库 18 片、浏览器 16 片。02:13:11–02:15:12 在 9fa827fa 外部索引只叠 F 56e9eeb1 的两件，组合树 b360f61b。重生与 F 1c67f2b5 逐字节相同，前端 271 个根文件无诊断。未写入本树。
+- [D 准许单交](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7745180998)。c0aa9f12 同岗同月多评估时由经办明选原版，参缴登记与义务按中文险种展示。全前端类型与 35 项单测通过。d771e896 仅加双档模拟用例，02:20:09 推送。[交件清单与校验值](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7745273640) 限 apps/web/src/app/App.tsx 及工资目录共 52 件。A 分别在 1c67f2b5、0bddf388 的独立索引试套为 caeeb018、1467a91c。
+- [F 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7745382212)。P53 从干净 3a34cd46 叠上述单份差异 297425 字节，保留 F 生成与备样及 C 授权，组合 09727285 树 b0b6abaf，清单和校验值相符，全前端类型通过。没有叠 0be485f2。以上未验证写口与菜单。
+- A 后续 ecf24133 增税务累计账按原账序查回及返回当前账，校验人员、年份与账序。02:24:52 前端类型及 35 项单测通过。该增量未包括在 09727285。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
