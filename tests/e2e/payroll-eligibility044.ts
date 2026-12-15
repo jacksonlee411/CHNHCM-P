@@ -1,0 +1,164 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from './fixtures';
+import { request } from './dated-object-support';
+import { signIn } from './hire-fixture';
+import { button, day, month, ruleClerk } from './payroll043-support';
+import { select } from './payroll043-cases';
+import { payrollMenu } from './payroll225-support';
+
+// Isolated browser regression only. The initial empty installation has its
+// own acceptance run with customer permissions and the country importer.
+async function setup(admin: Page) {
+  await signIn(admin);
+  const tag = randomUUID().slice(0, 7);
+  const countries = await request(admin, 'GET', '/api/v1/country-regions?q=CN');
+  const cn = countries.body.items.find((v: { code: string }) => v.code === 'CN');
+  const saved = await request(admin, 'POST', '/api/v1/legal-entities', {
+    code: 'A44' + tag, name: '春禾' + tag, effectiveDate: '2026-10-01',
+    countryRegionId: cn.id, subjectType: 'legal_person', operationType: 'CREATE', operationReason: 'NEW_LEGAL_ENTITY',
+  }, randomUUID());
+  expect(saved.status, saved.body.message).toBe(201);
+  const payer = saved.body.legalEntityId;
+  const x = await ruleClerk(admin, { employerId: payer }, tag);
+  await x.read();
+  await x.maintain();
+  return { ...x, payer };
+}
+
+type Target = { code: string; payer: string };
+export async function eligibilityMenu(page: Page, { code, payer }: Target) {
+  await payrollMenu(page, '计薪规则');
+  await page.getByLabel('查询业务日').fill(day);
+  await page.getByLabel('定义编号或名称').fill(code);
+  await button(page, '查询').press('Enter');
+  await select(page, '选择工资定义', new RegExp(code, 'i'));
+  await expect(page.getByRole('combobox', { name: '选择工资定义' })).toContainText(code);
+  const rules = page.url();
+  const entry = page.getByRole('link', { name: '主体资格覆盖', exact: true });
+  await entry.press('Enter');
+  await select(page, '选择薪资责任主体', new RegExp(payer));
+  const path = '/api/v1/payroll/payers/' + payer + '/eligibility-override';
+  const write = async (action: string) => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST'),
+      button(page, action).press('Enter'),
+    ]);
+    expect(response.status()).toBe(200);
+    const key = await response.request().headerValue('Idempotency-Key');
+    expect(key).toBeTruthy();
+    const result = await response.json();
+    await expect(page.getByText(key!, { exact: true })).toBeVisible();
+    await expect(page.getByText(result.revision, { exact: true }).first()).toBeVisible();
+    const received = await request(page, 'GET', path + '/receipts/' + key);
+    expect(received.body).toMatchObject({ requestId: key, result: { revision: result.revision } });
+    await button(page, '返回主体资格覆盖').press('Enter');
+    await expect(page.locator('#payer-change-' + result.revision)).toBeVisible();
+    return { payload: response.request().postDataJSON(), result, key };
+  };
+  const begin = async (date: string, choice: boolean) => {
+    await button(page, '维护设置').press('Enter');
+    const field = page.getByLabel('拟生效日');
+    if (date === day) await expect(field).toHaveValue('1900-01-01');
+    await field.fill(date);
+    await select(page, '允许一次输入覆盖资格', choice ? /^允许$/ : /^不允许$/);
+  };
+  await begin(day, true);
+  await button(page, '取消编辑').press('Enter');
+  await button(page, '放弃修改').press('Enter');
+  await expect(button(page, '维护设置')).toBeFocused();
+  await begin(day, true);
+  const first = await write('保存');
+  expect(first.payload).toEqual({ from: day, eligibilityOverride: true });
+  await begin('2027-05-01', false);
+  const later = await write('保存');
+  expect(later.payload.expectedRevision).toBe(first.result.revision);
+  await button(page, '删除记录').press('Enter');
+  const deletion = await write('确认删除');
+  expect(deletion.payload).toEqual({ from: day, delete: true, expectedRevision: later.result.revision });
+  expect(deletion.result).toMatchObject({ sourceRevision: first.result.revision, previousRevision: later.result.revision });
+  const record = page.locator('#payer-change-' + deletion.result.revision);
+  await record.press('Enter');
+  for (const [id, revision] of [['payer-source', first.result.revision], ['payer-previous', later.result.revision]]) {
+    const link = page.locator('#' + id);
+    await link.press('Enter');
+    await expect(page.getByText(revision, { exact: true })).toBeVisible();
+    await button(page, '返回主体资格覆盖').press('Enter');
+    await expect(link).toBeFocused();
+  }
+  await button(page, '返回主体资格覆盖').press('Enter');
+  await expect(record).toBeFocused();
+  await button(page, '返回计薪规则').press('Enter');
+  await expect(page).toHaveURL(rules);
+  await expect(entry).toBeFocused();
+  await expect(page.getByLabel('定义编号或名称')).toHaveValue(code);
+  return { first, later, deletion };
+}
+
+export async function payerHistory(page: Page, admin: Page) {
+  const x = await setup(admin);
+  await signIn(page, x.login);
+  await eligibilityMenu(page, x);
+}
+
+export async function calendarMenu(page: Page, code: string, id: string) {
+  const path = '/api/v1/payroll/member-calendars';
+  await payrollMenu(page, '工资日历');
+  await button(page, '新建日历').press('Enter');
+  await select(page, '薪资组', new RegExp(code, 'i'));
+  await page.getByLabel('工资月份').fill(month);
+  const meal = page.getByRole('checkbox', { name: /餐补/ });
+  await meal.press('Space');
+  await expect(meal).toBeChecked();
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
+    button(page, '保存').press('Enter'),
+  ]);
+  expect(saved.status()).toBe(200);
+  expect(saved.request().postDataJSON().excludedElements).toEqual([id]);
+  const initial = await saved.json();
+  await button(page, '更正').press('Enter');
+  await expect(meal).toBeChecked();
+  await page.getByLabel('计划支付日').fill('2027-05-12');
+  await page.getByLabel('本期支付日调整依据').fill('春禾五月发薪安排');
+  const [corrected] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
+    button(page, '保存').press('Enter'),
+  ]);
+  expect(corrected.status()).toBe(200);
+  expect(corrected.request().postDataJSON()).not.toHaveProperty('excludedElements');
+  const latest = await corrected.json();
+  expect(latest.excludedElements).toEqual([id]);
+  let key = '', deletion = '';
+  await page.route('**' + path, async route => {
+    key = (await route.request().headerValue('Idempotency-Key'))!;
+    const res = await route.fetch();
+    expect(res.status()).toBe(200);
+    deletion = (await res.json()).revision;
+    await route.abort('failed');
+  }, { times: 1 });
+  await button(page, '删除记录').press('Enter');
+  await expect(page.getByText(/请先按原请求号查回/)).toBeVisible();
+  expect(key).toBeTruthy();
+  await page.reload();
+  await expect(button(page, '查回 ' + key)).toBeVisible();
+  await button(page, '查回 ' + key).press('Enter');
+  const record = page.locator('#calendar-' + deletion);
+  await expect(record.locator('summary').first()).toBeFocused();
+  await expect(record).toContainText(id);
+  return { initial, latest, key, deletion };
+}
+
+export async function calendarHistory(page: Page, admin: Page) {
+  const x = await setup(admin);
+  const id = randomUUID();
+  await x.register({ definitionId: x.definition.id, action: 'create', from: day,
+    elements: [{ id, code: 'MEAL', name: '餐补', method: 'FIXED', proration: 'NONE', amount: '300' }] });
+  const { target: role } = await x.command('role.add', {
+    version: { kind: 'role', name: '工资日历' + x.code, effectiveOn: '1900-01-01', actions: ['payroll.calendar'] },
+    newScope: { kind: 'scope', name: '本薪资组', targetKind: 'payroll_group', targetId: x.group.id },
+    newFields: { kind: 'fields', name: '日历', readFields: ['amount'], writeFields: [] },
+  });
+  await x.command('grant.issue', { subject: x.subject, role, source: 'duty', configId: role });
+  await signIn(page, x.login);
+  await calendarMenu(page, x.code, id);
+}

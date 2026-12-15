@@ -8,6 +8,7 @@ import { database } from './community-list-support.mjs';
 import { checkRecordReturn, button, day, nativeTab, focusTab, sample, saveBeforeOriginal, returnFromSaved, write } from './payroll043-support';
 import { deniedCorrection, earlyReceipt, sameName } from './payroll-rule-rights043';
 import { payrollCases, select } from './payroll043-cases';
+import { calendarHistory, payerHistory } from './payroll-eligibility044';
 import { definitionPages } from './payroll-paging043';
 import { lookupReturn, parallelReceipts } from './payroll-pending043';
 
@@ -490,6 +491,8 @@ async function recoverRule(page: Page, admin: Page) {
 }
 
 payrollCases([
+  ['主体资格覆盖追溯删除与原件返回', payerHistory, 'focus'],
+  ['日历排除保留与删除丢包查回', calendarHistory, 'focus'],
   ['规则定义分页中断恢复与键盘焦点', definitionPages],
   ['规则手录查回和保存返回本次入口', lookupReturn('rule')],
   ['计薪规则双页待查号', parallelReceipts('rule'), 'focus'],
