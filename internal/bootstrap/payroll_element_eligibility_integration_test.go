@@ -370,8 +370,12 @@ func checkUnusedLegacyAbsence228(t *testing.T, x *payrollCase) {
 	code, seal, err := x.b.response("POST", root+"confirm", planBody{"periodId": period, "candidateId": legacy.ID}, request)
 	must(t, err)
 	t.Log("纯固定津贴旧形状，缺勤、旧试算、候选、确认键、响应、原记账及确认后", zero["revision"], legacy.Trials[0].ID, legacy.ID, request, code, seal["message"], before, x.financialCounts())
-	if code != 200 || seal["candidateId"] != legacy.ID || seal["grossCents"] != float64(30000) || seal["trials"].([]any)[0].(planBody)["absenceRevision"] != zero["revision"] {
-		t.Fatal("原候选应可按旧号确认且保留未用的观察号", code, seal["message"])
+	if code != 409 || before != x.financialCounts() || x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", request) != 0 {
+		t.Fatal("旧候选不得借升级确认", code)
+	}
+	seal = x.importPriorAs(x.b, legacy.ID, request)
+	if seal["candidateId"] != legacy.ID || seal["grossCents"] != float64(30000) || seal["trials"].([]any)[0].(planBody)["absenceRevision"] != zero["revision"] {
+		t.Fatal("已封原件应按旧号重送且保留未用的观察号", code, seal["message"])
 	}
 	counts, writes := x.financialCounts(), trialRows321(x)
 	retry := f.NewID()
