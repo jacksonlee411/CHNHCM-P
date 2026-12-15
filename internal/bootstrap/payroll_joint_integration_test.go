@@ -32,23 +32,49 @@ import (
 )
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
-func TestRegularPayrollJoint(t *testing.T)         { runRegularPayrollJoint(t, false) }
-func TestRegularPayrollUnpaidPension(t *testing.T) { runRegularPayrollJoint(t, true) }
+func TestRegularPayrollJoint(t *testing.T)         { runRegularPayrollJoint(t, jointStandard) }
+func TestRegularPayrollUnpaidPension(t *testing.T) { runRegularPayrollJoint(t, jointPensionUnpaid) }
 
-func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
-	x := jointPayroll(t)
+func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, jointSingle7400) }
+
+func TestRegularPayrollUnchanged10000(t *testing.T) { runRegularPayrollJoint(t, jointUnchanged10000) }
+
+type regularJointSample int
+
+const (
+	jointStandard regularJointSample = iota
+	jointPensionUnpaid
+	jointSingle7400
+	jointUnchanged10000
+)
+
+func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
+	unpaidPension, single := sample == jointPensionUnpaid, sample == jointSingle7400
+	reprice := single || sample == jointUnchanged10000
+	name := "甲常规净薪"
+	if single {
+		name = "乙常规净薪"
+	}
+	x := jointPayrollNamed(t, name)
 	const month = "2025-07"
 	const day = month + "-01"
 	db := x.f
 	id := f.NewID
 	x.award("FIRST", "2025-01-01", "12000", nil)
-	side := x.additionalGradedPost(day, x.grade)
-	side.award("FIRST", day, "8000", nil)
+	posts := []string{x.id}
+	var side *payrollCase
+	if !single {
+		side = x.additionalGradedPost(day, x.grade)
+		side.award("FIRST", day, "8000", nil)
+		posts = append(posts, side.id)
+	}
 	x.mapping(1, "")
 
 	x.group = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REGULAR", "name": "合成工资组", "employerId": x.sample.entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
 	x.membership(x.group, "2025-01-01", "合成主岗", "")
-	side.membership(x.group, day, "兼岗", "")
+	if side != nil {
+		side.membership(x.group, day, "兼岗", "")
+	}
 
 	entity, person := x.sample.entity, x.sample.person
 
@@ -112,16 +138,16 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 				return fmt.Errorf("missing %s choice", kind)
 			}
 		}
-		posts, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2025-09-01"})
+		spans, e := social.Posts.StatutoryPeriods(ctx, person, f.Period{From: day, Until: "2025-09-01"})
 		if e != nil {
 			return e
 		}
-		for _, v := range posts {
+		for _, v := range spans {
 			if v.Assignment == x.id {
 				source = v.Source
 			}
 		}
-		if source == "" || len(posts) != 2 {
+		if source == "" || len(spans) != len(posts) {
 			return fmt.Errorf("invalid assignment coverage")
 		}
 		return nil
@@ -148,6 +174,12 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		}))
 		return row
 	}
+	declared, monthlySpecial, monthlyWithheld := int64(1000000), int64(155000), int64(4350)
+	if single {
+		declared, monthlySpecial, monthlyWithheld = 740000, 114700, 5559
+	}
+	var policies []c.Source
+	var settled []c.AllocationResult
 	var enrollments, accountReads []string
 	for _, scheme := range []string{"social", "housing"} {
 		rate := 20
@@ -158,6 +190,9 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")
+		if reprice {
+			grant("contribution_account", account.ID, "contribution.reassess", "", "")
+		}
 		for _, item := range []struct {
 			kind           string
 			employee, unit int
@@ -169,12 +204,15 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			if scheme == "housing" {
 				lower = 269000
 			}
-			save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: &lower, Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}})
-			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: new(int64(1000000))}})
+			policies = append(policies, save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: &lower, Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}}))
+			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: &declared}})
 			enrollments = append(enrollments, reg.Revision)
 			if item.employee > 0 {
 				for _, proofMonth := range []string{month, "2025-08"} {
 					status, paid := "paid", int64(item.employee*100)
+					if single {
+						paid = map[string]int64{"pension": 59200, "medical": 14800, "unemployment": 3700, "housing": 37000}[item.kind]
+					}
 					if unpaidPension && item.kind == "pension" && proofMonth == month {
 						status, paid = "unpaid", 0
 					}
@@ -210,7 +248,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE", Revision: "1", Share: 10000, Amount: new(int64)}})
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
-		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
+		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", n), Line: strconv.Itoa(n), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: &monthlySpecial, Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: &monthlyWithheld})
 	}
 	ledger := saveTax("opening", tax.SourceValue{Scope: scope, Person: person, Opening: opening})
 
@@ -243,7 +281,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 	reverseClerk := m.login("payroll-reversal", revPass)
 	for _, purpose := range []string{"employment", "basepay.history"} {
 		r := manager.role(purpose, "enterprise", enterprise)
-		for _, post := range []string{x.id, side.id} {
+		for _, post := range posts {
 			manager.grant(r, post, "duty", nil)
 		}
 	}
@@ -355,8 +393,17 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 	var contributionRevision string
 	firstTax := map[string]string{}
 	var adds, augustIDs []string
-	for n, i := range []int{0, 0, 1, 2, 2} {
+	schedule := []int{0, 0, 1, 2, 2}
+	if reprice {
+		schedule = []int{0, 0, 1}
+	}
+	for n, i := range schedule {
 		tc := cases[i]
+		if single {
+			tc.name = "B-" + tc.name
+			tc.gross, tc.personal, tc.tax, tc.net, tc.unit = 1200000, 114700, 17559, 1067741, 227180
+			tc.withheld = []int64{50913, 68472}[i]
+		}
 		if unpaidPension {
 			tc.name, tc.tax, tc.net, tc.withheld = "R07-PENSION-UNPAID", 42750, 1802250, 68850
 		}
@@ -391,9 +438,18 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			t.Log("ADD08", adds[0], added["revision"])
 		}
 		x.recover()
-		side.recover()
-		trial1, trial2 := x.run(period, id()), side.run(period, id())
-		t.Log("trials", period, calendar["id"], trial1["id"], trial2["id"], trial1["gross"], trial2["gross"])
+		if side != nil {
+			side.recover()
+		}
+		trials := []planBody{x.run(period, id())}
+		if side != nil {
+			trials = append(trials, side.run(period, id()))
+		}
+		var trialIDs []string
+		for _, trial := range trials {
+			trialIDs = append(trialIDs, trial["id"].(string))
+			t.Log("trial", period, calendar["id"], trial["id"], trial["gross"])
+		}
 		cred := credentials(x.b)
 		move := func(kind string, cents int64, original string) string {
 			t.Helper()
@@ -432,7 +488,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			}
 		}
 		query := "businessAt=" + tc.paid + "&assignmentId=" + x.id + "&periodId=" + period
-		for _, trial := range []planBody{trial1, trial2} {
+		for _, trial := range trials {
 			item := choice(x.b, "trial", query, trial["id"].(string))
 			if !item.Capabilities["propose"].Allowed || item.Period != period {
 				t.Fatal("trial capability", item)
@@ -442,9 +498,9 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			choice(x.b, "additional", query, adds[0])
 		}
 		proposeKey := id()
-		payload := p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}}
+		payload := p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: trialIDs}
 		// Deliberately submit in the opposite order from the assignment sort.
-		if x.id < side.id {
+		if side != nil && x.id < side.id {
 			slices.Reverse(payload.Trials)
 		}
 		propose := func() (p.Proposal, error) { return store.Propose(db.ctx, cred, x.id, proposeKey, payload) }
@@ -459,6 +515,9 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		changed := payload
 		changed.Trials = slices.Clone(payload.Trials)
 		slices.Reverse(changed.Trials)
+		if single {
+			changed.Order++
+		}
 		httpPay(x.b, "assignments/"+x.id+"/income-proposals", proposeKey, changed, nil, 409)
 		if replayProposal.ID != proposal.ID {
 			t.Fatal("different proposal on retry")
@@ -522,7 +581,9 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			bad.OpeningRevision = id()
 			httpRegular(clerk, taxPath, evalKey, bad, nil, 409)
 			httpRegular(clerk, taxPath, id(), bad, nil, 409)
-			httpRegular(clerk, strings.Replace(taxPath, x.id, side.id, 1), evalKey, payloadTax, nil, 403)
+			if side != nil {
+				httpRegular(clerk, strings.Replace(taxPath, x.id, side.id, 1), evalKey, payloadTax, nil, 403)
+			}
 			wrong := strings.Replace(taxPath, month, "2025-09", 1)
 			httpRegular(clerk, wrong, evalKey, payloadTax, nil, 403)
 			wrongKey := id()
@@ -562,7 +623,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		key := id()
 		sealer := x.b
 		var sealGrant string
-		if n == 1 {
+		if n == 1 && !single {
 			sealer = reverseClerk
 			if _, err := store.SettlementAction(db.ctx, balanceUser, x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID}); err == nil {
 				t.Fatal("missing seal allowed")
@@ -649,7 +710,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		replay, e := seal()
 		must(t, e)
 		checkReceipt(sealer, key, "confirm", "result", v.ID, v.ID)
-		if n == 1 {
+		if n == 1 && !single {
 			firstRevoke(m, manager.account, sealGrant)
 			before := counts()
 			if denied, err := seal(); err == nil || counts() != before || !reflect.DeepEqual(denied, p.Settlement{}) {
@@ -707,7 +768,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 				ids := adoption.PriorIDs()
 				slices.Sort(ids)
 				t.Log("allocations", tc.name, v.ID, ids, adoption.MonthCents, adoption.DeltaCents)
-				if len(ids) != 4 || len(adoption.Lines) != 4 || adoption.MonthCents != 155000 || adoption.DeltaCents != tc.personal {
+				if len(ids) != 4 || len(adoption.Lines) != 4 || adoption.MonthCents != monthlySpecial || adoption.DeltaCents != tc.personal {
 					return fmt.Errorf("wrong contribution amounts")
 				}
 				if i == 1 {
@@ -785,7 +846,10 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		}
 		bank := &paybank.Store{Instance: db.instance}
 		actual := paybank.LocalCredit{Person: person, Period: period, Result: v.ID, Request: attempt["id"].(string), Event: "CREDIT-" + tc.name, Revision: "1", PaidOn: tc.paid}
-		expected := map[string]int64{x.id: 1004650, side.id: 800000}
+		expected := map[string]int64{x.id: 1067741}
+		if side != nil {
+			expected = map[string]int64{x.id: 1004650, side.id: 800000}
+		}
 		if unpaidPension {
 			expected[x.id] = 1002250
 		}
@@ -820,7 +884,7 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 			x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
 		}
 		if i == 0 {
-			for _, lockKey := range []string{"payroll/config/" + db.instance, "base-pay/term/" + db.instance + "/" + side.id} {
+			for _, lockKey := range []string{"payroll/config/" + db.instance, "base-pay/term/" + db.instance + "/" + posts[len(posts)-1]} {
 				held, err := db.admin.Begin(db.ctx)
 				must(t, err)
 				must(t, dbtx.Lock(dbtx.With(db.ctx, held), lockKey))
@@ -871,6 +935,21 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		prior = v.ID
 		total += v.NetDelta
 		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
+		if reprice {
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				saved, err := social.WithGuard(g).Adoption(ctx, v.ID)
+				if err == nil {
+					settled = append(settled, saved)
+				}
+				return err
+			}))
+		}
+		if single {
+			taxable := []int{1697100, 2282400}[i]
+			if db.scalar("SELECT taxable FROM tax.regular_assessment WHERE revision=$1", ref.ID) != taxable || db.scalar("SELECT sum(paid) FROM tax.applied_proof WHERE revision=$1", ref.ID) != 114700 {
+				t.Fatal("wrong single-post evidence")
+			}
+		}
 		if unpaidPension {
 			v, err := store.PayrollBalance(db.ctx, balanceUser, p.BalanceQuery{Person: person, Payer: entity, From: month, To: month, Code: "net"})
 			must(t, err)
@@ -935,6 +1014,92 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 		t.Log("balance", code, v.Sequence, v.Complete, len(v.Lines), amount)
 		return v.Sequence
 	}
+	if reprice {
+		if len(settled) != 2 || len(policies) != 5 {
+			t.Fatal("missing original months or policy evidence")
+		}
+		const aggregate = `SELECT (SELECT count(*) FROM contribution.collection)+(SELECT count(*) FROM payroll.regular_allocation)
+            +(SELECT count(*) FROM payroll.sealed_result)+(SELECT count(*) FROM tax.promise)+(SELECT count(*) FROM tax.ledger_entry)
+            +(SELECT count(*) FROM payroll.balance_entry)+(SELECT count(*) FROM tax.assessment)`
+		before := db.scalar(aggregate)
+		for _, previous := range policies {
+			val := previous.SourceValue
+			revised := *val.Policy
+			revised.Published = "2025-09-18"
+			revised.Reference = "合成九月重核 " + revised.Kind
+			if revised.Kind != "housing" {
+				revised.Lower = new(int64(746000))
+			}
+			revised.Upper = new(int64(3730200))
+			val.Policy = &revised
+			key := id()
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				next, err := social.Maintain(ctx, g, "policy", c.SourceCommand{RequestID: key, Action: "correct", ID: previous.ID, Expected: previous.Revision, SourceValue: val})
+				if err == nil {
+					t.Log("new bounds", revised.Kind, key, previous.Revision, next.Revision)
+				}
+				return err
+			}))
+		}
+		for i, saved := range settled {
+			m := []string{"2025-07", "2025-08"}[i]
+			request := c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: m, Expected: saved.Quote.Obligation.Revision, Enrollments: enrollments}
+			var updated c.ContributionView
+			path := "contribution/assignments/" + x.id + "/assessment?month=" + m
+			httpRegular(clerk, path, request.RequestID, request, &updated, 200)
+			var again c.ContributionView
+			httpRegular(clerk, path, request.RequestID, request, &again, 200)
+			if updated.Revision == request.Expected || !f.ValidID(updated.Revision) || updated.Revision != again.Revision || len(updated.Items) != 5 {
+				t.Fatal("new obligation or replay", m)
+			}
+			var employee, employer int64
+			for _, l := range updated.Items {
+				if l.EmployerDeltaCents == nil || l.ExcessCents != 0 || l.AvailableCents != l.DeltaCents || l.ReviewRequired {
+					t.Fatal("unresolved adjustment", l.Kind)
+				}
+				expected := [2]int64{}
+				if single {
+					expected = map[string][2]int64{"pension": {480, 960}, "medical": {120, 540}, "unemployment": {30, 30}, "injury": {0, 12}, "housing": {0, 0}}[l.Kind]
+				}
+				if l.DeltaCents != expected[0] || *l.EmployerDeltaCents != expected[1] {
+					t.Fatal("wrong component", l.Kind, l.DeltaCents, *l.EmployerDeltaCents)
+				}
+				employee += l.DeltaCents
+				employer += *l.EmployerDeltaCents
+			}
+			if single && (employee != 630 || employer != 1542) || !single && (employee != 0 || employer != 0) {
+				t.Fatal("adjustment", employee, employer)
+			}
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				old, err := social.WithGuard(g).Adoption(ctx, saved.Result)
+				if err != nil {
+					return err
+				}
+				if !reflect.DeepEqual(saved, old) {
+					return errors.New("historical adoption changed")
+				}
+				return nil
+			}))
+			t.Log("adjustment", m, request.RequestID, request.Expected, updated.Revision, employee, employer)
+		}
+		if before != db.scalar(aggregate) {
+			t.Fatal("reassessment posted downstream effects")
+		}
+		if !single {
+			checkTotal("2025-07", "net", 0, 3609300, true)
+			return
+		}
+	}
+	if single {
+		checkTotal("2025-07", "gross", 0, 2400000, true)
+		checkTotal("2025-07", "personal", 0, 229400, true)
+		checkTotal("2025-07", "tax", 0, 35118, true)
+		checkTotal("2025-07", "net", 0, 2135482, true)
+		if total != 2135482 {
+			t.Fatal("single post total", total)
+		}
+		return
+	}
 	cutoff := checkTotal("2025-01", "gross", 0, 4200000, false)
 	if cutoff != 7 {
 		t.Fatal("sequence", cutoff)
@@ -990,7 +1155,8 @@ func runRegularPayrollJoint(t *testing.T, unpaidPension bool) {
 	}
 }
 
-func jointPayroll(t *testing.T) *payrollCase {
+func jointPayroll(t *testing.T) *payrollCase { return jointPayrollNamed(t, "甲常规净薪") }
+func jointPayrollNamed(t *testing.T, name string) *payrollCase {
 	t.Helper()
 	const entry = "2024-01-01"
 	id := f.NewID
@@ -1015,7 +1181,7 @@ func jointPayroll(t *testing.T) *payrollCase {
 		policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 		b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": id(), "category": "Employee", "purpose": purpose, "mode": "JobOnly", "from": entry}}, id(), 200)
 	}
-	person := b.call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": "甲常规净薪", "primaryDocument": planBody{"kind": "passport", "number": "TEST-NET-321"}}, "", 200)["id"].(string)
+	person := b.call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": name, "primaryDocument": planBody{"kind": "passport", "number": "TEST-NET-321"}}, "", 200)["id"].(string)
 	hire := b.call("POST", "/api/v1/hires", planBody{"person": person, "employer": entity, "bu": bu, "department": dep, "job": job, "arrival": entry, "notice": "原单位任职"}, id(), 200)
 	return payrollForAssignment(t, assignmentFixture{h: h, init: init, entity: entity, bu: bu, dep: dep, job: job, person: person, hire: hire}, "MONTH", "", false)
 }
