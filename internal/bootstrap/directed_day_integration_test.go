@@ -48,14 +48,28 @@ func TestDirectedSalaryDepartmentDay(t *testing.T) {
 	}
 	role := m.role("basepay.history", "assignment_population", m.instance)
 	scope := &a.PayScope{PlanMode: "none", Grades: []a.ScopeValue{}, Plans: []a.ScopeValue{}, Departments: []a.ScopeValue{{ID: x.dep}}}
-	grant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}, 200)["target"].(string)
-	for _, op := range []string{"read", "history"} {
-		term.DirectedOnly = false
-		assess(term, op, true, true)
-		term.DirectedOnly = true
-		assess(term, op, false, true)
+	staff := staffing307{t, f, x.h.b}
+	grade := staff.create("grade", "P5", "")["id"].(string)
+	for _, limited := range []bool{false, true} {
+		if limited {
+			scope.Grades = []a.ScopeValue{{ID: grade}}
+			term.CurrentGrade = grade
+		}
+		grant := m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}, 200)["target"].(string)
+		for _, op := range []string{"read", "history"} {
+			term.DirectedOnly = false
+			assess(term, op, true, true)
+			term.DirectedOnly = true
+			assess(term, op, false, true)
+			if limited {
+				noGrade := term
+				noGrade.CurrentGrade = ""
+				assess(noGrade, op, false, true)
+			}
+		}
+		m.revoke(grant)
 	}
-	m.revoke(grant)
+	term.CurrentGrade = ""
 	// Direct imports have no database field minimum. A short grant must
 	// neither stand on its own nor substitute for a dated permission.
 	_, e = m.admin.Exec(m.ctx, `SELECT access.import_query_grant($1,$2,$3,'migration','basepay.read',ARRAY['awardHistory'],NULL,NULL,NULL,$4,NULL,false,NULL,NULL,NULL)`, m.instance, m.account, foundation.NewID(), j)
