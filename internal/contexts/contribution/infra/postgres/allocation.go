@@ -286,6 +286,9 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
 	}
 	for i := range out.Quote.Lines {
 		l := &out.Quote.Lines[i]
+		if e = s.restoreEligibility(ctx, l); e != nil {
+			return zero, e
+		}
 		var alloc p.Allocation
 		var proof string
 		e = tx.QueryRow(ctx, `SELECT coalesce(a.proof_version::text,''),a.payroll_cents,a.collected_cents,a.reserved_cents,

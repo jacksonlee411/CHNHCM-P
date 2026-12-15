@@ -249,6 +249,19 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r p.Receipt) 
 	return nil
 }
 
+// A disputed reservation belongs to the assessment snapshot. Current
+// balances and a later payroll adoption have their own movement snapshot.
+func (s *Store) restoreEligibility(ctx context.Context, l *p.ObligationLine) error {
+	if l.Status == "pending" {
+		original, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
+		if err != nil {
+			return err
+		}
+		l.Status = original.Enrollment.Eligibility
+	}
+	return nil
+}
+
 // A single-account read must not consult the state of another account. Keep
 // original amounts and versions, but suppress availability if they are stale.
 func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation, l *p.ObligationLine) error {
@@ -263,13 +276,8 @@ func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation,
 		l.AvailableCents = 0
 		return nil
 	}
-	// Re-read the original eligibility before computing active holds.
-	if l.Status == "pending" {
-		original, err := s.record(ctx, "enrollment", l.Enrollment, l.EnrollmentVersion)
-		if err != nil {
-			return err
-		}
-		l.Status = original.Enrollment.Eligibility
+	if e := s.restoreEligibility(ctx, l); e != nil {
+		return e
 	}
 	if e := s.live(ctx, l); e != nil {
 		return mark(e)

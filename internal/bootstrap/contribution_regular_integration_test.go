@@ -711,6 +711,62 @@ func TestContributionBalance135(t *testing.T) {
 		t.Fatal("overpayment not recognized")
 	}
 	t.Logf("collection=%s reservation=%s balance revision=%s", paid.ID, hold.ID, l.Revision)
+	// An assessment can be frozen at determination, then used for payroll
+	// after full release. Both the earlier and the later snapshots must survive.
+	month = "2025-08"
+	firstView := c.determine(v, month, "")
+	first = housing()
+	locked := post(move(first, "reservation", 45000, ""))
+	frozen := replace(700000, firstView.Revision)
+	assertFrozen(frozen)
+	post(move(first, "reservation", -45000, locked.ID))
+	for _, line := range c.quote(v, month).Lines {
+		if line.EmployeeCents > 0 {
+			c.evidence(v, month, line.Kind, line.EmployeeCents, p.Source{})
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		current, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Person: v.person, Account: first.Account, Month: month})
+		if e == nil && (len(current.Items) != 1 || current.Items[0].ReviewRequired || current.Items[0].AvailableCents != 35000) {
+			t.Fatal("single account release")
+		}
+		return e
+	})
+	saved := c.collect(v, month, c.quote(v, month))
+	c.run(func(ctx context.Context) error {
+		snapshot, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month, Revision: frozen.Revision})
+		if e == nil {
+			assertFrozen(snapshot)
+		}
+		return e
+	})
+	reverse := p.ReverseRequest{Person: v.person, Month: month, Revision: frozen.Revision, Original: saved.Result, Result: f.NewID(), DeltaCents: -saved.DeltaCents, Lines: saved.Lines}
+	var undone p.AllocationResult
+	undo := func(ctx context.Context) error { var e error; undone, e = c.s.Reverse(ctx, reverse); return e }
+	c.run(undo)
+	if undone.MonthCents != 0 || len(undone.Lines) != 4 {
+		t.Fatal("incorrect reversal")
+	}
+	for i, line := range undone.Lines {
+		if line.Original != saved.Lines[i].ID || line.Cents != -saved.Lines[i].Cents {
+			t.Fatal("wrong reversal line")
+		}
+	}
+	c.run(func(ctx context.Context) error {
+		replay, e := c.s.Adoption(ctx, reverse.Result)
+		if e == nil && !reflect.DeepEqual(replay, undone) {
+			t.Fatal("reversal changed")
+		}
+		return e
+	})
+	reverse.Result = f.NewID()
+	c.refused(undo)
+	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
+	if housing().AvailableCents != 35000 {
+		t.Fatal("reversal not restored")
+	}
+	t.Logf("released=%s frozen=%s result=%s", locked.ID, frozen.Revision, saved.Result)
+
 }
 
 func TestContributionHistory135(t *testing.T) {
