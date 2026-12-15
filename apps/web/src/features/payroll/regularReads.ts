@@ -35,7 +35,11 @@ export function useRegularChoices(
   return useRead(key, async () => {
     if (!query) throw Error('请先选择办理条件');
     const result = await readChoices(domain, query);
-    if (result.page !== query.page || !Array.isArray(result.items)) throw Error('无法核对本页记录，请重新查询');
+    if (result.page !== query.page || !Array.isArray(result.items) || result.items.some(row =>
+      !row.id || row.kind !== query.purpose ||
+      (query.accountId && row.accountId && query.accountId !== row.accountId) ||
+      (query.personId && row.personId && query.personId !== row.personId) ||
+      (query.assignmentId && row.assignmentId && query.assignmentId !== row.assignmentId))) throw Error('无法核对本页记录，请重新查询');
     return result;
   }, 'fresh');
 }

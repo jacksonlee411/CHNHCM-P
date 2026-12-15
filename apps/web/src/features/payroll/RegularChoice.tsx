@@ -5,6 +5,11 @@ import type { Models } from '@chnhcm/api-client';
 import { useRegularChoices, type ChoiceCriteria } from './regularReads';
 import type { PayDomain } from './regularReceipt';
 
+export function choiceLabel(item: Models['RegularChoice']) {
+  const text = [item.label, item.code].filter(Boolean).join(' · ');
+  return text && ['assignment', 'enrollment'].includes(item.kind) ? text + ' · ' + item.id : text || item.id;
+}
+
 type Props = {
   domain: PayDomain;
   criteria: ChoiceCriteria;
@@ -45,7 +50,7 @@ function ChoiceResults({ domain, criteria, label, select }: Props) {
             sx={{ justifyContent: 'flex-start', overflowWrap: 'anywhere' }}
             onClick={() => select(item)}
           >
-            {[item.label, item.code].filter(Boolean).join(' · ') || item.id}
+            {choiceLabel(item)}
           </Button>
         ))}
         {view.data && (page > 1 || view.data.hasMore) && (

@@ -70,7 +70,10 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         } catch (e) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.
-          if (same() && denied(e)) latest.current.invalidate();
+          if (same() && denied(e)) {
+            if (e instanceof ApiError && e.status !== 404) request.flow.clearPayload();
+            latest.current.invalidate();
+          }
           throw e;
         }
       },
@@ -108,7 +111,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   async function run(work: (state: NonNullable<typeof active.current>) => Promise<void>) {
     const state = active.current;
     if (!state || running.current || blocked) return;
-    const same = sessionGuard();
+    let same: () => boolean;
+    try { same = sessionGuard(); }
+    catch { setError(storageError); return; }
     running.current = true;
     setBusy(true);
     setError('');
