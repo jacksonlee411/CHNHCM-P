@@ -233,3 +233,9 @@ F 按 [登记次序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuec
 [与 E 核定的 M12 采用](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739418586)按工资结果查。M12 锁序阶段以 Adoption(ctx,result) 取本次和结转的义务、证明、原分配与使用版，CheckAdoption(ctx,result) 在调用事务复查当前来源、证明、分配及未决，供所得确认、后继及执行。R08 与 R08A 可共用义务版，不能凭版本相同推定本次新增实扣。候选未产生正式采用，仍锁后取 Quote 全量比较。M11 同样核清单、成员和采用号的关联。任一原件失效，新的发布、付款及成本办理均零增。已产生的回执、退回与原账仍按权复读。
 
 旧按岗 GET 先由所属域按不可变业务标识分流。旧权限只读获准旧原件，不能直返普通新件的 Current 或 Original，也不能在常规头不可读时降级到旧头。普通新件由各域按本次真实人员、原版、作用段和 X03 读权投影。无逐项历史依据不得新开零余额。测试同人月多次、同汇总不同证明、撤权后旧链接、仅持旧 assess 的账号、单发及既有回执。
+
+### 8.10 实际落表与反向原件
+
+- [00136](../../../db/migrations/00136_payment_local_credit_evidence.sql) 由付款域保管独立到账行和撤回原件。按指定结果和整个人期分别判断。后件未清不能改前件的实付证据。撤回导入后，即使尚未查询或确认所得，也须阻断该结果的新执行。同键重送先验原位置、当前读与动作，再按原摘要回首次成功。
+- [00137](../../../db/migrations/00137_tax_regular_income_ledger.sql) 按 [D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7742607234) 在 tax.source_assignment_use 留原作用段、任职及来源。更正、删除、原件读取和按号回查均以原版实际作用段核现权。
+- [00138](../../../db/migrations/00138_payroll_regular_net_pay.sql) 按 [D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7742628511) 在 payroll.personal_cost_entry 区分新扣、结转、抵销。工资反向复用工资原件存储，新增独立候选和后继结果，以 regular_reversal 指向原结果。未支付、无所得、无发布及成本后件方可办理。反向记录保留各域原采用版本，结转实际前额，反向本次差额。全冲后再办仍以前一反向结果为直接前件。冲销追加仅恢复此前有效发放，按 M12 实际后继的正向分配号结转。组合根按反向事件的全月余额复核原单位缴费，无余额的全冲不再次投递为单位费用。M15 保留原接口。
