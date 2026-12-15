@@ -50,11 +50,11 @@ F 的人员用途和留存政策、E 的客户首聘规则 T02-employee-1（示�
 
 - 组和月份明确后，`GET /payroll/member-calendars/exclusion-candidates` 传 groupId、month（YYYY-MM）。核 expectedVersion 与编辑原版一致。R1 表单遇到 R2 时整表重读，提示重核并保护仍获权的未存修改，不得把 R2 号配给旧支付日、依据或排除。展示 items 的 code、name、id、programId、revision、from、until。按稳定 id 组织可读段，使用 Go 对全部相关段给出的 editable。换组月立即清旧选择和许可。跨月同名同码不继承上一月的勾选。
 - 以服务给的 excludedElements 全集带原值。只允许更改明确可改的项目，无候选、不可改或已离开处理列表的原项须保留。读取失败或版本不符不允许提交过时的排除变动。未动排除时从命令省略该字段，不能把读取失败当空集。其他日历修改可独立办理，不能静默丢弃已有草稿。
-- `POST /payroll/member-calendars` 带原有 groupId、month、payDate、适用的 adjustment 及既有版 expectedVersion。排除改变才传最终完整 UUID 数组，显式 [] 只在原项均可撤时表示清空。Go 在保存时核实际组月日历权和涉及处理列表各段规则权，防重复、过时和漏删不可改项。删除日历沿原流程。通过 `GET /payroll/setup-receipts/{id}` 以本人请求号取 target、revision，按两号查 setup 中同版原件。
+- `POST /payroll/member-calendars` 带原有 groupId、month、payDate、适用的 adjustment 及既有版 expectedVersion。排除改变才传最终完整 UUID 数组，显式 [] 只在原项均可撤时表示清空。Go 在保存时核实际组月日历权和涉及处理列表各段规则权，防重复、过时和漏删不可改项。删除日历选择确切日历修订，带 delete=true、原组月、支付日与 expectedVersion，省略排除。删除与发布、更正同样在提交前保留本人请求号。删除 R1 成功但回包丢失时，先查原号，未确认不得换键重删。同键同内容重送须返回原结果。删除后同组月重建使用删除头并带出保留的原排除，未改省略字段，原删除版及被删 R1 仍可查。通过 `GET /payroll/setup-receipts/{id}` 以本人请求号取 target、revision，按两号查 setup 中同版原件。
 - 构造月中规则切换、同名异号、前后段同号、单段撤权、旧排除已退出处理列表的样本。只改支付日须保留排除。另改可改项，核受限项原样保留。越权增删、旧版及非法项目拒绝，核无新增日历修订。单撤规则读权不显示受限名称和来源，单撤组日历权另核表单与回执。
 
 ## 4 联验与回程
 
 沿用 [012](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix)、[121](../m02/121-dated-object-admission-matrix.md)、[026](../../adr/026-date-display-and-input-format.md)。各写请求使用本会话 CSRF 与独立请求号，工资命令用 Idempotency-Key，同内容同键重试，内容变化另取号。处理中禁重复提交。返回、取消和跨页沿用未保存保护，放弃后焦点回触发控件，保留筛选、选行、页码和滚动。读权变化或切会话时清除不再可读的原件、候选和草稿，不能让旧响应恢复。重获权限重新查询。记录时刻显示北京时间并保留原值。
 
-同构建正常账号和受限账号从菜单分别办理，真实 Go/API 与隔离 PostgreSQL。桌面 1440×900、100% 对照同构建计薪规则和原日历。关键流程另以有界面 Chromium 校准内容区 1280×900，固定外框原生 200%。核键盘、滚动、日期重选、取消、旧表单撤权及拒绝后零新增、保存丢包、重启不复授、查原号与回程。按 [044 第 4 节](044-first-payroll-preparation.md#m10-br-048) 查三个试算及原采用，逐一核差额 300 元和原行。记录候选、实号、首败、整改、复验及未覆盖项。接口直调、正常菜单和 C 的最终验收各自列证。
+同构建正常账号和受限账号从菜单分别办理，真实 Go/API 与隔离 PostgreSQL。桌面 1440×900、100% 对照同构建计薪规则和原日历。关键流程另以有界面 Chromium 校准内容区 1280×900，固定外框原生 200%。核键盘、滚动、日期重选、取消、旧表单撤权及拒绝后零新增、保存丢包、重启不复授、查原号与回程。按 [044 第 4 节](044-first-payroll-preparation.md#m10-br-048) 查三个试算及原采用，核实际归属 BASE_ONLY 和差额 300 元。无行时核页面的项目、作用段和原因，另按获权试算 calculationDecisions 核 elementId、programRevision、calendarId、calendarRevision、payerId 和 outcome。开关修订另以办理原件为证，不从无行原因推断。生成行时核原输入修订、采用号和金额。记录候选、实号、首败、整改、复验及未覆盖项。接口直调、正常菜单和 C 的最终验收各自列证。
