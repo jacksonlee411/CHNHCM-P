@@ -1,3 +1,6 @@
+import { PrepareDesk } from './PrepareDesk';
+import { useRegularWorkspace } from './regularReads';
+import { useSealAction } from './useSealAction';
 import { ProposalDesk } from './ProposalDesk';
 import { RegularTotals } from './RegularTotals';
 import { yuan } from './settlementAmount';
@@ -47,7 +50,7 @@ export function WageOperations({ session }: { session: Operator }) {
     return <TimeRecord key={JSON.stringify(source)} session={session} />;
   }
   if (task === 'proposal') return <ProposalDesk key={key + visit} session={session} />;
-  if (task === 'prepare') return <InvalidSettlement worktime={false} />;
+  if (task === 'prepare') return <PrepareDesk key={key + visit} session={session} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
   return <Settlements key={key} session={session} />;
@@ -239,6 +242,22 @@ function Settlements({ session }: { session: Operator }) {
   const error = missing ? '所选工资记录已失效或无法查看，请重新选择。'
     : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : view.error;
   const v = error ? undefined : view.data;
+  const workspace = useRegularWorkspace(session, 'payroll', true);
+  const rights = workspace.data?.capabilities;
+  const regular = !!rights?.['payroll.read']?.allowed;
+  const seal = !!rights?.['payroll.seal']?.allowed;
+  const visible = !!v && regular;
+  const denied = (!!workspace.data && !regular) || !!workspace.error || !!view.error;
+  const controls = { session, scope: { assignmentId, periodId }, denied, visible, refresh: view.invalidate };
+  const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
+    allowed: seal && !!candidate?.canConfirm });
+  const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
+    allowed: seal && !!candidate?.canCancel });
+  const reverse = useSealAction({ ...controls, action: 'reverse', message: '反向处理', row: result,
+    allowed: rights?.['payroll.reverse']?.allowed === true && result?.regular?.capabilities?.reverse?.allowed === true });
+  const pendingCommand = confirm.pending || cancel.pending || reverse.pending;
+  const blocked = cmd.busy || pendingCommand;
+  const legacy = workspace.status === 404 && !candidate?.regular && !result?.regular;
   function selectCandidate(id: string, confirmedResult?: string) {
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -291,24 +310,28 @@ function Settlements({ session }: { session: Operator }) {
       title="工资封存与更正"
       ready={!!v || !!error}
       readError={error}
-      feedback={cmd}
+      feedback={cmd} pending={pendingCommand}
       actions={
         <>
-          {v?.canSeal && (
-            <Button variant="contained" disabled={cmd.busy} onClick={() => change('prepare')}>
+          {v?.canSeal && visible && seal && link('prepare', '准备正式封存')}
+          {v?.canSeal && legacy && (
+            <Button variant="contained" disabled={blocked} onClick={() => change('prepare')}>
               {v.results?.length ? '建立更正候选' : '准备正式封存'}
             </Button>
           )}
           {v?.canPrepareBonus && (
-            <Button disabled={cmd.busy} onClick={() => change('prepare', '', true)}>
+            <Button disabled={blocked} onClick={() => change('prepare', '', true)}>
               准备奖金单发
             </Button>
           )}
         </>
       }
     >
+      {confirm.notice}
+      {cancel.notice}
+      {reverse.notice}
       {missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
-        <CandidateChoice rows={pending} busy={cmd.busy} onSelect={selectCandidate} />
+        <CandidateChoice rows={pending} busy={blocked} onSelect={selectCandidate} />
       )}
       {v && (
         <ObjectForm>
@@ -325,19 +348,23 @@ function Settlements({ session }: { session: Operator }) {
           {pending.length > 0 && (
             <ObjectDetailSection title="待确认工资">
               {(pending.length > 1 || !candidate) && (
-                <CandidateChoice rows={pending} selected={candidate?.id} busy={cmd.busy} onSelect={selectCandidate} />
+                <CandidateChoice rows={pending} selected={candidate?.id} busy={blocked} onSelect={selectCandidate} />
               )}
               {candidate?.needsRecalculation && <Typography role="status">此候选需重新计算。</Typography>}
               {candidate && <SettlementAmounts v={candidate} selection="candidate" />}
-              {candidate && (candidate.canConfirm || candidate.canCancel) && (
+              {candidate?.regular && <Stack direction="row" flexWrap="wrap">
+                {confirm.button(blocked)}
+                {cancel.button(blocked)}
+              </Stack>}
+              {candidate && !candidate.regular && (candidate.canConfirm || candidate.canCancel) && (
                 <Stack direction="row" flexWrap="wrap">
                   {candidate.canConfirm && (
-                    <Button disabled={cmd.busy} onClick={() => change('confirm', candidate.id)}>
+                    <Button disabled={blocked} onClick={() => change('confirm', candidate.id)}>
                       确认封存
                     </Button>
                   )}
                   {candidate.canCancel && (
-                    <Button disabled={cmd.busy} onClick={() => change('cancel', candidate.id)}>
+                    <Button disabled={blocked} onClick={() => change('cancel', candidate.id)}>
                       取消候选
                     </Button>
                   )}
@@ -351,7 +378,7 @@ function Settlements({ session }: { session: Operator }) {
                 选择确认记录{' '}
                 <select
                   style={{maxWidth: '100%'}}
-                  disabled={cmd.busy}
+                  disabled={blocked}
                   value={result?.id || ''}
                   onChange={(e) => {
                     const next = new URLSearchParams(params);
@@ -376,9 +403,10 @@ function Settlements({ session }: { session: Operator }) {
                 <SettlementAmounts v={result} selection="result" />
                 <ObjectDetailField label="封存原号">{result.id}</ObjectDetailField>
                 {result.previous && <ObjectDetailField label="上一确认">{result.previous}</ObjectDetailField>}
+                {reverse.button(blocked)}
                 {result.canPublish && (
                   <Button
-                    disabled={cmd.busy}
+                    disabled={blocked}
                     onClick={() =>
                       void cmd.run(
                         'publish' + result.id,

@@ -27,8 +27,8 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
 
 // Direct responses are scoped to the submitting editor. For a request left by
 // an earlier visit, select only what the receipt itself identifies.
-export function SavedWage({ receipt, scope }: { receipt: Receipt; scope?: PeriodScope }) {
-  const view = useRead(JSON.stringify([receipt, scope]), async () => {
+export function SavedWage({ receipt, scope, previous }: { receipt: Receipt; scope?: PeriodScope; previous?: string }) {
+  const view = useRead(JSON.stringify([receipt, scope, previous]), async () => {
     const original = receipt.original;
     const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
     const periodId = receipt.periodId ?? scope?.periodId;
@@ -42,6 +42,9 @@ export function SavedWage({ receipt, scope }: { receipt: Receipt; scope?: Period
     const rows = (candidate ? desk.candidates : desk.results)?.filter(row => row.id === original.id);
     if (original.revision !== original.id || rows?.length !== 1 || !rows[0].regular || rows[0].month !== desk.month ||
         rows[0].periodId !== periodId || (personId && rows[0].personId !== personId) ||
+        (previous && receipt.action === 'cancel' && original.id !== previous) ||
+        (previous && receipt.action === 'confirm' && rows[0].candidateId !== previous) ||
+        (previous && receipt.action === 'reverse' && rows[0].regular.reverses !== previous) ||
         (receipt.proposalId && receipt.proposalId !== rows[0].regular.proposalId) ||
         (receipt.proposalRevision && receipt.proposalRevision !== rows[0].regular.proposalRevision))
       throw Error('当前无法核对原工资结果。');
