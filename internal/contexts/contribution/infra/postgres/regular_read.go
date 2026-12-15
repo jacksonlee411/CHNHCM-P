@@ -551,6 +551,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			return err
 		}
 	}
+	r.Month = b.Month
 	r.quote = q
 	return nil
 }

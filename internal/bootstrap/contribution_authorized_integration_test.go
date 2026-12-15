@@ -297,7 +297,7 @@ func TestContributionAuthorized135(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if receipt.Original.ID != person.main || !f.ValidID(receipt.Original.Revision) {
+		if receipt.Month != in.Month || receipt.Original.ID != person.main || !f.ValidID(receipt.Original.Revision) {
 			t.Fatal("wrong authorized receipt")
 		}
 		targets, e := c.s.StatutoryTargets(ctx, "contribution_account", []string{housing.TargetID, housing.TargetID}, f.Period{From: day, Until: "2025-07-02"})
@@ -360,7 +360,10 @@ func TestContributionAuthorized135(t *testing.T) {
 		t.Fatalf("replay after revocation: %v", err)
 	}
 	if err := with(actions, func(ctx context.Context, g a.Guard) error {
-		_, err := c.s.CommandReceipt(ctx, g, in.RequestID)
+		got, err := c.s.CommandReceipt(ctx, g, in.RequestID)
+		if got != (p.Receipt{}) {
+			t.Fatal("receipt after revocation", got)
+		}
 		return err
 	}); !errors.As(err, &fault) || fault.Status != 404 {
 		t.Fatal("receipt visible after revocation", err)
