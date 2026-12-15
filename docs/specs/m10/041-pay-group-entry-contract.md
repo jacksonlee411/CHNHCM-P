@@ -87,9 +87,10 @@
 
 按 [D 核准的最小差异](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7746454093) 落实 [040 §4.3.1](040-pay-group-entry-rules.md#m10-br-054-entry)。F 单写 M11、OpenAPI 和生成端，A 只消费该合同。取代仅凭账号和账序定位评估依据的做法。
 
-1. A 从获权税务选择项 ledger 的 id、revision 固定账与期初修订。账读取核 id、personId、scopeId、year、openingRevision 和安全整数 throughSequence。所选 revision 与 openingRevision 必须非空且相等，缺版、错版、迟到旧响应均不能交。选定后可核期初修订与账序。重读选项有变化时保留失效提示并要求重选，不以新值填回旧稿。
-2. 首评 POST 保留 proposalId、proposalRevision、ledgerId、expectedVersion，另必传 openingRevision，取所选 revision。重送仅用原请求号及原包。F 在原事务锁内复判所选期初修订，摘要含本次原版。版本冲突后不自动重新提交。已明确失败的旧稿必须重选才可新办。原请求未明时按 §4.3 只恢复最小引用，核原号后再办理。
+1. A 从获权税务选择项 ledger 的 id、revision 固定账与期初修订。账读取核 id、personId、scopeId、year、openingRevision 和正安全整数 throughSequence。所选 revision 与 openingRevision 必须非空且相等，缺版、错版、迟到旧响应均不能交。选定后可核期初修订与账序。重读选项有变化时保留失效提示并要求重选，不以新值填回旧稿。
+2. 首评 POST 保留 proposalId、proposalRevision、ledgerId、expectedVersion，另必传 openingRevision，取所选 revision 的原始 UUID。重送仅用原请求号及原包。F 在原事务锁内复判所选期初修订，摘要含本次原版。版本冲突后不自动重新提交。已明确失败的旧稿必须重选才可新办。原请求未明时按 §4.3 只恢复最小引用，核原号后再办理。
 3. 双档分别核 O1 选择后切窗、旧账迟回、同账序 O2、提交遇冲突、重选和断联。核同号同载、异载拒绝及旧版读权，F 另证并发两序、承诺复判与零新增。保留已交付历史原请求的原采用和摘要语义，不以现版补造以前的输入。
+4. 按 [F 同账序专项](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746557001)，四字段历史请求不补造第五字段。已承诺的后续处理和旧号独读保留。未承诺的旧评估由服务端拒绝新准备、确认和承诺，页面不凭金额或账序恢复操作。期初原号形状错误、非正账序为 400，账版变更或同号异载为 409。回执查询未见、他人、撤读或撤动作均为 404，非法号为 400，认证失效或服务错误单独处理。
 
 ### 4.3 共享交互、返回和断联
 
