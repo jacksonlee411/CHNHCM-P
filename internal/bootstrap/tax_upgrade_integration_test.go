@@ -12,6 +12,7 @@ func removeEmptyTaxLedgerFixture(h *fixture) {
 (SELECT count(*) FROM tax.tax_identity) +
 (SELECT count(*) FROM tax.tax_policy) +
 (SELECT count(*) FROM tax.rate_bracket) +
+(SELECT count(*) FROM tax.deduction_evidence) +
 (SELECT count(*) FROM tax.deduction) +
 (SELECT count(*) FROM tax.ledger) +
 (SELECT count(*) FROM tax.opening) +
@@ -49,6 +50,7 @@ tax.regular_assessment,
 tax.opening_month,
 tax.opening,
 tax.ledger,
+tax.deduction_evidence,
 tax.deduction,
 tax.rate_bracket,
 tax.tax_policy,

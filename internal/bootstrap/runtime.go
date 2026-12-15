@@ -1199,6 +1199,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.tax_identity','instance_id:uuid revision:uuid assignment_id:uuid assignment_source:uuid registration_revision:uuid residence:text expense_method:text evidence:text'),
             (137,'tax.tax_policy','instance_id:uuid revision:uuid region:text published:date reference:text monthly_expense:bigint'),
             (137,'tax.rate_bracket','instance_id:uuid revision:uuid position:integer ceiling:bigint rate_bps:bigint quick:bigint'),
+            (137,'tax.deduction_evidence','instance_id:uuid proof_id:text revision:text person_id:uuid category:text item:text beneficiary:text period:daterange share_bps:integer ceiling:bigint enjoyed:bigint verified:boolean issued_at:timestamptz recorded_at:timestamptz ordinal:bigint'),
             (137,'tax.deduction','instance_id:uuid revision:uuid category:text item:text beneficiary:text proof_id:text proof_revision:text share_bps:integer monthly_cents:bigint'),
             (137,'tax.ledger','instance_id:uuid id:uuid person_id:uuid scope_id:uuid income_year:integer income_class:text currency:text'),
             (137,'tax.opening','instance_id:uuid revision:uuid ledger_id:uuid origin:text no_prior:boolean through_month:date?'),
@@ -1233,13 +1234,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
+              (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR has_any_column_privilege('chnhcm_app',r.oid,'INSERT,UPDATE')
+                OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.version=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=r.oid
               AND tgname='immutable_fact' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
               AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
             OR (spec.version=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
               WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
                 AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'?'))
-                AND attnotnull=(right(col.def,1)<>'?') AND attgenerated='' AND attidentity=CASE WHEN spec.rel='tax.source_record' AND attname='ordinal' THEN 'a'::"char" ELSE ''::"char" END
+                AND attnotnull=(right(col.def,1)<>'?') AND attgenerated='' AND attidentity=CASE WHEN spec.rel IN ('tax.source_record','tax.deduction_evidence') AND attname='ordinal' THEN 'a'::"char" ELSE ''::"char" END
                 AND atthasdef=(attname='recorded_at')
                 AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
                   WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
@@ -1262,6 +1266,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (137,'tax.tax_identity','p','instance_id,revision'),
             (137,'tax.tax_policy','p','instance_id,revision'),
             (137,'tax.rate_bracket','p','instance_id,revision,position'),
+            (137,'tax.deduction_evidence','p','instance_id,proof_id,revision'),
+            (137,'tax.deduction_evidence','u','instance_id,ordinal'),
             (137,'tax.deduction','p','instance_id,revision'),
             (137,'tax.ledger','p','instance_id,id'),
             (137,'tax.ledger','u','instance_id,person_id,scope_id,income_year,income_class,currency'),

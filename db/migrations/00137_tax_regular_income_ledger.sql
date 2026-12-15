@@ -48,6 +48,17 @@ CREATE TABLE tax.rate_bracket (
     quick bigint NOT NULL CHECK(quick>=0),
     PRIMARY KEY(instance_id,revision,position), FOREIGN KEY(instance_id,revision) REFERENCES tax.tax_policy
 );
+-- Independently imported synthetic evidence. No application writer.
+CREATE TABLE tax.deduction_evidence (
+    instance_id uuid NOT NULL, proof_id text NOT NULL, revision text NOT NULL,
+    person_id uuid NOT NULL, category text NOT NULL, item text NOT NULL, beneficiary text NOT NULL,
+    period daterange NOT NULL CHECK(NOT isempty(period) AND lower(period) IS NOT NULL),
+    share_bps integer NOT NULL CHECK(share_bps BETWEEN 1 AND 10000),
+    ceiling bigint NOT NULL CHECK(ceiling>0), enjoyed bigint NOT NULL CHECK(enjoyed BETWEEN 0 AND ceiling),
+    verified boolean NOT NULL, issued_at timestamptz NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    ordinal bigint GENERATED ALWAYS AS IDENTITY,
+    PRIMARY KEY(instance_id,proof_id,revision), UNIQUE(instance_id,ordinal)
+);
 CREATE TABLE tax.deduction (
     instance_id uuid NOT NULL, revision uuid NOT NULL, category text NOT NULL, item text NOT NULL,
     beneficiary text NOT NULL, proof_id text NOT NULL, proof_revision text NOT NULL,
@@ -216,6 +227,8 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.tax_policy FOR EACH
 GRANT SELECT,INSERT ON tax.tax_policy TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.rate_bracket FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.rate_bracket TO chnhcm_app;
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.deduction_evidence FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT ON tax.deduction_evidence TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.deduction FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.deduction TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.ledger FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
