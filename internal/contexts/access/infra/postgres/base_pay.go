@@ -124,6 +124,9 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 			continue
 		}
 		if scope := r.payScope; scope != nil {
+			if t.DirectedOnly {
+				continue
+			}
 			ok, err := s.matchesResponsibility(ctx, g, scope, t)
 			if err != nil {
 				return out, err

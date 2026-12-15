@@ -2,7 +2,12 @@ package public
 
 import "context"
 
-type QueryTerm struct{ Assignment, Person, Employer, Department, CurrentDepartment, CurrentGrade, CurrentDay string }
+type QueryTerm struct {
+	Assignment, Person, Employer, Department, CurrentDepartment, CurrentGrade, CurrentDay string
+	// DirectedOnly preserves callers that use individual salary grants but
+	// supply no population facts. CurrentDay still dates their department.
+	DirectedOnly bool
+}
 
 // BasePayRights is bound to the locked assignment and the current session.
 // Write always names a concrete plan, including the original plan for disposal.
