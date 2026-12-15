@@ -22,6 +22,8 @@ import (
 // immutable receipt, obligation or its items.
 type receiptProjection135 struct {
 	pgx.Tx
+	capability                              string
+	scans                                   int
 	action, omit, target, skip, wrong       string
 	line, next, sourceRevision, sourcePrior string
 	late                                    bool
@@ -35,7 +37,14 @@ func (tx *receiptProjection135) QueryRow(ctx context.Context, sql string, args .
 		sql = strings.Replace(sql, "FROM contribution.command_receipt ", "FROM (SELECT instance_id,subject_id,request_id,object_id,revision,digest,$4::text AS action FROM contribution.command_receipt) receipt ", 1)
 		args = append(args, tx.action)
 	}
-	if tx.late && strings.Contains(sql, "FROM contribution.source_record r WHERE") && args[3] == "" {
+	if tx.capability != "" && strings.Contains(sql, "FROM contribution.source_record r WHERE") && args[3] == tx.capability {
+		tx.scans++
+		if tx.scans == 2 {
+			tx.hits++
+			return faultReceipt135{pgx.ErrNoRows}
+		}
+	}
+	if tx.capability == "" && tx.late && strings.Contains(sql, "FROM contribution.source_record r WHERE") && args[3] == "" {
 		tx.hits++
 		return faultReceipt135{tx.cause}
 	}
@@ -198,6 +207,9 @@ func TestContributionReceipt135(t *testing.T) {
 				if tx.cause != nil {
 					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
 				}
+				if tx.capability != "" {
+					good = fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION"
+				}
 				if probe.hits == 0 || !good || got == nil || !reflect.ValueOf(got).IsZero() {
 					if r, ok := got.(p.Receipt); ok && r.RequestID != "" {
 						data, e := json.Marshal(r)
@@ -218,6 +230,7 @@ func TestContributionReceipt135(t *testing.T) {
 		in := commands[i]
 		test(label, in.RequestID, receiptGuard135{c.g, denied}, probe, func(ctx context.Context, g a.Guard) (any, error) { return c.s.Determine(ctx, g, in) })
 	}
+	reject("missing-capability-header", 0, "", receiptProjection135{late: true, capability: first.Items[0].EnrollmentVersion})
 	reject("empty", 0, "contribution.determine", receiptProjection135{action: "assessment/"})
 	reject("swapped", 2, "contribution.reassess", receiptProjection135{action: "assessment/determine"})
 	reject("suffix", 2, "", receiptProjection135{action: "assessment/reassess/extra"})

@@ -224,6 +224,9 @@ func lineScope(person string, l p.ObligationLine) scope {
 func (s *Store) assessmentSources(ctx context.Context, g access.Guard, q p.QuoteResult, action string) error {
 	for _, line := range q.Lines {
 		reg, err := s.record(ctx, "enrollment", line.Enrollment, line.EnrollmentVersion)
+		if unavailable(err) {
+			return incompleteSource{verificationFailure{err}}
+		}
 		if err != nil {
 			return err
 		}

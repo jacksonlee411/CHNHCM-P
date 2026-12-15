@@ -139,7 +139,7 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	if e != nil {
 		return p.Source{}, e
 	}
-	current, e := s.record(ctx, r.kind, r.ID, "")
+	current, e := s.capabilityRecord(ctx, r.kind, r.ID)
 	if e != nil && !unavailable(e) {
 		return p.Source{}, e
 	}
@@ -164,7 +164,7 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	if can && r.Proof != nil {
 		// A new correction has to adopt the current registration. Reading
 		// this proof or removing an unused one does not require that grant.
-		reg, err := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
+		reg, err := s.capabilityRecord(ctx, "enrollment", r.Proof.Enrollment)
 		if err == nil {
 			if reg.ID != r.Proof.Enrollment || reg.Action == "delete" {
 				return p.Source{}, incompleteSource{}
@@ -227,4 +227,27 @@ func (s *Store) accountLock(ctx context.Context, id string, write bool) error {
 	}
 	_, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", key)
 	return e
+}
+
+// A deleted source has no current version. A failed selection of a live
+// version must not silently disable actions on an otherwise valid replay.
+func (s *Store) capabilityRecord(ctx context.Context, kind, id string) (record, error) {
+	current, err := s.record(ctx, kind, id, "")
+	if err != nil && !unavailable(err) {
+		return record{}, err
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return record{}, e
+	}
+	var ok bool
+	e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r
+ WHERE r.instance_id=$1 AND r.category=$2 AND r.id=$3 AND `+currentRecord+`),'')=$4`, s.Instance, kind, id, current.Revision).Scan(&ok)
+	if e != nil {
+		return record{}, dependencyFailure(e)
+	}
+	if !ok {
+		return record{}, incompleteSource{}
+	}
+	return current, err
 }
