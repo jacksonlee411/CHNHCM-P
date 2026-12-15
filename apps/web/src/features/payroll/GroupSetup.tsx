@@ -14,7 +14,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { OriginalExclusions, useCalendarExclusions } from './CalendarExclusions';
 import { CalendarReceipts } from './CalendarReceipts';
-import { usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, usePayrollRequests } from './usePayrollRequests';
 import { usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import {
@@ -79,6 +79,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     'fresh',
   );
   const data = setup.data;
+  const setupError = useRef<HTMLDivElement>(null);
+  const recovering = useRef(false);
+  const saveError = useRef<HTMLDivElement>(null);
+  const validationTarget = useRef<string | undefined>(undefined);
   const [selected, setSelected] = useState(''),
     [day, setDay] = useState('');
   const [draft, setDraft] = useState<Draft>(),
@@ -109,6 +113,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     };
   }, []);
   const reset = () => {
+    validationTarget.current = undefined;
     setDraft(undefined);
     baseline.current = undefined;
     setError('');
@@ -143,6 +148,23 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       (document.getElementById(trigger.current) || head.current)?.focus();
     } else if (notice) head.current?.focus();
   }, [draft, notice]);
+  useEffect(() => {
+    if (setup.error) {
+      recovering.current = true;
+      setupError.current?.focus();
+    } else if (data && error && validationTarget.current !== undefined) {
+      // The form remounts only after the current scope has been read again.
+      const field = document.getElementById(validationTarget.current);
+      validationTarget.current = undefined;
+      recovering.current = false;
+      field?.focus();
+      if (!field || document.activeElement !== field) saveError.current?.focus();
+    } else if (data && recovering.current) {
+      recovering.current = false;
+      // A located receipt has its own destination in the change log.
+      if (!original) head.current?.focus();
+    }
+  }, [setup.error, data, original, error]);
   useEffect(() => {
     if (setup.status === 403 || setup.status === 404) {
       writeGeneration.current++;
@@ -361,6 +383,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         if (!retry) receipts.clearLocator(key);
         setUncertain(undefined);
         setCheckedDeletion('');
+        if (e.status === 422) validationTarget.current = e.field ?? '';
         setError(message(e));
         setup.invalidate();
         exclusions.read.invalidate();
@@ -457,8 +480,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       navigation={!draft && location.state?.payrollReturn && <Button onClick={back}>返回原任职</Button>}
     >
       <Stack spacing={2} sx={{ p: 2, maxWidth: 1260, mx: 'auto' }}>
-        {(error || setup.error) && <Alert severity="error">{error || setup.error}</Alert>}
-        {notice && <Typography role="status">{notice}</Typography>}
+        {setup.error && <Alert ref={setupError} tabIndex={-1} severity="error">
+          {title}读取失败。{setup.error}
+          {interruptedRead(setup) && <Button onClick={setup.invalidate}>重新读取</Button>}
+        </Alert>}
+        {data && error && <Alert ref={saveError} tabIndex={-1} severity="error">{error}</Alert>}
+        {data && notice && <Typography role="status">{notice}</Typography>}
         {index === 1 && data && (!draft || !!uncertain) && <>
           <CalendarReceipts requests={receipts} busy={busy} active={uncertain?.key}
             missed={key => {

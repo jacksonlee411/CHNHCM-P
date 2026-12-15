@@ -10,7 +10,7 @@ import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import { usePayrollPager } from './OnceInputFields';
-import { interruptedRead, PayrollReturnFocus, rememberPayrollOpener, usePayrollRequests } from './usePayrollRequests';
+import { interruptedRead, PayrollReturnFocus, rememberPayrollOpener, usePayrollFeedback, usePayrollRequests } from './usePayrollRequests';
 import { optionText, PayerChanges, payerLink, PayerOriginal } from './PayerHistory';
 
 const endpoint = '/api/v1/payroll/payers/{payer}/eligibility-override';
@@ -72,7 +72,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
     () => api.GET(endpoint, { params: { path: { payer }, query: { businessAt: receipt.data!.result.from } } }).then(unwrap), 'fresh');
   const { pending, saveLocator, clearLocator, storageWarning, retryStorage } = usePayrollRequests(session, `payer/${payer}`);
   const [draft, setDraft] = useState<Draft>();
-  const [error, setError] = useState('');
+  const { error, setError } = usePayrollFeedback(!!original);
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState<Submission>();
   const attempt = useRef(0);
@@ -185,7 +185,7 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
       committed.current = true;
       rememberPayrollOpener('payer-title');
       setDraft(undefined);
-      navigate(past(key), { state: { payerBack: true } });
+      navigate(past(key), { state: { payerBack: true, focusResult: true } });
     } catch (e) {
       if (!same() || !mounted.current || generation !== attempt.current) return;
       // A missing receipt can be a revoked read. Refresh the actual scope
@@ -297,13 +297,13 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
         {payer && !draft && changes.error && !interruptedRead(changes) && <Alert severity="info">暂无可读的变更日志。</Alert>}
         {unknown && <Button disabled={busy} onClick={() => void submit(true)}>按原请求号查回 {unknown.key}</Button>}
         {payer && !draft && <Stack spacing={1}>
-          {pending.map(key => <Link key={key} to={past(key)} id={'payer-request-' + key} state={{ payerBack: true }}
+          {pending.map(key => <Link key={key} to={past(key)} id={'payer-request-' + key} state={{ payerBack: true, focusResult: true }}
             onClick={rememberDetailOpener}>按原请求号查回 {key}</Link>)}
           {!draft && <details><summary>凭请求号查回</summary>
             <form onSubmit={e => {
               e.preventDefault();
               const key = String(new FormData(e.currentTarget).get('request')).trim();
-              if (key) navigate(past(key), { state: { payerBack: true } });
+              if (key) navigate(past(key), { state: { payerBack: true, focusResult: true } });
             }}>
               <Field required name="request" label="主体设置请求号" />
               <Button type="submit">查回设置原件</Button>

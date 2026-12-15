@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from './fixtures';
 import { request } from './dated-object-support';
 import { signIn } from './hire-fixture';
-import { button, day, focusTab, month, nativeTab, ruleClerk } from './payroll043-support';
+import { button, day, focusTab, interruptReturn, month, nativeTab, ruleClerk } from './payroll043-support';
 import { select } from './payroll043-cases';
 import { payrollMenu } from './payroll225-support';
 
@@ -51,7 +51,9 @@ export async function eligibilityMenu(page: Page, { code, payer }: Target) {
     expect(key).toBeTruthy();
     const result = await response.json();
     await expect(page.getByText(key!, { exact: true })).toBeVisible();
-    await expect(section(page, '登记原件').getByText(result.revision, { exact: true })).toBeVisible();
+    const accepted = section(page, '登记原件').getByText(result.revision, { exact: true });
+    await expect(accepted).toBeFocused();
+    await expect(accepted).toBeInViewport();
     const effective = section(page, '有效设置');
     if (result.deleted) await expect(effective).toContainText('默认关闭');
     else await expect(effective.getByText(result.revision, { exact: true })).toBeVisible();
@@ -171,6 +173,13 @@ export async function calendarMenu(page: Page, code: string, id: string) {
   await button(page, '更正').press('Enter');
   await expect(meal).toBeChecked();
   await page.getByLabel('计划支付日').fill('2027-05-12');
+  const [invalid] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
+    button(page, '保存').press('Enter'),
+  ]);
+  expect(invalid.status()).toBe(422);
+  await expect(page.locator('#adjustment')).toBeFocused();
+  await expect(page.getByLabel('计划支付日')).toHaveValue('2027-05-12');
   await page.getByLabel('本期支付日调整依据').fill('春禾五月发薪安排');
   const [corrected] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
@@ -199,7 +208,9 @@ export async function calendarMenu(page: Page, code: string, id: string) {
   expect(key).toBeTruthy();
   await page.reload();
   await expect(button(page, '查回 ' + key)).toBeVisible();
-  await button(page, '查回 ' + key).press('Enter');
+  const locating = await interruptReturn(page, u => u.pathname === '/api/v1/payroll/setup',
+    () => button(page, '查回 ' + key).press('Enter'));
+  await locating.recover();
   const record = page.locator('#calendar-' + deletion);
   await expect(record.locator('summary').first()).toBeFocused();
   await expect(record).toContainText(id);
