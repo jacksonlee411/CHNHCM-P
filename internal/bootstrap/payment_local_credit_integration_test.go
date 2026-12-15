@@ -1,0 +1,143 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"reflect"
+	"testing"
+
+	paydb "chnhcm.local/chnhcm/internal/contexts/payment/infra/postgres"
+	payment "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+func TestPaymentLocalCreditEvidence(t *testing.T) {
+	h := fresh(t)
+	s := &paydb.Store{Instance: h.instance}
+	subject := f.NewID()
+	src := payment.Source{Current: true, Person: f.NewID(), Period: f.NewID(), Result: f.NewID(), Payees: []payment.Payee{
+		{Assignment: f.NewID(), Payer: f.NewID(), Cents: 1004650},
+		{Assignment: f.NewID(), Payer: f.NewID(), Cents: 800000},
+	}}
+	apply := func(key string, in payment.Command, expectOK bool) payment.Attempt {
+		t.Helper()
+		var got payment.Attempt
+		err := pgx.BeginFunc(h.ctx, h.runtime.Pool, func(tx pgx.Tx) error {
+			var err error
+			got, err = s.Apply(dbtx.With(h.ctx, tx), subject, key, src, in)
+			return err
+		})
+		if expectOK {
+			must(t, err)
+		} else {
+			requirePaymentConflict(t, err)
+		}
+		return got
+	}
+	evidence := func(occupied, complete bool) payment.Evidence {
+		t.Helper()
+		var got payment.Evidence
+		must(t, pgx.BeginFunc(h.ctx, h.runtime.Pool, func(tx pgx.Tx) error {
+			var err error
+			got, err = s.PaymentEvidence(dbtx.With(h.ctx, tx), src.Person, src.Period, src.Result)
+			return err
+		}))
+		if got.Occupied != occupied || got.Complete != complete {
+			t.Fatalf("payment evidence %+v", got)
+		}
+		return got
+	}
+	evidence(false, false)
+	a := apply(f.NewID(), payment.Command{Action: "prepare"}, true)
+	evidence(true, false)
+	if len(a.Lines) != 2 {
+		t.Fatal(a)
+	}
+	credit := paydb.LocalCredit{Person: src.Person, Period: src.Period, Result: src.Result, Request: a.ID, Event: "C08", Revision: "1", PaidOn: "2025-08-25",
+		Lines: []payment.CreditLine{
+			{Line: a.Lines[0].ID, Payer: src.Payees[0].Payer, Assignment: src.Payees[0].Assignment, Reference: "R08-J1", Cents: 1004650},
+			{Line: a.Lines[1].ID, Payer: src.Payees[1].Payer, Assignment: src.Payees[1].Assignment, Reference: "R08-J2", Cents: 800000},
+		}}
+	admin := func(fn func(context.Context) error) error {
+		return pgx.BeginFunc(h.ctx, h.admin, func(tx pgx.Tx) error { return fn(dbtx.With(h.ctx, tx)) })
+	}
+	importEvent := func(c paydb.LocalCredit) error {
+		return admin(func(ctx context.Context) error { return s.ImportLocalCredit(ctx, c) })
+	}
+	partial := credit
+	partial.Lines = partial.Lines[:1]
+	requirePaymentConflict(t, importEvent(partial))
+	must(t, importEvent(credit))
+	must(t, importEvent(credit))
+	changed := credit
+	changed.PaidOn = "2025-08-26"
+	requirePaymentConflict(t, importEvent(changed))
+	one := payment.Command{Action: "credit", Request: a.ID, Line: a.Lines[0].ID, Amount: "10046.50", Reference: "R08-J1"}
+	bad := one
+	bad.Reference = "R08-J2"
+	apply(f.NewID(), bad, false)
+	key := f.NewID()
+	first := apply(key, one, true)
+	evidence(true, false)
+	apply(f.NewID(), payment.Command{Action: "unknown", Request: a.ID}, true)
+	two := payment.Command{Action: "credit", Request: a.ID, Line: a.Lines[1].ID, Amount: "8000.00", Reference: "R08-J2"}
+	apply(f.NewID(), two, true)
+	evidence(true, false)
+	query := payment.Command{Action: "query", Request: a.ID}
+	qkey := f.NewID()
+	paid := apply(qkey, query, true)
+	ev := evidence(true, true)
+	if ev.Event != "C08" || ev.PaidOn != "2025-08-25" || !reflect.DeepEqual(ev.Lines, credit.Lines) {
+		t.Fatal(ev)
+	}
+	if got := apply(key, one, true); !reflect.DeepEqual(got, first) {
+		t.Fatal("credit recovery changed", got, first)
+	}
+	apply(f.NewID(), payment.Command{Action: "return", Request: a.ID, Line: one.Line, Amount: "1.00", Reference: "NO-EXCESS"}, false)
+	reversal := paydb.LocalReversal{Person: src.Person, Period: src.Period, Request: a.ID, Event: "C08", Line: one.Line, Reference: one.Reference, Reversal: "CR08", ReversedOn: "2025-08-26", Cents: 1004651}
+	reverse := func() error {
+		return admin(func(ctx context.Context) error { return s.ImportLocalReversal(ctx, reversal) })
+	}
+	requirePaymentConflict(t, reverse())
+	reversal.Cents = 100
+	must(t, reverse())
+	must(t, reverse())
+	evidence(true, false)
+	reversal.Cents++
+	requirePaymentConflict(t, reverse())
+	if got := apply(qkey, query, true); !reflect.DeepEqual(got, paid) {
+		t.Fatal("old query recovered different history", got, paid)
+	}
+	for range 2 {
+		k := f.NewID()
+		got := apply(k, query, true)
+		if got.Status != "REVIEW" {
+			t.Fatal(got)
+		}
+		count := 0
+		for _, o := range got.History {
+			if o.Kind == "reversal" {
+				count++
+				if o.Line != one.Line || o.ReversalEvent != "CR08" || o.PaymentEvent != "C08" || o.Cents != 100 || o.ReversedOn != "2025-08-26" {
+					t.Fatal(o)
+				}
+			}
+		}
+		if count != 1 || !reflect.DeepEqual(got, apply(k, query, true)) {
+			t.Fatal("reversal count or history", got)
+		}
+	}
+	src.Result = f.NewID()
+	src.Payees[0].Cents += 182800
+	apply(f.NewID(), payment.Command{Action: "prepare"}, false)
+}
+
+func requirePaymentConflict(t *testing.T, err error) {
+	t.Helper()
+	if fault, ok := err.(*f.Fault); !ok || fault.Status != 409 {
+		t.Fatalf("expected payment conflict, got %v", err)
+	}
+}

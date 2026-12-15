@@ -34,13 +34,17 @@ type Desk struct {
 	Returns     []Observation  `json:"returns,omitempty"`
 }
 type Observation struct {
-	Result     string `json:"resultId,omitempty"`
-	ID         string `json:"id"`
-	Kind       string `json:"kind"`
-	Reference  string `json:"reference,omitempty"`
-	Line       string `json:"lineId,omitempty"`
-	Cents      int64  `json:"cents"`
-	RecordedAt string `json:"recordedAt"`
+	PaymentEvent  string `json:"paymentEventId,omitempty"`
+	PaidOn        string `json:"paidOn,omitempty"`
+	ReversalEvent string `json:"reversalEventId,omitempty"`
+	ReversedOn    string `json:"reversedOn,omitempty"`
+	Result        string `json:"resultId,omitempty"`
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	Reference     string `json:"reference,omitempty"`
+	Line          string `json:"lineId,omitempty"`
+	Cents         int64  `json:"cents"`
+	RecordedAt    string `json:"recordedAt"`
 }
 type Attempt struct {
 	ID      string        `json:"id"`

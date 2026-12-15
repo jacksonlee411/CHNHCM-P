@@ -57,7 +57,13 @@ func (s *Store) Desk(ctx context.Context, src p.Source) (out p.Desk, err error) 
 		}
 	}
 	if src.Current {
-		out.Recoverable = recoverable(src, all)
+		found, e := s.reversed(ctx, src)
+		if e != nil {
+			return out, e
+		}
+		if !found {
+			out.Recoverable = recoverable(src, all)
+		}
 	}
 	return
 }
@@ -91,6 +97,11 @@ func (s *Store) receiveReturn(ctx context.Context, src p.Source, in p.Command) (
 	if e != nil {
 		return empty, e
 	}
+	if found, err := s.reversed(ctx, src); err != nil {
+		return empty, err
+	} else if found {
+		return empty, conflict("原付款行有渠道撤回，请核对原件")
+	}
 	var allowed int64
 	for _, r := range recoverable(src, all) {
 		if r.Request == in.Request && r.Line == in.Line {
@@ -114,13 +125,18 @@ func (s *Store) receiveReturn(ctx context.Context, src p.Source, in p.Command) (
 
 func (s *Store) SettlementPaymentStatus(ctx context.Context, person, period string, results []string, lock bool) (string, error) {
 	if lock {
-		if err := dbtx.Lock(ctx, "payment/"+s.Instance+"/"+person+"/"+period); err != nil {
+		if err := s.lockPeriod(ctx, person, period); err != nil {
 			return "", err
 		}
 	}
 	history, err := s.history(ctx, p.Source{Person: person, Period: period}, "")
 	if err != nil {
 		return "", err
+	}
+	if found, err := s.reversed(ctx, p.Source{Person: person, Period: period}); err != nil {
+		return "", err
+	} else if found {
+		return "IN_FLIGHT", nil
 	}
 	status := "SEALED"
 	for _, a := range history {
