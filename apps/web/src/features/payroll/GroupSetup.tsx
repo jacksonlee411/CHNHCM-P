@@ -559,7 +559,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                           selected={group.from}
                           onSelect={setDay}
                         />
-                        <ObjectDetailField label="支付主体">{group.employerName}</ObjectDetailField>
+                        <ObjectDetailField label="薪资责任主体">{group.employerName}</ObjectDetailField>
                         <ObjectDetailField label="部分期间折算">
                           {group.basis === 'CALENDAR' ? '自然日' : '工作日'}
                         </ObjectDetailField>

@@ -153,7 +153,7 @@ export function GroupFields({
       />
       <BindingTarget optional kind="bu" value={value.bu || ''} choose={bu => update({...value,bu,employerId:''})}/>
       <BindingTarget optional kind="location" value={value.location || ''} choose={location => update({...value,location,employerId:''})}/>
-      <ObjectDetailField label="支付主体" inputId="employerId" required>
+      <ObjectDetailField label="薪资责任主体" inputId="employerId" required>
         <Autocomplete
           id="employerId"
           options={entities.data || []}
