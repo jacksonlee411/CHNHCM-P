@@ -3,7 +3,9 @@
 package bootstrap_test
 
 import (
+	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -81,8 +83,15 @@ func TestSessionReadRenewalWindow(t *testing.T) {
 				}
 				must(t, g.ValidateUse())
 				must(t, outer.ValidateUse())
-			} else if e == nil {
-				t.Error("invalid credentials accepted")
+			} else {
+				status, code := 401, "AUTH_REQUIRED"
+				if mode == "csrf" {
+					status, code = 403, "AUTH_REQUEST_VALIDATION_FAILED"
+				}
+				var fault *foundation.Fault
+				if !errors.As(e, &fault) || fault.Status != status || fault.Code != code {
+					t.Errorf("want %d %s, got %v", status, code, e)
+				}
 			}
 		})
 		m.root = m.login("security", m.password)

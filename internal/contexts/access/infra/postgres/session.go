@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres/generated"
@@ -17,10 +18,15 @@ import (
 // rollback to a savepoint. Neither survives transaction end. Limits only narrow
 // a freshly read deadline, never authorize access or replace a session row.
 type sessionClock struct {
+	members   string
 	at, start time.Time
 	snapshot  bool
 	marker    string
 	limits    map[string]int64
+}
+
+func (c sessionClock) contains(id string) bool {
+	return id != "" && strings.Contains(","+c.members, ","+id+",")
 }
 
 func sampleSession(ctx context.Context, tx pgx.Tx) (c sessionClock, err error) {
@@ -28,7 +34,7 @@ func sampleSession(ctx context.Context, tx pgx.Tx) (c sessionClock, err error) {
 	err = tx.QueryRow(ctx, `SELECT transaction_timestamp(),
  current_setting('transaction_isolation') IN ('repeatable read','serializable'),
  coalesce(nullif(current_setting('chnhcm.guard_id',true),''),set_config('chnhcm.guard_id',gen_random_uuid()::text,true)),
- coalesce(current_setting('chnhcm.activity_limits',true),''),clock_timestamp()`).Scan(&c.start, &c.snapshot, &c.marker, &raw, &c.at)
+ coalesce(current_setting('chnhcm.guard_members',true),''),coalesce(current_setting('chnhcm.activity_limits',true),''),clock_timestamp()`).Scan(&c.start, &c.snapshot, &c.marker, &c.members, &raw, &c.at)
 	if err == nil && raw != "" {
 		err = json.Unmarshal([]byte(raw), &c.limits)
 	}
@@ -97,14 +103,12 @@ func (g *guard) checkBinding(ctx context.Context, tx pgx.Tx) error {
 	if g.tx.Conn() != tx.Conn() {
 		return denied()
 	}
-	if g.tx == tx {
-		return nil
-	}
-	var marker string
-	if err := tx.QueryRow(ctx, "SELECT coalesce(current_setting('chnhcm.guard_id',true),'')").Scan(&marker); err != nil {
+	var c sessionClock
+	if err := tx.QueryRow(ctx, `SELECT coalesce(current_setting('chnhcm.guard_id',true),''),
+ coalesce(current_setting('chnhcm.guard_members',true),'')`).Scan(&c.marker, &c.members); err != nil {
 		return err
 	}
-	if marker == "" || marker != g.marker {
+	if c.marker != g.marker || !c.contains(g.member) {
 		return denied()
 	}
 	return nil
@@ -126,7 +130,7 @@ func (g *guard) lockSession(ctx context.Context) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	if c.marker != g.marker || !c.at.Before(until) || c.capped(k) {
+	if c.marker != g.marker || !c.contains(g.member) || !c.at.Before(until) || c.capped(k) {
 		return time.Time{}, denied()
 	}
 	if c.limits == nil {
@@ -166,18 +170,35 @@ type sessionEnd struct {
 	idle, absolute time.Time
 }
 
-func (g *guard) collectSessions(keys map[sessionKey]bool) {
+func (g *guard) collectSessions(keys map[sessionKey]bool, live sessionClock) {
+	// A rollback discards the child decisions together with its effects.
+	retained := g.dependents[:0]
 	keys[g.sessionKey()] = true
 	for _, child := range g.dependents {
-		child.collectSessions(keys)
+		if live.contains(child.member) {
+			child.collectSessions(keys, live)
+			retained = append(retained, child)
+		}
 	}
+	g.dependents = retained
 }
 
 // Fetch the distinct identities in one statement through the live outer
 // transaction, even if the deciding child savepoint has been released.
 func (g *guard) validateSessions(ctx context.Context) error {
 	keys := make(map[sessionKey]bool)
-	g.collectSessions(keys)
+	if len(g.dependents) > 0 {
+		live, err := sampleSession(ctx, g.tx)
+		if err != nil {
+			return err
+		}
+		if g.marker != live.marker || !live.contains(g.member) {
+			return denied()
+		}
+		g.collectSessions(keys, live)
+	} else {
+		keys[g.sessionKey()] = true
+	}
 	var instances, subjects, ids []string
 	for k := range keys {
 		instances = append(instances, k.instance)
@@ -207,7 +228,7 @@ func (g *guard) validateSessions(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if clock.marker != g.marker {
+		if clock.marker != g.marker || !clock.contains(g.member) {
 			return denied()
 		}
 		retry, stale := false, false

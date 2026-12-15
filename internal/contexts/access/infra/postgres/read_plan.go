@@ -97,7 +97,7 @@ func (g *guard) DecidePlan(ctx context.Context, p access.ReadPlan, r access.Read
 	}
 	// Per-row decisions recheck the authorization window. Session validation
 	// belongs to the final transaction check, independent of the row count.
-	if err := g.validateUseAt(time.Now()); err != nil {
+	if err := g.validateUseAt(g.decisionTime()); err != nil {
 		return access.Decision{}, err
 	}
 	out := access.Decision{ReadFields: []string{}, WriteFields: []string{}}

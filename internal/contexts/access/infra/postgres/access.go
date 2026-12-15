@@ -53,6 +53,7 @@ type guard struct {
 	departmentCalendar   func(time.Time) string
 	departmentPaths      map[[2]string][]string
 	marker               string
+	member               string
 	policyVersion        int64
 	tx                   pgx.Tx
 	p                    access.Principal
@@ -219,11 +220,19 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err = g.loadAdditionalJobs(ctx); err != nil {
 		return nil, err
 	}
-	g.selectAt(time.Now())
+	g.selectAt(now)
+	// Each authentication gets a savepoint-local registration. Rolling back
+	// releases its policy locks and makes this guard unusable, even while
+	// the physical transaction is still open.
+	g.member = foundation.NewID()
+	if _, err = tx.Exec(ctx, `SELECT set_config('chnhcm.guard_members',
+ coalesce(current_setting('chnhcm.guard_members',true),'')||$1::text||',',true)`, g.member); err != nil {
+		return nil, err
+	}
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
 	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
-		if parent.marker != g.marker {
+		if parent.marker != g.marker || !clock.contains(parent.member) {
 			return nil, denied()
 		}
 		parent.dependents = append(parent.dependents, g)

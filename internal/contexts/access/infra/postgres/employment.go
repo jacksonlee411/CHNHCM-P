@@ -133,6 +133,15 @@ func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string
 
 func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidate bool) (bool, error) {
 	var ok bool
+	g, bound := ctx.Value(guardContextKey{}).(*guard)
+	if bound {
+		if g.p.ID != actor || g.p.InstanceID != s.Instance {
+			return false, denied()
+		}
+		if err := g.checkBinding(ctx, tx); err != nil {
+			return false, err
+		}
+	}
 	var expires *time.Time
 	e := tx.QueryRow(ctx, `SELECT count(*)>0,CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END
         FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
@@ -140,13 +149,8 @@ func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, pers
         AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=nullif($5,'')::uuid)
         AND (($7 AND $6='') OR department_id IS NULL OR department_id=nullif($6,'')::uuid)
         AND (expires_at IS NULL OR expires_at>clock_timestamp())`, s.Instance, actor, action, person, employer, department, candidate).Scan(&ok, &expires)
-	if e == nil && ok && expires != nil {
-		if g, bound := ctx.Value(guardContextKey{}).(*guard); bound && g.p.ID == actor {
-			if err := g.checkBinding(ctx, tx); err != nil {
-				return false, err
-			}
-			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
-		}
+	if e == nil && ok && expires != nil && bound {
+		g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
 	}
 	return ok, e
 }

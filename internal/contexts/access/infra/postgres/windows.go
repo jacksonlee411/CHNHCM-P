@@ -38,12 +38,20 @@ func (g *guard) selectAt(now time.Time) {
 	}
 }
 
-func (g *guard) refresh() {
-	if !g.boundary.IsZero() {
-		if now := time.Now(); !now.Before(g.boundary) {
-			g.selectAt(now)
-			g.changedWindow = true
-		}
+// Decisions use the last observed database time. Never advance into a
+// future grant merely because the application host clock is ahead.
+func (g *guard) decisionTime() time.Time {
+	if g.now.IsZero() {
+		return time.Now()
+	}
+	return g.now
+}
+
+func (g *guard) refresh() { g.refreshAt(g.decisionTime()) }
+func (g *guard) refreshAt(now time.Time) {
+	if !g.boundary.IsZero() && !now.Before(g.boundary) {
+		g.selectAt(now)
+		g.changedWindow = true
 	}
 }
 
@@ -71,7 +79,7 @@ func (g *guard) validateUseAt(now time.Time) error {
 			return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
 		}
 	}
-	g.refresh()
+	g.refreshAt(now)
 	if !g.changedWindow {
 		return nil
 	}
