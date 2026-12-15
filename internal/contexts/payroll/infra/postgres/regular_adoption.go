@@ -32,6 +32,13 @@ func (s *Store) protectEarnings(ctx context.Context, u *unit, trials []p.Trial) 
 			return conflict("工资依据正在变更，请稍后重试")
 		}
 	}
+	// The original was loaded before acquiring the term locks. Cancellation
+	// might have committed in between, so re-read every mutable trial status.
+	for i := range trials {
+		if err := u.tx.QueryRow(ctx, "SELECT status FROM payroll.trial WHERE instance_id=$1 AND id=$2", s.Instance, trials[i].ID).Scan(&trials[i].Status); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

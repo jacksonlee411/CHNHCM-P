@@ -424,9 +424,12 @@ func TestRegularPayrollJoint(t *testing.T) {
 			choice(x.b, "additional", query, adds[0])
 		}
 		proposeKey := id()
-		propose := func() (p.Proposal, error) {
-			return store.Propose(db.ctx, cred, x.id, proposeKey, p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}})
+		payload := p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: []string{trial1["id"].(string), trial2["id"].(string)}}
+		// Deliberately submit in the opposite order from the assignment sort.
+		if x.id < side.id {
+			slices.Reverse(payload.Trials)
 		}
+		propose := func() (p.Proposal, error) { return store.Propose(db.ctx, cred, x.id, proposeKey, payload) }
 		blocked("proposal", func() error { _, e := propose(); return e })
 		proposal, e := propose()
 		must(t, e)
@@ -434,7 +437,11 @@ func TestRegularPayrollJoint(t *testing.T) {
 		checkReceipt(x.b, proposeKey, "create", "proposal", proposal.ID, proposal.Revision)
 		httpPay(reverseClerk, "command-receipts/"+proposeKey, "", nil, nil, 404)
 		var replayProposal p.Proposal
-		httpPay(x.b, "assignments/"+x.id+"/income-proposals", proposeKey, proposal.ProposalCommand, &replayProposal, 200)
+		httpPay(x.b, "assignments/"+x.id+"/income-proposals", proposeKey, payload, &replayProposal, 200)
+		changed := payload
+		changed.Trials = slices.Clone(payload.Trials)
+		slices.Reverse(changed.Trials)
+		httpPay(x.b, "assignments/"+x.id+"/income-proposals", proposeKey, changed, nil, 409)
 		if replayProposal.ID != proposal.ID {
 			t.Fatal("different proposal on retry")
 		}
@@ -551,6 +558,18 @@ func TestRegularPayrollJoint(t *testing.T) {
 			}
 		}
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
+		for _, trialID := range payload.Trials {
+			original, err := store.ReadTrial(db.ctx, cred, trialID, p.TrialWithActions)
+			must(t, err)
+			if original.CanCancel {
+				t.Fatal("adopted trial can cancel")
+			}
+			cancelled, err := store.ReadTrial(db.ctx, cred, trialID, p.CancelTrial)
+			var fault *f.Fault
+			if !errors.As(err, &fault) || fault.Status != 409 || !reflect.DeepEqual(cancelled, p.Trial{}) {
+				t.Fatal("adopted trial cancelled", err)
+			}
+		}
 		if replay.ID != v.ID || v.NetDelta != tc.net || v.GrossDelta != tc.gross || db.scalar("SELECT count(*) FROM payroll.regular_allocation") != 4*(n+1) || db.scalar("SELECT count(*) FROM tax.promise") != n+1 || db.scalar("SELECT count(*) FROM tax.ledger_entry") != i {
 			t.Fatal("incorrect atomic result")
 		}

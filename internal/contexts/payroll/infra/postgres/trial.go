@@ -1071,6 +1071,23 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 				return e
 			}
 		}
+		if out.CanCancel || cancel {
+			var adopted bool
+			// Both cancellation and confirmation own the assignment lock.
+			e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.income_trial t
+ JOIN payroll.regular_seal r ON (r.instance_id,r.proposal_id)=(t.instance_id,t.proposal_id)
+ WHERE t.instance_id=$1 AND t.trial_id=$2 AND NOT EXISTS(
+ SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.result_id))`, s.Instance, out.ID).Scan(&adopted)
+			if e != nil {
+				return e
+			}
+			if adopted {
+				out.CanCancel = false
+				if cancel {
+					return conflict("试算已用于正式工资，不能取消")
+				}
+			}
+		}
 		if cancel {
 			if _, e = u.tx.Exec(ctx, "UPDATE payroll.trial SET status='CANCELLED' WHERE instance_id=$1 AND id=$2 AND status<>'CANCELLED'", s.Instance, out.ID); e != nil {
 				return e

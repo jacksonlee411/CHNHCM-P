@@ -439,11 +439,11 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = buildProtectedIncome(v); err != nil {
-		return err
-	}
 	u := &unit{tx: tx}
 	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
+		return err
+	}
+	if _, err = buildProtectedIncome(v); err != nil {
 		return err
 	}
 	for _, trial := range v.Original {
