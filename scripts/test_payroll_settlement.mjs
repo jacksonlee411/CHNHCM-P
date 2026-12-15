@@ -507,3 +507,12 @@ test('期初更正提交整批原值与新业务批号，不能串人期、替�
   assert.equal(openingCommand(party, 'S3', [row]).lines[0].amountCents, -23);
   assert.throws(() => openingCommand(party, 'S3', [{ ...row, assignment: { kind: 'assignment', personId: 'B' } }]));
 });
+
+test('拟发及准备书签须有唯一任职、工资期、所属月，不接其他凭据或跨账选项', () => {
+  for (const task of ['proposal', 'prepare']) {
+    const check = query => settlementTarget(new URLSearchParams('task=' + task + '&' + query)).invalidTarget;
+    assert.equal(check(desk), false);
+    for (const bad of [common, 'period=m', desk + '&revision=x', desk + '&result=r', desk + '&month=2025-08',
+      desk + '&period=m', desk + '&candidate=c', desk + '&proposalId=p']) assert.equal(check(bad), true);
+  }
+});

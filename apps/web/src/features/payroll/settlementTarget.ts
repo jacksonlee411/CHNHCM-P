@@ -5,6 +5,7 @@ export function settlementTarget(params: URLSearchParams) {
   const worktime = tasks.some(task => task === 'attendance' || task === 'absence');
   const task = params.get('task') ?? 'results';
   const results = task === 'results';
+  const proposal = task === 'proposal' || task === 'prepare';
   const fulfillment = task === 'payment' || task === 'cost';
   const assessment = task === 'tax' || task === 'contribution';
   const assignmentId = params.get('assignment') ?? '';
@@ -12,13 +13,14 @@ export function settlementTarget(params: URLSearchParams) {
   const month = params.get('month') ?? '';
   const resultId = params.get('result') ?? '';
   const invalidTarget =
-    (!results && !worktime && !fulfillment && !assessment) ||
+    (!results && !worktime && !fulfillment && !assessment && !proposal) ||
     ['task', 'assignment', 'month', 'period', 'candidate', 'result'].some(name =>
       params.getAll(name).length > 1 || (params.has(name) && !params.get(name)?.trim())) ||
-    !assignmentId || ((results || fulfillment) && !periodId) ||
+    !assignmentId || ((results || fulfillment || proposal) && !periodId) ||
     (!results && !month) || (!!month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) ||
+    (proposal && [...params.keys()].some(k => !['assignment', 'period', 'month', 'task'].includes(k))) ||
     (fulfillment && !resultId) || (!fulfillment && !results && !!resultId) ||
-    (!results && params.has('candidate')) || ((results || fulfillment) && params.has('revision'));
+    (!results && params.has('candidate')) || ((results || fulfillment || proposal) && params.has('revision'));
   const revisions = params.getAll('revision');
   return {
     invalidTarget,

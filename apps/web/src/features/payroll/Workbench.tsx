@@ -20,6 +20,7 @@ import { awardLabels } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
+import { useRegularWorkspace } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { DeskList, payrollListParams } from './DeskList';
 import { inputAccess, inputMenu } from './OnceInputs';
@@ -122,6 +123,9 @@ export function Workbench({ session }: { session: Session }) {
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(normalizedParams, { replace: true, state });
   }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
+  const regular = useRegularWorkspace(session, 'payroll', !!person?.history);
+  const mayPropose = person?.canRun && regular.data?.capabilities['payroll.run']?.allowed &&
+    regular.data.capabilities['payroll.read']?.allowed;
   const inputRights = useRead(person ? session.instanceId + session.subjectId : undefined, inputAccess);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
@@ -765,10 +769,10 @@ export function Workbench({ session }: { session: Session }) {
                   {inputRights.data?.read && <Link id="workbench-inputs" onClick={rememberDetailOpener}
                     state={{ fromPayroll: true }} to={inputMenu.path + '?' + new URLSearchParams({ periodId: period, assignmentId: term })}>
                     {inputMenu.label}</Link>}
-                  {['attendance','absence',...(person.history?['results']:[])].map((task)=><Link key={task}
+                  {['attendance','absence',...(person.history?['results']:[]),...(mayPropose?['proposal']:[])].map((task)=><Link key={task}
                     id={'workbench-'+task} onClick={rememberDetailOpener} state={{fromPayroll:true}}
                     to={settlementLink({assignment:term,period,month:access.calendars.find(c=>c.id===period)?.month||''},task)}>
-                    {{attendance:'出勤月结',absence:'无薪缺勤',results:'工资封存与更正'}[task]}</Link>)}
+                    {{attendance:'出勤月结',absence:'无薪缺勤',results:'工资封存与更正',proposal:'拟发清单'}[task]}</Link>)}
                 </Stack>
                 {person.combinedGross && (
                   <ObjectDetailField label="本期各岗应计合计">

@@ -110,7 +110,7 @@ export function SettlementPageFrame({
 }: {
   title: string;
   children: ReactNode;
-  feedback: ReturnType<typeof useSettlementCommand>;
+  feedback: Pick<ReturnType<typeof useSettlementCommand>, 'error' | 'busy' | 'notice'>;
   readError?: string;
   ready: boolean;
   dirty?: boolean;

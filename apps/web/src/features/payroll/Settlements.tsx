@@ -1,3 +1,4 @@
+import { ProposalDesk } from './ProposalDesk';
 import { RegularTotals } from './RegularTotals';
 import { yuan } from './settlementAmount';
 import { originalNumber, resultName } from './trialLine';
@@ -44,6 +45,8 @@ export function WageOperations({ session }: { session: Operator }) {
     const source = [session.instanceId, session.subjectId, assignmentId, periodId, month, resultId, invalidOriginal];
     return <TimeRecord key={JSON.stringify(source)} session={session} />;
   }
+  if (task === 'proposal') return <ProposalDesk key={key} session={session} />;
+  if (task === 'prepare') return <InvalidSettlement worktime={false} />;
   if (task === 'tax' || task === 'contribution') return <Assessment key={key} session={session} />;
   if (task === 'payment' || task === 'cost') return <Fulfillment key={key} session={session} />;
   return <Settlements key={key} session={session} />;
