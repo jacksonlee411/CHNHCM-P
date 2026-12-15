@@ -196,7 +196,7 @@ func TestContributionReceipt135(t *testing.T) {
 				var fault *f.Fault
 				good := errors.As(err, &fault) && fault.Status == 404 && fault.Code == "CONTRIBUTION_UNAVAILABLE"
 				if tx.cause != nil {
-					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && !strings.Contains(fault.Error(), "private")
+					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
 				}
 				if probe.hits == 0 || !good || got == nil || !reflect.ValueOf(got).IsZero() {
 					if r, ok := got.(p.Receipt); ok && r.RequestID != "" {

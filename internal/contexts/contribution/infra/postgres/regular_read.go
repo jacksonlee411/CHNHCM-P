@@ -46,7 +46,7 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		return p.Proof{}, e
 	}
 	if r.Revision != rev {
-		return p.Proof{}, missing()
+		return p.Proof{}, incompleteSource{}
 	}
 	if e = s.matchRecord(ctx, r); e != nil {
 		return p.Proof{}, e
@@ -294,6 +294,9 @@ func receiptFailure(err error) error {
 	if v := singleFault(err); v != nil && v.Status == 404 && v.Code == "STATUTORY_ORIGINAL" {
 		return missing()
 	}
+	if _, incomplete := err.(incompleteSource); incomplete {
+		return err
+	}
 	if _, safe := err.(verificationFailure); safe {
 		return err
 	}
@@ -305,6 +308,9 @@ func (s *Store) receiptAccess(ctx context.Context, g access.Guard, r *checkedRec
 		return receiptFailure(err)
 	}
 	if err := s.checkReceiptSources(ctx, g, r); err != nil {
+		if _, incomplete := err.(incompleteSource); incomplete {
+			return missing()
+		}
 		return receiptFailure(err)
 	}
 	// The last source decision may have crossed a grant or session deadline.

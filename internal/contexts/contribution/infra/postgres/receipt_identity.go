@@ -28,6 +28,11 @@ func (s *Store) matchReceipt(ctx context.Context, subject string, r *checkedRece
 	return nil
 }
 
+// A header without its exact details cannot be treated as an absent
+// account by directory, balance or capability readers. Only the original
+// receipt check conceals the structural absence as an unseen request.
+type incompleteSource struct{ verificationFailure }
+
 // Check the period and the source of each scope actually passed to X03.
 // Deletion inherits the preceding details, without adopting a new declaration.
 func (s *Store) matchRecord(ctx context.Context, v record) error {
@@ -78,7 +83,7 @@ func (s *Store) matchRecord(ctx context.Context, v record) error {
 		return dependencyFailure(err)
 	}
 	if !ok {
-		return missing()
+		return incompleteSource{}
 	}
 	return nil
 }
