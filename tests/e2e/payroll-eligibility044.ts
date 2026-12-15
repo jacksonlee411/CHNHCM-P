@@ -20,9 +20,9 @@ async function setup(admin: Page) {
   expect(saved.status, saved.body.message).toBe(201);
   const payer = saved.body.legalEntityId;
   const x = await ruleClerk(admin, { employerId: payer }, tag);
-  await x.read();
+  const revokeRead = await x.read();
   await x.maintain();
-  return { ...x, payer };
+  return { ...x, payer, revokeRead };
 }
 
 const section = (page: Page, name: string) =>
@@ -129,7 +129,19 @@ export async function payerHistory(page: Page, admin: Page) {
     { from: day, eligibilityOverride: false, expectedRevision: rebuilt }, randomUUID());
   expect(successor.status).toBe(200);
   expect(successor.body.sourceRevision).toBe(rebuilt);
-  await button(page, '按原请求号查回 ' + key).press('Enter');
+  // Stay on the original page. The missing receipt must trigger a fresh
+  // authorization check even without a tab switch.
+  await x.revokeRead();
+  const [denied] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === path + '/receipts/' + key),
+    button(page, '按原请求号查回 ' + key).press('Enter'),
+  ]);
+  expect(denied.status()).toBe(404);
+  await expect(page.locator('#payer-editor')).toHaveCount(0);
+  await expect(button(page, '按原请求重试')).toHaveCount(0);
+  await x.read();
+  await page.reload();
+  await page.getByRole('link', { name: '按原请求号查回 ' + key, exact: true }).press('Enter');
   await expect(section(page, '登记原件')).toContainText(rebuilt);
   await expect(section(page, '有效设置')).toContainText(successor.body.revision);
   const source = page.locator('#effective-payer-source');
@@ -232,4 +244,33 @@ export async function calendarHistory(page: Page, admin: Page) {
   expect(result.revision).not.toBe(deletion);
   expect(result.deleted).not.toBe(true);
   expect(result.excludedElements).toEqual([id]);
+
+  await button(page, '更正').press('Enter');
+  const extra = page.getByRole('checkbox', { name: 'ALSO · 餐补', exact: true });
+  await extra.press('Space');
+  await expect(extra).toBeChecked();
+  await page.getByLabel('计划支付日').fill('2027-05-14');
+  await page.getByLabel('本期支付日调整依据').fill('合成支付日调整');
+  const sibling = await page.context().newPage();
+  try {
+    await sibling.bringToFront();
+    await x.revokeRead();
+    await page.bringToFront();
+    await expect(page.getByText(/已恢复不可见项目的原排除选择/)).toBeVisible();
+    await expect(extra).toHaveCount(0);
+    await sibling.bringToFront();
+    await x.read();
+    await page.bringToFront();
+    await expect(extra).toBeVisible();
+    await expect(extra).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'MEAL · 餐补', exact: true })).toBeChecked();
+    await expect(page.getByLabel('计划支付日')).toHaveValue('2027-05-14');
+    const [dateOnly] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/payroll/member-calendars'),
+      button(page, '保存').press('Enter'),
+    ]);
+    expect(dateOnly.status()).toBe(200);
+    expect(dateOnly.request().postDataJSON()).not.toHaveProperty('excludedElements');
+    expect((await dateOnly.json()).excludedElements).toEqual([id]);
+  } finally { await sibling.close(); }
 }
