@@ -198,12 +198,31 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 			match = append(match, r)
 		}
 	}
+	// CurrentDepartment belongs to the day M04 looked it up, which may
+	// differ from both the business day and the start of this transaction.
+	concrete := !(capability && t == (access.QueryTerm{}))
+	department := concrete && slices.ContainsFunc(match, func(r queryRule) bool { return r.scope == "department" })
 	live := func(now time.Time) bool {
-		return slices.ContainsFunc(match, func(r queryRule) bool { return r.live(now) })
+		return slices.ContainsFunc(match, func(r queryRule) bool {
+			if !r.live(now) {
+				return false
+			}
+			if !concrete || r.scope != "department" {
+				return true
+			}
+			return t.Assignment != "" && t.CurrentDepartment != "" && t.CurrentDay != "" &&
+				now.In(foundation.Shanghai).Format(time.DateOnly) == t.CurrentDay
+		})
 	}
-	allowed := live(g.now)
+	allowed := slices.ContainsFunc(match, func(r queryRule) bool {
+		return r.live(g.now) && (!concrete || r.scope != "department" || (t.Assignment != "" && t.CurrentDepartment != "" && foundation.ValidDate(t.CurrentDay)))
+	})
 	if allowed {
-		g.rememberQuery(match, live)
+		if department {
+			g.queryChecks = append(g.queryChecks, live)
+		} else {
+			g.rememberQuery(match, live)
+		}
 	}
 	return allowed, nil
 }

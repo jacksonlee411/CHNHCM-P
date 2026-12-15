@@ -217,6 +217,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
+		if (r.ScopeKind == access.AdditionalJobScope) != (r.Action == access.AdditionalJob || r.Action == access.AdditionalJobTarget) {
+			continue
+		}
 		v := access.Grant{ID: r.GrantID, ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
 		if r.ScopeKind == access.HRServiceScopeKind {
 			v.HRService = serviceScopes[r.GrantID]
@@ -236,7 +239,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		}
 		w := timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time}
 		switch v.Action {
-		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory, access.AdditionalJob, access.AdditionalJobTarget:
 			g.special = append(g.special, w)
 		default:
 			g.windows = append(g.windows, w)
@@ -254,6 +257,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err = g.loadAdditionalJobs(ctx); err != nil {
+		return nil, err
 	}
 	g.selectAt(time.Now())
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
