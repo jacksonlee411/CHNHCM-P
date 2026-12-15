@@ -203,7 +203,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		}
 		for _, v := range candidates {
 			var forecast bool
-			if e = s.authorizeSettlement(ctx, u, v, false, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, v, false, false); IsResultHidden(e) {
 				continue
 			} else if e != nil {
 				return e
@@ -233,7 +233,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					v.CanCancel = v.CanCancel && plan.Assignment == id
 					e = s.forecastEntry(ctx, u, v, plan)
 					forecast = e == nil
-					if hidden(e) || unavailablePlan(e) {
+					if IsResultHidden(e) || unavailablePlan(e) {
 						e = nil
 					}
 					if e != nil {
@@ -275,27 +275,29 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		for i, row := range results {
-			if e = s.authorizeSettlement(ctx, u, row.result, false, false); hidden(e) {
+			if e = s.authorizeSettlement(ctx, u, row.result, false, false); IsResultHidden(e) {
 				continue
 			} else if e != nil {
 				return e
 			}
 			if i == 0 {
 				if row.slip == nil {
-					row.result.CanPublish, e = settlementActionAvailable(s.requireSettlementScope(ctx, u, "publish", row.result))
-					if e != nil {
+					e = s.requireSettlementScope(ctx, u, "publish", row.result)
+					if e != nil && !IsResultHidden(e) {
 						return e
 					}
+					row.result.CanPublish = e == nil
 					out.CanPublish = row.result.CanPublish
 				}
-				out.NeedsReview, _, e = visibleSourceChange(s.settlementSourcesChanged(ctx, u, row.result))
+				var visible bool
+				out.NeedsReview, visible, e = visibleSourceChange(s.settlementSourcesChanged(ctx, u, row.result))
 				if e != nil {
 					return e
 				}
-			}
-			if i == 0 && out.NeedsReview {
-				row.result.CanPublish = false
-				out.CanPublish = false
+				if !visible || out.NeedsReview {
+					row.result.CanPublish = false
+					out.CanPublish = false
+				}
 			}
 			if e = s.statutoryTimes(ctx, u, &row.result); e != nil {
 				return e

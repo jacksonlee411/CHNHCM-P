@@ -1278,19 +1278,33 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		if len(expected) > 0 {
 			t.Fatal("missing payee")
 		}
+		delayed := sample == jointStandard && n == 1
+		register := func(ctx context.Context) error {
+			ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
+			return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-" + tc.name, Line: "1", Revision: "1", PaymentEvent: "CREDIT-" + tc.name, PaidOn: tc.paid, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net})
+		}
 		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
 			ctx := dbtx.With(db.ctx, tx)
 			if e := bank.ImportLocalCredit(ctx, actual); e != nil {
 				return e
 			}
-			ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
-			return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-" + tc.name, Line: "1", Revision: "1", PaymentEvent: "CREDIT-" + tc.name, PaidOn: tc.paid, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net})
+			if delayed {
+				return nil
+			}
+			return register(ctx)
 		}))
 		for _, line := range actual.Lines {
 			if err := recognize(); err == nil {
 				t.Fatal("recognized before all lines cleared")
 			}
 			x.b.call("POST", path, planBody{"action": "credit", "requestId": actual.Request, "lineId": line.Line, "reference": line.Reference, "amount": fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)}, id(), 200)
+		}
+		if delayed {
+			checkUnregisteredIncome(t, with, promise)
+			if err := recognize(); err == nil {
+				t.Fatal("paid in full without independent registration")
+			}
+			must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error { return register(dbtx.With(db.ctx, tx)) }))
 		}
 		if i == 0 {
 			for _, lockKey := range []string{"payroll/config/" + db.instance, "base-pay/term/" + db.instance + "/" + posts[len(posts)-1]} {
@@ -1544,6 +1558,19 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if len(v.Totals) != 1 || !v.Complete || v.Totals[0].Amount != 1802250 || total != 1802250 {
 				t.Fatal("wrong unpaid pension net")
 			}
+			corrected := x.memberCalendar(x.group, month, month+"-24", "提前发放", calendar["revision"].(string))
+			if corrected["revision"] == calendar["revision"] || db.scalar("SELECT count(*) FROM payroll.trial WHERE period_id=$1 AND status='STALE'", period) == 0 {
+				t.Fatal("calendar did not invalidate trials")
+			}
+			must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+				view, e := op.ReadLedger(ctx, ledger.Ledger, 0)
+				if e != nil || view.Status != "invalid" || len(view.Entries) != 1 || view.Withheld != tc.withheld {
+					return fmt.Errorf("calendar correction lost adopted income: %v %+v", e, view)
+				}
+				return nil
+			}))
+			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
+			t.Log("calendar changed", calendar["revision"], corrected["revision"], "original ledger", ledger.Ledger)
 			return
 		}
 		if i != 2 {

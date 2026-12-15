@@ -873,6 +873,28 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	if netSum != 3792100 {
 		t.Fatal(netSum)
 	}
+	for _, test := range []struct {
+		from, to string
+		through  int64
+	}{
+		{"SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM tax.source_record", "SELECT (lower(period)-1)::text,coalesce(upper(period)::text,'') FROM tax.source_record", 2},
+		{"SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM tax.source_record", "SELECT lower(period)::text,coalesce(upper(period)+1,lower(period)+90)::text FROM tax.source_record", 2},
+		{"m.additional<>coalesce((", "m.additional+1<>coalesce((", 1},
+	} {
+		must(t, app(func(ctx context.Context) error {
+			tx, e := dbtx.Require(ctx)
+			if e != nil {
+				return e
+			}
+			probe := &missingTaxEvidence{Tx: tx, before: test.from, after: test.to}
+			view, e := s.LedgerAt(dbtx.With(ctx, probe), origin.Ledger, test.through)
+			if probe.hits == 0 || e == nil || tax.IsAdoptionChanged(e) || !reflect.DeepEqual(view, tax.LedgerView{}) {
+				return fmt.Errorf("incomplete evidence %s was accepted: %v hits=%d %+v", test.to, e, probe.hits, view)
+			}
+			return nil
+		}))
+	}
+	ledger(4, 124000, "confirmed")
 	// A changed job in this very row cannot mask a principal outage either.
 	must(t, app(func(ctx context.Context) error {
 		original, job, employment := s.Principal, sourceJ2, s.Employment
@@ -963,6 +985,16 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 			if status != tc.want {
 				return fmt.Errorf("payment status %v %s want %s", tc.ids, status, tc.want)
 			}
+		}
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		injected := errors.New("reversed payment use missing")
+		probe := &monthlyQuery{Tx: tx, clause: "FROM tax.payment_use WHERE", failure: injected, target: entries[2].Recognition}
+		view, e := s.LedgerAt(dbtx.With(ctx, probe), origin.Ledger, 4)
+		if !errors.Is(e, injected) || probe.calls != 1 || !reflect.DeepEqual(view, tax.LedgerView{}) {
+			return fmt.Errorf("reversal hid missing original %v hits=%d %+v", e, probe.calls, view)
 		}
 		for through, want := range map[int64]string{3: "confirmed", 4: "invalid"} {
 			v, e := s.LedgerAt(ctx, origin.Ledger, through)

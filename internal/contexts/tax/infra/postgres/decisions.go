@@ -61,6 +61,16 @@ func VerificationFailure(err error) error {
 	}
 	status := 503
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		// An upstream verification wrapper can expose both a public login
+		// challenge and its original cause. Both must independently say
+		// AUTH_REQUIRED. Never classify a join by only its first fault.
+		if multi, ok := cause.(interface{ Unwrap() []error }); ok {
+			parts := multi.Unwrap()
+			if len(parts) == 2 && loginRequired(parts[0]) && loginRequired(parts[1]) {
+				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
+			}
+			break
+		}
 		if fault, ok := cause.(*f.Fault); ok {
 			if fault.Status == 401 {
 				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
@@ -72,6 +82,15 @@ func VerificationFailure(err error) error {
 		}
 	}
 	return errors.Join(f.Fail(status, "M11_VERIFICATION", "所得原件暂时无法核实"), err)
+}
+
+func loginRequired(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if v, ok := err.(*f.Fault); ok {
+			return v.Status == 401 && v.Code == "AUTH_REQUIRED"
+		}
+	}
+	return false
 }
 
 func (op *Operator) person(ctx context.Context, id string) (people.Summary, error) {

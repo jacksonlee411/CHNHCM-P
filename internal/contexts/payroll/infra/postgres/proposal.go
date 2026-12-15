@@ -103,7 +103,7 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 			return tax.Plan{}, err
 		}
 	}
-	return buildProtectedIncome(v)
+	return buildProtectedIncome(v, false)
 }
 
 // CheckIncomeCollection is called only for a new evaluation or commitment.
@@ -126,11 +126,11 @@ func (s *Store) CheckIncomeCollection(ctx context.Context, social contrib.Regula
 	}
 	return checkPayrollBalance(q, amount)
 }
-func buildProtectedIncome(v proposalState) (tax.Plan, error) {
+func buildProtectedIncome(v proposalState, adopted bool) (tax.Plan, error) {
 	out := tax.Plan{ID: v.ID, Revision: v.Revision, Person: v.Person, Period: v.Period, Month: v.Month, PlannedDate: v.PlannedDate, Order: v.Order, Authority: v.Authority,
 		Assignment: v.Assignment, ContributionRevision: v.Contribution, Previous: v.Previous, Personal: v.Personal}
 	for _, t := range v.Original {
-		if t.Status != "READY" || t.Person != v.Person || t.PeriodID != v.Period || !supportedDecisions(t) {
+		if t.Status != "READY" && !(adopted && (t.Status == "STALE" || t.Status == "CANCELLED")) || t.Person != v.Person || t.PeriodID != v.Period || !supportedDecisions(t) {
 			return tax.Plan{}, notRegular()
 		}
 		out.Assignments = append(out.Assignments, t.Assignment)
@@ -446,10 +446,13 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
 		return err
 	}
-	if _, err = buildProtectedIncome(v); err != nil {
+	if _, err = buildProtectedIncome(v, true); err != nil {
 		return err
 	}
 	for _, trial := range v.Original {
+		if trial.Status == "CANCELLED" {
+			reversed = true
+		}
 		if err = s.checkEarnedSources(ctx, u, trial); err != nil {
 			if !IsIncomeSourceChanged(err) {
 				return err

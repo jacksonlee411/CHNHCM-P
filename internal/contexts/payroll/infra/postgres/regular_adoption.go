@@ -203,7 +203,7 @@ func (s *Store) PaymentLink(ctx context.Context, g access.Guard, id string) (boo
 	u := &unit{guard: g, action: "settlement", tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
 	u.access.Read = true
 	_, err = s.authorizedResult(ctx, u, id, "payment.reconcile")
-	if hidden(err) {
+	if IsResultHidden(err) {
 		return false, nil
 	}
 	return err == nil, err

@@ -2,13 +2,13 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 	"time"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -250,8 +250,7 @@ func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, p
 }
 
 func settlementActionAvailable(err error) (bool, error) {
-	var fault *f.Fault
-	if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409 || fault.Status == 422) {
+	if IsResultHidden(err) || unavailablePlan(err) || tax.IsAdoptionChanged(err) {
 		return false, nil
 	}
 	return err == nil, err
@@ -271,6 +270,9 @@ func (s *Store) canPrepareSettlement(ctx context.Context, u *unit, person string
 // Confirmation rechecks each payer through the same public purpose check as
 // the calculation. Cancellation only needs the authority over the original.
 func (s *Store) checkConfirmationPayers(ctx context.Context, u *unit, v p.Settlement) error {
+	if err := payerCheckAccess(ctx, u); err != nil {
+		return err
+	}
 	for _, trial := range v.Trials {
 		term, _, err := s.assignmentRights(ctx, u, trial.Assignment, false)
 		if err != nil {

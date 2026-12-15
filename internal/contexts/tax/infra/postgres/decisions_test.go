@@ -28,3 +28,22 @@ func TestOnlyLocalChoicesMayBeSuppressed(t *testing.T) {
 		}
 	}
 }
+
+func TestVerificationAuthentication(t *testing.T) {
+	denied := f.Fail(401, "AUTH_REQUIRED", "private")
+	other := errors.New("private")
+	for _, c := range []struct {
+		err  error
+		want int
+	}{
+		{denied, 401}, {errors.Join(denied, fmt.Errorf("source: %w", denied)), 401},
+		{errors.Join(denied, other), 503}, {errors.Join(other, denied), 503},
+		{errors.Join(denied, errors.Join(denied, other)), 503}, {errors.Join(denied, f.Fail(401, "other", "private")), 503},
+	} {
+		var fault *f.Fault
+		err := VerificationFailure(c.err)
+		if !errors.As(err, &fault) || fault.Status != c.want || fault == denied || !errors.Is(err, c.err) {
+			t.Fatal(c.err, err)
+		}
+	}
+}

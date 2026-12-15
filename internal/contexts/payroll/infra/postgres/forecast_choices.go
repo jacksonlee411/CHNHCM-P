@@ -18,8 +18,16 @@ func forecastPrerequisites(ctx context.Context, u *unit) error {
 	if !u.access.Run {
 		return forbidden()
 	}
-	if err := a.RequireRule(ctx, u.guard, u.enterprise, "legalpurpose.check"); err != nil {
+	return payerCheckAccess(ctx, u)
+}
+
+func payerCheckAccess(ctx context.Context, u *unit) error {
+	allowed, err := a.RuleAllowed(ctx, u.guard, u.enterprise, "legalpurpose.check")
+	if err != nil {
 		return err
+	}
+	if !allowed {
+		return forbidden()
 	}
 	d, err := u.guard.Decide(ctx, a.Intent{Kind: "legalentity", EnterpriseID: u.enterprise, Action: "legalentity.read"})
 	if err != nil {

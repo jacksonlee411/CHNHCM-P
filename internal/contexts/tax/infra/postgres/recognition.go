@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	payment "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
@@ -110,36 +111,50 @@ func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a ancho
 	if err != nil {
 		return pay, rec, err
 	}
-	if ev.Reversed {
-		return pay, rec, adoptionChanged()
-	}
 	pay = d.Payment{Person: ev.Person, Period: ev.Period, Result: ev.Result, Event: ev.Event, Revision: ev.Revision, Request: ev.Request, PaidOn: ev.PaidOn, Complete: ev.Complete}
 	for _, line := range ev.Lines {
 		pay.Lines = append(pay.Lines, d.ClearedLine{Transfer: d.Transfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents}, Line: line.Line, Reference: line.Reference})
 	}
-	if err = v.CheckRecognition(pay, rec); err != nil {
-		return pay, rec, err
-	}
 	if a.id != "" {
-		var valid bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.ledger_entry WHERE instance_id=$1 AND id=$2 AND payment_event=$3 AND payment_revision=$4
- AND payment_request=$5 AND event_id=$6 AND line_id=$7 AND income_date=$8)
- AND (SELECT count(*) FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2)=$9`, s.Instance, a.id, pay.Event, pay.Revision, pay.Request, rec.Event, rec.Line, pay.PaidOn, len(pay.Lines)).Scan(&valid)
+		// Reversal no longer projects a live cleared payment. The original
+		// recognition must still be proved from the adopted tax records.
+		original := d.Payment{Person: l.Person, Period: a.period, Result: a.result, Complete: true}
+		err = tx.QueryRow(ctx, `SELECT payment_event,payment_revision,payment_request::text,to_char(income_date,'YYYY-MM-DD')
+ FROM tax.ledger_entry WHERE instance_id=$1 AND id=$2 AND ledger_id=$3 AND commitment_id=$4 AND event_id=$5 AND line_id=$6`,
+			s.Instance, a.id, l.ID, a.commitment, rec.Event, rec.Line).Scan(&original.Event, &original.Revision, &original.Request, &original.PaidOn)
+		if err != nil {
+			return pay, rec, originalError(err)
+		}
+		rows, err := tx.Query(ctx, `SELECT line_id::text,reference,assignment_id::text,payer_id::text,cents
+ FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2 ORDER BY line_id`, s.Instance, a.id)
 		if err != nil {
 			return pay, rec, err
 		}
-		if !valid {
+		original.Lines, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d.ClearedLine, error) {
+			var line d.ClearedLine
+			err := row.Scan(&line.Line, &line.Reference, &line.Assignment, &line.Payer, &line.Cents)
+			return line, err
+		})
+		if err != nil {
+			return pay, rec, err
+		}
+		if err = v.CheckRecognition(original, rec); err != nil {
+			return pay, rec, err
+		}
+		if ev.Reversed {
+			return pay, rec, adoptionChanged()
+		}
+		if original.Request != pay.Request || original.Revision != pay.Revision || len(pay.Lines) != len(original.Lines) {
 			return pay, rec, pending()
 		}
 		for _, line := range pay.Lines {
-			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2 AND line_id=$3 AND reference=$4 AND assignment_id=$5 AND payer_id=$6 AND cents=$7)`, s.Instance, a.id, line.Line, line.Reference, line.Assignment, line.Payer, line.Cents).Scan(&valid)
-			if err != nil {
-				return pay, rec, err
-			}
-			if !valid {
+			if !slices.Contains(original.Lines, line) {
 				return pay, rec, pending()
 			}
 		}
+	}
+	if err = v.CheckRecognition(pay, rec); err != nil {
+		return pay, rec, err
 	}
 	return pay, rec, nil
 }

@@ -81,7 +81,16 @@ func (s *RegularStore) comparePrincipal(ctx context.Context, authority, revision
 	if len(spans) == 0 || s.Principal == nil {
 		return pending()
 	}
-	period := f.Period{From: spans[0].From, Until: spans[len(spans)-1].Until}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var period f.Period
+	err = tx.QueryRow(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM tax.source_record
+ WHERE instance_id=$1 AND revision=$2 AND kind IN ('registration','policy') AND action<>'delete'`, s.Instance, revision).Scan(&period.From, &period.Until)
+	if err != nil {
+		return originalError(err)
+	}
 	if err = validatePrincipal(period, spans[0].PurposeVersion, spans); err != nil {
 		return err
 	}

@@ -119,13 +119,14 @@ func (s *monthlyIdentity) StatutoryPerson(ctx context.Context, id string) (peopl
 
 type monthlyQuery struct {
 	pgx.Tx
+	target  string
 	clause  string
 	failure error
 	calls   int
 }
 
 func (s *monthlyQuery) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if strings.Contains(sql, s.clause) {
+	if strings.Contains(sql, s.clause) && (s.target == "" || len(args) > 1 && args[1] == s.target) {
 		s.calls++
 		return nil, s.failure
 	}
@@ -199,6 +200,8 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 		{"post", f.Fail(409, "CONTRIBUTION_CHANGED", private)},
 		{"post", f.Fail(404, "UNKNOWN", private)},
 		{"post", mixed},
+		{"post", f.Fail(401, "AUTH_REQUIRED", private)},
+		{"post", errors.Join(f.Fail(401, "AUTH_REQUIRED", private), errors.New(private))},
 		{"person", f.Fail(403, "UNKNOWN", private)},
 		{"purpose", f.Fail(409, "M02_PURPOSE_UNAVAILABLE", private)},
 		{"purpose", errors.Join(org.StatutoryPurposeInapplicable(), errors.New(private))},
@@ -222,6 +225,10 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 				}
 				return refs, e
 			}
+		}
+		status, code := 503, "M11_VERIFICATION"
+		if fault, ok := test.cause.(*f.Fault); ok && fault.Status == 401 {
+			status, code = 401, "AUTH_REQUIRED"
 		}
 		hits := func() int { return identity.calls + periods.calls + calls }
 		must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
@@ -249,8 +256,8 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 				body = req
 			}
 			var fault f.Fault
-			raw := http(clerk, path, key, body, &fault, 503)
-			if hits() <= n || fault.Code != "M11_VERIFICATION" {
+			raw := http(clerk, path, key, body, &fault, status)
+			if hits() <= n || fault.Code != code {
 				t.Fatal(test.stage, path, fault, hits())
 			}
 			for _, field := range []string{private, ledger, promise, "withheldCents", "capabilities", "grossCents", "netCents", "invalid"} {
@@ -260,11 +267,28 @@ func (x *payrollCase) checkMonthlyFailures(social *contribdb.Store, with jointTa
 			}
 		}
 		n := hits()
-		issue := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 503)
-		if hits() <= n || issue["code"] != "M11_VERIFICATION" || issue["results"] != nil || issue["needsReview"] != nil || strings.Contains(fmt.Sprint(issue), private) {
+		issue := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", status)
+		if hits() <= n || issue["code"] != code || issue["results"] != nil || issue["needsReview"] != nil || strings.Contains(fmt.Sprint(issue), private) {
 			t.Fatal(test.stage, "desk", issue)
 		}
 		assertPaymentUnchanged(t, x.f, before)
 		t.Log("L10", test.stage, test.cause, hits(), issue["code"], ledger, promise, recognition)
 	}
+}
+
+// Simulate a declared scope wider than its surviving evidence, or a month
+// with a positive deduction but no uses. Only change the SELECT projection
+// for this transaction, never mutate adopted facts.
+type missingTaxEvidence struct {
+	pgx.Tx
+	before, after string
+	hits          int
+}
+
+func (s *missingTaxEvidence) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, s.before) {
+		s.hits++
+		sql = strings.Replace(sql, s.before, s.after, 1)
+	}
+	return s.Tx.QueryRow(ctx, sql, args...)
 }

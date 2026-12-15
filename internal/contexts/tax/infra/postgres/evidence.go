@@ -99,6 +99,18 @@ func (s *RegularStore) checkOpeningUses(ctx context.Context, l accountState) err
 	if err != nil {
 		return err
 	}
+	var complete bool
+	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(
+ SELECT FROM tax.opening_month m WHERE m.instance_id=$1 AND m.revision=$2 AND m.additional<>coalesce((
+ SELECT sum(u.cents) FROM tax.deduction_use u WHERE u.instance_id=m.instance_id AND u.opening_revision=m.revision AND u.month=m.month),0))
+ AND NOT EXISTS(SELECT FROM tax.deduction_use u WHERE u.instance_id=$1 AND u.opening_revision=$2 AND NOT EXISTS(
+ SELECT FROM tax.opening_month m WHERE m.instance_id=u.instance_id AND m.revision=u.opening_revision AND m.month=u.month))`, s.Instance, l.Origin).Scan(&complete)
+	if err != nil {
+		return err
+	}
+	if !complete {
+		return pending()
+	}
 	rows, err := tx.Query(ctx, `SELECT u.deduction_revision::text,
  r.scope_id=$3 AND r.person_id=$4 AND d.category='additional' AND d.share_bps=u.share_bps
  AND d.monthly_cents>=u.cents AND r.period @> u.month AND m.additional=sum(u.cents) OVER(PARTITION BY u.month),
