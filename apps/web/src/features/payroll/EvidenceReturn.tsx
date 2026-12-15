@@ -1,6 +1,6 @@
 import { forecastTarget, type Ticket } from './forecastModel';
 import type { RecognitionTarget } from './regularReceipt';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import type { Models } from '@chnhcm/api-client';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { waitForFocus } from './sourceLocation';
@@ -157,14 +157,15 @@ export function useEvidenceFocus() {
 
 // The requested row may have disappeared or become unreadable. Child link
 // refs run first. Fall back only once the fresh response is complete.
-export function useEvidenceFallback(ready: boolean, failed: boolean) {
+export function useEvidenceFallback(ready: boolean, failed: boolean, errorTarget?: RefObject<HTMLElement | null>) {
   const context = useContext(EvidenceContext);
   useLayoutEffect(() => {
     if (!ready || !context?.point) return;
-    const node = document.querySelector<HTMLElement>(failed ? '.object-page [role="alert"]' : '.object-page h1');
+    const node = failed && errorTarget ? errorTarget.current :
+      document.querySelector<HTMLElement>(failed ? '.object-page [role="alert"]' : '.object-page h1');
     if (node) {
       node.tabIndex = -1;
       context.restore(node);
     }
-  }, [ready, failed, context]);
+  }, [ready, failed, context, errorTarget]);
 }

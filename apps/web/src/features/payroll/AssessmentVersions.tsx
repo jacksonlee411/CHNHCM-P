@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { ObjectTextField } from '@chnhcm/ui';
@@ -23,14 +23,16 @@ export function AssessmentVersions({ assignmentId, month, enabled, conflict }: {
   const items = list.data?.items;
   const error = refused || denied ? '当前不可查看评估原版，请重新查询。' : list.error || (items?.some(row => row.id !== row.revision || !row.sourceVersion) ?
     '无法核对评估与拟发修订。' : undefined);
-  useEvidenceFallback(enabled && (!!items || !!error), !!error);
+  // The current assessment can have an independent error above this list.
+  const originalError = useRef<HTMLDivElement>(null);
+  useEvidenceFallback(enabled && (!!items || !!error), !!error, originalError);
   if (!enabled) return null;
   return <Stack spacing={1}>
     {conflict && !error && !!items?.length && <Typography role="status">请按拟发修订选择本月的评估原版。</Typography>}
     <ObjectTextField label="查找评估原版" value={search} slotProps={{ htmlInput: { 'aria-controls': id } }}
       onChange={event => { visit.clear(); refuse(false); move(1); change(event.target.value); }} />
     <Stack id={id} role="group" aria-label="评估原版查询结果">
-      {error && <Alert severity="warning" tabIndex={-1} action={<Button onClick={() => { refuse(false); list.invalidate(); }}>重新查询</Button>}>{error}</Alert>}
+      {error && <Alert ref={originalError} severity="warning" tabIndex={-1} action={<Button onClick={() => { refuse(false); list.invalidate(); }}>重新查询</Button>}>{error}</Alert>}
       {!error && items?.map(({ id, label, revision, sourceVersion }) => {
         const next = new URLSearchParams(params);
         next.set('revision', id);
