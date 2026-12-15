@@ -476,7 +476,8 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 				{a.DirectHire, p, x.entity, x.dep, false, expected}, {a.DirectHire, p, "", "", true, expected}, {a.DirectHire, p, "", "", false, false},
 				{a.DirectHire, other, x.entity, x.dep, false, false}, {a.DirectHire, p, x.bu, x.dep, false, false}, {a.DirectHire, p, x.entity, x.bu, false, false},
 				{a.DirectHireHistory, p, x.entity, x.dep, false, old}, {"history", p, x.entity, x.dep, false, false}, {"hire", p, x.entity, x.dep, false, false},
-				{"rehire", p, x.entity, x.dep, false, false}, {"transfer", p, x.entity, x.dep, false, false},
+				{"employment.rehire", p, x.entity, x.dep, false, false}, {"employment.rehire", p, "", "", true, false},
+				{"transfer", p, x.entity, x.dep, false, false},
 			} {
 				ok, e := store.EmploymentAllowed(g.Bind(f.ctx), tx, m.account, test.op, test.id, test.employer, test.dept, test.candidate)
 				if e != nil {

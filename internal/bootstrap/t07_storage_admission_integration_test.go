@@ -20,6 +20,20 @@ func restoreGrantPredecessor(f *fixture) {
 	if f.scalar("SELECT count(*) FROM pg_class WHERE oid=to_regclass('access.bound_permission')") == 0 {
 		return
 	}
+	// T07 reconstructs the prefix twice. On the second pass 00133 has
+	// copied the fixture policy. Only that reproducible legacy copy may
+	// be removed, never a policy command or a direct-hire original.
+	if f.scalar(`SELECT (SELECT count(*) FROM access.direct_hire_scope)
+		+ (SELECT count(*) FROM access.person_policy_revision r
+		   WHERE r.operation <> 'legacy' OR r.previous_version IS NOT NULL OR r.instance_id <> $1
+		      OR r.version <> 'local-retention-1' OR NOT EXISTS (
+		        SELECT FROM access.person_policy p WHERE p.instance_id = r.instance_id AND p.version = r.version
+		          AND (p.valid_until,p.ordinary_days,p.evidence_days,p.allow_permanent_decision,
+		               p.material_days,p.material_evidence_days,p.contact_days,p.contact_evidence_days)
+		            = (r.valid_until,r.ordinary_days,r.evidence_days,r.allow_permanent_decision,
+		               r.material_days,r.material_evidence_days,r.contact_days,r.contact_evidence_days)))`, f.instance) != 0 {
+		f.t.Fatal("predecessor fixture would remove first-business originals")
+	}
 	if f.scalar("SELECT count(*) FROM pg_namespace WHERE nspname='benefits'") != 0 {
 		if f.scalar(`SELECT (SELECT count(*) FROM benefits.plan_option)
 			+ (SELECT count(*) FROM benefits.enrollment)
@@ -118,7 +132,9 @@ func restoreGrantPredecessor(f *fixture) {
  DROP VIEW IF EXISTS access.subject_grant;
  CREATE TABLE access.subject_grant (LIKE fixture.prefix_grant INCLUDING ALL);
  INSERT INTO access.subject_grant SELECT instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields FROM original_bound_permission WHERE purpose NOT IN ('directory','employment','basepay','hrservicecatalog') AND action NOT LIKE 'graderate.%' AND action NOT LIKE 'compplan.%' AND action NOT IN ('country.record.delete','geoarea.record.delete') AND action NOT IN ('worktime.attendance','worktime.absence','tax.assess','contribution.assess','payment.reconcile','cost.post') AND action NOT LIKE 'payroll.%' AND action NOT LIKE 'raise.%' AND action NOT LIKE 'bonus.%' AND action NOT LIKE 'awarddelivery.%';
+ DROP TABLE access.direct_hire_scope,access.person_policy_revision;
  DROP TABLE access.grant_assignment,access.grant_revision,access.policy_version;
+ DROP FUNCTION access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION access.check_binding(),access.protect_assignment_terms(),access.protect_policy_version(),access.valid_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.check_attribution_binding(),access.valid_attribution(jsonb),access.valid_pre_attribution_permission(uuid,text,uuid,text,text[],text[]);
  DROP FUNCTION IF EXISTS access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[]);
@@ -607,6 +623,9 @@ CREATE TRIGGER immutable_original BEFORE UPDATE OR DELETE ON analytics.hr_report
 		{"missing_export_count", `ALTER TABLE access.security_event RENAME COLUMN export_rows TO absent_rows`, `ALTER TABLE access.security_event RENAME COLUMN absent_rows TO export_rows`},
 		{"missing_operation_ledger", `DELETE FROM public.goose_db_version WHERE version_id=66`, `INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(66,true)`},
 		{"mutable_management_receipt", `ALTER TABLE access.management_receipt DISABLE TRIGGER immutable_management_receipt`, `ALTER TABLE access.management_receipt ENABLE TRIGGER immutable_management_receipt`},
+		{"missing_first_business_predecessor", `ALTER FUNCTION access.valid_pre_first_business_permission(uuid,text,uuid,text,text[],text[]) RENAME TO t07_hidden_first`, `ALTER FUNCTION access.t07_hidden_first(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_first_business_permission`},
+		{"mutable_direct_hire_scope", `ALTER TABLE access.direct_hire_scope DISABLE TRIGGER immutable_direct_hire`, `ALTER TABLE access.direct_hire_scope ENABLE TRIGGER immutable_direct_hire`},
+		{"mutable_person_policy_revision", `ALTER TABLE access.person_policy_revision DISABLE TRIGGER immutable_person_policy`, `ALTER TABLE access.person_policy_revision ENABLE TRIGGER immutable_person_policy`},
 		{"missing_management_root", `ALTER TABLE access.management_root RENAME TO t04_hidden_root`, `ALTER TABLE access.t04_hidden_root RENAME TO management_root`},
 		{"missing_address_period", `ALTER TABLE personnel.address_type RENAME COLUMN valid_during TO hidden_period`, `ALTER TABLE personnel.address_type RENAME COLUMN hidden_period TO valid_during`},
 		{"missing_address_revision_link", `ALTER TABLE personnel.address_type_revision RENAME COLUMN previous_revision TO hidden_previous`, `ALTER TABLE personnel.address_type_revision RENAME COLUMN hidden_previous TO previous_revision`},
