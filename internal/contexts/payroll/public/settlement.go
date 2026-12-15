@@ -105,6 +105,7 @@ type SettlementView struct {
 	Slips           []Payslip    `json:"slips"`
 }
 type SettlementEvent struct {
+	Reversal          bool
 	ID                string
 	Result            Settlement
 	ContributionPayer string

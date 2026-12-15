@@ -56,6 +56,16 @@ func (api *API) costBasis(ctx context.Context, events []p.SettlementEvent, curre
 		for _, item := range v.Earnings {
 			earnings = append(earnings, cost.Amount{Assignment: item.Assignment, Payer: item.Payer, Item: item.Item, Cents: item.Cents})
 		}
+		// The obligation remains the original M12 fact. A complete offset
+		// has no employer cost, while an offset of an extra issue keeps the
+		// previous monthly cost. Only the designated reversal can clear it.
+		if event.Reversal {
+			if v.GrossCents == 0 && v.Contribution.Employer == 0 {
+				obligation.EmployerCents = 0
+			} else if v.Contribution.Employer != obligation.EmployerCents {
+				return src, fmt.Errorf("反向金额与原单位缴费不符")
+			}
+		}
 		var employer []cost.Amount
 		if obligation.EmployerCents != 0 {
 			if event.ContributionPayer == "" {

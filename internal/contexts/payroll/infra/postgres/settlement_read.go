@@ -374,7 +374,8 @@ func (s *Store) SettlementEvents(ctx context.Context, through string) ([]p.Settl
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT e.event_id::text, payroll.sealed_original_result(r.instance_id,r.id) FROM payroll.sealed_result head
+	rows, err := tx.Query(ctx, `SELECT e.event_id::text, payroll.sealed_original_result(r.instance_id,r.id),
+ EXISTS(SELECT FROM payroll.regular_reversal x WHERE (x.instance_id,x.successor_id)=(r.instance_id,r.id)) FROM payroll.sealed_result head
 		JOIN payroll.sealed_result r ON (r.instance_id,r.person_id,r.period_id)=(head.instance_id,head.person_id,head.period_id)
 		LEFT JOIN payroll.settlement_outbox e ON (e.instance_id,e.result_id)=(r.instance_id,r.id)
 		WHERE head.instance_id=$1 AND head.id=$2 AND r.ordinal<=head.ordinal ORDER BY r.ordinal`, s.Instance, through)
@@ -382,7 +383,7 @@ func (s *Store) SettlementEvents(ctx context.Context, through string) ([]p.Settl
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (event p.SettlementEvent, err error) {
-		err = row.Scan(&event.ID, &event.Result)
+		err = row.Scan(&event.ID, &event.Result, &event.Reversal)
 		if err == nil && event.Result.Contribution.Employer != 0 {
 			event.ContributionPayer = contributionCostPayer(event.Result)
 		}
