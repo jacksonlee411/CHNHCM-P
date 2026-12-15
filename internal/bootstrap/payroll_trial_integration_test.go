@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"maps"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -615,7 +616,9 @@ func (x *payrollCase) cancelBeforeReplay(id, period, key string) {
 	defer tx.Rollback(db.ctx)
 	_, e = tx.Exec(db.ctx, "SELECT id FROM payroll.trial WHERE instance_id=$1 AND id=$2 FOR UPDATE", db.instance, id)
 	must(t, e)
-	cred := credentials(x.b)
+	origin, e := url.Parse(db.server.URL)
+	must(t, e)
+	cred := foundation.Credentials{Token: x.b.client.Jar.Cookies(origin)[0].Value, CSRF: x.b.csrf, Write: true}
 	store := db.runtime.Payroll.(*paydb.Store)
 	type reply struct {
 		trial pay.Trial
