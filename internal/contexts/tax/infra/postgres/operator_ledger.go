@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -133,4 +134,40 @@ func (op *Operator) ReadLedger(ctx context.Context, id string, through int64) (p
 		}
 	}
 	return op.LedgerAt(ctx, id, through)
+}
+
+// AssignmentAssessment resolves only M11 regular records. More than one
+// assessment in a wage month always needs the exact revision.
+func (op *Operator) AssignmentAssessment(ctx context.Context, assignment, month, revision string) (p.AssessmentRef, bool, error) {
+	var v p.AssessmentRef
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return v, false, err
+	}
+	rows, err := tx.Query(ctx, `SELECT b.revision::text FROM tax.assessment b JOIN tax.regular_assessment r USING(instance_id,revision)
+ WHERE b.instance_id=$1 AND b.assignment_id=$2 AND b.month=$3 AND ($4::text='' OR b.revision=nullif($4,'')::uuid) ORDER BY b.ordinal DESC LIMIT 2`, op.Instance, assignment, month+"-01", revision)
+	if err != nil {
+		return v, false, err
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(refs) == 0 {
+		return v, false, err
+	}
+	v, err = op.AssessmentAt(ctx, assignment, refs[0], "")
+	if err == nil && len(refs) > 1 {
+		return p.AssessmentRef{}, true, pending()
+	}
+	return v, true, err
+}
+
+func (op *Operator) EvaluateMonth(ctx context.Context, assignment, month, key string, in p.EvaluateRequest) (p.AssessmentRef, error) {
+	v, err := op.Evaluate(ctx, assignment, key, in)
+	if err != nil {
+		return v, err
+	}
+	ref, ok, err := op.AssignmentAssessment(ctx, assignment, month, v.ID)
+	if err == nil && !ok {
+		return ref, denied()
+	}
+	return ref, err
 }

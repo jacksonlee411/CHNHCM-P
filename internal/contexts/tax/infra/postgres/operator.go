@@ -17,6 +17,8 @@ import (
 
 type purposeLookup func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
 type Directory struct {
+	Principals   func(context.Context, string, []string, f.Period) ([]a.Target, error)
+	Proposals    func(context.Context, string, string, string, string) ([]p.Choice, error)
 	EnterpriseID func(context.Context) (string, error)
 	People       people.StatutoryIdentities
 	Posts        interface {

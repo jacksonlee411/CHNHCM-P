@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
@@ -14,6 +15,7 @@ import (
 )
 
 type regularServices struct {
+	guard         func(context.Context, pgx.Tx, f.Credentials, []string) (a.Guard, error)
 	payroll       *paydb.Store
 	contributions *contribdb.Store
 	taxes         *taxdb.Store

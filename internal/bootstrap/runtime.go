@@ -217,7 +217,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 
 	payments := &paymentdb.Store{Instance: instance}
-	regular := regularServices{payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{
+	regular := regularServices{guard: a.StatutoryGuard, payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{
+		Principals: o.StatutoryTargets, Proposals: payroll.IncomeChoices,
 		EnterpriseID: o.ManagementEnterpriseID, People: persondb.StatutoryIdentities{Instance: instance}, Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal,
 	}}
 	regular.wire()

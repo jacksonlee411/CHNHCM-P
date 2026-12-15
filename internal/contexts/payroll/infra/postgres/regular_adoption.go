@@ -1,10 +1,13 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
 	"slices"
+	"time"
 )
 
 // Later independent ADDs in the same period do not invalidate a sealed
@@ -97,4 +100,28 @@ func (s *Store) checkEarnedSources(ctx context.Context, u *unit, t p.Trial) erro
 		}
 	}
 	return nil
+}
+
+// PaymentLink checks the entire original scope. No settlement data leaves
+// payroll when the caller has only a tax role.
+func (s *Store) PaymentLink(ctx context.Context, g access.Guard, id string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	ent, err := s.Enterprise.StaffingEnterprise(ctx, false)
+	if err != nil {
+		return false, err
+	}
+	d, err := g.Decide(ctx, access.Intent{Action: "payroll.read", Kind: "payroll-entry", EnterpriseID: ent.ID})
+	if err != nil || !d.Allowed || !slices.Contains(d.ReadFields, "amount") {
+		return false, err
+	}
+	u := &unit{guard: g, action: "settlement", tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
+	u.access.Read = true
+	_, err = s.authorizedResult(ctx, u, id, "payment.reconcile")
+	if hidden(err) {
+		return false, nil
+	}
+	return err == nil, err
 }

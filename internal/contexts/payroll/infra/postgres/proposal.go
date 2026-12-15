@@ -387,3 +387,26 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	}
 	return nil
 }
+
+// IncomeChoices is only called after M11 has checked the withholding scope
+// and actual person. It never exposes wage amounts, lines or trial sources.
+func (s *Store) IncomeChoices(ctx context.Context, person, authority, assignment, day string) ([]tax.Choice, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text,revision::text,assignment_id::text,to_char(planned_date,'YYYY-MM-DD')
+ FROM payroll.income_proposal q WHERE instance_id=$1 AND person_id=$2 AND authority_id=$3 AND planned_date=$4
+ AND ($5::text='' OR assignment_id=nullif($5,'')::uuid)
+ AND NOT EXISTS(SELECT FROM payroll.regular_seal r WHERE r.instance_id=q.instance_id AND r.proposal_id=q.id)
+ ORDER BY planned_order,id`, s.Instance, person, authority, day, assignment)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (tax.Choice, error) {
+		v := tax.Choice{Kind: "proposal", Person: person, Authority: authority}
+		e := row.Scan(&v.ID, &v.Revision, &v.Assignment, &v.Label)
+		v.Code = v.ID
+		return v, e
+	})
+}
