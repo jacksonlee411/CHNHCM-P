@@ -304,18 +304,6 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 					d.Number = m.roleHeads[d.DefinitionID]
 					d.Disabled = d.Disabled || d.Inactive || d.EffectiveOn == ""
 				}
-				if d.Kind == "scope" {
-					switch d.TargetKind {
-					case access.DirectHireScope:
-						if !m.hasTarget(d.TargetKind, d.TargetID) {
-							d.HirePersonID, d.HireEmployerID, d.HireDepartmentID = "", "", ""
-						}
-					case "person":
-						if !m.hasTarget(d.TargetKind, d.TargetID) {
-							d.TargetID = ""
-						}
-					}
-				}
 				v.Versions = append(v.Versions, d)
 			}
 		}
@@ -556,6 +544,20 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	}
 	for i := range v.Versions {
 		def := &v.Versions[i]
+		// Grant details can append an original scope after the choices
+		// have been collected. Redact once, after both projections are complete.
+		if def.Kind == "scope" {
+			switch def.TargetKind {
+			case access.DirectHireScope:
+				if !m.hasTarget(def.TargetKind, def.TargetID) {
+					def.HirePersonID, def.HireEmployerID, def.HireDepartmentID = "", "", ""
+				}
+			case "person":
+				if !m.hasTarget(def.TargetKind, def.TargetID) {
+					def.TargetID = ""
+				}
+			}
+		}
 		if def.Kind == "fields" {
 			def.Read, def.Write = publicPolicyFields(def.Read, countryOnly[def.ID]), publicPolicyFields(def.Write, countryOnly[def.ID])
 		}

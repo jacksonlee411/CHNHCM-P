@@ -518,18 +518,32 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	store.GrantPeople = func(context.Context, string, []string, string, int, int, bool) ([]a.QueryCandidate, int, error) {
 		return nil, 0, nil
 	}
-	view := viewMgmt(t, m.root, "roles?choices=true")
-	var found bool
-	for _, v := range view.Versions {
-		if v.TargetID == p || v.HirePersonID == p {
-			t.Fatal("unavailable personnel identity disclosed")
+	for _, path := range []string{"roles?choices=true", "grants?subject=" + m.account + "&record=" + grant} {
+		view := viewMgmt(t, m.root, path)
+		output, e := json.Marshal(view)
+		must(t, e)
+		if bytes.Contains(output, []byte(p)) {
+			t.Fatalf("unavailable person in %s", path)
 		}
-		if v.ID == oldScope {
-			found = true
+		var found bool
+		for _, v := range view.Versions {
+			if v.TargetID == p || v.HirePersonID == p {
+				t.Fatal("unavailable personnel identity disclosed")
+			}
+			if v.ID == oldScope {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing retained scope", path)
 		}
 	}
-	if !found {
-		t.Fatal("missing retained scope")
+	for _, path := range []string{"grants?subject=" + m.account + "&panel=events", "roles?object=" + identity + "&panel=references"} {
+		output, e := json.Marshal(viewMgmt(t, m.root, path))
+		must(t, e)
+		if bytes.Contains(output, []byte(p)) {
+			t.Fatalf("unavailable person in %s", path)
+		}
 	}
 	invalid := role(a.DirectHire)
 	invalid.NewScope = nil
