@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Autocomplete, Button, MenuItem, TextField } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, ObjectTextField } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { CalendarExclusions, type useCalendarExclusions } from './CalendarExclusions';
 import { BindingTarget } from '../readiness/RulesPages';
 import { useRead } from '../../shared/useRead';
 
@@ -223,17 +224,20 @@ export function GroupFields({
 }
 
 export function CalendarFields({
+  exclusions,
   value,
   update,
   groups,
   editing,
 }: {
+  exclusions: ReturnType<typeof useCalendarExclusions>;
   editing: boolean;
   value: CalendarInput;
   update: (v: CalendarInput) => void;
   groups: Group[];
 }) {
   return (
+    <>
     <ObjectDetailSection title="本组常规工资日历">
       <ObjectTextField
         id="groupId"
@@ -275,6 +279,9 @@ export function CalendarFields({
         onChange={(e) => update({ ...value, adjustment: e.target.value })}
       />
     </ObjectDetailSection>
+    {value.groupId && value.month && <CalendarExclusions context={exclusions}
+      update={excludedElements => update({ ...value, excludedElements })} />}
+    </>
   );
 }
 

@@ -12,6 +12,9 @@ import {
 import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
+import { OriginalExclusions, useCalendarExclusions } from './CalendarExclusions';
+import { CalendarReceipts } from './CalendarReceipts';
+import { usePayrollRequests } from './usePayrollRequests';
 import { usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import {
@@ -93,6 +96,9 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     requestKey = useRef(''),
     trigger = useRef(''),
     returnFocus = useRef(false);
+  const receipts = usePayrollRequests(session, 'calendar');
+  const [uncertain, setUncertain] = useState<{ key: string; input: CalendarInput }>();
+  const [original, setOriginal] = useState('');
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -137,8 +143,21 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       reset();
       setSelected('');
       setNotice('');
+      setUncertain(undefined);
+      setOriginal('');
     }
   }, [setup.status]);
+  useLayoutEffect(() => {
+    if (!data || index !== 1) return;
+    const groupId = uncertain?.input.groupId || (draft?.kind === 'calendar' && draft.input.groupId);
+    if (groupId && !data.calendarGroups.includes(groupId)) {
+      reset();
+      setUncertain(undefined);
+      setSelected('');
+      setNotice('');
+      setError('当前不能办理这份日历，请重新选择。');
+    }
+  }, [data, index, uncertain, draft]);
   const groupRecords = firstPer(data?.groups || [], (g) => g.id + '/' + g.from).filter((g) => !g.delete);
   const groups = firstPer(groupRecords, (g) => g.id);
   const groupDates = groupRecords
@@ -148,6 +167,29 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const calendarHeads = firstPer(data?.calendars || [], (v) => v.id);
   const calendars = calendarHeads.filter((c) => !c.deleted);
   const cal = calendars.find((c) => c.id === selected);
+  const calendarDraft = draft?.kind === 'calendar' ? draft.input : undefined;
+  const exclusions = useCalendarExclusions(calendarDraft);
+  const calendarSource = calendarDraft && calendarHeads.find(c =>
+    c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
+  const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
+  const blocked = !!uncertain || staleCalendar || exclusions.blocked;
+  const reloadCalendar = () => exit.request(() => {
+    reset();
+    setSelected(calendarSource?.id ?? '');
+    setNotice('请核对最新日历后重新办理。');
+    setup.invalidate();
+  });
+  useLayoutEffect(() => {
+    if (!original || !data || draft) return;
+    const row = document.getElementById('calendar-' + original) as HTMLDetailsElement | null;
+    if (row) {
+      const log = row.parentElement?.closest('details');
+      if (log) log.open = true;
+      row.open = true;
+      row.querySelector('summary')?.focus();
+    } else setError('原日历修订暂不可读。');
+    setOriginal('');
+  }, [original, data, draft]);
   const members = firstPer(data?.memberships || [], (m) => m.from).sort((a, b) =>
     a.from.localeCompare(b.from),
   );
@@ -238,6 +280,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   };
   const save = async (v: Draft, key: string) => {
     if (busy) return;
+    if (v.kind === 'calendar' && !receipts.saveLocator(key)) {
+      setError('无法在本机记录请求号，本次未提交。请检查浏览器存储后重试。');
+      return;
+    }
     const params = { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } };
     const same = sessionGuard();
     setBusy(true);
@@ -252,11 +298,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       }
       if (v.kind === 'calendar') {
         const r = unwrap(await api.POST('/api/v1/payroll/member-calendars', { params, body: v.input }));
+        if (!alive.current || !same()) return;
+        receipts.clearLocator(key);
+        setUncertain(undefined);
         if (r.unchanged) {
-          if (alive.current && same()) {
-            baseline.current = v;
-            setNotice('未检测到变更');
-          }
+          baseline.current = v;
+          setNotice('未检测到变更');
           return;
         }
         id = r.id;
@@ -275,11 +322,22 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       reset();
       setSelected(id);
       setDay(from);
-      setNotice('已保存');
+      setNotice(v.kind === 'calendar' ? '已保存，日历请求号 ' + key : '已保存');
       setup.invalidate();
       if (location.state?.payrollReturn) navigate(-1);
     } catch (e) {
       if (!alive.current || !same()) return;
+      if (v.kind === 'calendar') {
+        if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) {
+          setUncertain({ key, input: v.input });
+          setError('日历办理结果待确认，请先按原请求号查回。');
+          return;
+        }
+        // A refusal on a retry cannot disprove a prior commit whose response was lost.
+        if (!uncertain) receipts.clearLocator(key);
+        if (e.status === 403 || e.status === 404) setUncertain(undefined);
+      }
+      if (v.kind === 'calendar' && e instanceof ApiError && e.status === 409) setup.invalidate();
       setError(message(e));
       if (e instanceof ApiError) {
         if (e.status === 403 || e.status === 404) {
@@ -318,10 +376,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         data &&
         (draft ? (
           <>
-            <Button key="save" variant="contained" type="submit" form="payroll-setup-editor" disabled={busy}>
+            <Button key="save" variant="contained" type="submit" form="payroll-setup-editor" disabled={busy || blocked}>
               保存
             </Button>
-            <Button disabled={busy} onClick={() => exit.request(back)}>
+            <Button disabled={busy} onClick={() => exit.request(() => { setUncertain(undefined); back(); })}>
               取消编辑
             </Button>
           </>
@@ -332,12 +390,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 工资定义
               </Button>
             )}
-            {canCreate && (
+            {canCreate && !uncertain && (
               <Button key="new" id="new" variant="contained" onClick={() => open('new')}>
                 {index === 0 ? '新建薪资组' : index === 1 ? '新建日历' : member ? '新增归组' : '登记归组'}
               </Button>
             )}
-            {existing && (
+            {existing && !uncertain && (
               <Button id="edit" onClick={() => open('edit')}>
                 更正
               </Button>
@@ -347,7 +405,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 新增生效记录
               </Button>
             )}
-            {existing && index !== 2 && (
+            {existing && index !== 2 && !uncertain && (
               <Button
                 onClick={() => {
                   if (index === 0 && group)
@@ -373,6 +431,22 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       <Stack spacing={2} sx={{ p: 2, maxWidth: 1260, mx: 'auto' }}>
         {(error || setup.error) && <Alert severity="error">{error || setup.error}</Alert>}
         {notice && <Typography role="status">{notice}</Typography>}
+        {index === 1 && data && (!draft || !!uncertain) && <>
+          <CalendarReceipts requests={receipts} busy={busy} received={(key, change) => {
+            receipts.clearLocator(key);
+            if (uncertain && key !== uncertain.key) return;
+            setUncertain(undefined);
+            submitted.current = true;
+            reset();
+            setNotice('已查回日历请求 ' + key);
+            setSelected(change.target);
+            setOriginal(change.revision);
+            setup.invalidate();
+          }} />
+          {uncertain && <Button disabled={busy} onClick={() => void save({ kind: 'calendar', input: uncertain.input }, uncertain.key)}>
+            按原请求重试
+          </Button>}
+        </>}
         {data && (
           <ObjectForm>
             {draft ? (
@@ -380,7 +454,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                 id="payroll-setup-editor"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void save(draft, requestKey.current);
+                  if (!blocked) void save(draft, requestKey.current);
                 }}
               >
                 {draft.kind === 'group' && (
@@ -393,7 +467,12 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                   />
                 )}
                 {draft.kind === 'calendar' && (
+                  <fieldset disabled={busy || !!uncertain} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+                  {(staleCalendar || exclusions.stale) && <Alert severity="warning">
+                    日历已变化，不能保存旧版。<Button onClick={reloadCalendar}>重新读取整份日历</Button>
+                  </Alert>}
                   <CalendarFields
+                    exclusions={exclusions}
                     editing={trigger.current === 'edit'}
                     value={draft.input}
                     groups={groups.filter((g) => data.calendarGroups.includes(g.id!))}
@@ -405,6 +484,8 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                         kind: 'calendar',
                         input: {
                           ...input,
+                          excludedElements: input.groupId === draft.input.groupId && input.month === draft.input.month
+                            ? input.excludedElements : undefined,
                           expectedVersion:
                             trigger.current === 'new'
                               ? previous?.deleted
@@ -415,6 +496,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                       });
                     }}
                   />
+                  </fieldset>
                 )}
                 {draft.kind === 'member' && (
                   <MembershipFields
@@ -474,6 +556,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                       <>
                         <ObjectDetailField label="计划支付日">{cal.payDate}</ObjectDetailField>
                         <ObjectDetailField label="完整期分母">{cal.denominator}</ObjectDetailField>
+                        <OriginalExclusions ids={cal.excludedElements} />
                         <details>
                           <summary>查看计薪日期</summary>
                           {cal.days.join('、')}
@@ -562,6 +645,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                               </ObjectDetailField>
                               <ObjectDetailField label="计划支付日">{c.payDate}</ObjectDetailField>
                               <ObjectDetailField label="完整期分母">{c.denominator}</ObjectDetailField>
+                              <OriginalExclusions ids={c.excludedElements} />
                               <ObjectDetailField label="折算方式">
                                 {c.basis === 'MIXED'
                                   ? '按期间折算'
@@ -592,7 +676,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
           </ObjectForm>
         )}
       </Stack>
-      <UnsavedChangesDialog {...exit.dialog} />
+      <UnsavedChangesDialog {...exit.dialog} pending={busy} />
     </RecordPage>
   );
 }
