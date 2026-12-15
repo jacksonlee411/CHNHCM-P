@@ -80,6 +80,7 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	removeEmptyContributionFixture(f)
 	f.t.Helper()
 	if f.scalar(`SELECT (SELECT count(*) FROM access.statutory_scope)
 + (SELECT count(*) FROM access.policy_version WHERE scope_kind IN ('tax_principal','contribution_principal',

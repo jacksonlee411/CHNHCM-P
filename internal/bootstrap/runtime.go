@@ -596,7 +596,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,134)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,135)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
@@ -1048,6 +1049,32 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (127=ANY(versions))=(to_regprocedure('access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (130=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_enrollment_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','instance_id:uuid! id:uuid! revision:uuid! previous:uuid category:text! operation:text! authority_id:uuid! period:daterange! subject_id:uuid! recorded_at:timestamptz!'),
+            ('policy','instance_id:uuid! revision:uuid! kind:text! region:text! published:date! reference:text! lower_cents:bigint! upper_cents:bigint! employee_bps:int! employer_bps:int!'),
+            ('agency_account','instance_id:uuid! revision:uuid! employer_id:uuid! region:text! scheme:text! code:text! name:text! unit_bps:int!'),
+            ('enrollment','instance_id:uuid! revision:uuid! account_id:uuid! account_version:uuid! person_id:uuid! employment_id:uuid! assignment_id:uuid! assignment_source:uuid! kind:text! eligibility:text! income_source:uuid! income_year:int! declared_cents:bigint!'),
+            ('proof','instance_id:uuid! revision:uuid! enrollment_id:uuid! enrollment_version:uuid! origin:text! event_id:text! line_id:text! source_version:text! status:text! business_day:date! amount_cents:bigint!'),
+            ('command_receipt','instance_id:uuid! subject_id:uuid! request_id:uuid! action:text! object_id:uuid! revision:uuid! digest:bytea! recorded_at:timestamptz!'),
+            ('regular_assessment','instance_id:uuid! revision:uuid! person_version:uuid!'),
+            ('assignment_use','instance_id:uuid! revision:uuid! assignment_id:uuid! assignment_source:uuid! employment_id:uuid! employer_id:uuid! bu_id:uuid location_id:uuid period:daterange! entity_version:uuid! entity_revision:uuid! purpose_version:uuid! declaration_revision:uuid! bindings:uuid[]!'),
+            ('obligation_account','instance_id:uuid! id:uuid! authority_id:uuid! person_id:uuid! region:text! kind:text! month:date! currency:text! account_id:uuid!'),
+            ('obligation_line','instance_id:uuid! summary_revision:uuid! obligation_id:uuid! revision:uuid! previous:uuid enrollment_version:uuid! policy_version:uuid! base_version:uuid! proof_version:uuid base_cents:bigint! employee_cents:bigint! employer_cents:bigint! delta_cents:bigint! employer_delta_cents:bigint! payroll_cents:bigint! collected_cents:bigint! reserved_cents:bigint!'),
+            ('collection','instance_id:uuid! id:uuid! obligation_id:uuid! revision:uuid! source_kind:text! movement_id:uuid! source_line:uuid! original_id:uuid cents:bigint!'),
+            ('reservation_review','instance_id:uuid! reservation_id:uuid! revision:uuid!'),
+            ('regular_adoption','instance_id:uuid! result_id:uuid! revision:uuid! proposal_id:uuid! proposal_version:uuid! assignment_id:uuid! pay_line:uuid! reversal:boolean!'),
+            ('adoption_line','instance_id:uuid! result_id:uuid! obligation_id:uuid! revision:uuid! allocation_id:uuid carried:boolean! proof_version:uuid payroll_cents:bigint! collected_cents:bigint! reserved_cents:bigint!')
+          ) spec(rel,cols)
+          CROSS JOIN LATERAL (SELECT to_regclass('contribution.'||spec.rel) AS oid) r
+          WHERE (135=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (135=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=r.oid
+              AND tgname='immutable_regular' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+            OR (135=ANY(versions))<>EXISTS(SELECT FROM pg_constraint WHERE conrelid=r.oid AND contype='p' AND convalidated)
+            OR (135=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
+              WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
+                AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'!'))
+                AND attnotnull=(right(col.def,1)='!')))))
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
