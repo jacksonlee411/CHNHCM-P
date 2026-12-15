@@ -8336,7 +8336,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listOpeningBalances"];
         put?: never;
         post: operations["maintainOpeningBalance"];
         delete?: never;
@@ -10681,6 +10681,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             revision: string;
+            /** Format: uuid */
+            previous?: string;
             /** @enum {string} */
             action: "create" | "correct" | "delete";
             /** Format: date-time */
@@ -10728,6 +10730,7 @@ export interface components {
         OpeningBalance: {
             /** Format: uuid */
             id: string;
+            capabilities?: components["schemas"]["RegularCapabilities"];
             action: string;
             /** Format: uuid */
             personId: string;
@@ -10754,6 +10757,10 @@ export interface components {
             /** Format: int64 */
             amountCents: number;
             /** Format: uuid */
+            batchId?: string;
+            /** @enum {string} */
+            sourceKind?: "seal" | "reverse" | "opening" | "correct";
+            /** Format: uuid */
             sourceId: string;
             sourceLine: string;
             member: string;
@@ -10771,7 +10778,21 @@ export interface components {
             throughSequence: number;
             complete: boolean;
             posted: boolean;
+            totals?: components["schemas"]["PayrollBalanceTotal"][];
             lines: components["schemas"]["PayrollBalanceLine"][];
+        };
+        OpeningBalancePage: {
+            items: components["schemas"]["OpeningBalance"][];
+            page: number;
+            hasMore: boolean;
+        };
+        PayrollBalanceTotal: {
+            /** Format: uuid */
+            assignmentId?: string;
+            code: string;
+            /** Format: int64 */
+            amountCents: number;
+            complete: boolean;
         };
         BankCommand: {
             action: string;
@@ -40269,6 +40290,7 @@ export interface operations {
                 businessAt: string;
                 q?: string;
                 page?: number;
+                history?: boolean;
             };
             header?: never;
             path?: never;
@@ -40352,6 +40374,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BalanceDefinition"];
+                };
+            };
+            /** @description 输入无效、原件受限或版本冲突 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOpeningBalances: {
+        parameters: {
+            query: {
+                payerId: string;
+                personId: string;
+                month: string;
+                page?: number;
+                history?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前获权原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningBalancePage"];
                 };
             };
             /** @description 输入无效、原件受限或版本冲突 */
