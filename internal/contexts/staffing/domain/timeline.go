@@ -694,6 +694,13 @@ func ChangedFields(a, b Timeline, c Command) []string {
 				predecessor = b.Records[i-1].Data
 			}
 			for k, v := range r.Data {
+				// A grade snapshot always contains description. Only an
+				// explicitly supplied description is a write on initial creation.
+				if b.Kind == Grade && c.Action == "CREATE" && k == "description" && v == "" {
+					if _, supplied := c.Changes[k]; !supplied {
+						continue
+					}
+				}
 				if c.Action == "CREATE" || predecessor[k] != v {
 					set[k] = true
 				}
