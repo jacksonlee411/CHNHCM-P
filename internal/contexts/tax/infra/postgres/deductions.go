@@ -50,6 +50,9 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 			}
 		}
 		if v.scope == l.Withholding {
+			if err = s.verifyDeclaration(ctx, v.rev); err != nil {
+				return err
+			}
 			b.Declarations = append(b.Declarations, v.rev)
 		}
 		if v.category == "none" {
@@ -79,6 +82,9 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 				continue
 			}
 			k := subject{v.category, v.item, v.beneficiary, month}
+			if v.item == "elderCare" {
+				k.object = ""
+			}
 			if seen[k] {
 				return pending()
 			}
@@ -91,7 +97,7 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
  LEFT JOIN tax.promise c ON (c.instance_id,c.revision)=(u.instance_id,u.assessment_revision)
  LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
  LEFT JOIN tax.promise_release z ON (z.instance_id,z.commitment_id)=(c.instance_id,c.id)
- WHERE u.instance_id=$1 AND r.person_id=$2 AND d.category=$3 AND d.item=$4 AND d.beneficiary=$5 AND u.month=$6
+ WHERE u.instance_id=$1 AND r.person_id=$2 AND d.category=$3 AND d.item=$4 AND (d.beneficiary=$5 OR d.item='elderCare') AND u.month=$6
  AND ((u.opening_revision IS NOT NULL AND NOT EXISTS(SELECT FROM tax.source_record newer WHERE newer.instance_id=u.instance_id AND newer.previous=u.opening_revision))
  OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, v.category, v.item, v.beneficiary, first).Scan(&used, &reserved)
 			if err != nil {

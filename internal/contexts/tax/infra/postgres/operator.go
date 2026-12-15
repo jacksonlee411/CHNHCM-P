@@ -181,7 +181,22 @@ func oneDay(day string) f.Period {
 // The employer of each segment is resolved by M04. Do not count months
 // worked under a different withholding relationship as months for this one.
 func (op *Operator) employment(ctx context.Context, person, owner string, window f.Period) ([]p.SourceSlice, error) {
-	posts, err := op.directory.Posts.StatutoryPeriods(ctx, person, window)
+	if !window.Valid() {
+		return nil, pending()
+	}
+	// M04 accepts an unbounded window only for the last representable day.
+	// Ask for that day separately so a future post cannot escape authorization.
+	query := window
+	tail := window.Until == "" && window.From != "9999-12-31"
+	if tail {
+		query.Until = "9999-12-31"
+	}
+	posts, err := op.directory.Posts.StatutoryPeriods(ctx, person, query)
+	if err == nil && tail {
+		var more []st.StatutoryPeriod
+		more, err = op.directory.Posts.StatutoryPeriods(ctx, person, f.Period{From: query.Until})
+		posts = append(posts, more...)
+	}
 	if err != nil {
 		return nil, err
 	}

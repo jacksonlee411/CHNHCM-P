@@ -236,6 +236,9 @@ func (s *RegularStore) saveValue(ctx context.Context, kind, rev, scope string, a
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO tax.deduction(instance_id,revision,category,item,beneficiary,proof_id,proof_revision,share_bps,monthly_cents)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Instance, rev, a.Category, a.Item, a.Beneficiary, a.Proof, a.Revision, a.Share, *a.Amount)
+		if err == nil {
+			err = s.verifyDeclaration(ctx, rev)
+		}
 	case "opening":
 		v.Authority = a.Authority
 		return s.saveOpening(ctx, rev, scope, v)
@@ -327,11 +330,21 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 			if !f.ValidID(use.Revision) || use.Amount <= 0 || use.Amount > remaining || use.Share <= 0 || use.Share > 10000 {
 				return pending()
 			}
+			if err := s.verifyDeclaration(ctx, use.Revision); err != nil {
+				return err
+			}
 			tag, err := tx.Exec(ctx, `INSERT INTO tax.deduction_use(instance_id,revision,opening_revision,deduction_revision,month,cents,share_bps)
  SELECT $1,$2,$2,$3,$4,$5,$6 FROM tax.source_record r JOIN tax.deduction d USING(instance_id,revision)
  WHERE r.instance_id=$1 AND r.revision=$3 AND r.scope_id=$7 AND r.person_id=$8 AND d.category='additional'
  AND r.period @> $4::date AND d.share_bps=$6 AND d.monthly_cents>=$5 AND r.action<>'delete'
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, rev, use.Revision, m.Month+"-01", use.Amount, use.Share, scope, v.Person)
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
+ AND NOT EXISTS(SELECT FROM tax.deduction_use u JOIN tax.deduction x ON (x.instance_id,x.revision)=(u.instance_id,u.deduction_revision)
+ JOIN tax.source_record y ON (y.instance_id,y.revision)=(x.instance_id,x.revision)
+ LEFT JOIN tax.promise c ON (c.instance_id,c.revision)=(u.instance_id,u.assessment_revision)
+ WHERE u.instance_id=$1 AND y.person_id=r.person_id AND x.category=d.category AND x.item=d.item
+ AND (x.beneficiary=d.beneficiary OR x.item='elderCare') AND u.month=$4
+ AND ((u.opening_revision IS NOT NULL AND NOT EXISTS(SELECT FROM tax.source_record z WHERE z.instance_id=u.instance_id AND z.previous=u.opening_revision))
+ OR (c.id IS NOT NULL AND NOT EXISTS(SELECT FROM tax.promise_release z WHERE z.instance_id=c.instance_id AND z.commitment_id=c.id))))`, s.Instance, rev, use.Revision, m.Month+"-01", use.Amount, use.Share, scope, v.Person)
 			if err != nil {
 				return err
 			}

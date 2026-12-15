@@ -2,31 +2,12 @@ package postgres
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"strconv"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
-
-// Restrict an indefinite personal source to its tax year for the M04
-// census. Never treat a person's future posts as earlier employment.
-func yearPeriod(v f.Period) (f.Period, error) {
-	if !v.Valid() {
-		return v, pending()
-	}
-	year, _ := strconv.Atoi(v.From[:4])
-	if year >= 9999 {
-		return v, pending()
-	}
-	end := fmt.Sprintf("%04d-01-01", year+1)
-	if v.Until == "" || v.Until > end {
-		v.Until = end
-	}
-	return v, nil
-}
 
 func (op *Operator) owner(ctx context.Context, scope string) (string, error) {
 	if !f.ValidID(scope) {
@@ -142,11 +123,7 @@ func (op *Operator) authorize(ctx context.Context, kind string, in p.SourceComma
 	if _, err = op.directory.People.StatutoryPerson(ctx, v.Person); err != nil {
 		return result, err
 	}
-	window, err := yearPeriod(v.Period)
-	if err != nil {
-		return result, err
-	}
-	spans, err := op.employment(ctx, v.Person, owner, window)
+	spans, err := op.employment(ctx, v.Person, owner, v.Period)
 	if err != nil {
 		return result, err
 	}

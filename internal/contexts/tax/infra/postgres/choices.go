@@ -14,7 +14,7 @@ import (
 
 func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], error) {
 	var empty p.Page[p.Choice]
-	if !validBrowse(q) || !slices.Contains([]string{"principal", "withholding", "registration", "person", "assignment", "ledger", "commitment", "proposal"}, q.Purpose) {
+	if !validBrowse(q) || !slices.Contains([]string{"principal", "withholding", "registration", "person", "assignment", "ledger", "commitment", "proposal", "assessment"}, q.Purpose) {
 		return empty, pending()
 	}
 	caps, err := op.Workspace(ctx)
@@ -91,6 +91,43 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if q.Purpose == "assessment" {
+		if !f.ValidID(q.Assignment) {
+			return nil, pending()
+		}
+		rows, err := tx.Query(ctx, `SELECT a.revision::text,a.person_id::text,r.proposal_revision::text,to_char(r.planned_date,'YYYY-MM-DD'),r.planned_order
+ FROM tax.assessment a JOIN tax.regular_assessment r USING(instance_id,revision)
+ JOIN tax.ledger l ON (l.instance_id,l.id)=(r.instance_id,r.ledger_id)
+ WHERE a.instance_id=$1 AND l.scope_id=$2 AND a.assignment_id=$3 AND a.month=$4
+ AND ($5::text='' OR a.person_id=nullif($5,'')::uuid) ORDER BY a.ordinal`, op.Instance, scope, q.Assignment, q.BusinessAt[:7]+"-01", q.Person)
+		if err != nil {
+			return nil, err
+		}
+		entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.Choice, error) {
+			v := p.Choice{Kind: q.Purpose, Account: scope, Assignment: q.Assignment}
+			var date string
+			var order int64
+			e := row.Scan(&v.Revision, &v.Person, &v.SourceVersion, &date, &order)
+			v.ID, v.Code = v.Revision, v.Revision
+			v.Label = fmt.Sprintf("%s · 第 %d 笔 · %s", date, order, v.Revision)
+			return v, e
+		})
+		if err != nil {
+			return nil, err
+		}
+		var visible []p.Choice
+		for _, v := range entries {
+			err = op.allowAssessment(ctx, v.Revision, "")
+			if unavailable(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			visible = append(visible, v)
+		}
+		return visible, nil
 	}
 	owner, err := op.owner(ctx, scope)
 	if err != nil {

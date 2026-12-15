@@ -168,6 +168,108 @@ func TestRegularIncomeLedger(t *testing.T) {
 				return e
 			})
 		}
+		if i == 2 {
+			// Starting at the same confirmed R08, roll back each branch,
+			// including its command receipts. No guessed policy or rate.
+			rollback := errors.New("discard independent branch")
+			branch := func(run func(context.Context) error) {
+				t.Helper()
+				if err := app(func(ctx context.Context) error {
+					if e := run(ctx); e != nil {
+						return e
+					}
+					return rollback
+				}); !errors.Is(err, rollback) {
+					t.Fatal(err)
+				}
+				ledger(3, 106800, "confirmed")
+			}
+			for _, edge := range []struct{ gross, tax, base, rate, quick int64 }{
+				{40000, 1200, 3600000, 300, 0}, {40100, 1210, 3600100, 1000, 252000},
+			} {
+				plan.Lines[0].Cents = edge.gross
+				branch(func(ctx context.Context) error {
+					a, e := s.Assess(ctx, subject, "test", next(), input)
+					if e != nil {
+						return e
+					}
+					tx, _ := dbtx.Require(ctx)
+					var base, rate, quick int64
+					if e = tx.QueryRow(ctx, "SELECT taxable,rate_bps,quick FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2", h.instance, a.ID).Scan(&base, &rate, &quick); e != nil {
+						return e
+					}
+					if a.Tax != edge.tax || base != edge.base || rate != edge.rate || quick != edge.quick {
+						return fmt.Errorf("bracket %s %d %d %d %d", a.ID, a.Tax, base, rate, quick)
+					}
+					t.Log("bracket", a.ID, a.Tax, base, rate, quick)
+					return nil
+				})
+			}
+			plan.Lines[0].Cents = 200000
+			plan.PlannedDate = "2025-07-29"
+			expectConflict(assess(next()))
+			plan.PlannedDate = tc.day
+			declare := func(ctx context.Context, d tax.Deduction) error {
+				v := tax.SourceValue{Person: person, Authority: authority, Scope: registration.Scope, Period: f.Period{From: "2025-07-01", Until: "2025-08-01"}, Deduction: &d}
+				_, e := s.Maintain(ctx, permit, subject, next(), "deduction", tax.SourceCommand{Action: "create", SourceValue: v})
+				return e
+			}
+			deduction := tax.Deduction{Category: "additional", Item: "elderCare", Beneficiary: "PARENT", Proof: "ELDER-07", Revision: "1", Share: 10000, Amount: taxValue(int64(300000))}
+			expectConflict(app(func(ctx context.Context) error { return declare(ctx, deduction) }))
+			must(t, admin(func(ctx context.Context) error {
+				if e := dbtx.Lock(ctx, "tax/deductions/"+h.instance+"/"+person); e != nil {
+					return e
+				}
+				tx, _ := dbtx.Require(ctx)
+				_, e := tx.Exec(ctx, `INSERT INTO tax.deduction_evidence(instance_id,proof_id,revision,person_id,category,item,beneficiary,period,share_bps,ceiling,enjoyed,verified,issued_at)
+ SELECT $1,proof,rev,$2,'additional','elderCare','PARENT','[2025-07-01,2025-08-01)',10000,300000,used,verified,'2025-08-28 11:00:00+08'
+ FROM (VALUES ('ELDER-07','1',0,true),('USED','1',1,true),('PENDING','1',0,false),('OLD','1',0,true),('OLD','2',0,true)) v(proof,rev,used,verified)`, h.instance, person)
+				return e
+			}))
+			for _, mode := range []string{"USED", "PENDING", "OLD", "beneficiary", "share", "over", "project"} {
+				d := deduction
+				switch mode {
+				case "beneficiary":
+					d.Beneficiary = "OTHER"
+				case "share":
+					d.Share--
+				case "over":
+					d.Amount = taxValue(int64(300001))
+				case "project":
+					d.Item = "majorMedical "
+				default:
+					d.Proof = mode
+				}
+				expectConflict(app(func(ctx context.Context) error { return declare(ctx, d) }))
+			}
+			branch(func(ctx context.Context) error {
+				if e := declare(ctx, deduction); e != nil {
+					return e
+				}
+				if e := s.CheckAdoption(ctx, augResult); e != nil {
+					return e
+				}
+				a, e := s.Assess(ctx, subject, "test", next(), input)
+				if e != nil {
+					return e
+				}
+				tx, _ := dbtx.Require(ctx)
+				var base, total, added, difference int64
+				if e = tx.QueryRow(ctx, "SELECT taxable,theoretical,additional,difference FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2", h.instance, a.ID).Scan(&base, &total, &added, &difference); e != nil {
+					return e
+				}
+				if a.Tax != 0 || base != 3460000 || total != 103800 || added != 300000 || difference != -3000 {
+					return fmt.Errorf("supplement %s %d %d %d %d %d", a.ID, a.Tax, base, total, added, difference)
+				}
+				t.Log("supplement", a.ID, a.Tax, base, total, added, difference)
+				if e = declare(ctx, deduction); e != nil {
+					return e
+				}
+				_, e = s.Assess(ctx, subject, "test", next(), input)
+				expectConflict(e)
+				return nil
+			})
+		}
 		key := next()
 		must(t, assess(key))
 		must(t, assess(key))
