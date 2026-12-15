@@ -180,6 +180,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	}
 	var policies []c.Source
 	var settled []c.AllocationResult
+	var unpaidRevision string
 	var enrollments, accountReads []string
 	for _, scheme := range []string{"social", "housing"} {
 		rate := 20
@@ -216,7 +217,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					if unpaidPension && item.kind == "pension" && proofMonth == month {
 						status, paid = "unpaid", 0
 					}
-					save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofMonth + "-23", Amount: &paid}})
+					proof := save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofMonth + "-23", Amount: &paid}})
+					if status == "unpaid" {
+						unpaidRevision = proof.Revision
+					}
 				}
 			}
 		}
@@ -475,9 +479,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if n != 0 {
 				return
 			}
-			baseline := counts()
 			for _, kind := range []string{"other", "reservation"} {
 				original := move(kind, 1, "")
+				baseline := counts()
 				e := command()
 				var fault *f.Fault
 				if !errors.As(e, &fault) || fault.Status != 409 || counts() != baseline {
@@ -735,10 +739,13 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		if unpaidPension {
 			if db.scalar(`SELECT count(*) FROM tax.applied_proof a
+ JOIN contribution.proof b ON (b.instance_id,b.revision,b.origin,b.event_id,b.line_id,b.source_version,b.business_day) =
+ (a.instance_id,a.proof_revision,a.origin,a.event_id,a.line_id,a.source_version,a.business_day)
  JOIN payroll.regular_allocation x ON (x.instance_id,x.obligation_id,x.obligation_revision)=(a.instance_id,a.obligation_id,a.obligation_revision)
  JOIN contribution.collection l ON (l.instance_id,l.id,l.movement_id)=(x.instance_id,x.allocation_id,x.result_id)
  WHERE a.revision=$1 AND x.result_id=$2 AND a.kind='pension' AND a.status='unpaid' AND a.paid=0 AND a.paid_on IS NULL
- AND a.ceiling=80000 AND x.cents=80000 AND NOT x.carried AND l.cents=80000 AND l.source_kind='payroll'`, ref.ID, v.ID) != 1 ||
+ AND b.revision=$3 AND b.status='unpaid' AND b.amount_cents=0 AND a.ceiling=80000 AND x.cents=80000 AND NOT x.carried AND l.cents=80000 AND l.source_kind='payroll'`, ref.ID, v.ID, unpaidRevision) != 1 ||
+				db.scalar("SELECT count(*) FROM contribution.proof") != 8 ||
 				db.scalar("SELECT sum(paid) FROM tax.applied_proof WHERE revision=$1", ref.ID) != 75000 ||
 				db.scalar("SELECT taxable FROM tax.regular_assessment WHERE revision=$1", ref.ID) != 2295000 {
 				t.Fatal("payroll collection mistaken for institutional payment")
@@ -1020,8 +1027,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		const aggregate = `SELECT (SELECT count(*) FROM contribution.collection)+(SELECT count(*) FROM payroll.regular_allocation)
             +(SELECT count(*) FROM payroll.sealed_result)+(SELECT count(*) FROM tax.promise)+(SELECT count(*) FROM tax.ledger_entry)
-            +(SELECT count(*) FROM payroll.balance_entry)+(SELECT count(*) FROM tax.assessment)`
+            +(SELECT count(*) FROM payroll.balance_entry)+(SELECT count(*) FROM tax.assessment)+(SELECT count(*) FROM contribution.proof)`
 		before := db.scalar(aggregate)
+		newPolicy := map[string]string{}
 		for _, previous := range policies {
 			val := previous.SourceValue
 			revised := *val.Policy
@@ -1036,6 +1044,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				next, err := social.Maintain(ctx, g, "policy", c.SourceCommand{RequestID: key, Action: "correct", ID: previous.ID, Expected: previous.Revision, SourceValue: val})
 				if err == nil {
+					newPolicy[revised.Kind] = next.Revision
 					t.Log("new bounds", revised.Kind, key, previous.Revision, next.Revision)
 				}
 				return err
@@ -1052,18 +1061,43 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if updated.Revision == request.Expected || !f.ValidID(updated.Revision) || updated.Revision != again.Revision || len(updated.Items) != 5 {
 				t.Fatal("new obligation or replay", m)
 			}
+			type expectedItem struct{ base, employee, employer, delta, unitDelta int64 }
+			want := map[string]expectedItem{
+				"pension": {1000000, 80000, 160000, 0, 0}, "medical": {1000000, 20000, 90000, 0, 0},
+				"unemployment": {1000000, 5000, 5000, 0, 0}, "injury": {1000000, 0, 2000, 0, 0}, "housing": {1000000, 50000, 50000, 0, 0},
+			}
+			if single {
+				want = map[string]expectedItem{
+					"pension": {746000, 59680, 119360, 480, 960}, "medical": {746000, 14920, 67140, 120, 540},
+					"unemployment": {746000, 3730, 3730, 30, 30}, "injury": {746000, 0, 1492, 0, 12}, "housing": {740000, 37000, 37000, 0, 0},
+				}
+			}
+			oldLines := map[string]c.ObligationLine{}
+			for _, l := range saved.Quote.Lines {
+				oldLines[l.Kind] = l
+			}
+			if len(oldLines) != 5 || updated.Person != person || updated.Month != m || !reflect.DeepEqual(updated.Items, again.Items) {
+				t.Fatal("reassessment scope or replay", m)
+			}
 			var employee, employer int64
 			for _, l := range updated.Items {
-				if l.EmployerDeltaCents == nil || l.ExcessCents != 0 || l.AvailableCents != l.DeltaCents || l.ReviewRequired {
+				expected, ok := want[l.Kind]
+				old := oldLines[l.Kind]
+				if !ok || l.ID != old.ID || l.Previous != old.Revision || l.Revision == l.Previous || !f.ValidID(l.Revision) ||
+					l.PolicyVersion != newPolicy[l.Kind] || l.PolicyVersion == old.PolicyVersion || l.EnrollmentVersion != old.EnrollmentVersion ||
+					l.AccountVersion != old.AccountVersion || l.BaseVersion == old.BaseVersion || !f.ValidID(l.BaseVersion) {
+					t.Fatal("wrong component lineage", m, l.Kind, l.ID, l.Previous, l.PolicyVersion)
+				}
+				delete(want, l.Kind)
+				if l.BaseCents == nil || l.EmployerCents == nil || l.EmployerDeltaCents == nil || l.ExcessCents != 0 || l.AvailableCents != l.DeltaCents || l.ReviewRequired {
 					t.Fatal("unresolved adjustment", l.Kind)
 				}
-				expected := [2]int64{}
-				if single {
-					expected = map[string][2]int64{"pension": {480, 960}, "medical": {120, 540}, "unemployment": {30, 30}, "injury": {0, 12}, "housing": {0, 0}}[l.Kind]
+				if (expectedItem{*l.BaseCents, l.EmployeeCents, *l.EmployerCents, l.DeltaCents, *l.EmployerDeltaCents}) != expected ||
+					old.EmployeeCents != expected.employee-expected.delta || old.EmployerCents != expected.employer-expected.unitDelta ||
+					old.BaseCents != declared || l.PayrollCents != old.EmployeeCents {
+					t.Fatal("wrong component", m, l.Kind, *l.BaseCents, l.EmployeeCents, *l.EmployerCents, l.DeltaCents, *l.EmployerDeltaCents)
 				}
-				if l.DeltaCents != expected[0] || *l.EmployerDeltaCents != expected[1] {
-					t.Fatal("wrong component", l.Kind, l.DeltaCents, *l.EmployerDeltaCents)
-				}
+				t.Log("component", m, l.Kind, l.ID, l.Previous, l.Revision, l.PolicyVersion, l.BaseVersion)
 				employee += l.DeltaCents
 				employer += *l.EmployerDeltaCents
 			}
