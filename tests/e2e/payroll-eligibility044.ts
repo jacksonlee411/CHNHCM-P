@@ -52,11 +52,11 @@ export async function eligibilityMenu(page: Page, { code, payer }: Target) {
     const result = await response.json();
     await expect(page.getByText(key!, { exact: true })).toBeVisible();
     const accepted = section(page, '登记原件').getByText(result.revision, { exact: true });
-    await expect(accepted).toBeFocused();
-    await expect(accepted).toBeInViewport();
     const effective = section(page, '有效设置');
     if (result.deleted) await expect(effective).toContainText('默认关闭');
     else await expect(effective.getByText(result.revision, { exact: true })).toBeVisible();
+    await expect(accepted).toBeFocused();
+    await expect(accepted).toBeInViewport();
     const received = await request(page, 'GET', path + '/receipts/' + key);
     expect(received.body).toMatchObject({ requestId: key, result: { revision: result.revision } });
     await button(page, '返回主体资格覆盖').press('Enter');

@@ -216,6 +216,18 @@ export function PayerEligibility({ session }: { session: Models['Principal'] }) 
   const ready = history ? !!(exact.data || exact.error || receipt.error || !payer ||
     receipt.data && (effective.data || effective.error))
     : !!(!businessAt || choices.error || (choices.data && (!payer || (identity.error || identity.data) && (current.error || current.data) && (changes.error || changes.data))));
+  // The effective setting arrives after the receipt. The page restores
+  // scroll at that point, so keep the still-focused revision in view once.
+  const revealed = useRef('');
+  useEffect(() => {
+    if (!ready || !requestId || !location.state?.focusResult || revealed.current === location.key) return;
+    const frame = requestAnimationFrame(() => {
+      revealed.current = location.key;
+      const active = document.activeElement;
+      if (active?.id === 'payroll-result') active.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, requestId, location.key, location.state]);
   return <RecordPage bodyLabel={title + '正文'} busy={busy} ready={ready}
     identity={<Typography tabIndex={-1} id="payer-title" component="h1" className="record-control-name">{title}</Typography>}
     navigation={<Button disabled={busy} onClick={() => location.state?.payerBack ? navigate(-1) :
