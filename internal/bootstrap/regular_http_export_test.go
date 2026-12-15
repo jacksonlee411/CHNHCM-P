@@ -10,5 +10,6 @@ func RegularTestMux(runtime *Runtime) http.Handler {
 	api := &API{Runtime: runtime}
 	api.statutorySourceRoutes(mux)
 	api.statutoryLedgerRoutes(mux)
+	api.regularPayrollRoutes(mux)
 	return mux
 }
