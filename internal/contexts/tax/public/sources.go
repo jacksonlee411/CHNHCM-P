@@ -95,6 +95,7 @@ type Source struct {
 }
 
 type SourceAuthority struct {
+	Assignments                                []SourceSlice
 	Authority, Scope, Person, AssignmentSource string
 	Purposes                                   []PrincipalUse
 }

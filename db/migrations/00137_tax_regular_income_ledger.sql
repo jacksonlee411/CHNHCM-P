@@ -192,6 +192,16 @@ CREATE TABLE tax.assignment_use (
     FOREIGN KEY(instance_id,revision) REFERENCES tax.regular_assessment
 );
 
+CREATE TABLE tax.source_assignment_use (
+    instance_id uuid NOT NULL, revision uuid NOT NULL, assignment_id uuid NOT NULL, source_id uuid NOT NULL,
+    employer_id uuid NOT NULL, period daterange NOT NULL CHECK(NOT isempty(period)),
+    entity_version uuid NOT NULL, entity_revision uuid NOT NULL, bu_id uuid, location_id uuid,
+    binding_1 uuid, binding_2 uuid, CHECK (binding_2 IS NULL OR binding_1 IS NOT NULL),
+    purpose_version uuid NOT NULL, declaration_revision uuid NOT NULL,
+    PRIMARY KEY(instance_id,revision,assignment_id,period),
+    FOREIGN KEY(instance_id,revision) REFERENCES tax.source_record
+);
+
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.withholding_scope FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.withholding_scope TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.source_record FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
@@ -240,6 +250,9 @@ CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.deduction_use FOR E
 GRANT SELECT,INSERT ON tax.deduction_use TO chnhcm_app;
 CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.assignment_use FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
 GRANT SELECT,INSERT ON tax.assignment_use TO chnhcm_app;
+
+CREATE TRIGGER immutable_fact BEFORE UPDATE OR DELETE ON tax.source_assignment_use FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact();
+GRANT SELECT,INSERT ON tax.source_assignment_use TO chnhcm_app;
 
 -- +goose Down
 SELECT 1/0;

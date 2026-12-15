@@ -59,3 +59,18 @@ func sameAssignments(old, current []p.SourceSlice) bool {
 	}
 	return len(byPost) == 0
 }
+
+func (s *RegularStore) sourceSlices(ctx context.Context, revision string) ([]p.SourceSlice, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT assignment_id::text,source_id::text,employer_id::text,to_char(lower(period),'YYYY-MM-DD'),
+ coalesce(to_char(upper(period),'YYYY-MM-DD'),''),purpose_version::text,declaration_revision::text,entity_version::text,entity_revision::text,
+ coalesce(bu_id::text,''),coalesce(location_id::text,''),array_remove(ARRAY[binding_1::text,binding_2::text],NULL)
+ FROM tax.source_assignment_use WHERE instance_id=$1 AND revision=$2 ORDER BY assignment_id,period`, s.Instance, revision)
+	if err != nil {
+		return nil, err
+	}
+	return collectSpans(rows)
+}

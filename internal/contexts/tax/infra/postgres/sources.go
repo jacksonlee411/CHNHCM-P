@@ -55,19 +55,24 @@ func (s *RegularStore) Maintain(ctx context.Context, auth SourceAccess, subject,
 		}
 		prev = &orig
 	}
-	a, err := auth(ctx, kind, in, prev)
-	if err != nil {
-		return zero, err
-	}
 	if r.original != "" {
 		original, err := s.Source(ctx, kind, r.original, r.revision)
 		if err != nil {
 			return zero, err
 		}
+		if prev != nil {
+			if _, err = auth(ctx, kind, in, prev); err != nil {
+				return zero, err
+			}
+		}
 		if _, err = auth(ctx, kind, in, &original); err != nil {
 			return zero, err
 		}
 		return original, nil
+	}
+	a, err := auth(ctx, kind, in, prev)
+	if err != nil {
+		return zero, err
 	}
 	if !f.ValidID(a.Authority) {
 		return zero, pending()
@@ -157,6 +162,27 @@ func (s *RegularStore) saveValue(ctx context.Context, kind, rev, scope string, a
 		}
 	} else if v.PurposeVersion != "" {
 		return pending()
+	}
+	if a.Person != "" && len(a.Assignments) == 0 {
+		return pending()
+	}
+	for _, span := range a.Assignments {
+		if span.Employer != a.Authority || !span.Valid() || !span.Period.Overlaps(v.Period) || !f.ValidID(span.Assignment) || !f.ValidID(span.Source) || !f.ValidID(span.Declaration) || !f.ValidID(span.PurposeVersion) || !f.ValidID(span.EntityVersion) || !f.ValidID(span.EntityRevision) {
+			return pending()
+		}
+		var bindings [2]string
+		if len(span.Bindings) > len(bindings) {
+			return pending()
+		}
+		copy(bindings[:], span.Bindings)
+		_, err = tx.Exec(ctx, `INSERT INTO tax.source_assignment_use(instance_id,revision,assignment_id,source_id,employer_id,period,purpose_version,declaration_revision,
+ entity_version,entity_revision,bu_id,location_id,binding_1,binding_2)
+ VALUES($1,$2,$3,$4,$5,daterange($6::date,nullif($7,'')::date,'[)'),$8,$9,$10,$11,nullif($12,'')::uuid,nullif($13,'')::uuid,nullif($14,'')::uuid,nullif($15,'')::uuid)`,
+			s.Instance, rev, span.Assignment, span.Source, span.Employer, span.From, span.Until, span.PurposeVersion, span.Declaration,
+			span.EntityVersion, span.EntityRevision, span.BU, span.Location, bindings[0], bindings[1])
+		if err != nil {
+			return err
+		}
 	}
 	switch kind {
 	case "registration":

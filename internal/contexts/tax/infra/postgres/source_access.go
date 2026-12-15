@@ -46,10 +46,20 @@ func (op *Operator) priorAccess(ctx context.Context, orig p.Source, verb string)
 	if err := op.permit(ctx, orig, orig.Revision, action); err != nil {
 		return err
 	}
-	if setup(orig.Kind) {
-		if orig.Action == "delete" {
-			return nil
+	if orig.Action == "delete" {
+		if !f.ValidID(orig.Previous) {
+			return denied()
 		}
+		before, err := op.Source(ctx, orig.Kind, orig.ID, orig.Previous)
+		if err != nil {
+			return err
+		}
+		if before.Action == "delete" || before.Scope != orig.Scope || before.Person != orig.Person || before.Period != orig.Period {
+			return denied()
+		}
+		return op.priorAccess(ctx, before, verb)
+	}
+	if setup(orig.Kind) {
 		uses, err := op.principal(ctx, orig.Revision)
 		if err != nil {
 			return err
@@ -65,8 +75,24 @@ func (op *Operator) priorAccess(ctx context.Context, orig p.Source, verb string)
 		}
 		return nil
 	}
-	_, err := op.directory.People.StatutoryPerson(ctx, orig.Person)
-	return err
+	if _, err := op.directory.People.StatutoryPerson(ctx, orig.Person); err != nil {
+		return err
+	}
+	spans, err := op.sourceSlices(ctx, orig.Revision)
+	if err != nil {
+		return err
+	}
+	for _, span := range spans {
+		if !span.Valid() || span.Employer != orig.Authority || !span.Overlaps(orig.Period) {
+			return denied()
+		}
+		v := orig
+		v.Period = span.Period
+		if err = op.permit(ctx, v, span.Source, action); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (op *Operator) authorize(ctx context.Context, kind string, in p.SourceCommand, old *p.Source) (p.SourceAuthority, error) {
@@ -78,7 +104,7 @@ func (op *Operator) authorize(ctx context.Context, kind string, in p.SourceComma
 		if err := op.priorAccess(ctx, *old, in.Action); err != nil {
 			return result, err
 		}
-		if in.Action == "delete" {
+		if in.Action == "delete" || old.Revision != in.Expected {
 			return p.SourceAuthority{Authority: old.Authority, Scope: old.Scope, Person: old.Person}, nil
 		}
 	}
@@ -124,7 +150,7 @@ func (op *Operator) authorize(ctx context.Context, kind string, in p.SourceComma
 	if err != nil {
 		return result, err
 	}
-	result = p.SourceAuthority{Authority: owner, Person: v.Person, Scope: v.Scope}
+	result = p.SourceAuthority{Authority: owner, Person: v.Person, Scope: v.Scope, Assignments: spans}
 	for _, span := range spans {
 		v.Period = span.Period
 		if err = op.permit(ctx, v, span.Source, action); err != nil {

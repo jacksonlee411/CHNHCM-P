@@ -53,6 +53,9 @@ func TestRegularIncomeLedger(t *testing.T) {
 	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
 		a := refs
 		a.Person = v.Person
+		if a.Person != "" {
+			a.Assignments = []tax.SourceSlice{{Assignment: j1, Source: refs.AssignmentSource, Employer: authority, Period: period, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration}}
+		}
 		return a, nil
 	}
 	source := func(kind string, v tax.SourceValue) tax.Source {
