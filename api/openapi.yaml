@@ -19000,16 +19000,27 @@ components:
     TaxRecognitionPreview:
       type: object
       additionalProperties: false
-      required: [status, memberId, taxCents, netCents]
+      required: [status, memberId, grossCents, personalCents, taxCents, netCents, lines]
       properties:
-        status: {type: string}
+        status: {type: string, enum: [pending, ready, confirmed, invalid, released]}
         memberId: {type: string, format: uuid}
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
         taxCents: {type: integer, format: int64}
         netCents: {type: integer, format: int64}
         incomeDate: {type: string, format: date}
         paymentEventId: {type: string}
         requestId: {type: string, format: uuid}
-        lines: {type: array, items: {$ref: '#/components/schemas/PaymentLine'}}
+        lines: {type: array, items: {$ref: '#/components/schemas/TaxRecognitionLine'}}
+    TaxRecognitionLine:
+      type: object
+      additionalProperties: false
+      required: [id, status, amountCents]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, matched, invalid, released]}
+        amountCents: {type: integer, format: int64}
+        paymentLineId: {type: string, format: uuid}
     BankCommand:
       type: object
       additionalProperties: false
