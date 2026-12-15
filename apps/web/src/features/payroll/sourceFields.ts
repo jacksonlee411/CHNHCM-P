@@ -1,0 +1,135 @@
+import type { Source, SourceCommand, SourcePage } from './sourceRequests';
+import { amountInput, hundredths } from './settlementAmount.ts';
+
+type Options = Record<string, string>;
+export type InputType = 'day' | 'money' | 'rate' | 'year' | 'month' | 'text' | 'reference' | Options;
+export type Fields = [string, string, InputType?][];
+const place = { SH: '上海' };
+const insurance = { pension: '养老保险', medical: '医疗保险', unemployment: '失业保险', injury: '工伤保险', housing: '住房公积金' };
+const publication: Fields = [['reference', '文件编号'], ['published', '发布日期', 'day']];
+export const sourceFields: Record<SourcePage, Fields> = {
+  accounts: [
+    ['employerId', '用人单位', 'reference'], ['region', '参缴地', place], ['scheme', '账户类别', { social: '社会保险', housing: '住房公积金' }],
+    ['code', '账户代码'], ['name', '账户名称'], ['unitBps', '单位比例', 'rate'],
+  ],
+  contributionPolicies: [
+    ['region', '参缴地', place], ['kind', '险种或缴存项目', insurance], ...publication,
+    ['lowerCents', '基数下限', 'money'], ['upperCents', '基数上限', 'money'],
+    ['employeeBps', '个人比例', 'rate'], ['employerBps', '单位比例', 'rate'],
+  ],
+  enrollments: [
+    ['accountId', '经办账户', 'reference'], ['accountVersion', '账户修订', 'reference'],
+    ['personId', '人员', 'reference'], ['assignmentId', '任职', 'reference'], ['assignmentSource', '任职版本', 'reference'],
+    ['kind', '险种或缴存项目', insurance], ['eligibility', '参缴资格', { enrolled: '参缴', exempt: '免缴' }],
+    ['incomeSource', '收入来源记录'], ['incomeYear', '收入年度', 'year'], ['declaredCents', '申报基数', 'money'],
+  ],
+  proofs: [
+    ['enrollmentId', '参缴登记', 'reference'], ['enrollmentVersion', '登记修订', 'reference'],
+    ['origin', '证明来源'], ['eventId', '原事件号'], ['lineId', '原行号'], ['sourceVersion', '来源版本'],
+    ['status', '缴费状态', { paid: '已缴', unpaid: '未缴' }], ['businessDay', '业务日', 'day'], ['amountCents', '实际缴费', 'money'],
+  ],
+  registrations: [['region', '税区', place], ['registrationNo', '扣缴登记号']],
+  taxPolicies: [['region', '税区', place], ...publication, ['monthlyExpenseCents', '每月减除费用', 'money']],
+  identities: [
+    ['assignmentId', '任职', 'reference'], ['registrationRevision', '扣缴登记修订', 'reference'],
+    ['residence', '税收身份', { resident: '居民个人' }], ['expenseMethod', '费用减除方式', { monthly: '按月' }], ['evidence', '身份依据'],
+  ],
+  deductions: [
+    ['category', '扣除类别'], ['item', '扣除项目'], ['beneficiary', '受益人'], ['proofId', '证明号'],
+    ['proofRevision', '证明修订'], ['shareBps', '分摊比例', 'rate'], ['monthlyCents', '月扣除额', 'money'],
+  ],
+  openings: [['origin', '期初来源'], ['noPrior', '以前月份是否有发生额', { true: '无', false: '有' }]],
+};
+
+export const bracketFields: Fields = [
+  ['upperCents', '应纳税所得额上限', 'money'], ['rateBps', '税率', 'rate'], ['quickCents', '速算扣除数', 'money'],
+];
+export const monthFields: Fields = [
+  ['month', '所得月', 'month'], ['sourceLine', '来源行号'], ['employed', '当月是否任职', { true: '是', false: '否' }],
+  ['incomeCents', '收入', 'money'], ['exemptCents', '免税收入', 'money'], ['expensesCents', '减除费用', 'money'],
+  ['specialCents', '专项扣除', 'money'], ['additionalCents', '专项附加扣除', 'money'], ['otherCents', '其他扣除', 'money'],
+  ['reliefCents', '减免税额', 'money'], ['withheldCents', '已预扣税额', 'money'],
+];
+export const useFields: Fields = [['revision', '扣除信息修订'], ['amountCents', '扣除金额', 'money'], ['shareBps', '分摊比例', 'rate']];
+export type Values = Record<string, string>;
+export type Line = { values: Values; uses: Values[] };
+export type SourceDraft = { values: Values; lines: Line[] };
+
+function display(data: object, fields: Fields): Values {
+  return Object.fromEntries(fields.flatMap(([name,, type]) => {
+    const raw = Object.hasOwn(data, name) ? Reflect.get(data, name) : undefined;
+    return raw == null ? [] : [[name, type === 'money' || type === 'rate' ? amountInput(raw) : String(raw)]];
+  }));
+}
+
+export const sourceNames = {
+  accounts: 'account', contributionPolicies: 'policy', enrollments: 'enrollment', proofs: 'proof',
+  registrations: 'registration', taxPolicies: 'policy', identities: 'identity', deductions: 'deduction', openings: 'opening',
+} as const;
+const scopeFields: Fields = [
+  ['from', '生效日'], ['until', '失效日'], ['authorityId', '责任主体'], ['purposeVersion', '用途版本'],
+  ['scopeId', '扣缴范围'], ['personId', '人员'],
+];
+
+export function sourceDraft(page: SourcePage, source?: Source): SourceDraft {
+  const kind = sourceNames[page];
+  if (!source) return {
+    values: ['accounts', 'contributionPolicies', 'registrations', 'taxPolicies'].includes(page)
+      ? { from: '1900-01-01' } : {},
+    lines: [],
+  };
+  const detail = Reflect.get(source, kind);
+  const values = { ...display(source, scopeFields), ...display(detail ?? {}, sourceFields[page]) };
+  if (page === 'openings' && 'opening' in source && source.opening) {
+    values.throughMonth = source.opening.throughMonth ?? '';
+    return { values, lines: source.opening.months.map(m => ({
+      values: display(m, monthFields), uses: (m.uses ?? []).map(u => display(u, useFields)),
+    })) };
+  }
+  if (page === 'taxPolicies' && source.policy && 'brackets' in source.policy) {
+    return { values, lines: source.policy.brackets.map(b => ({ values: display(b, bracketFields), uses: [] })) };
+  }
+  return { values, lines: [] };
+}
+
+function serialize(values: Values, fields: Fields) {
+  return Object.fromEntries(fields.map(([key, label, type]) => {
+    const text = values[key]?.trim() ?? '';
+    if (type === 'money' || type === 'rate') return [key, hundredths(text, label)];
+    if (type === 'year') {
+      if (!/^\d{4}$/.test(text)) throw Error(label + '请输入四位年份');
+      return [key, Number(text)];
+    }
+    if (key === 'employed' || key === 'noPrior') {
+      if (text !== 'true' && text !== 'false') throw Error('请选择' + label);
+      return [key, text === 'true'];
+    }
+    return [key, text];
+  }));
+}
+
+export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Source, remove = false): SourceCommand {
+  const { values, lines } = draft;
+  const ref = source ? { id: source.id, expectedRevision: source.revision } : {};
+  if (remove) {
+    if (!source) throw Error('请先选择需要删除的记录');
+    return { ...ref, action: 'delete' };
+  }
+  const detail = serialize(values, sourceFields[page]);
+  if (page === 'taxPolicies') detail.brackets = lines.map(l => serialize(l.values, bracketFields));
+  if (page === 'openings') {
+    detail.months = detail.noPrior ? [] : lines.map(l => ({
+      ...serialize(l.values, monthFields), uses: l.uses.map(u => serialize(u, useFields)),
+    }));
+    if (!detail.noPrior) detail.throughMonth = values.throughMonth;
+  }
+  const personal = ['identities', 'deductions', 'openings'].includes(page);
+  return {
+    ...ref, action: source ? 'correct' : 'create',
+    from: values.from, until: values.until || undefined,
+    authorityId: values.authorityId || undefined,
+    purposeVersion: values.purposeVersion || undefined,
+    ...(personal && { scopeId: values.scopeId, personId: values.personId }),
+    [sourceNames[page]]: detail,
+  };
+}

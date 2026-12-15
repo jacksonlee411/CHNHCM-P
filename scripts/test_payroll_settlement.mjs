@@ -275,3 +275,37 @@ test('元、百分数按十进制精确往返，缺值不补零，超精度不�
     assert.throws(() => hundredths(text, '金额'), /金额/);
   }
 });
+
+import { sourceDraft, sourceCommand } from '../apps/web/src/features/payroll/sourceFields.ts';
+
+test('更正保留来源及原修订，删除只传原号，不把字段或期初金额写进删除命令', () => {
+  const account = { employerId: 'payer', scheme: 'social', unitBps: 20, region: 'SH', code: 'A', name: '账户' };
+  const original = { id: 'a', revision: 'v1', authorityId: 'p', purposeVersion: 'v9', from: '2025-07-01', account };
+  const draft = sourceDraft('accounts', original);
+  assert.equal(draft.values.unitBps, '0.20');
+  draft.values.name = '新账户';
+  assert.deepEqual(sourceCommand('accounts', draft, original), {
+    action: 'correct', id: 'a', expectedRevision: 'v1', authorityId: 'p', purposeVersion: 'v9',
+    from: '2025-07-01', until: undefined, account: { ...account, name: '新账户' },
+  });
+  assert.deepEqual(sourceCommand('accounts', draft, original, true), { action: 'delete', id: 'a', expectedRevision: 'v1' });
+  assert.equal(sourceDraft('accounts').values.from, '1900-01-01');
+  assert.equal(sourceDraft('enrollments').values.from, undefined);
+  assert.equal(original.account.name, '账户');
+});
+
+test('按月往返税务期初，明确无前额与缺失金额分开，保留扣除使用修订', () => {
+  const opening = {
+    origin: '期初清单', noPrior: false, throughMonth: '2025-06',
+    months: [{ month: '2025-06', sourceLine: 'L1', employed: false, incomeCents: 10001,
+      exemptCents: 0, expensesCents: 0, specialCents: 0, additionalCents: 100, otherCents: 0, reliefCents: 0, withheldCents: 0,
+      uses: [{ revision: 'D1', amountCents: 100, shareBps: 5000 }] }],
+  };
+  const original = { id: 't', revision: 'v1', scopeId: 's', personId: 'p', from: '2025-01-01', opening };
+  const draft = sourceDraft('openings', original);
+  assert.deepEqual(sourceCommand('openings', draft, original).opening, opening);
+  draft.lines[0].values.withheldCents = '';
+  assert.throws(() => sourceCommand('openings', draft, original), /已预扣税额/);
+  draft.values.noPrior = 'true';
+  assert.deepEqual(sourceCommand('openings', draft, original).opening, { origin: '期初清单', noPrior: true, months: [] });
+});
