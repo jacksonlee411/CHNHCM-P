@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
@@ -33,8 +34,12 @@ func (r *forecastAssignments) PayAssignment(ctx context.Context, enterprise, sub
 	return st.PayAssignment{}, forecastLookupFailure{rightsFailure(err)}
 }
 
-func (s *Store) forecastReader() *Store {
+func (s *Store) forecastReader(authorized ...p.Trial) *Store {
 	reader := *s
-	reader.Assignments = &forecastAssignments{PayAssignments: s.Assignments, seen: make(map[string]bool)}
+	seen := make(map[string]bool)
+	for _, trial := range authorized {
+		seen[trial.Assignment] = true
+	}
+	reader.Assignments = &forecastAssignments{PayAssignments: s.Assignments, seen: seen}
 	return &reader
 }

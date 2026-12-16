@@ -143,7 +143,6 @@ func sameForecastSources(a, b proposalState) bool {
 // This is an access hint on a readable pending candidate. It neither
 // reassesses the tax ledger nor reserves a sequence or the right to seal.
 func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan proposalState) error {
-	s = s.forecastReader()
 	if err := forecastPrerequisites(ctx, u); err != nil {
 		return err
 	}

@@ -238,18 +238,24 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return e
 			}
 			if v.State == "PENDING" {
+				link, err := s.regularLink(ctx, u, v.ID)
+				if err != nil {
+					return err
+				}
+				reader := s
+				if link.proposal != "" {
+					// authorizeSettlement already read each original. Keep
+					// tracking through the current-source and forecast checks.
+					reader = s.forecastReader(v.Trials...)
+				}
 				var sourcesVisible bool
-				v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(s.candidateNeedsRecalculation(ctx, u, v, head))
+				v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(reader.candidateNeedsRecalculation(ctx, u, v, head))
 				if e != nil {
 					return e
 				}
 				v.CanCancel, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "cancel"))
 				if e != nil {
 					return e
-				}
-				link, err := s.regularLink(ctx, u, v.ID)
-				if err != nil {
-					return err
 				}
 				if link.proposal != "" {
 					plan, err := s.proposal(ctx, link.proposal, link.revision)
@@ -260,7 +266,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return err
 					}
 					v.CanCancel = v.CanCancel && plan.Assignment == id
-					e = s.forecastEntry(ctx, u, v, plan)
+					e = reader.forecastEntry(ctx, u, v, plan)
 					forecast = e == nil
 					if IsResultHidden(e) || unavailablePlan(e) {
 						e = nil
