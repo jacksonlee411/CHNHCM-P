@@ -25,6 +25,7 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -1301,14 +1302,14 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			// Move only the current assignment to G2. The old proposal and
 			// unsealed candidate must retain both original G1 assignments.
-			leave := func(post string) {
+			leave := func(post string) planBody {
 				path := "/api/v1/assignments/" + post
 				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
 				action := "/leave"
 				if post == side.id {
 					action = "/end"
 				}
-				x.b.call("POST", path+action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "聘期届满", "expectedSourceVersion": version}, id(), 200)
+				return x.b.call("POST", path+action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "聘期届满", "expectedSourceVersion": version}, id(), 200)
 			}
 			leave(side.id)
 			g2 := x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "REVISED", "name": "调入工资组", "employerId": entity, "basis": "CALENDAR", "payDay": 25}, id(), 200)
@@ -1316,8 +1317,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			if next := x.memberCalendar(g2, month, "", "", ""); next["periodId"] != period {
 				t.Fatal("group period changed", next["periodId"])
 			}
+			g2Grants := map[string]string{}
 			for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
-				grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, g2)
+				g2Grants[action] = grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, g2)
 			}
 			x.recover()
 			fresh := x.run(period, id())
@@ -1391,10 +1393,90 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 				checkOld(409)
 			}
-			leave(x.id)
+			left := leave(x.id)
 			checkOld(409)
 			fm.revoke(originalGrants["basepay.history"])
 			checkOld(404)
+			originalGrants["basepay.history"] = fm.grant(historyRole, side.id, "duty", nil)
+
+			// The old posts have both ended. G2 now has only a rehire with
+			// no pay, so it will not appear among contributing assignments.
+			rehire := x.b.call("POST", "/api/v1/hires", planBody{
+				"person": person, "employer": entity, "department": x.sample.dep, "job": x.sample.job,
+				"arrival": "2025-07-03", "notice": "同月再聘", "rehireOf": planBody{"action": left["action"], "revision": left["revision"]},
+			}, id(), 200)
+			newID := rehire["assignment"].(string)
+			if newID == x.id || newID == side.id {
+				t.Fatal("reused assignment on rehire")
+			}
+			db.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history'])", db.instance, x.b.subject, newID)
+			next := *x
+			next.id, next.term = newID, payrollAPI+"/assignments/"+newID
+			next.membership(g2, "2025-07-03", "再聘暂未定薪", "")
+			fm.grant(employmentRole, newID, "duty", nil)
+			fm.grant(fm.role("basepay", "enterprise", enterprise), newID, "duty", nil)
+			history := fm.grant(historyRole, newID, "duty", nil)
+			t.Log("rehire without wages", newID, "originals", proposal.ID, candidate.ID)
+			before := readCounts()
+			checkEmpty := func(exact, choices int, cause error) {
+				t.Helper()
+				checkOld(exact)
+				for i, path := range append(original, choiceQuery) {
+					want := exact
+					var value any
+					var zero any
+					var err error
+					if i == 2 {
+						want = choices
+						zero = p.RegularPage[p.RegularChoice]{}
+						value, err = store.RegularChoices(db.ctx, credentials(forecaster), p.RegularBrowse{Purpose: "forecastProposal", Day: tc.paid, Assignment: x.id, Period: period})
+					} else {
+						q := p.BalanceQuery{Person: person, Payer: entity, From: month, To: month}
+						if i == 0 {
+							q.Proposal, q.ProposalRevision = proposal.ID, proposal.Revision
+						} else {
+							q.Candidate = candidate.ID
+						}
+						zero = p.PayrollBalance{}
+						value, err = store.PayrollBalance(db.ctx, credentials(forecaster), q)
+					}
+					var fault *f.Fault
+					if !errors.As(err, &fault) || fault.Status != want || !reflect.DeepEqual(value, zero) || cause != nil && !errors.Is(err, cause) {
+						t.Fatalf("empty roster %d: want %d, got %v %+v", i, want, err, value)
+					}
+					got := httpRegular(forecaster, "payroll/"+path, "", nil, nil, want)
+					for _, private := range []string{newID, proposal.ID, candidate.ID, "currentCents", "projectedCents", "items", "roster fault"} {
+						if bytes.Contains(got, []byte(private)) {
+							t.Fatal("partial forecast or diagnostic", i, private)
+						}
+					}
+				}
+				if before != readCounts() {
+					t.Fatal("empty roster read changed facts")
+				}
+			}
+			checkEmpty(409, 409, nil)
+			fm.revoke(history)
+			checkEmpty(404, 403, nil)
+			fm.grant(historyRole, newID, "duty", nil)
+			for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
+				fm.revoke(g2Grants[action])
+				checkEmpty(404, 403, nil)
+				g2Grants[action] = grantCalculationRole(fm, forecastSubject, action, []string{"amount"}, nil, g2)
+			}
+			fm.revoke(originalGrants["basepay.history"])
+			checkEmpty(404, 409, nil)
+			fm.grant(historyRole, side.id, "duty", nil)
+			orig := store.BalancePosts
+			defer func() { store.BalancePosts = orig }()
+			probe := &monthlyPosts{Store: orig.(*staffdb.Store), failure: errors.New("roster fault")}
+			store.BalancePosts = probe
+			checkEmpty(503, 503, probe.failure)
+			if probe.calls < 6 {
+				t.Fatal("current roster not checked", probe.calls)
+			}
+			store.BalancePosts = orig
+			checkEmpty(409, 409, nil)
 			return
 		}
 		if forecast && (n == 0 || n == 3 || n == 4) {
