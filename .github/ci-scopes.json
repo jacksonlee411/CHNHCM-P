@@ -96,6 +96,7 @@
         "compensation-source319.spec.ts",
         "compensation214.spec.ts",
         "compensation217.spec.ts",
+        "000-payroll-empty223.spec.ts",
         "payroll223.spec.ts",
         "raise-cycle.spec.ts",
         "payroll-history.spec.ts",
