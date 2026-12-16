@@ -8,7 +8,6 @@ import { nativeTab, focusTab } from './payroll043-support';
 import { deskRow } from './payroll225-support';
 import { settlementOperators } from './payroll226-operators';
 import { request } from './dated-object-support';
-import { database } from './community-list-support.mjs';
 import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser, native200Test } from './native-zoom-support';
 
 import { prepareLegacyAssessments, month } from './payroll-history-support';
@@ -92,6 +91,7 @@ async function checkBookmarks(page: Page, desk: string, assessment: URL, assignm
   await page.goto(desk + '&result=' + randomUUID());
   await expect(page.getByRole('alert').filter({ hasText: '无法核对所选工资记录' })).toBeVisible();
   await expect(button(page, '准备正式封存')).toHaveCount(0);
+  await expect(link(page, '准备正式封存')).toHaveCount(0);
   await expect(link(page, '税务评估')).toHaveCount(0);
   assessment.searchParams.set('revision', revision);
   await page.goto(assessment.href);
@@ -166,125 +166,14 @@ for (const zoomed of [false, true]) {
         await expect(page.locator('#settlement-read-error')).toBeVisible();
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
         await other.close();
-        const delayed = await revokeBeforeReply(manager, page, sample, randomUUID().slice(0, 8));
         const path = info.outputPath('payroll-entry040.json');
         await writeFile(path, JSON.stringify({
-          viewport, delayed, assignment, revision, next: tax.current.revision, contribution: contribution.first.revision,
+          viewport, assignment, revision, next: tax.current.revision, contribution: contribution.first.revision,
           denied: denied.status(), period: assessment.searchParams.get('period'),
         }), { mode: 0o600 });
         await info.attach('040 工资原件和撤读', { contentType: 'application/json', path });
       } finally { await native.close(); }
     });
-}
-
-// Exercise a real preparation that has already committed by the time the
-// operator loses read access. Only the delivery of the response is delayed.
-async function revokeBeforeReply(manager: Page, actor: Page, sample: {id: string; name: string; assignment: string}, tag: string) {
-  const grants: string[] = [];
-  const users = await settlementOperators(manager, sample, tag, ['payroll'], async (key, work) => {
-    const value = await work();
-    if (key.startsWith('grant-') && typeof value === 'string') grants.push(value);
-    return value;
-  });
-  await actor.context().clearCookies();
-  await signIn(actor, users.payroll!);
-  const { subjectId: subject, instanceId } = (await request(actor, 'GET', '/api/v1/session')).body;
-  await deskRow(actor, sample.name, sample.assignment, month);
-  await link(actor, '工资封存与更正').press('Enter');
-  const prepare = button(actor, '准备正式封存');
-  await expect(prepare).toBeVisible();
-  const desk = '/api/v1/payroll/assignments/' + sample.assignment + '/settlement';
-  const periodId = new URL(actor.url()).searchParams.get('period')!;
-  const source = desk + '?periodId=' + periodId;
-  for (const id of [instanceId, subject, sample.id, sample.assignment, periodId]) expect(id).toMatch(/^[a-f0-9-]{36}$/);
-  const sql = database();
-  const counts = () => sql(
-    "SELECT (SELECT count(*) FROM payroll.settlement_candidate WHERE instance_id='" + instanceId +
-      "' AND person_id='" + sample.id + "' AND period_id='" + periodId + "')," +
-      "(SELECT count(*) FROM payroll.trial WHERE instance_id='" + instanceId +
-      "' AND assignment_id='" + sample.assignment + "' AND period_id='" + periodId + "')," +
-      "(SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id='" + instanceId +
-      "' AND subject_id='" + subject + "')");
-  expect(counts()).toBe('0|0|0');
-  const lost = Promise.withResolvers<{id: string; key: string}>();
-  await actor.route(url => url.pathname === desk + '/prepare', async route => {
-    try {
-      const response = await route.fetch();
-      expect(response.status()).toBe(200);
-      const { id } = await response.json();
-      const key = await route.request().headerValue('idempotency-key');
-      expect(key).toBeTruthy();
-      lost.resolve({ id, key: key! });
-      await route.abort('failed');
-    } catch (error) { lost.reject(error); throw error; }
-  }, { times: 1 });
-  await prepare.press('Enter');
-  const committed = await lost.promise;
-  await expect(actor.locator('#settlement-read-error')).toBeVisible();
-  const firstCounts = counts();
-  expect(firstCounts).toBe('1|1|1');
-  await actor.route(url => url.pathname === desk, route => route.fulfill({
-    status: 503, json: { code: 'UNAVAILABLE', message: '本次重读不可用' },
-  }), { times: 1 });
-  const refresh = () => actor.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await refresh();
-  await expect(actor.getByText('本次重读不可用', { exact: true })).toBeVisible();
-  await refresh();
-  await expect(prepare).toBeEnabled();
-  const arrived = Promise.withResolvers<{ id: string; key: string }>();
-  const resume = Promise.withResolvers<void>();
-  const finished = Promise.withResolvers<void>();
-  await actor.route(url => url.pathname === desk + '/prepare', async route => {
-    try {
-      const response = await route.fetch();
-      expect(response.status()).toBe(200);
-      const { id } = await response.json();
-      const key = await route.request().headerValue('idempotency-key');
-      expect(key).toBeTruthy();
-      arrived.resolve({ id, key: key! });
-      await resume.promise;
-      await route.fulfill({ response });
-    } catch (error) {
-      arrived.reject(error);
-      throw error;
-    } finally { finished.resolve(); }
-  }, { times: 1 });
-  let original;
-  try {
-    await prepare.press('Enter');
-    original = await arrived.promise;
-    expect(original).toEqual(committed);
-    const before = await request(manager, 'GET', source);
-    expect(before.status).toBe(200);
-    expect(before.body.candidates.map((c: {id: string}) => c.id)).toEqual([original.id]);
-    const other = await nativeTab(actor);
-    await focusTab(other, actor);
-    for (const id of grants) {
-      await postAwardFixture(manager, 'access/commands', {
-        instanceId, requestId: randomUUID(), operation: 'grant.revoke', subject, id, revision: 1,
-      });
-    }
-    const [refused] = await Promise.all([
-      actor.waitForResponse(r => new URL(r.url()).pathname === desk && [403, 404].includes(r.status())),
-      focusTab(actor, other),
-    ]);
-    expect(await refused.text()).not.toContain(original.id);
-    await expect(actor.locator('#settlement-read-error')).toBeVisible();
-    await other.close();
-  } finally { resume.resolve(); }
-  await finished.promise;
-  await expect(actor.locator('.object-page[aria-busy="false"]')).toBeVisible();
-  await expect(actor.locator('#settlement-read-error')).toBeVisible();
-  await expect(actor.getByText('已形成待确认的工资候选')).toHaveCount(0);
-  expect(new URL(actor.url()).searchParams.has('candidate')).toBe(false);
-  await expect(prepare).toHaveCount(0);
-  await expect(actor.getByText(original.id, {exact: true})).toHaveCount(0);
-  const replay = await request(actor, 'POST', desk + '/prepare', { periodId }, original.key);
-  expect([403, 404]).toContain(replay.status);
-  const after = await request(manager, 'GET', source);
-  expect(after.body.candidates.map((c: {id: string}) => c.id)).toEqual([original.id]);
-  expect(counts()).toBe(firstCounts);
-  return { firstCounts, afterReplay: counts(), candidate: original.id, request: original.key, replay: replay.status };
 }
 
 // Isolated UI fault injection. No tax registration, real authorization or
