@@ -1254,3 +1254,32 @@ P53，E 18a8002a 仅限已核签名及简单首聘诊断。没有采用后续恢
 A 单写 bonus-recovery.spec.ts 四题，19a97463 取 A 原件得 06bbe329，F 在 ci-scopes.json 和 playwright.config.ts 登记至 20fb6c37。三件同取，未单推空登记。9ed5c437 加相同三件得 e9e88338。E 实列 59/60，企业依赖增至 100 件 48 片，原断言仍为 99 件 47 片。补两件至 [53a76c94](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7767678978) 复验 60/60。
 
 直接套 20fb6c37 两件均不适用。[P53 独立索引](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7767947839) 按 #207 非冲突十八件 e4d6de70、E 七件 000d9507、两件 6ebb5eb9 顺套，依次 f2b89bc7、cd8878fd、965f58e0。scripts、.github、tests/e2e 与 53a76c94 逐字相同。只核选片及对象，未实跑浏览器。真实办理、双分区及授予竞争另归 payroll223.spec.ts。
+
+## 63　名单三路及迟错的定向复核
+
+按 [D 三路同因](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767555948) 在主动试算、被动核验、新冻结的实际事务登记管理日。按人省岗只查一次原人员集，显式岗查本人、岗及现权。资格日、取数日和月末的原件仍分别核对。旧号查回、原基薪入口和初册不改。
+
+- d537a302 → 68c845a9，省版隐行差异及旧服务样本误送 FREEZE 静销。新测试只填标记会在结构核验先被拒，原样再冻结不会增版。3e2239e4 改为完整试算及明确改变系数，二者独销。均为预查，并无该头运行首败。
+- [新增重大](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768026789) 为末次投影复取时，混合故障可能随单个拒绝被裁剪，错误结果仍得标记。涉及的实施范围连续无重大轮次归零。d3e5b2d2 两层迟错静销。冻结在末验前还会复读两岗回执权限，原测试漏计。7c34e2aa 补回读、第二岗故障两序和独立原表查证。a207590c 同版独销逐岗多日和实际责任日，未计整轮。
+- 真实办理和受控注错分列。主动读先另事务登记活动，被动不登记，冻结仅在业务事务内登记。强制复核的原岗和可裁剪的服务归属展示分开判断。
+
+## 64　六根分库验证与原号结果
+
+P53，[D 排窗](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768326774)，[19:01:46–19:08:47](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768528523)。d537a302 → a207590c 七件 41499 字节 d66e498d。一次带标签编译 40 秒，各根独库单工零重试，全部首过。[逐根合成原号、版本及前后计数](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768542088)。
+
+| 实根 | 秒 | 本次到达及未覆盖 |
+| --- | ---: | --- |
+| TestBonusSelection143 | 48.16 | 29 组三路拒绝均无新增。恢复授权后按人和按岗各验原行第 2 版及零版新建，同号不重办 |
+| TestMayServicePlanAndAward319 | 114.88 | 同关系两岗各 13 日、52 次读取。兼岗仅五月末命中，120000 元 × 12% × 1/12 为 1200 元。末岗、当日责任、仅冻结另两次资格回读及末验分别注错。被动及失败冻结不续期，未留半笔 |
+| TestBonusBaseRollback143 | 43.19 | 核定先持精确任期键，冻结冲突。核定在写回执后受控回退，分别用原号先冻空缺再核定 |
+| TestBonusBaseFirst143 | 45.07 | 首次和撤回先持精确键，同额异修订拒旧票，撤回后有前段和无前段分验 |
+| TestBonusRosterFirst143 | 44.46 | 名单先持，核定确已等待。名单分别回退及提交，后到核定不改原回执 |
+| TestBonusPassivePreview143 | 44.07 | 11250 元，未带标记拒绝不封闭，冻结重送及旧票失效 |
+
+编译、六根、各组及清场均退出 0。每根后临时容器与卷已清，临时程序和归档树已收，固定环境未改。E 18a8002a 只用既有签名及首聘与同关系兼岗合成样本。职级按实际命令和后续取数核，未逐件输出职级修订号。混合故障为受控注入。尚未取得 E 恢复段、C 跨日、联合实测、实际页面及最终候选结论。
+
+## 65　恢复专测追加两题与 T07 关停核对
+
+1. [T07 关停四行](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768209731) 从 965f58e0 至 54667ad8，文件 6bb7ddb9 与 04b174ac 一致，保留 #207 两组。仍须在最终组合核对。
+2. [A 两题](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768321954) 12463 字节 7eaaf100。20fb6c37 至 538ad33a，54667ad8 至 2127d650，53a76c94 至 1f084db6。原四题后追加建册及工作表同时撤权两题，各处登记仍为一次。
+3. [E 选片](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768586547) 原四题摘要拒六题，更新后 98/98。F [独立验套](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768603077) 2127d650 至 6d3301f3，三目录与受测 9d970165 一致。选片检查不计浏览器实测。
