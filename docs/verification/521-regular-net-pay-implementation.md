@@ -1235,3 +1235,22 @@ P53 [15:30:56 至 15:36:48](https://github.com/jacksonlee411/CHNHCM-P/issues/169
 ## 59　核验与查明的同源生成件
 
 P53 18:05:00–18:05:21。首次外层发令字符串缺定界，安装与生成均未启动。补定界后按锁离线安装，0d98936d 两次 generate:api 逐字一致，schema.d.ts 摘要 63afad17，单组退出 0，临树回收。仅取 [OpenAPI 与客户端两件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766777646)，9782 字节，68532e12，6fbf83f0 → 19a97463。[A 同件验套](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766794828)与 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766804477)限字段及隔离接线。仅显式本人查明可封闭，未取得后端联合实测结论。
+
+## 60　年基薪与名单写入顺序
+
+[D 核收 523 §8.33](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767309983)。19a97463 只加 [523 原差](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767283410) 8084 字节 cd34176e。方案 R1 0beceebf 两普，BP1 分开先持任期与先持同计划的真实停点，BP2 仅比较实际采用的年基薪及修订，原待补事实不重算。R2 95916502 独销，R3 同版逆核无新增，三轮均无重大。保留原核定口。名单写入已持计划后只尝试取实际任期锁，另句读目标日年基薪，无件也受保护。
+
+## 61　F 名单及回执的首轮诊断
+
+P53，E 18a8002a 仅限已核签名及简单首聘诊断。没有采用后续恢复段，未取得 E 专项、跨支或整版实施结论。
+
+- [18:18:55–18:19:52](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767174795)，11e56ab2 → 48345596 十八件 a2ee5d89。TestBonusPreviewTransport143、TestBonusPreviewIdentity143、TestBonusReceiptShape144、TestBonusPreviewWire143 首过。带 integration 标签只编译 bootstrap。未启库。
+- 48345596 引入 [C 的 520 §12](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7767277470) 至 c310ea32，加 523 §8.33 至 83ccaa41。F 八件 075e6601 至 d537a302。实施前置检查 bf13d28e 三重两普，后二普为非冻结夹值和新冻结缺标记。d537a302 销基薪竞态、已授予换号及两普。尚有一重，省行时按岗拒绝返回不同错误，可区分隐行。另有服务样本误送冻结正文。按 [D 的三路边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767555948) 单独核销。
+- [18:32:50–18:38:30](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767682785)，d537a302 单次编译 39 秒。六根分别启动独库，单工零重试。TestBonusOutcomeRace144 41.97 秒，TestBonusPassivePreview143 46.13 秒，TestBonusBaseFirst143 46.47 秒，TestBonusPlanFirst143 42.40 秒，TestBonusRosterFirst143 43.98 秒，TestBonusBaseAtomic143 45.62 秒。各根及清场退出 0，容器卷集合不变，临树、程序已收。
+- [原号、独立预期和前后计数](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7767702525)。拨付与查明两序各验提交及回滚，结论依次为已办、封闭、封闭、已办。100000 元 × 12.5% × 1.2 × 9/12 得 11250 元。被动核验不续期。基薪和名单分别先持，另测同额换修订、有无前段撤回及后项失败整退。原基薪先持测试只数任意咨询锁，尚欠精确键、基薪回滚、撤权、末验与取消等反例。
+
+## 62　恢复专测及选片登记
+
+A 单写 bonus-recovery.spec.ts 四题，19a97463 取 A 原件得 06bbe329，F 在 ci-scopes.json 和 playwright.config.ts 登记至 20fb6c37。三件同取，未单推空登记。9ed5c437 加相同三件得 e9e88338。E 实列 59/60，企业依赖增至 100 件 48 片，原断言仍为 99 件 47 片。补两件至 [53a76c94](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7767678978) 复验 60/60。
+
+直接套 20fb6c37 两件均不适用。[P53 独立索引](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7767947839) 按 #207 非冲突十八件 e4d6de70、E 七件 000d9507、两件 6ebb5eb9 顺套，依次 f2b89bc7、cd8878fd、965f58e0。scripts、.github、tests/e2e 与 53a76c94 逐字相同。只核选片及对象，未实跑浏览器。真实办理、双分区及授予竞争另归 payroll223.spec.ts。
