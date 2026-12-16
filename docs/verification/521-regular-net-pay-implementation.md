@@ -1140,3 +1140,61 @@ P53 [15:30:56 至 15:36:48](https://github.com/jacksonlee411/CHNHCM-P/issues/169
 | R2 ac09a95f | R1–3 独销。锁后按有效段、原事件及唯一非删除公布逐份核，取证失败不吞 404，延迟失败不给暂存回执。新增普通 R4，提交应答中断不证明回滚 |
 | R3 00df1bc7 | R4 独销，分别查证已落、确定未落及失权未明。零新增 |
 | R4 b3311fbf | 末项再分经办按原号查原回执，隔离库核两份明细。原接口不增字段。整版零新增，全部独销，末三轮无重大 |
+
+## 53　切换候选同版全量预检
+
+承接 §50.2，按 [D 核准的接件顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7763514011) 和 [P53 实测记录](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764034210)。本节仅记独立副本，未开放原址或正式写口。
+
+- 从 2e381fac 叠 E 原兼岗 44 件 27900fcb 得 0b52e529。[F 六件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7763527625) 18,265 字节，含完整索引差 d1cfaad0，与 §50 的短索引差 e565f739 同内容。最终树 9c220338e4b9ed6d4e399b81a2c9b384804db46e，累计完整差 0694639a。A 在 X1 独立验套。未夹 141、142、222 新菜单、C 后续投影或 E 分片专项。
+- 2026-12-16 P53 16:13:02 核闲接。临时提交 e5439da16576f5ed2fbb9191582b0f396dc24e2e，对 e8a4a065 预览 full，369 个变化路径。16:13:15 至 16:24:13，ci-ready 首过 657.716 秒。同源生成含准备和回收 12.026 秒，零差。DB 184.761 秒，两升级根 TestCountry200SourceFieldRemovalMigration 39.38 秒、TestT07ExactCurrentMigrationSetAdmission 108.17 秒。浏览器前置 460.470 秒，企业 5、业务 5 全过。摘要首次用 grep 时括号表达式不合法，按固定串和项目各重计 5，预检原退出码为 0。
+- T07 在 wrong_contract 后 16:16:00 再现 §50 的清理告警，仍通过恢复、重开及重试，16:16:32 临库容器已回收。前缀回溯可能与按分钟定时清理重叠，尚未证明是哪一步。16:24:54 含检查回收共 712 秒，容器和卷集合不变，原常驻保留。
+- [A 验收交接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7764034881)区分普通临库 040 历史原件和全新专用临库 045 单岗。预检不覆盖上述实办、目录正式发布、旧入口迁移、空库首薪或固定环境。
+
+
+## 54　M09 新名单留存隔离首件
+
+按 [D 授权](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7763587769) 和 523 §8.29。公共登记从 23bc91b6 至 [87bec79f](https://github.com/jacksonlee411/CHNHCM-P/commit/87bec79f0250a8f49c884183c90936dfb4906103)，00142_compensation_bonus_plan_adoption 依赖 00141，基线 e8a4a065。首次独立克隆未沿用本树 Git 连接配置，未写入。按本机已有配置重试，登记、远端回读一致后才建 SQL。
+
+4c06e4ed 独立索引复取 C 两组至 24da01d3、e382cc3b，再叠 094d73b3 的五件至 4f6f2703，与 §51 末版仅差 521、523 两份文档。首件 37883895 九件 f8781be5，沿用 [C 原测件的三行接调](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7763865219)。原锁、先拒 141 已有角色和事务提交点不改。新函数只在试验的自有临库回溯空样本，先拒任一侧已有原件，失败由同一事务恢复两版。未夹 E 兼岗与切换，另取 C 两件投影试验和 028 至 1ddee7aa，仅对照。
+
+| 轮次与树 | 独立结论及处置 |
+| --- | --- |
+| [R1 3d7df8a5](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764182363) | 重大 B1 准入 141 前缀缺右括号，B3 先锁读再鉴权可区分对象，B4 直接写只核引用未核原范围与比例。普通 B2 延迟故障序列使用权不足，B5 查回末验失败 Go 留值，B6 父表权限及不可变触发器未精确验证 |
+| [R2 e1ad69a0](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764259428) | B1–6 独销。补权限前置、范围与组成、父表保护、回执清值及临库断言。新增普通 B7 原样冻结和后续使用时仍可能漏验一份 |
+| [R3 8663d40c](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764330238) | B7 独销，原样冻结、预占和授予复核原件，失败不给局部结果。末两轮无重大，十件整核零新增。较 4f6f2703 差 6108ecae，较首件增差 c5a1f903。[C 独核单侧拒绝](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764370302)，按临库事务暂时隔离另一侧并回滚 |
+
+
+### 54.1　首窗验证
+
+[P53 实测与原号](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764732734)。北京时间 2026-12-16 16:47:06–16:54:28，受测树 8663d40c8a07b56107d894c84570a09ac03ad395，单工独库逐根零重试。准备和轻测 57 秒，服务端和 integration 编译过、九根单测过，列全十根。16:48:03–16:54:22 含组间间隔 379 秒，十根首过。6 秒核收，自有临树和二进制已收，容器和卷集合一致，原常驻保留。[交 C 实差](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7764733538)及 [E 新增根实耗](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7764728255)。
+
+| 独库根 | 秒 |
+| --- | ---: |
+| TestBonusAdoptionUpgrade142 | 19.99 |
+| TestBonusAdoptionPrefix142 | 20.58 |
+| TestBonusAdoptionRoster142 | 46.10 |
+| TestBonusApplicationUpgrade141 | 49.68 |
+| TestBonusApplicationAdmission141 | 17.84 |
+| TestBonusApplicationDrift141 | 19.63 |
+| TestT07ExactCurrentMigrationSetAdmission | 111.75 |
+| TestCountry200SourceFieldRemovalMigration | 39.47 |
+| TestDepartmentCutoverReviewFromCreationReceipts | 21.52 |
+| TestDepartmentAdoptedTransferPublishesInheritedPeriods | 25.33 |
+
+| 合成场景 | 请求号 | 周期或原行 | 名单行 |
+| --- | --- | --- | --- |
+| 同日同版 | 0fe7f308-aac1-4220-b2e5-29a4d9569f5b | cef6ab76-6783-4acc-b7f9-be0a6d7ba05c | 9cfd2275-ed0c-40f0-97b1-f82669cd4190 |
+| 再冻结 | d3412333-a6b5-4c28-96aa-8a0bc8ecc369 | 9cfd2275-ed0c-40f0-97b1-f82669cd4190 |  | 原行不变 |
+| 按岗 | fcdcb775-5989-400d-9a62-557072f7fa31 | 11cc1179-2a19-440b-b807-45a81fbfcdb7 | 63681ca1-1264-4dec-acfa-de50ed566855 |
+| 按岗 | fcdcb775-5989-400d-9a62-557072f7fa31 | 11cc1179-2a19-440b-b807-45a81fbfcdb7 | b0e4b540-bea5-4e42-a140-594c707989bc |
+
+空库至 141、142 中断恢复及准入漂移，旧前缀有原件拒退和空样本退至 140 后中断重试均通过。按人同日同版两份、提交时拒绝零增、同号重送、再冻结、原样复办、缺目标份拒绝及按岗双行核过。此窗不含 C 后两件、E 兼岗、真实申请联验、旧名单带证升级、提交应答不明两种结果和所需权限逐份缺失。M04 新来源及末验另列，未开放新写。
+
+
+## 55　T07 旧前缀复原与后台清理
+
+[首窗同步观察](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764691519)。8663d40c 的 T07 首过 111.75 秒。16:52:20 的清理告警与该独库 16:52:20.710 招聘过期查询清理时缺 recruiting.offer_query 同秒。wrong_contract 只改合同，最后显示的子例名不能定位失败点。子例恢复后回造前缀会撤 00081 的表，原后台每分钟清理。该次支持两者重叠，先前各次未单独归因。
+
+[D 限定范围](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764729598)内，F 单写，独评员单独验 [T1 方案和实施差额](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764885310)。方案三轮、实施后三轮，依次正查关停、逆查失败和重复清理、整版确认，各轮零发现。8663d40c 至 7559e0b3 完整差 5d348efe，仅原 :813 后四行。先关本 HTTP、再关 Runtime 并等清理协程，原 Cleanup、独立管理池、当前态每次恢复、两轮前缀、升级、再迁移、重开和原业务快照断言保留。Country200 仍依赖原浏览器，未改。当前态 :775 临时改表若遇清理仍可能告警。
+
+[复验记录](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765005209)。P53 17:02:40–17:05:21 独库，7559e0b3ebdc8448c53d2a6c992497b981738c9a。编译 34 秒。17:03:26–17:05:17 运行 TestT07ExactCurrentMigrationSetAdmission，110.54 秒，187/187 子例及整根一次通过，清理告警零次。17:03:43 首例 missing_profile_country，17:04:34 进入 offer_query，17:04:39 末例 wrong_contract 实耗 0.21 秒。末次 Ready、同步关服等待退出、两轮前缀和末次快照由必经断言和顺序核实，无逐步时间记录。原临库终止，回收后容器和卷集合一致，未改固定环境。
