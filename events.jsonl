@@ -134,3 +134,4 @@
 {"number":"00144","branch":"wt-dev-f","name":"compensation_bonus_request_outcome","purpose":"CHNHCM-321 #169 M09 奖金本人原号查明、已受理与未受理封闭互斥、逐键登记和准入","depends_on":["00143"],"status":"reserved","main":"f09aeb1aa4d2bac212f44d1ec8a5c3d332e5e725"}
 {"number":"00145","branch":"wt-dev-c","name":"access_actor_assignment","purpose":"CHNHCM-321 #198 X03 实名分配及外件采用原版、关联修订、指定核版用途和范围、逐动作实办引用，原件足证只引一次","depends_on":["00144"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
 {"number":"00146","branch":"wt-dev-f","name":"compensation_bonus_decision_use","purpose":"CHNHCM-321 #169 M09 成版选岗、定池定额实际决定及逐项沿用、申请实据稿和受理原版对应，不回填历史","depends_on":["00145"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
+{"number":"00147","branch":"wt-dev-f","name":"payroll_single_period_fact","purpose":"CHNHCM-321 #169 M10 同人期原头及无头、授予和首消费、逐行整组确版及直接前件","depends_on":["00146"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
