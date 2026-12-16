@@ -14,7 +14,8 @@ import (
 // the success, never cache an assignment or skip a check.
 type forecastAssignments struct {
 	st.PayAssignments
-	seen map[string]bool
+	seen   map[string]bool
+	absent *f.Fault
 }
 
 // Keep error classification stable when a caller also checks the lookup.
@@ -28,15 +29,17 @@ func (r *forecastAssignments) PayAssignment(ctx context.Context, enterprise, sub
 		r.seen[id] = true
 		return post, nil
 	}
-	if !r.seen[id] && assignmentAbsent(err) {
-		return st.PayAssignment{}, err
+	if fault, ok := err.(*f.Fault); ok && !r.seen[id] && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE" {
+		// Classify only the direct reply. Never forward provider text or
+		// infer absence from a fault found inside a period-level error.
+		return st.PayAssignment{}, r.absent
 	}
 	return st.PayAssignment{}, forecastLookupFailure{rightsFailure(err)}
 }
 
-func assignmentAbsent(err error) bool {
-	fault, ok := err.(*f.Fault)
-	return ok && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE"
+func (s *Store) forecastAbsence(err error) bool {
+	r, ok := s.Assignments.(*forecastAssignments)
+	return ok && err == r.absent
 }
 
 func (s *Store) forecastReader(authorized ...p.Trial) *Store {
@@ -45,6 +48,9 @@ func (s *Store) forecastReader(authorized ...p.Trial) *Store {
 	for _, trial := range authorized {
 		seen[trial.Assignment] = true
 	}
-	reader.Assignments = &forecastAssignments{PayAssignments: s.Assignments, seen: seen}
+	reader.Assignments = &forecastAssignments{
+		PayAssignments: s.Assignments, seen: seen,
+		absent: f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选工资资料不可用"),
+	}
 	return &reader
 }

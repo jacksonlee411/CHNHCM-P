@@ -161,8 +161,7 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		if err != nil && u.forecasting {
 			// An unreadable old assignment must not turn into a current
 			// contributor. Confirm absence from the unfiltered M04 period.
-			fault, ok := err.(*f.Fault)
-			if !ok || fault.Status != 404 || fault.Code != "ASSIGNMENT_UNAVAILABLE" {
+			if !s.forecastAbsence(err) {
 				return nil, rightsFailure(err)
 			}
 			ids, e := s.forecastRoster(ctx, person, calendar.Month)
