@@ -399,7 +399,7 @@ import { checkAccount } from '../apps/web/src/features/payroll/contributionTarge
 test('单账户查询核原月、人员、每一行及指定原件，禁止在同人其他账户和月份中命中', () => {
   const selected = { accountId: '社保', personId: '甲', month: '2025-08' };
   const original = { id: '养老', revision: 'V1' };
-  const item = { ...original, accountId: '社保' };
+  const item = { ...original, accountId: '社保', assignmentId: 'J1' };
   const view = { ...selected, items: [item] };
   assert.equal(checkAccount(view, selected, original), view);
   for (const changed of [{ accountId: '公积金' }, { personId: '乙' }, { month: '2025-07' },
@@ -407,6 +407,37 @@ test('单账户查询核原月、人员、每一行及指定原件，禁止在�
     { items: [{ ...item, revision: 'V2' }] }, { items: [{ ...item, id: '医疗' }] }]) {
     assert.throws(() => checkAccount({ ...view, ...changed }, selected, original), /核对/);
   }
+});
+
+test('参缴扣收只在单件按前件次序读取，省略、空组、承继、反向和整件错链分别验证', () => {
+  const id = () => crypto.randomUUID();
+  const selected = { accountId: id(), personId: id(), month: '2025-08' };
+  const item = { kind: 'pension', accountId: selected.accountId, id: id(), revision: id(), assignmentId: id() };
+  const one = { ...selected, items: [item] };
+  const lines = ['pension', 'medical', 'unemployment', 'injury', 'housing'].map((kind, i) => ({
+    kind, obligationId: i ? id() : item.id, revision: i ? id() : item.revision, assignmentId: item.assignmentId,
+    allocationId: i === 3 ? undefined : id(), carried: false,
+    deltaCents: [80000, 20000, 5000, 0, 50000][i], monthCents: [80000, 20000, 5000, 0, 50000][i],
+  }));
+  const head = { eventId: id(), assessmentRevision: id(), lines, status: 'valid', reversal: false,
+    deltaCents: 155000, monthCents: 155000 };
+  const next = { ...head, eventId: id(), previousEventId: head.eventId, deltaCents: 0,
+    lines: lines.map(row => ({ ...row, deltaCents: 0, carried: !!row.allocationId })) };
+  const reversal = { ...next, eventId: id(), previousEventId: next.eventId, reversal: true };
+  for (const view of [one, { ...one, payrollCollections: [] },
+    { ...one, payrollCollections: [head, { ...next, status: 'invalid' }, reversal] }]) {
+    assert.equal(checkAccount(view, selected, item), view);
+    if ('payrollCollections' in view) assert.throws(() => checkAccount(view, selected));
+  }
+  for (const payrollCollections of [null, {}, [next], [head, head], [head, reversal], [head, next, next],
+    ...[{ status: 'pending' }, { status: undefined }, { assessmentRevision: '' }, { reversal: 0 },
+      { deltaCents: 0.5 }, { lines: lines.slice(1) }, { lines: [...lines.slice(1), lines[1]] },
+      { lines: [{ ...lines[0], kind: 'housing' }, ...lines.slice(1)] },
+      { lines: [{ ...lines[0], obligationId: id() }, ...lines.slice(1)] },
+      { lines: [{ ...lines[0], assignmentId: '' }, ...lines.slice(1)] }].map(change => [head, { ...next, ...change }])])
+    assert.throws(() => checkAccount({ ...one, payrollCollections }, selected, item));
+  for (const items of [[item, item], [{ ...item, assignmentId: undefined }]])
+    assert.throws(() => checkAccount({ ...one, items }, selected, item));
 });
 
 import { originalPayment } from '../apps/web/src/features/payroll/settlementTarget.ts';
@@ -650,6 +681,7 @@ test('参缴核定只提交承担任职、原月、登记修订和重核前版�
     assert.throws(() => determineInputs(scope, 'P', [row, { ...other, ...change }]));
   const data = { month: scope.month, personId: 'P', revision: 'S1', items: [row, other] };
   assert.equal(checkedObligation(data, scope, 'P'), data);
+  assert.throws(() => checkedObligation({ ...data, payrollCollections: [] }, scope, 'P'));
   for (const change of [{ month: '2025-08' }, { personId: 'other' }, { revision: 'S2' }, { accountId: 'social' }])
     assert.throws(() => checkedObligation({ ...data, ...change }, scope, 'P'));
 });
@@ -657,7 +689,7 @@ test('参缴核定只提交承担任职、原月、登记修订和重核前版�
 test('核定回执和登记逐笔核对，原岗位、旧汇总和错登记不能替代新修订', () => {
   const scope = { assignmentId: 'J', month: '2025-08' };
   const request = { ...scope, expectedRevision: 'S1', enrollmentRevisions: ['X1','Y1'] };
-  const line = { id: 'D', revision: 'X', accountId: 'A', enrollmentVersion: 'X1' };
+  const line = { id: 'D', revision: 'X', accountId: 'A', enrollmentVersion: 'X1', assignmentId: 'J' };
   const current = { personId: 'P', month: scope.month, revision: 'S2', items: [line] };
   assert.equal(checkedObligation(current, scope, 'P', request), current);
   for (const change of [{ revision: 'S1' }, { personId: 'R' }, { items: [{ ...line, enrollmentVersion: 'X2' }] }])

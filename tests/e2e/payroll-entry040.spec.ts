@@ -1086,6 +1086,434 @@ const taxChoiceTitle = '040 模拟独立税务入口按清单明选、原号重�
 test(taxChoiceTitle, taxChoice);
 native200Test(taxChoiceTitle + ' 原生 200%', taxChoice);
 
+async function singleAccountVisit({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(90_000);
+  const [social, housing, secondPerson, secondAssignment, id, houseId, old, current, houseRev, firstPerson, firstAssignment] =
+    Array.from({ length: 11 }, () => randomUUID());
+  const from = '2025-08-01', month = '2025-08';
+  const unexpected: string[] = [];
+  let accountId = social, employer = true;
+  await page.route('**/api/v1/contribution/**', route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/contribution/'.length);
+    const q = url.searchParams, kind = q.get('purpose'), pension = accountId === social;
+    const personId = pension ? secondPerson : firstPerson, assignmentId = pension ? secondAssignment : firstAssignment;
+    const wrong = () => { unexpected.push(req.method() + ' ' + path); return route.fulfill({ status: 404, json: {} }); };
+    const chosen = pension ? id : houseId, root = 'accounts/' + accountId + '/obligations';
+    const detail = path === root + '/' + chosen;
+    if (req.method() !== 'GET' || (!detail && q.has('includePayrollCollections'))) return wrong();
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': { allowed: true } } } });
+    if (path === 'choices') {
+      const items = kind === 'account' ? [{ id: accountId, kind, label: pension ? '社保乙' : '住房甲' }] :
+        kind === 'person' ? [{ id: personId, kind, accountId, label: '获权人员' }] : [];
+      return route.fulfill({ json: { page: 1, items, hasMore: false } });
+    }
+    const revision = q.get('revision');
+    if (q.get('personId') !== personId || q.get('month') !== month ||
+        (detail ? q.size !== 4 || q.get('includePayrollCollections') !== 'true' ||
+          (pension ? revision !== current && revision !== old : revision !== houseRev) :
+          path !== root || q.size !== 2)) return wrong();
+    const earlier = revision === old;
+    return route.fulfill({ json: { accountId, personId, month, capabilities: {}, items: [{
+      accountId, assignmentId, id: chosen, revision: revision || (pension ? current : houseRev),
+      previous: pension && !earlier ? old : undefined, from, status: 'determined', kind: pension ? 'pension' : 'housing',
+      employeeCents: pension ? earlier ? 59200 : 59680 : 50000, deltaCents: pension && !earlier ? 480 : 0,
+      payrollCents: pension ? earlier ? 0 : 59200 : detail ? 0 : 50000, reservedCents: 0,
+      availableCents: pension ? earlier ? 59200 : 480 : detail ? 50000 : 0, collectedCents: 0, excessCents: 0,
+      employerCents: employer ? 124000 : undefined,
+    }] } });
+  });
+  await signIn(page);
+  const text = (name: string) => page.getByText(name, { exact: true });
+  const value = (name: string) => text(name).locator('..').locator('.object-field-value');
+  for (accountId of [social, housing]) {
+    const pension = accountId === social;
+    await page.goto('/contribution/obligations');
+    await page.getByLabel(/^业务日期/).fill(from);
+    await button(page, pension ? '社保乙' : '住房甲').press('Enter');
+    await button(page, '获权人员').press('Enter');
+    await expect(value('当前工资已扣')).toHaveText(pension ? '592.00 元' : '500.00 元');
+    await expect(text(pension ? housing : social)).toHaveCount(0);
+    const open = link(page, '查看义务原件'), back = button(page, '返回参缴义务');
+    await open.press('Enter');
+    await expect(value('个人义务')).toHaveText(pension ? '596.80 元' : '500.00 元');
+    await expect(value('承担任职')).toHaveText(pension ? secondAssignment : firstAssignment);
+    await expect(value('核定时工资已扣')).toHaveText(pension ? '592.00 元' : '0.00 元');
+    await expect(value('核定时可扣余额')).toHaveText(pension ? '4.80 元' : '500.00 元');
+    await expect(text(pension ? houseId : id)).toHaveCount(0);
+    await expect(page.getByText(/工资实扣历史|尚无工资实扣|扣收依据|分配号/)).toHaveCount(0);
+    if (pension) {
+      await expect(value('义务变化')).toHaveText('4.80 元');
+      await expect(value('单位义务')).toHaveText('1,240.00 元');
+      employer = false;
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(text('单位义务')).toHaveCount(0);
+      await expect(value('核定时工资已扣')).toHaveText('592.00 元');
+      await expect(text('单位义务')).toHaveCount(0);
+      await expect(text('1,240.00 元')).toHaveCount(0);
+      await captureSimulation(page, info, '单账保留个人撤单位');
+      await link(page, '查看上版义务').press('Enter');
+      await expect(value('义务修订')).toHaveText(old);
+      await expect(value('核定时工资已扣')).toHaveText('0.00 元');
+      await expect(value('核定时可扣余额')).toHaveText('592.00 元');
+      await page.goBack();
+      await expect(link(page, '查看上版义务')).toBeFocused();
+    }
+    await back.press('Enter');
+    await expect(open).toBeFocused();
+  }
+  // Independent, social-only sample for the same concurrent worker as housing above.
+  const sole = randomUUID(), ledger = 'accounts/' + sole + '/obligations';
+  const rows = ['pension', 'medical', 'unemployment', 'injury'].map((kind, i) => ({
+    kind, accountId: sole, id: randomUUID(), revision: randomUUID(), assignmentId: firstAssignment,
+    from, status: 'determined', employeeCents: [80000, 20000, 5000, 0][i], deltaCents: 0,
+    payrollCents: [80000, 20000, 5000, 0][i], reservedCents: 0, availableCents: 0, collectedCents: 0, excessCents: 0,
+  }));
+  const actual: string[] = [];
+  await page.route('**/api/v1/contribution/**', route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/contribution/'.length);
+    const q = url.searchParams, kind = q.get('purpose'), row = rows.find(r => path === ledger + '/' + r.id);
+    const reject = () => { unexpected.push(req.method() + ' ' + path); return route.fulfill({ status: 404, json: {} }); };
+    if (req.method() !== 'GET' || (!row && q.has('includePayrollCollections'))) return reject();
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': { allowed: true } } } });
+    if (path === 'choices') {
+      const items = kind === 'account' ? [{ id: sole, kind, label: '甲的社保' }] :
+        kind === 'person' ? [{ id: firstPerson, kind, accountId: sole, label: '兼岗人员甲' }] : [];
+      return route.fulfill({ json: { items, page: 1, hasMore: false } });
+    }
+    if (q.get('personId') !== firstPerson || q.get('month') !== month ||
+        (row ? q.size !== 4 || q.get('revision') !== row.revision || q.get('includePayrollCollections') !== 'true' :
+          path !== ledger || q.size !== 2)) return reject();
+    if (row) actual.push(row.id);
+    return route.fulfill({ json: { accountId: sole, personId: firstPerson, month, capabilities: {},
+      items: row ? [{ ...row, payrollCents: 0, availableCents: row.employeeCents }] : rows } });
+  });
+  await page.goto('/contribution/obligations');
+  await page.getByLabel(/^业务日期/).fill(from);
+  await button(page, '甲的社保').press('Enter');
+  await button(page, '兼岗人员甲').press('Enter');
+  const amounts = ['800.00 元', '200.00 元', '50.00 元', '0.00 元'];
+  const names = ['养老保险', '医疗保险', '失业保险', '工伤保险'];
+  const absent = async () => {
+    await expect(page.getByText(/住房公积金|工资实扣历史|尚无工资实扣|扣收依据|分配号|1,550.00 元/)).toHaveCount(0);
+    for (const code of [houseId, housing, secondAssignment, houseRev]) await expect(text(code)).toHaveCount(0);
+  };
+  await expect(value('个人义务')).toHaveText(amounts);
+  await expect(value('当前工资已扣')).toHaveText(amounts);
+  await expect(value('承担任职')).toHaveText(Array(4).fill(firstAssignment));
+  await absent();
+  for (const [i, name] of names.entries()) {
+    const open = text(name).locator('..').getByRole('link', { name: '查看义务原件', exact: true });
+    await open.press('Enter');
+    await expect(value('义务修订')).toHaveText(rows[i].revision);
+    await expect(value('义务原号')).toHaveText(rows[i].id);
+    await expect(value('个人义务')).toHaveText(amounts[i]);
+    await expect(value('承担任职')).toHaveText(firstAssignment);
+    await expect(value('核定时工资已扣')).toHaveText('0.00 元');
+    await absent();
+    if (i === 3) await captureSimulation(page, info, '单账工伤明确为零');
+    await button(page, '返回参缴义务').press('Enter');
+    await expect(open).toBeFocused();
+  }
+  expect(actual).toEqual(rows.map(row => row.id));
+  expect(unexpected).toEqual([]);
+}
+
+const singleTitle = '040 模拟单账参缴、养老重核两版快照、单位单撤与公积金隔离';
+test(singleTitle, singleAccountVisit);
+native200Test(singleTitle + ' 原生 200%', singleAccountVisit);
+
+async function collectionVisit({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(155_000);
+  const uuid = () => randomUUID();
+  const [accountId, personId, assignmentId, old, current, assessment, newer, e1, e2, e3, e4] =
+    Array.from({ length: 11 }, uuid);
+  const kinds = ['pension', 'medical', 'unemployment', 'injury', 'housing'];
+  const positive = kinds.map(uuid), originalPositive = kinds.map(uuid);
+  const negative = kinds.map(uuid), replaced = kinds.map(uuid);
+  const base = kinds.map((kind, i) => ({ kind, assignmentId, obligationId: uuid(), revision: i ? uuid() : old }));
+  // The housing line is taken over by another eligible assignment on re-assessment.
+  const otherAssignment = uuid();
+  const fresh = base.map((row, i) => ({ ...row, revision: i ? uuid() : current,
+    assignmentId: row.kind === 'housing' ? otherAssignment : assignmentId }));
+  const id = base[0].obligationId, month = '2025-08', from = month + '-01';
+  const amounts = [80000, 20000, 5000, 0, 50000];
+  const [first, refundEvent, replacement] = Array.from({ length: 3 }, uuid);
+  function event(eventId: string, previousEventId: string | undefined, mode: 'initial' | 'extra' | 'cancel-extra' | 'cancel' | 'new') {
+    const carry = mode === 'extra' || mode === 'cancel-extra', refund = mode === 'cancel';
+    return { eventId, previousEventId, assessmentRevision: mode === 'new' ? newer : assessment,
+      status: 'valid', reversal: refund || mode === 'cancel-extra',
+      deltaCents: carry ? 0 : refund ? -155000 : 155000, monthCents: refund ? 0 : 155000,
+      lines: (mode === 'new' ? fresh : base).map((row, index) => ({
+        ...row, carried: index !== 3 && carry, allocationId: index === 3 ? undefined :
+          (refund ? negative : mode === 'new' ? replaced : eventId === first ? originalPositive : positive)[index],
+        originalAllocationId: refund && index !== 3 ? originalPositive[index] : undefined,
+        deltaCents: carry ? 0 : refund ? -amounts[index] : amounts[index], monthCents: refund ? 0 : amounts[index],
+      })),
+    };
+  }
+  const head = event(e1, undefined, 'initial');
+  const chain = [head, { ...event(e2, e1, 'extra'), status: 'invalid' },
+    { ...event(e3, e2, 'cancel-extra'), status: 'invalid' }, event(e4, e3, 'extra')];
+  const reversed = [{ ...event(first, undefined, 'initial'), status: 'invalid' },
+    { ...event(refundEvent, first, 'cancel'), status: 'invalid' }, event(replacement, refundEvent, 'new')];
+  const item = (revision: string, snapshot: boolean) => ({
+    accountId, id, assignmentId, revision, previous: revision === old ? undefined : old, from, kind: 'pension',
+    status: 'determined', reviewRequired: snapshot, employeeCents: 80000, deltaCents: 0, reservedCents: 0, collectedCents: 0, excessCents: 0,
+    payrollCents: snapshot ? 0 : 80000, availableCents: snapshot ? 80000 : 0,
+  });
+  const original = 'accounts/' + accountId + '/obligations';
+  let events = chain, wait = false, failure = 0;
+  // The mock supplies the two wire variants. No registration rights are sent to the browser.
+  let proofRegistrationRedacted = false;
+  const held = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const requests: string[] = [], unexpected: string[] = [];
+  await page.route('**/api/v1/contribution/**', async route => {
+    const req = route.request(), url = new URL(req.url()), q = url.searchParams;
+    const path = url.pathname.slice('/api/v1/contribution/'.length);
+    const bad = () => { unexpected.push(req.method() + ' ' + path); return route.fulfill({ status: 400, json: {} }); };
+    if (req.method() !== 'GET' || (path !== original + '/' + id && q.has('includePayrollCollections'))) return bad();
+    if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': { allowed: true } } } });
+    if (path === 'choices') {
+      const kind = q.get('purpose');
+      const items = kind === 'account' ? [{ kind, id: accountId, label: '上海社保' }] :
+        kind === 'person' ? [{ kind, accountId, id: personId, label: '兼岗甲' }] : [];
+      return route.fulfill({ json: { page: 1, hasMore: false, items } });
+    }
+    if (q.get('personId') !== personId || q.get('month') !== month) return bad();
+    const result = { accountId, personId, month, capabilities: {} };
+    if (path === original && q.size === 2) return route.fulfill({ json: { ...result, items: [item(current, false)] } });
+    const revision = q.get('revision');
+    if (path !== original + '/' + id || q.size !== 4 || q.get('includePayrollCollections') !== 'true' ||
+      (revision !== old && revision !== current)) return bad();
+    requests.push(revision);
+    if (failure) return route.fulfill({ status: failure, json: { message: '无法核对原件。' } });
+    const payrollCollections = proofRegistrationRedacted ? undefined :
+      revision === old && events === reversed ? reversed.slice(0, 2) : events;
+    const json = { ...result, items: [item(revision, true)], payrollCollections };
+    if (wait) { wait = false; held.resolve(); await release.promise; }
+    return route.fulfill({ json });
+  });
+  await signIn(page);
+  await page.goto('/contribution/obligations');
+  await page.getByLabel(/^业务日期/).fill(from);
+  await button(page, '上海社保').press('Enter');
+  await button(page, '兼岗甲').press('Enter');
+  const exact = (text: string) => page.getByText(text, { exact: true });
+  const value = (text: string) => exact(text).locator('..').locator('.object-field-value:visible');
+  const open = link(page, '查看义务原件'), prior = link(page, '查看上版义务');
+  const back = button(page, '返回参缴义务');
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const history = exact('工资实扣历史'), empty = page.getByText(/本版及此前尚无工资实扣/);
+  await expect(value('当前工资已扣')).toHaveText('800.00 元');
+  await expect(exact(assignmentId)).toBeVisible();
+  await expect(history).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await prior.press('Enter');
+  await expect(history).toBeVisible();
+  expect(requests).toEqual([old]);
+  await expect(exact('核定时义务与扣收情况需要核对。')).toBeVisible();
+  await expect(exact('当前义务与扣收情况需要核对。')).toHaveCount(0);
+  await expect(value('核定时工资已扣')).toHaveText('0.00 元');
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '0.00 元', '0.00 元', '0.00 元']);
+  await expect(value('该次后全月实扣')).toHaveText(Array(4).fill('1,550.00 元'));
+  await expect(value('原采用现状')).toHaveText(['核验通过', '已失效', '已失效', '核验通过']);
+  await expect(exact('第 3 次 · 冲回')).toBeVisible();
+  const details = page.locator('details').filter({ hasText: '扣收依据' });
+  const positiveAmounts = ['800.00 元', '200.00 元', '50.00 元', '0.00 元', '500.00 元'];
+  const zero = Array(5).fill('0.00 元');
+  const rowValues = (index: number, name: string) => details.nth(index).getByText(name, { exact: true })
+    .locator('..').locator('.object-field-value');
+  const insuranceNames = ['养老保险', '医疗保险', '失业保险', '工伤保险', '住房公积金'];
+  const checkLines = async (index: number, lines: typeof base, allocations: string[], carried = false, targets?: string[]) => {
+    const breakdown = details.nth(index).locator('section.object-detail-section');
+    await expect(breakdown).toHaveCount(5);
+    for (const [i, name] of insuranceNames.entries()) {
+      const row = breakdown.nth(i);
+      await expect(row.getByRole('heading')).toHaveText(name + (i !== 3 && carried ? ' · 沿用原分配' : ''));
+      for (const [label, ids] of [['分配号', allocations], ['冲回所指分配号', targets]] as const) {
+        const field = row.getByText(label, { exact: true });
+        if (i === 3 || !ids) await expect(field).toHaveCount(0);
+        else await expect(field.locator('..').locator('.object-field-value')).toHaveText(ids[i]);
+      }
+    }
+    await expect(rowValues(index, '义务原号')).toHaveText(lines.map(line => line.obligationId));
+    await expect(rowValues(index, '义务修订')).toHaveText(lines.map(line => line.revision));
+    await expect(rowValues(index, '承担任职')).toHaveText(lines.map(line => line.assignmentId));
+  };
+  const checkEvent = async (index: number, entry: typeof head) => {
+    await expect(rowValues(index, '扣收事件号')).toHaveText(entry.eventId);
+    await expect(rowValues(index, '该次核定修订')).toHaveText(entry.assessmentRevision);
+    if (entry.previousEventId) await expect(rowValues(index, '上一事件号')).toHaveText(entry.previousEventId);
+    else await expect(rowValues(index, '上一事件号')).toHaveCount(0);
+  };
+  for (let index = 0; index < 4; index++) {
+    const section = details.nth(index);
+    await section.locator('summary').press('Enter');
+    await expect(rowValues(index, '该次实扣')).toHaveText(index ? zero : positiveAmounts);
+    await expect(rowValues(index, '该次后全月实扣')).toHaveText(positiveAmounts);
+    await checkEvent(index, chain[index]);
+    for (const i of [0, 1, 2, 4]) await expect(section.getByText(positive[i], { exact: true })).toBeVisible();
+    await expect(section.getByText(positive[3], { exact: true })).toHaveCount(0);
+    await checkLines(index, base, positive, index !== 0);
+    await expect(section.getByText(/沿用原分配/)).toHaveCount(index ? 4 : 0);
+    await section.locator('summary').press('Enter');
+  }
+  await details.nth(2).locator('summary').press('Enter');
+  await captureSimulation(page, info, '追加反向沿用分配');
+  // Only the intermediate enrollment used by a proof loses read permission.
+  // The selected original stays readable, both with and without collection events.
+  let oldReads = 1;
+  const checkOldRead = () => expect(requests).toEqual(Array(++oldReads).fill(old));
+  const checkOmitted = async () => {
+    const response = page.waitForResponse(r => r.url().includes(original + '/' + id) && r.status() === 200);
+    await refresh();
+    expect(await (await response).json()).not.toHaveProperty('payrollCollections');
+    await expect(value('义务修订')).toHaveText(old);
+    await expect(value('个人义务')).toHaveText('800.00 元');
+    await expect(history).toHaveCount(0);
+    await expect(empty).toHaveCount(0);
+    await expect(details).toHaveCount(0);
+    checkOldRead();
+    for (const code of [e1, e2, e3, e4, ...positive, base[4].obligationId, assessment]) await expect(exact(code)).toHaveCount(0);
+  };
+  proofRegistrationRedacted = true;
+  await checkOmitted();
+  await captureSimulation(page, info, '中间登记撤权保留目标原件');
+  proofRegistrationRedacted = false;
+  await refresh();
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '0.00 元', '0.00 元', '0.00 元']);
+  checkOldRead();
+  events = [];
+  proofRegistrationRedacted = true;
+  await checkOmitted();
+  proofRegistrationRedacted = false;
+  await refresh();
+  await expect(empty).toBeVisible();
+  await expect(history).toHaveCount(0);
+  checkOldRead();
+  await captureSimulation(page, info, '足权无事件');
+  events = reversed;
+  await refresh();
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '-1,550.00 元']);
+  await expect(value('该次后全月实扣')).toHaveText(['1,550.00 元', '0.00 元']);
+  await expect(value('原采用现状')).toHaveText(['已失效', '已失效']);
+  await expect(exact('第 2 次 · 冲回')).toBeVisible();
+  const checkReversedPrefix = async () => {
+    for (const i of [0, 1]) {
+      const toggle = details.nth(i).locator('summary');
+      await toggle.press('Enter');
+      await checkEvent(i, reversed[i]);
+      await checkLines(i, base, i ? negative : originalPositive, false, i ? originalPositive : undefined);
+      await expect(rowValues(i, '分配号')).toHaveText((i ? negative : originalPositive).filter((_, j) => j !== 3));
+      await expect(rowValues(i, '冲回所指分配号')).toHaveText(i ? originalPositive.filter((_, j) => j !== 3) : []);
+      await expect(rowValues(i, '该次后全月实扣')).toHaveText(i ? zero : positiveAmounts);
+      await expect(rowValues(i, '该次实扣')).toHaveText(i ?
+        ['-800.00 元', '-200.00 元', '-50.00 元', '0.00 元', '-500.00 元'] : positiveAmounts);
+      await toggle.press('Enter');
+    }
+  };
+  await checkReversedPrefix();
+  await details.nth(1).locator('summary').press('Enter');
+  await expect(exact(otherAssignment)).toHaveCount(0);
+  await expect(exact(replacement)).toHaveCount(0);
+  checkOldRead();
+  await expect(exact(newer)).toHaveCount(0);
+  await captureSimulation(page, info, '原版整笔冲回截至前件');
+  await back.press('Enter');
+  await expect(prior).toBeFocused();
+  await open.press('Enter');
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '-1,550.00 元', '1,550.00 元']);
+  await expect(value('原采用现状')).toHaveText(['已失效', '已失效', '核验通过']);
+  await expect(exact('第 2 次 · 冲回')).toBeVisible();
+  await checkReversedPrefix();
+  await details.nth(2).locator('summary').press('Enter');
+  expect(requests).toEqual([...Array(oldReads).fill(old), current]);
+  await checkLines(2, fresh, replaced);
+  await expect(rowValues(2, '该次实扣')).toHaveText(positiveAmounts);
+  await expect(rowValues(2, '该次后全月实扣')).toHaveText(positiveAmounts);
+  await expect(rowValues(2, '分配号')).toHaveText(replaced.filter((_, i) => i !== 3));
+  await checkEvent(2, reversed[2]);
+  await captureSimulation(page, info, '重核后公积金承担岗变更');
+  const delayed = Promise.withResolvers<void>(), deliver = Promise.withResolvers<void>();
+  const query = (url: URL) => url.pathname.endsWith('/' + original + '/' + id);
+  await page.route(query, async route => {
+    delayed.resolve();
+    await deliver.promise;
+    await route.fulfill({ json: { accountId, personId, month, capabilities: {},
+      items: [item(current, true)], payrollCollections: reversed } });
+  }, { times: 1 });
+  const pending = page.waitForRequest(r => query(new URL(r.url())));
+  await refresh();
+  const request = await pending;
+  try {
+    await delayed.promise;
+    const q = new URL(request.url()).searchParams;
+    expect(request.method()).toBe('GET');
+    expect(Object.fromEntries(q)).toEqual({ personId, month, revision: current, includePayrollCollections: 'true' });
+    expect(q.size).toBe(4);
+    failure = 404;
+    await refresh();
+    await expect(button(page, '重新读取')).toBeVisible();
+    await expect(history).toHaveCount(0);
+    await expect(exact(current)).toHaveCount(0);
+  } finally { deliver.resolve(); }
+  const response = await request.response();
+  expect(response?.status()).toBe(200);
+  await response!.finished();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(button(page, '重新读取')).toBeVisible();
+  await expect(history).toHaveCount(0);
+  await expect(exact(current)).toHaveCount(0);
+  await expect(exact(replacement)).toHaveCount(0);
+  failure = 0;
+  await button(page, '重新读取').press('Enter');
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '-1,550.00 元', '1,550.00 元']);
+  // The housing enrollment changes after the new adoption. The server rechecks
+  // that same event and reports it invalid without changing historical amounts.
+  events = reversed.map(entry => ({ ...entry, status: 'invalid' }));
+  await refresh();
+  await expect(value('原采用现状')).toHaveText(['已失效', '已失效', '已失效']);
+  await expect(value('该次实扣')).toHaveText(['1,550.00 元', '-1,550.00 元', '1,550.00 元']);
+  await details.nth(2).locator('summary').press('Enter');
+  await checkEvent(2, reversed[2]);
+  await checkLines(2, fresh, replaced);
+  await expect(rowValues(2, '该次实扣')).toHaveText(positiveAmounts);
+  await captureSimulation(page, info, '后续登记改变仍查原来实扣');
+  events = [{ ...head, status: 'unknown' }];
+  await refresh();
+  await expect(button(page, '重新读取')).toBeVisible();
+  await expect(exact(assignmentId)).toHaveCount(0);
+  await expect(exact(otherAssignment)).toHaveCount(0);
+  await expect(history).toHaveCount(0);
+  for (failure of [503, 404]) {
+    const done = page.waitForResponse(r => r.url().includes(original + '/' + id) && r.status() === failure);
+    await button(page, '重新读取').press('Enter');
+    await done;
+    await expect(button(page, '重新读取')).toBeVisible();
+    await expect(exact(current)).toHaveCount(0);
+    await expect(empty).toHaveCount(0);
+  }
+  failure = 0;
+  events = reversed;
+  const late = page.waitForEvent('requestfinished', r => r.url().includes(original + '/' + id));
+  wait = true;
+  try {
+    await button(page, '重新读取').press('Enter');
+    await held.promise;
+    await page.goBack();
+    await expect(open).toBeFocused();
+  } finally { release.resolve(); }
+  await late;
+  await expect(value('当前工资已扣')).toHaveText('800.00 元');
+  await expect(history).toHaveCount(0);
+  expect(requests).toEqual([...Array(oldReads).fill(old), ...Array(8).fill(current)]);
+  expect(unexpected).toEqual([]);
+}
+
+const collectionTitle = '040 模拟参缴义务精确原件、实扣承继与冲回、两版截止点、撤权及迟回';
+test(collectionTitle, collectionVisit);
+native200Test(collectionTitle + ' 原生 200%', collectionVisit);
+
 async function accounts({ page }: { page: Page }, info: TestInfo) {
   info.setTimeout(120_000);
   const [personId, assignmentId, social, housing, x, y, l1, l2, s1, s2, old, current, proof, proofRev] =
@@ -1094,7 +1522,7 @@ async function accounts({ page }: { page: Page }, info: TestInfo) {
   const writes: { key: string; body: unknown }[] = [];
   let unavailable = true, home = true, employer = true;
   const lines = (previous: boolean) => [social, housing].map((accountId, i) => ({
-    id: i ? l2 : l1, revision: i ? y : previous ? old : current, accountId,
+    id: i ? l2 : l1, revision: i ? y : previous ? old : current, accountId, assignmentId,
     previous: !previous && !i ? old : undefined, from, status: 'determined', kind: i ? 'housing' : 'pension',
     employeeCents: previous ? 20100 : 20400, employerCents: employer ? 71300 : undefined,
     availableCents: 20100, payrollCents: 0, collectedCents: 0, reservedCents: 0, deltaCents: 300, excessCents: 0,
@@ -1107,6 +1535,7 @@ async function accounts({ page }: { page: Page }, info: TestInfo) {
   await page.route('**/api/v1/contribution/**', async route => {
     const r = route.request(), url = new URL(r.url()), path = url.pathname.slice('/api/v1/contribution/'.length);
     const q = url.searchParams, accountId = q.get('accountId');
+    expect(q.getAll('includePayrollCollections')).toEqual(path === 'accounts/' + social + '/obligations/' + l1 ? ['true'] : []);
     const missing = () => route.fulfill({ status: 404, json: { message: '当前不可查看。' } });
     if (path === 'workspace') return route.fulfill({ json: { capabilities: { 'contribution.read': yes } } });
     if (path === 'choices') {
