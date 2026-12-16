@@ -42,13 +42,13 @@ source_purpose_use 以实例、配置修订、purpose_role、期间为键，分�
 
 单行 id、revision、previous、kind、status、from、until、employeeCents、payrollCents、collectedCents（其他收款）、reservedCents、availableCents、deltaCents、proofs 和可见 source、adoptedRef 按读权投影。contributionEmployerAmount 与 M13 的 employerAmount 隔离，另裁单位额、单位差额、单位比例、基数等可反推明细和派生合计。证明只在获准范围给原行、版、paidOn、金额和状态。机构无回执显示未核实。capabilities 分动作回 allowed 及允许公开的 reasonCode，pending、invalid、ready、confirmed 与授权分开。拒绝体无敏感标识。400 非法，403 可见无动作，404 不可见，409 已过期、余额不足、同键异载或前置冲突。断联按原请求查，未明不换号。
 
+[回执核验](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751744698)在请求锁内按实例、经办、请求号、完整动作、摘要、原件号及版查证。核定按原办理绑定的人月与承担岗取五项，首版无前件，重核各行按稳定号、账户及直接前版逐一核等。两版可由不同经办或不同承担岗办理。配置、登记及证明核原经办、原动作和真实版本关系。按原动作复验权限，重送沿用已验原件并另算今日可办性。明确缺件或失权隐藏为 404，同键异载且有权才回 409。同号跨经办独立。能力探测缺少已核原件、查询中止或多因故障均整件清空，保留内部原因和重试信号。
+
 ### 2.1 工资扣收历史
 
 [单件差异](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752110847)仅适用账户义务确切版详情。行上 assignmentId 取该项原承担岗。GET 单件要求 accountId、id、personId、month、revision，可选 includePayrollCollections=true 或 false。列表、按岗、核定、原号重送不接此参数。已获权基础行仍按参缴基数与单位字段原权投影。先判目标，锁定本人当月和主体，再按固定范围核同月全部核定及登记全段的 contribution.read 和 contributionBasis，含无事件及后继版。双账获权才查组，交付前重验。
 
 只查所选核定及其前版的 adopted，排除 transfer。沿 previous_result 排序，按 settlement_outbox.event_id 给 eventId 和紧邻 previousEventId。按事件给 assessmentRevision、reversal、status、deltaCents、monthCents、lines。按养老、医疗、失业、工伤、住房给 kind、obligationId、revision、assignmentId、carried、当次和全月分。allocationId 仅在有个人分配时给，originalAllocationId 只在负行指原正号。核对五类原件双向完整及逐项实值，状态依 CheckAdoption 的当前查证，确证已变用 invalid，正常用 valid，无法确证则整件失败。不外传工资结果号、付款号、工资行或税账号。权限省略与空数组分别验证，示例见 413 §3.6。
-
-[回执核验](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751744698)在请求锁内按实例、经办、请求号、完整动作、摘要、原件号及版查证。核定按原办理绑定的人月与承担岗取五项，首版无前件，重核各行按稳定号、账户及直接前版逐一核等。两版可由不同经办或不同承担岗办理。配置、登记及证明核原经办、原动作和真实版本关系。按原动作复验权限，重送沿用已验原件并另算今日可办性。明确缺件或失权隐藏为 404，同键异载且有权才回 409。同号跨经办独立。能力探测缺少已核原件、查询中止或多因故障均整件清空，保留内部原因和重试信号。
 
 先按实例、责任主体、人和月核实所有核定原登记、与当月重叠的现登记及该月证明引用的登记。各取真实完整作用段，包括仅在两次更正之间被证明引用的版本。缩短或分段后的现登记不套新办的整月齐项前提。取得扣收组之前及交付前逐项复核，未获全权不探查扣收、有无事件均省组。历史原件在授权完整时仍可读。
 
