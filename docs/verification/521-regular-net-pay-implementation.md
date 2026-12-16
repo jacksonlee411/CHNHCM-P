@@ -545,3 +545,23 @@ c00b2452 的四件增量只在预测用的 PayAssignment 入口确认单一直�
 | TestRegularIncomeTransfer | 23.11 | 扣缴账 585bcec1-644b-4646-8e2b-31745159bd76 与 780ada53-f840-4c08-9d3c-eeb3151901fa 分别 463.50 元、664.50 元，共 1,128 元。净额 38,033 元，比原三笔多 112 元 |
 
 [按 D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756460302)只采用 A 244f0f8e 两路径 65 件。完整号差量 ab8067d0，清单 fb304586。08e3e40c 的 Web 树 e461ccc2 与 A 相同，保留 F 的生成、历史、拒绝和分组。10:10:42–10:12:10 生成零差，make check 全过，原两项 TS2353 已消除。10:12:15 P53 [清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756674959)。[接件静核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756646589)范围仅两路径与当前合同。组合仍有被动续期、多份评估入口两重大和旧当前件承担岗一普通，另验正式挂载、历史和真实页面。
+
+## 32　三域入口和明选的增量方案
+
+[F 接 A 后逐项对照](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756646589)，[D 限定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756759485)，[旧件同人补充](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756823335)。P53 于 10:14 推 08e3e40c，续取 A 01、05a、05b、06。84103fba 上登记 189 无重，040、041 及导航、两件测试和评审记录合差 dd46d3ef。重建目录后 --check 成功。A 02 待 U2 同版，03、04 未取，目录尚按设计态验证。生成和全检通过版本仅为 08e3e40c。
+
+[522 §6.12 与 523 §8.19–20](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756889606)。方案独评 R1 7aa3c0fb，W、S 各无重大，W1 分域撤读对照、S1 最外层同码与混合、S2 旧件独立读权各一普通。R2 和 R3 同为 fadf831b 树 2104cd67，两范围均零，逐项独销并整版确认。S 同时补双岗均可读但归属异人的失配及月中入职、离岗历史。实施和联验另计。
+
+### 32.1 旧口同因清单与预期
+
+以 84103fba 为准。旧入口在 bootstrap/settlement.go，待用入口在 statutory_routes.go、regular_payroll_routes.go。旧 GET 只保留现权原件分流。旧给定金额 POST 的先验、按键和撤权回归须保留在旧件预置侧，同时新增现行 HTTP 反例。Go 中 assess226 共 57 个调用，另有 annual_bonus_revision、payroll_group_settlement、payroll_settlement_reconciliation、statutory_originals 四组直写。payroll_consumers 和 payroll_originals 复核按原号读和隐藏；payroll_joint 已走隔离新口。
+
+| 原场景 | 预置和现版需分别保住的结果 |
+| --- | --- |
+| payroll223 第 1211、1438、1541、1562 行 | 三次税费依据分别关联原岗、18,000 元及转岗前后 16,000 元。真实授予、冻结、预算、单发封存、跨岗、分组和拒绝仍经现版菜单及服务 |
+| payroll226 第 112、313、373、387 行 | 两付款方合计毛薪 10,000 元、个人 1,000 元，净 9,000 元，其中 2,000 元部分到账和 7,000 元未到。连续更正 10,000 → 10,500 → 10,300 元，再同净额换构成，差额 500、−200、0 元，替代工资单、关期、异期成本 −200 和 200 元、回执原号。旧假勤来源不转新办 |
+| payroll226 第 751、759、841 行 | 出勤角色不得写税，税费与工资分权，办理人、返回与所属月明确。按组候选选择、撤权、取消、分授封存与发布、结果定位和计数。另保留原撤回复现场景，归 E 排查 |
+| raise-cycle 第 67、101 行 | 三月至五月调薪跨月 10,000、10,500、10,500 元。按原期查原薪、调薪采用及权限。改件归属待 D 明确 |
+| payroll-history 与 040 | 旧人月各两版，双岗 16,000 元，旧候选确认 409，导入历史后查回和下游。真实显示历史与当前业务新办分测 |
+
+逐项保留原角色和原号。旧态、现版拒绝、现版成功各记受测版本，不能把只读或导入算作新封存。页面两档分开记。清单属方案，尚未切换或实跑。
