@@ -380,3 +380,61 @@ P53 2026-12-16 北京时间。实施 R1 隔离树 e3165247ccf5a252a95e8f1d5ecc86
 08:37:59–08:42:18 单发旧件五根 257.328 秒通过。AnnualBonusToPayable 73.44 秒，GroupSettlementLegacyUnpaid223、LegacyBonus223、LegacyFirstBonus223 依次 46.18、46.96、45.52 秒，PayrollSeparateBonusRetainsOtherPost129 45.20 秒。旧候选 fb8b5ae7-c919-4716-8371-18a055c8bc0b 不可借升级确认。原奖金 67aff500-2115-4253-a4eb-27e5b5d501fe、原封存 0728b869-4c1d-4044-81ac-8d61c5d1137e。纯奖金旧试算 ad167d02-08c4-4121-a47d-f655561c2323 不可重挂。双岗单发 f0a37e39-cafb-4517-9a60-4443f1b7a1bf 保持 15,000 元及 35,000 元两行。
 
 [双岗全退和后错](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7754925401)。f923c6a2 同版 08:42:18 起 TestRegularPayrollUnpaidPension 95.72 秒通过。M12 e6eea67f、M04 原段 54439b9b。双岗全退 7fb7d2e4-c3f9-44e2-9ea6-1cae0c9568d3，原封存 39b09498-5d88-4a17-b381-585ac2d51d76 请求 c31cb410-6ace-4bee-84e3-1276f0375dcc 净 18,022.50 元，承诺 f6c0ffca-1961-4901-aa41-bc51cb3325fa、付款 b385e6ee-d36c-49be-8a05-a14271bc9535、所得 4f80937f-4673-4fb4-9e3a-314f899b7c7f。真实全退后 Go、HTTP 各核付款 1 次，已变报需复核。另注入付款晚错，各 1 次、503 无值，撤授权再恢复 200/404/403/200/403/200。未含 U。 08:44:02 核原常驻，临时库和进程已退，08:44:05 [清场交还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754924897)。
+
+## 25　反向目标、缺证和前账晚错
+
+M10 工资实施轮次与 §22–23 用途专项分开计。方案依据 522 §6.7、523 §8.17。R4 的期初先后、独立付款用途、选择吞锁错、真实雇主非首付款方及重送锁后状态五处，R5 逐项核销。下列是静态独评。实测另列，不把测试编译问题记为产品通过。
+
+| 轮次与隔离树 | 发现与处置 |
+|---|---|
+| R5 f923c6a2 | 两重。反向误套新执行的现行付款资格，已变时在核付款之前退出。旧无行缺证报 M10_CONFLICT，被候选、预测和选择解释为重算或跳项。[反向限定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754679183)及[缺证专项](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754693451) |
+| R6 93fdeccd | 一重一普。反向只认确切的原待冲承诺、原结果、原段与已存证据，撤掉中间稿 21f51a5c 仅核位置的分支。原采用缺失整件 503。两项原例独销。仍漏前笔变化早退遮蔽付款迟错，以及合法单发未封时其 READY 试算进入普通选择误报缺证。[漏因](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754903368) |
+| R7 db28275f | 产品无新增，R6 两项独销。按实例和试算关联原单发候选排除，所有账项确证已变后仍核付款，未知优先。新增测试误用另一函数内部凭据助手，编译阻断，不计整版退出。[分核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754969099) |
+| R8、R9 6b926d1b | 同版零重零普，新增用例从本例浏览器取会话。静核未检出单元测试中内嵌 ID 初始化错误，实编首败另列 |
+| R10 7f5827d6 | 零重零普。仅改一处单元测试，先构造后给内嵌字段赋值。首编项独销。35434918 另加反向后逐方净额验算，静核未添发现 |
+
+2026-12-16 北京时间，P53 于 08:48:59 核闲，08:49:02 [复窗实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755027529)。6b926d1b 单测五包通过、工资 trial_payer_test.go:89 编译失败。08:50:26 改仅测试字段初始化，7f5827d6 六包全部通过。[首败及修复](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755061667)。
+
+08:50:34–08:54:59 四根 243.437 秒通过。[双付款双序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755112758)。P53 7f5827d6，R10 仅修测试内嵌 ID 赋值，整核无新增。原双付款反向首败同条件复跑，DualPayerAdoption 63.46 秒、DualPayerReverseOrder 63.63 秒通过。各封存净额 18,046.50 元，仅变 P2 绑定，原号重送无新增，发布、付款和成本拒绝。注入付款取证迟错各中 1 次无新增，恢复后冲回 −18,046.50 元，重发原冲回号不变。
+
+| 顺序 | 封存 | 请求 | 冲回请求 | 冲回原号 |
+|---|---|---|---|---|
+| 正 | f6ca5b5a-ec94-47e4-83b1-11179f862741 | f63cc4b6-f8a3-44ba-8c93-472734c7d8e6 | b5e48742-a339-4533-964f-fb8f1ebe7e69 | d3d101f4-6ef2-41a8-b213-4460a7442e57 |
+| 逆 | 816c6fac-0ae3-46b4-906f-5f84e14cc309 | 43ae244f-61cf-499b-9281-e2d24b11f1fa | a38906f4-b964-4533-ac2c-303fefbd9423 | 22e5ec75-b399-42cb-be5d-2afbc5e11161 |
+
+[缺证、预测和单发](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755156107)。ForecastPayers 71.11 秒。仅在临时库读取原试算 cf4f96e2-dfd2-4fcb-9681-0f99130e9ebe 时令其返回残缺付款用途。原行未改，拟发 5512068f-1d30-4367-9f19-903980fa2674、候选 918e7c68-99f7-4352-807b-7bf3aeaa1fd1。结算台、预测、拟发及评估选择无值 503，计数 27 不增，恢复后可查。同月期初 d6170985-bcb7-47ab-ae16-319ebf17c1ec。旧无行缺证在单测用空明细，§24 升级只证旧件不变。LegacyFirstBonus223 45.21 秒。单发未封试算 bd80502a-e989-4b32-8aa2-867de2b824bc 未进入普通选择，该页零项。
+
+[真实组合重验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755246183)。7f5827d6 P53 08:54:59–08:59:45 两根 284.204 秒通过。Joint 187.16 秒，八月原评估 908e266f-ba7f-42f9-aa52-6b5fc60d4397 受控使七月已核原件报已变，随后付款迟错命中 1 次，评估选择不得丢错或写入。三笔净额 37,921 元。另库 UnpaidPension 97.02 秒全退和读权恢复通过，末行独立净额 18,022.50 元，不加进三笔。
+
+| 封存 | 请求 | 承诺 | 付款 | 所得 | 净额元 |
+|---|---|---|---|---|---:|
+| 24b37b14-433c-4429-84fc-4b1602e1ea7d | 7f8e2b91-e092-46c6-ae92-e47af406ac81 | 1fc2c6e4-4309-4432-af49-7687294b7177 | 5d9f7ad8-9313-4c52-9339-669ee07a0e34 | 88b65917-c8e0-443e-9999-8334acfef441 | 18046.50 |
+| f74adff6-ca13-4bb4-b4d8-3fcf0e156bc5 | 810fe6b0-7e18-4d42-9108-b68e8df116e7 | 409b548b-2a38-4649-ba66-0ef856ed31ea | 22dcab16-a2bd-427c-8bdf-b8bedcd2c8cb | 1efd81d1-fda2-4bc2-a5be-b789305047e7 | 18046.50 |
+| 8ead458f-c9d3-4725-aaeb-614981a45184 | 5218ef04-b56f-420f-b44b-b8bf4891c4ee | 3d27e62e-5d9e-4db5-badc-e0c02091f7f7 | 07689d80-cd5f-4411-b229-c7251f10893a | cf494673-703e-473d-9087-e752c42d3eb6 | 1828.00 |
+| 77d97a9d-c8b4-4986-82a2-75d4a36e05ce | 9b7c9a6d-3394-4bdb-a0cb-0820180ec0f7 | ad92e919-1e07-43c1-a293-96ad6230cb92 | 12df8f2b-10b9-45c1-b154-d2cdaa8da61d | d1d66e42-6257-4c20-a0bb-dd837efb4794 | 18022.50 |
+
+[逐方重验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755298807)。P53 08:59:45–09:02:30，354349184d8c3bdf01577517b77aee02c7c2dc01 只加逐方余额断言。双序实测 66.52 秒和 65.54 秒均通过。仅变第二付款方绑定，同号重送后按原号及 previous 逐方核净额定义，每方恰两批。封存与反向金额单位为分。
+
+| 付款方 | 封存 | 反向 | 原值 | 冲销 | 余额 |
+|---|---|---|---:|---:|---:|
+| 7aebbf3d-8cd7-4e85-b5d1-04ba96e83c79 | 4c8dc44f-ab20-4572-a905-763969d6b424 | 6632101d-7099-48cb-b50c-8761283ba0d2 | 1004650 | -1004650 | 0 |
+| 8933cda1-0d9e-4415-bee4-b80b1572b04a | 4c8dc44f-ab20-4572-a905-763969d6b424 | 6632101d-7099-48cb-b50c-8761283ba0d2 | 800000 | -800000 | 0 |
+| 1a3498b8-64d9-4e96-be3b-8b7e44e9dc8c | 73527a04-8bbe-4377-9a66-237e8da21370 | d133ecb2-70d2-46ea-aa22-bc3c90ca7370 | 1004650 | -1004650 | 0 |
+| e1a0b556-dcd6-4c6b-ab3d-f3bebce89129 | 73527a04-8bbe-4377-9a66-237e8da21370 | d133ecb2-70d2-46ea-aa22-bc3c90ca7370 | 800000 | -800000 | 0 |
+
+09:02:30–09:04:44 同版复验福利 69.29 秒、跨年 20.48 秒、期初 39.23 秒，三根 129.038 秒全部通过。09:04:48 核原六个常驻、无新增测试库或进程。09:04:50 [清场交还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755343952)。
+
+## 26　旧税缴读取与两目录
+
+139 首败见 §23。[D 对三个读取入口的限定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754664952)包括 worktime.go 的税缴 GET、assessment_routes.go、settlement.go 的 legacyAssessment 和测试。跨岗指定修订仍限权，未指定修订仍须核承担岗。故障时 Go 值清空，HTTP 不返回原件或私文。POST、工时和 X03 未改。
+
+| 独评轮次 | 重大 | 普通 | 发现及核销 |
+|---|---:|---:|---|
+| R1–3 | 0 | 2→0 | 见 §23，13c36f6c 仅核原 14 项和内层终验 |
+| R4 af0c78ff | 1 | 2 | [同因](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754479550)。只按状态码和业务码识别后仍返回原对象，同码可携私文和字段。误将税目录包裹的登录失效判为 503，旧税缴存储错误还可裸返 |
+| R5 432aa5af | 0 | 1 | 重建公开错误并核旧件来源，R4 已销。按 D 定界，包裹后的所有叶子均为 AUTH_REQUIRED 时保留 401，修正 §23 早稿对全部多因一概 503 的说明，混有其他错误两序仍 503。新增任职断段原 409 被误判为 503 |
+| R6、R7 a50f0c98 | 0 | 0 | [第六轮前锁版](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754988148)。仅在两个任职目录识别相应来源的确切冲突，旧组合税目录两叶、缴目录单一原错。跨岗二查、内外终验、提交失败和原件私码加入同版，独销后两轮整核通过 |
+
+### 26.1　逐笔税账与新版参缴组合
+
+[逐笔与组合独核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755286356)。R9 35434918 核 M04 授权原段和 M12 全退后核实原采用，L1–18 维持核销。R10 703bc4e9 加上述五件，一普通。实际 E e6eea67f 经 dependencyFailure 将断段包为 CONTRIBUTION_VERIFICATION 和 ASSIGNMENT_CHANGED 双叶，旧组合单错用例未覆盖。仅在对应目录核实来源和固定公文，反序、私文及夹杂其他原因仍 503。R11 21b79764 产品独销。测试夹具匿名嵌入接口遮蔽同名方法，编译阻断计一重大。R12、R13 3018f885 具名转发，静态零重零普。用例设计为调用 M04 取得真实结果后注错，非破坏真实任职。该组合与原 139 复验分列。
