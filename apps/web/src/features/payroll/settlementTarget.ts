@@ -57,6 +57,16 @@ export function selectSettlement<T extends { id: string; periodId: string; month
   return row.periodId === periodId && row.month === month ? row : undefined;
 }
 
+// Undefined starts a new visit. Null requires a deliberate choice after a
+// withdrawal. Otherwise re-read only the number actually shown on this desk.
+export function selectDeskRow<T extends { id: string; periodId: string; month: string }>(
+  rows: readonly T[] | null | undefined, explicit: string | undefined,
+  shown: string | null | undefined, periodId: string, month: string,
+) {
+  if (!explicit && shown === null) return;
+  return selectSettlement(rows, explicit || shown || null, periodId, month);
+}
+
 export function originalPayment<R extends { id: string; resultId: string; lines: { id: string }[] }>(
   bank: { resultId: string; records: R[] }, resultId: string, requestId: string, lineId: string,
 ) {

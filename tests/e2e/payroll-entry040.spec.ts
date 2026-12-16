@@ -90,7 +90,7 @@ async function checkBookmarks(page: Page, desk: string, assessment: URL, assignm
   }
   expect(reads).toEqual([]);
   await page.goto(desk + '&result=' + randomUUID());
-  await expect(page.getByRole('alert').filter({ hasText: '已失效或无法查看' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: '无法核对所选工资记录' })).toBeVisible();
   await expect(button(page, '准备正式封存')).toHaveCount(0);
   await expect(link(page, '税务评估')).toHaveCount(0);
   assessment.searchParams.set('revision', revision);

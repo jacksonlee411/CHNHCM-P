@@ -27,7 +27,7 @@ import {
   settlementLink,
   type Operator,
 } from './SettlementForm';
-import { selectSettlement } from './settlementTarget';
+import { selectDeskRow, selectSettlement } from './settlementTarget';
 import { readableBasis } from './statutoryOriginal';
 import { TimeRecord } from './TimeRecord';
 import { Assessment } from './Assessment';
@@ -244,24 +244,24 @@ function Settlements({ session }: { session: Operator }) {
   const visit = useOriginalVisit(session);
   const origin = visit.point?.ticket?.source;
   const returning = !!origin?.candidateId;
-  // Remember even an implicitly selected single row. A later read may
-  // contain a different sole pending row after another operator’s changes.
-  const chosen = useRef<{ key: string; id: string } | undefined>(undefined);
-  const selected = origin?.candidateId ?? params.get('candidate') ?? (chosen.current?.key === location.key ? chosen.current.id : null);
+  // Only the local selector replaces this history entry within the same
+  // visit. Carry the other selection in memory, never in history state.
+  const shown = useRef<{ key: string; candidate?: string | null; result?: string | null }>({ key: location.key });
+  const replacing = useNavigationType() === 'REPLACE' && location.state?.settlementFrom === shown.current.key;
+  const sameVisit = shown.current.key === location.key;
+  const previous = sameVisit || replacing ? shown.current : undefined;
+  const requested = origin?.candidateId ?? params.get('candidate') ?? undefined;
+  const priorCandidate = sameVisit || (replacing && location.state.changedSettlement === 'result') ? previous?.candidate : undefined;
+  const selected = requested ?? priorCandidate;
   const deskMonth = view.data?.month ?? '';
   const pending = (view.data?.candidates || []).filter(c => c.state === 'PENDING');
-  const exact = selectSettlement(pending, selected, periodId, deskMonth);
+  const exact = selectDeskRow(pending, requested, priorCandidate, periodId, deskMonth);
   const forecast = exact && candidateSource(exact, { assignmentId, periodId, month: deskMonth });
   const candidate = returning && (!exact || !exact.regular || exact.personId !== origin.personId ||
     exact.regular.proposalId !== origin.proposalId || exact.regular.proposalRevision !== origin.proposalRevision ||
     origin.month !== deskMonth) ? undefined : exact;
-  const result = selectSettlement(view.data?.results, resultId, periodId, deskMonth);
+  const result = selectDeskRow(view.data?.results, resultId, previous?.result, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
-  useLayoutEffect(() => {
-    if (chosen.current?.key !== location.key) chosen.current = undefined;
-    if (!selected && candidate && !monthMismatch && (workspace.data?.capabilities?.['payroll.read']?.allowed === true ||
-        (workspace.status === 404 && !candidate.regular))) chosen.current = { key: location.key, id: candidate.id };
-  }, [location.key, selected, candidate, monthMismatch, workspace.data, workspace.status]);
   const missing = !!view.data && ((!returning && !!selected && !candidate) || (!!resultId && !result));
   const closed = !returning && selected && !candidate && !monthMismatch && (!resultId || result)
     ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
@@ -276,7 +276,7 @@ function Settlements({ session }: { session: Operator }) {
   const entryError = !legacy && (workspace.status !== 404 || !!view.key) && (workspace.error || (workspace.data && !regular ? '当前无法查看工资记录。' : ''));
   const error = entryError || view.error || (closed?.state === 'CONFIRMED' ? '所选候选已确认。'
     : closed?.state === 'CANCELLED' ? '所选候选已取消。'
-    : missing ? '所选工资记录已失效或无法查看，请重新选择。'
+    : missing ? '无法核对所选工资记录，请重新选择。'
     : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
   const v = !readable || error ? undefined : view.data;
   const visible = !!v && regular;
@@ -288,6 +288,18 @@ function Settlements({ session }: { session: Operator }) {
   // Re-read its receipt independently. Never make another row actionable.
   const canRecover = !!view.data && regular && !monthMismatch;
   const lookup = usePriorRequest(workspace.key, () => { view.invalidate(); workspace.invalidate(); }, !!v || !!error);
+  const revoked = rights?.['payroll.read']?.allowed === false ||
+    workspace.status === 401 || workspace.status === 403 ||
+    (workspace.status === 404 && !!view.data && !legacy) ||
+    view.status === 401 || view.status === 403 || view.status === 404;
+  const presented = !!v && !lookup.active;
+  useLayoutEffect(() => {
+    shown.current = {
+      key: location.key,
+      candidate: revoked ? null : presented && candidate ? candidate.id : priorCandidate,
+      result: revoked ? null : presented && result ? result.id : previous?.result,
+    };
+  }, [location.key, revoked, presented, candidate, result, priorCandidate, previous?.result]);
   const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });
@@ -301,12 +313,12 @@ function Settlements({ session }: { session: Operator }) {
     visit.clear();
     setParams(current => {
       const next = new URLSearchParams(current);
-      next.set('month', deskMonth);
+      if (month || confirmedResult) next.set('month', deskMonth);
       if (id) next.set('candidate', id);
       else next.delete('candidate');
       if (confirmedResult) next.set('result', confirmedResult);
       return next;
-    }, { replace: true, state: location.state });
+    }, { replace: true, state: { ...location.state, settlementFrom: location.key, changedSettlement: 'candidate' } });
   }
   // Any deliberate move during a slow read ends automatic return for this visit,
   // including when the chosen element has subsequently lost focus.
@@ -378,7 +390,12 @@ function Settlements({ session }: { session: Operator }) {
       actions={
         <>
           {(entryError || view.error) &&
-            <Button onClick={() => { view.invalidate(); workspace.invalidate(); }}>重新读取</Button>}
+            <Button onClick={() => {
+              moved.current = false;
+              refocus.current = 'result-choice';
+              view.invalidate();
+              workspace.invalidate();
+            }}>重新读取</Button>}
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
           {v?.canSeal === true && visible && seal && link('prepare', '准备正式封存')}
           {v?.canSeal === true && legacy && (
@@ -443,6 +460,7 @@ function Settlements({ session }: { session: Operator }) {
             </ObjectDetailSection>
           )}
           <ObjectDetailSection title="已确认工资">
+            {!result && previous?.result && <Typography role="status">暂时无法核对原确认记录。</Typography>}
             {v.results?.length ? (
               <label>
                 选择确认记录{' '}
@@ -454,10 +472,10 @@ function Settlements({ session }: { session: Operator }) {
                   onChange={(e) => {
                     refocus.current = 'result-choice';
                     const next = new URLSearchParams(params);
-                    next.set('month', v.month);
+                    if (month) next.set('month', v.month);
                     next.set('result', e.target.value);
                     if (candidate) next.set('candidate', candidate.id);
-                    setParams(next, { replace: true, state: location.state });
+                    setParams(next, { replace: true, state: { ...location.state, settlementFrom: location.key, changedSettlement: 'result' } });
                   }}
                 >
                   {!result && <option value="" disabled>请选择可查看的确认记录</option>}
@@ -469,7 +487,7 @@ function Settlements({ session }: { session: Operator }) {
                 </select>
               </label>
             ) : (
-              <Typography>本期尚无正式工资记录。</Typography>
+              !previous?.result && <Typography>本期尚无可查看的正式工资记录。</Typography>
             )}
             {result && (
               <>

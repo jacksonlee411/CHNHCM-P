@@ -6,7 +6,7 @@ import { matchesOriginal, receiptMatches } from '../apps/web/src/features/payrol
 import { regularChannel, regularSubmission } from '../apps/web/src/features/payroll/regularSubmission.ts';
 import { regularMenu, regularEntries } from '../apps/web/src/features/payroll/regularMenu.ts';
 import { SettlementKeys } from '../apps/web/src/features/payroll/settlementKeys.ts';
-import { paymentLineFor, settlementTarget, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
+import { paymentLineFor, settlementTarget, selectDeskRow, selectSettlement } from '../apps/web/src/features/payroll/settlementTarget.ts';
 
 const common = 'assignment=J1&month=2025-08';
 const desk = common + '&period=G1-08';
@@ -71,6 +71,25 @@ test('同人同额的多版结果须明选，错岗期、失效或重复编号�
     [[{ ...a, month: '2025-07' }], a.id], [[{ ...a, periodId: 'G2-08' }], a.id]]) {
     assert.equal(pick(rows, id), undefined);
   }
+});
+
+test('封存重读只认本次已呈现的原号，撤权后须重选，显式原件和新回执另核', () => {
+  const a = { id: 'R1', periodId: 'P', month: '2025-08', netCents: 182800 };
+  const b = { ...a, id: 'R2' };
+  const pick = (rows, shown, requested) => selectDeskRow(rows, requested, shown, a.periodId, a.month);
+  assert.equal(pick([a, b]), undefined);
+  const first = pick([a]).id;
+  assert.equal(first, 'R1');
+  for (const rows of [undefined, [], [b], [a, a], [{ ...a, month: '2025-09' }], [{ ...a, periodId: 'B' }]]) {
+    assert.equal(pick(rows, first), undefined);
+  }
+  const fresh = { ...a, netCents: 183400 };
+  assert.equal(pick([b, fresh], first), fresh);
+  assert.equal(pick([b], null), undefined);
+  assert.equal(pick([b, a], null, 'R1'), a);
+  assert.equal(pick([a], first, 'R2'), undefined);
+  assert.equal(pick([a, b], first, 'R2'), b);
+  assert.equal(pick([b]), b);
 });
 
 test('零、缺金额及不安全整数分不能混用，最大金额展示与更正不损分', () => {
