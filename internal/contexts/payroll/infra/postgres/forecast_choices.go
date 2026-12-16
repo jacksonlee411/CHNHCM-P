@@ -221,6 +221,9 @@ func (s *Store) forecastRoster(ctx context.Context, person, month string) ([]str
 // Absence of contributors is a business conflict only after verifying
 // access to the current roster, including rehires without a wage source.
 func (s *Store) checkForecastRoster(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) error {
+	prior := u.forecasting
+	u.forecasting = true
+	defer func() { u.forecasting = prior }()
 	members, err := s.currentSettlementMembers(ctx, u, person, calendar, lock)
 	if err != nil {
 		return err
@@ -235,15 +238,17 @@ func (s *Store) checkForecastRoster(ctx context.Context, u *unit, person string,
 	slices.Sort(members)
 	members = slices.Compact(members)
 	for _, id := range members {
-		if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
-			return err
-		}
+		// A group permission also reads M04. Resolve employment through
+		// the protected lookup before checking dated group permissions.
 		_, rights, err := s.assignmentRights(ctx, u, id, false)
 		if err != nil {
 			return err
 		}
 		if !rights.CanRead("history") {
 			return forbidden()
+		}
+		if err := s.requirePeriodRun(ctx, u, id, month); err != nil {
+			return err
 		}
 		facts, err := s.attributions(ctx, u, id, monthPeriod(month))
 		if err != nil {

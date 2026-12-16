@@ -17,6 +17,9 @@ import (
 func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Period) ([]a.PayrollAttribution, error) {
 	term, err := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
+		if u.forecasting {
+			return nil, rightsFailure(err)
+		}
 		return nil, err
 	}
 	span.From = max(span.From, term.From)
@@ -28,6 +31,9 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 	}
 	windows, err := s.activeWindows(ctx, u, id, span)
 	if err != nil {
+		if u.forecasting {
+			return nil, rightsFailure(err)
+		}
 		return nil, err
 	}
 	var out []a.PayrollAttribution

@@ -26,12 +26,41 @@ import (
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	staffdb "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
+
+// Fail only on a second M04 read after a successful directed pay check.
+type forecastRecheck struct {
+	st.PayAssignments
+	a.BasePayAuthorizer
+	target  string
+	armed   bool
+	failure error
+	calls   int
+}
+
+func (g *forecastRecheck) BasePayRights(ctx context.Context, subject string, term a.QueryTerm) (a.BasePayRights, error) {
+	rights, err := g.BasePayAuthorizer.BasePayRights(ctx, subject, term)
+	if term.Assignment == g.target && err == nil && rights.CanRead("history") {
+		g.armed = true
+	}
+	return rights, err
+}
+
+func (g *forecastRecheck) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, write bool) (st.PayAssignment, error) {
+	post, err := g.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, write)
+	if id == g.target && g.armed && err == nil {
+		g.armed = false
+		g.calls++
+		return st.PayAssignment{}, g.failure
+	}
+	return post, err
+}
 
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
 // A controlled denial of one original segment. Production X03 grants
@@ -1495,6 +1524,14 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				t.Fatal("current roster not checked", probe.calls)
 			}
 			store.BalancePosts = orig
+			second := &forecastRecheck{PayAssignments: store.Assignments, BasePayAuthorizer: store.PayAccess, target: newID, failure: f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "roster fault")}
+			defer func() { store.Assignments, store.PayAccess = second.PayAssignments, second.BasePayAuthorizer }()
+			store.Assignments, store.PayAccess = second, second
+			checkEmpty(503, 503, second.failure)
+			if second.calls < 7 {
+				t.Fatal("missing M04 rechecks", second.calls)
+			}
+			store.Assignments, store.PayAccess = second.PayAssignments, second.BasePayAuthorizer
 			checkEmpty(409, 409, nil)
 			return
 		}
