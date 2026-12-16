@@ -1198,3 +1198,40 @@ P53 [15:30:56 至 15:36:48](https://github.com/jacksonlee411/CHNHCM-P/issues/169
 [D 限定范围](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764729598)内，F 单写，独评员单独验 [T1 方案和实施差额](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764885310)。方案三轮、实施后三轮，依次正查关停、逆查失败和重复清理、整版确认，各轮零发现。8663d40c 至 7559e0b3 完整差 5d348efe，仅原 :813 后四行。先关本 HTTP、再关 Runtime 并等清理协程，原 Cleanup、独立管理池、当前态每次恢复、两轮前缀、升级、再迁移、重开和原业务快照断言保留。Country200 仍依赖原浏览器，未改。当前态 :775 临时改表若遇清理仍可能告警。
 
 [复验记录](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765005209)。P53 17:02:40–17:05:21 独库，7559e0b3ebdc8448c53d2a6c992497b981738c9a。编译 34 秒。17:03:26–17:05:17 运行 TestT07ExactCurrentMigrationSetAdmission，110.54 秒，187/187 子例及整根一次通过，清理告警零次。17:03:43 首例 missing_profile_country，17:04:34 进入 offer_query，17:04:39 末例 wrong_contract 实耗 0.21 秒。末次 Ready、同步关服等待退出、两轮前缀和末次快照由必经断言和顺序核实，无逐步时间记录。原临库终止，回收后容器和卷集合一致，未改固定环境。
+
+## 56　141 与 142 双程序及未知提交补验
+
+2026-12-16，ThinkPad P53，F。见[双程序及合成原号](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765554901)与 [D 核收边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765574978)。补验方案三轮独评，两项普通已销。实施 R1 发现遮挡视图、自动重试和准入依据三处问题，R2 补同预占授予，R3 两版无新增。R4 9439e590 的逐字段缺权只静核。首编 4b225cb9 因共享助手未用导入退出 1，未建库，原 99a9bbc4 未跑。按 [D 定向修订](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765496906) 限两树同一处删除，R5 仅核这一项。
+
+- 17:18:16–17:22:28，旧 4f6f2703 → d57c0d80、新 8663d40c → ce3b95ab，分别按 integration、f142pair 编译。141 真实建册、再冻及历史，同库拒新程序、升 142 后拒旧程序。旧件逐表不变。遮原事件可按权展示和回放，新办拒绝。恢复按号复办未补写。接力共 44.73 秒，含新版 2.86 秒。
+- 另一独库 45.17 秒。两次 HTTP 丢答各进入一次。延迟失败后无增，原号查无。去障后同文同号成功仍丢答，按号查回再送无增。100000 × 12.5% × 1.2 × 9/12 为 11250 元。撤办理、整项计划读、奖金读，逐一遮资格与目标，恢复后同号成功。另号同预占原授予相同，四份采用、两版分配、授予与事件各一。另号断言过，未输出号值。未测数据库提交链路丢答及逐缺字段。
+- 三根原输出均通过。两组终端外层均报 1，第二组单独取到程序退出 0，第一组未单取。最小例在严格模式显式 exit 0 也复现，改等值判断收尾后正常。两个临库、编译树和程序已收，前后容器及卷集合相同。
+
+- 141 旧册、原号、周期、版二原号、行 9a639b37-8ea7-43bd-88ee-be50f17f7c5d 8bc42b3d-0cf6-4535-a0a8-ff552aeb4d65 c53c7686-5342-42c5-9ae6-648f56a2f18d 77d222e1-770e-4804-a3e2-ad19518673a3
+- 142 恢复复办 e9852d8c-463d-4c50-a129-e8e264b300d2
+- 丢答重送、周期、冻结、行 7c282782-863e-42aa-bdcc-72450a41afe7 913ee001-f982-408e-b2e1-fc283602c2a8 da3da72d-96bc-4270-9c09-7aeee7425210 01c3541a-a827-4e09-8022-478cdd8dda66
+- FREEZE 8ae80160-2c13-447f-aa8c-c1fd0289fde5
+- RESERVE f7fe5c7c-14b7-4d02-b1ba-6dfb705985b0
+- GRANT 9962f75a-b79a-458c-b1af-a82f1a42a42a 3b647c8d-4c17-4e18-a092-5c6ea190488b
+
+## 57　名单、原号与被动核验方案
+
+[名单原依赖](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764895728) J1–5 三轮，初次域外逐层确证，分配先取最小状态再决定重算。按 [C 管理日守卫 V2](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7764864637) 核同一事务。职务原件、试评独立留证及比较值增差另三轮，V3-1、2 已销。D 分别核收以下 523 单件方案，隔离实施与正式启用分开。
+
+| 节 | 独评候选与结论 | 交接 |
+| --- | --- | --- |
+| §8.30 | 4c06e4ed → 7009d497，2db27ddf。增差末两轮无重大 | [名单](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765216627) |
+| §8.31 | 7009d497 → 57bfbe83，6e34e98c。[Q1–6](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765810212) 四轮全销，末两轮无重大。原件查回与本次首次办理分权 | [本人查明](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765939724) |
+| §8.32 | 57bfbe83 → 6fbf83f0，eb78304a。[A1-1～5](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766209422) 四轮全销，末三轮无重大。主动、被动及冻结同判据 | [被动核验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766242273) |
+
+## 58　试评和申请结论的存储实测
+
+均为 P53 隔离归档，各根新独库单工、零重试，未启用业务接线。143 登记 aad56185 依赖 142，144 登记 6d652917 依赖 143。固定树与已合 #207 的 f09aeb1a 有分歧，保留两端。E 的 [045 组合验套](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7766506104) 04b174ac 另列，未混入本组。
+
+- 143 实施 R1 58353e52 发现提前约束后插命中、按岗串岗、缺先决迁移与有件拒退证据。R2 9a7dd498 另发现 SQL 双美元在生成时丢失。R3 5f24f9ba 核销，补查字面量空格漂移。R4 866ab4fc 按 PG18 原表达式对照，T143-1～6 全销，末两轮无重大。[17:37:41–17:39:33](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766074985)，b83a923a → 866ab4fc，四件 036cdade。TestBonusTrialUpgrade143、TestBonusAdoptionUpgrade142、TestBonusAdoptionPrefix142 分别 18.97、19.37、20.36 秒。未含业务多岗未中与有件试评拒退。
+- 144 实施 R1 17effb2b 发现两表持久性、升级前与锁内权限和主键、仅有封闭时拒退。R2 6275a0e8 三项销，R3 同版增摘要列漂移，R4 56d6384a 同版整核全销，末三轮无重大。[18:05:44–18:07:52](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766847314)，9b65e287 → 56d6384a，四件 02b5564a。TestBonusOutcomeUpgrade144 20.23 秒，前三根依次 20.18、19.22、20.66 秒。升级中断、旧摘要查回、漂移拒绝、提前约束、仅封闭拒退均通过。独立 SQL 合成旧键尾号 1、2、3，封闭号尾 6，另号尾 7，完整值见受测头新增测试。尚未覆盖跨程序、实际业务双事务或联合库。
+- 编译及测试、清场均退出 0。临时树及二进制回收，容器卷集合一致，固定验收环境未动。
+
+## 59　核验与查明的同源生成件
+
+P53 18:05:00–18:05:21。首次外层发令字符串缺定界，安装与生成均未启动。补定界后按锁离线安装，0d98936d 两次 generate:api 逐字一致，schema.d.ts 摘要 63afad17，单组退出 0，临树回收。仅取 [OpenAPI 与客户端两件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766777646)，9782 字节，68532e12，6fbf83f0 → 19a97463。[A 同件验套](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766794828)与 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7766804477)限字段及隔离接线。仅显式本人查明可封闭，未取得后端联合实测结论。
