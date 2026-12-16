@@ -7728,6 +7728,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readPayrollWorkspace"];
         put?: never;
         post?: never;
@@ -7777,6 +7778,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readTaxWorkspace"];
         put?: never;
         post?: never;
@@ -7825,6 +7827,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readContributionWorkspace"];
         put?: never;
         post?: never;
@@ -40659,6 +40662,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxAssessmentView"];
+                };
+            };
+            /** @description 当前查询未指定 revision 且最新原件及现权已核实、须明选时返回 M11_ASSESSMENT_SELECTION。其他待核含 M11_PENDING，均不授予办理权限。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unavailable */
