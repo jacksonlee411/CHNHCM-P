@@ -145,15 +145,25 @@ class BrowserInventoryTests(unittest.TestCase):
         self.assertEqual(browser.profile_args(mixed, True), ['--profile', 'ci-browser'])
         self.assertEqual(browser.profile_args(mixed, False), [])
 
+    def test_full_inventory_requires_empty_payroll_even_for_specific_files(self):
+        regular = {('chromium', 'shared.ts', 'regular'): 'payroll226.spec.ts'}
+        with patch.object(browser, 'discover', return_value=regular):
+            with self.assertRaisesRegex(ValueError, 'missing empty payroll'):
+                browser.check_inventory(['payroll226.spec.ts'], 1)
+
     def test_mixed_shard_counts_setup_twice_but_owns_it_once(self):
-        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', 'setup'): 'enterprise304.spec.ts'}
-        ordinary = {('chromium', 'shared.ts', 'first'): 'payroll226.spec.ts'}
-        payroll = {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(4)}
+        setup = {('enterprise-maintenance', 'enterprise304.spec.ts', str(i)): 'enterprise304.spec.ts'
+                 for i in range(5)}
+        ordinary = {('chromium', browser.EMPTY_PAYROLL_ENTRY, 'first'): browser.EMPTY_PAYROLL_ENTRY,
+                    ('chromium', 'shared.ts', 'regular'): 'payroll226.spec.ts',
+                    ('chromium', 'shared.ts', 'workbench'): 'payroll-entry040.spec.ts'}
+        payroll = {('chromium', 'shared.ts', str(i)): browser.PAYROLL_ENTRY for i in range(6)}
+
         def discover(args, *, suite='', locations=None):
             return {'': setup | ordinary | payroll, 'ordinary': setup | ordinary, 'payroll045': setup | payroll}[suite]
         with patch.object(browser, 'discover', side_effect=discover):
             result = browser.check_inventory([], 1)
-            self.assertEqual((result['unique_tests'], result['executions'], result['shard_counts']), (6, 7, [7]))
+            self.assertEqual((result['unique_tests'], result['executions'], result['shard_counts']), (14, 19, [19]))
 
     def test_native_shard_must_keep_exact_ordinary_selection(self):
         selected = {('chromium', owner, owner): owner for owner in ['date-format.spec.ts', 'geoarea203-layout.spec.ts']}

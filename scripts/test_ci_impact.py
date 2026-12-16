@@ -74,6 +74,17 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(set(union['browser_files']), set(a['browser_files']) | set(b['browser_files']))
         self.assertEqual(union['integration_shards'], 0)
 
+    def test_payroll_entries_are_mapped_and_individually_selectable(self):
+        entries = ['payroll-entry040.spec.ts', 'payroll045.spec.ts']
+        expected = {'000-payroll-empty223.spec.ts', 'payroll223.spec.ts', 'payroll226.spec.ts', *entries}
+        self.assertLessEqual(expected, set(self.policy['domains']['compensation']['browser_files']))
+        product = self.select('apps/web/src/features/compensation/PlanDetail.tsx')
+        self.assertLessEqual(expected, set(product['browser_files']))
+        for files in ([entries[0]], [entries[1]], entries):
+            with self.subTest(files=files):
+                selected = self.select(*(f'tests/e2e/{name}' for name in files))
+                self.assertEqual(selected['browser_files'], files)
+
     def test_transitive_unmapped_ui_consumer_widens_browser_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
