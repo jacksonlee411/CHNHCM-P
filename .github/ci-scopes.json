@@ -235,7 +235,9 @@
         "enterprise"
       ],
       "backend_extra_browser_files": [
-        "bu-coverage133.spec.ts"
+        "bu-coverage133.spec.ts",
+        "payroll-entry040.spec.ts",
+        "payroll045.spec.ts"
       ]
     },
     "enterprise": {
@@ -289,7 +291,8 @@
         "location",
         "legalentity",
         "enterprise"
-      ]
+      ],
+      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"]
     },
     "geoarea": {
       "frontend": [
@@ -359,7 +362,8 @@
         "legalentity",
         "enterprise",
         "recruiting"
-      ]
+      ],
+      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"]
     },
     "staffing": {
       "frontend": [
