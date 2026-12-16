@@ -7728,6 +7728,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readPayrollWorkspace"];
         put?: never;
         post?: never;
@@ -7777,6 +7778,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readTaxWorkspace"];
         put?: never;
         post?: never;
@@ -7825,6 +7827,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 按当前会话核验入口各项权限，刷新不延长会话闲置期限。 */
         get: operations["readContributionWorkspace"];
         put?: never;
         post?: never;
@@ -10304,6 +10307,8 @@ export interface components {
             /** Format: uuid */
             accountId: string;
             /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
             accountVersion?: string;
             /** Format: uuid */
             enrollmentVersion?: string;
@@ -10350,6 +10355,56 @@ export interface components {
             revision?: string;
             capabilities: components["schemas"]["RegularCapabilities"];
             items: components["schemas"]["ContributionItem"][];
+        };
+        ContributionDetail: {
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            personId: string;
+            month: string;
+            /** Format: uuid */
+            revision?: string;
+            capabilities: components["schemas"]["RegularCapabilities"];
+            items: components["schemas"]["ContributionItem"][];
+            /** @description 仅限确切原件单件显式请求 includePayrollCollections=true，按当前完整读权提供。无附组权限时省略，空数组表示已核实没有扣收事件。 */
+            payrollCollections?: components["schemas"]["PayrollCollection"][];
+        };
+        /** @description previousEventId 指紧邻前件，首件无此字段。status 是现时核验状态。reversal 表示本次冲回，金额以分计。 */
+        PayrollCollection: {
+            /** Format: uuid */
+            eventId: string;
+            /** Format: uuid */
+            previousEventId?: string;
+            /** Format: uuid */
+            assessmentRevision: string;
+            /** @enum {string} */
+            status: "valid" | "invalid";
+            reversal: boolean;
+            /** Format: int64 */
+            deltaCents: number;
+            /** Format: int64 */
+            monthCents: number;
+            lines: components["schemas"]["PayrollCollectionLine"][];
+        };
+        /** @description 工伤无个人分配号。冲回正额时以新负行的 originalAllocationId 指原分配，零新增冲回沿原分配号且 carried 为真。 */
+        PayrollCollectionLine: {
+            /** @enum {string} */
+            kind: "pension" | "medical" | "unemployment" | "injury" | "housing";
+            /** Format: uuid */
+            obligationId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            allocationId?: string;
+            /** Format: uuid */
+            originalAllocationId?: string;
+            carried: boolean;
+            /** Format: int64 */
+            deltaCents: number;
+            /** Format: int64 */
+            monthCents: number;
         };
         TaxSourceCommand: {
             /** @enum {string} */
@@ -13987,6 +14042,7 @@ export interface components {
             department?: components["schemas"]["EligibleEntity"];
             job?: components["schemas"]["EligibleEntity"];
             jobRequired: boolean;
+            gradeRequired?: boolean;
             positionRequired: boolean;
         };
         HireArrangementQuery: {
@@ -39589,6 +39645,7 @@ export interface operations {
                 personId: string;
                 month: string;
                 revision: string;
+                includePayrollCollections?: boolean;
             };
             header?: never;
             path: {
@@ -39605,7 +39662,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContributionView"];
+                    "application/json": components["schemas"]["ContributionDetail"];
                 };
             };
             /** @description 输入无效、原件受限或版本冲突 */
@@ -40658,6 +40715,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxAssessmentView"];
+                };
+            };
+            /** @description 当前查询未指定 revision 且最新原件及现权已核实、须明选时返回 M11_ASSESSMENT_SELECTION。其他待核含 M11_PENDING，均不授予办理权限。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unavailable */
