@@ -601,3 +601,9 @@ P53 于 11:05:50 [归还](https://github.com/jacksonlee411/CHNHCM-P/issues/199#i
 523 §8.21 方案独评 R1 87029221 一重两普，R2 d42bc22f 两普独销、新增一普，R3 90928707 零新增，R4 04c71ff7 按 [D 定界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757084569) 区分存量足证，独销 L1。已付及已封欠证继续阻断切换。
 
 522 §6.14 与 523 §8.22 以 77ac8778 为基。R1 43610fa1 两重两普，R2 46e00290 独销逐岗差、M11 跨主体互斥、同月未消费授予、部分及撤回四项，新增早期常规款撤回必须核全人期。R3 cb9fbad3 全部独销，同版零新增。d8b3cdcd 仅移两件。[D 限定授权](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757635269) 为补合同与隔离反例，仍待核合法来源、既成更正的收尾及并发顺序。
+
+## 35　原单发更正依据与已落收尾补充方案
+
+基于 99e18467，P53 静核 [D 所列缺口](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757635269)，仅 [522 §6.15](../specs/m10/522-regular-net-pay-rules.md) 和 [523 §§8.22–23](../specs/m10/523-regular-net-pay-contract.md)。R1 fbdcb3e8 一重两普，P6 事件不足以证明承诺，P7 缺执行时单发复核，P8 未明提交不能承诺零写。R2 fc95b5e0 独销、无新增。R3 695d4ade 加入 E 的 M12 对照，发现 P6 同因重大 P9，M11 迁移三行不能按现行两行验，已[报 D](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757866145)。R4、R5 同版 203326bd 均零新增，整核 P1 至 P9 全销，0686b37a 两件逐字相同。未改正式写口、M14 或持久库。来源查证与出具、完整付款行、原单发执行复核和存量收尾均未据此放行。
+
+[接 A](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7757766802) 在 99e18467 上按序限取 3fcd5c6b 六件及 cfaf402d 单件。27670fa6、8069843e 两树为 118f2a68、2c45e2f1，完整累计差 SHA256 为 c512955d363f0700d944dabc33a08649ec937a61c4a7b10f7d1e4fc7ff7c8a23。F 核清单、原号及整差，未将 A 侧验证视作 F 整版浏览器实测。
