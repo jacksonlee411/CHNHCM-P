@@ -131,3 +131,4 @@
 {"number":"00141","branch":"wt-dev-c","name":"access_bonus_application","purpose":"CHNHCM-321 #198 X03 年度奖金撤改申请四项职责实库许可及升级准入","depends_on":["00140"],"status":"reserved","main":"e8a4a0657297fdb1a0a9302427cd7918e39c17d1"}
 {"number":"00142","branch":"wt-dev-f","name":"compensation_bonus_plan_adoption","purpose":"CHNHCM-321 #169 M09 新名单资格日与目标日两份计划原采用、逐版留存及升级准入","depends_on":["00141"],"status":"reserved","main":"e8a4a0657297fdb1a0a9302427cd7918e39c17d1"}
 {"number":"00143","branch":"wt-dev-f","name":"compensation_bonus_roster_trials","purpose":"CHNHCM-321 #169 M09 名单资格及月末实际试评全序、职务原采用、旧版识别和升级准入","depends_on":["00142"],"status":"reserved","main":"e8a4a0657297fdb1a0a9302427cd7918e39c17d1"}
+{"number":"00144","branch":"wt-dev-f","name":"compensation_bonus_request_outcome","purpose":"CHNHCM-321 #169 M09 奖金本人原号查明、已受理与未受理封闭互斥、逐键登记和准入","depends_on":["00143"],"status":"reserved","main":"f09aeb1aa4d2bac212f44d1ec8a5c3d332e5e725"}
