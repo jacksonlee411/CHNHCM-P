@@ -4,10 +4,12 @@ import tempfile
 import unittest
 
 from document_governance import inventory_evidence_errors
+from test_git_isolation import isolate_git
 
 
 class AssetEvidenceTest(unittest.TestCase):
     def setUp(self):
+        isolate_git(self)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

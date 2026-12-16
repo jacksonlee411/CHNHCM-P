@@ -11,6 +11,7 @@ from unittest.mock import patch
 import zipfile
 
 import ci_policy as ci
+from test_git_isolation import isolate_git
 
 
 class API:
@@ -31,6 +32,7 @@ def jobs(names, attempt=1, conclusion='success'):
 
 class CandidateTests(unittest.TestCase):
     def setUp(self):
+        isolate_git(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -131,7 +133,7 @@ class CandidateTests(unittest.TestCase):
         plan, env, _ = self.candidate(lambda: self.write('docs/guide.md', 'changed'))
         with tempfile.TemporaryDirectory() as tmp:
             clone = Path(tmp) / 'checkout'
-            subprocess.run(['git', 'clone', '--quiet', '--depth=2', self.root.as_uri(), str(clone)],
+            subprocess.run(['git', 'clone', '--quiet', '--depth=2', self.root.as_uri(), str(clone)], cwd=tmp,
                            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             ci.validate_plan(plan, env, clone)
 

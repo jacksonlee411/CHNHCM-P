@@ -5,10 +5,12 @@ import tempfile
 import unittest
 
 from design_revisions import historical_source_exists
+from test_git_isolation import isolate_git
 
 
 class HistoricalSourceLinksTest(unittest.TestCase):
     def setUp(self):
+        isolate_git(self)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

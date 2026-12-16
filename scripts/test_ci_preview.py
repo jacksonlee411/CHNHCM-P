@@ -8,6 +8,7 @@ from unittest.mock import patch
 from ci_policy import POLICY, selection_for
 from ci_preview import API_CLIENT, preview, response_texts
 from ci_ready import ReadyRun, candidate, check_generated, check_ready, execute_ready
+from test_git_isolation import isolate_git
 
 
 API = """paths:
@@ -44,6 +45,7 @@ DROP INDEX staffing.job_read_active_date;
 
 class PreviewTests(unittest.TestCase):
     def setUp(self):
+        isolate_git(self)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -288,6 +290,7 @@ class PreviewTests(unittest.TestCase):
         git_dir = self.root / '.git'
         before = {p.name: p.read_bytes() for p in git_dir.glob('*index*') if p.is_file()}
         hook = git_dir / 'hooks/post-index-change'
+        hook.parent.mkdir(exist_ok=True)
         hook.write_text('#!/bin/sh\ntouch .git/index-notification\n')
         hook.chmod(0o755)
         self.write('docs/new.md', 'working input')
