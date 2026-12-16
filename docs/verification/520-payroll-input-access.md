@@ -366,3 +366,95 @@ F 实库验证范围为真实授予、成员日历、当日归属与公共 Go �
 - [异常库首败及 M02 目录联验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741280876)。独立测试接 F ba202fb2 的两份 M02 实现，双用途同一法人分别授读和收回，核声明首日、前一日和末日。测试中构造配置事实，未替代 M11、M12 个人业务原件。
 - [升级、重入、两种读取和浏览器原号](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741488872)。fcfd3bb7 隔离库保留 00129 的 54 行授权。管理专页按菜单打开，模拟参缴目录检验迟到回包、换日、指定与全员切换、键盘和放弃草稿。取消后保留角色页签，b630b8d2 修正测试期望，按组角色两档均真实保存。首次企业维护前置超时及临时地址池不足[另记](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7740976990)，固定构建 00:10:59–00:12:25 单跑企业前置五项全部通过。
 - [原单](https://github.com/jacksonlee411/CHNHCM-P/issues/198)按提交追加最终候选、计时、原号与清场。M10、M11、M12 实口全链、空库首个净薪结果与 4380 原址分别以共同版本和 D 排窗实测为准。
+
+## 11 按职务兼岗和原授权复核 · 321 第 3 批 C
+
+### 11.1 独立预期
+
+[业务规则](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-br-025)和[实施规格](../specs/x03/520-payroll-input-access-contract.md)分别对照。按 [兼岗五轮](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744041960)、[工资读三轮](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744304980)、[导入任职三轮](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744584543)核方案，三项实施后分计。
+
+| 范围与合成条件 | 独立预期 |
+|---|---|
+| 025 权限角色页给普通账号按姓名、现号选同名人员之一，原雇主 U1，原部门 D1，目标 D2 | 指定人、直接首聘、兼岗之间切换清三项。分别建办理四字段、拟任读两字段，保存、授予、取消撤销、回原行、键盘确认撤销。首聘原授权不增不减。100% 和原生 200% 分档记录 |
+| 025 原主岗 J1 在业务期从 D1 调 D3，今日 D4 | 今日 D4 查 J1，原段 D1 和 D3、目标 D2 都需办理，另核 D2 拟任读。缺任一项拒，D1 同部门只需一份办理。缺级、混合模式、岗位、并行、无效主岗、异人、异雇主、拼字段、错版、空洞、跨实例都不得写入。仅完整新办才增 J2 正号、一次回执和事件 |
+| 025 撤权、排期、并发与恢复 | 缺失或重复三元明细失效。改目标或身份、借首聘、换摘要通道均拒。先提交保原采用，先撤权则旧页不得再用。同键同载不重办，异载冲突。撤 J2 读只见获权终态。另一主体不共享版不阻塞，必要锁须等待。保留本人全守卫的额外等待 |
+| 026 昨日取 D1，今日 D2，金额与历史独立 | 仅旧部门不能交付。独立有效的按人金额读只补当前。缺日或任期不得凭部门命中。旧入口只有人群权时无论是否限职级均不命中。原 M09 人群和 HR 服务照旧。原核定非经办缺任一读不能看依据 |
+| 027 旧授权限 D1，任期条件空，实查 J1 | 明确标记的工资入口同日可用，昨日取值、缺日、两部门矛盾或无真实任期不得凭此交付。原段 D1 不随调出变化。请求前日开始但实际今日取值可同日交付。另一完整有效授权可补位 |
+| 026、027 合成导入与故障 | PostgreSQL 导入普通允许，非法直接拒绝应 23514 且无版本残留。仅在 Go 注入当日或次日新命中拒绝，均不得交付。不相关人、雇主、任期不干扰。模拟时钟不改变会话及授权有效期 |
+
+### 11.2 受测边界
+
+[X1 初测](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744551230)和[撤权双序、工资导入、首聘、六锁及类型复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744827276)使用隔离前缀 e0f7e585 加 C 的 00139 和 F 的启动准入。J1 由开发夹具建立，普通账号通过管理实口获权。仅授权端口的观测不能证明 E 的普通账号 J2 办理全链。A 的工资页适配和 F 的生成件按组合核定，均不在 C 改动内。[联测版本](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744885961)另叠 E 普通工资入口及 F 三处定向读。后续 00138、业务联验、同版整验与原址升级分开记录。
+
+### 11.3 管理会话交付前复核
+
+[M2 方案三轮及实库首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745301887)对应 X03-BR-028。隔离实例 8b25a582 的根账号发放请求已在会话行阻塞，设空闲到期后原版返回 200。独立预期如下。
+
+- 同一操作和实际角色读取在末次等待期间分别注入空闲到期、绝对到期、撤销，预期 401。查原回执、成功重送、封闭同验失效。原记录保留，授权、回执、事件、活动时刻和空闲期均无额外变动。Go 查回与读取不带部分值，HTTP 不带目标号。候选页参数错误时清预填页码和切片。
+- 合法共享读先续期，第二读取得会话行时已过原空闲截止，仍应通过。最近活动不倒退，绝对期不动。原本可发的限期代理仍可发。保持六锁正反对照。
+- 管理发放和真实退出在同一主体锁上分别先行。先发放仅增加一份授权及回执，退出先行则后到发放拒、无新增。特权改行只验证损坏或到期边界，不能代替两种实际退出顺序。
+
+[修后实测及三轮独评](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745775321)在 X1 Carbon 隔离前缀 66bf8e78 接 00139，C 为 0abfcd67 和 fbceb78f。原误放场景复测请求 ccff3c5a-b939-48a9-aaed-405a97d2c27c 得 401，授权、事件、回执和会话活动均无新增。会话仍有效而代理过期得到 409。原号查回、重送、封闭、两读续期和实际退出两序通过。实施后首轮发现原号核对错位及缺代理到期对照，独核关闭后第二、三轮无新增。结论限管理收尾，共享守卫改动后需重验。
+
+### 11.4 分项复验与未通过范围
+
+- [管理页六项](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745854945)在早期隔离组合、C 页面 8b25a582 和测试 0f3ef1e9 完成。首聘、兼岗办理、拟任读取各测桌面 100% 和原生 200%。首聘重复进入设置时菜单项脱离文档，改从当前安全管理菜单键盘进入授权，维持原超时，六项复测通过。未包含 M2 和真实兼岗任职全链。
+- [00139 扩展前缀](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7746222278)在 66bf8e78 组合核对 54 行授权逐级重入和六锁。旧空夹具首次重建更早前缀被拒，先确认无兼岗原件再逆序复原 00139、00138，T07 复测通过。夹具交 F，原址未升级。
+- [兼岗及嵌套名录](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745897150)、[工资和任职读取](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746158631)在另一合法请求延长同一会话后误拒。受影响的三个范围各回到实施后第三轮记重大，连续无重大归零。原授权明细、部门跨日、原采用及浏览器证据按原版保留。另见[普通工资组跨截止读写与重送首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746282961)和[认证间隙、保存点与快照反例](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746386257)。上述会话问题未核销前不作整版通过结论。
+
+### 11.5 普通授权期限、会话末验与个人核定查回
+
+对应 [032 第 10.5、10.6 节](../specs/x03/032-cross-module-responsibility-scope-matrix.md#x03-br-029)与 [520 第 9.4、9.5 节](../specs/x03/520-payroll-input-access-contract.md)。本次接续从 `29c2d28b8` 开始，保留 [原版本和上窗证据](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748010935)。各范围分别核定，未据此确认第三批整体交付。
+
+| 范围 | 独立方案结论与验收预期 |
+|---|---|
+| X03 认证与末验 | [N5 矩阵](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746420935)及 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746476069)。普通及嵌套 R5、R6 连续无重大，退出和快照沿 R3。本人同会话的另一合法活动可延长空闲期。父早子晚、错峰续期、保存点释放或回滚分别验，不得用父初始时刻重判子权限，不得放过实际末钟已经到期的授权。 |
+| X03 普通人事授权 | [H1](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748001864)和 [H2](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748041197)，[D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748113342)。独立评审者 R1 一普，H2 明确父直接查权不随保存点回滚剔除后独核关闭。R2 复核原部门、候选转实办、维修退回，R3 复核字段、调动恢复段、重送及原件，两轮均无新增。完整授权可以替代，异目标或不完整字段不得补足，等于截止即失效。 |
+| M09 原件和回执 | [S1 方案](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746453107)三轮及[核收范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7746816108)。原凭据和请求时限不变，独立前置活动至多一次。首次填好结果后出现快照竞争，只能重核全部事实及现权一次。原件、回执和提交号在最终失败时均为空。其余 20 个薪酬查询和 16 个普通读取不扩用。 |
+
+- X03 实施后 R1 在 `00caa9905` 发现 NI1-1 主机时刻、NI1-2 旧子绑定两项重大及 NI1-3 快照错误断言一项普通。`29c2d28b8` 定向独核关闭后两项。`ec56a5319` 移除父逐行递归，保留计划绑定、目标和字段核查及事务末验，NI1-1 [定向独核](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748169719)关闭，不增轮。
+- [本窗首次联合复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748298034)用 X1 隔离 PostgreSQL、F `66bf8e78` 前缀和 00139、C `ec56a5319`。工资及任职读取、认证间隙、保存点与真实退出顺序通过。旧 F 的 M10 列表、重送和新写被拒且未续期，Go 仍带修订值。错峰续期首跑在父事务持共享锁后尝试同主体登录，等待独占锁超时，未执行到续期断言。`d3ec48d97` 把三次登录移到父事务前。
+- C `89e26d9b5` 单独建库缺联合前缀，序列从 00134 到 00139。个人核定查回、管理会话、业务活动失败、普通人事期限四根均在存储合同核对时失败，业务断言未执行。不得放宽准入。联合副本与 C 独立库、固定原址分列。
+- [个人核定原件和回执](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748416134)实施后独立 R1 在 `89e26d9b5` 提出一项普通问题。032 第 10.6 节明确独立前置活动一旦成功提交即保留，定向复核关闭。R2 在 `d3ec48d97` 核总限、活动及错误分类，R3 复核同版原件、旧号和失权，均无新增，同版确认限这两口。F `1fa7341d` 业务增量、联合 00135–139 前缀和 C `d3ec48d97` 上六分例 72.21 秒通过。提交号 `6378563d`、核定号 `c4bbb981`、修订 `61bc4edc`。实际 HTTP 调薪、撤任职读权，经 Go 和实库重读。活动失败、快照信号、第二轮冲突及原件末验拒绝为注入。未验自然竞争、提交未知及两个 GET 的故障响应。
+- 同一联合副本复验 `TestC198OtherFinish`，95.61 秒通过。空闲到期及绝对到期的组级旧读、同号重送和另号写均拒绝，Go 不返回修订且未续期。旧号 `ae4b51fe` 定义和回执各一，新号 `ba8057b1` 两项均零。兼岗及嵌套名录合法续期继续可用。[F 对 Go 和 HTTP 十二项复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748361287)使用 C `ec56a5319`，另验新登录按原号恢复。该轮未覆盖普通人事授权。
+- [X1 联合复验](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748547533)六根合计 337.556 秒。除前两根，管理会话 38.98 秒、业务活动失败 45.10 秒、普通人事期限 43.94 秒、错峰续期 41.68 秒均通过。2026-12-16 北京时间 04:01:36 实接，04:17:19 末根结束，04:17:35 [清场归还](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7748516221)。三场 16 个一次性容器全部回收。前窗结束与清场时刻待核，未据排期推算。
+- N5 实施后 R2、R3 在 `d3ec48d97` 独核，普通及嵌套、退出、快照连续无重大轮数分别为 2、3、2。R2 核主被动活动、同主体异会话、实际撤销顺序与快照错误。R3 核错峰两人均续与仅第一人续，两种各取三批，后者返回 401。另核管理失败无值、活动失败不提交及按现权重取。首轮实测中工资及任职直读走原授权查询，认证间隙、保存点及退出直接走原守卫。后续普通人事、个人核定及错峰夹具变动未改变这四根的受测路径，保留其原版本。
+- [普通人事授权](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7748516591)实施后 R1 核 `4c93539c2` 至 `89e26d9b5` 的目标、字段与父子绑定。R2 在 `d3ec48d97` 复核空条件、主体锁与末验。R3 同版核六个合成分例。父守卫直接查权在回滚后仍受约束，独立子守卫回滚后剔除，释放后两者均留验。完整长期和永久权均可替代，拆字段及异部门均不可。相等截止另有单测。三轮无新增，确认仅限 X03。每次普通查权另查事务成员，未测大列表耗时。M04 实际办理、维修局部回滚、旧号回看及 Go 和 HTTP 清值仍待 E 验证，部门三口另案。未更新固定原址或确认整批通过。
+
+### 11.6 兼岗、工资和任职读取的实施后复核
+
+第 11.4 节保留首次失败时的判断。下列结论截至 C `9f4eaf293`，只覆盖 X03 提供方。方案轮次见第 11.1、11.3、11.5 节。每项定向核销均不增加轮次。
+
+| 范围 | 实施后 R1 至 R3 | R3 回溯、整改与后两轮 |
+|---|---|---|
+| 兼岗办理和拟任读 AJ | [R1 两重一普](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745011740)。`8b25a582b` 拒绝代理发放和歧义明细，[两项独销](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745072123)。旧首聘同因由 [`b61073b2c` 补核](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745301887)。管理收尾 AJI1-3 见第 11.3 节。 | [R2、R3 漏验合法续期](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745946174)。AJI3-1 计回 R3，连续归零。修后先验办理和嵌套名录，再补拟任读。R4 从 `0f3ef1e9b` 追至本头，核本职、首授、三元目标、整份字段和共享末验。R5 同版按原号、授撤先后、短授权及不同会话逆查。 |
+| 当日部门工资读取 B2 | R1 一重，旧导入缺金额字段时可能补位。`8e246db0e` 核同份金额及历史字段，保留旧历史约定，B-I1-1 定向独销。[R2](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745219479) 和 [原 R3](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7745375652) 无新增。 | 合法续期误拒 B2I3 计回 R3，连续归零。R4 反查实际调用、定向限制和共享收尾。R5 同版核缺任期、跨日、按人仅补当前、旧导入例外及拒绝优先。 |
+| 导入任职读取 C2 | R1 至原 R3 无新增，受评版与 B2 相同。 | 同源误拒 C2I3 计回 R3，连续归零。R4 核合法导入、非法写入、字段、真实任期及服务原段。R5 同版逆查双岗、原段和今日部门、换日、保存点与末钟。 |
+
+[R3 逐项回溯及 B2、C2 后两轮](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7751446079)与 [AJ 独销、后两轮及补测](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7751999709)分别记录。三项的 R4、R5 各零重大、零普通，各连续两轮无重大。早期工资续期例只查当前读，历史及精确错误另以补测为准。兼岗保存点仅沿用第 11.5 节共享守卫证据。
+
+2026-12-16 X1 隔离组合为 C `9f4eaf293`、F `1e46f457` 的 00135–00138 及生成模型、C 00139 和 F 准入。两根原例分别通过，耗时 95.47 秒和 65.83 秒。新增覆盖如下。
+
+- [补测首败](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7751750324)在 15 组通过后遇登录限流，历史读的另一会话组未进入业务。仅在夹具组间增加 61 秒等待。06:23:03–06:26:42 原预期复跑 218.89 秒，26 组通过。办理、拟任读、当前工资、历史、两者同查、任职六路各验同一会话合法续期成功，未续、绝对到期、仅另一会话续期共 18 组返回 401。另两组分别使办理或拟任授权到期，失效动作返回 403，另一动作仍可用。各组核被动不续、主动收尾及显式回滚后活动不变，业务写入及物理提交另验。
+- `TestAdditionalJobAccess139` 68.51 秒，J1 `720280d2`，原岗、目标办理和拟任读授权分别为 `e9e87dc4`、`2f9f6f0c`、`0e3e1509`。分验首授回执、歧义、代理、错目标及拟任授撤两序。J1 由夹具提供。`TestDirectedSalaryDepartmentDay` 57.80 秒，导入当前 `a67c6017`、历史 `46f5b837`、任职 `f280395e`，核人群隔离、原段、跨日补位与非法写入拒绝。
+- 升级根 38.40 秒通过，54 行原授权未变。[T07 首跑](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7752072980)在停临时容器时达到两根合计 4 分钟上限，未取得通过结论。[同源单跑](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7752675274)核 1,438 项源码配置不变，06:54:44–06:59:06 含清场，根耗时 192.77 秒，169 子项全过。过期选择草稿清理警告再次出现，根因未定。
+
+### 11.7 真实兼岗办理与工资消费
+
+以下为 F 在 P53 的独立库记录。区分授权回执、J2 任职回执和工资封存原号。工时旧修订按出勤、缺勤原件分别授权，旧税缴非经办直读与工资中的原件投影分别核对，见[调用路径更正](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7752733558)。
+
+| 受测版 | 首败、复验及界限 |
+|---|---|
+| `03e3d363`，至 00139 | [E 三根](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7754159503)首聘兼岗、通道与分段、真实工资归属通过。J1 `9e5eed9a`、J2 `88661693`，原号 `853fdc27`。[F 四路首败](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754178661)为旧税缴非经办直读 14 项注错分类不符，均无业务值。 |
+| `a50f0c98`，至 00139 | [F 限定旧读修复](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754988148)保留 C 授权原件。[09:04:59–09:10:23 复验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755460314)三根加 `TestPayrollOriginalConsumers139` 全过，包时 198.998 秒，原 14 项复绿。兼岗 `22a821ce`，历史 `826abc31`，恢复主岗 `7ccbde70`。 |
+| `f9ede410`，含 00140 和 E 兼岗增量 | [首编误取旧测试](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756117644)未进业务。[更正后组合](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756289326)取 E `f9fe8127` 的 44 件，首聘 57.56 秒、分段 52.71 秒、真实归属 42.12 秒、工资消费 67.33 秒。F 验证 521 第 30 节列首聘 `1a55fbaa`、J1 `f38a2981`、J2 `0c5690d7`、原号 `cc327106` 及各独立样本。 |
+| `430935f7`，F 入口和消费 | [前验首败](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757565815)在读企业前已命中注错，原预期 403、实际 503。只改两件测试，分开前验、第二次终验和提交中断。[七根复验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757718395)含 139 消费，402.730 秒通过。该记录不替代 E 的兼岗办理或管理页实测。 |
+
+### 11.8 随件范围与剩余验收
+
+按 [D 的接续顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755306499) 从 F 00136–00138 接 C 00139 和 F 的准入，再接 00140。C 授权原件取 `9f4eaf293`，业务合同见 032 第 10 节，实施合同见 520 第 9 节。两文及本记录须与登记表中 032、520 的评审更新一同核对。保留 [032 第 10.5 节及 520 第 9.4 节原稿](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7748010935)，后续条款分别明确普通人事授权和个人核定两口的适用范围。
+
+- X1 按 [39 件清单](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7752136518)逐文件核 F `1173ecd9` 和 `4a216ec8`，X03 29 件、直接验证 9 件和 00139 均同 C。F 保留自己的生成件。核 `4a216ec8` 中管理首授、撤任职读、撤拟任读和分撤两岗办理的断言。工资消费先撤历史、再撤工资读、逐项恢复，另核一岗授权不能补另一岗，出勤和缺勤分撤。该头不含 E 的三根真实兼岗与归属测试，实测仅按第 11.7 节对应组合引用。本次静核不增独评轮次。
+- 管理端另取 `apps/web/src/features/access/` 下的 `ManagementFields.tsx`、`SecurityManagement.tsx`、`management.ts` 及 `tests/e2e/access-management.spec.ts`。正式目录、角色设置和授权页同版后，复验 100% 与原生 200% 下首授、撤权、返回和失权后清值。第 11.4 节六项限原版。
+- [部门三口](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7749118107) `8717a5c6c` 和 [部门七口](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7749904116) `9f4eaf293` 分范围完成三轮，普通项已独销。个人核定两口 `89e26d9b5`、`d3ec48d97` 见第 11.5 节。[其余薪酬读取](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7751720760)仅静查。以上部门和薪酬实现均未列入 39 件。
+- 正式组合仍须核同版授权、M04 实际办理及局部回滚、旧号按现权查回、各域末验和错误清值。空库经正常菜单首授到双岗首薪、045 单岗、正式目录、整版独立确认和固定原址升级分别留证。
