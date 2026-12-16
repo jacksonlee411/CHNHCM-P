@@ -4445,6 +4445,7 @@ type PayrollTrialAttributionSegment struct {
 	GroupRevision      *string
 	DefinitionRevision *string
 	Percent            pgtype.Numeric
+	AdoptionWriter     pgtype.Uint64
 }
 
 type PayrollTrialBatch struct {
@@ -4656,6 +4657,26 @@ type PayrollTrialOriginal struct {
 	AllowanceWindowsCount  *int32
 	AllowanceVersionsCount *int32
 	EligibilityCount       *int32
+}
+
+type PayrollTrialPayerAdoption struct {
+	InstanceID         string
+	TrialID            string
+	Attribution        int32
+	Position           int32
+	SegmentCount       int32
+	Period             pgtype.Range[pgtype.Date]
+	MembershipRevision *string
+	SharePosition      *int32
+	ShareUse           *int32
+	GroupRevision      *string
+	GroupUse           *int32
+	EntityVersion      *string
+	EntityRevision     *string
+	PurposeVersion     *string
+	Declaration        *string
+	FirstBinding       *string
+	SecondBinding      *string
 }
 
 type PersonnelAddressPlaceAdoption struct {
