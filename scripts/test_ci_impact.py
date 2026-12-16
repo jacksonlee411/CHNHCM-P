@@ -85,6 +85,16 @@ class ImpactTests(unittest.TestCase):
                 selected = self.select(*(f'tests/e2e/{name}' for name in files))
                 self.assertEqual(selected['browser_files'], files)
 
+    def test_payroll_catalog_is_selected_by_either_domain_once(self):
+        catalog = 'apps/web/src/features/object-catalog/Catalog.tsx'
+        payroll = 'apps/web/src/features/compensation/PlanDetail.tsx'
+        files = self.select(catalog)['browser_files']
+        self.assertLessEqual({'object-catalog.spec.ts', 'payroll045.spec.ts'}, set(files))
+        self.assertNotIn('payroll-entry040.spec.ts', files)
+        both = self.select(catalog, payroll)['browser_files']
+        self.assertEqual(both.count('payroll045.spec.ts'), 1)
+        self.assertEqual(set(both), set(files) | set(self.select(payroll)['browser_files']))
+
     def test_transitive_unmapped_ui_consumer_widens_browser_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
