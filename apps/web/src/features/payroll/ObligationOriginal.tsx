@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { usePageTitle } from '../../shared/navigation';
 import { useOriginalRead } from './regularReads';
 import { checkAccount } from './contributionTarget';
+import { PayrollCollections } from './PayrollCollections';
 import { ContributionItems } from './ContributionItems';
 import { EvidenceContext, useOriginalVisit, useEvidenceFallback } from './EvidenceReturn';
 
@@ -25,12 +26,9 @@ function Original() {
     [id, revision, accountId, personId].every(v => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v));
   const view = useOriginalRead('contribution', valid ? key + search : undefined, async () => {
     const data = unwrap(await api.GET('/api/v1/contribution/accounts/{accountId}/obligations/{id}', {
-      params: { path: { accountId, id }, query: { personId, month, revision } },
+      params: { path: { accountId, id }, query: { personId, month, revision, includePayrollCollections: true } },
     }));
-    const checked = checkAccount(data, { accountId, month, personId }, { id, revision });
-    const items = checked.items.filter(row => row.id === id && row.revision === revision);
-    if (items.length !== 1) throw Error('无法定位唯一的义务原件。');
-    return { ...checked, items };
+    return checkAccount(data, { accountId, month, personId }, { id, revision });
   });
   const error = !valid ? '无法定位所选义务原件。' : view.error;
   useEvidenceFallback(!!view.data || !!error, !!error);
@@ -40,6 +38,7 @@ function Original() {
       <Button component={Link} to="/contribution/obligations">返回参缴义务</Button>}
     actions={valid && error && <Button onClick={view.invalidate}>重新读取</Button>}
     notices={error && <Alert severity="warning" tabIndex={-1}>{error}</Alert>}>
-    {view.data && <ObjectForm><ContributionItems view={view.data} original /></ObjectForm>}
+    {view.data && <ObjectForm><ContributionItems view={view.data} original snapshot />
+      <PayrollCollections events={view.data.payrollCollections} /></ObjectForm>}
   </PayrollRecordPage>;
 }

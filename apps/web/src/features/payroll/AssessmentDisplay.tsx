@@ -24,7 +24,7 @@ export async function readAssessment(taxes: boolean, scope: AssessmentScope) {
       (revision && !record && !v.regular)) throw Error('无法定位所选原件，请核对修订');
   if (v.regular) {
     if ('proposalId' in v.regular && taxes) return { evaluated: checkedTax(v.regular, scope) };
-    if ('items' in v.regular && !taxes) return { determined: checkedObligation(v.regular, scope) };
+    if ('items' in v.regular && !taxes) return { determined: checkedObligation(v.regular, scope), snapshot: !!revision };
     throw Error('无法核对原件所属业务。');
   }
   return { record };
@@ -46,7 +46,7 @@ export function AssessmentDisplay({ data, month }: { data: AssessmentData; month
   </ObjectDetailSection>;
   if (determined) return <>
     {determined.revision && <ObjectDetailField label="核定修订">{determined.revision}</ObjectDetailField>}
-    <ContributionItems view={determined} />
+    <ContributionItems view={determined} snapshot={data.snapshot} />
   </>;
   if (!v) return <Alert severity="info">本期尚无确认依据。</Alert>;
   const tax = 'grossCents' in v;

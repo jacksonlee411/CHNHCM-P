@@ -56,9 +56,9 @@ export function checkedObligation(value: Models['ContributionView'], scope: Asse
       request.expectedRevision === value.revision || !value.items?.length ||
       value.items.some(item => item.enrollmentVersion && !request.enrollmentRevisions.includes(item.enrollmentVersion))))
     throw Error('无法核对本次参缴登记及核定修订。');
-  if (!value.revision || !value.personId || value.month !== scope.month || (personId && value.personId !== personId) ||
+  if ('payrollCollections' in value || !value.revision || !value.personId || value.month !== scope.month || (personId && value.personId !== personId) ||
       (scope.revision && value.revision !== scope.revision) || !Array.isArray(value.items) ||
-      value.items.some(item => !item.revision || !item.id || !item.accountId ||
+      value.items.some(item => !item.assignmentId || !item.revision || !item.id || !item.accountId ||
         (value.accountId && value.accountId !== item.accountId))) throw Error('未能核对原月、人员与参缴义务修订。');
   return value;
 }
