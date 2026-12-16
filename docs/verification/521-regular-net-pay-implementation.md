@@ -665,3 +665,37 @@ P53 于 [11:14:45 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#i
 
 - 独评 R1 89dba76b 三重，M09 未生效拟稿无可复读原件、缺独立核定规则与非零预期、签发不能使当前旧头取得合法后继。R2 3582fb86 原三项独销，新增重大，已封后仅税费变化会在权限和试算两处因无新授予被拒，已[报 D](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758205890)。
 - R3 和 R4 同版 3a81ce73 皆零，四项独销。56e3cf09 两件与受评版相同。非零期望为合成原始记录对照，净额 17,800 到 15,840，追收 1,960。仅税由 80 降至 70 后净增 10，当前无新授予不能据此走通。未查询持久库。未创建拟稿、签发写入、授权、迁移或新入口。实际原件能否查回、规则能否重演、存量辨认与真实收尾仍阻断切换。
+
+## 39　原单发授权范围内的隔离复核
+
+按 [D 首窗](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758259785)、[同因复查](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758734940) 执行。P53，2026-12-16，北京时间，2b09fa90 上仅临时 Git 对象。Go 子树逐件对版后用 integration 标签、单包串行、独立临时 PostgreSQL 跑定向根。四次为同一窗口的连续增量，未动固定库。下述静态轮次只覆盖本次受评差异。
+
+- M11 承诺和原评估。R1 d4988cba 一重一普，外层人月过滤漏他人后件、锁后终验。R2 11d0d542 原项销，新增终验错误处理一普。R3 b086bc1a 零。R4 ac0c7b93 新重大，逐链各自成立仍可能倒序采用。按 [专项](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758455582) 从原评估与工资双向查回，按采用核序。R5/R6 bd676020 同版零，SH1–4 全销。后补完整日期错日反例，单列测试差异复核。包含 00077 迁移前后两种换责账形的合成入账。07-01→07-02→07-01 为整链拒，不能独证第二处。
+- M14。R1 76bcada4 三重一普，归还引用后到款、遗漏 Inbox 对照、撤回串行和正控。R2 be3ad6fc 两重，跨时点归还及回调后漏复核。R3 d99b7bf6 一重，事务起点早于等锁期间实际入账。R4/R5 b7b970ae 同版零，SP1–7 全销。实还争锁测试另核。保护旧请求及原行，新办写后再核时序。冲突回滚保留先行实还，按原号重试应付 19,000−(18,000−800)=1,800 元。争锁的工资头是夹具，不推定所得日。
+- M10 与组合。R1 189dc694 两重一普，EX1–3 为应付差、中间采用、拒绝后工资单与成本留痕。R2 8593a58b 原应付与零增销，原采用字段销但漏 50% 同组重复。另有首行实际前件错引、新岗授予日金额范围，两项合计后本轮三重。R3 1e98cc07 EX1–5 全销，新一普 EX6 为原归组修订主行未对照。R4 709be8e3 对成员和组主行核人、岗、来源、生效日、付款方和定义，全部独销。R5 bd05e675 仅补测试，同版整核零，M11/M14 与 52e4f7d9 对应件一致。末两轮无重大。两授予用同一组是分别调用同一份额校验，动作和金额字段用守卫替身。未证明两授予同场、真实授予日权限变更或全部存量无异常。
+
+| 受测树 | 根数 | bootstrap 秒 | 结论 |
+| --- | --- | --- | --- |
+| 52e4f7d9 | 8 | 204.391 | [首次全部过](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758616422)，未含新工资包 |
+| 8593a58b | 3 | 144.966 | 应付差与年奖两根过 |
+| 1e98cc07 | 11 | 203.438 | 加分摊、前件与应付，全部过 |
+| bd05e6754a3ac247b61bf71015de7ea1b0778c81 | 12 | 205.108 | 补成员主行、组主行和授权分测，同版全过 |
+
+末次 25 件相对 2b09fa90 的完整差 SHA256 为 8b9f0e0b0540e4456370483e1d25b8cf7897bf2151b4f07ce85d5c7ff558fed8，实际抽取 1,535 件，树 c3836e7b。根为 `TestSingleCommitmentHistory`、`TestSingleAdoptionOrder`、`TestRecoveryCannotBorrowFutureCredit`、`TestSingleTaxHistory`、`TestSinglePaymentPeriod`、`TestAnnualBonusToPayable`、`TestAnnualBonusRepaidThenReassigned`、`TestPaymentLocalCreditEvidence`、`TestSinglePayableTransfer`、`TestSingleGrantShares`、`TestSingleResultLinks`、`TestSingleAmountRights`。本窗未报编译或断言首败。[11:50:30 至 12:07:50 明还](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7758852040)，含清场 17 分 20 秒。
+
+| 末次合成件，按列示次序 | 原号 |
+| --- | --- |
+| 原链一，工资、工资单、制证请求、凭证、过账请求 | 7a72ca45-a5b6-4007-bfcb-d586074d6882，73c1e975-7793-4de2-8f3f-143b43731a6c，fd786a70-c3b9-459f-a548-131532fc0aec，7892f977-3f68-47a4-a711-a0390dd03fa3，0176f055-ebd5-4000-bfe5-67a7c0952735 |
+| 原链一，授予、工资、到账行 | 71af4c7e-aac4-4ff2-bc95-88dbb29d23e4，7a72ca45-a5b6-4007-bfcb-d586074d6882，20e5e473-c6b5-4ba2-b95e-2962476453b5 |
+| 原链二，工资、工资单、制证请求、凭证、过账请求 | e8258f7a-9c04-4d35-8f85-d054e5d6c9c5，d1b6395c-1653-4552-bd37-cf404a407d94，968912df-b6fd-4add-aa94-21632ad47ec2，d731f93b-4cc7-4da4-8067-ff368a7433d6，8c85671b-439d-4710-bac6-572d7b791b1b |
+| 原链二，授予、工资、到账行 | 8e83035d-ed5e-47f9-9c93-7e8ce16c477b，e8258f7a-9c04-4d35-8f85-d054e5d6c9c5，cadb62fb-6989-470f-b702-17ea0b2f2ce7 |
+| 旧账形首工资和评估 | 7d15ef65-1db4-4d67-9a78-0515a206dc32，b5b35150-11d8-4b6a-9ba7-8f1a23c5ffb7 |
+| 新账形首工资和评估 | 594d2573-f4c2-4dfa-8ede-5945828e25de，a3ce3177-474b-4136-b126-3dbda090054d |
+| 争锁到账，原结果、原请求、原行、次结果、请求键、次请求、次行、末结果 | c0787840-479d-40a3-afa5-56f67b2f39f2，a415fe47-32f0-4ea4-b784-be48d193ef3e，5ac851bd-5a62-4289-9281-5c294778c0d7，9b155835-00d0-4634-9311-e8cfc5deeff0，e65e2964-ad4e-4e83-bc5a-74f68552cf4d，8bd867f4-551f-430b-9de1-53edee2ba1df，5f80e2df-7598-48df-8b89-f00cfec1b19c，4c2a32a6-e3f4-426b-9835-0658a09c39b1 |
+| 实还争锁，原请求、原行、重试键、重试请求、重试行 | f0efd687-7a14-4288-8096-ba366c6d3fee，736779a3-6976-44b0-b5fa-68c2799d8c66，bfde1dec-8898-4226-89aa-c7c1236cc3cc，34dce3e6-2b5f-416f-9de0-a2d1e4999030，d3a9739c-cd0b-40ac-bf8f-43ff92ae9fce |
+
+未接 M09 新受理保护，责任核定 M11/M12 两个来源为受控替身，原税费头及承诺、工资封存、付款、发布和成本原路用实库。既有历史分段预置，不能证明原授予与税费已能实际接续。未改 M15。未跑全库、浏览器、正式升级或端到端切换。
+
+## 40　独立责任原件、原工资纠错和付款在途
+
+按 [D 细化范围](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7758259785) 对照 §38、E 的 [M12 原件交接](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7758369182) 及实际原件。补 522 §6.18、523 §8.26。方案 R1 a2e51545 两重两普。P1 历史责任查证和现时承接混淆，P2 无授予变化的纠错遗漏在途先后，P3 旧回执及历史裁剪无法完整取证，P4 单位责任与个人实扣须区分。R2 b11c8a02 四项逐项独销，R3 同版零，连续两轮无重大，提交 4d4a46c3 对受评整树零差。只有方案结论，真实来源、拟稿落库、授予承接、签发及旧头写入、权限和正式接线仍待定界。
