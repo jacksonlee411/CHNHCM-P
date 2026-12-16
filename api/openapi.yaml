@@ -16904,6 +16904,9 @@ paths:
         '200':
           description: Authorized result
           content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessmentView'}}}
+        '409':
+          description: 当前查询未指定 revision 且最新原件及现权已核实、须明选时返回 M11_ASSESSMENT_SELECTION。其他待核含 M11_PENDING，均不授予办理权限。
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

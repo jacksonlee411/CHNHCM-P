@@ -200,8 +200,8 @@ func (op *Operator) AssignmentAssessment(ctx context.Context, assignment, month,
 		return v, false, err
 	}
 	v, err = op.AssessmentAt(ctx, assignment, refs[0], "")
-	if err == nil && len(refs) > 1 {
-		return p.AssessmentRef{}, true, pending()
+	if err == nil && revision == "" && len(refs) > 1 {
+		return p.AssessmentRef{}, true, assessmentSelection
 	}
 	return v, true, err
 }

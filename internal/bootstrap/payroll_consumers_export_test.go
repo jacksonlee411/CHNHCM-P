@@ -344,3 +344,23 @@ func DirectoryPostFailureForTest(rt *Runtime, cause error, visits *int) func() {
 func (s directoryPostFailure) StatutoryCandidates(ctx context.Context, employer string, period f.Period) ([]string, error) {
 	return s.candidates.StatutoryCandidates(ctx, employer, period)
 }
+
+// Substitute only a successful M04 response after its real access decision.
+type changedBearer struct {
+	st.PayAssignments
+	target string
+	change func(*st.PayAssignment)
+}
+
+func (s changedBearer) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, write bool) (st.PayAssignment, error) {
+	v, e := s.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, write)
+	if e == nil && id == s.target {
+		s.change(&v)
+	}
+	return v, e
+}
+func ChangeBearerForTest(rt *Runtime, target string, change func(*st.PayAssignment)) func() {
+	original := rt.settlement.posts
+	rt.settlement.posts = changedBearer{original, target, change}
+	return func() { rt.settlement.posts = original }
+}

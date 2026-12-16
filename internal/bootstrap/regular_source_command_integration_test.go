@@ -64,7 +64,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 		must(t, db.admin.QueryRow(db.ctx, "SELECT last_seen_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&at))
 		return at
 	}
-	probe := func(t *testing.T, domain string, allow bool) {
+	probe := func(t *testing.T, domain string, allow, canWrite bool) {
 		t.Helper()
 		before := stamp()
 		deadline := func() time.Time {
@@ -126,6 +126,17 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 		}
 		mux = bootstrap.AbortWorkspaceMux(db.runtime)
 		reject(503)
+		wantProjection := map[string]c.Capability{domain + ".setup.read": {Allowed: allow}, domain + ".read": {}}
+		if canWrite {
+			wantProjection[domain+".setup"] = c.Capability{Allowed: true}
+		}
+		if domain == "payroll" {
+			wantProjection = map[string]c.Capability{"payroll.read": {Allowed: true}, "payroll.run": {}, "payroll.seal": {}, "payroll.reverse": {},
+				"payroll.accumulator.read": {Allowed: allow}, "payroll.accumulator.configure": {Allowed: canWrite}, "payroll.accumulator.opening": {}, "payroll.accumulator.correct": {}}
+		}
+		if !maps.Equal(w.Capabilities, wantProjection) {
+			t.Fatal("wrong grants", w.Capabilities, wantProjection)
+		}
 		keys := []string{domain + ".setup.read", domain + ".read"}
 		if domain == "payroll" {
 			keys = []string{"payroll.accumulator.read", "payroll.read"}
@@ -200,7 +211,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 				read = issue(tc.read)
 			}
 			write := issue(tc.write)
-			probe(t, tc.domain, true)
+			probe(t, tc.domain, true, true)
 			path := tc.domain + "/" + tc.path
 			base := tc.domain + "/command-receipts/"
 			unseen := request(t, m.clerk, base+f.NewID(), "", nil, 404, nil)
@@ -284,7 +295,7 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 			}
 			for _, grant := range []string{write, read} {
 				firstRevoke(m.managementFixture, m.account, grant)
-				probe(t, tc.domain, grant == write)
+				probe(t, tc.domain, grant == write, false)
 				for _, original := range originals {
 					hidden := request(t, m.clerk, base+original.key, "", nil, 404, nil)
 					if !bytes.Equal(hidden, unseen) {

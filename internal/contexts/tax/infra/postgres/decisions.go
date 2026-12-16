@@ -17,6 +17,7 @@ const (
 	noPost
 	noBasis
 	protectedOriginal
+	assessmentSelection
 )
 
 func (d decision) Error() string { return d.Unwrap().Error() }
@@ -35,6 +36,13 @@ func (d decision) Unwrap() error {
 func denied() error       { return deniedAccess }
 func pending() error      { return noBasis }
 func NoEmployment() error { return noPost }
+
+// IsAssessmentSelection accepts only the original decision of AssignmentAssessment.
+// A wrapper, another service or a joined error cannot authorize this response.
+func IsAssessmentSelection(err error) bool {
+	d, ok := err.(decision)
+	return ok && d == assessmentSelection
+}
 
 func decisionOf(err error) decision {
 	for ; err != nil; err = errors.Unwrap(err) {

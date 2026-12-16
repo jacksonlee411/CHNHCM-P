@@ -682,3 +682,53 @@ func (g originalFinish) RecordSessionActivity(ctx context.Context) error {
 	}
 	return g.finish()
 }
+
+func TestLegacyAssessmentBearerIdentity(t *testing.T) {
+	x := newPayrollNamed(t, "MONTH", "兼岗旧税费核身")
+	side := x.secondPost("2027-04-16")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	side.assess226("2027-04", "8000", "0")
+	for _, kind := range []string{"tax", "contribution"} {
+		read := func(post, revision string, want int) planBody {
+			t.Helper()
+			path := "/api/v1/" + kind + "/assignments/" + post + "/assessment?month=2027-04"
+			if revision != "" {
+				path += "&revision=" + revision
+			}
+			status, body, err := x.pendingAssessment(x.b, path)
+			must(t, err)
+			if status != want || want != 200 && (body["record"] != nil || body["regular"] != nil) {
+				t.Fatal(kind, post, status, body)
+			}
+			return body
+		}
+		current := read(x.id, "", 200)
+		record := current["record"].(planBody)
+		revision := record["revision"].(string)
+		if record["assignmentId"] != side.id || record["month"] != "2027-04" || !reflect.DeepEqual(current, read(side.id, revision, 200)) {
+			t.Fatal("wrong person-month bearer", kind, record)
+		}
+		t.Log(kind, x.id, side.id, revision)
+		read(x.id, revision, 404)
+		for _, tc := range []struct {
+			target string
+			change func(*st.PayAssignment)
+			want   int
+		}{
+			{side.id, func(v *st.PayAssignment) { v.Person = f.NewID() }, 503},
+			{side.id, func(v *st.PayAssignment) { v.Assignment = f.NewID() }, 503},
+			{x.id, func(v *st.PayAssignment) { v.Assignment = f.NewID() }, 503},
+			{side.id, func(v *st.PayAssignment) { v.Active = false; v.Until = "2027-04-26" }, 200},
+		} {
+			func() {
+				hits := 0
+				defer bootstrap.ChangeBearerForTest(x.f.runtime, tc.target, func(v *st.PayAssignment) { hits++; tc.change(v) })()
+				body := read(x.id, "", tc.want)
+				if hits != 1 || tc.want == 200 && !reflect.DeepEqual(body, current) || tc.want == 503 && body["code"] != "STATUTORY_VERIFICATION" {
+					t.Fatal("bearer response", kind, hits, body)
+				}
+			}()
+		}
+	}
+}

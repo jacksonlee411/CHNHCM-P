@@ -99,6 +99,7 @@ func (g *deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision
 	}
 	return decision, err
 }
+func TestRegularRepeatAssessment(t *testing.T)         { runRegularPayrollJoint(t, jointRepeatAssessment) }
 func TestRegularPayrollFreeze(t *testing.T)            { runRegularPayrollJoint(t, jointFreeze) }
 func TestRegularPayrollProofSwap(t *testing.T)         { runRegularPayrollJoint(t, jointProofSwap) }
 func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
@@ -123,6 +124,7 @@ type regularJointSample int
 
 const (
 	jointStandard regularJointSample = iota
+	jointRepeatAssessment
 	jointFreeze
 	jointProofSwap
 	jointPensionUnpaid
@@ -233,9 +235,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			return g.RecordSessionActivity(ctx)
 		})
 	}
-	grant("contribution_principal", entity, "contribution.setup.read", "contributionSetup", "")
+	contributionSetupRead := grant("contribution_principal", entity, "contribution.setup.read", "contributionSetup", "")
 	grant("contribution_principal", entity, "contribution.setup", "", "contributionSetup")
-	grant("tax_principal", entity, "tax.setup.read", "taxSetup", "")
+	taxSetupRead := grant("tax_principal", entity, "tax.setup.read", "taxSetup", "")
 	grant("tax_principal", entity, "tax.setup", "", "taxSetup")
 	var purpose, employer, source string
 	must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
@@ -1013,12 +1015,51 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			checkRead(clerk, "tax", month, "", 200, ref.ID)
 		} else {
 			checkRead(clerk, "tax", month, "", 409, "")
+			checkSelectionSignal(t, httpRegular(clerk, taxPath, "", nil, nil, 409))
 			checkRead(clerk, "tax", month, firstTax[month], 200, firstTax[month])
 		}
 		checkRead(clerk, "tax", month, ref.ID, 200, ref.ID)
 		checkRead(reverseClerk, "tax", month, ref.ID, 404, "")
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
+		}
+		if sample == jointRepeatAssessment {
+			checkRepeatAssessment(t, db, &mux, clerk, httpRegular, taxPath, ref, payloadTax, func() p.Proposal {
+				var next p.Proposal
+				httpPay(x.b, "assignments/"+x.id+"/income-proposals", id(), payload, &next, 200)
+				return next
+			}, counts)
+			for domain, setup := range map[string]string{"tax": taxSetupRead, "contribution": contributionSetupRead} {
+				check := func(setupRead bool) {
+					var got struct{ Capabilities map[string]c.Capability }
+					httpRegular(clerk, domain+"/workspace", "", nil, &got, 200)
+					want := map[string]c.Capability{domain + ".setup.read": {Allowed: setupRead}, domain + ".read": {Allowed: true}}
+					if setupRead {
+						want[domain+".setup"] = c.Capability{Allowed: true}
+					}
+					actions := []string{"enroll"}
+					if domain == "tax" {
+						actions = []string{"opening", "identity", "evaluate", "recognize"}
+					}
+					for _, a := range actions {
+						want[domain+"."+a] = c.Capability{Allowed: true}
+					}
+					if !reflect.DeepEqual(got.Capabilities, want) {
+						t.Fatal("wrong projection", got, want)
+					}
+				}
+				check(true)
+				firstRevoke(m, subject, setup)
+				check(false)
+			}
+			firstRevoke(m, subject, evaluateGrant)
+			checkRead(clerk, "tax", month, "", 409, "")
+			httpRegular(clerk, taxPath, id(), payloadTax, nil, 403)
+			firstRevoke(m, subject, taxRead)
+			checkRead(clerk, "tax", month, "", 404, "")
+			checkRead(clerk, "tax", month, ref.ID, 404, "")
+			expectHiddenTax()
+			return
 		}
 		if sample == jointStandard && n == 2 {
 			// The current month's trial is intact. Change only a previous

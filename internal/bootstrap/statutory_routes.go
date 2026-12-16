@@ -178,6 +178,7 @@ func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http
 			out, e = fn(ctx, u, r)
 			return e
 		})
+		out, err = statutoryResponse(out, err)
 		respond(w, 200, out, err)
 	}
 }

@@ -185,6 +185,29 @@ func (u statutorySession) assessmentPerson(ctx context.Context, kind, assignment
 	return "", nil
 }
 
+// This marker is local to a successful, authorized read. The public fault
+// is constructed only after the guard and database transaction finish.
+type assessmentSelection struct{}
+
+const selectionCode = "M11_ASSESSMENT_SELECTION"
+
+func statutoryResponse(out any, err error) (any, error) {
+	if err != nil {
+		if _, selected := out.(assessmentSelection); selected {
+			return nil, assessmentFinishError(err)
+		}
+		var fault *f.Fault
+		if errors.As(err, &fault) && fault.Code == selectionCode {
+			return nil, assessmentLookupFailure{err}
+		}
+		return nil, err
+	}
+	if _, ok := out.(assessmentSelection); ok {
+		return nil, f.Fail(http.StatusConflict, selectionCode, "请按原件选择评估记录")
+	}
+	return out, nil
+}
+
 func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.Request, kind string) (any, error) {
 	assignment, month, ref := r.PathValue("assignmentId"), u.q.Get("month"), u.q.Get("revision")
 	if !f.ValidID(assignment) || month == "" {
@@ -192,6 +215,9 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 	}
 	if kind == "tax" {
 		v, found, e := u.tax.AssignmentAssessment(ctx, assignment, month, ref)
+		if ref == "" && found && taxdb.IsAssessmentSelection(e) {
+			return assessmentSelection{}, nil
+		}
 		if assessmentHidden(kind, e) {
 			return nil, statutoryMissing()
 		}

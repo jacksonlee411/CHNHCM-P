@@ -67,3 +67,16 @@ func TestPayrollAssessmentSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestAssessmentSelectionRequiresDirectDecision(t *testing.T) {
+	if !IsAssessmentSelection(assessmentSelection) {
+		t.Fatal("lost direct selection decision")
+	}
+	private := f.Fail(409, "M11_ASSESSMENT_SELECTION", "请按原件选择评估记录")
+	for _, e := range []error{nil, private, denied(), pending(), NoEmployment(), protectedOriginal,
+		fmt.Errorf("dependency: %w", assessmentSelection), errors.Join(assessmentSelection), errors.Join(assessmentSelection, private), errors.Join(private, assessmentSelection), VerificationFailure(assessmentSelection)} {
+		if IsAssessmentSelection(e) {
+			t.Fatalf("inferred decision from %T", e)
+		}
+	}
+}

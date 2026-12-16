@@ -7,8 +7,8 @@ import (
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"errors"
 	"net/http"
-	"time"
 )
 
 func (api *API) authorityRefs(ctx context.Context, r *http.Request, u assignmentSession, entity, role string) ([]string, error) {
@@ -93,6 +93,12 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 }
 
 func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind, ref string) (any, error) {
+	invalid := func() (any, error) {
+		return nil, assessmentLookupFailure{errors.New("inconsistent statutory original")}
+	}
+	if !f.ValidID(u.assignment) || u.post.Assignment != u.assignment || !f.ValidID(u.post.Person) {
+		return invalid()
+	}
 	if kind == "tax" && ref == "" {
 		found, e := api.Runtime.regular.taxes.HasRegular(ctx, u.post.Person, u.month)
 		if e != nil {
@@ -124,31 +130,46 @@ func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind,
 	} else {
 		fact, e = api.Runtime.settlement.contribution.Current(ctx, u.post.Person, u.month)
 	}
-	if e == nil {
-		var bearer string
-		switch v := fact.(type) {
-		case *tax.Assessment:
-			if v != nil {
-				bearer = v.Assignment
-			}
-		case *c.Obligation:
-			if v != nil {
-				bearer = v.Assignment
-			}
-		}
-		if bearer != "" && bearer != u.post.Assignment {
-			if ref != "" {
-				return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
-			}
-			today := time.Now().In(f.Shanghai).Format(time.DateOnly)
-			_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", today, false)
-			if e != nil {
-				return nil, assessmentLookupError(e, true)
-			}
-		}
-	}
 	if e != nil {
 		return nil, legacyOriginalError(e)
+	}
+	var person, month, bearer, revision string
+	var empty bool
+	switch v := fact.(type) {
+	case *tax.Assessment:
+		empty = v == nil
+		if !empty {
+			person, month, bearer, revision = v.Person, v.Month, v.Assignment, v.Revision
+		}
+	case *c.Obligation:
+		empty = v == nil
+		if !empty {
+			person, month, bearer, revision = v.Person, v.Month, v.Assignment, v.Revision
+		}
+	default:
+		return invalid()
+	}
+	if empty {
+		if ref != "" {
+			return invalid()
+		}
+		return map[string]any{"record": nil}, nil
+	}
+	if ref != "" && bearer != u.assignment {
+		return nil, statutoryMissing()
+	}
+	if person != u.post.Person || month != u.month || !f.ValidID(bearer) || !f.ValidID(revision) || ref != "" && ref != revision {
+		return invalid()
+	}
+	if bearer != u.assignment {
+		// Historical identity is independent of activity on the month's first day.
+		actual, err := api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", u.today, false)
+		if err != nil {
+			return nil, assessmentLookupError(err, true)
+		}
+		if actual.Assignment != bearer || actual.Person != person {
+			return invalid()
+		}
 	}
 	return map[string]any{"record": fact}, nil
 }
