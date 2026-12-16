@@ -1,5 +1,7 @@
+import { checkReturn as checkCatalogReturn, openRow as openCatalogRow } from './catalog-return';
 import { randomUUID } from 'node:crypto';
 import { request } from './dated-object-support';
+import { bootstrap, login as securityLogin, loginName } from './access-manager-support';
 import { regular045, use045 } from './payroll045-support';
 import { nativeTab, focusTab } from './payroll043-support';
 import { postAwardFixture } from './compensation214-support';
@@ -7,8 +9,10 @@ import { database } from './community-list-support.mjs';
 import type { TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from './fixtures';
+import { signIn as login } from './hire-fixture';
 import { deskRow } from './payroll225-support';
-import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
+import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser, native200Test } from './native-zoom-support';
+import { catalog, openCatalog } from './catalog-support';
 
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -562,3 +566,133 @@ for (const width of [1440, 1280]) {
     } finally { await browser.close(); }
   });
 }
+async function payrollCatalog(page: Page) {
+  test.setTimeout(360_000);
+  bootstrap();
+  await login(page, 'admin');
+  const { instanceId, subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+  const context = () => page.context().browser()!.newContext({ baseURL: new URL(page.url()).origin });
+  const setup = await context(), operator = await context(), grants = await context();
+  try {
+    const ordinary = await operator.newPage();
+    const sample = await regular045(await setup.newPage(), ordinary, '目录经办' + randomUUID().slice(0, 7));
+    const manager = await grants.newPage();
+    await securityLogin(manager, loginName);
+    const command = async (operation: string, body: object) => {
+      const reply = await request(manager, 'POST', '/api/v1/access/commands', {
+        operation, instanceId, requestId: randomUUID(), ...body,
+      });
+      expect(reply.status, operation + ': ' + reply.body.message).toBe(200);
+      return reply.body.target as string;
+    };
+    const issued = new Map<string, string>();
+    const day = sample.month + '-01';
+    const grant = async (action: string, field: string, targetKind: string, targetId: string, personal = false) => {
+      const payroll = targetKind === 'payroll_attribution';
+      const name = action + ' ' + randomUUID().slice(0, 8);
+      const role = await command('role.add', {
+        version: { kind: 'role', name, actions: [action], effectiveOn: '1900-01-01' },
+        newScope: { kind: 'scope', name, targetKind, targetId, ...payroll ? {} : { statutoryAt: day },
+          ...personal ? { statutoryPersonId: sample.personId } : {} },
+        newFields: { kind: 'fields', name, readFields: [field] },
+      });
+      issued.set(action, await command('grant.issue', {
+        subject: subjectId, source: 'duty', role, configId: role,
+        ...payroll ? { attribution: { payer: { id: sample.authorityId },
+          definition: { id: sample.group.definitionId }, groups: [{ id: sample.group.id }] } } : {},
+      }));
+    };
+    const check = async (key: string, href?: string) => {
+      const result = await request(page, 'GET', '/api/v1/object-catalog/' + key);
+      expect(result.status, key).toBe(200);
+      expect(result.body.entryUnavailable, key).toBeUndefined();
+      expect(result.body.entryPath, key).toBe(href);
+    };
+    const revoke = async (action: string) => {
+      await command('grant.revoke', { subject: subjectId, id: issued.get(action), revision: 1 });
+      issued.delete(action);
+    };
+    for (const item of ['balanceDefinition', 'taxPolicy', 'taxAssessment', 'agencyAccount', 'contributionProof'])
+      await check(item);
+    try {
+      await grant('payroll.accumulator.read', 'amount', 'payroll_attribution', instanceId);
+      await grant('tax.setup.read', 'taxSetup', 'tax_principal', sample.authorityId);
+      await grant('contribution.setup.read', 'contributionSetup', 'contribution_principal', sample.authorityId);
+      await check('taxPolicy', '/tax/policies');
+      await check('taxLedger');
+      await check('agencyAccount', '/contribution/accounts');
+      await check('contributionObligation');
+      await grant('tax.read', 'taxBasis', 'tax_withholding', sample.scopeId, true);
+      await grant('contribution.read', 'contributionBasis', 'contribution_account', sample.accounts[0], true);
+      await page.reload();
+      await openCatalog(page);
+      const query = page.getByRole('textbox', { name: '查询对象名称' });
+      const link = page.getByRole('link', { name: '前往办理入口' });
+      for (const [key, term, name, href, title] of [
+        ['balanceDefinition', '累计指标定义', '累计指标定义', '/payroll/config/balance-definitions', '累计指标定义'],
+        ['payrollOpening', '工资期初', '工资累计期初', '/payroll/balances', '工资累计'],
+        ['payrollOpeningLine', '工资累计期初行', '工资累计期初行', '/payroll/balances', '工资累计'],
+        ['payrollBalance', '工资累计', '工资累计', '/payroll/balances', '工资累计'],
+        ['payrollBalanceEntry', '工资累计流水', '工资累计流水', '/payroll/balances', '工资累计'],
+        ['incomeProposal', '拟发清单', '拟发清单', '/payroll/workbench', '工资工作台'],
+        ['contributionDeduction', '工资参缴实扣', '工资参缴实扣', '/payroll/workbench', '工资工作台'],
+        ['withholdingRegistration', '扣缴义务人登记', '扣缴义务人登记', '/tax/registrations', '扣缴义务人登记'],
+        ['taxPolicy', '税务规则', '税务规则', '/tax/policies', '税务规则'],
+        ['taxIdentity', '税收身份', '税收身份', '/tax/identities', '税收身份'],
+        ['taxDeduction', '个税扣除信息', '个税扣除信息', '/tax/deductions', '个税扣除信息'],
+        ['taxLedgerEntry', '税务累计流水', '税务累计流水', '/tax/ledgers', '税务累计账'],
+        ['taxOpening', '个税期初', '税务期初', '/tax/ledgers', '税务累计账'],
+        ['taxOpeningLine', '税务期初行', '税务期初行', '/tax/ledgers', '税务累计账'],
+        ['taxLedger', '税务累计账', '税务累计账', '/tax/ledgers', '税务累计账'],
+        ['taxAssessment', '适用税务评估', '个税计算结果', '/tax/assessments', '税务评估'],
+        ['taxCommitment', '工资税务承诺', '所得确认控制记录', '/tax/commitments', '所得确认'],
+        ['incomeItemPlan', '所得成员明细', '所得明细处理计划', '/tax/commitments', '所得确认'],
+        ['incomeRecognition', '所得确认', '所得确认', '/tax/commitments', '所得确认'],
+        ['agencyAccount', '经办账户', '社保公积金经办账户', '/contribution/accounts', '经办账户'],
+        ['contributionPolicy', '参缴规则', '参缴规则', '/contribution/policies', '参缴规则'],
+        ['contributionProof', '缴费证明', '个人缴付证明', '/contribution/enrollments', '参保与缴存登记'],
+        ['contributionEnrollment', '参保与缴存登记', '参保与缴存登记', '/contribution/enrollments', '参保与缴存登记'],
+        ['contributionObligation', '参缴义务', '参缴义务', '/contribution/obligations', '参缴义务'],
+        ['obligationVersion', '应缴义务版本', '应缴义务版本', '/contribution/obligations', '参缴义务'],
+      ]) {
+        const denied = await ordinary.request.get('/api/v1/object-catalog/' + key);
+        expect(denied.status(), key).toBe(403);
+        await check(key, href);
+        await query.fill(term);
+        await query.press('Enter');
+        await expect(page).toHaveURL(url => url.searchParams.get('q') === term);
+        const row = page.locator('a[data-object-link][href^="' + catalog + '/' + key + '?"]');
+        await expect(row).toHaveText(name);
+        const before = await openCatalogRow(row);
+        await expect(link).toHaveAttribute('href', href);
+        await link.press('Enter');
+        await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(link).toBeFocused();
+        await page.getByRole('link', { name: '返回目录' }).press('Enter');
+        await checkCatalogReturn(page, row, before);
+        await expect(query).toHaveValue(term);
+      }
+      await revoke('tax.read');
+      await check('taxLedger');
+      await check('taxPolicy', '/tax/policies');
+      await check('contributionObligation', '/contribution/obligations');
+      await revoke('contribution.setup.read');
+      await check('agencyAccount');
+      await check('contributionProof', '/contribution/enrollments');
+      await page.goto(catalog + '/taxAssessment');
+      await expect(page.getByRole('heading', { level: 1, name: '个税计算结果' })).toBeVisible();
+      await expect(link).toHaveCount(0);
+    } finally {
+      for (const action of issued.keys()) await revoke(action);
+    }
+    await check('payrollBalance');
+    await check('taxPolicy');
+    await check('contributionProof');
+  } finally {
+    await Promise.all([setup.close(), operator.close(), grants.close()]);
+  }
+}
+
+test('045 实口 040 目录逐项按权办理及返回 1440×900', async ({ page }) => payrollCatalog(page));
+native200Test('045 实口 040 目录逐项按权办理及返回 原生 200%', async ({ page }) => payrollCatalog(page));
