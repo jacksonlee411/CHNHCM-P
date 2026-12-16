@@ -84,6 +84,8 @@
 | [403 入职来源采用与事务技术合同](../../../specs/m04/403-hire-technical-contract.md) | — | — |
 | [411 计薪采用的已确认假勤量与福利扣费业务规则](../../../specs/m07/411-confirmed-worktime-benefit-source-rules.md) | — | — |
 | [412 假勤确认量与福利扣费来源技术规格](../../../specs/m07/412-confirmed-worktime-benefit-source-contract.md) | — | — |
+| [413 上海常规工资的任职与参缴业务规则](../../../specs/m12/413-regular-contribution-rules.md) | — | — |
+| [414 上海常规工资的任职与参缴实施合同](../../../specs/m12/414-regular-contribution-contract.md) | — | — |
 | [501 人员登记与名录业务规格](../../../specs/m01/501-person-registration-requirements.md) | [人员登记及防重](../../../specs/m01/501-person-registration-requirements.md#m01-registration-examples) · [登记与编号](../../../specs/m01/501-person-registration-requirements.md#m01-scn-001) · [个人资料与权限](../../../specs/m01/501-person-registration-requirements.md#m01-scn-002) | — |
 | [502 人员登记与名录页面交互规格](../../../specs/m01/502-person-directory-interactions.md) | [人员名录、详情与对象差异](../../../specs/m01/502-person-directory-interactions.md#m01-page-map) · [从人员日志原件返回](../../../specs/m01/502-person-directory-interactions.md#m01-change-log) · [一人三份任职的范围、选择与返回](../../../specs/m01/502-person-directory-interactions.md#m01-directory-scope-acceptance) | — |
 | [503 人员登记与名录技术合同](../../../specs/m01/503-person-registration-design.md) | [人员范围、用途和字段权](../../../specs/m01/503-person-registration-design.md#m01-registration-access) · [人员名录容量样本与阈值](../../../specs/m01/503-person-registration-design.md#m01-capacity) | — |

@@ -596,7 +596,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,134)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,135)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
           -- The upgrader accepts each released combination of department,
           -- service pay and report migrations with its own prerequisites.
@@ -1048,6 +1049,114 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           AND (120=ANY(versions))=(to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (127=ANY(versions))=(to_regprocedure('access.valid_pre_payroll_input_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (130=ANY(versions))=(to_regprocedure('access.valid_pre_benefit_enrollment_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','instance_id:uuid! id:uuid! revision:uuid! previous:uuid category:text! operation:text! authority_id:uuid! period:daterange! subject_id:uuid! recorded_at:timestamptz!'),
+            ('source_purpose_use','instance_id:uuid! revision:uuid! purpose_role:text! period:daterange! entity_version:uuid! entity_revision:uuid! purpose_version:uuid! declaration_revision:uuid!'),
+            ('policy','instance_id:uuid! revision:uuid! kind:text! region:text! published:date! reference:text! lower_cents:bigint! upper_cents:bigint! employee_bps:int! employer_bps:int!'),
+            ('agency_account','instance_id:uuid! revision:uuid! employer_id:uuid! region:text! scheme:text! code:text! name:text! unit_bps:int!'),
+            ('enrollment','instance_id:uuid! revision:uuid! account_id:uuid! account_version:uuid! person_id:uuid! employment_id:uuid! assignment_id:uuid! assignment_source:uuid! kind:text! eligibility:text! income_source:uuid! income_year:int! declared_cents:bigint!'),
+            ('proof','instance_id:uuid! revision:uuid! enrollment_id:uuid! enrollment_version:uuid! origin:text! event_id:text! line_id:text! source_version:text! status:text! business_day:date! amount_cents:bigint!'),
+            ('command_receipt','instance_id:uuid! subject_id:uuid! request_id:uuid! action:text! object_id:uuid! revision:uuid! digest:bytea! recorded_at:timestamptz!'),
+            ('regular_assessment','instance_id:uuid! revision:uuid! person_version:uuid!'),
+            ('assignment_use','instance_id:uuid! revision:uuid! assignment_id:uuid! assignment_source:uuid! employment_id:uuid! employer_id:uuid! bu_id:uuid location_id:uuid period:daterange! entity_version:uuid! entity_revision:uuid! purpose_version:uuid! declaration_revision:uuid! bindings:uuid[]!'),
+            ('obligation_account','instance_id:uuid! id:uuid! authority_id:uuid! person_id:uuid! region:text! kind:text! month:date! currency:text! account_id:uuid!'),
+            ('obligation_line','instance_id:uuid! summary_revision:uuid! obligation_id:uuid! revision:uuid! previous:uuid enrollment_version:uuid! policy_version:uuid! base_version:uuid! proof_version:uuid base_cents:bigint! employee_cents:bigint! employer_cents:bigint! delta_cents:bigint! employer_delta_cents:bigint! payroll_cents:bigint! collected_cents:bigint! reserved_cents:bigint!'),
+            ('collection','instance_id:uuid! id:uuid! obligation_id:uuid! revision:uuid! source_kind:text! movement_id:uuid! source_line:uuid! original_id:uuid cents:bigint!'),
+            ('reservation_review','instance_id:uuid! reservation_id:uuid! revision:uuid!'),
+            ('regular_adoption','instance_id:uuid! result_id:uuid! revision:uuid! proposal_id:uuid! proposal_version:uuid! assignment_id:uuid! pay_line:uuid! reversal:boolean!'),
+            ('adoption_line','instance_id:uuid! result_id:uuid! obligation_id:uuid! revision:uuid! allocation_id:uuid carried:boolean! proof_version:uuid payroll_cents:bigint! collected_cents:bigint! reserved_cents:bigint!')
+          ) spec(rel,cols)
+          CROSS JOIN LATERAL (SELECT to_regclass('contribution.'||spec.rel) AS oid) r
+          WHERE (135=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (135=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=r.oid
+              AND tgname='immutable_regular' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+            OR (135=ANY(versions))<>EXISTS(SELECT FROM pg_constraint WHERE conrelid=r.oid AND contype='p' AND convalidated)
+            OR (135=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
+              WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
+                AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'!'))
+                AND attnotnull=(right(col.def,1)='!') AND attgenerated='' AND attidentity=''
+                AND atthasdef=(attname='recorded_at')
+                AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
+                  WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
+          AND (135=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('contribution.source_purpose_use')
+            AND contype='c' AND convalidated AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+              $expr$(purpose_role = ANY (ARRAY['contribution', 'employer']))$expr$)
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','instance_id,id,previous','source_record','instance_id,id,revision'),
+            ('source_purpose_use','instance_id,revision','source_record','instance_id,revision'),
+            ('policy','instance_id,revision','source_record','instance_id,revision'),
+            ('agency_account','instance_id,revision','source_record','instance_id,revision'),
+            ('enrollment','instance_id,revision','source_record','instance_id,revision'),
+            ('enrollment','instance_id,account_id,account_version','source_record','instance_id,id,revision'),
+            ('proof','instance_id,revision','source_record','instance_id,revision'),
+            ('proof','instance_id,enrollment_id,enrollment_version','source_record','instance_id,id,revision'),
+            ('regular_assessment','instance_id,revision','obligation','instance_id,revision'),
+            ('assignment_use','instance_id,revision','regular_assessment','instance_id,revision'),
+            ('obligation_line','instance_id,obligation_id,previous','obligation_line','instance_id,obligation_id,revision'),
+            ('obligation_line','instance_id,summary_revision','regular_assessment','instance_id,revision'),
+            ('obligation_line','instance_id,obligation_id','obligation_account','instance_id,id'),
+            ('obligation_line','instance_id,enrollment_version','enrollment','instance_id,revision'),
+            ('obligation_line','instance_id,policy_version','policy','instance_id,revision'),
+            ('obligation_line','instance_id,proof_version','proof','instance_id,revision'),
+            ('collection','instance_id,obligation_id,revision','obligation_line','instance_id,obligation_id,revision'),
+            ('collection','instance_id,obligation_id,original_id','collection','instance_id,obligation_id,id'),
+            ('reservation_review','instance_id,reservation_id','collection','instance_id,id'),
+            ('reservation_review','instance_id,revision','obligation_line','instance_id,revision'),
+            ('regular_adoption','instance_id,result_id','settlement_outbox','instance_id,result_id'),
+            ('regular_adoption','instance_id,revision','regular_assessment','instance_id,revision'),
+            ('adoption_line','instance_id,result_id','regular_adoption','instance_id,result_id'),
+            ('adoption_line','instance_id,obligation_id,revision','obligation_line','instance_id,obligation_id,revision'),
+            ('adoption_line','instance_id,obligation_id,allocation_id','collection','instance_id,obligation_id,id'),
+            ('adoption_line','instance_id,proof_version','proof','instance_id,revision')
+          ) fk(rel,cols,ref,targets)
+          WHERE 135=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('contribution.'||fk.rel)
+              AND c.confrelid=to_regclass('contribution.'||fk.ref)
+              AND c.contype='f' AND c.convalidated AND NOT c.condeferrable
+              AND c.confdeltype='a' AND c.confupdtype='a' AND c.confmatchtype='s'
+              AND i.indrelid=c.confrelid AND i.indisvalid AND i.indisready AND i.indisunique
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.cols
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.confkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.targets
+              AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('source_record','p','instance_id,revision',false),
+            ('source_purpose_use','p','instance_id,revision,purpose_role,period',false),
+            ('source_record','u','instance_id,id,revision',false),
+            ('source_record','u','instance_id,id,previous',true),
+            ('policy','p','instance_id,revision',false),
+            ('agency_account','p','instance_id,revision',false),
+            ('enrollment','p','instance_id,revision',false),
+            ('proof','p','instance_id,revision',false),
+            ('proof','u','instance_id,origin,event_id,line_id,source_version',false),
+            ('command_receipt','p','instance_id,subject_id,request_id',false),
+            ('regular_assessment','p','instance_id,revision',false),
+            ('assignment_use','p','instance_id,revision,assignment_id,period',false),
+            ('obligation_account','p','instance_id,id',false),
+            ('obligation_account','u','instance_id,authority_id,person_id,region,kind,month,currency',false),
+            ('obligation_line','p','instance_id,revision',false),
+            ('obligation_line','u','instance_id,base_version',false),
+            ('obligation_line','u','instance_id,summary_revision,obligation_id',false),
+            ('obligation_line','u','instance_id,obligation_id,revision',false),
+            ('obligation_line','u','instance_id,obligation_id,previous',true),
+            ('collection','p','instance_id,id',false),
+            ('collection','u','instance_id,obligation_id,id',false),
+            ('collection','u','instance_id,source_kind,movement_id,source_line,obligation_id',false),
+            ('collection','u','instance_id,original_id',false),
+            ('reservation_review','p','instance_id,reservation_id,revision',false),
+            ('regular_adoption','p','instance_id,result_id',false),
+            ('adoption_line','p','instance_id,result_id,obligation_id',false)
+          ) k(rel,kind,cols,nd)
+          WHERE 135=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('contribution.'||k.rel)
+              AND c.contype::text=k.kind AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct=k.nd
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')

@@ -13,8 +13,6 @@ import (
 	"strings"
 )
 
-type Store struct{ Instance string }
-
 const originalColumns = `b.revision::text, coalesce(b.previous_revision::text,''), b.person_id::text, b.assignment_id::text,
     to_char(b.month,'YYYY-MM'), b.authority_id::text,
     ARRAY(SELECT ref::text FROM contribution.obligation_authority_use u CROSS JOIN LATERAL
@@ -38,10 +36,13 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Obligatio
 	}
 	var out p.Obligation
 	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return nil, nil
 	}
-	return &out, e
+	if e != nil {
+		return nil, dependencyFailure(e)
+	}
+	return &out, nil
 }
 func (s *Store) Original(ctx context.Context, person, month, revision string) (*p.Obligation, error) {
 	tx, e := dbtx.Require(ctx)
@@ -53,10 +54,13 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 	}
 	var v p.Obligation
 	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision), &v)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
-	return &v, e
+	if e != nil {
+		return nil, dependencyFailure(e)
+	}
+	return &v, nil
 }
 func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject, operator, key string, refs []string, in p.Confirmation) (out p.Obligation, err error) {
 	if !f.ValidID(key) || !f.ValidID(in.Authority) || len(refs) == 0 || len(refs)%2 != 0 || strings.TrimSpace(in.Region) == "" || strings.TrimSpace(in.Evidence) == "" || len(in.Evidence) > 500 || len(in.Region) > 100 || (in.BasisKind != "SYNTHETIC" && in.BasisKind != "APPROVED") {
@@ -74,12 +78,19 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	if e != nil {
 		return out, e
 	}
+	if e = dbtx.Lock(ctx, "contribution/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
+		return out, e
+	}
 	head, e := s.Current(ctx, person, month)
 	if e != nil {
 		return out, e
 	}
-	if e = dbtx.Lock(ctx, "contribution/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
+	var used bool
+	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, subject, key).Scan(&used); e != nil {
 		return out, e
+	}
+	if used {
+		return out, conflict()
 	}
 	data, e := json.Marshal(in)
 	if e != nil {
@@ -95,16 +106,32 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 		return out, nil
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
-		return out, e
+		return p.Obligation{}, e
 	}
 	previous := ""
 	if head != nil {
 		previous = head.Revision
+		if regular, err := s.IsRegular(ctx, person, month, previous); err != nil || regular {
+			if err != nil {
+				return out, err
+			}
+			return out, conflict()
+		}
 	}
 	if in.Expected != previous {
 		return out, f.Fail(409, "STATUTORY_VERSION", "参缴义务已变化，请重读原件")
 	}
 	out = p.Obligation{Revision: f.NewID(), Previous: previous, Person: person, Assignment: assignment, Month: month, Authority: in.Authority, AuthorityRevisions: refs, Region: in.Region, Evidence: in.Evidence, BasisKind: in.BasisKind, AmountCents: amount, EmployerCents: other, Operator: operator}
+	if e = s.insertSummary(ctx, &out, subject, key, digest[:]); e != nil {
+		return p.Obligation{}, e
+	}
+	return out, nil
+}
+func (s *Store) insertSummary(ctx context.Context, out *p.Obligation, subject, key string, digest []byte) error {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return e
+	}
 	e = tx.QueryRow(ctx, `WITH original AS (
         INSERT INTO contribution.obligation(instance_id,person_id,month,revision,subject_id,request_id,digest,previous_revision,
             assignment_id,authority_id,region,evidence,basis_kind,operator_name,amount_cents,employer_cents,authority_use_count)
@@ -115,9 +142,9 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
         SELECT instance_id,revision,i,authority_use_count,($17::uuid[])[2*i-1],($17::uuid[])[2*i]
         FROM original CROSS JOIN LATERAL generate_series(1,authority_use_count) i
     ) SELECT to_jsonb(recorded_at)#>>'{}' FROM original`,
-		s.Instance, person, month+"-01", out.Revision, subject, key, digest[:], previous, assignment, in.Authority,
-		in.Region, in.Evidence, in.BasisKind, operator, amount, other, refs).Scan(&out.RecordedAt)
-	return out, e
+		s.Instance, out.Person, out.Month+"-01", out.Revision, subject, key, digest, out.Previous, out.Assignment, out.Authority,
+		out.Region, out.Evidence, out.BasisKind, out.Operator, out.AmountCents, out.EmployerCents, out.AuthorityRevisions).Scan(&out.RecordedAt)
+	return e
 }
 
 // Adopt participates in the caller's payroll seal. Each successor carries only
@@ -134,6 +161,13 @@ func (s *Store) Adopt(ctx context.Context, person, month, expected, result, prev
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return e
+	}
+	regular, e := s.IsRegular(ctx, person, month, expected)
+	if e != nil {
+		return e
+	}
+	if regular {
+		return conflict()
 	}
 	var prior int64
 	if previous != "" {
@@ -172,5 +206,8 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text FROM contribution.settlement_outbox e
 		JOIN contribution.obligation b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
 		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id)
-	return
+	if err != nil {
+		return "", p.Obligation{}, err
+	}
+	return id, original, nil
 }
