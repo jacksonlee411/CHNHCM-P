@@ -346,6 +346,20 @@ U、目录、045、同版实口及整版确认另计。
 
 三轮连续无重大，普通问题定向复核不加轮。afed729a 相对 3726d0c7 的四件阶段整核覆盖工作台无号、显式旧号、预测返回、候选和结果互选、工资单、反向及付款原行链接。只在本次访问内记已呈现编号，切换主体、岗期或新访问不沿用。未核清值，撤权后清除隐式选择，原件缺失不判失效。确认及反向回执另按新号和前件核验。未改 Go、对外合同、付款、成本或参缴双账户。全支同版及真实跨域另验。
 
+### 2.24 同岗月继续评估与旧人月承担岗的补充方案
+
+[组合反例](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7756647082)、[授权边界](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7756770530)、[修前复现](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7756735384)及 [F 的 522、523 增补](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756889606)。X1 Carbon 以 244f0f8e 为基，08e3e40c 已取相同页面。用实际组件和读取函数在内存替代钩子、请求，10 种返回与 5 种读办能力交叉检查。原版在当前有多份评估时即使足权也没有第三次入口。税与参缴各六种旧件组合中，原岗当前、原岗原号可读，异岗当前和异岗原号都被拒。未启动浏览器或接库。
+
+按 [003](../adr/003-implementation-stages.md#payroll-review-scope) 各自复评 040、041 §4.10。独立评审者未参与编写、整改和实施。表内版本为隔离 Git 树，数字按重大和普通分列。
+
+| 方案轮次 | 同岗月继续评估 | 旧人月承担岗 | 独立检查及处理 |
+|---|---|---|---|
+| R1 a0222f65 | 0 / 2 | 1 / 1 | 明选信号缺最新件受限等反例，重评缺同拟发修订二次评估及封存副本。旧件只核两岗可读未确证同人属重大，另缺工作区与旧权边界。 |
+| R2 c0053399 | 0 / 0 | 0 / 0 | 逐项核销。明确单一决定与历史独读、重评另立修订和冲突零新增。[同人查证](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756823335)由 Go 核实际承担岗、两岗人员和原件，不凭月初在岗判断。空件、旧件、设置读及未知故障分验。 |
+| R3 c0053399 | 0 / 0 | 0 / 0 | 换入口重核原号查回、普通待核叠加列表成功、撤权迟回、月中入职、离岗及同人另一岗已有常规件，四项维持核销。 |
+
+按 F fadf831b 精确列出各域状态、会话终检和事务提交条件。[最终方案](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7756938353) 1eb497ed 的树 86f44a2f 定向复核和整版确认无新增，不增轮。两范围连续无重大分别为三轮、两轮。上述仅为方案结论。F 的同人保证与专用信号、页面实施和真实双档另验。受控错人原件不证明正常写入能产生错件。
+
 ## 3 浏览器与数据库
 
 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742385278) · [首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7742749058) · [原号与复验](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7743088738) · [实还](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7743090282)
