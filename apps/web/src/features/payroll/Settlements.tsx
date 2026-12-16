@@ -300,7 +300,7 @@ function Settlements({ session }: { session: Operator }) {
       result: revoked ? null : presented && result ? result.id : previous?.result,
     };
   }, [location.key, revoked, presented, candidate, result, priorCandidate, previous?.result]);
-  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible, canRecover, refresh: view.invalidate };
+  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && canRecover, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
@@ -397,6 +397,12 @@ function Settlements({ session }: { session: Operator }) {
               workspace.invalidate();
             }}>重新读取</Button>}
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
+          {visible && monthMismatch && (candidate?.regular || result?.regular) &&
+            (!previous?.result || result) && (
+              <Button disabled={blocked} onClick={() => selectCandidate(candidate?.id ?? '', result?.id)}>
+                按本期重新核对
+              </Button>
+            )}
           {v?.canSeal === true && visible && seal && link('prepare', '准备正式封存')}
           {v?.canSeal === true && legacy && (
             <Button variant="contained" disabled={blocked} onClick={() => change('prepare')}>

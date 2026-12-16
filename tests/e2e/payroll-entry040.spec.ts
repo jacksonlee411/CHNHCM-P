@@ -2616,7 +2616,7 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
     } } }) : route.fulfill({ status: workspace, json: { message: '工作区暂不可用。' } }));
   await page.route('**' + path + '?*', async route => {
     if (desk !== 200) return route.fulfill({ status: desk, json: { message: '暂时无法核实正文。' } });
-    const json = { month, results, slips: [{ id: slip, resultId: first, recordedAt }],
+    const json = { month, results, canPay: true, slips: [{ id: slip, resultId: first, recordedAt }],
       candidates: candidates.map(id => ({ ...row(id), state: closed && id === candidate ? 'CONFIRMED' : 'PENDING',
         canConfirm: id === candidate && !closed })) };
     if (!hold) return route.fulfill({ json });
@@ -2641,7 +2641,7 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   const savedSlip = page.getByText(slip, { exact: false });
   const action = button(page, '反向处理'), error = page.locator('#settlement-read-error');
   const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  const retry = () => button(page, '重新读取').press('Enter');
+  const retry = () => page.locator('.object-page').getByRole('button', { name: '重新读取', exact: true }).press('Enter');
   await page.goto(url);
   await expect(choice).toHaveValue('');
   await expect(savedSlip).toHaveCount(0);
@@ -2652,7 +2652,8 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   const stale = url.replace('2025-08', '2025-07');
   await page.goto(stale);
   await expect(choice).toHaveValue(first);
-  await expect(button(page, '确认封存')).toBeVisible();
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  await expect(action).toHaveCount(0);
   desk = 503;
   await refresh();
   await expect(error).toBeVisible();
@@ -2660,7 +2661,14 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   await retry();
   await expect(choice).toHaveValue(first);
   await expect(page.getByText('链接月份已过期，已按工资期显示 2025-08。')).toBeVisible();
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  await expect(action).toHaveCount(0);
+  await button(page, '按本期重新核对').press('Enter');
+  await expect(choice).toHaveValue(first);
   await expect(button(page, '确认封存')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('month')).toBe(month);
+  expect(new URL(page.url()).searchParams.get('candidate')).toBe(candidate);
+  expect(writes).toEqual([]);
   await page.goto(stale + '&candidate=' + candidate);
   await expect(error).toContainText('工资期与链接中的所属月不一致');
   await expect(button(page, '确认封存')).toHaveCount(0);
@@ -2669,8 +2677,8 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   await expect(choice).toHaveValue(first);
   await expect(action).toBeVisible();
   expect(new URL(page.url()).searchParams.has('result')).toBe(false);
-  for (const outage of ['menu', 'desk']) {
-    if (outage === 'menu') workspace = 503;
+  for (const outage of ['menu', 'desk', 'navigation']) {
+    if (outage !== 'desk') workspace = 503;
     else desk = 503;
     await refresh();
     await expect(error).toBeVisible();
@@ -2680,9 +2688,14 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
     await expect(page.getByText('1,828.00 元', { exact: true })).toHaveCount(0);
     workspace = desk = 200;
     results = [row(added, true), row(first)];
-    await retry();
+    if (outage === 'navigation') {
+      await page.locator('.app-notices').getByRole('button', { name: '重新读取', exact: true }).press('Enter');
+    } else {
+      await retry();
+      await expect(choice).toBeFocused();
+    }
     await expect(choice).toHaveValue(first);
-    await expect(choice).toBeFocused();
+    await expect(link(page, '付款与到账')).toHaveAttribute('href', new RegExp('result=' + first));
     await expect(savedSlip).toBeVisible();
     await expect(action).toHaveCount(0);
   }
@@ -2716,8 +2729,14 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   await expect(error).toBeVisible();
   await expect(choice).toHaveCount(0);
   workspace = 200;
-  results = [row(added, true)];
+  results = [row(first, true)];
   await retry();
+  await expect(choice).toHaveValue('');
+  await expect(savedSlip).toHaveCount(0);
+  await expect(action).toHaveCount(0);
+  results = [row(added, true)];
+  await refresh();
+  await expect(choice.locator('option').last()).toHaveAttribute('value', added);
   await expect(choice).toHaveValue('');
   await expect(action).toHaveCount(0);
   await choice.press('End');
