@@ -6,7 +6,7 @@ import { regular045, use045 } from './payroll045-support';
 import { nativeTab, focusTab } from './payroll043-support';
 import { postAwardFixture } from './compensation214-support';
 import { database } from './community-list-support.mjs';
-import type { TestInfo } from '@playwright/test';
+import type { Request, Route, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from './fixtures';
 import { signIn as login } from './hire-fixture';
@@ -42,7 +42,315 @@ async function regularMenu045(page: Page, group: '参缴' | '个税扣缴', labe
   await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
 }
 
-async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: number) {
+type FirstPay = Awaited<ReturnType<typeof regular045>>;
+type Evidence = Record<string, string>;
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+// A period is shared across workers. Compare only this person's wages, this
+// assignment's trial, and this operator's receipts within this instance.
+function preparationFacts(s: FirstPay, e: Evidence, instance: string, subject: string) {
+  const sql = database();
+  const { personId, assignmentId, periodId } = s;
+  for (const id of [instance, subject, personId, assignmentId, periodId, e.trial, e.proposal, e.proposalRevision,
+    e.contribution, e.assessment, e.member, e['建立拟发清单'], e['执行试算'], e.prepare]) expect(id).toMatch(uuid);
+  const tenant = "instance_id='" + instance + "'";
+  const period = tenant + " AND period_id='" + periodId + "'";
+  const person = period + " AND person_id='" + personId + "'";
+  const post = period + " AND assignment_id='" + assignmentId + "'";
+  const actor = tenant + " AND subject_id='" + subject + "'";
+  const key = "request_id='" + e.prepare + "'";
+  const plan = "request_id='" + e['建立拟发清单'] + "'";
+  const settlement = "payroll.settlement_receipt WHERE " + actor;
+  const regular = "payroll.regular_receipt WHERE " + actor;
+  const snapshot = () => {
+    const fields = {
+      candidates: 'payroll.settlement_candidate WHERE ' + person,
+      sealed: 'payroll.sealed_result WHERE ' + person,
+      trials: 'payroll.trial WHERE ' + post,
+      prepared: settlement + ' AND ' + key,
+      otherSettlement: settlement + ' AND NOT ' + key,
+      proposals: 'payroll.income_proposal WHERE ' + person,
+      proposalReceipt: regular + ' AND ' + plan + " AND original_id='" + e.proposal + "' AND revision='" + e.proposalRevision + "'",
+      otherRegular: regular + ' AND NOT ' + plan,
+      usedTrial: 'payroll.income_trial WHERE ' + tenant + " AND assignment_id='" + assignmentId +
+        "' AND proposal_id='" + e.proposal + "' AND trial_id='" + e.trial + "'",
+      originalTrial: 'payroll.trial WHERE ' + post + " AND id='" + e.trial + "' AND subject_id='" + subject +
+        "' AND request_id='" + e['执行试算'] + "'",
+    };
+    return JSON.parse(sql('SELECT json_build_object(' + Object.entries(fields)
+      .map(([name, from]) => "'" + name + "', (SELECT count(*) FROM " + from + ')').join(',') + ')'));
+  };
+  const before = snapshot();
+  expect(before).toMatchObject({ prepared: 0, proposalReceipt: 1, originalTrial: 1, usedTrial: 1 });
+  const stages: Record<string, unknown> = { before };
+  return (stage: string) => {
+    expect(e.candidate).toMatch(uuid);
+    const after = snapshot();
+    expect(after, stage).toEqual({ ...before, candidates: before.candidates + 1, prepared: 1 });
+    const candidate = "'" + e.candidate + "'";
+    const facts = sql('SELECT (SELECT count(*) FROM ' + settlement + ' AND ' + key +
+      ' AND candidate_response=' + candidate + " AND response_state='PENDING')," +
+      '(SELECT count(*) FROM payroll.settlement_candidate WHERE ' + person + ' AND id=' + candidate + '),' +
+      '(SELECT count(*) FROM payroll.regular_candidate WHERE ' + tenant + ' AND candidate_id=' + candidate +
+      " AND proposal_id='" + e.proposal + "' AND proposal_revision='" + e.proposalRevision + "' AND tax_revision='" +
+      e.assessment + "' AND tax_member='" + e.member + "' AND contribution_revision='" + e.contribution + "')," +
+      '(SELECT count(*) FROM payroll.candidate_cancellation WHERE ' + tenant + ' AND id=' + candidate + ')');
+    expect(facts, stage + ' 回执、原候选、采用关系和取消').toBe('1|1|1|0');
+    stages[stage] = { ...after, facts };
+    return stages;
+  };
+}
+
+function deniedWage(reply: { status: number; body: unknown }, status: 403 | 404) {
+  expect(reply.status).toBe(status);
+  // No result fields, nested detail, integer cents or business IDs, even on errors.
+  expect(reply.body).toEqual(status === 403
+    ? { code: 'M10_FORBIDDEN', message: '当前权限不能查看或办理此项工资业务' }
+    : { code: 'M10_UNAVAILABLE', message: '所选工资资料不可用' });
+}
+
+function periodRead(url: URL, desk: string, periodId: string) {
+  return url.pathname === desk && url.searchParams.size === 1 && url.searchParams.get('periodId') === periodId;
+}
+
+// A workspace denial alone can render the alert before the period read resolves.
+async function deniedDesk(page: Page, desk: string, periodId: string, act: () => Promise<unknown>) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'GET' && periodRead(new URL(r.url()), desk, periodId)),
+    act(),
+  ]);
+  deniedWage({ status: response.status(), body: await response.json() }, 403);
+  await page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  await expect(link(page, '准备正式封存')).toHaveCount(0);
+  await expect(button(page, '准备正式封存')).toHaveCount(0);
+  return response.status();
+}
+
+async function observeWithdrawal(page: Page, sensitive: string[]) {
+  const back = button(page, '返回工资封存与更正');
+  await back.focus();
+  await expect(back).toBeFocused();
+  await expect(back).toBeInViewport();
+  return back.evaluateHandle((owner, values) => {
+    const failures = new Set<string>();
+    const inspect = (node: Node) => {
+      const content = node instanceof Element ? node.outerHTML : node.textContent || '';
+      if (values.some(value => content.includes(value))) failures.add('原号或金额');
+      if (/已保存候选|生成待确认工资|按原请求重试|查看保存结果|查看工资原件|确认封存|更换拟发清单/.test(content))
+        failures.add('结果、链接或操作');
+    };
+    const focus = () => { if (document.activeElement !== owner) failures.add('焦点'); };
+    const observe = (records: MutationRecord[]) => {
+      for (const record of records) {
+        record.addedNodes.forEach(inspect);
+        if (record.oldValue && values.some(v => record.oldValue!.includes(v))) failures.add('迟到原值');
+      }
+      inspect(document.body);
+      focus();
+    };
+    const observer = new MutationObserver(observe);
+    document.addEventListener('focusin', focus, true);
+    observer.observe(document.body, { subtree: true, childList: true, characterDataOldValue: true, attributeOldValue: true });
+    observe([]);
+    return () => {
+      observe(observer.takeRecords());
+      observer.disconnect();
+      document.removeEventListener('focusin', focus, true);
+      return [...failures];
+    };
+  }, sensitive);
+}
+
+async function prepareOnce(page: Page, manager: Page, s: FirstPay, evidence: Evidence, info: TestInfo,
+  width: number, late: boolean, capture: (id: string) => Promise<void>) {
+  const { assignmentId, periodId, personId } = s;
+  const desk = '/api/v1/payroll/assignments/' + assignmentId + '/settlement';
+  const target = desk + '/prepare';
+  const receipts = '/api/v1/payroll/command-receipts/';
+  const { instanceId, subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+  const reads = s.grants.payroll.filter(g => g.actions.includes('payroll.read') && g.targetId === assignmentId);
+  expect(reads).toHaveLength(1);
+  expect(reads[0].subject).toBe(subjectId);
+  evidence.payrollSubject = subjectId;
+  const command = { periodId, proposalId: evidence.proposal, proposalRevision: evidence.proposalRevision,
+    assessmentRevision: evidence.assessment, memberId: evidence.member };
+  const timeline: string[] = [];
+  const sent = (req: Request) => {
+    const url = new URL(req.url());
+    if (req.method() === 'POST' && url.pathname.endsWith('/settlement/prepare'))
+      timeline.push('POST ' + url.pathname + url.search + ' ' + req.headers()['idempotency-key']);
+    if (url.pathname.startsWith(receipts)) timeline.push(req.method() + ' ' + url.pathname + url.search);
+  };
+  page.on('request', sent);
+  const first = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<Request>();
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<{ error?: unknown }>();
+  let snapshot: ReturnType<typeof preparationFacts>;
+  let attempts = 0;
+  const prepare = (url: URL) => url.pathname === target;
+  const query = (url: URL) => url.pathname.startsWith(receipts);
+  const send = async (route: Route) => {
+    const req = route.request();
+    const attempt = ++attempts;
+    try {
+      expect(req.method()).toBe('POST');
+      expect(req.postDataJSON()).toEqual(command);
+      const key = req.headers()['idempotency-key'];
+      if (attempt === 1) {
+        evidence.prepare = key;
+        snapshot = preparationFacts(s, evidence, instanceId, subjectId);
+      } else {
+        expect(late && attempt === 2).toBe(true);
+        expect(key).toBe(evidence.prepare);
+      }
+      const upstream = await route.fetch({ maxRedirects: 0 });
+      expect(upstream.status()).toBe(200);
+      const value = await upstream.json();
+      expect(value).toMatchObject({ personId, periodId, state: 'PENDING',
+        regular: { proposalId: evidence.proposal, proposalRevision: evidence.proposalRevision } });
+      if (attempt === 1) {
+        evidence.candidate = value.id;
+        snapshot('committed');
+        await route.abort('failed');
+        first.resolve();
+      } else {
+        expect(value.id).toBe(evidence.candidate);
+        snapshot('replayed');
+        arrived.resolve(req);
+        await release.promise;
+        try {
+          await route.fulfill({ response: upstream });
+          delivered.resolve({});
+        } catch (error) {
+          delivered.resolve({ error });
+          await route.abort('failed').catch(() => {});
+        }
+      }
+    } catch (error) {
+      if (attempt === 1) first.reject(error);
+      else if (attempt === 2 && late) arrived.reject(error);
+      else throw error;
+      await route.abort('failed').catch(() => {});
+    }
+  };
+  await page.route(prepare, send);
+  await page.route(query, route => route.fulfill({ status: 503, json: { message: '暂不可查' } }), { times: 1 });
+  const back = button(page, '返回工资封存与更正');
+  const failure = page.locator('#settlement-read-error');
+  const frames = () => page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  let other: Page | undefined;
+  try {
+    await button(page, '生成待确认工资').press('Enter');
+    await first.promise;
+    const post = 'POST ' + target + ' ' + evidence.prepare;
+    const receipt = receipts + evidence.prepare;
+    const get = 'GET ' + receipt;
+    await expect(page.getByText('保存结果尚未确认，请按原请求查看。')).toBeVisible();
+    await expect(button(page, '查看保存结果')).toBeEnabled();
+    expect(timeline).toEqual([post, get]);
+    if (!late) {
+      const [read] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === receipt && r.request().method() === 'GET'),
+        button(page, '查看保存结果').press('Enter'),
+      ]);
+      expect(read.status()).toBe(200);
+      expect(await read.json()).toMatchObject({ requestId: evidence.prepare, action: 'prepare',
+        original: { kind: 'candidate', id: evidence.candidate, revision: evidence.candidate } });
+      await expect(page.getByText('已保存候选 · ' + evidence.candidate)).toBeVisible();
+      expect(timeline).toEqual([post, get, get]);
+      evidence.verifiedPreparation = JSON.stringify(snapshot!('recovered'));
+      evidence.recovery = JSON.stringify(timeline);
+      return;
+    }
+
+    const retry = button(page, '按原请求重试准备正式封存');
+    await back.press('Enter');
+    await button(page, '留在此页').press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(retry).toBeEnabled();
+    await capture('准备待查');
+    await retry.press('Enter');
+    const held = await arrived.promise;
+    expect(timeline).toEqual([post, get, post]);
+    other = await nativeTab(page);
+    await focusTab(other, page);
+    const revokeRequest = randomUUID();
+    await postAwardFixture(manager, 'access/commands', {
+      instanceId, requestId: revokeRequest, operation: 'grant.revoke', subject: subjectId, id: reads[0].grant, revision: 1,
+    });
+    const [denied] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/payroll/workspace' &&
+        r.request().method() === 'GET' && r.status() === 403),
+      focusTab(page, other),
+    ]);
+    const sensitive = [personId, evidence.trial, evidence.prepare, evidence.candidate, evidence.proposal,
+      evidence.proposalRevision, evidence.assessment, evidence.member, evidence.contribution, '8,000.00', '1,550.00', '6,450.00', '0.00 元'];
+    deniedWage({ status: denied.status(), body: await denied.json() }, 403);
+    await expect(failure).toBeVisible();
+    deniedWage(await request(page, 'GET', desk + '?periodId=' + periodId), 403);
+    const detector = await observeWithdrawal(page, sensitive);
+    const finished = Promise.withResolvers<{ failed?: string }>();
+    const onFinished = (req: Request) => { if (req === held) finished.resolve({}); };
+    const onFailed = (req: Request) => {
+      if (req === held) finished.resolve({ failed: req.failure()?.errorText || '准备响应未送达' });
+    };
+    page.on('requestfinished', onFinished);
+    page.on('requestfailed', onFailed);
+    try {
+      release.resolve();
+      const delivery = await delivered.promise;
+      if ('error' in delivery) throw delivery.error;
+      expect(await finished.promise).toEqual({});
+      expect((await held.response())?.status()).toBe(200);
+    } finally {
+      page.off('requestfinished', onFinished);
+      page.off('requestfailed', onFailed);
+    }
+    await frames();
+    await expect(failure).toBeVisible();
+    await expect(back).toBeFocused();
+    await expect(retry).toHaveCount(0);
+    await expect(link(page, '查看工资原件')).toHaveCount(0);
+    await capture('撤读后迟到准备');
+    snapshot!('withdrawn');
+    expect(timeline).toEqual([post, get, post]);
+    // The denial probes must reach the server, outside the fault injection.
+    await page.unroute(prepare, send);
+    const hidden = await request(page, 'GET', receipt);
+    deniedWage(hidden, 404);
+    const refused = await request(page, 'POST', target, command, evidence.prepare);
+    deniedWage(refused, 403);
+    const stages = snapshot!('refused');
+    await frames();
+    expect(await detector.evaluate(stop => stop())).toEqual([]);
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    const returned = await deniedDesk(page, desk, periodId, () => button(page, '离开此页').press('Enter'));
+    await expect(page.getByRole('heading', { level: 1, name: '工资封存与更正', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(url => url.searchParams.get('assignment') === assignmentId &&
+      url.searchParams.get('period') === periodId && url.searchParams.get('task') !== 'prepare');
+    for (const id of sensitive) await expect(page.getByText(id, { exact: false })).toHaveCount(0);
+    expect(timeline).toEqual([post, get, post, get, post]);
+    const path = info.outputPath('040-prepare-replay-' + width + '.json');
+    await writeFile(path, JSON.stringify({ ...evidence, instanceId, subjectId, personId, revokeRequest, command, stages,
+      pageRequests: timeline.slice(0, 3), probes: timeline.slice(3), workspace: denied.status(),
+      receipt: hidden.status, retry: refused.status, returned, viewport: await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]) }),
+    { mode: 0o600 });
+    await info.attach('040 原号准备重送与撤读', { path, contentType: 'application/json' });
+  } finally {
+    release.resolve();
+    page.off('request', sent);
+    await page.unroute(prepare, send);
+    await other?.close();
+  }
+}
+
+
+async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: number, late: boolean) {
   const name = '原岗经办' + randomUUID().slice(0, 7);
   const s = await regular045(manager, page, name);
   const { assignmentId, periodId, plannedPaymentDate, month } = s;
@@ -160,44 +468,8 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   await select('拟发清单', evidence.proposal);
   await select('评估修订', evidence.assessment);
   await expect(field('所得成员')).toHaveText(evidence.member);
-  let originalCommand: Record<string, unknown> = {};
-  const lost = Promise.withResolvers<void>();
-  const target = '/api/v1/' + base + '/settlement/prepare';
-  const requests: string[] = [];
-  const originals: string[] = [];
-  await page.route(url => url.pathname === target, async route => {
-    const req = route.request();
-    if (req.method() !== 'POST') return route.fallback();
-    requests.push(req.headers()['idempotency-key']);
-    if (requests.length !== 1) return route.abort('failed');
-    const body = req.postDataJSON();
-    originalCommand = body;
-    const response = await route.fetch();
-    expect(response.status()).toBe(200);
-    expect(body).toMatchObject({ periodId, proposalId: evidence.proposal, proposalRevision: evidence.proposalRevision,
-      assessmentRevision: evidence.assessment, memberId: evidence.member });
-    const value = await response.json();
-    evidence.prepare = requests[0];
-    evidence.candidate = value.id;
-    await route.abort('failed');
-    lost.resolve();
-  });
-  await page.route(url => url.pathname.startsWith('/api/v1/payroll/command-receipts/'), async route => {
-    const id = new URL(route.request().url()).pathname.split('/').at(-1)!;
-    if (id !== requests[0]) return route.fallback();
-    originals.push(id);
-    if (originals.length === 1) return route.fulfill({ status: 503, json: { message: '暂不可查' } });
-    return route.fallback();
-  });
-  await button(page, '生成待确认工资').press('Enter');
-  await lost.promise;
-  await expect.poll(() => originals.length).toBe(1);
-  await expect(page.getByText('保存结果尚未确认，请按原请求查看。')).toBeVisible();
-  await expect(button(page, '查看保存结果')).toBeEnabled();
-  await button(page, '查看保存结果').press('Enter');
-  await expect(page.getByText('已保存候选 · ' + evidence.candidate)).toBeVisible();
-  expect(requests).toHaveLength(1);
-  expect(originals).toEqual([evidence.prepare, evidence.prepare]);
+  await prepareOnce(page, manager, s, evidence, info, width, late, capture);
+  if (late) return;
   await link(page, '查看工资原件').press('Enter');
   await expect(page).toHaveURL(url => url.searchParams.get('candidate') === evidence.candidate);
   await expect(field('个人拟扣', section('本次变动'))).toHaveText('1,550.00 元');
@@ -218,14 +490,16 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   await capture('封存原件');
   const sql = database();
   const { instanceId } = (await request(manager, 'GET', '/api/v1/session')).body;
-  for (const id of [instanceId, s.personId, assignmentId, periodId, evidence.prepare, evidence['确认封存']])
-    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+  const operator = (await request(page, 'GET', '/api/v1/session')).body;
+  expect(operator).toMatchObject({ instanceId, subjectId: evidence.payrollSubject });
+  for (const id of [instanceId, s.personId, assignmentId, periodId, evidence.payrollSubject, evidence.prepare, evidence['确认封存']])
+    expect(id).toMatch(uuid);
   const condition = " WHERE instance_id='" + instanceId + "' AND period_id='" + periodId + "'";
   const counts = () => sql("SELECT (SELECT count(*) FROM payroll.settlement_candidate" + condition +
     " AND person_id='" + s.personId + "'),(SELECT count(*) FROM payroll.sealed_result" + condition +
     " AND person_id='" + s.personId + "'),(SELECT count(*) FROM payroll.trial" + condition +
     " AND assignment_id='" + assignmentId + "'),(SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id='" +
-    instanceId + "' AND request_id IN ('" + evidence.prepare + "','" + evidence['确认封存'] + "'))");
+    instanceId + "' AND subject_id='" + evidence.payrollSubject + "' AND request_id IN ('" + evidence.prepare + "','" + evidence['确认封存'] + "'))");
   expect(counts()).toBe('1|1|1|2');
   const revoke = async (role: 'tax' | 'social' | 'payroll', action: string, account?: string) => {
     const grants = s.grants[role].filter(g => g.actions.includes(action) && (!account || account === g.targetId));
@@ -243,7 +517,8 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   const frames = () => page.evaluate(() => new Promise<void>(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   let holding = true;
-  await page.route(url => url.pathname === desk, async route => {
+  const holdDesk = (url: URL) => periodRead(url, desk, periodId);
+  await page.route(holdDesk, async route => {
     if (!holding || route.request().method() !== 'GET') return route.fallback();
     const exact = route.request();
     finished.push(page.waitForEvent('requestfinished', req => req === exact));
@@ -265,30 +540,26 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
     await focusTab(other, page);
     holding = false;
     await revoke('payroll', 'payroll.read', assignmentId);
-    const [denied] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname === desk && [403, 404].includes(r.status())),
-      focusTab(page, other),
-    ]);
-    expect(await denied.text()).not.toContain(evidence.result);
-    evidence.denied = String(denied.status());
-    await expect(page.locator('#settlement-read-error')).toBeVisible();
+    evidence.denied = String(await deniedDesk(page, desk, periodId, () => focusTab(page, other)));
   } finally { release.resolve(); await other.close(); }
   expect(finished.length).toBeGreaterThan(0);
   await Promise.all(finished);
+  await page.unroute(holdDesk);
   await frames();
   await expect(page.locator('#settlement-read-error')).toBeVisible();
-  for (const id of [evidence.candidate, evidence.proposal, evidence.result, '8,000.00 元', '1,550.00 元', '6,450.00 元'])
+  await expect(link(page, '准备正式封存')).toHaveCount(0);
+  await expect(button(page, '准备正式封存')).toHaveCount(0);
+  for (const id of [evidence.candidate, evidence.proposal, evidence.result, '8,000.00 元', '1,550.00 元', '0.00 元', '6,450.00 元'])
     await expect(page.getByText(id, { exact: false })).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator('#settlement-read-error')).toBeVisible();
+  await deniedDesk(page, desk, periodId, () => page.reload());
   await expect(field('封存原号')).toHaveCount(0);
   const oldReceipt = await request(page, 'GET', '/api/v1/payroll/command-receipts/' + evidence.prepare);
-  expect([403, 404]).toContain(oldReceipt.status);
-  expect(JSON.stringify(oldReceipt.body)).not.toContain(evidence.candidate);
-  expect(requests).toEqual([evidence.prepare]);
-  const retry = await request(page, 'POST', target, originalCommand, evidence.prepare);
-  expect([403, 404]).toContain(retry.status);
-  expect(JSON.stringify(retry.body)).not.toContain(evidence.candidate);
+  deniedWage(oldReceipt, 404);
+  const retry = await request(page, 'POST', desk + '/prepare', {
+    periodId, proposalId: evidence.proposal, proposalRevision: evidence.proposalRevision,
+    assessmentRevision: evidence.assessment, memberId: evidence.member,
+  }, evidence.prepare);
+  deniedWage(retry, 403);
   evidence.replay = String(retry.status);
   evidence.counts = counts();
   expect(evidence.counts).toBe('1|1|1|2');
@@ -551,8 +822,9 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   await info.attach('040 上海单岗原件', { path: file, contentType: 'application/json' });
 }
 
-for (const width of [1440, 1280]) {
-  test('045 实口 040 上海单岗菜单首笔净薪 ' + (width === 1440 ? '1440×900' : '原生 200%'), async ({ page: manager }, info) => {
+for (const width of [1440, 1280]) for (const late of [false, true]) {
+  const scenario = late ? '准备重送迟到与撤读' : '上海单岗菜单首笔净薪';
+  test('045 实口 040 ' + scenario + ' ' + (width === 1440 ? '1440×900' : '原生 200%'), async ({ page: manager }, info) => {
     test.setTimeout(360_000);
     const browser = await nativeZoomBrowser(true, width);
     try {
@@ -562,7 +834,7 @@ for (const width of [1440, 1280]) {
       await browser.setZoom(width === 1440 ? 1 : 2);
       expect(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual(width === 1440 ? [1440, 900, 1] : [640, 450, 2]);
-      await firstPayMenu(page, manager, info, width);
+      await firstPayMenu(page, manager, info, width, late);
     } finally { await browser.close(); }
   });
 }
