@@ -95,9 +95,9 @@ func (g *guard) DecidePlan(ctx context.Context, p access.ReadPlan, r access.Read
 	if p.Origin != g || p.Instance != g.p.InstanceID || p.Subject != g.p.ID || p.Session != g.p.SessionID || p.Enterprise != r.EnterpriseID || string(p.Action) != r.Action || !slices.Contains([]string{"object", "reference"}, r.Kind) {
 		return access.Decision{}, errors.New("read plan binding differs")
 	}
-	if err := g.ValidateUse(); err != nil {
-		return access.Decision{}, err
-	}
+	// This row uses the bound plan's projection. A child may have authenticated
+	// later, or its savepoint may have rolled back. Only the final transaction
+	// check knows the live guards and the database time for all their decisions.
 	out := access.Decision{ReadFields: []string{}, WriteFields: []string{}}
 	if !validIntentScope(r.Intent(), p.Day) {
 		return out, nil

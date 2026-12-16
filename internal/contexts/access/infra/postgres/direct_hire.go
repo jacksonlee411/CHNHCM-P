@@ -40,6 +40,10 @@ func (g *guard) loadHireTargets(ctx context.Context) error {
 		if e = rows.Scan(&k, &t.person, &t.employer, &t.department); e != nil {
 			return e
 		}
+		if _, duplicate := g.hireTargets[k]; duplicate {
+			// Never choose a person from ambiguous scope details.
+			t = hireTarget{}
+		}
 		g.hireTargets[k] = t
 	}
 	return rows.Err()

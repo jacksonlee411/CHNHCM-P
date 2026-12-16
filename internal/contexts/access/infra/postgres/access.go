@@ -50,8 +50,10 @@ type guard struct {
 	query                []queryRule
 	queryChecks          []func(time.Time) bool
 	managementDayChecked bool
+	departmentCalendar   func(time.Time) string
 	departmentPaths      map[[2]string][]string
-	sessionUntil         time.Time
+	marker               string
+	member               string
 	policyVersion        int64
 	tx                   pgx.Tx
 	p                    access.Principal
@@ -63,7 +65,6 @@ type guard struct {
 	dependents           []*guard
 	changedWindow        bool
 	buReadPlans          []buQueryUse
-	exportRecorded       bool
 	now                  time.Time
 }
 
@@ -75,38 +76,6 @@ func (g *guard) Bind(ctx context.Context) context.Context {
 
 func (g *guard) PolicyVersion() int64        { return g.policyVersion }
 func (g *guard) Principal() access.Principal { return g.p }
-
-func (g *guard) RecordSessionActivity(ctx context.Context) error {
-	var expires time.Time
-	if g.exportRecorded {
-		// Another request may have extended this session. Lock its live row before
-		// touching it so this export cannot revive an idle or expired session.
-		err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
- WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&expires)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return denied()
-		}
-		if err != nil {
-			return err
-		}
-	}
-	err := generated.New(g.tx).TouchSession(ctx, generated.TouchSessionParams{
-		InstanceID: g.p.InstanceID, SessionID: g.p.SessionID, AccessedAt: stamp(g.now),
-	})
-	if err != nil {
-		return err
-	}
-	if g.exportRecorded {
-		var live bool
-		if err := g.tx.QueryRow(ctx, "SELECT clock_timestamp() < $1::timestamptz", expires).Scan(&live); err != nil {
-			return err
-		}
-		if !live {
-			return denied()
-		}
-	}
-	return g.ValidateUse()
-}
 
 func (g *guard) OperatorSnapshot(ctx context.Context) (access.OperatorSnapshot, error) {
 	v := access.OperatorSnapshot{SubjectID: g.p.ID, IdentityEvidence: "captured"}
@@ -190,31 +159,24 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	session, err := q.ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
-	if errors.Is(err, pgx.ErrNoRows) {
+	session, clock, csrf, err := s.readLiveSession(ctx, tx, c)
+	if err != nil {
+		return nil, err
+	}
+	if id != session.PrincipalID {
 		return nil, denied()
 	}
-	if err != nil {
-		return nil, err
-	}
-	var now time.Time
-	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
-		return nil, err
-	}
-	csrf, err := validateSession(session, c, now)
-	if err != nil {
-		return nil, err
-	}
-	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
-	if session.IdleExpiresAt.Time.Before(g.sessionUntil) {
-		g.sessionUntil = session.IdleExpiresAt.Time
-	}
+	now := clock.at
+	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, marker: clock.marker}
 	serviceScopes, err := hrServiceGrants(ctx, tx, s.Instance, rows)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
 		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
+			continue
+		}
+		if (r.ScopeKind == access.AdditionalJobScope) != (r.Action == access.AdditionalJob || r.Action == access.AdditionalJobTarget) {
 			continue
 		}
 		v := access.Grant{ID: r.GrantID, ScopeKind: r.ScopeKind, ScopeID: r.ScopeID, Action: r.Action, ReadFields: r.ReadFields, WriteFields: r.WriteFields}
@@ -236,7 +198,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		}
 		w := timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time}
 		switch v.Action {
-		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory, access.AdditionalJob, access.AdditionalJobTarget:
 			g.special = append(g.special, w)
 		default:
 			g.windows = append(g.windows, w)
@@ -255,10 +217,24 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 			return nil, err
 		}
 	}
-	g.selectAt(time.Now())
+	if err = g.loadAdditionalJobs(ctx); err != nil {
+		return nil, err
+	}
+	g.selectAt(now)
+	// Each authentication gets a savepoint-local registration. Rolling back
+	// releases its policy locks and makes this guard unusable, even while
+	// the physical transaction is still open.
+	g.member = foundation.NewID()
+	if _, err = tx.Exec(ctx, `SELECT set_config('chnhcm.guard_members',
+ coalesce(current_setting('chnhcm.guard_members',true),'')||$1::text||',',true)`, g.member); err != nil {
+		return nil, err
+	}
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
 	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
+		if parent.marker != g.marker || !clock.contains(parent.member) {
+			return nil, denied()
+		}
 		parent.dependents = append(parent.dependents, g)
 	}
 	return g, nil
@@ -821,6 +797,9 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 	if e != nil {
 		return e
 	}
+	if e = lockRoleSchedule(ctx, tx, s.Instance, false); e != nil {
+		return e
+	}
 	if _, e = q.LockPolicyExclusive(ctx, generated.LockPolicyExclusiveParams{InstanceID: s.Instance, PrincipalID: id}); e != nil {
 		return e
 	}
@@ -829,6 +808,11 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 		return e
 	}
 	if _, e = g.Decide(ctx, access.Intent{Action: "session.logout", Kind: "session", Fields: []string{}}); e != nil {
+		return e
+	}
+	current := g.(*guard)
+	expires, e := current.lockSession(ctx)
+	if e != nil {
 		return e
 	}
 	if e = q.EndSession(ctx, generated.EndSessionParams{InstanceID: s.Instance, SessionID: g.Principal().SessionID}); e != nil {
@@ -843,7 +827,19 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 	if _, e = tx.Exec(ctx, "UPDATE access.policy_guard SET policy_no=policy_no+1 WHERE instance_id=$1 AND principal_id=$2", s.Instance, id); e != nil {
 		return e
 	}
-	if e = g.RecordSessionActivity(ctx); e != nil {
+	// EndSession deliberately revoked this row. Retain the original access
+	// timestamp for audit, but test the pre-revocation limit before commit.
+	if e = current.touch(ctx); e != nil {
+		return e
+	}
+	var at time.Time
+	if e = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&at); e != nil {
+		return e
+	}
+	if !at.Before(expires) {
+		return denied()
+	}
+	if e = current.validateUseAt(at); e != nil {
 		return e
 	}
 	if e = tx.Commit(ctx); e != nil {

@@ -38,12 +38,20 @@ func (g *guard) selectAt(now time.Time) {
 	}
 }
 
-func (g *guard) refresh() {
-	if !g.boundary.IsZero() {
-		if now := time.Now(); !now.Before(g.boundary) {
-			g.selectAt(now)
-			g.changedWindow = true
-		}
+// Decisions use the last observed database time. Never advance into a
+// future grant merely because the application host clock is ahead.
+func (g *guard) decisionTime() time.Time {
+	if g.now.IsZero() {
+		return time.Now()
+	}
+	return g.now
+}
+
+func (g *guard) refresh() { g.refreshAt(g.decisionTime()) }
+func (g *guard) refreshAt(now time.Time) {
+	if !g.boundary.IsZero() && !now.Before(g.boundary) {
+		g.selectAt(now)
+		g.changedWindow = true
 	}
 }
 
@@ -54,19 +62,10 @@ func coversDecision(now, used access.Decision) bool {
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
-	now := time.Now()
-	if g.hasQueryUse() {
-		// Match the clock which established the session and the database windows.
-		// The outer request supplies one timestamp after all waits, including for nested guards.
-		if err := g.tx.QueryRow(g.requestContext, "SELECT clock_timestamp()").Scan(&now); err != nil {
-			return err
-		}
+	if g.tx == nil {
+		return g.validateUseAt(time.Now())
 	}
-	return g.validateUseAt(now)
-}
-
-func (g *guard) hasQueryUse() bool {
-	return g.queryLoaded || len(g.queryChecks) > 0 || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
+	return g.validateSessions(g.requestContext)
 }
 
 func (g *guard) validateUseAt(now time.Time) error {
@@ -75,15 +74,12 @@ func (g *guard) validateUseAt(now time.Time) error {
 			return err
 		}
 	}
-	if g.queryLoaded && !now.Before(g.sessionUntil) {
-		return denied()
-	}
 	for _, check := range g.queryChecks {
 		if !check(now) {
 			return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
 		}
 	}
-	g.refresh()
+	g.refreshAt(now)
 	if !g.changedWindow {
 		return nil
 	}

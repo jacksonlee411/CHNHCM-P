@@ -124,8 +124,11 @@ SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[
 
 func queryGuard(ctx context.Context, tx pgx.Tx, subject string) (*guard, error) {
 	g, ok := ctx.Value(guardContextKey{}).(*guard)
-	if !ok || g.p.ID != subject || g.tx.Conn() != tx.Conn() {
+	if !ok || g.p.ID != subject {
 		return nil, foundation.Fail(403, "ACCESS_DENIED", "查询需要当前会话授权")
+	}
+	if err := g.checkBinding(ctx, tx); err != nil {
+		return nil, err
 	}
 	return g, nil
 }
@@ -184,7 +187,12 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	}
 	var match []queryRule
 	for _, r := range rules {
-		if r.action == "employment."+action && r.matches(t, capability) && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+		if r.action == "employment."+action && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+			// A department denial not matching today can become relevant
+			// before delivery. Keep all other predicates intact.
+			if !r.matches(t, capability) && !(t.DepartmentIsCurrent && r.possibleDepartmentDeny(t)) {
+				continue
+			}
 			if r.scope == "assignment_population" && !(capability && t == (access.QueryTerm{})) {
 				ok, err := s.matchesResponsibility(ctx, g, r.payScope, t)
 				if err != nil {
@@ -198,14 +206,59 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 			match = append(match, r)
 		}
 	}
-	live := func(now time.Time) bool {
-		return slices.ContainsFunc(match, func(r queryRule) bool { return r.live(now) })
+	return g.authorizeEmployment(match, t, capability), nil
+}
+
+// The integration build can advance the department calendar independently
+// of session and grant expiry. Production always uses the database instant.
+func (g *guard) departmentDay(now time.Time) string {
+	if g.departmentCalendar != nil {
+		return g.departmentCalendar(now)
 	}
-	allowed := live(g.now)
-	if allowed {
-		g.rememberQuery(match, live)
+	return now.In(foundation.Shanghai).Format(time.DateOnly)
+}
+
+func (g *guard) authorizeEmployment(match []queryRule, t access.QueryTerm, capability bool) bool {
+	concrete := !(capability && t == (access.QueryTerm{}))
+	dated := func(r queryRule) bool {
+		return concrete && (r.scope == "department" || t.DepartmentIsCurrent && r.department != "")
 	}
-	return allowed, nil
+	department := slices.ContainsFunc(match, dated)
+	// CurrentDay is the actual lookup day, including when the guard was
+	// acquired before midnight. A dated historical segment is never redated.
+	allowed := func(now time.Time, final bool) bool {
+		allow := false
+		for _, r := range match {
+			if !r.live(now) {
+				continue
+			}
+			if dated(r) {
+				valid := completeDepartment(t) && (!t.DepartmentIsCurrent || t.Department == t.CurrentDepartment) &&
+					(!final || g.departmentDay(now) == t.CurrentDay)
+				if !valid {
+					if r.deny {
+						return false
+					}
+					continue
+				}
+				if r.deny && !r.matches(t, capability) {
+					continue
+				}
+			}
+			if r.deny {
+				return false
+			}
+			allow = true
+		}
+		return allow
+	}
+	if !allowed(g.now, false) {
+		return false
+	}
+	if department || hasQueryWindow(match) {
+		g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return allowed(now, true) })
+	}
+	return true
 }
 
 func directoryGrants(rules []queryRule, now time.Time) []access.PersonGrant {

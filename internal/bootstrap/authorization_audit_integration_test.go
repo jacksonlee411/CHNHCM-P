@@ -148,6 +148,7 @@ func TestHistoricalBasePayUsesCurrentDepartment(t *testing.T) {
 		}
 	}
 	clock := f.runtime.Compensation.(*compdb.Store)
+	defer pairDepartmentClock(clock)()
 	clock.Clock = func() time.Time { return today.AddDate(0, 0, 8) }
 	historical := path + "/context?businessAt=" + entry
 	manager.clerk.call("GET", historical, nil, "", 200)

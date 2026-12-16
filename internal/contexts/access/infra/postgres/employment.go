@@ -11,15 +11,47 @@ import (
 // in a capability query only signals that the form may be opened; all commands
 // supply the resolved targets and check the full grant again.
 func (s *Store) EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidates bool, fields ...string) (bool, error) {
+	if action == access.AdditionalJob || action == access.AdditionalJobTarget {
+		return s.additionalAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
+	}
 	if action == access.DirectHire || action == access.DirectHireHistory {
 		return s.directAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
 	}
-	var allowed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
+	g, err := queryGuard(ctx, tx, actor)
+	if err != nil {
+		return false, err
+	}
+	if g.p.InstanceID != s.Instance {
+		return false, denied()
+	}
+	// Filter whole grants before combining their lifetimes. Only a grant
+	// covering this same target and every required field can replace another.
+	var found bool
+	var now time.Time
+	var until *time.Time
+	err = tx.QueryRow(ctx, `SELECT clock_timestamp(),count(*)>0,
+	CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END
+	FROM access.employment_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
 	AND (($7 AND $4='') OR person_id IS NULL OR person_id=NULLIF($4,'')::uuid) AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=NULLIF($5,'')::uuid)
-	AND (($7 AND $6='') OR department_id IS NULL OR department_id=NULLIF($6,'')::uuid) AND (expires_at IS NULL OR expires_at>clock_timestamp())
-	AND fields @> coalesce($8::text[], '{}'::text[]) AND fields @> ARRAY['arrangement','basis'] AND ($3 NOT IN ('location.change','location.correct') OR 'location'=ANY(fields)) AND ($3 NOT IN ('transfer','assignment.add','employment.parallel') OR fields @> ARRAY['department','job']))`, s.Instance, actor, action, person, employer, department, candidates, fields).Scan(&allowed)
-	return allowed, err
+	AND (($7 AND $6='') OR department_id IS NULL OR department_id=NULLIF($6,'')::uuid)
+	AND fields @> coalesce($8::text[], '{}'::text[]) AND fields @> ARRAY['arrangement','basis'] AND ($3 NOT IN ('location.change','location.correct') OR 'location'=ANY(fields)) AND ($3 NOT IN ('transfer','assignment.add','employment.parallel') OR fields @> ARRAY['department','job'])`, s.Instance, actor, action, person, employer, department, candidates, fields).Scan(&now, &found, &until)
+	if err != nil || !found {
+		return false, err
+	}
+	return g.retainEmploymentGrant(now, until), nil
+}
+
+// The bound guard owns this decision even when the caller passes a savepoint
+// handle. Only rolling back that guard's registration drops it.
+func (g *guard) retainEmploymentGrant(now time.Time, until *time.Time) bool {
+	if until == nil {
+		return true
+	}
+	if !now.Before(*until) {
+		return false
+	}
+	g.queryChecks = append(g.queryChecks, until.After)
+	return true
 }
 
 func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string) error {
@@ -130,6 +162,15 @@ func InitializeEmployment(ctx context.Context, tx pgx.Tx, instance, actor string
 
 func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidate bool) (bool, error) {
 	var ok bool
+	g, bound := ctx.Value(guardContextKey{}).(*guard)
+	if bound {
+		if g.p.ID != actor || g.p.InstanceID != s.Instance {
+			return false, denied()
+		}
+		if err := g.checkBinding(ctx, tx); err != nil {
+			return false, err
+		}
+	}
 	var expires *time.Time
 	e := tx.QueryRow(ctx, `SELECT count(*)>0,CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END
         FROM access.offer_grant WHERE instance_id=$1 AND principal_id=$2 AND action=$3
@@ -137,10 +178,8 @@ func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, pers
         AND (($7 AND $5='') OR employer_id IS NULL OR employer_id=nullif($5,'')::uuid)
         AND (($7 AND $6='') OR department_id IS NULL OR department_id=nullif($6,'')::uuid)
         AND (expires_at IS NULL OR expires_at>clock_timestamp())`, s.Instance, actor, action, person, employer, department, candidate).Scan(&ok, &expires)
-	if e == nil && ok && expires != nil {
-		if g, bound := ctx.Value(guardContextKey{}).(*guard); bound && g.p.ID == actor && g.tx.Conn() == tx.Conn() {
-			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
-		}
+	if e == nil && ok && expires != nil && bound {
+		g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
 	}
 	return ok, e
 }

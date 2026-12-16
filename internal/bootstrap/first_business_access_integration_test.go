@@ -463,6 +463,8 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	must(t, e)
 	cred := a.Credentials{Token: m.clerk.client.Jar.Cookies(server)[0].Value}
 	store := f.runtime.Management.(*accessdb.Store)
+	checkHireBinding(t, m, store, cred, grant, x, a.DirectHire, p)
+	checkHireBinding(t, m, store, cred, history, x, a.DirectHireHistory, p)
 	check := func(expected, old bool) {
 		t.Helper()
 		must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {

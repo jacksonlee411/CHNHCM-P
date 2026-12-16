@@ -132,11 +132,14 @@ func (m *manager) scopeLabel(s access.Definition) string {
 	if s.TargetKind == "person" && !m.hasTarget("person", s.TargetID) {
 		return "原人员范围当前不可用"
 	}
-	if s.TargetKind == access.DirectHireScope {
+	if employmentTriple(s.TargetKind) {
 		for _, t := range m.targets {
 			if t.Kind == s.TargetKind && t.ID == s.TargetID {
 				return t.Name
 			}
+		}
+		if s.TargetKind == access.AdditionalJobScope {
+			return "原兼岗范围当前不可用"
 		}
 		return "原首聘范围当前不可用"
 	}

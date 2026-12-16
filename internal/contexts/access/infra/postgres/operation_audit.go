@@ -19,8 +19,5 @@ func (g *guard) RecordExport(ctx context.Context, requestID, action, objectType 
  (instance_id,event_id,event_kind,occurred_at,action,decision,reason_code,actor_subject_id,request_id,export_object_type,export_fields,export_rows)
  VALUES ($1,$2,'export',clock_timestamp(),$3,'allow','FILE_GENERATED',$4,$5,$6,$7,$8)`,
 		g.p.InstanceID, foundation.NewID(), action, g.p.ID, operationRequestID(requestID), objectType, fields, rows)
-	if err == nil {
-		g.exportRecorded = true
-	}
 	return err
 }

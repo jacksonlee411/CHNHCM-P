@@ -63,6 +63,12 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 				if r.deny {
 					return false
 				}
+				// 00069 migrated historical reads with amount only. New
+				// directed roles require both fields in the same grant.
+				if (u.action == "read" || u.action == "history") &&
+					(!slices.Contains(r.fields, "amount") || u.action == "history" && !r.imported && !slices.Contains(r.fields, "awardHistory")) {
+					continue
+				}
 				legacyAction = true
 			}
 			if r.imported && r.action == "basepay.use" && (r.plan == "" || r.plan == u.plan) {
@@ -148,8 +154,11 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 		g.rememberQuery(rules, check)
 		return true
 	}
-	assess := func(rules []queryRule, u salaryUse) bool {
-		return retain(rules, func(now time.Time) bool { return salaryAllowed(rules, u, now) })
+	assess := func(eligible []queryRule, u salaryUse) bool {
+		if u.action == "read" || u.action == "history" {
+			return g.authorizeSalaryRead(t, rules, eligible, u)
+		}
+		return retain(eligible, func(now time.Time) bool { return salaryAllowed(eligible, u, now) })
 	}
 	if service != nil {
 		return servicePayRights(ctx, g, enterprise, t, *service, func(use salaryUse) bool {
