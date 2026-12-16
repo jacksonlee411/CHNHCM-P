@@ -96,7 +96,7 @@ func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind,
 	if kind == "tax" && ref == "" {
 		found, e := api.Runtime.regular.taxes.HasRegular(ctx, u.post.Person, u.month)
 		if e != nil {
-			return nil, e
+			return nil, assessmentLookupError(e, false)
 		}
 		if found {
 			return nil, statutoryMissing()
@@ -105,7 +105,7 @@ func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind,
 	if kind == "contribution" {
 		regular, e := api.Runtime.regular.contributions.IsRegular(ctx, u.post.Person, u.month, ref)
 		if e != nil {
-			return nil, e
+			return nil, assessmentLookupError(e, false)
 		}
 		if regular {
 			return nil, statutoryMissing()
@@ -143,9 +143,12 @@ func (api *API) legacyAssessment(ctx context.Context, u assignmentSession, kind,
 			today := time.Now().In(f.Shanghai).Format(time.DateOnly)
 			_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", today, false)
 			if e != nil {
-				return nil, e
+				return nil, assessmentLookupError(e, true)
 			}
 		}
 	}
-	return map[string]any{"record": fact}, e
+	if e != nil {
+		return nil, legacyOriginalError(e)
+	}
+	return map[string]any{"record": fact}, nil
 }

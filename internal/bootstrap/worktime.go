@@ -119,15 +119,28 @@ func (s settlementServices) assignmentMonth(ctx context.Context, u assignmentSes
 
 // Statutory assessments retain their existing original authorization.
 func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
-	return api.withAssignmentRequest(r, r.Method == http.MethodGet, func(ctx context.Context, u assignmentSession) (any, error) {
+	out, err := api.withAssignmentRequest(r, r.Method == http.MethodGet, func(ctx context.Context, u assignmentSession) (any, error) {
 		return api.withLegacyPost(ctx, u, r, action, field, allowPayrollRead, fn)
 	})
+	if r.Method == http.MethodGet && err != nil {
+		if out != nil {
+			return nil, assessmentFinishError(err)
+		}
+		return nil, err
+	}
+	return out, err
 }
 func (api *API) withLegacyPost(ctx context.Context, u assignmentSession, r *http.Request, action, field string, allowPayrollRead bool, fn func(context.Context, assignmentSession) (any, error)) (any, error) {
 	s := api.Runtime.settlement
+	dependency := func(err error, post bool) error {
+		if r.Method != http.MethodGet {
+			return err
+		}
+		return assessmentLookupError(err, post)
+	}
 	write, err := u.mayUse(ctx, action, field)
 	if err != nil {
-		return nil, err
+		return nil, dependency(err, false)
 	}
 	if !write {
 		if !allowPayrollRead || r.Method != http.MethodGet {
@@ -135,7 +148,7 @@ func (api *API) withLegacyPost(ctx context.Context, u assignmentSession, r *http
 		}
 		read, err := u.mayUse(ctx, "payroll.read", "amount")
 		if err != nil {
-			return nil, err
+			return nil, dependency(err, false)
 		}
 		if !read {
 			return nil, f.Fail(403, "SETTLEMENT_FORBIDDEN", "当前权限不能查看此项业务")
@@ -143,13 +156,13 @@ func (api *API) withLegacyPost(ctx context.Context, u assignmentSession, r *http
 	}
 	u.post, err = s.assignmentAt(ctx, u, u.month+"-01", false)
 	if err != nil {
-		return nil, err
+		return nil, dependency(err, true)
 	}
 	if !write {
 		post := u.post
 		rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true})
 		if err != nil {
-			return nil, err
+			return nil, dependency(err, false)
 		}
 		if !rights.CanRead("read") || r.URL.Query().Get("revision") != "" && !rights.CanRead("history") {
 			return nil, f.Fail(403, "TIME_ORIGINAL", "当前权限不能查看此项原件")

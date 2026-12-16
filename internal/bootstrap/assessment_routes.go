@@ -6,15 +6,138 @@ import (
 	"net/http"
 	"time"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
 	t "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
 
-func assessmentHidden(e error) bool {
-	var fault *f.Fault
-	return errors.As(e, &fault) && (fault.Status == 403 || fault.Status == 404)
+// A single public business decision may be wrapped for context. A
+// joined failure cannot establish absence, expiry or a negative decision.
+func assessmentDecision(e error) *f.Fault {
+	for ; e != nil; e = errors.Unwrap(e) {
+		if v, ok := e.(*f.Fault); ok {
+			return v
+		}
+	}
+	return nil
+}
+
+// Only the producing port's canonical negative decision establishes
+// absence. Private fields or a different message are not such a decision.
+func assessmentHidden(kind string, e error) bool {
+	v := assessmentDecision(e)
+	if v == nil || v.Field != "" {
+		return false
+	}
+	if *v == *f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用") {
+		return true
+	}
+	switch kind {
+	case "tax":
+		return *v == *f.Fail(403, "M11_ACCESS", "当前人员或扣缴范围不可用")
+	case "contribution":
+		return *v == *f.Fail(403, "CONTRIBUTION_DENIED", "当前操作不可用") || *v == *f.Fail(404, "CONTRIBUTION_UNAVAILABLE", "参缴原件不可用")
+	case "legacy":
+		return v.Status == 403 && (v.Code == "TIME_ORIGINAL" || v.Code == "SETTLEMENT_FORBIDDEN") || *v == *f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用")
+	}
+	return false
+}
+
+// The assignment directory is the only caller. A verified discontinuity
+// is reported directly by M12, or behind the M11 verification summary.
+// Do not reinterpret an unrelated conflict or a second cause as that gap.
+func assignmentDirectoryError(kind string, err error) error {
+	gap := f.Fail(409, "ASSIGNMENT_CHANGED", "任职或原办理已更新，请重读后核对")
+	if kind == "contribution" {
+		if original := assessmentDecision(err); original != nil && *original == *gap {
+			return gap
+		}
+	}
+	if kind == "tax" {
+		for current := err; current != nil; current = errors.Unwrap(current) {
+			if group, ok := current.(interface{ Unwrap() []error }); ok {
+				pair := group.Unwrap()
+				if len(pair) == 2 {
+					summary := f.Fail(409, "M11_VERIFICATION", "所得原件暂时无法核实")
+					first, second := assessmentDecision(pair[0]), assessmentDecision(pair[1])
+					if first != nil && second != nil && *first == *summary && *second == *gap {
+						return summary
+					}
+				}
+				break
+			}
+		}
+	}
+	return assessmentServiceError(kind, err)
+}
+
+// Only public outcomes of the selected service pass through this GET.
+// Preserve a single decision, never a private wrapper or joined causes.
+func assessmentServiceError(kind string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if v := assessmentDecision(err); v != nil {
+		switch {
+		case kind == "tax" && v.Status == 400 && v.Code == "M11_REQUEST":
+			return f.Fail(400, "M11_REQUEST", "请核对请求号")
+		case kind == "tax" && v.Status == 409 && v.Code == "M11_PENDING":
+			return f.Fail(409, "M11_PENDING", "请核对扣缴原件、账户和实际所得")
+		case kind == "tax" && v.Status == 409 && v.Code == "M11_NO_EMPLOYMENT":
+			return f.Fail(409, "M11_NO_EMPLOYMENT", "该期间没有本扣缴主体的任职")
+		case kind == "tax" && v.Status == 503 && v.Code == "M11_VERIFICATION":
+			return f.Fail(503, "M11_VERIFICATION", "所得原件暂时无法核实")
+		case kind == "contribution" && v.Status == 400 && v.Code == "CONTRIBUTION_INPUT":
+			return f.Fail(400, "CONTRIBUTION_INPUT", "请核对参缴原件、期间和必填字段")
+		case kind == "contribution" && v.Status == 409 && v.Code == "CONTRIBUTION_CHANGED":
+			return f.Fail(409, "CONTRIBUTION_CHANGED", "参缴依据、余额或前件已变化，请重新核对")
+		case kind == "contribution" && v.Status == 503 && v.Code == "CONTRIBUTION_VERIFICATION":
+			return f.Fail(503, "CONTRIBUTION_VERIFICATION", "参缴依据暂时无法核实")
+		}
+	}
+	return assessmentLookupError(err, false)
+}
+func legacyOriginalError(err error) error {
+	if v := assessmentDecision(err); v != nil && *v == *f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用") {
+		return statutoryMissing()
+	}
+	return assessmentLookupError(err, false)
+}
+
+// Keep the private cause for internal matching. Neither HTTP nor the
+// public Go error string should contain any source or dependency detail.
+type assessmentLookupFailure struct{ cause error }
+
+func (assessmentLookupFailure) Error() string { return "STATUTORY_VERIFICATION" }
+func (e assessmentLookupFailure) Unwrap() []error {
+	return []error{f.Fail(503, "STATUTORY_VERIFICATION", "暂时无法核实税费原件"), e.cause}
+}
+
+func assessmentLookupError(err error, post bool) error {
+	if err == nil {
+		return nil
+	}
+	if v := assessmentDecision(err); v != nil {
+		if v == a.ErrReadScopeChanged {
+			return v
+		}
+		if v.Status == 401 && v.Code == "AUTH_REQUIRED" {
+			return f.Fail(401, "AUTH_REQUIRED", "请登录后继续")
+		}
+		if post && *v == *f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用") {
+			return f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用")
+		}
+	}
+	// The domain may retain the original login error next to a public
+	// 401. Its classifier requires every leaf to signal session expiry.
+	var first *f.Fault
+	if errors.As(taxdb.VerificationFailure(err), &first) && first.Status == 401 && first.Code == "AUTH_REQUIRED" {
+		return f.Fail(401, "AUTH_REQUIRED", "请登录后继续")
+	}
+	return assessmentLookupFailure{err}
 }
 
 // Resolve an empty account through its own directory. An unrelated payroll
@@ -23,11 +146,11 @@ func (u statutorySession) assessmentPerson(ctx context.Context, kind, assignment
 	day := month + "-01"
 	if kind == "tax" {
 		page, e := u.tax.Choices(ctx, t.Browse{Purpose: "assignment", Assignment: assignment, BusinessAt: day, Page: 1})
-		if assessmentHidden(e) {
+		if assessmentHidden(kind, e) {
 			return "", nil
 		}
 		if e != nil {
-			return "", e
+			return "", assignmentDirectoryError(kind, e)
 		}
 		for _, row := range page.Items {
 			if row.Assignment == assignment {
@@ -44,11 +167,11 @@ func (u statutorySession) assessmentPerson(ctx context.Context, kind, assignment
 		}
 		seen[id] = true
 		page, e := u.social.Choices(ctx, u.g, c.Browse{Purpose: "assignment", Account: id, Assignment: assignment, BusinessAt: day, Page: 1})
-		if assessmentHidden(e) {
+		if assessmentHidden(kind, e) {
 			continue
 		}
 		if e != nil {
-			return "", e
+			return "", assignmentDirectoryError(kind, e)
 		}
 		for _, row := range page.Items {
 			if row.Assignment == assignment {
@@ -66,11 +189,11 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 	}
 	if kind == "tax" {
 		v, found, e := u.tax.AssignmentAssessment(ctx, assignment, month, ref)
-		if assessmentHidden(e) {
+		if assessmentHidden(kind, e) {
 			return nil, statutoryMissing()
 		}
 		if e != nil {
-			return nil, e
+			return nil, assessmentServiceError(kind, e)
 		}
 		if found {
 			return map[string]any{"record": nil, "regular": v}, nil
@@ -80,8 +203,8 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 		if e == nil {
 			return map[string]any{"record": nil, "regular": v}, nil
 		}
-		if !assessmentHidden(e) {
-			return nil, e
+		if !assessmentHidden(kind, e) {
+			return nil, assessmentServiceError(kind, e)
 		}
 	}
 	reg := api.Runtime.regular
@@ -94,14 +217,14 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 			if kind == "tax" {
 				found, e := reg.taxes.HasRegular(ctx, person, month)
 				if e != nil {
-					return nil, e
+					return nil, assessmentLookupError(e, false)
 				}
 				if found {
 					return nil, statutoryMissing()
 				}
 				old, e := reg.taxes.Current(ctx, person, month)
 				if e != nil {
-					return nil, e
+					return nil, assessmentLookupError(e, false)
 				}
 				if old == nil {
 					return map[string]any{"record": nil}, nil
@@ -109,14 +232,14 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 			} else {
 				old, e := reg.contributions.Current(ctx, person, month)
 				if e != nil {
-					return nil, e
+					return nil, assessmentLookupError(e, false)
 				}
 				if old == nil {
 					return map[string]any{"record": nil}, nil
 				}
 				found, e := reg.contributions.IsRegular(ctx, person, month, "")
 				if e != nil {
-					return nil, e
+					return nil, assessmentLookupError(e, false)
 				}
 				if found {
 					return nil, statutoryMissing()
@@ -139,17 +262,28 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 	ctx = dbtx.With(g.Bind(ctx), tx)
 	ent, e := s.enterprise.StaffingEnterprise(ctx, false)
 	if e != nil {
-		return nil, e
+		return nil, assessmentLookupError(e, false)
 	}
 	old := assignmentSession{assignment: assignment, month: month, enterprise: ent.ID, guard: g, subject: g.Principal().ID, operator: g.Principal().Login, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
 	out, e := api.withLegacyPost(ctx, old, r, kind+".assess", "amount", ref != "", func(ctx context.Context, v assignmentSession) (any, error) {
 		return api.legacyAssessment(ctx, v, kind, ref)
 	})
-	if assessmentHidden(e) {
+	if assessmentHidden("legacy", e) {
 		return nil, statutoryMissing()
 	}
 	if e != nil {
 		return nil, e
 	}
-	return out, g.ValidateUse()
+	if e = g.ValidateUse(); e != nil {
+		return nil, assessmentFinishError(e)
+	}
+	return out, nil
+}
+
+// The session guard alone may establish that a grant expired at finish.
+func assessmentFinishError(err error) error {
+	if v := assessmentDecision(err); v != nil && v.Status == 403 && v.Code == "ACCESS_DENIED" {
+		return f.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
+	}
+	return assessmentLookupError(err, false)
 }
