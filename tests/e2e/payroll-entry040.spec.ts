@@ -2645,7 +2645,26 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   await page.goto(url);
   await expect(choice).toHaveValue('');
   await expect(savedSlip).toHaveCount(0);
+  // A stale month on a desk link is only a hint. A numbered original
+  // still requires an exact month even if the period matches.
   results = [row(first, true)];
+  candidates = [candidate];
+  const stale = url.replace('2025-08', '2025-07');
+  await page.goto(stale);
+  await expect(choice).toHaveValue(first);
+  await expect(button(page, '确认封存')).toBeVisible();
+  desk = 503;
+  await refresh();
+  await expect(error).toBeVisible();
+  desk = 200;
+  await retry();
+  await expect(choice).toHaveValue(first);
+  await expect(page.getByText('链接月份已过期，已按工资期显示 2025-08。')).toBeVisible();
+  await expect(button(page, '确认封存')).toBeVisible();
+  await page.goto(stale + '&candidate=' + candidate);
+  await expect(error).toContainText('工资期与链接中的所属月不一致');
+  await expect(button(page, '确认封存')).toHaveCount(0);
+  candidates = [];
   await page.goto(url);
   await expect(choice).toHaveValue(first);
   await expect(action).toBeVisible();

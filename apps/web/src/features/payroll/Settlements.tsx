@@ -277,7 +277,7 @@ function Settlements({ session }: { session: Operator }) {
   const error = entryError || view.error || (closed?.state === 'CONFIRMED' ? '所选候选已确认。'
     : closed?.state === 'CANCELLED' ? '所选候选已取消。'
     : missing ? '无法核对所选工资记录，请重新选择。'
-    : monthMismatch && (selected || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
+    : monthMismatch && (requested || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
   const v = !readable || error ? undefined : view.data;
   const visible = !!v && regular;
   const canForecast = visible && !monthMismatch && candidate && forecast &&
