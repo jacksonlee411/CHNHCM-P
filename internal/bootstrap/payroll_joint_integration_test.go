@@ -552,6 +552,39 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					t.Fatal("payer period mismatch")
 				}
 			}
+			if sample == jointBenefit && n == 0 {
+				gap := f.Fail(409, "ASSIGNMENT_CHANGED", "任职或原办理已更新，请重读后核对")
+				hidden := errors.New("private-directory")
+				for _, tc := range []struct {
+					cause  error
+					status int
+				}{
+					{gap, 409}, {f.Fail(409, "ASSIGNMENT_CHANGED", "private-directory"), 503},
+					{errors.Join(gap, hidden), 503}, {errors.Join(hidden, gap), 503},
+				} {
+					func() {
+						visits := 0
+						defer bootstrap.DirectoryPostFailureForTest(db.runtime, tc.cause, &visits)()
+						for _, kind := range []string{"tax", "contribution"} {
+							before := visits
+							path := kind + "/assignments/" + x.id + "/assessment?month=" + month
+							raw := httpRegular(clerk, path, "", nil, nil, tc.status)
+							if visits == before || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(person)) || bytes.Contains(raw, []byte("record")) {
+								t.Fatal("directory result", kind, visits)
+							}
+							out, e := bootstrap.ReadPayrollOriginalForTest(db.runtime, credentials(clerk), kind, x.id, "/api/v1/"+path)
+							var fault *f.Fault
+							if out != nil || !errors.As(e, &fault) || fault.Status != tc.status || visits < before+2 {
+								t.Fatal("directory Go result", kind, e, visits)
+							}
+							if tc.status == 409 && fault.Code != map[string]string{"tax": "M11_VERIFICATION", "contribution": "CONTRIBUTION_VERIFICATION"}[kind] {
+								t.Fatal("directory code", kind, fault.Code)
+							}
+						}
+						t.Log("verified directory fault", tc.status, visits)
+					}()
+				}
+			}
 			for _, domain := range []string{"tax", "contribution"} {
 				checkRead(clerk, domain, month, "", 200, "")
 			}

@@ -319,3 +319,28 @@ func TestAssessmentDirectoryConflict139(t *testing.T) {
 		}
 	}
 }
+
+type directoryPostFailure struct {
+	st.StatutorySources
+	candidates st.StatutoryCandidates
+	cause      error
+	visits     *int
+}
+
+func (s directoryPostFailure) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
+	v, e := s.StatutorySources.StatutoryPeriods(ctx, person, period)
+	if e != nil {
+		return nil, e
+	}
+	*s.visits++
+	return v, s.cause
+}
+func DirectoryPostFailureForTest(rt *Runtime, cause error, visits *int) func() {
+	tax, social := rt.regular.directory.Posts, rt.regular.contributions.Posts
+	rt.regular.directory.Posts = directoryPostFailure{tax, tax, cause, visits}
+	rt.regular.contributions.Posts = directoryPostFailure{social, social.(st.StatutoryCandidates), cause, visits}
+	return func() { rt.regular.directory.Posts, rt.regular.contributions.Posts = tax, social }
+}
+func (s directoryPostFailure) StatutoryCandidates(ctx context.Context, employer string, period f.Period) ([]string, error) {
+	return s.candidates.StatutoryCandidates(ctx, employer, period)
+}

@@ -47,7 +47,7 @@ func assessmentHidden(kind string, e error) bool {
 }
 
 // The assignment directory is the only caller. A verified discontinuity
-// is reported directly by M12, or behind the M11 verification summary.
+// is reported by the directory or paired with its public summary.
 // Do not reinterpret an unrelated conflict or a second cause as that gap.
 func assignmentDirectoryError(kind string, err error) error {
 	gap := f.Fail(409, "ASSIGNMENT_CHANGED", "任职或原办理已更新，请重读后核对")
@@ -56,12 +56,15 @@ func assignmentDirectoryError(kind string, err error) error {
 			return gap
 		}
 	}
-	if kind == "tax" {
+	if kind == "tax" || kind == "contribution" {
 		for current := err; current != nil; current = errors.Unwrap(current) {
 			if group, ok := current.(interface{ Unwrap() []error }); ok {
 				pair := group.Unwrap()
 				if len(pair) == 2 {
 					summary := f.Fail(409, "M11_VERIFICATION", "所得原件暂时无法核实")
+					if kind == "contribution" {
+						summary = f.Fail(409, "CONTRIBUTION_VERIFICATION", "参缴依据暂时无法核实")
+					}
 					first, second := assessmentDecision(pair[0]), assessmentDecision(pair[1])
 					if first != nil && second != nil && *first == *summary && *second == *gap {
 						return summary
