@@ -115,7 +115,7 @@ const editVersion = (d: Definition): Command => ({
     readFields: d.readFields,
     writeFields: d.writeFields,
     targetKind: d.targetKind,
-    targetId: d.targetKind === 'direct_hire' ? undefined : d.targetId,
+    targetId: d.targetKind === 'direct_hire' || d.targetKind === 'additional_job' ? undefined : d.targetId,
     statutoryPersonId: d.statutoryPersonId, statutoryAt: d.statutoryAt,
     hirePersonId: d.hirePersonId,
     hireEmployerId: d.hireEmployerId,
@@ -1409,7 +1409,7 @@ function ManagementDetail({
                                 <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || isStatutory(roleScope.targetKind) || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire')
+                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || isStatutory(roleScope.targetKind) || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire' || roleScope.targetKind === 'additional_job')
                                   ? scopeName(v, roleScope) : '无'}</ObjectDetailField>
                               </div>
                               <div>
