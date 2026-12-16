@@ -137,3 +137,4 @@
 {"number":"00147","branch":"wt-dev-f","name":"payroll_single_period_fact","purpose":"CHNHCM-321 #169 M10 同人期原头及无头、授予和首消费、逐行整组确版及直接前件","depends_on":["00146"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
 {"number":"00148","branch":"wt-dev-f","name":"tax_single_determination","purpose":"CHNHCM-321 #169 M11 单发责任指派、逐项核定实据、独立签发和采用反查，保留旧承诺与引用","depends_on":["00147"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
 {"number":"00149","branch":"wt-dev-e","name":"contribution_single_determination","purpose":"CHNHCM-321 #199 M12 参缴责任指派、个人与单位逐项核定及独立签发原件和人期整组反查，不回填历史","depends_on":["00147"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
+{"number":"00150","branch":"wt-dev-f","name":"payroll_single_link_action","purpose":"CHNHCM-321 #169 M10 整期实际衔接、逐域账务位置及经办、原采用和落成反查，复用两侧核签反向件","depends_on":["00148","00149"],"status":"reserved","main":"56674fef53b140ebd296b906b3e52a8791a1965c"}
