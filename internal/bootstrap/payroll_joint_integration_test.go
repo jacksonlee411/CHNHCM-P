@@ -38,10 +38,13 @@ import (
 type forecastRecheck struct {
 	st.PayAssignments
 	a.BasePayAuthorizer
-	target  string
-	armed   bool
-	failure error
-	calls   int
+	st.StatutorySources
+	st.StatutoryCandidates
+	afterRoster, reread bool
+	target              string
+	armed               bool
+	failure             error
+	calls               int
 }
 
 func (g *forecastRecheck) BasePayRights(ctx context.Context, subject string, term a.QueryTerm) (a.BasePayRights, error) {
@@ -52,10 +55,18 @@ func (g *forecastRecheck) BasePayRights(ctx context.Context, subject string, ter
 	return rights, err
 }
 
+func (g *forecastRecheck) StatutoryPeriods(ctx context.Context, person string, span f.Period) ([]st.StatutoryPeriod, error) {
+	rows, err := g.StatutorySources.StatutoryPeriods(ctx, person, span)
+	if err == nil && g.armed && g.afterRoster {
+		g.reread = true
+	}
+	return rows, err
+}
+
 func (g *forecastRecheck) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, write bool) (st.PayAssignment, error) {
 	post, err := g.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, write)
-	if id == g.target && g.armed && err == nil {
-		g.armed = false
+	if id == g.target && g.armed && err == nil && (!g.afterRoster || g.reread) {
+		g.armed, g.reread = false, false
 		g.calls++
 		return st.PayAssignment{}, g.failure
 	}
@@ -1268,6 +1279,80 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 				for _, path := range original {
 					checkDenied(path, 409)
+				}
+				if sample == jointZero {
+					// The candidate is still READY. A failure can occur while
+					// checking a pending plan, before computing its forecast flag.
+					checkLate := func(target string, opening bool, cause error) {
+						t.Helper()
+						probe := &forecastRecheck{
+							PayAssignments: store.Assignments, BasePayAuthorizer: store.PayAccess, target: target, failure: cause,
+							StatutorySources: store.BalancePosts, StatutoryCandidates: store.BalancePosts, afterRoster: opening,
+						}
+						saved := store.BalancePosts
+						defer func() {
+							store.Assignments, store.PayAccess, store.BalancePosts = probe.PayAssignments, probe.BasePayAuthorizer, saved
+						}()
+						store.Assignments, store.PayAccess, store.BalancePosts = probe, probe, probe
+						before := readCounts()
+						readFailure := func(value, zero any, err error) {
+							t.Helper()
+							var fault *f.Fault
+							if !errors.As(err, &fault) || fault.Code != "M10_VERIFICATION" || fault.Status != 503 || !errors.Is(err, cause) || !reflect.DeepEqual(value, zero) {
+								t.Fatal("unverified forecast", opening, cause, err, value)
+							}
+						}
+						publicFailure := func(raw []byte) {
+							t.Helper()
+							var fault f.Fault
+							must(t, json.Unmarshal(raw, &fault))
+							if fault.Code != "M10_VERIFICATION" || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(candidate.ID)) || bytes.Contains(raw, []byte(target)) {
+								t.Fatal("unverified forecast response", opening, string(raw))
+							}
+						}
+						desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period)
+						readFailure(desk, p.SettlementView{}, err)
+						result := forecaster.call("GET", payrollAPI+"/assignments/"+x.id+"/settlement?periodId="+period, nil, "", 503)
+						raw, err := json.Marshal(result)
+						must(t, err)
+						publicFailure(raw)
+						for i, path := range append(original, choiceQuery) {
+							if i == 2 {
+								page, err := store.RegularChoices(db.ctx, credentials(forecaster), p.RegularBrowse{Purpose: "forecastProposal", Day: tc.paid, Assignment: x.id, Period: period})
+								readFailure(page, p.RegularPage[p.RegularChoice]{}, err)
+							} else {
+								q := p.BalanceQuery{Person: person, Payer: entity, From: month, To: month}
+								if i == 0 {
+									q.Proposal, q.ProposalRevision = proposal.ID, proposal.Revision
+								} else {
+									q.Candidate = candidate.ID
+								}
+								got, err := store.PayrollBalance(db.ctx, credentials(forecaster), q)
+								readFailure(got, p.PayrollBalance{}, err)
+							}
+							publicFailure(httpRegular(forecaster, "payroll/"+path, "", nil, nil, 503))
+						}
+						if probe.calls != 8 || before != readCounts() {
+							t.Fatal("incomplete recheck or mutation", probe.calls)
+						}
+					}
+					hidden := f.Fail(404, "ASSIGNMENT_UNAVAILABLE", "private-absence")
+					broken := f.Fail(409, "PRIVATE_CHANGED", "private-change")
+					checkLate(zero.id, false, hidden)
+					checkLate(zero.id, true, hidden)
+					last := x.additionalGradedPost(day, x.grade)
+					last.membership(group, day, "另一无额岗", "")
+					fm.grant(employmentRole, last.id, "duty", nil)
+					fm.grant(historyRole, last.id, "duty", nil)
+					unpaid := []string{last.id, zero.id}
+					slices.Sort(unpaid)
+					for _, target := range unpaid {
+						for _, cause := range []error{errors.Join(broken, hidden), errors.Join(hidden, broken)} {
+							checkLate(target, false, cause)
+						}
+					}
+					forecastAllowed(forecaster, true)
+					t.Log("ordered unpaid posts", unpaid)
 				}
 				t.Log("unpaid post", zero.id, "original", proposal.ID, candidate.ID)
 				return
