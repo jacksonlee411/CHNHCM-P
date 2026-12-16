@@ -162,11 +162,20 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 	}
 	period, e := monthPeriod(month)
 	if e != nil {
+		// A receipt gets its month from a successful lookup, not user input.
+		if receipt {
+			return zero, missing()
+		}
 		return zero, e
 	}
 	head, e := s.Original(ctx, person, month, revision)
 	if e != nil {
 		return zero, e
+	}
+	// Verify the returned keys before using them as typed SQL arguments.
+	if receipt && (head.Person != person || head.Month != month || head.Revision != revision ||
+		!ids(head.Assignment, head.Authority) || head.Previous != "" && !ids(head.Previous)) {
+		return zero, missing()
 	}
 	tx, _ := dbtx.Require(ctx)
 	rows, e := tx.Query(ctx, `SELECT a.id::text,l.revision::text,coalesce(l.previous::text,''),a.kind,a.account_id::text,e.account_version::text,
@@ -280,7 +289,7 @@ func (s *Store) view(ctx context.Context, g access.Guard, q p.QuoteResult, accou
 		if e != nil {
 			return zero, e
 		}
-		item := p.ContributionItem{ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
+		item := p.ContributionItem{Assignment: l.Assignment, ReviewRequired: l.Status == "pending", AccountVersion: l.AccountVersion, EnrollmentVersion: l.EnrollmentVersion, ID: l.ID, Revision: l.Revision, Previous: l.Previous, Account: l.Account, Kind: l.Kind, Status: l.Status, Period: l.Period,
 			EmployeeCents: l.EmployeeCents, PayrollCents: l.PayrollCents, CollectedCents: l.CollectedCents, ReservedCents: l.ReservedCents,
 			AvailableCents: l.AvailableCents, ExcessCents: l.ExcessCents, DeltaCents: l.DeltaCents,
 			Proofs: []p.ProofView{{ID: l.Proof.ID, Revision: l.Proof.Revision, Status: l.Proof.Status, PaidOn: l.Proof.PaidOn, AmountCents: l.Proof.AmountCents}}}
@@ -520,7 +529,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 		return e
 	}
 	b := q.Obligation
-	if b.Person != person || b.Month != month || b.Revision != r.Original.Revision || b.Assignment != r.Original.ID || b.Previous != previous {
+	if b.Assignment != r.Original.ID || b.Previous != previous {
 		return missing()
 	}
 	if e = s.receiptAssessmentAccess(ctx, g, q, r.Action); e != nil {
@@ -538,7 +547,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			return err
 		}
 		old := prior.Obligation
-		if old.Person != person || old.Month != month || old.Revision != previous || old.Authority != b.Authority || old.Region != b.Region {
+		if old.Authority != b.Authority || old.Region != b.Region {
 			return missing()
 		}
 		for i, l := range q.Lines {
@@ -551,6 +560,7 @@ func (s *Store) checkAssessmentReceipt(ctx context.Context, g access.Guard, r *c
 			return err
 		}
 	}
+	r.Month = b.Month
 	r.quote = q
 	return nil
 }

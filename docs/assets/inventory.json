@@ -9544,6 +9544,7 @@
           "target_files": [
             "apps/web/src/features/payroll/Workbench.tsx",
             "apps/web/src/features/payroll/TrialFacts.tsx",
+            "tests/e2e/000-payroll-empty223.spec.ts",
             "tests/e2e/payroll223.spec.ts"
           ],
           "implemented": true,

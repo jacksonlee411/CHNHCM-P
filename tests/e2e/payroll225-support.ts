@@ -118,6 +118,23 @@ export async function seedAward(
   });
 }
 
+export async function openDesk(page: Page) {
+  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  if (await drawer.isVisible()) {
+    await drawer.click();
+    const nav = page.locator('#navigation-drawer'),
+      app = nav.getByRole('button', { name: '工资', exact: true });
+    if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
+    const section = nav.getByRole('button', { name: '工资核算', exact: true });
+    if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click();
+    await nav.getByRole('button', { name: '工资工作台', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: '切换应用', exact: true }).click();
+    await page.getByRole('menuitem', { name: '工资', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: '工资工作台', exact: true })).toBeVisible();
+}
+
 export async function payrollMenu(page: Page, label: string) {
   const section = label === '工资工作台' || label === '一次计薪输入' ? '工资核算' : '工资配置';
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
