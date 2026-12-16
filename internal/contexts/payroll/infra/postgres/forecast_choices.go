@@ -160,11 +160,7 @@ func (s *Store) forecastEntry(ctx context.Context, u *unit, v p.Settlement, plan
 			return err
 		}
 	}
-	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false)
-	if err != nil {
-		return err
-	}
-	if err = s.currentForecastAccess(ctx, u, members, v.Person, v.Month); err != nil {
+	if err := s.checkForecastRoster(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, false); err != nil {
 		return err
 	}
 	posts, err := forecastPosts(plan.Original)
@@ -222,7 +218,15 @@ func (s *Store) forecastRoster(ctx context.Context, person, month string) ([]str
 	return slices.Compact(ids), nil
 }
 
-func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []string, person, month string) error {
+// Absence of contributors is a business conflict only after verifying
+// access to the current roster, including rehires without a wage source.
+func (s *Store) checkForecastRoster(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) error {
+	members, err := s.currentSettlementMembers(ctx, u, person, calendar, lock)
+	if err != nil {
+		return err
+	}
+	hasWages := len(members) != 0
+	month := calendar.Month
 	roster, err := s.forecastRoster(ctx, person, month)
 	if err != nil {
 		return err
@@ -252,6 +256,9 @@ func (s *Store) currentForecastAccess(ctx context.Context, u *unit, members []st
 		if !ok {
 			return missing()
 		}
+	}
+	if !hasWages {
+		return conflict("工资期没有有效任职和已确认待遇")
 	}
 	return nil
 }

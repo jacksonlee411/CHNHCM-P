@@ -69,11 +69,7 @@ func (s *Store) forecastHead(ctx context.Context, u *unit, person, period, month
 		return zero, err
 	}
 	u.forecasting = true
-	members, err := s.settlementMembers(ctx, u, person, p.PayPeriod{ID: period, Month: month}, true)
-	if err != nil {
-		return zero, err
-	}
-	if err = s.currentForecastAccess(ctx, u, members, person, month); err != nil {
+	if err = s.checkForecastRoster(ctx, u, person, p.PayPeriod{ID: period, Month: month}, true); err != nil {
 		return zero, err
 	}
 	return head, nil
