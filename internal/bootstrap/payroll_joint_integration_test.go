@@ -182,6 +182,15 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		side.membership(x.group, sideFrom, "兼岗", "")
 	}
 
+	var junePost string
+	if sample == jointNewPayer {
+		prior := x.additionalGradedPost("2025-06-02", x.grade)
+		prior.membership(x.group, "2025-06-02", "仅六月有任职", "")
+		junePost = prior.id
+		path := "/api/v1/assignments/" + junePost
+		version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
+		x.b.call("POST", path+"/end", planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "六月兼职结束", "expectedSourceVersion": version}, id(), 200)
+	}
 	entity, person := x.sample.entity, x.sample.person
 
 	t.Log("instance", db.instance)
@@ -1226,6 +1235,50 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 						t.Fatal("leaked", status, field)
 					}
 				}
+			}
+			if sample == jointNewPayer {
+				// June is part of the balance prefix even though the requested
+				// interval and both current originals cover July only.
+				for _, role := range []string{"employment", "basepay.history"} {
+					manager.grant(manager.role(role, "enterprise", enterprise), junePost, "duty", nil)
+				}
+				visible := fm.grant(employmentRole, junePost, "duty", nil)
+				fm.grant(historyRole, junePost, "duty", nil)
+				june, err := store.OpenBalance(db.ctx, balanceUser, id(), p.OpeningBalanceCommand{
+					Person: person, Payer: entity, Month: "2025-06", Action: "opening", Source: id(),
+					Lines: []p.OpeningBalanceLine{{Revision: defs["gross"].Revision, Member: "GROSS", SourceLine: "PRIOR", Amount: 1200000}},
+				})
+				must(t, err)
+				checkPrefix := func(allowed bool) {
+					t.Helper()
+					forecastAllowed(forecaster, allowed)
+					for i, path := range original {
+						if allowed {
+							httpPay(forecaster, path, "", nil, nil, 200)
+							continue
+						}
+						unknown := strings.Replace(path, []string{proposal.ID, candidate.ID}[i], id(), 1)
+						raw := httpRegular(forecaster, "payroll/"+path, "", nil, nil, 404)
+						if !bytes.Equal(raw, httpRegular(forecaster, "payroll/"+unknown, "", nil, nil, 404)) {
+							t.Fatal("past assignment disclosed", i)
+						}
+					}
+					if allowed {
+						var choices p.RegularPage[p.RegularChoice]
+						httpPay(forecaster, choiceQuery, "", nil, &choices, 200)
+						if len(choices.Items) != 1 || choices.Items[0].ID != proposal.ID {
+							t.Fatal("forecast not restored", choices)
+						}
+					} else {
+						checkDenied(choiceQuery, 403)
+					}
+				}
+				checkPrefix(true)
+				fm.revoke(visible)
+				checkPrefix(false)
+				fm.grant(employmentRole, junePost, "duty", nil)
+				checkPrefix(true)
+				t.Log("prior payroll prefix", junePost, june.ID, proposal.ID, candidate.ID)
 			}
 			if sample == jointZero || sample == jointNewPayer {
 				group := x.group
