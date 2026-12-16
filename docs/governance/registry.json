@@ -335,22 +335,25 @@
         "M04",
         "M09",
         "M10",
+        "M11",
+        "M12",
+        "M14",
         "X03"
       ],
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审代理 a321_independent_review，未参与编写与整改",
-        "scope": "321 第一批 A 的同义目录、任职到本期及工资原行的现权返回，方案三轮独评。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 review200，未参与编写、整改及实施",
+        "scope": "321 第三批 A 第 4 节的工作台及实付原行与两账户，方案三轮及整版确认。第一批原报告保留。",
         "result": "accepted",
-        "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+        "evidence": "docs/verification/040-041-net-pay-entry-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
       "archive": null,
       "type": "business_spec",
-      "scope": "321 第 1 批 A 的薪资组首选名、目录检索、任职到试算与原行返回，沿用 M04/M09/M10 的业务事实与 X03 现权。"
+      "scope": "321 第 1 批 A 的薪资组首选名、目录检索、任职到试算与原行返回，沿用 M04/M09/M10 的业务事实与 X03 现权。第 3 批第 4 节覆盖净薪工作台、税费独立入口、现权返回与实付原行。"
     },
     {
       "id": "CHNHCM-041",
@@ -364,22 +367,25 @@
         "M04",
         "M09",
         "M10",
+        "M11",
+        "M12",
+        "M14",
         "X03"
       ],
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审代理 a321_independent_review，未参与编写与整改",
-        "scope": "321 第一批 A 的同义目录、任职到本期及工资原行的现权返回，方案三轮独评。",
+        "date": "2026-12-15",
+        "reviewer": "独立项目评审代理 review200，未参与编写、整改及实施",
+        "scope": "321 第三批 A 第 4 节的工作台及实付原行与两账户，方案三轮及整版确认。第一批原报告保留。",
         "result": "accepted",
-        "evidence": "docs/verification/040-041-pay-group-entry-batch1.md"
+        "evidence": "docs/verification/040-041-net-pay-entry-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
       "archive": null,
       "type": "technical_design",
-      "scope": "321 第 1 批 A 的目录匹配、页面呈现、按任职和试算原行的返回上下文及浏览器验收。"
+      "scope": "321 第 1 批 A 的目录匹配、页面呈现、按任职和试算原行的返回上下文及浏览器验收。第 3 批第 4 节覆盖净薪工作台、税费独立入口、现权返回与实付原行。"
     },
     {
       "id": "CHNHCM-001",
@@ -9249,6 +9255,71 @@
           "记录 225、319 的隔离实例复现，未复跑既有 4519/4380 原址。",
           "C/E/F 新增原件联编后的发薪组、个人资格和实际原址由责任方另验；不涉及正式工资封存或付款。",
           "没有独立实测整页浏览器缓存恢复的首帧或两份查回回执同时到达。"
+        ]
+      },
+      {
+        "path": "docs/verification/040-041-net-pay-entry-review.md",
+        "related_documents": [
+          "CHNHCM-040",
+          "CHNHCM-041",
+          "CHNHCM-320",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-15",
+        "base_commit": "9546b8c3e7f1631931d08acef38810704aeb97cd",
+        "working_tree": "dirty",
+        "change_description": "按 9546b8c3 的 Git 对象固定读取 040、041 第 4 节。工作区另有在编的评审报告、登记及其生成目录，随后补报告导航，均未改受评正文。",
+        "environment": "X1 Carbon 固定 A 树，原单、仓内合同与只读原件对照。",
+        "scope": "范围 5 工作台及新增实付原行与两账户的方案独评。",
+        "purpose": "review",
+        "conclusion": "工作台、实付原行与两账户各三轮独评，六项逐项核销，末两轮无重大，方案同版整验通过。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "方案首轮四项定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-net-pay-entry-review.md"
+          },
+          {
+            "check": "第二轮两项核销、第三轮及整版确认",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-net-pay-entry-review.md"
+          }
+        ],
+        "limitations": [
+          "未作产品、真实 DB/API 或双档验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/040-041-net-pay-entry-batch3.md",
+        "related_documents": [
+          "CHNHCM-040",
+          "CHNHCM-041",
+          "CHNHCM-320",
+          "CHNHCM-321"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-16",
+        "base_commit": "c407320bc16fc9b47a1a031bb374a7b1ef6d1582",
+        "working_tree": "clean",
+        "change_description": "固定 c407320b 双档旧原件和模拟故障复验，后继实施与预查按提交分列。",
+        "environment": "X1 Carbon 固定 A 树，两套自建临时环境，合成样本和有界面 Chromium。",
+        "scope": "321 第三批范围 5 工作台及实付原行与两个账户，A 分支的实施过程。",
+        "purpose": "retest",
+        "conclusion": "双档旧原件撤读及两项模拟复验通过。新口未联验，实施后独评未结。",
+        "evidence_access": "mixed",
+        "results": [
+          {
+            "check": "旧工资菜单双档、真实撤权及两项故障模拟",
+            "result": "passed",
+            "evidence": "docs/verification/040-041-net-pay-entry-batch3.md"
+          }
+        ],
+        "limitations": [
+          "旧口和模拟不证明第三批普通首办、双账户与实付联验。"
         ]
       },
       {
