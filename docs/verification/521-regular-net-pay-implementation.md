@@ -953,3 +953,59 @@ P53 [13:51:50 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issue
 | 八月生效 2025-08 | 工资、核定、修订、投递、采用 | `263add96-88fb-43b3-a17b-cf9b43883fdf`、`b3562d82-57c3-4db6-90b5-2c37e548051b`、`8b6d9ed0-d5fb-472f-ad92-8510a3ca26a0`、`8007d362-1d9d-48da-8ca9-0b730cccff7a`、`799afdb9-0bd6-4698-b0dd-b320fd643084` |
 | 八月生效 2025-08 | 到账键、付款、行 | `05a2100d-5acc-47b5-ac1f-12783e60134c`、`ce4414ea-163c-4852-867f-0a698b0c429d`、`334c0151-3322-45f9-9c41-9feb185282cb` |
 | 八月生效 2025-08 | 承诺，指令键、付款、行，所得确认键、所得 | `b998e945-4e4b-4e21-9d27-27696d3f1aa2`、`d7831ae5-48d7-45e4-98f1-4e3b6decb05e`、`ce4414ea-163c-4852-867f-0a698b0c429d`、`334c0151-3322-45f9-9c41-9feb185282cb`、`28b0a76e-46c4-4253-9bd4-cc2bddc8356b`、`fb6593eb-385e-4679-8386-7d9e1120bc78` |
+
+## 47 合入空期首入、U2 同源生成及公共选择
+
+### 47.1 同步与实接
+
+2026-12-16 北京时间，按 [D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7760939089) 同步 [#206](https://github.com/jacksonlee411/CHNHCM-P/pull/206)。main e8a4a065 的 [49730658817](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/49730658817) 核同树复用，实际树 7a895a81。P53 固定树保留 3e01f0c3、e8a4a065 双亲得 ce645c55，树 e0e641bf 与 X1 相同。公共发现保留空期首入、原 223 及 045，403 采用主线 §13，去掉同义预拼段。
+
+14:00:05 实接，14:00:14–23 执行 GOMAXPROCS=4 make generate 首过。U2 从 7b266200 至 1e26e846 的五件差 ad343adf 只先取四件源，同源生成声明，整树与预演一致。c80de2cc 树 1e371670，五件完整差 e0c9f6ae，清单 e3bba554，YAML 71789c3f，声明 00d87da6。[交 A](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7760966248)。14:01:26 清场明还，81 秒，原六常驻及三 esbuild 保留。本节差为 git diff --binary --full-index 和清单为 --name-only 所得 SHA-256 前八位。
+
+### 47.2 首败与归因
+
+- c80de2cc 发现全量与普通相同，各 1,095 项，企业 5、业务 1,090。000-payroll-empty223 首位且一次，单选为 5+1，原 223 九项，226 二十项。040 未入公共配置，实选零，045 尚缺 A 脚本。
+- 两套脚本单测 31 项 3.263 秒，test_ci_impact 在缺 040 映射时扩大选择，复现 A 原四败。逐项为 test_backend_domain_includes_reverse_references_and_shared_roots、test_single_ui_runs_its_browser_consumers_without_backend_suite、test_staffing_enterprise_port_and_neutral_frontend_consumers、test_staffing_page_contract_and_shared_presentations。
+- 另有 test_mixed_shard_counts_setup_twice_but_owns_it_once 出错。合成全量缺空期首入，生产检查按约拒绝。[D 独立复现](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761000992)。补为企业 5、普通 3、专库 6，唯一 14，执行 19。其他调用 check_inventory 的原负例应继续拒绝。定向核 test_ci_browser 14 项及上述四项共 18 项 1.504 秒通过，属编辑间的窗外单测，已报原单。未据此判整版通过。
+
+### 47.3 限定采用与复验
+
+[供件提交和逐项 SHA-256](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7761206587)。P53 核原作者、基线、路径、完整差和原件，按 c80de2cc 得同一预演树 6fd472e5。5e75a5a6 的增量仅 §48 所列方案两文，在该基上依次接以下七组。累计 11 件差 7e44cc26，清单 8ab8b09e。未取 7ace365a。依赖五件与产品 11 件逐一对 A 93dac0df 无差。
+
+| 组 | A 原件 | F 接入 | 完整差 |
+| --- | --- | --- | --- |
+| 02 扣收明细 | 9dcb61a4 | 55f35176 | 157153e0 |
+| 03 历史及单测 | 6a566790 | 0c81377f | 29ae4834 |
+| 045 首薪 | f1c98b45 | 5ec4ae19 | ea46b723 |
+| 045 目录 | fdf6e667 | 37890d1d | 76e4fc7b |
+| 040、041 规格 | e5d0fda7 | 4dd668e7 | 6adc8e7b |
+| 040 历史 | 8cb7e7cd | ce61aa76 | 7d37802a |
+| 045 重送 | 93dac0df | e5138265 | 4b98e025 |
+
+[P53 轻量窗](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761226965) 14:13:45 实接，14:13:55 首进程。594bbf75 的 test_ci_browser、test_ci_impact 共 33 项 3.701 秒过。新增首败 CI1，单改对象目录 Catalog.tsx 只选旧五件，漏 045 的目录。34ef8d56 将 045 同时纳入目录和薪酬，核单域及两域并选不重复。14:15:06–50 两套共 34 项 4.323 秒通过，两版各 11 份实际列举的用例键、归属、顺序逐字同。树 835b0436，四件差 aeab0b11，清单 c0dd04e2。
+
+| 选择 | 三元键摘要 | 唯一项 | 按库须执行 |
+| --- | --- | ---: | ---: |
+| 全部，按一片分两库 | 57772f4b | 1,157 | 1,162 |
+| 普通 | ccfa13de | 1,151 | 1,151 |
+| 空期 | 33b82c8b | 6 | 6 |
+| 040 | 4805eae3 | 61 | 61 |
+| 045 | 3245e73c | 11 | 11 |
+| 040、045 | 32f58fb8 | 67 | 72 |
+| 再含空期、223、226 | 917205cc | 97 | 102 |
+
+摘要按 verify_partition 取 SHA-256 前八位。空期在普通库首位一次，原 223 九项，226 二十项。045 专库六键与 [A 对照](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7760121007) 同。正常和放大各 5+3，准备重送 5+2。交集仅五个企业前置键，各库须重新执行。五件并选一片 check_inventory 核 97 / 102。以上是发现数与预期执行数，未执行浏览器业务，未验证实际分片复用。
+
+入口实施独评 R1 1c1d1465 四件无新增，缺 A 实件不作组合通过。R2 594bbf75 实件齐，发现重大 CI1。R3 34ef8d56 独销，R4 同版从 c80de2cc 整核，末两轮无新增。14:15:50 [清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761275458)，125 秒，无库和业务浏览器，原进程保留。按 [交接](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7761279196) 停写 ci_browser.py、test_ci_browser.py、test_ci_impact.py，E 已接。A 原严格类型 12 条诊断、正式挂载和目录、两旧库升级、菜单及 226 实测仍待同版核。
+
+## 48 M09 奖金撤改申请所据计划的授权复评
+
+[C 在 X03 首轮](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7761058204) 发现一项重大 R1-1。109605cf 的 523 §8.28 只列当前计划读，既可能误放缺历史字段的经办，也可能拒绝只获具名计划双读的人。原 P1–4 核销保留。单独复评 522 §6.20、523 §8.28 及其与 028 §10、222 和 C 第三稿 4132c0f0 的衔接。只评未生效申请方案，已落授予和实际入口未变。
+
+| F 方案复评 | 独立结论及去向 |
+| --- | --- |
+| R1 bfe621b2 | 无重大、一普通。两日八字段、具名双读、同对象授权合并、原件及回执与新办资格分开，修复原缺口。M09-X1 的反向仅失当前字段及资格日范围单缺未列 |
+| R2 5e75a5a6 | 无新问题。仅撤当前比例、仅撤资格日范围当前读、仅撤资格日范围历史读三例均核逐入口拒绝、末验零增和补权恢复，M09-X1 独立核销 |
+| R3 5e75a5a6 | 以 109605cf 起整版复核两篇。无新问题，原引用不能唯一还原则停办，分岗、本人原号重送、仅撤稿及已落无稿例外保留。未触及实施授权。完整差 621a5f4d，[交 C 联核](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7761151490)，[报 D](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761156632) |
+
+原年基薪 100,000 元、全年、系数 1，目标取值日采用 12.5%，后补为 10%。已授予 12,500 元保持，现行试算 10,000 元只作差额 2,500 元的对照。另有错计划、同版不同日及原修订不唯一的拒绝预期。以上是方案例，不计实测。
