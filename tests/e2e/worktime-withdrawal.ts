@@ -3,7 +3,7 @@ import { openPersonnel } from './app-navigation';
 import { entry, postAwardFixture } from './compensation214-support';
 import { request } from './dated-object-support';
 import { expect, type Page } from './fixtures';
-import type { Request, Route, TestInfo } from '@playwright/test';
+import type { Request, Response, Route, TestInfo } from '@playwright/test';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { settlementOperators } from './payroll226-operators';
@@ -600,8 +600,51 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     // confirmed B. Drop the POST response, not the write itself.
     let lost = '', nextHead = '';
     const observedClaim = Promise.withResolvers<void>();
+    let withdrawal: Request | undefined;
+    let recovery: Promise<Response[]> | undefined;
+    // Register before releasing the POST. Only count requests started after
+    // the loss or the preceding response, never a stale in-flight read.
+    async function attendanceRecovery(requestId: string, target: string) {
+      let dropped = false;
+      let pending: Request | undefined;
+      const seen: Response[] = [];
+      const failed = (req: Request) => {
+        if (req === withdrawal && req.method() === 'POST' && req.headers()['idempotency-key'] === requestId
+            && new URL(req.url()).searchParams.get('month') === month) dropped = true;
+      };
+      const started = (req: Request) => {
+        if (!dropped || pending || req.method() !== 'GET') return;
+        const url = new URL(req.url());
+        if (url.searchParams.get('month') !== month) return;
+        if (seen.length === 0) {
+          if (url.pathname !== lookupPrefix + requestId || req.headers()['x-withdrawal-target'] !== target) return;
+        } else if (seen.length === 1) {
+          if (!currentEndpoint(url)) return;
+        } else if (url.pathname !== '/api/v1/' + root || url.searchParams.get('revision') !== lost) return;
+        pending = req;
+      };
+      page.on('requestfailed', failed);
+      page.on('request', started);
+      try {
+        await page.waitForResponse(response => {
+          if (response.request() !== pending) return false;
+          seen.push(response);
+          pending = undefined;
+          return response.status() !== 200 || seen.length === 3;
+        });
+      } catch (cause) {
+        const stage = dropped ? ['accepted', 'current', 'original'][seen.length] : 'dropped POST';
+        throw new Error('Attendance withdrawal missing ' + stage, { cause });
+      } finally {
+        page.off('request', started);
+        page.off('requestfailed', failed);
+      }
+      expect(seen.map(r => r.status())).toEqual([200, 200, 200]);
+      return seen;
+    }
     const priorReads = queries.length, priorWrites = writes.length;
     await page.route(url => url.pathname === path, async route => {
+      if (!absence) withdrawal = route.request();
       expect(route.request().postDataJSON()).toEqual({ expectedRevision: concurrent });
       const result = await route.fetch();
       expect(result.status(), await result.text()).toBe(200);
@@ -667,6 +710,7 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       const binding = { requestId: writes[priorWrites], target };
       expect(await readSlot(page, slot)).toEqual(binding);
       expect(await readSlot(other, slot)).toEqual(binding);
+      if (!absence) recovery = attendanceRecovery(binding.requestId, binding.target);
     } finally {
       observedClaim.resolve();
     }
@@ -701,8 +745,13 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
       if (zoomed) await page.reload();
       else await check.press('Enter');
     }
+    const recovered = recovery && await recovery;
     await expect(exact).toBeFocused();
     if (!absence) {
+      const [lookup, head, original] = recovered!;
+      expect(await lookup.json()).toMatchObject({ submissionId: writes[priorWrites], outcome: 'accepted', revision: lost });
+      expect((await head.json()).record).toMatchObject({ revision: nextHead, previous: lost, status: 'confirmed' });
+      expect((await original.json()).record).toMatchObject({ revision: lost, previous: concurrent, status: 'withdrawn' });
       expect(otherPosts).toEqual([]);
       await other.close();
     }
