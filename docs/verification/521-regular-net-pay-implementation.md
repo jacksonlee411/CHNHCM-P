@@ -353,3 +353,30 @@ P53 2026-12-16 北京时间。实施 R1 隔离树 e3165247ccf5a252a95e8f1d5ecc86
 140 首测锁 f923c6a2a7d4fecd4b2327ac12464d42716f8093。F b1bd6a16、C 9f4eaf293 限定 39 件、E 54439b9b 原工资段及 e6eea67f 的 M12 全域和 135、F 用途与跨年处理。M12 适配静核 a16fc0a2 三项普通，85fea33a 误期望金额投影附原税号，2df01120 改为库内核号、工资只见金额，独核销项。按此版核冻结、换证、费用与撤销，原 139 窗未跑这些增量。
 
 [139 读口隔离稿](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754369233)。R1 b4c20f03，0 重 2 普。终验失败的 Go 返回值未清空，且待切守卫的确切拒绝错归依赖失败。R2、R3 同版 13c36f6cbdc16f84c72f1714bc3397eb7309d3ff 均 0 重 0 普。已按来源独销，单链登录失效 401，终验授权已过 403，依赖私错或多因 503，现行任职未见和待切原件未见各按原合同。核过两路 HTTP 和 Go 的旧原件内层终验反例。兼岗在旧工资月后生效，未证同月双岗。待切外层终验与提交失败仅有静态清值依据，未改 POST 或工时。未替换原受测树。
+
+## 24　140 初次升级和真实组合
+
+2026-12-16，ThinkPad P53，北京时间。§23 原锁 f923c6a2，迁移 409ea7e7、组合准入 b21320b5。08:25:00 核闲，08:25:05 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754519478)。下列均为合成号。每根独立临时库，无 U 和 139 读口修补。共十七根，十五过、两败，未计六包定向单测。未宣告浏览器、正式路由或批次通过。
+
+- 08:25:05–08:25:34 单核定向单测。组合、组织应用与存储、工资存储、个税领域与存储六包全过。
+- 08:25:34–08:28:22 [准入三根](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754596707)通过。TestTrialPayerAdmission140 17.66 秒，TestBenefitEnrollmentAccessUpgrade 18.74 秒，TestT07ExactCurrentMigrationSetAdmission 106.73 秒含 187 子项。原无行 2939f60d-64df-4fcf-8fe8-9c792efae1c7 升级前后原文未变。正反序 3f838675-fc46-4786-a06d-556c622b8405、dd2e9cb5-fe61-4992-933b-d9f33ddd61a8 均写两段，7b2203d8-cb10-4796-a0d8-be6aa6a806e7、c8e26117-d68f-48b2-bbdc-ce1f276342ca 回滚均为零。含弱化保护、程序体、提前检查后再挂及跨事务补挂。
+- 08:28:22–08:31:42 双付款 198.484 秒。[正序 64.48 秒](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754614271)及[逆序 63.83 秒](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754666477)首败。两次原毛额均为 20,000 元，净额 18,046.50 元。仅 P2 绑定变化，原件需复核，发布、付款、成本拒绝，封存原号重送未新增。合法冲销在第 1650 行均报 M11_ADOPTION_CHANGED。TestRegularPayrollForecastPayers 70.15 秒过，同月期初 8ca734f2-8b2d-44ef-a75c-5333ca60103a。
+
+| 顺序 | 封存 | 请求 | 第二付款方变更绑定 |
+|---|---|---|---|
+| 正 | cec42664-df91-4a48-a752-42d00d8cf631 | bf07cd77-0837-4498-be05-3dad6952cd17 | 211e832a-ec7f-4d2e-a4df-d961461f0244 |
+| 逆 | 677f8341-2f60-4f3a-9250-7b112f2f29b0 | 51dd62e7-7056-4a9b-b35a-d19381f0d923 | 124aa1e4-ff37-4b99-a88d-bca4845303d1 |
+
+[冻结、换证和联验](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754780227)。P53 f923c6a2，08:31:50–08:36:52 三根 300.768 秒全过，独立新库。Freeze 54.45 秒，冻结 77b8a218-0412-4016-adc6-970b5fbee869、解冻 d9ebb65b-cb4b-4fd2-8864-63b7198ba2cf，前后核定 ffda6e64-74e6-47ba-a461-4b995691c1c4 / c452eef7-c0f0-49c1-834c-cebf1d6f2c96。ProofSwap 57.34 秒，养老同额换证 672020cb-8bc3-4ef2-aa18-65c16cc8e835 由 649c6000-f185-4e82-9777-6dd71fa79495 至 84ac6a7b-7e9f-41a0-9e76-b0e3bf26d971，前后税评估 58c813dd-411e-40f0-9750-5a0be3b7ea44 / 8a7b773a-4f5b-4304-976a-dbb87a01a49c。Joint 188.96 秒，实例 804697d7-71d8-4c85-a890-f7084eb04408，税账 ae7f3e5d-4c70-4256-acc6-999f37b43732，冲回再办后的三笔净额合计 37,921 元，核累计 3792100 分。
+
+| 封存 | 封存请求 | 税承诺 | 付款 | 所得 | 净额元 |
+|---|---|---|---|---|---:|
+| 4c4131d4-7858-43e2-b53e-4fcf49bef6d8 | 0c54f21b-3a59-4ebe-b0cb-2297e69c12e9 | dc15281b-50cf-4870-b69f-fea1bfa44e47 | bf8cbb92-de51-4474-bd22-b6508fda37d2 | ce9d39ff-9b20-4148-bf87-fa49f22d14d8 | 18046.50 |
+| a0948827-093c-4bf9-8ce2-fc643ce4af98 | 8a70c1a3-2c3a-4992-ab8e-223ed7fe11c2 | 01ad66b7-4876-4c9c-9557-02fa680463ad | 3d70e2d6-2e4e-46ea-9069-bc03ce4b13f6 | d3b8a71d-fd4f-43b5-806a-aacb9e3aa039 | 18046.50 |
+| 7ff14bd5-ca35-4baf-a3ed-06f6fddfa7a1 | c002238f-3357-4ffe-90c4-ffed7c0beab9 | 1227c859-5506-43cb-8d63-993c86f27991 | bf50d160-12b1-478e-8da9-9e5557e728ae | ed8a5397-8f70-402e-af74-e392b302c5cb | 1828.00 |
+
+08:36:52–08:37:59 跨年两根 58.671 秒通过。M11、M14 实口，任职、工资、参缴和守卫受控。2024 年 12 月工资于 2025-01-25 取得，承诺 5dc51f0e-4b09-4f65-bec5-0fc82887ac47，付款 68d7a25c-5b7c-42c9-883b-31f987e90edf，所得请求 b7363e2f-dba3-4229-bf6c-cf8ab51651d7，确认 2d14c748-0aa5-4261-8777-0754109103bc，税 450 元，净 18,000 元。2025 年 1 月工资于 2025-01-29 取得，承诺 1e5e1186-144e-4e81-8c21-e03d62923815，付款 00f80ccf-bc8b-475e-88b9-1ac28589413f，所得请求 e5c63d0c-8413-4716-b73a-d53ef5f3a04d，确认 ee52be5a-da16-4316-b63b-f1816ce86b28，税 553.50 元，净 17,896.50 元。期初先办及承诺回滚覆盖两条顺序，未提交结果 df2b803a-1e5d-495a-92f9-7c2031bac7e5、9e24c957-3969-4ad1-b5a6-21fb47e9e4dc。
+
+08:37:59–08:42:18 单发旧件五根 257.328 秒通过。AnnualBonusToPayable 73.44 秒，GroupSettlementLegacyUnpaid223、LegacyBonus223、LegacyFirstBonus223 依次 46.18、46.96、45.52 秒，PayrollSeparateBonusRetainsOtherPost129 45.20 秒。旧候选 fb8b5ae7-c919-4716-8371-18a055c8bc0b 不可借升级确认。原奖金 67aff500-2115-4253-a4eb-27e5b5d501fe、原封存 0728b869-4c1d-4044-81ac-8d61c5d1137e。纯奖金旧试算 ad167d02-08c4-4121-a47d-f655561c2323 不可重挂。双岗单发 f0a37e39-cafb-4517-9a60-4443f1b7a1bf 保持 15,000 元及 35,000 元两行。
+
+[双岗全退和后错](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7754925401)。f923c6a2 同版 08:42:18 起 TestRegularPayrollUnpaidPension 95.72 秒通过。M12 e6eea67f、M04 原段 54439b9b。双岗全退 7fb7d2e4-c3f9-44e2-9ea6-1cae0c9568d3，原封存 39b09498-5d88-4a17-b381-585ac2d51d76 请求 c31cb410-6ace-4bee-84e3-1276f0375dcc 净 18,022.50 元，承诺 f6c0ffca-1961-4901-aa41-bc51cb3325fa、付款 b385e6ee-d36c-49be-8a05-a14271bc9535、所得 4f80937f-4673-4fb4-9e3a-314f899b7c7f。真实全退后 Go、HTTP 各核付款 1 次，已变报需复核。另注入付款晚错，各 1 次、503 无值，撤授权再恢复 200/404/403/200/403/200。未含 U。 08:44:02 核原常驻，临时库和进程已退，08:44:05 [清场交还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7754924897)。
