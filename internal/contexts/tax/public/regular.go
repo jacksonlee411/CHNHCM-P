@@ -117,3 +117,10 @@ type RegularService interface {
 	CheckAdoption(context.Context, string) error
 	Reverse(context.Context, string, string) error
 }
+
+// WagePeriod identifies the staffing publication adopted by a wage trial.
+// It supplies no decision about withholding or expense months.
+type WagePeriod struct {
+	f.Period
+	Assignment, Source string
+}

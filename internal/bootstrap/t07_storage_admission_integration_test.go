@@ -565,6 +565,32 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"writable_balance_attribution", "GRANT UPDATE(group_id) ON payroll.balance_attribution TO chnhcm_app", "REVOKE UPDATE(group_id) ON payroll.balance_attribution FROM chnhcm_app"},
 		{"unbound_balance_attribution", "ALTER TABLE payroll.balance_attribution DROP CONSTRAINT balance_attribution_batch", "ALTER TABLE payroll.balance_attribution ADD CONSTRAINT balance_attribution_batch FOREIGN KEY(instance_id,batch_id) REFERENCES payroll.balance_batch"},
 		{"missing_balance_position", "ALTER TABLE payroll.balance_member RENAME COLUMN position TO missing_order", "ALTER TABLE payroll.balance_member RENAME COLUMN missing_order TO position"},
+		{"deferred_bonus_parent", `DO $$ DECLARE fk name; BEGIN
+ SELECT conname INTO STRICT fk FROM pg_constraint WHERE conrelid='payroll.candidate_trial'::regclass AND confrelid='payroll.candidate_original'::regclass;
+ EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I DEFERRABLE INITIALLY DEFERRED',fk);
+ END $$`, `DO $$ DECLARE fk name; BEGIN
+ SELECT conname INTO STRICT fk FROM pg_constraint WHERE conrelid='payroll.candidate_trial'::regclass AND confrelid='payroll.candidate_original'::regclass;
+ EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
+ END $$`},
+		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_adoption_version", "DELETE FROM public.goose_db_version WHERE version_id=140", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(140,true)"},
+		{"missing_additional_version", "DELETE FROM public.goose_db_version WHERE version_id=139", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(139,true)"},
+		{"mutable_trial_payer", "ALTER TABLE payroll.trial_payer_adoption DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.trial_payer_adoption ENABLE TRIGGER immutable_fact"},
+		{"incomplete_trial_payer", "ALTER TABLE payroll.trial_payer_adoption DISABLE TRIGGER complete_adoption", "ALTER TABLE payroll.trial_payer_adoption ENABLE TRIGGER complete_adoption"},
+		{"writable_trial_payer", "GRANT UPDATE(entity_revision) ON payroll.trial_payer_adoption TO chnhcm_app", "REVOKE UPDATE(entity_revision) ON payroll.trial_payer_adoption FROM chnhcm_app"},
+		{"disabled_parent_immutable_fact", `ALTER TABLE payroll.trial_attribution_segment DISABLE TRIGGER immutable_fact`, `ALTER TABLE payroll.trial_attribution_segment ENABLE TRIGGER immutable_fact`},
+		{"disabled_parent_mark_adoption", `ALTER TABLE payroll.trial_attribution_segment DISABLE TRIGGER mark_adoption`, `ALTER TABLE payroll.trial_attribution_segment ENABLE TRIGGER mark_adoption`},
+		{"disabled_parent_require_adoption", `ALTER TABLE payroll.trial_attribution_segment DISABLE TRIGGER require_adoption`, `ALTER TABLE payroll.trial_attribution_segment ENABLE TRIGGER require_adoption`},
+		{"missing_adoption_writer", `ALTER TABLE payroll.trial_attribution_segment RENAME COLUMN adoption_writer TO old_writer`, `ALTER TABLE payroll.trial_attribution_segment RENAME COLUMN old_writer TO adoption_writer`},
+		{"default_adoption_writer", `ALTER TABLE payroll.trial_attribution_segment ALTER COLUMN adoption_writer SET DEFAULT pg_current_xact_id()`, `ALTER TABLE payroll.trial_attribution_segment ALTER COLUMN adoption_writer DROP DEFAULT`},
+		{"weak_adoption_order", `ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT adoption_order TO saved_check; ALTER TABLE payroll.trial_payer_adoption ADD CONSTRAINT adoption_order CHECK(true)`, `ALTER TABLE payroll.trial_payer_adoption DROP CONSTRAINT adoption_order; ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT saved_check TO adoption_order`},
+		{"weak_adoption_period", `ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT adoption_period TO saved_check; ALTER TABLE payroll.trial_payer_adoption ADD CONSTRAINT adoption_period CHECK(true)`, `ALTER TABLE payroll.trial_payer_adoption DROP CONSTRAINT adoption_period; ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT saved_check TO adoption_period`},
+		{"weak_adoption_source", `ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT adoption_source TO saved_check; ALTER TABLE payroll.trial_payer_adoption ADD CONSTRAINT adoption_source CHECK(true)`, `ALTER TABLE payroll.trial_payer_adoption DROP CONSTRAINT adoption_source; ALTER TABLE payroll.trial_payer_adoption RENAME CONSTRAINT saved_check TO adoption_source`},
+		{"empty_immutable", `CREATE TABLE public.saved_immutable AS SELECT pg_get_functiondef('payroll.immutable_fact()'::regprocedure) AS ddl;
+CREATE OR REPLACE FUNCTION payroll.immutable_fact() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`, `DO $$ BEGIN EXECUTE (SELECT ddl FROM public.saved_immutable); END $$; DROP TABLE public.saved_immutable`},
+		{"empty_requirement", `CREATE TABLE public.saved_requirement AS SELECT pg_get_functiondef('payroll.require_trial_payer_adoption()'::regprocedure) AS ddl;
+CREATE OR REPLACE FUNCTION payroll.require_trial_payer_adoption() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`, `DO $$ BEGIN EXECUTE (SELECT ddl FROM public.saved_requirement); END $$; DROP TABLE public.saved_requirement`},
+		{"missing_trial_payer_order", "ALTER TABLE payroll.trial_payer_adoption DROP CONSTRAINT adoption_order", "ALTER TABLE payroll.trial_payer_adoption ADD CONSTRAINT adoption_order CHECK(position BETWEEN 1 AND segment_count)"},
 		{"missing_additional_key", "ALTER TABLE access.policy_version RENAME CONSTRAINT additional_job_key TO hidden_additional_key", "ALTER TABLE access.policy_version RENAME CONSTRAINT hidden_additional_key TO additional_job_key"},
 		{"wrong_additional_key", "ALTER TABLE access.policy_version RENAME CONSTRAINT additional_job_key TO hidden_additional_key; ALTER TABLE access.policy_version ADD CONSTRAINT additional_job_key CHECK(scope_kind <> 'additional_job' OR scope_id IS NOT NULL)", "ALTER TABLE access.policy_version DROP CONSTRAINT additional_job_key; ALTER TABLE access.policy_version RENAME CONSTRAINT hidden_additional_key TO additional_job_key"},
 		{"missing_additional_predecessor", "ALTER FUNCTION access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[]) RENAME TO hidden_additional_permission", "ALTER FUNCTION access.hidden_additional_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_pre_additional_job_permission"},

@@ -256,6 +256,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					if err != nil {
 						return err
 					}
+					if err = s.checkOriginalPayers(ctx, u, plan.Original); err != nil {
+						return err
+					}
 					v.CanCancel = v.CanCancel && plan.Assignment == id
 					e = s.forecastEntry(ctx, u, v, plan)
 					forecast = e == nil

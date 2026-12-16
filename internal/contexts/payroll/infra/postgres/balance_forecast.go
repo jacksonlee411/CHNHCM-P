@@ -117,6 +117,9 @@ func (s *Store) forecastPlan(ctx context.Context, u *unit, plan proposalState, h
 	if err := s.forecastAccess(ctx, u, snap); err != nil {
 		return out, err
 	}
+	if err := s.checkOriginalPayers(ctx, u, plan.Original); err != nil {
+		return out, err
+	}
 	posts, err := forecastPosts(plan.Original)
 	if err != nil {
 		return out, err

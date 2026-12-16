@@ -728,6 +728,8 @@ func (s *Store) membersWithCalendars(ctx context.Context, u *unit, periodID stri
 }
 
 type memberWindow struct {
+	sharePosition       int
+	shareLegal          []p.PayerAdoption
 	override            string
 	span                f.Period
 	basis               p.MemberBasis

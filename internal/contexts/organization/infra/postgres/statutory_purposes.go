@@ -119,6 +119,13 @@ func validateStatutoryGuard(guard access.Guard) error {
 }
 
 func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck, principalOnly bool) ([]org.LegalAdoption, error) {
+	if in.Role != "withholding" && in.Role != "contribution" && !(principalOnly && in.Role == "employer") {
+		return nil, f.Fail(400, "M02_STATUTORY_TARGET", "税费主体用途无效")
+	}
+	return s.guardedQualification(ctx, guard, entity, in, principalOnly)
+}
+
+func (s *Store) guardedQualification(ctx context.Context, guard access.Guard, entity string, in org.PurposeCheck, principalOnly bool) ([]org.LegalAdoption, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
@@ -129,7 +136,7 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 	if err := validateStatutoryGuard(guard); err != nil {
 		return nil, err
 	}
-	if (in.Role != "withholding" && in.Role != "contribution" && !(principalOnly && in.Role == "employer")) || !in.Period.Valid() ||
+	if !in.Period.Valid() ||
 		!f.ValidID(entity) || in.BU != "" && !f.ValidID(in.BU) || in.Location != "" && !f.ValidID(in.Location) {
 		return nil, f.Fail(400, "M02_STATUTORY_TARGET", "税费主体、作用段或绑定无效")
 	}
@@ -168,7 +175,13 @@ func (s *Store) checkStatutory(ctx context.Context, guard access.Guard, entity s
 	if err != nil {
 		return nil, statutoryPurposeError(err)
 	}
-	got, gap, err := app.CheckStatutoryQualification(in, state.Timeline.Source, version, records, rows, principalOnly, active)
+	var got []org.LegalAdoption
+	var gap bool
+	if in.Role == "payroll" {
+		got, gap, err = app.CheckPayrollQualification(in, state.Timeline.Source, version, records, rows, active)
+	} else {
+		got, gap, err = app.CheckStatutoryQualification(in, state.Timeline.Source, version, records, rows, principalOnly, active)
+	}
 	if err != nil {
 		return nil, statutoryPurposeError(err)
 	}

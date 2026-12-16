@@ -494,6 +494,11 @@ func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key s
 		if e = s.finishTrial(ctx, u, &out, persist); e != nil {
 			return e
 		}
+		if persist {
+			if e = s.saveTrialPayers(ctx, u, out, members); e != nil {
+				return e
+			}
+		}
 		projectEligibility(&out, rights.CanRead("history"))
 		return nil
 	}()

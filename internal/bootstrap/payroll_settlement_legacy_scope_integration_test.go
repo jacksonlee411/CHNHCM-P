@@ -3,9 +3,13 @@
 package bootstrap_test
 
 import (
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
+	"net/url"
 	"slices"
 	"testing"
 
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
@@ -166,10 +170,42 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 	x.assess226("2027-08", "20000", "0")
 	prefix := x.term + "/settlement/"
 	current := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	// An unsealed separate bonus has its own retained trial. Its
+	// absence of regular payer segments must not poison regular choices.
+	origin, e := url.Parse(x.f.server.URL)
+	must(t, e)
+	options, e := x.f.runtime.Payroll.(*paydb.Store).RegularChoices(x.f.ctx, f.Credentials{Token: x.b.client.Jar.Cookies(origin)[0].Value}, p.RegularBrowse{Purpose: "trial", Day: "2027-08-25", Assignment: x.id, Period: period, Page: 1})
+	must(t, e)
+	singleID := current["trials"].([]any)[0].(planBody)["id"].(string)
+	if slices.ContainsFunc(options.Items, func(item p.RegularChoice) bool { return item.ID == singleID }) {
+		t.Fatal("separate trial in regular choices")
+	}
+	t.Log("pending bonus excluded", singleID, len(options.Items))
 	old := x.legacyCandidate(current["id"].(string), func(p.AttributionSegment) bool { return true })
 	if !old.BonusOnly || old.Previous != "" || len(old.Trials) != 1 || len(old.Trials[0].Attributions) != 0 {
 		t.Fatal("需没有常规前版和独立归属段的首笔单发奖金", old.ID)
 	}
+	// A valid old bonus and its source lines must remain readable.
+	// A later candidate cannot directly relink this earlier trial ID.
+	copy := old
+	copy.ID = f.NewID()
+	copy.Candidate = copy.ID
+	tx, err := x.f.admin.Begin(x.f.ctx)
+	must(t, err)
+	defer tx.Rollback(x.f.ctx)
+	_, err = tx.Exec(x.f.ctx, `WITH h AS (
+        INSERT INTO payroll.settlement_candidate(instance_id,id,period_id,person_id) VALUES($1,$2,$3,$4) RETURNING instance_id,id)
+        SELECT payroll.candidate_original_store(instance_id,id,payroll.candidate_members($5::jsonb)) FROM h`,
+		x.f.instance, copy.ID, copy.Period, copy.Person, copy)
+	must(t, err)
+	err = tx.Commit(x.f.ctx)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Message != "cannot attach a new payer adoption to a separate bonus" ||
+		x.f.scalar("SELECT count(*) FROM payroll.candidate_original WHERE candidate_id=$1", copy.ID) != 0 ||
+		x.f.scalar("SELECT count(*) FROM payroll.candidate_trial WHERE trial_id=$1", old.Trials[0].ID) != 1 {
+		t.Fatal("old bonus relink", err)
+	}
+	t.Log("rejected reuse of old bonus", old.ID, old.Trials[0].ID, copy.ID)
 	lines := old.Trials[0].Lines
 	if len(lines) != 1 || lines[0].Bonus == nil || lines[0].Bonus.ID != grant["grantId"] || lines[0].Member == nil || lines[0].Member.Percent != "100" {
 		t.Fatal("按授予日的一份完整奖金原行核对旧件", old.ID)

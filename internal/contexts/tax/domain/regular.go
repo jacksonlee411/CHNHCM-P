@@ -67,6 +67,8 @@ type Contribution struct {
 }
 
 type Proposal struct {
+	// The signed wage plan already includes its month.
+	WageMonth string `json:"-"`
 	Account
 	ID, Revision, IdentityRevision, Date string
 	Order, ExpectedVersion               int64
@@ -203,6 +205,13 @@ type Applied struct{ Key, Evidence string }
 // Evaluate receives only incremental income and new eligible contributions.
 // Already applied keys come from the locked ledger, including opening entries.
 func Evaluate(l Ledger, p Proposal, policy Policy, applied []Applied) (Projection, error) {
+	if p.WageMonth != "" {
+		income, err := time.Parse("2006-01-02", p.Date)
+		if err != nil || !f.ValidDate(p.WageMonth+"-01") || p.WageMonth > p.Date[:7] ||
+			p.WageMonth[:4] != p.Year && (income.Month() != time.January || p.WageMonth != income.AddDate(0, -1, 0).Format("2006-01")) {
+			return Projection{}, unavailable()
+		}
+	}
 	if !l.accepts(p) || !policy.Effective.Valid() || !policy.Effective.Includes(p.Date) || len(p.Lines) == 0 {
 		return Projection{}, unavailable()
 	}
@@ -243,8 +252,9 @@ func Evaluate(l Ledger, p Proposal, policy Policy, applied []Applied) (Projectio
 		keys[c.Key] = true
 		switch c.Status {
 		case "paid":
-			if c.Paid == 0 || c.Evidence == "" || proofs[c.Evidence] || !f.ValidDate(c.PaidOn) || c.PaidOn > p.Date || c.PaidOn[:4] != p.Year ||
-				!add(&result.Deducted, min(c.Paid, c.Limit)) {
+			if c.Paid == 0 || c.Evidence == "" || proofs[c.Evidence] || !f.ValidDate(c.PaidOn) || c.PaidOn > p.Date || p.WageMonth != "" && c.PaidOn[:7] != p.WageMonth ||
+				p.WageMonth == "" && c.PaidOn[:4] != p.Year ||
+				c.PaidOn[:4] == p.Year && !add(&result.Deducted, min(c.Paid, c.Limit)) {
 				return Projection{}, unavailable()
 			}
 			proofs[c.Evidence] = true

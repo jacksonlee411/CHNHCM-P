@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -17,12 +18,14 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 		return err
 	}
 	var v assessmentBasis
+	plan := p.Plan{Person: l.Person, Authority: l.Authority}
 	v.Account = l
 	var registration, identity, policy, revision, origin string
 	err = tx.QueryRow(ctx, `SELECT t.revision::text,t.registration_revision::text,t.identity_revision::text,t.policy_revision::text,
- t.opening_revision::text,to_char(t.planned_date,'YYYY-MM-DD')
- FROM tax.regular_assessment t JOIN tax.promise p USING(instance_id,revision)
- WHERE t.instance_id=$1 AND p.id=$2 AND t.ledger_id=$3 AND p.result_id=$4`, s.Instance, a.commitment, l.ID, a.result).Scan(&revision, &registration, &identity, &policy, &origin, &v.Input.Date)
+ t.opening_revision::text,to_char(t.planned_date,'YYYY-MM-DD'),t.proposal_id::text,t.proposal_revision::text,t.period_id::text,to_char(q.month,'YYYY-MM')
+
+ FROM tax.regular_assessment t JOIN tax.promise p USING(instance_id,revision) JOIN tax.assessment q USING(instance_id,revision)
+ WHERE t.instance_id=$1 AND p.id=$2 AND t.ledger_id=$3 AND p.result_id=$4`, s.Instance, a.commitment, l.ID, a.result).Scan(&revision, &registration, &identity, &policy, &origin, &v.Input.Date, &plan.ID, &plan.Revision, &plan.Period, &plan.Month)
 	if err != nil {
 		return originalError(err)
 	}
@@ -47,7 +50,34 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 			return err
 		}
 	}
-	if !sameAssignments(original, v.Slices) {
+	plan.PlannedDate = v.Input.Date
+	if !f.ValidID(a.result) {
+		return pending()
+	}
+	if invalid != nil {
+		// Verified absence of all annual posts must not mask a later
+		// dependency failure on the separately adopted wage interval.
+		if s.WageUse == nil {
+			return pending()
+		}
+		wages, e := s.WageUse(ctx, plan, a.result, original)
+		if e != nil && !isAdoptionChange(e) {
+			return e
+		}
+		if e == nil && len(wages) == 0 {
+			return pending()
+		}
+		err = nil
+	} else {
+		v.Slices, err = s.assessmentUses(ctx, plan, a.result, original, v.Slices, window)
+	}
+	if err != nil {
+		if !isAdoptionChange(err) {
+			return err
+		}
+		invalid = err
+	}
+	if !equivalentUses(original, v.Slices) {
 		invalid = adoptionChanged()
 	}
 	// Resolve all adopted rules by original revision before asking for

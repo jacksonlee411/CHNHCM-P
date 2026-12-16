@@ -173,8 +173,11 @@ func (s *Store) issueChoices(ctx context.Context, u *unit, q p.RegularBrowse) ([
 	}
 	adopted := map[string]string{}
 	for _, post := range members {
-		rows, e := u.tx.Query(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial
- WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND status='READY' ORDER BY recorded_at DESC,id`, s.Instance, post, q.Period)
+		rows, e := u.tx.Query(ctx, `SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial t
+ WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND status='READY'
+ AND NOT EXISTS(SELECT FROM payroll.candidate_trial ct JOIN payroll.candidate_original c USING(instance_id,candidate_id)
+ WHERE ct.instance_id=t.instance_id AND ct.trial_id=t.id AND c.bonus_only)
+ ORDER BY recorded_at DESC,id`, s.Instance, post, q.Period)
 		if e != nil {
 			return nil, e
 		}
@@ -294,6 +297,9 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 		item := base
 		plan, err := s.proposal(ctx, v.ID, v.Revision)
 		if err != nil {
+			return nil, err
+		}
+		if err = s.checkOriginalPayers(ctx, u, plan.Original); err != nil {
 			return nil, err
 		}
 		eligible := len(plan.Original) == len(members)
@@ -447,6 +453,9 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 }
 
 func (s *Store) trialEligible(ctx context.Context, u *unit, v p.Trial) ([]incomeSource, bool, error) {
+	if err := s.checkOriginalPayers(ctx, u, []p.Trial{v}); err != nil {
+		return nil, false, err
+	}
 	if v.Status != "READY" {
 		return nil, false, nil
 	}

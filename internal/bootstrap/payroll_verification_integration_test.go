@@ -61,8 +61,8 @@ func checkUnregisteredIncome(t *testing.T, with jointTaxSession, id string) {
 				read := &evidenceProbe{EvidenceReader: op.Payments, failure: failure}
 				op.Payments = read
 				original := op.CheckSources
-				op.CheckSources = func(ctx context.Context, result string) error {
-					if e := original(ctx, result); e != nil {
+				op.CheckSources = func(ctx context.Context, result string, reversing bool) error {
+					if e := original(ctx, result, reversing); e != nil {
 						return e
 					}
 					if changed {
@@ -325,8 +325,8 @@ func checkMismatchedTransfer(t *testing.T, with jointTaxSession, promise, result
 				op.Payments = probe
 				if changed {
 					check := op.CheckSources
-					op.CheckSources = func(ctx context.Context, id string) error {
-						if e := check(ctx, id); e != nil {
+					op.CheckSources = func(ctx context.Context, id string, reversing bool) error {
+						if e := check(ctx, id, reversing); e != nil {
 							return e
 						}
 						return tax.AdoptionChanged()
@@ -421,8 +421,8 @@ func checkEarlyRecord(t *testing.T, with jointTaxSession, promise, result string
 				ctx = dbtx.With(ctx, probe)
 				if changed {
 					original := op.CheckSources
-					op.CheckSources = func(ctx context.Context, id string) error {
-						if err := original(ctx, id); err != nil {
+					op.CheckSources = func(ctx context.Context, id string, reversing bool) error {
+						if err := original(ctx, id, reversing); err != nil {
 							return err
 						}
 						return tax.AdoptionChanged()

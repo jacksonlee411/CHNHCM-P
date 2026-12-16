@@ -16,6 +16,8 @@ import (
 
 type purposeLookup func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
 type Directory struct {
+	WagePeriods  func(context.Context, p.Plan, string) ([]p.WagePeriod, error)
+	Originals    st.OriginalPayrollSources
 	Principals   func(context.Context, string, []string, f.Period) ([]a.Target, error)
 	Proposals    func(context.Context, string, string, string, string) ([]p.Choice, error)
 	EnterpriseID func(context.Context) (string, error)
@@ -55,6 +57,7 @@ func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Ope
 	op := &Operator{RegularStore: &base, directory: d, guard: g, enterprise: ent}
 	base.Principal = op.principalUses
 	base.Employment = op.employment
+	base.WageUse = op.wageUse
 	return op, nil
 }
 func (op *Operator) principalUses(ctx context.Context, owner string, period f.Period, expected string) ([]p.PrincipalUse, error) {
@@ -213,12 +216,12 @@ func (op *Operator) employmentAt(ctx context.Context, person, owner string, wind
 		if post.Employer != owner {
 			continue
 		}
-		refs, err := op.directory.Purpose(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: post.Period, BU: post.BU, Location: post.Location})
-		if org.IsStatutoryPurposeInapplicable(err) {
-			continue
-		}
+		local, err := op.resolveWithholding(ctx, owner, post)
 		if err != nil {
-			return nil, VerificationFailure(err)
+			return nil, err
+		}
+		if len(local) == 0 {
+			continue
 		}
 		if numbers != nil {
 			if _, duplicate := numbers[post.Assignment]; duplicate {
@@ -226,24 +229,39 @@ func (op *Operator) employmentAt(ctx context.Context, person, owner string, wind
 			}
 			numbers[post.Assignment] = post.RecordNumber
 		}
-		start := post.From
-		for _, use := range refs {
-			if !use.Valid() || use.From != start || !f.ValidID(use.EntityVersion) || !f.ValidID(use.EntityRevision) ||
-				use.EntityVersion != refs[0].EntityVersion || !f.ValidID(use.PurposeVersion) || use.PurposeVersion != refs[0].PurposeVersion ||
-				!f.ValidID(use.Declaration) || len(use.Bindings) > 2 || slices.ContainsFunc(use.Bindings, func(v string) bool { return !f.ValidID(v) }) ||
-				len(use.Bindings) == 2 && use.Bindings[0] == use.Bindings[1] {
-				return nil, pending()
-			}
-			start = use.Until
-			out = append(out, p.SourceSlice{Period: use.Period, Assignment: post.Assignment, Employer: post.Employer, Source: post.Source, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration,
-				EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, BU: post.BU, Location: post.Location, Bindings: slices.Clone(use.Bindings)})
-		}
-		if len(refs) == 0 || start != post.Until {
-			return nil, pending()
-		}
+		out = append(out, local...)
 	}
 	if len(out) == 0 {
 		return nil, NoEmployment()
+	}
+	return out, nil
+}
+
+// A purpose gap can exclude a post from the annual directory. Callers
+// checking adopted wage periods require complete coverage instead.
+func (op *Operator) resolveWithholding(ctx context.Context, owner string, post st.StatutoryPeriod) ([]p.SourceSlice, error) {
+	var out []p.SourceSlice
+	refs, err := op.directory.Purpose(ctx, op.guard, owner, org.PurposeCheck{Role: "withholding", Period: post.Period, BU: post.BU, Location: post.Location})
+	if org.IsStatutoryPurposeInapplicable(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, VerificationFailure(err)
+	}
+	start := post.From
+	for _, use := range refs {
+		if !use.Valid() || use.From != start || post.Until != "" && (use.Until == "" || use.Until > post.Until) || !f.ValidID(use.EntityVersion) || !f.ValidID(use.EntityRevision) ||
+			use.EntityVersion != refs[0].EntityVersion || !f.ValidID(use.PurposeVersion) || use.PurposeVersion != refs[0].PurposeVersion ||
+			!f.ValidID(use.Declaration) || len(use.Bindings) > 2 || slices.ContainsFunc(use.Bindings, func(v string) bool { return !f.ValidID(v) }) ||
+			len(use.Bindings) == 2 && use.Bindings[0] == use.Bindings[1] {
+			return nil, pending()
+		}
+		start = use.Until
+		out = append(out, p.SourceSlice{Period: use.Period, Assignment: post.Assignment, Employer: post.Employer, Source: post.Source, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration,
+			EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, BU: post.BU, Location: post.Location, Bindings: slices.Clone(use.Bindings)})
+	}
+	if len(refs) == 0 || start != post.Until {
+		return nil, pending()
 	}
 	return out, nil
 }

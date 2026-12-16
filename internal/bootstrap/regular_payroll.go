@@ -25,15 +25,30 @@ type regularServices struct {
 
 func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Operator, error) {
 	social := r.contributions.WithGuard(g)
-	base := taxdb.RegularStore{Store: r.taxes, Payments: r.payments, Plan: r.payroll.ProtectedIncome}
+	base := taxdb.RegularStore{Store: r.taxes, Payments: r.payments, Plan: r.payroll.ProtectedIncome, PlanMatches: r.payroll.IncomePlanMatches}
 	base.Contributions = func(ctx context.Context, plan t.Plan) (taxdb.ContributionBasis, error) {
+		payerErr := r.payroll.CheckPlanPayers(ctx, g, plan)
+		if payerErr != nil && !paydb.IsIncomeSourceChanged(payerErr) {
+			return taxdb.ContributionBasis{}, payerErr
+		}
 		if e := r.payroll.CheckIncomeCollection(ctx, social, plan); e != nil {
 			return taxdb.ContributionBasis{}, e
 		}
-		return protectedProofs(ctx, social, plan)
+		basis, e := protectedProofs(ctx, social, plan)
+		if e != nil {
+			return taxdb.ContributionBasis{}, e
+		}
+		if payerErr != nil {
+			return taxdb.ContributionBasis{}, t.AdoptionChanged()
+		}
+		return basis, nil
 	}
-	base.CheckSources = func(ctx context.Context, result string) error {
-		err := r.payroll.CheckIncomeAdoption(ctx, result)
+	base.CheckSources = func(ctx context.Context, result string, reversing bool) error {
+		check := r.payroll.CheckIncomeAdoption
+		if reversing {
+			check = r.payroll.CheckIncomeReversal
+		}
+		err := check(ctx, g, result)
 		if err != nil && !paydb.IsIncomeSourceChanged(err) {
 			if paydb.IsIncomeBusy(err) {
 				return err
@@ -41,12 +56,10 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 			return taxdb.VerificationFailure(err)
 		}
 		socialErr := social.CheckAdoption(ctx, result)
-		// CONTRIBUTION_CHANGED currently also covers masked dependencies.
-		// Without an unambiguous change signal, do not return any ledger data.
-		if socialErr != nil {
+		if socialErr != nil && !c.IsAdoptionChanged(socialErr) {
 			return taxdb.VerificationFailure(socialErr)
 		}
-		if err != nil {
+		if err != nil || socialErr != nil {
 			return t.AdoptionChanged()
 		}
 		return nil
@@ -67,12 +80,12 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 	out := taxdb.ContributionBasis{Expected: []string{}}
 	q, err := s.Quote(ctx, c.QuoteRequest{Person: plan.Person, Assignments: plan.Assignments, Month: plan.Month, Expected: plan.ContributionRevision, Purpose: "tax"})
 	if err != nil {
-		return out, err
+		return taxdb.ContributionBasis{}, err
 	}
 	b := q.Obligation
 	conflict := func() error { return f.Fail(409, "M11_PENDING", "请核对参缴义务和缴付原件") }
 	if b.Revision != plan.ContributionRevision || b.Person != plan.Person || b.Month != plan.Month || len(q.Lines) == 0 {
-		return out, conflict()
+		return taxdb.ContributionBasis{}, conflict()
 	}
 	out.Revision = b.Revision
 	// Carry forward only positive, active allocations, never a release row.
@@ -81,15 +94,15 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 	if plan.Previous != "" {
 		prev, e := s.Adoption(ctx, plan.Previous)
 		if e != nil {
-			return out, e
+			return taxdb.ContributionBasis{}, e
 		}
 		if prev.Result != plan.Previous {
-			return out, conflict()
+			return taxdb.ContributionBasis{}, conflict()
 		}
 		for _, line := range prev.Lines {
 			if line.Original == "" && line.Cents > 0 {
 				if _, ok := carried[line.Obligation]; ok {
-					return out, conflict()
+					return taxdb.ContributionBasis{}, conflict()
 				}
 				carried[line.Obligation] = line
 			}
@@ -98,7 +111,7 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 	left := b.AmountCents
 	for _, l := range q.Lines {
 		if l.EmployeeCents < 0 || l.EmployeeCents > left {
-			return out, conflict()
+			return taxdb.ContributionBasis{}, conflict()
 		}
 		if l.EmployeeCents == 0 {
 			continue
@@ -106,7 +119,7 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 		left -= l.EmployeeCents
 		if row, ok := carried[l.ID]; ok {
 			if row.Revision != l.Revision || row.Cents != l.EmployeeCents {
-				return out, conflict()
+				return taxdb.ContributionBasis{}, conflict()
 			}
 			delete(carried, l.ID)
 			continue
@@ -116,7 +129,7 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 		out.Proofs = append(out.Proofs, taxdb.ContributionProof{Person: b.Person, Month: b.Month, Account: l.Account, Kind: l.Kind, Obligation: l.ID, Revision: l.Revision, ProofRevision: proof.Revision, Origin: proof.Origin, Event: proof.Event, Line: proof.Line, SourceVersion: proof.SourceVersion, Status: proof.Status, PaidOn: proof.PaidOn, BusinessDay: proof.BusinessDay, Paid: proof.AmountCents, Limit: l.EmployeeCents})
 	}
 	if len(carried) != 0 || left != 0 {
-		return out, conflict()
+		return taxdb.ContributionBasis{}, conflict()
 	}
 	return out, nil
 }

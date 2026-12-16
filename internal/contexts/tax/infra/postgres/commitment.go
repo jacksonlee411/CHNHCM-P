@@ -167,7 +167,7 @@ func (s *RegularStore) Reverse(ctx context.Context, result, successor string) er
 	}
 	// The verified observation already holds the payment lock and
 	// matches person, period and result. Do not ask the provider twice.
-	check := paymentCheck{commitment: a.commitment, occupied: true}
+	check := paymentCheck{commitment: a.commitment, occupied: true, reversing: true}
 	if err = s.verifyChain(ctx, l, &a, false, &check); err != nil {
 		return err
 	}
@@ -228,9 +228,26 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	if err != nil {
 		return assessmentBasis{}, err
 	}
+	uses, err := s.assessmentSlices(ctx, a.ID)
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	if !equivalentUses(uses, b.Slices) {
+		return assessmentBasis{}, pending()
+	}
 	digest, err := b.digest()
 	if err != nil {
 		return assessmentBasis{}, err
+	}
+	// The old digest preserved the exact order of the annual resolver.
+	// Never re-hash a missing wage interval using evidence from today.
+	if !bytes.Equal(original, digest) && sameAssignments(uses, b.annual) {
+		prior := b
+		prior.Slices = b.annual
+		digest, err = prior.digest()
+		if err != nil {
+			return assessmentBasis{}, err
+		}
 	}
 	if !bytes.Equal(original, digest) || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
 		return assessmentBasis{}, adoptionChanged()

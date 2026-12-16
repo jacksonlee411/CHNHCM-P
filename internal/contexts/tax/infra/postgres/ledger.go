@@ -19,13 +19,15 @@ import (
 // A RegularStore is constructed for one authorized operation. Each resolver
 // reuses the caller's transaction and guard. No domain opens its own pool.
 type RegularStore struct {
+	WageUse func(context.Context, p.Plan, string, []p.SourceSlice) ([]p.SourceSlice, error)
 	*Store
 	Payments      pay.EvidenceReader
 	Principal     func(context.Context, string, f.Period, string) ([]p.PrincipalUse, error)
+	PlanMatches   func(context.Context, p.Plan) (bool, error)
 	Plan          func(context.Context, string, string) (p.Plan, error)
 	Employment    func(context.Context, string, string, f.Period) ([]p.SourceSlice, error)
 	Contributions func(context.Context, p.Plan) (ContributionBasis, error)
-	CheckSources  func(context.Context, string) error
+	CheckSources  func(ctx context.Context, result string, reversing bool) error
 }
 
 type ContributionBasis struct {
@@ -196,6 +198,7 @@ func (s *RegularStore) checkChain(ctx context.Context, l accountState, current *
 // Only a requested preview or recognition receives the exact evidence
 // already checked under the payment lock. No second read or cached ledger.
 type paymentCheck struct {
+	reversing  bool
 	occupied   bool
 	commitment string
 	payment    d.Payment
@@ -203,11 +206,13 @@ type paymentCheck struct {
 }
 
 // A changed original is a reason to stop a new adoption, but does not
-// waive verification of any later original when displaying history.
+// waive verification of a later original. Keep the selected use's
+// current-vs-historical rules intact and reject the changed chain at
+// the end. A subsequent unknown failure always takes precedence.
 func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current *anchor, history bool, selected *paymentCheck) error {
 	var invalid error
 	keepChecking := func(err error) bool {
-		if !history || !isAdoptionChange(err) {
+		if !isAdoptionChange(err) {
 			return false
 		}
 		invalid = err
@@ -230,7 +235,10 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 		if err := s.checkTaxUse(ctx, l, v, history); err != nil && !keepChecking(err) {
 			return err
 		}
-		if err := s.CheckSources(ctx, v.result); err != nil && !keepChecking(err) {
+		// Only the exact pending promise being offset may rely on the
+		// original payer qualification. Other entries still need current checks.
+		reversing := selected != nil && selected.reversing && current != nil && v.result == current.result && v.commitment == selected.commitment
+		if err := s.CheckSources(ctx, v.result, reversing); err != nil && !keepChecking(err) {
 			return err
 		}
 	}

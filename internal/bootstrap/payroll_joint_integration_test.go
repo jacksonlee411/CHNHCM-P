@@ -54,7 +54,13 @@ func (g *deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision
 	}
 	return decision, err
 }
+func TestRegularPayrollFreeze(t *testing.T)            { runRegularPayrollJoint(t, jointFreeze) }
+func TestRegularPayrollProofSwap(t *testing.T)         { runRegularPayrollJoint(t, jointProofSwap) }
 func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
+func TestRegularPayrollDualPayerAdoption(t *testing.T) { runRegularPayrollJoint(t, jointDualAdoption) }
+func TestRegularPayrollDualPayerReverseOrder(t *testing.T) {
+	runRegularPayrollJoint(t, jointDualReverseOrder)
+}
 func TestRegularPayrollForecastPayers(t *testing.T)    { runRegularPayrollJoint(t, jointDual) }
 func TestRegularPayrollForecastNewPayer(t *testing.T)  { runRegularPayrollJoint(t, jointNewPayer) }
 func TestRegularPayrollForecastCurrent(t *testing.T)   { runRegularPayrollJoint(t, jointZero) }
@@ -72,6 +78,8 @@ type regularJointSample int
 
 const (
 	jointStandard regularJointSample = iota
+	jointFreeze
+	jointProofSwap
 	jointPensionUnpaid
 	jointSingle7400
 	jointUnchanged10000
@@ -79,6 +87,8 @@ const (
 	jointForecastTime
 	jointSelection
 	jointDual
+	jointDualAdoption
+	jointDualReverseOrder
 	jointZero
 	jointNewPayer
 	jointBenefit
@@ -115,7 +125,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	primaryMembership := x.membership(x.group, "2025-01-01", "合成主岗", "")
 	var secondGroup planBody
 	var secondPayer string
-	if sample == jointDual {
+	dualExecution := sample == jointDualAdoption || sample == jointDualReverseOrder
+	if sample == jointDual || dualExecution {
 		secondPayer = x.sample.h.create("NET322", "CN", "legal_person")["id"].(string)
 		path := "/api/v1/legal-entities/" + secondPayer + "/purposes"
 		version := x.b.call("GET", path, nil, "", 200)["version"]
@@ -228,6 +239,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	if single {
 		declared, monthlySpecial, monthlyWithheld = 740000, 114700, 5559
 	}
+	var housingEnrollment, housingProof, pensionProof c.Source
 	var policies []c.Source
 	var settled []c.AllocationResult
 	var unpaidRevision string
@@ -241,7 +253,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")
-		if reprice || sample == jointSelection {
+		if reprice || sample == jointSelection || sample == jointFreeze {
 			grant("contribution_account", account.ID, "contribution.reassess", "", "")
 		}
 		for _, item := range []struct {
@@ -258,6 +270,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			policies = append(policies, save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: &lower, Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}}))
 			reg := save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: &declared}})
 			enrollments = append(enrollments, reg.Revision)
+			if item.kind == "housing" {
+				housingEnrollment = reg
+			}
 			if item.employee > 0 {
 				for _, proofMonth := range []string{month, "2025-08"} {
 					status, paid := "paid", int64(item.employee*100)
@@ -268,6 +283,13 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 						status, paid = "unpaid", 0
 					}
 					proof := save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofMonth + "-23", Amount: &paid}})
+					if proofMonth == month {
+						if item.kind == "housing" {
+							housingProof = proof
+						} else if item.kind == "pension" {
+							pensionProof = proof
+						}
+					}
 					if status == "unpaid" {
 						unpaidRevision = proof.Revision
 					}
@@ -625,10 +647,92 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		proposeKey := id()
 		payload := p.ProposalCommand{Period: period, PlannedDate: tc.paid, Previous: prior, Additional: adds, Order: 1, Trials: trialIDs}
 		// Deliberately submit in the opposite order from the assignment sort.
-		if side != nil && x.id < side.id {
+		if side != nil && (x.id < side.id) != (sample == jointDualReverseOrder) {
 			slices.Reverse(payload.Trials)
 		}
 		propose := func() (p.Proposal, error) { return store.Propose(db.ctx, cred, x.id, proposeKey, payload) }
+		if sample == jointFreeze {
+			lock := move("reservation", 45000, "")
+			old := housingEnrollment
+			value := old.SourceValue
+			corrected := *value.Enrollment
+			corrected.Declared = new(int64(700000))
+			corrected.IncomeSource = ""
+			value.Enrollment = &corrected
+			var next c.Source
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				var e error
+				next, e = social.Maintain(ctx, g, "enrollment", c.SourceCommand{RequestID: id(), Action: "correct", ID: old.ID, Expected: old.Revision, SourceValue: value})
+				return e
+			}))
+			if next.Revision == old.Revision || !f.ValidID(next.Revision) {
+				t.Fatal("housing update failed")
+			}
+			enrollments[slices.Index(enrollments, old.Revision)] = next.Revision
+			request := c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Expected: contributionRevision, Enrollments: enrollments}
+			var revised c.ContributionView
+			httpRegular(clerk, "contribution/assignments/"+x.id+"/assessment?month="+month, request.RequestID, request, &revised, 200)
+			if revised.Revision == request.Expected || !slices.ContainsFunc(revised.Items, func(row c.ContributionItem) bool {
+				return row.Kind == "housing" && row.EmployeeCents == 35000 && row.ReservedCents == 45000 && row.ReviewRequired
+			}) {
+				t.Fatal("expected frozen housing", revised)
+			}
+			contributionRevision = revised.Revision
+			checkQuote := func(held bool) {
+				t.Helper()
+				for _, purpose := range []string{"payroll", "tax"} {
+					must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+						q, e := social.WithGuard(g).Quote(ctx, c.QuoteRequest{Person: person, Month: month, Expected: contributionRevision, Assignments: posts, Purpose: purpose})
+						if e != nil {
+							return e
+						}
+						if q.Obligation.AmountCents != 140000 || len(q.Lines) != 5 {
+							return errors.New("wrong reprice")
+						}
+						for _, row := range q.Lines {
+							if row.Kind != "housing" {
+								continue
+							}
+							if row.EmployeeCents != 35000 || row.Proof.AmountCents != 50000 || row.Proof.Revision != housingProof.Revision || held && row.Status != "pending" || !held && row.Status != "enrolled" {
+								return fmt.Errorf("incorrect protection %s %s %s", purpose, row.Status, row.Proof.Revision)
+							}
+							if purpose == "tax" {
+								if row.ReservedCents != 0 || row.AvailableCents != 0 || row.EmployerCents != 0 {
+									return errors.New("tax exposed collection")
+								}
+							} else if held && (row.ReservedCents != 45000 || row.AvailableCents != 0) || !held && (row.ReservedCents != 0 || row.AvailableCents != 35000) {
+								return errors.New("unexpected housing availability")
+							}
+							return nil
+						}
+						return errors.New("missing housing")
+					}))
+				}
+			}
+			checkQuote(true)
+			baseline := counts()
+			denied, e := propose()
+			var issue *f.Fault
+			if !errors.As(e, &issue) || issue.Status != 409 || issue.Code != "M10_CONFLICT" || !reflect.DeepEqual(denied, p.Proposal{}) || counts() != baseline {
+				t.Fatal("frozen proposal", denied, e)
+			}
+			release := move("reservation", -45000, lock)
+			checkQuote(false)
+			actual, e := propose()
+			must(t, e)
+			if actual.Personal != 140000 || actual.Gross != 2000000 {
+				t.Fatal("post-release proposal", actual)
+			}
+			command := tax.EvaluateRequest{Proposal: actual.ID, Revision: actual.Revision, Ledger: ledger.Ledger, OpeningRevision: ledger.Revision, ExpectedVersion: 1}
+			evalKey := id()
+			var assessment tax.AssessmentRef
+			httpRegular(clerk, "tax/assignments/"+x.id+"/assessment?month="+month, evalKey, command, &assessment, 200)
+			if assessment.Tax != 40800 || db.scalar("SELECT count(*) FROM tax.applied_proof WHERE revision=$1 AND proof_revision=$2 AND paid=50000 AND ceiling=35000", assessment.ID, housingProof.Revision) != 1 {
+				t.Fatal("wrong remittance or limit", assessment)
+			}
+			t.Log("freeze", lock, old.Revision, next.Revision, request.Expected, contributionRevision, release, "housing proof", housingProof.Revision, "proposal", proposeKey, actual.ID, "assessment", evalKey, assessment.ID)
+			return
+		}
 		blocked("proposal", func() error { _, e := propose(); return e })
 		proposal, e := propose()
 		must(t, e)
@@ -729,6 +833,50 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				return e
 			})
 		}
+		if dualExecution {
+			// Keep the real header lookup. Substitute one foreign scope key
+			// per probe, and count any attempt to resolve sensitive details.
+			baseline := counts()
+			for _, field := range []string{"person", "authority", "assignment", "revision"} {
+				checks, reads := 0, 0
+				var got tax.AssessmentRef
+				e := with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+					header, details := op.PlanMatches, op.Plan
+					op.PlanMatches = func(c context.Context, v tax.Plan) (bool, error) {
+						checks++
+						switch field {
+						case "person":
+							v.Person = id()
+						case "authority":
+							v.Authority = id()
+						case "assignment":
+							v.Assignment = id()
+						case "revision":
+							v.Revision = id()
+						}
+						return header(c, v)
+					}
+					op.Plan = func(c context.Context, k, r string) (tax.Plan, error) { reads++; return details(c, k, r) }
+					var err error
+					got, err = op.Evaluate(ctx, x.id, id(), payloadTax)
+					return err
+				})
+				var fault *f.Fault
+				if checks != 1 || reads != 0 || !errors.As(e, &fault) || fault.Status != 403 || got != (tax.AssessmentRef{}) || baseline != counts() {
+					t.Fatal(field, checks, reads, e, got)
+				}
+			}
+			// An unrelated assignment cannot distinguish an actual plan
+			// from an absent revision through its preparation state.
+			wrongPath := "tax/assignments/" + id() + "/assessment?month=" + month
+			httpRegular(clerk, wrongPath, id(), payloadTax, nil, 403)
+			wrong := payloadTax
+			wrong.Revision = id()
+			httpRegular(clerk, wrongPath, id(), wrong, nil, 403)
+			if counts() != baseline {
+				t.Fatal("foreign plan produced effects")
+			}
+		}
 		blocked("evaluate", evaluate)
 		var firstTaxHTTP tax.AssessmentRef
 		httpRegular(clerk, taxPath, evalKey, payloadTax, &firstTaxHTTP, 200)
@@ -785,6 +933,37 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
 		}
+		if sample == jointStandard && n == 2 {
+			// The current month's trial is intact. Change only a previous
+			// result's verified payer outcome and fail its payment lookup.
+			baseline := counts()
+			must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+				failure := errors.New("late prior payment verification")
+				reader := &evidenceProbe{EvidenceReader: op.Payments, failure: failure}
+				op.Payments = reader
+				original := op.CheckSources
+				prior := ""
+				op.CheckSources = func(ctx context.Context, result string, reversing bool) error {
+					if e := original(ctx, result, reversing); e != nil {
+						return e
+					}
+					if reversing || prior != "" {
+						return errors.New("unexpected prior use")
+					}
+					prior = result
+					return tax.AdoptionChanged()
+				}
+				ok, e := op.PayrollAssessmentEligible(ctx, ref.ID)
+				if ok || !errors.Is(e, failure) || !f.ValidID(prior) || reader.calls != 1 {
+					return fmt.Errorf("prior source hid payment: %t %v %d", ok, e, reader.calls)
+				}
+				t.Log("late payment after prior change", prior, ref.ID, reader.calls)
+				return nil
+			}))
+			if baseline != counts() {
+				t.Fatal("assessment lookup changed payroll")
+			}
+		}
 		choice(x.b, "proposal", query, proposal.ID)
 		if sample == jointBenefit {
 			x.checkBalanceRosterFailures(store, httpRegular, reverseClerk, balanceUser, entity, person)
@@ -811,6 +990,68 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		prepareKey := id()
 		prepare := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "prepare", prepareKey, p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+		}
+		if sample == jointProofSwap {
+			row := pensionProof.SourceValue
+			next := *row.Proof
+			next.Version = id()
+			row.Proof = &next
+			var revised c.Source
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				var e error
+				revised, e = social.Maintain(ctx, g, "proof", c.SourceCommand{RequestID: id(), Action: "correct", ID: pensionProof.ID, Expected: pensionProof.Revision, SourceValue: row})
+				return e
+			}))
+			if !f.ValidID(revised.Revision) || revised.Revision == pensionProof.Revision {
+				t.Fatal("missing proof change")
+			}
+			for _, purpose := range []string{"payroll", "tax"} {
+				must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+					q, e := social.WithGuard(g).Quote(ctx, c.QuoteRequest{Person: person, Month: month, Expected: contributionRevision, Assignments: posts, Purpose: purpose})
+					if e != nil {
+						return e
+					}
+					if !slices.ContainsFunc(q.Lines, func(l c.ObligationLine) bool {
+						return l.Kind == "pension" && l.Proof.Revision == revised.Revision && l.Proof.AmountCents == 80000 && l.Proof.SourceVersion == next.Version
+					}) {
+						return errors.New("wrong proof")
+					}
+					return nil
+				}))
+			}
+			before := counts()
+			denied, e := prepare()
+			var fault *f.Fault
+			if !errors.As(e, &fault) || fault.Status != 409 || !tax.IsAdoptionChanged(e) || fault.Code != "M11_ADOPTION_CHANGED" || !reflect.DeepEqual(denied, p.Settlement{}) || before != counts() {
+				t.Fatal("stale tax assessment used", denied, e)
+			}
+			first := ref
+			must(t, evaluate())
+			if ref != first || before != counts() {
+				t.Fatal("changed assessment receipt")
+			}
+			evalKey = id()
+			must(t, evaluate())
+			if ref.ID == first.ID || ref.Member == first.Member || ref.Tax != first.Tax || ref.Tax != 40350 {
+				t.Fatal("wrong proof reassessment", ref)
+			}
+			for assessment, proof := range map[string]string{first.ID: pensionProof.Revision, ref.ID: revised.Revision} {
+				version := next.Version
+				if assessment == first.ID {
+					version = pensionProof.Proof.Version
+				}
+				if db.scalar("SELECT count(*) FROM tax.applied_proof WHERE revision=$1 AND proof_revision=$2 AND paid=80000 AND source_version=$3", assessment, proof, version) != 1 {
+					t.Fatal("wrong proof adoption", assessment, proof)
+				}
+			}
+			candidate, e := prepare()
+			must(t, e)
+			if !f.ValidID(candidate.ID) || candidate.NetCents != 1804650 || candidate.Tax.Revision != "" || candidate.Tax.CanReadOriginal || candidate.Contribution.Revision != "" || candidate.Contribution.CanReadOriginal || candidate.Tax.Amount != 40350 ||
+				db.scalar("SELECT count(*) FROM payroll.regular_candidate WHERE candidate_id=$1 AND tax_revision=$2 AND tax_member=$3 AND contribution_revision=$4", candidate.ID, ref.ID, ref.Member, contributionRevision) != 1 {
+				t.Fatal(candidate)
+			}
+			t.Log("proof swap", pensionProof.ID, pensionProof.Revision, revised.Revision, first.ID, ref.ID, prepareKey, candidate.ID)
+			return
 		}
 		blocked("prepare", func() error { _, e := prepare(); return e })
 		candidate, e := prepare()
@@ -853,6 +1094,51 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		if sample == jointDual || sample == jointZero || sample == jointNewPayer {
 			forecastAllowed(forecaster, true)
+			if sample == jointDual {
+				// This disposable database still has both frozen payer rows.
+				// Omit only one trial's evidence on read, then restore the reader.
+				before := counts()
+				var definition string
+				must(t, db.runtime.Pool.QueryRow(db.ctx, "SELECT pg_get_functiondef('payroll.trial_line_payer_use_value(uuid,uuid,integer,integer)'::regprocedure)").Scan(&definition))
+				target := trials[1]["id"].(string)
+				if !f.ValidID(target) {
+					t.Fatal("missing side trial")
+				}
+				func() {
+					probe := strings.Replace(definition, "SELECT (jsonb_build_object", "SELECT CASE WHEN p_trial_id='"+target+"'::uuid THEN '{}'::jsonb ELSE (jsonb_build_object", 1)
+					probe = strings.Replace(probe, "FROM payroll.trial_line_payer_use a WHERE", "END FROM payroll.trial_line_payer_use a WHERE", 1)
+					if probe == definition || !strings.Contains(probe, "END FROM payroll.trial_line_payer_use a WHERE") {
+						t.Fatal("missing payment reader")
+					}
+					db.exec(probe)
+					defer db.exec(definition)
+					view, err := store.SettlementView(db.ctx, cred, x.id, period)
+					var fault *f.Fault
+					if !errors.As(err, &fault) || fault.Status != 503 || !reflect.DeepEqual(view, p.SettlementView{}) {
+						t.Fatal("partial desk on missing use", err)
+					}
+					for _, request := range []struct {
+						who  *browser
+						path string
+					}{
+						{forecaster, choiceQuery}, {forecaster, proposalQuery}, {forecaster, candidateQuery()},
+						{x.b, "choices?purpose=proposal&" + query},
+						{x.b, "choices?purpose=assessment&" + query + "&proposalId=" + proposal.ID + "&proposalRevision=" + proposal.Revision},
+					} {
+						raw := httpRegular(request.who, "payroll/"+request.path, "", nil, nil, 503)
+						for _, hidden := range []string{candidate.ID, proposal.ID, person, target, "currentCents", "projectedCents", "items", "results"} {
+							if bytes.Contains(raw, []byte(hidden)) {
+								t.Fatal("partial response on missing use", hidden)
+							}
+						}
+					}
+				}()
+				if counts() != before {
+					t.Fatal("missing payer use mutated records")
+				}
+				t.Log("payer read gap", target, proposal.ID, candidate.ID, before)
+				forecastAllowed(forecaster, true)
+			}
 			original := []string{proposalQuery, candidateQuery()}
 			checkDenied := func(path string, status int) {
 				t.Helper()
@@ -1399,6 +1685,88 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		reverse := func(k string) (p.Settlement, error) {
 			return store.ReverseResult(db.ctx, credentials(reverseClerk), v.ID, k, p.ReverseCommand{Assignment: x.id, Period: period})
 		}
+		if dualExecution {
+			if db.scalar("SELECT count(*) FROM payroll.income_proposal WHERE id=$1 AND authority_id=$2", proposal.ID, entity) != 1 || v.Tax.Authority != "" || v.Tax.Amount != 40350 || v.Contribution.Amount != 155000 || v.NetDelta != 1804650 {
+				t.Fatal("payer changed tax authority or amount", v.Tax, v.Contribution, v.NetDelta)
+			}
+			original, e := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, e)
+			if original.NeedsReview || len(original.Results) == 0 || original.Results[0].ID != v.ID {
+				t.Fatal("unchanged payers", original)
+			}
+			before := counts()
+			path := "/api/v1/legal-entities/" + secondPayer + "/purposes"
+			version := x.b.call("GET", path, nil, "", 200)["version"]
+			binding := id()
+			x.b.call("POST", path, planBody{"expectedVersion": version, "row": planBody{"id": binding, "role": "payroll", "kind": "bu", "basis": "第二付款方仅本单位", "target": x.sample.bu, "from": "2024-01-01"}}, id(), 200)
+			changed := x.b.call("GET", path, nil, "", 200)["version"]
+			if version == changed {
+				t.Fatal("no change in second payer")
+			}
+			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				if e := store.CheckIncomeAdoption(ctx, g, v.ID); !paydb.IsIncomeSourceChanged(e) {
+					return fmt.Errorf("P2 change not detected: %v", e)
+				}
+				return nil
+			}))
+			desk, e := store.SettlementView(db.ctx, cred, x.id, period)
+			must(t, e)
+			if !desk.NeedsReview || desk.CanPublish || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].CanPublish {
+				t.Fatal("P2 review", desk)
+			}
+			x.b.call("POST", payrollAPI+"/results/"+v.ID+"/publish", planBody{}, id(), 409)
+			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
+			x.b.call("POST", "/api/v1/cost/results/"+v.ID, planBody{"action": "prepare", "postingMonth": month}, id(), 409)
+			same, e := seal()
+			if e != nil || same.ID != v.ID || counts() != before {
+				t.Fatal("payer change modified original", same.ID, e)
+			}
+			late := errors.New("payment check failed after payer change")
+			must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+				reader := &evidenceProbe{EvidenceReader: op.Payments, failure: late}
+				op.Payments = reader
+				err := op.Reverse(ctx, v.ID, id())
+				if reader.calls != 1 || !errors.Is(err, late) {
+					return fmt.Errorf("payer change hid payment failure %d %w", reader.calls, err)
+				}
+				return nil
+			}))
+			if counts() != before {
+				t.Fatal("late payment failure wrote a result")
+			}
+			t.Log("P2 only binding", binding, "versions", version, changed, "post order", payload.Trials, "authority", entity, "payer", secondPayer, "result", v.ID)
+			offset, e := reverse(reverseKey)
+			must(t, e)
+			repeat, e := reverse(reverseKey)
+			must(t, e)
+			if offset.Regular == nil || offset.Regular.Reverses != v.ID || offset.ID != repeat.ID || offset.NetDelta != -tc.net {
+				t.Fatal("lost reversal after P2 change", offset)
+			}
+			if offset.NetCents != 0 || offset.GrossCents != 0 {
+				t.Fatal("nonzero amount after reversal")
+			}
+			for _, pair := range []struct {
+				payer string
+				net   int
+			}{{entity, 1004650}, {secondPayer, 800000}} {
+				var batches, matched, net, delta int
+				must(t, db.runtime.Pool.QueryRow(db.ctx, `WITH items AS (
+ SELECT b.id,b.previous,b.source_id,b.kind,sum(e.cents) amount
+ FROM payroll.balance_batch b JOIN payroll.balance_entry e ON e.instance_id=b.instance_id AND e.batch_id=b.id
+ WHERE b.instance_id=$1 AND b.person_id=$2 AND b.payer_id=$3 AND b.month=$4 AND e.definition_revision=$5
+ GROUP BY b.id,b.previous,b.source_id,b.kind)
+ SELECT (SELECT count(*) FROM items),count(*),coalesce(sum(original.amount),0),coalesce(sum(r.amount),0)
+ FROM items original JOIN items r ON r.previous=original.id
+ WHERE original.kind='seal' AND original.source_id=$6 AND r.kind='reverse' AND r.source_id=$7`,
+					db.instance, person, pair.payer, month+"-01", defs["net"].Revision, v.ID, offset.ID).Scan(&batches, &matched, &net, &delta))
+				if batches != 2 || matched != 1 || net != pair.net || delta != -net {
+					t.Fatal("payer reversal", pair.payer, batches, matched, net, delta)
+				}
+				t.Log("payer net after replay", pair.payer, v.ID, offset.ID, net, delta, net+delta)
+			}
+			t.Log("reverse after payer change", reverseKey, offset.ID)
+			return
+		}
 		if n == 0 || n == 3 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
 			if _, err := reverse(reverseKey); err == nil {
@@ -1834,35 +2202,29 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				x.b.call("POST", path+quit.action, planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "追溯退出", "expectedSourceVersion": version}, id(), 200)
 			}
 			before := paymentFacts(db)
-			// Record the unmodified M04 and M12 results separately from
-			// the controlled, fully verified source-change path below.
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 				roster, err := store.BalancePosts.StatutoryPeriods(ctx, person, f.Period{From: "2025-07-01", Until: "2025-08-01"})
 				if err != nil || len(roster) != 0 {
 					return fmt.Errorf("post exit count %d: %v", len(roster), err)
 				}
 				err = social.WithGuard(g).CheckAdoption(ctx, prior)
-				var fault *f.Fault
-				if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_CHANGED" {
-					return fmt.Errorf("expected unresolved original: %v", err)
+				if !c.IsAdoptionChanged(err) {
+					return fmt.Errorf("not a verified change: %w", err)
 				}
-				t.Log("M04 active", len(roster), "M12", fault.Code, prior, ledger.Ledger)
+				t.Log("M04 active", len(roster), "M12 verified change", prior, ledger.Ledger)
 				return nil
 			}))
 			original := store.RegularTax
 			defer func() { store.RegularTax = original }()
 			failure := errors.New("private payment after exit")
 			var probe *evidenceProbe
-			var verified, inject bool
+			var inject bool
 			store.RegularTax = func(ctx context.Context, g a.Guard) (tax.RegularService, error) {
 				svc, err := original(ctx, g)
 				if err != nil {
 					return nil, err
 				}
 				op := svc.(*taxdb.Operator)
-				if verified {
-					op.CheckSources = func(context.Context, string) error { return tax.AdoptionChanged() }
-				}
 				probe = &evidenceProbe{EvidenceReader: op.Payments}
 				if inject {
 					probe.failure = failure
@@ -1878,20 +2240,32 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				if !errors.As(err, &fault) || fault.Code != "M11_VERIFICATION" || fault.Status != status || errors.Is(err, failure) != inject || probe == nil || probe.calls != hits || !reflect.DeepEqual(view, p.SettlementView{}) {
 					t.Fatal("empty roster hid failure", err, view, probe)
 				}
+				probe = nil
 				raw := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", status)
-				if raw["code"] != "M11_VERIFICATION" || raw["results"] != nil || raw["needsReview"] != nil || probe.calls != hits {
+				if raw["code"] != "M11_VERIFICATION" || raw["results"] != nil || raw["needsReview"] != nil || probe == nil || probe.calls != hits {
 					t.Fatal("empty roster leaked", raw)
 				}
 				assertPaymentUnchanged(t, db, before)
-				t.Log("all posts ended", period, prior, "controlled", verified, "payment calls", probe.calls, "status", status)
+				t.Log("all posts ended", period, prior, "real sources", "payment calls", probe.calls, "status", status)
 			}
-			reject(409, 0)
-			verified = true
+
 			current, e := store.SettlementView(db.ctx, cred, x.id, period)
 			must(t, e)
 			if !current.NeedsReview || current.CanPublish || len(current.Results) == 0 || current.Results[0].ID != prior || current.Results[0].CanPublish || probe.calls != 1 {
 				t.Fatal("empty roster", current)
 			}
+			assertPaymentUnchanged(t, db, before)
+			probe = nil
+			raw := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200)
+			var httpView p.SettlementView
+			encoded, err := json.Marshal(raw)
+			must(t, err)
+			must(t, json.Unmarshal(encoded, &httpView))
+			if !httpView.NeedsReview || httpView.CanPublish || len(httpView.Results) == 0 || httpView.Results[0].ID != prior || httpView.Results[0].CanPublish || probe == nil || probe.calls != 1 {
+				t.Fatal("exit projection", httpView, probe)
+			}
+			assertPaymentUnchanged(t, db, before)
+			t.Log("real exit", prior, period, "Go and HTTP needs review, payment calls each", probe.calls)
 			inject = true
 			reject(503, 1)
 			inject = false

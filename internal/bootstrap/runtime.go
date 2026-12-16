@@ -176,7 +176,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	a.DepartmentLineage = o.PayDepartmentLineage
 	taxes := &taxdb.Store{Instance: instance}
 	contributions := &contribdb.Store{
-		Instance: instance, People: persondb.StatutoryIdentities{Instance: instance},
+		PurposeInapplicable: org.IsStatutoryPurposeInapplicable,
+		Instance:            instance, People: persondb.StatutoryIdentities{Instance: instance},
 		Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal, EnterpriseID: o.ManagementEnterpriseID,
 	}
 	a.StatutoryTargets = func(ctx context.Context, kind string, ids []string, period foundation.Period) ([]access.Target, error) {
@@ -192,7 +193,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		}
 	}
 	times := &workdb.Store{Instance: instance}
-	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
+	payroll := &paydb.Store{PayrollPosts: st, PayrollPurpose: o.CheckPayrollPurpose, Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
 	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
@@ -217,7 +218,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 
 	payments := &paymentdb.Store{Instance: instance}
-	regular := regularServices{guard: a.StatutoryGuard, payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{
+	regular := regularServices{guard: a.StatutoryGuard, payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{WagePeriods: payroll.WagePeriods, Originals: st,
 		Principals: o.StatutoryTargets, Proposals: payroll.IncomeChoices,
 		EnterpriseID: o.ManagementEnterpriseID, People: persondb.StatutoryIdentities{Instance: instance}, Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal,
 	}}
@@ -623,7 +624,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,139)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,139)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,138)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,137)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,136)::bigint))
@@ -1232,11 +1234,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.balance_member','instance_id:uuid revision:uuid member:text sign:integer position:integer'),
             (138,'payroll.balance_batch','instance_id:uuid id:uuid person_id:uuid payer_id:uuid month:date sequence:bigint kind:text source_id:uuid previous:uuid? subject_id:uuid recorded_at:timestamptz'),
             (138,'payroll.balance_attribution','instance_id:uuid batch_id:uuid assignment_id:uuid assignment_source:text period:daterange payer_id:uuid definition_id:uuid definition_revision:uuid group_id:uuid group_revision:uuid membership_revision:uuid percent:numeric'),
+            (140,'payroll.trial_payer_adoption','instance_id:uuid trial_id:uuid attribution:integer position:integer segment_count:integer period:daterange membership_revision:uuid? share_position:integer? share_use:integer? group_revision:uuid? group_use:integer? entity_version:uuid? entity_revision:uuid? purpose_version:uuid? declaration:uuid? first_binding:uuid? second_binding:uuid?'),
             (138,'payroll.balance_entry','instance_id:uuid batch_id:uuid position:integer definition_revision:uuid assignment_id:uuid? source_line:text member:text cents:bigint')
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
-            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution') AND r.oid IS NOT NULL AND
+            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption') AND r.oid IS NOT NULL AND
               (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
                 OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
@@ -1339,6 +1342,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.balance_batch','u','instance_id,person_id,payer_id,sequence'),
             (138,'payroll.balance_batch','u','instance_id,payer_id,source_id'),
             (138,'payroll.balance_attribution','p','instance_id,batch_id,assignment_id,period,group_id,membership_revision'),
+            (140,'payroll.trial_payer_adoption','p','instance_id,trial_id,attribution,position'),
             (138,'payroll.balance_entry','p','instance_id,batch_id,position'),
             (138,'payroll.balance_entry','u','instance_id,batch_id,definition_revision,source_line,member')
           ) k(version,rel,kind,cols)
@@ -1411,6 +1415,10 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.balance_member','instance_id,revision','payroll.balance_definition','instance_id,revision'),
             (138,'payroll.balance_batch','instance_id,previous','payroll.balance_batch','instance_id,id'),
             (138,'payroll.balance_attribution','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
+            (108,'payroll.candidate_trial','instance_id,candidate_id,member_count','payroll.candidate_original','instance_id,candidate_id,trials_count'),
+            (140,'payroll.trial_payer_adoption','instance_id,trial_id,attribution','payroll.trial_attribution_segment','instance_id,trial_id,position1'),
+            (140,'payroll.trial_payer_adoption','instance_id,membership_revision,share_position,share_use','payroll.share_payer_use','instance_id,revision,position1,position2'),
+            (140,'payroll.trial_payer_adoption','instance_id,group_revision,group_use','payroll.group_payer_use','instance_id,revision,position1'),
             (138,'payroll.balance_entry','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
             (138,'payroll.balance_entry','instance_id,definition_revision','payroll.balance_definition','instance_id,revision')
           ) fk(version,rel,cols,ref,targets)
@@ -1435,6 +1443,54 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,id,previous')
           AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
             FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
+          AND (140=ANY(versions))=EXISTS(SELECT FROM pg_attribute
+            WHERE attrelid=to_regclass('payroll.trial_attribution_segment') AND attname='adoption_writer'
+              AND atttypid='xid8'::regtype AND NOT attisdropped AND NOT attnotnull AND NOT atthasdef
+              AND attgenerated='' AND attidentity='')
+          AND (108=ANY(versions))=EXISTS(SELECT FROM pg_trigger
+            WHERE tgrelid=to_regclass('payroll.trial_attribution_segment') AND tgname='immutable_fact'
+              AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+          AND (NOT 108=ANY(versions) OR EXISTS(SELECT FROM pg_proc p
+            WHERE p.oid=to_regprocedure('payroll.immutable_fact()') AND p.provolatile='v'
+              AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+              AND NOT p.prosecdef AND p.proconfig IS NULL AND p.prorettype='trigger'::regtype
+              AND p.prosrc=$immutable$
+BEGIN RAISE EXCEPTION 'immutable payroll fact' USING ERRCODE='55000'; END $immutable$))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('payroll.candidate_trial','exclude_bonus_adoption',5,'payroll.exclude_bonus_adoption()',
+             'f408f708091e30ab727ee763fccc7cb5064a329600479dca2ec1e7d73ef2c5c5'),
+            ('payroll.trial_attribution_segment','mark_adoption',7,'payroll.mark_trial_payer_writer()',
+             '345c280a21980c10aded643fb98f5bacb1a2453b244bab82c8a20fab15fe86ea'),
+            ('payroll.trial_attribution_segment','require_adoption',5,'payroll.require_trial_payer_adoption()',
+             'b36d33042585e866ed4cfadda06b6467c967c5864e7608b2e41489a8418c46f0'),
+            ('payroll.trial_payer_adoption','complete_adoption',5,'payroll.complete_trial_payer_adoption()',
+             '406b2810055cb3321629b6274dd861bd6bdc910078f6fa79bb458288491c3ca0')
+          ) v(rel,trig,kind,proc,body) WHERE (140=ANY(versions))<>EXISTS (
+            SELECT FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+            WHERE tgrelid=to_regclass(v.rel) AND tgname=v.trig AND tgtype=v.kind AND tgenabled='O'
+              AND tgqual IS NULL AND tgattr=''::int2vector AND tgnargs=0 AND NOT tgisinternal
+              AND tgdeferrable=(v.kind=5) AND tginitdeferred=(v.kind=5) AND p.oid=to_regprocedure(v.proc)
+              AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql') AND p.provolatile='v'
+              AND NOT p.prosecdef AND p.proconfig IS NULL AND p.prorettype='trigger'::regtype
+              AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=v.body))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('adoption_order','((position>=1)AND(position<=segment_count))'),
+            ('adoption_period','((NOTisempty(period))AND(NOTlower_inf(period))AND(NOTupper_inf(period))ANDisfinite(lower(period))ANDisfinite(upper(period)))'),
+            ('adoption_source','((num_nonnulls(membership_revision,group_revision,entity_version)=1)
+              AND((membership_revision IS NULL)=(share_position IS NULL))
+              AND((membership_revision IS NULL)=(share_use IS NULL))
+              AND((group_revision IS NULL)=(group_use IS NULL))
+              AND((entity_version IS NULL)=(entity_revision IS NULL))
+              AND((entity_version IS NULL)=(purpose_version IS NULL))
+              AND((entity_version IS NULL)=(declaration IS NULL))
+              AND((entity_version IS NOT NULL)OR(first_binding IS NULL))
+              AND((first_binding IS NOT NULL)OR(second_binding IS NULL)))')
+          ) v(name,expr) WHERE (140=ANY(versions))<>EXISTS (
+            SELECT FROM pg_constraint WHERE conrelid=to_regclass('payroll.trial_payer_adoption')
+              AND conname=v.name AND contype='c' AND convalidated
+              AND replace(replace(pg_get_expr(conbin,conrelid),'"position"','position'),' ','')=
+                  regexp_replace(v.expr,'[[:space:]]','','g')))
           AND (139=ANY(versions))=(to_regprocedure('access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (139=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
             AND conname='additional_job_key' AND contype='c' AND convalidated

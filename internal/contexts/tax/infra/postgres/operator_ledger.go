@@ -72,6 +72,33 @@ func (op *Operator) Evaluate(ctx context.Context, assignment, key string, in p.E
 	if err != nil {
 		return zero, originalError(err)
 	}
+	// Authorize this ledger and its real opening before resolving a
+	// protected payroll proposal. Recheck all adopted spans below.
+	var opening string
+	err = tx.QueryRow(ctx, `SELECT o.revision::text FROM tax.opening o JOIN tax.source_record r USING(instance_id,revision)
+ WHERE o.instance_id=$1 AND o.ledger_id=$2 AND r.scope_id=$3 AND r.person_id=$4
+ AND r.action<>'delete' AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)
+ AND o.revision=$5`, op.Instance, in.Ledger, scope, person, in.OpeningRevision).Scan(&opening)
+	if err != nil {
+		return zero, originalError(err)
+	}
+	basis, err := op.sourceSlices(ctx, opening)
+	if err != nil {
+		return zero, err
+	}
+	if err = op.allowSpans(ctx, scope, person, opening, "tax.evaluate", basis); err != nil {
+		return zero, err
+	}
+	if op.PlanMatches == nil || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) {
+		return zero, denied()
+	}
+	match, err := op.PlanMatches(ctx, p.Plan{ID: in.Proposal, Revision: in.Revision, Person: person, Authority: owner, Assignment: assignment})
+	if err != nil {
+		return zero, err
+	}
+	if !match {
+		return zero, denied()
+	}
 	plan, err := op.Plan(ctx, in.Proposal, in.Revision)
 	if err != nil {
 		return zero, err
@@ -82,6 +109,10 @@ func (op *Operator) Evaluate(ctx context.Context, assignment, key string, in p.E
 	span := oneDay(plan.PlannedDate)
 	span.From = plan.PlannedDate[:4] + "-01-01"
 	posts, err := op.employment(ctx, person, owner, span)
+	if err != nil {
+		return zero, err
+	}
+	posts, err = op.assessmentUses(ctx, plan, "", nil, posts, span)
 	if err != nil {
 		return zero, err
 	}

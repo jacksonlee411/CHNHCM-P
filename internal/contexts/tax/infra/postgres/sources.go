@@ -318,7 +318,8 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
  OR EXISTS(SELECT FROM tax.applied_proof p JOIN tax.promise c USING(instance_id,revision)
  JOIN tax.assessment x USING(instance_id,revision)
- WHERE p.instance_id=$1 AND x.person_id=$2 AND p.month=$3 AND p.status='paid'
+ JOIN tax.regular_assessment a USING(instance_id,revision)
+ WHERE extract(year FROM a.planned_date)=extract(year FROM p.business_day) AND p.instance_id=$1 AND x.person_id=$2 AND p.month=$3 AND p.status='paid'
  AND NOT EXISTS(SELECT FROM tax.promise_release z WHERE z.instance_id=c.instance_id AND z.commitment_id=c.id))`, s.Instance, v.Person, m.Month+"-01").Scan(&taken)
 			if err != nil {
 				return err

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	contrib "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -83,6 +84,20 @@ func (s *Store) proposal(ctx context.Context, id, revision string) (proposalStat
 	return v, err
 }
 
+// IncomePlanMatches checks only the immutable identity of a proposal.
+// Never resolve a foreign plan's status or its protected source rows.
+func (s *Store) IncomePlanMatches(ctx context.Context, plan tax.Plan) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.income_proposal
+ WHERE instance_id=$1 AND id=$2 AND revision=$3 AND person_id=$4 AND authority_id=$5 AND assignment_id=$6)`,
+		s.Instance, plan.ID, plan.Revision, plan.Person, plan.Authority, plan.Assignment).Scan(&ok)
+	return ok, err
+}
+
 // ProtectedIncome is an internal port for M11. The caller authorizes the
 // resolved person and withholding scope before exposing any information.
 func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.Plan, error) {
@@ -96,6 +111,9 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 	}
 	u := &unit{tx: tx}
 	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
+		return tax.Plan{}, err
+	}
+	if err = s.checkOriginalPayers(ctx, u, v.Original); err != nil {
 		return tax.Plan{}, err
 	}
 	for _, trial := range v.Original {
@@ -321,11 +339,9 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if !slices.ContainsFunc(b.Current, func(t p.Trial) bool { return t.Assignment == v.Assignment }) {
 		return b, q, notRegular()
 	}
-	for _, t := range v.Original {
-		if !f.ValidID(t.Employer) || v.Authority != "" && v.Authority != t.Employer {
-			return b, q, notRegular()
-		}
-		v.Authority = t.Employer
+	v.Authority, err = s.verifyTrialPayers(ctx, u, *v, false)
+	if err != nil {
+		return b, q, err
 	}
 	// Check the selected revision at the contribution lock position.
 	// Once the scope was proved stale there is no need to quote it.
@@ -433,7 +449,16 @@ func (s *Store) lockRegularRequest(ctx context.Context, u *unit, key string) err
 
 // CheckIncomeAdoption is internal to a tax-ledger check. It discloses no
 // wage fields and cannot renew a reversed or replaced original.
-func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
+func (s *Store) CheckIncomeAdoption(ctx context.Context, g a.Guard, result string) error {
+	return s.checkIncomeAdoption(ctx, g, result, false)
+}
+
+// CheckIncomeReversal verifies the frozen evidence of the pending result.
+// It cannot authorize a new adoption, payment or cost posting.
+func (s *Store) CheckIncomeReversal(ctx context.Context, g a.Guard, result string) error {
+	return s.checkIncomeAdoption(ctx, g, result, true)
+}
+func (s *Store) checkIncomeAdoption(ctx context.Context, g a.Guard, result string, reversing bool) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -454,12 +479,18 @@ func (s *Store) CheckIncomeAdoption(ctx context.Context, result string) error {
 	if err != nil {
 		return err
 	}
-	u := &unit{tx: tx}
+	u := &unit{tx: tx, guard: g}
 	if err = s.protectEarnings(ctx, u, v.Original); err != nil {
 		return err
 	}
 	if _, err = buildProtectedIncome(v, true); err != nil {
 		return err
+	}
+	if _, err = s.verifyTrialPayers(ctx, u, v, reversing); err != nil {
+		if !IsIncomeSourceChanged(err) {
+			return err
+		}
+		reversed = true
 	}
 	for _, trial := range v.Original {
 		if trial.Status == "CANCELLED" {

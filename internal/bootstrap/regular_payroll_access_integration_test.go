@@ -85,6 +85,28 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	if f.scalar(`SELECT count(*) FROM payroll.trial_payer_adoption`) != 0 {
+		f.t.Fatal("00140 fixture contains originals")
+	}
+	f.exec(`DROP TRIGGER exclude_bonus_adoption ON payroll.candidate_trial;
+DROP FUNCTION payroll.exclude_bonus_adoption();
+DROP TRIGGER require_adoption ON payroll.trial_attribution_segment;
+DROP TRIGGER mark_adoption ON payroll.trial_attribution_segment;
+DROP FUNCTION payroll.require_trial_payer_adoption();
+DROP FUNCTION payroll.mark_trial_payer_writer();
+DROP TABLE payroll.trial_payer_adoption;
+DROP FUNCTION payroll.complete_trial_payer_adoption();
+ALTER TABLE payroll.trial_attribution_segment DROP COLUMN adoption_writer;
+DELETE FROM public.goose_db_version WHERE version_id=140`)
+
+	if f.scalar(`SELECT count(*) FROM access.policy_version WHERE scope_kind='additional_job'
+OR EXISTS (SELECT FROM unnest(actions) a WHERE a LIKE 'assignment.additional.%')`) != 0 {
+		f.t.Fatal("00139 fixture contains originals")
+	}
+	f.exec(`DROP FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ALTER FUNCTION access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_permission;
+ALTER TABLE access.policy_version DROP CONSTRAINT additional_job_key;
+DELETE FROM public.goose_db_version WHERE version_id=139`)
 	removeEmptyIncomeFixture(f)
 	removeEmptyTaxLedgerFixture(f)
 	removeEmptyPaymentEvidenceFixture(f)

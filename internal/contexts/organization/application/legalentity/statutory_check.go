@@ -43,6 +43,10 @@ func CheckStatutoryQualification(in org.PurposeCheck, source, version string, re
 	if principalOnly && (in.BU != "" || in.Location != "") || in.Role != "withholding" && in.Role != "contribution" && !(principalOnly && in.Role == "employer") {
 		return nil, false, f.Fail(400, "M02_INVALID_INPUT", "主体配置参数无效")
 	}
+	return checkQualificationEvidence(in, source, version, records, rows, principalOnly, active)
+}
+
+func checkQualificationEvidence(in org.PurposeCheck, source, version string, records []ActiveRecord, rows []org.LegalPurpose, principalOnly bool, active func(string, string, f.Period) (bool, error)) ([]org.LegalAdoption, bool, error) {
 	if !f.ValidID(source) || version == "" && len(rows) > 0 || version != "" && !f.ValidID(version) {
 		return nil, false, invalidEvidence()
 	}

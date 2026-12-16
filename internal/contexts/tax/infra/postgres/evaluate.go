@@ -18,6 +18,7 @@ import (
 )
 
 type assessmentBasis struct {
+	annual               []p.SourceSlice // pre-union order for verification of complete earlier digests
 	Plan                 p.Plan
 	Input                d.Proposal
 	Policy               d.Policy
@@ -86,7 +87,7 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 		return originalError(err)
 	}
 	if !slices.ContainsFunc(b.Slices, func(span p.SourceSlice) bool {
-		return span.Assignment == post && span.Source == source && span.Employer == l.Authority
+		return span.Assignment == post && span.Source == source && span.Employer == l.Authority && span.From <= b.Input.Date && span.Until > b.Input.Date[:4]+"-01-01"
 	}) {
 		return pending()
 	}
@@ -202,19 +203,21 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 		return b, pending()
 	}
 	b.Account = l
-	b.Input = d.Proposal{Account: l.Account, ID: plan.ID, Revision: plan.Revision, Date: plan.PlannedDate, Order: plan.Order, ExpectedVersion: l.Version}
-	posts := map[string]bool{}
+	b.Input = d.Proposal{WageMonth: plan.Month, Account: l.Account, ID: plan.ID, Revision: plan.Revision, Date: plan.PlannedDate, Order: plan.Order, ExpectedVersion: l.Version}
 	for _, span := range b.Slices {
-		for _, binding := range span.Bindings {
-			if !f.ValidID(binding) {
-				return b, pending()
-			}
-		}
-		if len(span.Bindings) > 2 || !f.ValidID(span.EntityVersion) || !f.ValidID(span.EntityRevision) || !f.ValidID(span.Assignment) || !f.ValidID(span.Employer) || !f.ValidID(span.Source) || !f.ValidID(span.PurposeVersion) || !f.ValidID(span.Declaration) || !span.Period.Overlaps(window) {
+		if span.Employer != plan.Authority || span.From < window.From || span.Until > window.Until {
 			return b, pending()
 		}
-		posts[span.Assignment] = true
 		b.Input.Employment = append(b.Input.Employment, span.Period)
+	}
+	b.annual = b.Slices
+	b.Slices, err = s.assessmentUses(ctx, plan, "", nil, b.Slices, window)
+	if err != nil {
+		return b, err
+	}
+	posts := map[string]bool{}
+	for _, id := range plan.Assignments {
+		posts[id] = true
 	}
 	if !posts[plan.Assignment] {
 		return b, pending()
@@ -233,6 +236,13 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	}
 	prior, err := s.proofs(ctx, &b)
 	if err != nil {
+		// Even a definite payer change cannot establish the condition of
+		// prior commitments. A late dependency failure invalidates the read.
+		if isAdoptionChange(err) {
+			if late := s.verifyChain(ctx, l, nil, true, nil); late != nil && !isAdoptionChange(late) {
+				return b, late
+			}
+		}
 		return b, err
 	}
 	b.Output, err = d.Evaluate(l.Ledger, b.Input, b.Policy, prior)

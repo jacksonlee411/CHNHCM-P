@@ -37,7 +37,11 @@ func TestRegularIncomeTransfer(t *testing.T) { runRegularIncomeLedger(t, true, f
 // request contract in a new disposable database. Never overwrite a revision.
 func TestRegularIncomeLegacy(t *testing.T) { runRegularIncomeLedger(t, false, true) }
 
+func TestRegularIncomeCrossYear(t *testing.T) { runIncomeFixture(t, false, false, "release") }
 func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
+	runIncomeFixture(t, transfer, legacy, "")
+}
+func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 	h := fresh(t)
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
@@ -130,6 +134,11 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 		return registration, none
 	}
 	registration, none := configure("TEST-T1")
+	if crossYear != "" {
+		origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "JAN-ZERO", NoPrior: true, Months: []tax.OpeningMonth{}}})
+		checkDecemberPayroll(t, h, &s, payStore, origin, person, authority, subject, j1, refs, app, admin, crossYear)
+		return
+	}
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
 		opening.Months = append(opening.Months, tax.OpeningMonth{
@@ -176,7 +185,32 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 			{Period: f.Period{From: current.side, Until: window.Until}, Employer: principal, Assignment: current.second, Source: current.source, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration},
 		}, nil
 	}
-	s.CheckSources = func(context.Context, string) error { return nil }
+	// This independent M11 fixture supplies the full wage period without
+	// requiring a payroll trial. The joint suite resolves the actual M04 publication.
+	originalEmployment := s.Employment
+	wageOriginals := map[string][]tax.SourceSlice{}
+	s.WageUse = func(ctx context.Context, plan tax.Plan, result string, _ []tax.SourceSlice) ([]tax.SourceSlice, error) {
+		if saved, ok := wageOriginals[plan.Revision]; ok {
+			return slices.Clone(saved), nil
+		}
+		if result != "" {
+			return nil, errors.New("missing original wage fixture")
+		}
+		month, e := time.Parse("2006-01", plan.Month)
+		if e != nil {
+			return nil, e
+		}
+		window := f.Period{From: plan.Month + "-01", Until: month.AddDate(0, 1, 0).Format(time.DateOnly)}
+		uses, e := originalEmployment(ctx, plan.Person, plan.Authority, window)
+		for i := range uses {
+			uses[i].From = max(uses[i].From, window.From)
+		}
+		if e == nil {
+			wageOriginals[plan.Revision] = slices.Clone(uses)
+		}
+		return uses, e
+	}
+	s.CheckSources = func(context.Context, string, bool) error { return nil }
 	var previous string
 	var out07, out08a paydb.LocalReversal
 	var augPeriod, augResult string
@@ -945,7 +979,7 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 		defer func() { s.CheckSources = originalCheck }()
 		for _, failure := range []error{f.Fail(409, "M11_ADOPTION_CHANGED", "合成同名码"), errors.Join(tax.AdoptionChanged(), errors.New("第二原因")), f.Fail(409, "OTHER_CONFLICT", "合成未知冲突"), errors.New("source dependency unavailable"), nil} {
 			count := 0
-			s.CheckSources = func(context.Context, string) error {
+			s.CheckSources = func(context.Context, string, bool) error {
 				count++
 				if count == 1 {
 					return tax.AdoptionChanged()

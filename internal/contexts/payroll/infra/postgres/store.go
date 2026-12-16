@@ -23,7 +23,12 @@ import (
 )
 
 type Store struct {
-	BalancePosts interface {
+	PayrollPosts interface {
+		st.OriginalPayrollSources
+		st.StatutorySources
+	}
+	PayrollPurpose func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	BalancePosts   interface {
 		st.StatutorySources
 		st.StatutoryCandidates
 	}
