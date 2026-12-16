@@ -34,12 +34,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type forecastRosterSource interface {
+	st.StatutorySources
+	st.StatutoryCandidates
+}
+
 // Fail only on a second M04 read after a successful directed pay check.
 type forecastRecheck struct {
 	st.PayAssignments
 	a.BasePayAuthorizer
-	st.StatutorySources
-	st.StatutoryCandidates
+	forecastRosterSource
 	afterRoster, reread bool
 	target              string
 	armed               bool
@@ -56,7 +60,7 @@ func (g *forecastRecheck) BasePayRights(ctx context.Context, subject string, ter
 }
 
 func (g *forecastRecheck) StatutoryPeriods(ctx context.Context, person string, span f.Period) ([]st.StatutoryPeriod, error) {
-	rows, err := g.StatutorySources.StatutoryPeriods(ctx, person, span)
+	rows, err := g.forecastRosterSource.StatutoryPeriods(ctx, person, span)
 	if err == nil && g.armed && g.afterRoster {
 		g.reread = true
 	}
@@ -1287,7 +1291,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 						t.Helper()
 						probe := &forecastRecheck{
 							PayAssignments: store.Assignments, BasePayAuthorizer: store.PayAccess, target: target, failure: cause,
-							StatutorySources: store.BalancePosts, StatutoryCandidates: store.BalancePosts, afterRoster: opening,
+							forecastRosterSource: store.BalancePosts, afterRoster: opening,
 						}
 						saved := store.BalancePosts
 						defer func() {
