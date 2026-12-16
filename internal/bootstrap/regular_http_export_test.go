@@ -40,6 +40,26 @@ func RegularEntryForTest(ctx context.Context, rt *Runtime, cred f.Credentials, d
 // Decorate a private copy of the two session factories. No test modifies
 // the ordinary mux, account policy or retained Runtime.
 func RegularGuardTestMux(rt *Runtime, decorate func(a.Guard) a.Guard) http.Handler {
+	return regularGuardMux(rt, func(g a.Guard, _ pgx.Tx) a.Guard { return decorate(g) })
+}
+
+type abortWorkspaceCommit struct {
+	a.Guard
+	tx pgx.Tx
+}
+
+func (g abortWorkspaceCommit) ValidateUse() error {
+	if err := g.Guard.ValidateUse(); err != nil {
+		return err
+	}
+	// End a successfully checked read with an aborted transaction.
+	_, _ = g.tx.Exec(context.Background(), "SELECT 1/0")
+	return nil
+}
+func AbortWorkspaceMux(rt *Runtime) http.Handler {
+	return regularGuardMux(rt, func(g a.Guard, tx pgx.Tx) a.Guard { return abortWorkspaceCommit{g, tx} })
+}
+func regularGuardMux(rt *Runtime, decorate func(a.Guard, pgx.Tx) a.Guard) http.Handler {
 	reg := rt.regular
 	original := reg.guard
 	reg.guard = func(ctx context.Context, tx pgx.Tx, cred f.Credentials, actions []string) (a.Guard, error) {
@@ -47,7 +67,7 @@ func RegularGuardTestMux(rt *Runtime, decorate func(a.Guard) a.Guard) http.Handl
 		if err != nil {
 			return nil, err
 		}
-		return decorate(g), nil
+		return decorate(g, tx), nil
 	}
 	payroll := *reg.payroll
 	regular := payroll.Guard
@@ -56,7 +76,7 @@ func RegularGuardTestMux(rt *Runtime, decorate func(a.Guard) a.Guard) http.Handl
 		if err != nil {
 			return nil, err
 		}
-		return decorate(g), nil
+		return decorate(g, tx), nil
 	}
 	reg.payroll = &payroll
 	return RegularTestMux(&Runtime{regular: reg, Pool: rt.Pool, Instance: rt.Instance})

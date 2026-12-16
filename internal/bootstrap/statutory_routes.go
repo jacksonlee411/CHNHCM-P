@@ -130,31 +130,38 @@ func (u statutorySession) workspace(ctx context.Context) (any, error) {
 	return u.social.Workspace(ctx, u.g)
 }
 
-// Only navigation predicates, never target grants or command permissions.
-func (rt *Runtime) statutoryWorkspace(ctx context.Context, cred f.Credentials, domain string) (map[string]bool, error) {
+// The menu and workspace share the same passive transaction. Do not
+// return the projection if the final guard check or commit failed.
+func (rt *Runtime) workspaceCapabilities(ctx context.Context, cred f.Credentials, domain string) (any, error) {
 	if domain != "tax" && domain != "contribution" {
 		return nil, badLocation()
 	}
-	var result map[string]bool
+	var caps any
 	err := rt.withStatutory(ctx, cred, domain, nil, func(ctx context.Context, u statutorySession) error {
-		caps, err := u.workspace(ctx)
-		if err != nil {
-			return err
-		}
-		switch v := caps.(type) {
-		case map[string]t.Capability:
-			result = map[string]bool{"tax.read": v["tax.read"].Allowed, "tax.setup.read": v["tax.setup.read"].Allowed}
-		case map[string]c.Capability:
-			result = map[string]bool{"contribution.read": v["contribution.read"].Allowed, "contribution.setup.read": v["contribution.setup.read"].Allowed}
-		default:
-			return badLocation()
-		}
-		return nil
+		var e error
+		caps, e = u.workspace(ctx)
+		return e
 	})
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	return caps, nil
+}
+
+// Only navigation predicates, never target grants or command permissions.
+func (rt *Runtime) statutoryWorkspace(ctx context.Context, cred f.Credentials, domain string) (map[string]bool, error) {
+	caps, err := rt.workspaceCapabilities(ctx, cred, domain)
+	if err != nil {
+		return nil, err
+	}
+	switch v := caps.(type) {
+	case map[string]t.Capability:
+		return map[string]bool{"tax.read": v["tax.read"].Allowed, "tax.setup.read": v["tax.setup.read"].Allowed}, nil
+	case map[string]c.Capability:
+		return map[string]bool{"contribution.read": v["contribution.read"].Allowed, "contribution.setup.read": v["contribution.setup.read"].Allowed}, nil
+	default:
+		return nil, badLocation()
+	}
 }
 
 func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http.HandlerFunc {
@@ -181,9 +188,13 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 		route := func(method, path, params string, fn statutoryAction) {
 			mux.HandleFunc(method+" "+root+path, api.statutoryHandler(domain, params, fn))
 		}
-		route("GET", "workspace", "", func(ctx context.Context, u statutorySession, _ *http.Request) (any, error) {
-			caps, e := u.workspace(ctx)
-			return map[string]any{"capabilities": caps}, e
+		mux.HandleFunc("GET "+root+"workspace", func(w http.ResponseWriter, r *http.Request) {
+			if _, e := regularQuery(r, ""); e != nil {
+				writeError(w, e)
+				return
+			}
+			caps, e := api.Runtime.workspaceCapabilities(r.Context(), credentials(r), domain)
+			respond(w, http.StatusOK, map[string]any{"capabilities": caps}, e)
 		})
 		route("GET", "command-receipts/{requestId}", "", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
 			key := r.PathValue("requestId")

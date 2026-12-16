@@ -55,7 +55,7 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 		})
 	}
 	get("workspace", "", "", func(r *http.Request, _ url.Values) (any, error) {
-		caps, e := s.RegularWorkspace(r.Context(), credentials(r))
+		caps, e := s.RegularWorkspaceEntry(r.Context(), credentials(r))
 		return map[string]any{"capabilities": caps}, e
 	})
 	get("choices", "purpose businessAt", "accountId personId assignmentId q page periodId payerId proposalId proposalRevision", func(r *http.Request, q url.Values) (any, error) {

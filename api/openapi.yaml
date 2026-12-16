@@ -16060,6 +16060,7 @@ paths:
   /api/v1/payroll/workspace:
     get:
       operationId: readPayrollWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
       security: [{session: []}]
       responses:
         '200':
@@ -16108,6 +16109,7 @@ paths:
   /api/v1/tax/workspace:
     get:
       operationId: readTaxWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
       security: [{session: []}]
       responses:
         '200':
@@ -16151,6 +16153,7 @@ paths:
   /api/v1/contribution/workspace:
     get:
       operationId: readContributionWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
       security: [{session: []}]
       responses:
         '200':

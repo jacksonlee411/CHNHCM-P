@@ -67,6 +67,25 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 	probe := func(t *testing.T, domain string, allow bool) {
 		t.Helper()
 		before := stamp()
+		deadline := func() time.Time {
+			var v time.Time
+			must(t, db.admin.QueryRow(db.ctx, "SELECT idle_expires_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&v))
+			return v
+		}
+		expires := deadline()
+		defer func() {
+			if !before.Equal(stamp()) || !expires.Equal(deadline()) {
+				t.Error("workspace changed session activity", domain)
+			}
+		}()
+		path := domain + "/workspace"
+		reject := func(status int) {
+			t.Helper()
+			if body := request(t, m.clerk, path, "", nil, status, nil); bytes.Contains(body, []byte("capabilities")) {
+				t.Fatalf("workspace returned capabilities after %d", status)
+			}
+		}
+		request(t, m.clerk, path+"?active=true", "", nil, 400, nil)
 		v, e := bootstrap.RegularEntryForTest(db.ctx, db.runtime, cred, domain)
 		if !before.Equal(stamp()) {
 			t.Fatal("passive check renewed idle deadline", domain)
@@ -76,12 +95,37 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 			if v != nil || !errors.As(e, &fault) || fault.Status != 403 && fault.Status != 404 {
 				t.Fatal("hidden workspace", domain, v, e)
 			}
-			request(t, m.clerk, domain+"/workspace", "", nil, fault.Status, nil)
+			want := map[string]int{"tax": 403, "contribution": 404}[domain]
+			if fault.Status != want {
+				t.Fatal(domain, fault)
+			}
+			reject(want)
 			return
 		}
 		must(t, e)
 		var w struct{ Capabilities map[string]c.Capability }
-		request(t, m.clerk, domain+"/workspace", "", nil, 200, &w)
+		request(t, m.clerk, path, "", nil, 200, &w)
+		for i := 0; i < 2; i++ {
+			var next struct{ Capabilities map[string]c.Capability }
+			request(t, m.clerk, path, "", nil, 200, &next)
+			if !maps.Equal(w.Capabilities, next.Capabilities) {
+				t.Fatal("unstable projection", domain)
+			}
+		}
+		saved := mux
+		defer func() { mux = saved }()
+		for _, status := range []int{401, 403, 503} {
+			hits := 0
+			mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
+				return originalFinish{g, func() error { hits++; return f.Fail(status, "END_CHECK", "入口复核失败") }}
+			})
+			reject(status)
+			if hits != 1 {
+				t.Fatal("missing final check", domain, hits)
+			}
+		}
+		mux = bootstrap.AbortWorkspaceMux(db.runtime)
+		reject(503)
 		keys := []string{domain + ".setup.read", domain + ".read"}
 		if domain == "payroll" {
 			keys = []string{"payroll.accumulator.read", "payroll.read"}
@@ -115,6 +159,9 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 	issue := func(cmd a.ManagementCommand) string {
 		cmd.Request = f.NewID()
 		return m.cmd(m.root, cmd, 200)["target"].(string)
+	}
+	if body := request(t, m.clerk, "payroll/workspace", "", nil, 403, nil); bytes.Contains(body, []byte("capabilities")) {
+		t.Fatal("payroll projection before grant")
 	}
 	issue(payroll("payroll.read"))
 	socialRead := setup("contribution", "contributionSetup", true)
@@ -182,7 +229,11 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 					t.Fatal("malformed command wrote data")
 				}
 				var first, again struct{ ID, Revision, Previous string }
+				beforeWrite := stamp()
 				request(t, m.clerk, path, key, cmd, 200, &first)
+				if !stamp().After(beforeWrite) {
+					t.Fatal("active command did not record activity", tc.domain)
+				}
 				if !f.ValidID(first.ID) || !f.ValidID(first.Revision) || id != "" && first.ID != id || first.Previous != rev {
 					t.Fatal("wrong version chain", first)
 				}
@@ -192,7 +243,11 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 					t.Fatal("replay changed original")
 				}
 				var receipt c.Receipt
+				beforeRead := stamp()
 				request(t, m.clerk, base+key, "", nil, 200, &receipt)
+				if !stamp().After(beforeRead) {
+					t.Fatal("active read did not record activity", tc.domain)
+				}
 				if receipt.RequestID != key || receipt.Action != action || receipt.Original.Kind != tc.kind || receipt.Original.ID != id || receipt.Original.Revision != rev {
 					t.Fatal("bad receipt", receipt)
 				}
