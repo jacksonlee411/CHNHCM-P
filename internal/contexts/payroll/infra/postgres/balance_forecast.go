@@ -223,6 +223,7 @@ func (s *Store) checkForecastHandoff(ctx context.Context, u *unit, person, month
 }
 
 func (s *Store) forecastOriginal(ctx context.Context, u *unit, q p.BalanceQuery) (forecastBasis, error) {
+	s = s.forecastReader()
 	var out forecastBasis
 	c := regularCandidate{proposal: q.Proposal, revision: q.ProposalRevision}
 	if q.Candidate != "" {

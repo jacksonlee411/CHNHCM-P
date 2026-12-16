@@ -101,6 +101,9 @@ func IsResultHidden(err error) bool {
 // A negative decision is returned as a value. An error while looking up
 // payroll rights is never a denial and may contain private provider detail.
 func rightsFailure(err error) error {
+	if _, classified := err.(forecastLookupFailure); classified {
+		return err
+	}
 	if err == nil {
 		return nil
 	}

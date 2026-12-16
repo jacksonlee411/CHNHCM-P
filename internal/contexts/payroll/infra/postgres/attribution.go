@@ -17,9 +17,6 @@ import (
 func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Period) ([]a.PayrollAttribution, error) {
 	term, err := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
-		if u.forecasting {
-			return nil, rightsFailure(err)
-		}
 		return nil, err
 	}
 	span.From = max(span.From, term.From)
@@ -31,17 +28,13 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 	}
 	windows, err := s.activeWindows(ctx, u, id, span)
 	if err != nil {
-		if u.forecasting {
-			return nil, rightsFailure(err)
-		}
 		return nil, err
 	}
 	var out []a.PayrollAttribution
 	for _, w := range windows {
 		parts, err := s.allocationWindows(ctx, u, id, w)
 		if err != nil {
-			var fault *f.Fault
-			if errors.As(err, &fault) && fault.Status == 409 {
+			if s.missingAllocation(err) {
 				return nil, nil
 			}
 			return nil, err
@@ -52,6 +45,14 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) missingAllocation(err error) bool {
+	if _, forecast := s.Assignments.(*forecastAssignments); forecast {
+		return localCode(err) == "M10_CONFLICT"
+	}
+	var fault *f.Fault
+	return errors.As(err, &fault) && fault.Status == 409
 }
 
 // Both scope checks and salary calculation use every share of every active day.
