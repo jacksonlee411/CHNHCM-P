@@ -228,7 +228,8 @@
       "backend_consumers": [
         "department",
         "businessunit",
-        "enterprise"
+        "enterprise",
+        "compensation"
       ],
       "backend_browser_domains": [
         "department",
@@ -290,9 +291,11 @@
         "geoarea",
         "location",
         "legalentity",
-        "enterprise"
+        "enterprise",
+        "compensation"
       ],
-      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"]
+      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"],
+      "backend_browser_domains": ["country", "geoarea", "location", "legalentity", "enterprise"]
     },
     "geoarea": {
       "frontend": [
@@ -338,8 +341,10 @@
       ],
       "backend_consumers": [
         "location",
-        "enterprise"
-      ]
+        "enterprise",
+        "compensation"
+      ],
+      "backend_browser_domains": ["location", "enterprise"]
     },
     "legalentity": {
       "frontend": [
@@ -361,9 +366,11 @@
       "backend_consumers": [
         "legalentity",
         "enterprise",
-        "recruiting"
+        "recruiting",
+        "compensation"
       ],
-      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"]
+      "backend_extra_browser_files": ["payroll-entry040.spec.ts", "payroll045.spec.ts"],
+      "backend_browser_domains": ["legalentity", "enterprise", "recruiting"]
     },
     "staffing": {
       "frontend": [
