@@ -23,6 +23,8 @@ import (
 type receiptProjection135 struct {
 	pgx.Tx
 	capability                              string
+	monthLookup                             bool
+	headerField                             string
 	scans                                   int
 	action, omit, target, skip, wrong       string
 	line, next, sourceRevision, sourcePrior string
@@ -67,6 +69,21 @@ func (r receiptRow135) Scan(dst ...any) error {
 		return err
 	}
 	tx := r.owner
+	if tx.monthLookup && strings.HasPrefix(r.sql, "SELECT b.person_id::text,to_char(b.month,'YYYY-MM')") {
+		tx.hits++
+		if tx.cause != nil {
+			return tx.cause
+		}
+		*dst[1].(*string) = tx.next
+	}
+	if tx.headerField != "" && strings.Contains(r.sql, "FROM contribution.obligation b WHERE") && *dst[0].(*string) == tx.target {
+		tx.hits++
+		if tx.cause != nil {
+			return tx.cause
+		}
+		column := map[string]int{"revision": 0, "person": 2, "assignment": 3, "month": 4, "authority": 5}[tx.headerField]
+		*dst[column].(*string) = tx.next
+	}
 	if tx.sourceRevision != "" && strings.HasPrefix(r.sql, "SELECT action,object_id") {
 		tx.hits++
 		*dst[2].(*string) = tx.sourceRevision
@@ -205,7 +222,13 @@ func TestContributionReceipt135(t *testing.T) {
 				var fault *f.Fault
 				good := errors.As(err, &fault) && fault.Status == 404 && fault.Code == "CONTRIBUTION_UNAVAILABLE"
 				if tx.cause != nil {
-					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
+					var injected *f.Fault
+					good = errors.Is(err, tx.cause)
+					if errors.As(tx.cause, &injected) {
+						good = good && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
+					} else {
+						good = good && fault == nil
+					}
 				}
 				if tx.capability != "" {
 					good = fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION"
@@ -236,6 +259,19 @@ func TestContributionReceipt135(t *testing.T) {
 	reject("suffix", 2, "", receiptProjection135{action: "assessment/reassess/extra"})
 	reject("missing-current", 2, "", receiptProjection135{omit: last.Revision})
 	reject("missing-prior", 2, "", receiptProjection135{omit: middle.Revision})
+	reject("month-lookup", 2, "", receiptProjection135{monthLookup: true})
+	reject("month-other", 2, "", receiptProjection135{monthLookup: true, next: "2025-08"})
+	for _, head := range []struct{ name, revision string }{{"current", last.Revision}, {"prior", middle.Revision}} {
+		for _, value := range []struct{ field, next string }{
+			{"month", ""}, {"month", "2025-08"}, {"person", c.people[1].person}, {"revision", first.Revision}, {"assignment", ""}, {"authority", ""},
+		} {
+			reject(head.name+"-"+value.field+"-"+value.next, 2, "", receiptProjection135{headerField: value.field, target: head.revision, next: value.next})
+		}
+	}
+	monthFailure := errors.Join(pgx.ErrNoRows, errors.New("month scan failed"))
+	reject("month-lookup-failure", 2, "", receiptProjection135{monthLookup: true, cause: monthFailure})
+	reject("month-prior-failure", 2, "", receiptProjection135{headerField: "month", target: middle.Revision, cause: monthFailure})
+	reject("month-current-mixed", 2, "", receiptProjection135{headerField: "month", target: last.Revision, cause: errors.Join(monthFailure, f.Fail(404, "CONTRIBUTION_UNAVAILABLE", "private"))})
 	c.g.blockedRevision = middle.Items[0].Revision
 	reject("skip", 2, "", receiptProjection135{target: last.Revision, skip: first.Revision})
 	c.g.blockedRevision = ""
@@ -283,6 +319,7 @@ func TestContributionReceipt135(t *testing.T) {
 			t.Fatal("other subject", err)
 		}
 	}
+	beforeRestore := c.counts()
 	for i, in := range commands {
 		c.run(func(ctx context.Context) error {
 			r, err := c.s.CommandReceipt(ctx, operators[i], in.RequestID)
@@ -290,11 +327,19 @@ func TestContributionReceipt135(t *testing.T) {
 				return err
 			}
 			view, err := c.s.Determine(ctx, operators[i], in)
-			if err == nil && (r.Original.Revision != versions[i].Revision || view.Revision != r.Original.Revision) {
+			action := "determine"
+			if in.Expected != "" {
+				action = "reassess"
+			}
+			if err == nil && (r.RequestID != in.RequestID || r.Action != action || r.Month != in.Month || r.Original.ID != in.Assignment ||
+				r.Original.Revision != versions[i].Revision || view.Revision != r.Original.Revision) {
 				t.Fatal("wrong restored revision")
 			}
 			return err
 		})
+	}
+	if c.counts() != beforeRestore {
+		t.Fatal("restoring receipt changed ledger")
 	}
 
 	// A correction adopts the exact enrollment. Its operation cannot be
@@ -336,7 +381,7 @@ func TestContributionReceipt135(t *testing.T) {
 			return err
 		}
 		again, err := c.s.Maintain(ctx, c.g, "proof", deletion)
-		if err == nil && (r.Action != "delete" || r.Original.Revision != deleted.Revision || again.Revision != deleted.Revision) {
+		if err == nil && (r.Month != "" || r.Action != "delete" || r.Original.Revision != deleted.Revision || again.Revision != deleted.Revision) {
 			t.Fatal("legitimate deletion")
 		}
 		return err
@@ -348,7 +393,7 @@ func TestContributionReceipt135(t *testing.T) {
 			return err
 		}
 		got, err := c.s.Maintain(ctx, c.g, "proof", correction)
-		if err == nil && (r.Original.Revision != current.Revision || got.Revision != current.Revision) {
+		if err == nil && (r.Month != "" || r.Original.Revision != current.Revision || got.Revision != current.Revision) {
 			t.Fatal("lost original proof")
 		}
 		return err
@@ -371,7 +416,7 @@ func TestContributionReceipt135(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if guard == &second && r.Original.Revision != v.Revision || guard == c.g && r.Original.Revision != first.Revision {
+			if guard == &second && (r.Month != "" || r.Original.Revision != v.Revision) || guard == c.g && (r.Month != commands[0].Month || r.Original.Revision != first.Revision) {
 				t.Fatal("key collision")
 			}
 		}

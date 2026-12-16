@@ -82,6 +82,7 @@ type OriginalRef struct {
 	Revision string `json:"revision"`
 }
 type Receipt struct {
+	Month     string      `json:"month,omitempty"`
 	RequestID string      `json:"requestId"`
 	Action    string      `json:"action"`
 	Original  OriginalRef `json:"original"`

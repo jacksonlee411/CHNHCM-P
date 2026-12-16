@@ -14,6 +14,9 @@ from ci_coverage import inventory_part
 from ci_shards import FULL_BROWSER, SECONDS, balanced_groups, browser_seconds, selected_browser_count
 
 
+EMPTY_PAYROLL_ENTRY = '000-payroll-empty223.spec.ts'
+EMPTY_PAYROLL_TITLE = '223 首次进入工资工作台、取消建期及恢复无效查询'
+
 PREFLIGHT_CASES = (
     ('operation-permissions.spec.ts', 'TL380/382 在途日志失效、历史切换和原上界刷新'),
     ('staffing307.spec.ts', 'Staffing307 admin 双对象桌面布局及取消'),
@@ -53,7 +56,14 @@ def inventory(report, expected_titles=(), locations=None):
                 key = (test['projectName'], spec['file'], spec['id'])
                 if key in found:
                     raise ValueError('duplicate discovered test')
-                found[key] = owner or entry_path(spec['file'])
+                entry = owner or entry_path(spec['file'])
+                # Playwright runs ordinary files in discovery order with one worker.
+                # Any earlier business case could already have created a pay period.
+                if entry == EMPTY_PAYROLL_ENTRY or spec.get('title') == EMPTY_PAYROLL_TITLE:
+                    if (entry != EMPTY_PAYROLL_ENTRY or spec.get('title') != EMPTY_PAYROLL_TITLE
+                            or key[0] != 'chromium' or any(k[0] == 'chromium' for k in found)):
+                        raise ValueError('empty payroll case must run once, first in chromium')
+                found[key] = entry
                 if locations is not None and owner in SECONDS['browser_halves'] and test['projectName'] == 'chromium':
                     if entry_path(spec['file']) != owner:
                         raise ValueError(f'cannot select shared declarations by line in {owner}')
@@ -166,6 +176,8 @@ def check_inventory(files, total, split=False, coverage_output=None):
     dependencies = json.loads((ROOT / POLICY).read_text())['dependency_projects']
     locations = defaultdict(Counter)
     whole = discover([], locations=locations)
+    if EMPTY_PAYROLL_ENTRY not in whole.values():
+        raise ValueError('missing empty payroll case in full inventory')
     selected = discover(arguments(files)) if files else whole
     expected = {key for key, owner in whole.items() if not files or owner in files or key[0] in dependencies}
     if set(selected) != expected or not set(files) <= set(selected.values()):

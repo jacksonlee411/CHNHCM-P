@@ -57,6 +57,26 @@ func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.
 	return access.Decision{Allowed: true, ReadFields: fields, WriteFields: in.Fields}, nil
 }
 
+// Count the real decisions on this receipt, then expire the guard at the
+// final decision without assuming a fixed number of accounts or checks.
+type receiptWindow135 struct {
+	*contributionGuard
+	decisions int
+	expireAt  int
+	cause     error
+}
+
+func (g *receiptWindow135) Decide(ctx context.Context, in access.Intent) (access.Decision, error) {
+	g.decisions++
+	return g.contributionGuard.Decide(ctx, in)
+}
+func (g *receiptWindow135) ValidateUse() error {
+	if g.expireAt > 0 && g.decisions >= g.expireAt {
+		return g.cause
+	}
+	return g.contributionGuard.ValidateUse()
+}
+
 type contributor struct {
 	person, main, source string
 	jobs                 []string
@@ -66,6 +86,7 @@ type contributor struct {
 }
 type contributionCase struct {
 	job, department    string
+	assessments        []p.Receipt
 	bu                 string
 	t                  *testing.T
 	h                  *legal206
@@ -241,7 +262,7 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 		if e != nil {
 			return e
 		}
-		if receipt.Original.ID != result.ID || receipt.Original.Revision != result.Revision {
+		if receipt.Month != "" || receipt.Original.ID != result.ID || receipt.Original.Revision != result.Revision {
 			c.t.Fatal("wrong receipt")
 		}
 		again, e := c.s.Maintain(ctx, c.g, kind, cmd)
@@ -338,9 +359,10 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 		if e != nil {
 			return e
 		}
-		if r.Original.Revision != saved.Revision || r.Original.ID != v.main {
+		if r.Month != month || r.Original.Revision != saved.Revision || r.Original.ID != v.main {
 			c.t.Fatal("wrong determination receipt")
 		}
+		c.assessments = append(c.assessments, r)
 		again, e := c.s.Determine(ctx, c.g, in)
 		if e == nil && !reflect.DeepEqual(again, saved) {
 			c.t.Fatal("unexpected replay")
@@ -372,7 +394,10 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 		c.g.blockedRevision = rev
 		defer func() { c.g.blockedRevision = "" }()
 		for _, call := range []func(context.Context) error{run, func(ctx context.Context) error {
-			_, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+			r, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+			if r != (p.Receipt{}) {
+				c.t.Fatal("restricted receipt", r)
+			}
 			return e
 		}} {
 			var fault *f.Fault
@@ -767,6 +792,67 @@ func TestContributionRegular135(t *testing.T) {
 			})
 			t.Logf("person=P%d month=%s revised=%s employeeDelta=%d employerDelta=%d", i+1, month, next.Revision, personal, unit)
 		}
+	}
+	if len(c.assessments) != 8 {
+		t.Fatal("missing receipts")
+	}
+	counts := c.counts()
+	for _, want := range c.assessments {
+		live := &receiptWindow135{contributionGuard: c.g}
+		c.run(func(ctx context.Context) error {
+			got, err := c.s.CommandReceipt(ctx, live, want.RequestID)
+			if err == nil && got != want {
+				t.Fatal("receipt changed after reassessment", got, want)
+			}
+			return err
+		})
+		if live.decisions == 0 {
+			t.Fatal("no authorization decisions")
+		}
+		for _, cause := range []error{f.Fail(403, "ACCESS_DENIED", "当前授权已失效"), &pgconn.PgError{Code: "40001"}} {
+			window := &receiptWindow135{contributionGuard: c.g, expireAt: live.decisions, cause: cause}
+			err := c.tx(func(ctx context.Context) error {
+				got, e := c.s.CommandReceipt(ctx, window, want.RequestID)
+				if got != (p.Receipt{}) {
+					t.Fatal("unvalidated receipt", got)
+				}
+				return e
+			})
+			var refusal *f.Fault
+			if window.decisions != live.decisions {
+				t.Fatal("unexpected decision count", window.decisions)
+			}
+			if errors.As(cause, &refusal) {
+				if !errors.As(err, &refusal) || refusal.Status != 404 {
+					t.Fatal("expired receipt", want.RequestID, err)
+				}
+			} else if !errors.Is(err, cause) {
+				t.Fatal("masked receipt failure", cause, err)
+			}
+		}
+		for _, otherInstance := range []bool{false, true} {
+			stranger := *c.g
+			if otherInstance {
+				stranger.user.InstanceID = f.NewID()
+			} else {
+				stranger.user.ID = f.NewID()
+			}
+			var fault *f.Fault
+			err := c.tx(func(ctx context.Context) error {
+				got, e := c.s.CommandReceipt(ctx, &stranger, want.RequestID)
+				if got != (p.Receipt{}) {
+					t.Fatal("receipt leaked to another operator", got)
+				}
+				return e
+			})
+			if !errors.As(err, &fault) || fault.Status != 404 {
+				t.Fatal("unrelated operator", err)
+			}
+		}
+		t.Logf("receipt=%s action=%s month=%s assignment=%s revision=%s", want.RequestID, want.Action, want.Month, want.Original.ID, want.Original.Revision)
+	}
+	if counts != c.counts() {
+		t.Fatal("reading prior months changed ledger")
 	}
 	if c.h.f.scalar("SELECT count(*) FROM contribution.collection") != before {
 		t.Fatal("reassessment collected payroll")

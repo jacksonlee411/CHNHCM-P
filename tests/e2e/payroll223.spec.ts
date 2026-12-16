@@ -1,4 +1,4 @@
-import { addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
+import { openDesk, addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from './fixtures';
@@ -13,22 +13,6 @@ import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attributio
 
 test.afterEach(async ({ browser, baseURL }, info) => clearTestRecruitRule(browser, baseURL, info));
 
-async function openDesk(page: Page) {
-  const drawer = page.getByRole('button', { name: '打开导航', exact: true });
-  if (await drawer.isVisible()) {
-    await drawer.click();
-    const nav = page.locator('#navigation-drawer'),
-      app = nav.getByRole('button', { name: '工资', exact: true });
-    if ((await app.getAttribute('aria-expanded')) !== 'true') await app.click();
-    const section = nav.getByRole('button', { name: '工资核算', exact: true });
-    if ((await section.getAttribute('aria-expanded')) !== 'true') await section.click();
-    await nav.getByRole('button', { name: '工资工作台', exact: true }).click();
-  } else {
-    await page.getByRole('button', { name: '切换应用', exact: true }).click();
-    await page.getByRole('menuitem', { name: '工资', exact: true }).click();
-  }
-  await expect(page.getByRole('heading', { name: '工资工作台', exact: true })).toBeVisible();
-}
 async function shellLayout(page: Page) {
   return page.evaluate(() => {
     const header = document.querySelector<HTMLElement>('.app-header')!;
@@ -130,21 +114,6 @@ async function fixture(page: Page, annual: boolean, bonus = false,
   });
   return { ...term, who, gradeId: grade.id, rate, planId: plan.objectId, basicComponent: basic.id, bonusComponent: target.id };
 }
-test('223 首次进入工资工作台、取消建期及恢复无效查询', async ({ page }) => {
-  await signIn(page);
-  await openDesk(page);
-  await expect(page.getByText('尚未建立工资期', { exact: true })).toBeVisible();
-  const create = page.getByRole('button', { name: '建立工资期', exact: true });
-  await create.press('Enter');
-  await page.getByLabel('工资月份').fill('2027-01');
-  await page.getByRole('button', { name: '取消编辑' }).press('Enter');
-  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).press('Enter');
-  await expect(create).toBeFocused();
-  await page.goto('/payroll/workbench?period=' + randomUUID());
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.getByRole('button', { name: '重置查询' }).press('Enter');
-  await expect(page.getByText('尚未建立工资期', { exact: true })).toBeVisible();
-});
 test('223 按住工资菜单时补到的薪酬权限保留点击位置', async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });

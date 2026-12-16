@@ -37,6 +37,37 @@ class BrowserInventoryTests(unittest.TestCase):
         self.assertEqual(tests[('chromium', 'shared.ts', 'job.spec.ts')], 'job.spec.ts')
         self.assertEqual(tests[('chromium', 'shared.ts', 'grade.spec.ts')], 'grade.spec.ts')
 
+    def test_first_payroll_entry_requires_an_empty_instance(self):
+        entry = '000-payroll-empty223.spec.ts'
+        title = '223 首次进入工资工作台、取消建期及恢复无效查询'
+
+        def suite(file, name, project='chromium', identity='id'):
+            return dict(file=file, specs=[dict(file=file, title=name, id=identity,
+                                               tests=[dict(projectName=project)])])
+
+        def read(*suites):
+            return browser.inventory(dict(suites=suites))
+
+        enterprise = suite('enterprise304.spec.ts', 'setup', 'enterprise-maintenance')
+        first = suite(entry, title)
+        writer = suite('payroll-input043.spec.ts', 'publish calendar')
+        self.assertEqual(list(read(enterprise, first, writer).values()),
+                         ['enterprise304.spec.ts', entry, 'payroll-input043.spec.ts'])
+        self.assertEqual(len(read(first)), 1)
+        self.assertEqual(len(read(enterprise, writer)), 2)
+        for cases in [(writer, first), (first, suite(entry, title, identity='other')),
+                      (suite(entry, title, 'enterprise-maintenance'),),
+                      (suite(entry, 'unrelated'),), (suite('payroll223.spec.ts', title),),
+                      (first, suite('payroll223.spec.ts', title))]:
+            with self.subTest(cases=cases), self.assertRaisesRegex(ValueError, 'empty payroll'):
+                read(enterprise, *cases)
+
+    def test_whole_inventory_must_include_the_empty_payroll_case(self):
+        existing = {('chromium', 'payroll223.spec.ts', 'id'): 'payroll223.spec.ts'}
+        with patch.object(browser, 'discover', return_value=existing):
+            with self.assertRaisesRegex(ValueError, 'empty payroll'):
+                browser.check_inventory([], 1)
+
     def test_preflight_requires_each_business_case_exactly_once(self):
         cases = [dict(file='a.spec.ts', id=str(i), title=title, tests=[dict(projectName='chromium')])
                  for i, title in enumerate(browser.PREFLIGHT_TITLES)]

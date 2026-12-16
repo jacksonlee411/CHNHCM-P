@@ -78,7 +78,10 @@ func (r AllocationResult) PriorIDs() []string {
 	return ids
 }
 
-type AssessmentQuery struct{ Assignment, Month, Revision, Account, Person, ID string }
+type AssessmentQuery struct {
+	Assignment, Month, Revision, Account, Person, ID string
+	IncludePayrollCollections                        bool
+}
 type DetermineRequest struct {
 	Assignment  string   `json:"assignmentId"`
 	Month       string   `json:"month"`
@@ -92,14 +95,41 @@ type Capability struct {
 	ReasonCode string `json:"reasonCode,omitempty"`
 }
 type ContributionView struct {
-	Account      string                `json:"accountId,omitempty"`
-	Person       string                `json:"personId"`
-	Month        string                `json:"month"`
-	Revision     string                `json:"revision,omitempty"`
-	Capabilities map[string]Capability `json:"capabilities"`
-	Items        []ContributionItem    `json:"items"`
+	PayrollCollections *[]PayrollCollection  `json:"payrollCollections,omitempty"`
+	Account            string                `json:"accountId,omitempty"`
+	Person             string                `json:"personId"`
+	Month              string                `json:"month"`
+	Revision           string                `json:"revision,omitempty"`
+	Capabilities       map[string]Capability `json:"capabilities"`
+	Items              []ContributionItem    `json:"items"`
 }
+
+// PayrollCollection describes an M12 event and the total immediately after it.
+// The event ID is local to contributions. No payroll result keys are exposed.
+type PayrollCollection struct {
+	EventID            string                  `json:"eventId"`
+	PreviousEventID    string                  `json:"previousEventId,omitempty"`
+	AssessmentRevision string                  `json:"assessmentRevision"`
+	Status             string                  `json:"status"`
+	Reversal           bool                    `json:"reversal"`
+	DeltaCents         int64                   `json:"deltaCents"`
+	MonthCents         int64                   `json:"monthCents"`
+	Lines              []PayrollCollectionLine `json:"lines"`
+}
+type PayrollCollectionLine struct {
+	Kind                 string `json:"kind"`
+	ObligationID         string `json:"obligationId"`
+	Revision             string `json:"revision"`
+	Assignment           string `json:"assignmentId"`
+	AllocationID         string `json:"allocationId,omitempty"`
+	OriginalAllocationID string `json:"originalAllocationId,omitempty"`
+	Carried              bool   `json:"carried"`
+	DeltaCents           int64  `json:"deltaCents"`
+	MonthCents           int64  `json:"monthCents"`
+}
+
 type ContributionItem struct {
+	Assignment        string `json:"assignmentId"`
 	ReviewRequired    bool   `json:"reviewRequired"`
 	AccountVersion    string `json:"accountVersion"`
 	EnrollmentVersion string `json:"enrollmentVersion"`

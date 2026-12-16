@@ -3,9 +3,7 @@
 package bootstrap_test
 
 import (
-	"encoding/json"
 	"maps"
-	"strings"
 	"testing"
 
 	recruit "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
@@ -47,6 +45,7 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 		t.Fatal("未接受的录用开放入职")
 	}
 	accepted := b.call("POST", path+"/changes", M{"operation": "accept", "businessDate": "2027-04-03", "basis": "本人已接受原通知", "expected": issued["version"]}, f.NewID(), 200)
+	firstAcceptance := accepted["version"].(string)
 	old := state(accepted)["binding"].(M)
 	changed := b.call("POST", path+"/changes", M{"operation": "reschedule", "businessDate": "2027-04-04", "basis": "双方商定推迟到岗", "expected": accepted["version"], "dates": M{"arrival": arrival, "reserveFrom": start}}, f.NewID(), 200)
 	if state(accepted)["canHire"] != false || state(changed)["canHire"] != false || b.call("GET", path+"?sourceVersion="+accepted["version"].(string), nil, "", 200)["arrival"] != "2027-05-01" {
@@ -123,17 +122,61 @@ func TestAcceptedOfferConvertsItsOwnReservationOnce(t *testing.T) {
 		person, assignment, want.OfferID, acceptedRevision, want.HandoffVersion, want.HireAction, want.HireRevision, quote.Amount, quote.Currency, quote.Frequency)
 	_, _, err = reader.read(t, x.person, assignment, nil)
 	expectQuoteFault(t, err, 404)
+	var converted string
+	must(t, db.admin.QueryRow(db.ctx, `SELECT converted_version::text FROM recruiting.hire_handoff
+		WHERE instance_id=$1 AND offer_id=$2 AND accepted_version=$3 AND hire_action=$4`,
+		db.instance, want.OfferID, want.HandoffVersion, want.HireAction).Scan(&converted))
+	issueVersion := issued["version"].(string)
+	evidence := offerEvidence{
+		issueVersion: "正式录用按月 4800.00", firstAcceptance: "本人已接受原通知",
+		changed["version"].(string): "双方商定推迟到岗", acceptedRevision: "本人接受调整后的到岗日",
+		released["version"].(string): "临时释放", want.HandoffVersion: "恢复原安排",
+		converted: "按已接受录用办理入职",
+	}
+	if len(evidence) != 7 {
+		t.Fatal("七次录用修订未取得独立原号")
+	}
+	reads := []struct {
+		name, url, version string
+		directory          bool
+		expected           M
+	}{
+		{"列表", "/api/v1/recruiting/offers?person=" + person, converted, true, nil},
+		{"当前", path, converted, false, nil},
+		{"发出", path + "?sourceVersion=" + issueVersion, issueVersion, false, nil},
+		{"接受", path + "?sourceVersion=" + acceptedRevision, acceptedRevision, false, nil},
+	}
+	for i, read := range reads {
+		body := readOfferResponse(t, b, read.name, read.url)
+		row := offerAt(t, body, read.directory)
+		if row["person"] != person || row["id"] != want.OfferID || row["version"] != read.version ||
+			read.version == converted && (row["operation"] != "convert" || row["status"] != "converted") {
+			t.Fatalf("%s 原件身份不符", read.name)
+		}
+		if problem := evidence.project(row, !read.directory); problem != "" {
+			t.Fatalf("%s 获权对照 %s", read.name, problem)
+		}
+		reads[i].expected = body
+	}
 	x.h.policy("DELETE FROM access.offer_grant WHERE principal_id=$1 AND action='read_quote'", b.subject)
 	_, restricted, err := reader.read(t, person, assignment, nil)
 	expectQuoteFault(t, err, 403)
 	if restricted != (recruit.AcceptedOfferQuote{}) {
 		t.Fatal("受限报价返回了来源")
 	}
-	for _, url := range []string{"/api/v1/recruiting/offers?person=" + person, path, path + "?sourceVersion=" + issued["version"].(string), path + "?sourceVersion=" + acceptedRevision} {
-		raw, e := json.Marshal(b.call("GET", url, nil, "", 200))
-		must(t, e)
-		if strings.Contains(string(raw), `"quote"`) || strings.Contains(string(raw), `"basis"`) || strings.Contains(string(raw), "4800") || !strings.Contains(string(raw), `"canReadQuote":false`) {
-			t.Fatalf("受限录用仍披露条款或依据 %s", url)
+	for _, read := range reads {
+		body := readOfferResponse(t, b, read.name, read.url)
+		row := offerAt(t, body, read.directory)
+		if row["canReadQuote"] != false {
+			t.Fatalf("%s canReadQuote 未明确为 false", read.name)
+		}
+		if !read.directory {
+			if problem := evidence.history(row, false); problem != "" {
+				t.Fatalf("%s 受限历史 %s", read.name, problem)
+			}
+		}
+		if problem := evidence.check(body, read.expected, read.directory); problem != "" {
+			t.Fatalf("%s 受限录用 %s", read.name, problem)
 		}
 	}
 	x.h.policy("INSERT INTO access.offer_grant(instance_id,principal_id,action,person_id) VALUES($1,$2,'read_quote',$3)", db.instance, b.subject, person)

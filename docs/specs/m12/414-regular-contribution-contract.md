@@ -26,6 +26,8 @@ M04 的 [PayPersonPosts](../../../internal/contexts/staffing/infra/postgres/pay_
 | assignments/{assignmentId}/assessment | GET 保留已有原版读，常规新件 POST 只传月、登记引用、请求号、核定或重核及预期原版。按两账户和每项原件、目标核 read 加 determine 或 reassess。核定、重核含零差逐账户须在同一份 read 覆盖 contributionBasis 和 contributionEmployerAmount，不得拼接两份授权。capabilities、提交、回执及重送都核。缺 U1-H 单位字段时即使 U1-S 两字段齐全也整笔拒，个人行仍按现权查。单账户可独读，缺任一不准合并核定。按岗入口沿原人事读，独立工作台通过本域 choices 取获权岗，常规办理按本域事实核，不借人事或工资目录权 |
 | GET command-receipts/{requestId} | 按经办主体、实例和键查询，先等原事务结束，按原动作、原范围和现权读。200 返 action、requestId 和 original 的 kind/id/revision，未见、越权或撤办后统一 404。零写入，不调用执行命令的重放函数。原件按独立读权查 |
 
+**原月定位。** 321 第 3 批 E，对应 [413 第 3.2 节 M12-BR-002](413-regular-contribution-rules.md#m12-br-002)。上述回执 GET 仅对 assessment 提供可选顶层 month，格式 YYYY-MM。同事务按实例、原经办、原请求、承担任职和确切修订取原义务月。按原动作核原登记全段、整件各行、重核的直接前件和终检，通过后才可返回。无权、异账号、异实例或缺件均为 404，不返部分数据。事务错误照常上交。其余件省略月份。提交结果、历史读、重送、余额和持久结构不变。按七八月双岗例换岗、换月、重核后复读，另验分撤单账、仅前件、仅动作、交付前失权以及非核定件，核定、明细、回执、收占和结算事件均不增加。[方案及独立预期](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7744519679)
+
 独立路径使用 C 的 StatutoryGuard 和 StatutoryAccess。原件与新稿各传真实 ScopeKind、ScopeID、PersonID、RecordID、Revision、SourceVersion、Period 和 BusinessAt。按 X03 原策略锁及版本复核，只锁本动作必要授权。未接、无决策或不完整均拒。根管理员首次授权使用 F 的 M02 contribution_principal 目录，按真实适用段读取具参缴用途的法律实体。非根配置员从本域 choices 先按 setup.read 获得限定主体号，按业务日以真实用途版验证，只回获权主体原号和用途版本，主体代码、简称仅在另有获权标签来源时展示，缺省不返。核验引用不带名称，不能调用根管理目录或要求通读。配置首建不带人员，参加首办才逐人核 M04。[F 的组织域内部口](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7739360907)只在同事务已通过 X03 具体动作、真实归属后调用，复用 resolvePurpose 和必要锁，逐段核实体、期间、版本和所需 BU、地点，只回必要采用引用。签名为 CheckStatutoryPurpose(ctx context.Context, guard access.Guard, entity string, in organization.PurposeCheck) ([]organization.LegalAdoption,error)，Role 为 contribution，已采用的个人来源重验比对 Expected 和 Adopted 或在同一锁内逐段比较完整原引用，首次判断可无。配置专用口为同签名 CheckStatutoryPrincipal。禁止嵌套调用通用 CheckPurpose → withPurposeUnit → Guard 或另索 legalpurpose.check 与 legalentity.read。保存主体版、用途版、声明和绑定，不从雇主角色推参缴。配置无人员，登记后 E 的 StatutoryTargets(ctx, kind, ids, period) 只供 X03 已验根管理员按 statutoryAt 单日段查询、发布、引用及首授重验，返回该日有效的 contribution_account 稳定号、代码、简称，nil 全目录、空集零，历史身份可重判。
 
 [账户首办增量](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7741657057)细化以上配置路径。仅在本域按当前 contribution.setup.read、contributionSetup 和所选全段授权取具体主体。先经 CheckStatutoryPrincipal 核 contribution。choices 的 purpose=principal 回责任主体，purpose=employer 在同一获权集合中再按 employer 独立筛选，分别以 id、sourceVersion 选择。雇主作为被引用的对象只需配置读，不要求其配置办理权。账户建改的顶层 authorityId、purposeVersion 属责任主体，account.employerId、account.employerPurposeVersion 属用人单位。两项版本均必传，值可相等。政策仅取责任主体。更正按原限核原件，按新限核新稿。拒绝改指。服务端按实例及所选主体稳定次序锁定，分角色取实际声明，核 Expected、作用段和逐段连续性，不传个人绑定。账户读、更正、删除和成功回执均复核双方现读权，写另核责任主体 setup。重送回原版，不从当前声明重建历史。个人授权仍依账户，不增加配置读要求，账户选项另核双方配置读后才允许按代码、名称搜索和展示。多岗在已获权 label 中按任职记录号区分，未获权职务或岗位名称不出。
@@ -41,6 +43,14 @@ source_purpose_use 以实例、配置修订、purpose_role、期间为键，分�
 单行 id、revision、previous、kind、status、from、until、employeeCents、payrollCents、collectedCents（其他收款）、reservedCents、availableCents、deltaCents、proofs 和可见 source、adoptedRef 按读权投影。contributionEmployerAmount 与 M13 的 employerAmount 隔离，另裁单位额、单位差额、单位比例、基数等可反推明细和派生合计。证明只在获准范围给原行、版、paidOn、金额和状态。机构无回执显示未核实。capabilities 分动作回 allowed 及允许公开的 reasonCode，pending、invalid、ready、confirmed 与授权分开。拒绝体无敏感标识。400 非法，403 可见无动作，404 不可见，409 已过期、余额不足、同键异载或前置冲突。断联按原请求查，未明不换号。
 
 [回执核验](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7751744698)在请求锁内按实例、经办、请求号、完整动作、摘要、原件号及版查证。核定按原办理绑定的人月与承担岗取五项，首版无前件，重核各行按稳定号、账户及直接前版逐一核等。两版可由不同经办或不同承担岗办理。配置、登记及证明核原经办、原动作和真实版本关系。按原动作复验权限，重送沿用已验原件并另算今日可办性。明确缺件或失权隐藏为 404，同键异载且有权才回 409。同号跨经办独立。能力探测缺少已核原件、查询中止或多因故障均整件清空，保留内部原因和重试信号。
+
+### 2.1 工资扣收历史
+
+[单件差异](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752110847)仅适用账户义务确切版详情。行上 assignmentId 取该项原承担岗。GET 单件要求 accountId、id、personId、month、revision，可选 includePayrollCollections=true 或 false。列表、按岗、核定、原号重送不接此参数。已获权基础行仍按参缴基数与单位字段原权投影。先判目标，锁定本人当月和主体，再按固定范围核同月全部核定及登记全段的 contribution.read 和 contributionBasis，含无事件及后继版。双账获权才查组，交付前重验。
+
+只查所选核定及其前版的 adopted，排除 transfer。沿 previous_result 排序，按 settlement_outbox.event_id 给 eventId 和紧邻 previousEventId。按事件给 assessmentRevision、reversal、status、deltaCents、monthCents、lines。按养老、医疗、失业、工伤、住房给 kind、obligationId、revision、assignmentId、carried、当次和全月分。allocationId 仅在有个人分配时给，originalAllocationId 只在负行指原正号。核对五类原件双向完整及逐项实值，状态依 CheckAdoption 的当前查证，确证已变用 invalid，正常用 valid，无法确证则整件失败。不外传工资结果号、付款号、工资行或税账号。权限省略与空数组分别验证，示例见 413 §3.6。
+
+先按实例、责任主体、人和月核实所有核定原登记、与当月重叠的现登记及该月证明引用的登记。各取真实完整作用段，包括仅在两次更正之间被证明引用的版本。缩短或分段后的现登记不套新办的整月齐项前提。取得扣收组之前及交付前逐项复核，未获全权不探查扣收、有无事件均省组。历史原件在授权完整时仍可读。
 
 ## 3 计算和保存
 

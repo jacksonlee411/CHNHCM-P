@@ -184,14 +184,6 @@ E 按 [M04-BR-015](506-job-information-records.md#m04-br-015) 复用 M04 的日�
 对照时间轴、历史短条、键盘、返回、1440×900 及关键流程原生 200%，深链接只用于同一角色已从菜单取得的原件重读及撤权后反例。定向任期的正常授权可给 `employment.directory` 和 `employment.read`。现有 M04 历史闸另查既有 `history` 职责，隔离实例缺此历史授权入口时在夹具设置和单撤该项，随后从实际会话和 HTTP 验证；不宣称正常授权菜单支持新增这类历史职责。任期当前读权由正常 X03 菜单实授实撤，撤权不清原件，始终保留一名获权控制读者。F 的工资分组读、试算及撤权按 #147 另验。P53 的重任务同 #103 错峰，不写入 4519、4380 或 F 原址。
 
 <a id="same-pay-person"></a>
-### 9.1 按工资原采用核任职与地点
-
-[第三批增量](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752165308)限工资已核权事务。工资归属按当时任职及其安置分段，不以拟发日或后来离岗倒改。金额为零、没有金额行的归属段同样须有真实依据。M10 用试算冻结的任职发布号和实际工资交段调用，核对自身组版、声明及绑定。另一合法发布即使该段内容相同也不能替换原采用。
-
-`staffing/public.OriginalPayrollSources.OriginalPayrollPeriods(ctx, person, assignment, source, period)` 只读本实例、本人的确切任职版。请求为有限左闭右开区间。按原发布成员核雇佣、雇主、任期和安置，按起日升序返回覆盖请求的连续 `[]StatutoryPeriod`。含任职、发布号、BU、地点、该版任期起止及交段。共用离职按各岗同一退出动作认第一不在岗日，核本版与祖先发布，允许发生部门重定更新成员修订。无事务、错人错岗、未发布、缺成员、撤销、部分覆盖、缺重段及未知错误均不返回部分值。取证失败不得据此判定已变。
-
-独立预期为七月十五日换地点后整月取两段，前十日两版各持原号。二十二日起不在岗的发布取至二十二日，不能取至二十三日。独立双岗样本七月一日同时追退，按退出后版本取七月拒绝，按两原版分别取得完整七月。验证根为 TestOriginalPayrollPeriods321、TestOriginalPayrollCancellation321 和 TestOriginalPayrollVacancy321。组合授权、无金额行冻结及声明覆盖由 M10 联验。
-
 ## 10 工资首次联算前核对任职归属
 
 按 [M04-BR-016](506-job-information-records.md#m04-br-016)，`staffing/public.PayPersonMatcher` 仅声明 `SamePayPerson(ctx context.Context, assignments []string) (bool, error)`，由本域 PostgreSQL Store 实现。M10 组合根只给需要此判断的消费者接线，不扩 `PayAssignments`、M09、HTTP、权限或数据库结构。
@@ -262,3 +254,11 @@ M10 先收齐并关闭查询结果，按任职号、起日、止日稳定排序�
 
 - 账本不齐、仅完成迁移、仅有企业、缺原账号或凭据、缺管理根、错实例、声明冲突、夹具和旧升级器分别拒绝，零新增、零覆盖。不得用配置命令补齐初始化。
 - 正常库按第 12 节验证起日前、起日及不含结束日。提交前中断重试，与已提交但回执中断后重送，分别核最终仅一份同版同期原规则。同版异期拒绝，原件不变。成功也不增加账号、目录或授权。重启后核规则与已撤权限。
+
+## 13 321 第 3 批按工资原采用核任职与地点
+
+[第三批增量](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7752165308)限工资已核权事务。工资归属按当时任职及其安置分段，不以拟发日或后来离岗倒改。金额为零、没有金额行的归属段同样须有真实依据。M10 用试算冻结的任职发布号和实际工资交段调用，核对自身组版、声明及绑定。另一合法发布即使该段内容相同也不能替换原采用。
+
+`staffing/public.OriginalPayrollSources.OriginalPayrollPeriods(ctx, person, assignment, source, period)` 只读本实例、本人的确切任职版。请求为有限左闭右开区间。按原发布成员核雇佣、雇主、任期和安置，按起日升序返回覆盖请求的连续 `[]StatutoryPeriod`。含任职、发布号、BU、地点、该版任期起止及交段。共用离职按各岗同一退出动作认第一不在岗日，核本版与祖先发布，允许发生部门重定更新成员修订。无事务、错人错岗、未发布、缺成员、撤销、部分覆盖、缺重段及未知错误均不返回部分值。取证失败不得据此判定已变。
+
+独立预期为七月十五日换地点后整月取两段，前十日两版各持原号。二十二日起不在岗的发布取至二十二日，不能取至二十三日。独立双岗样本七月一日同时追退，按退出后版本取七月拒绝，按两原版分别取得完整七月。验证根为 TestOriginalPayrollPeriods321、TestOriginalPayrollCancellation321 和 TestOriginalPayrollVacancy321。组合授权、无金额行冻结及声明覆盖由 M10 联验。
