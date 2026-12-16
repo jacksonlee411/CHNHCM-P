@@ -2588,6 +2588,162 @@ async function checkWorkspaceFailure(page: Page, zoomed: boolean) {
   await expect(page.locator('#result-choice')).toHaveValue(result.id);
 }
 
+async function settlementReread({ page }: { page: Page }, info: TestInfo) {
+  info.setTimeout(120_000);
+  const [assignment, periodId, personId, first, added, candidate, other, sealed, reversed, slip] =
+    Array.from({ length: 10 }, () => randomUUID());
+  const month = '2025-08', recordedAt = '2025-08-29T04:00:00Z';
+  const current = { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 };
+  const proposalId = randomUUID(), proposalRevision = randomUUID();
+  const row = (id: string, canReverse = false) => ({
+    id, periodId, personId, month, recordedAt, state: 'SEALED', trials: [], earnings: [], net: [],
+    grossCents: current.grossCents, netCents: current.netCents, tax: {}, contribution: {},
+    regular: { current, month: current, plannedPaymentDate: '2025-08-29', proposalId, proposalRevision,
+      capabilities: { reverse: { allowed: canReverse } } },
+  });
+  const confirmed = { ...row(sealed, true), candidateId: candidate };
+  const reversal = { ...row(reversed), regular: { ...row(reversed).regular, reverses: sealed } };
+  const path = '/api/v1/payroll/assignments/' + assignment + '/settlement';
+  const url = '/payroll/settlement?' + new URLSearchParams({ assignment, period: periodId, month, task: 'results' });
+  const writes: string[] = [];
+  let results = [row(added), row(first)], candidates: string[] = [], closed = false;
+  let workspace = 200, desk = 200, hold = false;
+  const started = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  await signIn(page);
+  await page.route('**/api/v1/payroll/workspace', route => workspace === 200
+    ? route.fulfill({ json: { capabilities: {
+      'payroll.read': { allowed: true }, 'payroll.seal': { allowed: true }, 'payroll.reverse': { allowed: true },
+    } } }) : route.fulfill({ status: workspace, json: { message: '工作区暂不可用。' } }));
+  await page.route('**' + path + '?*', async route => {
+    if (desk !== 200) return route.fulfill({ status: desk, json: { message: '暂时无法核实正文。' } });
+    const json = { month, results, slips: [{ id: slip, resultId: first, recordedAt }],
+      candidates: candidates.map(id => ({ ...row(id), state: closed && id === candidate ? 'CONFIRMED' : 'PENDING',
+        canConfirm: id === candidate && !closed })) };
+    if (!hold) return route.fulfill({ json });
+    hold = false;
+    started.resolve();
+    await resume.promise;
+    await route.fulfill({ json });
+    done.resolve();
+  });
+  await page.route('**' + path + '/confirm', route => {
+    writes.push(route.request().postDataJSON().candidateId);
+    closed = true;
+    results = [confirmed, row(first)];
+    return route.fulfill({ json: confirmed });
+  });
+  await page.route('**/api/v1/payroll/results/*/reverse', route => {
+    writes.push(new URL(route.request().url()).pathname.split('/').at(-2)!);
+    results = [reversal, row(sealed), row(first)];
+    return route.fulfill({ json: reversal });
+  });
+  const choice = page.locator('#result-choice'), pending = page.locator('#candidate-choice');
+  const savedSlip = page.getByText(slip, { exact: false });
+  const action = button(page, '反向处理'), error = page.locator('#settlement-read-error');
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const retry = () => button(page, '重新读取').press('Enter');
+  await page.goto(url);
+  await expect(choice).toHaveValue('');
+  await expect(savedSlip).toHaveCount(0);
+  results = [row(first, true)];
+  await page.goto(url);
+  await expect(choice).toHaveValue(first);
+  await expect(action).toBeVisible();
+  expect(new URL(page.url()).searchParams.has('result')).toBe(false);
+  for (const outage of ['menu', 'desk']) {
+    if (outage === 'menu') workspace = 503;
+    else desk = 503;
+    await refresh();
+    await expect(error).toBeVisible();
+    await expect(choice).toHaveCount(0);
+    await expect(action).toHaveCount(0);
+    await expect(savedSlip).toHaveCount(0);
+    await expect(page.getByText('1,828.00 元', { exact: true })).toHaveCount(0);
+    workspace = desk = 200;
+    results = [row(added, true), row(first)];
+    await retry();
+    await expect(choice).toHaveValue(first);
+    await expect(choice).toBeFocused();
+    await expect(savedSlip).toBeVisible();
+    await expect(action).toHaveCount(0);
+  }
+  await captureSimulation(page, info, '同额新增后仍查原确认号');
+  // A synthetic projection containing only the other row is not proof that
+  // adjacent revisions can be independently withheld by the live service.
+  results = [row(added, true)];
+  await refresh();
+  await expect(choice).toHaveValue('');
+  await expect(page.getByText('暂时无法核对原确认记录。')).toBeVisible();
+  await expect(savedSlip).toHaveCount(0);
+  await expect(action).toHaveCount(0);
+  await expect(link(page, '付款与到账')).toHaveCount(0);
+  results = [row(first, true)];
+  hold = true;
+  await refresh();
+  await started.promise;
+  await expect(choice).toHaveCount(0);
+  const back = button(page, '返回工资工作台');
+  await back.focus();
+  results = [row(added), row(first)];
+  await refresh();
+  await expect(choice).toHaveValue(first);
+  resume.resolve();
+  await done.promise;
+  await expect(choice.locator('option')).toHaveCount(2);
+  await expect(action).toHaveCount(0);
+  await expect(back).toBeFocused();
+  workspace = 403;
+  await refresh();
+  await expect(error).toBeVisible();
+  await expect(choice).toHaveCount(0);
+  workspace = 200;
+  results = [row(added, true)];
+  await retry();
+  await expect(choice).toHaveValue('');
+  await expect(action).toHaveCount(0);
+  await choice.press('End');
+  await expect(choice).toHaveValue(added);
+  await expect(action).toBeVisible();
+  await expect(choice).toBeFocused();
+  results = [row(first)];
+  await refresh();
+  await expect(error).toContainText('无法核对所选工资记录');
+  await expect(savedSlip).toHaveCount(0);
+  await page.goto(url);
+  await expect(choice).toHaveValue(first);
+  results = [row(added)];
+  await button(page, '退出').click();
+  await page.getByLabel('登录名').fill('admin');
+  await page.getByLabel('密码').fill('admin1234567');
+  await button(page, '登录').press('Enter');
+  await expect(choice).toHaveValue(added);
+  candidates = [other, candidate];
+  results = [row(first)];
+  await page.goto(url);
+  await expect(choice).toHaveValue(first);
+  results = [row(added), row(first)];
+  await pending.press('End');
+  await expect(pending).toHaveValue(candidate);
+  await expect(pending).toBeFocused();
+  await expect(choice).toHaveValue(first);
+  expect(writes).toEqual([]);
+  await button(page, '确认封存').press('Enter');
+  await expect(page.getByText('已确认封存 · ' + sealed)).toBeVisible();
+  await link(page, '查看工资原件').press('Enter');
+  await expect(choice).toHaveValue(sealed);
+  await action.press('Enter');
+  await expect(page.getByText('已反向处理 · ' + reversed)).toBeVisible();
+  await link(page, '查看工资原件').press('Enter');
+  await expect(choice).toHaveValue(reversed);
+  await expect(page.getByText(sealed, { exact: true })).toBeVisible();
+  await expect(action).toHaveCount(0);
+  expect(writes).toEqual([candidate, sealed]);
+}
+
+const rereadTitle = '040 模拟封存重读同额新增、缺件、迟回、撤权、重登和确认反向原号';
+test(rereadTitle, settlementReread);
+native200Test(rereadTitle + ' 原生 200%', settlementReread);
+
 async function paymentRecovery(page: Page) {
   const [resultId, requestId, lineId, payerId, periodId, assignmentId] = Array.from({ length: 6 }, () => randomUUID());
   const query = { period: periodId, month: '2025-07', assignment: assignmentId, result: resultId };
