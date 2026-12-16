@@ -16415,10 +16415,11 @@ paths:
       - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: month, required: true, schema: {type: string}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: includePayrollCollections, required: false, schema: {type: boolean, default: false}}
       responses:
         '200':
           description: 当前获权原件
-          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionView'}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionDetail'}}}
         default:
           description: 输入无效、原件受限或版本冲突
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18971,12 +18972,13 @@ components:
     ContributionItem:
       type: object
       additionalProperties: false
-      required: [id, revision, accountId, kind, status, from, employeeCents, payrollCents, collectedCents, reservedCents, availableCents, excessCents, deltaCents]
+      required: [id, revision, accountId, assignmentId, kind, status, from, employeeCents, payrollCents, collectedCents, reservedCents, availableCents, excessCents, deltaCents]
       properties:
         id: {type: string, format: uuid}
         revision: {type: string, format: uuid}
         previous: {type: string, format: uuid}
         accountId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
         accountVersion: {type: string, format: uuid}
         enrollmentVersion: {type: string, format: uuid}
         kind: {type: string}
@@ -19008,6 +19010,54 @@ components:
         revision: {type: string, format: uuid}
         capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
         items: {type: array, items: {$ref: '#/components/schemas/ContributionItem'}}
+    ContributionDetail:
+      type: object
+      additionalProperties: false
+      required: [personId, month, capabilities, items]
+      properties:
+        accountId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        month: {type: string}
+        revision: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        items: {type: array, items: {$ref: '#/components/schemas/ContributionItem'}}
+        payrollCollections:
+          type: array
+          description: 仅限确切原件单件显式请求 includePayrollCollections=true，按当前完整读权提供。无附组权限时省略，空数组表示已核实没有扣收事件。
+          items: {$ref: '#/components/schemas/PayrollCollection'}
+    PayrollCollection:
+      description: previousEventId 指紧邻前件，首件无此字段。status 是现时核验状态。reversal 表示本次冲回，金额以分计。
+      type: object
+      additionalProperties: false
+      required: [eventId, assessmentRevision, status, reversal, deltaCents, monthCents, lines]
+      properties:
+        eventId: {type: string, format: uuid}
+        previousEventId: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        status: {type: string, enum: [valid, invalid]}
+        reversal: {type: boolean}
+        deltaCents: {type: integer, format: int64}
+        monthCents: {type: integer, format: int64}
+        lines:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {$ref: '#/components/schemas/PayrollCollectionLine'}
+    PayrollCollectionLine:
+      description: 工伤无个人分配号。冲回正额时以新负行的 originalAllocationId 指原分配，零新增冲回沿原分配号且 carried 为真。
+      type: object
+      additionalProperties: false
+      required: [kind, obligationId, revision, assignmentId, carried, deltaCents, monthCents]
+      properties:
+        kind: {type: string, enum: [pension, medical, unemployment, injury, housing]}
+        obligationId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        allocationId: {type: string, format: uuid}
+        originalAllocationId: {type: string, format: uuid}
+        carried: {type: boolean}
+        deltaCents: {type: integer, format: int64}
+        monthCents: {type: integer, format: int64}
     TaxSourceCommand:
       type: object
       additionalProperties: false

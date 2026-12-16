@@ -80,6 +80,24 @@ func (g *forecastRecheck) PayAssignment(ctx context.Context, enterprise, subject
 // Real fresh instance and real guards. The synthetic rates and opening are fixed independently.
 // A controlled denial of one original segment. Production X03 grants
 // tax.read to a person and a withholding scope, not to a single entry.
+type lateCollectionGuard struct {
+	a.Guard
+	revision     string
+	visits, stop int
+	fault        error
+}
+
+func (g *lateCollectionGuard) Decide(ctx context.Context, in a.Intent) (a.Decision, error) {
+	decision, err := g.Guard.Decide(ctx, in)
+	if err == nil && decision.Allowed && in.Action == "contribution.read" && in.Statutory != nil && in.Statutory.Revision == g.revision {
+		g.visits++
+		if g.visits == g.stop {
+			return a.Decision{}, g.fault
+		}
+	}
+	return decision, err
+}
+
 type deniedTaxOriginal struct {
 	a.Guard
 	revision, blockedSource, observedSource string
@@ -309,7 +327,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")
-		if reprice || sample == jointSelection || sample == jointFreeze {
+		if reprice || sample == jointSelection || sample == jointFreeze || sample == jointStandard {
 			grant("contribution_account", account.ID, "contribution.reassess", "", "")
 		}
 		for _, item := range []struct {
@@ -581,7 +599,212 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		}
 		t.Log("read", domain, month, rev, rec.Code, want)
 	}
-	var housing c.ContributionItem
+	var housing, earlierHousing c.ContributionItem
+	var movements, hidden []string
+	var approved map[string]c.ContributionItem
+	var beforeLoss c.ContributionItem
+	checkHistory := func(month, rev, job string, singleAccount bool) {
+		t.Helper()
+		readAccount := func(b *browser, path, key string, in, out any, expect int) []byte {
+			t.Helper()
+			raw := httpRegular(b, path, key, in, out, expect)
+			for _, value := range movements {
+				if bytes.Contains(raw, []byte(value)) {
+					t.Fatal("payroll movement in contribution read", value)
+				}
+			}
+			for _, key := range []string{"resultId", "previousResultId", "paymentId", "paymentRequestId", "payLineId", "payrollLineId", "taxAccountId", "ledgerId", "taxRevision", "candidateId", "proposalId"} {
+				if bytes.Contains(raw, []byte(`"`+key+`"`)) {
+					t.Fatal("unrelated field", key)
+				}
+			}
+			return raw
+		}
+		base := "contribution/accounts/" + housing.Account + "/obligations"
+		query := "?personId=" + person + "&month=" + month
+		path := base + "/" + housing.ID + query + "&revision=" + housing.Revision
+		var v c.ContributionView
+		for _, flag := range []string{"", "&includePayrollCollections=false"} {
+			v = c.ContributionView{}
+			raw := readAccount(clerk, path+flag, "", nil, &v, 200)
+			if v.PayrollCollections != nil || bytes.Contains(raw, []byte("payrollCollections")) {
+				t.Fatal("implicit history", flag)
+			}
+		}
+		v = c.ContributionView{}
+		raw := readAccount(clerk, path+"&includePayrollCollections=true", "", nil, &v, 200)
+		if len(v.Items) != 1 || v.Items[0].Assignment != job || v.Items[0].Revision != housing.Revision {
+			t.Fatal("wrong original", v.Items)
+		}
+		if v.Items[0].PayrollCents != 0 || v.Items[0].ID != housing.ID || v.Items[0].EmployeeCents != 50000 {
+			t.Fatal("snapshot changed", v.Items)
+		}
+		var current c.ContributionView
+		readAccount(clerk, base+query, "", nil, &current, 200)
+		want := int64(50000)
+		if len(movements) == 0 || month == "2025-07" && len(movements) == 2 {
+			want = 0
+		}
+		if len(current.Items) != 1 || current.Items[0].ID != housing.ID || current.Items[0].PayrollCents != want {
+			t.Fatal("current balance", current.Items)
+		}
+		pension := approved["pension"]
+		detail := "contribution/accounts/" + pension.Account + "/obligations/" + pension.ID + query + "&revision=" + pension.Revision + "&includePayrollCollections=true"
+		if singleAccount {
+			denied := readAccount(clerk, detail, "", nil, nil, 404)
+			absent := readAccount(clerk, strings.Replace(detail, pension.ID, id(), 1), "", nil, nil, 404)
+			if !bytes.Equal(denied, absent) || !reflect.DeepEqual(v.Items[0], beforeLoss) {
+				t.Fatal("revocation mismatch")
+			}
+			for _, value := range hidden {
+				if value != "" && (bytes.Contains(raw, []byte(value)) || bytes.Contains(denied, []byte(value))) {
+					t.Fatal("revoked value", value)
+				}
+			}
+			if v.PayrollCollections != nil || bytes.Contains(raw, []byte("payrollCollections")) {
+				t.Fatal("single account leaked group")
+			}
+			return
+		}
+		if v.PayrollCollections == nil || *v.PayrollCollections == nil || len(*v.PayrollCollections) != len(movements) {
+			t.Fatalf("month %s expected %d events", month, len(movements))
+		}
+		if len(movements) == 0 {
+			for _, invalid := range []string{base + query + "&includePayrollCollections=true", path + "&includePayrollCollections=1", path + "&includePayrollCollections=", path + "&includePayrollCollections=true&includePayrollCollections=false"} {
+				readAccount(clerk, invalid, "", nil, nil, 400)
+			}
+		}
+		if month == "2025-07" && len(movements) > 0 {
+			var old c.ContributionView
+			readAccount(clerk, base+"/"+earlierHousing.ID+query+"&revision="+earlierHousing.Revision+"&includePayrollCollections=true", "", nil, &old, 200)
+			if len(old.Items) != 1 || old.Items[0].ID != earlierHousing.ID || old.Items[0].Revision != earlierHousing.Revision || old.Items[0].PayrollCents != 0 || old.PayrollCollections == nil || *old.PayrollCollections == nil || len(*old.PayrollCollections) != 0 {
+				t.Fatal("post-cutoff history on old revision")
+			}
+		}
+		if len(movements) == 3 && month == "2025-07" {
+			probe := &lateCollectionGuard{revision: pension.Revision}
+			read := func() {
+				t.Helper()
+				standard := mux
+				defer func() { mux = standard }()
+				mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard { probe.Guard = g; return probe })
+				history := path + "&includePayrollCollections=true"
+				var ok c.ContributionView
+				readAccount(clerk, history, "", nil, &ok, 200)
+				if probe.visits < 2 || !reflect.DeepEqual(ok, v) {
+					t.Fatal("missing second account recheck", probe.visits)
+				}
+				probe.stop = probe.visits
+				t.Log("U pension checks", pension.Revision, probe.stop)
+				auth := f.Fail(401, "AUTH_REQUIRED", "private-session")
+				for _, tc := range []struct {
+					fault  error
+					status int
+				}{
+					{nil, 404}, {auth, 401}, {errors.Join(auth, errors.New("private-dependency")), 503},
+				} {
+					probe.visits, probe.fault = 0, tc.fault
+					denied := readAccount(clerk, history, "", nil, nil, tc.status)
+					if probe.visits != probe.stop {
+						t.Fatal("HTTP missed final check", probe.visits)
+					}
+					for _, value := range []string{"private-", "items", "payrollCollections", housing.ID, pension.Revision, (*v.PayrollCollections)[0].EventID} {
+						if bytes.Contains(denied, []byte(value)) {
+							t.Fatal("late disclosure", tc.status)
+						}
+					}
+					probe.visits = 0
+					var partial c.ContributionView
+					err := with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+						probe.Guard = g
+						var e error
+						partial, e = social.Assessment(ctx, probe, c.AssessmentQuery{Account: housing.Account, ID: housing.ID, Month: month, Revision: housing.Revision, Person: person, IncludePayrollCollections: true})
+						return e
+					})
+					var fault *f.Fault
+					if probe.visits != probe.stop || !reflect.DeepEqual(partial, c.ContributionView{}) || !errors.As(err, &fault) || fault.Status != tc.status {
+						t.Fatalf("late Go response %d visits %d/%d err %v", tc.status, probe.visits, probe.stop, err)
+					}
+				}
+			}
+			read()
+		}
+		beforeLoss = v.Items[0]
+		var other c.ContributionView
+		readAccount(clerk, detail, "", nil, &other, 200)
+		if other.PayrollCollections == nil || !reflect.DeepEqual(*v.PayrollCollections, *other.PayrollCollections) {
+			t.Fatal("different history between accounts")
+		}
+		hidden = []string{pension.Account, pension.ID, pension.Revision}
+		var previous string
+		var originals [5]string
+		events := *v.PayrollCollections
+		for pos, event := range events {
+			if bytes.Contains(raw, []byte(movements[pos])) || db.scalar("SELECT count(*) FROM contribution.settlement_outbox WHERE instance_id=$1 AND result_id=$2 AND event_id=$3 AND source_revision=$4", db.instance, movements[pos], event.EventID, rev) != 1 {
+				t.Fatal("wrong or leaked event", month, pos)
+			}
+			july := month == "2025-07"
+			reversal := july && pos == 1 || !july && pos == 2
+			status := "valid"
+			if july && len(events) >= 2 && pos < 2 || !july && len(events) >= 3 && (pos == 1 || pos == 2) {
+				status = "invalid"
+			}
+			delta, total := int64(155000), int64(155000)
+			if july && reversal {
+				delta, total = -155000, 0
+			} else if !july && pos > 0 {
+				delta = 0
+			}
+			if event.AssessmentRevision != rev || event.PreviousEventID != previous || event.Status != status || event.Reversal != reversal || event.DeltaCents != delta || event.MonthCents != total || len(event.Lines) != 5 {
+				t.Fatal("event mismatch", month, pos, event)
+			}
+			previous = event.EventID
+			hidden = append(hidden, event.EventID)
+			for j, line := range event.Lines {
+				amount := []int64{80000, 20000, 5000, 0, 50000}[j]
+				source := approved[line.Kind]
+				if line.ObligationID != source.ID || line.Revision != source.Revision || source.EmployeeCents != amount {
+					t.Fatal("assessment original", source.ID, line)
+				}
+				hidden = append(hidden, line.AllocationID, line.OriginalAllocationID)
+				if db.scalar(`SELECT count(*) FROM contribution.adoption_line a
+ LEFT JOIN contribution.collection u ON u.instance_id=a.instance_id AND u.id=a.allocation_id AND u.obligation_id=a.obligation_id AND u.revision=a.revision
+ WHERE a.instance_id=$1 AND a.result_id=$2 AND a.obligation_id=$3 AND a.revision=$4
+ AND a.allocation_id IS NOT DISTINCT FROM nullif($5,'')::uuid AND a.carried=$6
+ AND u.original_id IS NOT DISTINCT FROM nullif($7,'')::uuid
+ AND (a.allocation_id IS NULL OR (u.source_kind='payroll' AND (a.carried OR u.movement_id=a.result_id)
+ AND u.cents=CASE WHEN a.carried THEN $8::bigint ELSE $9::bigint END))`, db.instance, movements[pos], source.ID, source.Revision, line.AllocationID, line.Carried, line.OriginalAllocationID, amount, line.DeltaCents) != 1 {
+					t.Fatal("allocation original", pos, line)
+				}
+				if line.Assignment != job || line.Kind != []string{"pension", "medical", "unemployment", "injury", "housing"}[j] || !f.ValidID(line.ObligationID) || !f.ValidID(line.Revision) ||
+					pos > 0 && (line.ObligationID != events[0].Lines[j].ObligationID || line.Revision != events[0].Lines[j].Revision) {
+					t.Fatal("wrong source", pos, j, line)
+				}
+				if pos == 0 {
+					originals[j] = line.AllocationID
+				}
+				switch {
+				case amount == 0:
+					if line.Carried || line.AllocationID != "" || line.OriginalAllocationID != "" || line.DeltaCents != 0 || line.MonthCents != 0 {
+						t.Fatal("injury", line)
+					}
+				case july && reversal:
+					if line.Carried || !f.ValidID(line.AllocationID) || line.AllocationID == originals[j] || line.OriginalAllocationID != originals[j] || line.DeltaCents != -amount || line.MonthCents != 0 {
+						t.Fatal("negative allocation", line)
+					}
+				case !july && pos > 0:
+					if !line.Carried || line.AllocationID != originals[j] || line.OriginalAllocationID != "" || line.DeltaCents != 0 || line.MonthCents != amount {
+						t.Fatal("carry", line)
+					}
+				default:
+					if !f.ValidID(line.AllocationID) || pos > 0 && line.AllocationID == originals[j] || line.OriginalAllocationID != "" || line.Carried || line.DeltaCents != amount || line.MonthCents != amount {
+						t.Fatal("fresh debit", line)
+					}
+				}
+			}
+			t.Log("U", month, movements[pos], event.EventID, event.PreviousEventID, rev, event.Status, delta, total, event.Lines[0].AllocationID)
+		}
+	}
 	var contributionRevision string
 	firstTax := map[string]string{}
 	var julySecond string
@@ -646,9 +869,24 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				checkRead(clerk, domain, month, "", 200, "")
 			}
 			prior = ""
+			determineKey := id()
 			must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
-				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: month, Enrollments: enrollments})
+				view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: determineKey, Assignment: x.id, Month: month, Enrollments: enrollments})
+				if e != nil {
+					return e
+				}
+				if sample == jointStandard && n == 0 {
+					for _, l := range view.Items {
+						if l.Kind == "housing" {
+							earlierHousing = l
+						}
+					}
+				}
 				contributionRevision = view.Revision
+				approved = map[string]c.ContributionItem{}
+				for _, row := range view.Items {
+					approved[row.Kind] = row
+				}
 				t.Log("M12", view.Revision, len(view.Items))
 				for _, l := range view.Items {
 					if l.Kind == "housing" {
@@ -657,9 +895,65 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 				}
 				return e
 			}))
+			if sample == jointStandard && n == 0 {
+				original := contributionRevision
+				previous := policies[len(policies)-1]
+				val := previous.SourceValue
+				revised := *val.Policy
+				if revised.Kind != "housing" || earlierHousing.Revision == "" {
+					t.Fatal("housing source")
+				}
+				policyKey, reassessKey := id(), id()
+				revised.Reference = "合成住房依据更正"
+				val.Policy = &revised
+				must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+					_, e := social.Maintain(ctx, g, "policy", c.SourceCommand{RequestID: policyKey, Action: "correct", ID: previous.ID, Expected: previous.Revision, SourceValue: val})
+					return e
+				}))
+				must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+					view, e := social.Determine(ctx, g, c.DetermineRequest{RequestID: reassessKey, Assignment: x.id, Month: month, Expected: original, Enrollments: enrollments})
+					if e != nil {
+						return e
+					}
+					contributionRevision = view.Revision
+					approved = map[string]c.ContributionItem{}
+					for _, row := range view.Items {
+						approved[row.Kind] = row
+					}
+					housing = approved["housing"]
+					return nil
+				}))
+				if housing.ID != earlierHousing.ID || housing.Revision == earlierHousing.Revision || contributionRevision == original || len(approved) != 5 {
+					t.Fatal("missing reassessment")
+				}
+				t.Log("U cutoff", original, contributionRevision, housing.ID, earlierHousing.Revision, housing.Revision)
+				for _, check := range []struct{ key, action, revision string }{
+					{determineKey, "determine", original}, {reassessKey, "reassess", contributionRevision}, {policyKey, "correct", ""},
+				} {
+					var receipt c.Receipt
+					path := "contribution/command-receipts/" + check.key
+					raw := httpRegular(clerk, path, "", nil, &receipt, 200)
+					if receipt.RequestID != check.key || receipt.Action != check.action || bytes.Contains(raw, []byte("payrollCollections")) {
+						t.Fatal("unexpected M12 receipt", receipt)
+					}
+					if check.revision == "" {
+						if bytes.Contains(raw, []byte(`"month"`)) || receipt.Original.Kind != "policy" {
+							t.Fatal("policy receipt claimed a month", receipt)
+						}
+					} else if receipt.Month != month || receipt.Original != (c.OriginalRef{Kind: "assessment", ID: x.id, Revision: check.revision}) {
+						t.Fatal("assessment receipt lost original month", receipt)
+					}
+					httpRegular(reverseClerk, path, "", nil, nil, 404)
+					t.Log("M12 receipt", check.key, receipt.Action, receipt.Original.Revision, receipt.Month)
+				}
+			}
 			checkRead(clerk, "contribution", month, "", 200, contributionRevision)
 			checkRead(clerk, "contribution", month, contributionRevision, 200, contributionRevision)
 			checkRead(reverseClerk, "contribution", month, contributionRevision, 404, "")
+			if sample == jointStandard {
+				movements = nil
+				checkHistory(month, contributionRevision, x.id, false)
+			}
 		}
 		period := calendar["periodId"].(string)
 		if n == 3 {
@@ -2151,6 +2445,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			t.Log("reverse after payer change", reverseKey, offset.ID)
 			return
 		}
+		if sample == jointStandard {
+			movements = append(movements, v.ID)
+			checkHistory(month, contributionRevision, x.id, false)
+		}
 		if n == 0 || n == 3 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
 			if _, err := reverse(reverseKey); err == nil {
@@ -2163,6 +2461,10 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			must(t, err)
 			if offset.Regular == nil || offset.Regular.Reverses != v.ID || offset.ID != again.ID || offset.Previous != v.ID || offset.GrossDelta != -tc.gross || offset.NetDelta != -tc.net || offset.Regular.Current.Tax != -tc.tax || offset.Regular.Current.Personal != -tc.personal {
 				t.Fatal("wrong reversal", offset.Regular)
+			}
+			if sample == jointStandard {
+				movements = append(movements, offset.ID)
+				checkHistory(month, contributionRevision, x.id, false)
 			}
 			if _, err = reverse(id()); err == nil {
 				t.Fatal("duplicate reversal")
@@ -2717,6 +3019,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 		checkRead(clerk, "tax", month, ref.ID, 404, "")
 		checkRead(clerk, "contribution", month, contributionRevision, 200, contributionRevision)
 		firstRevoke(m, subject, accountReads[0])
+		if sample == jointStandard {
+			checkHistory(month, contributionRevision, x.id, true)
+		}
 		checkRead(clerk, "contribution", month, contributionRevision, 404, "")
 		line := actual.Lines[0]
 		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {

@@ -52,7 +52,7 @@ func regularQuery(r *http.Request, parameters string) (url.Values, error) {
 			if e != nil || n < 1 || strconv.FormatInt(n, 10) != v[0] || k == "page" && n > 1000000 {
 				return nil, badLocation()
 			}
-		case "history":
+		case "history", "includePayrollCollections":
 			if v[0] != "true" && v[0] != "false" {
 				return nil, badLocation()
 			}
@@ -267,13 +267,13 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 		params := "month personId"
 		if detail {
 			path += "/{id}"
-			params += " revision"
+			params += " revision includePayrollCollections"
 		}
 		mux.HandleFunc(path, api.statutoryHandler("contribution", params, func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
-			if detail && !u.q.Has("revision") {
+			if !u.q.Has("personId") || !u.q.Has("month") || detail && !u.q.Has("revision") {
 				return nil, badLocation()
 			}
-			return u.social.Assessment(ctx, u.g, c.AssessmentQuery{Person: u.q.Get("personId"), Month: u.q.Get("month"), Account: r.PathValue("accountId"), ID: r.PathValue("id"), Revision: u.q.Get("revision")})
+			return u.social.Assessment(ctx, u.g, c.AssessmentQuery{Person: u.q.Get("personId"), Month: u.q.Get("month"), Account: r.PathValue("accountId"), ID: r.PathValue("id"), Revision: u.q.Get("revision"), IncludePayrollCollections: detail && u.q.Get("includePayrollCollections") == "true"})
 		}))
 	}
 }
