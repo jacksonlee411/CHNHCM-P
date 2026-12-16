@@ -607,8 +607,13 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
     async function attendanceRecovery(requestId: string, target: string) {
       let dropped = false;
       let pending: Request | undefined;
+      let readFailure: string | undefined;
       const seen: Response[] = [];
       const failed = (req: Request) => {
+        if (req === pending) {
+          const code = req.failure()?.errorText;
+          readFailure = code && /^net::ERR_[A-Z0-9_]+$/.test(code) ? code : 'transport failure';
+        }
         if (req === withdrawal && req.method() === 'POST' && req.headers()['idempotency-key'] === requestId
             && new URL(req.url()).searchParams.get('month') === month) dropped = true;
       };
@@ -634,7 +639,8 @@ export async function checkTimeWithdrawal(admin: Page, kind: 'attendance' | 'abs
         });
       } catch (cause) {
         const stage = dropped ? ['accepted', 'current', 'original'][seen.length] : 'dropped POST';
-        throw new Error('Attendance withdrawal missing ' + stage, { cause });
+        const detail = readFailure ?? (pending ? 'awaiting response' : 'no matching event');
+        throw new Error('Attendance withdrawal missing ' + stage + ' (' + detail + ')', { cause });
       } finally {
         page.off('request', started);
         page.off('requestfailed', failed);
