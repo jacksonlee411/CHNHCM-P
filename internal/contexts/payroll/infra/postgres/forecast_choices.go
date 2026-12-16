@@ -128,6 +128,9 @@ func (s *Store) forecastChoices(ctx context.Context, u *unit, q p.RegularBrowse)
 		out = append(out, p.RegularChoice{ID: plan.ID, Revision: plan.Revision, Kind: q.Purpose, Assignment: plan.Assignment, Person: plan.Person, Period: plan.Period, PlannedDate: plan.PlannedDate, Order: plan.Order, RecordedAt: plan.RecordedAt, Capabilities: choiceAction("forecast", true)})
 	}
 	if err = s.forecastPrefixes(ctx, u, term.Person, month, payers); err != nil {
+		if IsResultHidden(err) {
+			return nil, forbidden()
+		}
 		return nil, err
 	}
 	return out, nil

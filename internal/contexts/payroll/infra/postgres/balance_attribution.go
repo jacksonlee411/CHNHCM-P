@@ -44,6 +44,11 @@ func (s *Store) currentOpeningScope(ctx context.Context, u *unit, person, payer,
 		}
 		active, e := s.activeWindows(ctx, u, post.Assignment, post.Period)
 		if e != nil {
+			// The balance prefix can introduce a prior-month assignment
+			// that was absent from every current payroll source.
+			if _, forecast := s.Assignments.(*forecastAssignments); forecast && assignmentAbsent(e) {
+				return nil, missing()
+			}
 			return nil, e
 		}
 		for _, window := range active {

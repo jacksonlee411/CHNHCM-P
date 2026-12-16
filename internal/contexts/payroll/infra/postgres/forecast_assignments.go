@@ -28,10 +28,15 @@ func (r *forecastAssignments) PayAssignment(ctx context.Context, enterprise, sub
 		r.seen[id] = true
 		return post, nil
 	}
-	if fault, ok := err.(*f.Fault); ok && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE" && !r.seen[id] {
+	if !r.seen[id] && assignmentAbsent(err) {
 		return st.PayAssignment{}, err
 	}
 	return st.PayAssignment{}, forecastLookupFailure{rightsFailure(err)}
+}
+
+func assignmentAbsent(err error) bool {
+	fault, ok := err.(*f.Fault)
+	return ok && fault.Status == 404 && fault.Code == "ASSIGNMENT_UNAVAILABLE"
 }
 
 func (s *Store) forecastReader(authorized ...p.Trial) *Store {
