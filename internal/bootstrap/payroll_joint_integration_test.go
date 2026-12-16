@@ -1395,6 +1395,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			}
 			left := leave(x.id)
 			checkOld(409)
+			httpPay(forecaster, choiceQuery, "", nil, nil, 409)
+			forecastAllowed(forecaster, false)
 			fm.revoke(originalGrants["basepay.history"])
 			checkOld(404)
 			originalGrants["basepay.history"] = fm.grant(historyRole, side.id, "duty", nil)
@@ -1413,8 +1415,8 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			next := *x
 			next.id, next.term = newID, payrollAPI+"/assignments/"+newID
 			next.membership(g2, "2025-07-03", "再聘暂未定薪", "")
-			fm.grant(employmentRole, newID, "duty", nil)
-			fm.grant(fm.role("basepay", "enterprise", enterprise), newID, "duty", nil)
+			employment := fm.grant(employmentRole, newID, "duty", nil)
+			basic := fm.grant(fm.role("basepay", "enterprise", enterprise), newID, "duty", nil)
 			history := fm.grant(historyRole, newID, "duty", nil)
 			t.Log("rehire without wages", newID, "originals", proposal.ID, candidate.ID)
 			before := readCounts()
@@ -1451,12 +1453,29 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 						}
 					}
 				}
+				if cause != nil {
+					desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period)
+					if !errors.Is(err, cause) || !reflect.DeepEqual(desk, p.SettlementView{}) {
+						t.Fatal("failed roster returned a partial settlement", err, desk)
+					}
+				} else if exact != 404 || choices == 403 {
+					forecastAllowed(forecaster, false)
+				}
 				if before != readCounts() {
 					t.Fatal("empty roster read changed facts")
 				}
 			}
 			checkEmpty(409, 409, nil)
+			fm.revoke(employment)
+			checkEmpty(404, 403, nil)
+			fm.grant(employmentRole, newID, "duty", nil)
+			// The directed history role itself grants read. Removing a
+			// separate read role leaves both rights until history is revoked.
+			fm.revoke(basic)
+			checkEmpty(409, 409, nil)
 			fm.revoke(history)
+			checkEmpty(404, 403, nil)
+			fm.grant(fm.role("basepay", "enterprise", enterprise), newID, "duty", nil)
 			checkEmpty(404, 403, nil)
 			fm.grant(historyRole, newID, "duty", nil)
 			for _, action := range []string{"payroll.read", "payroll.run", "payroll.accumulator.read"} {
