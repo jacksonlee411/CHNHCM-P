@@ -623,7 +623,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,138)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,139)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,138)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,137)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,136)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,135)::bigint))
@@ -1434,6 +1435,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,id,previous')
           AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
             FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
+          AND (139=ANY(versions))=(to_regprocedure('access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (139=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
+            AND conname='additional_job_key' AND contype='c' AND convalidated
+            AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+              $expr$((scope_kind <> 'additional_job') OR ((scope_id IS NOT NULL) AND (scope_id = version_id)))$expr$)
+          AND (139=ANY(versions))=EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('access.valid_permission(uuid,text,uuid,text,text[],text[])')
+            AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='sql') AND p.provolatile='i'
+            AND NOT p.prosecdef AND NOT p.proisstrict AND p.proconfig IS NULL AND p.prorettype='boolean'::regtype
+            AND p.prosrc=$permission$
+ SELECT CASE WHEN scope_kind='additional_job' OR action LIKE 'assignment.additional.%'
+ THEN COALESCE(scope_kind='additional_job' AND scope_id IS NOT NULL AND cardinality(write_fields)=0
+   AND CASE action
+     WHEN 'assignment.additional.job' THEN cardinality(read_fields)=4 AND read_fields @> ARRAY['arrangement','basis','department','job']
+     WHEN 'assignment.additional.target' THEN cardinality(read_fields)=2 AND read_fields @> ARRAY['arrangement','basis']
+     ELSE false END, false)
+ ELSE access.valid_pre_additional_job_permission(instance_id,scope_kind,scope_id,action,read_fields,write_fields)
+ END
+$permission$)
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
@@ -1492,7 +1511,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 || CASE WHEN 127=ANY(versions) THEN ', ''payroll_source_assignment''' ELSE '' END
                 || CASE WHEN 130=ANY(versions) THEN ', ''benefit_enrollment_person''' ELSE '' END
                 || CASE WHEN 133=ANY(versions) THEN ', ''direct_hire''' ELSE '' END
-                || CASE WHEN 134=ANY(versions) THEN ', ''tax_principal'', ''contribution_principal'', ''tax_withholding'', ''tax_withholding_all'', ''contribution_account'', ''contribution_account_all''' ELSE '' END || ']))'))
+                || CASE WHEN 134=ANY(versions) THEN ', ''tax_principal'', ''contribution_principal'', ''tax_withholding'', ''tax_withholding_all'', ''contribution_account'', ''contribution_account_all''' ELSE '' END
+                || CASE WHEN 139=ANY(versions) THEN ', ''additional_job''' ELSE '' END || ']))'))
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
