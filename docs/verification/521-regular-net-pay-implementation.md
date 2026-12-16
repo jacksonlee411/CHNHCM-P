@@ -1283,3 +1283,80 @@ P53，[D 排窗](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomme
 1. [T07 关停四行](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768209731) 从 965f58e0 至 54667ad8，文件 6bb7ddb9 与 04b174ac 一致，保留 #207 两组。仍须在最终组合核对。
 2. [A 两题](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768321954) 12463 字节 7eaaf100。20fb6c37 至 538ad33a，54667ad8 至 2127d650，53a76c94 至 1f084db6。原四题后追加建册及工作表同时撤权两题，各处登记仍为一次。
 3. [E 选片](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768586547) 原四题摘要拒六题，更新后 98/98。F [独立验套](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768603077) 2127d650 至 6d3301f3，三目录与受测 9d970165 一致。选片检查不计浏览器实测。
+
+## 66　原采用、预占和五月两岗补验
+
+[两件补题](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768813939) 从 a207590c 至 10c6a17e，差 ca070f47。P53 北京时间 19:19:57–19:24:33，单工 276 秒。编译 39 秒，三次各开独库，无重试。编译、各根和清场退出均为 0，逐次核对临时容器与卷，已回收归档树与程序。#199 实接首次网络中断，核无落帖后[重发](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7768821290)。[核清](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768931536)和[合成原号](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768946892)分记。
+
+| 独库根 | 秒 | 首次结果 |
+|---|---:|---|
+| TestBonusReserveProof143 | 47.01 | 通过 |
+| TestMayServicePlanAndAward319 | 118.87 | 通过 |
+| TestBonusAdoptionRoster142 | 48.62 | 通过 |
+
+1. 预占及授予。人、关系、岗、发布 df9e44b1-b9b5-4bbc-a704-1ec49157e181、35239add-3070-4cc3-bba3-50b95b3260eb、a3c296aa-9320-44fe-b067-fac8efe4ff10、2f5d7511-b0f0-46da-8fd1-b03f2ea6d680。周期、行、核定请求、原修订、冻结、拨付、更正号、新修订 fa112a73-1ae8-4d99-84e0-59f4e8903e43、f5397fa5-7bc2-42df-8160-584feecceb11、78f2a6ec-b780-4caf-a107-08f4de6e197c、b9aafa17-c818-4a8d-aaeb-c900f04fc2fe、d0f063e0-03db-44a0-bb48-d63e00dbdf1d、e4420907-7a7d-41a9-85a3-7e2b27841be2、c6ccff66-467d-47de-832c-828baa36f523、58b0bc4b-fe6e-46ab-9488-ff95c60e4c15。对应原预占、授予请求、授予、原预占版及当前版换号 16aa454e-0db5-417a-88b4-3850a24a2ce9、5cf03967-a722-4010-9742-18e60b2c6399、9abfb27f-a591-485d-aab6-c4ea68f04850、57fa8937-25b7-4198-b2b0-621b91afd530、253d8592-b0a8-4424-838b-98fa05ee5cdb。另一周期、行、建册、冻结、拨付、预占 191539c6-ed8e-4ebe-bca5-3a829531c260、c1da01d7-cce2-45fe-a82a-1a9ef9024876、522cefe6-7e2e-44cc-9d66-2edd54aecf40、6bbeedc7-1c05-4e19-90e6-b22229024a7d、5d1079b1-d2d3-43fe-9685-a865e39489bc、01a0f67b-9212-47a5-b9af-2f9ea6367ef9。前两次更正先持真实任期锁，回执处受控回退，同号第三次更正成功。两次争锁及另一周期同额换修订后改额和授予四个拒绝号 69bf20f2-6c40-4112-9e2e-6413317e2f42、d77123ba-3f70-4b5d-bda5-59ff94987453、3d43dcb0-a016-4af1-a47d-63f1c525954d、ac95bdaa-7c15-4ba4-8592-76796b02bd70，各自整退，另一周期原预占同号仍返旧件。撤历史权与遮试评头均拒查回，单遮计划采用可查旧号，三者都拒换号。恢复后两版换号均返回同一授予。分配、授予、授予事件、回执、结论依次 1/0/0/7/7 → 3/1/1/9/9 → 3/1/1/11/11，修订及其事件均零。
+2. 五月服务。两岗实际发布与人、关系 210183cc-f7d8-4686-8a4e-2150c9ad4897、b74be915-67c2-4be4-989c-a1fd1dc6d10a、cb5f9ab1-8397-413d-8777-644407ab47dd、73b3e30c-95f5-4a34-a7f4-67fb071adc23、210183cc-f7d8-4686-8a4e-2150c9ad4897、b74be915-67c2-4be4-989c-a1fd1dc6d10a、af4a8ad2-25c7-4f02-bae9-a89189ed4eef、cc665104-5fb6-4385-86c3-309aae9ac9b4，兼岗、目标日核定及修订 af4a8ad2-25c7-4f02-bae9-a89189ed4eef、e95c056e-5f0e-475f-ac6e-ffbe7d16b766、b046b5db-f220-43c8-96b7-b6ae8d6725ed。复验 13 日两岗 52 次及冻结另两次的拒绝号 31447121-bfc8-473b-94b2-31fc6b69e043、6dfa7c8e-ae71-4474-ac88-b570eef95ec6、9250bd2d-80c4-4f33-a362-145db8cb0cd9、b6ddb7c2-218c-4188-8b05-335778650bde、017ee3a7-993e-4872-b356-517099c579ac、137f621e-1b08-45b1-9337-3188b293a7ab、e96011b7-ef7e-48a1-9632-5e9ca792f914、73be7dd9-d0e6-4293-9cd1-a622dad57935、1d1829dc-117b-4ad2-a909-c1239c9c3d46、e3d2b0e3-8674-45cb-a085-cdba9a551aca、dab8f04c-f412-4285-b8b9-de5c8942fb40。周期、行、五月末第一未中岗、另次冻结拒绝号 045c1c0f-4c90-40a2-9b51-085ee14c838a、87e7e7c2-e41e-4178-a4d7-be7b1ef578ba、cb5f9ab1-8397-413d-8777-644407ab47dd、9146f70e-2cd9-4800-9352-c4d4919a211c。当月实试两岗，遮第一未中原件后三路 404。恢复后完整试算与原票相同，核验为真。前后均 2/2/3/6/6/3/3/3/78/3/36/69/0/0/0/0/0/0/4/4。
+3. 142 按人建册原号、周期、行 a1a3018b-15de-4a06-bbf9-996630c47a14、a9ee7c8c-f744-4ab8-9a02-57253ff070cc、6af86c68-33bd-4b61-bab8-d1361d8b50be，再冻结 42618988-7948-4555-ad3c-39a1dd62466b。原计划采用 2，后继增至 4，等值不增，遮目标侧不补建，旧号仍可读。按岗建册原号、周期、两行 160cc778-223e-41c5-9dd4-5f7881e03fa3、73cc8b90-6c06-4824-bc75-f7d7af66c1c6、97bb1460-3e22-43be-8513-dbd795a307ef、b0ab83d4-1d9b-43b6-acaf-5bce99d8bd10，采用 8 → 10。
+
+本次只用 18a8002a 的合成首聘与同关系兼岗。保留原版诊断，不计任职恢复段、跨管理日或页面验收。
+
+## 67　名单、本人原号、试算和冻结实施首轮
+
+[范围与计轮](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768790618)。在 10c6a17e 的[实施 R1](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7768979379) 核三个范围，名单与目标基薪三重，本人原号一重一普，试算冻结两重。去重三重一普。各累计一轮，连续无重大零轮。
+
+| 发现 | 影响 | 独立定向核销 |
+|---|---|---|
+| 01 重大 | 名单、试算及冻结 | 在比较行版前查实际承接岗身份与读权。无权时不能从行号辨认隐藏行，混合迟错仍为依赖失败 |
+| 02 重大 | 名单、试算及冻结 | 目标日有有效期时须查明其精确修订。无期仍可待补，有期缺件整退 |
+| 03 重大 | 名单、本人原号 | 从授予核每次分配、事件和回执，末版勾稽后判所指版本的历史权。反向从保留回执核修订，防止末修订和对应分配同时缺失时退认旧版 |
+| 04 普通 | 本人原号 | 仅奖金业务保存拒绝重复申请号头。一新一封闭两序均拒，单号摘要不变 |
+
+[第一次整改](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769230455) 六件至 6c8ec379，01、02、04 静销。03 [双遮反例](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769239316)未销，39ea0eb6 未启动。再补两件至 4ebae8db，10c6a17e 起累计 24797 字节，差 b8ac1a74。[原人定向再核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769284250)同因全销，不另计轮。双遮为受控测试设计，未据此认定真实库自然遗失。A 岗换 B 再回 A 后只撤 B 的历史权限未单独实测。
+
+## 68　跨域隔离核对和页面用例增差
+
+- [D 交件顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769169540)。C 管理日四件 42840fa8 和 520 §12 原差 69c20c5f 已在底。F 4ebae8db 上，E 的十一条路径对 18a8002a 一致，套 [36a35bb9](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769150780) 八件 119633 字节 cfc3b8c1 得 f083a675。十一件与 cb50573a 一致，9c220338 起全差 170002 字节 ed38fd5c。
+- [A 五件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769147910) 差 19f2465e、6f4183b1，合 100322 字节 bb7bc9e4。套至 13b7a0c0 再至 1c415f885f38a9596f73726304bda4b876f0107c，五件同 0646d666。组合对 10c6a17e 差 2af13581，逆套还原 4ebae8db。
+- [222 两声明](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769363031) 单独从 10c6a17e 至 e10535ec，仅 payroll223.spec.ts，18510 字节 399f8e5a。原题 420 秒，独题 240 秒，均为题限。原题保留真实业务后段，授予实际成功后中断应答，自动查回一次受控失败后由本人手查。另一题独立备样验证自动一次查回成功。两次关闭竞争按实得状态分支，原号未办须明确查明。分区独立登录同一经办人，旧稿 17000 元按原分配版 2 保留，冲突后查明、归还、复核同一原授予及分配版 3，才可沿用并另号改兼岗。未计入服务组合树或实跑。
+
+## 69　按行新办与查回的权限分流
+
+[实施 R2](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769555457) 对 1c415f88 各范围完整核验。新增重大 R2-01 一项，普通零。授予时原岗 A，后更正到 B。撤 B 读权后按新号办理，已知行传分配版 4 命中查回核 B，错传版 3 只核 A 就报版本冲突，可能泄露已隐藏行。名单与本人原号分别受影响，累计两轮，连续无重大均为零。完整试算范围未新增，累计两轮，连续无重大一轮。保留 R1 核销，未将整改计作全面轮次。
+
+按 [D 统一排查](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769542293)，4ebae8db 至 39b956a2 与 1c415f88 至 e8f773cf40efbcfa6a1c97ca98c64e2c2bb15512 同两件差 5224 字节 47c163b6。E、A 顺套分别至 b6a44625、2f67ffc8、e8f773cf，再反取至 39b956a2。组合相对 10c6a17e 差 39a4af5f。[定向独立核销](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769584083) 按以下业务结果分别核，限静态。
+
+- 预占、授予、退出、释放、更正和撤回共用入口。已授予不重算，先核名单身份及实际授予岗现权，再判调用人所传版本。未授予而需重算时保留原登记及计划锁顺序。
+- 精确版、错版和假行在无权时均不可用。真实岗出现无权混合迟错保留依赖错误，二十表不得新增。另测同额转回 A 后只撤中间 B 的读权或历史权，B 所据回执拒绝，原 A 与当前 A 按所指版核，撤回使用分配版 5。
+
+## 70　十六根同版独库与实施第三轮
+
+[排程与范围](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769601877)。P53，2026-12-16 北京时间 [19:52:16 接窗](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769692040)，[20:06:22 核清还 E](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770051118)。受测 e8f773cf40efbcfa6a1c97ca98c64e2c2bb15512，含 C 的管理日守卫、E 36a35bb9 和 A 0646d666。10c6a17e 起完整差 39a4af5f0490d2bd5bceed47a685a54eb6b35c6f4ea84f87a250cc4d157cb7d7。单工一次编译 35 秒，十六根分别在独库首过，零重试，逐根及外层退出 0。实根 121.01＋323.31＋133.12＋221.26＝798.70 秒，切换及清场等 12.30 秒，共 846 秒。逐根和结束时容器、卷集合均同，临时程序和归档树已收，固定环境未动。
+
+| 独库根 | 秒 | 实核 |
+|---|---:|---|
+| TestBonusRosterDayBinding | 19.47 | 实际管理日与事务绑定，未另出号 |
+| TestBonusRosterSource321 | 62.60 | 按人、指定岗、按原采用职务版核事实，区分失证及确证不在任 |
+| TestBonusRosterCancellation321 | 38.94 | 撤销和承继按原号取证 |
+| TestMayServicePlanAndAward319 | 120.50 | 五月仅兼岗月末合格，120000 × 12% ÷ 12 为 1200 元，一人一次。两岗各 13 日，双层 52 次 |
+| TestBonusAdoptionRoster142 | 47.93 | 原采用区分同日同版和按岗两行 |
+| TestBonusAwardEvidence143 | 45.40 | 无期与有期缺修订分开，双头颠倒顺序均拒，单头恢复可办 |
+| TestBonusReserveProof143 | 48.73 | 两序冲突、原件变更、按旧号查回以及按原版与现版换号 |
+| TestBonusGrantChain143 | 60.75 | 六动作精确、错版和假行失权 18 笔均 404，实际岗混合迟错 12 笔均 503。双遮与转回原岗见下 |
+| TestBonusSelection143 | 46.74 | 29 组三路拒绝无增，恢复后按人和按岗原行、零版分别核冻结与重送 |
+| TestBonusPassivePreview143 | 45.16 | 标记缺失拒绝不封闭，冻结原号重送，旧票失效 |
+| TestBonusOutcomeRace144 | 41.22 | 先办或先查，各验先持提交或回滚，四种次序第二连接均实际等锁 |
+| TestBonusBaseFirst143 | 45.91 | 首次、同额换版、撤回有无前段分别核旧试算 |
+| TestBonusRosterFirst143 | 43.75 | 名单先持，基薪核定等锁，名单回退与落版分验 |
+| TestBonusBaseRollback143 | 43.05 | 基薪先持回滚后按原号重送，二十表与基薪六项同时核对 |
+| TestBonusPlanFirst143 | 42.50 | 计划先持与核定反序，冲突无半笔，后续重送 |
+| TestBonusBaseAtomic143 | 46.05 | 批量前后各一冲突，全批退回 |
+
+[第 1–3 根任职与职务原号](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769777908)、[第 4–8 根周期、各次申请及二十表前后计数](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7769923259)、[第 9–16 根原号与勾稽](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770065195)。基薪缺修订和逐件遮读均为临库受控故障。授予后单遮八组，另验末修订、末分配同时缺失，回执仍在。换号拒绝无增，恢复后另号仅回执与受理结论各 7 至 8。转回原岗后只撤中间岗读权或历史权，原岗与当前岗按所指版可见，中间两版拒绝，撤回按分配版 5 办理。
+
+[实施 R3 整版独评](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770167814)，独评人只读核实装和断言。原五项维持核销。名单与原号各零重零普，累计三轮，连续无重大各一轮。试算零重一普，累计三轮，连续无重大两轮。R3-01 为核验输入允许省略试算标记的类型缺口。服务端已经拒绝，仍须核销公开合同及客户端。实际跨管理日、独立升级前缀、正式页面、222、原址及整版验收未计入十六根。
+
+## 71　独立页面差与工资导航
+
+1. [三件及两个独立增差](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770085535)。均以 e8f773cf 独立正套及逆套。A 产品三件 5b3c5599 得 937e19db，单独 222 差 399f8e5a 得 4a7e1cbb，共享导航单行 dbf261d3 得 c6adb426，仅增加业务单元目标同步导航，保留工资分组和权限刷新。上述页面没有并入 §70。
+2. [E 清单实证](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770176576)。原序实列 1164，222 整件含前置 15，分选为 14 和 6，业务 9＋1 互斥，企业五项各在。仅实列和选片，未启动浏览器。
+3. [工资覆盖及预算](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7770181384)。223 原入口需确认当次授权的首项。226 两档仍依赖原给定金额入口，保留到达工资菜单前的独立失败可能。040 模拟支持未保存取消、换日继续编辑、双标签重读与撤权，未证从工资切回业务单元的草稿和焦点。X1 的 [A 原件首败](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7770213805) 在企业第 2 项，未到奖金六题。未归因为导航。
