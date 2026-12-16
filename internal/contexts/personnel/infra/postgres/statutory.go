@@ -36,5 +36,8 @@ func (s StatutoryIdentities) StatutoryPerson(ctx context.Context, person string)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p.Summary{}, f.Fail(404, "STATUTORY_PERSON", "人员不可用")
 	}
-	return out, err
+	if err != nil {
+		return p.Summary{}, err
+	}
+	return out, nil
 }

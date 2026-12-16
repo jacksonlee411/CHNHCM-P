@@ -5,8 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -20,13 +20,16 @@ import (
 )
 
 type Store struct {
-	Instance     string
-	People       people.StatutoryIdentities
-	Posts        st.StatutorySources
-	Purpose      func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
-	Principal    func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
-	EnterpriseID func(context.Context) (string, error)
-	guard        access.Guard
+	purposeVersions map[string][2]string
+	// Only a positive M02 determination may filter a purpose from choices.
+	PurposeInapplicable func(error) bool
+	Instance            string
+	People              people.StatutoryIdentities
+	Posts               st.StatutorySources
+	Purpose             func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	Principal           func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	EnterpriseID        func(context.Context) (string, error)
+	guard               access.Guard
 }
 
 // WithGuard returns a request-local copy. Never retain a guard in the shared store.
@@ -65,9 +68,10 @@ func (s *Store) enterprise(ctx context.Context, g access.Guard) (string, error) 
 		return "", missing()
 	}
 	if e := g.ValidateUse(); e != nil {
-		return "", e
+		return "", accessFailure(e)
 	}
-	return s.EnterpriseID(ctx)
+	id, err := s.EnterpriseID(ctx)
+	return id, dependencyFailure(err)
 }
 
 type scope struct {
@@ -92,7 +96,8 @@ func (s *Store) authorize(ctx context.Context, g access.Guard, d scope, action s
 	case "enroll":
 		fields = []string{"contributionBasis"}
 	}
-	return access.StatutoryAccess(ctx, g, "contribution."+action, fact, fields)
+	decision, err := access.StatutoryAccess(ctx, g, "contribution."+action, fact, fields)
+	return decision, accessFailure(err)
 }
 
 func (s *Store) check(ctx context.Context, g access.Guard, d scope, action string) (bool, error) {
@@ -123,7 +128,16 @@ func (s *Store) check(ctx context.Context, g access.Guard, d scope, action strin
 	return employer, nil
 }
 
-func (s *Store) receipt(ctx context.Context, g access.Guard, key string) (*p.Receipt, []byte, error) {
+// The exact records whose access was checked travel with the receipt.
+// A replay must not project a second, independently selected version.
+type checkedReceipt struct {
+	p.Receipt
+	digest []byte
+	quote  p.QuoteResult
+	source record
+}
+
+func (s *Store) receipt(ctx context.Context, g access.Guard, key string) (*checkedReceipt, []byte, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return nil, nil, e
@@ -138,16 +152,28 @@ func (s *Store) receipt(ctx context.Context, g access.Guard, key string) (*p.Rec
 	if e = dbtx.Lock(ctx, "contribution/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
 		return nil, nil, e
 	}
-	var r p.Receipt
-	var digest []byte
+	var r checkedReceipt
+	var raw string
 	r.RequestID = key
-	e = tx.QueryRow(ctx, `SELECT split_part(action,'/',1),split_part(action,'/',2),object_id::text,revision::text,digest FROM contribution.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, subject, key).Scan(&r.Original.Kind, &r.Action, &r.Original.ID, &r.Original.Revision, &digest)
-	if errors.Is(e, pgx.ErrNoRows) {
+	e = tx.QueryRow(ctx, `SELECT action,object_id::text,revision::text,digest FROM contribution.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, subject, key).Scan(&raw, &r.Original.ID, &r.Original.Revision, &r.digest)
+	if e == pgx.ErrNoRows {
 		return nil, nil, nil
 	}
-	return &r, digest, e
+	if e != nil {
+		return nil, nil, dependencyFailure(e)
+	}
+	kind, action, ok := strings.Cut(raw, "/")
+	if !ok || !ids(r.Original.ID, r.Original.Revision) || len(r.digest) != sha256.Size ||
+		!(kind == "assessment" && (action == "determine" || action == "reassess") || category(kind) && (action == "create" || action == "correct" || action == "delete")) {
+		return nil, nil, missing()
+	}
+	r.Original.Kind, r.Action = kind, action
+	if e = s.receiptAccess(ctx, g, &r); e != nil {
+		return nil, nil, e
+	}
+	return &r, r.digest, nil
 }
-func (s *Store) request(ctx context.Context, g access.Guard, key, kind, action string, in any) (*p.Receipt, []byte, error) {
+func (s *Store) request(ctx context.Context, g access.Guard, key, kind, action string, in any) (*checkedReceipt, []byte, error) {
 	r, old, e := s.receipt(ctx, g, key)
 	if e != nil {
 		return nil, nil, e
@@ -158,10 +184,7 @@ func (s *Store) request(ctx context.Context, g access.Guard, key, kind, action s
 	}
 	h := sha256.Sum256(append([]byte(kind+"/"+action+"/"), b...))
 	if r != nil {
-		if e = s.receiptAccess(ctx, g, *r); e != nil {
-			return nil, nil, e
-		}
-		if !bytes.Equal(h[:], old) {
+		if r.Original.Kind != kind || r.Action != action || !bytes.Equal(h[:], old) {
 			return nil, nil, conflict()
 		}
 	} else {
@@ -193,10 +216,7 @@ func (s *Store) CommandReceipt(ctx context.Context, g access.Guard, key string) 
 	if r == nil {
 		return p.Receipt{}, missing()
 	}
-	if e = s.receiptAccess(ctx, g, *r); e != nil {
-		return p.Receipt{}, e
-	}
-	return *r, nil
+	return r.Receipt, nil
 }
 
 func (s *Store) IsRegular(ctx context.Context, person, month, revision string) (bool, error) {
@@ -220,5 +240,8 @@ func (s *Store) IsRegular(ctx context.Context, person, month, revision string) (
 	var ok bool
 	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_assessment r JOIN contribution.obligation b USING(instance_id,revision)
  WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3 AND b.revision=$4)`, s.Instance, person, month+"-01", revision).Scan(&ok)
-	return ok, e
+	if e != nil {
+		return false, e
+	}
+	return ok, nil
 }

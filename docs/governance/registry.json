@@ -5082,11 +5082,11 @@
       "scope": "321 第 3 批 E 的适期人事、参缴政策和登记、基数、义务、缴付证明、实扣及追溯调基。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-15",
-        "reviewer": "独立评审者 review199，D 核收",
-        "scope": "四轮核实两期任职、参缴原件、授权、证明、扣收与调基，覆盖原件过期和两账户边界。",
+        "date": "2026-12-16",
+        "reviewer": "独立评审者 review199、plan_delta",
+        "scope": "沿用既有采用与计费方案，补评原人事、完整扣收、来源故障、候选过保和错误交付。",
         "result": "accepted",
-        "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+        "evidence": "docs/verification/321-regular-contribution-sources.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5110,11 +5110,11 @@
       "scope": "321 第 3 批 E 的任职与参缴公开接口、来源核验、按险种核定、扣收及余额并发和原号复验。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-15",
-        "reviewer": "独立评审者 review199，D 核收",
-        "scope": "四轮核实两期任职、参缴原件、授权、证明、扣收与调基，覆盖原件过期和两账户边界。",
+        "date": "2026-12-16",
+        "reviewer": "独立评审者 review199、plan_delta",
+        "scope": "沿用既有采用与计费方案，补评原人事、完整扣收、来源故障、候选过保和错误交付。",
         "result": "accepted",
-        "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+        "evidence": "docs/verification/321-regular-contribution-sources.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6495,6 +6495,129 @@
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
       {
+        "path": "docs/verification/321-regular-contribution-sources.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-413",
+          "CHNHCM-414",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-16",
+        "base_commit": "722c845dde5bf84bfe24fa375cde25d8d9ee97e8",
+        "working_tree": "clean",
+        "change_description": "范围 2 来源故障、原人事核验和过保候选的方案与实施复评。",
+        "environment": "ThinkPad P53，固定 wt-dev-e，独占 PostgreSQL 18.6 一次性测试库。",
+        "scope": "M01、M04、M12 参缴原件与当月复核、授权目录和扣收。",
+        "purpose": "retest",
+        "conclusion": "原版把取证异常误判为变更，同人过保仍有残留。修后原任职与实时分别核验，五根通过。采用与目录连续无重大分别为两轮、四轮。真实工资组合另验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "bd00e5bc 来源错误覆盖文件修正后 25 项命中 21 败",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "80259a3e 来源 27 项与授权、常规、余额、历史",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "76f725d1 兼岗雇佣错引及同人过保",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "b6fd51d0 兼岗原版、目录和来源复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "6d1d05e1 扩页测试包装未命中",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "1a6e542d 实时兼岗同版矛盾重核前后",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "9162656d 任职段交叉核验、名单与余额",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "5b45c032 同一核定复取的雇佣错引与缺段",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          },
+          {
+            "check": "722c845d 原核定及重核版逐次核验、授权、常规、余额、历史、来源五根",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-sources.md"
+          }
+        ],
+        "limitations": [
+          "独立头未接 F 的新用途分类器和工资工作台。过保时点、跨页扩岗及损坏投影采用注入。"
+        ]
+      },
+      {
+        "path": "docs/verification/321-regular-contribution-retest.md",
+        "related_documents": [
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-413",
+          "CHNHCM-414",
+          "CHNHCM-003"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-16",
+        "base_commit": "d4cce654c59aac0d3598e7339ebd977f5d9e810e",
+        "working_tree": "clean",
+        "change_description": "E 的范围 2 回溯及第五、六轮实施独评，分开核对认证、授权、业务和数据库错误。",
+        "environment": "ThinkPad P53，固定 wt-dev-e，测试独占 PostgreSQL 18.6 临时实例。",
+        "scope": "M01/M04 适期事实及 M12 原件、回执、重送、扣收和余额。",
+        "purpose": "retest",
+        "conclusion": "原头中途 401 误报 404，原件读失败带值。修复、独核及实库复验通过，末两轮无重大。工作台和后续会话守卫另验。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "fca3d944 中途认证及已失败事务重读原件",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "5c27af13 认证与失败零值首轮复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "5c27af13 独立计数后的重送最后投影及范围变更",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "916c4742 两连接序列化及授权、常规、余额、历史四根复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          },
+          {
+            "check": "d4cce654 回滚状态、原成功件及累计静态确认",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-retest.md"
+          }
+        ],
+        "limitations": [
+          "故障切点使用替身守卫，数据库错误在隔离实库验证。F 的工作台路由、后续会话与兼岗增量另验。"
+        ],
+        "follow_up": "docs/verification/321-regular-contribution-sources.md"
+      },
+      {
         "path": "docs/verification/321-regular-contribution-implementation.md",
         "related_documents": [
           "CHNHCM-321",
@@ -6504,15 +6627,15 @@
           "CHNHCM-003"
         ],
         "format": "numbered",
-        "status": "draft",
-        "date": "2026-12-15",
+        "status": "final",
+        "date": "2026-12-16",
         "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
         "working_tree": "clean",
         "change_description": "E 的 321 第三批适期人事和参缴实施后独评、隔离实库及真实授权复验。",
         "environment": "ThinkPad P53，固定 wt-dev-e，测试独占 PostgreSQL 18.6 临时实例。",
         "scope": "范围 2，M01、M04、M12，含 C 的授权与 F 的组织用途接入。",
         "purpose": "acceptance",
-        "conclusion": "实施后第一轮独立核查发现八重四普，尚在整改。",
+        "conclusion": "实施四轮十三重九普均独立核销，末两轮无重大。范围 2 提供方通过，联合版本按实际覆盖另列。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6544,11 +6667,62 @@
             "check": "1a61195a 真实授权及撤权两序",
             "result": "passed",
             "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "bc72abaf 首轮分次独立核销完毕",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "bc72abaf 实施后第二轮五重三普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "e8e1a69b 第二轮分次独立核销完毕",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "7a205415 三笔工资与两类反向续办，含夹具",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "c6e2b138 分用途实库四根及升级准入八根",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "c6e2b138 第三轮登记段失权反例",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "27668a8b 原登记及重核前件、真实分账",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "27668a8b 第四轮原证明登记失权反例",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "063e2a28 四轮独立核销及整版确认",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
+          },
+          {
+            "check": "063e2a28 证明两版及参缴四根复验",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-implementation.md"
           }
         ],
         "limitations": [
-          "工资和所得联合封存、履行及工作台浏览器验收由相应分支另验。"
-        ]
+          "工资和所得联合封存含夹具。最新联合版、关闭夹具后的普通兼岗及菜单浏览器另验。"
+        ],
+        "follow_up": "docs/verification/321-regular-contribution-retest.md"
       },
       {
         "path": "docs/verification/321-regular-contribution-plan-review.md",
@@ -6561,14 +6735,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-15",
+        "date": "2026-12-16",
         "base_commit": "08003ea66984a0b93be3ef13b5a2e5ccec6af76e",
         "working_tree": "clean",
         "change_description": "E 对 321 第三批适期人事、参缴义务、工资扣收及两期调基的双规格独评。",
         "environment": "ThinkPad P53 固定 wt-dev-e，独立评审代理 review199。",
         "scope": "范围 2 的 413、414 及 C、F 公开交接，账户和字段分权，旧权隔离、余额与证明采用。",
         "purpose": "review",
-        "conclusion": "方案四轮，五重六普均独立核销，末两轮无重大，1cbe17af 整版通过。实施后另评。",
+        "conclusion": "初案四轮，主体选择和申报增量再评三轮。七轮六重九普均独立核销，末两轮无重大，528e3c90 整版通过。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6598,6 +6772,31 @@
           },
           {
             "check": "1cbe17af 第三轮定向复核、第四轮及整版检查",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "0e348b34 第五轮一重一普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "e533411c 第五轮定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "392061b5 第六轮两普",
+            "result": "failed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "50c3b030 第六轮定向复核",
+            "result": "passed",
+            "evidence": "docs/verification/321-regular-contribution-plan-review.md"
+          },
+          {
+            "check": "528e3c90 第七轮及增量后整版确认",
             "result": "passed",
             "evidence": "docs/verification/321-regular-contribution-plan-review.md"
           }

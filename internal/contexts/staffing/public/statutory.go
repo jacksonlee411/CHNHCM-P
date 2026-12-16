@@ -25,3 +25,16 @@ type StatutorySources interface {
 type StatutoryCandidates interface {
 	StatutoryCandidates(context.Context, string, foundation.Period) ([]string, error)
 }
+
+// OriginalStatutorySources verifies an adopted subperiod of a published
+// assignment in the caller's authorized transaction. It grants no read access.
+type OriginalStatutorySources interface {
+	OriginalStatutoryPeriod(context.Context, StatutoryPeriod) (bool, error)
+}
+
+// StatutoryVacancies supplies evidence for checking an existing adoption
+// when the current roster has no rows. It cannot authorize a new assessment.
+type StatutoryVacancies interface {
+	StatutoryMonthVacant(ctx context.Context, person string, period foundation.Period, assignments []string) (bool, error)
+	OriginalPayPeriods(ctx context.Context, assignment, source string, period foundation.Period) ([]foundation.Period, error)
+}

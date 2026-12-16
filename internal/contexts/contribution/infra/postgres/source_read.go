@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
+
 	"slices"
 	"time"
 
@@ -15,10 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func unavailable(e error) bool {
-	var x *f.Fault
-	return errors.As(e, &x) && (x.Status == 403 || x.Status == 404)
-}
 func category(kind string) bool {
 	return slices.Contains([]string{"account", "policy", "enrollment", "proof"}, kind)
 }
@@ -71,11 +67,11 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
  FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
  AND ($3::text='' OR id=nullif($3,'')::uuid)
  AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Subject, &r.Authority, &r.From, &r.Until, &r.RecordedAt)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return record{}, missing()
 	}
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
 	version := r.Revision
 	if r.Action == "delete" {
@@ -108,7 +104,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		r.Enrollment = v
 		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared)
 		if e == nil && v.IncomeSource != version {
-			return record{}, conflict()
+			return record{}, incompleteSource{}
 		}
 		r.person, r.account = v.Person, v.Account
 	case "proof":
@@ -116,8 +112,11 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		r.Proof = v
 		e = row(`SELECT enrollment_id::text,enrollment_version::text,origin,event_id,line_id,source_version,status,business_day::text,amount_cents,e.person_id::text,e.account_id::text FROM contribution.proof q JOIN contribution.enrollment e ON e.instance_id=q.instance_id AND e.revision=q.enrollment_version WHERE q.instance_id=$1 AND q.revision=$2`).Scan(&v.Enrollment, &v.EnrollmentVersion, &v.Origin, &v.Event, &v.Line, &v.Version, &v.Status, &v.BusinessDay, &v.Amount, &r.person, &r.account)
 	}
+	if e == pgx.ErrNoRows {
+		return record{}, incompleteSource{verificationFailure{e}}
+	}
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
 	return r, nil
 }
@@ -140,16 +139,23 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	if e != nil {
 		return p.Source{}, e
 	}
-	current, e := s.record(ctx, r.kind, r.ID, "")
+	current, e := s.capabilityRecord(ctx, r.kind, r.ID)
 	if e != nil && !unavailable(e) {
 		return p.Source{}, e
+	}
+	if e == nil {
+		if current.ID != r.ID || current.Action == "delete" {
+			return p.Source{}, incompleteSource{}
+		}
+		if err := s.matchRecord(ctx, current); err != nil {
+			return p.Source{}, err
+		}
 	}
 	can := write.Allowed && current.Revision == r.Revision
 	remove := can
 	if can {
-		var fault *f.Fault
 		if err := s.canRemove(ctx, r); err != nil {
-			if !errors.As(err, &fault) || fault.Status != 409 {
+			if !inapplicable(err) {
 				return p.Source{}, err
 			}
 			remove = false
@@ -158,8 +164,14 @@ func (s *Store) sourceView(ctx context.Context, g access.Guard, r record) (p.Sou
 	if can && r.Proof != nil {
 		// A new correction has to adopt the current registration. Reading
 		// this proof or removing an unused one does not require that grant.
-		reg, err := s.record(ctx, "enrollment", r.Proof.Enrollment, "")
+		reg, err := s.capabilityRecord(ctx, "enrollment", r.Proof.Enrollment)
 		if err == nil {
+			if reg.ID != r.Proof.Enrollment || reg.Action == "delete" {
+				return p.Source{}, incompleteSource{}
+			}
+			if failure := s.matchRecord(ctx, reg); failure != nil {
+				return p.Source{}, failure
+			}
 			_, err = s.check(ctx, g, reg.scope(), "enroll")
 		}
 		if err != nil && !unavailable(err) {
@@ -215,4 +227,27 @@ func (s *Store) accountLock(ctx context.Context, id string, write bool) error {
 	}
 	_, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", key)
 	return e
+}
+
+// A deleted source has no current version. A failed selection of a live
+// version must not silently disable actions on an otherwise valid replay.
+func (s *Store) capabilityRecord(ctx context.Context, kind, id string) (record, error) {
+	current, err := s.record(ctx, kind, id, "")
+	if err != nil && !unavailable(err) {
+		return record{}, err
+	}
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return record{}, e
+	}
+	var ok bool
+	e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r
+ WHERE r.instance_id=$1 AND r.category=$2 AND r.id=$3 AND `+currentRecord+`),'')=$4`, s.Instance, kind, id, current.Revision).Scan(&ok)
+	if e != nil {
+		return record{}, dependencyFailure(e)
+	}
+	if !ok {
+		return record{}, incompleteSource{}
+	}
+	return current, err
 }

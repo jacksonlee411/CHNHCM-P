@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 
@@ -22,6 +21,12 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b) && len(slices.Compact(a)) == len(b)
 }
 func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
+	v, err := s.quote(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
+	s = s.checkIdentities()
 	var zero p.QuoteResult
 	if in.Purpose != "payroll" && in.Purpose != "tax" || !ids(in.Person) || in.Expected != "" && !ids(in.Expected) || len(in.Assignments) == 0 || !ids(in.Assignments...) {
 		return zero, invalid()
@@ -39,11 +44,23 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	if head == nil || in.Expected != "" && head.Revision != in.Expected {
 		return zero, conflict()
 	}
+	if head.Person != in.Person || head.Month != in.Month {
+		return zero, verificationFailure{}
+	}
+	if e = s.matchObligation(ctx, *head, true); e != nil {
+		return zero, e
+	}
 	if e = s.sourceLock(ctx, head.Authority, false); e != nil {
 		return zero, e
 	}
 	q, e := s.OriginalQuote(ctx, in.Person, in.Month, head.Revision)
 	if e != nil {
+		return zero, e
+	}
+	if !reflect.DeepEqual(*head, q.Obligation) {
+		return zero, verificationFailure{}
+	}
+	if e = s.matchAssessment(ctx, q); e != nil {
 		return zero, e
 	}
 	a, e := s.calculate(ctx, s.guard, *head, &q)
@@ -72,6 +89,9 @@ func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 		l.Status, l.Proof = current.Status, current.Proof
 		l.PayrollCents, l.CollectedCents, l.ReservedCents = current.PayrollCents, current.CollectedCents, current.ReservedCents
 		l.AvailableCents, l.ExcessCents = current.AvailableCents, current.ExcessCents
+		if e = s.verifyCurrentLine(ctx, q.Obligation, *l); e != nil {
+			return zero, e
+		}
 	}
 	if e = s.retained(ctx, head.Person, a.personVersion); e != nil {
 		return zero, e
@@ -88,11 +108,11 @@ func (s *Store) refresh(ctx context.Context, b p.Obligation) (p.QuoteResult, err
 	}
 	rows, e := tx.Query(ctx, "SELECT DISTINCT assignment_id::text FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision)
 	if e != nil {
-		return p.QuoteResult{}, e
+		return p.QuoteResult{}, dependencyFailure(e)
 	}
 	list, e := pgx.CollectRows(rows, pgx.RowTo[string])
 	if e != nil {
-		return p.QuoteResult{}, e
+		return p.QuoteResult{}, dependencyFailure(e)
 	}
 	return s.Quote(ctx, p.QuoteRequest{Person: b.Person, Month: b.Month, Expected: b.Revision, Purpose: "payroll", Assignments: list})
 }
@@ -105,13 +125,24 @@ func (s *Store) latestResult(ctx context.Context, b p.Obligation) (string, error
 	rows, e := tx.Query(ctx, `SELECT c.result_id::text FROM contribution.deduction c WHERE c.instance_id=$1 AND c.person_id=$2 AND c.month=$3 AND c.entry_kind='adopted'
  AND NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=c.instance_id AND n.previous_result=c.result_id AND n.entry_kind='adopted')`, s.Instance, b.Person, b.Month+"-01")
 	if e != nil {
-		return "", e
+		return "", dependencyFailure(e)
 	}
 	result, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if errors.Is(e, pgx.ErrNoRows) {
-		return "", nil
+	if e != nil && e != pgx.ErrNoRows {
+		return "", dependencyFailure(e)
 	}
-	return result, e
+	var ok bool
+	e = tx.QueryRow(ctx, `SELECT CASE WHEN $4::text='' THEN count(*)=0 ELSE
+ count(*) FILTER(WHERE NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=d.instance_id AND n.previous_result=d.result_id AND n.entry_kind='adopted'))=1
+ AND bool_or(d.result_id::text=$4 AND NOT EXISTS(SELECT FROM contribution.deduction n WHERE n.instance_id=d.instance_id AND n.previous_result=d.result_id AND n.entry_kind='adopted')) END
+ FROM contribution.deduction d WHERE d.instance_id=$1 AND d.person_id=$2 AND d.month=$3 AND d.entry_kind='adopted'`, s.Instance, b.Person, b.Month+"-01", result).Scan(&ok)
+	if e != nil {
+		return "", dependencyFailure(e)
+	}
+	if !ok {
+		return "", verificationFailure{}
+	}
+	return result, nil
 }
 func (s *Store) active(ctx context.Context, line p.Allocation) error {
 	tx, e := dbtx.Require(ctx)
@@ -123,7 +154,7 @@ func (s *Store) active(ctx context.Context, line p.Allocation) error {
  AND c.revision=$4 AND c.cents=$5 AND c.source_kind='payroll' AND c.original_id IS NULL
  AND NOT EXISTS(SELECT FROM contribution.collection n WHERE n.instance_id=c.instance_id AND n.original_id=c.id))`, s.Instance, line.ID, line.Obligation, line.Revision, line.Cents).Scan(&active)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if !active {
 		return conflict()
@@ -138,33 +169,38 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 	if last == "" {
 		return nil, nil
 	}
-	prev, e := s.Adoption(ctx, last)
+	saved, e := s.readBooked(ctx, last)
 	if e != nil {
 		return nil, e
 	}
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return nil, e
+	prev := saved.AllocationResult
+	if prev.Quote.Obligation.Person != now.Obligation.Person || prev.Quote.Obligation.Month != now.Obligation.Month {
+		return nil, verificationFailure{}
 	}
-	var reversal bool
-	if e = tx.QueryRow(ctx, "SELECT reversal FROM contribution.regular_adoption WHERE instance_id=$1 AND result_id=$2", s.Instance, last).Scan(&reversal); e != nil {
-		return nil, e
-	}
-	if !reversal {
-		if e = s.CheckAdoption(ctx, last); e != nil {
+	if !saved.reversal {
+		if e = s.requireActiveAdoption(ctx, last); e != nil {
 			return nil, e
 		}
 	} else {
+		// A reversal may release the balance without authorizing another
+		// deduction. Verify the full predecessor before removing its offsets.
+		// Its proof may legitimately differ from the new quote.
+		if _, err := s.verifiedUses(ctx, prev.Quote.Obligation); err != nil {
+			return nil, err
+		}
+		if _, err := s.verifyCollections(ctx, saved); err != nil {
+			return nil, err
+		}
 		// Negative rows are the offsets of the last positive movements.
 		// Earlier positive rows are retained by reference, never posted again.
 		prev.Lines = slices.DeleteFunc(prev.Lines, func(v p.Allocation) bool { return !v.Carried })
 		if prev.MonthCents == 0 && len(prev.Lines) == 0 {
 			return nil, nil
 		}
-		for i, l := range now.Lines {
-			if l.Proof != prev.Quote.Lines[i].Proof {
-				return nil, conflict()
-			}
+	}
+	for i, l := range now.Lines {
+		if l.Proof != prev.Quote.Lines[i].Proof {
+			return nil, conflict()
 		}
 	}
 	b := now.Obligation
@@ -185,6 +221,12 @@ func (s *Store) priorForApply(ctx context.Context, last string, now p.QuoteResul
 }
 
 func (s *Store) ReserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
+	v, err := s.reserveAndApply(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) reserveAndApply(ctx context.Context, in p.ApplyRequest) (p.AllocationResult, error) {
+	s = s.checkIdentities()
 	var zero p.AllocationResult
 	b := in.Quote.Obligation
 	if !ids(in.Result, in.Proposal, in.ProposalVersion, in.Assignment, in.PayLine, b.Revision) || in.Previous != "" && !ids(in.Previous) || !ids(in.Prior...) {
@@ -301,6 +343,17 @@ func (s *Store) insertAdoption(ctx context.Context, out p.AllocationResult, reve
 }
 
 func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult, error) {
+	saved, err := s.readBooked(ctx, result)
+	return saved.AllocationResult, adoptionFailure(err)
+}
+func (s *Store) readBooked(ctx context.Context, result string) (bookedResult, error) {
+	v, err := s.adoptionRows(ctx, result)
+	if err != nil {
+		return bookedResult{}, err
+	}
+	return s.booked(ctx, v)
+}
+func (s *Store) adoptionRows(ctx context.Context, result string) (p.AllocationResult, error) {
 	var zero, out p.AllocationResult
 	if !ids(result) {
 		return zero, missing()
@@ -315,11 +368,11 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
  a.proposal_id::text,a.proposal_version::text,a.assignment_id::text,a.pay_line::text,c.amount_cents,c.delta_cents
  FROM contribution.regular_adoption a JOIN contribution.deduction c USING(instance_id,result_id)
  WHERE a.instance_id=$1 AND a.result_id=$2 AND c.entry_kind='adopted' AND c.source_revision=a.revision`, s.Instance, result).Scan(&person, &month, &version, &out.Previous, &out.Proposal, &out.ProposalVersion, &out.Assignment, &out.PayLine, &out.MonthCents, &out.DeltaCents)
-	if errors.Is(e, pgx.ErrNoRows) {
+	if e == pgx.ErrNoRows {
 		return zero, missing()
 	}
 	if e != nil {
-		return zero, e
+		return zero, dependencyFailure(e)
 	}
 	out.Quote, e = s.OriginalQuote(ctx, person, month, version)
 	if e != nil {
@@ -337,7 +390,10 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
  FROM contribution.adoption_line a LEFT JOIN contribution.collection c ON c.instance_id=a.instance_id AND c.id=a.allocation_id
  WHERE a.instance_id=$1 AND a.result_id=$2 AND a.obligation_id=$3 AND a.revision=$4`, s.Instance, result, l.ID, l.Revision).Scan(&proof, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &alloc.ID, &alloc.Revision, &alloc.Original, &alloc.Cents, &alloc.Carried)
 		if e != nil {
-			return zero, e
+			return zero, dependencyFailure(e)
+		}
+		if l.EmployeeCents == 0 && (proof != "" || alloc != (p.Allocation{})) {
+			return zero, verificationFailure{}
 		}
 		if l.Proof, e = s.proof(ctx, *l, proof, false); e != nil {
 			return zero, e
@@ -353,39 +409,13 @@ func (s *Store) Adoption(ctx context.Context, result string) (p.AllocationResult
 	return out, nil
 }
 
-func (s *Store) CheckAdoption(ctx context.Context, result string) error {
-	original, e := s.Adoption(ctx, result)
-	if e != nil {
-		return e
-	}
-	b := original.Quote.Obligation
-	now, e := s.refresh(ctx, b)
-	if e != nil {
-		return e
-	}
-	tx, _ := dbtx.Require(ctx)
-	var reversed bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_adoption a JOIN contribution.deduction c USING(instance_id,result_id)
- WHERE a.instance_id=$1 AND a.reversal AND (a.result_id=$2 OR c.previous_result=$2))`, s.Instance, result).Scan(&reversed)
-	if e != nil {
-		return e
-	}
-	if reversed {
-		return conflict()
-	}
-	for i, l := range now.Lines {
-		if l.Proof != original.Quote.Lines[i].Proof || l.EmployeeCents != l.PayrollCents || l.ReservedCents != 0 || l.CollectedCents != 0 {
-			return conflict()
-		}
-	}
-	for _, l := range original.Lines {
-		if e = s.active(ctx, l); e != nil {
-			return e
-		}
-	}
-	return nil
-}
 func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
+	v, err := s.reverse(ctx, in)
+	return v, adoptionFailure(err)
+}
+
+func (s *Store) reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationResult, error) {
+	s = s.checkIdentities()
 	var zero p.AllocationResult
 	if !ids(in.Person, in.Original, in.Result, in.Revision) || in.Original == in.Result {
 		return zero, invalid()
@@ -398,7 +428,7 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 	if b.Person != in.Person || b.Month != in.Month || b.Revision != in.Revision || !slices.Equal(original.Lines, in.Lines) || in.DeltaCents != -original.DeltaCents {
 		return zero, conflict()
 	}
-	if e = s.CheckAdoption(ctx, in.Original); e != nil {
+	if e = s.requireActiveAdoption(ctx, in.Original); e != nil {
 		return zero, e
 	}
 	last, e := s.latestResult(ctx, b)
@@ -412,6 +442,23 @@ func (s *Store) Reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 	reverse.Quote, e = s.refresh(ctx, b)
 	if e != nil {
 		return zero, e
+	}
+	if !reflect.DeepEqual(reverse.Quote.Obligation, b) {
+		return zero, verificationFailure{}
+	}
+	for i, l := range reverse.Quote.Lines {
+		prior := original.Quote.Lines[i]
+		// Compare immutable data after accounting for the payroll amount posted since the initial quote.
+		prior.PayrollCents = prior.EmployeeCents
+		prior.AvailableCents = 0
+		if prior != l {
+			return zero, verificationFailure{}
+		}
+	}
+	for _, line := range original.Lines {
+		if e = s.active(ctx, line); e != nil {
+			return zero, e
+		}
 	}
 	reverse.Result, reverse.Previous, reverse.DeltaCents = in.Result, in.Original, in.DeltaCents
 	reverse.MonthCents += in.DeltaCents

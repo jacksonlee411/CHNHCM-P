@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -97,54 +96,92 @@ type use struct {
 
 func (s *Store) purposes(ctx context.Context, g access.Guard, authority string, period f.Period, bu, location string) ([]org.LegalAdoption, error) {
 	if s.Purpose == nil || g == nil {
-		return nil, missing()
+		return nil, verificationFailure{}
 	}
 	refs, e := s.Purpose(ctx, g, authority, org.PurposeCheck{Period: period, BU: bu, Location: location, Role: "contribution"})
 	if e != nil {
-		return nil, sourceFailure(e, conflict())
+		return nil, s.purposeFailure(e)
 	}
 	cursor := period.From
 	for _, v := range refs {
-		if !v.Period.Valid() || v.From != cursor || !ids(v.EntityVersion, v.EntityRevision, v.PurposeVersion, v.Declaration) || !ids(v.Bindings...) {
-			return nil, conflict()
+		if !v.Period.Valid() || !covers(period, v.Period) || v.EntityVersion != refs[0].EntityVersion || v.PurposeVersion != refs[0].PurposeVersion || v.From != cursor || !ids(v.EntityVersion, v.EntityRevision, v.PurposeVersion, v.Declaration) || !ids(v.Bindings...) {
+			return nil, verificationFailure{}
 		}
 		cursor = v.Until
 	}
 	if len(refs) == 0 || cursor != period.Until {
-		return nil, conflict()
+		return nil, verificationFailure{}
+	}
+	if err := s.checkPurposeVersion(authority, refs[0]); err != nil {
+		return nil, err
 	}
 	return refs, nil
 }
 func (s *Store) employments(ctx context.Context, g access.Guard, authority, employer, person, assignment string, period f.Period) (string, []use, error) {
+	return s.checkedEmployments(ctx, g, authority, employer, person, assignment, period, nil)
+}
+
+// Directory labels and role numbers must come from the exact terms just
+// verified for the same person. Both reads run under one identity lock.
+func (s *Store) checkedEmployments(ctx context.Context, g access.Guard, authority, employer, person, assignment string, period f.Period, expected []st.StatutoryPeriod) (string, []use, error) {
+	return s.resolveEmployments(ctx, g, authority, employer, person, assignment, period, expected, nil)
+}
+
+func (s *Store) resolveEmployments(ctx context.Context, g access.Guard, authority, employer, person, assignment string, period f.Period, expected []st.StatutoryPeriod, saved *adoptionPosts) (string, []use, error) {
 	if s.People == nil || s.Posts == nil || g == nil {
-		return "", nil, missing()
+		return "", nil, verificationFailure{}
 	}
 	who, e := s.People.StatutoryPerson(ctx, person)
 	if e != nil {
-		return "", nil, sourceFailure(e, missing())
+		return "", nil, personFailure(e)
 	}
 	if who.ID != person || !ids(who.SourceVersion) {
-		return "", nil, missing()
+		return "", nil, verificationFailure{}
 	}
 	posts, e := s.Posts.StatutoryPeriods(ctx, person, period)
 	if e != nil {
-		return "", nil, sourceFailure(e, conflict())
+		return "", nil, dependencyFailure(e)
 	}
-	cursor := map[string]string{}
-	var uses []use
-	for _, a := range posts {
-		if a.Person != person || a.Employer != employer || !ids(a.Employment, a.Assignment, a.Source) {
-			return "", nil, conflict()
-		}
-		start, ok := cursor[a.Assignment]
+	if expected != nil && !slices.Equal(posts, expected) {
+		return "", nil, verificationFailure{}
+	}
+	// Compare the actual post to its own publication before treating a
+	// difference from the saved adoption as an established change.
+	if len(posts) > 0 && period.Until != "" {
+		originals, ok := s.Posts.(st.OriginalStatutorySources)
 		if !ok {
-			start = period.From
+			return "", nil, verificationFailure{}
 		}
-		if start != a.From || !a.Period.Valid() || !covers(period, a.Period) {
-			return "", nil, conflict()
+		for _, post := range posts {
+			valid, err := originals.OriginalStatutoryPeriod(ctx, post)
+			if err != nil {
+				return "", nil, dependencyFailure(err)
+			}
+			if !valid {
+				return "", nil, verificationFailure{}
+			}
 		}
-		cursor[a.Assignment] = a.Until
+	}
+	if len(posts) == 0 && saved != nil {
+		if err := s.verifyVacancy(ctx, g, authority, employer, person, assignment, period, saved); err != nil {
+			return "", nil, err
+		}
+		if err := s.retained(ctx, person, who.SourceVersion); err != nil {
+			return "", nil, err
+		}
+		return who.SourceVersion, nil, nil
+	}
+	if err := eligiblePosts(posts, period, person, employer, assignment); err != nil {
+		return "", nil, err
+	}
+	var uses []use
+	var gap bool
+	for _, a := range posts {
 		refs, e := s.purposes(ctx, g, authority, a.Period, a.BU, a.Location)
+		if inapplicable(e) {
+			gap = true
+			continue
+		}
 		if e != nil {
 			return "", nil, e
 		}
@@ -154,13 +191,8 @@ func (s *Store) employments(ctx context.Context, g access.Guard, authority, empl
 			uses = append(uses, use{b, v})
 		}
 	}
-	if cursor[assignment] != period.Until || len(uses) == 0 {
+	if gap {
 		return "", nil, conflict()
-	}
-	for _, end := range cursor {
-		if end != period.Until {
-			return "", nil, conflict()
-		}
 	}
 	if e = s.retained(ctx, person, who.SourceVersion); e != nil {
 		return "", nil, e
@@ -290,7 +322,7 @@ func (s *Store) canRemove(ctx context.Context, r record) error {
  OR EXISTS(SELECT FROM contribution.obligation_line l WHERE l.instance_id=a.instance_id AND a.revision IN(l.policy_version,l.enrollment_version,l.proof_version))
  OR EXISTS(SELECT FROM contribution.adoption_line l WHERE l.instance_id=a.instance_id AND l.proof_version=a.revision)))`, s.Instance, r.ID).Scan(&used)
 	if e != nil {
-		return e
+		return dependencyFailure(e)
 	}
 	if used {
 		return conflict()
@@ -299,6 +331,7 @@ func (s *Store) canRemove(ctx context.Context, r record) error {
 }
 
 func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.SourceCommand) (p.Source, error) {
+	s = s.checkIdentities()
 	var zero p.Source
 	if !category(kind) || !slices.Contains([]string{"create", "correct", "delete"}, in.Action) {
 		return zero, invalid()
@@ -311,7 +344,11 @@ func (s *Store) Maintain(ctx context.Context, g access.Guard, kind string, in p.
 		return zero, e
 	}
 	if receipt != nil {
-		return s.Source(ctx, g, kind, receipt.Original.ID, receipt.Original.Revision)
+		v, err := s.sourceView(ctx, g, receipt.source)
+		if err != nil {
+			return zero, receiptFailure(err)
+		}
+		return checkedReplay(g, v)
 	}
 	r := record{Source: p.Source{ID: in.ID, Revision: f.NewID(), Previous: in.Expected, Action: in.Action, SourceValue: in.SourceValue}, kind: kind}
 	var old record
@@ -454,25 +491,55 @@ func supportsDeclaredYear(post st.StatutoryPeriod, year int) bool {
 	return year == 2024 && f.ValidDate(post.TermFrom) && post.TermFrom <= "2024-01-01" && (post.TermUntil == "" || post.TermUntil >= "2025-01-01")
 }
 
-// Domain recognitions may carry private details. Propagate infrastructure
-// errors unchanged so the transaction owner can handle serialization faults.
-func sourceFailure(e, masked error) error {
-	var fault *f.Fault
-	if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
-		return masked
-	}
-	return e
-}
 func (s *Store) retained(ctx context.Context, person, expected string) error {
 	if s.People == nil {
-		return missing()
+		return verificationFailure{}
 	}
 	who, e := s.People.StatutoryPerson(ctx, person)
 	if e != nil {
-		return sourceFailure(e, missing())
+		return personFailure(e)
 	}
 	if who.ID != person || !ids(who.SourceVersion) || expected != "" && expected != who.SourceVersion {
-		return missing()
+		return verificationFailure{}
+	}
+	return nil
+}
+
+// Incomplete provider data cannot be treated as a legitimate short term.
+func eligiblePosts(posts []st.StatutoryPeriod, period f.Period, person, employer, assignment string) error {
+	seen := map[string]st.StatutoryPeriod{}
+	eligible := true
+	for _, a := range posts {
+		term := f.Period{From: a.TermFrom, Until: a.TermUntil}
+		if a.Person != person || !ids(a.Employment, a.Employer, a.Assignment, a.Source) || !a.Period.Valid() || !term.Valid() || !covers(period, a.Period) || !covers(term, a.Period) {
+			return verificationFailure{}
+		}
+		start := max(period.From, a.TermFrom)
+		if last, ok := seen[a.Assignment]; ok {
+			if a.Source != last.Source || a.Employer != last.Employer || a.Employment != last.Employment || a.TermFrom != last.TermFrom || a.TermUntil != last.TermUntil {
+				return verificationFailure{}
+			}
+			start = last.Until
+		}
+		if start != a.From {
+			return verificationFailure{}
+		}
+		seen[a.Assignment] = a
+		if a.Employer != employer || !covers(term, period) {
+			eligible = false
+		}
+	}
+	for _, a := range seen {
+		end := period.Until
+		if a.TermUntil != "" && (end == "" || a.TermUntil < end) {
+			end = a.TermUntil
+		}
+		if a.Until != end {
+			return verificationFailure{}
+		}
+	}
+	if _, ok := seen[assignment]; !ok || !eligible {
+		return conflict()
 	}
 	return nil
 }

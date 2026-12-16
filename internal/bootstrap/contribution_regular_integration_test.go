@@ -19,6 +19,7 @@ import (
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/infra/postgres"
 	staff "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -64,6 +65,7 @@ type contributor struct {
 	results              map[string]p.AllocationResult
 }
 type contributionCase struct {
+	job, department    string
 	bu                 string
 	t                  *testing.T
 	h                  *legal206
@@ -97,6 +99,10 @@ func (c *contributionCase) refused(fn func(context.Context) error) {
 
 func newContributionCase(t *testing.T) *contributionCase {
 	t.Helper()
+	return newContributionAt135(t, "2025-07-01")
+}
+func newContributionAt135(t *testing.T, secondaryFrom string) *contributionCase {
+	t.Helper()
 	type M = map[string]any
 	h := legalSetup206(t)
 	b := h.b
@@ -119,7 +125,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 	job := roster.create("job", "J321", family)["id"].(string)
 	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": "", "row": M{"id": id(), "category": "Employee", "purpose": "hire", "mode": "JobOnly", "from": entry}}, id(), 200)
 	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
-	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policies["version"], "row": M{"id": id(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": "2025-07-01"}}, id(), 200)
+	b.call("POST", "/api/v1/assignment-policies", M{"expectedVersion": policies["version"], "row": M{"id": id(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": secondaryFrom}}, id(), 200)
 	g := &contributionGuard{user: access.Principal{ID: b.subject, InstanceID: db.instance, Login: "admin"}}
 	enterprise := id()
 	purpose := org.LegalAdoption{EntityVersion: id(), EntityRevision: id(), PurposeVersion: id(), Declaration: id(), Bindings: []string{}}
@@ -141,7 +147,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 		out.Period = in.Period
 		return []org.LegalAdoption{out}, nil
 	}
-	c := &contributionCase{bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
+	c := &contributionCase{job: job, department: dep, bu: bu, t: t, h: h, s: s.WithGuard(g), g: g, entity: entity, policies: map[string]p.Source{}, accounts: map[string]p.Source{}}
 	for i, code := range []string{"P1", "P2"} {
 		v := &contributor{original: map[string]p.QuoteResult{}, results: map[string]p.AllocationResult{}}
 		v.person = b.call("POST", "/api/v1/persons", M{"submissionId": id(), "name": "参缴合成" + code, "primaryDocument": M{"kind": "passport", "number": "TEST-SH321-" + code}}, "", 200)["id"].(string)
@@ -151,7 +157,7 @@ func newContributionCase(t *testing.T) *contributionCase {
 		if i == 0 {
 			base := "/api/v1/assignments/" + v.main
 			head := b.call("GET", base+"?businessAt=2025-07-01", nil, "", 200)
-			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": "2025-07-01", "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
+			second := b.call("POST", base+"/additional-assignments", M{"expectedSourceVersion": head["sourceVersion"], "from": secondaryFrom, "parallel": false, "bu": bu, "job": job, "department": dep, "notice": "甲同单位兼岗"}, id(), 200)
 			v.jobs = append(v.jobs, second["assignment"].(string))
 		}
 		c.run(func(ctx context.Context) error {
@@ -207,6 +213,27 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 	if prev.ID != "" {
 		cmd.ID, cmd.Expected, cmd.Action = prev.ID, prev.Revision, "correct"
 	}
+	if kind == "proof" || kind == "enrollment" {
+		id := ""
+		if kind == "proof" {
+			for _, v := range c.people {
+				for _, reg := range v.regs {
+					if reg.ID == cmd.Proof.Enrollment {
+						id = v.person
+					}
+				}
+			}
+		} else {
+			id = cmd.Enrollment.Person
+		}
+		if id != "" {
+			c.failVersion135(id, 3, func(ctx context.Context, s *contrib.Store) bool {
+				got, e := s.Maintain(ctx, c.g, kind, cmd)
+				var fault *f.Fault
+				return errors.As(e, &fault) && fault.Code == "CONTRIBUTION_VERIFICATION" && reflect.ValueOf(got).IsZero()
+			})
+		}
+	}
 	var result p.Source
 	c.run(func(ctx context.Context) error { var e error; result, e = c.s.Maintain(ctx, c.g, kind, cmd); return e })
 	c.run(func(ctx context.Context) error {
@@ -223,6 +250,9 @@ func (c *contributionCase) save(kind string, value p.SourceValue, prev p.Source)
 		}
 		return e
 	})
+	if kind == "proof" || kind == "enrollment" && cmd.Action == "create" && cmd.Enrollment.Kind == "pension" {
+		c.verifySourceRetry(kind, cmd)
+	}
 	return result
 }
 func (c *contributionCase) setup(revised bool) {
@@ -317,6 +347,9 @@ func (c *contributionCase) determine(v *contributor, month, previous string) p.C
 		}
 		return e
 	})
+	if previous == "" && month == "2025-07" && v == c.people[0] {
+		c.verifyReadFailures(in, v.person)
+	}
 	for _, code := range []string{"40001", "40P01"} {
 		cause := &pgconn.PgError{Code: code}
 		c.g.injected = cause
@@ -417,6 +450,13 @@ func (c *contributionCase) collect(v *contributor, month string, q p.QuoteResult
 	in := apply135(q)
 	if len(previous) != 0 {
 		in.Previous = previous[0]
+	}
+	if len(previous) == 0 {
+		c.failVersion135(v.person, 4, func(ctx context.Context, s *contrib.Store) bool {
+			got, e := s.ReserveAndApply(ctx, in)
+			var fault *f.Fault
+			return errors.As(e, &fault) && fault.Code == "CONTRIBUTION_VERIFICATION" && reflect.ValueOf(got).IsZero()
+		})
 	}
 	save := func(ctx context.Context) error { _, e := c.s.ReserveAndApply(ctx, in); return e }
 	// An interrupted caller after the outbox insert must leave no movement.
@@ -621,6 +661,14 @@ func TestContributionRegular135(t *testing.T) {
 			ready := c.quote(v, month)
 			saved := c.collect(v, month, ready)
 			v.results[month] = saved
+			if i == 0 && month == "2025-07" {
+				c.verifyLateReads(v, month, saved.Result)
+				c.checkSecondary135(saved.Result)
+				c.currentAssignment135(saved.Result, false)
+				c.oncePerRevision135(saved.Result, first.Revision, "")
+				c.retention135()
+				c.rosterLimits135()
+			}
 			t.Logf("person=P%d month=%s original=%s result=%s actual=%d", i+1, month, first.Revision, saved.Result, saved.DeltaCents)
 			if i == 1 && month == "2025-08" {
 				c.evidence(v, month, "pension", 59200, pension)
@@ -661,7 +709,7 @@ func TestContributionRegular135(t *testing.T) {
 		for _, month := range []string{"2025-07", "2025-08"} {
 			original := v.original[month]
 			old := original.Obligation
-			c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, v.results[month].Result) })
+			c.changed135(v.results[month].Result)
 			c.run(func(ctx context.Context) error {
 				view, e := c.s.Assessment(ctx, c.g, p.AssessmentQuery{Assignment: v.main, Month: month})
 				if e != nil {
@@ -675,6 +723,17 @@ func TestContributionRegular135(t *testing.T) {
 				return nil
 			})
 			next := c.determine(v, month, old.Revision)
+			if i == 0 && month == "2025-07" {
+				c.currentAssignment135(v.results[month].Result, true)
+				c.oncePerRevision135(v.results[month].Result, old.Revision, next.Revision)
+			}
+			late := f.Fail(409, "OTHER_CONFLICT", "source")
+			service := *c.s
+			service.Posts = sourcePosts135{service.Posts, service.Posts.(st.StatutoryCandidates), func(string, f.Period) error { return late }}
+			if err := c.tx(func(ctx context.Context) error { return service.CheckAdoption(ctx, v.results[month].Result) }); !errors.Is(err, late) || p.IsAdoptionChanged(err) {
+				t.Fatal("head changed before dependency failure", err)
+			}
+			c.changed135(v.results[month].Result)
 			var personal, unit int64
 			for _, l := range next.Items {
 				personal += l.DeltaCents
@@ -835,6 +894,30 @@ func TestContributionBalance135(t *testing.T) {
 	if l = housing(); l.AvailableCents != 0 || l.Status != "pending" {
 		t.Fatal("raise cleared frozen reservation")
 	}
+	for _, damage := range []string{"frozen", "frozen-mixed"} {
+		probe := &bookingProjection135{damage: damage}
+		errFrozen := c.tx(func(ctx context.Context) error {
+			var err error
+			probe.Tx, err = dbtx.Require(ctx)
+			if err != nil {
+				return err
+			}
+			q, err := c.s.Quote(dbtx.With(ctx, probe), p.QuoteRequest{Person: v.person, Month: month, Assignments: v.jobs, Purpose: "payroll"})
+			if !reflect.ValueOf(q).IsZero() {
+				t.Fatal("lost freeze returned a balance")
+			}
+			return err
+		})
+		if probe.hits != 1 || errFrozen == nil || p.IsAdoptionChanged(errFrozen) {
+			t.Fatal("freeze mismatch", probe.hits, errFrozen)
+		}
+		if probe.cause != nil {
+			var fault *f.Fault
+			if !errors.Is(errFrozen, probe.cause) || !errors.As(errFrozen, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || fault.Message != "参缴依据暂时无法核实" {
+				t.Fatal("mixed freeze", errFrozen)
+			}
+		}
+	}
 	reject(move(l, "other", 1, ""))
 	lower = replace(700000, again.Revision)
 	assertFrozen(lower)
@@ -938,7 +1021,8 @@ func TestContributionBalance135(t *testing.T) {
 	tail := reverse.Result
 	reverse.Result = f.NewID()
 	c.refused(undo)
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, saved.Result) })
+	c.changed135(saved.Result)
+	c.changed135(tail)
 	if housing().AvailableCents != 35000 {
 		t.Fatal("reversal not restored")
 	}
@@ -1011,7 +1095,7 @@ func TestContributionBalance135(t *testing.T) {
 	if l := housing(); l.DeltaCents != 5000 || l.EmployerDeltaCents != 5000 || l.Proof.AmountCents != 50000 || l.PayrollCents != 50000 || l.AvailableCents != 5000 {
 		t.Fatal("basis correction replaced payment")
 	}
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, originalResult.Result) })
+	c.changed135(originalResult.Result)
 	c.run(func(ctx context.Context) error {
 		got, err := c.s.Adoption(ctx, originalResult.Result)
 		if err == nil && !reflect.DeepEqual(got, originalResult) {
@@ -1092,8 +1176,8 @@ func (c *contributionCase) reissueAdditional(v *contributor, month string) {
 	if !reflect.DeepEqual(added.Lines, reversed.Lines) || reversed.MonthCents != 155000 || reversed.DeltaCents != 0 {
 		c.t.Fatal("zero reversal touched original payroll")
 	}
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, added.Result) })
-	c.refused(func(ctx context.Context) error { return c.s.CheckAdoption(ctx, reversed.Result) })
+	c.changed135(added.Result)
+	c.changed135(reversed.Result)
 	c.run(func(ctx context.Context) error {
 		replay, e := c.s.Adoption(ctx, reversed.Result)
 		if e != nil {
@@ -1249,15 +1333,31 @@ func TestContributionHistory135(t *testing.T) {
 	account := candidate.Enrollment.Account
 	lookup("2025-07-23", candidate.ID, false)
 	savedPurpose := c.s.Purpose
+	revoked := f.Fail(409, "TEST_REVOKED", "合成声明已撤")
 	c.s.Purpose = func(ctx context.Context, g access.Guard, id string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
 		if in.Until > "2025-08-01" {
-			return nil, f.Fail(409, "TEST_REVOKED", "合成声明已撤")
+			return nil, revoked
 		}
 		return savedPurpose(ctx, g, id, in)
 	}
 	lookup("2025-07-23", account, true)
+	err := c.tx(func(ctx context.Context) error {
+		page, e := c.s.Choices(ctx, c.g, p.Browse{Purpose: "enrollment", Page: 1, Account: account, Person: v.person, BusinessAt: "2025-08-23"})
+		if !reflect.ValueOf(page).IsZero() {
+			t.Fatal("unknown refusal leaked choices")
+		}
+		return e
+	})
+	if !errors.Is(err, revoked) {
+		t.Fatal("unknown refusal was hidden", err)
+	}
+	classified := errors.New("fixture: no applicable declaration")
+	c.s.PurposeInapplicable = func(err error) bool { return err == classified }
+	c.s.Purpose = func(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error) {
+		return nil, classified
+	}
 	lookup("2025-08-23", account, false)
-	c.s.Purpose = savedPurpose
+	c.s.Purpose, c.s.PurposeInapplicable = savedPurpose, nil
 	clipped := candidate.SourceValue
 	clipped.From = "2025-07-15"
 	candidate = c.save("enrollment", clipped, candidate)

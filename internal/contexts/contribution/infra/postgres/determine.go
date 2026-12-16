@@ -28,11 +28,11 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record r USING(instance_id,revision)
  WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRecord+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	revs, e := pgx.CollectRows(rows, pgx.RowTo[string])
 	if e != nil {
-		return nil, e
+		return nil, dependencyFailure(e)
 	}
 	kinds := d.Kinds()
 	slices.Sort(kinds[:])
@@ -56,25 +56,66 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind string, period f.Period) (record, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
-	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.policy p JOIN contribution.source_record r USING(instance_id,revision)
+	// Select the record and its values together. A second lookup by revision
+	// could return a historical, deleted or unrelated policy.
+	rows, e := tx.Query(ctx, `WITH selected AS (
+ SELECT r.instance_id,r.id,r.revision FROM contribution.policy p JOIN contribution.source_record r USING(instance_id,revision)
  WHERE r.instance_id=$1 AND r.authority_id=$2 AND p.region=$3 AND p.kind=$4
- AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRecord, s.Instance, authority, region, kind, period.From, period.Until)
+ AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRecord+`
+ )
+ SELECT r.id::text,r.revision::text,p.revision::text,r.category,r.operation,r.authority_id::text,
+ lower(r.period)::text,coalesce(upper(r.period)::text,''),r.period @> daterange($5::date,$6::date,'[)'),
+ p.kind,p.region,p.published::text,(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text,
+ p.reference,p.lower_cents,p.upper_cents,p.employee_bps,p.employer_bps,r.instance_id::text,(`+currentRecord+`),selected.id::text,selected.revision::text
+ FROM selected
+ JOIN contribution.source_record r USING(instance_id,revision)
+ JOIN contribution.policy p USING(instance_id,revision)`, s.Instance, authority, region, kind, period.From, period.Until)
 	if e != nil {
-		return record{}, e
+		return record{}, dependencyFailure(e)
 	}
-	rev, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-	if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, pgx.ErrTooManyRows) {
+	policies, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
+		var r record
+		var detail, today, instance, id, revision string
+		var full, current bool
+		v := new(p.PolicyInput)
+		err := row.Scan(&r.ID, &r.Revision, &detail, &r.kind, &r.Action, &r.Authority, &r.From, &r.Until, &full, &v.Kind, &v.Region, &v.Published, &today, &v.Reference, &v.Lower, &v.Upper, &v.Employee, &v.Employer, &instance, &current, &id, &revision)
+		if err != nil {
+			return record{}, err
+		}
+		if !current || instance != s.Instance || !ids(r.ID, r.Revision) || id != r.ID || revision != r.Revision || detail != revision || r.kind != "policy" || r.Action != "create" && r.Action != "correct" || r.Authority != authority ||
+			v.Kind != kind || v.Region != region || !f.ValidDate(today) || v.Published > today || !r.Period.Valid() || !r.Period.Overlaps(period) || full != covers(r.Period, period) {
+			return record{}, verificationFailure{}
+		}
+		r.Policy = v
+		return r, nil
+	})
+	if e != nil {
+		return record{}, dependencyFailure(e)
+	}
+	for i := range policies {
+		r := &policies[i]
+		r.adopted, e = s.configurationUses(ctx, r.Revision, "contribution", r.Period)
+		if e != nil {
+			return record{}, dependencyFailure(e)
+		}
+		r.PurposeVersion = r.adopted[0].PurposeVersion
+		if r.validate() != nil {
+			return record{}, verificationFailure{}
+		}
+	}
+	if len(policies) != 1 {
 		return record{}, conflict()
 	}
-	if e != nil {
-		return record{}, e
-	}
-	return s.record(ctx, "policy", "", rev)
+	return policies[0], nil
 }
 
 func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult) (assessment, error) {
+	return s.calculateWithOriginals(ctx, g, b, old, nil)
+}
+
+func (s *Store) calculateWithOriginals(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult, saved *adoptionPosts) (assessment, error) {
 	var a assessment
 	period, e := monthPeriod(b.Month)
 	if e != nil {
@@ -84,6 +125,13 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 	if e != nil {
 		return a, e
 	}
+	return s.calculateRegistered(ctx, g, b, old, saved, period, regs)
+}
+
+// The directory authorizes these exact registrations under the source lock.
+// Never replace them with an unchecked second selection during calculation.
+func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obligation, old *p.QuoteResult, saved *adoptionPosts, period f.Period, regs []record) (assessment, error) {
+	var a assessment
 	b.AmountCents, b.EmployerCents, b.AuthorityRevisions = 0, 0, nil
 	var employer string
 	var social *d.Policy
@@ -93,13 +141,21 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		if e != nil {
 			return a, sourceFailure(e, conflict())
 		}
+		if saved != nil {
+			if err := s.matchRecord(ctx, reg); err != nil {
+				return a, err
+			}
+			if err := s.matchRecord(ctx, account); err != nil {
+				return a, err
+			}
+		}
 		if account.Revision != v.AccountVersion || !covers(account.Period, period) || account.Authority != reg.Authority ||
 			account.Account.Region != b.Region || (account.Account.Scheme == "housing") != (v.Kind == d.Housing) || v.Assignment != b.Assignment {
 			return a, conflict()
 		}
 		if i == 0 {
 			employer = account.Account.Employer
-			a.personVersion, a.uses, e = s.employments(ctx, g, b.Authority, employer, b.Person, b.Assignment, period)
+			a.personVersion, a.uses, e = s.resolveEmployments(ctx, g, b.Authority, employer, b.Person, b.Assignment, period, nil, saved)
 			if e != nil {
 				return a, e
 			}
@@ -110,6 +166,12 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		if account.Account.Employer != employer {
 			return a, conflict()
 		}
+		if saved != nil && saved.vacant {
+			post := saved.bearing
+			if reg.Authority != b.Authority || reg.person != b.Person || v.Person != b.Person || v.IncomeYear != 2024 || v.AssignmentSource != post.Source || reg.employment != post.Employment || account.Account.Employer != post.Employer {
+				return a, verificationFailure{}
+			}
+		}
 		for _, u := range a.uses {
 			if u.post.Assignment == b.Assignment && (!supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment || u.post.Source != v.AssignmentSource) {
 				return a, conflict()
@@ -118,6 +180,9 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		policy, e := s.applicablePolicy(ctx, b.Authority, b.Region, v.Kind, period)
 		if e != nil {
 			return a, e
+		}
+		if saved != nil && (policy.Policy.Kind != v.Kind || policy.Authority != b.Authority || policy.Policy.Region != b.Region || reg.Authority != b.Authority || v.Person != b.Person || account.ID != v.Account) {
+			return a, verificationFailure{}
 		}
 		rule := policy.policy()
 		if rule.Kind != d.Housing {
@@ -146,6 +211,11 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 		if e = s.live(ctx, &l); e != nil {
 			return a, e
 		}
+		if saved != nil {
+			if e = s.verifyCurrentLine(ctx, b, l); e != nil {
+				return a, e
+			}
+		}
 		a.quote.Lines = append(a.quote.Lines, l)
 		b.AmountCents += amounts.Employee
 		b.EmployerCents += amounts.Employer
@@ -153,20 +223,14 @@ func (s *Store) calculate(ctx context.Context, g access.Guard, b p.Obligation, o
 	a.quote.Obligation = b
 	return a, nil
 }
-func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) (bool, error) {
+func (s *Store) adoptedUses(ctx context.Context, b p.Obligation) ([]use, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
-		return false, e
-	}
-	b := q.Obligation
-	var version string
-	e = tx.QueryRow(ctx, "SELECT person_version::text FROM contribution.regular_assessment WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision).Scan(&version)
-	if e != nil || version != a.personVersion {
-		return false, e
+		return nil, e
 	}
 	rows, e := tx.Query(ctx, `SELECT assignment_id::text,assignment_source::text,employment_id::text,employer_id::text,coalesce(bu_id::text,''),coalesce(location_id::text,''),lower(period)::text,upper(period)::text,entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text,bindings::text[] FROM contribution.assignment_use WHERE instance_id=$1 AND revision=$2 ORDER BY assignment_id,period`, s.Instance, b.Revision)
 	if e != nil {
-		return false, e
+		return nil, dependencyFailure(e)
 	}
 	matches, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (use, error) {
 		var u use
@@ -175,8 +239,43 @@ func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) 
 		y.Period = x.Period
 		return u, e
 	})
-	if e != nil || len(matches) != len(a.uses) {
+
+	return matches, dependencyFailure(e)
+}
+
+func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) (bool, error) {
+	matches, err := s.adoptedUses(ctx, q.Obligation)
+	if err != nil {
+		return false, err
+	}
+	return s.compareSources(ctx, a, q, matches)
+}
+
+func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResult, matches []use) (bool, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
 		return false, e
+	}
+	b := q.Obligation
+	var version string
+	e = tx.QueryRow(ctx, "SELECT person_version::text FROM contribution.regular_assessment WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision).Scan(&version)
+	if e != nil {
+		return false, dependencyFailure(e)
+	}
+	var exact bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.regular_assessment AS assessment
+ WHERE instance_id=$1 AND revision=$2 AND person_version=$3)`, s.Instance, b.Revision, version).Scan(&exact)
+	if e != nil {
+		return false, dependencyFailure(e)
+	}
+	if !exact {
+		return false, verificationFailure{}
+	}
+	if version != a.personVersion {
+		return false, nil
+	}
+	if len(matches) != len(a.uses) {
+		return false, nil
 	}
 	for i, u := range a.uses {
 		u.post.RecordNumber = 0 // display only
@@ -242,6 +341,7 @@ func (s *Store) insertAssessment(ctx context.Context, a assessment, subject, key
 }
 
 func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineRequest) (p.ContributionView, error) {
+	s = s.checkIdentities()
 	var zero p.ContributionView
 	if !ids(in.Assignment) || in.Expected != "" && !ids(in.Expected) || len(in.Enrollments) != len(d.Kinds()) || !ids(in.Enrollments...) {
 		return zero, invalid()
@@ -263,7 +363,11 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 		return zero, e
 	}
 	if r != nil {
-		return s.Assessment(ctx, g, p.AssessmentQuery{Assignment: in.Assignment, Month: in.Month, Revision: r.Original.Revision})
+		v, err := s.view(ctx, g, r.quote, "", "")
+		if err != nil {
+			return zero, receiptFailure(err)
+		}
+		return checkedReplay(g, v)
 	}
 	b := p.Obligation{Revision: f.NewID(), Previous: in.Expected, Month: in.Month, Assignment: in.Assignment, Region: "SH", Operator: g.Principal().Login, Evidence: "参缴登记及分项核定", BasisKind: "SYNTHETIC"}
 	for _, rev := range in.Enrollments {
@@ -339,6 +443,7 @@ func (s *Store) Determine(ctx context.Context, g access.Guard, in p.DetermineReq
 var _ p.OperatorService[access.Guard] = (*Store)(nil)
 
 func (s *Store) Assessment(ctx context.Context, g access.Guard, in p.AssessmentQuery) (p.ContributionView, error) {
+	s = s.checkIdentities()
 	var zero p.ContributionView
 	period, e := monthPeriod(in.Month)
 	if e != nil {

@@ -26,7 +26,7 @@ func (s *Store) Workspace(ctx context.Context, g access.Guard) (map[string]p.Cap
 	for _, action := range []string{"contribution.setup.read", "contribution.read"} {
 		allowed, e := access.StatutoryEntry(ctx, g, enterprise, action)
 		if e != nil {
-			return nil, e
+			return nil, accessFailure(e)
 		}
 		caps[action] = p.Capability{Allowed: allowed}
 	}
@@ -146,6 +146,7 @@ func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.B
 	return page(list, in.Page), nil
 }
 func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Page[p.Choice], error) {
+	s = s.checkIdentities()
 	var zero p.Page[p.Choice]
 	day, e := time.Parse(time.DateOnly, in.BusinessAt)
 	if e != nil || !validBrowse(in) || in.History {
@@ -156,6 +157,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	}
 	span := daySpan(day)
 	var list []p.Choice
+	accountPeople := map[string][]string{}
 	switch in.Purpose {
 	case "principal", "employer":
 		var owners []string
@@ -175,7 +177,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 			refs, err := s.principalUses(ctx, g, owner, "contribution", span, "")
 			if err != nil {
-				if unavailable(sourceFailure(err, missing())) {
+				if inapplicable(err) {
 					continue
 				}
 				return zero, err
@@ -190,7 +192,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			if in.Purpose == "employer" {
 				refs, err = s.principalUses(ctx, g, owner, "employer", span, "")
 				if err != nil {
-					if unavailable(sourceFailure(err, missing())) {
+					if inapplicable(err) {
 						continue
 					}
 					return zero, err
@@ -242,7 +244,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Account = key
 			probe.Search = ""
 			probe.Purpose = "person"
-			people, err := s.personChoices(ctx, g, probe, span, true)
+			people, err := s.personChoices(ctx, g, probe, span)
 			if unavailable(err) {
 				continue
 			}
@@ -260,11 +262,14 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				return zero, err
 			}
 			if matches(in.Search, key, choice.Label, choice.Code) {
+				for _, person := range people {
+					accountPeople[key] = append(accountPeople[key], person.Person)
+				}
 				list = append(list, choice)
 			}
 		}
 	case "person", "assignment":
-		list, e = s.personChoices(ctx, g, in, span, false)
+		list, e = s.personChoices(ctx, g, in, span)
 		if e != nil {
 			return zero, e
 		}
@@ -278,6 +283,9 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 		}
 		month, err := monthPeriod(in.BusinessAt[:7])
 		if err != nil {
+			if e = accessFailure(g.ValidateUse()); e != nil {
+				return zero, e
+			}
 			return page(list, in.Page), nil
 		}
 		for _, r := range rows {
@@ -304,26 +312,43 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	default:
 		return zero, invalid()
 	}
-	if in.Purpose == "person" || in.Purpose == "assignment" {
-		retained := list[:0]
+	// A person can expire while another job or account is being
+	// checked. Resolve all witnesses before retaining any of their rows.
+	if len(list) > 0 && in.Purpose != "principal" && in.Purpose != "employer" {
+		identities, ok := s.People.(*checkedIdentities)
+		if !ok {
+			return zero, verificationFailure{}
+		}
+		witnesses := func(v p.Choice) []string {
+			if in.Purpose == "account" {
+				return accountPeople[v.Account]
+			}
+			return []string{v.Person}
+		}
 		for _, v := range list {
-			if err := s.retained(ctx, v.Person, ""); err != nil {
-				if unavailable(err) {
+			for _, person := range witnesses(v) {
+				if identities.expired[person] {
 					continue
 				}
-				return zero, err
+				if err := s.retained(ctx, person, identities.versions[person]); err != nil && !unavailable(err) {
+					return zero, err
+				}
 			}
-			retained = append(retained, v)
 		}
-		list = retained
+		list = slices.DeleteFunc(list, func(v p.Choice) bool {
+			return !slices.ContainsFunc(witnesses(v), func(id string) bool { return !identities.expired[id] })
+		})
+	}
+	if e = accessFailure(g.ValidateUse()); e != nil {
+		return zero, e
 	}
 	return page(list, in.Page), nil
 }
 
-func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, one bool) ([]p.Choice, error) {
+func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period) ([]p.Choice, error) {
 	candidates, ok := s.Posts.(st.StatutoryCandidates)
 	if !ok || s.People == nil {
-		return nil, missing()
+		return nil, verificationFailure{}
 	}
 	if !ids(in.Account) {
 		return nil, invalid()
@@ -352,7 +377,7 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		} else if grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "" {
 			people, e = candidates.StatutoryCandidates(ctx, account.Account.Employer, span)
 			if e != nil {
-				return nil, e
+				return nil, dependencyFailure(e)
 			}
 			break
 		}
@@ -360,6 +385,9 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 	slices.Sort(people)
 	var list []p.Choice
 	for _, person := range slices.Compact(people) {
+		if !ids(person) {
+			return nil, verificationFailure{}
+		}
 		if in.Person != "" && in.Person != person {
 			continue
 		}
@@ -372,23 +400,32 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		}
 		posts, err := s.Posts.StatutoryPeriods(ctx, person, span)
 		if err != nil {
-			return nil, err
+			return nil, dependencyFailure(err)
+		}
+		for _, post := range posts {
+			if post.Person != person || !ids(post.Assignment, post.Employment, post.Employer, post.Source) {
+				return nil, verificationFailure{}
+			}
 		}
 		if len(posts) == 0 {
 			continue
 		}
-		if _, _, err = s.employments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span); err != nil {
-			if !unavailable(sourceFailure(err, missing())) {
+		version, _, err := s.checkedEmployments(ctx, g, account.Authority, account.Account.Employer, person, posts[0].Assignment, span, posts)
+		if err != nil {
+			if !inapplicable(err) {
 				return nil, err
 			}
 			continue
 		}
 		who, err := s.People.StatutoryPerson(ctx, person)
 		if err != nil {
-			if !unavailable(sourceFailure(err, missing())) {
+			if err = personFailure(err); !unavailable(err) {
 				return nil, err
 			}
 			continue
+		}
+		if who.ID != person || who.SourceVersion != version {
+			return nil, verificationFailure{}
 		}
 		for _, post := range posts {
 			if in.Assignment != "" && in.Assignment != post.Assignment {
@@ -425,9 +462,6 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 				}
 			}
 			list = append(list, v)
-			if one {
-				return list, nil
-			}
 			if in.Purpose == "person" {
 				break
 			}
@@ -453,38 +487,59 @@ func (s *Store) canDetermine(ctx context.Context, g access.Guard, v p.Choice, mo
 	if e != nil || month < "2025-07" || month > "2025-08" {
 		return false, nil
 	}
-	regs, e := s.applicable(ctx, v.Authority, v.Person, period)
-	if e != nil {
+	eligible := func() ([]record, error) {
+		regs, e := s.applicable(ctx, v.Authority, v.Person, period)
+		if e != nil {
+			return nil, e
+		}
+		selected := false
+		for _, r := range regs {
+			if r.Enrollment.Assignment != v.Assignment || r.Enrollment.AssignmentSource != v.SourceVersion {
+				return nil, nil
+			}
+			selected = selected || r.account == v.Account
+			if _, err := s.check(ctx, g, r.scope(), "determine"); err != nil {
+				return nil, err
+			}
+		}
+		if !selected {
+			return nil, nil
+		}
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return nil, e
+		}
+		var existing bool
+		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
+		if e != nil || existing {
+			return nil, e
+		}
+		return regs, nil
+	}
+	// Avoid taking a policy lock for unrelated or unauthorized choices.
+	regs, e := eligible()
+	if e != nil || len(regs) == 0 {
 		return false, capabilityError(e)
 	}
-	selected := false
-	for _, r := range regs {
-		if r.Enrollment.Assignment != v.Assignment || r.Enrollment.AssignmentSource != v.SourceVersion {
+	if e = s.sourceLock(ctx, v.Authority, false); e != nil {
+		return false, dependencyFailure(e)
+	}
+	// During the wait another writer could replace an enrollment, even
+	// changing the account. Recheck all scopes and the original selection.
+	locked, e := eligible()
+	if e != nil || len(locked) == 0 {
+		return false, capabilityError(e)
+	}
+	for i, r := range locked {
+		if r.Revision != regs[i].Revision || r.ID != regs[i].ID || r.account != regs[i].account {
 			return false, nil
 		}
-		selected = selected || r.account == v.Account
-		if _, err := s.check(ctx, g, r.scope(), "determine"); err != nil {
-			return false, capabilityError(err)
-		}
 	}
-	if !selected {
-		return false, nil
-	}
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return false, e
-	}
-	var existing bool
-	e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM contribution.obligation WHERE instance_id=$1 AND person_id=$2 AND month=$3)", s.Instance, v.Person, period.From).Scan(&existing)
-	if e != nil || existing {
-		return false, e
-	}
-	// Apply the same full-month source checks as the initial determination.
-	_, e = s.calculate(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil)
+	_, e = s.calculateRegistered(ctx, g, p.Obligation{Month: month, Region: "SH", Authority: v.Authority, Person: v.Person, Assignment: v.Assignment}, nil, nil, period, locked)
 	return e == nil, capabilityError(e)
 }
 func capabilityError(e error) error {
-	if unavailable(sourceFailure(e, missing())) {
+	if inapplicable(e) {
 		return nil
 	}
 	return e

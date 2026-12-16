@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -108,4 +110,129 @@ func (s *Store) StatutoryCandidates(ctx context.Context, employer string, period
 		return nil, e
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+var _ st.OriginalStatutorySources = (*Store)(nil)
+
+// OriginalStatutoryPeriod uses only immutable membership and placement data.
+// An exit on a later version must not shorten this adoption. A shared leave
+// belongs to every assignment closed by the action, even after a revision.
+func (s *Store) OriginalStatutoryPeriod(ctx context.Context, v st.StatutoryPeriod) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range []string{s.Instance, v.Person, v.Assignment, v.Employment, v.Employer, v.Source} {
+		if !f.ValidID(id) {
+			return false, nil
+		}
+	}
+	if !v.Period.Valid() || v.Until == "" || v.BU != "" && !f.ValidID(v.BU) || v.Location != "" && !f.ValidID(v.Location) {
+		return false, nil
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, `WITH members AS (
+ SELECT a.id,a.kind,a.employment_id,a.assignment_id
+ FROM staffing.assignment_member m
+ JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
+ WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3
+ ), adopted AS (SELECT daterange($9::date,$10::date,'[)') AS span)
+ SELECT EXISTS(
+ SELECT FROM staffing.assignment_publication p
+ JOIN staffing.assignment_placement_details d USING(instance_id,assignment_id,version)
+ JOIN staffing.assignment t ON (t.instance_id,t.id)=(p.instance_id,p.assignment_id)
+ JOIN staffing.employment e ON (e.instance_id,e.id)=(t.instance_id,t.employment_id)
+ CROSS JOIN adopted
+ WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.version=$3
+ AND t.person_id=$4 AND e.person_id=$4 AND t.employment_id=$5 AND e.employer_id=$6
+ AND t.bu_id IS NOT DISTINCT FROM nullif($7,'')::uuid
+ AND d.location_id IS NOT DISTINCT FROM nullif($8,'')::uuid
+ AND t.period @> adopted.span AND d.period @> adopted.span
+ AND EXISTS (SELECT FROM members WHERE kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire')
+ AND assignment_id=$2 AND employment_id=$5)
+ AND NOT EXISTS(SELECT FROM members WHERE kind='CancelHire')
+ AND NOT EXISTS(SELECT FROM members m LEFT JOIN staffing.assignment_exit x
+ ON x.instance_id=$1 AND x.assignment_id=$2 AND x.action_id=m.id
+ WHERE m.kind IN ('Leave','EndAssignment') AND (x.first_inactive IS NULL OR x.first_inactive<upper(adopted.span)))
+ )`, s.Instance, v.Assignment, v.Source, v.Person, v.Employment, v.Employer, v.BU, v.Location, v.From, v.Until).Scan(&ok)
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
+var _ st.StatutoryVacancies = (*Store)(nil)
+
+// StatutoryMonthVacant verifies an empty census independently. Check all
+// assignments whose original terms intersect the month, including those
+// never present in either adoption. A missing head is not an exit.
+func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period f.Period, assignments []string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !f.ValidID(s.Instance) || !f.ValidID(person) || !period.Valid() || period.Until == "" || len(assignments) == 0 {
+		return false, nil
+	}
+	month, err := time.Parse("2006-01-02", period.From)
+	if err != nil || month.Day() != 1 || month.AddDate(0, 1, 0).Format("2006-01-02") != period.Until {
+		return false, nil
+	}
+	if err = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); err != nil {
+		return false, err
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text FROM staffing.assignment
+ WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
+	if err != nil {
+		return false, err
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	for _, id := range assignments {
+		if _, ok := slices.BinarySearch(all, id); !ok {
+			return false, nil
+		}
+	}
+	for _, id := range all {
+		// A published version contains the original membership and its current
+		// cancellation or exit, including a shared exit for multiple posts.
+		a, e := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, id))
+		if e != nil {
+			return false, e
+		}
+		if a.Person != person || a.Assignment != id || !f.ValidID(a.SourceVersion) || !a.Period.Valid() {
+			return false, assignmentConflict()
+		}
+		// The identity row establishes the lock, not completeness of the
+		// current publication. Bind the exit, publishing action and placements
+		// to that same head, including an exit shared by several posts.
+		var cancelled bool
+		var active *bool
+		if err = tx.QueryRow(ctx, activePayDaySQL, s.Instance, id, a.SourceVersion, period.From, period.Until).Scan(&cancelled, &active); err != nil {
+			return false, err
+		}
+		if cancelled != a.Cancelled || !cancelled && (active == nil || *active || a.Period.Overlaps(period)) {
+			return false, nil
+		}
+		var matches bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (
+   SELECT FROM staffing.assignment_head h
+   JOIN staffing.assignment t ON (t.instance_id,t.id)=(h.instance_id,h.assignment_id)
+   LEFT JOIN staffing.assignment_exit x ON (x.instance_id,x.assignment_id)=(h.instance_id,h.assignment_id)
+   WHERE h.instance_id=$1 AND h.assignment_id=$2 AND h.version=$3 AND t.person_id=$4
+    AND t.employment_id=$5 AND ($6 OR (
+    t.period * daterange(NULL,x.first_inactive,'[)')=daterange($7::date,nullif($8,'')::date,'[)')
+    AND (SELECT range_agg(seg.period) FROM staffing.assignment_placement_details seg
+     WHERE (seg.instance_id,seg.assignment_id,seg.version)=(h.instance_id,h.assignment_id,h.version))
+     @> daterange($7::date,nullif($8,'')::date,'[)'))))`, s.Instance, id, a.SourceVersion, person, a.Employment, cancelled, a.From, a.Until).Scan(&matches)
+		if err != nil {
+			return false, err
+		}
+		if !matches {
+			return false, nil
+		}
+	}
+	return true, nil
 }
