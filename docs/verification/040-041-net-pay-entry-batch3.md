@@ -492,6 +492,36 @@ U、目录、045、同版实口及整版确认另计。
 
 [组合供件边界](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7753612172)。隔离树 0647f464 使用 73cb6577、F 718406f7、C 9f4eaf293 限定件及 F 的 139 准入。13 入口，21 个新增目录键及 4 个修订键，37 件、43 例。25 项尚缺最终验证证据，21 项尚无 verifiedScope，未登记已交付。仅列举测试，专项前置 5 加 045 四题，普通前置 5 加 040 四十六题。U2 在另一隔离树 fe88dad7 按原六件重套，摘要不变，49 单测、7 件增量诊断过，未与旧服务一起启用。
 
+### 3.12 U2 隔离脚本、接口对版与第十三窗首败
+
+按 [D 排机](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7753718883) 接测。[稳定件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7753761390) 6bfeae33 对 73cb6577 仅补证据，F 复核全取与增量摘要分别为 11566488、efd4816b。以 62bf261b 为基的 137 预判 82 件、集成 18 片、浏览器 16 片，尚未执行远程门禁。
+
+2026-12-16 北京时间 [07:53:20 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7753851352)，[08:01:36 清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754020447)。X1 Carbon 8 分 16 秒含清场。独立的 00134 临时库 smoke-a200-c87b28484，47343 / 45993 / 47579。套件树 41c674a3，A 73cb6577 叠 U2 六件与脚本，F 的 YAML 为 fa447f31，生成摘要 2e92c395。应用类型、49 单测、7 件诊断及差检过。前端 08:01:25 构建完毕，固定构建取清单时失败。纯归档内独立复现 git ls-files 及 rev-parse HEAD 均退出 128，初次摘要筛选未保留原异常行。浏览器 11 项均未执行。已核临时配置、监听、进程记录、容器、网络、卷及临时二进制回收。
+
+- 预查发现省组后补读另一版仍可能通过，新增每次原件请求的完整序列。只验原版历史和新办行会漏掉用新版覆盖旧两次，补两版各次展开核原号、核定修订、义务修订及承担任职。若公积金分配挂在工伤，仅比较四号顺序仍会通过，故按险种逐行核当次号与冲回所指原号。另按四险核单账原行回程、工伤个人零额、换任职及迟到包。各项定向静核销，不计正式业务轮次。
+- [F 交接边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7753796504) 确定 045 仍为七月单岗、专库四题。[U2 同切预演](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754109149) 另备 9fcfca4e，045 脚本 d8c05d7b。初查误要求未被脚本引用的生成件进入程序，又漏两件同版助手引发 6 项诊断。显式加载 F 生成、hire-fixture、payroll226-operators、payroll045-support 和 045 后 5 件诊断通过。预查补公积金撤权前后可选账户、回程四险、逐次唯一原件 GET、无写、路径及查询参数无跨账补读、首笔五项无冲回指向。三项及同因静核销。仅列举 040、045，专项 5＋4、普通 5＋50、清单 5＋50＋4。该预演未接 E 七件及 F 正式挂载。
+- [E 交件](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7754086026) 在第十四窗启动后到达。[A 对版](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7754108651) 以 e6eea67f 套 fdc8f973 限定七件，58412 字节，摘要 bd1861d4，逐件一致，树 c096b368。核 E 的 Go JSON 名及可省略性与 F U2 定义和生成，单件 7 个字段、扣收事件 8 个、明细 9 个均一致。E 的集成证据、A 的浏览器模拟和 F 的同版服务联验分别计。
+
+### 3.13 U2 第十四窗
+
+[排机](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754050396)、[对版](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754064653)。X1 Carbon，2026-12-16 [08:03:37 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7754064164)。独立 00134 临时库 smoke-a200-2ba3b74da，44963 / 45669 / 48053。独立临时 Git 提交 7e3b91f7，树 a4fa976c。先核 Git 清单 2663 件、索引、无工作区差异、49 单测、应用类型和脚本诊断。41c674a3 仅取 512f35c5 的 040 脚本，摘要 dbca8cea，未取脚本来源树的旧接口。应用六件 5da1d4f8、U2 的 YAML fa447f31 与生成 2e92c395 均未改变。按 5 项企业前置及 040 单账、五项两链、按岗原号回执三个模拟双档选测。
+
+[08:12:55 清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7754264600)，实占 9 分 18 秒。08:11:16 固定构建成功，08:11:19–08:12:46 单进程 [8/11](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754264993)。企业 5 项和普通 1440×900 三项过，普通档截图摘要依次为 d4b41b489e30、16f672c9a55f、b3d80995c2f9。08:12:28、08:12:38、08:12:46 原生 200% 均未进入业务步骤。启动命令误去除 DISPLAY，触发本机未安装的 Xvfb，报 spawn Xvfb ENOENT。已核进程和临时资源清场。恢复原桌面后，08:13:40–08:13:41 以同一原生窗口助手和拦截空白页预查，从 1280×900、DPR 1 调整至 640×450、DPR 2。
+
+[状态样本差异](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754122729)。本窗设计的冲回事件为 valid，只能检验从回包分别读冲回标志与核验状态。[E 回核原号](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754254544) 后逐项对照 c096b368 的集成用例 393–419、450–500。追加链四次为通过、失效、失效、通过，全冲旧版两次均失效，换版新办后第三次通过，新登记使第三次原采用也失效。后继脚本按这四种序列分别对照，后改登记仍核第三次原号和原实扣。应用不从冲回推算状态。公积金承担任职变化为 A 自设投影边界，未认作 E 或 F 同一双岗样本。
+
+### 3.14 U2 第十五窗另库复验
+
+[D 排机](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754326373)、[实接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7754336338)、[清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7754537300)和[原单结果](https://github.com/jacksonlee411/CHNHCM-P/issues/200#issuecomment-7754537615)。X1 Carbon，2026-12-16 北京时间 08:16:17–08:25:40 含清场 9 分 23 秒。08:16:13–14 在原桌面预查原生 200% 窗口及缩放。临时独立提交 91a8d2ba，树 c7005771，Git 清单 2663 件。相对 a4fa976c 仅更新 040 脚本，摘要 cd90ea2c，7 件诊断及定向静核销过。独立 00134 临时库 smoke-a200-b93416f95，46899 / 48639 / 45725。08:23:22 就绪。08:23:26–08:25:30 单进程 11/11，企业前置 5 项，普通模拟 3 项，原生 200% 模拟 3 项。沿 §3.9 双档规格。
+
+| 模拟 | 逐项复验 | 普通 / 原生 200% 末图 SHA256 前十二位 |
+|---|---|---|
+| 单账 | 甲社保 800、200、50、0，工伤零额。另查甲公积金 500。乙重核应缴 596.80、已扣 592、可补 4.80，单撤单位金额后个人额不消失，上版核定时已扣 0。按原修订和键盘原行返回 | 0f650b510f15 / e7f043f632fc |
+| 参缴单件和两次独立反向 | 按 §3.13 四种状态序列，分别核两版截止点、五行原号、任职、修订、当次和全月、分配与前件。工伤无号。旧版 6 次、新版 8 次，另截一件全权迟包，在 404 后释放不得恢复旧值。中间登记失权按服务省组投影，无论有无事件均无提示，复权空组才报尚无实扣。未知状态整件清值，重新获权再查。重办后新登记使同号失效，仍列当次 1,550 | c6796c0a725a / 5b014214eccd |
+| 按岗核定 | 选择两账户、核定后断联、原号查回、原件故障重读、证明回程和单撤 | bb75bb3902ea / 02e27e934036 |
+
+原号按每次随机合成值核对，未使用 E 的账载原号。账户控制和扣收事件由脚本供给，未验证真实授权、采用、数据库零增或同版 HTTP。临时环境已核进程、端口、配置、二进制、容器、卷及网络清场。045 同切预演 482a79d9 仅在 9fcfca4e 叠本次 040 状态样本，未接正式服务。
+
 ## 4 交付边界
 
 待 [兼岗首授](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7743419152) 和各域同版。按 [首办次序](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7743198639) 以正式部署、普通账户和 G1、G2 同期双日历联验。F 的同组夹具证据与 A 的双档普通菜单实测分列。正式实施后各范围独评、同版整验与远程门禁另记，当前未作交付结论。
