@@ -61,7 +61,7 @@ class ImpactTests(unittest.TestCase):
         self.assertIn('country200.spec.ts', p['browser_files'])
         self.assertIn('geography205-joint.spec.ts', p['browser_files'])
         self.assertNotIn('department-selection.spec.ts', p['browser_files'])
-        self.assertLess(p['browser_shards'], 16)
+        self.assertLess(p['browser_shards'], 48)
         mixed = self.select('apps/web/src/features/organization/Countries.tsx',
                             'docs/verification/data/306-publication/integration-summary.json')
         self.assertEqual(mixed['browser_files'], p['browser_files'])
@@ -83,7 +83,7 @@ class ImpactTests(unittest.TestCase):
             (directory / 'GeoAreas.tsx').write_text("import './Countries';")
             (directory / 'UnknownConsumer.tsx').write_text("import './GeoAreas';")
             p = self.select('apps/web/src/features/organization/Countries.tsx', root=root)
-            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 16))
+            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 48))
 
     def test_new_backend_or_browser_consumers_cannot_disappear_from_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,7 +92,7 @@ class ImpactTests(unittest.TestCase):
             spec.parent.mkdir(parents=True)
             spec.write_text('test new business')
             p = self.select('apps/web/src/features/organization/Countries.tsx', root=root)
-            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 16))
+            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 48))
             p = self.select('tests/e2e/new-business.spec.ts', root=root)
             self.assertEqual(p['browser_files'], ['new-business.spec.ts'])
             consumer = root / 'internal/newbusiness/reader.go'
@@ -118,7 +118,7 @@ class ImpactTests(unittest.TestCase):
 
     def test_backend_country_includes_geo_location_and_legal_consumers(self):
         p = self.select('internal/contexts/organization/domain/country/catalog.go')
-        self.assertIn(p['integration_shards'], range(1, 6))
+        self.assertIn(p['integration_shards'], range(1, 28))
         for test in ['TestCountryCatalog', 'TestGeoAreaCreation', 'TestLocationAddress', 'TestLegalEntitySources', 'TestEnterpriseReferences', 'TestGeographyJoint']:
             self.assertRegex(test, p['integration_filter'])
         self.assertIsNone(re.search(p['integration_filter'], 'TestDepartmentExport'))
@@ -132,7 +132,7 @@ class ImpactTests(unittest.TestCase):
         self.assertRegex('TestStaffing308LogSourcesPagingAndFilters', plan['integration_filter'])
         for path in ['apps/web/src/shared/dated/ColumnFilter.tsx', 'apps/web/src/shared/dated/OperationLog.tsx']:
             plan = self.select(path)
-            self.assertEqual(plan['browser_shards'], 16)
+            self.assertEqual(plan['browser_shards'], 48)
             self.assertEqual(plan['integration_shards'], 0)
             self.assertEqual(plan['browser_files'], [])  # None selector means the complete browser manifest.
 
@@ -142,19 +142,21 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(own['integration_shards'],0)
         enterprise=self.select('internal/contexts/organization/application/enterprise/service.go')
         self.assertRegex('TestStaffing307EnterpriseBothLockOrders',enterprise['integration_filter'])
-        self.assertEqual(enterprise['browser_shards'],16)
+        self.assertLessEqual({'enterprise304.spec.ts', 'staffing307.spec.ts', 'personnel.spec.ts'},
+                             set(enterprise['browser_files']))
+        self.assertEqual((len(enterprise['browser_files']), enterprise['browser_shards']), (97, 44))
         staff=self.select('internal/contexts/staffing/application/commands.go')
         self.assertIn('staffing307.spec.ts',staff['browser_files'])
         self.assertIn('enterprise304.spec.ts',staff['browser_files'])
         self.assertRegex('TestEnterprise304References',staff['integration_filter'])
-        self.assertEqual(self.select('apps/web/src/shared/dated/submission.ts')['browser_shards'],16)
+        self.assertEqual(self.select('apps/web/src/shared/dated/submission.ts')['browser_shards'],48)
 
     def test_unfiltered_paths_preserve_consumer_scope(self):
         for domains in (None, set(self.policy['integration_prefixes'])):
             for files in (set(), {'staffing.spec.ts'}):
                 plan = impact.selected(domains, files, ['changed'], self.policy)
                 self.assertEqual((plan['scope'], plan['integration_filter'], plan['integration_shards']),
-                                 ('selected', '^Test', 18))
+                                 ('selected', '^Test', 27))
                 self.assertEqual(plan['browser_files'], sorted(files))
                 self.assertEqual(plan['browser_shards'], len(files))
             self.assertEqual(impact.selected(domains, None, ['shared'], self.policy)['scope'], 'full')
@@ -164,14 +166,14 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual((browser['integration_shards'], browser['browser_shards']), (0, 1))
         self.assertEqual(browser['browser_files'], ['department-journeys.spec.ts'])
         integration = self.select('tests/integration/department_contract_test.go')
-        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (18, 0))
+        self.assertEqual((integration['integration_shards'], integration['browser_shards']), (27, 0))
         unit = self.select('internal/contexts/organization/domain/department/path_test.go')
         self.assertEqual((unit['scope'], unit['integration_shards'], unit['browser_shards']), ('selected', 0, 0))
 
     def test_shared_frontend_and_frontend_lock_do_not_expand_backend(self):
         for path in ['apps/web/src/app/App.tsx', 'apps/web/src/features/organization/dated/Workflow.tsx', 'pnpm-lock.yaml']:
             p = self.select(path)
-            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 16))
+            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 48))
 
     def test_core_validation_inputs_unknown_and_nonregular_stay_full(self):
         for path in ['scripts/ci_impact.py', '.github/ci-scopes.json', '.github/ci-shard-seconds.json', 'scripts/ci_shards.py', 'go.mod', 'package.json',
@@ -179,7 +181,7 @@ class ImpactTests(unittest.TestCase):
                      'tests/e2e/fixtures.ts', 'api/openapi.yaml', 'unknown.file']:
             with self.subTest(path=path):
                 p = self.select(path)
-                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 18, 16))
+                self.assertEqual((p['scope'], p['integration_shards'], p['browser_shards']), ('full', 27, 48))
         self.assertEqual(impact.select(['docs/README.md'], self.policy, False, ci.ROOT)['scope'], 'full')
 
     def test_deleted_frontend_keeps_consumer_tests_and_unknown_test_delete_widens(self):
@@ -188,7 +190,7 @@ class ImpactTests(unittest.TestCase):
             p = self.select('apps/web/src/features/organization/Countries.tsx', root=root)
             self.assertIn('country200.spec.ts', p['browser_files'])
             p = self.select('tests/e2e/removed.spec.ts', root=root)
-            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 16))
+            self.assertEqual((p['integration_shards'], p['browser_shards']), (0, 48))
 
     def test_mapping_requires_consumers_to_exist_and_have_one_owner(self):
         impact.validate_mapping(self.policy, ci.ROOT)

@@ -10,7 +10,7 @@ import zipfile
 
 from ci_candidate import ROOT, SHA, git, run, selection_inputs
 from ci_impact import SELECTION_KEYS, select
-from ci_shards import FULL_BROWSER, FULL_INTEGRATION
+from ci_shards import FULL_BROWSER, FULL_INTEGRATION, root_matches
 
 WORKFLOW = '.github/workflows/ci.yml'
 POLICY = '.github/ci-scopes.json'
@@ -29,10 +29,36 @@ def job_names(plan, kind):
     return [f'{prefix}{kind} shard {i}/{count}' for i in range(1, count + 1)]
 
 
+def distinct_rows(rows, key='id'):
+    # Check identity across pages before filtering out unrelated results.
+    distinct = {}
+    for row in rows:
+        number = row[key]
+        if type(number) is not int or number < 1 or distinct.setdefault(number, row) != row:
+            raise ValueError('ambiguous or invalid GitHub identity: ' + key)
+    return list(distinct.values())
+
+
+def run_rows(api, rid, kind):
+    suffix = '?filter=all' if kind == 'jobs' else ''
+    rows = distinct_rows(api.pages(f'actions/runs/{rid}/{kind}{suffix}', kind))
+    for row in rows:
+        linked = row.get('workflow_run') or {}
+        if str(row.get('run_id', rid)) != str(rid) or str(linked.get('id', rid)) != str(rid):
+            raise ValueError('conflicting workflow run identity')
+    return rows
+
+
 def latest_jobs(jobs):
-    latest = {}
-    for job in jobs:
+    latest, slots = {}, set()
+    for job in distinct_rows(jobs):
         name = job['name']
+        if type(job.get('run_attempt')) is not int or job['run_attempt'] < 1:
+            raise ValueError('missing or invalid job attempt')
+        slot = (name, job['run_attempt'])
+        if slot in slots:
+            raise ValueError('ambiguous job within one attempt')
+        slots.add(slot)
         if name not in latest or (job['run_attempt'], job['id']) > (latest[name]['run_attempt'], latest[name]['id']):
             latest[name] = job
     return latest
@@ -77,7 +103,7 @@ def affected(parts, delta):
         return False
     if 'integration' in parts and delta['integration_shards']:
         pattern = re.compile(delta['integration_filter'])
-        if any(pattern.search(name) for name in parts['integration']['members']):
+        if any(root_matches(pattern, name) for name in parts['integration']['members']):
             return True
     return ('browser' in parts and bool(delta['browser_shards'])
             and (not delta['browser_files'] or
@@ -102,22 +128,55 @@ def delta_from(prior, current, root):
 
 
 def checkpoint(api, rid, attempt):
-    artifacts = api.pages(f'actions/runs/{rid}/artifacts', 'artifacts')
+    artifacts = run_rows(api, rid, 'artifacts')
     matches = [a for a in artifacts if a['name'] == f'ci-coverage-{attempt}' and not a['expired']]
     if len(matches) != 1:
         return None
     return unpack_evidence(api.raw(f'actions/artifacts/{matches[0]["id"]}/zip'), 'ci-coverage.json')
 
 
-def source_jobs(api, rid):
-    return latest_jobs(api.pages(f'actions/runs/{rid}/jobs?filter=all', 'jobs'))
+def require_attempts(jobs, latest):
+    # filter=all includes partial reruns. A newer attempt without any visible
+    # jobs cannot establish that the old quality or shard still applies.
+    attempts = {job['run_attempt'] for job in jobs}
+    if (type(latest) is not int or latest < 1 or len(attempts) != latest
+            or any(type(a) is not int or not 1 <= a <= latest for a in attempts)):
+        raise ValueError('incomplete workflow attempts')
+    if latest > 1 and not any(j.get('runner_id') and j['run_attempt'] == latest for j in jobs):
+        raise ValueError('rerun has no visible allocation')
+
+
+def require_same_run(api, info):
+    # Recheck after reading jobs and artifacts. A rerun can start while the
+    # earlier pages are being read, even if those pages agreed with each other.
+    current = api.json(f'actions/runs/{info["id"]}')
+    for field in ('id', 'event', 'path', 'head_sha', 'run_attempt', 'status', 'conclusion'):
+        if current.get(field) != info.get(field):
+            raise ValueError('source workflow changed while reading evidence')
+    if ({p['number'] for p in info['pull_requests']} != {p['number'] for p in current['pull_requests']}
+            or (info.get('head_repository') or {}).get('full_name') !=
+            (current.get('head_repository') or {}).get('full_name')):
+        raise ValueError('source ownership changed while reading evidence')
+
+
+def source_jobs(api, info):
+    jobs = run_rows(api, info['id'], 'jobs')
+    require_attempts(jobs, info['run_attempt'])
+    return latest_jobs(jobs)
 
 
 def same_pr_run(info, plan):
-    return (info['event'] == 'pull_request' and info['path'] == WORKFLOW
-            and (info.get('head_repository') or {}).get('full_name') == plan['repo']
-            and 0 < int(info['id']) < int(plan['run_id'])
-            and (not info['pull_requests'] or any(p['number'] == plan['pr'] for p in info['pull_requests'])))
+    owners = {item['number'] for item in info['pull_requests']}
+    if (info['event'] != 'pull_request' or info['path'] != WORKFLOW
+            or not 0 < int(info['id']) < int(plan['run_id']) or (owners and plan['pr'] not in owners)):
+        return False
+    if len(owners) > 1:
+        raise ValueError('ambiguous PR ownership of an earlier run')
+    if (info.get('head_repository') or {}).get('full_name') != plan['repo']:
+        if owners:
+            raise ValueError('conflicting source repository for the same PR')
+        return False
+    return True
 
 
 def source_checkpoint(api, info, jobs, plan):
@@ -129,10 +188,12 @@ def source_checkpoint(api, info, jobs, plan):
     if not record or record['attempt'] != attempt:
         return None
     prior = record['plan']
-    if (prior.get('coverage_attempt') != attempt or prior['run_id'] != str(info['id']) or prior['head'] != info['head_sha']
+    if (prior.get('coverage_attempt') != attempt or prior.get('quality_attempt', attempt) != attempt
+            or (attempt > 1 and (prior.get('carried') or prior.get('quality_source')))
+            or prior['run_id'] != str(info['id']) or prior['head'] != info['head_sha']
             or prior['scope'] != 'full' or prior['event'] != 'pull_request'
             or prior.get('schema') != 2 or prior.get('integration_filter') != '^Test'
-            or prior.get('integration_shards') != FULL_INTEGRATION
+            or prior.get('integration_shards') != FULL_INTEGRATION or prior.get('browser_shards') != FULL_BROWSER
             or any(prior[k] != plan[k] for k in ('repo', 'pr', 'ref', 'contract'))):
         return None
     return record
@@ -144,18 +205,20 @@ def documentation_checkpoint(api, plan, previous_head, root):
     if previous_head != plan['head'] and selection_for(previous_head, plan['head'], root)['scope'] != 'docs':
         return None
     runs = api.pages(f'actions/workflows/ci.yml/runs?event=pull_request&head_sha={previous_head}', 'workflow_runs')
-    for info in sorted(runs, key=lambda r: r['id'], reverse=True):
+    for info in sorted(distinct_rows(runs), key=lambda r: r['id'], reverse=True):
         if info['head_sha'] != previous_head or not same_pr_run(info, plan):
             continue
-        jobs = source_jobs(api, info['id'])
+        jobs = source_jobs(api, info)
         record = source_checkpoint(api, info, jobs, plan)
+        require_same_run(api, info)
         inherited = record['plan'].get('quality_source') if record else None
         if inherited:
             info = api.json(f'actions/runs/{inherited["run"]}')
-            if not same_pr_run(info, plan):
+            if info['id'] != inherited['run'] or not same_pr_run(info, plan):
                 continue
-            jobs = source_jobs(api, info['id'])
+            jobs = source_jobs(api, info)
             record = source_checkpoint(api, info, jobs, plan)
+            require_same_run(api, info)
             if not record or record['plan'].get('quality_source') or jobs['quality']['id'] != inherited['job']:
                 continue
         if record:
@@ -198,11 +261,11 @@ def selected_merge_matches(prior, root):
 
 
 def successful_selection(api, info, jobs, plan, root):
-    """A proven green selected run neither issues nor supersedes full DB receipts."""
+    """A proven green selected run neither issues nor supersedes full receipts."""
     if info.get('status') != 'completed' or info.get('conclusion') != 'success':
         return False
     attempt = info['run_attempt']
-    artifacts = api.pages(f'actions/runs/{info["id"]}/artifacts', 'artifacts')
+    artifacts = run_rows(api, info['id'], 'artifacts')
     matches = [a for a in artifacts if a['name'] == f'ci-evidence-{attempt}' and not a['expired']]
     if len(matches) != 1:
         return False
@@ -215,8 +278,7 @@ def successful_selection(api, info, jobs, plan, root):
     if (evidence['schema'] != 2 or evidence['attempt'] != attempt or prior['schema'] != 2
             or prior['run_id'] != str(info['id']) or prior['head'] != info['head_sha']
             or any(prior[k] != plan[k] for k in ('repo', 'pr', 'ref', 'contract', 'event'))
-            or prior['scope'] != 'selected' or prior['integration_filter'] != '^Test'
-            or prior['integration_shards'] != FULL_INTEGRATION or type(prior['remote_browser']) is not bool
+            or prior['scope'] != 'selected' or type(prior['remote_browser']) is not bool
             or 'carried' in prior or 'quality_source' in prior or 'coverage_attempt' in prior
             or preflight.get('conclusion') != 'skipped' or preflight.get('status') != 'completed'
             or preflight.get('runner_id') or not 0 < preflight['run_attempt'] <= attempt
@@ -227,40 +289,43 @@ def successful_selection(api, info, jobs, plan, root):
     expected = selection_for(prior['base'], prior['tree'], root)
     if any(prior[key] != expected[key] for key in SELECTION_KEYS):
         return False
+    floor = prior.get('quality_attempt', 1)
+    if (type(floor) is not int or not 1 <= floor <= attempt
+            or jobs['quality']['run_attempt'] != floor or preflight['run_attempt'] < floor
+            or jobs['browser']['run_attempt'] != attempt):
+        return False
     required = {'quality', 'integration', 'browser', *job_names(prior, 'integration'), *job_names(prior, 'browser')}
-    actual = {n for n in jobs if re.fullmatch(r'(integration|browser) shard \d+/\d+', n)}
+    actual = {n for n, job in jobs.items() if re.fullmatch(r'(integration|browser) shard \d+/\d+', n)
+              and job['run_attempt'] >= floor and not (job.get('status') == 'completed'
+                  and job['conclusion'] == 'skipped' and not job.get('runner_id'))}
     return (actual == required - {'quality', 'integration', 'browser'}
             and all(jobs[n]['status'] == 'completed' and jobs[n]['conclusion'] == 'success'
-                    and jobs[n].get('runner_id') and 0 < jobs[n]['run_attempt'] <= attempt for n in required))
+                    and jobs[n].get('runner_id') and floor <= jobs[n]['run_attempt'] <= attempt for n in required))
 
 
-def failed_db_gate(info, jobs, recent_db):
-    gate = jobs.get('integration', {})
-    if gate.get('conclusion') not in ('failure', 'timed_out', 'cancelled'):
-        return False
-    # The draft gate fails intentionally. On attempt one an unsuccessful
-    # quality job prevents preflight and every shard from even starting.
+def blocked_by_quality(info, jobs):
+    # Only a failed first attempt before the common prerequisite can
+    # establish non-dispatch without a manifest.
     quality = jobs.get('quality', {})
-    blocked_at_quality = (info.get('run_attempt') == quality.get('run_attempt') == gate.get('run_attempt') == 1
-                          and quality.get('status') == 'completed'
-                          and quality.get('conclusion') in ('failure', 'timed_out', 'cancelled')
-                          and jobs.get('preflight', {}).get('conclusion', 'skipped') == 'skipped')
-    return bool(recent_db) or not blocked_at_quality
+    return (info.get('run_attempt') == quality.get('run_attempt') == 1
+            and quality.get('status') == 'completed'
+            and quality.get('conclusion') in ('failure', 'timed_out', 'cancelled')
+            and jobs.get('preflight', {}).get('conclusion', 'skipped') == 'skipped')
 
 
-def blocked_by_preflight(info, jobs, record, recent_db):
+def blocked_by_preflight(info, jobs, record, recent):
     # On the first full attempt only, a failed prerequisite can prove no
-    # numbered DB job could start. Never mask a real shard or a later attempt.
+    # numbered job could start. Never mask a real shard or a later attempt.
     job = jobs.get('preflight', {})
-    return (not recent_db and info.get('run_attempt') == record['attempt'] == 1
-            and jobs['integration'].get('run_attempt') == job.get('run_attempt') == 1
+    return (not recent and info.get('run_attempt') == record['attempt'] == 1
+            and job.get('run_attempt') == 1
             and 'preflight' not in record['plan'].get('carried', {})
             and job.get('status') == 'completed' and job.get('runner_id')
             and job.get('conclusion') in ('failure', 'timed_out', 'cancelled'))
 
 
 def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
-    """Scan newest first, both at scheduling and when rechecking specific DB claims."""
+    """Scan newest first, both at scheduling and when rechecking specific claims."""
     units = inventory_units(inventories)
     pending = {name for name, parts in units.items() if plan['remote_browser'] or 'integration' in parts}
     oldest = 0
@@ -271,28 +336,18 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
     since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime('%Y-%m-%dT%H:%M:%SZ')
     query = urlencode(dict(branch=branch, event='pull_request', created='>=' + since))
     runs = api.pages('actions/workflows/ci.yml/runs?' + query, 'workflow_runs')
-    db_shards = set(job_names(plan, 'integration'))
-    for info in sorted(runs, key=lambda r: r['id'], reverse=True):
+    for info in sorted(distinct_rows(runs), key=lambda r: r['id'], reverse=True):
         if not pending or info['id'] < oldest:
             break
         if not same_pr_run(info, plan):
             continue
         try:
-            jobs = source_jobs(api, info['id'])
+            jobs = source_jobs(api, info)
         except READ_ERRORS:
             break  # An unreadable newer run can supersede older results.
-        failed_layers = {name.split()[0] for name, job in jobs.items()
-                         if re.fullmatch(r'(integration|browser) shard \d+/\d+', name)
-                         and name not in units and job['conclusion'] == 'failure'}
+        # A selected run can move an upgrade or browser preflight case into
+        # ANY slot, including a number already proved by a newer full run.
         seen = {n for n in pending if n in jobs and jobs[n]['conclusion'] != 'skipped'}
-        # An upgrade in a selected shard may have failed even if a more recent
-        # full run already covered that shard number. Check *all* DB slots.
-        recent_db = {n for n in db_shards & jobs.keys() if jobs[n].get('conclusion') != 'skipped'}
-        # A failed gate remains evidence even if GitHub returned no numbered
-        # jobs, or only skipped ones, for this run.
-        failed_gate = failed_db_gate(info, jobs, recent_db)
-        if not (seen or recent_db or failed_layers or failed_gate):
-            continue
         record = None
         try:
             candidate = source_checkpoint(api, info, jobs, plan)
@@ -301,33 +356,42 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
                 record = candidate
         except READ_ERRORS:
             pass
-        uncertain = {n for n in recent_db if jobs[n].get('conclusion') != 'success'
-                     or jobs[n].get('status') != 'completed' or not jobs[n].get('runner_id')}
-        missing = set()
-        if failed_gate:
-            if not record:
-                failed_layers.add('integration')
-            elif not blocked_by_preflight(info, jobs, record, recent_db):
-                # An omitted carried job was never scheduled. Every other
-                # position must have a result for this quality attempt.
-                scheduled = (db_shards | {'preflight'}) - record['plan'].get('carried', {}).keys()
-                missing = {n for n in scheduled if n not in jobs or jobs[n].get('conclusion') == 'skipped'
-                           or jobs[n].get('run_attempt', 0) < record['attempt']}
-                pending -= missing
-        if uncertain or missing:
-            if not record or any(jobs[n].get('run_attempt', 0) < record['attempt']
-                                 or n in record['plan'].get('carried', {}) for n in uncertain):
-                failed_layers.add('integration')
-            else:
-                pending = {n for n in pending if 'integration' not in units[n] or units[n] == original[n]}
-        elif not record and recent_db & seen:
+        selected = False
+        if not record:
             try:
-                if successful_selection(api, info, jobs, plan, root):
-                    seen -= db_shards
+                selected = successful_selection(api, info, jobs, plan, root)
             except READ_ERRORS:
-                pass  # Unproven successes cannot be used to look through these slots.
-        if failed_layers:
-            pending = {n for n in pending if units[n].keys().isdisjoint(failed_layers)}
+                pass
+        require_same_run(api, info)
+        if selected:
+            continue
+        for kind in SUITES:
+            recent = {n for n in jobs if re.fullmatch(kind + r' shard \d+/\d+', n)
+                      and (jobs[n]['conclusion'] != 'skipped' or jobs[n].get('runner_id'))}
+            if not record:
+                # Numbered jobs can move across any slot of a selected
+                # matrix. No final evidence means no proof of completeness,
+                # even if every visible job succeeded and no names overlap.
+                gate = jobs.get(kind, {})
+                unaffected = (gate.get('status') == 'completed' and gate.get('conclusion') == 'success'
+                              and gate.get('runner_id'))
+                if recent or not (unaffected or blocked_by_quality(info, jobs)):
+                    pending = {n for n in pending if kind not in units[n]}
+                continue
+            if blocked_by_preflight(info, jobs, record, recent):
+                continue
+            scheduled = (set(job_names(record['plan'], kind)) | {'preflight'}) - record['plan'].get('carried', {}).keys()
+            if recent - scheduled:
+                pending = {n for n in pending if kind not in units[n]}
+                continue
+            missing = {n for n in scheduled if n not in jobs or jobs[n]['conclusion'] == 'skipped'
+                       or jobs[n].get('run_attempt', 0) < record['attempt']}
+            uncertain = {n for n in recent if jobs[n]['conclusion'] != 'success'
+                         or jobs[n].get('status') != 'completed' or not jobs[n].get('runner_id')}
+            pending -= missing
+            if uncertain or missing:
+                # A full manifest proves exactly which units did not move.
+                pending = {n for n in pending if kind not in units[n] or units[n] == original[n]}
         seen &= pending
         if seen and record:
             try:
@@ -345,38 +409,39 @@ def find_carried(api, plan, branch, inventories, root=ROOT, *, claims=None):
 def verify_carried(api, plan, names, root=ROOT, *, verify_quality=False):
     carried = {n: ref for n, ref in plan.get('carried', {}).items() if n in names}
     quality = plan.get('quality_source') if verify_quality else None
+    if (carried or quality) and plan.get('coverage_attempt') != 1:
+        raise ValueError('rerun quality cannot import older coverage')
     if not carried and not quality:
         return
     current = checkpoint(api, plan['run_id'], plan['coverage_attempt'])
     if not current or current['plan'] != plan or current['attempt'] != plan['coverage_attempt']:
         raise ValueError('current quality coverage record does not match the plan')
-    units = inventory_units(current['inventories'])
+    inventory_units(current['inventories'])
     # Re-scan the interval, not just the credited runs: an intervening selected
     # run can now have a failed attempt under the very same shard names.
-    db = {n: ref for n, ref in carried.items() if 'integration' in units[n]}
-    if db:
+    if carried:
         pr = api.json(f'pulls/{plan["pr"]}')
         branch = pr['head']['ref']
         if (not branch or pr['number'] != plan['pr'] or pr['head']['repo']['full_name'] != plan['repo']
-                or find_carried(api, plan, branch, current['inventories'], root, claims=db) != db):
-            raise ValueError('previous DB jobs no longer cover this candidate')
-        carried = {n: ref for n, ref in carried.items() if n not in db}
-    sources = {ref['run'] for ref in carried.values()}
+                or find_carried(api, plan, branch, current['inventories'], root, claims=carried) != carried):
+            raise ValueError('previous DB or browser jobs no longer cover this candidate')
     if quality:
-        sources.add(quality['run'])
-    for rid in sources:
-        info = api.json(f'actions/runs/{rid}')
-        jobs = source_jobs(api, rid)
-        record = source_checkpoint(api, info, jobs, plan) if same_pr_run(info, plan) else None
-        if not record:
-            raise ValueError('previous PR quality record is unavailable')
-        delta = delta_from(record['plan'], plan, root)
-        if quality and quality['run'] == rid:
-            if (jobs['quality']['id'] != quality['job'] or record['plan'].get('quality_source')
-                    or (delta is not None and delta['scope'] != 'docs')
-                    or record['inventories'] != current['inventories']):
-                raise ValueError('previous runtime quality does not cover this candidate')
-        expected = {n: ref for n, ref in carried.items() if ref['run'] == rid}
-        if (not expected.keys() <= jobs.keys() or
-                matching_jobs(record, info, jobs, units, expected, delta, plan['remote_browser']) != expected):
-            raise ValueError('previous PR jobs do not cover the claimed shards')
+        verify_quality_source(api, plan, current['inventories'], root)
+
+
+def verify_quality_source(api, plan, inventories, root):
+    quality = plan['quality_source']
+    rid = quality['run']
+    info = api.json(f'actions/runs/{rid}')
+    if info['id'] != rid or not same_pr_run(info, plan):
+        raise ValueError('previous quality belongs to another run or PR')
+    jobs = source_jobs(api, info)
+    record = source_checkpoint(api, info, jobs, plan)
+    require_same_run(api, info)
+    if not record:
+        raise ValueError('previous PR quality record is unavailable')
+    delta = delta_from(record['plan'], plan, root)
+    if (jobs['quality']['id'] != quality['job'] or record['plan'].get('quality_source')
+            or (delta is not None and delta['scope'] != 'docs')
+            or record['inventories'] != inventories):
+        raise ValueError('previous runtime quality does not cover this candidate')

@@ -95,7 +95,7 @@ class PreviewTests(unittest.TestCase):
         self.write('internal/bootstrap/payroll_input_units_integration_test.go', 'package bootstrap')
         current = self.report()['current']
         self.assertEqual((current['scope'], current['integration_filter'], current['integration_shards'],
-                          current['browser_shards']), ('selected', '^Test', 18, 0))
+                          current['browser_shards']), ('selected', '^Test', 27, 0))
         self.git('add', '.')
         self.git('commit', '-qm', 'integration helper')
         self.assertEqual(self.report('HEAD')['current'], current)

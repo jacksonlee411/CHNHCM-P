@@ -1,24 +1,33 @@
+import json
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
 import unittest
-from collections import Counter, defaultdict
+from collections import Counter
 from unittest.mock import patch
 
 import ci_browser as browser
+import ci_browser_groups as grouping
+import ci_shards as shards
 
 
 class BrowserInventoryTests(unittest.TestCase):
     def test_large_entry_uses_discovered_declarations_for_full_and_selected_runs(self):
         entry = 'first-hire.spec.ts'
-        specs = [dict(file=entry, line=line, id=str(i), tests=[dict(projectName='chromium')])
+        specs = [dict(file=entry, line=line, id=str(i), title=f'case {i}', tests=[dict(projectName='chromium')])
                  for i, line in enumerate([15, 15, 31, 97, 123, 123])]
-        locations = defaultdict(Counter)
-        selected = browser.inventory(dict(suites=[dict(file=entry, specs=specs)]), locations=locations)
-        self.assertEqual(browser.selected_browser_count([entry]), 2)
-        groups = browser.shard_files(selected, 2, [], locations)
-        self.assertCountEqual(groups, [[f'{entry}:15', f'{entry}:31'], [f'{entry}:97', f'{entry}:123']])
-        self.assertEqual(browser.arguments([f'{entry}:97']), [r'(?:^|/)first\-hire\.spec\.ts$:97'])
+        details = {}
+        selected = browser.inventory(dict(suites=[dict(file=entry, specs=specs)]), locations=details)
+        self.assertEqual(browser.selected_browser_count([entry]), 3)
+        groups = browser.partition(selected, details, [], 3)
+        self.assertEqual(set.union(*groups), set(selected))
+        for group in groups:
+            ids = {key[2] for key in group}
+            self.assertEqual('0' in ids, '1' in ids)
+            self.assertEqual('4' in ids, '5' in ids)
         with self.assertRaisesRegex(ValueError, 'shared declarations'):
-            browser.inventory(dict(suites=[dict(file=entry, specs=[dict(specs[0], file='shared.ts')])]),
-                              locations=locations)
+            grouping.units_for(entry, {('chromium', 'shared.ts', 'id'): (11, 'wrong')})
 
     def test_same_basename_in_distinct_directories_keeps_its_own_entry(self):
         report = {'config': {'rootDir': '/code/tests/e2e'}, 'suites': []}
@@ -100,13 +109,117 @@ class BrowserInventoryTests(unittest.TestCase):
         cases = {dependency: 'enterprise304.spec.ts', ('chromium', 'shared.ts', 'slow'): 'staffing310.spec.ts',
                  ('chromium', 'shared.ts', 'other'): 'staffing308.spec.ts',
                  ('chromium', 'small.ts', 'new'): 'new.spec.ts'}
-        weights = {'staffing310.spec.ts': 600, 'staffing308.spec.ts': 550, 'new.spec.ts': 40}
-        with patch.object(browser, 'browser_seconds', side_effect=weights.__getitem__):
-            groups = browser.shard_files(cases, 2, ['enterprise-maintenance'])
-            self.assertEqual(groups, [['staffing310.spec.ts'], ['new.spec.ts', 'staffing308.spec.ts']])
-            self.assertEqual(groups, browser.shard_files(dict(reversed(cases.items())), 2, ['enterprise-maintenance']))
-        self.assertEqual(browser.shard_files({dependency: 'enterprise304.spec.ts'}, 1, ['enterprise-maintenance']),
-                         [['enterprise304.spec.ts']])
+        weights = {('staffing310.spec.ts', ''): 600, ('staffing308.spec.ts', 'shared.ts'): 550,
+                   ('new.spec.ts', ''): 40}
+        groups = shards.browser_groups(weights, 2)
+        self.assertEqual([[owner for owner, _ in group] for group in groups],
+                         [['staffing310.spec.ts'], ['staffing308.spec.ts', 'new.spec.ts']])
+        self.assertEqual(groups, shards.browser_groups(dict(reversed(weights.items())), 2))
+        deps = ['enterprise-maintenance']
+        self.assertEqual(browser.partition({dependency: 'enterprise304.spec.ts'}, {}, deps, 1), [{dependency}])
         self.assertEqual(browser.arguments(['entry.with.dot.spec.ts']), [r'(?:^|/)entry\.with\.dot\.spec\.ts$'])
+        details = {k: (1, k[2]) for k in cases}
+        self.assertTrue(all(dependency in g for g in browser.partition(cases, details, deps, 2)))
         with self.assertRaises(ValueError):
-            browser.shard_files(cases, 4, ['enterprise-maintenance'])
+            browser.partition(cases, details, deps, 4)
+
+    def test_exclusive_groups_leave_capacity_in_either_order(self):
+        a, b = shards.ISOLATED
+        for left, right in ((a, b), (b, a)):
+            with patch.object(shards, 'browser_seconds', return_value=400):
+                weights = {(left, '1'): 310, (left, '2'): 280, (right, '3'): 200}
+                groups = shards.browser_groups(weights, 2)
+                self.assertEqual([{owner for owner, _ in group} for group in groups], [{left}, {right}])
+                with self.assertRaisesRegex(ValueError, 'independent'):
+                    shards.browser_groups(weights, 1)
+            weights = {(left, str(i)): 100 for i in range(5)} | {(right, str(i)): 82 for i in range(5)}
+            for group in shards.browser_groups(weights, 5):
+                self.assertEqual(len({owner for owner, _ in group}), 1)
+        self.assertEqual(shards.selected_browser_count([a, b]), 5)
+
+    def test_shared_pair_requires_both_displays_and_correct_source(self):
+        entry = 'payroll-input043.spec.ts'
+        a = ('chromium', 'payroll043-cases.ts', 'one')
+        b = (*a[:2], 'two')
+        details = {a: (30, '条件（桌面）'), b: (30, '条件（原生 200%）')}
+        self.assertEqual(grouping.units_for(entry, details), {a: '条件', b: '条件'})
+        for wrong in ({a: details[a]}, {b: details[b], a: details[a]},
+                      {a: details[a], b: details[a]}, {('chromium', 'other.ts', 'one'): details[a]}):
+            with self.assertRaises(ValueError):
+                grouping.units_for(entry, wrong)
+
+    def test_execution_requires_actual_passes_in_order_including_setup(self):
+        planned = [('setup', 'enterprise304.spec.ts', 'a'), ('chromium', 'payroll226.spec.ts', 'b')]
+        a, b = [dict(project=p, id=i, status='passed') for p, _, i in planned]
+        browser.verify_results(planned, [a, b])
+        for rows in ([], [b], [a], [a, b, b], [b, a], [a, dict(b, status='skipped')],
+                     [a, dict(b, status='failed')], [a, dict(b, project='setup')]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                browser.verify_results(planned, rows)
+
+    def test_registered_entries_and_calibrated_sequences_cannot_disappear(self):
+        trial = grouping.TRIAL
+        for absent in ('payroll226.spec.ts', trial):
+            inventory = {('chromium', owner, owner): owner for owner in shards.SECONDS['browser'] if owner != absent}
+            inventory['setup', 'enterprise304.spec.ts', 'x'] = 'enterprise304.spec.ts'
+            with self.assertRaisesRegex(ValueError, 'missing registered'):
+                grouping.verify_entries(inventory, {}, ['setup'])
+        for owner in (trial, 'payroll225.spec.ts'):
+            cases = {('chromium', owner, str(i)): (10, f'{i//2}（{view}）')
+                     for i, view in enumerate(['桌面', '原生 200%'] * (4 if owner == trial else 3))}
+            digest = grouping.sequence_digest(owner, cases)
+            removed = dict(list(cases.items())[:-2])
+            added = cases | {('chromium', owner, 'x'): (10, 'new（桌面）'),
+                             ('chromium', owner, 'y'): (10, 'new（原生 200%）')}
+            swapped = dict(list(cases.items())[2:] + list(cases.items())[:2])
+            for changed in (removed, added, swapped):
+                self.assertNotEqual(grouping.sequence_digest(owner, changed), digest)
+
+    def test_cancel_while_starting_and_again_during_cleanup(self):
+        def started():
+            signal.raise_signal(signal.SIGTERM)
+            return child
+
+        def cleanup():
+            signal.raise_signal(signal.SIGINT)
+            return -15
+
+        original = signal.getsignal(signal.SIGTERM)
+        with patch.object(browser.subprocess, 'Popen') as spawn, patch.object(browser.os, 'killpg') as stop:
+            child = spawn.return_value
+            child.__enter__.side_effect = started
+            child.poll.return_value = None
+            child.wait.side_effect = cleanup
+            with self.assertRaises(KeyboardInterrupt):
+                browser.run_driver(['driver'])
+            stop.assert_called_once_with(child.pid, signal.SIGTERM)
+            child.wait.assert_called_once_with()
+        self.assertIs(signal.getsignal(signal.SIGTERM), original)
+
+    def test_actual_report_must_be_fresh_and_complete_and_the_driver_must_exit_zero(self):
+        key = ('chromium', 'a.spec.ts', 'a')
+        row = dict(project=key[0], id=key[2], status='passed')
+        with tempfile.TemporaryDirectory() as directory, patch.object(browser, 'ROOT', Path(directory)):
+            def write_report(command):
+                path = Path(command[command.index('--output') + 1]).parent / 'browser.jsonl'
+                self.assertFalse(path.exists())
+                if records is not None:
+                    path.write_text(''.join(json.dumps(record) + '\n' for record in records))
+
+            for records, error in ((None, FileNotFoundError), ([], ValueError), ([row, row], ValueError)):
+                with patch.object(browser, 'run_driver', side_effect=write_report), self.assertRaises(error):
+                    browser.run_phase([key], [], [])
+            with patch.object(browser, 'run_driver', side_effect=subprocess.CalledProcessError(1, 'driver')), self.assertRaises(subprocess.CalledProcessError):
+                browser.run_phase([key], [], [])
+            records = [row]
+            with patch.object(browser, 'run_driver', side_effect=write_report):
+                browser.run_phase([key], [], [])
+
+    def test_ordinary_entry_digest_includes_identity_title_and_order(self):
+        entry = 'example.spec.ts'
+        a, b = [('chromium', entry, i) for i in ('a', 'b')]
+        cases = {a: (1, 'one'), b: (2, 'two')}
+        expected = grouping.sequence_digest(entry, cases)
+        for changed in (dict(reversed(cases.items())), {a: cases[a], b: (2, 'other')},
+                        {a: cases[a], ('chromium', entry, 'new'): cases[b]}):
+            self.assertNotEqual(grouping.sequence_digest(entry, changed), expected)
