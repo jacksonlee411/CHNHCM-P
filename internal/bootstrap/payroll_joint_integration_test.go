@@ -584,6 +584,7 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	var housing c.ContributionItem
 	var contributionRevision string
 	firstTax := map[string]string{}
+	var julySecond string
 	var adds, augustIDs []string
 	schedule := []int{0, 0, 1, 2, 2}
 	if reprice {
@@ -1075,9 +1076,18 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			return
 		}
 		if sample == jointStandard && n == 1 {
-			checkRead(clerk, "tax", "2025-07", "", 200, firstTax["2025-07"])
+			julySecond = ref.ID
 		}
 		if sample == jointStandard && n == 2 {
+			// July has two revisions. August still has only one.
+			checkRead(clerk, "tax", "2025-08", "", 200, ref.ID)
+			julyPath := strings.Replace(taxPath, "2025-08", "2025-07", 1)
+			checkSelectionSignal(t, httpRegular(clerk, julyPath, "", nil, nil, 409))
+			for _, rev := range []string{firstTax["2025-07"], julySecond} {
+				checkRead(clerk, "tax", "2025-07", rev, 200, rev)
+				checkRead(clerk, "tax", "2025-08", rev, 404, "")
+			}
+			checkRead(clerk, "tax", "2025-07", ref.ID, 404, "")
 			// The current month's trial is intact. Change only a previous
 			// result's verified payer outcome and fail its payment lookup.
 			baseline := counts()
