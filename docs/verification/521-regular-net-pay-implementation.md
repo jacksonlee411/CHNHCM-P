@@ -491,3 +491,57 @@ M10 工资实施轮次与 §22–23 用途专项分开计。方案依据 522 §6
 - TestRegularPayrollForecastNewPayer 79.62 秒。六月退岗 1ae4724f-75df-4384-983a-f95b18506767，期初 6443a0ef-bcb3-4900-a89b-bea5a58e00e6，七月清单 5eed0030-aa2b-433c-9443-6950a944cc20，候选 d6b86b11-5d16-48cf-8278-daeb09da4786。单撤和恢复均核。
 - TestRegularPayrollForecastCurrent 73.91 秒。无额岗 0148983c-a7da-4cfe-87f9-406775cd92dc、2401a32b-fcc6-4534-91d5-ff373429501c。两序混合及后取故障分别核 Go 与 HTTP，逐组八次命中。候选台可能在进入累计前已经发现故障，不以该台断言代替直查的后段取证。
 - TestRegularPayrollForecastSelection 97.38 秒。清单 2622fb29-ed2d-41e8-ac9f-fa52761f4b60、候选 67c5ec67-b14e-44a4-b5a6-fc88ace88ea0。核分页 20、1、0，退出和无额再聘 57d53336-4741-484d-b4e2-e65645b48878，原权、现权、恢复及迟错清值。
+
+## 30　140 组合、兼岗和原月回执
+
+P53 北京时间 09:41:23 [接机](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756077221)。3020cea1 执行 make generate，补齐 access、organization、staffing 三件 sqlc 模型的付款原采用及写入标识，三件各 21 行，整差 d4f24202。生成客户端 4964e90c 无漂移，严格 tsc、预测单测、139 决策、集成标签编译及 go build ./cmd/... 过，09:42:11 结束。生成落 0d500931。
+
+[首编失败和更正](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756117644)。09:42:27–09:42:46 F 误套 E 已撤回的 d1354aa3。隔离 b906a489 在 additional_job_segments_integration_test.go 第 6 行有未使用的 context 导入，未进业务。重取 E 已交 f9fe8127，核仅该测试件变化，补真实普通经办的主数据权限并去掉旧导入。固定树不含这组交件。
+
+[实际清单和全号差量](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756289326)。09:47:45–09:56:48 隔离 f9ede410ae604d9e552912ac47b34986dd1ff307，0d500931 加 E 兼岗 44 件、ed2eb415 的参缴九件、F 三件。未换运行中文件。九项 496.070 秒通过。
+
+| 入口 | 秒 | 原号或核验 |
+|---|---:|---|
+| TestAssessmentReadDecisions139、TestAssessmentPublicErrors139、TestAssessmentDirectoryConflict139 | 各 0.00 | 读取、公开错误、目录冲突 |
+| TestAdditionalJobFromFirstHire | 57.56 | 首聘 1a55fbaa-450b-41ce-be63-1cd70f12eff1，主 f38a2981-a7e3-45a9-b7cd-0d21b32bf0c3，兼 0c5690d7-6c98-44da-af98-a306c1b2b96b，原号 cc327106-e7d4-4a25-9828-6fa707fcbe35 |
+| TestAdditionalJobChannelsAndSegments | 52.71 | 主 f7a4655b-47f0-4e3a-b206-11f169d57668，兼 8f2b20c4-1118-4cb4-95ed-b8786eb8ef1d，旧 8a3127b2-5d64-4e1b-ac51-384b7604910d，原号 24ecd806-87b9-4b50-8c38-4d5b70013cd5 |
+| TestC2RealPayAssignment | 42.12 | 导入 148e585c-42b4-45a6-aeb9-cf7331210e30，发薪 fe6c929a-55d4-40c1-ba2e-dcaf9d96841f，历史 0ad665ae-7920-4db4-9019-2fea43c066a0，工资 660dad33-a73a-4863-8690-8372a4756410 |
+| TestPayrollOriginalConsumers139 | 67.33 | 兼岗 4e2e8de5-f4a1-46ab-ad64-f2cfd4d57c24，历史 2055dd73-6101-4178-9ebd-a8ae7c35b8f5，恢复主岗 a885cd6e-d806-4164-b276-d1be8c111af7 |
+| TestRegularPayrollJoint | 208.82 | 第 14 序净额 39 行，合计 3,792,100 分。七、八月两链见下 |
+| TestRegularPayrollBenefit | 67.51 | M04 实取后，双域 Go、HTTP 各四次受控场景，已知缺证 409、私有同码及混合两序 503。费用 3c5ec2d5-4ee8-4bca-82b3-1341ed435e11，采用 09efbf52-d976-4a5d-8670-25fbe390c21e，释放 986820de-7ee1-4a67-9c09-5791ea1906a1 |
+
+核定原号 f08db69c-c396-47da-91ba-bed409904ed0 对修订 fdc9bd3c-8b9d-4857-89bb-d4137b47a077，重核原号 73e57e4a-1382-43ff-85fc-e9a150899053 对修订 2b16bf4b-dba1-45b1-8da8-91cc9b306c2a。均返回 2025-07。政策更正 d2c7b3ae-c782-44a7-a284-478220e27b8c 对修订 63b242ed-c8ee-4a6b-a51f-d5d5fec2639a，省略月份。三件均不投影扣收组，异账号取原号 404。测试挂载，未切正式菜单。七月当月查回不代替八月重读、分撤或浏览器。
+
+| 月 | 工资变动 | 扣收事件 | 前件 | 最终状态 | 增量分 | 月累计分 | 首行分配 |
+|---|---|---|---|---|---:|---:|---|
+| 2025-07 | 0385a7a0-68ca-4aa5-a98f-dddf80bd760e | a8ccbe8d-bfb1-4fb2-9e98-1621818afb01 | 无 | invalid | 155000 | 155000 | a9e05ffb-bc5d-4315-8551-9b3c26a74111 |
+| 2025-07 | 44182954-2a2d-4d64-98bc-80391576a07c | dcc96993-3bad-4496-a0c0-766bf9e6aea4 | a8ccbe8d-bfb1-4fb2-9e98-1621818afb01 | invalid | -155000 | 0 | d65217be-f601-4cb2-8b17-c3540f0d5dde |
+| 2025-07 | f4c67795-4135-42a3-9048-092e82310c5d | b8098e75-4579-4bc0-a7f7-9abd3c3d52bf | dcc96993-3bad-4496-a0c0-766bf9e6aea4 | valid | 155000 | 155000 | f4d53a0e-4a72-4124-a80d-b05e85e6afb8 |
+| 2025-08 | b3ae4051-c401-43f5-afcd-293d0f8c9b0e | d811513d-14e9-4afd-a38d-5cf3d639c981 | 无 | valid | 155000 | 155000 | 15187c12-8072-4d7c-aaf7-8b842004e6d2 |
+| 2025-08 | 94241009-1195-4aa0-9434-bd97031fa11a | d78c33a2-decc-4bb7-810c-6c03bc7c2519 | d811513d-14e9-4afd-a38d-5cf3d639c981 | invalid | 0 | 155000 | 15187c12-8072-4d7c-aaf7-8b842004e6d2 |
+| 2025-08 | 8d774875-8c66-4d64-8a7e-c8b510ddfb25 | 3662e8db-9803-4a2a-a835-67c4d8c72054 | d78c33a2-decc-4bb7-810c-6c03bc7c2519 | invalid | 0 | 155000 | 15187c12-8072-4d7c-aaf7-8b842004e6d2 |
+| 2025-08 | 09714b7c-7040-4de6-a418-71448444b600 | ad41d573-7aa1-40c3-8610-1b9830638903 | 3662e8db-9803-4a2a-a835-67c4d8c72054 | valid | 0 | 155000 | 15187c12-8072-4d7c-aaf7-8b842004e6d2 |
+
+U2 增量 R5 e9fd8aec、R6 f9ede410 产品无新增，兼岗交件按上述首编复验。R7 在预演 1e26e846 发现一普通，#206 无冲突试合仍保留 403 §9.1 和 §13 两份同文。[核实重复并保留定稿](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756359303)。预拼 9ca10cc3 独核只去旧节八行，403 与 ed2eb415 相同，锚点与合同保留。尚须按实际主线同版核对。
+## 31　预测后续分段与 Web 预检
+
+[E 对 M04 首取和复取的只读复核](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7756246324)覆盖 ed2eb415、f9fe8127 和 f9ede410。当前接线下未见其他同型同码来源。首取若有替身也直接返回同型同码，公开合同不能再辨来源。新增此类来源或变更授权语义后须重核，未改变 M04 或 #206。
+
+c00b2452 的四件增量只在预测用的 PayAssignment 入口确认单一直接 404 ASSIGNMENT_UNAVAILABLE，换为本次读取独有的标记。整段错误不按码或文案推测。第一次成功即视为取证成功，含当日尚未到岗。相同任职在本次预测后续按日、跨月、跨付款方重取失败时保留故障。R15、R16 同版均无新增，既有项保持核销。
+
+[Web 首败](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756423319)。09:56:48 起固定树 c00b2452，四个 TestForecast 单测通过，含两种月份顺序、三类错误、三处失败共 18 组。make generate 无差，make check 的文档、边界、脚本、Go 非集成测试和 vet 通过，Web typecheck 两项 TS2353。旧 Assessment.tsx 第 98、104 行仍给 gross、employerAmount。0d500931 与本头的 Web 和客户端相同。前述构建通过限 Go、集成标签编译和客户端严格检查。make ci-preview 对 9407014e 为 full，DB/API 18 片，浏览器 16 片。预览不计执行。
+
+09:58:55–10:10:42 同一 c00b2452 的归档树 4fa7a1ac0635c20f2cb50b17a0a05ac0047e4519。独立库十根 674.459 秒，均通过。与 §30 的兼岗和 U2 组合分列。
+
+| 入口 | 秒 | 结果 |
+|---|---:|---|
+| TestRegularPayrollDualPayerAdoption、TestRegularPayrollDualPayerReverseOrder | 65.06、63.82 | 两付款方两序，反向后逐方余额复核 |
+| TestRegularPayrollForecastPayers | 70.65 | 按付款方筛选与同月期初冲突 |
+| TestRegularPayrollForecastNewPayer | 86.52 | 仅往月任职 9d0a55ac-15eb-4728-b8f5-4c7e435baf4e，期初 1afb3415-e569-46e2-91e4-d378be291311，清单 df1b14de-03d6-4ec0-9d8f-100c7b9c629e，候选 1971bee6-75ea-4275-ace2-37a87edfbadc |
+| TestRegularPayrollForecastCurrent | 76.85 | 两个无额岗 8c15ffd7-e641-4e7b-ba7d-bc460d6a21ba、e71b2d7c-d9b2-47a6-955b-6431741310b4 |
+| TestRegularPayrollForecastSelection | 98.77 | 分页、全退、再聘 f211ef3e-3afa-494e-956b-79603a4d45bc，清单 533ebad9-5ce3-4854-96ef-9a691dab823f，候选 ebb4d0c5-dd8f-42ad-8155-ed0f859cf506 |
+| TestRegularPayrollUnpaidPension、TestRegularPayrollOpeningScope | 94.83、48.40 | 全退后原采用与期初现权 |
+| TestGroupSettlementLegacyFirstBonus223 | 46.42 | 原单发回归 |
+| TestRegularIncomeTransfer | 23.11 | 扣缴账 585bcec1-644b-4646-8e2b-31745159bd76 与 780ada53-f840-4c08-9d3c-eeb3151901fa 分别 463.50 元、664.50 元，共 1,128 元。净额 38,033 元，比原三笔多 112 元 |
+
+[按 D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756460302)只采用 A 244f0f8e 两路径 65 件。完整号差量 ab8067d0，清单 fb304586。08e3e40c 的 Web 树 e461ccc2 与 A 相同，保留 F 的生成、历史、拒绝和分组。10:10:42–10:12:10 生成零差，make check 全过，原两项 TS2353 已消除。10:12:15 P53 [清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756674959)。[接件静核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7756646589)范围仅两路径与当前合同。组合仍有被动续期、多份评估入口两重大和旧当前件承担岗一普通，另验正式挂载、历史和真实页面。
