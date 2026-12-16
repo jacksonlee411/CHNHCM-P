@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { currentTaxAccess, legacyReadOnly } from './assessmentAccess';
 import type { Completion } from './AssessmentForm';
 import { EvidenceContext, useOriginalVisit, useEvidenceFallback } from './EvidenceReturn';
 import { AssessmentVersions } from './AssessmentVersions';
@@ -39,7 +40,7 @@ function Visit({ session }: { session: Operator }) {
   const denied = [workspace.status, view.status].some(status => status && [401, 403, 404].includes(status));
   const rights = workspace.data?.capabilities;
   const current = view.data?.determined;
-  const access = taxes ? rights?.['tax.evaluate']?.allowed : current?.revision
+  const access = current?.revision
     ? current.capabilities.reassess?.allowed : rights?.['contribution.read']?.allowed;
   // A hidden current assessment need not hide an independently readable
   // original. Only the scoped choices endpoint may supply that exact revision.
@@ -47,17 +48,21 @@ function Visit({ session }: { session: Operator }) {
   const browse = taxes && !invalidOriginal && !revision && !workspace.error && (!denied || hiddenCurrent) &&
     (!workspace.data || rights?.['tax.read']?.allowed === true);
   const readable = rights?.[taxes ? 'tax.read' : 'contribution.read']?.allowed === true;
-  const legacy = !revision && workspace.status === 404 && !!view.data?.record;
-  const allowed = readable && !!view.data && access === true;
-  const loading = !denied && (!workspace.data || !view.data);
-  const chooseVersion = browse && readable && view.status === 409;
+  const legacy = !revision && legacyReadOnly(taxes, view.data?.record, workspace);
+  const tax = currentTaxAccess(taxes && !invalidOriginal && !revision, rights, view);
+  const allowed = taxes ? tax.evaluate : readable && !!view.data && access === true;
+  // A completed workspace read can withdraw editing before the original
+  // arrives. Discard that draft even if the original still needs selection.
+  const unverifiedTax = taxes && (!!workspace.error || (!!view.error && !tax.selection));
+  const canKeepDraft = !denied && !unverifiedTax && (!workspace.data ||
+    (readable && (!taxes || rights?.['tax.evaluate']?.allowed === true) && !view.data && !tax.selection));
   const error = invalidOriginal ? '无法定位所选原件，请核对修订' :
-    view.error || (!revision && !legacy && (workspace.status !== 404 || !!view.key)
+    view.error || (!revision && !legacy && !!view.key
       ? workspace.error || (workspace.data && !readable ? '当前不可查看所选原件。' : undefined) : undefined);
   useLayoutEffect(() => {
-    if (denied || (!loading && !allowed)) edit(false);
+    if (!canKeepDraft && !allowed) edit(false);
     if ((denied && !browse) || (!revision && rights && !readable)) visit.restrict();
-  }, [denied, loading, allowed, revision, rights, browse, readable]);
+  }, [denied, canKeepDraft, allowed, revision, rights, browse, readable]);
   useEvidenceFallback(!completion && !browse && (!!view.error || !!view.data || invalidOriginal) &&
     (!!revision || !!workspace.data || !!workspace.error || invalidOriginal),
     !!error || denied);
@@ -74,8 +79,8 @@ function Visit({ session }: { session: Operator }) {
     feedback={{ busy: false, notice: '', error: '' }} actions={<Button onClick={finish}>返回当前办理</Button>}>
     <AssessmentReceipt {...completion} target={completion.restored ? undefined : scope} />
   </SettlementPageFrame>;
-  if (editing && !revision && !denied && (loading || allowed)) {
-    const props = { session, scope, title, ready: allowed && !checking, error: checking ? undefined : error || workspace.error, retry, finish, saved, restored, history, inspect };
+  if (editing && !revision && !denied && (canKeepDraft || allowed)) {
+    const props = { session, scope, title, ready: allowed && !checking, error: checking || tax.selection ? undefined : error || workspace.error, retry, finish, saved, restored, history, inspect };
     return taxes ? <TaxEvaluation {...props} /> : <ContributionDetermination {...props} current={current} />;
   }
   return <SettlementPageFrame title={title} ready={!!checking || !!view.data || !!error} readError={checking ? undefined : error}
@@ -90,7 +95,7 @@ function Visit({ session }: { session: Operator }) {
     {!revision && (!denied || browse) && !invalidOriginal && (taxes ? ['evaluate'] as const : ['determine', 'reassess'] as const).map(action =>
       <AssessmentRecovery key={action} action={action} session={session} invalidate={retry} restored={restored} inspect={inspect}
         active={readable && !checking} />)}
-    {!checking && browse && <ObjectForm><AssessmentVersions conflict={chooseVersion} assignmentId={assignmentId} month={month} enabled={!!workspace.data && !!(view.data || view.error)} /></ObjectForm>}
+    {!checking && browse && <ObjectForm><AssessmentVersions conflict={tax.selection} assignmentId={assignmentId} month={month} enabled={!!workspace.data && !!(view.data || view.error)} /></ObjectForm>}
     {!checking && view.data && (revision || legacy || readable) && <ObjectForm><AssessmentDisplay data={view.data} month={month} /></ObjectForm>}
   </SettlementPageFrame>;
 }

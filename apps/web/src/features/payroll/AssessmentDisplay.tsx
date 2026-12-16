@@ -8,6 +8,7 @@ import { PendingActions } from './PendingActions';
 import { useRegularCommand } from './useRegularCommand';
 import { ContributionItems } from './ContributionItems';
 import { checkedObligation, checkedTax, type AssessmentScope } from './assessmentModel';
+import { matchesLegacyAssessment } from './assessmentAccess';
 import { yuan } from './settlementAmount';
 
 export const taxPath = '/api/v1/tax/assignments/{assignmentId}/assessment';
@@ -18,8 +19,8 @@ export async function readAssessment(taxes: boolean, scope: AssessmentScope) {
   const params = { path: { assignmentId }, query: { month, revision } };
   const v = taxes ? unwrap(await api.GET(taxPath, { params })) : unwrap(await api.GET(contributionPath, { params }));
   const record = v.record;
-  if (record === undefined || (record && (v.regular || record.assignmentId !== assignmentId || record.month !== month ||
-      !record.revision || (revision && record.revision !== revision))) ||
+  if ((record !== null && !matchesLegacyAssessment(taxes, record, scope)) ||
+      (v.regular !== undefined && (!v.regular || record !== null)) ||
       (revision && !record && !v.regular)) throw Error('无法定位所选原件，请核对修订');
   if (v.regular) {
     if ('proposalId' in v.regular && taxes) return { evaluated: checkedTax(v.regular, scope) };
@@ -50,6 +51,7 @@ export function AssessmentDisplay({ data, month }: { data: AssessmentData; month
   if (!v) return <Alert severity="info">本期尚无确认依据。</Alert>;
   const tax = 'grossCents' in v;
   return <ObjectDetailSection title={month + ' 工资薪金'}>
+    <ObjectDetailField label="实际承担任职">{v.assignmentId}</ObjectDetailField>
     <ObjectDetailField label="责任主体">{v.authorityId}</ObjectDetailField>
     <ObjectDetailField label={tax ? '税区' : '参缴地'}>{v.region}</ObjectDetailField>
     <ObjectDetailField label="核准依据">{v.evidence} · {v.basisKind === 'SYNTHETIC' ? '合成样本' : '业务核准原件'}</ObjectDetailField>

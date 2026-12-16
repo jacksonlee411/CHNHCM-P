@@ -27,6 +27,8 @@ function useReplaceSelection() {
 const taxOrder: Stage[] = [['withholding', '扣缴范围'], ['person', '人员'], ['ledger', '税务累计账']];
 const contributionOrder: Stage[] = [['account', '经办账户'], ['person', '人员'], ['assignment', '承担任职']];
 
+const mayEvaluate = (row?: Choice) => row?.capabilities?.evaluate?.allowed === true;
+
 export function TaxEvaluation(props: AssessmentProps) {
   const { ready, scope } = props;
   const replacement = useReplaceSelection();
@@ -36,15 +38,21 @@ export function TaxEvaluation(props: AssessmentProps) {
   const checked = useVerifiedPicks('tax', picks, ready);
   const { assignmentId } = scope;
   const { proposal, ledger, person, withholding } = checked.data ?? {};
-  const info = useRead(proposal && ledger && person && withholding ?
+  // Workspace access may remain true for a different person. A change on
+  // either selected row requires a new choice. A pending read is not a change.
+  const changed = !!checked.data && ['ledger', 'proposal'].some(key =>
+    mayEvaluate(picks[key]) !== mayEvaluate(checked.data?.[key]));
+  const info = useRead(!changed && proposal && ledger && person && withholding ?
     JSON.stringify([scope, day, proposal, ledger, person, withholding]) : undefined, async () => {
     if (!proposal || !ledger || !person || !withholding) throw Error('请先选择原件。');
     const balance = unwrap(await api.GET('/api/v1/tax/ledgers/{id}', { params: { path: { id: ledger.id } } }));
     if (balance.year !== day.slice(0, 4)) throw Error('所选累计账与拟发年度不一致。');
     return taxInputs(assignmentId, proposal, ledger, withholding, person, balance);
   }, 'fresh');
-  const allowed = ledger?.capabilities?.evaluate?.allowed === true && proposal?.capabilities?.evaluate?.allowed === true;
-  const stale = checked.unavailable || [401, 403, 404].includes(info.status ?? 0);
+  const allowed = !changed && mayEvaluate(ledger) && mayEvaluate(proposal);
+  // A failed batch cannot attest the other rows, even if the failed
+  // request was for a different pick. Preserve the date, never the payload.
+  const stale = changed || !!checked.error || checked.unavailable || [401, 403, 404].includes(info.status ?? 0);
   function resetSelection() {
     replacement.cancel();
     update({});
@@ -55,7 +63,7 @@ export function TaxEvaluation(props: AssessmentProps) {
     else if (!ready) replacement.cancel();
   }, [stale, ready]);
   return <AssessmentForm {...props} action="evaluate" rejected={resetSelection} body={allowed ? info.data : undefined}
-    paused={!!picks.proposal && !info.data && !stale} personId={person?.id}
+    paused={!!picks.proposal && !info.data && !info.error && !stale} personId={person?.id}
     error={props.error || checked.error || info.error || (reselect ? '原选择已变化或不可用，请重新选择扣缴范围和累计账。' : undefined)}
     retry={() => { checked.invalidate(); info.invalidate(); props.retry(); }}
     dirty={!!day || !!Object.keys(picks).length}>
