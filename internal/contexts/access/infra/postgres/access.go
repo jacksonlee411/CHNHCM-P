@@ -252,7 +252,7 @@ func matchesIntent(grant access.Grant, in access.Intent) bool {
 // The same scope validation is used by commands and batched reads. A batch may
 // reuse the formatted day and validation of an identical adjacent scope fact.
 func validIntentScope(in access.Intent, day string) bool {
-	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || access.PayrollAccessIntent(in) || access.BenefitEnrollmentIntent(in) || in.PaySource != nil ||
+	if bonusApplicationIntent(in) || app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || access.PayrollAccessIntent(in) || access.BenefitEnrollmentIntent(in) || in.PaySource != nil ||
 		in.Kind == "pay-source" || in.Kind == "pay-source-entry" || in.UnregisteredService != nil {
 		return false
 	}
@@ -405,6 +405,9 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if bonusApplicationIntent(in) {
+		return g.bonusApplicationDecision(in)
+	}
 	if app.StatutoryIntent(in) {
 		return app.DecideStatutory(g.grants, g.p.InstanceID, g.sourceEnterprise, in)
 	}
@@ -521,7 +524,7 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	g.refresh()
 	payrollAccess := access.PayrollAccessIntent(in)
 	benefitEnrollment := access.BenefitEnrollmentIntent(in)
-	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
+	if bonusApplicationIntent(in) || app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
 		if g.sourceEnterprise == "" {
 			if g.store.EnterpriseID == nil {
 				return access.Decision{}, nil
@@ -556,6 +559,10 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	if in.ReportScope != nil {
 		scope := *in.ReportScope
 		in.ReportScope = &scope
+	}
+	if in.BonusApplication != nil {
+		originals := *in.BonusApplication
+		in.BonusApplication = &originals
 	}
 	if in.PaySource != nil {
 		fact := *in.PaySource

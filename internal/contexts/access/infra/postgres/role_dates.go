@@ -86,7 +86,7 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || employmentTriple(kind) || slices.Contains(d.Actions, access.RegisterPerson) ||
+	return slices.ContainsFunc(d.Actions, access.IsBonusApplicationAction) || app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || employmentTriple(kind) || slices.Contains(d.Actions, access.RegisterPerson) ||
 		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 
@@ -231,6 +231,14 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			next := m.versions[definitionKey{"scope", d.Scope}]
 			for _, prior := range dates {
 				source := m.versions[definitionKey{"scope", prior.Scope}]
+				if slices.ContainsFunc(prior.Actions, access.IsBonusApplicationAction) || slices.ContainsFunc(d.Actions, access.IsBonusApplicationAction) {
+					if !m.definitionVisible(next, "role") || !m.definitionVisible(source, "role") {
+						return "", managementDenied()
+					}
+					if !sameSourceDuty(source, next, prior.Actions, d.Actions) {
+						return "", invalidManagement("奖金撤改申请的职责或企业有变化，请另建角色")
+					}
+				}
 				if source.TargetKind == access.AdditionalJobScope || next.TargetKind == access.AdditionalJobScope {
 					if !m.definitionVisible(next, "role") || !m.definitionVisible(source, "role") {
 						return "", managementDenied()

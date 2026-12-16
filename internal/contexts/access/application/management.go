@@ -7,6 +7,7 @@ import (
 
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/foundation"
 )
 
 var ManagementRights = []string{"account", "credential", "role", "policy", "assign", "delegate"}
@@ -154,6 +155,10 @@ func ManagementCatalog() []access.CatalogAction {
 	add("bonus.grant", "确认个人奖金授予", bonusMenu, "applyBonusAction")
 	add("bonus.budget", "查看和拨入周期预算", bonusMenu, "applyBonusAction")
 	add("bonus.performance", "读取奖金建议的绩效依据", bonusMenu, "previewBonusBasis")
+	add(access.BonusApplicationRead, "查阅奖金撤改申请", bonusMenu, "BonusApplicationAccess")
+	add(access.BonusApplicationDraft, "拟稿与替代奖金撤改申请", bonusMenu, "BonusApplicationAccess")
+	add(access.BonusApplicationWithdraw, "撤去未生效的奖金撤改申请", bonusMenu, "BonusApplicationAccess")
+	add(access.BonusApplicationAccept, "受理奖金撤改申请", bonusMenu, "BonusApplicationAccess")
 	add("cost.post", "办理成本凭证及过账", "工资 → 工资工作台", "postCostJournal")
 	const directory = "人员 → 人员名录"
 	add("directory.read", "识别人员姓名和现用编号", directory, "listPersonnelDirectory")
@@ -249,7 +254,20 @@ func (c ManagementCeiling) CoversRole(definition string) bool {
 	return !RoleBoundScope(c.TargetKind) || c.RoleDefinition == definition
 }
 
+// Each application action is issued separately, even for one operator holding multiple duties.
+func validBonusApplicationBinding(actions []string, kind, target string, read, write []string) bool {
+	return len(actions) == 1 && access.IsBonusApplicationAction(actions[0]) && kind == "enterprise" && foundation.ValidID(target) &&
+		slices.Equal(read, []string{"amount"}) && len(write) == 0
+}
+
 func (c ManagementCeiling) Covers(p PermissionTerms) bool {
+	if slices.ContainsFunc(p.Actions, access.IsBonusApplicationAction) {
+		if !validBonusApplicationBinding(p.Actions, p.TargetKind, p.TargetID, p.Read, p.Write) ||
+			!validBonusApplicationBinding(c.Actions, c.TargetKind, c.TargetID, c.Read, c.Write) ||
+			p.Purpose != "" && p.Purpose != "bonus" || p.Source != "" && p.Source != "duty" && p.Source != "proxy" {
+			return false
+		}
+	}
 	if !c.CoversRole(p.RoleDefinition) {
 		return false
 	}
@@ -286,6 +304,9 @@ func QueryPurpose(actions []string) string {
 func ValidPublication(role, scope, fields access.Definition) bool {
 	if len(role.Actions) == 0 {
 		return false
+	}
+	if slices.ContainsFunc(role.Actions, access.IsBonusApplicationAction) {
+		return validBonusApplicationBinding(role.Actions, scope.TargetKind, scope.TargetID, fields.Read, fields.Write)
 	}
 	if StatutoryScope(scope.TargetKind) || slices.ContainsFunc(role.Actions, IsRegularDuty) || slices.ContainsFunc(fields.Read, statutoryField) || slices.ContainsFunc(fields.Write, statutoryField) {
 		return len(role.Actions) == 1 && dutyFor(role.Actions[0]).valid(scope.TargetKind, fields.Read, fields.Write)
