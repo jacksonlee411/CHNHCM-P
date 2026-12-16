@@ -45,10 +45,13 @@ function InvalidSettlement({ worktime }: { worktime: boolean }) {
 }
 
 export function WageOperations({ session }: { session: Operator }) {
-  const visit = useLocation().key;
+  const { key: visit, state } = useLocation();
   const { task, assignmentId, periodId, month, revision, resultId, invalidOriginal, invalidTarget, invalidWorktimeTarget } = useSettlementLocation();
   if (invalidTarget) return <InvalidSettlement worktime={invalidWorktimeTarget} />;
-  const key = JSON.stringify([session.instanceId, session.subjectId, task, assignmentId, periodId, month, revision,
+  // Correcting a stale hint on this desk should not remount its selectors.
+  // New visits still take their own month; reads use the actual URL below.
+  const monthKey = task === 'results' ? state?.settlementMonthKey ?? month : month;
+  const key = JSON.stringify([session.instanceId, session.subjectId, task, assignmentId, periodId, monthKey, revision,
     task === 'results' ? '' : resultId, invalidOriginal]);
   if (task === 'attendance' || task === 'absence') {
     // Keep only the return locator across a month’s linked attendance and absence originals.
@@ -262,8 +265,9 @@ function Settlements({ session }: { session: Operator }) {
     origin.month !== deskMonth) ? undefined : exact;
   const result = selectDeskRow(view.data?.results, resultId, previous?.result, periodId, deskMonth);
   const monthMismatch = !!(view.data && month && deskMonth !== month);
+  const wrongOriginalMonth = monthMismatch && !!(requested || resultId);
   const missing = !!view.data && ((!returning && !!selected && !candidate) || (!!resultId && !result));
-  const closed = !returning && selected && !candidate && !monthMismatch && (!resultId || result)
+  const closed = !returning && selected && !candidate && !wrongOriginalMonth && (!resultId || result)
     ? selectSettlement(view.data?.candidates, selected, periodId, deskMonth) : undefined;
   const rights = workspace.data?.capabilities;
   const regular = rights?.['payroll.read']?.allowed === true;
@@ -277,7 +281,7 @@ function Settlements({ session }: { session: Operator }) {
   const error = entryError || view.error || (closed?.state === 'CONFIRMED' ? '所选候选已确认。'
     : closed?.state === 'CANCELLED' ? '所选候选已取消。'
     : missing ? '无法核对所选工资记录，请重新选择。'
-    : monthMismatch && (requested || resultId) ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
+    : wrongOriginalMonth ? '工资期与链接中的所属月不一致，请重新选择。' : undefined);
   const v = !readable || error ? undefined : view.data;
   const visible = !!v && regular;
   const canForecast = visible && !monthMismatch && candidate && forecast &&
@@ -286,7 +290,7 @@ function Settlements({ session }: { session: Operator }) {
     status => status != null && [401, 403, 404].includes(status));
   // A successful confirm or cancel removes the selected row from pending.
   // Re-read its receipt independently. Never make another row actionable.
-  const canRecover = !!view.data && regular && !monthMismatch;
+  const canRecover = !!view.data && regular && !wrongOriginalMonth;
   const lookup = usePriorRequest(workspace.key, () => { view.invalidate(); workspace.invalidate(); }, !!v || !!error);
   const revoked = rights?.['payroll.read']?.allowed === false ||
     workspace.status === 401 || workspace.status === 403 ||
@@ -300,7 +304,7 @@ function Settlements({ session }: { session: Operator }) {
       result: revoked ? null : presented && result ? result.id : previous?.result,
     };
   }, [location.key, revoked, presented, candidate, result, priorCandidate, previous?.result]);
-  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && canRecover, canRecover, refresh: view.invalidate };
+  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && !monthMismatch, canRecover, refresh: view.invalidate };
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
@@ -309,16 +313,20 @@ function Settlements({ session }: { session: Operator }) {
     allowed: rights?.['payroll.reverse']?.allowed === true && result?.regular?.capabilities?.reverse?.allowed === true });
   const pendingCommand = confirm.pending || cancel.pending || reverse.pending;
   const blocked = cmd.busy || pendingCommand;
+  function selectionState(changedSettlement: 'candidate' | 'result') {
+    return { ...location.state, settlementFrom: location.key, changedSettlement,
+      settlementMonthKey: location.state?.settlementMonthKey ?? month };
+  }
   function selectCandidate(id: string, confirmedResult?: string) {
     visit.clear();
     setParams(current => {
       const next = new URLSearchParams(current);
-      if (month || confirmedResult) next.set('month', deskMonth);
+      next.set('month', deskMonth);
       if (id) next.set('candidate', id);
       else next.delete('candidate');
       if (confirmedResult) next.set('result', confirmedResult);
       return next;
-    }, { replace: true, state: { ...location.state, settlementFrom: location.key, changedSettlement: 'candidate' } });
+    }, { replace: true, state: selectionState('candidate') });
   }
   // Any deliberate move during a slow read ends automatic return for this visit,
   // including when the chosen element has subsequently lost focus.
@@ -399,7 +407,10 @@ function Settlements({ session }: { session: Operator }) {
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
           {visible && monthMismatch && (candidate?.regular || result?.regular) &&
             (!previous?.result || result) && (
-              <Button disabled={blocked} onClick={() => selectCandidate(candidate?.id ?? '', result?.id)}>
+              <Button disabled={blocked} onClick={() => {
+                refocus.current = result ? 'result-choice' : 'candidate-choice';
+                selectCandidate(candidate?.id ?? '', result?.id);
+              }}>
                 按本期重新核对
               </Button>
             )}
@@ -420,7 +431,7 @@ function Settlements({ session }: { session: Operator }) {
       {confirm.notice}
       {cancel.notice}
       {reverse.notice}
-      {readable && missing && selected && !candidate && !monthMismatch && (!resultId || result) && pending.length > 0 && (
+      {readable && missing && selected && !candidate && !wrongOriginalMonth && (!resultId || result) && pending.length > 0 && (
         <CandidateChoice rows={pending} busy={blocked} onSelect={chooseCandidate} />
       )}
       {v && (
@@ -478,10 +489,10 @@ function Settlements({ session }: { session: Operator }) {
                   onChange={(e) => {
                     refocus.current = 'result-choice';
                     const next = new URLSearchParams(params);
-                    if (month) next.set('month', v.month);
+                    next.set('month', v.month);
                     next.set('result', e.target.value);
                     if (candidate) next.set('candidate', candidate.id);
-                    setParams(next, { replace: true, state: { ...location.state, settlementFrom: location.key, changedSettlement: 'result' } });
+                    setParams(next, { replace: true, state: selectionState('result') });
                   }}
                 >
                   {!result && <option value="" disabled>请选择可查看的确认记录</option>}

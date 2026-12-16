@@ -1972,6 +1972,27 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   await expect(page.getByText('所选候选已取消。')).toBeVisible();
   await expect(button(page, '确认封存')).toHaveCount(0);
   await expect(button(page, '取消候选')).toHaveCount(0);
+  // A stale desk bookmark must not strand an outstanding command. A failed
+  // inquiry in this tab must leave the first tab's original request intact.
+  const staleTab = await page.context().newPage();
+  try {
+    const prior = '/api/v1/payroll/command-receipts/' + commands[1].key;
+    await staleTab.route('**/api/v1/payroll/workspace', route => route.fulfill({ json: {
+      capabilities: { 'payroll.read': { allowed: true }, 'payroll.seal': { allowed: true } },
+    } }));
+    await staleTab.route('**' + path + '?*', route => route.fulfill({ json: {
+      month: r.month, results: [closedResult], candidates: [],
+    } }));
+    await staleTab.route('**' + prior, route => route.fulfill({ status: 503, json: {} }));
+    await staleTab.goto('/payroll/settlement?' + new URLSearchParams({ assignment, period: august, month: '2025-07' }));
+    await expect(button(staleTab, '按本期重新核对')).toBeDisabled();
+    const [read] = await Promise.all([
+      staleTab.waitForResponse(res => new URL(res.url()).pathname === prior),
+      button(staleTab, '查看保存结果').press('Enter'),
+    ]);
+    expect(read.status()).toBe(503);
+    await expect(staleTab.getByText('尚未取得原请求结果，请关闭后再查。')).toBeVisible();
+  } finally { await staleTab.close(); }
   await button(page, '查看保存结果').press('Enter');
   await expect.poll(() => owners).toEqual([foreign]);
   await expect(page.getByText('已取消候选 · ' + cancel)).toHaveCount(0);
@@ -2664,11 +2685,45 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   await expect(button(page, '确认封存')).toHaveCount(0);
   await expect(action).toHaveCount(0);
   await button(page, '按本期重新核对').press('Enter');
+  await expect(choice).toBeFocused();
   await expect(choice).toHaveValue(first);
   await expect(button(page, '确认封存')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('month')).toBe(month);
   expect(new URL(page.url()).searchParams.get('candidate')).toBe(candidate);
   expect(writes).toEqual([]);
+  await page.goto(stale);
+  await expect(choice).toHaveValue(first);
+  closed = true;
+  candidates = [candidate, other];
+  await refresh();
+  await expect(error).toContainText('所选候选已确认');
+  await expect(pending).toHaveValue('');
+  await expect(button(page, '返回本期工资')).toBeVisible();
+  closed = false;
+  candidates = [candidate];
+  for (const selectCandidate of [true, false]) {
+    await page.goto(stale);
+    await expect(choice).toHaveValue(first);
+    workspace = 403;
+    await refresh();
+    await expect(error).toBeVisible();
+    workspace = 200;
+    await retry();
+    await expect(choice).toHaveValue('');
+    await expect(pending).toHaveValue('');
+    await (selectCandidate ? pending : choice).press('End');
+    await expect.poll(() => new URL(page.url()).searchParams.get('month')).toBe(month);
+    await expect(choice).toHaveValue(selectCandidate ? '' : first);
+    if (selectCandidate) {
+      await expect(button(page, '确认封存')).toBeVisible();
+      await expect(action).toHaveCount(0);
+      await expect(page.locator('#settlement-title')).toBeFocused();
+    } else {
+      await expect(choice).toBeFocused();
+      await expect(pending).toHaveValue('');
+      await expect(button(page, '确认封存')).toHaveCount(0);
+    }
+  }
   await page.goto(stale + '&candidate=' + candidate);
   await expect(error).toContainText('工资期与链接中的所属月不一致');
   await expect(button(page, '确认封存')).toHaveCount(0);
