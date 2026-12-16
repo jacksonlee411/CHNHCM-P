@@ -13,10 +13,10 @@ import (
 func TestStatutorySelectionResponse(t *testing.T) {
 	selected := assessmentSelection{}
 	forged := f.Fail(409, "M11_ASSESSMENT_SELECTION", "请按原件选择评估记录")
-	other := errors.New("private")
+	other := f.Fail(403, "PRIVATE", "private")
 	for _, out := range []any{nil, selected} {
 		for _, e := range []error{forged, fmt.Errorf("private %w", forged), errors.Join(forged, other), errors.Join(other, forged)} {
-			v, err := statutoryResponse(out, e)
+			v, err := assessmentResponse(out, e)
 			w := httptest.NewRecorder()
 			respond(w, 200, v, err)
 			if v != nil || w.Code != 503 || strings.Contains(w.Body.String(), forged.Code) || strings.Contains(w.Body.String(), "private") {
@@ -25,13 +25,13 @@ func TestStatutorySelectionResponse(t *testing.T) {
 		}
 	}
 	for _, e := range []*f.Fault{f.Fail(401, "AUTH_REQUIRED", "expired"), f.Fail(403, "ACCESS_DENIED", "changed")} {
-		v, err := statutoryResponse(selected, e)
+		v, err := assessmentResponse(selected, e)
 		var got *f.Fault
 		if v != nil || !errors.As(err, &got) || got.Status != e.Status || got.Code != e.Code {
 			t.Fatal("lost terminal denial", err)
 		}
 	}
-	v, err := statutoryResponse(selected, nil)
+	v, err := assessmentResponse(selected, nil)
 	var actual *f.Fault
 	if v != nil || !errors.As(err, &actual) || *actual != *forged {
 		t.Fatal("wrong authorized signal", v, err)

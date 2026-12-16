@@ -191,21 +191,39 @@ type assessmentSelection struct{}
 
 const selectionCode = "M11_ASSESSMENT_SELECTION"
 
-func statutoryResponse(out any, err error) (any, error) {
+// At this boundary errors from acquiring the guard and closing the transaction
+// have no domain provenance. Only the reader can return an assessment outcome.
+func assessmentResponse(out any, err error) (any, error) {
 	if err != nil {
-		if _, selected := out.(assessmentSelection); selected {
-			return nil, assessmentFinishError(err)
-		}
-		var fault *f.Fault
-		if errors.As(err, &fault) && fault.Code == selectionCode {
-			return nil, assessmentLookupFailure{err}
-		}
-		return nil, err
+		return nil, assessmentFinishError(err)
 	}
 	if _, ok := out.(assessmentSelection); ok {
 		return nil, f.Fail(http.StatusConflict, selectionCode, "请按原件选择评估记录")
 	}
 	return out, nil
+}
+
+func (api *API) assessmentHandler(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, err := regularQuery(r, "month revision")
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		var out any
+		var readErr error
+		err = api.Runtime.withStatutory(r.Context(), credentials(r), kind, r, func(ctx context.Context, u statutorySession) error {
+			u.q = q
+			out, readErr = api.readAssessment(ctx, u, r, kind)
+			return readErr
+		})
+		if readErr != nil {
+			writeError(w, readErr)
+			return
+		}
+		out, err = assessmentResponse(out, err)
+		respond(w, http.StatusOK, out, err)
+	}
 }
 
 func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.Request, kind string) (any, error) {
@@ -286,7 +304,7 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 	s := api.Runtime.settlement
 	g, e := s.guard(ctx, tx, credentials(r))
 	if e != nil {
-		return nil, e
+		return nil, assessmentFinishError(e)
 	}
 	ctx = dbtx.With(g.Bind(ctx), tx)
 	ent, e := s.enterprise.StaffingEnterprise(ctx, false)

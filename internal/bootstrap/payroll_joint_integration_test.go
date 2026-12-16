@@ -1024,6 +1024,19 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			t.Fatal("wrong withholding")
 		}
 		if sample == jointRepeatAssessment {
+			var otherProposal p.Proposal
+			httpPay(x.b, "assignments/"+side.id+"/income-proposals", id(), payload, &otherProposal, 200)
+			otherInput := payloadTax
+			otherInput.Proposal, otherInput.Revision = otherProposal.ID, otherProposal.Revision
+			otherPath := strings.Replace(taxPath, x.id, side.id, 1)
+			var otherRef tax.AssessmentRef
+			httpRegular(clerk, otherPath, id(), otherInput, &otherRef, 200)
+			if !f.ValidID(otherRef.ID) || otherRef.Assignment != side.id {
+				t.Fatal("incorrect assessment bearer", otherRef)
+			}
+			checkRead(clerk, "tax", month, "", 200, ref.ID)
+			checkRead(clerk, "tax", month, otherRef.ID, 404, "")
+			httpRegular(clerk, otherPath+"&revision="+ref.ID, "", nil, nil, 404)
 			checkRepeatAssessment(t, db, &mux, clerk, httpRegular, taxPath, ref, payloadTax, func() p.Proposal {
 				var next p.Proposal
 				httpPay(x.b, "assignments/"+x.id+"/income-proposals", id(), payload, &next, 200)
@@ -1060,6 +1073,9 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 			checkRead(clerk, "tax", month, ref.ID, 404, "")
 			expectHiddenTax()
 			return
+		}
+		if sample == jointStandard && n == 1 {
+			checkRead(clerk, "tax", "2025-07", "", 200, firstTax["2025-07"])
 		}
 		if sample == jointStandard && n == 2 {
 			// The current month's trial is intact. Change only a previous

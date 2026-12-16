@@ -81,3 +81,15 @@ func regularGuardMux(rt *Runtime, decorate func(a.Guard, pgx.Tx) a.Guard) http.H
 	reg.payroll = &payroll
 	return RegularTestMux(&Runtime{regular: reg, Pool: rt.Pool, Instance: rt.Instance})
 }
+
+func GuardFailureMux(rt *Runtime, cause error) http.Handler {
+	reg := rt.regular
+	guard := reg.guard
+	reg.guard = func(ctx context.Context, tx pgx.Tx, cred f.Credentials, actions []string) (a.Guard, error) {
+		if _, err := guard(ctx, tx, cred, actions); err != nil {
+			return nil, err
+		}
+		return nil, cause
+	}
+	return RegularTestMux(&Runtime{regular: reg, Pool: rt.Pool, Instance: rt.Instance})
+}

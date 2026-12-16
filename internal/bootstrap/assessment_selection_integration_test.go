@@ -97,8 +97,12 @@ func checkRepeatAssessment(t *testing.T, db *fixture, mux *http.Handler, clerk *
 		get("&revision="+hidden, 404)
 	}
 	private := f.Fail(409, "M11_ASSESSMENT_SELECTION", "private")
-	late := errors.New("late failure")
+	late := f.Fail(403, "PRIVATE", "private-late")
 	for _, cause := range []error{private, errors.Join(private, late), errors.Join(late, private)} {
+		*mux = bootstrap.GuardFailureMux(db.runtime, cause)
+		if raw := get("", 503); bytes.Contains(raw, []byte(private.Code)) || bytes.Contains(raw, []byte("private")) {
+			t.Fatal("guard construction exposed", string(raw))
+		}
 		hits := 0
 		*mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
 			return originalFinish{g, func() error { hits++; return cause }}
