@@ -45,19 +45,25 @@ func RegularGuardTestMux(rt *Runtime, decorate func(a.Guard) a.Guard) http.Handl
 
 type abortWorkspaceCommit struct {
 	a.Guard
-	tx pgx.Tx
+	tx     pgx.Tx
+	checks int
+	seen   *int
 }
 
 func (g abortWorkspaceCommit) ValidateUse() error {
 	if err := g.Guard.ValidateUse(); err != nil {
 		return err
 	}
+	*g.seen++
+	if *g.seen < g.checks {
+		return nil
+	}
 	// End a successfully checked read with an aborted transaction.
 	_, _ = g.tx.Exec(context.Background(), "SELECT 1/0")
 	return nil
 }
-func AbortWorkspaceMux(rt *Runtime) http.Handler {
-	return regularGuardMux(rt, func(g a.Guard, tx pgx.Tx) a.Guard { return abortWorkspaceCommit{g, tx} })
+func AbortWorkspaceMux(rt *Runtime, checks int, seen *int) http.Handler {
+	return regularGuardMux(rt, func(g a.Guard, tx pgx.Tx) a.Guard { return abortWorkspaceCommit{g, tx, checks, seen} })
 }
 func regularGuardMux(rt *Runtime, decorate func(a.Guard, pgx.Tx) a.Guard) http.Handler {
 	reg := rt.regular

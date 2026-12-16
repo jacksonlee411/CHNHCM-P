@@ -114,18 +114,42 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 		}
 		saved := mux
 		defer func() { mux = saved }()
+		// M12 performs an additional check before reading the enterprise.
+		// Inject terminal faults only after that check passed.
+		checks := 1
+		if domain == "contribution" {
+			checks++
+			mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
+				return originalFinish{g, func() error { return f.Fail(403, "END_CHECK", "入口复核失败") }}
+			})
+			var early f.Fault
+			request(t, m.clerk, path, "", nil, 503, &early)
+			if early.Code != "CONTRIBUTION_VERIFICATION" {
+				t.Fatal("unverified enterprise", early)
+			}
+		}
 		for _, status := range []int{401, 403, 503} {
 			hits := 0
 			mux = bootstrap.RegularGuardTestMux(db.runtime, func(g a.Guard) a.Guard {
-				return originalFinish{g, func() error { hits++; return f.Fail(status, "END_CHECK", "入口复核失败") }}
+				return originalFinish{g, func() error {
+					hits++
+					if hits < checks {
+						return nil
+					}
+					return f.Fail(status, "END_CHECK", "入口复核失败")
+				}}
 			})
 			reject(status)
-			if hits != 1 {
+			if hits != checks {
 				t.Fatal("missing final check", domain, hits)
 			}
 		}
-		mux = bootstrap.AbortWorkspaceMux(db.runtime)
+		finished := 0
+		mux = bootstrap.AbortWorkspaceMux(db.runtime, checks, &finished)
 		reject(503)
+		if finished != checks {
+			t.Fatal("failed before commit", domain, finished)
+		}
 		wantProjection := map[string]c.Capability{domain + ".setup.read": {Allowed: allow}, domain + ".read": {}}
 		if canWrite {
 			wantProjection[domain+".setup"] = c.Capability{Allowed: true}
