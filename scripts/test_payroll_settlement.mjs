@@ -1010,3 +1010,63 @@ test('付款发送前预留核对标记，存储已满仍可锁住同号冲突�
     else delete globalThis.localStorage;
   }
 });
+
+import { currentTaxAccess } from '../apps/web/src/features/payroll/assessmentAccess.ts';
+
+test('同岗月另选清单仅接受当前查询的专用决定，原件查看与评估权独立', () => {
+  const selection = { status: 409, code: 'M11_ASSESSMENT_SELECTION' };
+  for (const read of [true, false, undefined, 'true']) for (const evaluate of [true, false, undefined, 1]) {
+    const rights = { 'tax.read': { allowed: read }, 'tax.evaluate': { allowed: evaluate } };
+    const both = read === true && evaluate === true;
+    assert.deepEqual(currentTaxAccess(true, rights, selection), { selection: read === true, evaluate: both });
+    for (const data of [{ record: null }, { evaluated: {} }])
+      assert.deepEqual(currentTaxAccess(true, rights, { data }), { selection: false, evaluate: both });
+    for (const result of [{}, { status: 409 }, { status: 409, code: 'M11_PENDING' },
+      { status: 409, code: 'M11_NO_EMPLOYMENT' }, ...[400, 401, 403, 404, 503].map(status => ({ ...selection, status }))])
+      assert.deepEqual(currentTaxAccess(true, rights, result), { selection: false, evaluate: false });
+    assert.deepEqual(currentTaxAccess(false, rights, selection), { selection: false, evaluate: false });
+  }
+  assert.deepEqual(currentTaxAccess(true, undefined, selection), { selection: false, evaluate: false });
+});
+
+import { matchesLegacyAssessment, legacyReadOnly } from '../apps/web/src/features/payroll/assessmentAccess.ts';
+
+test('旧税和参缴按人月读当前承担任职，指定修订始终核原岗原号', () => {
+  const scope = { assignmentId: crypto.randomUUID(), month: '2025-07' };
+  const original = { ...scope, revision: crypto.randomUUID() };
+  for (const taxes of [true, false]) {
+    const record = { ...original, personId: crypto.randomUUID(), amountCents: 0,
+      ...(taxes ? { grossCents: 800000 } : { employerCents: 0 }) };
+    const other = { ...record, assignmentId: crypto.randomUUID() };
+    assert.ok(matchesLegacyAssessment(taxes, record, scope));
+    assert.ok(matchesLegacyAssessment(taxes, record, original));
+    assert.ok(matchesLegacyAssessment(taxes, other, scope));
+    assert.ok(!matchesLegacyAssessment(taxes, other, original));
+    assert.ok(!matchesLegacyAssessment(taxes, record, { ...original, revision: crypto.randomUUID() }));
+    assert.ok(!matchesLegacyAssessment(!taxes, record, scope));
+    const nil = '00000000-0000-0000-0000-000000000000';
+    for (const invalid of [{ personId: nil }, { assignmentId: nil }, { revision: nil },
+      { month: '2025-08' }, { assignmentId: '' }, { assignmentId: null },
+      { personId: '' }, { revision: ' ' }, { amountCents: undefined }, { grossCents: 1, employerCents: 1 }])
+      assert.ok(!matchesLegacyAssessment(taxes, { ...other, ...invalid }, scope));
+  }
+});
+
+test('旧件只读只认非空获权记录和确定的工作区结果，未知失败不回退', () => {
+  const tax = { status: 403, code: 'M11_ACCESS' };
+  const contribution = { status: 404, code: 'CONTRIBUTION_UNAVAILABLE' };
+  for (const taxes of [true, false]) {
+    const domain = taxes ? 'tax' : 'contribution';
+    const denied = taxes ? tax : contribution;
+    const setup = allowed => ({ data: { capabilities: {
+      [domain + '.setup.read']: { allowed: true }, [domain + '.read']: { allowed },
+    } } });
+    for (const workspace of [denied, setup(false)]) {
+      assert.equal(legacyReadOnly(taxes, {}, workspace), true);
+      for (const empty of [null, undefined]) assert.equal(legacyReadOnly(taxes, empty, workspace), false);
+    }
+    for (const workspace of [{}, { data: {} }, setup(undefined), setup('false'), setup(true),
+      { ...denied, code: 'ACCESS_DENIED' }, { ...denied, status: 401 }, { ...denied, status: 503 },
+      taxes ? contribution : tax]) assert.equal(legacyReadOnly(taxes, {}, workspace), false);
+  }
+});
