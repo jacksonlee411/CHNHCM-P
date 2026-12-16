@@ -1397,8 +1397,12 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 					broken := f.Fail(409, "PRIVATE_CHANGED", "private-change")
 					checkLate(zero.id, false, hidden)
 					checkLate(zero.id, true, hidden)
-					last := x.additionalGradedPost(day, x.grade)
-					last.membership(group, day, "另一无额岗", "")
+					const later = "2025-07-02"
+					last := x.additionalGradedPost(later, x.grade)
+					if last.id == zero.id || last.id == x.id || last.id == side.id {
+						t.Fatal("duplicate unpaid assignment", last.id)
+					}
+					last.membership(group, later, "另一无额岗", "")
 					fm.grant(employmentRole, last.id, "duty", nil)
 					fm.grant(historyRole, last.id, "duty", nil)
 					unpaid := []string{last.id, zero.id}
