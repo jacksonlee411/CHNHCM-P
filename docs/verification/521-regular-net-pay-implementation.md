@@ -438,3 +438,31 @@ M10 工资实施轮次与 §22–23 用途专项分开计。方案依据 522 §6
 ### 26.1　逐笔税账与新版参缴组合
 
 [逐笔与组合独核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755286356)。R9 35434918 核 M04 授权原段和 M12 全退后核实原采用，L1–18 维持核销。R10 703bc4e9 加上述五件，一普通。实际 E e6eea67f 经 dependencyFailure 将断段包为 CONTRIBUTION_VERIFICATION 和 ASSIGNMENT_CHANGED 双叶，旧组合单错用例未覆盖。仅在对应目录核实来源和固定公文，反序、私文及夹杂其他原因仍 503。R11 21b79764 产品独销。测试夹具匿名嵌入接口遮蔽同名方法，编译阻断计一重大。R12、R13 3018f885 具名转发，静态零重零普。用例设计为调用 M04 取得真实结果后注错，非破坏真实任职。该组合与原 139 复验分列。
+
+## 27　139 四路复验与 140 接序
+
+2026-12-16 北京时间，ThinkPad P53。09:04:59 [接旧版](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755347295)，09:10:23 [清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755460314)。隔离树 a50f0c98fab9644837191da92feb2b9a3140974c，bootstrap 198.998 秒。TestAssessmentReadDecisions139、TestAssessmentPublicErrors139、TestAssessmentDirectoryConflict139 三项通过。TestAdditionalJobFromFirstHire 45.02 秒，TestAdditionalJobChannelsAndSegments 48.25 秒，TestC2RealPayAssignment 43.03 秒，TestPayrollOriginalConsumers139 62.68 秒，均通过。§23 的 14 处原红在此树复绿。
+
+- 兼岗 22a821ce-13ab-4ee7-90ce-1457b837331f，历史 826abc31-03bb-44fd-824a-47f925a571c1，恢复主岗 7ccbde70-0c71-47fb-9e7d-fc45207d91b6。
+- 工资读 a881be56-ecc3-4ab4-bdd1-e833c96bb544，基本工资读 b0bcc84f-0f97-4a3b-b3b0-ef405fedb8a5，历史 4ecc2095-0f5b-4d8f-9676-d7b8695d1da7。完整投影八次基本工资核权，异常为受控注入。
+- 缺勤 3fc22170-aad9-402e-beaf-86eebf2c4830，出勤 b780792f-d98f-4145-9265-deefdbe4c4d2，替换 683088a4-0dfc-4695-b418-7fe3c8e3cb84。
+
+[按 D 接序](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755306499)保全 74a658a7、原交件和隔离件。主线 9407014e 三项成功后普通合入，e1bde3e0 的 M12 与主线相同。登记中 413、414 评审记录已更新，直接要求同号相等的预检首败，按主线新版合并并重建目录。c3c40c83 接 C 9f4eaf293 限定 39 件。b033a325 接 139 准入。E 三件及合同 403 保留原提交链和作者，整差 08bc4d66。cc521bf2 取 §25 四十件，含原保全的终检联验文件。50f0ff74 接旧税缴五件，fcf94e1a 加目录两叶与 M04 实取后故障。自 74a658a7 限 F 四十五件的二进制差 SHA256 为 1ef302f5e72e8292ca94170b66cabd7cdd7b1a6492b47d692d50f14bf9411ef6，与 3018f885 相同。此时尚无 E 后版 403、P1、U 和正式挂载。旧 139 通过不代替新组合实测。
+
+## 28　扣收原件按确版查回
+
+2026-12-16 北京时间，P53。09:17:23 [实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755604814)。U2 隔离树 ecf3bdd7d260b2fc2444d0767d5b11a1edce08e5，E 的 4a4a9e36 至 fdc8f973 七件整差 bd1861d478a8293668f5d83af289292b9ce542386d5cc3607b7cef2a301952ef，四件实现及扣收测试逐件相同。合同 413、414 另核。F 基 405e6224 加路由、参数和真实联验，未含 P1、139 读修补和 140 新付款用途。TestCollectionQueryScope、TestContributionCollections135 61.31 秒、TestRegularPayrollJoint 217.45 秒通过。实际 X03、工资、税、参缴和支付同一实例，迟错用受控守卫。净额三笔累计序号 14，39 行，3,792,100 分。
+
+七月重核 363e67e9-59e7-4241-8179-d0726effcce2 到 00245d5f-791d-4046-9cfe-ff1d9b0ea07d，住房 bffa14e4-a697-4b46-aed9-dd5fd4aa035b 旧版 6827cb75-e612-46d2-8fa7-7f3022727475，新版 384f4fce-aa2d-4e40-8c31-39beaf1c5807。八月核定 94bc081c-b526-4310-9d54-42b936d45ce2。核原版截止、未要求时省略、单账省略、双账空组、同链查回、撤权与晚错误清值。两月逐行预期 80000、20000、5000、0、50000 分，前件和最终状态如下。
+
+| 月 | 工资变动 | 扣收事件 | 前件 | 最终状态 | 增量分 | 月累计分 | 首行分配 |
+|---|---|---|---|---|---:|---:|---|
+| 2025-07 | 501ac0b4-5348-4aff-b214-45857f656772 | a82ac1e6-9b98-4e35-84ef-dddc6d7e264b | 无 | invalid | 155000 | 155000 | 602f22d0-de6e-432a-89ff-779836e1893e |
+| 2025-07 | dfff49e7-cef9-43aa-b2a6-274e4fc1ccb6 | 2807a1da-3667-4672-9fa9-2d2d8abf8fd8 | a82ac1e6-9b98-4e35-84ef-dddc6d7e264b | invalid | -155000 | 0 | 67a9489e-3d17-48ed-bb34-6a68630ecea3 |
+| 2025-07 | f11bcdc8-2db8-468b-8b32-4610bcdd1710 | 8acbaea3-8e0e-4d1f-9a2f-956e326d2917 | 2807a1da-3667-4672-9fa9-2d2d8abf8fd8 | valid | 155000 | 155000 | 4b9ce5f0-c525-499e-95f1-9b42bbcba960 |
+| 2025-08 | d6b40cd0-a3d4-48e8-9349-986087a9c73f | 778e5a6d-e8d7-4d08-8a02-368d4c5f825a | 无 | valid | 155000 | 155000 | d564a32a-958b-4a2d-a399-ca9cf7b9b009 |
+| 2025-08 | bd409508-6706-4a94-b48c-9821fa770b3e | 886b63a0-6163-49cf-98b5-d605615346ca | 778e5a6d-e8d7-4d08-8a02-368d4c5f825a | invalid | 0 | 155000 | d564a32a-958b-4a2d-a399-ca9cf7b9b009 |
+| 2025-08 | 18d93cc1-d2e9-4c03-83e2-95ecd1edef8c | 70026951-066c-44fa-b8ab-1ee61db9cfd8 | 886b63a0-6163-49cf-98b5-d605615346ca | invalid | 0 | 155000 | d564a32a-958b-4a2d-a399-ca9cf7b9b009 |
+| 2025-08 | 4d98df8d-5fd7-40cd-a68d-2aff5b2072c4 | eb00c813-c302-455f-aba3-0dc0d25bf94c | 70026951-066c-44fa-b8ab-1ee61db9cfd8 | valid | 0 | 155000 | d564a32a-958b-4a2d-a399-ca9cf7b9b009 |
+
+[首败](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755666966)为额外对照 TestContributionHistory135，46.11 秒。原测试第 1259 行预期遇未知 409 跳项，实际 CONTRIBUTION_VERIFICATION。[E 核实主线原件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755677216)分测未知失败和确证不适用。09:23:33 另以 7996f84cc64c6f0cf63d0e8e9f2a9eef4057b428 只替换及补入主线八件参缴测试依赖，业务代码完全相同。regular 联验文件 SHA256 为 a6757614457b3eb051a65d15c03f4766d9913397afd7e5d57a9569cb58c6f2b0。55.59 秒复绿，09:25:03 [清场明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7755751108)。
