@@ -4,14 +4,17 @@ import tempfile
 import unittest
 
 from project_skills import project_skill_errors
+from test_git_isolation import isolate_git
 
 
 class ProjectSkillsTest(unittest.TestCase):
     def setUp(self):
+        isolate_git(self)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / 'checkout'
-        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.root.mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
         self.skill = self.root / '.agents/skills/chnhcm-p-example'
         self.skill.mkdir(parents=True)
         self.entry = self.skill / 'SKILL.md'

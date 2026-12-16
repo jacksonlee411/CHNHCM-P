@@ -12,6 +12,7 @@ import zipfile
 import ci_coverage as coverage
 import ci_policy as policy
 from ci_impact import full, journey_consumers
+from test_git_isolation import isolate_git
 
 
 class Runs:
@@ -177,8 +178,17 @@ class CoverageTests(unittest.TestCase):
                            head={'ref': 'feature/fix', 'repo': {'full_name': 'owner/repo'}, 'sha': 'head'})
         return plan
 
+    def selected_failure_fixture(self):
+        # The synthetic SHAs must never reach the checkout. Let the real job
+        # checks decide whether the selected run supersedes older evidence.
+        plan = self.selected_between()
+        for name, result in [('selected_merge_matches', True), ('selection_for', plan)]:
+            fixture = patch.object(coverage, name, return_value=result)
+            fixture.start()
+            self.addCleanup(fixture.stop)
+
     def test_selected_failure_reopens_old_upgrade_even_when_failed_slot_already_replaced(self):
-        self.selected_between()
+        self.selected_failure_fixture()
         browser = {f'browser shard {i}/48' for i in range(1, 49)}
         for status in ('failure', 'cancelled', 'timed_out', None):
             for n in (16, 17):
@@ -221,7 +231,7 @@ class CoverageTests(unittest.TestCase):
             self.assertEqual(self.credits().keys(), self.units.keys())
 
     def test_missing_db_failure_detail_cannot_hide_a_failed_selected_layer(self):
-        self.selected_between()
+        self.selected_failure_fixture()
         self.job(20, 'integration')['conclusion'] = 'failure'
         self.api.jobs[20].remove(self.job(20, 'integration shard 17/27'))
         self.assertEqual(set(self.credits()), {f'browser shard {i}/48' for i in range(1, 49)})
@@ -241,7 +251,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(set(self.credits()), browser | {'integration shard 17/27'})
 
     def test_quality_rejecting_draft_before_any_db_job_does_not_supersede_full(self):
-        self.selected_between()
+        self.selected_failure_fixture()
         rejected = self.job(20, 'quality')
         rejected.update(conclusion='failure')
         gate = self.job(20, 'integration')
@@ -308,6 +318,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(self.units.keys() - self.credits().keys(), db | {'preflight'})
 
     def test_selected_success_checks_readable_checkout_before_rebuilding_missing_ref(self):
+        isolate_git(self)
         plan = self.selected_between()
         with tempfile.TemporaryDirectory() as tmp:
             def git(*args):
@@ -912,6 +923,7 @@ class CoverageTests(unittest.TestCase):
 
 class MergeTreeTests(unittest.TestCase):
     def test_reconstructed_merge_and_new_base_use_actual_content(self):
+        isolate_git(self)
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / 'origin'
             repo.mkdir()
@@ -941,7 +953,7 @@ class MergeTreeTests(unittest.TestCase):
             git('merge', '-q', '--no-ff', '-m', 'current candidate', head)
             current = dict(tree=git('rev-parse', 'HEAD^{tree}'))
             clone = Path(tmp) / 'fresh'
-            subprocess.run(['git', 'clone', '--quiet', '--no-local', str(repo), str(clone)], check=True)
+            subprocess.run(['git', 'clone', '--quiet', '--no-local', str(repo), str(clone)], cwd=tmp, check=True)
             self.assertNotEqual(subprocess.run(['git', 'cat-file', '-e', prior['tree']], cwd=clone).returncode, 0)
             self.assertEqual(coverage.delta_from(prior, current, clone)['scope'], 'docs')
             (clone / 'go.mod').write_text('new shared change')
