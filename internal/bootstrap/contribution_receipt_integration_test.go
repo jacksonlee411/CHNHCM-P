@@ -23,7 +23,8 @@ import (
 type receiptProjection135 struct {
 	pgx.Tx
 	capability                              string
-	monthLookup, monthHeader                bool
+	monthLookup                             bool
+	headerField                             string
 	scans                                   int
 	action, omit, target, skip, wrong       string
 	line, next, sourceRevision, sourcePrior string
@@ -75,12 +76,13 @@ func (r receiptRow135) Scan(dst ...any) error {
 		}
 		*dst[1].(*string) = tx.next
 	}
-	if tx.monthHeader && strings.Contains(r.sql, "FROM contribution.obligation b WHERE") && *dst[0].(*string) == tx.target {
+	if tx.headerField != "" && strings.Contains(r.sql, "FROM contribution.obligation b WHERE") && *dst[0].(*string) == tx.target {
 		tx.hits++
 		if tx.cause != nil {
 			return tx.cause
 		}
-		*dst[4].(*string) = tx.next
+		column := map[string]int{"revision": 0, "person": 2, "assignment": 3, "month": 4, "authority": 5}[tx.headerField]
+		*dst[column].(*string) = tx.next
 	}
 	if tx.sourceRevision != "" && strings.HasPrefix(r.sql, "SELECT action,object_id") {
 		tx.hits++
@@ -220,7 +222,13 @@ func TestContributionReceipt135(t *testing.T) {
 				var fault *f.Fault
 				good := errors.As(err, &fault) && fault.Status == 404 && fault.Code == "CONTRIBUTION_UNAVAILABLE"
 				if tx.cause != nil {
-					good = errors.Is(err, tx.cause) && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
+					var injected *f.Fault
+					good = errors.Is(err, tx.cause)
+					if errors.As(tx.cause, &injected) {
+						good = good && fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION" && fault.Message == "参缴依据暂时无法核实" && fault.Field == ""
+					} else {
+						good = good && fault == nil
+					}
 				}
 				if tx.capability != "" {
 					good = fault != nil && fault.Code == "CONTRIBUTION_VERIFICATION"
@@ -251,13 +259,19 @@ func TestContributionReceipt135(t *testing.T) {
 	reject("suffix", 2, "", receiptProjection135{action: "assessment/reassess/extra"})
 	reject("missing-current", 2, "", receiptProjection135{omit: last.Revision})
 	reject("missing-prior", 2, "", receiptProjection135{omit: middle.Revision})
-	reject("month-lookup", 2, "contribution.reassess", receiptProjection135{monthLookup: true})
-	reject("month-current", 2, "contribution.reassess", receiptProjection135{monthHeader: true, target: last.Revision})
-	reject("month-prior", 2, "", receiptProjection135{monthHeader: true, target: middle.Revision})
-	reject("month-other", 2, "", receiptProjection135{monthHeader: true, target: last.Revision, next: "2025-08"})
+	reject("month-lookup", 2, "", receiptProjection135{monthLookup: true})
+	reject("month-other", 2, "", receiptProjection135{monthLookup: true, next: "2025-08"})
+	for _, head := range []struct{ name, revision string }{{"current", last.Revision}, {"prior", middle.Revision}} {
+		for _, value := range []struct{ field, next string }{
+			{"month", ""}, {"month", "2025-08"}, {"person", c.people[1].person}, {"revision", first.Revision}, {"assignment", ""}, {"authority", ""},
+		} {
+			reject(head.name+"-"+value.field+"-"+value.next, 2, "", receiptProjection135{headerField: value.field, target: head.revision, next: value.next})
+		}
+	}
 	monthFailure := errors.Join(pgx.ErrNoRows, errors.New("month scan failed"))
 	reject("month-lookup-failure", 2, "", receiptProjection135{monthLookup: true, cause: monthFailure})
-	reject("month-prior-failure", 2, "", receiptProjection135{monthHeader: true, target: middle.Revision, cause: monthFailure})
+	reject("month-prior-failure", 2, "", receiptProjection135{headerField: "month", target: middle.Revision, cause: monthFailure})
+	reject("month-current-mixed", 2, "", receiptProjection135{headerField: "month", target: last.Revision, cause: errors.Join(monthFailure, f.Fail(404, "CONTRIBUTION_UNAVAILABLE", "private"))})
 	c.g.blockedRevision = middle.Items[0].Revision
 	reject("skip", 2, "", receiptProjection135{target: last.Revision, skip: first.Revision})
 	c.g.blockedRevision = ""
