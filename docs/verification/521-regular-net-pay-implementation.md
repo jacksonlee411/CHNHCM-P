@@ -1009,3 +1009,55 @@ P53 [13:51:50 实接](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issue
 | R3 5e75a5a6 | 以 109605cf 起整版复核两篇。无新问题，原引用不能唯一还原则停办，分岗、本人原号重送、仅撤稿及已落无稿例外保留。未触及实施授权。完整差 621a5f4d，[交 C 联核](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7761151490)，[报 D](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761156632) |
 
 原年基薪 100,000 元、全年、系数 1，目标取值日采用 12.5%，后补为 10%。已授予 12,500 元保持，现行试算 10,000 元只作差额 2,500 元的对照。另有错计划、同版不同日及原修订不唯一的拒绝预期。以上是方案例，不计实测。
+
+## 49 跨域选测逆查与组合预检
+
+### 49.1 同因首败与核销
+
+按 [D 的 005 专项](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761420696) 更正 §47.3 的计轮口径。CI1 在 R3 定向独销，R4 整版无新增。R5 从 045 六例逆查实际首聘、主体用途、税费、结算和目录。首薪两档走到付款，准备重送两档在准备后返回，目录两档经授权、跳转及撤权。均经 regular045、regularPost、hire-fixture.seed。040 真实历史经 prepareLegacyAssessments、basicPay、preparePay 到同一首聘。部门、国家和法人经适配与组合根消费，旧检查只追到页面和直接导入。R5 重大 CI2，连续轮次归零。
+
+- 34ef8d56 单改 legalentity/payroll_check.go、statutory_check.go 各选 11 个浏览器入口，部门 21、国家 17，均缺 040、045。原窄筛选也漏 TestPayrollPayerPurposeAtGrantStart036 与 TestPayrollOriginalConsumers139。前者的授权按日经 AttributionDirectory、PayrollPayers、resolvePurposeTargets 到 ResolvePurpose。常规实付主体经 regular_payer.go、CheckPayrollPurpose 到 CheckPayrollQualification。税和参缴经 CheckStatutoryQualification。不能把授权日例当成后两条调用的证明。
+- aae47dfd 仅补三个后端域的两入口，差 b265eb03。主体 13、部门 23、国家 19。Go 仍漏。真实 prepareAssignment 还用四个地点。29123207 对法人、部门、国家、地点的 Go 消费方补 compensation，前端与浏览器分列。E 隔离 c2b6c4d1 单件差 9b4df431，P53 只取断言复验两项 2.462 秒过。实选正控与负控见 [交接](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7761518554)。舍去未使用的 BU 模拟参数，实际源走全量，人员经反向引用已选。
+- R6 29123207 原范围无新增，CI2 独销。另发现既有 history、223、225、226 和部分 043 直接依赖同一备样或用途。按 [D 定界](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7761574583) 在 2e381fac 对三域后端选整个薪酬组，去两入口重复枚举。新增单件差 6514da7d，较 34ef8d56 仅该表差 73322aca。组内纯模拟及无直接调用证明的入口按组保守纳入。R7 同版整核，原范围末两轮无重大，新增范围首次整核。该增量另续两轮，均无重大及未销发现。R2 指出 E 原断言不能由空清单推断窄选，已交 E 更正。单改 LegalEntities.tsx 经 RulesPages.tsx 反向扩大至全浏览器，Go 为零。国家和部门页面各保持非空窄选。
+- [E 基于真实清单回放](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7761716330) 的法人、部门、国家分别选 36、46、42 个浏览器入口。地点仍 10，人员 55，分析 4。分片配置、复用与工作流由 E 另评。此处不认领 E 脚本，不据清单推定业务执行。
+
+### 49.2 P53 隔离组合
+
+按 [D 核定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761578733)，f7106797 只取 8bb60ee4 的 13b5a25e，86 项原记录和 entries 不变，新增 21 项 design，M10 六、M11 十、M12 五。预检冻结在 29123207，树 7c85900d。仅在一次性副本顺接原兼岗 44 件差 27900fcb，得临时提交 65a3bbb2，实际树 01e6005bf2ea35c1c829d019e53ea167192f264b。相对 2faeaa55 限 internal、db、cmd、fixtures 只多上述设计登记。与 2e381fac 的后续选测分开。
+
+2026-12-16 北京时间 14:31:50 接机，按 e8a4a065 对同版 366 件。临时副本独立离线安装冻结依赖。14:32:18–14:43:13 make ci-ready 全范围首过，654.635 秒。
+
+| 核验 | 实测 |
+| --- | --- |
+| 生成 | 生成 8.779 秒，含准备、比对和回收 10.392 秒，无漂移 |
+| 两升级 | TestCountry200SourceFieldRemovalMigration 39.87 秒、TestT07ExactCurrentMigrationSetAdmission 110.86 秒，包 150.757 秒，阶段 186.399 秒。14:35:01 有一次过期草稿清理告警，未定位到表 |
+| 浏览器前置 | 原五项企业维护及 TL380/382、307、309、312、314 共十项全过。含临时环境 457.378 秒 |
+| 补验 | 14:43:22–14:44:48 同树串行 TestPayrollStatutoryChanges226 47.60 秒、TestPayrollSettlementUpgrade226 17.90 秒、TestTrialPayerAdmission140 18.93 秒，包 84.447 秒，均首过 |
+
+226 责任主体更正的合成历史原号如下。沿原合同还原，未启新确认。
+
+| 候选 | 封存 | 请求 |
+| --- | --- | --- |
+| 8ce289f4-adbf-465e-a768-8a0da19b673c | ee469307-4495-423f-95f3-ba7dd4ae535f | 354e4bd9-da39-422a-9031-0730f326927b |
+| d41d3d21-a33f-44db-a95a-9f4ca9db244b | d2ca024f-7475-4461-9369-52dc40486f23 | 13204b2d-96a9-4dac-a2a7-1e1fb5aa4aaa |
+| 6dd12710-6a6b-4d14-91d3-964113caa0b5 | de84e15f-bfea-4bbc-b7ec-708ab0d6fdad | 8f7cfad4-2c91-4993-a8bc-3898407679de |
+| 6105d46b-690c-4c63-864d-2430cd587f71 | b9d358b0-eb3c-43cb-b0e0-4bfde28a0567 | 166ceb29-e375-4e16-bd02-5535e2a34426 |
+
+140 合成旧件、错配与两序试算如下。
+
+| 场景 | 对象或候选 | 试算 |
+| --- | --- | --- |
+| 零行 | 无 | 559f7093-9588-402a-9522-7814d581962e |
+| 单发先关联 | 44edf31b-3045-4de1-b1cf-0d19a4b13b0b | d729ef8a-6caf-4612-b0bd-943c69ee2b3f |
+| 常规先关联 | 61b12afa-5d55-4192-be4a-780d794deea8 | f76cf2c6-0188-4fa9-804a-7da9f184d94e |
+| 单发后关联 | bad2b6ee-fe2a-4bc1-a39e-ca4553f62b7c | 64cce88e-56c4-471b-a8ab-39da9b8fd21e |
+| 常规后关联 | 2a0e79a1-9cf3-41a3-b27c-72e7a0c1f48c | bd522def-7d28-4496-88ef-c003559fa240 |
+| 既有试算拒绝单发 | 3f59deb1-280a-4644-9bd9-4c35c70303fd | f2c82054-7a3f-4112-abbd-c37346b38ffe |
+| 既有试算拒绝单发 | 009d97be-051a-4819-9fad-dea2ccc73902 | 562dff09-6393-4896-86fc-fb92102ba8a8 |
+| 正序通过两行 | 无 | 9edac13c-14b5-480a-9159-772cfb22c7d8 |
+| 逆序通过两行 | 无 | 07a81d0b-c6c8-4d38-9c52-a25315b09a13 |
+| 正序回滚零行 | 无 | f1a3a50a-558f-4583-8ee0-7f9473c5c338 |
+| 逆序回滚零行 | 无 | 275cde68-c15b-48ef-b446-214fb7b52268 |
+| 保留 139 无行 | 无 | f2c82054-7a3f-4112-abbd-c37346b38ffe |
+
+[14:45:11 明还](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7761868032)，13 分 21 秒含清场。测试临时实例、卷、配置、服务及独立副本回收，保留原六常驻及三 esbuild。组合仍用原路由。未跑新版分片、正式切换、045 业务、目录或空库。E 三根未重计。按 523 §8.21 静备 2e381fac 顺接 44 件的 0b52e529，再加两件路由差 2f9e9095 得 95d6440f。此候选未入固定树，旧单发、签发、后继衔接及 2027 三期仍开。
