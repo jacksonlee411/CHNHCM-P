@@ -26,7 +26,7 @@ class API:
 
 def jobs(names, attempt=1, conclusion='success'):
     return [dict(id=i + attempt * 100, name=n, run_attempt=attempt,
-                 status='completed', conclusion=conclusion) for i, n in enumerate(names)]
+                 status='completed', runner_id=100, conclusion=conclusion) for i, n in enumerate(names)]
 
 
 class CandidateTests(unittest.TestCase):
@@ -48,6 +48,11 @@ class CandidateTests(unittest.TestCase):
         self.write('docs/guide.md', 'initial')
         self.write('internal/core.go', 'core')
         self.base = self.commit()
+
+    def test_browser_reporter_is_part_of_the_contract(self):
+        before = ci.digest_contract(self.root)
+        self.write('scripts/ci-ready-reporter.cjs', '// changed reporter')
+        self.assertNotEqual(before, ci.digest_contract(self.root))
 
     def git(self, *args):
         return ci.git(*args, root=self.root)
@@ -79,7 +84,7 @@ class CandidateTests(unittest.TestCase):
             self.commit()
             self.write('docs/guide.md', 'last commit is only documentation')
         plan, env, _ = self.candidate(changes)
-        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 18))
+        self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 27))
         ci.validate_plan(plan, env, self.root)
         for total in (9, 10):
             with self.subTest(total=total), self.assertRaisesRegex(ValueError, 'selection differs'):
@@ -107,6 +112,10 @@ class CandidateTests(unittest.TestCase):
             fresh = ci.build_plan(event, dict(env, CI_FULL_PR_HEAD=pr['head']['sha']), API(pr), self.root)
             self.assertTrue(fresh['fresh_full'])
             self.assertTrue(ci.plan_outputs(fresh, event, env)['runtime_quality'])
+            retry = ci.build_plan(event, dict(env, GITHUB_RUN_ATTEMPT='2'), API(pr), self.root)
+            self.assertTrue(retry['fresh_full'])
+            self.assertNotIn('quality_source', retry)
+            self.assertEqual(retry['quality_attempt'], 2)
             lookup.assert_called_once()
 
     def test_docs_plan_and_identity_cannot_be_reused_after_checkout_change(self):
@@ -196,7 +205,7 @@ class CandidateTests(unittest.TestCase):
         for current, source, expected in [(plan, env, {'pull_request': pr}), (main, push_env, event)]:
             outputs = ci.schedule(current, expected, source, API())
             self.assertEqual((current['scope'], current['integration_filter']), ('selected', '^Test'))
-            self.assertEqual([r['shard'] for r in outputs['integration_matrix']], list(range(1, 19)))
+            self.assertEqual([r['shard'] for r in outputs['integration_matrix']], list(range(1, 28)))
             self.assertFalse(outputs['run_browser'] or outputs['run_preflight'])
             self.assertNotIn('carried', outputs['plan'])
             for tamper in [dict(integration_shards=9), dict(scope='full'), dict(event='workflow_dispatch'),
@@ -216,7 +225,7 @@ class CandidateTests(unittest.TestCase):
         self.assertFalse(pending['run_browser'])
         self.assertTrue(pending['run_integration'])
         results = {'quality': 'success', 'integration': 'success', 'preflight': 'success', 'browser-shard': 'skipped'}
-        self.assertIn('未运行远程浏览器', ci.gate(pending['plan'], 'browser', results, API(), env))
+        self.assertIn('未运行远程浏览器', ci.gate(pending['plan'], 'browser', results, API(jobs=jobs(['preflight'])), env))
         with self.assertRaises(ValueError):
             ci.gate(pending['plan'], 'browser', dict(results, **{'browser-shard': 'success'}), API(), env)
         requested = ci.build_plan({}, dict(env, CI_FULL_BROWSER_HEAD=self.base), API(), self.root)
@@ -232,7 +241,7 @@ class CandidateTests(unittest.TestCase):
         plan = ci.build_plan(event, env, API(), self.root)
         self.assertEqual((plan['scope'], plan['integration_shards']), ('full', 9))
         ci.validate_plan(plan, env, self.root)
-        for total in (10, 18):
+        for total in (10, 18, 27):
             with self.subTest(total=total), self.assertRaisesRegex(ValueError, 'invalid full plan'):
                 ci.validate_plan(dict(plan, integration_shards=total), env, self.root)
         self.assertTrue(ci.schedule(plan, event, env, API())['run_preflight'])
@@ -259,7 +268,7 @@ class CandidateTests(unittest.TestCase):
 
     def test_browser_only_full_selection_still_requires_approval(self):
         plan, env, pr = self.candidate(lambda: self.write('packages/ui/src/example.tsx', 'export default 1'))
-        self.assertEqual((plan['scope'], plan['browser_shards'], plan['integration_shards']), ('selected', 16, 0))
+        self.assertEqual((plan['scope'], plan['browser_shards'], plan['integration_shards']), ('selected', 48, 0))
         outputs = ci.schedule(plan, {'pull_request': pr}, env, API())
         self.assertFalse(outputs['run_browser'])
         self.assertFalse(outputs['run_integration'])
@@ -274,7 +283,7 @@ class CandidateTests(unittest.TestCase):
             self.write('tests/e2e/first-hire.spec.ts', 'changed scenario')
         plan, env, pr = self.candidate(change)
         outputs = ci.schedule(plan, {'pull_request': pr}, env, API())
-        self.assertEqual(len(outputs['integration_matrix']), 18)
+        self.assertEqual(len(outputs['integration_matrix']), 27)
         self.assertTrue(outputs['run_integration'])
         self.assertEqual(plan['browser_files'], ['first-hire.spec.ts'])
         self.assertFalse(outputs['run_browser'])
@@ -345,13 +354,38 @@ class SelectionAndGateTests(unittest.TestCase):
             with self.subTest(conclusion=conclusion), self.assertRaises(ValueError):
                 ci.require_jobs(jobs(['a', 'b']) + jobs(['b'], 2, conclusion), ['a', 'b'])
 
+    def test_preflight_requires_a_runner_even_when_the_matrix_is_omitted(self):
+        env = {'GITHUB_RUN_ID': '1'}
+        early = jobs(['preflight'], 2)
+        results = {'quality': 'success', 'preflight': 'success', 'integration': 'success',
+                   'integration-shard': 'skipped', 'browser-shard': 'skipped'}
+        for kind in ('integration', 'browser'):
+            for both in (True, False):
+                plan = dict(scope='full', event='push', coverage_attempt=2, remote_browser=True,
+                            integration_shards=1, browser_shards=1)
+                plan['carried'] = {n: {} for k in ('integration', 'browser') if both or k == kind
+                                   for n in ci.job_names(plan, k)}
+                with patch.object(ci.coverage, 'verify_carried'):
+                    ci.gate(plan, kind, results, API(jobs=early), env)
+                    for bad in ([], jobs(['preflight']), [dict(early[0], runner_id=None)],
+                                early + jobs(['preflight'], 3, 'failure')):
+                        with self.subTest(kind=kind, both=both, bad=bad), self.assertRaises(ValueError):
+                            ci.gate(plan, kind, results, API(jobs=bad), env)
+                    plan['carried']['preflight'] = {}
+                    ci.gate(plan, kind, dict(results, preflight='skipped'), API(), env)
+                    for unexpected in ('preflight', kind + ' shard 1/1'):
+                        with self.assertRaises(ValueError):
+                            ci.gate(plan, kind, dict(results, preflight='skipped'), API(jobs=jobs([unexpected], 2)), env)
+
     def test_full_gate_requires_exact_jobs_and_results(self):
         plan = dict(scope='full', event='push', integration_shards=8)
         env = {'GITHUB_RUN_ID': '1'}
         names = ['preflight'] + ci.job_names(plan, 'integration')
         results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
         ci.gate(plan, 'integration', results, API(jobs=jobs(names)), env)
-        for bad in [jobs(names[1:]), jobs(names[:-1]), jobs(names + ['integration shard 9/8']), jobs(names, conclusion='skipped')]:
+        unallocated = jobs(names)
+        unallocated[-1]['runner_id'] = None
+        for bad in [unallocated, jobs(names[1:]), jobs(names[:-1]), jobs(names + ['integration shard 9/8']), jobs(names, conclusion='skipped')]:
             with self.subTest(bad=bad[-1]), self.assertRaises(ValueError):
                 ci.gate(plan, 'integration', results, API(jobs=bad), env)
         for result in ['skipped', 'cancelled', 'failure', None]:
@@ -378,46 +412,80 @@ class SelectionAndGateTests(unittest.TestCase):
                 ci.gate(missing, 'integration', {'quality': 'success', 'preflight': 'skipped', 'integration-shard': 'skipped'}, API(), {})
 
     def test_full_gate_requires_the_last_formal_job(self):
-        plan = dict(scope='full', event='push', integration_shards=18)
+        plan = dict(scope='full', event='push', integration_shards=27)
         results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
         names = ['preflight'] + ci.job_names(plan, 'integration')
-        self.assertEqual(names[-1], 'integration shard 18/18')
+        self.assertEqual(names[-1], 'integration shard 27/27')
         ci.gate(plan, 'integration', results, API(jobs=jobs(names)), {'GITHUB_RUN_ID': '1'})
-        for earlier in ([], ['integration shard 9/9'], ['integration shard 10/10'], ['diagnostic integration shard 18/18']):
+        for earlier in ([], ['integration shard 9/9'], ['integration shard 10/10'], ['diagnostic integration shard 27/27']):
             with self.subTest(earlier=earlier), self.assertRaises(ValueError):
                 ci.gate(plan, 'integration', results, API(jobs=jobs(names[:-1] + earlier)), {'GITHUB_RUN_ID': '1'})
 
-    def test_last_shard_and_its_rerun_on_second_jobs_page(self):
-        plan = dict(scope='full', event='push', integration_shards=18, browser_shards=16,
+    def test_last_shard_and_its_rerun_across_three_jobs_pages(self):
+        plan = dict(scope='full', event='push', integration_shards=27, browser_shards=48,
                     remote_browser=True, coverage_attempt=3)
         names = (['quality', 'preflight', 'integration', 'browser']
                  + ci.job_names(plan, 'browser') + ci.job_names(plan, 'integration'))
-        self.assertEqual((len(names), names[-1]), (38, 'integration shard 18/18'))
+        self.assertEqual((len(names), names[-1]), (79, 'integration shard 27/27'))
         rows = [job for attempt in (1, 2, 3) for job in jobs(names, attempt)]
         results = {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}
         api = ci.GitHub('owner/repo')
 
         def gate(records):
-            pages = [dict(jobs=records[:100], total_count=len(records)),
-                     dict(jobs=records[100:], total_count=len(records))]
+            pages = [dict(jobs=records[i:i+100], total_count=len(records)) for i in range(0, len(records), 100)]
             with patch.object(api, 'json', side_effect=pages) as read:
                 result = ci.gate(plan, 'integration', results, api, {'GITHUB_RUN_ID': '5'})
                 self.assertEqual([c.args[0] for c in read.call_args_list],
-                                 [f'actions/runs/5/jobs?filter=all&per_page=100&page={i}' for i in (1, 2)])
+                                 [f'actions/runs/5/jobs?filter=all&per_page=100&page={i}' for i in (1, 2, 3)])
                 return result
 
-        self.assertIn('all 18', gate(rows))
+        self.assertIn('all 27', gate(rows))
         # Earlier successful attempts cannot complete a new quality inventory.
-        with self.assertRaisesRegex(ValueError, 'missing shard'):
+        with self.assertRaisesRegex(ValueError, 'missing or unsuccessful job: integration shard 27/27$'):
             gate(rows[:-1])
-        with self.assertRaisesRegex(ValueError, '18/18'):
+        with self.assertRaisesRegex(ValueError, '27/27'):
             gate(rows + jobs(names[-1:], 4, 'failure'))
+
+    def test_current_gate_rejects_conflicting_job_across_pages_before_attempt_filter(self):
+        env = {'GITHUB_RUN_ID': '50'}
+        plan = dict(scope='selected', event='push', integration_shards=1, quality_attempt=2)
+        results = {'quality': 'success', 'preflight': 'skipped', 'integration-shard': 'success'}
+        job, = jobs(['integration shard 1/1'], 2)
+        api = ci.GitHub('owner/repo')
+        others = jobs([f'other {i}' for i in range(99)])
+        for altered in (dict(job, conclusion='failure'), dict(job, run_attempt=1), dict(job, run_id=51)):
+            for a, b in ((job, altered), (altered, job)):
+                pages = [dict(jobs=[a] + others, total_count=101), dict(jobs=[b], total_count=101)]
+                with patch.object(api, 'json', side_effect=pages), self.assertRaises(ValueError):
+                    ci.gate(plan, 'integration', results, api, env)
+        ci.gate(plan, 'integration', results, API(jobs=[job, job]), env)
+        rows = [*others, job]
+        ci.gate(plan, 'integration', results, API(jobs=rows), dict(env, GITHUB_RUN_ATTEMPT='2'))
+        for attempt in ('1', '3'):
+            with self.assertRaises(ValueError):
+                ci.gate(plan, 'integration', results, API(jobs=rows), dict(env, GITHUB_RUN_ATTEMPT=attempt))
 
     def test_manual_jobs_cannot_satisfy_formal_gate(self):
         plan = dict(scope='full', event='push', integration_shards=8)
         names = ['diagnostic preflight'] + ci.job_names(dict(plan, event='workflow_dispatch'), 'integration')
         with self.assertRaises(ValueError):
             ci.gate(plan, 'integration', {'quality': 'success', 'preflight': 'success', 'integration-shard': 'success'}, API(jobs=jobs(names)), {'GITHUB_RUN_ID': '1'})
+
+    def test_concurrency_depends_on_public_formal_event_not_on_matrix_size(self):
+        plan = dict(scope='full', remote_browser=True, repo='owner/repo', ref='refs/heads/main',
+                    integration_shards=27, browser_shards=48)
+        for repo, trigger, limits in [({'private': False}, 'push', (14, 24)),
+                                      ({'private': False}, 'pull_request', (14, 24)),
+                                      ({'private': False}, 'workflow_dispatch', (9, 16)),
+                                      ({'private': True}, 'push', (9, 16)), ({}, 'pull_request', (9, 16))]:
+            with self.subTest(trigger=trigger, repo=repo):
+                event = dict(repository=repo, pull_request={'head': {}})
+                for scope, totals in [('full', (27, 48)), ('selected', (4, 2))]:
+                    source = dict(plan, event=trigger, scope=scope,
+                                  integration_shards=totals[0], browser_shards=totals[1])
+                    outputs = ci.plan_outputs(source, event, {})
+                    self.assertEqual((outputs['integration_parallel'], outputs['browser_parallel']), limits)
+                    self.assertEqual((len(outputs['integration_matrix']), len(outputs['browser_matrix'])), totals)
 
     def test_runner_rollout_keeps_the_same_shards_and_limits_private_runner_access(self):
         plan = dict(repo='owner/repo', event='pull_request', ref='refs/pull/1/merge', browser_shards=4, integration_shards=8)
@@ -451,7 +519,7 @@ class SelectionAndGateTests(unittest.TestCase):
     def test_plan_records_effective_routes_before_any_shard_starts(self):
         repo = dict(private=True, full_name='owner/repo')
         event = dict(repository=repo, pull_request=dict(head=dict(repo=repo)))
-        plan = dict(remote_browser=True, repo='owner/repo', event='pull_request', scope='full', browser_shards=16, integration_shards=2)
+        plan = dict(remote_browser=True, repo='owner/repo', event='pull_request', scope='full', browser_shards=48, integration_shards=2)
         env = dict(CI_BROWSER_SELF_HOSTED_SHARDS='16', CI_INTEGRATION_SELF_HOSTED_SHARDS='8')
         for candidate, source, expected in [
                 (plan, event, (16, 2)),
@@ -467,8 +535,8 @@ class ReuseTests(unittest.TestCase):
         self.now = datetime.now(timezone.utc)
         self.plan = dict(remote_browser=True, repo='owner/repo', tree='tree', contract='contract')
         prior = dict(remote_browser=True, reason='test full', schema=2, scope='full', event='pull_request', repo='owner/repo', pr=1, head='head', base='base',
-                     tree='tree', contract='contract', run_id='123', ref='refs/pull/1/merge', integration_shards=18,
-                     browser_shards=16, integration_filter='^Test', browser_files=[])
+                     tree='tree', contract='contract', run_id='123', ref='refs/pull/1/merge', integration_shards=27,
+                     browser_shards=48, integration_filter='^Test', browser_files=[])
         self.evidence = dict(schema=2, plan=prior, attempt=1)
         self.info = dict(id=123, created_at=self.now.isoformat(), run_attempt=1, event='pull_request', path=ci.WORKFLOW,
                          head_sha='head', status='completed', conclusion='success', pull_requests=[{'number': 1}])
@@ -504,6 +572,7 @@ class ReuseTests(unittest.TestCase):
                 z.writestr('ci-evidence.json', json.dumps(evidence))
             api = API()
             api.raw = lambda path: archive.getvalue()
+            api.json = lambda path: self.info
             for change in ['none', 'missing_job', 'broader_diff', 'failed_latest_attempt']:
                 expected = dict(prior)
                 actual_jobs = jobs(names)
@@ -520,7 +589,7 @@ class ReuseTests(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             ci.find_reuse(plan, api)
                     else:
-                        self.assertEqual(ci.find_reuse(plan, api), '123' if change == 'none' else '')
+                        self.assertEqual(ci.find_reuse(plan, api).get('reuse_run'), '123' if change == 'none' else None)
 
     def test_partial_or_different_proof_cannot_reuse(self):
         for field, value in [('scope', 'reuse'), ('event', 'workflow_dispatch'), ('base', 'other'),
@@ -564,12 +633,12 @@ class ReuseTests(unittest.TestCase):
             z.writestr('ci-evidence.json', json.dumps(self.evidence))
         api = ci.GitHub('owner/repo')
         api.raw = lambda path: data.getvalue()
-        self.assertEqual(len(source_jobs), 38)
+        self.assertEqual(len(source_jobs), 79)
         runs = dict(workflow_runs=[self.info], total_count=1)
         artifacts = dict(artifacts=[dict(name='ci-evidence-1', id=9, expired=False)], total_count=1)
-        for missing in (None, 'preflight', 'integration shard 18/18', 'browser shard 16/16'):
+        for missing in (None, 'preflight', 'integration shard 27/27', 'browser shard 48/48'):
             actual = [job for job in source_jobs if job['name'] != missing]
-            values = [[pr], runs, artifacts, dict(jobs=actual, total_count=len(actual))]
+            values = [[pr], runs, artifacts, dict(jobs=actual, total_count=len(actual)), self.info]
             with self.subTest(missing=missing), patch.object(ci, 'git', return_value='base head'), \
                     patch.object(api, 'json', side_effect=values) as read, \
                     patch.object(ci, 'selection_for', return_value=self.evidence['plan']):
@@ -577,8 +646,158 @@ class ReuseTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f'missing or unsuccessful job: {missing}$'):
                         ci.find_reuse(plan, api)
                 else:
-                    self.assertEqual(ci.find_reuse(plan, api), '123')
-                self.assertEqual(read.call_args.args[0], 'actions/runs/123/jobs?filter=all&per_page=100&page=1')
+                    self.assertEqual(ci.find_reuse(plan, api)['reuse_run'], '123')
+                    self.assertEqual(read.call_args.args[0], 'actions/runs/123')
+                self.assertEqual(read.call_args_list[3].args[0], 'actions/runs/123/jobs?filter=all&per_page=100&page=1')
         with patch.object(ci, 'git', return_value='base head'), \
                 patch.object(api, 'json', side_effect=[[pr], runs, dict(artifacts=[], total_count=0)]):
-            self.assertEqual(ci.find_reuse(plan, api), '')
+            self.assertFalse(ci.find_reuse(plan, api))
+
+    def test_main_quality_and_both_gates_require_one_merged_pr_across_all_pages(self):
+        merge, base, head = 'a' * 40, 'b' * 40, 'c' * 40
+        env = dict(GITHUB_SHA=merge, GITHUB_EVENT_NAME='push', GITHUB_REPOSITORY='owner/repo',
+                   GITHUB_RUN_ID='456', GITHUB_REF='refs/heads/main', CI_REPOSITORY_VISIBILITY='public')
+        pr = dict(number=1, merged_at=self.now.isoformat(), merge_commit_sha=merge,
+                  base=dict(ref='main'), head=dict(sha=head, repo=dict(full_name='owner/repo')))
+        alternate = dict(pr, number=2)
+        other = dict(pr, number=3, merge_commit_sha='other')
+        run = dict(self.info, head_sha=head, head_repository=pr['head']['repo'])
+        later = dict(run, id=124)
+        result = dict(quality='success', integration='success', preflight='skipped',
+                      **{'integration-shard': 'skipped', 'browser-shard': 'skipped'})
+        api = ci.GitHub(env['GITHUB_REPOSITORY'])
+
+        def git(*args, **kwargs):
+            return base + ' ' + head if args[0] == 'show' else (merge if args[-1] == 'HEAD' else 'tree')
+
+        def page(path):
+            if path.startswith('commits/'):
+                if path.endswith('&page=2'):
+                    return [alternate] if fault == 'second_page' else [pr]
+                if fault == 'only_second':
+                    return [dict(other, number=i) for i in range(3, 103)]
+                if fault in ('second_page', 'reverse_pages', 'duplicate'):
+                    return [alternate if fault == 'reverse_pages' else pr] + [dict(other, number=i) for i in range(3, 102)]
+                if fault == 'wrong_base_repo':
+                    return [dict(pr, base=dict(ref='main', repo=dict(full_name='another/repo')))]
+                if fault == 'failed_then_green':
+                    return [alternate, pr]
+                if fault == 'first_page':
+                    return [alternate, pr]
+                if fault == 'same_number':
+                    return [pr, dict(pr, head=dict(pr['head'], sha='changed'))]
+                if fault == 'not_merged':
+                    return [pr, dict(alternate, merged_at=None)]
+                if fault == 'elsewhere':
+                    return [dict(alternate, base=dict(ref='release')), pr]
+                if fault == 'wrong_head':
+                    return [dict(pr, head=dict(pr['head'], sha='changed'))]
+                return [other, pr]
+            if path.startswith('actions/workflows/'):
+                runs = [run]
+                if fault == 'failed_then_green':
+                    runs.append(dict(later, conclusion='failure', pull_requests=[{'number': 2}]))
+                elif fault in ('replacement', 'new_green'):
+                    runs = [later]
+                elif fault in ('mixed_pages', 'mixed_reverse'):
+                    conflict = dict(run, conclusion='failure', pull_requests=[{'number': 2}])
+                    first, second = (run, conflict) if fault == 'mixed_pages' else (conflict, run)
+                    runs = ([second] if path.endswith('&page=2') else
+                            [first] + [dict(conflict, id=i) for i in range(1, 100)])
+                    return dict(workflow_runs=runs, total_count=101)
+                elif fault == 'rerun':
+                    runs = [dict(run, run_attempt=2, conclusion='cancelled')]
+                elif fault in ('failure', 'pending'):
+                    runs.insert(0, dict(later, conclusion='failure' if fault == 'failure' else None,
+                                        status='completed' if fault == 'failure' else 'in_progress'))
+                elif fault == 'other_pr':
+                    runs.insert(0, dict(later, conclusion='failure', pull_requests=[{'number': 2}]))
+                elif fault == 'cleared':
+                    runs = [dict(run, pull_requests=[])]
+                elif fault == 'mixed':
+                    runs = [dict(run, pull_requests=[{'number': 1}, {'number': 2}])]
+                elif fault == 'same_run_conflict':
+                    runs.append(dict(run, status='in_progress', conclusion=None))
+                elif fault == 'foreign':
+                    runs = [dict(run, head_repository={'full_name': 'fork/repo'})]
+                return dict(workflow_runs=runs, total_count=len(runs))
+            if path == 'actions/runs/124':
+                return later
+            if path == 'actions/runs/123':
+                if fault == 'changed_after_jobs':
+                    return dict(run, run_attempt=2)
+                return dict(run, pull_requests=[]) if fault == 'cleared' else run
+            if '/artifacts?' in path:
+                original = dict(name='ci-evidence-1', id=10 if fault == 'new_green' else 9,
+                                expired=fault == 'expired')
+                rows = [original]
+                if fault == 'artifact_foreign':
+                    original.update(workflow_run=dict(id=999))
+                elif fault in ('artifact_first', 'artifact_last', 'artifact_duplicate'):
+                    extra = dict(original, expired=fault != 'artifact_duplicate')
+                    rows.insert(0 if fault == 'artifact_first' else 1, extra)
+                return dict(artifacts=rows, total_count=len(rows))
+            if '/jobs?' in path:
+                rows = jobs(names)
+                if fault == 'missing':
+                    rows.pop()
+                elif fault == 'job_foreign':
+                    rows[0]['run_id'] = 999
+                elif fault in ('job_bad', 'job_bad_first', 'job_duplicate'):
+                    extra = dict(rows[-1], conclusion='success' if fault == 'job_duplicate' else 'failure')
+                    rows.insert(0 if fault == 'job_bad_first' else len(rows), extra)
+                return dict(jobs=rows, total_count=len(rows) + int(fault == 'incomplete'))
+            self.fail(path)
+
+        def plan():
+            return ci.build_plan({'before': base}, env, api)
+
+        for scope, count in [('full', 27), ('selected', 2), ('docs', 0)]:
+            evidence = copy.deepcopy(self.evidence)
+            source = evidence['plan']
+            source.update(base=base, head=head, scope=scope, integration_shards=count,
+                          browser_shards=48 if scope == 'full' else count)
+            names = (['quality', 'integration', 'browser'] + ci.job_names(source, 'integration')
+                     + ci.job_names(source, 'browser') + ci.preflight_jobs(source))
+            def archive(path):
+                data = copy.deepcopy(evidence)
+                if path == 'actions/artifacts/10/zip':
+                    data['plan']['run_id'] = '124'
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, 'w') as z:
+                    z.writestr('ci-evidence.json', json.dumps(data))
+                return buf.getvalue()
+
+            selection = {key: source[key] for key in ci.SELECTION_KEYS}
+            with patch.object(ci, 'git', side_effect=git), patch.object(ci, 'digest_contract', return_value='contract'), \
+                    patch.object(ci, 'selection_for', return_value=selection), patch.object(api, 'json', side_effect=page), \
+                    patch.object(api, 'raw', side_effect=archive):
+                fault = None
+                planned = plan()
+                self.assertEqual(planned['scope'], 'reuse')
+                retry = ci.build_plan({'before': base}, dict(env, GITHUB_RUN_ATTEMPT='2'), api)
+                self.assertEqual(retry['scope'], scope)
+                for kind in ('integration', 'browser'):
+                    if kind == 'browser':
+                        fault = None
+                        ci.gate(planned, 'integration', result, api, env)
+                    for fault in ('first_page', 'second_page', 'reverse_pages', 'duplicate', 'same_number',
+                                  'elsewhere', 'not_merged', 'wrong_head', 'wrong_base_repo',
+                                  'artifact_first', 'artifact_last', 'artifact_duplicate', 'artifact_foreign',
+                                  'job_foreign', 'job_bad', 'job_bad_first', 'job_duplicate', 'failed_then_green',
+                                  'only_second', 'mixed_pages', 'mixed_reverse', 'new_green',
+                                  'same_run_conflict', 'replacement', 'foreign', 'mixed', 'rerun', 'failure', 'changed_after_jobs',
+                                  'pending', 'expired', 'incomplete', 'missing', 'other_pr', 'cleared', None):
+                        with self.subTest(scope=scope, gate=kind, fault=fault):
+                            if fault == 'new_green':
+                                self.assertEqual(plan()['reuse_run'], '124')
+                                with self.assertRaises(ValueError):
+                                    ci.gate(planned, kind, result, api, env)
+                            elif fault in ('artifact_duplicate', 'job_duplicate', 'only_second', 'other_pr',
+                                           'cleared', 'duplicate', 'not_merged', 'elsewhere', None):
+                                self.assertEqual(plan()['scope'], 'reuse')
+                                ci.gate(planned, kind, result, api, env)
+                            else:
+                                self.assertEqual(plan()['scope'], scope)
+                                with self.assertRaises(ValueError):
+                                    ci.gate(planned, kind, result, api, env)

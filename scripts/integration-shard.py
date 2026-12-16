@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from ci_shards import COMPAT_INTEGRATION, FULL_INTEGRATION, SECONDS, balanced_groups
+from ci_shards import COMPAT_INTEGRATION, FULL_INTEGRATION, SECONDS, balanced_groups, LEDGER_PAIR, root_matches
 
 PACKAGES = ('./tests/integration', './internal/bootstrap')
 BOOTSTRAP_PACKAGE = 'chnhcm.local/chnhcm/internal/bootstrap'
@@ -32,7 +32,25 @@ def discover(output):
     return sorted(roots)
 
 
-def groups_for(roots, total, *, full, formal=True):
+def move_light_roots(groups, seconds):
+    """Improve the heaviest pair without splitting a root or emptying a job."""
+    result = [list(group) for group in groups]
+    loads = [sum(map(seconds, group)) for group in result]
+    while True:
+        high, low = loads.index(max(loads)), loads.index(min(loads))
+        gap = loads[high] - loads[low]
+        choices = [(abs(2 * seconds(root) - gap), root) for root in result[high]
+                   if 0 < seconds(root) < gap]
+        if len(result[high]) < 2 or not choices:
+            return [sorted(group) for group in result]
+        _, root = min(choices)
+        result[high].remove(root)
+        result[low].append(root)
+        loads[high] -= seconds(root)
+        loads[low] += seconds(root)
+
+
+def groups_for(roots, total, *, full, formal=True, filtered=False):
     if not full:
         return balanced_groups(roots, total, lambda root: SECONDS['integration'].get(root[1], 3))
     weights = SECONDS['integration_full']
@@ -42,22 +60,39 @@ def groups_for(roots, total, *, full, formal=True):
         package, name = root
         return overrides.get(package, {}).get(name, weights.get(package, {}).get(name, 3))
 
-    # Start with shared empty slots. Equalize bootstrap before placing other
-    # roots by total load, since each package has its own Go deadline.
-    # Full weights are package-qualified. An unlisted root never borrows a
-    # same-named root's weight from the limited selection table.
-    return balanced_groups(roots, total, seconds,
-                           priority=lambda root: root[0] != BOOTSTRAP_PACKAGE)
+    # Reserve room for long API roots before filling the remaining slots.
+    # Keep the original bootstrap-first ordering for nine-way diagnostics.
+    def later(root):
+        return root[0] != BOOTSTRAP_PACKAGE and (not formal or seconds(root) < 100)
+
+    groups = balanced_groups(roots, total, seconds, priority=later)
+    if formal:
+        # A balanced job can still overload one package's 20 minute Go deadline.
+        def package_peak(parts):
+            return max(sum(seconds(r) for r in part if r[0] == owner)
+                       for part in parts for owner in {r[0] for r in part})
+
+        if total == FULL_INTEGRATION and not filtered:
+            adjusted = move_light_roots(groups, seconds)
+            if package_peak(adjusted) < 1200:
+                groups = adjusted
+        peak = package_peak(groups)
+        if peak >= 1200:
+            original = balanced_groups(roots, total, seconds, priority=lambda r: r[0] != BOOTSTRAP_PACKAGE)
+            if package_peak(original) < peak:
+                return original
+    return groups
 
 
-def partition(roots, shard, total, *, full=False, formal=True):
+def partition(roots, shard, total, *, full=False, formal=True, filtered=False):
     if not 1 <= shard <= total:
         raise ValueError('require 1 <= shard <= total <= test count')
-    return groups_for(roots, total, full=full, formal=formal)[shard - 1]
+    return groups_for(roots, total, full=full, formal=formal, filtered=filtered)[shard - 1]
 
 
 def select_roots(roots, pattern):
-    selected = [root for root in roots if re.search(pattern, root[1])]
+    match = re.compile(pattern)
+    selected = [root for root in roots if root_matches(match, root[1])]
     if not selected:
         raise ValueError('integration filter selected no test roots')
     return selected
@@ -94,6 +129,8 @@ def main():
     parser.add_argument('--total', type=int)
     parser.add_argument('--list', action='store_true', help='only print the selected roots')
     parser.add_argument('--results', type=Path, help='record actual local preflight root outcomes')
+    parser.add_argument('--selected-filter', action='store_true',
+                        help='local formal filtered replay with --filter and the planned --total')
     parser.add_argument('--selected-all', action='store_true',
                         help='local replay of a formal all-roots selected plan, including both upgrades')
     parser.add_argument('--after-preflight', action='store_true', help='local replay of the full post-preflight partitions')
@@ -108,7 +145,11 @@ def main():
                          or args.total not in (None, FULL_INTEGRATION)
                          or (args.check and (args.shard is not None or args.list))):
         parser.error('--selected-all requires a local all-roots check or shard without preflight/coverage')
-    formal = split_preflight or selected_all
+    filtered = args.selected_filter
+    if filtered and ('CI_PLAN' in os.environ or split_preflight or selected_all or args.filter == '^Test'
+                     or not args.total or args.total > FULL_INTEGRATION):
+        parser.error('filtered replay requires a filter and formal total')
+    formal = split_preflight or selected_all or filtered
     if os.environ.get('CI_PLAN'):
         from ci_policy import validate_plan
         plan = json.loads(os.environ['CI_PLAN'])
@@ -118,7 +159,9 @@ def main():
         split_preflight = plan['scope'] == 'full'
         selected_all = (plan['event'] in ('pull_request', 'push') and plan['scope'] == 'selected'
                         and plan['integration_filter'] == '^Test')
-        formal = selected_all or (split_preflight and plan['event'] != 'workflow_dispatch')
+        filtered = (plan['event'] in ('pull_request', 'push') and plan['scope'] == 'selected'
+                    and not selected_all)
+        formal = selected_all or filtered or (split_preflight and plan['event'] != 'workflow_dispatch')
         args.total, args.filter = plan['integration_shards'], plan['integration_filter']
     elif args.total is None:
         args.total = FULL_INTEGRATION if formal else COMPAT_INTEGRATION
@@ -132,12 +175,15 @@ def main():
     found = subprocess.run(['go', 'test', '-tags=integration', '-json', '-list', '^Test', *PACKAGES],
                            check=True, text=True, stdout=subprocess.PIPE)
     roots = discover(found.stdout)
+    if any((BOOTSTRAP_PACKAGE, name) not in roots for name in LEDGER_PAIR):
+        raise ValueError('incomplete released ledger pair')
     eligible = select_roots(roots, args.filter)
     # The formal selected suite uses the same weights but executes upgrades in its shards.
     remainder = remaining_roots(eligible, split=split_preflight) if by_package else eligible
+    by_package = by_package or filtered
     if args.check:
         parts = [sorted(PREFLIGHT_ROOTS)] if split_preflight else []
-        parts.extend(groups_for(remainder, args.total, full=by_package, formal=formal))
+        parts.extend(groups_for(remainder, args.total, full=by_package, formal=formal, filtered=filtered))
         if sorted(root for part in parts for root in part) != eligible:
             raise ValueError('integration selection differs from the planned partitions')
         if split_preflight and args.coverage_output:
@@ -148,7 +194,7 @@ def main():
                           'shard_counts': list(map(len, parts)), 'filter': args.filter}))
         return 0
     selected = (sorted(PREFLIGHT_ROOTS) if args.preflight
-                else partition(remainder, args.shard, args.total, full=by_package, formal=formal))
+                else partition(remainder, args.shard, args.total, full=by_package, formal=formal, filtered=filtered))
     print(json.dumps({'shard': args.shard, 'total': args.total,
                       'discovered': len(roots), 'eligible': len(eligible), 'filter': args.filter,
                       'selected': selected}), flush=True)

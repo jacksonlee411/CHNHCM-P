@@ -15,6 +15,21 @@ spec.loader.exec_module(sharding)
 
 
 class IntegrationShardingTests(unittest.TestCase):
+    def test_twenty_seven_filtered_jobs_keep_their_own_assignment(self):
+        roots = [(sharding.BOOTSTRAP_PACKAGE, f'TestRoot{i}') for i in range(100)]
+        with patch.object(sharding, 'move_light_roots', wraps=sharding.move_light_roots) as move:
+            sharding.partition(roots, 1, 27, full=True, filtered=True)
+            move.assert_not_called()
+            sharding.partition(roots, 1, 27, full=True)
+            move.assert_called_once()
+
+    def test_move_light_roots_improves_peak_without_emptying_a_slot(self):
+        cases = [['x', 'b', 'a'], ['y']]
+        weights = dict(x=800, y=797, a=4, b=5)
+        got = sharding.move_light_roots(cases, weights.__getitem__)
+        self.assertEqual(got, [['a', 'x'], ['b', 'y']])
+        self.assertEqual(sharding.move_light_roots([['a']], weights.__getitem__), [['a']])
+
     def test_full_balances_bootstrap_before_serial_api(self):
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
         weights = {boot: {'TestB1': 800, 'TestB2': 700, 'TestB3': 300}, api: {'TestA1': 900, 'TestA2': 300}}
@@ -59,20 +74,20 @@ class IntegrationShardingTests(unittest.TestCase):
     def test_scope_not_count_controls_preflight_for_real_coverage_entry_points(self):
         import ci_policy
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
-        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(17)}})
+        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, n) for n in sharding.LEDGER_PAIR} | {(boot, 'TestBoot'), *{(api, f'TestAPI{i}') for i in range(24)}})
         found = '\n'.join(json.dumps({'Action': 'output', 'Package': pkg, 'Output': name}) for pkg, name in roots)
         def plan(scope, count, event='pull_request', pattern='^Test'):
             return dict(scope=scope, event=event, integration_shards=count, integration_filter=pattern)
         cases = [
-            (plan('full', 18), [], 19, 20, True),
-            (plan('selected', 18), [], 18, 20, False),
-            (plan('selected', 18, event='push'), [], 18, 20, False),
-            (None, ['--selected-all'], 18, 20, False),
-            (plan('selected', 5, pattern='^TestAPI'), [], 5, 17, False),
-            (plan('full', 9, event='workflow_dispatch'), [], 10, 20, True),
-            (None, [], 9, 20, False),
-            (None, ['--after-preflight'], 19, 20, True),
-            (None, ['--after-preflight', '--total', '10'], 11, 20, True),
+            (plan('full', 27), [], 28, 29, True),
+            (plan('selected', 27), [], 27, 29, False),
+            (plan('selected', 27, event='push'), [], 27, 29, False),
+            (None, ['--selected-all'], 27, 29, False),
+            (plan('selected', 5, pattern='^TestAPI'), [], 5, 24, False),
+            (plan('full', 9, event='workflow_dispatch'), [], 10, 29, True),
+            (None, [], 9, 29, False),
+            (None, ['--after-preflight'], 28, 29, True),
+            (None, ['--after-preflight', '--total', '10'], 11, 29, True),
         ]
         for model, args, partitions, count, split in cases:
             out = io.StringIO()
@@ -87,13 +102,13 @@ class IntegrationShardingTests(unittest.TestCase):
                 self.assertEqual((len(counts), sum(counts)), (partitions, count))
                 if split:
                     self.assertEqual(counts[0], 2)
-                    if partitions == 19:
-                        self.assertEqual(counts[1:], [1] * 18)
+                    if partitions == 28:
+                        self.assertEqual(counts[1:], [1] * 27)
 
     def test_selected_all_quality_and_actual_package_commands_match_explicit_replay(self):
         import ci_policy
         boot, api = sharding.BOOTSTRAP_PACKAGE, 'chnhcm.local/chnhcm/tests/integration'
-        roots = sorted(sharding.PREFLIGHT_ROOTS |
+        roots = sorted(sharding.PREFLIGHT_ROOTS | {(boot, n) for n in sharding.LEDGER_PAIR} |
                        {(pkg, f'TestShared{i:02d}') for pkg in (boot, api) for i in range(40)})
         found = '\n'.join(json.dumps(dict(Action='output', Package=p, Output=n)) for p, n in roots)
 
@@ -107,12 +122,12 @@ class IntegrationShardingTests(unittest.TestCase):
                 self.assertEqual(sharding.main(), 0)
                 return json.loads(out.getvalue()), [call.args[0] for call in run.call_args_list[1:]]
 
-        formal = sharding.groups_for(roots, 18, full=True)
-        self.assertNotEqual(formal, sharding.groups_for(roots, 18, full=False))
+        formal = sharding.groups_for(roots, 27, full=True)
+        self.assertNotEqual(formal, sharding.groups_for(roots, 27, full=False))
         self.assertEqual([sharding.SECONDS['integration_formal_full_overrides'][boot][t]
-                          for _, t in sorted(sharding.PREFLIGHT_ROOTS)], [31, 58])
+                          for _, t in sorted(sharding.PREFLIGHT_ROOTS)], [37, 69])
         for event in ['pull_request', 'push']:
-            plan = dict(scope='selected', integration_shards=18, integration_filter='^Test', event=event)
+            plan = dict(scope='selected', integration_shards=27, integration_filter='^Test', event=event)
             with patch.object(Path, 'write_text') as write:
                 quality, commands = invoke(plan, ['--check', '--coverage-output', 'unused.json'])
                 write.assert_not_called()
@@ -135,8 +150,8 @@ class IntegrationShardingTests(unittest.TestCase):
             with patch.object(sharding, 'discover', return_value=sorted(set(roots) - {min(sharding.PREFLIGHT_ROOTS)})), \
                     self.assertRaisesRegex(ValueError, 'missing preflight'):
                 invoke(plan, ['--check'])
-        self.assertEqual(invoke(None, ['--check', '--total', '18'])[0]['shard_counts'],
-                         list(map(len, sharding.groups_for(roots, 18, full=False))))
+        self.assertEqual(invoke(None, ['--check', '--total', '27'])[0]['shard_counts'],
+                         list(map(len, sharding.groups_for(roots, 27, full=False))))
 
     def test_explicit_replay_rejects_incompatible_inputs_before_discovery(self):
         from contextlib import redirect_stderr
@@ -201,3 +216,19 @@ class IntegrationShardingTests(unittest.TestCase):
             sharding.select_roots(roots, '^TestMissing')
         with self.assertRaises(re.error):
             sharding.select_roots(roots, '[')
+
+    def test_ledger_pair_survives_exact_filter_and_missing_member(self):
+        from ci_shards import selected_integration_count
+        from ci_coverage import affected
+        roots = [(sharding.BOOTSTRAP_PACKAGE, n) for n in sharding.LEDGER_PAIR]
+        for _, name in roots:
+            pattern = '^' + name + '$'
+            self.assertEqual(sharding.select_roots(roots, pattern), roots)
+            self.assertEqual(selected_integration_count(pattern), 2)
+            for _, member in roots:
+                self.assertTrue(affected({'integration': {'members': [member]}},
+                                         dict(integration_shards=2, integration_filter=pattern)))
+        with patch('sys.argv', ['test', '--check']), patch.dict(sharding.os.environ, {}, clear=True), \
+                patch.object(sharding, 'discover', return_value=roots[1:]), \
+                patch.object(sharding.subprocess, 'run'), self.assertRaisesRegex(ValueError, 'ledger pair'):
+            sharding.main()

@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
 	"slices"
@@ -157,6 +158,17 @@ func restoreGrantPredecessor(f *fixture) {
 }
 
 func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
+	runReleasedLedgers(t, false)
+}
+
+func TestCompensationUpgradeFromReleasedLedgersSecondHalf(t *testing.T) {
+	runReleasedLedgers(t, true)
+}
+
+// The first group owns the prerequisite rejection and the first 50 regular
+// upgrades. Each group has its own cluster and every subtest a separate DB.
+func runReleasedLedgers(t *testing.T, second bool) {
+	t.Helper()
 	cluster := newStaffingMigrationPool(t)
 	clusterContext := t.Context()
 	// Each old ledger starts in an empty database. Only the PostgreSQL server
@@ -177,18 +189,21 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		t.Cleanup(pool.Close)
 		return pool
 	}
-	t.Run("assignment_policy_requires_88", func(t *testing.T) {
-		pool := newLedgerPool(t)
-		prior := hireMigrationSet(t, func(version string) bool {
-			return version <= "00087" || version == "00093"
+	const prerequisite = "assignment_policy_requires_88"
+	if !second {
+		t.Run(prerequisite, func(t *testing.T) {
+			pool := newLedgerPool(t)
+			prior := hireMigrationSet(t, func(version string) bool {
+				return version <= "00087" || version == "00093"
+			})
+			must(t, bootstrap.Migrate(t.Context(), pool, prior))
+			if err := bootstrap.Migrate(t.Context(), pool, migrations.Files); err == nil || !strings.Contains(err.Error(), "refusing to migrate") {
+				t.Fatalf("upgrading 00093 without its 00088 prerequisite: %v", err)
+			}
+			checkAppliedMigrations(t, pool, prior)
 		})
-		must(t, bootstrap.Migrate(t.Context(), pool, prior))
-		if err := bootstrap.Migrate(t.Context(), pool, migrations.Files); err == nil || !strings.Contains(err.Error(), "refusing to migrate") {
-			t.Fatalf("upgrading 00093 without its 00088 prerequisite: %v", err)
-		}
-		checkAppliedMigrations(t, pool, prior)
-	})
-	for _, tc := range []struct {
+	}
+	cases := []struct {
 		name, prefix string
 		extra        []string
 	}{
@@ -292,7 +307,23 @@ func TestCompensationUpgradeFromReleasedLedgers(t *testing.T) {
 		{"catalog_deletion_retry_after_salary_history", "00067", []string{"00069", "00071"}},
 		{"catalog_deletion_retry_after_query", "00069", []string{"00069", "00071"}},
 		{"main_before_role_dates", "00071", nil},
-	} {
+	}
+	// Pin the original ordered inventory, including the rejection. An added,
+	// omitted, reordered or repeated entry must be reviewed before repartition.
+	names := []string{prerequisite}
+	for _, tc := range cases {
+		names = append(names, tc.name)
+	}
+	const inventory = "2bbb05e303af455660997be7274db8dfb763c414ee171c1549fb113e7f7043df"
+	if len(cases) != 100 || fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(names, "\n")))) != inventory {
+		t.Fatal("released ledger inventory changed")
+	}
+	if second {
+		cases = cases[50:]
+	} else {
+		cases = cases[:50]
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newLedgerPool(t)
 			ctx := t.Context()

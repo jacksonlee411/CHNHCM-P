@@ -6,7 +6,7 @@ import re
 import signal
 
 from ci_candidate import selection_inputs, working_candidate
-from ci_shards import COMPAT_INTEGRATION, FULL_BROWSER
+from ci_shards import COMPAT_INTEGRATION, FULL_BROWSER, selected_integration_count
 from ci_impact import full, select
 from ci_policy import POLICY, ROOT, git, run, validate_mapping
 
@@ -95,6 +95,10 @@ def shadow_plan(base, paths, regular, current, policy, tree, repo):
     result = select(remaining, policy, root=tree, backend_impacts=('staffing',))
     if result['browser_shards'] == FULL_BROWSER and not result['browser_files']:
         return full(result['reason']), admitted
+    if result['integration_shards']:
+        pattern = result['integration_filter']
+        result['integration_shards'] = (COMPAT_INTEGRATION if pattern == '^Test'
+                                         else selected_integration_count(pattern, diagnostic=True))
     if migration:
         result.update(integration_filter='^Test', integration_shards=COMPAT_INTEGRATION)
     return result, admitted

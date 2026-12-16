@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Check actual Playwright inventories before running an admitted CI shard."""
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
+import signal
 import subprocess
+import tempfile
 
 from ci_policy import ROOT, POLICY, browser_files, validate_plan
 from ci_coverage import inventory_part
-from ci_shards import FULL_BROWSER, SECONDS, balanced_groups, browser_seconds, selected_browser_count
+from ci_shards import FULL_BROWSER, ISOLATED, selected_browser_count
+from ci_browser_groups import partition, verify_entries
 
 
 EMPTY_PAYROLL_ENTRY = '000-payroll-empty223.spec.ts'
@@ -62,10 +66,8 @@ def inventory(report, expected_titles=(), locations=None):
                             or key[0] != 'chromium' or any(k[0] == 'chromium' for k in found)):
                         raise ValueError('empty payroll case must run once, first in chromium')
                 found[key] = entry
-                if locations is not None and owner in SECONDS['browser_halves'] and test['projectName'] == 'chromium':
-                    if entry_path(spec['file']) != owner:
-                        raise ValueError(f'cannot select shared declarations by line in {owner}')
-                    locations[owner][spec['line']] += 1
+                if locations is not None:
+                    locations[key] = (spec['line'], spec['title'])
                 if expected_titles and test['projectName'] == 'chromium':
                     titles.append(spec['title'])
         for child in suite.get('suites', []):
@@ -101,33 +103,6 @@ def arguments(files):
     return filters
 
 
-def shard_files(selected, total, dependencies, locations=None):
-    entries = sorted({owner for key, owner in selected.items() if key[0] not in dependencies})
-    if not entries and total == 1:
-        return [sorted(set(selected.values()))]
-    weights = {}
-    for entry in entries:
-        seconds = browser_seconds(entry)
-        if entry not in SECONDS['browser_halves']:
-            weights[(entry,)] = seconds
-            continue
-        # Keep parameterized cases on the same declaration together, in source order.
-        counts = locations[entry]
-        lines = sorted(counts)
-        if len(lines) < 2:
-            raise ValueError(f'{entry} needs two distinct declarations')
-        seen, count = 0, counts.total()
-        for index, line in enumerate(lines[:-1], 1):
-            seen += counts[line]
-            if seen * 2 >= count:
-                break
-        for section in [lines[:index], lines[index:]]:
-            selectors = tuple(f'{entry}:{line}' for line in section)
-            weights[selectors] = seconds * sum(counts[line] for line in section) / count
-    return [[selector for unit in group for selector in unit]
-            for group in balanced_groups(list(weights), total, weights.__getitem__)]
-
-
 def discover(args, expected_titles=(), locations=None):
     result = subprocess.check_output(['corepack', 'pnpm', 'exec', 'playwright', 'test',
                                      '--config', 'tests/e2e/playwright.config.ts',
@@ -135,27 +110,125 @@ def discover(args, expected_titles=(), locations=None):
     return inventory(json.loads(result), expected_titles, locations)
 
 
-def check_inventory(files, total, split=False, coverage_output=None):
+def plan_parts(files, total, split):
     dependencies = json.loads((ROOT / POLICY).read_text())['dependency_projects']
-    locations = defaultdict(Counter)
-    whole = discover([], locations=locations)
+    details = {}
+    whole = discover([], locations=details)
     if EMPTY_PAYROLL_ENTRY not in whole.values():
         raise ValueError('missing empty payroll case in full inventory')
-    selected = discover(arguments(files)) if files else whole
-    expected = {key for key, owner in whole.items() if not files or owner in files or key[0] in dependencies}
-    if set(selected) != expected or not set(files) <= set(selected.values()):
-        raise ValueError('consumer files absent from configuration or selection differs from full inventory')
-    early = title_args(PREFLIGHT_TITLES)
-    shards = [discover(early, PREFLIGHT_TITLES)] if split else []
-    remaining = ['--grep-invert', early[1]] if split else []
-    shards.extend(discover(arguments(group) + remaining)
-                  for group in shard_files(selected, total, dependencies, locations))
+    if len({key[2] for key in whole}) != len(whole):
+        raise ValueError('duplicate browser identity')
+    if len({title for line, title in details.values()}) != len(details):
+        raise ValueError('ambiguous browser titles')
+    setup = {key for key in whole if key[0] in dependencies}
+    if (len(setup) != 5 or {key[0] for key in setup} != set(dependencies)
+            or {whole[key] for key in setup} != {'enterprise304.spec.ts'}):
+        raise ValueError('missing enterprise dependencies')
+    verify_entries(whole, details, dependencies)
+    selected = {k: owner for k, owner in whole.items() if not files or owner in files or k in setup}
+    if files and (not set(files) <= set(selected.values()) or discover(arguments(files)) != selected):
+        raise ValueError('consumer files absent or selection differs from inventory')
+    phases = []
+    remaining = dict(selected)
+    if split:
+        early = {k: owner for k, owner in selected.items()
+                 if k in setup or (owner, details[k][1]) in PREFLIGHT_CASES}
+        if len(early) != len(setup) + len(PREFLIGHT_CASES):
+            raise ValueError('missing or ambiguous preflight case')
+        phases.append((title_args(PREFLIGHT_TITLES), early))
+        remaining = {k: v for k, v in selected.items() if k in setup or k not in early}
+    for keys in partition(remaining, details, dependencies, total, split=split):
+        expected = {key: owner for key, owner in selected.items() if key in keys}
+        owners = {owner for key, owner in expected.items() if key not in setup}
+        if not owners and (set(selected) != setup or total != 1):
+            raise ValueError('empty browser business shard')
+        if set(ISOLATED) <= owners or not setup <= keys:
+            raise ValueError('invalid database isolation or incomplete setup')
+        selectors = arguments(sorted(owners or set(expected.values())))
+        excluded = [details[k][1] for k, owner in whole.items() if owner in owners and k not in keys]
+        if excluded:
+            selectors += ['--grep-invert', title_args(excluded)[1]]
+        phases.append((selectors, expected))
+    verify_partition(selected, [expected for _, expected in phases], dependencies)
+    return selected, phases, dependencies
+
+
+def verify_phase(phase):
+    selectors, expected = phase
+    actual = discover(selectors)
+    # Compare in execution order as well as by ID and entry. Includes all five
+    # dependencies, even if a different shard would have covered their union.
+    if list(actual.items()) != list(expected.items()):
+        raise ValueError('browser discovery differs from the planned shard')
+    return actual
+
+
+def check_inventory(files, total, split=False, coverage_output=None):
+    selected, phases, dependencies = plan_parts(files, total, split)
+    shards = [verify_phase(phase) for phase in phases]
     result = verify_partition(selected, shards, dependencies)
     if split and coverage_output:
         parts = [inventory_part([(*key, owner) for key, owner in shard.items()], shard.values())
                  for shard in shards]
         coverage_output.write_text(json.dumps(parts))
     return result
+
+
+def verify_results(expected, rows):
+    # One worker, zero retries. A skipped test can still produce exit code zero.
+    actual = [(row['project'], row['id'], row['status']) for row in rows]
+    if not expected or actual != [(project, ident, 'passed') for project, _, ident in expected]:
+        raise ValueError('browser results differ from the ordered shard inventory')
+
+
+def run_driver(command):
+    # A signal can also arrive while Popen establishes ownership. Only mark
+    # cancellation in the handler. Do not interrupt the driver's cleanup.
+    cancelled = False
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = True
+
+    previous = {sig: signal.signal(sig, cancel) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        with subprocess.Popen(command, cwd=ROOT, start_new_session=True) as child:
+            while not cancelled:
+                try:
+                    code = child.wait(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            if cancelled:
+                if child.poll() is None:
+                    try:
+                        os.killpg(child.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                child.wait()
+                raise KeyboardInterrupt
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if cancelled:
+        raise KeyboardInterrupt
+
+
+def run_phase(selected, selectors, profile):
+    # Keep the masked screenshots in the workflow upload tree on failure.
+    parent = ROOT / '.local/playwright-results'
+    parent.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=parent, prefix='ci-'))
+    command = ['python3', 'scripts/local-bu.py', 'smoke', *profile, '--',
+               '--output', str(folder / 'results'),
+               '--reporter', 'list,' + str(ROOT / 'scripts/ci-ready-reporter.cjs'), *selectors]
+
+    run_driver(command)
+    rows = [json.loads(line) for line in (folder / 'browser.jsonl').read_text().splitlines()]
+    verify_results(selected, rows)
+    shutil.rmtree(folder)
 
 
 def main():
@@ -178,31 +251,27 @@ def main():
         total = selected_browser_count(files) if files else FULL_BROWSER
     else:
         parser.error('CI_PLAN or an explicit local --scope is required')
-    early = title_args(PREFLIGHT_TITLES)
     split = scope == 'full'
-    remaining = ['--grep-invert', early[1]] if split else []
     if args.command == 'check':
         print(json.dumps(check_inventory(files, total, split, args.coverage_output)))
     else:
         if args.command == 'preflight':
             if scope != 'full' or args.shard is not None:
                 parser.error('preflight requires a full selection and no shard')
-            selected_args = early
+            index = 0
         else:
             if args.shard is None:
                 parser.error('run requires a shard')
             if not 1 <= args.shard <= total:
                 parser.error('invalid browser shard')
-            dependencies = json.loads((ROOT / POLICY).read_text())['dependency_projects']
-            locations = defaultdict(Counter)
-            selected = discover(arguments(files), locations=locations)
-            groups = shard_files(selected, total, dependencies, locations)
-            selected_args = arguments(groups[args.shard - 1]) + remaining
-        selected = discover(selected_args, PREFLIGHT_TITLES if args.command == 'preflight' else ())
+            index = args.shard - 1 + int(split)
+        _, phases, _ = plan_parts(files, total, split)
+        selected_args, _ = phases[index]
+        selected = verify_phase(phases[index])
         print(json.dumps({'phase': args.command, 'shard': args.shard, 'total': total, 'tests': sorted(selected)}), flush=True)
         # Pass an argument vector directly: file patterns never enter a shell.
         profile = ['--profile', 'ci-browser'] if os.environ.get('CI_PLAN') else []
-        os.execvp('python3', ['python3', 'scripts/local-bu.py', 'smoke', *profile, '--', *selected_args])
+        run_phase(selected, selected_args, profile)
 
 
 if __name__ == '__main__':

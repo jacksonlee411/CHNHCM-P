@@ -39,9 +39,59 @@ class DeliveryUsageTests(unittest.TestCase):
         self.assertEqual(result['job_counts'], dict(github_hosted=2, self_hosted=1, unallocated=1))
         self.assertEqual(result['delivery_elapsed_seconds'], 71)
         self.assertEqual(result['runs'][1]['wait_seconds'], 10)
+        self.assertEqual(result['runner_seconds'], 122)
+        self.assertEqual(result['runs'][0]['runner_seconds'], 122)
+        self.assertEqual(result['runs'][0]['created_to_first_runner_seconds'], 10)
+        self.assertEqual([t['runner_seconds'] for t in result['runs'][0]['timing']], [61, 61])
+        empty = usage.allocation([skipped], usage.instant(self.pr['created_at']))
+        self.assertEqual(empty, dict(runner_seconds=0, first_runner_at=None, created_to_first_runner_seconds=None))
         placement, = result['runs'][0]['runner_placements']
         self.assertEqual((placement['job'], placement['attempt'], placement['runner_id'], placement['group']),
                          (101, 2, 9, 'self_hosted'))
+
+    def test_unallocated_cancellation_has_a_later_completion_but_zero_cost(self):
+        late = dict(self.job, id=102, runner_id=None, name='browser shard 2/11', started_at=None,
+                    conclusion='cancelled', completed_at=self.pr['updated_at'])
+        for finished in (True, False):
+            api = Mock()
+            api.json.side_effect = [dict(self.pr, run_attempt=1), self.main]
+            api.pages.side_effect = [[self.job, late if finished else dict(late, completed_at=None)], [self.job]]
+            first = usage.measure(api, self.delivery)['runs'][0]
+            self.assertEqual(first['wait_seconds'], 71)
+            self.assertEqual(first['created_to_last_allocated_seconds'], 71)
+            self.assertEqual(first['last_allocated_at'], usage.instant(self.job['completed_at']).isoformat())
+            self.assertEqual(first['runner_seconds'], 61)
+            self.assertEqual(first['minutes'], dict(github_hosted=2, unallocated=0))
+            self.assertEqual(first['created_to_last_job_seconds'], 180 if finished else 71)
+            self.assertEqual(first['last_job_at'], usage.instant(late['completed_at'] if finished else
+                                                               self.job['completed_at']).isoformat())
+
+    def test_no_allocation_never_turns_update_time_into_a_job(self):
+        for end in (self.job['completed_at'], None):
+            api = Mock()
+            api.json.side_effect = [self.pr, self.main]
+            cancelled = dict(self.job, runner_id=None, started_at=None, conclusion='cancelled', completed_at=end)
+            retry = dict(cancelled, id=104, run_attempt=2, conclusion='skipped', completed_at=None)
+            api.pages.side_effect = [[cancelled, retry], [self.job]]
+            row = usage.measure(api, self.delivery)['runs'][0]
+            self.assertIsNone(row['last_allocated_at'])
+            self.assertIsNone(row['created_to_last_allocated_seconds'])
+            self.assertEqual(row['created_to_last_job_seconds'], 71 if end else None)
+            self.assertEqual(row['last_job_at'], usage.instant(end).isoformat() if end else None)
+            self.assertEqual((row['runner_seconds'], row['minutes']), (0, {'unallocated': 0}))
+            api = Mock()
+            api.json.return_value = self.pr
+            api.pages.return_value = [dict(cancelled, status='queued'), retry]
+            with self.assertRaises(ValueError):
+                usage.measure(api, self.delivery)
+
+    def test_usage_rejects_explicit_ownership_conflicts(self):
+        for run, job in ((dict(id=999), {}), ({}, dict(run_id=999)), ({}, dict(workflow_run=dict(id=999)))):
+            api = Mock()
+            api.json.side_effect = [dict(self.pr, run_attempt=1, **run), self.main]
+            api.pages.side_effect = [[dict(self.job, **job)], [self.job]]
+            with self.subTest(run=run, job=job), self.assertRaises(ValueError):
+                usage.measure(api, self.delivery)
 
     def test_only_an_expanded_allocated_full_pr_matrix_counts(self):
         slots = [dict(self.job, name=f'{suite} shard {i}/{size}', id=id_offset+i)
@@ -61,11 +111,31 @@ class DeliveryUsageTests(unittest.TestCase):
         self.assertFalse(usage.matrix_starts(skipped)[0]['full_start'])
         self.assertTrue(usage.matrix_starts(skipped[:-1] + slots[-1:])[0]['full_start'])
 
+    def test_actual_overlap_and_budget_include_cleanup_and_failures(self):
+        def job(number, name, start, end, state='success'):
+            return dict(self.job, id=number, name=name, conclusion=state,
+                        started_at=f'2026-12-16T07:{start}Z', completed_at=f'2026-12-16T07:{end}Z')
+
+        jobs = [job(1, 'quality', '00:00', '01:00'),
+                job(2, 'browser shard 1/48', '01:00', '16:00'),
+                job(3, 'integration shard 1/27', '10:00', '30:00'),
+                job(4, 'browser shard 2/48', '16:00', '36:01', 'failure')]
+        t = usage.shard_timing(jobs)
+        self.assertEqual(t['peak'], dict(integration=1, browser=1, combined=2))
+        self.assertEqual(t['overlap_seconds'], 1200)
+        self.assertEqual(t['shard_wall_seconds'], 2101)
+        self.assertNotIn('over_limit', t['phases'][0])
+        self.assertEqual([(p['over_target'], p['over_limit']) for p in t['phases'][1:]],
+                         [(False, False), (True, False), (True, True)])
+        self.assertEqual(t['phases'][-1]['start_offset_seconds'], 900)
+        self.assertNotIn('created_to_start_seconds', t['phases'][-1])
+        self.assertEqual(usage.shard_timing([dict(jobs[-1], runner_id=None)]), {'phases': []})
+
     def test_new_full_matrix_and_failed_only_retry_are_counted_separately(self):
-        for total in (5, 9, 10, 18):
+        for total in (5, 9, 10, 18, 27):
             with self.subTest(integration_shards=total):
                 slots = [dict(self.job, name=f'{suite} shard {i}/{size}')
-                         for suite, size in [('integration', total), ('browser', 16)]
+                         for suite, size in [('integration', total), ('browser', 48 if total == 27 else 16)]
                          for i in range(1, size + 1)]
                 retry = dict(slots[-1], run_attempt=2)
                 self.assertEqual([r['full_start'] for r in usage.matrix_starts(slots + [retry])], [True, False])

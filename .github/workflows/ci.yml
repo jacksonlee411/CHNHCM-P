@@ -36,7 +36,9 @@ jobs:
     outputs:
       plan: ${{ steps.schedule.outputs.plan || steps.plan.outputs.plan }}
       scope: ${{ steps.schedule.outputs.scope || steps.plan.outputs.scope }}
+      integration_parallel: ${{ steps.schedule.outputs.integration_parallel }}
       integration_matrix: ${{ steps.schedule.outputs.integration_matrix }}
+      browser_parallel: ${{ steps.schedule.outputs.browser_parallel }}
       browser_matrix: ${{ steps.schedule.outputs.browser_matrix }}
       preflight_runner: ${{ steps.schedule.outputs.preflight_runner }}
       run_preflight: ${{ steps.schedule.outputs.run_preflight }}
@@ -164,7 +166,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 9
+      max-parallel: ${{ fromJSON(needs.quality.outputs.integration_parallel || '9') }}
       matrix:
         include: ${{ fromJSON(needs.quality.outputs.integration_matrix) }}
     steps:
@@ -215,7 +217,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: ${{ fromJSON(needs.quality.outputs.browser_parallel || '16') }}
       matrix:
         include: ${{ fromJSON(needs.quality.outputs.browser_matrix) }}
     steps:
