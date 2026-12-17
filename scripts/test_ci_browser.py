@@ -1,11 +1,13 @@
 import json
+import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import tempfile
 import unittest
 from collections import Counter
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import ci_browser as browser
 import ci_browser_groups as grouping
@@ -223,3 +225,306 @@ class BrowserInventoryTests(unittest.TestCase):
         for changed in (dict(reversed(cases.items())), {a: cases[a], b: (2, 'other')},
                         {a: cases[a], ('chromium', entry, 'new'): cases[b]}):
             self.assertNotEqual(grouping.sequence_digest(entry, changed), expected)
+
+
+class PayrollSuiteTests(unittest.TestCase):
+    """Synthetic discovery and reports only. No browser, payroll fixture or database."""
+
+    deps = ['enterprise-maintenance']
+    workbench = 'payroll-entry040.spec.ts'
+    payroll = browser.PAYROLL_ENTRY
+
+    def fixture(self, workbench=56, payroll=6, *, mock_discovery=True):
+        self.cases, self.details = {}, {}
+        entries = {browser.ENTERPRISE_ENTRY: 5, browser.EMPTY_PAYROLL_ENTRY: 1,
+                   self.workbench: workbench, self.payroll: payroll, 'payroll226.spec.ts': 1}
+        entries.update(dict.fromkeys((owner for owner, _ in browser.PREFLIGHT_CASES), 1))
+        titles = dict(browser.PREFLIGHT_CASES)
+        titles[browser.EMPTY_PAYROLL_ENTRY] = browser.EMPTY_PAYROLL_TITLE
+        sequences = {}
+        for owner, count in entries.items():
+            project = self.deps[0] if owner == browser.ENTERPRISE_ENTRY else 'chromium'
+            source = 'shared.ts' if owner in (self.workbench, self.payroll) else owner
+            details = {}
+            for i in range(count):
+                key = (project, source, f'{owner}-{i}')
+                self.cases[key] = owner
+                details[key] = (i + 1, titles.get(owner, key[2]))
+            self.details.update(details)
+            sequences[owner] = grouping.sequence_digest(owner, details)
+        self.setup = dict(list(self.cases.items())[:5])
+        weights = dict.fromkeys(list(entries)[1:], 120)
+        self.enterContext(patch.dict(shards.SECONDS, browser_order=list(entries), browser=weights,
+                                    browser_sequences=sequences))
+        if mock_discovery:
+            return self.enterContext(patch.object(browser, 'discover', side_effect=self.discover))
+
+    def discover(self, args, expected_titles=(), locations=None, *, suite=''):
+        paths = list(args)
+        option = next((x for x in paths if x in ('--grep', '--grep-invert')), None)
+        if option:
+            pattern = paths[paths.index(option) + 1]
+            paths = paths[:paths.index(option)]
+        result = {}
+        for key, owner in self.cases.items():
+            if key not in self.setup:
+                if suite and (suite == 'payroll045') != (owner == self.payroll):
+                    continue
+                if paths and not any(re.search(path, owner) for path in paths):
+                    continue
+                if option and bool(re.search(pattern, self.details[key][1])) != (option == '--grep'):
+                    continue
+            result[key] = owner
+            if locations is not None:
+                locations[key] = self.details[key]
+        return result
+
+    def test_check_inventory_counts_physical_setups_but_preserves_logical_shards(self):
+        self.fixture()
+        for files, total, unique, counts in (
+                ([browser.ENTERPRISE_ENTRY], 1, 5, [5]),
+                ([self.workbench], 1, 61, [61]),
+                ([self.payroll], 1, 11, [11]),
+                ([self.workbench, self.payroll], 1, 67, [72]),
+                ([self.workbench, self.payroll], 2, 67, [61, 11])):
+            with self.subTest(files=files, total=total):
+                result = browser.check_inventory(files, total)
+                self.assertEqual(result['unique_tests'], unique)
+                self.assertEqual(sorted(result['shard_counts']), sorted(counts))
+                self.assertEqual(result['executions'], sum(counts))
+
+    def test_full_coverage_keeps_preflight_and_one_receipt_for_mixed_shard(self):
+        self.fixture(workbench=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'coverage'
+            result = browser.check_inventory([], 1, split=True, coverage_output=output)
+            parts = json.loads(output.read_text())
+        self.assertEqual(result['shard_counts'], [10, 19])
+        self.assertEqual(len(parts), 2)
+        remaining = {k: v for k, v in self.cases.items() if v not in dict(browser.PREFLIGHT_CASES)}
+        self.assertEqual(parts[1], browser.inventory_part([(*k, v) for k, v in remaining.items()],
+                                                         remaining.values()))
+        result = browser.check_inventory(list(set(remaining.values())), 1)
+        self.assertEqual((result['unique_tests'], result['executions'], result['shard_counts']),
+                         (14, 19, [19]))
+
+    def test_main_uses_original_selectors_and_profile_without_payroll_configuration(self):
+        discover = self.fixture()
+        selectors = browser.arguments([self.workbench])
+        expected = self.discover(selectors)
+        runs = browser.verified_runs(([self.workbench], [], expected), self.deps, False)
+        discover.assert_called_once_with(selectors)
+        with patch.object(browser, 'run_phase') as run:
+            browser.run_verified(runs, False)
+            browser.run_verified(runs, True)
+        self.assertEqual(run.call_args_list, [call(expected, selectors, []),
+                                              call(expected, selectors, ['--profile', 'ci-browser'])])
+
+    def test_limited_first_discovery_cannot_reorder_then_recover(self):
+        discover = self.fixture()
+        files = [self.workbench, self.payroll]
+        args = browser.arguments(files)
+        initial = self.discover(args)
+
+        def reorder_once(paths, **kwargs):
+            if discover.call_count == 2 and paths == args:
+                return dict(reversed(initial.items()))
+            return self.discover(paths, **kwargs)
+
+        discover.side_effect = reorder_once
+        with self.assertRaisesRegex(ValueError, 'ordered'):
+            browser.check_inventory(files, 1)
+        self.assertEqual(discover.call_count, 2)
+
+    def test_mixed_fixture_duplicate_ids_rejected_even_for_selected_files(self):
+        self.fixture()
+        dep = next(iter(self.setup))
+        key = next(k for k, owner in self.cases.items() if owner == self.payroll)
+        duplicate = (*key[:2], dep[2])
+        self.cases[duplicate] = self.cases.pop(key)
+        self.details[duplicate] = self.details.pop(key)
+        with self.assertRaisesRegex(ValueError, 'duplicate browser identity'):
+            browser.check_inventory([self.workbench], 1)
+
+    def test_cli_keeps_original_line_grep_and_native_shard_selection(self):
+        discover = self.fixture()
+        files = [self.workbench, self.payroll]
+        selected = self.discover(browser.arguments(files))
+        args = browser.arguments([self.workbench + ':106', self.payroll + ':827'])
+        args += ['--grep-invert', 'excluded', '--grep', 'selected']
+        ordinary = self.discover([], suite='ordinary')
+        payroll = self.discover([], suite='payroll045')
+        ordinary = {k: v for k, v in ordinary.items() if k in selected}
+        discover.side_effect = [self.setup, ordinary, payroll]
+        self.assertEqual(browser.smoke_suites(args, selected, self.deps), ['ordinary', 'payroll045'])
+        self.assertEqual(discover.call_args_list, [call(browser.arguments([browser.ENTERPRISE_ENTRY])),
+                                                  call(args, suite='ordinary'), call(args, suite='payroll045')])
+        for option in (['--shard=1/2'], ['--shard', '1/2']):
+            for changed in (dict(reversed(ordinary.items())), dict(list(ordinary.items())[:-1])):
+                discover.side_effect = [ordinary, changed]
+                self.assertEqual(browser.smoke_suites(args + option, ordinary, self.deps), ['ordinary'])
+                with self.assertRaises(ValueError):
+                    browser.smoke_suites(args + option, ordinary, self.deps)
+
+    def test_payroll_line_and_title_filters_do_not_expand_to_the_whole_entry(self):
+        discover = self.fixture()
+        line = browser.arguments([self.payroll + ':827'])
+        payroll = [k for k, owner in self.cases.items() if owner == self.payroll]
+        for args, keys in ((line, payroll[:4]), (line + ['--grep', 'single'], payroll[1:2])):
+            selected = self.setup | dict.fromkeys(keys, self.payroll)
+            discover.reset_mock()
+            discover.side_effect = [self.setup, selected]
+            self.assertEqual(browser.smoke_suites(args, selected, self.deps), ['payroll045'])
+            self.assertEqual(discover.call_args_list, [call(browser.arguments([browser.ENTERPRISE_ENTRY])),
+                                                      call(args, suite='payroll045')])
+            discover.side_effect = [self.setup, self.discover([], suite='payroll045')]
+            with self.assertRaises(ValueError):
+                browser.smoke_suites(args, selected, self.deps)
+
+    def test_payroll_rejects_incomplete_or_replaced_dependency_even_if_suites_agree(self):
+        self.fixture()
+        args = browser.arguments([self.payroll])
+        selected = self.discover(args)
+        self.assertEqual(browser.smoke_suites(args, selected, self.deps), ['payroll045'])
+        first, *rest = selected.items()
+        key, owner = first
+        for bad in (dict(rest), {(*key[:2], 'replacement'): owner, **dict(rest)},
+                    {key: 'wrong', **dict(rest)}, dict([rest[0], first, *rest[1:]])):
+            with self.assertRaises(ValueError):
+                browser.smoke_suites(args, bad, self.deps)
+        with self.assertRaises(ValueError):
+            browser.smoke_suites(args + ['--no-deps'], selected, self.deps)
+
+    def test_narrowed_inventory_and_both_suite_lists_require_exact_order_and_owner(self):
+        discover = self.fixture()
+        files = [self.workbench, self.payroll]
+        filters = ['--grep-invert', 'excluded']
+        phase = (files, filters, self.discover(browser.arguments(files)))
+        for target, suite in ((self.workbench, ''), (self.workbench, 'ordinary'),
+                              (self.payroll, ''), (self.payroll, 'payroll045')):
+            for defect in ('missing', 'order', 'owner'):
+                def wrong(args, **kw):
+                    cases = self.discover(args, **kw)
+                    if args == browser.arguments([target]) + filters and kw.get('suite', '') == suite:
+                        if defect == 'missing':
+                            del cases[next(iter(self.setup))]
+                        elif defect == 'order':
+                            return dict(reversed(cases.items()))
+                        else:
+                            cases[next(reversed(cases))] = 'wrong.spec.ts'
+                    return cases
+                discover.side_effect = wrong
+                with self.subTest(target=target, suite=suite, defect=defect), self.assertRaises(ValueError):
+                    browser.verified_runs(phase, self.deps, True)
+
+    def test_mixed_execution_uses_two_fresh_reports_and_stops_on_first_failure(self):
+        self.fixture()
+        _, phases, deps, enabled = browser.plan_parts([self.workbench, self.payroll], 1, False)
+        runs = browser.verified_runs(phases[0], deps, enabled)
+        self.assertEqual([s for s, _, _ in runs], ['ordinary', 'payroll045'])
+        for failure in ('first', 'cancel', 'second', 'reuse', 'none'):
+            folders = []
+
+            def driver(command):
+                i = len(folders)
+                folder = Path(command[command.index('--output') + 1]).parent
+                self.assertNotIn(folder, folders)
+                folders.append(folder)
+                self.assertEqual(command[3:command.index('--')], [['--profile', 'ci-browser'], ['--payroll045']][i])
+                self.assertEqual(command[-1:], browser.arguments([[self.workbench, self.payroll][i]]))
+                expected = runs[0 if failure == 'reuse' else i][2]
+                rows = [dict(project=p, id=ident, status='passed') for p, _, ident in expected]
+                (folder / 'browser.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+                if failure == 'cancel':
+                    raise KeyboardInterrupt
+                if failure == ['first', 'second'][i]:
+                    raise subprocess.CalledProcessError(1, command)
+
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(browser, 'ROOT', Path(tmp)), patch.object(browser, 'run_driver', driver):
+                if failure == 'none':
+                    browser.run_verified(runs, True)
+                else:
+                    error = {'cancel': KeyboardInterrupt, 'reuse': ValueError}.get(failure, subprocess.CalledProcessError)
+                    with self.assertRaises(error):
+                        browser.run_verified(runs, True)
+                self.assertEqual(len(folders), 1 if failure in ('first', 'cancel') else 2)
+
+    def test_only_list_processes_before_database_selection(self):
+        self.fixture(workbench=3, mock_discovery=False)
+        calls = []
+
+        def listing(command, *, cwd, env):
+            self.assertEqual(command[:8], ['corepack', 'pnpm', 'exec', 'playwright', 'test',
+                                           '--config', 'tests/e2e/playwright.config.ts', '--list'])
+            self.assertEqual(command[-1], '--reporter=json')
+            args, suite = command[8:-1], env['CHNHCM_BROWSER_SUITE']
+            calls.append((suite, args))
+            selected = self.discover(args, suite='' if suite == 'inventory' else suite)
+            suites = []
+            for key, owner in selected.items():
+                project, source, ident = key
+                line, title = self.details[key]
+                spec = dict(file=source, line=line, title=title, id=ident, tests=[dict(projectName=project)])
+                suites.append(dict(file=owner, specs=[spec]))
+            return json.dumps(dict(suites=suites))
+
+        paths = browser.arguments([self.workbench, self.payroll])
+        ordinary, payroll = [paths[0]], [paths[1]]
+        with patch.object(browser.subprocess, 'check_output', listing), patch.object(browser, 'run_driver') as run:
+            self.assertEqual(browser.check_inventory([self.workbench, self.payroll], 1)['executions'], 19)
+            self.assertEqual(calls, [('inventory', []), ('inventory', paths), ('inventory', paths),
+                                     ('inventory', ordinary), ('ordinary', ordinary),
+                                     ('inventory', payroll), ('payroll045', payroll)])
+            calls.clear()
+            self.assertEqual(browser.smoke_suites(paths, browser.discover(paths), self.deps),
+                             ['ordinary', 'payroll045'])
+            self.assertEqual(calls, [('inventory', paths), ('inventory', browser.arguments([browser.ENTERPRISE_ENTRY])),
+                                     ('ordinary', paths), ('payroll045', paths)])
+            run.assert_not_called()
+
+    def test_discovery_overrides_execution_reporter_and_never_exports_suite(self):
+        spec = dict(file='sample.spec.ts', id='a', title='sample', tests=[dict(projectName='chromium')])
+        with patch.dict(os.environ, CHNHCM_BROWSER_SUITE='ordinary'), \
+                patch.object(browser.subprocess, 'check_output', return_value=json.dumps({'specs': [spec]})) as invoke:
+            for shard in (['--shard', '1/3'], ['--shard=1/3']):
+                args = ['--reporter', 'list', 'sample.spec.ts:33', '--grep', 'sample', '--grep-invert', 'skip', *shard]
+                for suite in ('', 'ordinary', 'payroll045'):
+                    browser.discover(args, ['sample'], suite=suite)
+                    self.assertEqual(invoke.call_args.args[0][7:], ['--list', *args, '--reporter=json'])
+                    self.assertEqual(invoke.call_args.kwargs['env']['CHNHCM_BROWSER_SUITE'], suite or 'inventory')
+                    self.assertEqual(os.environ['CHNHCM_BROWSER_SUITE'], 'ordinary')
+            self.assertEqual(invoke.call_count, 6)
+
+    def test_unsafe_discovery_stops_before_any_process_or_driver(self):
+        with patch.object(browser.subprocess, 'check_output') as invoke, patch.object(browser, 'run_driver') as run:
+            for args in (['--output'], ['--grep-invert'], ['-g'], ['--project'], ['--reporter'], ['--shard'],
+                         ['--', 'sample.spec.ts'], ['--ui'], ['--ui-port', '8100'], ['--ui-host=localhost'],
+                         ['-x-ui'], ['-xx-ui-port=8100'], ['-x-'], ['-xg'], ['-xx-reporter']):
+                with self.subTest(args=args), self.assertRaises(ValueError):
+                    browser.discover(args)
+            with patch.dict(os.environ, PWTEST_WATCH='1'), self.assertRaises(ValueError):
+                browser.discover([])
+            invoke.assert_not_called()
+            run.assert_not_called()
+
+    def test_selector_values_remain_literal_including_switch_names(self):
+        spec = dict(file='sample.spec.ts', id='sample', tests=[dict(projectName='chromium')])
+        with patch.object(browser.subprocess, 'check_output', return_value=json.dumps({'specs': [spec]})) as invoke:
+            for pattern in ('--ui', '--', '--output', '-x-ui', '--no-deps'):
+                args = ['-xg', 'sample', '--grep-invert', pattern]
+                browser.discover(args)
+                self.assertEqual(invoke.call_args.args[0][7:], ['--list', *args, '--reporter=json'])
+                self.assertNotIn('--no-deps', browser.discovery_options(args))
+        self.assertIn('--no-deps', browser.discovery_options(['-x-no-deps']))
+
+    def test_invalid_discovery_report_stops_before_next_suite(self):
+        self.fixture(mock_discovery=False)
+        paths = browser.arguments([self.workbench, self.payroll])
+        phase = ([self.workbench, self.payroll], [], self.discover(paths))
+        for report in ('not JSON', '{"errors":["listing failed"]}', '{}'):
+            with patch.object(browser.subprocess, 'check_output', return_value=report) as invoke, \
+                    patch.object(browser, 'run_driver') as run, self.assertRaises(ValueError):
+                browser.run_verified(browser.verified_runs(phase, self.deps, True), True)
+            self.assertEqual(invoke.call_count, 1)
+            run.assert_not_called()
