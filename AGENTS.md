@@ -2,9 +2,11 @@
 
 始终用中文沟通。本仓全新实施独立 China HCM 产品，采用模块化单体，Go 为唯一权威领域内核。保留 CubeBox 体验、业务及验证资产。
 
-- [共享规则与对象差异](docs/governance/README.md)
-- [各模块业务、页面与技术合同](docs/specs/README.md)
-- [在办计划、验收记录与历史归档](docs/index.md)
+进度报告、业务规格和派工说明优先用[规范自然的中文人力资源及薪酬用语](docs/governance/014-document-management.md#business-language)。技术细节另列，不得拼凑术语。
+
+- [共享规则](docs/governance/README.md)
+- [模块规格](docs/specs/README.md)
+- [计划与验收](docs/index.md)
 
 ## 开始工作
 
@@ -42,9 +44,9 @@
 
 ## 入口维护
 
-- 根目录 Markdown 仅此一份，限 **8 KiB**。批次进展归计划与验证记录。
-- 长期规则归对应合同，此处引用。冲突须明确适用范围和替代关系，新文不自动覆盖旧约定。
-- 新文档按[005]先登记，已用号不回收。分类、模板、稳定 ID、生命周期与证据遵循[014](docs/governance/014-document-management.md)。结构检查不能代替语义评审。
-- 精简前原文、规则去向及暂存信息见[入口整理记录](docs/verification/005-agents-entry-simplification.md)。
+- 根目录仅此 Markdown，限 **8 KiB**。批次进展归计划与验证记录。
+- 长期规则归合同，此处引用。冲突须明示范围与替代关系，新文不自动优先。
+- 按[005]先登记新文档，旧号不回收。分类、模板、稳定 ID、生命周期与证据按 014。结构检查不替代语义评审。
+- [入口整理记录](docs/verification/005-agents-entry-simplification.md)
 
 [005]: docs/governance/005-branches-and-documents.md
