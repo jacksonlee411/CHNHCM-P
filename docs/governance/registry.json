@@ -858,7 +858,7 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "本仓文档分类、目录、内容格式、编号、生命周期、追溯及检查；不批准 M02 业务规格",
+      "scope": "项目文档的分类、目录、内容格式、编号、生命周期、追溯及检查，含进度报告、业务规格和派工说明的中文表达。不批准 M02 业务规格。",
       "owner": null,
       "format": "numbered",
       "review": {
@@ -40692,6 +40692,33 @@
         ],
         "limitations": [
           "主线独立部分的计划入口和个人核定沿用旧维度。上海经办的菜单、权限及移交在提供方组合中验收。"
+        ]
+      },
+      {
+        "path": "docs/verification/014-business-language.md",
+        "related_documents": [
+          "CHNHCM-014"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-19",
+        "base_commit": "56674fef53b140ebd296b906b3e52a8791a1965c",
+        "working_tree": "dirty",
+        "change_description": "在主线基线之上修订项目工作约定、014 第 4.3 节和三类模板，更新登记和目录。",
+        "environment": "D 固定工作树，独立评审者只读核对文档。",
+        "scope": "进度报告、业务规格和派工说明的中文表达、业务与技术说明的区分及项目入口。",
+        "purpose": "governance",
+        "conclusion": "方案已通过三轮独立评审。文档修订待核。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "方案三轮独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/014-business-language.md"
+          }
+        ],
+        "limitations": [
+          "仅核对写作规则和模板，未变更产品功能或改写历史记录。"
         ]
       }
     ]

@@ -2,6 +2,8 @@
 
 从可核对的业务场景提炼规则。编写或评审具体对象时，引用所属模块的办理条款、页面入口和验收场景。直接入职的例子覆盖任用依据、保存结果和未来首单撤销。示例条目编号只演示格式，正文创建时需核对模块已有编号。[各模块规格](../specs/README.md) · [本阶段维护与生效](../adr/213-administrator-maintenance-and-effectivity.md) · [直接入职](../specs/m04/401-direct-hire-requirements.md#m04-br-002) · [未来入职与撤销](../specs/m04/401-direct-hire-requirements.md#m04-scn-001)
 
+按[中文业务用语要求](../governance/014-document-management.md#business-language)写标题和正文。先说明经办人的权限、办理条件、操作和结果。实现细节写入[技术规格](technical-design.md)，按业务规则编号关联。
+
 ````markdown
 # CHNHCM-NNN 业务需求与流程说明
 
@@ -40,7 +42,9 @@
 
 ### 3.3 历史查询
 
-说明在当前权限下怎样从原办理查回旧修订、当时采用的依据和原回执。明确 businessAt、sourceVersion、adoptedRef 分别回答的业务问题。
+说明经办人按当前权限能查到哪些历史记录和办理回执。写清按哪一天判断资料是否适用、查阅的是哪个版本、办理时实际采用了哪条记录。
+
+技术说明另列上述内容与 `businessAt`、`sourceVersion`、`adoptedRef` 的对应关系。
 
 ## 4 业务规则
 
