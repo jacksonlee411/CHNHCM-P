@@ -20,6 +20,8 @@ from ci_browser_groups import partition, verify_entries
 
 EMPTY_PAYROLL_ENTRY = '000-payroll-empty223.spec.ts'
 EMPTY_PAYROLL_TITLE = '223 首次进入工资工作台、取消建期及恢复无效查询'
+PAYROLL_ENTRY = 'payroll045.spec.ts'
+ENTERPRISE_ENTRY = 'enterprise304.spec.ts'
 
 PREFLIGHT_CASES = (
     ('operation-permissions.spec.ts', 'TL380/382 在途日志失效、历史切换和原上界刷新'),
@@ -103,11 +105,80 @@ def arguments(files):
     return filters
 
 
-def discover(args, expected_titles=(), locations=None):
+# Playwright 1.55 test options with a required operand. A dangling option
+# must not consume the discovery reporter. Leave selector parsing to Playwright.
+REQUIRES_VALUE = {
+    '--browser', '-c', '--config', '--global-timeout', '-g', '--grep', '--grep-invert',
+    '--max-failures', '--output', '--project', '--repeat-each', '--reporter', '--retries',
+    '--shard', '--timeout', '--trace', '--tsconfig', '--update-source-method', '-j', '--workers',
+}
+
+
+def discovery_options(args):
+    """Inspect switches without rewriting selectors or their literal values."""
+    options = set()
+    tokens = iter(args)
+    for token in tokens:
+        # Commander expands a cluster of valueless -x flags before parsing
+        # the next switch. Other short test options take the attached value.
+        option = re.sub(r'^-x+', '-', token)
+        if option in REQUIRES_VALUE and next(tokens, None) is None:
+            raise ValueError('missing Playwright option value')
+        options.add(option.partition('=')[0])
+    return options
+
+
+def discover(args, expected_titles=(), locations=None, *, suite=''):
+    # Discovery runs before there is a disposable database. UI and watch
+    # dispatch outside Playwright's list-only runner. The driver has already
+    # removed its own separator, so another one would hide the JSON override.
+    if os.environ.get('PWTEST_WATCH') or discovery_options(args) & {'--', '--ui', '--ui-host', '--ui-port'}:
+        raise ValueError('browser discovery requires non-interactive list mode')
+    # Fix list mode before any supplied option can consume it as a value.
+    # Override the execution reporter last without changing selection order.
     result = subprocess.check_output(['corepack', 'pnpm', 'exec', 'playwright', 'test',
-                                     '--config', 'tests/e2e/playwright.config.ts',
-                                     '--list', '--reporter=json', *args], cwd=ROOT)
+                                     '--config', 'tests/e2e/playwright.config.ts', '--list',
+                                     *args, '--reporter=json'], cwd=ROOT,
+                                     env={**os.environ, 'CHNHCM_BROWSER_SUITE': suite or 'inventory'})
     return inventory(json.loads(result), expected_titles, locations)
+
+
+def enterprise_setup(cases, dependencies):
+    setup = {key: owner for key, owner in cases.items() if key[0] in dependencies}
+    if (len(setup) != 5 or {key[0] for key in setup} != set(dependencies)
+            or set(setup.values()) != {ENTERPRISE_ENTRY} or list(cases)[:5] != list(setup)):
+        raise ValueError('missing or misplaced enterprise dependencies')
+    return setup
+
+
+def database_suites(selected, dependencies):
+    """Keep discovery order within each database, including shared definitions."""
+    if PAYROLL_ENTRY not in selected.values():
+        return [('ordinary', selected)]
+    setup = enterprise_setup(selected, dependencies)
+    ordinary = {k: v for k, v in selected.items() if v != PAYROLL_ENTRY}
+    payroll = {k: v for k, v in selected.items() if k in setup or v == PAYROLL_ENTRY}
+    groups = [('ordinary', ordinary)] if len(ordinary) > len(setup) else []
+    return groups + [('payroll045', payroll)]
+
+
+def verify_selection(actual, expected):
+    if list(actual.items()) != list(expected.items()):
+        raise ValueError('browser discovery differs from the ordered selection')
+
+
+def smoke_suites(args, selected, dependencies):
+    """Validate the driver's original CLI against each suite before allocating either DB."""
+    groups = database_suites(selected, dependencies)
+    if PAYROLL_ENTRY in selected.values():
+        if '--no-deps' in discovery_options(args):
+            raise ValueError('payroll045 requires its setup dependencies')
+        # CLI filters might already have dropped or replaced a dependency.
+        verify_selection(enterprise_setup(selected, dependencies), discover(arguments([ENTERPRISE_ENTRY])))
+    for suite, expected in groups:
+        # Even an ordinary-only native --shard can move when 045 is excluded.
+        verify_selection(discover(args, suite=suite), expected)
+    return [suite for suite, _ in groups]
 
 
 def plan_parts(files, total, split):
@@ -120,14 +191,13 @@ def plan_parts(files, total, split):
         raise ValueError('duplicate browser identity')
     if len({title for line, title in details.values()}) != len(details):
         raise ValueError('ambiguous browser titles')
-    setup = {key for key in whole if key[0] in dependencies}
-    if (len(setup) != 5 or {key[0] for key in setup} != set(dependencies)
-            or {whole[key] for key in setup} != {'enterprise304.spec.ts'}):
-        raise ValueError('missing enterprise dependencies')
+    setup = enterprise_setup(whole, dependencies).keys()
     verify_entries(whole, details, dependencies)
     selected = {k: owner for k, owner in whole.items() if not files or owner in files or k in setup}
-    if files and (not set(files) <= set(selected.values()) or discover(arguments(files)) != selected):
-        raise ValueError('consumer files absent or selection differs from inventory')
+    if files:
+        if not set(files) <= set(selected.values()):
+            raise ValueError('consumer files absent from inventory')
+        verify_selection(discover(arguments(files)), selected)
     phases = []
     remaining = dict(selected)
     if split:
@@ -135,7 +205,7 @@ def plan_parts(files, total, split):
                  if k in setup or (owner, details[k][1]) in PREFLIGHT_CASES}
         if len(early) != len(setup) + len(PREFLIGHT_CASES):
             raise ValueError('missing or ambiguous preflight case')
-        phases.append((title_args(PREFLIGHT_TITLES), early))
+        phases.append(([], title_args(PREFLIGHT_TITLES), early))
         remaining = {k: v for k, v in selected.items() if k in setup or k not in early}
     for keys in partition(remaining, details, dependencies, total, split=split):
         expected = {key: owner for key, owner in selected.items() if key in keys}
@@ -144,34 +214,55 @@ def plan_parts(files, total, split):
             raise ValueError('empty browser business shard')
         if set(ISOLATED) <= owners or not setup <= keys:
             raise ValueError('invalid database isolation or incomplete setup')
-        selectors = arguments(sorted(owners or set(expected.values())))
+        entries = sorted(owners or set(expected.values()))
         excluded = [details[k][1] for k, owner in whole.items() if owner in owners and k not in keys]
-        if excluded:
-            selectors += ['--grep-invert', title_args(excluded)[1]]
-        phases.append((selectors, expected))
-    verify_partition(selected, [expected for _, expected in phases], dependencies)
-    return selected, phases, dependencies
+        filters = ['--grep-invert', title_args(excluded)[1]] if excluded else []
+        phases.append((entries, filters, expected))
+    verify_partition(selected, [expected for _, _, expected in phases], dependencies)
+    return selected, phases, dependencies, PAYROLL_ENTRY in whole.values()
 
 
-def verify_phase(phase):
-    selectors, expected = phase
-    actual = discover(selectors)
-    # Compare in execution order as well as by ID and entry. Includes all five
-    # dependencies, even if a different shard would have covered their union.
-    if list(actual.items()) != list(expected.items()):
-        raise ValueError('browser discovery differs from the planned shard')
-    return actual
+def verified_runs(phase, dependencies, has_payroll):
+    entries, filters, expected = phase
+    selectors = arguments(entries) + filters
+    verify_selection(discover(selectors), expected)
+    if not has_payroll:
+        return [('ordinary', selectors, expected)]
+    runs = []
+    for suite, cases in database_suites(expected, dependencies):
+        # The driver discovers again before choosing a profile. Narrow the
+        # entry filters too so it cannot split a mixed shard a second time.
+        owners = set(cases.values())
+        args = arguments([e for e in entries if e in owners]) + filters
+        if args != selectors:
+            verify_selection(discover(args), cases)
+        verify_selection(discover(args, suite=suite), cases)
+        runs.append((suite, args, cases))
+    return runs
 
 
 def check_inventory(files, total, split=False, coverage_output=None):
-    selected, phases, dependencies = plan_parts(files, total, split)
-    shards = [verify_phase(phase) for phase in phases]
+    selected, phases, dependencies, has_payroll = plan_parts(files, total, split)
+    shards = [expected for _, _, expected in phases]
     result = verify_partition(selected, shards, dependencies)
+    # A mixed shard is indivisible for coverage. Its two databases each run
+    # the enterprise setup, so count executions separately from identities.
+    counts = [sum(len(cases) for _, _, cases in verified_runs(phase, dependencies, has_payroll))
+              for phase in phases]
+    result.update(shard_counts=counts, executions=sum(counts))
     if split and coverage_output:
         parts = [inventory_part([(*key, owner) for key, owner in shard.items()], shard.values())
                  for shard in shards]
         coverage_output.write_text(json.dumps(parts))
     return result
+
+
+def run_verified(runs, ci):
+    for suite, selectors, cases in runs:
+        profile = ['--profile', 'ci-browser'] if ci else []
+        if suite == 'payroll045':
+            profile = ['--payroll045']
+        run_phase(cases, selectors, profile)
 
 
 def verify_results(expected, rows):
@@ -265,13 +356,12 @@ def main():
             if not 1 <= args.shard <= total:
                 parser.error('invalid browser shard')
             index = args.shard - 1 + int(split)
-        _, phases, _ = plan_parts(files, total, split)
-        selected_args, _ = phases[index]
-        selected = verify_phase(phases[index])
+        _, phases, dependencies, has_payroll = plan_parts(files, total, split)
+        runs = verified_runs(phases[index], dependencies, has_payroll)
+        selected = phases[index][2]
         print(json.dumps({'phase': args.command, 'shard': args.shard, 'total': total, 'tests': sorted(selected)}), flush=True)
         # Pass an argument vector directly: file patterns never enter a shell.
-        profile = ['--profile', 'ci-browser'] if os.environ.get('CI_PLAN') else []
-        run_phase(selected, selected_args, profile)
+        run_verified(runs, bool(os.environ.get('CI_PLAN')))
 
 
 if __name__ == '__main__':
