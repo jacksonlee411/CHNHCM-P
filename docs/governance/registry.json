@@ -862,11 +862,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-08",
-        "reviewer": "D 原定时会话 Codex（独立评审）",
-        "scope": "第 8.1 节的分阶段评审及编号文档证据路径，核对仓内报告对工单或 PR 逐轮原件的索引。方案和实施后各三轮独立评审，实际受评提交与原件见报告。",
+        "date": "2026-12-19",
+        "reviewer": "独立项目评审者 language_review，未参与编写、实施或整改",
+        "scope": "第 4.3 节及各分支在对话和工单中的应用，核对进度报告、业务规格和派工说明的用语、技术说明与模板。",
         "result": "accepted",
-        "evidence": "docs/verification/003-independent-review-rounds.md"
+        "evidence": "docs/verification/014-business-language.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -40700,19 +40700,29 @@
           "CHNHCM-014"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-19",
-        "base_commit": "56674fef53b140ebd296b906b3e52a8791a1965c",
-        "working_tree": "dirty",
-        "change_description": "在主线基线之上修订项目工作约定、014 第 4.3 节和三类模板，更新登记和目录。",
+        "base_commit": "6399de7e9903981578eff24b4d219b7621c287c7",
+        "working_tree": "clean",
+        "change_description": "以实施后三轮评审的提交为基线，定稿仅补录评审与验证结果并更新登记和目录。",
         "environment": "D 固定工作树，独立评审者只读核对文档。",
         "scope": "进度报告、业务规格和派工说明的中文表达、业务与技术说明的区分及项目入口。",
         "purpose": "governance",
-        "conclusion": "方案已通过三轮独立评审。文档修订待核。",
+        "conclusion": "方案和文档修订各通过三轮独立评审。各分支以自然的中文说明业务，另列技术细节。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "方案三轮独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/014-business-language.md"
+          },
+          {
+            "check": "文档修订后三轮独立评审及整版确认",
+            "result": "passed",
+            "evidence": "docs/verification/014-business-language.md"
+          },
+          {
+            "check": "精简后复核项目入口大小和链接，核对文档、登记及差异格式",
             "result": "passed",
             "evidence": "docs/verification/014-business-language.md"
           }
