@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（146）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（33）](#evidence-governance)
+[业务验收（146）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（34）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -715,6 +715,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 321、005、003、034、035、324、325 | [CHNHCM-321 跨分支交付和工资权限接入核查](../../verification/321-branch-access-review.md) | 2026-12-20 草稿 | 方案首轮一项普通问题已独立复核关闭，第三轮整版通过。待核实施后候选。 | 本仓报告 |
 | 014 | [CHNHCM-014 进度报告、业务规格和派工说明的中文用语核查](../../verification/014-business-language.md) | 2026-12-19 定稿 | 方案和文档修订各通过三轮独立评审。各分支以自然的中文说明业务，另列技术细节。 | 本仓报告 |
 | 149、150、320、321、003 | [149、150 容量专项文档实施后独立评审](../../verification/149-150-regular-pay-capacity-document-review.md) | 2026-12-15 定稿 | 三范围文档实施后独评和整版确认通过。 | 本仓报告 |
 | 321、322、323、003、005、017 | [CHNHCM-005 项目常设授权与第二批收尾分工核查](../../verification/005-standing-delegation.md) | 2026-12-15 定稿 | 方案和实施后各三轮独评通过。两项重大和三项普通均修正并独立复核。D 按效率和质量直接决定项目授权。 | 本仓报告 |
