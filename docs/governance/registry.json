@@ -493,15 +493,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、公共授权与业务域接入的分工。",
+      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、同版交接、公共授权与业务域接入的分工和验证。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-15",
-        "reviewer": "独立项目评审代理 review，未参与本次编写、实施或整改",
-        "scope": "第 2.1 节 321 薪酬专项的适用条件、交接入口及长期分工边界。此前常设委托见 docs/verification/005-standing-delegation.md。",
+        "date": "2026-12-20",
+        "reviewer": "独立项目评审代理 independent_review，未参与编写、实施或整改",
+        "scope": "第 2.1、6.1、6.2 节的专项分工、范围内连续交付、同版证据和权限接入。上次审阅见 docs/verification/321-payroll-delivery-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+        "evidence": "docs/verification/321-branch-access-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6138,11 +6138,11 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-15",
-        "reviewer": "独立项目评审代理 review，未参与本次编写、实施或整改",
-        "scope": "第 3 节第三批样本、第 3.1 节第八批责任及第 4 节后续八批分工、效率改进、主机调度和第三批计划。第 2.1 节交接审阅见 docs/verification/321-batch2-4380-handoff.md。 本次另核第 4 节派工、接验模板与主线衔接。",
+        "date": "2026-12-20",
+        "reviewer": "独立项目评审代理 independent_review，未参与编写、实施或整改",
+        "scope": "第 4 节的续办交接、第 4.3.1 节的选人、授权期间和首次净薪验证次序及派工模板。上次审阅见 docs/verification/321-payroll-delivery-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-delivery-plan-review.md"
+        "evidence": "docs/verification/321-branch-access-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6410,7 +6410,7 @@
           "CHNHCM-325"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-20",
         "base_commit": "6fd211d240ee32a41e5685efd8e96121e158aadb",
         "working_tree": "dirty",
@@ -6418,7 +6418,7 @@
         "environment": "X1 Carbon 的 D 固定工作树，Git 提交、GitHub 原单及文档检查。",
         "scope": "按业务结果派工、公共授权接入、第三批五月选人和首薪的验收次序。",
         "purpose": "governance",
-        "conclusion": "方案首轮一项普通问题已独立复核关闭，第三轮整版通过。待核实施后候选。",
+        "conclusion": "方案首轮一项普通问题修订后经独立复核关闭。方案及实施后各三轮，整版通过。仅核治理交付。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6428,6 +6428,16 @@
           },
           {
             "check": "修订后定向复核及方案三轮整版",
+            "result": "passed",
+            "evidence": "docs/verification/321-branch-access-review.md"
+          },
+          {
+            "check": "实施后独立评审与整版确认",
+            "result": "passed",
+            "evidence": "docs/verification/321-branch-access-review.md"
+          },
+          {
+            "check": "文档、登记、链接和差异检查",
             "result": "passed",
             "evidence": "docs/verification/321-branch-access-review.md"
           }
